@@ -31,6 +31,7 @@ import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonO
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.MB;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.json;
 import static io.opencelium.execution.testsupport.fixture.RunFixture.DEFAULT_LIMITS;
+import static io.opencelium.execution.testsupport.fixture.RunFixture.ORDER_WITH_SCRIPTS;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -297,6 +298,17 @@ class ExecutionDataKeptValuesTest {
 	void answerThrowsIllegalStateExceptionWhenTheStartDidNotNameTheReference(String reference) {
 		RunFixture run = run("{#createCI_1.rs.body.$.id}").nodeEnds("createCI_1",
 				json("{\"id\": 4711, \"title\": \"Router\"}"));
+
+		assertThrows(IllegalStateException.class, () -> run.ask(reference));
+	}
+
+	/** The start names only the {@code id} in the result of the script. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{#script_1.result}", "{#script_1.result.$.title?}", "{#script_1.rs.body.$.id}",
+			"{#getCIs_1.rs.body.$.id}" })
+	void answerThrowsIllegalStateExceptionWhenTheStartNamesOnlyAnotherPlaceInTheResultOfAScript(String reference) {
+		RunFixture run = RunFixture.start(THREADS, DEFAULT_LIMITS, ORDER_WITH_SCRIPTS,
+				Map.of("reader_1", List.of("{#script_1.result.$.id}")));
 
 		assertThrows(IllegalStateException.class, () -> run.ask(reference));
 	}

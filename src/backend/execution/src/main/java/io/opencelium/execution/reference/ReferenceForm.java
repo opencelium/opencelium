@@ -14,6 +14,7 @@ import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
 import io.opencelium.execution.reference.WorkflowReference.NodeData;
 import io.opencelium.execution.reference.WorkflowReference.RoundElement;
 import io.opencelium.execution.reference.WorkflowReference.RoundNumber;
+import io.opencelium.execution.reference.WorkflowReference.ScriptResult;
 import io.opencelium.execution.reference.WorkflowReference.StartData;
 
 /**
@@ -39,6 +40,8 @@ final class ReferenceForm {
 	private static final String ITEM = "item";
 
 	private static final String INDEX = "index";
+
+	private static final String RESULT = "result";
 
 	/** The parts that a reference can name without a path: the status code, which never has one, and a full body. */
 	private static final List<NodePart> PARTS_WITHOUT_A_PATH = List.of(NodePart.RESPONSE_STATUS, NodePart.REQUEST_BODY,
@@ -114,9 +117,18 @@ final class ReferenceForm {
 		return nodeData(alias, List.of(), data, optional);
 	}
 
-	/** A body without a path is the full body. A status code is 1 number, so it never has a path. */
+	/**
+	 * A result without a path is the full result, and a body without a path is the full body. A status code is 1 number, so
+	 * it never has a path.
+	 */
 	private static Optional<WorkflowReference> nodeData(String alias, List<RoundSelector> rounds, String data,
 			boolean optional) {
+		if (data.equals(RESULT)) {
+			return Optional.of(new ScriptResult(alias, rounds, ReferencePath.FULL_VALUE, optional));
+		}
+		if (startsWithWord(data, RESULT)) {
+			return pathAfter(RESULT, data).map(path -> new ScriptResult(alias, rounds, path, optional));
+		}
 		Optional<NodePart> partInFull = PARTS_WITHOUT_A_PATH.stream().filter(part -> data.equals(part.text())).findFirst();
 		if (partInFull.isPresent()) {
 			return partInFull.map(part -> new NodeData(alias, rounds, part, ReferencePath.FULL_VALUE, optional));

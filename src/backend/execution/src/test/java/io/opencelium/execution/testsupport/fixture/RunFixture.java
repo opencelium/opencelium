@@ -10,6 +10,7 @@ import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Loop;
 import io.opencelium.common.workflow.OrderEntry.Parallel;
+import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.data.NodeRequest;
@@ -78,6 +79,29 @@ public final class RunFixture {
 					new Step("closeCI_1"))),
 			new If("if_2", List.of(new Loop("loop_3", List.of(new Step("report_1")))), List.of()),
 			new Step("reader_1"));
+
+	/**
+	 * The order of a workflow with a script outside each LOOP, in a LOOP and in a LOOP in a LOOP. A test writes only the ends
+	 * of the nodes that it uses.
+	 * <pre>
+	 * getCIs_1
+	 * script_1
+	 * loop_1
+	 *   createCI_1
+	 *   script_2
+	 *   loop_2
+	 *     script_3
+	 *   closeCI_1
+	 * loop_3
+	 *   report_1
+	 * reader_2, reader_1
+	 * </pre>
+	 */
+	public static final List<OrderEntry> ORDER_WITH_SCRIPTS = List.of(new Step("getCIs_1"), new Script("script_1"),
+			new Loop("loop_1",
+					List.of(new Step("createCI_1"), new Script("script_2"),
+							new Loop("loop_2", List.of(new Script("script_3"))), new Step("closeCI_1"))),
+			new Loop("loop_3", List.of(new Step("report_1"))), new Step("reader_2"), new Step("reader_1"));
 
 	/** The request of a node that ends in a test about its response only. */
 	private static final NodeRequest REQUEST_WITHOUT_A_PART = RequestFixture.request("{}");

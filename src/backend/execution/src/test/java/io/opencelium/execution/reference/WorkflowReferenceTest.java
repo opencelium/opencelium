@@ -24,6 +24,7 @@ import io.opencelium.execution.reference.WorkflowReference.NodeData;
 import io.opencelium.execution.reference.WorkflowReference.Part;
 import io.opencelium.execution.reference.WorkflowReference.RoundElement;
 import io.opencelium.execution.reference.WorkflowReference.RoundNumber;
+import io.opencelium.execution.reference.WorkflowReference.ScriptResult;
 import io.opencelium.execution.reference.WorkflowReference.StartData;
 import io.opencelium.execution.reference.WorkflowReference.Text;
 
@@ -34,14 +35,14 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * A text of a node holds text and references. A reference names a part of the request ({@code rq}) or of the response
- * ({@code rs}) of a node, the element or the number of a round of a LOOP, a part of the start data ({@code webhook}),
- * or a Global Param ({@code global}):
+ * ({@code rs}) of a node, the {@code result} of a script node, the element or the number of a round of a LOOP, a part of
+ * the start data ({@code webhook}), or a Global Param ({@code global}):
  * <ul>
  * <li>A round selector after the alias is {@code [*]}, a number, or the index of a LOOP.</li>
  * <li>A path starts with {@code $} and follows the path dialect of an invoker: 500 characters or less with
  * {@code body.} before it, no text {@code =~}, and no white space at the end. A bracket in it can hold the index of a
- * LOOP, and only a filter in it can have a function. A status code has no path. A body and a Global Param can be without
- * one, and the reference then names the full value, as with the path {@code $}.</li>
+ * LOOP, and only a filter in it can have a function. A status code has no path. A body, a result and a Global Param can be
+ * without one, and the reference then names the full value, as with the path {@code $}.</li>
  * <li>{@code ?} at the end permits a missing value.</li>
  * <li><code>{##</code> gives the text <code>{#</code>. A brace that no {@code #} follows is text.</li>
  * </ul>
@@ -99,6 +100,63 @@ class WorkflowReferenceTest {
 				arguments("{#webhook.body?}", new StartData(StartPart.BODY, path("$"), true)),
 				arguments("{#createCI_1[*][{#loop_2.index}].rs.body}", new NodeData("createCI_1",
 						List.of(new EachRound(), new SameRound("loop_2")), NodePart.RESPONSE_BODY, path("$"), false)));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("resultsOfAScript")
+	void readTextGivesTheResultWhenTheReferenceNamesTheResultOfAScript(String text, WorkflowReference reference) {
+		assertEquals(List.of(new Text("a "), new Found(reference), new Text(" b")), partsOf("a " + text + " b"));
+	}
+
+	static Stream<Arguments> resultsOfAScript() {
+		return Stream.of(arguments("{#script_1.result}", resultOf(List.of(), path("$"), false)),
+				arguments("{#script_1.result.$}", resultOf(List.of(), path("$"), false)),
+				arguments("{#script_1.result.$.open}", resultOf(List.of(), path("$.open"), false)),
+				arguments("{#script_1.result.$.tickets[?(@.state == 'open')].id}",
+						resultOf(List.of(), path("$.tickets[?(@.state == 'open')].id"), false)),
+				arguments("{#script_1.result?}", resultOf(List.of(), path("$"), true)),
+				arguments("{#script_1.result.$.open?}", resultOf(List.of(), path("$.open"), true)),
+				arguments("{#script_1[*].result.$.open}", resultOf(List.of(new EachRound()), path("$.open"), false)),
+				arguments("{#script_1[-1].result}", resultOf(List.of(new FixedRound(-1)), path("$"), false)),
+				arguments("{#script_1[*][{#loop_2.index}].result.$.open}",
+						resultOf(List.of(new EachRound(), new SameRound("loop_2")), path("$.open"), false)),
+				arguments("{#script_1.result.$.list[{#loop_1.index}].id}",
+						resultOf(List.of(), path("$.list[{#loop_1.index}].id", "loop_1"), false)));
+	}
+
+	/** The first text is correct, and each other text has 1 difference to a correct one. */
+	@Test
+	void readTextGivesTheResultOnlyWhenTheReferenceToAResultHasACorrectForm() {
+		assertEquals(List.of(new Found(resultOf(List.of(), path("$.open"), false))),
+				partsOf("{#script_1.result.$.open}"));
+		assertAll(Stream
+			.of("{#script_1.result.}", "{#script_1.result.open}", "{#script_1.result[0]}", "{#script_1.result$}",
+					"{#script_1.results}", "{#script_1.Result.$.open}", "{#script_1.rs.result}", "{#script_1.result.body}",
+					"{#script_1.result.$.a b}", "{#script_1.result.$.list.length()}", "{#script_1[].result}",
+					"{#webhook.result}", "{#global.result.open}", "{#run.result}", "{#script_1.result.$.open")
+			.map(text -> () -> assertEquals(List.of(new Incorrect()), partsOf(text), text)));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			$                                  | 0
+			$.open                             | 0
+			$.tickets[?(@.id)]                 | 1
+			$.tickets[?(@.a && @.b)][?(@.c)]   | 3
+			""")
+	void filterConditionsGivesTheNumberOfTheConditionsWhenTheReferenceNamesTheResultOfAScript(String path,
+			int conditions) {
+		assertEquals(conditions, resultOf(List.of(), path(path), false).filterConditions());
+	}
+
+	/** The marker is in the alias, in a round selector and in a filter of the path, which can be a credential. */
+	@Test
+	void scriptResultToStringShowsNoPartOfTheText() {
+		String marker = "ocMarker" + UUID.randomUUID().toString().replace("-", "");
+		ScriptResult result = new ScriptResult(marker, List.of(new SameRound(marker)),
+				path("$[?(@.key == '" + marker + "')]"), false);
+
+		assertFalse(result.toString().contains(marker), "the text form of a result holds a part of the text");
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -458,6 +516,11 @@ class WorkflowReferenceTest {
 	/** A part of the request or of the response of {@code createCI_1}, without a round selector. */
 	private static NodeData nodeData(NodePart part, String path, String... indexLoops) {
 		return new NodeData("createCI_1", List.of(), part, path(path, indexLoops), false);
+	}
+
+	/** The result of {@code script_1}. */
+	private static ScriptResult resultOf(List<RoundSelector> rounds, ReferencePath path, boolean optional) {
+		return new ScriptResult("script_1", rounds, path, optional);
 	}
 
 	private static ReferencePath path(String text, String... indexLoops) {

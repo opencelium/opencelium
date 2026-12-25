@@ -10,9 +10,9 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The bodies of a workflow for a test: a workflow with each node type, a workflow with a raw request at each place of an
- * order, a workflow with each setting, and a workflow with the nodes that a test gives. A body is a JSON tree, so that a
- * test adds, changes or removes a part before it sends the body with {@code toString()}.
+ * The bodies of a workflow for a test: a workflow with each node type except a script, a workflow with a raw request at
+ * each place of an order, a workflow with each setting, and a workflow with the nodes that a test gives. A body is a JSON
+ * tree, so that a test adds, changes or removes a part before it sends the body with {@code toString()}.
  */
 public final class WorkflowFixture {
 
@@ -117,8 +117,8 @@ public final class WorkflowFixture {
 	}
 
 	/**
-	 * A correct workflow with each node type in a nested order, and with references, placeholders, an expression and a
-	 * layout.
+	 * A correct workflow with each node type except a script, in a nested order, and with references, placeholders, an
+	 * expression and a layout.
 	 */
 	public static ObjectNode withEachNodeType() {
 		return (ObjectNode) JSON.readTree(EACH_NODE_TYPE);

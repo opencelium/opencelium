@@ -21,8 +21,8 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
  * The rules of the order of a workflow. The order names each node 1 time, in 20 levels or less, and the type of a node
- * gives the lists of its entry. An IF, a LOOP and a branch of a Parallel without a node give a warning, and the
- * workflow has no error for them.
+ * gives the lists of its entry. The entry of a script has none. An IF, a LOOP and a branch of a Parallel without a node
+ * give a warning, and the workflow has no error for them.
  * <p>
  * An error of an entry has the JSON Pointer of the incorrect part in the order, and the alias of the node that the
  * entry names. An entry that names no node of the workflow gives no alias. A node that is not in the order has the
@@ -138,6 +138,10 @@ class OrderRulesTest {
 			loop_1      | then     | { "alias": "loop_1", "body": [], "then": [] }
 			loop_1      | else     | { "alias": "loop_1", "body": [], "else": [] }
 			parallel_1  | body     | { "alias": "parallel_1", "branches": [ [], [] ], "body": [] }
+			script_1    | body     | { "alias": "script_1", "body": [] }
+			script_1    | then     | { "alias": "script_1", "then": [] }
+			script_1    | branches | { "alias": "script_1", "branches": [ [], [] ] }
+			script_1    | inputs   | { "alias": "script_1", "inputs": {} }
 			""")
 	void examineGivesUnknownFieldWhenAnEntryHasAFieldThatItsTypeDoesNotHave(String alias, String field, String entry) {
 		assertThat(errorsOf("[ " + entry + " ]", alias))
@@ -414,6 +418,34 @@ class OrderRulesTest {
 		assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> WorkflowRules.orderOf(nodes, stored));
 	}
 
+	/** Each list holds only a script, so a script is a node in its block and the block is not empty. */
+	@Test
+	void examineGivesNoErrorAndNoWarningWhenAScriptIsInEachListOfTheOrder() {
+		CheckResult result = examine("""
+				[ { "alias": "script_1" },
+				  { "alias": "loop_1", "body": [ { "alias": "script_2" } ] },
+				  { "alias": "if_1", "then": [ { "alias": "script_3" } ], "else": [ { "alias": "script_4" } ] },
+				  { "alias": "parallel_1", "branches": [ [ { "alias": "script_5" } ], [ { "alias": "script_6" } ] ] } ]
+				""", "script_1", "script_2", "script_3", "script_4", "script_5", "script_6", "loop_1", "if_1", "parallel_1");
+
+		assertThat(found(result.errors())).as("the errors").isEmpty();
+		assertThat(found(result.warnings())).as("the warnings").isEmpty();
+	}
+
+	/** A run tells a script from a node that sends a request by the kind of its entry. */
+	@Test
+	void orderOfGivesTheEntryOfAScriptWhenAStoredNodeIsAScript() {
+		Map<String, Object> nodes = Map.of("script_1", Map.of("type", "script"), "loop_1", Map.of("type", "loop"),
+				"script_2", Map.of("type", "script"), "request_1", Map.of("type", "request"));
+
+		List<OrderEntry> order = WorkflowRules.orderOf(nodes,
+				List.of(Map.of("alias", "script_1"), Map.of("alias", "loop_1", "body",
+						List.of(Map.of("alias", "script_2"), Map.of("alias", "request_1")))));
+
+		assertThat(order).containsExactly(new OrderEntry.Script("script_1"), new OrderEntry.Loop("loop_1",
+				List.of(new OrderEntry.Script("script_2"), new OrderEntry.Step("request_1"))));
+	}
+
 	@Test
 	void orderOfGivesEachEntryWhenTheOrderNamesEachNode1Time() {
 		Map<String, Object> nodes = Map.of("loop_1", Map.of("type", "loop"), "request_1", Map.of("type", "request"));
@@ -468,6 +500,7 @@ class OrderRulesTest {
 			case "request" -> ", \"method\": \"GET\", \"url\": \"https://api.example.com/tickets\"";
 			case "if" -> ", \"condition\": \"{#webhook.body.$.state} == 'open'\"";
 			case "loop" -> ", \"items\": \"{#webhook.body.$.tickets[*]}\"";
+			case "script" -> ", \"code\": \"return 5;\"";
 			default -> "";
 		};
 		return "{ \"type\": \"" + type + "\"" + fields + " }";

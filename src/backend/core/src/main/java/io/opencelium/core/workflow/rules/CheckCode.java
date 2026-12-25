@@ -47,6 +47,14 @@ public enum CheckCode {
 			+ " letters, digits, _ and -. The words " + Alias.GLOBAL + ", " + Alias.WEBHOOK + " and " + Alias.RUN
 			+ " are reserved."),
 
+	/** The name of an input of a script does not have the form of an input name, or no variable can have it. */
+	INVALID_INPUT_NAME("invalid-input-name", "The name of an input of a script has 1 to " + Alias.MAX_LENGTH
+			+ " characters: first a letter, and then letters, digits and _. It is not a reserved word of the strict mode of"
+			+ " JavaScript, for example class or let, and it is not eval or arguments."),
+
+	/** A script has too many inputs. */
+	SCRIPT_OUTSIDE_LIMITS("script-outside-limits", "A script can have at most " + ScriptRules.MAX_INPUTS + " inputs."),
+
 	/** A key starts with {@code $oc_} and is not the key of an expression. */
 	UNKNOWN_MARKER("unknown-marker", "A key that starts with " + ExpressionRules.MARKER_START + " can only be "
 			+ ExpressionRules.EXPRESSION + ", the key of an expression."),
@@ -98,6 +106,10 @@ public enum CheckCode {
 	REFERENCE_IN_QUOTED_TEXT("reference-in-quoted-text", "A quoted text of the expression holds {#, the start of a"
 			+ " reference. A quoted text is only a text, so a run replaces no reference in it."),
 
+	/** The code of a script has the start of a reference. */
+	REFERENCE_IN_CODE("reference-in-code", "The code of the script holds {#, the start of a reference. A run replaces no"
+			+ " reference in the code. Only an input of the script can hold a reference."),
+
 	/** No entry of the order names the node. */
 	NODE_NOT_IN_ORDER("node-not-in-order", "The order has no entry for the node."),
 
@@ -112,9 +124,12 @@ public enum CheckCode {
 	ORDER_TOO_DEEP("order-too-deep", "The order can have at most " + OrderRules.MAX_LEVELS + " levels, and the entries"
 			+ " in this list are below the last one."),
 
-	/** A reference has a wrong form, or it reads the request or the response of a node that sends no request. */
+	/**
+	 * A reference has a wrong form, it reads the request or the response of a node that sends no request, or it reads the
+	 * result of a node that is no script.
+	 */
 	INVALID_REFERENCE("invalid-reference", "A reference in the text has a wrong form, or it reads the request or the"
-			+ " response of an if, a loop or a parallel."),
+			+ " response of a script, an if, a loop or a parallel, or it reads the result of a node that is no script."),
 
 	/** The workflow has no node with the alias in a reference. Capital letters and small letters are different. */
 	REFERENCE_UNKNOWN_NODE("reference-unknown-node", "A reference in the text names an alias that no node of the"

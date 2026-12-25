@@ -12,6 +12,7 @@ import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
 import io.opencelium.execution.reference.WorkflowReference.NodeData;
 import io.opencelium.execution.reference.WorkflowReference.RoundElement;
 import io.opencelium.execution.reference.WorkflowReference.RoundNumber;
+import io.opencelium.execution.reference.WorkflowReference.ScriptResult;
 import io.opencelium.execution.reference.WorkflowReference.StartData;
 
 /**
@@ -151,7 +152,7 @@ final class KeptValues {
 			throw new IllegalStateException("The start of the run did not name this reference for the node.");
 		}
 		return switch (reference) {
-			case NodeData _, StartData _, GlobalParam _ ->
+			case NodeData _, ScriptResult _, StartData _, GlobalParam _ ->
 				resultsOf(plan.readOf(DataKey.ofKeptValue(reference)), reader, rounds)
 					.select(loop -> plan.roundOf(loop, reader, rounds));
 			case RoundElement element -> new Single(elementOf(element.alias(), reader, rounds));

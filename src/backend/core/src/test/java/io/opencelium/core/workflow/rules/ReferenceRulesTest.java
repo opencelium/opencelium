@@ -13,6 +13,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -25,11 +26,12 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * The rules of the references of a workflow. The examination reads each text of a node that can hold references: the
- * URL, the condition of an IF, the items of a LOOP, and each text of a request at each depth, also an expression. The
- * name of a node holds no reference. An incorrect reference gives an error with the alias of the reader, the JSON
- * Pointer of the text and 1 of these codes:
+ * URL, the condition of an IF, the items of a LOOP, each text of a request at each depth, also an expression, and each
+ * text of the inputs of a script. The name of a node and the code of a script hold no reference. An incorrect reference
+ * gives an error with the alias of the reader, the JSON Pointer of the text and 1 of these codes:
  * <ul>
- * <li>{@code invalid-reference}: a wrong form, or the request or the response of an IF, a LOOP or a Parallel;</li>
+ * <li>{@code invalid-reference}: a wrong form, the request or the response of an IF, a LOOP, a Parallel or a script, or the
+ * result of a node that is no script;</li>
  * <li>{@code reference-unknown-node}: no node has the alias;</li>
  * <li>{@code reference-not-before}: the node is not before the reader, or it is in another branch;</li>
  * <li>{@code reference-outside-loop}: the reader is not in the LOOP of the element, of the number or of an index;</li>
@@ -49,6 +51,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * workflow has exactly the errors of these references.
  */
 class ReferenceRulesTest {
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	/** The JSON text of a reference to a node that no test workflow has. */
 	private static final String UNKNOWN = "\"{#createCI_9.rs.body.$.id}\"";
@@ -427,6 +431,113 @@ class ReferenceRulesTest {
 				new Found("createCI_1", "/draft/nodes/createCI_1/request/body/4/$oc_expr", "outside-limits"));
 	}
 
+	/** The texts are at each place of a node that can hold a reference, before, in and after the LOOP of the script. */
+	@Test
+	void examineGivesNoErrorAndNoWarningWhenLaterNodesReadTheResultsOfScripts() {
+		ObjectNode workflow = withScripts();
+		((ObjectNode) workflow.at("/draft/nodes/loop_1")).put("items", "{#script_1.result.$.tickets[*]}");
+		((ObjectNode) workflow.at("/draft/nodes/if_1")).put("condition", "{#script_1.result.$.open} > 0");
+		WorkflowFixture.setRequestBody(workflow, "closeTicket_1", """
+				[ "{#script_2.result}", "{#script_1.result.$.tickets[{#loop_1.index}].id}" ]
+				""");
+		WorkflowFixture.setRequestBody(workflow, "sendReport_1", """
+				[ "{#script_1.result}", "{#script_1.result.$}", "Open: {#script_1.result.$.open?}", "{#script_2[*].result}",
+				  "{#script_2[-1].result.$.id}", "{#script_1.result.$.host}, {#script_3[0].result.$.owner}",
+				  { "$oc_expr": "{#script_1.result.$.open} > 0 && length({#script_2[*].result.$.id}) > 0" } ]
+				""");
+		((ObjectNode) workflow.at("/draft/nodes/sendReport_1"))
+			.put("url", "https://mail.example.com/{#script_1.result.$.area}/reports")
+			.put("contentType", "{#script_1.result.$.format}");
+		((ObjectNode) workflow.at("/draft/nodes/sendReport_1/request")).putObject("header")
+			.put("X-Source", "{#script_1.result.$.system}-{#script_1.result.$.version}");
+
+		assertThat(errorsOf(workflow)).as("the errors").isEmpty();
+		assertThat(examine(workflow).warnings()).as("the warnings").isEmpty();
+	}
+
+	/** The row names the reader, its reference and the code. The body of the request of the reader is the reference. */
+	@ParameterizedTest(name = "{0} reads {1}")
+	@CsvSource(delimiter = '|', textBlock = """
+			getTickets_1  | {#script_1.result.$.open}                          | reference-not-before
+			getTickets_1  | {#script_2[*].result}                              | reference-not-before
+			skipTicket_1  | {#script_2.result}                                 | reference-not-before
+			closeTicket_1 | {#script_3.result}                                 | reference-not-before
+			sendReport_1  | {#script_9.result.$.open}                          | reference-unknown-node
+			sendReport_1  | {#Script_1.result}                                 | reference-unknown-node
+			sendReport_1  | {#script_1.result.$.list[{#loop_1.index}]}         | reference-outside-loop
+			sendReport_1  | {#script_2.result.$.id}                            | round-selector-count
+			sendReport_1  | {#script_1[*].result}                              | round-selector-count
+			sendReport_1  | {#script_1.rs.body}                                | invalid-reference
+			sendReport_1  | {#script_1.rs.body.$.open}                         | invalid-reference
+			sendReport_1  | {#script_1.rs.status}                              | invalid-reference
+			sendReport_1  | {#script_1.rq.body.$.open}                         | invalid-reference
+			sendReport_1  | {#getUser_1.result}                                | invalid-reference
+			sendReport_1  | {#getUser_1.result.$.phone}                        | invalid-reference
+			sendReport_1  | {#getTickets_1.result.$.id}                        | invalid-reference
+			sendReport_1  | {#loop_1.result}                                   | invalid-reference
+			closeTicket_1 | {#if_1.result}                                     | invalid-reference
+			sendReport_1  | {#script_1.result.open}                            | invalid-reference
+			""")
+	void examineGivesTheCodeOfTheRuleWhenAReferenceToAResultIsIncorrect(String reader, String reference, String code) {
+		ObjectNode workflow = withScripts();
+		WorkflowFixture.setRequestBody(workflow, reader, "\"" + reference + "\"");
+
+		assertThat(errorsOf(workflow))
+			.containsExactly(new Found(reader, "/draft/nodes/" + reader + "/request/body", code));
+	}
+
+	@Test
+	void examineGivesNoErrorWhenTheInputsOfScriptsReadDataBeforeThem() {
+		ObjectNode workflow = withScripts();
+		setInput(workflow, "script_1", """
+				[ "{#getTickets_1.rs.body.$.result}", "{#getUser_1.rs.body}", "{#webhook.body}", "{#global.limit}",
+				  { "phone": { "$oc_expr": "{#getUser_1.rs.body.$.phone?} orElse 'none'" } }, "{##createCI_9.rs.body}" ]
+				""");
+		setInput(workflow, "script_2", """
+				[ "{#script_1.result}", "{#loop_1.item.$}", "Round {#loop_1.index}", "{#createCI_1.rs.body.$.id}" ]
+				""");
+
+		assertThat(errorsOf(workflow)).isEmpty();
+	}
+
+	/** The row names the script, the value of its input {@code data}, the path of the text in the input, and the code. */
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			script_1 | "{#sendReport_1.rs.body.$.id}"                         | ``        | reference-not-before
+			script_1 | "Id {#createCI_1[*].rs.body.$.id}"                     | ``        | reference-not-before
+			script_1 | "{#script_1.result}"                                   | ``        | reference-not-before
+			script_1 | "{#script_2[*].result}"                                | ``        | reference-not-before
+			script_3 | "{#closeTicket_1.rs.body}"                             | ``        | reference-not-before
+			script_1 | [ 1, { "a/b": "{#sendReport_1.rs.status}" } ]          | /1/a~1b   | reference-not-before
+			script_1 | { "$oc_expr": "{#sendReport_1.rs.status} == 200" }     | /$oc_expr | reference-not-before
+			script_1 | "{#createCI_9.rs.body.$.id}"                           | ``        | reference-unknown-node
+			script_1 | "{#loop_1.item.$.id}"                                  | ``        | reference-outside-loop
+			script_1 | "{#getTickets_1[*].rs.body}"                           | ``        | round-selector-count
+			script_1 | "{#getTickets_1.rs.body.id}"                           | ``        | invalid-reference
+			script_1 | "{#getTickets_1.result}"                               | ``        | invalid-reference
+			""")
+	void examineGivesTheErrorAtTheTextWhenAnInputOfAScriptHasAnIncorrectReference(String script, String input,
+			String path, String code) {
+		ObjectNode workflow = withScripts();
+		setInput(workflow, script, input);
+
+		assertThat(errorsOf(workflow))
+			.containsExactly(new Found(script, "/draft/nodes/" + script + "/inputs/data" + path, code));
+	}
+
+	/** The input has 1,000 filter conditions, and the reference to a result has 1 more. */
+	@Test
+	void examineCountsTheFilterConditionsOfAnInputAndOfAReferenceToAResultWhenAWorkflowHasBoth() {
+		ObjectNode workflow = withScripts();
+		setInput(workflow, "script_1", "\"" + "{#webhook.body.$[?(@.a && @.b)]}".repeat(500) + "\"");
+		assertThat(errorsOf(workflow)).as("the errors with 1,000 filter conditions").isEmpty();
+
+		WorkflowFixture.setRequestBody(workflow, "sendReport_1", "\"{#script_1.result.$.tickets[?(@.id)]}\"");
+
+		assertThat(errorsOf(workflow)).as("the errors with 1,001 filter conditions").singleElement()
+			.returns("outside-limits", Found::code);
+	}
+
 	private static String ifWith(String condition) {
 		return "{ \"type\": \"if\", \"condition\": \"" + condition + "\" }";
 	}
@@ -452,9 +563,46 @@ class ReferenceRulesTest {
 		return workflow;
 	}
 
+	/**
+	 * The correct workflow of {@link WorkflowFixture#withEachBlock()} with 4 more nodes. The connector operation
+	 * {@code getUser_1} and then {@code script_1} are between {@code getTickets_1} and the LOOP. The node {@code script_2} is
+	 * after {@code createCI_1} in {@code then} of the IF, and {@code script_3} is after {@code notify_1} in the first branch
+	 * of the Parallel.
+	 */
+	private static ObjectNode withScripts() {
+		ObjectNode workflow = WorkflowFixture.withEachBlock();
+		addNode(workflow, "script_2", "/draft/order/1/body/0/then", 1).put("type", "script").put("code", "return 5;");
+		addNode(workflow, "script_3", "/draft/order/1/body/1/branches/0", 1).put("type", "script")
+			.put("code", "return 5;");
+		addNode(workflow, "script_1", "/draft/order", 1).put("type", "script").put("code", "return { open: 5 };");
+		addNode(workflow, "getUser_1", "/draft/order", 1).put("type", "operation")
+			.put("connector", "6f1c2a")
+			.put("method", "GET")
+			.put("url", "{url}/users");
+		return workflow;
+	}
+
+	/**
+	 * @param list  the JSON Pointer of the list in the order that gets the entry of the node
+	 * @param index the index of the entry in the list
+	 * @return the new node, without a field
+	 */
+	private static ObjectNode addNode(ObjectNode workflow, String alias, String list, int index) {
+		((ArrayNode) workflow.at(list)).insertObject(index).put("alias", alias);
+		return ((ObjectNode) workflow.at("/draft/nodes")).putObject(alias);
+	}
+
+	/** Gives the script 1 input with the name {@code data}. */
+	private static void setInput(ObjectNode workflow, String script, String input) {
+		((ObjectNode) workflow.at("/draft/nodes/" + script)).putObject("inputs").set("data", JSON.readTree(input));
+	}
+
+	private static CheckResult examine(ObjectNode workflow) {
+		return WorkflowRules.examine(WorkflowBody.parse(workflow.toString().getBytes(UTF_8)).orElseThrow());
+	}
+
 	private static List<Found> errorsOf(ObjectNode workflow) {
-		return WorkflowRules.examine(WorkflowBody.parse(workflow.toString().getBytes(UTF_8)).orElseThrow())
-			.errors()
+		return examine(workflow).errors()
 			.stream()
 			.map(error -> new Found(error.alias(), error.path(), error.code().code()))
 			.toList();

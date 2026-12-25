@@ -22,6 +22,15 @@ public sealed interface OrderEntry {
 	}
 
 	/**
+	 * The entry of a script node, which sends no request and gives a result. It holds no list.
+	 *
+	 * @param alias the alias of the script node
+	 */
+	record Script(String alias) implements OrderEntry {
+
+	}
+
+	/**
 	 * The entry of an IF. A run executes 1 of its 2 lists.
 	 *
 	 * @param alias     the alias of the IF

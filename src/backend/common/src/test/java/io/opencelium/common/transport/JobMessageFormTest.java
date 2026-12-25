@@ -38,7 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * in a format that it does not know, and it never gives a part of a run ID or a text that is no run ID.</li>
  * <li>The data: 1 JSON text. A reader gives the same data that the writer got, with each digit of each number and with
  * the order of the keys. It refuses a text with a field that the form does not have, and a text without a field that
- * the form has.</li>
+ * the form has. The entry of a script has only the alias, the same as the entry of a node that sends a request, and the
+ * type of the node tells the reader which of the 2 it is.</li>
  * </ul>
  */
 class JobMessageFormTest {
@@ -79,11 +80,86 @@ class JobMessageFormTest {
 			new OrderEntry.If("if_2", List.of(), List.of()), new OrderEntry.Loop("loop_2", List.of()),
 			new OrderEntry.Parallel("parallel_2", List.of(List.of(), List.of())));
 
+	private static final String NODES_WITH_SCRIPTS = """
+			{
+			  "script_1": { "type": "script", "inputs": { "limit": "{#global.limit}" }, "code": "return { a: '\\\\n{#' };\\n" },
+			  "getTickets_1": { "type": "request", "method": "GET", "url": "https://desk.example.com/tickets" },
+			  "loop_1": { "type": "loop", "items": "{#getTickets_1.rs.body.$.result[*]}" },
+			  "if_1": { "type": "if", "condition": "{#script_1.result.$.a} == 'open'" },
+			  "script_2": { "type": "script", "code": "return 2;" },
+			  "createCI_1": { "type": "request", "method": "POST", "url": "https://cmdb.example.com/objects" },
+			  "script_3": { "type": "script", "code": "return 3;" },
+			  "parallel_1": { "type": "parallel" },
+			  "script_4": { "type": "script", "code": "return 4;" },
+			  "notify_1": { "type": "request", "method": "GET", "url": "https://chat.example.com" },
+			  "script_5": { "type": "script", "code": "return 5;" }
+			}
+			""";
+
+	/** The order of {@link #NODES_WITH_SCRIPTS}, with a script in each kind of list. */
+	private static final List<OrderEntry> ORDER_WITH_SCRIPTS = List.of(new OrderEntry.Script("script_1"),
+			new OrderEntry.Step("getTickets_1"),
+			new OrderEntry.Loop("loop_1", List.of(
+					new OrderEntry.If("if_1", List.of(new OrderEntry.Script("script_2"), new OrderEntry.Step("createCI_1")),
+							List.of(new OrderEntry.Script("script_3"))),
+					new OrderEntry.Parallel("parallel_1",
+							List.of(List.of(new OrderEntry.Script("script_4")), List.of(new OrderEntry.Step("notify_1")))),
+					new OrderEntry.Script("script_5"))));
+
 	@Test
 	void readGivesTheSameJobMessageWhenWriteMadeTheText() throws IOException {
 		JobMessage message = aJobMessage(nodes(NODES));
 
 		assertEquals(Optional.of(message), read(textOf(message)));
+	}
+
+	/** Each list also has an entry of a node that sends a request, before or after the script. */
+	@Test
+	void readGivesTheSameJobMessageWhenAScriptIsInEachListOfTheOrder() throws IOException {
+		JobMessage message = aJobMessage(nodes(NODES_WITH_SCRIPTS), ORDER_WITH_SCRIPTS);
+
+		assertEquals(Optional.of(message), read(textOf(message)));
+	}
+
+	@Test
+	void writeGivesOnlyTheAliasWhenTheEntryIsTheOneOfAScript() throws IOException {
+		JsonNode json = JSON.readTree(textOf(aJobMessage(nodes(NODES_WITH_SCRIPTS), ORDER_WITH_SCRIPTS)));
+
+		assertEquals(JSON.readTree("""
+				[
+				  { "alias": "script_1" },
+				  { "alias": "getTickets_1" },
+				  { "alias": "loop_1", "body": [
+				    { "alias": "if_1",
+				      "then": [ { "alias": "script_2" }, { "alias": "createCI_1" } ], "else": [ { "alias": "script_3" } ] },
+				    { "alias": "parallel_1", "branches": [ [ { "alias": "script_4" } ], [ { "alias": "notify_1" } ] ] },
+				    { "alias": "script_5" }
+				  ] }
+				]
+				"""), json.at("/workflow/order"));
+	}
+
+	/** Each entry has only its alias, and only the first node is a script. One node is a text, and none has the last alias. */
+	@Test
+	void readGivesTheEntryOfAScriptOnlyWhenTheNodeWithTheAliasIsAScript() throws IOException {
+		Map<String, Object> nodes = nodes("""
+				{
+				  "script_1": { "type": "script", "code": "return 5;" },
+				  "script_2": { "type": "request", "code": "return 5;" },
+				  "script_3": { "type": "Script" }, "script_4": { "type": 5 }, "script_5": {},
+				  "script_6": { "inputs": { "type": "script" } }, "script_7": "script"
+				}
+				""");
+		List<String> aliases = List.of("script_1", "script_2", "script_3", "script_4", "script_5", "script_6", "script_7",
+				"script_9");
+		List<OrderEntry> steps = aliases.stream().map(alias -> (OrderEntry) new OrderEntry.Step(alias)).toList();
+
+		JobMessage read = read(textOf(aJobMessage(nodes, steps))).orElseThrow();
+
+		assertEquals(List.of(new OrderEntry.Script("script_1"), new OrderEntry.Step("script_2"),
+				new OrderEntry.Step("script_3"), new OrderEntry.Step("script_4"), new OrderEntry.Step("script_5"),
+				new OrderEntry.Step("script_6"), new OrderEntry.Step("script_7"), new OrderEntry.Step("script_9")),
+				read.order());
 	}
 
 	/** An equal map can have another order of the keys, and an external system can need the order of its body. */
@@ -257,7 +333,11 @@ class JobMessageFormTest {
 	}
 
 	private static JobMessage aJobMessage(Map<String, Object> nodes) {
-		return new JobMessage(RUN, TenantId.of("acme"), "user", Instant.parse("2030-01-02T03:00:00Z"), nodes, ORDER,
+		return aJobMessage(nodes, ORDER);
+	}
+
+	private static JobMessage aJobMessage(Map<String, Object> nodes, List<OrderEntry> order) {
+		return new JobMessage(RUN, TenantId.of("acme"), "user", Instant.parse("2030-01-02T03:00:00Z"), nodes, order,
 				new RunSettings("Europe/Berlin", 86_400, false), new RunLimits(20, 5, 1000, 500, 6, 10_000));
 	}
 

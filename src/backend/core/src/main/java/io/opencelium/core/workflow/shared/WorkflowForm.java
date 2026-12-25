@@ -128,6 +128,8 @@ public record WorkflowForm(
 	 * @param protocol    the protocol
 	 * @param contentType the media type of the body of the request
 	 * @param request     the values of the request
+	 * @param code        the JavaScript code of a script node
+	 * @param inputs      the value of each input of a script node by its name
 	 * @param condition   the expression of an IF node
 	 * @param items       the expression of a LOOP node
 	 * @param concurrency the number of rounds at the same time
@@ -136,7 +138,7 @@ public record WorkflowForm(
 			+ " not have is an error.")
 	record NodeForm(
 			@Schema(description = "The node type.", requiredMode = Schema.RequiredMode.REQUIRED,
-					allowableValues = { "operation", "request", "if", "loop", "parallel" }) String type,
+					allowableValues = { "operation", "request", "script", "if", "loop", "parallel" }) String type,
 			@Schema(description = "The name of the node, a text of 100 characters or less.") String name,
 			@Schema(description = "Necessary in an operation node, and only there: the connector key. The OpenCelium user"
 					+ " needs the access level execute on the connector. In a change of a workflow, a node without a"
@@ -160,6 +162,18 @@ public record WorkflowForm(
 			String contentType,
 			@Schema(description = "Only in an operation node and in a request node: the values of the request.")
 			RequestForm request,
+			@Schema(description = "Necessary in a script node, and only there: the code, which is the body of 1 JavaScript"
+					+ " function in the strict mode. It has more than white space. The code reads each input as a"
+					+ " variable with the name of the input, and the statement return gives the result to later nodes. A run"
+					+ " replaces no reference and no placeholder in the code, so code with {#, the start of a reference,"
+					+ " gives a warning.") String code,
+			@Schema(description = "Only in a script node: the inputs of the code, by name, 50 or less. A name has 1 to 100"
+					+ " characters: first a letter, and then letters, digits and _. It is not a reserved word of the strict"
+					+ " mode of JavaScript, for example class or let, and it is not eval or arguments. Each value is a JSON"
+					+ " value, and an object with only the key $oc_expr and a text is an expression. A text can hold"
+					+ " references, by the rules of a text in a request. A script gets no secret, so no input can name a"
+					+ " secret global variable. A placeholder outside an expression is only a text, and an expression cannot"
+					+ " have a placeholder, because the node has no connector.") Map<String, Object> inputs,
 			@Schema(description = "Necessary in an if node, and only there: the condition, an expression. It cannot have a"
 					+ " placeholder, because the node has no connector.") String condition,
 			@Schema(description = "Necessary in a loop node, and only there: the expression that gives the list. It cannot"
@@ -178,7 +192,8 @@ public record WorkflowForm(
 	@Schema(name = "WorkflowNodeRequest", description = "The values of a request. Each value is a JSON value, and an"
 			+ " object with only the key $oc_expr and a text is an expression. The full path, query or header cannot be"
 			+ " an expression. A text can hold references, for example {#createCI_1.rs.body.$.id} for a value of the"
-			+ " response of a node before this node, {#createCI_1.rs.body} for the full body of that response, or"
+			+ " response of a node before this node, {#createCI_1.rs.body} for the full body of that response,"
+			+ " {#script_1.result.$.open} for a value of the result of a script node before this node, or"
 			+ " {#global.limit} for the value of a global variable. In an"
 			+ " expression, a reference in a quoted text is only a text and gives a warning. A placeholder in an expression,"
 			+ " for example {url}, names a public item of the connector of the node, so an expression of a request node"

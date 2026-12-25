@@ -38,6 +38,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>A header of a raw request can hold a secret global variable when the address of the node is an address of that
  * global variable. Another address, and a URL without an address, give {@code secret-address-refused}: an error at a new
  * node and at a changed node, and a warning at a node without a change.</li>
+ * <li>A script gets no secret, so an input of a script never holds a secret global variable. It gives
+ * {@code secret-not-in-header} in the same cases. The code of a script names no global variable.</li>
  * <li>No reference reads the headers of the request of a node with a secret global variable, also not a header without
  * the secret. The text with that reference gets the error {@code secret-read-by-reference}, also in a node without a
  * change.</li>
@@ -54,6 +56,8 @@ class SecretPlaceRulesTest {
 	private static final String NOT_USABLE = "global-variable-not-usable";
 
 	private static final String ADDRESS_REFUSED = "secret-address-refused";
+
+	private static final String NOT_IN_HEADER = "secret-not-in-header";
 
 	private static final String READ_BY_REFERENCE = "secret-read-by-reference";
 
@@ -191,10 +195,56 @@ class SecretPlaceRulesTest {
 						"""),
 				arguments("/condition", "if_1", "{ \"type\": \"if\", \"condition\": \"TEXT == 'a'\" }"),
 				arguments("/items", "loop_1", "{ \"type\": \"loop\", \"items\": \"TEXT\" }"),
+				arguments("/inputs/key", "script_1", script("{ \"key\": \"TEXT\" }")),
 				arguments("/request/body/list/0/$oc_expr", "request_1",
 						reader("{ \"list\": [ { \"$oc_expr\": \"TEXT\" } ] }")),
 				arguments("/request/header/Authorization", "request_1",
 						request("https://chat.example.com/messages", "{ \"Authorization\": \"TEXT\" }")));
+	}
+
+	/** The row has the value of the input {@code token} and the path of the text in it. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			"{#global.chatToken}"                                      | ``
+			"Bearer {#global.chatToken} of {#global.team}"             | ``
+			[ "first", { "a/b": "{#global.chatToken}" } ]              | /1/a~1b
+			{ "$oc_expr": "concat('Bearer ', {#global.chatToken})" }   | /$oc_expr
+			""")
+	void examineGivesAnErrorAtTheTextWhenAnInputOfAScriptNamesASecret(String input, String path) {
+		CheckResult result = examineNew(
+				WorkflowFixture.withNode("script_1", script("{ \"team\": \"{#global.team}\", \"token\": " + input + " }")));
+
+		assertThat(found(result.errors()))
+			.containsExactly(new Found("script_1", "/draft/nodes/script_1/inputs/token" + path, NOT_IN_HEADER));
+	}
+
+	/** The global variable can become a secret after the save of the workflow. Only the second script has a change. */
+	@Test
+	void examineAndWarningsOfGiveAWarningAtAScriptWithoutAChangeWhenItsInputNamesASecret() {
+		String script = script("{ \"token\": \"{#global.chatToken}\" }");
+		ObjectNode stored = workflow(Map.of("same_1", script, "changed_1", script));
+		ObjectNode sent = workflow(Map.of("same_1", script, "changed_1", script.replace("return 5;", "return 6;")));
+
+		CheckResult save = examineChange(sent, stored);
+		CheckResult read = WorkflowRules.warningsOf(body(stored), UnaryOperator.identity(), facts);
+
+		Found same = new Found("same_1", "/draft/nodes/same_1/inputs/token", NOT_IN_HEADER);
+		Found changed = new Found("changed_1", "/draft/nodes/changed_1/inputs/token", NOT_IN_HEADER);
+		assertThat(found(save.errors())).as("the errors of the save").containsExactly(changed);
+		assertThat(found(save.warnings())).as("the warnings of the save").containsExactly(same);
+		assertThat(found(read.errors())).as("the errors of the read").isEmpty();
+		assertThat(found(read.warnings())).as("the warnings of the read").containsExactlyInAnyOrder(same, changed);
+	}
+
+	/** The engine replaces no reference in the code, so the text there gives the script no secret. */
+	@Test
+	void examineGivesNoErrorWhenOnlyTheCodeOfAScriptNamesTheSecret() {
+		CheckResult result = examineNew(WorkflowFixture.withNode("script_1",
+				script("{ \"team\": \"{#global.team}\" }").replace("return 5;", "return '{#global.chatToken}';")));
+
+		assertThat(found(result.errors())).as("the errors").isEmpty();
+		assertThat(found(result.warnings())).as("the warnings")
+			.containsExactly(new Found("script_1", "/draft/nodes/script_1/code", "reference-in-code"));
 	}
 
 	/** The node with the secret is in a LOOP, and the reader is after the LOOP. */
@@ -395,6 +445,11 @@ class SecretPlaceRulesTest {
 	private static String request(String url, String header) {
 		return "{ \"type\": \"request\", \"method\": \"POST\", \"url\": \"" + url + "\", \"request\": { \"header\": "
 				+ header + " } }";
+	}
+
+	/** @param inputs the JSON text of the inputs of the script node */
+	private static String script(String inputs) {
+		return "{ \"type\": \"script\", \"inputs\": " + inputs + ", \"code\": \"return 5;\" }";
 	}
 
 	/** @param body the JSON text of the body of the raw request */

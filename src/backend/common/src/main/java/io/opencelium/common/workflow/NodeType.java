@@ -14,6 +14,9 @@ public enum NodeType {
 	/** 1 request without a connector: the node holds the target, the headers and the body. */
 	REQUEST("request"),
 
+	/** JavaScript code with a list of its inputs. It sends no request and gives its result to later nodes. */
+	SCRIPT("script"),
+
 	/** A decision: the data goes to 1 of 2 branches. */
 	IF("if"),
 
