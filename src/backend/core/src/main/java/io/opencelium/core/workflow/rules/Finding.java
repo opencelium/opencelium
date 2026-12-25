@@ -14,7 +14,9 @@ package io.opencelium.core.workflow.rules;
  * @param position the index of the incorrect character, or of the start of the incorrect placeholder, in the expression
  *                 at the part, from 0, as the reader of an expression counts it; {@code null} for a finding that names no
  *                 place in a text
+ * @param line     the number of the line with the syntax error in the code of a script at the part, from 1; {@code null}
+ *                 when the script engine gives none, and for a finding of another kind
  */
-public record Finding(String alias, String path, CheckCode code, String message, Integer position) {
+public record Finding(String alias, String path, CheckCode code, String message, Integer position, Integer line) {
 
 }

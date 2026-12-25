@@ -21,7 +21,7 @@ Until task 3 is done, core keeps a script without an examination of its code. No
 - **Hand test:** 1. Save a script with `const y = ;` in line 2; expect `script-syntax` with line 2. 2. Save the code `}`, `x();`, `function b() {` in 3 lines; expect `script-syntax`. 3. Save `while (true) {}`; expect a normal save. 4. Save 1 `let` with 49,000 characters of names; expect `script-outside-limits` after approximately 1 second. 5. Start core in the cloud mode and save a script; expect `script-service-missing`.
 - **Size:** approximately 500 lines, above the target: a sandbox without its limits must not go to `next`.
 - **Depends on:** tasks 1, 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(execution): fail a run with a script before its first request
 - **Criteria:** no criterion of its own: the first line of "Out of scope", and the code `script-not-supported` of the workflows-run-start spec

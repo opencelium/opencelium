@@ -15,6 +15,10 @@ dependencies {
 	// The regular expressions of the OCEL patterns: the time of a search is linear, and from version 1.9 a pattern has a
 	// largest size. The BOM of Spring Boot does not set its version.
 	implementation 'com.google.re2j:re2j:1.9'
+	// The script engine: QuickJS in the sandbox of Endive, without native code. The BOM of Spring Boot does not set its
+	// version. The public lists of vulnerabilities do not name the QuickJS in this jar, so read the releases of QuickJS4J
+	// before each release of OpenCelium.
+	implementation 'io.roastedroot:quickjs4j-core:0.2.0'
 
 	testImplementation 'org.junit.jupiter:junit-jupiter'
 	// The external system of the tests of the request client; the BOM of Spring Boot does not set its version.

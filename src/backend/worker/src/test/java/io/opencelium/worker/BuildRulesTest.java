@@ -14,12 +14,15 @@ import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.EvaluationResult;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.UrlResource;
+
+import io.opencelium.execution.script.QuickJsScriptEngine;
 
 import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
@@ -30,9 +33,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The build rules of this module: no {@code @Value}; no key material, because only the packages core.secrets of core and
- * execution.secrets of the execution module hold key material; and no HTTP client, because only the request client of the
- * execution module makes one. Each rule passes on the classes of the module and fails on a sample class that breaks it;
- * the report of a failure names the rule and the class.
+ * execution.secrets of the execution module hold key material; no HTTP client, because only the request client of the
+ * execution module makes one; no library of the script engine, because only the package execution.script uses them; and no
+ * script engine, because only the package core.config.script of core makes it. Each rule passes on the classes of the
+ * module and fails on a sample class that breaks it; the report of a failure names the rule and the class.
  */
 class BuildRulesTest {
 
@@ -85,6 +89,24 @@ class BuildRulesTest {
 		.because("another client sends a request without the check of the accepted addresses, the proxy and the limits;"
 				+ " use the request client of execution.request");
 
+	static final ArchRule SCRIPT_LIBRARIES_ONLY_IN_SCRIPT = noClasses().should()
+		.dependOnClassesThat()
+		.resideInAnyPackage("io.roastedroot.quickjs4j..", "run.endive..")
+		.as("QuickJS4J and Endive only in execution.script")
+		.because("another class can start a sandbox without the limits of time and memory; use the script engine of"
+				+ " execution.script");
+
+	private static final DescribedPredicate<JavaAccess<?>> MAKE_OF_THE_SCRIPT_ENGINE = describe(
+			"the make of the script engine with QuickJS",
+			access -> access.getTargetOwner().isEquivalentTo(QuickJsScriptEngine.class)
+					&& JavaConstructor.CONSTRUCTOR_NAME.equals(access.getName()));
+
+	static final ArchRule SCRIPT_ENGINE_MADE_ONLY_IN_CORE = noClasses().should()
+		.accessTargetWhere(MAKE_OF_THE_SCRIPT_ENGINE)
+		.as("Only core.config.script makes the script engine with QuickJS")
+		.because("only core knows the deployment mode, and the cloud mode must have no QuickJS; the caller gives the script"
+				+ " engine");
+
 	@Test
 	void noValueAnnotationPassesWhenTheCodeOfTheModuleIsImported() {
 		NO_VALUE_ANNOTATION.check(MODULE);
@@ -113,6 +135,27 @@ class BuildRulesTest {
 	@Test
 	void oneHttpClientFailsWhenAClassMakesAClientOfSpring() {
 		assertFails(ONE_HTTP_CLIENT, "io.opencelium.buildrules.SpringClientSample");
+	}
+
+	@Test
+	void scriptLibrariesOnlyInScriptPassesWhenTheCodeOfTheModuleIsImported() {
+		SCRIPT_LIBRARIES_ONLY_IN_SCRIPT.check(MODULE);
+	}
+
+	/** The compiler of this module does not see the 2 libraries, so the sample is a class of QuickJS4J that uses Endive. */
+	@Test
+	void scriptLibrariesOnlyInScriptFailsWhenAClassUsesALibraryOfTheScriptEngine() {
+		assertFails(SCRIPT_LIBRARIES_ONLY_IN_SCRIPT, "io.roastedroot.quickjs4j.core.Engine");
+	}
+
+	@Test
+	void scriptEngineMadeOnlyInCorePassesWhenTheCodeOfTheModuleIsImported() {
+		SCRIPT_ENGINE_MADE_ONLY_IN_CORE.check(MODULE);
+	}
+
+	@Test
+	void scriptEngineMadeOnlyInCoreFailsWhenAClassMakesTheScriptEngine() {
+		assertFails(SCRIPT_ENGINE_MADE_ONLY_IN_CORE, "io.opencelium.buildrules.ScriptEngineSample");
 	}
 
 	/** The rule fails on the sample, and the report names the rule and the class. */

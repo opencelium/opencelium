@@ -203,7 +203,7 @@ final class Findings {
 	}
 
 	private static Finding findingOf(JsonPart part, CheckCode code, String message, Integer position) {
-		return new Finding(aliasOf(part), pointer(part.steps()), code, message, position);
+		return new Finding(aliasOf(part), pointer(part.steps()), code, message, position, null);
 	}
 
 	/**

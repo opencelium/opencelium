@@ -17,6 +17,7 @@ import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowSettings;
 import io.opencelium.execution.reference.ReferencePath;
+import io.opencelium.execution.script.ScriptEngine;
 
 import static io.opencelium.core.workflow.rules.FieldTable.Field.necessary;
 import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
@@ -109,6 +110,17 @@ public final class WorkflowRules {
 	static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes,
 			UnaryOperator<Set<String>> usableConnectors) {
 		return examine(body, storedNodes, usableConnectors, GlobalVariableRules::eachUsable);
+	}
+
+	/**
+	 * Examines a workflow with stored nodes and with the script engine of the installation. Each connector, each global
+	 * variable and each placeholder of a node with a connector passes.
+	 *
+	 * @param scriptEngine the script engine that examines the code of each script in a new or changed node; empty for an
+	 *                     installation without one, which refuses such a script
+	 */
+	static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes, Optional<ScriptEngine> scriptEngine) {
+		throw new UnsupportedOperationException();
 	}
 
 	/** Examines a workflow with stored nodes for its owner, for whom a change of the order has no effect on the rules. */

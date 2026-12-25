@@ -27,6 +27,7 @@ import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
@@ -77,6 +78,7 @@ import io.opencelium.core.authz.StoredSender;
 import io.opencelium.core.secrets.keys.DekAccess;
 import io.opencelium.core.secrets.keys.DekWrapper;
 import io.opencelium.core.secrets.keys.RootKey;
+import io.opencelium.execution.script.QuickJsScriptEngine;
 
 import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.base.DescribedPredicate.not;
@@ -436,6 +438,26 @@ class BuildRulesTest {
 		.as("Only execution.request and core.auth.oidc make an HTTP client")
 		.because("another client sends a request without the check of the accepted addresses, the proxy and the limits;"
 				+ " use the request client of execution.request");
+
+	static final ArchRule SCRIPT_LIBRARIES_ONLY_IN_SCRIPT = noClasses().should()
+		.dependOnClassesThat()
+		.resideInAnyPackage("io.roastedroot.quickjs4j..", "run.endive..")
+		.as("QuickJS4J and Endive only in execution.script")
+		.because("another class can start a sandbox without the limits of time and memory; use the script engine of"
+				+ " execution.script");
+
+	private static final DescribedPredicate<JavaAccess<?>> MAKE_OF_THE_SCRIPT_ENGINE = describe(
+			"the make of the script engine with QuickJS",
+			access -> access.getTargetOwner().isEquivalentTo(QuickJsScriptEngine.class)
+					&& JavaConstructor.CONSTRUCTOR_NAME.equals(access.getName()));
+
+	static final ArchRule SCRIPT_ENGINE_MADE_ONLY_IN_CONFIG = noClasses().that()
+		.resideOutsideOfPackage("io.opencelium.core.config.script..")
+		.should()
+		.accessTargetWhere(MAKE_OF_THE_SCRIPT_ENGINE)
+		.as("Only core.config.script makes the script engine with QuickJS")
+		.because("the cloud mode must have no QuickJS, because a tenant must not get a path to the secrets of another tenant;"
+				+ " use the script engine of the installation");
 
 	@Test
 	void noValueAnnotationPassesWhenTheCodeOfCoreIsImported() {
@@ -812,6 +834,27 @@ class BuildRulesTest {
 	@Test
 	void oneHttpClientFailsWhenAClassOpensAUrl() {
 		assertFails(ONE_HTTP_CLIENT, SAMPLES + "UrlStreamSample");
+	}
+
+	@Test
+	void scriptLibrariesOnlyInScriptPassesWhenTheCodeOfCoreIsImported() {
+		SCRIPT_LIBRARIES_ONLY_IN_SCRIPT.check(CORE);
+	}
+
+	/** The compiler of core does not see the 2 libraries, so the sample is a class of QuickJS4J that uses Endive. */
+	@Test
+	void scriptLibrariesOnlyInScriptFailsWhenAClassUsesALibraryOfTheScriptEngine() {
+		assertFails(SCRIPT_LIBRARIES_ONLY_IN_SCRIPT, "io.roastedroot.quickjs4j.core.Engine");
+	}
+
+	@Test
+	void scriptEngineMadeOnlyInConfigPassesWhenTheCodeOfCoreIsImported() {
+		SCRIPT_ENGINE_MADE_ONLY_IN_CONFIG.check(CORE);
+	}
+
+	@Test
+	void scriptEngineMadeOnlyInConfigFailsWhenAClassOutsideMakesTheScriptEngine() {
+		assertFails(SCRIPT_ENGINE_MADE_ONLY_IN_CONFIG, SAMPLES + "ScriptEngineSample");
 	}
 
 	/**

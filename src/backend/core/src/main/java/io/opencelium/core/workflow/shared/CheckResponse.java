@@ -41,6 +41,8 @@ public record CheckResponse(
 	 *                 limit
 	 * @param position the index of the first incorrect character of an expression, or of the start of its first incorrect
 	 *                 placeholder; not in the JSON form for each other part
+	 * @param line     the number of the line with the syntax error in the code of a script, from 1; not in the JSON form for
+	 *                 each other part, and when the script engine gives none
 	 */
 	@Schema(name = "WorkflowFinding", description = "1 error or 1 warning of a workflow. It never holds a value of the"
 			+ " workflow.")
@@ -86,7 +88,10 @@ public record CheckResponse(
 					+ " characters of the expression, it is 0. For too many parentheses, lists and functions in each other,"
 					+ " it is the start of the first one above the limit. For a number with too many digits and for a"
 					+ " pattern above a limit, it is the start of the number or of the pattern.")
-			@JsonInclude(JsonInclude.Include.NON_NULL) Integer position) {
+			@JsonInclude(JsonInclude.Include.NON_NULL) Integer position,
+			@Schema(description = "Only for the code script-syntax: the number of the line with the error in the code of the"
+					+ " script, from 1. An error in a regular expression can have no line.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) Integer line) {
 
 		/** Only the code: the path repeats keys of the body, and the text of an error response shows each entry. */
 		@Override
