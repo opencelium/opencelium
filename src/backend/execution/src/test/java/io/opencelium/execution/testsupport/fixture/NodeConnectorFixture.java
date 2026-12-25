@@ -113,6 +113,17 @@ public final class NodeConnectorFixture {
 	}
 
 	/**
+	 * Gives the step item a lifetime, so that a run keeps its value. At the start, no step item has one.
+	 *
+	 * @param seconds the number of seconds from the full response of the authentication step
+	 */
+	public NodeConnectorFixture withLifetime(String name, int seconds) {
+		config.replaceAll(item -> item.name().equals(name)
+				? new ConfigItem(name, item.access(), item.required(), item.encode(), seconds, item.value()) : item);
+		return this;
+	}
+
+	/**
 	 * Adds 101 computed items, 1 more than the limit of such a sequence: {@code chain1} names {@code chain2}, and so on to
 	 * {@code chain101}.
 	 */

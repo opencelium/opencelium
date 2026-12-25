@@ -29,6 +29,7 @@ import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonO
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.placesOf;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.login;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.step;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.aRun;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
@@ -259,7 +260,7 @@ class OperationNodeAddressTest {
 
 	/** Executes the node 1 time, outside a LOOP and without a proxy. */
 	private NodeResult send(String json, NodeConnectorFixture connector, String protectedValue) {
-		return action.send(preparedOperation(action, node(ALIAS, json, connector.build())), List.of(),
+		return action.send(preparedOperation(action, node(ALIAS, json, connector.build())), List.of(), aRun(),
 				FakeNodeSecrets.withProtectedValue("password", protectedValue));
 	}
 

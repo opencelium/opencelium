@@ -27,14 +27,7 @@ Until task 8 is done, the preparation refuses each part of a node that has no im
 - **Criteria:** WRQ-03 (a placeholder), WRQ-05 (a fixed URL), WRQ-06 (the steps before the request), WRQ-09 (the error condition, no credential in a message or log line). **Status:** done
 
 ## Task 4: feat(execution): keep the authentication values for a run
-- **Criteria:** WRQ-06 (the kept value, the status code 401)
-- **Read:** plan: Modules and packages, Interfaces and contracts (the input), Risks; architecture: 6.5, decisions 13, 53, 73; execution-engine-arch: section 16
-- **Function:** The nodes of 1 run use the same values of the authentication steps, also when they execute at the same time. After the status code 401, the engine gets new values 1 time.
-- **Tests:** RunKeptValuesTest (unit, `execution.authentication`); NodeAuthenticationTest (unit with real HTTP, `execution.node`); NodeRequestExampleTest (unit, `execution.node`)
-- **Hand test:** 1. Run the example test with 2 nodes for `GET /private`; expect 1 login and 2 requests. 2. Start the 2 nodes on 2 threads; expect 1 login. 3. Make the external system refuse the first token; expect a second login and 1 repeat. 4. Remove the `lifetime` of the step item; expect 2 logins.
-- **Size:** approximately 200 lines
-- **Depends on:** task 3
-- **Status:** open
+- **Criteria:** WRQ-06 (the kept value, the status code 401). **Status:** done
 
 ## Task 5: feat(execution): read all pages of a list by number
 - **Criteria:** WRQ-06 (the authentication steps and the status code 401 of a page), WRQ-08 (the paging kinds `offset` and `page`, the limit of the pages, the size limit)

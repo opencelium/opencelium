@@ -30,6 +30,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.exists;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.response;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.aRun;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
@@ -92,7 +93,7 @@ class NodeErrorConditionTest {
 		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
 				action.send(preparedOperation(action, node(ALIAS, operationOf("GET", systemUrl() + "/private", """
 						"request": { "header": { "X-Value": "{credentials}" } }"""), connector.build())), List.of(37, 2),
-						FakeNodeSecrets.withProtectedValue("password", "Password-" + UUID.randomUUID())));
+						aRun(), FakeNodeSecrets.withProtectedValue("password", "Password-" + UUID.randomUUID())));
 
 		assertAll(() -> assertEquals("getPrivate_1", failed.alias()), () -> assertEquals(List.of(37, 2), failed.round()),
 				() -> assertEquals("/draft/nodes/getPrivate_1", failed.path()),
@@ -282,7 +283,7 @@ class NodeErrorConditionTest {
 		return action.send(
 				preparedOperation(action,
 						node(ALIAS, operationOf(systemUrl() + "/private"), LIMITS, connector.build())),
-				List.of(), FakeNodeSecrets.none());
+				List.of(), aRun(), FakeNodeSecrets.none());
 	}
 
 	private static NodeConnectorFixture aConnector() {

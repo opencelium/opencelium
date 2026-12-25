@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import io.opencelium.common.invoker.Header;
+import io.opencelium.execution.authentication.RunKeptValues;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.request.ProxyAddress;
@@ -48,6 +49,7 @@ import static io.opencelium.execution.testsupport.assertion.NodeAssertions.asser
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.placesOf;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.login;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.step;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.aRun;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
@@ -211,8 +213,9 @@ class OperationNodeSendTest {
 		PreparedNode prepared = preparedOperation(action,
 				node(ALIAS, withHeader("{token}"), aConnector().build()));
 
-		NodeResult first = action.send(prepared, List.of(0), secrets);
-		NodeResult second = action.send(prepared, List.of(1), secrets);
+		RunKeptValues run = aRun();
+		NodeResult first = action.send(prepared, List.of(0), run, secrets);
+		NodeResult second = action.send(prepared, List.of(1), run, secrets);
 
 		assertInstanceOf(NodeResult.Done.class, first, "the first execution");
 		assertInstanceOf(NodeResult.Done.class, second, "the second execution");
@@ -229,7 +232,8 @@ class OperationNodeSendTest {
 		NodeConnectorFixture connector = aConnector().withLimits(new RequestLimits(Duration.ofSeconds(10), true, 100));
 
 		NodeResult result = action.send(
-				preparedOperation(action, node(ALIAS, withHeader("{token}"), connector.build())), List.of(37, 2), secrets);
+				preparedOperation(action, node(ALIAS, withHeader("{token}"), connector.build())), List.of(37, 2),
+				aRun(), secrets);
 
 		assertEquals(new NodeResult.FailedRequest(ALIAS, List.of(37, 2), NODE, "login", statusCode, code, message, null),
 				result);
@@ -282,7 +286,7 @@ class OperationNodeSendTest {
 		PreparedNode prepared = preparedOperation(action, node(ALIAS, operationOf("GET", systemUrl() + "/private/:id", """
 				"request": { "path": { "id": "{room}" }, "header": { "X-Value": "{token}" } }"""), connector.build()));
 
-		IncorrectNode result = assertInstanceOf(IncorrectNode.class, action.send(prepared, List.of(),
+		IncorrectNode result = assertInstanceOf(IncorrectNode.class, action.send(prepared, List.of(), aRun(),
 				FakeNodeSecrets.withProtectedValue("password", password + afterThePassword)));
 
 		assertOnlyError(NODE + "/connector", NodeErrorCode.INCORRECT_VALUE, result);
@@ -504,7 +508,7 @@ class OperationNodeSendTest {
 				aConnector().build()));
 
 		IncorrectNode result = assertInstanceOf(IncorrectNode.class,
-				action.send(prepared, List.of(), withALineBreak));
+				action.send(prepared, List.of(), aRun(), withALineBreak));
 
 		assertEquals(List.of(NODE + "/request/path/id INCORRECT_VALUE",
 				NODE + "/request/header/X-Password INCORRECT_VALUE"), placesOf(result));
@@ -521,7 +525,7 @@ class OperationNodeSendTest {
 				"request": { "path": { "id": "{room}" }, "header": { "Authorization": "{token}" } }"""),
 				aConnector().build()));
 
-		NodeResult result = action.send(prepared, List.of(37, 2), secrets);
+		NodeResult result = action.send(prepared, List.of(37, 2), aRun(), secrets);
 
 		assertEquals(new NodeResult.FailedRequest(ALIAS, List.of(37, 2), NODE, null, null, NodeErrorCode.INCORRECT_VALUE,
 				"The path parameter id of the node getPrivate_1 cannot be empty, \".\" or \"..\". Set another value in the"
@@ -667,7 +671,7 @@ class OperationNodeSendTest {
 			.withLimits(new RequestLimits(Duration.ofSeconds(10), true, 10L * ResponseFixture.MB));
 
 		NodeResult result = action.send(preparedOperation(action, node(ALIAS, operationOf(systemUrl() + "/private"),
-				new PathLimits(1, 5, 1000), connector.build())), List.of(), secrets);
+				new PathLimits(1, 5, 1000), connector.build())), List.of(), aRun(), secrets);
 
 		assertFailedWithoutAResponse(NodeErrorCode.TOO_LARGE, "The response body of the request of the node getPrivate_1 is"
 				+ " larger than the size limit. Examine the request in the workflow.", 200, result);
@@ -683,7 +687,7 @@ class OperationNodeSendTest {
 					() -> Optional.of(proxyOf(proxy, proxyPassword)));
 
 			NodeResult result = action.send(
-					preparedOperation(action, node(ALIAS, withHeader("{token}"), aConnector().build())), List.of(),
+					preparedOperation(action, node(ALIAS, withHeader("{token}"), aConnector().build())), List.of(), aRun(),
 					withAProxy);
 
 			assertInstanceOf(NodeResult.Done.class, result);
@@ -704,7 +708,7 @@ class OperationNodeSendTest {
 					() -> Optional.of(proxyOf(proxy, "Other-" + UUID.randomUUID())));
 
 			NodeResult result = action.send(
-					preparedOperation(action, node(ALIAS, withHeader(value), aConnector().build())), List.of(),
+					preparedOperation(action, node(ALIAS, withHeader(value), aConnector().build())), List.of(), aRun(),
 					withAnIncorrectPassword);
 
 			assertEquals(new NodeResult.FailedRequest(ALIAS, List.of(), NODE, step, null, NodeErrorCode.PROXY, message,
@@ -724,7 +728,7 @@ class OperationNodeSendTest {
 
 	/** Executes the node 1 time, outside a LOOP and without a proxy. */
 	private NodeResult execute(String json, NodeConnectorFixture connector) {
-		return action.send(preparedOperation(action, node(ALIAS, json, connector.build())), List.of(), secrets);
+		return action.send(preparedOperation(action, node(ALIAS, json, connector.build())), List.of(), aRun(), secrets);
 	}
 
 	/** @return a node {@code GET /private} with the text as the header {@code X-Value} */
