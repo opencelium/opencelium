@@ -16,7 +16,7 @@ import io.opencelium.core.workflow.WorkflowRevision;
  * @param startBefore the latest start time: a run that waits at this time is failed
  * @param state       the state of the run
  * @param endedAt     the end of the run; {@code null} for a run that waits
- * @param errors      the reasons of a failed run; empty for a run that waits
+ * @param errors      the reasons of a failed run, at least 1; empty for a run that waits
  */
 public record RunView(String run, WorkflowRevision workflow, StartedBy startedBy, Instant requestedAt,
 		Instant startBefore, RunState state, Instant endedAt, List<RunError> errors) {

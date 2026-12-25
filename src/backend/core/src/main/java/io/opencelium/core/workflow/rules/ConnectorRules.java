@@ -8,12 +8,13 @@ import java.util.stream.Collectors;
 
 import io.opencelium.common.workflow.NodeType;
 import io.opencelium.core.tenant.json.StoredJson;
+import io.opencelium.core.workflow.ConnectorUse;
 
 /**
  * The rule of the connector of a connector operation: the OpenCelium user can use it. These rules only find the
  * connector keys of the nodes, and the caller knows which of them the OpenCelium user can use. An unknown connector key
  * and a connector without a sufficient access level are the same case here, so a finding does not show that a connector
- * exists.
+ * exists. For the start of a run, they give the connector of each node with its place, and the caller examines it.
  */
 final class ConnectorRules {
 
@@ -29,20 +30,36 @@ final class ConnectorRules {
 	 *         key and a key that is no text have an error of their own, so the result leaves them out.
 	 */
 	static List<JsonPart> notUsable(JsonPart draft, UnaryOperator<Set<String>> usableKeys) {
-		JsonPart nodes = draft.at(WorkflowRules.NODES);
-		if (!nodes.isObject()) {
-			return List.of();
-		}
-		List<JsonPart> connectors = nodes.children()
-			.filter(node -> connectorKeyOf(node).isPresent())
-			.map(node -> node.at(NodeRules.CONNECTOR))
-			.toList();
+		List<JsonPart> connectors = connectorsOf(draft);
 		if (connectors.isEmpty()) {
 			return List.of();
 		}
 		Set<String> usable = usableKeys
 			.apply(connectors.stream().map(connector -> (String) connector.value()).collect(Collectors.toSet()));
 		return connectors.stream().filter(connector -> !usable.contains(connector.value())).toList();
+	}
+
+	/**
+	 * @param draft the draft of a stored workflow
+	 * @return the connector key, the alias and the place of each node with a connector, in the order of the nodes
+	 */
+	static List<ConnectorUse> usesOf(JsonPart draft) {
+		return connectorsOf(draft).stream()
+			.map(connector -> new ConnectorUse((String) connector.value(),
+					(String) Findings.nodeOf(connector).step(), Findings.pointer(connector.steps())))
+			.toList();
+	}
+
+	/** The field with the connector key of each node that has a readable one. */
+	private static List<JsonPart> connectorsOf(JsonPart draft) {
+		JsonPart nodes = draft.at(WorkflowRules.NODES);
+		if (!nodes.isObject()) {
+			return List.of();
+		}
+		return nodes.children()
+			.filter(node -> connectorKeyOf(node).isPresent())
+			.map(node -> node.at(NodeRules.CONNECTOR))
+			.toList();
 	}
 
 	/**

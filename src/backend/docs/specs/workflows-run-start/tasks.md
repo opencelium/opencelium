@@ -13,14 +13,7 @@ From task 4, an example test helps with the hand tests, because a person cannot 
 - **Criteria:** WRS-01, WRS-02, WRS-06. **Status:** done
 
 ## Task 2: feat(core): refuse a run that the owner cannot do
-- **Criteria:** WRS-03 (the connectors, the missing value), WRS-04, WRS-05
-- **Read:** plan: Interfaces and contracts (the data of a run), Test strategy; architecture: 3.4, decisions 36, 41, 44, 48, 56, 59, 60, 62, 70
-- **Function:** The run record names each node whose connector the owner cannot use, and each missing required value. A run of a locked owner fails.
-- **Tests:** RunOwnerTest (unit, `core.authz`); RunCheckIntegrationTest, RunOwnerIntegrationTest (full application, `core.dispatch`); FeatureBoundariesTest (unit, `core`)
-- **Hand test:** 1. Take `execute` on 2 connectors from the owner and start; expect 2 errors with their aliases. 2. Give the owner the role `ADMIN`, log in and start; expect `waiting`. 3. Remove the role, keep the session JWT and start as the owner; expect the 2 errors. 4. Remove a required value of a connector; expect `values-missing` with the item name. 5. Lock the owner and start as another OpenCelium user; expect `owner-locked`.
-- **Size:** approximately 400 lines
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** WRS-03 (the connectors, the missing value), WRS-04, WRS-05. **Status:** done
 
 ## Task 3: feat(core): make the keys of the job messages at the start
 - **Criteria:** WRS-08, WRS-09 (the 2 key pairs)

@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.monitoring.RunDocument.StoredError;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.workflow.WorkflowLookup;
 import io.opencelium.core.workflow.WorkflowRevision;
@@ -23,6 +24,9 @@ import io.opencelium.core.workflow.WorkflowRevision;
  * calculates the state from the clock each time that it gives a run record, so the state is exact, and a restart of core
  * during the wait does not change it. The database keeps the state {@code waiting}, so a query for waiting runs needs the
  * latest start time as a condition too.
+ * <p>
+ * A run that failed at its start has the state {@code failed} in the database, with its end and its errors. The clock
+ * does not change it, and core does not start it again.
  */
 @Service
 public class RunService {
@@ -70,9 +74,37 @@ public class RunService {
 	 */
 	public RunView keepWaiting(WorkflowRevision workflow, StartedBy startedBy, Instant requestedAt,
 			Instant startBefore) {
+		return keep(workflow, startedBy, requestedAt, startBefore, RunState.WAITING, null, List.of());
+	}
+
+	/**
+	 * Keeps the run record of a run that failed before it could wait for its start, so that the run record shows the
+	 * result of each start. The run never ran, so its end is the time of the request. The caller examined the access of
+	 * the sender. The run record holds the times in milliseconds, as for {@link #keepWaiting}.
+	 *
+	 * @param workflow    the version of the workflow of the start
+	 * @param startedBy   who started the run
+	 * @param requestedAt the time of the request
+	 * @param startBefore the latest start time that the run would have
+	 * @param errors      the reasons, at least 1
+	 * @return the failed run record, with a new run ID
+	 * @throws IllegalArgumentException when there is no reason
+	 */
+	public RunView keepFailed(WorkflowRevision workflow, StartedBy startedBy, Instant requestedAt, Instant startBefore,
+			List<RunError> errors) {
+		if (errors.isEmpty()) {
+			throw new IllegalArgumentException("A failed run has at least 1 error.");
+		}
+		return keep(workflow, startedBy, requestedAt, startBefore, RunState.FAILED,
+				requestedAt.truncatedTo(ChronoUnit.MILLIS), errors);
+	}
+
+	private RunView keep(WorkflowRevision workflow, StartedBy startedBy, Instant requestedAt, Instant startBefore,
+			RunState state, Instant endedAt, List<RunError> errors) {
 		RunDocument run = new RunDocument(newId(), currentTenant.get().value(), workflow.key(), workflow.name(),
-				workflow.revision(), startedBy.kind(), startedBy.username(), RunState.WAITING.text(),
-				requestedAt.truncatedTo(ChronoUnit.MILLIS), startBefore.truncatedTo(ChronoUnit.MILLIS));
+				workflow.revision(), startedBy.kind(), startedBy.username(), state.text(),
+				requestedAt.truncatedTo(ChronoUnit.MILLIS), startBefore.truncatedTo(ChronoUnit.MILLIS), endedAt,
+				errors.stream().map(StoredError::of).toList());
 		runs.insert(run);
 		return viewOf(run);
 	}
@@ -95,14 +127,20 @@ public class RunService {
 			.map(this::viewOf);
 	}
 
-	/** The only place that calculates the state of a run. At the latest start time itself, the run is failed. */
+	/**
+	 * The only place that calculates the state of a run. A stored failure stays as it is. A run that waits is failed at
+	 * the latest start time itself and after it.
+	 */
 	private RunView viewOf(RunDocument stored) {
-		if (!RunState.WAITING.text().equals(stored.state())) {
-			throw new IllegalStateException("A stored run record has an unknown state.");
-		}
-		return clock.instant().isBefore(stored.startBefore())
-				? viewOf(stored, RunState.WAITING, null, List.of())
-				: viewOf(stored, RunState.FAILED, stored.startBefore(), List.of(START_TOO_LATE));
+		RunState state = RunState.of(stored.state())
+			.orElseThrow(() -> new IllegalStateException("A stored run record has an unknown state."));
+		return switch (state) {
+			case FAILED -> viewOf(stored, RunState.FAILED, stored.endedAt(),
+					stored.errors().stream().map(StoredError::toError).toList());
+			case WAITING -> clock.instant().isBefore(stored.startBefore())
+					? viewOf(stored, RunState.WAITING, null, List.of())
+					: viewOf(stored, RunState.FAILED, stored.startBefore(), List.of(START_TOO_LATE));
+		};
 	}
 
 	private static RunView viewOf(RunDocument stored, RunState state, Instant endedAt, List<RunError> errors) {

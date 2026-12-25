@@ -8,8 +8,8 @@
  * that needs the access level admin), the same access rule as a condition of a query on the stored form of the
  * resource, the names of that stored form with the condition that matches the stored entry of 1 OpenCelium user, the
  * mapping between the stored form and the access rule with the build of a changed stored list, the refusal of an
- * access level that is too low, and the check of the stored sender for a change whose effect stays after the session JWT
- * expires.
+ * access level that is too low, the check of the stored sender for a change whose effect stays after the session JWT
+ * expires, and the lock state and the access levels of the owner of a workflow for a run.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

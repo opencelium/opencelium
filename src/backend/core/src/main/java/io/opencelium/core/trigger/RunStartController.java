@@ -53,11 +53,15 @@ class RunStartController {
 	@Operation(summary = "Start a workflow",
 			description = "Starts the last saved version of the workflow and gives the run record of the new run. The request"
 					+ " has no body. The OpenCelium user needs the access level execute on the workflow, no role, and no"
-					+ " access level on its connectors and its global variables. The run waits for its start until its"
-					+ " latest start time, which the setting runs.max-wait-minutes gives. A later change of the setting"
-					+ " does not change it. A sender that was deleted after its login gets the answer to a request without"
-					+ " a valid token.")
-	@ApiResponse(responseCode = "201", description = "The run record of the new run.",
+					+ " access level on its connectors and its global variables. The run uses the access levels of the"
+					+ " owner of the workflow, whoever starts it. Core examines the owner and the connector of each node"
+					+ " before the run. With an error, the run is failed at once, and the run record has all errors"
+					+ " together, 100 or less. Core does not start it again. Without an error, the run waits for its"
+					+ " start until its latest start time, which the setting runs.max-wait-minutes gives. A later change"
+					+ " of the setting does not change it. A sender that was deleted after its login gets the answer to a"
+					+ " request without a valid token.")
+	@ApiResponse(responseCode = "201", description = "The run record of the new run, also for a run that failed at the"
+			+ " checks before it: the field state tells the 2 cases apart.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = RunResponse.class)))
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"

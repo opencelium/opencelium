@@ -223,7 +223,7 @@ final class Findings {
 	}
 
 	/** In a JSON Pointer, {@code ~} is {@code ~0} and {@code /} is {@code ~1}, so that a key stays 1 step. */
-	private static String pointer(List<String> steps) {
+	static String pointer(List<String> steps) {
 		StringBuilder pointer = new StringBuilder();
 		for (String step : steps) {
 			pointer.append('/').append(step.replace("~", "~0").replace("/", "~1"));

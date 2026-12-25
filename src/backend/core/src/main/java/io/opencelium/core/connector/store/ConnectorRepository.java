@@ -1,10 +1,13 @@
 package io.opencelium.core.connector.store;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.bson.Document;
@@ -14,10 +17,12 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
 import io.opencelium.common.acl.AccessLevel;
+import io.opencelium.common.acl.AccessRule;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.StoredAclForm;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.connector.shared.ConnectorFields;
+import io.opencelium.core.connector.store.ConnectorDocument.StoredValue;
 import io.opencelium.core.share.StoredAcl;
 import io.opencelium.core.share.move.MovableResources;
 import io.opencelium.core.share.move.NameRevision;
@@ -52,7 +57,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * owner and no other field. The search for the connector keys that a user can use in a workflow carries the access
  * condition for the access level {@code execute}, and it gives the connector keys and no other field. The search for
  * the invoker keys of these connectors has the same condition, and it gives the connector key and the invoker key. The
- * read of the ACL entries has no access condition, and it gives only the owner and the ACL entries, because the service
+ * 2 reads for a run have no access condition, because the condition is for the sender of the request, and a run uses
+ * the access levels of the owner of the workflow. The first one gives the invoker keys of the connectors whose access
+ * rule passes the condition of the service, and the second one gives only the values, 1 connector at a time. The read
+ * of the ACL entries has no access condition, and it gives only the owner and the ACL entries, because the service
  * examines the access level first. The write of the ACL entries replaces the whole list with the access condition for
  * the access level {@code admin}, only when the stored list is still the list that the caller read, and it never
  * changes the revision number.
@@ -288,6 +296,48 @@ class ConnectorRepository implements MovableResources {
 	Optional<ConnectorDocument> findWithExecuteByKey(String userId, String key) {
 		return documents.findOne(ConnectorDocument.class, new Criteria().andOperator(where(ConnectorDocument.ID).is(key),
 				access.accessCondition(userId, AccessLevel.EXECUTE)));
+	}
+
+	/**
+	 * Reads only the owner, the ACL entries and the invoker key of the connectors with these keys, and keeps only the
+	 * invoker key. The query has no condition of the access control: the given condition decides on the access rule of
+	 * each connector.
+	 *
+	 * @param keys      the connector keys to look for; no key makes no query
+	 * @param condition decides from the owner and the ACL entries if the result has the connector
+	 * @return the invoker key of each connector of the current tenant among the keys that passes the condition, by
+	 *         connector key; empty when there is none
+	 * @throws IllegalStateException when a stored ACL entry of one of the connectors is unreadable, as
+	 *                               {@link StoredAclMapping#toRule} says
+	 */
+	Map<String, String> findInvokerKeysByAccess(Collection<String> keys, Predicate<AccessRule> condition) {
+		Map<String, String> invokerKeys = new HashMap<>();
+		if (keys.isEmpty()) {
+			return invokerKeys;
+		}
+		documents.forEachFields(ConnectorDocument.class, where(ConnectorDocument.ID).in(keys), found -> {
+			if (condition.test(StoredAclMapping.toRule(found))) {
+				invokerKeys.put(found.getString(ConnectorDocument.ID), found.getString(ConnectorDocument.INVOKER));
+			}
+		}, ConnectorDocument.OWNER, ConnectorDocument.ACL, ConnectorDocument.INVOKER);
+		return invokerKeys;
+	}
+
+	/**
+	 * Gives the values of the connectors with these keys to the action, 1 connector at a time and in no order, because the
+	 * values of 1 connector can have some megabytes. The read has no condition of the access control and gives no owner
+	 * and no ACL entry, so the caller must have examined the access to each connector before.
+	 *
+	 * @param keys   the connector keys; no key makes no query
+	 * @param action gets the connector key and the stored values of each connector of the current tenant among the keys
+	 */
+	void forEachValues(Collection<String> keys, BiConsumer<String, List<StoredValue>> action) {
+		if (keys.isEmpty()) {
+			return;
+		}
+		documents.forEachFields(ConnectorDocument.class, where(ConnectorDocument.ID).in(keys),
+				found -> action.accept(found.getString(ConnectorDocument.ID), StoredValue.listOf(found)),
+				ConnectorDocument.VALUES);
 	}
 
 	/**

@@ -10,6 +10,7 @@ import java.util.function.UnaryOperator;
 
 import io.opencelium.common.workflow.Alias;
 import io.opencelium.core.variables.facts.VariableFacts;
+import io.opencelium.core.workflow.ConnectorUse;
 import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowSettings;
@@ -294,6 +295,20 @@ public final class WorkflowRules {
 		ContentTypeRules.examine(draft, findings);
 		ExpressionRules.quotedReferences(expressions, findings);
 		return findings.toResult(List.of());
+	}
+
+	/**
+	 * Finds the connector of each connector operation of a stored workflow for the start of a run. This method examines no
+	 * rule: the caller examines the connectors for the owner of the workflow. The nodes hold also those in a block of an
+	 * IF, a LOOP or a Parallel, so the result has these too.
+	 *
+	 * @param storedNodes the nodes of the stored workflow by alias, each as a JSON value
+	 * @return the connector key of each connector operation with the alias of the node and the JSON Pointer of the key, in
+	 *         the order of the nodes; a node of each other type gives nothing
+	 */
+	public static List<ConnectorUse> connectorUsesOf(Map<String, ?> storedNodes) {
+		return ConnectorRules
+			.usesOf(JsonPart.of(new WorkflowBody(Map.of(DRAFT, Map.of(NODES, storedNodes)))).at(DRAFT));
 	}
 
 	/**

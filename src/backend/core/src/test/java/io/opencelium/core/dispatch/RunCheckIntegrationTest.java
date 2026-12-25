@@ -8,12 +8,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.json.JSONException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -43,6 +48,7 @@ import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * Before a run, core examines each connector of the workflow for the owner of the workflow. A run with an error has the
@@ -57,9 +63,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * </ul>
  * The run record keeps its errors: a later read gives the same fields. It holds no value and no name of a connector.
  * <p>
- * In each test, the owner of the workflow does not own the connectors. The owner makes the workflow while it has
- * {@code execute} on them, and the owner of the connectors then changes something. The clock of the application stands
- * still during a start.
+ * In each test, the owner of the workflow does not own the connectors that give an error. The owner makes the workflow
+ * while it has {@code execute} on them, and the owner of the connectors then changes something. The clock of the
+ * application stands still during a start.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -258,6 +264,74 @@ class RunCheckIntegrationTest {
 	}
 
 	/**
+	 * The checks read 100 connectors at a time. The owner of the workflow owns the connectors of the first 100 nodes, and
+	 * lost {@code execute} on the connector of the last node.
+	 */
+	@Test
+	void startNamesTheLastNodeWhenTheOwnerCannotUseOnlyThe101stConnector() throws JSONException {
+		LoggedInUser owner = aMember();
+		LoggedInUser connectorOwner = aMember();
+		String invoker = ConnectorRequests.uploadTheConnectorDesk(mvc, owner);
+		Map<String, String> nodes = new LinkedHashMap<>();
+		for (int number = 1; number <= 100; number++) {
+			nodes.put("getTickets_" + number, operation(
+					ConnectorRequests.makeFromTheConnectorDesk(mvc, owner, invoker, "Desk Tickets " + number)));
+		}
+		String objects = ConnectorRequests.makeWithANewInvoker(mvc, connectorOwner);
+		ConnectorRequests.shareEach(mvc, mongo, connectorOwner, owner, "execute", objects);
+		nodes.put("getObjects_1", operation(objects));
+		String key = make(owner, WorkflowFixture.withNodes(nodes));
+		ConnectorRequests.shareEach(mvc, mongo, connectorOwner, owner, "none", objects);
+
+		MvcTestResult start = RunRequests.start(mvc, owner.sessionJwt(), key);
+
+		RunAssertions.assertFailed(start, """
+				[
+				  { "code": "connector-not-usable", "alias": "getObjects_1",
+				    "path": "/draft/nodes/getObjects_1/connector" }
+				]
+				""");
+	}
+
+	/**
+	 * The names of all errors together have 10,000 characters or less, and each name here has 100 characters. The 5 nodes
+	 * have the same connector, so each of the 5 errors could have the same names.
+	 *
+	 * @param items the number of required items without a value
+	 * @param names the number of item names in each of the 5 errors, in any order; an error without a name has no field
+	 *              {@code missing}
+	 */
+	@ParameterizedTest(name = "{0} items without a value")
+	@MethodSource("itemNamesOfFiveErrors")
+	void startGivesEachErrorAndLeavesOutItemNamesWhenTheNamesHaveMoreThan10000Characters(int items,
+			List<Integer> names) {
+		LoggedInUser owner = aMember();
+		LoggedInUser connectorOwner = aMember();
+		String status = makeAStatusDesk(connectorOwner, "Key-" + UUID.randomUUID());
+		ConnectorRequests.shareEach(mvc, mongo, connectorOwner, owner, "execute", status);
+		Map<String, String> nodes = new LinkedHashMap<>();
+		for (int number = 1; number <= 5; number++) {
+			nodes.put("getStatus_" + number, operation(status));
+		}
+		String key = make(owner, WorkflowFixture.withNodes(nodes));
+		replaceTheStatusDesk(connectorOwner, requiredItems(items));
+
+		List<Map<String, Object>> errors = RunAssertions
+			.errorsOfAFailed(RunRequests.start(mvc, owner.sessionJwt(), key));
+
+		assertThat(errors).extracting(error -> error.get("alias")).as("the aliases of the errors")
+			.containsExactlyInAnyOrderElementsOf(nodes.keySet());
+		assertThat(errors).allSatisfy(error -> assertThat(error).containsEntry("code", "values-missing"));
+		assertThat(errors).extracting(error -> error.containsKey("missing") ? ((List<?>) error.get("missing")).size() : 0)
+			.as("the number of item names in each error")
+			.containsExactlyInAnyOrderElementsOf(names);
+	}
+
+	static Stream<Arguments> itemNamesOfFiveErrors() {
+		return Stream.of(arguments(40, List.of(40, 40, 20, 0, 0)), arguments(4000, List.of(100, 0, 0, 0, 0)));
+	}
+
+	/**
 	 * After the start, the owner gets {@code execute} again, and the latest start time of the run goes by. The default admin
 	 * reads, because the session JWT of the owner is no longer valid at that time.
 	 */
@@ -307,6 +381,13 @@ class RunCheckIntegrationTest {
 		return ConnectorRequests.keyOf(ConnectorRequests.make(mvc, user.sessionJwt(),
 				ConnectorRequests.body("Status Prod", invokerKey, Map.of("url", STATUS_DESK_URL, "apiKey", apiKey))
 					.toString()));
+	}
+
+	/** The XML text of public required items, each with a name of 100 characters. */
+	private static String requiredItems(int number) {
+		return IntStream.range(0, number)
+			.mapToObj(item -> "<item name=\"%s%04d\" access=\"public\" required=\"true\"/>".formatted("n".repeat(96), item))
+			.collect(Collectors.joining("\n"));
 	}
 
 	/** Replaces the invoker {@code Status Desk} of the OpenCelium user with one that has more items. */

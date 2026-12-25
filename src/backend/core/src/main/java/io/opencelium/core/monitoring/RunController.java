@@ -48,8 +48,9 @@ class RunController {
 					+ " of the run. The start of a run gives no access to its run record. The workflow name, the revision"
 					+ " number and the username of the sender are those of the start. The state is that of the time of the"
 					+ " read: a run that did not start before its latest start time is failed with the code"
-					+ " start-too-late, and its end is the latest start time. After the delete of the workflow, its run"
-					+ " records do not exist for any OpenCelium user.")
+					+ " start-too-late, and its end is the latest start time. A run that failed at its start keeps its"
+					+ " end and its errors. After the delete of the workflow, its run records do not exist for any"
+					+ " OpenCelium user.")
 	@ApiResponse(responseCode = "200", description = "The run record.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = RunResponse.class)))

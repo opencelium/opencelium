@@ -39,7 +39,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * of the request, from the security context of Spring Security, must pass the rule {@link TenantAdmin}, and the name of
  * the login must be the user ID that the caller gives. For the access level of any other OpenCelium user, and without
  * a login, the access rule is the owner and the ACL entries only. The condition {@link #listCondition} leaves the rule
- * out, for the list of the resources that an OpenCelium user owns or that are shared with the user.
+ * out, for the list of the resources that an OpenCelium user owns or that are shared with the user. For a run, the
+ * login of the request has no effect: the run uses the access levels of the owner of the workflow, and
+ * {@link #readRunOwner} takes the role of the owner from the database.
  * <p>
  * Only an operation on the ACL entries needs the access level admin, and an ACL entry stays after the session JWT of its
  * sender expires. Thus, for an operation that needs admin, the rule "tenant admin" also reads the stored sender
@@ -191,13 +193,19 @@ public final class ResourceAccess {
 	/**
 	 * Reads the owner of a workflow for the checks before a run. The run uses the access levels of the owner, and another
 	 * OpenCelium user can start it, so the login of the current request has no effect on the result, also when it is the
-	 * login of the owner: the lock state and the roles come from the database of the current tenant.
+	 * login of the owner: the lock state and the roles come from the database of the current tenant. In the cloud mode,
+	 * core knows no lock and no role gives an access level, so it reads nothing.
 	 *
 	 * @param ownerId the user ID of the owner of the workflow
 	 * @return the owner with its lock state and its access levels, also when the current tenant has no such OpenCelium user
 	 */
 	public RunOwner readRunOwner(String ownerId) {
-		throw new UnsupportedOperationException("The read of the owner of a run is not implemented.");
+		if (deploymentMode != DeploymentMode.SELF_HOST) {
+			return new RunOwner(ownerId, false, false);
+		}
+		return senders.find(ownerId)
+			.map(stored -> new RunOwner(ownerId, stored.locked(), stored.roles().contains(Roles.ADMIN)))
+			.orElseGet(() -> new RunOwner(ownerId, true, false));
 	}
 
 	/**
