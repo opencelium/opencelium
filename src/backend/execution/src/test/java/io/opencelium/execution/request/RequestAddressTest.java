@@ -1,5 +1,6 @@
 package io.opencelium.execution.request;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -11,10 +12,14 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import io.opencelium.common.invoker.ConfigItem;
+import io.opencelium.execution.testsupport.fixture.HashCodes;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -34,6 +39,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * each placeholder counts its text again. Above this limit the URL has no address. The other characters of the URL do
  * not count. The addresses of several URLs, for example of each request of an invoker, have 1 count for all of them,
  * in the order of the URLs: the URL that goes above the limit and each URL after it have no address.
+ * <p>
+ * The order of the addresses is consistent with {@code equals}, so that a hash table with many addresses of 1 hash code
+ * can use it. An invoker can have many URLs with such addresses, and they do not make the addresses slow.
  * <p>
  * The config of the tests has the public items {@code url}, {@code scheme}, {@code host}, {@code port} and
  * {@code team}, the protected item {@code apiKey} and the private item {@code session}.
@@ -280,6 +288,48 @@ class RequestAddressTest {
 				"https://a.example.com/users", "HTTPS://B.example.com:443/status");
 
 		assertEquals(List.of("https://b.example.com:443", "https://a.example.com:443"), textsOf(urls, Map.of()));
+	}
+
+	@Test
+	void allOfEndsInAShortTimeWhenManyAddressesHaveOneHashCode() {
+		List<String> urls = HashCodes.hostsWithOneHashCode(131_072)
+			.map(host -> "https://" + host + ".example.com/tickets")
+			.toList();
+
+		List<String> addresses = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> textsOf(urls, Map.of()));
+
+		assertEquals(urls.size(), addresses.size());
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("addressesInTheirOrder")
+	void compareToGivesTheOrderInBothDirectionsWhenTheAddressesAreDifferent(String difference, RequestAddress first,
+			RequestAddress second) {
+		assertAll(() -> assertTrue(first.compareTo(second) < 0, "the first address is before the second one"),
+				() -> assertTrue(second.compareTo(first) > 0, "the second address is after the first one"));
+	}
+
+	/** The hosts of the second row have 1 hash code. The last 2 rows show that the scheme and then the host decide first. */
+	static Stream<Arguments> addressesInTheirOrder() {
+		return Stream.of(
+				arguments("the host", new RequestAddress("https", "a.example.com", 443),
+						new RequestAddress("https", "b.example.com", 443)),
+				arguments("the host with 1 hash code", new RequestAddress("https", "an.example.com", 443),
+						new RequestAddress("https", "c0.example.com", 443)),
+				arguments("the port", new RequestAddress("https", "a.example.com", 443),
+						new RequestAddress("https", "a.example.com", 8443)),
+				arguments("the scheme", new RequestAddress("http", "a.example.com", 443),
+						new RequestAddress("https", "a.example.com", 443)),
+				arguments("the scheme before the host", new RequestAddress("http", "b.example.com", 443),
+						new RequestAddress("https", "a.example.com", 443)),
+				arguments("the host before the port", new RequestAddress("https", "a.example.com", 8443),
+						new RequestAddress("https", "b.example.com", 443)));
+	}
+
+	@Test
+	void compareToGivesZeroWhenTheAddressesAreEqual() {
+		assertEquals(0, new RequestAddress("https", "a.example.com", 443)
+			.compareTo(new RequestAddress("https", "a.example.com", 443)));
 	}
 
 	/** @return the text form of the address of the URL with the config of the tests and the texts */

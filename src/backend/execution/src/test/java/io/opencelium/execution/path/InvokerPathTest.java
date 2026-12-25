@@ -30,6 +30,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * A parsed path tells if it is a definite path: a path that names 1 place. A definite path has no wildcard, no deep
  * scan, no filter, no slice, no list of names or indexes and no function. A definite path also tells if a JSON value has
  * nothing at its place. A JSON {@code null} at the place is a value, and a path that is not definite never finds nothing.
+ * <p>
+ * The order of the paths is consistent with {@code equals}, so that a hash table with many paths of 1 hash code can use it.
  */
 class InvokerPathTest {
 
@@ -243,6 +245,31 @@ class InvokerPathTest {
 			assertFalse(String.valueOf(cause.getMessage()).contains(marker),
 					"the message of " + cause.getClass().getName() + " holds the path text");
 		}
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("pathsInTheirOrder")
+	void compareToGivesTheOrderInBothDirectionsWhenThePathsAreDifferent(String difference, String first,
+			String second) {
+		InvokerPath before = InvokerPath.parse(first);
+		InvokerPath after = InvokerPath.parse(second);
+
+		assertAll(() -> assertTrue(before.compareTo(after) < 0, "the first path is before the second one"),
+				() -> assertTrue(after.compareTo(before) > 0, "the second path is after the first one"));
+	}
+
+	/** The JSONPaths of the second row have 1 hash code. The source decides before the JSONPath, as the last row shows. */
+	static Stream<Arguments> pathsInTheirOrder() {
+		return Stream.of(arguments("the JSONPath", "body.$.max", "body.$.min"),
+				arguments("the JSONPath with 1 hash code", "body.$.Aa", "body.$.BB"),
+				arguments("a longer JSONPath", "header.$.max", "header.$.max.unit"),
+				arguments("the source", "body.$.a", "header.$.a"),
+				arguments("the source before the JSONPath", "body.$.b", "header.$.a"));
+	}
+
+	@Test
+	void compareToGivesZeroWhenThePathsAreEqual() {
+		assertEquals(0, InvokerPath.parse("body.$.a").compareTo(InvokerPath.parse("body.$.a")));
 	}
 
 	/**

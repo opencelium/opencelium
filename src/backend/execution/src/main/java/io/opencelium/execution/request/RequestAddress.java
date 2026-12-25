@@ -2,6 +2,7 @@ package io.opencelium.execution.request;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -20,12 +21,15 @@ import io.opencelium.common.invoker.PlaceholderText;
  * may reach, so a request goes only to an address that the connector accepts. A URL has an address only with the scheme
  * {@code http} or {@code https} and a host; without a port, the default port of the scheme applies. A text of an item
  * that the invoker does not mark as public never takes part in an address, so an address holds no secret.
+ * <p>
+ * An OpenCelium user can choose many hosts with 1 hash code. A {@link java.util.HashSet} still finds an address in a short
+ * time, but only because the addresses have an order. A set of {@link java.util.Set#copyOf} does not use the order.
  *
  * @param scheme the scheme in lower case: {@code http} or {@code https}
  * @param host   the host in lower case
  * @param port   the port of the URL, or the default port of the scheme when the URL gives none
  */
-public record RequestAddress(String scheme, String host, int port) {
+public record RequestAddress(String scheme, String host, int port) implements Comparable<RequestAddress> {
 
 	private static final String HTTP = "http";
 
@@ -38,6 +42,10 @@ public record RequestAddress(String scheme, String host, int port) {
 	private static final int MAX_PORT = 65535;
 
 	private static final String PUBLIC = "public";
+
+	private static final Comparator<RequestAddress> ORDER = Comparator.comparing(RequestAddress::scheme)
+		.thenComparing(RequestAddress::host)
+		.thenComparingInt(RequestAddress::port);
 
 	/**
 	 * The text that stands for a value that must not take part in an address, for example the value of an item that the
@@ -115,6 +123,12 @@ public record RequestAddress(String scheme, String host, int port) {
 			addressOf(Objects.requireNonNull(url, "url"), replacement).ifPresent(addresses::add);
 		}
 		return List.copyOf(addresses);
+	}
+
+	/** Compares the schemes, then the hosts and then the ports. The result is 0 only for equal addresses. */
+	@Override
+	public int compareTo(RequestAddress other) {
+		return ORDER.compare(this, other);
 	}
 
 	/** @return the address as {@code scheme://host:port}, with the port also when it is the default port */

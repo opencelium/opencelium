@@ -1,5 +1,8 @@
 package io.opencelium.execution.node;
 
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,8 +34,10 @@ public record NodeConnector(List<ConfigItem> config, List<Operation> authenticat
 	public NodeConnector {
 		config = List.copyOf(config);
 		authentication = List.copyOf(authentication);
-		publicValues = Map.copyOf(publicValues);
-		acceptedAddresses = Set.copyOf(acceptedAddresses);
+		// Not Map.copyOf and Set.copyOf: an OpenCelium user can choose many names and addresses with 1 hash code, and only a
+		// HashMap and a HashSet stay fast then.
+		publicValues = Collections.unmodifiableMap(new HashMap<>(publicValues));
+		acceptedAddresses = Collections.unmodifiableSet(new HashSet<>(acceptedAddresses));
 	}
 
 	/**

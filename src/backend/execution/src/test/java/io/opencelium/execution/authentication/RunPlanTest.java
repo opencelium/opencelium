@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 
@@ -17,6 +18,7 @@ import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Request;
 import io.opencelium.execution.path.InvokerPath;
 import io.opencelium.execution.request.RequestItemNames;
+import io.opencelium.execution.testsupport.fixture.HashCodes;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -34,6 +36,8 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
  * A step item that the plan gets as kept needs no step and has no path: the plan has no step that only kept items need,
  * and it keeps a step that another item of the request needs. A step item with a lifetime gives the lifetime of the
  * invoker, and the path of the number in the response when the lifetime is a step reference.
+ * <p>
+ * An invoker can have many step items whose names or paths have 1 hash code. They do not make a plan slow.
  * <p>
  * The config of the tests has the step items {@code accessToken} and {@code tokenType} of the step {@code login},
  * {@code sessionId} of {@code session}, {@code exchangedToken} of {@code exchange}, {@code ghostToken} of a step that no
@@ -222,6 +226,30 @@ class RunPlanTest {
 				Set.of("fixedToken"));
 
 		assertAll(() -> assertEquals(Set.of(), plan.lifetimeItems()), () -> assertEquals(1, plan.requests().size()));
+	}
+
+	@Test
+	void ofEndsInAShortTimeWhenManyNamesOfKeptStepItemsHaveOneHashCode() {
+		Set<String> names = HashCodes.textsWithOneHashCode(131_072).collect(Collectors.toSet());
+		List<ConfigItem> config = names.stream().map(name -> stepItem(name, "{#login.body.$.token}")).toList();
+
+		RunPlan plan = assertTimeoutPreemptively(Duration.ofSeconds(5),
+				() -> RunPlan.of(names, List.of(step("login", null)), config, names));
+
+		assertAll(() -> assertEquals(Arrays.asList((String) null), idsOf(plan)),
+				() -> assertEquals(names, plan.last().keptItems()));
+	}
+
+	@Test
+	void valuePathsEndsInAShortTimeWhenManyPathsOfAStepHaveOneHashCode() {
+		Set<String> names = HashCodes.textsWithOneHashCode(131_072).collect(Collectors.toSet());
+		List<ConfigItem> config = names.stream().map(name -> stepItem(name, "{#login.body.$." + name + "}")).toList();
+		RunPlan plan = RunPlan.of(names, List.of(step("login", null)), config, Set.of());
+
+		List<InvokerPath> paths = assertTimeoutPreemptively(Duration.ofSeconds(5),
+				() -> plan.steps().getFirst().valuePaths());
+
+		assertEquals(names.size(), paths.size());
 	}
 
 	/** The plan of a run whose last request is the operation, without kept values. */

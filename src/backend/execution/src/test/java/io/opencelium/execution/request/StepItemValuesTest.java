@@ -2,11 +2,13 @@ package io.opencelium.execution.request;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -23,11 +25,13 @@ import io.opencelium.common.invoker.Field;
 import io.opencelium.common.invoker.Header;
 import io.opencelium.common.invoker.Parameter;
 import io.opencelium.common.invoker.Request;
+import io.opencelium.execution.testsupport.fixture.HashCodes;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -36,7 +40,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * A placeholder of a step item gets that value in the URL, a header, a parameter and a field, also in the text of a
  * computed item, and the {@code encode} of the computed item applies last. A step item without a value gives an empty
  * text. A step item is private, so a step item in the host gives no address, and a step value that moves the host of
- * the URL gives no address too. The text of the step values shows no value.
+ * the URL gives no address too. The text of the step values shows no value. Many step items whose names have 1 hash code
+ * do not make the step values slow.
  * <p>
  * The config of the tests has the public items {@code url} and {@code clientId}, the protected item
  * {@code clientSecret}, the step items {@code accessToken}, {@code sessionId} and {@code tenantHost}, and the computed
@@ -199,6 +204,16 @@ class StepItemValuesTest {
 
 		assertAll(() -> assertFalse(text.contains(TOKEN), "the value of accessToken in " + text),
 				() -> assertFalse(text.contains(SESSION), "the value of sessionId in " + text));
+	}
+
+	@Test
+	void constructorEndsInAShortTimeWhenManyNamesOfStepItemsHaveOneHashCode() {
+		Map<String, String> values = HashCodes.textsWithOneHashCode(131_072)
+			.collect(Collectors.toMap(Function.identity(), name -> SESSION));
+
+		StepItemValues stepValues = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> new StepItemValues(values));
+
+		assertEquals(values, stepValues.values());
 	}
 
 	/** The request of the builder with the step values, which must have an accepted address. */

@@ -1,5 +1,7 @@
 package io.opencelium.execution.request;
 
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 
 import io.opencelium.execution.path.InvokerPath;
@@ -22,7 +24,8 @@ public record RequestOutcome(Reason reason, Integer statusCode, Map<InvokerPath,
 
 	/** Copies the values, so that the outcome does not change after its constructor. */
 	public RequestOutcome {
-		values = Map.copyOf(values);
+		// Not Map.copyOf: an OpenCelium user can choose many paths with 1 hash code, and only a HashMap stays fast then.
+		values = Collections.unmodifiableMap(new HashMap<>(values));
 	}
 
 	/**
