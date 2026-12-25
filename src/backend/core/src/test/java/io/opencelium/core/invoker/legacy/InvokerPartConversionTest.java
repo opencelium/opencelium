@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -17,10 +18,12 @@ import io.opencelium.core.invoker.check.InvokerCheckRun;
 import io.opencelium.core.invoker.model.InvokerWarning;
 import io.opencelium.core.invoker.model.XmlElement;
 import io.opencelium.core.testsupport.fixture.LegacyInvokerFiles;
+import io.opencelium.execution.testsupport.fixture.HashCodes;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -41,7 +44,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * Each test compares the converted element tree with the element tree of the expected file of format version 1 by
  * the rules of equal content: the order of the attributes and the order of child elements with different names do not
  * count, and the order of child elements with the same name counts. A warning has the line number and the element path
- * of its old part, and each converted element has the line number of its old part.
+ * of its old part, and each converted element has the line number of its old part. Many items whose names have 1 hash
+ * code do not make the conversion slow.
  */
 class InvokerPartConversionTest {
 
@@ -351,6 +355,20 @@ class InvokerPartConversionTest {
 			.containsExactly(tuple("url", 12), tuple("username", 13), tuple("password", 14),
 					tuple("tokenBasic", 15), tuple("token", 15));
 		assertThat(invoker.child("operations").line()).as("the line of the operations").isEqualTo(17);
+	}
+
+	@Test
+	void convertEndsInAShortTimeWhenManyItemsHaveOneHashCode() {
+		String items = HashCodes.textsWithOneHashCode(131_072)
+			.map(name -> "    <item name=\"" + name + "\" visibility=\"public\"/>\n")
+			.collect(Collectors.joining());
+		XmlElement oldRoot = InvokerCheckRun.treeOf(oldFile(OLD_ROOT, "", items));
+
+		Conversion conversion = assertTimeoutPreemptively(Duration.ofSeconds(5),
+				() -> converter.convert(oldRoot, NO_LIMIT));
+
+		assertThat(conversion.invoker().child("config").children("item")).as("the items of the config")
+			.hasSize(131_072);
 	}
 
 	/** @return the conversion of the old file without a size limit */

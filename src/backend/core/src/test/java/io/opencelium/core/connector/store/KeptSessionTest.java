@@ -1,19 +1,25 @@
 package io.opencelium.core.connector.store;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 
+import io.opencelium.execution.testsupport.fixture.HashCodes;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /**
  * The kept values of a connector session are valid when the invoker still has the revision number that it had when core
  * kept them, and until the end of their lifetime. The session decrypts the values of the valid items that the caller
- * names, and no other.
+ * names, and no other. Many items whose names have 1 hash code do not make this slow.
  */
 class KeptSessionTest {
 
@@ -60,6 +66,20 @@ class KeptSessionTest {
 	@Test
 	void validValuesGivesNoValueWhenTheConnectorHasNoKeptValue() {
 		assertThat(KeptSession.NONE.validValues(INVOKER_REVISION, Set.of("accessToken"), NOW)).isEmpty();
+	}
+
+	/** The time includes the copy of the end times in the connector session. */
+	@Test
+	void validValuesEndsInAShortTimeWhenManyItemsHaveOneHashCode() {
+		Map<String, Instant> ends = HashCodes.textsWithOneHashCode(131_072)
+			.collect(Collectors.toMap(Function.identity(), name -> NOW.plusSeconds(60)));
+
+		assertTimeoutPreemptively(Duration.ofSeconds(5), () -> new KeptSession(INVOKER_REVISION, ends, items -> {
+			reads.add(items);
+			return Map.of();
+		}).validValues(INVOKER_REVISION, ends.keySet(), NOW));
+
+		assertThat(reads).as("the items that the reader decrypts").containsExactly(ends.keySet());
 	}
 
 }
