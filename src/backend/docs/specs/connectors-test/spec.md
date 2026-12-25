@@ -40,7 +40,7 @@ The result is `ok` when the status code is in `2XX` and no error condition appli
 
 | Reason | Status | Cause |
 |---|---|---|
-| `incorrect-value` | `down` | A value has a character that a header cannot have, for example a line break, or is above a limit. Core does not send the request. |
+| `incorrect-value` | `down` | A value has a character that a header cannot have, for example a line break, or is above a limit. The limits are 100 computed items in a sequence, and 10,485,760 characters for all values of 1 request. Core does not send the request. |
 | `proxy` | `down` | Core cannot connect to the proxy, or the proxy refuses the request (proxy spec). |
 | `no-connection` | `down` | Core cannot connect to the host, for example an unknown host name. |
 | `tls` | `down` | The TLS connection fails, for example the TLS certificate check refuses the certificate. |
