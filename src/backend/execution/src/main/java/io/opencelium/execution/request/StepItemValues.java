@@ -1,5 +1,7 @@
 package io.opencelium.execution.request;
 
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -13,7 +15,8 @@ public record StepItemValues(Map<String, String> values) {
 
 	/** Copies the values, so that the object does not change after its constructor. */
 	public StepItemValues {
-		values = Map.copyOf(values);
+		// Not Map.copyOf: an OpenCelium user can choose many names with 1 hash code, and only a HashMap stays fast then.
+		values = Collections.unmodifiableMap(new HashMap<>(values));
 	}
 
 	/** Only the number of values: a value can be a credential, and a log line shows a record. */

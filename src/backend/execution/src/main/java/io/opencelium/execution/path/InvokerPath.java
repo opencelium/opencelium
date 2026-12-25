@@ -31,6 +31,9 @@ import com.jayway.jsonpath.internal.path.PropertyPathToken;
  * <p>
  * A path in the dialect can name more than 1 place, for example with a wildcard. {@link #isDefinite()} tells if the path
  * names 1 place, and {@link #findsNothingIn} tells if a JSON value has nothing at that place.
+ * <p>
+ * An OpenCelium user can choose many paths with 1 hash code. A {@link java.util.HashMap} still finds a path in a short
+ * time, but only because the paths have an order. A map of {@link java.util.Map#copyOf} does not use the order.
  *
  * @param source   the part of the response that the path reads
  * @param jsonPath the JSONPath after the prefix, from its {@code $}
@@ -182,7 +185,8 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 	/** Compares the sources, and then the JSONPaths. The result is 0 only for equal paths. */
 	@Override
 	public int compareTo(InvokerPath other) {
-		return 0;
+		int bySource = source.compareTo(other.source);
+		return bySource != 0 ? bySource : jsonPath.compareTo(other.jsonPath);
 	}
 
 	/** @return {@code true} when the path is only the root, so that it gives the full document */

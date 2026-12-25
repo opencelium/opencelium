@@ -1,5 +1,7 @@
 package io.opencelium.execution.node;
 
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
@@ -26,7 +28,8 @@ final class Placeholders {
 
 	/** @param items the name of each item of the connector; empty for a node without a connector */
 	Placeholders(Set<String> items) {
-		this.items = Set.copyOf(items);
+		// Not Set.copyOf: an OpenCelium user can choose many names with 1 hash code, and only a HashSet stays fast then.
+		this.items = Collections.unmodifiableSet(new HashSet<>(items));
 	}
 
 	/**

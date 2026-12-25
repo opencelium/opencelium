@@ -1,5 +1,8 @@
 package io.opencelium.execution.authentication;
 
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -25,8 +28,10 @@ public record ConnectorParts(Map<String, String> publicValues, Set<String> accep
 
 	/** Copies the public values and the accepted addresses, so that the object does not change after its constructor. */
 	public ConnectorParts {
-		publicValues = Map.copyOf(publicValues);
-		acceptedAddresses = Set.copyOf(acceptedAddresses);
+		// Not Map.copyOf and Set.copyOf: an OpenCelium user can choose many names and addresses with 1 hash code, and only a
+		// HashMap and a HashSet stay fast then.
+		publicValues = Collections.unmodifiableMap(new HashMap<>(publicValues));
+		acceptedAddresses = Collections.unmodifiableSet(new HashSet<>(acceptedAddresses));
 	}
 
 	/** Only the numbers of the public values and of the accepted addresses: a log line shows a record. */

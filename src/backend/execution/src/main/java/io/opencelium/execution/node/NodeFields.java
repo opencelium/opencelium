@@ -1,7 +1,9 @@
 package io.opencelium.execution.node;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -11,6 +13,7 @@ import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.Operation;
@@ -127,7 +130,7 @@ final class NodeFields {
 		hasBody = request.containsKey(BODY);
 		body = reader.read(request.get(BODY), NodeField.BODY, () -> refusal(fieldOf(BODY)));
 		bodyNamesOfTheWorkflow = !(body instanceof Map<?, ?> object) ? Set.of()
-				: object.keySet().stream().map(String.class::cast).collect(Collectors.toUnmodifiableSet());
+				: setOf(object.keySet().stream().map(String.class::cast));
 		hasNullAtTheTarget = false;
 	}
 
@@ -167,7 +170,16 @@ final class NodeFields {
 		if (connector == null) {
 			throw refusal(CONNECTOR);
 		}
-		return connector.config().stream().map(ConfigItem::name).collect(Collectors.toUnmodifiableSet());
+		return setOf(connector.config().stream().map(ConfigItem::name));
+	}
+
+	/**
+	 * Not {@link Collectors#toUnmodifiableSet}: an OpenCelium user can choose many names with 1 hash code, and only a
+	 * {@link HashSet} stays fast then.
+	 */
+	private static Set<String> setOf(Stream<String> names) {
+		Set<String> set = names.collect(Collectors.toCollection(HashSet::new));
+		return Collections.unmodifiableSet(set);
 	}
 
 	private NodePagination paginationOf(Operation ofTheInvoker) {

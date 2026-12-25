@@ -121,7 +121,8 @@ record RunPlan(List<Planned> requests) {
 		Planned {
 			itemPaths = Collections.unmodifiableMap(new LinkedHashMap<>(itemPaths));
 			lifetimes = Collections.unmodifiableMap(new LinkedHashMap<>(lifetimes));
-			keptItems = Set.copyOf(keptItems);
+			// Not Set.copyOf: an OpenCelium user can choose many names with 1 hash code, and only a HashSet stays fast then.
+			keptItems = Collections.unmodifiableSet(new HashSet<>(keptItems));
 		}
 
 		/** @return each path 1 time, in the order of the items: the paths that the request client reads */
@@ -178,7 +179,8 @@ record RunPlan(List<Planned> requests) {
 		Discovery(List<Operation> steps, List<ConfigItem> config, Set<String> kept) {
 			config.forEach(item -> items.putIfAbsent(item.name(), item));
 			steps.forEach(step -> stepsById.putIfAbsent(step.id(), step));
-			this.kept = Set.copyOf(kept);
+			// A HashSet and no immutable set, for the same reason as the kept items of a request.
+			this.kept = Collections.unmodifiableSet(new HashSet<>(kept));
 		}
 
 		/** Finds each step that these items need, and each step that the request of a needed step needs. */
