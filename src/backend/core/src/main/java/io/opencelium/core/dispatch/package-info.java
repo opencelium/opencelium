@@ -12,8 +12,7 @@
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
-@ApplicationModule(allowedDependencies = { "auth", "authz", "monitoring", "settings", "user::username-lookup",
-		"workflow" })
+@ApplicationModule(allowedDependencies = { "auth", "monitoring", "settings", "user::username-lookup", "workflow" })
 package io.opencelium.core.dispatch;
 
 import org.springframework.modulith.ApplicationModule;

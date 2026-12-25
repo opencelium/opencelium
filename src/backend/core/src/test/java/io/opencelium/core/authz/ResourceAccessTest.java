@@ -67,7 +67,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * is not its owner, needs a confirmed sender. In the self-host mode, a deleted sender gets the authentication error of a
  * deleted sender, also without the role {@code ADMIN} in the login. A sender with that role in the login gets the
  * access-denied exception when the stored sender is locked or has no such role. The lock state and the roles of each other
- * sender have no effect, and the cloud mode reads no stored sender.
+ * sender have no effect, and the cloud mode reads no stored sender. For an operation on 1 resource, only a delete refuses
+ * the owner of the resource.
  */
 class ResourceAccessTest {
 
@@ -466,6 +467,35 @@ class ResourceAccessTest {
 		logIn(CARL, ADMIN_AUTHORITY);
 
 		assertThatCode(() -> cloud.requireConfirmedSender(CARL)).doesNotThrowAnyException();
+	}
+
+	@Test
+	void requireConfirmedSenderPassesWhenTheSenderIsTheOwnerAndOnlyItsLoginPassesTheRuleTenantAdmin() {
+		ResourceAccess eachUserIsLocked = ResourceAccessFixture.of(DeploymentMode.SELF_HOST,
+				userId -> Optional.of(new StoredSender(true, Set.of())));
+		logIn(ANNA, ADMIN_AUTHORITY);
+
+		assertThatCode(() -> eachUserIsLocked.requireConfirmedSender(ANNA, rule())).doesNotThrowAnyException();
+	}
+
+	@Test
+	void requireConfirmedSenderThrowsUnknownSenderExceptionWhenTheOwnerWasDeleted() {
+		ResourceAccess noUserIsStored = ResourceAccessFixture.of(DeploymentMode.SELF_HOST, NO_USER_IS_STORED);
+		logIn(ANNA);
+
+		assertThatThrownBy(() -> noUserIsStored.requireConfirmedSender(ANNA, rule()))
+			.isExactlyInstanceOf(UnknownSenderException.class);
+	}
+
+	@ParameterizedTest
+	@MethodSource("sendersWhoLostTheRule")
+	void requireConfirmedSenderThrowsAccessDeniedWhenTheSenderIsNotTheOwnerAndOnlyItsLoginPassesTheRuleTenantAdmin(
+			StoredSender stored) {
+		ResourceAccess lost = ResourceAccessFixture.of(DeploymentMode.SELF_HOST, userId -> Optional.of(stored));
+		logIn(CARL, ADMIN_AUTHORITY);
+
+		assertThatThrownBy(() -> lost.requireConfirmedSender(CARL, rule(userEntry(CARL, AccessLevel.EXECUTE))))
+			.isExactlyInstanceOf(ResourceAccessDeniedException.class);
 	}
 
 	/** Puts the authenticated login of the OpenCelium user, with the authorities, into the security context. */

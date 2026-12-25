@@ -91,7 +91,7 @@ public class RunService {
 	 */
 	Optional<RunView> read(UserPrincipal reader, String run) {
 		return runs.findById(run)
-			.filter(stored -> workflows.find(reader, stored.workflowKey(), AccessLevel.VIEW).isPresent())
+			.filter(stored -> workflows.findForRead(reader, stored.workflowKey()).isPresent())
 			.map(this::viewOf);
 	}
 

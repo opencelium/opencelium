@@ -29,9 +29,10 @@ import io.opencelium.core.monitoring.RunResponse;
  * the workflow is necessary. The endpoint reads no body.
  * <p>
  * The refusals of the access control leave the method, and the security filter chain answers them: an access level that is
- * too low gets the status code 403, and a sender that was deleted after its login gets the answer to a request without a
- * valid token. Each other unexpected error gets the error {@code start-failed}. The log line holds only the class of the
- * exception, because its text can hold a value of the database.
+ * too low and a tenant admin that is locked or lost its role after its login get the status code 403, and a sender that
+ * was deleted after its login gets the answer to a request without a valid token. Each other unexpected error gets the
+ * error {@code start-failed}. The log line holds only the class of the exception, because its text can hold a value of
+ * the database.
  */
 @RestController
 @Tag(name = "Run start", description = "The start of a workflow by an OpenCelium user. Each start makes 1 run with its own"
@@ -60,7 +61,8 @@ class RunStartController {
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = RunResponse.class)))
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
-			+ " execute on the workflow.")
+			+ " execute on the workflow. Also for a tenant admin who is not the owner of the workflow, and who is locked"
+			+ " or lost the role ADMIN after its login.")
 	@ApiResponse(responseCode = "404", description = "workflow-not-found: no workflow has the key, or the OpenCelium user"
 			+ " has no access to it.")
 	@ApiResponse(responseCode = "500", description = "start-failed: the start ended with an unexpected error. Core can"

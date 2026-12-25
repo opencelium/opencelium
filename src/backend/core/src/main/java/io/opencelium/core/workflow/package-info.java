@@ -7,8 +7,9 @@
  * owner, a workflow belongs to the new owner.
  * <p>
  * <b>API for other features:</b> {@code WorkflowLookup} and its result {@code WorkflowRevision}. A feature that starts a
- * workflow or shows a run record finds the workflow with it, for an OpenCelium user with the necessary access level. Each
- * other type is in a sub-package, which other features cannot use.
+ * workflow or shows a run record finds the workflow with it, for an OpenCelium user with the necessary access level. A
+ * start also needs a sender that the database confirms. Each other type is in a sub-package, which other features cannot
+ * use.
  * <p>
  * <b>Endpoints:</b>
  * <ul>

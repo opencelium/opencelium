@@ -10,7 +10,6 @@ import org.springframework.stereotype.Service;
 
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.core.auth.UserPrincipal;
-import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.monitoring.RunService;
 import io.opencelium.core.monitoring.RunView;
 import io.opencelium.core.monitoring.StartedBy;
@@ -29,8 +28,6 @@ public class RunStartService {
 
 	private final WorkflowLookup workflows;
 
-	private final ResourceAccess access;
-
 	private final UsernameLookup users;
 
 	private final SettingReader settings;
@@ -39,10 +36,9 @@ public class RunStartService {
 
 	private final Clock clock;
 
-	RunStartService(WorkflowLookup workflows, ResourceAccess access, UsernameLookup users, SettingReader settings,
-			RunService runs, Clock clock) {
+	RunStartService(WorkflowLookup workflows, UsernameLookup users, SettingReader settings, RunService runs,
+			Clock clock) {
 		this.workflows = workflows;
-		this.access = access;
 		this.users = users;
 		this.settings = settings;
 		this.runs = runs;
@@ -59,22 +55,21 @@ public class RunStartService {
 	 *         has no access to it, so that the caller cannot tell the 2 cases apart. Core keeps no run record then, and also
 	 *         none after an exception of the access control.
 	 * @throws org.springframework.security.access.AccessDeniedException when the access level of the sender on the workflow
-	 *                                                                   is below {@link AccessLevel#EXECUTE}
+	 *                                                                   is below {@link AccessLevel#EXECUTE}, and for a
+	 *                                                                   sender that lost the role {@code ADMIN} or is
+	 *                                                                   locked, as {@link WorkflowLookup#findForStart}
+	 *                                                                   says
 	 * @throws org.springframework.security.core.AuthenticationException when the sender has a sufficient access level and
-	 *                                                                   was deleted after its login, as
-	 *                                                                   {@link ResourceAccess#requireStoredSender} says
+	 *                                                                   was deleted after its login
 	 * @throws IllegalStateException                                     when a stored ACL entry of the workflow or the value
 	 *                                                                   of the setting is unreadable
 	 */
 	public Optional<RunView> start(UserPrincipal sender, String key) {
 		Instant requestedAt = clock.instant();
-		return workflows.find(sender, key, AccessLevel.EXECUTE)
-			.map(workflow -> keepRun(workflow, sender, requestedAt));
+		return workflows.findForStart(sender, key).map(workflow -> keepRun(workflow, sender, requestedAt));
 	}
 
-	/** The run record keeps the username of the sender, so a sender that core deleted after its login starts no run. */
 	private RunView keepRun(WorkflowRevision workflow, UserPrincipal sender, Instant requestedAt) {
-		access.requireStoredSender(sender.userId());
 		String username = users.usernamesOf(Set.of(sender.userId())).get(sender.userId());
 		if (username == null) {
 			throw new IllegalStateException("The sender of the start is no user of the current tenant.");

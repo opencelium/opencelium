@@ -252,7 +252,8 @@ public class WorkflowService implements SharedResource {
 	 *         has no access to it, so that the caller cannot tell the 2 cases apart
 	 * @throws ResourceAccessDeniedException when the access level of the sender on the workflow is below
 	 *                                       {@link AccessLevel#EDIT}, and for a sender who is not the owner and is no
-	 *                                       confirmed sender, as {@link ResourceAccess#requireConfirmedSender} says
+	 *                                       confirmed sender, as
+	 *                                       {@link ResourceAccess#requireConfirmedSender(String, AccessRule)} says
 	 * @throws org.springframework.security.core.AuthenticationException when the sender has a sufficient access level and
 	 *                                       was deleted after its login, also when it is the owner, as
 	 *                                       {@link ResourceAccess#requireStoredSender} says
@@ -260,7 +261,7 @@ public class WorkflowService implements SharedResource {
 	 */
 	public OptionalLong revisionForChange(UserPrincipal sender, String key) {
 		Optional<WorkflowAccessRevision> stored = findAccessRevision(sender, key, AccessLevel.EDIT);
-		stored.ifPresent(found -> requireStoredSenderForChange(sender, found.rule().owner()));
+		stored.ifPresent(found -> requireStoredSenderForChange(sender, found.rule()));
 		return stored.stream().mapToLong(WorkflowAccessRevision::revision).findFirst();
 	}
 
@@ -324,7 +325,7 @@ public class WorkflowService implements SharedResource {
 			return new ReplaceResult.TooLarge();
 		}
 		WorkflowDocument changed = stored.changedTo(fields, draft, check.globalVariables());
-		requireStoredSenderForChange(sender, stored.owner());
+		requireStoredSenderForChange(sender, ruleOf(stored));
 		try {
 			if (!workflows.replaceWithAccess(sender.userId(), revision, changed)) {
 				// Throws when the access level of the sender dropped below edit after the first read.
@@ -496,13 +497,8 @@ public class WorkflowService implements SharedResource {
 	 * a removed role do not refuse the owner, whose access level does not come from a role. Each other sender must be a
 	 * confirmed sender.
 	 */
-	private void requireStoredSenderForChange(UserPrincipal sender, String owner) {
-		if (isOwner(sender, owner)) {
-			access.requireStoredSender(sender.userId());
-		}
-		else {
-			access.requireConfirmedSender(sender.userId());
-		}
+	private void requireStoredSenderForChange(UserPrincipal sender, AccessRule rule) {
+		access.requireConfirmedSender(sender.userId(), rule);
 	}
 
 	private static boolean isOwner(UserPrincipal user, String owner) {

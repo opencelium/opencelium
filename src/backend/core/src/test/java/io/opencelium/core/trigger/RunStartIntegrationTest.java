@@ -5,12 +5,15 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -42,6 +45,7 @@ import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * An OpenCelium user starts a workflow with {@code POST /api/workflows/{key}/runs}, a request without a body.
@@ -55,6 +59,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * workflow key that no workflow has. A workflow of another tenant does not exist.</li>
  * <li>A sender that was deleted after its login gets the status code 401, also when an ACL entry for everyone gives
  * {@code execute}.</li>
+ * <li>A sender who is not the owner and whose session JWT has the role {@code ADMIN} gets the status code 403 and
+ * {@code access-denied} when the stored sender is locked or lost that role, also with an ACL entry. The owner starts its
+ * workflow without the role.</li>
  * <li>When the database cannot keep the run record, the sender gets the status code 500 and {@code start-failed}.</li>
  * </ul>
  * A refused start keeps no run record. The OpenCelium users have the role {@code MEMBER}, if a test does not say another
@@ -67,6 +74,10 @@ class RunStartIntegrationTest {
 	private static final MutableClock CLOCK = new MutableClock(Instant.parse("2030-01-02T02:00:00Z"));
 
 	private static final String NOT_FOUND = "workflow-not-found";
+
+	private static final String LOCK = "{\"locked\": true}";
+
+	private static final String NO_ADMIN_ROLE = "{\"roles\": [\"MEMBER\"]}";
 
 	/** A raw request with only its necessary fields. */
 	private static final String REQUEST = """
@@ -166,7 +177,7 @@ class RunStartIntegrationTest {
 	/** The workflow has no ACL entry, so only the role {@code ADMIN} gives the sender the access. */
 	@Test
 	void startGivesAWaitingRunWhenTheTenantAdminStartsTheWorkflowOfAnotherOwner() {
-		LoggedInUser admin = LoginRequests.logInANewUserWithRoles(mvc, tenantRunner, documents, Roles.ADMIN);
+		LoggedInUser admin = anAdmin();
 		String key = make(aMember(), aWorkflow());
 
 		MvcTestResult start = RunRequests.start(mvc, admin.sessionJwt(), key);
@@ -282,6 +293,42 @@ class RunStartIntegrationTest {
 		assertThat(StoredRuns.count(mongo)).as("the stored run records").isZero();
 	}
 
+	/** The session JWT of the sender has the role {@code ADMIN} until it expires. */
+	@ParameterizedTest(name = "the change of the sender: {0}, an ACL entry with execute: {1}")
+	@MethodSource("changesOfATenantAdmin")
+	void startGivesAccessDeniedAndKeepsNoRunWhenOnlyTheSessionJwtHasTheRoleAdmin(String changeOfTheSender,
+			boolean shared) {
+		LoggedInUser owner = aMember();
+		LoggedInUser sender = anAdmin();
+		String key = make(owner, aWorkflow());
+		if (shared) {
+			share(owner, key, sender, "execute");
+		}
+		change(sender, changeOfTheSender);
+
+		MvcTestResult start = RunRequests.start(mvc, sender.sessionJwt(), key);
+
+		LoginRequests.assertProblem(start, HttpStatus.FORBIDDEN, "access-denied");
+		assertThat(StoredRuns.count(mongo)).as("the stored run records").isZero();
+	}
+
+	static Stream<Arguments> changesOfATenantAdmin() {
+		return Stream.of(LOCK, NO_ADMIN_ROLE)
+			.flatMap(change -> Stream.of(false, true).map(shared -> arguments(change, shared)));
+	}
+
+	/** The access level of the owner does not come from a role. */
+	@Test
+	void startGivesAWaitingRunWhenTheSenderIsTheOwnerAndOnlyItsSessionJwtHasTheRoleAdmin() {
+		LoggedInUser owner = anAdmin();
+		String key = make(owner, aWorkflow());
+		change(owner, NO_ADMIN_ROLE);
+
+		MvcTestResult start = RunRequests.start(mvc, owner.sessionJwt(), key);
+
+		assertWaitingRunOf(start, owner, key);
+	}
+
 	/** The first start makes the collection, and a rule of the collection then refuses the second run record. */
 	@Test
 	void startGivesStartFailedAndKeepsNoRunWhenTheDatabaseRefusesTheRunRecord() {
@@ -337,6 +384,18 @@ class RunStartIntegrationTest {
 
 	private LoggedInUser aMember() {
 		return LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+	}
+
+	/** A new OpenCelium user with the role {@code ADMIN}, a tenant admin, logged in. */
+	private LoggedInUser anAdmin() {
+		return LoginRequests.logInANewUserWithRoles(mvc, tenantRunner, documents, Roles.ADMIN);
+	}
+
+	/** Changes the OpenCelium user as the default admin, after its login, so that its session JWT stays as it is. */
+	private void change(LoggedInUser user, String body) {
+		assertThat(UserRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), user.userId(), body))
+			.as("the change of the OpenCelium user")
+			.hasStatusOk();
 	}
 
 }
