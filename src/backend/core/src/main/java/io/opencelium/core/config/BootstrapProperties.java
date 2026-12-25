@@ -27,6 +27,8 @@ public final class BootstrapProperties {
 
 	public static final String MONGODB_HOST = "spring.mongodb.host";
 
+	public static final String MONGODB_ADDITIONAL_HOSTS = "spring.mongodb.additional-hosts";
+
 	public static final String MONGODB_USERNAME = "spring.mongodb.username";
 
 	public static final String MONGODB_PASSWORD = "spring.mongodb.password";
@@ -57,7 +59,7 @@ public final class BootstrapProperties {
 		addIf(set, mongo.getAuthenticationDatabase() != null, MONGODB_AUTHENTICATION_DATABASE);
 		addIf(set, mongo.getReplicaSetName() != null, "spring.mongodb.replica-set-name");
 		addIf(set, mongo.getAdditionalHosts() != null && !mongo.getAdditionalHosts().isEmpty(),
-				"spring.mongodb.additional-hosts");
+				MONGODB_ADDITIONAL_HOSTS);
 		return set;
 	}
 
