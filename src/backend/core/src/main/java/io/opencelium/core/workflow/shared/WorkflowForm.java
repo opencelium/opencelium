@@ -130,8 +130,8 @@ public record WorkflowForm(
 	 * @param request     the values of the request
 	 * @param code        the JavaScript code of a script node
 	 * @param inputs      the value of each input of a script node by its name
-	 * @param condition   the expression of an IF node
-	 * @param items       the expression of a LOOP node
+	 * @param condition   the expression or the script of an IF node
+	 * @param items       the expression or the script of a LOOP node
 	 * @param concurrency the number of rounds at the same time
 	 */
 	@Schema(name = "WorkflowNode", description = "1 node. Its type gives its other fields: a field that the type does"
@@ -148,10 +148,13 @@ public record WorkflowForm(
 					+ " comes from. Core does not examine it.") String operation,
 			@Schema(description = "Necessary in an operation node and in a request node, and only there: the HTTP"
 					+ " method. It goes out as it is here and holds no reference.") String method,
-			@Schema(description = "Necessary in an operation node and in a request node, and only there: the URL. It"
-					+ " starts with http://, with https:// or with a reference, and in an operation node also with a"
-					+ " placeholder. A username and a password in it must each have a reference, or in an operation node a"
-					+ " placeholder. The name of a query parameter in it holds no reference.") String url,
+			@Schema(description = "Necessary in an operation node and in a request node, and only there: the URL, a text"
+					+ " or a script. A text starts with http://, with https:// or with a reference, and in an operation node"
+					+ " also with a placeholder. A username and a password in it must each have a reference, or in an"
+					+ " operation node a placeholder. The name of a query parameter in it holds no reference. A script gives"
+					+ " the full URL with its address. Such a URL has no :name part, so request.path has no name then, and no"
+					+ " header of the node can hold a secret global variable.",
+					oneOf = { String.class, FieldScriptForm.class }) Object url,
 			@Schema(description = "Only in an operation node and in a request node: the protocol.",
 					allowableValues = "http") String protocol,
 			@Schema(description = "Only in an operation node and in a request node: the media type of the body of the"
@@ -173,13 +176,41 @@ public record WorkflowForm(
 					+ " value, and an object with only the key $oc_expr and a text is an expression. A text can hold"
 					+ " references, by the rules of a text in a request. A script gets no secret, so no input can name a"
 					+ " secret global variable. A placeholder outside an expression is only a text, and an expression cannot"
-					+ " have a placeholder, because the node has no connector.") Map<String, Object> inputs,
-			@Schema(description = "Necessary in an if node, and only there: the condition, an expression. It cannot have a"
-					+ " placeholder, because the node has no connector.") String condition,
-			@Schema(description = "Necessary in a loop node, and only there: the expression that gives the list. It cannot"
-					+ " have a placeholder, because the node has no connector.") String items,
+					+ " have a placeholder, because the node has no connector. No input can be or hold a script.")
+			Map<String, Object> inputs,
+			@Schema(description = "Necessary in an if node, and only there: the condition. A text is an expression. It"
+					+ " cannot have a placeholder, because the node has no connector. A script gives the value of the"
+					+ " condition.", oneOf = { String.class, FieldScriptForm.class }) Object condition,
+			@Schema(description = "Necessary in a loop node, and only there: the list. A text is an expression that gives"
+					+ " it. It cannot have a placeholder, because the node has no connector. A script gives the list too.",
+					oneOf = { String.class, FieldScriptForm.class }) Object items,
 			@Schema(description = "Only in a loop node: the number of rounds that can execute at the same time.",
 					minimum = "1", maximum = "50") Integer concurrency) {
+
+	}
+
+	/** @param script the code and the inputs */
+	@Schema(name = "WorkflowFieldScript", description = "A script that gives the value of 1 field: an object with only the"
+			+ " key $oc_script. It can be the full url, condition or items, the value of 1 path parameter, query parameter"
+			+ " or header, the full body, or a value in the body.")
+	record FieldScriptForm(
+			@Schema(name = "$oc_script", description = "The code and the inputs of the script.",
+					requiredMode = Schema.RequiredMode.REQUIRED) ScriptForm script) {
+
+	}
+
+	/**
+	 * @param code   the JavaScript code
+	 * @param inputs the value of each input by its name
+	 */
+	@Schema(name = "WorkflowScript", description = "The code and the inputs of a script. The 2 fields have the rules of the"
+			+ " same fields of a script node.")
+	record ScriptForm(
+			@Schema(description = "The code, which is the body of 1 JavaScript function in the strict mode. The statement"
+					+ " return gives the value of the field.", requiredMode = Schema.RequiredMode.REQUIRED) String code,
+			@Schema(description = "The inputs of the code, by name, 50 or less. In an operation node, an expression in an"
+					+ " input can name a public item of the connector, for example {url}. A placeholder outside an"
+					+ " expression is only a text there, and it gives a warning.") Map<String, Object> inputs) {
 
 	}
 
@@ -190,8 +221,9 @@ public record WorkflowForm(
 	 * @param body   the body
 	 */
 	@Schema(name = "WorkflowNodeRequest", description = "The values of a request. Each value is a JSON value, and an"
-			+ " object with only the key $oc_expr and a text is an expression. The full path, query or header cannot be"
-			+ " an expression. A text can hold references, for example {#createCI_1.rs.body.$.id} for a value of the"
+			+ " object with only the key $oc_expr and a text is an expression. An object with only the key $oc_script is a"
+			+ " script, with the form of WorkflowFieldScript. The full path, query or header cannot be an expression or a"
+			+ " script. A text can hold references, for example {#createCI_1.rs.body.$.id} for a value of the"
 			+ " response of a node before this node, {#createCI_1.rs.body} for the full body of that response,"
 			+ " {#script_1.result.$.open} for a value of the result of a script node before this node, or"
 			+ " {#global.limit} for the value of a global variable. In an"
@@ -202,16 +234,16 @@ public record WorkflowForm(
 			+ " global variable, if it has one, must have the workflow.")
 	record RequestForm(
 			@Schema(description = "The value of each :name part in the path of the URL, by name. The names here and in"
-					+ " the URL are the same.") Map<String, Object> path,
+					+ " the URL are the same. A URL that is a script has no such part.") Map<String, Object> path,
 			@Schema(description = "The query parameters, by name. A name holds no reference, and it is not in the query"
 					+ " string of the URL.") Map<String, Object> query,
 			@Schema(description = "The headers, by name. A name holds no reference. A header Content-Type goes out as"
 					+ " it is here. It gives a warning when the field contentType of the node gives another format. Each"
 					+ " value of Authorization, Proxy-Authorization and Cookie must have a reference, or in an operation"
-					+ " node a placeholder, for example {token}. In an expression, it must be outside a quoted text. Only"
-					+ " a header of a request node can hold a secret global variable. The address of the URL of that node"
-					+ " must be an address of the secret global variable, and no reference can read the headers of that"
-					+ " node.")
+					+ " node a placeholder, for example {token}. In an expression, it must be outside a quoted text. No"
+					+ " value of these 3 headers can be or hold a script. Only a header of a request node can hold a"
+					+ " secret global variable, but not in an input of a script. The address of the URL of that node must be"
+					+ " an address of the secret global variable, and no reference can read the headers of that node.")
 			Map<String, Object> header,
 			@Schema(description = "The body, any JSON value.") Object body) {
 

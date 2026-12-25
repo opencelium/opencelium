@@ -29,7 +29,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * incorrect part hides no error of another part. It gives 100 errors or less.
  * <p>
  * Each test gives the fields of 1 or more nodes to a workflow that is correct in each other part, so that the workflow
- * has exactly the errors of those fields.
+ * has exactly the errors of those fields. {@link ScriptPlaceRulesTest} has the rules of a script in a field of a node.
  */
 class NodeRulesTest {
 
@@ -46,6 +46,9 @@ class NodeRulesTest {
 	 */
 	private static final String HALF_OF_A_PAIR = "\\ud83d";
 
+	/** The JSON text of a script in a field of a node. */
+	private static final String SCRIPT = "{ \"$oc_script\": { \"code\": \"return 5;\" } }";
+
 	@Test
 	void examineGivesNoErrorWhenTheWorkflowHasEachNodeType() {
 		assertThat(errorsOf(WorkflowFixture.withEachNodeType())).isEmpty();
@@ -60,7 +63,13 @@ class NodeRulesTest {
 	static Stream<Arguments> nodesWithTheirNecessaryFields() {
 		return Stream.of(arguments("operation", operation("")), arguments("request", request("")),
 				arguments("if", condition("")), arguments("loop", loop("")),
-				arguments("parallel", "{ \"type\": \"parallel\" }"));
+				arguments("parallel", "{ \"type\": \"parallel\" }"),
+				arguments("operation with a script as the URL",
+						"{ \"type\": \"operation\", \"connector\": \"6f1c2a\", \"method\": \"GET\", \"url\": " + SCRIPT + " }"),
+				arguments("request with a script as the URL",
+						"{ \"type\": \"request\", \"method\": \"GET\", \"url\": " + SCRIPT + " }"),
+				arguments("if with a script", "{ \"type\": \"if\", \"condition\": " + SCRIPT + " }"),
+				arguments("loop with a script", "{ \"type\": \"loop\", \"items\": " + SCRIPT + " }"));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -139,6 +148,14 @@ class NodeRulesTest {
 				arguments("a number as the URL", "url", "{ \"type\": \"request\", \"method\": \"GET\", \"url\": 5 }"),
 				arguments("a boolean as the condition", "condition", "{ \"type\": \"if\", \"condition\": true }"),
 				arguments("a list as the items", "items", "{ \"type\": \"loop\", \"items\": [\"a\"] }"));
+	}
+
+	/** The media type can hold a reference to the result of a script node, but it is a text and never a script. */
+	@Test
+	void examineGivesWrongTypeOnlyAtTheContentTypeWhenTheBodyAndTheContentTypeAreAScript() {
+		assertThat(errorsOfNode(
+				request(", \"contentType\": " + SCRIPT + ", \"request\": { \"body\": " + SCRIPT + " }")))
+			.containsExactly(new Found(ALIAS, NODE + "/contentType", "wrong-type"));
 	}
 
 	/** A null is a value of another JSON type, also for a field that a node can omit. */
@@ -353,7 +370,7 @@ class NodeRulesTest {
 
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|', textBlock = """
-			{ "body": { "$oc_script": "a" } }               | body/$oc_script
+			{ "body": { "$oc_code": "a" } }                 | body/$oc_code
 			{ "body": [ 1, { "a": { "$oc_expression": "a" } } ] } | body/1/a/$oc_expression
 			{ "body": { "a/b": { "$oc_x": 5 } } }           | body/a~1b/$oc_x
 			{ "query": { "id": { "$oc_var": "a" } } }       | query/id/$oc_var
@@ -488,7 +505,13 @@ class NodeRulesTest {
 				arguments("/request/body", requestWithBody("\"HALF\"")),
 				arguments("/request/body/list/1", requestWithBody("{ \"list\": [ \"a\", \"HALF\" ] }")),
 				arguments("/request/body/note/$oc_expr",
-						requestWithBody("{ \"note\": { \"$oc_expr\": \"'HALF'\" } }")));
+						requestWithBody("{ \"note\": { \"$oc_expr\": \"'HALF'\" } }")),
+				arguments("/url/$oc_script/code", "{ \"type\": \"request\", \"method\": \"GET\","
+						+ " \"url\": { \"$oc_script\": { \"code\": \"return 'HALF';\" } } }"),
+				arguments("/condition/$oc_script/inputs/state", "{ \"type\": \"if\", \"condition\": { \"$oc_script\": {"
+						+ " \"inputs\": { \"state\": \"HALF\" }, \"code\": \"return true;\" } } }"),
+				arguments("/request/body/note/$oc_script/code",
+						requestWithBody("{ \"note\": { \"$oc_script\": { \"code\": \"return 'HALF';\" } } }")));
 	}
 
 	/** Only a first half with the second half directly after it is a character. A text with 2 halves has 1 error. */

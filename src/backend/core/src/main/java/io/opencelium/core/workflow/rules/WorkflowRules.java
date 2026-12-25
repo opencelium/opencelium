@@ -22,7 +22,7 @@ import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
 
 /**
  * The rules of a workflow: the fields of its body, its settings, the fields of each node by the type of the node, the
- * order of the nodes, the request, the script, the expressions, the references, the connector and the global variables of
+ * order of the nodes, the request, the scripts, the expressions, the references, the connector and the global variables of
  * the nodes, and the limits of its draft. The examination names each error of the body, so that 1 response gives all of
  * them: an incorrect part hides no error of another part. The 1 exception is a draft with too many levels, which has only
  * that error, because the other rules go through the levels with recursion.
@@ -187,7 +187,9 @@ public final class WorkflowRules {
 	 * <p>
 	 * A reference that reads the headers of a node with a secret global variable is an error at each node, because it would
 	 * copy the secret. A reference in a quoted text of an expression, a path that finds nothing in the value of a global
-	 * variable, and a credential header with a global variable that is not secret, are a warning at each node.
+	 * variable, and a credential header with a global variable that is not secret, are a warning at each node. The same
+	 * applies to the start of a reference in the code of a script, and to a placeholder outside an expression in an input of
+	 * a script of a connector operation.
 	 *
 	 * @param body             the body of a workflow, which can break each rule
 	 * @param storedSettings   the choices of the stored workflow
@@ -289,12 +291,15 @@ public final class WorkflowRules {
 		}
 		JsonPart draft = workflow.at(DRAFT);
 		DRAFT_FIELDS.examine(draft, findings);
-		CorrectExpressions expressions = ExpressionRules.examine(draft, findings);
+		DraftScripts scripts = DraftScripts.of(draft);
+		CorrectExpressions expressions = ExpressionRules.examine(draft, scripts, findings);
 		connectors(draft, usableConnectors, findings);
-		GlobalVariableRules.examine(ReferenceRules.globalVariableTexts(draft, expressions), globalVariables, findings);
+		GlobalVariableRules.examine(ReferenceRules.globalVariableTexts(draft, scripts, expressions), globalVariables,
+				findings);
 		PlaceholderRules.examine(expressions, publicItems, findings);
-		ScriptRules.referencesInCode(draft, findings);
+		ScriptRules.referencesInCode(scripts, findings);
 		ContentTypeRules.examine(draft, findings);
+		ScriptRules.placeholdersInInputs(scripts, findings);
 		ExpressionRules.quotedReferences(expressions, findings);
 		return findings.toResult(List.of());
 	}
@@ -376,10 +381,10 @@ public final class WorkflowRules {
 	 * The rules of the expressions come first, because the rules of the request, of the references and of the placeholders
 	 * use the places that they find. The rules of the references come after those of the request, and they stop when no more
 	 * error has space. The connectors, the global variables and the placeholders come after them, because only they can need
-	 * a query of the database. The warnings of the placeholders, then of the codes of the scripts, of the media types and of
-	 * the quoted texts, come last: a workflow can have more of them than the result has space for, and they must not hide a
-	 * warning of a connector or of a global variable. A script has 1 warning for its code, so it comes before the others, of
-	 * which 1 node can have many.
+	 * a query of the database. The warnings of the placeholders, then of the codes of the scripts, of the media types, of
+	 * the placeholders in the inputs of the scripts and of the quoted texts, come last: a workflow can have more of them
+	 * than the result has space for, and they must not hide a warning of a connector or of a global variable. A script has
+	 * 1 warning for its code, so it comes before the others, of which 1 script or 1 request can have many.
 	 */
 	private static void draft(JsonPart draft, UnaryOperator<Set<String>> usableConnectors,
 			UnaryOperator<Map<String, Set<String>>> publicItems,
@@ -390,9 +395,11 @@ public final class WorkflowRules {
 			return;
 		}
 		DRAFT_FIELDS.examine(draft, errors);
-		CorrectExpressions expressions = ExpressionRules.examine(draft, errors);
+		DraftScripts scripts = DraftScripts.of(draft);
+		ScriptRules.examine(scripts, errors);
+		CorrectExpressions expressions = ExpressionRules.examine(draft, scripts, errors);
 		RequestRules.examine(draft, expressions, errors);
-		List<GlobalVariableText> globalVariableTexts = ReferenceRules.examine(draft, expressions, errors);
+		List<GlobalVariableText> globalVariableTexts = ReferenceRules.examine(draft, scripts, expressions, errors);
 		if (!errors.isFull()) {
 			connectors(draft, usableConnectors, errors);
 		}
@@ -402,8 +409,9 @@ public final class WorkflowRules {
 		if (!errors.isFull()) {
 			PlaceholderRules.examine(expressions, publicItems, errors);
 		}
-		ScriptRules.referencesInCode(draft, errors);
+		ScriptRules.referencesInCode(scripts, errors);
 		ContentTypeRules.examine(draft, errors);
+		ScriptRules.placeholdersInInputs(scripts, errors);
 		ExpressionRules.quotedReferences(expressions, errors);
 	}
 

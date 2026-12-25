@@ -247,6 +247,69 @@ class WorkflowPatchIntegrationTest {
 		assertRead(owner, key, "\"3\"", WorkflowRequests.fieldsOf(second));
 	}
 
+	/** The last operation changes the code of the first script, so a path also names the parts of a script. */
+	@Test
+	void patchKeepsTheScriptsAsSentWhenItPutsThemIntoAUrlAConditionTheItemsAndABody() {
+		LoggedInUser owner = aMember();
+		ObjectNode workflow = WorkflowFixture.withEachBlock();
+		String key = make(owner, workflow);
+
+		MvcTestResult patch = patch(owner, key, FIRST_ETAG, """
+				[ { "op": "replace", "path": "/draft/nodes/createCI_1/url", "value": { "$oc_script": {
+				      "inputs": { "id": "{#loop_1.item.$.id}" }, "code": "return id;" } } },
+				  { "op": "replace", "path": "/draft/nodes/if_1/condition", "value": { "$oc_script": {
+				      "inputs": { "state": "{#loop_1.item.$.state}", "limit": 5 }, "code": "return state === 'open';" } } },
+				  { "op": "replace", "path": "/draft/nodes/loop_1/items", "value": { "$oc_script": {
+				      "inputs": { "all": "{#getTickets_1.rs.body.$.result}" }, "code": "return all;" } } },
+				  { "op": "replace", "path": "/draft/nodes/notify_1/request/body/text",
+				    "value": { "$oc_script": { "code": "return 5;" } } },
+				  { "op": "replace", "path": "/draft/nodes/createCI_1/url/$oc_script/code",
+				    "value": "return 'https://api.example.com/' + encodeURIComponent(id);" } ]
+				""");
+
+		((ObjectNode) workflow.at("/draft/nodes/createCI_1")).putObject("url")
+			.putObject("$oc_script")
+			.put("code", "return 'https://api.example.com/' + encodeURIComponent(id);")
+			.putObject("inputs")
+			.put("id", "{#loop_1.item.$.id}");
+		((ObjectNode) workflow.at("/draft/nodes/if_1")).putObject("condition")
+			.putObject("$oc_script")
+			.put("code", "return state === 'open';")
+			.putObject("inputs")
+			.put("state", "{#loop_1.item.$.state}")
+			.put("limit", 5);
+		((ObjectNode) workflow.at("/draft/nodes/loop_1")).putObject("items")
+			.putObject("$oc_script")
+			.put("code", "return all;")
+			.putObject("inputs")
+			.put("all", "{#getTickets_1.rs.body.$.result}");
+		((ObjectNode) workflow.at("/draft/nodes/notify_1/request/body")).putObject("text")
+			.putObject("$oc_script")
+			.put("code", "return 5;");
+		assertThat(patch).as("the patch").hasStatusOk();
+		assertThat(WorkflowRequests.fieldsOf(patch)).as("the read form")
+			.containsEntry("draft", draftOf(workflow.toString()))
+			.containsEntry("warnings", List.of());
+		assertRead(owner, key, SECOND_ETAG, WorkflowRequests.fieldsOf(patch));
+	}
+
+	@Test
+	void patchGivesScriptNotPermittedAndKeepsNothingWhenItPutsAScriptIntoTheHeaderAuthorization() {
+		LoggedInUser owner = aMember();
+		String key = make(owner, named("Sync tickets"));
+		Document before = StoredWorkflows.workflow(mongo, key);
+
+		MvcTestResult patch = patch(owner, key, FIRST_ETAG, """
+				[ { "op": "add", "path": "/draft/nodes/request_1/request", "value": { "header": { "Authorization": {
+				    "$oc_script": { "inputs": { "token": "{#webhook.body.$.token}" }, "code": "return token;" } } } } } ]
+				""");
+
+		LoginRequests.assertProblem(patch, HttpStatus.BAD_REQUEST, INVALID_WORKFLOW);
+		assertThat(findings(patch, "errors")).as("the errors").containsExactly(
+				tuple("request_1", "/draft/nodes/request_1/request/header/Authorization", "script-not-permitted"));
+		assertUnchanged(key, before);
+	}
+
 	/** The database keeps some of the keys in another form, but a path names the key of the read form. */
 	@Test
 	void patchFindsAndKeepsEachKeyAndEachDigitWhenTheDraftHasKeysWithAMeaningForMongoDb() {

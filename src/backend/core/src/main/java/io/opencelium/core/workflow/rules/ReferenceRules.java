@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import io.opencelium.common.workflow.Alias;
 import io.opencelium.execution.reference.NodePart;
@@ -27,7 +28,7 @@ import io.opencelium.execution.reference.WorkflowReference.Text;
  * names the text and not the reference, so a second error would be equal to the first.
  * <p>
  * In an expression, only a reference outside a quoted text is a reference, and {@link CorrectExpressions} knows these
- * places. In each other text, a quote has no effect.
+ * places. In each other text, a quote has no effect. A script has references only in its inputs, and never in its code.
  * <p>
  * The reader of a path needs much more time for a condition of a filter, and for a path with a wrong form, than for
  * other text. A workflow of a few MB has space for hundreds of thousands of them, so these rules stop early: in a text
@@ -63,12 +64,14 @@ final class ReferenceRules {
 
 	/**
 	 * @param draft       the draft, a JSON object whose nodes and order can break each of their rules
+	 * @param scripts     the scripts of the draft
 	 * @param expressions the correct expressions of the draft
-	 * @return each text with a reference to a global variable or to the headers of a request, in the order of the body. A
-	 *         reference that the examination does not reach, for example after a wrong form in the same text, is not in
-	 *         the result.
+	 * @return each text with a reference to a global variable or to the headers of a request, first those outside the
+	 *         scripts, then those of the script nodes, and then those of the scripts in the fields. A reference that the
+	 *         examination does not reach, for example after a wrong form in the same text, is not in the result.
 	 */
-	static List<GlobalVariableText> examine(JsonPart draft, CorrectExpressions expressions, Findings errors) {
+	static List<GlobalVariableText> examine(JsonPart draft, DraftScripts scripts, CorrectExpressions expressions,
+			Findings errors) {
 		JsonPart nodes = draft.at(WorkflowRules.NODES);
 		if (!nodes.isObject()) {
 			return List.of();
@@ -77,10 +80,13 @@ final class ReferenceRules {
 		ReaderRule readerRule = ReaderRule.of(aliases,
 				OrderRules.correctEntries(draft.at(WorkflowRules.ORDER), nodes));
 		ReferenceRules rules = new ReferenceRules(readerRule, expressions, errors);
-		nodes.children()
-			.forEach(node -> NodeRules.partsWithReferences(node)
-				.forEach(part -> rules.texts((String) node.step(), part, part)));
+		partsOf(nodes, scripts).forEach(part -> rules.texts((String) Findings.nodeOf(part).step(), part, part));
 		return rules.globalVariableTexts;
+	}
+
+	/** Each part of the nodes that can hold a reference, and then the inputs of each script. */
+	private static Stream<JsonPart> partsOf(JsonPart nodes, DraftScripts scripts) {
+		return Stream.concat(nodes.children().flatMap(NodeRules::partsWithReferences), scripts.inputs());
 	}
 
 	/**
@@ -89,16 +95,16 @@ final class ReferenceRules {
 	 * workflow needs much time.
 	 *
 	 * @param draft       the draft of a stored workflow
+	 * @param scripts     the scripts of the draft
 	 * @param expressions the correct expressions of the draft
-	 * @return each text with a reference to a global variable, in the order of the body, without its references to the
-	 *         headers of a request: they can give only an error, and a stored workflow gives only warnings
+	 * @return each text with a reference to a global variable, in the order of {@link #examine}, without its references to
+	 *         the headers of a request: they can give only an error, and a stored workflow gives only warnings
 	 */
-	static List<GlobalVariableText> globalVariableTexts(JsonPart draft, CorrectExpressions expressions) {
+	static List<GlobalVariableText> globalVariableTexts(JsonPart draft, DraftScripts scripts,
+			CorrectExpressions expressions) {
 		List<GlobalVariableText> found = new ArrayList<>();
-		draft.at(WorkflowRules.NODES)
-			.children()
-			.forEach(node -> NodeRules.partsWithReferences(node)
-				.forEach(part -> addGlobalVariableTexts(part, part, expressions, found)));
+		partsOf(draft.at(WorkflowRules.NODES), scripts)
+			.forEach(part -> addGlobalVariableTexts(part, part, expressions, found));
 		return found;
 	}
 
@@ -106,7 +112,8 @@ final class ReferenceRules {
 			List<GlobalVariableText> found) {
 		Optional<String> text = textWithReferences(nodePart, value, expressions);
 		if (text.isEmpty()) {
-			value.children().forEach(child -> addGlobalVariableTexts(nodePart, child, expressions, found));
+			ScriptRules.childrenOutsideScripts(value)
+				.forEach(child -> addGlobalVariableTexts(nodePart, child, expressions, found));
 		}
 		else if (text.get().contains(GLOBAL_VARIABLE_START)) {
 			List<GlobalParam> references = new ArrayList<>();
@@ -141,8 +148,8 @@ final class ReferenceRules {
 	}
 
 	/**
-	 * Examines each text in the value, at each depth. The levels of the draft are in their limit, so the recursion has a
-	 * limit too.
+	 * Examines each text in the value, at each depth outside a script. The levels of the draft are in their limit, so the
+	 * recursion has a limit too.
 	 *
 	 * @param reader   the alias of the node with the value
 	 * @param nodePart the part of the node that is or holds the value
@@ -159,7 +166,7 @@ final class ReferenceRules {
 			addText(new GlobalVariableText(nodePart, value, globalVariables, headersOf), globalVariableTexts);
 		}
 		else {
-			value.children().forEach(child -> texts(reader, nodePart, child));
+			ScriptRules.childrenOutsideScripts(value).forEach(child -> texts(reader, nodePart, child));
 		}
 	}
 

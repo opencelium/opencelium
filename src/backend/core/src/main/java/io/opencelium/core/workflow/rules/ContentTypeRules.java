@@ -12,9 +12,9 @@ import io.opencelium.common.workflow.NodeType;
  * typed it. So a node can have both, and it gets a warning when the 2 give different kinds of a body: the receiver would
  * read the body in a format that it does not have.
  * <p>
- * Only a readable media type gives a kind. A text with a reference gives none, because only a run gives its value, and
- * in a connector operation the same is true for a placeholder. The rule gives no error, so the read of a stored workflow
- * can use it too.
+ * Only a readable media type gives a kind. A text with a reference and a script give none, because only a run gives their
+ * value, and in a connector operation the same is true for a placeholder. The rule gives no error, so the read of a stored
+ * workflow can use it too.
  */
 final class ContentTypeRules {
 

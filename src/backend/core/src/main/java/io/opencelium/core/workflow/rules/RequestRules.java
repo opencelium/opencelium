@@ -13,16 +13,20 @@ import io.opencelium.execution.reference.WorkflowReference;
 /**
  * The rules of the request of a raw request and of a connector operation:
  * <ul>
- * <li>The {@code :name} parts of the URL and the names in {@code request.path} are the same.</li>
+ * <li>The {@code :name} parts of the URL and the names in {@code request.path} are the same. A URL that is a script has no
+ * such part, because the script gives the full URL. So each name in {@code request.path} breaks the rule then.</li>
  * <li>The name of a query parameter holds no reference, and it occurs 1 time in the URL and in {@code request.query}
  * together.</li>
  * <li>The request has no clear-text credential: a username or a password in the URL, or a value of a header that
  * carries a credential, without a reference. In a connector operation a placeholder also passes, with each name. In an
  * expression, only a reference or a placeholder outside a quoted text passes, and {@link PlaceholderRules} examines the
  * name of that placeholder.</li>
+ * <li>No script gives a value of a header that carries a credential, at each depth and also with a reference in an input:
+ * only a run would show if the result is a clear-text credential.</li>
  * </ul>
- * A header name is not case-sensitive. A part without its JSON type, and an expression in place of all path parameters,
- * query parameters or headers, have an error of their own, so these rules leave them out and examine the other parts.
+ * A header name is not case-sensitive. A part without its JSON type, and an expression or a script in place of all path
+ * parameters, query parameters or headers, have an error of their own, so these rules leave them out and examine the other
+ * parts.
  * <p>
  * These rules only find the place of a reference, and {@link ReferenceRules} examines its form. So a reference with a
  * wrong form is no clear-text credential, and it has the error of its form. The read of the path of a reference needs
@@ -77,32 +81,37 @@ final class RequestRules {
 			if (parts.hasClearTextCredential()) {
 				errors.add(url, CheckCode.CLEAR_TEXT_CREDENTIAL);
 			}
-			JsonPart path = request.at(NodeRules.PATH);
-			// Only a run would give the names of an expression, so the rules compare none of them with the URL.
-			if (isMissingOrAnObject(node, NodeRules.REQUEST_VALUES) && isMissingOrAnObject(request, NodeRules.PATH)
-					&& !path.has(ExpressionRules.EXPRESSION)) {
-				pathNames(url, parts.pathNames(), path);
-			}
+			pathNames(node, parts.pathNames());
 			queryNamesOfTheUrl = parts.queryNames();
+		}
+		else if (ScriptRules.isScript(url)) {
+			pathNames(node, Set.of());
 		}
 		queryNames(url, queryNamesOfTheUrl, request.at(NodeRules.QUERY));
 		valuesByName(request.at(NodeRules.HEADER)).forEach(this::header);
 	}
 
-	/** A missing field holds no name. The names in a field with another JSON type than an object are not known. */
-	private static boolean isMissingOrAnObject(JsonPart object, String field) {
-		return !object.has(field) || object.at(field).isObject();
-	}
-
-	/** @return the values of a part of the request; none for a missing part, for no object and for an expression */
+	/** @return the values of a part of the request; none for a missing part, no object, an expression and a script */
 	static Stream<JsonPart> valuesByName(JsonPart part) {
 		return NodeRules.hasValuesByName(part) ? part.children() : Stream.empty();
 	}
 
-	/** The URL has 1 error for all its names, because the JSON Pointer of the error names no part of the URL. */
-	private void pathNames(JsonPart url, Set<String> inUrl, JsonPart path) {
+	/**
+	 * Compares the names only when those of {@code request.path} are known. A missing field holds no name. The names in a
+	 * field with another JSON type than an object are not known, and only a run would give those of an expression or of a
+	 * script. The URL has 1 error for all its names, because the JSON Pointer of the error names no part of the URL.
+	 *
+	 * @param inUrl the name of each {@code :name} part of the URL of the node; none for a URL that is a script
+	 */
+	private void pathNames(JsonPart node, Set<String> inUrl) {
+		JsonPart request = node.at(NodeRules.REQUEST_VALUES);
+		JsonPart path = request.at(NodeRules.PATH);
+		if (node.has(NodeRules.REQUEST_VALUES) && !request.isObject()
+				|| request.has(NodeRules.PATH) && !NodeRules.hasValuesByName(path)) {
+			return;
+		}
 		if (inUrl.stream().anyMatch(name -> !path.has(name))) {
-			errors.add(url, CheckCode.URL_PARAMETER_MISMATCH);
+			errors.add(node.at(NodeRules.URL), CheckCode.URL_PARAMETER_MISMATCH);
 		}
 		valuesByName(path).filter(value -> !inUrl.contains(value.step()))
 			.forEach(value -> errors.add(value, CheckCode.URL_PARAMETER_MISMATCH));
@@ -142,7 +151,11 @@ final class RequestRules {
 	}
 
 	private void header(JsonPart header) {
-		if (isCredentialHeader(header) && isClearText(header)) {
+		if (!isCredentialHeader(header)) {
+			return;
+		}
+		ScriptRules.scriptsIn(header).forEach(script -> errors.add(script, CheckCode.SCRIPT_NOT_PERMITTED));
+		if (isClearText(header)) {
 			errors.add(header, CheckCode.CLEAR_TEXT_CREDENTIAL);
 		}
 	}
@@ -172,7 +185,11 @@ final class RequestRules {
 		return value.isList() ? value.elements().anyMatch(this::isClearText) : !holdsARunValue(value);
 	}
 
+	/** A script in such a header has an error of its own, so it is no clear text. */
 	private boolean holdsARunValue(JsonPart value) {
+		if (ScriptRules.isScript(value)) {
+			return true;
+		}
 		if (ExpressionRules.EXPRESSION.equals(value.step())) {
 			return expressions.holdsARunValue(value, placeholders);
 		}

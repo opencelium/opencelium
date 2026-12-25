@@ -38,8 +38,11 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>A header of a raw request can hold a secret global variable when the address of the node is an address of that
  * global variable. Another address, and a URL without an address, give {@code secret-address-refused}: an error at a new
  * node and at a changed node, and a warning at a node without a change.</li>
- * <li>A script gets no secret, so an input of a script never holds a secret global variable. It gives
- * {@code secret-not-in-header} in the same cases. The code of a script names no global variable.</li>
+ * <li>A script gets no secret, so an input of a script never holds a secret global variable, also when the script is the
+ * value of such a header. It gives {@code secret-not-in-header} in the same cases. The code of a script names no global
+ * variable.</li>
+ * <li>A URL that is a script has no address before a run, so a header of that node gives
+ * {@code secret-address-refused}.</li>
  * <li>No reference reads the headers of the request of a node with a secret global variable, also not a header without
  * the secret. The text with that reference gets the error {@code secret-read-by-reference}, also in a node without a
  * change.</li>
@@ -196,6 +199,12 @@ class SecretPlaceRulesTest {
 				arguments("/condition", "if_1", "{ \"type\": \"if\", \"condition\": \"TEXT == 'a'\" }"),
 				arguments("/items", "loop_1", "{ \"type\": \"loop\", \"items\": \"TEXT\" }"),
 				arguments("/inputs/key", "script_1", script("{ \"key\": \"TEXT\" }")),
+				arguments("/url/$oc_script/inputs/key", "request_1",
+						"{ \"type\": \"request\", \"method\": \"GET\", \"url\": " + scriptInAField("\"TEXT\"") + " }"),
+				arguments("/condition/$oc_script/inputs/key", "if_1",
+						"{ \"type\": \"if\", \"condition\": " + scriptInAField("\"TEXT\"") + " }"),
+				arguments("/request/header/X-Key/$oc_script/inputs/key", "request_1",
+						request("https://chat.example.com/messages", "{ \"X-Key\": " + scriptInAField("\"TEXT\"") + " }")),
 				arguments("/request/body/list/0/$oc_expr", "request_1",
 						reader("{ \"list\": [ { \"$oc_expr\": \"TEXT\" } ] }")),
 				arguments("/request/header/Authorization", "request_1",
@@ -245,6 +254,88 @@ class SecretPlaceRulesTest {
 		assertThat(found(result.errors())).as("the errors").isEmpty();
 		assertThat(found(result.warnings())).as("the warnings")
 			.containsExactly(new Found("script_1", "/draft/nodes/script_1/code", "reference-in-code"));
+	}
+
+	/** In each raw request with an own address, the address is one of the secret, so only the place is incorrect. */
+	@ParameterizedTest(name = "{1} {0}")
+	@MethodSource("placesOfAScript")
+	void examineGivesOnlySecretNotInHeaderAtTheInputWhenAScriptInAFieldNamesASecret(String path, String alias,
+			String node) {
+		String input = "/draft/nodes/" + alias + path + "/$oc_script/inputs/key";
+
+		assertThat(found(examineNew(
+				WorkflowFixture.withNode(alias, node.replace(TEXT, "\"Bearer {#global.chatToken} of {#global.team}\"")))
+			.errors())).as("the secret in a text")
+			.containsExactly(new Found(alias, input, NOT_IN_HEADER));
+		assertThat(found(examineNew(WorkflowFixture.withNode(alias,
+				node.replace(TEXT, "[ 1, { \"$oc_expr\": \"concat('Bearer ', {#global.chatToken})\" } ]")))
+			.errors())).as("the secret in an expression")
+			.containsExactly(new Found(alias, input + "/1/$oc_expr", NOT_IN_HEADER));
+	}
+
+	/** Each node has {@value #TEXT} as the JSON text of the input {@code key}. */
+	static Stream<Arguments> placesOfAScript() {
+		String script = scriptInAField(TEXT);
+		String address = "https://chat.example.com/messages";
+		return Stream.of(
+				arguments("/request/header/X-Token", "request_1", request(address, "{ \"X-Token\": " + script + " }")),
+				arguments("/request/header/X-Token", "operation_1", """
+						{ "type": "operation", "connector": "6f1c2a", "method": "GET", "url": "https://chat.example.com/messages",
+						  "request": { "header": { "X-Token": SCRIPT } } }
+						""".replace("SCRIPT", script)),
+				arguments("/request/query/token", "request_1",
+						request(address, "{}").replace("\"header\": {}", "\"query\": { \"token\": " + script + " }")),
+				arguments("/request/body", "request_1",
+						request(address, "{}").replace("\"header\": {}", "\"body\": " + script)),
+				arguments("/url", "request_1",
+						"{ \"type\": \"request\", \"method\": \"GET\", \"url\": " + script + " }"),
+				arguments("/condition", "if_1", "{ \"type\": \"if\", \"condition\": " + script + " }"),
+				arguments("/items", "loop_1", "{ \"type\": \"loop\", \"items\": " + script + " }"));
+	}
+
+	/** Each script gives an address of the secret at a run, but a save does not run it. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {
+			"{ \"$oc_script\": { \"code\": \"return 'https://chat.example.com/messages';\" } }",
+			"{ \"$oc_script\": { \"inputs\": { \"url\": \"https://chat.example.com/messages\" }, \"code\": \"return url;\" } }" })
+	void examineGivesOnlySecretAddressRefusedAtTheHeaderWhenTheUrlOfTheNodeIsAScript(String url) {
+		String header = "{ \"Authorization\": \"Bearer {#global.chatToken}\", \"X-Team\": \"{#global.team}\" }";
+
+		CheckResult result = examineNew(
+				workflow(Map.of("sendMessage_1", SEND_MESSAGE, "other_1", requestWithAScriptAsTheUrl(url, header))));
+
+		assertThat(found(result.errors())).as("the errors")
+			.containsExactly(new Found("other_1", "/draft/nodes/other_1/request/header/Authorization", ADDRESS_REFUSED));
+		assertThat(found(result.warnings())).as("the warnings").isEmpty();
+	}
+
+	/** The global variable can become a secret after the save. A change of the code is a change of the node. */
+	@Test
+	void examineAndWarningsOfGiveAWarningAtANodeWithoutAChangeWhenAScriptInAFieldBreaksARuleOfTheSecret() {
+		String url = requestWithAScriptAsTheUrl("{ \"$oc_script\": { \"code\": \"return 5;\" } }", CHAT_HEADER);
+		String header = request("https://chat.example.com/messages",
+				"{ \"X-Token\": " + scriptInAField("\"{#global.chatToken}\"") + " }");
+		ObjectNode stored = workflow(
+				Map.of("sameUrl_1", url, "changedUrl_1", url, "sameHeader_1", header, "changedHeader_1", header));
+		ObjectNode sent = workflow(Map.of("sameUrl_1", url, "changedUrl_1", url.replace("return 5;", "return 6;"),
+				"sameHeader_1", header, "changedHeader_1", header.replace("return 5;", "return 6;")));
+
+		CheckResult save = examineChange(sent, stored);
+		CheckResult read = WorkflowRules.warningsOf(body(stored), UnaryOperator.identity(), facts);
+
+		String authorization = "/request/header/Authorization";
+		String token = "/request/header/X-Token/$oc_script/inputs/key";
+		Found sameUrl = new Found("sameUrl_1", "/draft/nodes/sameUrl_1" + authorization, ADDRESS_REFUSED);
+		Found sameHeader = new Found("sameHeader_1", "/draft/nodes/sameHeader_1" + token, NOT_IN_HEADER);
+		Found changedUrl = new Found("changedUrl_1", "/draft/nodes/changedUrl_1" + authorization, ADDRESS_REFUSED);
+		Found changedHeader = new Found("changedHeader_1", "/draft/nodes/changedHeader_1" + token, NOT_IN_HEADER);
+		assertThat(found(save.errors())).as("the errors of the save")
+			.containsExactlyInAnyOrder(changedUrl, changedHeader);
+		assertThat(found(save.warnings())).as("the warnings of the save")
+			.containsExactlyInAnyOrder(sameUrl, sameHeader);
+		assertThat(found(read.errors())).as("the errors of the read").isEmpty();
+		assertThat(found(read.warnings())).as("the warnings of the read")
+			.containsExactlyInAnyOrder(sameUrl, changedUrl, sameHeader, changedHeader);
 	}
 
 	/** The node with the secret is in a LOOP, and the reader is after the LOOP. */
@@ -450,6 +541,19 @@ class SecretPlaceRulesTest {
 	/** @param inputs the JSON text of the inputs of the script node */
 	private static String script(String inputs) {
 		return "{ \"type\": \"script\", \"inputs\": " + inputs + ", \"code\": \"return 5;\" }";
+	}
+
+	/** @param input the JSON text of the input {@code key} of a script in a field of a node */
+	private static String scriptInAField(String input) {
+		return "{ \"$oc_script\": { \"inputs\": { \"key\": " + input + " }, \"code\": \"return 5;\" } }";
+	}
+
+	/**
+	 * @param url    the JSON text of the script
+	 * @param header the JSON text of the headers of the raw request
+	 */
+	private static String requestWithAScriptAsTheUrl(String url, String header) {
+		return request("URL", header).replace("\"URL\"", url);
 	}
 
 	/** @param body the JSON text of the body of the raw request */

@@ -85,6 +85,7 @@ class WorkflowCheckController {
 					+ " field key, no workflow limit has the workflow. The response also gives a warning for each if,"
 					+ " each loop and each branch of a parallel without a node, for a reference whose path finds nothing in"
 					+ " the value of its global variable, for the start of a reference in the code of a script, for a"
+					+ " placeholder outside an expression in an input of a script of an operation node, for a"
 					+ " header Authorization, Proxy-Authorization or Cookie with a global variable that is not secret, and"
 					+ " for a header Content-Type with another format than the field contentType of its node. A"
 					+ " workflow with errors also gets the status code 200. Core saves nothing. The field key is optional."
