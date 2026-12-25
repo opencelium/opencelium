@@ -227,6 +227,22 @@ class MongoStepEnvironmentTest {
 	}
 
 	@Test
+	void runStopsAndNamesTheVariableWhenThePortIsNoPortNumber() {
+		for (String port : new String[] { "abc", "0", "s3cret" }) {
+			SetupContext context = withVariables(
+					Map.of("SPRING_MONGODB_HOST", "db.example", "SPRING_MONGODB_PORT", port));
+
+			SetupFailedException ex = assertThatExceptionOfType(SetupFailedException.class).as(port)
+					.isThrownBy(() -> step(ANSWERS).run(context, prompter)).actual();
+
+			assertThat(ex.exitCode()).isEqualTo(1);
+			assertThat(ex.lines().getFirst()).isEqualTo("Bad value: SPRING_MONGODB_PORT in the environment:"
+					+ " spring.mongodb.port is not a number from 1 to 65535.");
+			assertThat(ex.getMessage()).contains("remove the variable").doesNotContain("s3cret");
+		}
+	}
+
+	@Test
 	void runStopsAndNamesTheVariableWhenTheDnsLookupOfTheHostVariablesFails() {
 		SetupContext context = withVariables(Map.of("SPRING_MONGODB_PROTOCOL", "mongodb+srv", "SPRING_MONGODB_HOST",
 				FailingDnsClientProvider.FAILING_HOST, "SPRING_MONGODB_USERNAME", "oc", "SPRING_MONGODB_PASSWORD",
