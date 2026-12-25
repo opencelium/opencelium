@@ -215,6 +215,17 @@ class MongoStepTest {
 	}
 
 	@Test
+	void runAsksAgainAndShowsNoDatabasePasswordWhenTheTypedUriHasNoHost() {
+		console.type("", "mongodb://oc:s3cret/oc", "mongodb://db.example/opencelium");
+
+		step(noLocalServer, ANSWERS).run(context, prompter);
+
+		assertThat(console.output()).containsSubsequence("  ! 'mongodb://****' has a port that is not a number",
+				"  MongoDB URI     [", "  OK MongoDB answers at mongodb://db.example/opencelium")
+				.doesNotContain("s3cret");
+	}
+
+	@Test
 	void runKeepsTheWholeUriAndAsksNothingWhenTheTypedUriHasADatabasePassword() {
 		// The input ends after the URI: one more question would cancel the setup.
 		console.type("", "mongodb://oc:s3cr%40t@db.example/opencelium?authSource=admin");

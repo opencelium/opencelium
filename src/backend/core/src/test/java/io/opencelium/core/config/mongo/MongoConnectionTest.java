@@ -75,6 +75,23 @@ class MongoConnectionTest {
 	}
 
 	@Test
+	void redactHidesALoginWhoseAtSignIsMissingOrEncoded() {
+		for (String uri : LoginsWithoutAtSign.URIS) {
+			assertThat(MongoConnection.redact(uri)).as(uri)
+					.isEqualTo(uri.startsWith("mongodb+srv") ? "mongodb+srv://****" : "mongodb://****");
+		}
+	}
+
+	@Test
+	void redactShowsAnAddressWithoutALogin() {
+		for (String uri : List.of("mongodb://localhost", "mongodb://db.example:27017/oc?appName=me%40home",
+				"mongodb://a.example:27017,b.example,c.example:65535/oc?replicaSet=rs0", "mongodb://[::1]:27017/oc",
+				"mongodb://[fe80::1],db.example/oc", "mongodb+srv://cluster.example/oc?w=1")) {
+			assertThat(MongoConnection.redact(uri)).isEqualTo(uri);
+		}
+	}
+
+	@Test
 	void redactedShowsAControlCharacterAsAQuestionMark() {
 		assertThat(connection("mongodb://db.example/oc%1B%5B2J?appName=\u001B[2J").redacted())
 				.isEqualTo("mongodb://db.example/oc?[2J?appName=?[2J");

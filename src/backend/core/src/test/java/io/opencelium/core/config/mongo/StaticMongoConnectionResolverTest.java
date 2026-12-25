@@ -197,6 +197,29 @@ class StaticMongoConnectionResolverTest {
 	}
 
 	@Test
+	void parseUriShowsNoPartOfALoginWhoseAtSignIsMissingOrEncoded() {
+		for (String uri : LoginsWithoutAtSign.URIS) {
+			assertThatExceptionOfType(BootstrapPropertyException.class).as(uri)
+					.isThrownBy(() -> StaticMongoConnectionResolver.parseUri(uri))
+					.satisfies(failure -> assertThat(failure).hasNoCause())
+					.satisfies(failure -> assertThat(failure.getMessage()).doesNotContain(LoginsWithoutAtSign.PARTS));
+		}
+	}
+
+	@Test
+	void parseUriNamesThePortAndTheAtSignWhenTheHostIsNoHost() {
+		// The driver reads the same in both: a host with a port that is not a number.
+		for (String uri : new String[] { "mongodb://db.example:2701x/oc", "mongodb://oc:s3cret/oc" }) {
+			assertThatExceptionOfType(BootstrapPropertyException.class)
+					.isThrownBy(() -> StaticMongoConnectionResolver.parseUri(uri))
+					.withMessage("'mongodb://****' has a port that is not a number, or a login without the '@' before the"
+							+ " host: check the format mongodb://user:password@host:port/database?options and URL-encode"
+							+ " special characters (@ : / ? # [ ] % space) in the user name and password. Only the '@'"
+							+ " before the host stays as it is.");
+		}
+	}
+
+	@Test
 	void parseUriRefusesAPasswordThatTheDriverWouldSplitWithoutADnsLookup() {
 		// The driver would look up the DNS of "dns-fails.opencelium.invalid", which is a part of the password here.
 		String uri = "mongodb+srv://oc:pa@" + FailingDnsClientProvider.FAILING_HOST + "/word@db.example/oc";
