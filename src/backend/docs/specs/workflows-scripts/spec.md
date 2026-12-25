@@ -7,12 +7,12 @@ As an OpenCelium user, I want to write JavaScript in a workflow, so that a node 
 An expression has no arithmetic, no loops and no dates (workflows-expressions spec). A workflow often calculates a price or joins 2 lists. A script with a mistake cannot run, so core refuses it at the save. Sections 3.3, 3.4 and 6.1 of the architecture document apply, and section 12 of the [engine document](../../execution-engine-arch.md).
 
 ## Scope
-This spec gives the form of a script, and its check at each save and in the check endpoint. The workflows spec gives a save, the form of an error and the form of a warning.
+This spec gives the form of a script, and its check at each save and in the check endpoint. The workflows spec gives a save, and the form of an error and of a warning.
 
 A **script** is JavaScript code with a list of its inputs. It has 2 forms:
 
 - A **script node** gives its result to later nodes.
-- A `$oc_script` object gives its result to 1 field, to the condition of an IF or to the list of a LOOP.
+- A `$oc_script` object gives its result to 1 field, the condition of an IF or the list of a LOOP.
 
 The **script engine** is the program that reads and runs the code (decision 80). In the self-host mode, it is QuickJS by default. In the cloud mode, it is a separate script service.
 
@@ -38,7 +38,24 @@ The **script engine** is the program that reads and runs the code (decision 80).
 }
 ```
 
-A script can also make the full URL or decide an IF:
+1 text can hold the results of more than 1 script node:
+
+```json
+"createTicket_1": {
+  "type": "operation", "connector": "8b20d4", "method": "POST",
+  "url": "{url}/{#script_1.result.$.area}/{#script_2.result.$.type}/tickets",
+  "request": {
+    "header": { "X-Source": "{#script_1.result.$.system}-{#script_3.result.$.version}" },
+    "body": {
+      "title": "{#script_2.result.$.title}",
+      "text": "Host {#script_1.result.$.host}, owner {#script_3.result.$.owner}",
+      "items": "{#script_4.result}"
+    }
+  }
+}
+```
+
+A script can also be the full URL or a condition:
 
 ```json
 "url": { "$oc_script": {
@@ -62,7 +79,7 @@ A script can also make the full URL or decide an IF:
   - 1 path parameter, query parameter or header
   - the full `body`, or a value in it
   - the full `url`, `condition` or `items`
-- `contentType` accepts no script, but it can hold a reference to the result of a script node.
+- `contentType` accepts no script, but it can hold a reference to a result.
 
 **A script as the `url`.** The script gives the full URL with its address.
 
