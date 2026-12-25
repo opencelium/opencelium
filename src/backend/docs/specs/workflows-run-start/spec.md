@@ -77,7 +77,7 @@ Core does not start a failed run again.
 | `runs.max-job-message-size-mb` | The size of 1 job message, as the broker gets it | `15` | 1 to 100 (assumption) |
 | `runs.max-waiting-size-mb` | The size of the job messages of all waiting runs together | `200` (assumption) | 10 to 10000 (assumption) |
 
-The third limit keeps many starts from using all memory of core.
+The third limit keeps many starts from using all memory of core. Thus each core instance counts only the job messages that it gave to its engine. After a restart of core, the count starts at 0.
 
 **The protection of the job message.**
 
