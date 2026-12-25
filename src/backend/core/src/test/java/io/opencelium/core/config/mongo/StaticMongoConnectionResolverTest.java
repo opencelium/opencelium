@@ -274,6 +274,14 @@ class StaticMongoConnectionResolverTest {
 	}
 
 	@Test
+	void fromNamesTheVariableOfThePasswordInTheConnectionStringOfAzureCosmosDb() {
+		environment.setProperty(MONGODB_URI, "mongodb://acct:${COSMOS_KEY}@acct.example:10255/?ssl=true&appName=@acct@");
+
+		assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> resolver(SELF_HOST))
+				.withMessageStartingWith("spring.mongodb.uri refers to COSMOS_KEY, which has no value");
+	}
+
+	@Test
 	void parseUriRefusesAPlainAtSignInAnotherOption() {
 		for (String options : new String[] { "replicaSet=rs@0", "appName=@acct@&replicaSet=rs@0",
 				"xappName=me@home" }) {
@@ -485,7 +493,7 @@ class StaticMongoConnectionResolverTest {
 		environment.setProperty(MONGODB_DATABASE, "");
 
 		assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> resolver(SELF_HOST))
-				.withMessageContaining("not a valid MongoDB database name")
+				.withMessageStartingWith("'' is not a valid MongoDB database name")
 				.satisfies(failure -> assertThat(failure.propertyName()).isEqualTo("spring.mongodb.database"));
 	}
 
@@ -500,7 +508,8 @@ class StaticMongoConnectionResolverTest {
 
 	@Test
 	void databasePropertyWithAWholeUriIsRejectedWithoutShowingThePassword() {
-		for (String uri : new String[] { "mongodb://oc:s3cret@db.example/oc", "mongodb+srv://oc:s3cret%40db.example/oc" }) {
+		for (String uri : new String[] { "mongodb://oc:s3cret@db.example/oc",
+				"mongodb+srv://oc:s3cret%40db.example/oc" }) {
 			environment.setProperty(MONGODB_HOST, "db.example");
 			environment.setProperty(MONGODB_DATABASE, uri);
 
