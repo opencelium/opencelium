@@ -69,12 +69,22 @@ final class SigningKeyLoader implements SmartInitializingSingleton, AutoCloseabl
 		this.clock = clock;
 	}
 
-	/** The canary first: a wrong root key must stop the start before it wraps a new system data key. */
 	@Override
 	public void afterSingletonsInstantiated() {
-		canary.check();
-		signingKey = load();
-		log.info("Signing key loaded (version " + signingKey.version() + ")");
+		ensureLoaded();
+	}
+
+	/**
+	 * Loads the signing key, 1 time: a later call does nothing. The loader of the key pairs of the job messages calls
+	 * it before it uses the system data key, so the order of the 2 start callbacks does not matter. The canary first:
+	 * a wrong root key must stop the start before it wraps a new system data key.
+	 */
+	synchronized void ensureLoaded() {
+		if (signingKey == null) {
+			canary.check();
+			signingKey = load();
+			log.info("Signing key loaded (version " + signingKey.version() + ")");
+		}
 	}
 
 	/**

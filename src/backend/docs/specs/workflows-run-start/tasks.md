@@ -16,14 +16,7 @@ From task 4, an example test helps with the hand tests, because a person cannot 
 - **Criteria:** WRS-03 (the connectors, the missing value), WRS-04, WRS-05. **Status:** done
 
 ## Task 3: feat(core): make the keys of the job messages at the start
-- **Criteria:** WRS-08, WRS-09 (the 2 key pairs)
-- **Read:** plan: Interfaces and contracts (the keys, the build rules), decisions 5, 6; architecture: 4.1, 6.5, 6.9, decisions 14, 17, 21, 73, 77, 79
-- **Function:** Core makes its 2 key pairs at the first start and reads them at each later start. A private key that core cannot decrypt stops the start with a clear report.
-- **Tests:** JobMessageKeysLoaderTest, JobMessageKeyCipherTest (full application and unit, `core.secrets.keys`); BuildRulesTest (unit, `core`)
-- **Hand test:** 1. Start core on an empty database; expect 1 log line for the new key pairs. 2. Restart core; expect no new key pair. 3. Read `job_message_keys` in the database; expect no private key in plaintext. 4. Change 1 byte of a ciphertext and restart; expect `APPLICATION FAILED TO START` with the reason.
-- **Size:** approximately 300 lines
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** WRS-08, WRS-09 (the 2 key pairs). **Status:** done
 
 ## Task 4: feat(execution): give the engine a signed job message
 - **Criteria:** WRS-08 (the key of a run), WRS-09

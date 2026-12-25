@@ -13,8 +13,9 @@ import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.tenant.TenantDocuments;
 
 /**
- * The root key and its startup checks, the signing key of the installation, and the signature of the tokens of core
- * with that key. The 2 keys are loaded once, when the context starts, and closed (zeroed) on shutdown.
+ * The root key and its startup checks, the signing key of the installation, the signature of the tokens of core with
+ * that key, and the key pairs of the job messages. The keys are loaded once, when the context starts, and closed
+ * (zeroed) on shutdown.
  */
 @Configuration(proxyBeanMethods = false)
 public final class RootKeyConfig {
@@ -61,8 +62,9 @@ public final class RootKeyConfig {
 	}
 
 	@Bean
-	JobMessageKeysLoader jobMessageKeysLoader(MongoTemplate mongo, DekAccess dekAccess, Clock clock) {
-		return new JobMessageKeysLoader(mongo, new JobMessageKeyCipher(), dekAccess, clock);
+	JobMessageKeysLoader jobMessageKeysLoader(MongoTemplate mongo, SigningKeyLoader signingKeyLoader,
+			DekAccess dekAccess, Clock clock) {
+		return new JobMessageKeysLoader(mongo, new JobMessageKeyCipher(), signingKeyLoader, dekAccess, clock);
 	}
 
 	@Bean
