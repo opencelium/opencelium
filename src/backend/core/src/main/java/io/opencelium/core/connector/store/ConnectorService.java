@@ -156,7 +156,8 @@ import io.opencelium.core.user.UsernameLookup;
  * second read gives the data of these connectors, 1 connector at a time, because the values of 1 connector can have
  * some megabytes and a workflow can have very many connectors. So the access level and the data come from 2 reads
  * that are some milliseconds apart. A change of the access between them has no effect on this start, the same as a
- * change after the start, which does not stop a run. The 2 reads decrypt no secret and give no secret ID.
+ * change after the start, which does not stop a run. The 2 reads decrypt no secret. The second one gives the secret
+ * references, because the secrets feature reads each secret at the moment of its encryption for the run.
  * <p>
  * The connector session is the field {@code session} of the connector: the revision number of the invoker when core kept
  * the values, and for each kept value of a step item the item name, the ID of its secret and the end of its lifetime.
@@ -791,7 +792,7 @@ public final class ConnectorService implements SharedResource {
 	 * supplier of the proxy password reads it at each call and gives the bytes to the caller, who zeroes them.
 	 */
 	private ConnectorForTest forTest(ConnectorDocument stored, TenantId tenant) {
-		Map<String, String> secretIdsByItem = secretIdsByItem(stored);
+		Map<String, String> secretIdsByItem = secretIdsByItem(stored.values());
 		String proxyPasswordId = storedProxySecretId(stored);
 		// Not Set.copyOf: an OpenCelium user can choose many hosts with 1 hash code, and only a HashSet stays fast then.
 		Set<String> addresses = new HashSet<>(stored.addresses());
@@ -803,18 +804,24 @@ public final class ConnectorService implements SharedResource {
 
 	/** A connector from before the accepted addresses or before the proxy does not have the field. */
 	private static ConnectorForRun forRun(Document fields) {
+		TenantId tenant = TenantId.of(fields.getString(ConnectorDocument.TENANT_ID));
+		List<StoredValue> stored = StoredValue.listOf(fields);
+		Map<String, SecretReference> secrets = new HashMap<>();
+		secretIdsByItem(stored).forEach((item, secretId) -> secrets.put(item, new SecretReference(tenant, secretId)));
+		StoredProxy proxy = StoredProxy.of(fields);
+		SecretReference proxyPassword = proxy == null || proxy.passwordSecretId() == null ? null
+				: new SecretReference(tenant, proxy.passwordSecretId());
 		return new ConnectorForRun(fields.getString(ConnectorDocument.ID),
 				fields.getInteger(ConnectorDocument.TIMEOUT_SECONDS),
-				fields.getBoolean(ConnectorDocument.TLS_CERTIFICATE_CHECK), storedValuesOf(StoredValue.listOf(fields)),
+				fields.getBoolean(ConnectorDocument.TLS_CERTIFICATE_CHECK), storedValuesOf(stored),
 				fields.getList(ConnectorDocument.ADDRESSES, String.class, List.of()),
-				ConnectorDocument.proxyOf(StoredProxy.of(fields)), Map.of(), null);
+				ConnectorDocument.proxyOf(proxy), secrets, proxyPassword);
 	}
 
 	/** The secret ID of each value in the secret storage, by item name. */
-	private static Map<String, String> secretIdsByItem(ConnectorDocument stored) {
+	private static Map<String, String> secretIdsByItem(List<StoredValue> stored) {
 		Map<String, String> secretIdsByItem = new LinkedHashMap<>();
-		stored.values()
-			.stream()
+		stored.stream()
 			.filter(value -> value.secretId() != null)
 			.forEach(value -> secretIdsByItem.put(value.item(), value.secretId()));
 		return secretIdsByItem;
@@ -894,7 +901,7 @@ public final class ConnectorService implements SharedResource {
 		if (tlsTurnedOff && senderUsername == null) {
 			throw new IllegalStateException("The sender of the change is no user of the current tenant.");
 		}
-		Map<String, String> secretIdsByItem = secretIdsByItem(stored);
+		Map<String, String> secretIdsByItem = secretIdsByItem(stored.values());
 		List<SecretReference> written = new ArrayList<>();
 		StoredProxy changedProxy = null;
 		Optional<ConnectorDocument> before;

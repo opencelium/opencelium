@@ -66,14 +66,15 @@
  * {@code invoker::connectors}, for 1 invoker at a time, and keeps only the given names. The name
  * {@code connector::workflows} opens only this class, to the workflow feature only.</li>
  * <li>{@code runs}, {@code RunConnectors}: for each connector key of the nodes of a workflow, the data of the connector
- * for the engine without its secrets, or the reason why a run cannot use it. The owner of the workflow needs the access
- * level {@code execute} on it, whoever starts the run, and each required item of the invoker needs a value. It gets the
- * access and the invokers of the connectors through {@code store} without a value, then the parts of the invoker without
- * an access level on it through the name {@code invoker::connectors}, for 1 invoker at a time, and the connectors
- * through {@code store}, 1 at a time. The feature {@code proxy} gives the effective proxy, with 1 read of the global
- * proxy for each start. The data has a limit, which the caller gives. A reason holds no value and no name of a
- * connector, and only as many names of items as the caller permits. The name {@code connector::runs} opens
- * only its types, to the feature that starts the runs only.</li>
+ * for the engine with the secret references of its secrets, or the reason why a run cannot use it. The owner of the
+ * workflow needs the access level {@code execute} on it, whoever starts the run, and each required item of the invoker
+ * needs a value. The part decrypts no secret. It gets the access and the invokers of the connectors through
+ * {@code store} without a value, then the parts of the invoker without an access level on it through the name
+ * {@code invoker::connectors}, for 1 invoker at a time, and the connectors through {@code store}, 1 at a time. The
+ * feature {@code proxy} gives the effective proxy, with 1 read of the global proxy for each start. The data has a
+ * limit, which the caller gives. A reason holds no value and no name of a connector, and only as many names of items as
+ * the caller permits. The name {@code connector::runs} opens only its types, to the feature that starts the runs
+ * only.</li>
  * <li>{@code values}, {@code ConnectorValues}: the value rules of a make, the merge and the value rules of a change
  * with the rule of a kept credential, which also applies when a change sends the requests through another proxy, and
  * which applies to the owner only for a connector with the move mark, the values and the missing items of a read, from

@@ -138,6 +138,11 @@ class JobMessageSecretLogTest {
 		RunAssertions.assertFailed(failed, """
 				[ { "code": "data-not-readable" } ]
 				""");
+		assertThat(output.getAll().lines()).as("the warnings with the connector of the damaged secret, for the operator")
+			.filteredOn(line -> line.contains(" WARN ") && line.contains(RunRequests.runOf(failed)))
+			.singleElement()
+			.asString()
+			.contains(connector);
 	}
 
 	/** The invoker protects the item {@code team} after the make of the connector, so core keeps its value as a text. */

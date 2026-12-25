@@ -64,45 +64,17 @@ public final class EffectiveProxyService {
 	}
 
 	/**
-	 * The global proxy for the job message of a run, without its proxy password, which this method does not read.
-	 *
-	 * @return the proxy; empty when the tenant has no global proxy
-	 */
-	public Optional<ProxyData> globalProxyForRun() {
-		return settings.items(ProxyConfig.KEY)
-			.stream()
-			.findFirst()
-			.map(item -> new ProxyData((String) item.get(ProxySettingRule.URL), (String) item.get(ProxyConfig.USERNAME),
-					null, noProxyHostsOf(item)));
-	}
-
-	/**
-	 * The effective proxy of a connector for the job message of a run, by the same levels as {@link #effectiveProxyOf}. It
-	 * reads no proxy password and no setting, so that each connector of a run can get the same global proxy.
-	 *
-	 * @param mode        the proxy mode of the connector
-	 * @param ownUrl      the proxy URL of the connector; used only for the mode {@code own}
-	 * @param ownUsername the proxy username, {@code null} for none; used only for the mode {@code own}
-	 * @param global      gives what {@link #globalProxyForRun} gave for this run; used only for the mode {@code inherit}
-	 * @return the proxy without its proxy password; empty when the requests go without a proxy
-	 */
-	public Optional<ProxyData> effectiveProxyForRun(ProxyMode mode, String ownUrl, String ownUsername,
-			Supplier<Optional<ProxyData>> global) {
-		return switch (mode) {
-			case NONE -> Optional.empty();
-			case OWN -> Optional.of(new ProxyData(ownUrl, ownUsername, null, List.of()));
-			case INHERIT -> global.get();
-		};
-	}
-
-	/**
 	 * The global proxy for the job message of a run, from 1 read of the settings. It gives the secret reference of the
 	 * proxy password and does not read the secret.
 	 *
 	 * @return the proxy; empty when the tenant has no global proxy
 	 */
 	public Optional<ProxyForRun> readGlobalProxy() {
-		throw new UnsupportedOperationException();
+		return settings.items(ProxyConfig.KEY)
+			.stream()
+			.findFirst()
+			.map(item -> proxyForRun((String) item.get(ProxySettingRule.URL), (String) item.get(ProxyConfig.USERNAME),
+					(SecretReference) item.get(ProxyConfig.PASSWORD), noProxyHostsOf(item)));
 	}
 
 	/**
@@ -119,7 +91,11 @@ public final class EffectiveProxyService {
 	 */
 	public Optional<ProxyForRun> effectiveProxyForRun(ProxyMode mode, String ownUrl, String ownUsername,
 			SecretReference ownPassword, Supplier<Optional<ProxyForRun>> global) {
-		throw new UnsupportedOperationException();
+		return switch (mode) {
+			case NONE -> Optional.empty();
+			case OWN -> Optional.of(proxyForRun(ownUrl, ownUsername, ownPassword, List.of()));
+			case INHERIT -> global.get();
+		};
 	}
 
 	/** The first item of the setting {@code proxy.servers}, which holds at most 1 item. */
@@ -132,6 +108,12 @@ public final class EffectiveProxyService {
 		SecretReference password = (SecretReference) item.get(ProxyConfig.PASSWORD);
 		return Optional.of(proxyOf((String) item.get(ProxySettingRule.URL), (String) item.get(ProxyConfig.USERNAME),
 				password == null ? null : () -> secrets.read(password), noProxyHostsOf(item)));
+	}
+
+	/** A run uses the proxy password only with a proxy username, the same as {@link #proxyOf}. */
+	private static ProxyForRun proxyForRun(String url, String username, SecretReference password,
+			List<String> noProxyHosts) {
+		return new ProxyForRun(new ProxyData(url, username, null, noProxyHosts), username == null ? null : password);
 	}
 
 	private static List<String> noProxyHostsOf(Map<String, Object> item) {

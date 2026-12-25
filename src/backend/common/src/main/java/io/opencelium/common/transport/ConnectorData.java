@@ -30,7 +30,7 @@ public record ConnectorData(List<ConfigItem> config, List<Operation> authenticat
 		Set<String> acceptedAddresses, int timeoutSeconds, boolean tlsCertificateCheck, ProxyData proxy,
 		Map<String, String> secrets) {
 
-	/** Copies the lists, the values and the addresses, so that the object does not change after its constructor. */
+	/** Copies the lists, the maps and the addresses, so that the object does not change after its constructor. */
 	public ConnectorData {
 		config = List.copyOf(config);
 		authentication = List.copyOf(authentication);
@@ -38,13 +38,15 @@ public record ConnectorData(List<ConfigItem> config, List<Operation> authenticat
 		// HashMap and a HashSet stay fast then.
 		publicValues = Collections.unmodifiableMap(new HashMap<>(publicValues));
 		acceptedAddresses = Collections.unmodifiableSet(new HashSet<>(acceptedAddresses));
+		secrets = Collections.unmodifiableMap(new HashMap<>(secrets));
 	}
 
 	/** Only the numbers of the parts: a log line can show the text of a record. */
 	@Override
 	public String toString() {
 		return "ConnectorData[config=" + config.size() + ", authentication=" + authentication.size() + ", publicValues="
-				+ publicValues.size() + ", acceptedAddresses=" + acceptedAddresses.size() + ", proxy=" + proxy + "]";
+				+ publicValues.size() + ", acceptedAddresses=" + acceptedAddresses.size() + ", proxy=" + proxy
+				+ ", secrets=" + secrets.size() + "]";
 	}
 
 }

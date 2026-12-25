@@ -10,6 +10,7 @@ import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -17,6 +18,7 @@ import io.opencelium.common.transport.CiphertextPlace;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -48,6 +50,14 @@ class RunSecretCipherTest {
 		return Stream.of(Named.of("no character", new byte[0]),
 				Named.of("characters outside ASCII", utf8("Größe 日本 🚀\n")),
 				Named.of("bytes that are no text", new byte[] { 0, -1, -128, 127, 0 }));
+	}
+
+	/** Core counts a secret for the limit of the data before it knows the ciphertext. */
+	@ParameterizedTest(name = "{0} bytes")
+	@CsvSource({ "0, 40", "1, 40", "2, 40", "3, 44", "4000, 5372" })
+	void lengthOfGivesTheLengthOfTheCiphertextWhenTheSecretHasTheNumberOfBytes(int bytes, int characters) {
+		assertEquals(characters, RunSecretCipher.lengthOf(bytes));
+		assertEquals(characters, RunSecretCipher.encrypt(key, RUN, PLACE, new byte[bytes]).length());
 	}
 
 	/** With equal ciphertexts, a person could see that 2 connectors have the same password. */

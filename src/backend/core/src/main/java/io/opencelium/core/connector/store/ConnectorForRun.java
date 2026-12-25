@@ -1,5 +1,7 @@
 package io.opencelium.core.connector.store;
 
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -23,6 +25,11 @@ import io.opencelium.core.connector.values.StoredValues;
 public record ConnectorForRun(String key, int timeoutSeconds, boolean tlsCertificateCheck, StoredValues values,
 		List<String> addresses, ConnectorProxy proxy, Map<String, SecretReference> secrets,
 		SecretReference proxyPassword) {
+
+	/** The copy is a {@link HashMap}, because a person can choose many item names with 1 hash code. */
+	public ConnectorForRun {
+		secrets = Collections.unmodifiableMap(new HashMap<>(secrets));
+	}
 
 	/** Without the values, the addresses and the proxy: a log line can show the text of a record. */
 	@Override

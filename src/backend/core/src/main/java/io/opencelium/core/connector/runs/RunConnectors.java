@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.Operation;
+import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.transport.ConnectorData;
 import io.opencelium.core.connector.shared.ConnectorProxy;
 import io.opencelium.core.connector.store.ConnectorForRun;
@@ -24,11 +26,13 @@ import io.opencelium.core.invoker.items.InvokerItems;
 import io.opencelium.core.invoker.items.InvokerRunParts;
 import io.opencelium.core.invoker.items.ItemAccess;
 import io.opencelium.core.proxy.EffectiveProxyService;
+import io.opencelium.core.proxy.ProxyForRun;
 
 /**
  * The connectors of the nodes of a workflow at the start of a run. A run uses the access levels of the owner of the
- * workflow, whoever starts it, so the access level of the sender has no effect here. The name {@code connector::runs}
- * opens only this class, {@link RunGathering} and {@link RunConnector} with its results to the dispatcher.
+ * workflow, whoever starts it, so the access level of the sender has no effect here. This class decrypts no secret: it
+ * decides which secrets the data has, and gives their secret references. The name {@code connector::runs} opens only this
+ * class, {@link RunGathering} and {@link RunConnector} with its results to the dispatcher.
  */
 @NamedInterface(name = "runs", propagate = false)
 @Service
@@ -95,32 +99,44 @@ public final class RunConnectors {
 		if (!missing.isEmpty()) {
 			return new RunConnector.ValuesMissing(missing).cutTo(maxNameCharacters);
 		}
-		Map<String, Operation> operations = new HashMap<>(invoker.operations());
-		operations.keySet().retainAll(run.operationIdsOf(connector.key()));
-		var usable = new RunConnector.Usable(dataOf(run, invoker, connector), operations);
+		RunConnector.Usable usable = usableOf(run, invoker, connector);
 		return run.takes(usable) ? usable : new RunConnector.AboveLimit();
 	}
 
 	/**
 	 * The data has the config of a connector test, so an item whose value is in the secret storage is protected, also when
 	 * the invoker has it as a public item now. A stored text goes into the data only when its item is public in this
-	 * config: the invoker can protect an item after the connector got its text.
+	 * config: the invoker can protect an item after the connector got its text, and the text is then a secret. A stored
+	 * value whose item the invoker no longer has is not for the run.
 	 */
-	private ConnectorData dataOf(RunGathering run, InvokerRunParts invoker, ConnectorForRun connector) {
+	private RunConnector.Usable usableOf(RunGathering run, InvokerRunParts invoker, ConnectorForRun connector) {
+		Map<String, Operation> operations = new HashMap<>(invoker.operations());
+		operations.keySet().retainAll(run.operationIdsOf(connector.key()));
 		List<ConfigItem> config = values.addressConfig(invoker.config(), connector.values().secretItems());
 		Map<String, String> texts = connector.values().texts();
 		Map<String, String> publicValues = new HashMap<>();
+		Map<String, String> secretTexts = new HashMap<>();
+		Map<String, SecretReference> secrets = new HashMap<>();
 		for (ConfigItem item : config) {
-			if (ItemAccess.PUBLIC.text().equals(item.access()) && texts.containsKey(item.name())) {
-				publicValues.put(item.name(), texts.get(item.name()));
+			String name = item.name();
+			if (connector.secrets().containsKey(name)) {
+				secrets.put(name, connector.secrets().get(name));
+			}
+			else if (texts.containsKey(name) && ItemAccess.PUBLIC.text().equals(item.access())) {
+				publicValues.put(name, texts.get(name));
+			}
+			else if (texts.containsKey(name) && ItemAccess.PROTECTED.text().equals(item.access())) {
+				secretTexts.put(name, texts.get(name));
 			}
 		}
-		ConnectorProxy proxy = connector.proxy();
-		return new ConnectorData(config, invoker.authentication(), publicValues, new HashSet<>(connector.addresses()),
-				connector.timeoutSeconds(), connector.tlsCertificateCheck(),
-				proxies.effectiveProxyForRun(proxy.mode(), proxy.url(), proxy.username(),
-						() -> run.globalProxy(proxies::globalProxyForRun)).orElse(null),
-				Map.of());
+		ConnectorProxy stored = connector.proxy();
+		Optional<ProxyForRun> proxy = proxies.effectiveProxyForRun(stored.mode(), stored.url(), stored.username(),
+				connector.proxyPassword(), () -> run.globalProxy(proxies::readGlobalProxy));
+		ConnectorData data = new ConnectorData(config, invoker.authentication(), publicValues,
+				new HashSet<>(connector.addresses()), connector.timeoutSeconds(), connector.tlsCertificateCheck(),
+				proxy.map(ProxyForRun::proxy).orElse(null), Map.of());
+		return new RunConnector.Usable(data, operations, secrets, secretTexts,
+				proxy.map(ProxyForRun::password).orElse(null));
 	}
 
 }
