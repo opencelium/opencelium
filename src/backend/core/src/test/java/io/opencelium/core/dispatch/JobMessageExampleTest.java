@@ -1,0 +1,318 @@
+package io.opencelium.core.dispatch;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.bson.Document;
+import org.json.JSONException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.skyscreamer.jsonassert.JSONAssert;
+import org.skyscreamer.jsonassert.JSONCompareMode;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+import io.opencelium.common.tenant.TenantId;
+import io.opencelium.common.transport.JobMessage;
+import io.opencelium.common.transport.RunLimits;
+import io.opencelium.common.transport.RunSettings;
+import io.opencelium.common.workflow.OrderEntry;
+import io.opencelium.core.tenant.TenantDocuments;
+import io.opencelium.core.tenant.TenantRunner;
+import io.opencelium.core.testsupport.Bytes;
+import io.opencelium.core.testsupport.ConnectorRequests;
+import io.opencelium.core.testsupport.JobMessageChanges;
+import io.opencelium.core.testsupport.LocalMongo;
+import io.opencelium.core.testsupport.LoginRequests;
+import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
+import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.RunRequests;
+import io.opencelium.core.testsupport.SettingsRequests;
+import io.opencelium.core.testsupport.WorkflowRequests;
+import io.opencelium.core.testsupport.assertion.RunAssertions;
+import io.opencelium.core.testsupport.fake.RecordedJobMessages;
+import io.opencelium.core.testsupport.fixture.WorkflowFixture;
+import io.opencelium.execution.secrets.EngineKeys;
+import io.opencelium.execution.secrets.JobMessageOpen;
+import io.opencelium.execution.secrets.OpenedJobMessage;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Shows the job message of a start, because a person cannot read an encrypted one. A test starts a workflow and prints the
+ * bytes that core gives the transport, and then the data that the engine finds in them:
+ * {@code ./gradlew :core:test --tests "*JobMessageExampleTest" --info}. To see another job message, change the workflow
+ * or a setting. The test prints only a hash of the key of a run, so that 2 keys can be compared.
+ * <p>
+ * Each start gives the transport 1 job message. Before the open, only the format number and the run ID are readable. After
+ * it, the job message has each node and the order of the last saved workflow, the applied settings, and the limits of the
+ * run, which are the installation settings at the time of the start. A start that fails at the checks gives the transport
+ * nothing.
+ */
+@MongoIntegrationTest
+@AutoConfigureMockMvc
+class JobMessageExampleTest {
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	/** The settings that limit a run, with their default values. */
+	private static final RunLimits DEFAULT_LIMITS = new RunLimits(20, 5, 1000, 500, 5, 10_000);
+
+	@TempDir
+	static Path dataDir;
+
+	@DynamicPropertySource
+	static void properties(DynamicPropertyRegistry registry) {
+		LocalMongo.register(registry, JobMessageExampleTest.class, () -> dataDir);
+	}
+
+	@Autowired
+	MockMvcTester mvc;
+
+	@Autowired
+	MongoTemplate mongo;
+
+	@Autowired
+	TenantRunner tenantRunner;
+
+	@Autowired
+	TenantDocuments documents;
+
+	@Autowired
+	RecordedJobMessages jobMessages;
+
+	/** The keys that the engine of core has. */
+	@Autowired
+	EngineKeys engineKeys;
+
+	@BeforeEach
+	void resetTheSettingsAndTheTransport() {
+		mongo.getCollection("settings").deleteMany(new Document());
+		jobMessages.reset();
+	}
+
+	@Test
+	void startGivesTheEngineEachNodeTheSettingsAndTheLimitsWhenTheWorkflowHasEachNodeType() throws JSONException {
+		LoggedInUser owner = aMember();
+		ObjectNode workflow = WorkflowFixture.withEachNodeType(ConnectorRequests.makeWithANewInvoker(mvc, owner));
+		workflow.set("settings", WorkflowFixture.withEachSetting().get("settings"));
+
+		Map<String, Object> run = start(owner, make(owner, workflow));
+
+		OpenedJobMessage opened = openAndPrint(jobMessages.single());
+		JobMessage message = opened.message();
+		assertThat(message.run()).as("the run ID").isEqualTo(run.get("run"));
+		assertThat(message.tenant()).as("the tenant").isEqualTo(TenantId.SELF_HOST);
+		assertThat(message.startedBy()).as("the kind of the sender").isEqualTo("user");
+		assertThat(message.startBefore()).as("the latest start time")
+			.isEqualTo(Instant.parse((String) run.get("startBefore")));
+		JSONAssert.assertEquals("the nodes", workflow.at("/draft/nodes").toString(),
+				JSON.writeValueAsString(message.nodes()), JSONCompareMode.STRICT);
+		assertThat(message.order()).as("the order")
+			.containsExactly(new OrderEntry.Step("getTickets_1"),
+					new OrderEntry.Loop("loop_1", List.of(new OrderEntry.If("if_1",
+							List.of(new OrderEntry.Step("createCI_1"),
+									new OrderEntry.Parallel("parallel_1",
+											List.of(List.of(new OrderEntry.Step("updateTicket_1")),
+													List.of(new OrderEntry.Step("request_1"))))),
+							List.of()))));
+		assertThat(message.settings()).as("the settings").isEqualTo(new RunSettings("Europe/Berlin", 600, true));
+		assertThat(message.limits()).as("the limits").isEqualTo(DEFAULT_LIMITS);
+	}
+
+	@Test
+	void startGivesTheTransportOnlyAReadableFormatNumberAndRunIdWhenAPersonReadsTheBytes() {
+		LoggedInUser owner = aMember();
+		String key = make(owner, WorkflowFixture.withEachSetting());
+
+		String run = (String) start(owner, key).get("run");
+
+		byte[] jobMessage = jobMessages.single();
+		assertThat(new String(jobMessage, StandardCharsets.ISO_8859_1)).matches("(?s)1\\W+" + run + ".*")
+			.doesNotContain("request_1")
+			.doesNotContain("api.example.com")
+			.doesNotContain("Europe/Berlin")
+			.doesNotContain(TenantId.SELF_HOST.value());
+		assertThat(Bytes.contains(jobMessage, keyOf(open(jobMessage)))).as("the key of the run in the bytes").isFalse();
+	}
+
+	@Test
+	void startGivesAnotherKeyAndOtherBytesWhenTheWorkflowStartsAgain() {
+		LoggedInUser owner = aMember();
+		String key = make(owner, WorkflowFixture.withEachSetting());
+
+		start(owner, key);
+		start(owner, key);
+
+		assertThat(jobMessages.all()).as("the job messages of 2 starts").hasSize(2);
+		byte[] first = jobMessages.all().getFirst();
+		byte[] second = jobMessages.all().getLast();
+		assertThat(first).as("the bytes of the first run").isNotEqualTo(second);
+		assertThat(keyOf(openAndPrint(first))).as("the key of the first run").isNotEqualTo(keyOf(openAndPrint(second)));
+	}
+
+	/** The choices of the workflow are 7,200 seconds and a full log. An installation admin permits 1 hour and no full log. */
+	@Test
+	void startGivesTheEngineTheAdminLimitsWhenTheChoicesOfTheWorkflowAreAboveThem() {
+		LoggedInUser owner = aMember();
+		String key = make(owner, WorkflowFixture.withSettings("""
+				{ "timeZone": "Asia/Tokyo", "maxDurationSeconds": 7200, "fullLog": { "enabled": true } }
+				"""));
+		SettingsRequests.set(mvc, "runs.max-duration-hours", "1");
+		SettingsRequests.set(mvc, "runs.full-log-permitted", "false");
+
+		start(owner, key);
+
+		assertThat(open(jobMessages.single()).message().settings()).isEqualTo(new RunSettings("Asia/Tokyo", 3600, false));
+	}
+
+	@Test
+	void startGivesTheEngineTheDefaultsWhenTheWorkflowHasOnlyATimeZone() {
+		LoggedInUser owner = aMember();
+		String key = make(owner, WorkflowFixture.withSettings("""
+				{ "timeZone": "Asia/Tokyo" }
+				"""));
+
+		start(owner, key);
+
+		assertThat(open(jobMessages.single()).message().settings())
+			.isEqualTo(new RunSettings("Asia/Tokyo", 86_400, false));
+	}
+
+	@Test
+	void startGivesTheEngineTheNewLimitsWhenAnAdminChangedTheSettings() {
+		LoggedInUser owner = aMember();
+		String key = make(owner, WorkflowFixture.withEachSetting());
+		start(owner, key);
+		SettingsRequests.set(mvc, "runs.max-response-size-mb", "50");
+		SettingsRequests.set(mvc, "runs.max-path-seconds", "30");
+		SettingsRequests.set(mvc, "runs.max-path-memory-mb", "512");
+		SettingsRequests.set(mvc, "runs.max-expression-memory-mb", "64");
+		SettingsRequests.set(mvc, "runs.max-expression-seconds", "40");
+		SettingsRequests.set(mvc, "runs.max-pages", "700");
+
+		start(owner, key);
+
+		assertThat(jobMessages.all()).as("the job messages of 2 starts").hasSize(2);
+		assertThat(open(jobMessages.all().getFirst()).message().limits()).as("the limits of the earlier run")
+			.isEqualTo(DEFAULT_LIMITS);
+		assertThat(open(jobMessages.all().getLast()).message().limits()).as("the limits of the later run")
+			.isEqualTo(new RunLimits(50, 30, 512, 64, 40, 700));
+	}
+
+	/** The first start shows that the workflow gives a job message while the owner can use its connector. */
+	@Test
+	void startGivesTheTransportNothingWhenTheRunFailsAtTheChecks() {
+		LoggedInUser owner = aMember();
+		String connector = ConnectorRequests.makeWithANewInvoker(mvc, owner);
+		String key = make(owner, WorkflowFixture.withEachNodeType(connector));
+		start(owner, key);
+		assertThat(jobMessages.all()).as("the job messages before the delete of the connector").hasSize(1);
+		assertThat(ConnectorRequests.delete(mvc, owner.sessionJwt(), connector)).as("the delete of the connector")
+			.hasStatus(HttpStatus.NO_CONTENT);
+
+		MvcTestResult failed = RunRequests.start(mvc, owner.sessionJwt(), key);
+
+		assertThat(RunAssertions.errorsOfAFailed(failed)).as("the errors of the checks").isNotEmpty();
+		assertThat(jobMessages.all()).as("the job messages after the failed start").hasSize(1);
+	}
+
+	/** Prints the run record of a job message that a person changed: another value of 1 encrypted byte. */
+	@Test
+	void readGivesTheRefusedRunWhenAPersonChangesOneByte() {
+		LoggedInUser owner = aMember();
+		String key = make(owner, WorkflowFixture.withEachSetting());
+		jobMessages.changeEach(JobMessageChanges::changeTheEncryptedPart);
+
+		String run = (String) start(owner, key).get("run");
+
+		MvcTestResult read = RunRequests.read(mvc, owner.sessionJwt(), run);
+		System.out.println("The run record after a change of 1 byte:\n" + LoginRequests.bodyOf(read) + "\n");
+		assertThat(read).hasStatusOk().bodyJson().extractingPath("$.errors[*].code").asArray()
+			.containsExactly("job-message-refused");
+	}
+
+	/** Prints the bytes, which are readable only at their start, and then the data in them. */
+	private OpenedJobMessage openAndPrint(byte[] jobMessage) {
+		System.out.println("The job message before the open, " + jobMessage.length + " bytes:\n"
+				+ new String(jobMessage, StandardCharsets.US_ASCII).replaceAll("[^\\x20-\\x7e]", ".") + "\n");
+		OpenedJobMessage opened = open(jobMessage);
+		JobMessage message = opened.message();
+		System.out.println("The job message after the open:"
+				+ "\n  run: " + message.run()
+				+ "\n  tenant: " + message.tenant()
+				+ "\n  startedBy: " + message.startedBy()
+				+ "\n  startBefore: " + message.startBefore()
+				+ "\n  nodes: " + JSON.writerWithDefaultPrettyPrinter().writeValueAsString(message.nodes())
+				+ "\n  order: " + message.order()
+				+ "\n  settings: " + message.settings()
+				+ "\n  limits: " + message.limits()
+				+ "\n  SHA-256 of the key of the run: " + hashOf(keyOf(opened)) + "\n");
+		return opened;
+	}
+
+	private OpenedJobMessage open(byte[] jobMessage) {
+		return new JobMessageOpen(engineKeys).open(jobMessage)
+			.orElseThrow(() -> new AssertionError("The engine of core refuses the job message."));
+	}
+
+	private static byte[] keyOf(OpenedJobMessage opened) {
+		return opened.key().secretKey().getEncoded();
+	}
+
+	private static String hashOf(byte[] key) {
+		try {
+			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(key));
+		}
+		catch (GeneralSecurityException ex) {
+			throw new IllegalStateException(ex);
+		}
+	}
+
+	private LoggedInUser aMember() {
+		return LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+	}
+
+	/** Makes the workflow with a workflow name of its own, and gives its key. */
+	private String make(LoggedInUser owner, ObjectNode workflow) {
+		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(),
+				workflow.put("name", "Sync " + UUID.randomUUID()).toString()));
+	}
+
+	/** The fields of the run record of a start, which core must keep. */
+	private Map<String, Object> start(LoggedInUser owner, String key) {
+		MvcTestResult start = RunRequests.start(mvc, owner.sessionJwt(), key);
+		assertThat(start).as("the start of the workflow").hasStatus(HttpStatus.CREATED);
+		return WorkflowRequests.fieldsOf(start);
+	}
+
+	/** Records each job message between core and the transport of the application. */
+	@TestConfiguration(proxyBeanMethods = false)
+	static class RecordTheJobMessages {
+
+		@Bean
+		static RecordedJobMessages recordedJobMessages() {
+			return new RecordedJobMessages();
+		}
+
+	}
+
+}

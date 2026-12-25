@@ -135,12 +135,15 @@ class BuildRulesTest {
 				+ " encryptors of Spring Security, a key type or the key pair of java.security, or the root key, the"
 				+ " DEK access and the DEK wrapper of core.secrets.keys");
 
-	/** Rule 2: only core.secrets holds key material; a password hash and a random value are no key material. */
+	/**
+	 * Rule 2: only core.secrets, and execution.secrets of the execution module, hold key material. A password hash and a
+	 * random value are no key material.
+	 */
 	static final ArchRule CRYPTOGRAPHY_ONLY_IN_SECRETS = noClasses().that()
 		.resideOutsideOfPackage("io.opencelium.core.secrets..")
 		.should()
 		.dependOnClassesThat(KEY_MATERIAL)
-		.as("Cryptography with key material only in core.secrets");
+		.as("Cryptography with key material only in core.secrets and execution.secrets");
 
 	private static final List<String> SECRET_WORDS = List.of("password", "secret", "token", "credential", "apikey",
 			"privatekey", "passphrase");

@@ -26,7 +26,7 @@ From task 4, an example test helps with the hand tests, because a person cannot 
 - **Hand test:** 1. Run the example test; expect a readable format number and run ID, and unreadable data. 2. Read the opened data; expect each node, the settings and the limits. 3. Run it again; expect another key and other bytes. 4. Change 1 byte before the open; expect `job-message-refused` in the run record.
 - **Size:** approximately 550 lines, above the target: the seal and the open need each other for a hand test.
 - **Depends on:** tasks 1, 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(core): add the connectors to the job message
 - **Criteria:** WRS-08 (the `protected` items, the proxy password)
