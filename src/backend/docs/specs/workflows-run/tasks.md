@@ -18,7 +18,7 @@ A run that needs a function of an open task stays `waiting`, and it sends nothin
 - **Hand test:** 1. Start a local HTTP server that shows each request. 2. Run 2 `request` nodes, the second one with a value of the first one; expect that value at the server. 3. Read the run record; expect `completed` and 2 times `done`. 4. Let the first node get 404; expect `failed`, and `not-started` for the second node.
 - **Size:** approximately 650 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(execution): run the operation nodes with their connectors
 - **Criteria:** WRN-01 (the fields of an `operation` node, a secret global variable), WRN-02 (an `operation` node, a global variable), WRN-08 (no credential in a response or a log line)

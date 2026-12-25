@@ -1,0 +1,51 @@
+package io.opencelium.execution.testsupport.fake;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+
+import io.opencelium.execution.engine.flow.NodeExecution;
+import io.opencelium.execution.engine.flow.NodeOutcome;
+
+/**
+ * Executes the nodes of a flow without a request. Each node is done with the status code 200, until a test gives it another
+ * outcome. The fake also keeps the reports that the flow made before each node, so a test sees what occurred before it.
+ */
+public final class FakeNodes implements NodeExecution {
+
+	private final RecordedReports reports;
+
+	private final Map<String, Supplier<NodeOutcome>> outcomes = new HashMap<>();
+
+	private final Map<String, List<String>> stepsBefore = new HashMap<>();
+
+	/** @param reports the reports of the same flow */
+	public FakeNodes(RecordedReports reports) {
+		this.reports = reports;
+	}
+
+	/** @param outcome gives the outcome of the node, or fails as a defect of the engine does */
+	public FakeNodes with(String alias, Supplier<NodeOutcome> outcome) {
+		outcomes.put(alias, outcome);
+		return this;
+	}
+
+	@Override
+	public NodeOutcome execute(String alias) {
+		if (stepsBefore.put(alias, reports.steps()) != null) {
+			throw new AssertionError("The flow executed the node " + alias + " 2 times.");
+		}
+		return outcomes.getOrDefault(alias, () -> new NodeOutcome.Done(200)).get();
+	}
+
+	/** @return the lines of {@link RecordedReports#steps()} at the start of the execution of the node, which executed */
+	public List<String> stepsBefore(String alias) {
+		List<String> steps = stepsBefore.get(alias);
+		if (steps == null) {
+			throw new AssertionError("The flow did not execute the node " + alias + ".");
+		}
+		return steps;
+	}
+
+}

@@ -1,7 +1,7 @@
 package io.opencelium.execution.transport;
 
 import io.opencelium.common.transport.JobMessageTransport;
-import io.opencelium.execution.engine.RunIntake;
+import io.opencelium.execution.engine.intake.RunIntake;
 
 /**
  * The transport for an engine in the same process as core. It gives the engine the bytes that a broker would give it, so a

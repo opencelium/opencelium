@@ -10,6 +10,8 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import org.bson.Document;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
@@ -35,15 +37,19 @@ import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.RunRequests;
 import io.opencelium.core.testsupport.StoredRuns;
 import io.opencelium.core.testsupport.WorkflowRequests;
+import io.opencelium.core.testsupport.fake.FakeExternalSystem;
 import io.opencelium.core.testsupport.fake.RecordedJobMessages;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The transport changes a job message on its way to the engine of core. The engine refuses it, and the run record then
  * shows the state {@code failed}, the time of the refusal as the end of the run, and 1 error with the code
- * {@code job-message-refused}, which names no node. The bytes of core without a change leave the run waiting.
+ * {@code job-message-refused}, which names no node. With the bytes of core without a change, the engine executes the run.
  * <p>
  * The changed bytes can name another run, because the run ID in them is readable. So a refusal changes only a run of the
  * tenant whose start gave the job message, and only while this run waits: a failed run keeps its error, also a run that
@@ -64,6 +70,8 @@ class JobMessageRefusalIntegrationTest {
 	private static final Instant LATEST_START_TIME = Instant.parse("2030-01-02T03:00:00Z");
 
 	private static final MutableClock CLOCK = new MutableClock(START);
+
+	private static FakeExternalSystem external;
 
 	@TempDir
 	static Path dataDir;
@@ -89,6 +97,17 @@ class JobMessageRefusalIntegrationTest {
 	@Autowired
 	RecordedJobMessages jobMessages;
 
+	@BeforeAll
+	static void startTheExternalSystem() {
+		external = new FakeExternalSystem();
+		external.server().stubFor(get(urlPathEqualTo("/tickets")).willReturn(okJson("{ \"id\": 4711 }")));
+	}
+
+	@AfterAll
+	static void stopTheExternalSystem() {
+		external.close();
+	}
+
 	@BeforeEach
 	void resetTheClockAndTheTransport() {
 		CLOCK.set(START);
@@ -96,11 +115,12 @@ class JobMessageRefusalIntegrationTest {
 	}
 
 	@Test
-	void readGivesTheWaitingRunWhenTheEngineGetsTheBytesOfCore() {
+	void readGivesTheCompletedRunWhenTheEngineGetsTheBytesOfCore() {
 		String run = start(aWorkflow());
 
 		assertThat(jobMessages.all()).as("the job messages of 1 start").hasSize(1);
-		assertThat(read(run)).containsEntry("state", "waiting").containsEntry("errors", List.of());
+		assertThat(RunRequests.awaitTheEnd(mvc, run)).as("the run record").containsEntry("state", "completed")
+			.containsEntry("errors", List.of());
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -141,10 +161,14 @@ class JobMessageRefusalIntegrationTest {
 		assertThat(read(second)).as("the second run").containsEntry("state", "waiting");
 	}
 
-	/** The run of the other tenant waits, so only its tenant keeps it from the refusal. */
+	/**
+	 * The run of the other tenant waits, so only its tenant keeps it from the refusal. It waits because its job message has
+	 * no bytes: the engine refuses it, and it cannot name the run.
+	 */
 	@Test
 	void startChangesNoRunOfAnotherTenantWhenTheJobMessageNamesIt() {
 		String workflow = aWorkflow();
+		jobMessages.changeEach(_ -> new byte[0]);
 		String other = start(workflow);
 		StoredRuns.moveToAnotherTenant(mongo, other);
 		Document waiting = storedRunOf(other);
@@ -211,8 +235,8 @@ class JobMessageRefusalIntegrationTest {
 	private String aWorkflow() {
 		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
 				WorkflowFixture.withNode("request_1", """
-						{ "type": "request", "method": "GET", "url": "https://api.example.com/tickets" }
-						""").put("name", "Sync " + UUID.randomUUID()).toString()));
+						{ "type": "request", "method": "GET", "url": "%s/tickets" }
+						""".formatted(external.url())).put("name", "Sync " + UUID.randomUUID()).toString()));
 	}
 
 	/** Starts the workflow, which must give a run record, and gives the run ID. */

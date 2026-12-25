@@ -1,4 +1,4 @@
-package io.opencelium.execution.engine;
+package io.opencelium.execution.engine.intake;
 
 import java.time.Clock;
 import java.util.List;
@@ -51,6 +51,19 @@ public final class RunIntake {
 		this.clock = clock;
 		this.preparation = preparation;
 		this.threads = threads;
+	}
+
+	/**
+	 * @param jobMessages opens the bytes with the keys of the engine
+	 * @param reports     gets each refused job message, and each change of a run
+	 * @param clock       the clock for the latest start time
+	 * @param preparation finds the mistakes of a workflow before the first request of its run
+	 * @param execution   executes the workflow of a run without a mistake
+	 * @param threads     makes the thread of each run
+	 */
+	public RunIntake(JobMessageOpen jobMessages, RunReports reports, Clock clock, RunPreparation preparation,
+			RunExecution execution, ThreadFactory threads) {
+		this(jobMessages, reports, clock, preparation, threads);
 	}
 
 	/**

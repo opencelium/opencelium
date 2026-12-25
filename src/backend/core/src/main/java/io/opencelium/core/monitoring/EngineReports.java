@@ -7,6 +7,7 @@ import java.util.List;
 
 import org.springframework.stereotype.Component;
 
+import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunReports;
 import io.opencelium.core.tenant.TenantRunner;
@@ -51,6 +52,21 @@ final class EngineReports implements RunReports {
 		runs.failWaiting(run, now(), List.of(JOB_MESSAGE_REFUSED));
 	}
 
+	@Override
+	public void runStarted(String run, List<String> nodes) {
+		throw new UnsupportedOperationException("A run record holds no start of a run yet.");
+	}
+
+	@Override
+	public void nodeStarted(String run, String alias) {
+		throw new UnsupportedOperationException("A run record holds no start of a node yet.");
+	}
+
+	@Override
+	public void nodeEnded(NodeEndReport end) {
+		throw new UnsupportedOperationException("A run record holds no end of a node yet.");
+	}
+
 	/**
 	 * Fails the run at this moment, with its errors and with each node as not started. A run that does not wait any more
 	 * stays as it is, also a run that reached its latest start time. Nothing changes for a run that this process does not
@@ -64,6 +80,7 @@ final class EngineReports implements RunReports {
 	/** @return the change of the run record; a switch expression, so that a new end state does not compile without one */
 	private Runnable changeOf(RunEndReport end) {
 		return switch (end.state()) {
+			case COMPLETED -> throw new UnsupportedOperationException("A run record holds no completed run yet.");
 			case FAILED -> () -> runs.failWaiting(end.run(), now(), end.errors().stream().map(RunError::of).toList(),
 					end.nodes());
 		};

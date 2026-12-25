@@ -27,6 +27,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.node.ObjectNode;
 
+import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.core.authz.Roles;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
@@ -67,7 +68,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * status code 500 and {@code start-failed}.</li>
  * </ul>
  * A refused start keeps no run record. The OpenCelium users have the role {@code MEMBER}, if a test does not say another
- * role. The clock of the application stands still.
+ * role. The engine gets no job message, so each run waits. The clock of the application stands still.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -99,6 +100,15 @@ class RunStartIntegrationTest {
 
 	static Clock clock() {
 		return CLOCK;
+	}
+
+	/** The transport to an engine that never gets a job message, so each run waits. */
+	@TestBean
+	JobMessageTransport jobMessageTransport;
+
+	static JobMessageTransport jobMessageTransport() {
+		return _ -> {
+		};
 	}
 
 	@Autowired

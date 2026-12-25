@@ -7,8 +7,8 @@ import org.springframework.context.annotation.Configuration;
 
 import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.common.transport.RunReports;
-import io.opencelium.execution.engine.RunIntake;
-import io.opencelium.execution.engine.RunPreparation;
+import io.opencelium.execution.engine.intake.RunIntake;
+import io.opencelium.execution.engine.intake.RunPreparation;
 import io.opencelium.execution.secrets.EngineKeys;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.transport.LocalTransport;

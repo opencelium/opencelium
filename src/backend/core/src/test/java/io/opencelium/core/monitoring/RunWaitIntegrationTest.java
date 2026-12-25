@@ -31,6 +31,7 @@ import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.core.setup.steps.SetupContext;
 import io.opencelium.core.testsupport.CoreStartup;
 import io.opencelium.core.testsupport.LocalMongo;
@@ -55,8 +56,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * with the same data directory is the core after the restart.</li>
  * <li>A change of the setting applies only to later runs: an earlier run keeps its latest start time.</li>
  * </ul>
- * The clock of the application moves only when a test moves it, so no test waits. The default admin of the setup starts
- * and reads each run. Each request logs it in again, because a session JWT ends before the latest start time.
+ * The engine gets no job message, so no run starts. The clock of the application moves only when a test moves it, so no
+ * test waits. The default admin of the setup starts and reads each run. Each request logs it in again, because a session
+ * JWT ends before the latest start time.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -83,6 +85,15 @@ class RunWaitIntegrationTest {
 
 	static Clock clock() {
 		return CLOCK;
+	}
+
+	/** The transport to an engine that never gets a job message, so each run waits. */
+	@TestBean
+	JobMessageTransport jobMessageTransport;
+
+	static JobMessageTransport jobMessageTransport() {
+		return _ -> {
+		};
 	}
 
 	@Autowired

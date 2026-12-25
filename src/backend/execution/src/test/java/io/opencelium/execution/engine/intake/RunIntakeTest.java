@@ -1,4 +1,4 @@
-package io.opencelium.execution.engine;
+package io.opencelium.execution.engine.intake;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -20,6 +20,9 @@ import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.JobMessageStart;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunEndState;
+import io.opencelium.common.workflow.OrderEntry;
+import io.opencelium.common.workflow.OrderEntry.Script;
+import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.secrets.OpenedJobMessage;
@@ -47,8 +50,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * </ul>
  * The start of an accepted job message gives the run its own thread, on which the engine examines the workflow. A workflow
  * with a mistake gives 1 report: the run is failed, with all errors and with the alias of each node. A run without a
- * mistake gives no report, so it waits. The same is true for a run without a mistake that needs something that the engine
- * does not support yet: a connector, or a global variable. Such a run fails too when its workflow has a mistake.
+ * mistake that needs something that the engine does not support yet gives no report, so it waits and no node starts, also
+ * no node before the part that needs it: an IF or a Parallel, a connector, a global variable, or a script node. Such a run
+ * fails too when its workflow has a mistake.
  */
 class RunIntakeTest {
 
@@ -148,9 +152,11 @@ class RunIntakeTest {
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("workflowsWithoutAMistake")
-	void startReportsNothingWhenTheWorkflowHasNoMistake(WorkflowFixture workflow) throws Exception {
+	void startReportsNothingWhenAWorkflowWithoutAMistakeNeedsMoreThanTheEngineHas(WorkflowFixture workflow)
+			throws Exception {
 		start(workflow.jobMessage());
 
+		assertEquals(List.of(), reports.steps());
 		assertEquals(List.of(), reports.ended());
 		assertEquals(List.of(), reports.refused());
 	}
@@ -160,7 +166,6 @@ class RunIntakeTest {
 				workflowsThatNeedMore());
 	}
 
-	/** The node {@code getTickets_1} is the first one of the order. */
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("workflowsThatNeedMore")
 	void startReportsTheFailedRunWhenAWorkflowThatNeedsMoreThanTheEngineHasAlsoHasAMistake(WorkflowFixture workflow)
@@ -170,17 +175,27 @@ class RunIntakeTest {
 		RunEndReport end = singleEnd();
 		assertEquals(RunEndState.FAILED, end.state());
 		assertErrors(end.errors(), "sendReport_1 /draft/nodes/sendReport_1/method incorrect-value");
-		assertEquals(List.of("closeTicket_1", "createCI_1", "getTickets_1", "if_1", "notify_1", "parallel_1",
-				"sendReport_1", "skipTicket_1"), end.nodes().stream().sorted().toList());
+		assertEquals(List.of("getTickets_1", "prepare_1", "sendReport_1"), end.nodes().stream().sorted().toList());
 	}
 
-	/** The engine does not use the data of a connector yet, and it does not get the global variables. */
+	/**
+	 * The engine does not use the data of a connector yet, it does not get the global variables, and it executes no script.
+	 * Only the node {@code prepare_1} in the middle needs this, and the workflow has no block. So an engine that does not
+	 * look for it starts the first node.
+	 */
 	static Stream<Named<WorkflowFixture>> workflowsThatNeedMore() {
 		return Stream.of(
-				Named.of("an operation node", WorkflowFixture.withAnIfAndAParallel()
-					.withNode("getTickets_1", NodeFixture.operationOf("{url}/tickets"))),
-				Named.of("a global variable", WorkflowFixture.withAnIfAndAParallel()
-					.withRequestBody("getTickets_1", "\"{#global.limit}\"")));
+				Named.of("an operation node", aSequenceWith(new Step("prepare_1"))
+					.withNode("prepare_1", NodeFixture.operationOf("{url}/tickets"))),
+				Named.of("a global variable", aSequenceWith(new Step("prepare_1"))
+					.withRequestBody("prepare_1", "\"{#global.limit}\"")),
+				Named.of("a script node", aSequenceWith(new Script("prepare_1"))));
+	}
+
+	/** The entry between 2 correct {@code request} nodes. No server listens at the address of the first node. */
+	private static WorkflowFixture aSequenceWith(OrderEntry middle) {
+		return WorkflowFixture.withOrder(new Step("getTickets_1"), middle, new Step("sendReport_1"))
+			.withNode("getTickets_1", NodeFixture.getOf("http://127.0.0.1:1/tickets"));
 	}
 
 	/** The transport of the monolith calls the intake in the request of the start, which must not wait for a large workflow. */
@@ -240,7 +255,8 @@ class RunIntakeTest {
 
 	private RunIntake intakeAt(String now) {
 		return new RunIntake(new JobMessageOpen(core.keys()), reports, Clock.fixed(Instant.parse(now), ZoneOffset.UTC),
-				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS)), threads);
+				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS)),
+				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS), threads);
 	}
 
 }
