@@ -220,7 +220,7 @@ class MongoStepTest {
 
 		step(noLocalServer, ANSWERS).run(context, prompter);
 
-		assertThat(console.output()).containsSubsequence("  ! 'mongodb://****' has a port that is not a number",
+		assertThat(console.output()).containsSubsequence("  ! 'mongodb://****' is not a valid MongoDB",
 				"  MongoDB URI     [", "  OK MongoDB answers at mongodb://db.example/opencelium")
 				.doesNotContain("s3cret");
 	}

@@ -84,14 +84,24 @@ class MongoConnectionTest {
 
 	@Test
 	void redactShowsTheHostWhenOnlyTheSlashOfThePasswordIsNotEncoded() {
-		assertThat(MongoConnection.redact("mongodb://oc:s3/cret@db.example/oc")).isEqualTo("mongodb://****@db.example/oc");
+		assertThat(MongoConnection.redact("mongodb://oc:s3/cret@db.example/oc"))
+				.isEqualTo("mongodb://****@db.example/oc");
+	}
+
+	@Test
+	void redactShowsNothingOfATextThatIsNoAddressAndHasNoScheme() {
+		for (String text : List.of("oc:s3cret%40db.example/oc", "mongodb:/oc:s3cret%40db.example/oc",
+				"jdbc:mongodb://oc:s3cret%40db.example/oc", "oc:s3cret")) {
+			assertThat(MongoConnection.redact(text)).as(text).isEqualTo("****");
+		}
 	}
 
 	@Test
 	void redactShowsAnAddressWithoutALogin() {
 		for (String uri : List.of("mongodb://localhost", "mongodb://db.example:27017/oc?appName=me%40home",
 				"mongodb://a.example:27017,b.example,c.example:65535/oc?replicaSet=rs0", "mongodb://[::1]:27017/oc",
-				"mongodb://[fe80::1],db.example/oc", "mongodb+srv://cluster.example/oc?w=1")) {
+				"mongodb://[fe80::1%25eth0],db_1.example/oc", "mongodb+srv://cluster.example/oc?w=1", "localhost:27017",
+				"my database")) {
 			assertThat(MongoConnection.redact(uri)).isEqualTo(uri);
 		}
 	}
@@ -145,8 +155,10 @@ class MongoConnectionTest {
 	@Test
 	void maskUnparsedHidesSecretOptionsEvenWithAnAtSignInTheValue() {
 		// The option can also be a part of the password, so the text before it is hidden too.
+		assertThat(MongoConnection.maskUnparsed("mongodb://db.example/x?proxyPassword=a@b&w=1"))
+				.isEqualTo("mongodb://****@&w=1");
 		assertThat(MongoConnection.maskUnparsed("mongodb://db.example/x?proxyPassword=a@b&w=%zz"))
-				.isEqualTo("mongodb://****@&w=%zz");
+				.isEqualTo("mongodb://****");
 		assertThat(MongoConnection.maskUnparsed("mongodb://db.example/x?w=1&proxyPassword=ab"))
 				.isEqualTo("mongodb://db.example/x?w=1&proxyPassword=****");
 	}

@@ -207,16 +207,36 @@ class StaticMongoConnectionResolverTest {
 	}
 
 	@Test
-	void parseUriNamesThePortAndTheAtSignWhenTheHostIsNoHost() {
-		// The driver reads the same in both: a host with a port that is not a number.
-		for (String uri : new String[] { "mongodb://db.example:2701x/oc", "mongodb://oc:s3cret/oc" }) {
-			assertThatExceptionOfType(BootstrapPropertyException.class)
+	void parseUriNamesEachRuleOfAnAddressWhenTheAddressIsNotValid() {
+		// A wrong port and a login without its "@" look the same, so the message cannot name only one of them.
+		for (String uri : new String[] { "mongodb://db.example:2701x/oc", "mongodb://::1/oc", "mongodb://db.example/a/b",
+				"mongodb://oc:s3cret/oc" }) {
+			assertThatExceptionOfType(BootstrapPropertyException.class).as(uri)
 					.isThrownBy(() -> StaticMongoConnectionResolver.parseUri(uri))
-					.withMessage("'mongodb://****' has a port that is not a number, or a login without the '@' before the"
-							+ " host: check the format mongodb://user:password@host:port/database?options and URL-encode"
-							+ " special characters (@ : / ? # [ ] % space) in the user name and password. Only the '@'"
-							+ " before the host stays as it is.");
+					.withMessage("'mongodb://****' is not a valid MongoDB connection string: a host, a port or the"
+							+ " database name is wrong, or the login has no '@' before the host. A port has 1 to 5"
+							+ " digits, mongodb+srv takes no port, an IPv6 address needs square brackets, and a"
+							+ " database name has no '/'. For a login, check the format"
+							+ " mongodb://user:password@host:port/database?options and URL-encode special characters"
+							+ " (@ : / ? # [ ] % space) in the user name and password. Only the '@' before the host"
+							+ " stays as it is.");
 		}
+	}
+
+	@Test
+	void parseUriRefusesAPortOfAnSrvHostWithoutADnsLookup() {
+		assertThatExceptionOfType(BootstrapPropertyException.class)
+				.isThrownBy(() -> StaticMongoConnectionResolver
+						.parseUri("mongodb+srv://" + FailingDnsClientProvider.FAILING_HOST + ":27017/oc"))
+				.withMessageContaining("mongodb+srv takes no port");
+	}
+
+	@Test
+	void parseUriTakesASocketAndHostsWithAndWithoutAPort() {
+		assertThat(StaticMongoConnectionResolver.parseUri("mongodb://%2Ftmp%2Fmongodb-27017.sock/oc").databaseName())
+				.isEqualTo("oc");
+		assertThat(StaticMongoConnectionResolver.parseUri("mongodb://oc:pw@a.example,[::1]:27018,10.0.0.1/oc")
+				.connectionString().getHosts()).containsExactlyInAnyOrder("a.example", "[::1]:27018", "10.0.0.1");
 	}
 
 	@Test
@@ -249,24 +269,39 @@ class StaticMongoConnectionResolverTest {
 
 	@Test
 	void hostPropertyWithALoginIsRejectedWithoutShowingIt() {
-		environment.setProperty(MONGODB_HOST, "oc:pa@ss/word@db.example");
+		environment.setProperty("spring.mongodb.port", "27017");
+		for (String host : new String[] { "oc:pa@ss/word@db.example", "oc:s3cret%40db.example", "oc:s3cret" }) {
+			environment.setProperty(MONGODB_HOST, host);
 
-		assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> resolver(SELF_HOST))
-				.withMessage("spring.mongodb.host holds an '@', but it is only the address of the server. Set the login"
-						+ " with spring.mongodb.username and spring.mongodb.password.")
-				.satisfies(failure -> assertThat(failure.propertyName()).isEqualTo("spring.mongodb.host"))
-				.satisfies(failure -> assertThat(failure).hasNoCause());
+			assertThatExceptionOfType(BootstrapPropertyException.class).as(host).isThrownBy(() -> resolver(SELF_HOST))
+					.withMessage("spring.mongodb.host is not the address of a server. Use a host name, an IPv4 address or"
+							+ " an IPv6 address in square brackets, and set the login with spring.mongodb.username and"
+							+ " spring.mongodb.password.")
+					.satisfies(failure -> assertThat(failure.propertyName()).isEqualTo("spring.mongodb.host"))
+					.satisfies(failure -> assertThat(failure).hasNoCause());
+		}
 	}
 
 	@Test
 	void additionalHostWithALoginIsRejectedWithoutShowingIt() {
 		environment.setProperty(MONGODB_HOST, "db.example");
-		environment.setProperty("spring.mongodb.additional-hosts", "db2.example,oc:s3cret@db3.example");
+		for (String host : new String[] { "oc:s3cret@db3.example", "oc:s3cret%40db3.example:27017" }) {
+			environment.setProperty("spring.mongodb.additional-hosts", "db2.example," + host);
 
-		assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> resolver(SELF_HOST))
-				.withMessageStartingWith("spring.mongodb.additional-hosts holds an '@'")
-				.withMessageNotContaining("s3cret").satisfies(failure -> assertThat(failure.propertyName())
-						.isEqualTo("spring.mongodb.additional-hosts"));
+			assertThatExceptionOfType(BootstrapPropertyException.class).as(host).isThrownBy(() -> resolver(SELF_HOST))
+					.withMessageStartingWith("spring.mongodb.additional-hosts is not the address of a server")
+					.withMessageNotContaining("s3cret").satisfies(failure -> assertThat(failure.propertyName())
+							.isEqualTo("spring.mongodb.additional-hosts"));
+		}
+	}
+
+	@Test
+	void hostPropertiesTakeHostsWithAndWithoutAPort() {
+		environment.setProperty(MONGODB_HOST, "[::1]:27018");
+		environment.setProperty("spring.mongodb.additional-hosts", "db_2.example:27019,10.0.0.1");
+
+		assertThat(resolver(SELF_HOST).resolve(TENANT).connectionString().getHosts())
+				.containsExactlyInAnyOrder("[::1]:27018", "db_2.example:27019", "10.0.0.1");
 	}
 
 	@Test
