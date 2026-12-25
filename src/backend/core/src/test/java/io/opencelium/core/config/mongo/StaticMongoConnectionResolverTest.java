@@ -331,6 +331,38 @@ class StaticMongoConnectionResolverTest {
 	}
 
 	@Test
+	void portThatIsNoPortNumberIsRejectedWithoutShowingTheValue() {
+		environment.setProperty(MONGODB_HOST, "db.example");
+		// The last one is a whole URI in the wrong property.
+		for (String port : new String[] { "2701x", "27017.5", "0", "-1", "65536", "99999999999",
+				"mongodb://oc:s3cret@db.example/oc" }) {
+			environment.setProperty("spring.mongodb.port", port);
+
+			assertThatExceptionOfType(BootstrapPropertyException.class).as(port).isThrownBy(() -> resolver(SELF_HOST))
+					.withMessage("spring.mongodb.port is not a number from 1 to 65535.")
+					// With a URI the port must go, so the default advice to set the property would be wrong.
+					.satisfies(failure -> assertThat(failure.action())
+							.hasValue("Correct the value of spring.mongodb.port, or remove it."))
+					.satisfies(failure -> assertThat(failure.propertyName()).isEqualTo("spring.mongodb.port"))
+					// The exception of the binder quotes the value.
+					.satisfies(failure -> assertThat(failure).hasNoCause());
+		}
+	}
+
+	@Test
+	void valueOfAWrongTypeIsRejectedWithoutShowingTheValue() {
+		for (String property : new String[] { "spring.mongodb.ssl.enabled", "spring.mongodb.representation.uuid" }) {
+			var wrongType = new MockEnvironment().withProperty(property, "s3cret");
+
+			assertThatExceptionOfType(BootstrapPropertyException.class).as(property)
+					.isThrownBy(() -> StaticMongoConnectionResolver.from(SELF_HOST, wrongType))
+					.withMessage(property + " does not have a valid value.")
+					.satisfies(failure -> assertThat(failure.propertyName()).isEqualTo(property))
+					.satisfies(failure -> assertThat(failure).hasNoCause());
+		}
+	}
+
+	@Test
 	void hostPropertiesTakeHostsWithAndWithoutAPort() {
 		environment.setProperty(MONGODB_HOST, "[::1]:27018");
 		environment.setProperty("spring.mongodb.additional-hosts", "db_2.example:27019,10.0.0.1");

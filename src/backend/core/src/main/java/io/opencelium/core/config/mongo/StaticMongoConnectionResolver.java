@@ -11,13 +11,13 @@ import com.mongodb.ConnectionString;
 import com.mongodb.MongoConfigurationException;
 import com.mongodb.MongoNamespace;
 import org.bson.UuidRepresentation;
-import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.mongodb.autoconfigure.MongoProperties;
 import org.springframework.boot.mongodb.autoconfigure.PropertiesMongoConnectionDetails;
 import org.springframework.core.env.Environment;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.config.BootstrapProperties;
 import io.opencelium.core.config.BootstrapPropertyException;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.EnvFileEnvironmentPostProcessor;
@@ -131,8 +131,7 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 			// checked unless authentication-database is set. Our default goes in first; a configured one replaces it.
 			mongo.setDatabase(DEFAULT_DATABASE);
 		}
-		binder.bind("spring.mongodb", Bindable.ofInstance(mongo));
-		return mongo;
+		return BootstrapProperties.bindMongo(binder, mongo);
 	}
 
 	/** Boot applies these through its client customizer, which is excluded; the URI options do the same job. */

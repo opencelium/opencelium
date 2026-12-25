@@ -62,6 +62,17 @@ class MongoStartupFailureTest {
 	}
 
 	@Test
+	void wrongPortStopsStartupNamingThePropertyWithoutTheValue(CapturedOutput output) {
+		// A whole URI in the wrong property: the report must not show its password.
+		assertThatThrownBy(() -> start(CoreStartup.arg(BootstrapProperties.MONGODB_HOST, "db.example"),
+				CoreStartup.arg("spring.mongodb.port", "mongodb://oc:s3cret@db.example/oc")));
+
+		assertThat(output).contains("APPLICATION FAILED TO START")
+				.contains("spring.mongodb.port is not a number from 1 to 65535.")
+				.contains("Property: spring.mongodb.port").doesNotContain("s3cret");
+	}
+
+	@Test
 	void passwordNeverAppearsInTheOutput(CapturedOutput output) {
 		String uri = LocalMongo.uriWithLogin("oc_nobody", "wrong-password", "opencelium");
 
