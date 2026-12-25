@@ -8,14 +8,7 @@ When a task is done, its PR replaces the task with its done stub.
 A run that needs a function of an open task stays `waiting`, and it sends nothing.
 
 ## Task 1: feat(execution): fail a run with a mistake before its first request
-- **Criteria:** WRN-01
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts (the reports, the run record), Risks; architecture: 3.3, 3.4, decisions 15, 61, 68, 69, 72, 73, 75; execution-engine-arch: section 3
-- **Function:** The run record of a workflow with mistakes shows all of them and the state of each node. A correct run stays `waiting`.
-- **Tests:** RunPreparationTest, RunIntakeTest (unit, `execution.engine`); RunPreparationIntegrationTest (full application, `core.dispatch`)
-- **Hand test:** 1. Save a workflow with a `request` node that has an XML body, and with a LOOP node. 2. Start it. 3. Read the run record; expect `failed`, the 2 errors with their aliases, and `not-started` for each node. 4. Start a correct workflow; expect `waiting`.
-- **Size:** approximately 600 lines
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** WRN-01. **Status:** done
 
 ## Task 2: feat(execution): run the request nodes of a workflow in sequence
 - **Criteria:** WRN-02, WRN-05 (1 branch), WRN-08 (no value in a response or a log line), WRN-09 (an internal error)
@@ -28,10 +21,10 @@ A run that needs a function of an open task stays `waiting`, and it sends nothin
 - **Status:** open
 
 ## Task 3: feat(execution): run the operation nodes with their connectors
-- **Criteria:** WRN-02 (an `operation` node, a global variable), WRN-08 (no credential in a response or a log line)
+- **Criteria:** WRN-01 (the fields of an `operation` node, a secret global variable), WRN-02 (an `operation` node, a global variable), WRN-08 (no credential in a response or a log line)
 - **Read:** plan: Interfaces and contracts, Risks (the open tasks, a secret in memory); architecture: 3.3, 6.5, decisions 39, 50, 52, 53, 62, 64, 73, 76
-- **Function:** A run uses the connector of each `operation` node, with its authentication steps, its paging and its secrets. It also uses the global variables of the workflow.
-- **Tests:** RunConnectorsTest (unit, `execution.engine`); RunOperationIntegrationTest, RunVariablesIntegrationTest, RunSecretLogTest (full application, `core.dispatch`)
+- **Function:** A run uses the connector of each `operation` node, with its authentication steps, its paging and its secrets. It also uses the global variables of the workflow. The preparation also finds the mistakes in the fields of an `operation` node.
+- **Tests:** RunPreparationTest, RunConnectorsTest (unit, `execution.engine`); RunOperationIntegrationTest, RunVariablesIntegrationTest, RunSecretLogTest (full application, `core.dispatch`)
 - **Hand test:** 1. Run an `operation` node whose connector has an authentication step; expect the step and then the request. 2. Use a secret global variable in a header; expect its value at the server. 3. Search the run record and the application log for the 2 credentials; expect nothing. 4. Read a list with 3 pages; expect 3 requests.
 - **Size:** approximately 500 lines
 - **Depends on:** task 2, and tasks 5 and 6 of workflows-run-start

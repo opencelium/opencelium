@@ -17,6 +17,7 @@ import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Loop;
 import io.opencelium.common.workflow.OrderEntry.Parallel;
+import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
@@ -256,6 +257,41 @@ class RunPreparationTest {
 				"sendReport_1 /draft/nodes/sendReport_1/method incorrect-value",
 				"sendReport_1 /draft/nodes/sendReport_1/request/query/id invalid-reference",
 				"sendReport_1 /draft/nodes/sendReport_1/request/header/X-Team/$oc_expr invalid-expression");
+	}
+
+	/** The {@code :name} parts of the URL stay known, so the incorrect path parameter has its error too. */
+	@Test
+	void errorsOfGivesTheErrorOfThePathParameterWhenAReferenceInTheUrlIsIncorrect() {
+		assertErrors(errorsOf(WorkflowFixture.withAnIfAndAParallel().withNode("sendReport_1", """
+				{ "type": "request", "method": "GET",
+				  "url": "https://mail.example.com/:team/{#getTickets_1.body.$.hidden4711}/:id",
+				  "request": { "path": { "team": "blue", "id": ".." } } }""")),
+				"sendReport_1 /draft/nodes/sendReport_1/url invalid-reference",
+				"sendReport_1 /draft/nodes/sendReport_1/request/path/id incorrect-value");
+	}
+
+	/** The engine replaces no reference in the code of a script, so the code has no mistake here. */
+	@Test
+	void errorsOfGivesTheCodesOfTheSaveWhenTheInputsOfAScriptAreIncorrect() {
+		assertErrors(errorsOf(WorkflowFixture.withOrder(new Step("getTickets_1"), new Script("script_1"))
+			.withNode("script_1", """
+					{ "type": "script", "code": "return '{#hidden4711';",
+					  "inputs": { "id": "{#getTickets_1.rs.body.$.id}", "team": "{#hidden4711.rs.body.$.team}",
+					              "open": [ { "$oc_expr": "1 = 'hidden4711'" } ] } }""")),
+				"script_1 /draft/nodes/script_1/inputs/team reference-unknown-node",
+				"script_1 /draft/nodes/script_1/inputs/open/0/$oc_expr invalid-expression");
+	}
+
+	/** Without this, some long names could make the errors too large for 1 run record. */
+	@Test
+	void errorsOfGivesThePathOfTheNodeWhenThePathOfTheIncorrectFieldIsVeryLong() {
+		String name = "n".repeat(6_000);
+
+		List<ReportedError> errors = errorsOf(WorkflowFixture.withAnIfAndAParallel()
+			.withRequestBody("sendReport_1", "{ \"" + name + "\": { \"$oc_expr\": \"1 = 'hidden4711'\" } }"));
+
+		assertErrors(errors, "sendReport_1 /draft/nodes/sendReport_1 invalid-expression");
+		assertNull(errors.getFirst().position());
 	}
 
 	@ParameterizedTest(name = "{0}")

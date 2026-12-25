@@ -5,11 +5,9 @@ import io.opencelium.execution.engine.RunIntake;
 
 /**
  * The transport for an engine in the same process as core. It gives the engine the bytes that a broker would give it, so a
- * job message that cannot go through a broker does not work here either. The call ends after the run intake examined the
- * job message, so the reports of the run intake come in the thread of the start.
- * <p>
- * No engine executes a run yet, so the run intake is the last step: an accepted run waits until its latest start time,
- * and the transport closes the key of the run at once. When an engine executes the run, the end of the run closes the key.
+ * job message that cannot go through a broker does not work here either. The call ends after the run intake opened the job
+ * message, so the report of a refused job message comes in the thread of the start. Each other report comes on the thread
+ * of the run, also after the end of the call.
  */
 public final class LocalTransport implements JobMessageTransport {
 
@@ -22,7 +20,7 @@ public final class LocalTransport implements JobMessageTransport {
 
 	@Override
 	public void send(byte[] jobMessage) {
-		intake.accept(jobMessage).ifPresent(accepted -> accepted.key().close());
+		intake.start(jobMessage);
 	}
 
 }

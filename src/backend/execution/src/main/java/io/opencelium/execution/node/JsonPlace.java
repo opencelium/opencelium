@@ -39,6 +39,11 @@ final class JsonPlace {
 		return field;
 	}
 
+	/** @return the JSON Pointer of the value in the node */
+	String pointer() {
+		return field.pointer() + NodeField.pointerOf(names());
+	}
+
 	/** @return the names from the field down to the value; empty for the full field */
 	List<String> names() {
 		Deque<String> names = new ArrayDeque<>();

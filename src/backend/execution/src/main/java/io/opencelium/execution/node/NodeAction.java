@@ -144,6 +144,23 @@ public final class NodeAction {
 	}
 
 	/**
+	 * Finds the errors that {@link #prepare} finds, also in a node that has a reference or an expression with an incorrect
+	 * form. Such a value gives no error here and hides none: the action treats its field as one that only {@link #fill} can
+	 * examine. The caller finds these values with {@link PlacedText}, for each node type in the same way.
+	 *
+	 * @param input the data of the node that are the same for each execution
+	 * @return the errors of all fields together, as {@link #prepare} describes them; empty for none
+	 * @throws IllegalArgumentException when the node has another part that the action cannot examine, as {@link #prepare}
+	 *                                  describes it
+	 */
+	public List<NodeError> errorsOf(NodeInput input) {
+		return switch (prepare(ReadableNode.of(input))) {
+			case IncorrectNode incorrect -> incorrect.errors();
+			case PreparedNode _ -> List.of();
+		};
+	}
+
+	/**
 	 * Fills the references and the expressions of a prepared node with the values of 1 execution, and examines each field
 	 * that has one. It also examines the address of the URL. It sends nothing, and it asks for no secret: a header with a
 	 * secret global variable stays open until {@link #send}, with all its references. A value is only data, so the action

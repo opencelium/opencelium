@@ -1,6 +1,7 @@
 package io.opencelium.common.transport;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * The end of 1 run.
@@ -12,5 +13,13 @@ import java.util.List;
  *               names the nodes, and no node started.
  */
 public record RunEndReport(String run, RunEndState state, List<ReportedError> errors, List<String> nodes) {
+
+	/** Copies the lists, so that the report does not change after its constructor. */
+	public RunEndReport {
+		Objects.requireNonNull(run, "run");
+		Objects.requireNonNull(state, "state");
+		errors = List.copyOf(errors);
+		nodes = List.copyOf(nodes);
+	}
 
 }

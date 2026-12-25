@@ -461,4 +461,18 @@ class NodePreparationTest {
 		return text.toString();
 	}
 
+	/** The incorrect reference is in another text than the 2 secret global variables, so it does not hide their errors. */
+	@Test
+	void errorsOfGivesTheErrorsOfTheCorrectReferencesWhenAnotherTextHasAnIncorrectReference() {
+		NodeInput node = withSecretVariable(node("request_1", """
+				{ "type": "request", "method": "POST", "url": "https://api.example.com/tickets",
+				  "request": { "query": { "key": "{#global.apiKey}" },
+				               "body": { "key": "{#global.apiKey}", "id": "{#getTickets_1.body.$.id}" } } }"""), "apiKey",
+				"https://api.example.com:443");
+
+		assertEquals(List.of("/draft/nodes/request_1/request/body/key SECRET_PLACE",
+				"/draft/nodes/request_1/request/query/key SECRET_PLACE"),
+				action.errorsOf(node).stream().map(error -> error.path() + " " + error.code()).sorted().toList());
+	}
+
 }

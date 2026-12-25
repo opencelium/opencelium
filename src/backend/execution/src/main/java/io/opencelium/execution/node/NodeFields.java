@@ -42,11 +42,11 @@ final class NodeFields {
 
 	private static final String METHOD = "method";
 
-	private static final String URL = "url";
+	static final String URL = "url";
 
-	private static final String CONTENT_TYPE = "contentType";
+	static final String CONTENT_TYPE = "contentType";
 
-	private static final String REQUEST = "request";
+	static final String REQUEST = "request";
 
 	private static final String PATH = "path";
 

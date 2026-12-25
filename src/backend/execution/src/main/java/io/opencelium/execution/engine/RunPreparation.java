@@ -33,14 +33,18 @@ public final class RunPreparation {
 	 * <li>A LOOP node gives {@code loop-not-supported} with the path of the node.</li>
 	 * </ul>
 	 * An {@code operation} node gives the errors of its expressions and its references. It gives none for its fixed fields,
-	 * because a job message does not hold the data of its connector yet. It does not hide a mistake of another node.
+	 * because the engine does not use the data of its connector yet. It does not hide a mistake of another node.
+	 * <p>
+	 * An error with a very long path names only its node. A large workflow needs much time, so the thread gives the other
+	 * runs time between 2 nodes, and between 2 texts of a node.
 	 *
 	 * @param message the data of the run, with a workflow that core examined at its save
 	 * @return the errors of all nodes together, 100 or less; empty for a correct workflow. No message shows a value of the
 	 *         workflow.
+	 * @throws RuntimeException when a node has a part that no save accepts, for example an unknown node type
 	 */
 	public List<ReportedError> errorsOf(JobMessage message) {
-		throw new UnsupportedOperationException();
+		return WorkflowExamination.errorsOf(nodes, message);
 	}
 
 }

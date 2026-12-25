@@ -1,13 +1,16 @@
 package io.opencelium.core.monitoring;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
 import io.opencelium.core.monitoring.RunDocument.StoredError;
+import io.opencelium.core.monitoring.RunDocument.StoredNode;
 import io.opencelium.core.tenant.TenantDocuments;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -49,16 +52,32 @@ class RunRepository {
 	 * @param id      the run ID; nothing changes for one that no waiting run of the current tenant has
 	 * @param endedAt the time of the failure, which is the end of the run, in milliseconds; nothing changes for a run whose
 	 *                latest start time is not after it
-	 * @param error   the reason
+	 * @param errors  the reasons
 	 */
-	void failWaiting(String id, Instant endedAt, RunError error) {
+	void failWaiting(String id, Instant endedAt, List<RunError> errors) {
+		failWaiting(id, endedAt, errors, new Update());
+	}
+
+	/**
+	 * Changes a run that waits into a failed run as {@link #failWaiting(String, Instant, List)} does, and keeps the nodes of
+	 * its workflow in the same operation.
+	 *
+	 * @param nodes the alias of each node, which the run did not start
+	 */
+	void failWaiting(String id, Instant endedAt, List<RunError> errors, List<String> nodes) {
+		Map<String, StoredNode> stored = new LinkedHashMap<>();
+		nodes.forEach(alias -> stored.put(alias, new StoredNode(NodeState.NOT_STARTED.text())));
+		failWaiting(id, endedAt, errors, new Update().set(RunDocument.NODES, stored));
+	}
+
+	private void failWaiting(String id, Instant endedAt, List<RunError> errors, Update change) {
 		documents.update(RunDocument.class,
 				where(RunDocument.ID).is(id)
 					.and(RunDocument.STATE).is(RunState.WAITING.text())
 					.and(RunDocument.START_BEFORE).gt(endedAt),
-				new Update().set(RunDocument.STATE, RunState.FAILED.text())
+				change.set(RunDocument.STATE, RunState.FAILED.text())
 					.set(RunDocument.ENDED_AT, endedAt)
-					.set(RunDocument.ERRORS, List.of(StoredError.of(error))));
+					.set(RunDocument.ERRORS, errors.stream().map(StoredError::of).toList()));
 	}
 
 }

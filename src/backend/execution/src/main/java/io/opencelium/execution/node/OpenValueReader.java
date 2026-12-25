@@ -26,7 +26,7 @@ final class OpenValueReader {
 	private static final String MARKER_START = "$oc_";
 
 	/** The start of each reference, and also of the escape for a text with these 2 characters. */
-	private static final String REFERENCE_START = "{#";
+	static final String REFERENCE_START = "{#";
 
 	private final Map<String, Set<String>> secretVariables;
 

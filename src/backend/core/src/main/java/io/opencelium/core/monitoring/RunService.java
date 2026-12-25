@@ -5,7 +5,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
@@ -13,6 +15,7 @@ import org.springframework.stereotype.Service;
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.monitoring.RunDocument.StoredError;
+import io.opencelium.core.monitoring.RunDocument.StoredNode;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.workflow.WorkflowLookup;
 import io.opencelium.core.workflow.WorkflowRevision;
@@ -25,8 +28,8 @@ import io.opencelium.core.workflow.WorkflowRevision;
  * during the wait does not change it. The database keeps the state {@code waiting}, so a query for waiting runs needs the
  * latest start time as a condition too.
  * <p>
- * A run that failed at its start, or whose job message the engine refused, has the state {@code failed} in the database,
- * with its end and its errors. The clock does not change it, and core does not start it again.
+ * A run that failed at its start, or whose job message or workflow the engine refused, has the state {@code failed} in the
+ * database, with its end and its errors. The clock does not change it, and core does not start it again.
  */
 @Service
 public class RunService {
@@ -48,14 +51,18 @@ public class RunService {
 
 	private final RunRepository runs;
 
+	private final OpenRuns openRuns;
+
 	private final WorkflowLookup workflows;
 
 	private final CurrentTenant currentTenant;
 
 	private final Clock clock;
 
-	RunService(RunRepository runs, WorkflowLookup workflows, CurrentTenant currentTenant, Clock clock) {
+	RunService(RunRepository runs, OpenRuns openRuns, WorkflowLookup workflows, CurrentTenant currentTenant,
+			Clock clock) {
 		this.runs = runs;
+		this.openRuns = openRuns;
 		this.workflows = workflows;
 		this.currentTenant = currentTenant;
 		this.clock = clock;
@@ -76,7 +83,8 @@ public class RunService {
 	/**
 	 * Keeps the run record of a new run that waits for its start. The caller examined the access of the sender. The run
 	 * record holds the 2 times in milliseconds, the precision of the database, so a later read gives the same times as this
-	 * result.
+	 * result. The caller gives the run to an engine only after this call, because a report of the engine needs the tenant
+	 * of the run.
 	 *
 	 * @param run         a run ID of {@link #newRunId}, which no run record has yet
 	 * @param workflow    the version of the workflow that the run uses
@@ -87,7 +95,9 @@ public class RunService {
 	 */
 	public RunView keepWaiting(String run, WorkflowRevision workflow, StartedBy startedBy, Instant requestedAt,
 			Instant startBefore) {
-		return keep(run, workflow, startedBy, requestedAt, startBefore, RunState.WAITING, null, List.of());
+		RunView waiting = keep(run, workflow, startedBy, requestedAt, startBefore, RunState.WAITING, null, List.of());
+		openRuns.add(run, currentTenant.get(), waiting.startBefore());
+		return waiting;
 	}
 
 	/**
@@ -116,7 +126,7 @@ public class RunService {
 			Instant startBefore, RunState state, Instant endedAt, List<RunError> errors) {
 		RunDocument run = new RunDocument(id, currentTenant.get().value(), workflow.key(), workflow.name(),
 				workflow.revision(), startedBy.kind(), startedBy.username(), state.text(),
-				requestedAt.truncatedTo(ChronoUnit.MILLIS), startBefore.truncatedTo(ChronoUnit.MILLIS), endedAt,
+				requestedAt.truncatedTo(ChronoUnit.MILLIS), startBefore.truncatedTo(ChronoUnit.MILLIS), null, endedAt, null,
 				errors.stream().map(StoredError::of).toList());
 		runs.insert(run);
 		return viewOf(run);
@@ -160,7 +170,17 @@ public class RunService {
 		return new RunView(stored.id(),
 				new WorkflowRevision(stored.workflowKey(), stored.workflowName(), stored.workflowRevision()),
 				new StartedBy(stored.startedByKind(), stored.startedByUsername()), stored.requestedAt(),
-				stored.startBefore(), state, endedAt, errors);
+				stored.startBefore(), state, stored.startedAt(), endedAt, statesOf(stored.nodes()), errors);
+	}
+
+	private static Map<String, NodeState> statesOf(Map<String, StoredNode> nodes) {
+		if (nodes == null) {
+			return null;
+		}
+		Map<String, NodeState> states = new LinkedHashMap<>();
+		nodes.forEach((alias, node) -> states.put(alias, NodeState.of(node.state())
+			.orElseThrow(() -> new IllegalStateException("A stored run record has a node with an unknown state."))));
+		return states;
 	}
 
 }
