@@ -39,11 +39,15 @@ import io.opencelium.common.invoker.Pagination;
 import io.opencelium.common.invoker.Parameter;
 import io.opencelium.common.invoker.Request;
 import io.opencelium.execution.authentication.RunKeptValues;
+import io.opencelium.execution.ocel.MissingReason;
+import io.opencelium.execution.ocel.RunValues;
+import io.opencelium.execution.ocel.ValueAnswer;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.request.ProxyAddress;
 import io.opencelium.execution.request.RequestProxy;
 import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
+import io.opencelium.execution.testsupport.fake.FakeRunValues;
 import io.opencelium.execution.testsupport.fake.TestProxy;
 import io.opencelium.execution.testsupport.fake.TestProxy.ProxyRequest;
 import io.opencelium.execution.testsupport.fixture.JsonFixture;
@@ -64,6 +68,7 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.HIDDEN;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.assertOnlyError;
+import static io.opencelium.execution.testsupport.assertion.NodeAssertions.errorsOf;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.exists;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.response;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.DEFAULT_MAX_PAGES;
@@ -71,6 +76,7 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.preparedOperation;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.send;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -95,6 +101,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * the URL and the query parameters of the node. A cursor and a next URL are values of the external system, so no part
  * of them is a placeholder. A value that the list already used gives {@code repeated-page}. A next URL with another
  * address than the first request gives {@code next-address}, and no request goes there.
+ * <p>
+ * A value of the run can give the start value, or a value around the target: the body or a parent field. The object of the
+ * run gets the target then, and {@code null} gets the object around it.
  * <p>
  * The authentication steps go out before the first page, and all pages use their values, also without a lifetime. After
  * the status code 401 for a value from before the page, the node sends the steps again and repeats that page 1 time. A
@@ -177,6 +186,10 @@ class NodePagingTest {
 
 	/** The target is the field {@code paging.startAt} of the body. */
 	private static final Pagination IN_THE_BODY = offsetIn(null, null, "paging.startAt");
+
+	/** The 2 forms of a JSON value that is only a value of the run: a reference and an expression. */
+	private static final List<String> PLACES_OF_THE_VALUE = List.of("\"{#getTicket_1.rs.body.$.value}\"",
+			"{ \"$oc_expr\": \"{#getTicket_1.rs.body.$.value}\" }");
 
 	/** The body of each page by its start value. */
 	private static final Map<String, String> PAGES = Map.of(
@@ -301,8 +314,8 @@ class NodePagingTest {
 	void sendGivesTheSameResponseWhenAPreparedNodeExecutes2Times() {
 		PreparedNode prepared = prepared(FROM_0, aConnector(), RunFixture.DEFAULT_LIMITS, DEFAULT_MAX_PAGES);
 
-		NodeResult first = action.send(prepared, List.of(0), kept, secrets);
-		NodeResult second = action.send(prepared, List.of(1), kept, secrets);
+		NodeResult first = send(action, prepared, List.of(0), kept, secrets);
+		NodeResult second = send(action, prepared, List.of(1), kept, secrets);
 
 		assertAllItems(first);
 		assertAllItems(second);
@@ -326,7 +339,7 @@ class NodePagingTest {
 		PreparedNode prepared = preparedOperation(action,
 				node(ALIAS, operationOf("POST", systemUrl() + "/items", fields), connector));
 
-		NodeResult result = action.send(prepared, List.of(), kept, secrets);
+		NodeResult result = send(action, prepared, List.of(), kept, secrets);
 
 		assertAllItems(result);
 		assertEquals(expected, requests().stream().map(target).toList());
@@ -400,6 +413,124 @@ class NodePagingTest {
 						"request": { "body": { "paging": { "startAt": null } } }""", ofTheField, List.of(0, 2, 4)));
 	}
 
+	/** The start value of the invoker is 0. The question mark permits a missing value, which is {@code null} too. */
+	@ParameterizedTest(name = "{0}: {1}")
+	@MethodSource("startValuesWithoutAValue")
+	void sendStartsAtTheValueOfTheInvokerWhenTheStartValueOfTheRunIsNull(StartField field, ValueAnswer answer,
+			Request request) {
+		answerInOrder(PAGES.get("0"), PAGES.get("2"), PAGES.get("4"));
+
+		NodeResult result = execute("{url}/items", field.fieldsWith("\"{#getTicket_1.rs.body.$.start?}\""),
+				aConnector().withPagination(field.pagination()).withRequest(request),
+				new FakeRunValues().withAnswer("{#getTicket_1.rs.body.$.start?}", answer));
+
+		assertAllItems(result);
+		assertEquals(List.of("0", "2", "4"), requests().stream().map(field.reader()).toList());
+	}
+
+	/** Each argument: the place of the start value, the answer of the run, and the request of the invoker. */
+	static Stream<Arguments> startValuesWithoutAValue() {
+		return Stream.of(new ValueAnswer.Missing(MissingReason.NO_PLACE), new ValueAnswer.Value(null, false))
+			.flatMap(answer -> Stream.of(arguments(QUERY_FIELD, answer, withStartAtInTheQuery(BigDecimal.ZERO)),
+					arguments(JSON_FIELD, answer, withStartAtInTheBody("integer", BigDecimal.ZERO))));
+	}
+
+	/**
+	 * A field of a form does not accept {@code null} from a reference without a question mark. Without this error, the list
+	 * would start at another place and nobody would know it. The item {@code mediaType} is a form, which only the send
+	 * knows.
+	 */
+	@ParameterizedTest(name = "{0} in {1}")
+	@MethodSource("startValuesOfAForm")
+	void sendGivesWrongTypeAndSendsNoRequestWhenTheStartValueInAFormIsNullOfTheRun(String name, String contentType,
+			Pagination pagination) {
+		Field startAt = new Field("startAt", null, "integer", null, null, null, null, null, BigDecimal.ZERO);
+
+		NodeResult result = execute("{url}/items", """
+				"contentType": "%s",
+				"request": { "body": { "state": "new", "%s": "{#getTicket_1.rs.body.$.value}" } }"""
+			.formatted(contentType, name),
+				aConnector().withPagination(pagination)
+					.withPublicItem("mediaType", "application/x-www-form-urlencoded")
+					.withRequest(new Request("POST", "{url}/items", List.of(), List.of(),
+							new Body("application/x-www-form-urlencoded", "object", null, List.of(startAt), null))),
+				aValue(null));
+
+		assertOnlyError(NODE + "/request/body/" + name, NodeErrorCode.WRONG_TYPE, result);
+		assertEquals(List.of(37), errorsOf(result).getFirst().round());
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	/** Each argument: the field that is the target or has it inside, the media type of the node, and the pagination. */
+	static Stream<Arguments> startValuesOfAForm() {
+		return Stream.of("application/x-www-form-urlencoded", "{mediaType}")
+			.flatMap(contentType -> Stream.of(arguments("after", contentType, cursorIn(null, null, "after")),
+					arguments("paging", contentType, cursorIn(null, null, "paging.after")),
+					arguments("startAt", contentType, offsetIn(null, null, "startAt"))));
+	}
+
+	/** A value of a JSON body accepts each {@code null}, so the start value 0 comes from the invoker. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "application/json", "{mediaType}" })
+	void sendStartsAtTheValueOfTheInvokerWhenTheStartValueInAJsonBodyIsNullOfTheRun(String contentType) {
+		answerInOrder(PAGES.get("0"), PAGES.get("2"), PAGES.get("4"));
+
+		NodeResult result = execute("{url}/items", """
+				"contentType": "%s",
+				"request": { "body": { "paging": { "startAt": "{#getTicket_1.rs.body.$.value}" } } }"""
+			.formatted(contentType),
+				aConnector().withPagination(IN_THE_BODY)
+					.withPublicItem("mediaType", "application/json")
+					.withRequest(withStartAtInTheBody("integer", BigDecimal.ZERO)),
+				aValue(null));
+
+		assertAllItems(result);
+		assertEquals(List.of(0, 2, 4), requests().stream().map(request -> fieldOf(request, "paging", "startAt")).toList());
+	}
+
+	/** The invoker gives no cursor too, and only the first page can give the next one. */
+	@Test
+	void sendSendsTheFirstRequestWithoutTheTargetWhenTheCursorOfTheRunIsNull() {
+		answerInOrder(page("1, 2", "c2"), page("3", null));
+
+		NodeResult result = execute("{url}/items", """
+				"request": { "query": { "cursor": "{#getTicket_1.rs.body.$.start?}" } }""",
+				aConnector().withPagination(BY_CURSOR),
+				new FakeRunValues().withMissing("{#getTicket_1.rs.body.$.start?}", MissingReason.NO_PLACE));
+
+		assertEquals(List.of(1, 2, 3), itemsOf(result));
+		assertEquals(List.of("POST /items", "POST /items?cursor=c2"), requestsAtTheExternalSystem());
+	}
+
+	/** The login of the connector gives the item {@code token}. No part of the node needs it. */
+	@Test
+	void sendSendsTheTextWithoutALoginWhenTheCursorOfTheRunHasTheFormOfAPlaceholder() {
+		answerInOrder(page("1, 2", "c2"), page("3", null));
+
+		NodeResult result = execute("{url}/items", """
+				"request": { "query": { "cursor": "{#getTicket_1.rs.body.$.value}" } }""",
+				aConnector().withPagination(BY_CURSOR), aValue("{token}"));
+
+		assertEquals(List.of(1, 2, 3), itemsOf(result));
+		assertEquals(List.of("POST /items?cursor=%7Btoken%7D", "POST /items?cursor=c2"),
+				requestsAtTheExternalSystem());
+	}
+
+	/** The login of the connector gives the item {@code token}. No part of the node needs it. */
+	@Test
+	void sendSendsTheTextWithoutALoginWhenTheCursorOfTheRunInTheBodyHasTheFormOfAPlaceholder() {
+		answerInOrder(page("1, 2", "c2"), page("3", null));
+
+		NodeResult result = execute("{url}/items", """
+				"request": { "body": { "variables": { "after": "{#getTicket_1.rs.body.$.value}" } } }""",
+				aConnector().withPagination(cursorIn(null, null, "variables.after")), aValue("{token}"));
+
+		assertEquals(List.of(1, 2, 3), itemsOf(result));
+		assertEquals(List.of("POST /items", "POST /items"), requestsAtTheExternalSystem());
+		assertEquals(List.of("{token}", "c2"),
+				requests().stream().map(request -> fieldOf(request, "variables", "after")).toList());
+	}
+
 	/** The start value of the invoker is 0. */
 	@Test
 	void sendStartsAtTheValueOfTheNodeWhenTheInvokerHasAnotherStartValue() {
@@ -422,7 +553,7 @@ class NodePagingTest {
 				"request": { "body": { "startAt": 999999999999999 } }"""),
 				aConnector().withPagination(offsetIn(null, null, "startAt")).build()));
 
-		NodeResult result = action.send(prepared, List.of(), kept, secrets);
+		NodeResult result = send(action, prepared, List.of(), kept, secrets);
 
 		assertEquals(List.of(1, 2), itemsOf(result));
 		assertEquals(List.of("{\"startAt\":999999999999999}", "{\"startAt\":1000000000000001}"),
@@ -473,7 +604,7 @@ class NodePagingTest {
 				operationOf("POST", systemUrl() + "/items", field.fieldsWith("\"{first}\"")),
 				aConnector().withPagination(field.pagination()).withPublicItem("first", "hidden4711").build()));
 
-		NodeResult result = action.send(prepared, List.of(), kept, secrets);
+		NodeResult result = send(action, prepared, List.of(), kept, secrets);
 
 		assertOnlyError(NODE + "/request/" + field.path(), NodeErrorCode.INCORRECT_VALUE,
 				assertInstanceOf(IncorrectNode.class, result));
@@ -563,6 +694,100 @@ class NodePagingTest {
 								Map.of("paging", Map.of("startAt", 4), "filter", "new"))));
 	}
 
+	/** The start value 0 comes from the invoker. The fill knows the object, so only then the target has its place. */
+	@ParameterizedTest(name = "{0} with the value {1}")
+	@MethodSource("parentsFromTheRun")
+	void sendPutsTheTargetIntoTheValueOfTheRunWhenTheParentOfTheTargetIsOnly1ReferenceOr1Expression(String body,
+			String value, String expected) {
+		answerInOrder(PAGES.get("0"), PAGES.get("2"), PAGES.get("4"));
+
+		NodeResult result = execute("{url}/items", "\"request\": { \"body\": " + body + " }", aConnector()
+			.withPagination(IN_THE_BODY)
+			.withRequest(withStartAtInTheBody("integer", BigDecimal.ZERO)), aValue(JsonFixture.valueOf(value)));
+
+		assertAllItems(result);
+		assertEquals(Stream.of("0", "2", "4").map(start -> JsonFixture.valueOf(expected.replace("START", start))).toList(),
+				requests().stream().map(request -> JsonFixture.valueOf(textOf(request))).toList());
+	}
+
+	/** Each argument: the body of the node, the value of the run as JSON, and the body of each request. */
+	static Stream<Arguments> parentsFromTheRun() {
+		String onlyTheTarget = "{ \"paging\": { \"startAt\": START } }";
+		return PLACES_OF_THE_VALUE.stream()
+			.flatMap(place -> Stream.of(
+					arguments(place, "{ \"filter\": \"new\" }",
+							"{ \"filter\": \"new\", \"paging\": { \"startAt\": START } }"),
+					arguments(place, "{ \"filter\": \"new\", \"paging\": { \"count\": 2 } }",
+							"{ \"filter\": \"new\", \"paging\": { \"count\": 2, \"startAt\": START } }"),
+					arguments(place, "null", onlyTheTarget),
+					arguments("{ \"id\": 7, \"paging\": " + place + " }", "{ \"count\": 2 }",
+							"{ \"id\": 7, \"paging\": { \"count\": 2, \"startAt\": START } }"),
+					arguments("{ \"id\": 7, \"paging\": " + place + " }", "null",
+							"{ \"id\": 7, \"paging\": { \"startAt\": START } }")));
+	}
+
+	/** The pagination opens the object of the run, but its names stay values of an external system. */
+	@Test
+	void fillGivesTheErrorAtTheBodyWithoutTheNameWhenAFieldNextToTheTargetIsIncorrect() {
+		NodeResult result = execute("{url}/items", """
+				"contentType": "application/x-www-form-urlencoded",
+				"request": { "body": "{#getTicket_1.rs.body.$.value}" }""",
+				aConnector().withPagination(offsetIn(null, null, "startAt")),
+				aValue(Map.of("startAt", 0, "hidden4711", Map.of("id", 7))));
+
+		assertOnlyError(NODE + "/request/body", NodeErrorCode.WRONG_TYPE, result);
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	/** A later node reads the request of the workflow, and the start value 0 comes from the invoker. */
+	@Test
+	void sendGivesTheFilledRequestWithoutTheStartValueWhenItComesFromTheInvoker() {
+		answerInOrder(PAGES.get("0"), PAGES.get("2"), PAGES.get("4"));
+
+		NodeResult result = execute("{url}/items", "\"request\": { \"query\": { \"state\": \"new\" } }",
+				aConnector().withRequest(withStartAtInTheQuery(BigDecimal.ZERO)));
+
+		assertAllItems(result);
+		assertEquals(Map.of("query", Map.of("state", "new")),
+				assertInstanceOf(NodeResult.Done.class, result).filledRequest().parts());
+	}
+
+	/** The body of the run is a value of the node, so its start value comes before the 0 of the invoker. */
+	@Test
+	void sendStartsAtTheValueOfTheRunWhenTheFullBodyOfTheRunHasTheStartValue() {
+		answerInOrder(PAGES.get("2"), PAGES.get("4"));
+
+		NodeResult result = execute("{url}/items", """
+				"request": { "body": "{#getTicket_1.rs.body.$.value}" }""", aConnector().withPagination(IN_THE_BODY)
+			.withRequest(withStartAtInTheBody("integer", BigDecimal.ZERO)),
+				aValue(Map.of("paging", Map.of("startAt", 2))));
+
+		assertEquals(List.of(3, 4, 5), idsOf(result));
+		assertEquals(List.of(Map.of("paging", Map.of("startAt", 2)), Map.of("paging", Map.of("startAt", 4))),
+				requests().stream().map(request -> JsonFixture.valueOf(textOf(request))).toList());
+	}
+
+	/** The target has no place in a list, whatever the elements are. */
+	@ParameterizedTest(name = "{1}")
+	@MethodSource("parentsThatAreAListInTheRun")
+	void fillGivesWrongTypeAtTheParentOfTheTargetWhenTheRunGivesAList(String place, String body) {
+		NodeResult result = execute("{url}/items", "\"request\": { \"body\": " + body + " }", aConnector()
+			.withPagination(IN_THE_BODY)
+			.withRequest(withStartAtInTheBody("integer", BigDecimal.ZERO)),
+				aValue(List.of(Map.of("startAt", "hidden4711"))));
+
+		assertOnlyError(NODE + "/request/" + place, NodeErrorCode.WRONG_TYPE, result);
+		assertEquals(List.of(37), errorsOf(result).getFirst().round());
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	/** Each argument: the path of the incorrect field, and the body of the node. */
+	static Stream<Arguments> parentsThatAreAListInTheRun() {
+		return PLACES_OF_THE_VALUE.stream()
+			.flatMap(place -> Stream.of(arguments("body", place),
+					arguments("body/paging", "{ \"id\": 7, \"paging\": " + place + " }")));
+	}
+
 	/** The target has no place in a value that is no object. */
 	@ParameterizedTest(name = "{1}")
 	@MethodSource("parentsThatAreNoObject")
@@ -596,6 +821,17 @@ class NodePagingTest {
 				aConnector().withPagination(QUERY_FIELD.pagination()).withPublicItem("name", "startAt"));
 
 		assertOnlyError(NODE + "/url", NodeErrorCode.INCORRECT_VALUE, assertInstanceOf(IncorrectNode.class, result));
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "startAt=0", "start%41t=0", "maxResults=2&startAt=0" })
+	void sendGivesIncorrectValueAtTheUrlAndSendsNoRequestWhenAValueOfTheRunGivesTheUrlTheTarget(String value) {
+		NodeResult result = execute("{url}/items?{#getTicket_1.rs.body.$.value}", QUERY_FIELD.fieldsWith("0"),
+				aConnector().withPagination(QUERY_FIELD.pagination()), aValue(value));
+
+		assertOnlyError(NODE + "/url", NodeErrorCode.INCORRECT_VALUE, result);
+		assertEquals(List.of(37), errorsOf(result).getFirst().round());
 		assertEquals(List.of(), requestsAtTheExternalSystem());
 	}
 
@@ -635,8 +871,8 @@ class NodePagingTest {
 	}
 
 	/**
-	 * The names and the values of the form have 10,485,760 characters in the first request, the most that a request can
-	 * have. The next offset 10 has 1 digit more than 8. No login goes out before the first page.
+	 * The header {@code Content-Type} and the form have 10,485,760 characters in the first request, the most that a request
+	 * can have. The next offset 10 has 1 digit more than 8. No login goes out before the first page.
 	 */
 	@Test
 	void sendGivesAFailedRequestWithIncorrectValueWhenOnlyTheNextValueMakesTheRequestTooLarge() {
@@ -644,7 +880,7 @@ class NodePagingTest {
 
 		NodeResult result = execute("{url}/items", """
 				"contentType": "application/x-www-form-urlencoded",
-				"request": { "body": { "startAt": 8, "text": "%s" } }""".formatted("a".repeat(10_485_748)),
+				"request": { "body": { "startAt": 8, "text": "%s" } }""".formatted("a".repeat(10_485_703)),
 				aConnector().withPagination(offsetIn(null, null, "startAt")));
 
 		assertEquals(List.of("POST /items"), requestsAtTheExternalSystem());
@@ -676,7 +912,7 @@ class NodePagingTest {
 		PreparedNode prepared = prepared(FROM_0, aConnector(), RunFixture.DEFAULT_LIMITS, maxPages);
 
 		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
-				action.send(prepared, List.of(37, 2), kept, secrets));
+				send(action, prepared, List.of(37, 2), kept, secrets));
 
 		assertEquals(requests, requestsAtTheExternalSystem());
 		assertAll(() -> assertEquals(NodeErrorCode.TOO_MANY_PAGES, failed.code()),
@@ -838,7 +1074,7 @@ class NodePagingTest {
 				.withProxy(() -> Optional.of(new RequestProxy(new ProxyAddress("127.0.0.1", proxy.port()), "oc-proxy",
 						proxyPassword.getBytes(StandardCharsets.UTF_8), List.of())));
 
-			NodeResult result = action.send(
+			NodeResult result = send(action,
 					prepared(FROM_0, aConnector(), RunFixture.DEFAULT_LIMITS, DEFAULT_MAX_PAGES), List.of(), kept,
 					withAProxy);
 
@@ -978,7 +1214,7 @@ class NodePagingTest {
 			return Optional.empty();
 		});
 
-		NodeResult result = action.send(prepared(FROM_0_WITH_THE_TOKEN, aConnector().withLifetime("token", 60),
+		NodeResult result = send(action, prepared(FROM_0_WITH_THE_TOKEN, aConnector().withLifetime("token", 60),
 				RunFixture.DEFAULT_LIMITS, DEFAULT_MAX_PAGES), List.of(), kept, untilTheFirstPage);
 
 		assertAllItems(result);
@@ -1282,10 +1518,10 @@ class NodePagingTest {
 		PreparedNode prepared = prepared(WITHOUT_VALUES, aConnector().withPagination(pagination),
 				RunFixture.DEFAULT_LIMITS, DEFAULT_MAX_PAGES);
 
-		assertEquals(List.of(1, 2, 3, 4, 5), itemsOf(action.send(prepared, List.of(0), kept, secrets)));
+		assertEquals(List.of(1, 2, 3, 4, 5), itemsOf(send(action, prepared, List.of(0), kept, secrets)));
 		assertEquals(requests, requestsAtTheExternalSystem());
 		externalSystem.resetRequests();
-		assertEquals(List.of(1, 2, 3, 4, 5), itemsOf(action.send(prepared, List.of(1), kept, secrets)));
+		assertEquals(List.of(1, 2, 3, 4, 5), itemsOf(send(action, prepared, List.of(1), kept, secrets)));
 		assertEquals(requests, requestsAtTheExternalSystem());
 	}
 
@@ -1343,7 +1579,7 @@ class NodePagingTest {
 				prepare("{url}/items", fields, aConnector().withPagination(pagination).withRequest(request)));
 
 		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
-				action.send(prepared, List.of(37, 2), kept, secrets));
+				send(action, prepared, List.of(37, 2), kept, secrets));
 
 		assertEquals(requests, requestsAtTheExternalSystem());
 		assertPageThatEndsTheList(NodeErrorCode.REPEATED_PAGE, pageWithJson("7", next.getLast()), failed);
@@ -1406,7 +1642,7 @@ class NodePagingTest {
 					RunFixture.DEFAULT_LIMITS, DEFAULT_MAX_PAGES);
 
 			NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
-					action.send(prepared, List.of(37, 2), kept, secrets));
+					send(action, prepared, List.of(37, 2), kept, secrets));
 
 			assertEquals(List.of("GET /items"), requestsAtTheExternalSystem());
 			assertEquals(List.of(), other.getAllServeEvents());
@@ -1574,7 +1810,7 @@ class NodePagingTest {
 	}
 
 	private NodeResult execute(String fields, NodeConnectorFixture connector, PathLimits limits, int maxPages) {
-		return action.send(prepared(fields, connector, limits, maxPages), List.of(), kept, secrets);
+		return send(action, prepared(fields, connector, limits, maxPages), List.of(), kept, secrets);
 	}
 
 	/** Prepares a node with the method {@code POST}. */
@@ -1584,8 +1820,19 @@ class NodePagingTest {
 
 	/** Executes a node with the method {@code POST} 1 time. The preparation of the node finds no error. */
 	private NodeResult execute(String url, String fields, NodeConnectorFixture connector) {
-		return action.send(assertInstanceOf(PreparedNode.class, prepare(url, fields, connector)), List.of(), kept,
+		return send(action, assertInstanceOf(PreparedNode.class, prepare(url, fields, connector)), List.of(), kept,
 				secrets);
+	}
+
+	/** Executes a node with the method {@code POST} in the round 37, with the values of the run. */
+	private NodeResult execute(String url, String fields, NodeConnectorFixture connector, RunValues values) {
+		return send(action, preparedOperation(action, node(ALIAS, operationOf("POST", url, fields), connector.build())),
+				List.of(37), values, kept, secrets);
+	}
+
+	/** @param value the JSON value at <code>{#getTicket_1.rs.body.$.value}</code> */
+	private static FakeRunValues aValue(Object value) {
+		return new FakeRunValues().withValue("{#getTicket_1.rs.body.$.value}", value);
 	}
 
 	private PreparedNode prepared(String fields, NodeConnectorFixture connector, PathLimits limits, int maxPages) {

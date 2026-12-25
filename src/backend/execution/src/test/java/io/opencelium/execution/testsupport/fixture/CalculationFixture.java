@@ -86,7 +86,7 @@ public final class CalculationFixture {
 	}
 
 	/** @return a calculation with the clock of the JVM, which never waits for the memory of another one */
-	private static Calculation calculation() {
+	public static Calculation calculation() {
 		return new Calculation(System::nanoTime, LARGE_HEAP);
 	}
 

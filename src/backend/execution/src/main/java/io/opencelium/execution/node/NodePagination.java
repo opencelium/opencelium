@@ -25,9 +25,9 @@ sealed interface NodePagination {
 	 * @param texts  gives the text with the values of its placeholders
 	 * @param errors gets 1 error, of the target or of a value around it
 	 * @return the JSON value of the target in the request of the first page, with the values of its placeholders;
-	 *         {@code null} when this request has none, with an error, and when only a send can give the value
+	 *         {@code null} when this request has none, with an error, and when only a fill or a send can give the value
 	 */
-	Object startIn(FixedFields fields, NodeTexts texts, NodeErrors errors);
+	Object startIn(NodeFields fields, NodeTexts texts, NodeErrors errors);
 
 	/**
 	 * Gives the fields of a request after the first one, when it can have other fields. Only the cursor of a page can make
@@ -37,7 +37,7 @@ sealed interface NodePagination {
 	 * @return the fields with a text in place of the cursor, which each target accepts; empty when the first request has a
 	 *         value at the target, or cannot have one, and when no page gives a cursor
 	 */
-	default Optional<FixedFields> ofALaterRequest(FixedFields fields) {
+	default Optional<NodeFields> ofALaterRequest(NodeFields fields) {
 		return Optional.empty();
 	}
 
@@ -48,7 +48,7 @@ sealed interface NodePagination {
 	 * @param evaluations evaluate the paths of the pagination in each page
 	 * @return the list, without a page
 	 */
-	PagedResponse list(PreparedOperationNode node, Object start, URI first, EvaluationThreads evaluations);
+	PagedResponse list(FilledOperationNode node, Object start, URI first, EvaluationThreads evaluations);
 
 	/**
 	 * @param operation an operation of an invoker with a pagination
@@ -75,16 +75,16 @@ sealed interface NodePagination {
 		}
 
 		@Override
-		public Object startIn(FixedFields fields, NodeTexts texts, NodeErrors errors) {
+		public Object startIn(NodeFields fields, NodeTexts texts, NodeErrors errors) {
 			return place.isPossibleIn(fields, errors)
-					? PageNumber.ofStart(place.valueIn(fields), place.fieldIn(fields), texts, errors)
+					? PageNumber.ofStart(place.givenIn(fields, texts), place.fieldIn(fields), texts, errors)
 						.map(PageNumber::json)
 						.orElse(null)
 					: null;
 		}
 
 		@Override
-		public PagedResponse list(PreparedOperationNode node, Object start, URI first, EvaluationThreads evaluations) {
+		public PagedResponse list(FilledOperationNode node, Object start, URI first, EvaluationThreads evaluations) {
 			return new PagedResponse(node.connector().operation(), WholeNumber.of(start).orElseThrow(), node.limits(),
 					evaluations);
 		}
@@ -103,20 +103,22 @@ sealed interface NodePagination {
 		}
 
 		@Override
-		public Object startIn(FixedFields fields, NodeTexts texts, NodeErrors errors) {
-			Object start = place.valueIn(fields);
-			return place.isPossibleIn(fields, errors) && !texts.areOpen(start)
-					? texts.filledIn(start, place.fieldIn(fields)) : null;
+		public Object startIn(NodeFields fields, NodeTexts texts, NodeErrors errors) {
+			if (!place.isPossibleIn(fields, errors)) {
+				return null;
+			}
+			Object start = place.givenIn(fields, texts);
+			return texts.areOpen(start) ? null : texts.filledIn(start, place.fieldIn(fields));
 		}
 
 		@Override
-		public Optional<FixedFields> ofALaterRequest(FixedFields fields) {
+		public Optional<NodeFields> ofALaterRequest(NodeFields fields) {
 			return place.valueIn(fields) == null && place.closedParentIn(fields).isEmpty()
 					? Optional.of(place.with(fields, ANY_CURSOR)) : Optional.empty();
 		}
 
 		@Override
-		public PagedResponse list(PreparedOperationNode node, Object start, URI first, EvaluationThreads evaluations) {
+		public PagedResponse list(FilledOperationNode node, Object start, URI first, EvaluationThreads evaluations) {
 			return PagedResponse.ofCursor(node.connector().operation(), start, node.limits(), evaluations);
 		}
 
@@ -131,12 +133,12 @@ sealed interface NodePagination {
 		}
 
 		@Override
-		public Object startIn(FixedFields fields, NodeTexts texts, NodeErrors errors) {
+		public Object startIn(NodeFields fields, NodeTexts texts, NodeErrors errors) {
 			return null;
 		}
 
 		@Override
-		public PagedResponse list(PreparedOperationNode node, Object start, URI first, EvaluationThreads evaluations) {
+		public PagedResponse list(FilledOperationNode node, Object start, URI first, EvaluationThreads evaluations) {
 			return PagedResponse.ofLink(node.connector().operation(), first, node.limits(), evaluations);
 		}
 

@@ -21,18 +21,18 @@ record PageNumber(long number, boolean text) {
 	/**
 	 * Reads the start value of a list.
 	 *
-	 * @param value  the JSON value of the target
+	 * @param value  the value of the target
 	 * @param field  the field of the target
 	 * @param texts  gives the text with the values of its placeholders
 	 * @param errors gets the error of the field
-	 * @return the value of the first page; empty for an incorrect start value, and for one that only a send can give
+	 * @return the value of the first page; empty for an incorrect start value, and for one that only a fill or a send can
+	 *         give
 	 */
 	static Optional<PageNumber> ofStart(Object value, NodeField field, NodeTexts texts, NodeErrors errors) {
-		if (texts.areOpen(value)) {
-			return Optional.empty();
-		}
 		return switch (value) {
-			case String text -> texts.of(text, field).flatMap(digits -> ofText(digits, field, errors));
+			case OpenValue _ -> Optional.empty();
+			case String _, RunText _, RunValue(String _) ->
+				texts.of(value, field).flatMap(digits -> ofText(digits, field, errors));
 			case Number number -> examined(WholeNumber.of(number), false, field, errors);
 			case null, default -> {
 				errors.startValueOfAnotherType(field);

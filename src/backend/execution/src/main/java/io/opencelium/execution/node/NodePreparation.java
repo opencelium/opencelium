@@ -1,19 +1,17 @@
 package io.opencelium.execution.node;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
-import io.opencelium.execution.authentication.StepAddresses;
 import io.opencelium.execution.request.PreparedRequest;
-import io.opencelium.execution.request.RequestAddress;
 import io.opencelium.execution.request.RequestLimits;
 
 /**
- * Prepares 1 node for its executions, or finds each of its incorrect fields. {@link FixedFields} first refuses a node with
- * a part that needs a value of the run. The fields are then examined in the order of the errors. The request of a
- * {@code request} node is complete after the preparation. The request of an {@code operation} node gets the values of its
- * items at each send, and the value of the page of a list.
+ * Prepares 1 node for its executions, or finds each incorrect field with a fixed value. {@link NodeFields} first
+ * refuses a node with a part that the engine cannot read. The fields are then examined in the order of the errors. The
+ * request of a {@code request} node without a value of the run is complete after the preparation. For each other node,
+ * {@link NodeFill} examines the fields again with the values of each execution.
  */
 final class NodePreparation {
 
@@ -22,7 +20,7 @@ final class NodePreparation {
 
 	private final NodeInput input;
 
-	private final FixedFields fields;
+	private final NodeFields fields;
 
 	private final NodeErrors errors;
 
@@ -30,9 +28,8 @@ final class NodePreparation {
 
 	private NodePreparation(NodeInput input) {
 		this.input = input;
-		FixedFields ofTheNode = new FixedFields(input);
-		this.fields = ofTheNode.pageTarget().map(target -> target.completed(ofTheNode)).orElse(ofTheNode);
-		this.errors = new NodeErrors(input.alias(), input.path());
+		this.fields = new NodeFields(input);
+		this.errors = new NodeErrors(input.alias(), input.path(), List.of());
 		this.texts = NodeTexts.ofAPreparation(fields.placeholders(), errors);
 	}
 
@@ -46,38 +43,25 @@ final class NodePreparation {
 	}
 
 	private NodePreparationResult requestNode() {
-		Optional<String> method = NodeRequestWriter.method(fields, errors);
-		Optional<PreparedRequest> request = new NodeRequestWriter(fields, texts, errors).request(method,
-				NodeUrl.ofRequestNode(fields, errors));
-		if (request.isEmpty()) {
+		Optional<PreparedRequest> request = NodeRequestWriter.ofRequestNode(fields, texts, errors);
+		if (!errors.isEmpty()) {
 			return new IncorrectNode(errors.list());
 		}
-		return new PreparedRequestNode(input.alias(), input.path(), request.get(),
-				new RequestLimits(TIME_LIMIT, true, input.limits().maxResponseBytes()));
+		RequestLimits limits = new RequestLimits(TIME_LIMIT, true, input.limits().maxResponseBytes());
+		// An open field without an effect, for example a media type without a body, also needs its examination at the fill.
+		return fields.areOpen()
+				? new OpenRequestNode(input.alias(), input.path(), fields, limits, input.calculationLimits())
+				: new PreparedRequestNode(input.alias(), input.path(), request.orElseThrow(), fields.filledRequest(texts),
+						limits);
 	}
 
 	private NodePreparationResult operationNode() {
-		NodeConnector connector = input.connector();
-		Optional<FixedFields> later = fields.pagination().flatMap(pagination -> pagination.ofALaterRequest(fields));
-		// The later request has each value of the first one, so it names each item that a request of the node needs.
-		Set<String> itemNames = later.orElse(fields).itemNames();
-		StepAddresses
-			.firstRefused(itemNames, connector.authentication(), connector.config(), connector.publicValues(),
-					connector.acceptedAddresses())
-			.ifPresent(step -> errors.stepThatCannotGoOut(step.stepId(), step.reason()));
-		Optional<String> method = NodeRequestWriter.method(fields, errors);
-		Optional<RequestAddress> address = NodeUrl.addressOf(fields, connector, errors);
-		// There is no request before a send, so the next calls only find the errors of the other fields.
-		fields.pagination().ifPresent(pagination -> pagination.startIn(fields, texts, errors));
-		// The later request comes first. The first one can add only an error of the body, which is the last field.
-		later.ifPresent(ofALaterPage -> new NodeRequestWriter(ofALaterPage, texts, errors).request(method,
-				Optional.empty()));
-		new NodeRequestWriter(fields, texts, errors).request(method, Optional.empty());
-		if (address.isEmpty() || !errors.isEmpty()) {
+		OperationExamination.of(fields, input.connector(), texts, errors);
+		if (!errors.isEmpty()) {
 			return new IncorrectNode(errors.list());
 		}
-		return new PreparedOperationNode(input.alias(), input.path(), fields, itemNames, address.get(), connector,
-				input.limits(), input.maxPages());
+		return new PreparedOperationNode(input.alias(), input.path(), fields, input.connector(), input.limits(),
+				input.calculationLimits(), input.maxPages());
 	}
 
 }

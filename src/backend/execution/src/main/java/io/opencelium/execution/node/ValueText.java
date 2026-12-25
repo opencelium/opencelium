@@ -2,6 +2,7 @@ package io.opencelium.execution.node;
 
 import java.math.BigDecimal;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 /**
  * The text of a JSON value in a part of a request that has no JSON types: a URL, a parameter, a header, a field of a form
@@ -16,15 +17,23 @@ final class ValueText {
 	}
 
 	/**
-	 * @param value  a JSON value
+	 * @param value  the value of a field of a node, which is not open
+	 * @param texts  gives the text that goes into the text of the value for each text of the node
 	 * @param field  the field of the value
 	 * @param errors gets the error of the field when the value has no text
 	 * @return the text of the value; empty for {@code null}, a list, an object and a number with more than
 	 *         {@value #MAX_DIGITS} digits
+	 * @throws RuntimeException the exception of {@code texts}, as it is
 	 */
-	static Optional<String> of(Object value, NodeField field, NodeErrors errors) {
+	static Optional<String> of(Object value, UnaryOperator<String> texts, NodeField field, NodeErrors errors) {
 		return switch (value) {
-			case String text -> Optional.of(text);
+			case String text -> Optional.of(texts.apply(text));
+			case RunText text -> Optional.of(text.with(texts));
+			case RunValue(String text) -> Optional.of(text);
+			case RunValue(Object json) when json == null -> {
+				errors.nullOfAReference(field, field.acceptsNull());
+				yield Optional.empty();
+			}
 			case Boolean truth -> Optional.of(truth.toString());
 			case Number number -> ofNumber(number, field, errors);
 			case null, default -> {

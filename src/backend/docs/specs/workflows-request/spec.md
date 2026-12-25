@@ -30,12 +30,12 @@ Each other case is an error.
 
 - With `?`, a missing value gives `null`. Without `?`, it is an error, and a `null` of the reference is an error outside a full body value.
 - The engine encodes a path parameter as 1 part of the path. An empty text, `.` and `..` are errors there.
-- In `url`, the engine encodes only the characters that a URL does not permit, and a `#` in the value of a placeholder (assumption). A username or a password in it is an error (assumption), because a URL is no safe place for a credential.
+- In `url`, the engine encodes only the characters that a URL does not permit, and a `#` in the value of a placeholder or of a reference (assumption). Without this rule, the value `7#a` cuts off the rest of the URL. A username or a password in it is an error (assumption), because a URL is no safe place for a credential.
 - A header value with a control character or one outside ISO-8859-1 is an error (assumption).
-- A number has no exponent in its `text` form: `1e3` gives `1000`. More than 1,000 digits are an error, as in a calculation (assumption).
+- A number has no exponent in its `text` form: `1e3` gives `1000`. More than 1,000 digits are an error (assumption). In a text with other characters, the code is `above-limit`, as in a calculation.
 - The parameters, the headers and a form body give 10,485,760 characters or less together (assumption). The limit of a request of a connector has the same number. The encoded path and query of `url` have this limit alone (assumption). The field that goes above a limit is incorrect, and the engine examines no field after it. Thus a small node cannot fill the memory with a value that it repeats.
 - The engine reads no reference and replaces no placeholder in a value of the run or of an item.
-- A backslash before a placeholder of an existing item gives the text of the placeholder: `\{token}` gives `{token}` (assumption). In `url`, a `:name` in this text is a path parameter. In the other fields than `url`, each other backslash stays.
+- A backslash before a placeholder of an existing item gives the text of the placeholder: `\{token}` gives `{token}` (assumption). In `url`, a `:name` in this text is a path parameter. In the other fields than `url`, each other backslash stays. The filled request for the later nodes has the text without the backslash, and a placeholder stays its text there (assumption). It has no start value of the invoker (assumption).
 
 **The format of the body.** The workflows spec gives the format and the header `Content-Type`, here from the filled values.
 
@@ -104,7 +104,7 @@ Each other format is an error. The body uses UTF-8 (assumption).
 | `no-address`, `new-address` | The URL has no address, or the address is not permitted. |
 | `secret-place` | A value with the secret mark is in another place. |
 
-An error of the execution data or of an expression keeps its fields.
+An error of the execution data or of an expression keeps its fields. The `path` of an error in an expression ends with `/$oc_expr`, as at a save, because `position` counts in that text (assumption). A list of parameters is 1 field, so only its first incorrect element gives an error. An expression there has its index in the `path`. The names in a form body that is only 1 reference or 1 expression are values of the run, so an error there has the `path` of the body (assumption).
 
 **The reasons of a failed request.** A failed request has the same form, with `path` for the node, `statusCode` and `step`. Its code is a reason of the connectors-authentication spec, a code above, or 1 of these:
 

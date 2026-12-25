@@ -19,7 +19,14 @@ public final class RequestFixture {
 	 * @return the request; it does not have a part that is not in the JSON
 	 */
 	public static NodeRequest request(String json) {
-		Map<?, ?> parts = (Map<?, ?>) JsonFixture.valueOf(json);
+		return request((Map<?, ?>) JsonFixture.valueOf(json));
+	}
+
+	/**
+	 * @param parts the value of each part that the request has, by the name of the part
+	 * @return the request; it does not have a part that is not in the map
+	 */
+	public static NodeRequest request(Map<?, ?> parts) {
 		return new NodeRequest(part(parts, "path"), part(parts, "query"), part(parts, "header"), part(parts, "body"));
 	}
 

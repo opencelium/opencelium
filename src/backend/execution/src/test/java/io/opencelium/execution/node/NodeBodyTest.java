@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.request.PreparedRequest;
+import io.opencelium.execution.testsupport.fixture.CalculationFixture;
 import io.opencelium.execution.testsupport.fixture.RunFixture;
 
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.assertOnlyError;
@@ -162,7 +163,8 @@ class NodeBodyTest {
 			body = List.of(body);
 		}
 		NodeInput node = new NodeInput(ALIAS, NODE, Map.of("type", "request", "method", "POST", "url",
-				"https://tickets.example.com/tickets", "request", Map.of("body", body)), RunFixture.DEFAULT_LIMITS);
+				"https://tickets.example.com/tickets", "request", Map.of("body", body)), RunFixture.DEFAULT_LIMITS,
+				CalculationFixture.DEFAULT_LIMITS, Map.of());
 
 		assertOnlyError(NODE + "/request/body", NodeErrorCode.INCORRECT_VALUE, action.prepare(node));
 	}

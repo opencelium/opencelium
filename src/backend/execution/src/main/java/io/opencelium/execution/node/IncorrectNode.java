@@ -11,7 +11,7 @@ import java.util.List;
  *               {@code url}. The error for a request that is too large is the last one, because the fields after it are
  *               not examined.
  */
-public record IncorrectNode(List<NodeError> errors) implements NodePreparationResult, NodeResult {
+public record IncorrectNode(List<NodeError> errors) implements NodePreparationResult, NodeFillResult, NodeResult {
 
 	/** Copies the errors, so that the result does not change after its constructor. */
 	public IncorrectNode {

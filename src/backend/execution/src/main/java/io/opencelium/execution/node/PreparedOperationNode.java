@@ -1,32 +1,29 @@
 package io.opencelium.execution.node;
 
-import java.util.Collections;
-import java.util.LinkedHashSet;
-import java.util.Set;
+import java.util.List;
 
+import io.opencelium.execution.ocel.CalculationLimits;
 import io.opencelium.execution.path.PathLimits;
-import io.opencelium.execution.request.RequestAddress;
+import io.opencelium.execution.reference.WorkflowReference;
 
 /**
- * An {@code operation} node after its preparation. Its fields still have the placeholders of the items, because each send
- * can have other values. It holds no secret.
+ * An {@code operation} node after its preparation. Its fields still have the values of the run open and the placeholders
+ * of the items, because each execution can have other values. It holds no secret.
  *
- * @param alias     the alias of the node
- * @param path      the JSON Pointer of the node in the workflow
- * @param fields    the fields of the node
- * @param itemNames the name of each item that a request of the node names, in the order of the fields. The request for a
- *                  later page of a list can name an item that the first request does not name.
- * @param address   the accepted address of the URL, which each request of the node must have
- * @param connector the connector of the node
- * @param limits    the limits of the run
- * @param maxPages  the limit of the run for the pages of 1 list
+ * @param alias             the alias of the node
+ * @param path              the JSON Pointer of the node in the workflow
+ * @param fields            the fields of the node
+ * @param connector         the connector of the node
+ * @param limits            the limits of the run
+ * @param calculationLimits the limits of each value of the run
+ * @param maxPages          the limit of the run for the pages of 1 list
  */
-record PreparedOperationNode(String alias, String path, FixedFields fields, Set<String> itemNames,
-		RequestAddress address, NodeConnector connector, PathLimits limits, int maxPages) implements PreparedNode {
+record PreparedOperationNode(String alias, String path, NodeFields fields, NodeConnector connector, PathLimits limits,
+		CalculationLimits calculationLimits, int maxPages) implements PreparedNode {
 
-	/** Copies the names in their order, so that the node does not change after its constructor. */
-	PreparedOperationNode {
-		itemNames = Collections.unmodifiableSet(new LinkedHashSet<>(itemNames));
+	@Override
+	public List<WorkflowReference> references() {
+		return fields.references();
 	}
 
 	/** Only the alias and the path: a field of the node can hold a credential, and a log line shows a record. */

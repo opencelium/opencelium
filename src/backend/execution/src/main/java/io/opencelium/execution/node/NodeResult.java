@@ -10,9 +10,10 @@ public sealed interface NodeResult permits NodeResult.Done, NodeResult.FailedReq
 	/**
 	 * The external system accepted the request.
 	 *
-	 * @param response the full response
+	 * @param response      the full response
+	 * @param filledRequest the field {@code request} of the node with its values, for the execution data
 	 */
-	record Done(ReceivedResponse response) implements NodeResult {
+	record Done(ReceivedResponse response, FilledRequest filledRequest) implements NodeResult {
 
 	}
 
@@ -22,20 +23,22 @@ public sealed interface NodeResult permits NodeResult.Done, NodeResult.FailedReq
 	 * the node did not go out. The message holds no value of the connector, of the workflow or of a response, no URL, no
 	 * header and no body. It can name the path of an error condition with its filter, and a filter can have a value.
 	 *
-	 * @param alias      the alias of the node
-	 * @param round      the current rounds of the LOOPs around the node, from the outer LOOP to the inner LOOP; empty for
-	 *                   a node outside a LOOP
-	 * @param path       the JSON Pointer of the node in the workflow
-	 * @param step       the ID of the authentication step that failed or that the engine cannot make; {@code null} for the
-	 *                   request of the node
-	 * @param statusCode the status code of the external system; {@code null} when its status line did not come
-	 * @param code       the reason
-	 * @param message    the cause and the repair, for the OpenCelium user
-	 * @param response   the full response; {@code null} when no full response came, and for an authentication step, whose
-	 *                   response can hold a credential
+	 * @param alias         the alias of the node
+	 * @param round         the current rounds of the LOOPs around the node, from the outer LOOP to the inner LOOP; empty
+	 *                      for a node outside a LOOP
+	 * @param path          the JSON Pointer of the node in the workflow
+	 * @param step          the ID of the authentication step that failed or that the engine cannot make; {@code null} for
+	 *                      the request of the node
+	 * @param statusCode    the status code of the external system; {@code null} when its status line did not come
+	 * @param code          the reason
+	 * @param message       the cause and the repair, for the OpenCelium user
+	 * @param response      the full response; {@code null} when no full response came, and for an authentication step,
+	 *                      whose response can hold a credential
+	 * @param filledRequest the field {@code request} of the node with its values, for the execution data
 	 */
 	record FailedRequest(String alias, List<Integer> round, String path, String step, Integer statusCode,
-			NodeErrorCode code, String message, ReceivedResponse response) implements NodeResult {
+			NodeErrorCode code, String message, ReceivedResponse response,
+			FilledRequest filledRequest) implements NodeResult {
 
 		/** Copies the rounds, so that the result does not change after its constructor. */
 		public FailedRequest {

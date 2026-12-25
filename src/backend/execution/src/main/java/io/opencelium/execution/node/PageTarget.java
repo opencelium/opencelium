@@ -24,19 +24,48 @@ sealed interface PageTarget {
 	Object defaultValue();
 
 	/** @return the field of the node at the target */
-	NodeField fieldIn(FixedFields fields);
+	NodeField fieldIn(NodeFields fields);
 
-	/** @return the JSON value of the node at the target; {@code null} for none */
-	Object valueIn(FixedFields fields);
+	/**
+	 * @return the value of the node at the target; {@code null} for none. When a value around the target is open, it is
+	 *         this {@link OpenValue}, because the target is a part of it.
+	 */
+	Object valueIn(NodeFields fields);
 
 	/** @return a copy of the fields with another value at the target. The other fields keep their values and their order. */
-	FixedFields with(FixedFields fields, Object value);
+	NodeFields with(NodeFields fields, Object value);
+
+	/**
+	 * @param texts gives the value of the run. The place of a value without one gets the error.
+	 * @return the value at the target, as {@link #valueIn} describes it, with the value of the run
+	 */
+	default Object givenIn(NodeFields fields, NodeTexts texts) {
+		return texts.given(valueIn(fields), fieldIn(fields));
+	}
+
+	/**
+	 * Opens the values at the target and around it before the other fields have their turn, because they tell if the node
+	 * has a start value.
+	 *
+	 * @param texts gives the values of the run
+	 * @return the fields with these values; an {@link OpenValue} stays when the run does not give it
+	 */
+	default NodeFields opened(NodeFields fields, NodeTexts texts) {
+		Object value = valueIn(fields);
+		Object given = givenIn(fields, texts);
+		return given == value ? fields : with(fields, given);
+	}
 
 	/**
 	 * @return the field around the target that is no object, so that it cannot have the target; empty when each of them is
-	 *         an object, {@code null} or missing
+	 *         an object, {@code null}, missing or open
 	 */
-	default Optional<NodeField> closedParentIn(FixedFields fields) {
+	default Optional<NodeField> closedParentIn(NodeFields fields) {
+		return Optional.empty();
+	}
+
+	/** @return the name of the body field that is the target or has it inside; empty for a target outside the body */
+	default Optional<String> nameInTheBody() {
 		return Optional.empty();
 	}
 
@@ -50,7 +79,7 @@ sealed interface PageTarget {
 	 *         the target; the fields themselves when the invoker has none too, and when a value around the target is no
 	 *         object
 	 */
-	default FixedFields completed(FixedFields fields) {
+	default NodeFields completed(NodeFields fields) {
 		return defaultValue() == null || valueIn(fields) != null || closedParentIn(fields).isPresent() ? fields
 				: with(fields, defaultValue());
 	}
@@ -59,7 +88,7 @@ sealed interface PageTarget {
 	 * @param errors gets the error of the value around the target that is no object
 	 * @return {@code true} when the fields can have a value at the target
 	 */
-	default boolean isPossibleIn(FixedFields fields, NodeErrors errors) {
+	default boolean isPossibleIn(NodeFields fields, NodeErrors errors) {
 		Optional<NodeField> closed = closedParentIn(fields);
 		closed.ifPresent(errors::noObjectForThePagination);
 		return closed.isEmpty();
@@ -104,17 +133,17 @@ sealed interface PageTarget {
 	record OfQuery(String name, Object defaultValue) implements PageTarget {
 
 		@Override
-		public NodeField fieldIn(FixedFields fields) {
+		public NodeField fieldIn(NodeFields fields) {
 			return NodeField.queryParameter(name);
 		}
 
 		@Override
-		public Object valueIn(FixedFields fields) {
+		public Object valueIn(NodeFields fields) {
 			return fields.query().get(name);
 		}
 
 		@Override
-		public FixedFields with(FixedFields fields, Object value) {
+		public NodeFields with(NodeFields fields, Object value) {
 			Map<String, Object> query = new LinkedHashMap<>(fields.query());
 			query.put(name, value);
 			return fields.withQuery(query);
@@ -137,17 +166,17 @@ sealed interface PageTarget {
 	record OfHeader(String name, Object defaultValue) implements PageTarget {
 
 		@Override
-		public NodeField fieldIn(FixedFields fields) {
+		public NodeField fieldIn(NodeFields fields) {
 			return NodeField.header(fields.headers().nameLike(name).orElse(name));
 		}
 
 		@Override
-		public Object valueIn(FixedFields fields) {
+		public Object valueIn(NodeFields fields) {
 			return fields.headers().value(name);
 		}
 
 		@Override
-		public FixedFields with(FixedFields fields, Object value) {
+		public NodeFields with(NodeFields fields, Object value) {
 			return fields.withHeaders(fields.headers().with(name, value));
 		}
 
@@ -167,23 +196,66 @@ sealed interface PageTarget {
 	record OfBody(List<String> names, Object defaultValue) implements PageTarget {
 
 		@Override
-		public NodeField fieldIn(FixedFields fields) {
+		public NodeField fieldIn(NodeFields fields) {
 			return NodeField.bodyField(names);
 		}
 
 		@Override
-		public Object valueIn(FixedFields fields) {
+		public Optional<String> nameInTheBody() {
+			return Optional.of(names.getFirst());
+		}
+
+		@Override
+		public Object valueIn(NodeFields fields) {
+			return valueAt(fields, names.size());
+		}
+
+		@Override
+		public Object givenIn(NodeFields fields, NodeTexts texts) {
+			return texts.givenInTheBody(valueIn(fields));
+		}
+
+		@Override
+		public NodeFields opened(NodeFields fields, NodeTexts texts) {
+			NodeFields opened = fields;
+			for (int depth = 0; depth <= names.size(); depth++) {
+				Object value = valueAt(opened, depth);
+				Object given = texts.givenInTheBody(value);
+				if (given == RunValue.NULL_OF_A_REFERENCE) {
+					// This is no start value and no object around it, so the invoker can give the start value. Only a form
+					// does not accept it in a field, and the format is not known here.
+					given = null;
+					if (depth > 0) {
+						opened = opened.withNullAtTheTarget();
+					}
+				}
+				else if (depth < names.size()) {
+					// The target itself stays 1 value of the run.
+					given = RunValue.opened(given);
+				}
+				if (given != value) {
+					opened = with(opened, depth, given);
+				}
+			}
+			return opened;
+		}
+
+		/** @return the value after this number of the names, from the body down; the {@link OpenValue} around it, if any */
+		private Object valueAt(NodeFields fields, int depth) {
 			Object value = fields.body();
-			for (String name : names) {
+			for (String name : names.subList(0, depth)) {
+				if (value instanceof OpenValue) {
+					return value;
+				}
 				value = value instanceof Map<?, ?> object ? object.get(name) : null;
 			}
 			return value;
 		}
 
 		@Override
-		public Optional<NodeField> closedParentIn(FixedFields fields) {
+		public Optional<NodeField> closedParentIn(NodeFields fields) {
 			Object value = fields.body();
-			for (int i = 0; i < names.size() && value != null; i++) {
+			for (int i = 0; i < names.size() && value != null && !(value instanceof OpenValue); i++) {
 				if (!(value instanceof Map<?, ?> object)) {
 					return Optional.of(NodeField.bodyField(names.subList(0, i)));
 				}
@@ -194,15 +266,23 @@ sealed interface PageTarget {
 
 		/** Copies only the objects around the target, because a body can be large and a list can have many pages. */
 		@Override
-		public FixedFields with(FixedFields fields, Object value) {
+		public NodeFields with(NodeFields fields, Object value) {
+			return with(fields, names.size(), value);
+		}
+
+		/** @param depth the number of the names from the body down to the value */
+		private NodeFields with(NodeFields fields, int depth, Object value) {
+			if (depth == 0) {
+				return fields.withBody(value);
+			}
 			Map<String, Object> body = copyOf(fields.body());
 			Map<String, Object> parent = body;
-			for (String name : names.subList(0, names.size() - 1)) {
+			for (String name : names.subList(0, depth - 1)) {
 				Map<String, Object> child = copyOf(parent.get(name));
 				parent.put(name, child);
 				parent = child;
 			}
-			parent.put(names.getLast(), value);
+			parent.put(names.get(depth - 1), value);
 			return fields.withBody(body);
 		}
 

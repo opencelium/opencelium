@@ -1,20 +1,29 @@
 package io.opencelium.execution.testsupport.fixture;
 
 import java.time.InstantSource;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import io.opencelium.execution.authentication.AuthenticationRun;
 import io.opencelium.execution.authentication.RunKeptValues;
+import io.opencelium.execution.node.FilledNode;
 import io.opencelium.execution.node.IncorrectNode;
 import io.opencelium.execution.node.NodeAction;
 import io.opencelium.execution.node.NodeConnector;
+import io.opencelium.execution.node.NodeFillResult;
 import io.opencelium.execution.node.NodeInput;
+import io.opencelium.execution.node.NodeResult;
+import io.opencelium.execution.node.NodeSecrets;
 import io.opencelium.execution.node.PreparedNode;
 import io.opencelium.execution.node.PreparedRequestNode;
+import io.opencelium.execution.ocel.RunValues;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.request.RequestBuilder;
 import io.opencelium.execution.request.RequestClient;
+import io.opencelium.execution.testsupport.fake.FakeRunValues;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -35,7 +44,8 @@ public final class NodeFixture {
 	 */
 	public static NodeAction actionWith(EvaluationThreads evaluations) {
 		RequestClient client = new RequestClient(evaluations);
-		return new NodeAction(new AuthenticationRun(new RequestBuilder(), client), client, evaluations);
+		return new NodeAction(new AuthenticationRun(new RequestBuilder(), client), client, evaluations,
+				CalculationFixture.calculation());
 	}
 
 	/** @return the kept values of the connector in a new run; the nodes that get the same object are in the same run */
@@ -53,7 +63,7 @@ public final class NodeFixture {
 	 * @param json  the JSON object of the node, as the workflow holds it
 	 */
 	public static NodeInput node(String alias, String json, PathLimits limits) {
-		return new NodeInput(alias, pathOf(alias), fieldsOf(json), limits);
+		return new NodeInput(alias, pathOf(alias), fieldsOf(json), limits, CalculationFixture.DEFAULT_LIMITS, Map.of());
 	}
 
 	/** @return the {@code operation} node in a run with the default limits */
@@ -75,7 +85,20 @@ public final class NodeFixture {
 	 * @param maxPages the limit of the run for the pages of 1 list
 	 */
 	public static NodeInput node(String alias, String json, PathLimits limits, int maxPages, NodeConnector connector) {
-		return new NodeInput(alias, pathOf(alias), fieldsOf(json), limits, maxPages, connector);
+		return new NodeInput(alias, pathOf(alias), fieldsOf(json), limits, CalculationFixture.DEFAULT_LIMITS, maxPages,
+				Map.of(), connector);
+	}
+
+	/**
+	 * @param name      the name of a global variable that is secret in the run
+	 * @param addresses each address that can get the secret, as {@code scheme://host:port}
+	 * @return the same node in a run that also has this secret global variable
+	 */
+	public static NodeInput withSecretVariable(NodeInput node, String name, String... addresses) {
+		Map<String, Set<String>> secretVariables = new HashMap<>(node.secretVariables());
+		secretVariables.put(name, Set.of(addresses));
+		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), node.calculationLimits(),
+				node.maxPages(), secretVariables, node.connector());
 	}
 
 	private static String pathOf(String alias) {
@@ -125,6 +148,51 @@ public final class NodeFixture {
 		return switch (action.prepare(node)) {
 			case PreparedNode prepared -> prepared;
 			case IncorrectNode incorrect -> throw new AssertionError("The node has errors: " + incorrect.errors());
+		};
+	}
+
+	/**
+	 * Prepares the node, which has no error then, and fills it 1 time.
+	 *
+	 * @param round  the current rounds of the LOOPs around the node; empty for a node outside a LOOP
+	 * @param values the values that the node reads
+	 */
+	public static NodeFillResult fill(NodeAction action, NodeInput node, List<Integer> round, RunValues values) {
+		return action.fill(preparedOperation(action, node), round, values);
+	}
+
+	/** @return the node outside a LOOP after a preparation and a fill that find no error */
+	public static FilledNode filled(NodeAction action, NodeInput node, RunValues values) {
+		return switch (fill(action, node, List.of(), values)) {
+			case FilledNode filled -> filled;
+			case IncorrectNode incorrect -> throw new AssertionError("The node has errors: " + incorrect.errors());
+		};
+	}
+
+	/**
+	 * Executes a prepared node that needs no value of the run 1 time. The tests of these nodes send only through this
+	 * method, so that a change of the operations of the action changes only this method.
+	 *
+	 * @param round the current rounds of the LOOPs around the node; empty for a node outside a LOOP
+	 * @param kept  the kept values of the run; {@code null} for a {@code request} node
+	 */
+	public static NodeResult send(NodeAction action, PreparedNode node, List<Integer> round, RunKeptValues kept,
+			NodeSecrets secrets) {
+		return send(action, node, round, new FakeRunValues(), kept, secrets);
+	}
+
+	/**
+	 * Fills a prepared node with the values of the run, and sends it when the fill finds no error.
+	 *
+	 * @param round  the current rounds of the LOOPs around the node; empty for a node outside a LOOP
+	 * @param values the values that the node reads
+	 * @param kept   the kept values of the run; {@code null} for a {@code request} node
+	 */
+	public static NodeResult send(NodeAction action, PreparedNode node, List<Integer> round, RunValues values,
+			RunKeptValues kept, NodeSecrets secrets) {
+		return switch (action.fill(node, round, values)) {
+			case FilledNode filled -> action.send(filled, kept, secrets);
+			case IncorrectNode incorrect -> incorrect;
 		};
 	}
 

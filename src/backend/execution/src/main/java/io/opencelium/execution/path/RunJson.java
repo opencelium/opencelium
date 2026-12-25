@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
-import java.util.function.UnaryOperator;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonGenerator;
@@ -86,28 +85,16 @@ public final class RunJson {
 	}
 
 	/**
-	 * Writes a value of the workflow itself, for example the body of a node without a reference. The size of a workflow
-	 * limits such a value, so its text needs no limit of an evaluation, and the calling thread writes it.
+	 * Writes a value that goes out in a request, for example the body of a node. The size of a workflow limits the values
+	 * of the workflow in it, and each value of the run in it had the limits of its own evaluation. So the text needs no
+	 * other limit, and the calling thread writes it.
 	 *
 	 * @param value the JSON value, as {@link PathValue.Found} describes it
 	 * @return the compact JSON text of the value; empty when the value has more than {@value #MAX_VALUE_DEPTH} levels
 	 */
 	public static Optional<String> textOf(Object value) {
-		return textOf(value, UnaryOperator.identity());
-	}
-
-	/**
-	 * Writes a value of the workflow itself as {@link #textOf(Object)} does, with other texts in it. The name of a member
-	 * stays.
-	 *
-	 * @param value the JSON value, as {@link PathValue.Found} describes it
-	 * @param texts gives the text that goes into the JSON text for each text of the value, at each level. It limits the
-	 *              characters of its texts itself, and each exception of it goes to the caller.
-	 * @return the compact JSON text; empty when the value has more than {@value #MAX_VALUE_DEPTH} levels
-	 */
-	public static Optional<String> textOf(Object value, UnaryOperator<String> texts) {
 		StringWriter text = new StringWriter();
-		return isWritten(value, text, texts, RunJson::keptTextOf) ? Optional.of(text.toString()) : Optional.empty();
+		return isWritten(value, text, RunJson::keptTextOf) ? Optional.of(text.toString()) : Optional.empty();
 	}
 
 	/**
@@ -133,8 +120,7 @@ public final class RunJson {
 	 */
 	static Optional<String> textOf(Object value, long maxCharacters, EvaluationGuard guard) {
 		GuardedText text = new GuardedText(maxCharacters, guard);
-		return isWritten(value, text, UnaryOperator.identity(), RunJson::keptTextOf) ? Optional.of(text.complete())
-				: Optional.empty();
+		return isWritten(value, text, RunJson::keptTextOf) ? Optional.of(text.complete()) : Optional.empty();
 	}
 
 	/**
@@ -150,8 +136,7 @@ public final class RunJson {
 	static PageReading.Around textAround(Object value, Number place, EvaluationGuard guard) {
 		GuardedText writer = new GuardedText(Long.MAX_VALUE, guard);
 		// The writer accepts more levels than a body has, so the text is always complete.
-		isWritten(value, writer, UnaryOperator.identity(),
-				number -> number == place ? String.valueOf(NO_JSON_CHARACTER) : keptTextOf(number));
+		isWritten(value, writer, number -> number == place ? String.valueOf(NO_JSON_CHARACTER) : keptTextOf(number));
 		String text = writer.complete();
 		guard.checkBefore(2L * text.length());
 		int divided = text.indexOf(NO_JSON_CHARACTER);
@@ -168,19 +153,17 @@ public final class RunJson {
 	 * @return {@code false} when the value has more than {@value #MAX_VALUE_DEPTH} levels; the text is then incomplete
 	 */
 	public static boolean write(Object value, Writer text, Function<Number, String> numbers) {
-		return isWritten(value, text, UnaryOperator.identity(), numbers);
+		return isWritten(value, text, numbers);
 	}
 
 	/**
 	 * @param text    gets the JSON text in its parts
-	 * @param texts   gives the text that goes into the JSON text for each text of the value
 	 * @param numbers gives the text of each number
 	 * @return {@code false} when the value has more than {@value #MAX_VALUE_DEPTH} levels; the text is then incomplete
 	 */
-	private static boolean isWritten(Object value, Writer text, UnaryOperator<String> texts,
-			Function<Number, String> numbers) {
+	private static boolean isWritten(Object value, Writer text, Function<Number, String> numbers) {
 		try (JsonGenerator generator = VALUES.createGenerator(text)) {
-			write(value, generator, texts, numbers);
+			write(value, generator, numbers);
 		}
 		catch (StreamConstraintsException tooDeep) {
 			// The writer has no other limit than the one of the levels.
@@ -244,26 +227,25 @@ public final class RunJson {
 	}
 
 	/** The method calls itself for each level, and the writer stops it at the limit of the levels. */
-	private static void write(Object value, JsonGenerator text, UnaryOperator<String> texts,
-			Function<Number, String> numbers) throws IOException {
+	private static void write(Object value, JsonGenerator text, Function<Number, String> numbers) throws IOException {
 		switch (value) {
 			case null -> text.writeNull();
 			case Map<?, ?> object -> {
 				text.writeStartObject();
 				for (Map.Entry<?, ?> member : object.entrySet()) {
 					text.writeFieldName((String) member.getKey());
-					write(member.getValue(), text, texts, numbers);
+					write(member.getValue(), text, numbers);
 				}
 				text.writeEndObject();
 			}
 			case List<?> array -> {
 				text.writeStartArray();
 				for (Object element : array) {
-					write(element, text, texts, numbers);
+					write(element, text, numbers);
 				}
 				text.writeEndArray();
 			}
-			case String string -> text.writeString(texts.apply(string));
+			case String string -> text.writeString(string);
 			case Boolean truth -> text.writeBoolean(truth);
 			case Number number -> text.writeNumber(numbers.apply(number));
 			default -> throw new IllegalStateException("The path gave a value that is no JSON value.");

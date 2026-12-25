@@ -6,14 +6,15 @@ import java.util.List;
 import io.opencelium.execution.authentication.Refusal;
 import io.opencelium.execution.authentication.RequestMessages;
 import io.opencelium.execution.authentication.RunOutcome;
+import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.request.ItemLimitException;
 import io.opencelium.execution.request.ItemValues;
 import io.opencelium.execution.request.RequestLimits;
 
 /**
  * Collects the errors of 1 node, in the order in which the caller finds them, and writes their messages. A message names
- * the field and the alias, and it tells the cause and the repair. No operation takes a value of the node, because a value
- * can be a credential.
+ * the field and the alias, and it tells the cause and the repair. No operation takes a value of the node or of the run,
+ * because a value can be a credential.
  * <p>
  * A field that has the cursor of a page is an exception: its value is not in the workflow, so its message names the list
  * and the pagination.
@@ -28,6 +29,8 @@ final class NodeErrors {
 
 	private final String path;
 
+	private final List<Integer> round;
+
 	/** {@code null} when no field has the cursor of a page. */
 	private final NodeField cursor;
 
@@ -38,20 +41,29 @@ final class NodeErrors {
 	/**
 	 * @param alias the alias of the node
 	 * @param path  the JSON Pointer of the node in the workflow
+	 * @param round the current rounds of the LOOPs around the node; empty for a node outside a LOOP, and in the preparation
 	 */
-	NodeErrors(String alias, String path) {
-		this(alias, path, null);
+	NodeErrors(String alias, String path, List<Integer> round) {
+		this(alias, path, round, null);
 	}
 
 	/**
 	 * @param alias  the alias of the node
 	 * @param path   the JSON Pointer of the node in the workflow
+	 * @param round  the current rounds of the LOOPs around the node; empty for a node outside a LOOP, and in the
+	 *               preparation
 	 * @param cursor the field that has the cursor of a page in this request; {@code null} for none
 	 */
-	NodeErrors(String alias, String path, NodeField cursor) {
+	NodeErrors(String alias, String path, List<Integer> round, NodeField cursor) {
 		this.alias = alias;
 		this.path = path;
+		this.round = round;
 		this.cursor = cursor;
+	}
+
+	/** @return no error yet, for another examination of the same node in the same round */
+	NodeErrors ofAnotherExamination() {
+		return new NodeErrors(alias, path, round, cursor);
 	}
 
 	boolean isEmpty() {
@@ -68,6 +80,57 @@ final class NodeErrors {
 
 	List<NodeError> list() {
 		return errors;
+	}
+
+	/**
+	 * The run has no value for a reference of the field.
+	 *
+	 * @param failure       why the run has no value
+	 * @param canPermitNull {@code true} when the field also accepts a reference that permits a missing value
+	 */
+	void noValueOfTheRun(NodeField field, RunFill.Outcome.Failed failure, boolean canPermitNull) {
+		String repair = "Correct the reference in the workflow.";
+		addOfTheRun(field, failure, null, "has no value of the run.",
+				canPermitNull && failure.code() == NodeErrorCode.MISSING_VALUE
+						? repair + " A question mark at its end permits a missing value." : repair);
+	}
+
+	/**
+	 * An expression has no result.
+	 *
+	 * @param expression the text of the expression
+	 * @param failure    the error of its calculation
+	 */
+	void incorrectExpression(NodeField expression, RunFill.Outcome.Failed failure) {
+		addOfTheRun(expression, failure, failure.position(), "has no result.", "Correct the expression in the workflow.");
+	}
+
+	private void addOfTheRun(NodeField field, RunFill.Outcome.Failed failure, Integer position, String effect,
+			String repair) {
+		String ofTheCode = failure.code() == NodeErrorCode.ABOVE_LIMIT ? "Use smaller values in the workflow." : repair;
+		add(field, failure.code(), failure.reason(), position,
+				message(field, effect, failure.cause() + " " + ofTheCode));
+	}
+
+	/**
+	 * The field does not accept {@code null} from a reference without a question mark.
+	 *
+	 * @param canPermitNull {@code true} when the field also accepts a reference that permits a missing value
+	 */
+	void nullOfAReference(NodeField field, boolean canPermitNull) {
+		add(field, NodeErrorCode.WRONG_TYPE, "gets null from its reference.", canPermitNull
+				? "Add a question mark at the end of the reference in the workflow, or use another reference."
+				: "Use another reference in the workflow.");
+	}
+
+	/** The values of the run alone are above the limit of the field, before a writer has the text of the field. */
+	void tooManyCharactersOfTheRun(NodeField field) {
+		if (field.equals(NodeField.URL)) {
+			tooLongUrl();
+		}
+		else {
+			tooManyCharacters(field);
+		}
 	}
 
 	/** An authentication step that the node needs cannot go out. */
@@ -258,11 +321,15 @@ final class NodeErrors {
 		return cursor != null && (cursor.pointer() + "/").startsWith(field.pointer() + "/");
 	}
 
-	/** A field gets only its first error, because 2 examinations can find the same cause in it. */
 	private void add(NodeField field, NodeErrorCode code, String message) {
+		add(field, code, null, null, message);
+	}
+
+	/** A field gets only its first error, because 2 examinations can find the same cause in it. */
+	private void add(NodeField field, NodeErrorCode code, MissingReason reason, Integer position, String message) {
 		String place = path + field.pointer();
 		if (!areComplete() && errors.stream().noneMatch(error -> error.path().equals(place))) {
-			errors.add(new NodeError(alias, place, code, message));
+			errors.add(new NodeError(alias, round, place, code, reason, position, message));
 		}
 	}
 

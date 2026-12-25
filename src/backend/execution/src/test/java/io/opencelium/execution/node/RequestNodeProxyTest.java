@@ -18,6 +18,7 @@ import io.opencelium.execution.request.RequestProxy;
 import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
 import io.opencelium.execution.testsupport.fake.TestProxy;
 import io.opencelium.execution.testsupport.fake.TestProxy.ProxyRequest;
+import io.opencelium.execution.testsupport.fixture.NodeFixture;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
@@ -105,8 +106,8 @@ class RequestNodeProxyTest {
 		FakeNodeSecrets secrets = FakeNodeSecrets.withProxy(() -> Optional.of(new RequestProxy(address(), USERNAME,
 				password.getBytes(StandardCharsets.UTF_8), List.of())));
 
-		NodeResult first = action.send(prepared, List.of(0), null, secrets);
-		NodeResult second = action.send(prepared, List.of(1), null, secrets);
+		NodeResult first = NodeFixture.send(action, prepared, List.of(0), null, secrets);
+		NodeResult second = NodeFixture.send(action, prepared, List.of(1), null, secrets);
 
 		assertInstanceOf(NodeResult.Done.class, first, "the first execution");
 		assertInstanceOf(NodeResult.Done.class, second, "the second execution");
@@ -153,7 +154,8 @@ class RequestNodeProxyTest {
 	}
 
 	private NodeResult send(String url, Supplier<Optional<RequestProxy>> globalProxy) {
-		return action.send(prepared(action, aPostTo(url)), List.of(), null, FakeNodeSecrets.withProxy(globalProxy));
+		return NodeFixture.send(action, prepared(action, aPostTo(url)), List.of(), null,
+				FakeNodeSecrets.withProxy(globalProxy));
 	}
 
 	private static NodeInput aPostTo(String url) {
