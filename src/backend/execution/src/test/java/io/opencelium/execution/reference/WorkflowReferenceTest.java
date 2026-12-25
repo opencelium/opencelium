@@ -40,7 +40,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>A round selector after the alias is {@code [*]}, a number, or the index of a LOOP.</li>
  * <li>A path starts with {@code $} and follows the path dialect of an invoker: 500 characters or less with
  * {@code body.} before it, no text {@code =~}, and no white space at the end. A bracket in it can hold the index of a
- * LOOP, and only a filter in it can have a function. A status code has no path, and a Global Param can have one.</li>
+ * LOOP, and only a filter in it can have a function. A status code has no path. A body and a Global Param can be without
+ * one, and the reference then names the full value, as with the path {@code $}.</li>
  * <li>{@code ?} at the end permits a missing value.</li>
  * <li><code>{##</code> gives the text <code>{#</code>. A brace that no {@code #} follows is text.</li>
  * </ul>
@@ -81,6 +82,23 @@ class WorkflowReferenceTest {
 				arguments("{#webhook.body.$.id}", new StartData(StartPart.BODY, path("$.id"), false)),
 				arguments("{#global.limit}", new GlobalParam("limit", path("$"), false)),
 				arguments("{#global.limit.$.max}", new GlobalParam("limit", path("$.max"), false)));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("bodiesWithoutAPath")
+	void readTextGivesTheFullBodyWhenTheReferenceToABodyHasNoPath(String text, WorkflowReference reference) {
+		assertEquals(List.of(new Text("a "), new Found(reference), new Text(" b")), partsOf("a " + text + " b"));
+	}
+
+	static Stream<Arguments> bodiesWithoutAPath() {
+		return Stream.of(arguments("{#createCI_1.rs.body}", nodeData(NodePart.RESPONSE_BODY, "$")),
+				arguments("{#createCI_1.rq.body}", nodeData(NodePart.REQUEST_BODY, "$")),
+				arguments("{#webhook.body}", new StartData(StartPart.BODY, path("$"), false)),
+				arguments("{#createCI_1.rs.body?}",
+						new NodeData("createCI_1", List.of(), NodePart.RESPONSE_BODY, path("$"), true)),
+				arguments("{#webhook.body?}", new StartData(StartPart.BODY, path("$"), true)),
+				arguments("{#createCI_1[*][{#loop_2.index}].rs.body}", new NodeData("createCI_1",
+						List.of(new EachRound(), new SameRound("loop_2")), NodePart.RESPONSE_BODY, path("$"), false)));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -248,7 +266,11 @@ class WorkflowReferenceTest {
 			// The reserved word run, which no node can have as its alias and which has no data.
 			"{#run.rs.body.$.id}", "{#run.startedAt}",
 			// A path without its start.
-			"{#createCI_1.rs.body}", "{#createCI_1.rs.body.id}", "{#loop_1.item}" })
+			"{#createCI_1.rs.body.}", "{#createCI_1.rs.body.?}", "{#createCI_1.rs.body.id}", "{#createCI_1.rs.body[0]}",
+			"{#createCI_1.rs.body$}", "{#createCI_1.rs.bodyId}", "{#webhook.body.}",
+			// No path, for data that is no body.
+			"{#createCI_1.rs.header}", "{#createCI_1.rq.path}", "{#createCI_1.rq.query}", "{#createCI_1.rq.header}",
+			"{#webhook.query}", "{#webhook.header}", "{#loop_1.item}" })
 	void readTextGivesIncorrectWhenTheReferenceHasAWrongForm(String text) {
 		assertEquals(List.of(new Incorrect()), partsOf(text));
 	}

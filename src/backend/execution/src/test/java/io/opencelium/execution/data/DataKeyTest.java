@@ -20,7 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * 2 references have equal keys only when they name the same data. The {@code ?} of a reference names no data.
+ * 2 references have equal keys only when they name the same data. The {@code ?} of a reference names no data. A body
+ * without a path and a body with the path {@code $} are the same data, so a run keeps 1 value for the 2 references.
  * <p>
  * The order of the keys is consistent with {@code equals}, so that a hash table with many keys of 1 hash code can use
  * it.
@@ -35,6 +36,15 @@ class DataKeyTest {
 	void ofGivesEqualKeysWhenOnlyOneReferencePermitsAMissingValue(String reference, String optional) {
 		assertAll(() -> assertEquals(key(reference), key(optional)),
 				() -> assertEquals(0, key(reference).compareTo(key(optional))));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|',
+			value = { "{#getCI_1.rs.body} | {#getCI_1.rs.body.$}", "{#getCI_1.rq.body} | {#getCI_1.rq.body.$}",
+					"{#webhook.body} | {#webhook.body.$}" })
+	void ofGivesEqualKeysWhenOnlyOneReferenceToTheFullBodyHasAPath(String withoutPath, String withPath) {
+		assertAll(() -> assertEquals(key(withPath), key(withoutPath)),
+				() -> assertEquals(0, key(withPath).compareTo(key(withoutPath))));
 	}
 
 	/** The names Aa and BB have 1 hash code. */

@@ -121,6 +121,14 @@ class ExecutionDataResponseTest {
 		assertEquals(new Value(expected, false), run.ask("{#getCI_1.rs.body.$}"));
 	}
 
+	@ParameterizedTest(name = "{1}")
+	@MethodSource("bodiesInFull")
+	void answerGivesTheFullBodyWhenTheReferenceHasNoPath(ReceivedResponse response, Object expected) {
+		RunFixture run = run("{#getCI_1.rs.body}").nodeEnds("getCI_1", response);
+
+		assertEquals(new Value(expected, false), run.ask("{#getCI_1.rs.body}"));
+	}
+
 	static Stream<Arguments> bodiesInFull() {
 		return Stream.of(arguments(json("{\"title\": \"Router\"}"), Map.of("title", "Router")),
 				arguments(json("null"), null),
