@@ -27,7 +27,7 @@ Each rule of this feature applies to each request that core sends for a connecto
 2. Core keeps no value of a computed item or of a step item without `lifetime`.
 3. A request uses a kept value and sends no authentication step for it. Each OpenCelium user with `execute` uses the same connector session.
 4. When 2 requests of 1 connector need the same kept value at the same time, 1 core instance sends its authentication step 1 time. The second request waits for a maximum of `timeoutSeconds`. Then it sends the authentication step itself. 2 core instances can each send it.
-5. A kept value ends at the end of its lifetime. Core removes the connector session after each change that resets the test result (connectors-test spec), and at the delete of the connector. When core keeps no result of a test, core also keeps no value of that test.
+5. A kept value ends at the end of its lifetime. Core removes the connector session after each change that resets the test result (connectors-test spec), and at the delete of the connector. When core keeps no result of a test, core also keeps no value of that test. Core also keeps no value of a test with the reason `incorrect-value`.
 6. A connector session is not a change of the connector, so it keeps the revision number. A kept value is not a kept credential (connectors-edit spec).
 7. The read also gives the field `session`. Its `status` is `active` or `none`. Its `expiresAt` is the first end of a lifetime in ISO 8601 and UTC, or `null`.
 
@@ -52,6 +52,8 @@ The response to a test also has the list `steps`, with 1 entry for each request 
 | `durationMs` | The time until the full response in milliseconds, or `null` |
 | `reason` and `message` | The reason and its message of `failed`, or `null` |
 
+The list also has a request that core does not send because of `incorrect-value`. Its `outcome` is `failed`.
+
 **A failed authentication step.** The reasons of the connectors-test spec apply, with 1 more reason. `no-value` occurs when the path of a step reference finds no text, number, `true` or `false`, or when the values are above the limit. In an authentication step, these reasons give the status `auth-failed`:
 
 - `status-code` with the status code 401 or 403.
@@ -70,11 +72,12 @@ Each other reason gives `down`. The test then sends no other request.
 
 A message names a maximum of 5 items and 5 paths. Then it gives the number of the other items or paths, for example "and 2 more". A message has a maximum of 2000 characters. Core cuts a longer message at the end and adds "...".
 
-An example:
+2 examples:
 
 | Reason | Message |
 |---|---|
 | `status-code` | The request "Get token" got the status code 401. Examine the values of client_id and client_secret. |
+| `incorrect-value` | The request "Get the status" was not sent, because a value has a character that a header cannot have, or is above a limit. Examine the values of url, and the values that the authentication steps give at body.$.access_token. |
 
 An OpenCelium user without an access level on the invoker also gets these parts and the ID of the test operation. No message, no test response and no application log line holds a value of a `protected` or `private` item, a header or a body.
 
@@ -111,7 +114,7 @@ An OpenCelium user without an access level on the invoker also gets these parts 
 - **CAU-07** Given an authentication step with the status code 401, when a connector test runs, then the result must be `auth-failed`.
   1. `step` gives the step ID.
   2. `error-condition` and `no-value` also give `auth-failed`.
-  3. A connection error and another status code give `down`.
+  3. A connection error, `incorrect-value` and another status code give `down`.
 - **CAU-08** Given a failed request, when a connector test ends, then `message` must give the fixed message of its reason.
   1. The message names the request and its items.
   2. No message, response or application log line holds a value, a header or a body.

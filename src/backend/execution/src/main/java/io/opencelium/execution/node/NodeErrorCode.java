@@ -50,6 +50,7 @@ public enum NodeErrorCode {
 	/** @return the code of a failed request with this reason */
 	static NodeErrorCode of(RequestOutcome.Reason reason) {
 		return switch (reason) {
+			case INCORRECT_VALUE -> INCORRECT_VALUE;
 			case PROXY -> PROXY;
 			case NO_CONNECTION -> NO_CONNECTION;
 			case TLS -> TLS;

@@ -8,13 +8,14 @@ import io.opencelium.execution.request.RequestAddress;
 public sealed interface RunOutcome {
 
 	/**
-	 * The run sent its requests.
+	 * The run sent its requests, up to a request that a value makes incorrect.
 	 *
 	 * @param requests each sent request in its order, and each authentication step that a kept value made unnecessary,
 	 *                 as a kept step at its place in the order of the step references; the last one is the first failed
-	 *                 authentication step, or the request of the operation. After a repeat because of the status code
-	 *                 401 of a kept value, the requests of the first attempt come first, and the requests of the repeat
-	 *                 follow.
+	 *                 authentication step, or the request of the operation. A request that a value makes incorrect did not
+	 *                 go out, and it is the last one, with the reason {@code INCORRECT_VALUE}. After a repeat because of
+	 *                 the status code 401 of a kept value, the requests of the first attempt come first, and the requests
+	 *                 of the repeat follow.
 	 */
 	record Sent(List<SentRequest> requests) implements RunOutcome {
 

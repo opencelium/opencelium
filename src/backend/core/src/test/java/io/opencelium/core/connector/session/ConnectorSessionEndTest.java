@@ -1,7 +1,6 @@
 package io.opencelium.core.connector.session;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -49,20 +48,21 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * A connector session never keeps a value without the outcome of its test. The test writes the values of the steps
- * before it sends the test request, so a test request that gives no outcome ends them again, and the steps that end
- * without an outcome keep nothing:
+ * A connector session never keeps a value of a test whose requests cannot all go out. The test writes the values of the
+ * steps before it sends the test request, so a test request that cannot go out ends them again, and a step that cannot go
+ * out keeps nothing:
  * <ul>
  * <li>A step value moves the address of the final URL of a later step. The test gives the status code 409 and
  * {@code no-address}, core sends no request of that step, and it keeps no value.</li>
  * <li>A step value moves the address of the final URL of the test request. The test gives the status code 409 and
  * {@code no-address}, the external system gets no test request, and the value that the first step kept is gone.</li>
- * <li>A step value has a line break and goes into a header of the test request. The request client refuses the header
- * before it sends it, so the test ends with an exception, which a deployment answers with the status code 500, and the
- * value that the first step kept is gone.</li>
+ * <li>A step value has a line break and goes into a header of the test request. The test gives {@code down} with the
+ * reason {@code incorrect-value}, the external system gets no test request, and the value that the first step kept is
+ * gone.</li>
  * </ul>
- * In each case the read shows the connector session {@code none} and the result {@code not-tested}, the secret storage
- * of the tenant has no secret that it did not have before the test, and no response and no log line holds the value.
+ * In each case the read shows the connector session {@code none}, the secret storage of the tenant has no secret that it
+ * did not have before the test, and no response and no log line holds the value. The read shows the result
+ * {@code not-tested} after {@code no-address}, and the result of the test after {@code incorrect-value}.
  * <p>
  * The external system is a WireMock server on {@code 127.0.0.1}. Each invoker has the step item {@code accessToken} with
  * the lifetime 3600 seconds. The token endpoint gives the token as the field {@code access_token}.
@@ -141,7 +141,7 @@ class ConnectorSessionEndTest {
 		LoginRequests.assertProblem(test, HttpStatus.CONFLICT, "no-address");
 		assertThat(requestsAtTheExternalSystem()).as("the requests at the external system")
 			.containsExactly("POST " + TOKEN_PATH);
-		assertNothingKept(connector, secretsBefore, token, test, output);
+		assertNothingKept(connector, secretsBefore, token, "not-tested", test, output);
 	}
 
 	@Test
@@ -158,15 +158,12 @@ class ConnectorSessionEndTest {
 		LoginRequests.assertProblem(test, HttpStatus.CONFLICT, "no-address");
 		assertThat(requestsAtTheExternalSystem()).as("the requests at the external system")
 			.containsExactly("POST " + TOKEN_PATH);
-		assertNothingKept(connector, secretsBefore, session, test, output);
+		assertNothingKept(connector, secretsBefore, session, "not-tested", test, output);
 	}
 
-	/**
-	 * The token has a line break. The request client refuses the header {@code Authorization} of the test request, so no
-	 * test request goes out and the test ends with an exception.
-	 */
+	/** The token has a line break and goes into the header {@code Authorization}, so no test request goes out. */
 	@Test
-	void connectorTestFailsAndKeepsNoValueWhenAStepValueWithALineBreakGoesIntoAHeaderOfTheTestRequest(
+	void connectorTestGivesIncorrectValueAndKeepsNoValueWhenAStepValueWithALineBreakGoesIntoAHeaderOfTheTestRequest(
 			CapturedOutput output) {
 		Connector connector = aConnectorOfANewOwner(TOKEN_FILE_NAME,
 				InvokerFiles.tokenDeskWithLifetime("{url}" + TOKEN_PATH, "3600"));
@@ -177,36 +174,30 @@ class ConnectorSessionEndTest {
 
 		MvcTestResult test = test(connector);
 
-		assertThat(test).as("the test").hasFailed();
-		assertThat(causesOf(test.getUnresolvedException())).as("the exception of the test and its causes")
-			.hasAtLeastOneElementOfType(IllegalStateException.class);
+		assertThat(test).as("the test").hasStatusOk();
+		assertThat(objectAt(test, "$")).as("the result of the test")
+			.containsEntry("status", "down")
+			.containsEntry("reason", "incorrect-value");
 		assertThat(requestsAtTheExternalSystem()).as("the requests at the external system")
 			.containsExactly("POST " + TOKEN_PATH);
-		assertNothingKept(connector, secretsBefore, marker, test, output);
+		assertNothingKept(connector, secretsBefore, marker, "down", test, output);
 	}
 
 	/**
-	 * The read shows the connector session {@code none} and no result of a test, the secret storage has no new secret, and
-	 * no response, no message of an exception and no log line holds the value of the step.
+	 * The read shows the connector session {@code none} and the status, the secret storage has no new secret, and no
+	 * response and no log line holds the value of the step.
 	 */
-	private void assertNothingKept(Connector connector, Set<String> secretsBefore, String value, MvcTestResult test,
-			CapturedOutput output) {
+	private void assertNothingKept(Connector connector, Set<String> secretsBefore, String value, String status,
+			MvcTestResult test, CapturedOutput output) {
 		MvcTestResult read = ConnectorRequests.read(mvc, connector.owner().sessionJwt(), connector.key());
 		assertThat(read).as("the read of the connector").hasStatusOk();
 		assertThat(objectAt(read, "$.session")).as("the session of the read")
 			.containsOnlyKeys("status", "expiresAt")
 			.containsEntry("status", "none")
 			.containsEntry("expiresAt", null);
-		assertThat(objectAt(read, "$.test")).as("the result of the read").containsEntry("status", "not-tested");
+		assertThat(objectAt(read, "$.test")).as("the result of the read").containsEntry("status", status);
 		assertThat(secretIds()).as("the secrets of the tenant after the test").isEqualTo(secretsBefore);
-		if (test.getUnresolvedException() == null) {
-			assertThat(LoginRequests.bodyOf(test)).as("the body of the test").doesNotContain(value);
-		}
-		else {
-			causesOf(test.getUnresolvedException()).forEach(cause -> assertThat(String.valueOf(cause.getMessage()))
-				.as("the message of %s", cause.getClass())
-				.doesNotContain(value));
-		}
+		assertThat(LoginRequests.bodyOf(test)).as("the body of the test").doesNotContain(value);
 		assertThat(LoginRequests.bodyOf(read)).as("the body of the read").doesNotContain(value);
 		assertThat(output.getAll()).as("the log").doesNotContain(value);
 	}
@@ -328,15 +319,6 @@ class ConnectorSessionEndTest {
 			.read(path);
 		assertThat(result).as("the object at %s", path).isInstanceOf(Map.class);
 		return (Map<String, Object>) result;
-	}
-
-	/** The exception and each cause of it, in order. */
-	private static List<Throwable> causesOf(Throwable exception) {
-		List<Throwable> causes = new ArrayList<>();
-		for (Throwable cause = exception; cause != null && !causes.contains(cause); cause = cause.getCause()) {
-			causes.add(cause);
-		}
-		return causes;
 	}
 
 	/** The ID of each secret of the tenants, the document ID in the collection of the tenant secrets. */

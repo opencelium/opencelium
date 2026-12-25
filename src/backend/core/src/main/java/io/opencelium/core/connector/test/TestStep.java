@@ -10,9 +10,10 @@ import io.opencelium.core.connector.shared.TestReason;
  * @param id         the step ID, or the ID of the test operation
  * @param name       the name of the step or of the test operation; {@code null} when the invoker gives none
  * @param outcome    whether the request succeeded, failed, or was not sent because of a kept value
- * @param statusCode the status code of the response; {@code null} when no response came, and for a kept step
- * @param durationMs the time until the full response in milliseconds; {@code null} when no full response came, and for
- *                   a kept step
+ * @param statusCode the status code of the response; {@code null} when no response came, for a request that core did not
+ *                   send, and for a kept step
+ * @param durationMs the time until the full response in milliseconds; {@code null} when no full response came, for a
+ *                   request that core did not send, and for a kept step
  * @param reason     the reason of a failed request; {@code null} for the other outcomes
  * @param message    the fixed message of the reason; {@code null} for the other outcomes
  */
@@ -50,7 +51,7 @@ record TestStep(Kind kind, String id, String name, Outcome outcome, Integer stat
 		/** The test did not send the step, because a kept value stands in for the values of its step items. */
 		KEPT("kept"),
 
-		/** The request failed with a reason. */
+		/** The request failed with a reason, or core did not send it because a value makes it incorrect. */
 		FAILED("failed");
 
 		private final String text;

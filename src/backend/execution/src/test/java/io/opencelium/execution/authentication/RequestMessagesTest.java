@@ -33,6 +33,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * message either. The message of the time limit names {@code timeoutSeconds} of the connector. A successful request and
  * a kept step have no message.
  * <p>
+ * The message of the reason {@code incorrect-value} is about a request that did not go out. It names the items of that
+ * request, and also the paths of the step references that it uses, joined with "and", because a value of a response can
+ * be the cause.
+ * <p>
  * The messages of the reasons {@code no-connection}, {@code tls}, {@code timeout}, {@code too-large} and {@code proxy}
  * name no item on purpose: a value of an item cannot cause them. Each message names only the parts that the facts of
  * the request give, so it has no {@code null} and no placeholder without a value.
@@ -91,6 +95,34 @@ class RequestMessagesTest {
 								+ " request in the invoker."),
 				arguments(Reason.PROXY, null, List.of(),
 						"The request \"Get token\" cannot go through the proxy. Examine the proxy of the connector."));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("messagesOfAnIncorrectValue")
+	void ofNamesTheItemsAndThePathsOfTheStepReferencesWhenAValueMakesTheRequestIncorrect(String form,
+			List<String> items, List<String> paths, String advice) {
+		SentRequest request = aFailedStep("Get token", Reason.INCORRECT_VALUE, null, items, paths);
+
+		assertEquals("The request \"Get token\" was not sent, because a value has a character that a header cannot have,"
+				+ " or is above a limit. " + advice, RequestMessages.of(request, TIMEOUT_SECONDS),
+				"the message with " + form);
+	}
+
+	/** Each argument: a description, the items and the paths of the facts, and the second sentence of the message. */
+	static Stream<Arguments> messagesOfAnIncorrectValue() {
+		return Stream.of(
+				arguments("only items", List.of("url", "apiKey"), List.of(), "Examine the values of url and apiKey."),
+				arguments("items and a path", List.of("url"), List.of(TOKEN_PATH),
+						"Examine the values of url, and the values that the authentication steps give at"
+								+ " body.$.access_token."),
+				arguments("only paths", List.of(), List.of(TOKEN_PATH, "body.$.token_type"),
+						"Examine the values that the authentication steps give at body.$.access_token and"
+								+ " body.$.token_type."),
+				arguments("7 paths", List.of(),
+						List.of("body.$.a", "body.$.b", "body.$.c", "body.$.d", "body.$.e", "body.$.f", "body.$.g"),
+						"Examine the values that the authentication steps give at body.$.a, body.$.b, body.$.c, body.$.d,"
+								+ " body.$.e and 2 more."),
+				arguments("no item and no path", List.of(), List.of(), "Examine the request in the invoker."));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -232,10 +264,10 @@ class RequestMessagesTest {
 		Integer statusCode = switch (reason) {
 			case STATUS_CODE -> 401;
 			case ERROR_CONDITION, NO_VALUE, TOO_LARGE -> 200;
-			case PROXY, NO_CONNECTION, TLS, TIMEOUT -> null;
+			case INCORRECT_VALUE, PROXY, NO_CONNECTION, TLS, TIMEOUT -> null;
 		};
 		List<String> paths = switch (reason) {
-			case NO_VALUE -> List.of(TOKEN_PATH, "body.$.token_type");
+			case INCORRECT_VALUE, NO_VALUE -> List.of(TOKEN_PATH, "body.$.token_type");
 			case ERROR_CONDITION -> List.of(ERROR_PATH, "header.$.x-error");
 			case PROXY, NO_CONNECTION, TLS, STATUS_CODE, TIMEOUT, TOO_LARGE -> List.of();
 		};
@@ -337,9 +369,12 @@ class RequestMessagesTest {
 						"The request of the node createTicket_1 cannot go through the proxy. Examine the global proxy."));
 	}
 
-	/** A {@code request} node has no error condition and no value path. */
+	/**
+	 * A {@code request} node has no error condition and no value path, and a value that makes its request incorrect is an
+	 * error of a field of the node.
+	 */
 	@ParameterizedTest(name = "{0}")
-	@EnumSource(value = Reason.class, names = { "ERROR_CONDITION", "NO_VALUE" })
+	@EnumSource(value = Reason.class, names = { "INCORRECT_VALUE", "ERROR_CONDITION", "NO_VALUE" })
 	void ofRequestNodeThrowsIllegalArgumentExceptionWhenARequestNodeNeverHasTheReason(Reason reason) {
 		assertThrows(IllegalArgumentException.class,
 				() -> RequestMessages.ofRequestNode("createTicket_1", reason, 200, 30));

@@ -29,15 +29,14 @@ import io.opencelium.core.connector.store.WrittenSession;
  * {@link KeptValues.Keep#value}: the time of the full response of the step. The values go to the connector storage after
  * the send, in 1 write, still inside the lock when the call holds it, so that the next send finds them, and so that a
  * failure of the write or a change of the connector during the test keeps no value and no secret of the test. A send
- * that throws an exception keeps nothing, and so does a send that drops its values, because its steps ended without an
- * outcome of the request.
+ * that throws an exception keeps nothing, and so does a send that drops its values, because a step could not go out.
  * <p>
  * The object remembers the connector session that its last call of {@link #use} left as the stored one: the one that it
  * wrote, or else the one whose valid values it gave to the send. {@link #end()} removes that connector session when the
- * request after the steps gave no outcome, or when a request that used a kept value got the status code 401; the
- * connector storage removes it only while it is still the stored one. The lock spans the send of the steps, which waits
- * for the responses of the external system, but not the request after the steps: a test that waits for the lock waits at
- * most the time limit of the connector.
+ * request after the steps did not go out or failed with an exception, when a value made a step incorrect, or when a
+ * request that used a kept value got the status code 401; the connector storage removes it only while it is still the
+ * stored one. The lock spans the send of the steps, which waits for the responses of the external system, but not the
+ * request after the steps: a test that waits for the lock waits at most the time limit of the connector.
  * <p>
  * The values of the connector session are the secrets of the tenant, and the object holds no copy: it reads them when the
  * send needs them, and the send gets them as texts for its requests. The object is for the thread of 1 test.

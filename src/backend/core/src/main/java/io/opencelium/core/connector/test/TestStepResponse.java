@@ -29,12 +29,12 @@ record TestStepResponse(
 		String name,
 		@Schema(description = "ok (the request got a response that is no failure), kept (the test did not send the step,"
 				+ " because a kept value stands in for the values of its step items) or failed (the request failed with"
-				+ " the reason of the entry).") String outcome,
+				+ " the reason of the entry; with incorrect-value, core did not send it).") String outcome,
 		@Schema(description = "The status code of the response of the external system; null when no response came, and"
 				+ " for kept.") Integer statusCode,
 		@Schema(description = "The time from the send to the full response in milliseconds; null when no full response"
-				+ " came (a connection, TLS certificate, proxy or time limit failure, or a response body above the size"
-				+ " limit), and for kept.") Long durationMs,
+				+ " came (a connection, TLS certificate, proxy or time limit failure, a response body above the size limit,"
+				+ " or incorrect-value), and for kept.") Long durationMs,
 		@Schema(description = "The reason of a failed request: " + TestResultResponse.REASON_LIST
 				+ "; null for ok and kept.") String reason,
 		@Schema(description = "The fixed message of the reason, as the field message of the result gives it; null for ok"

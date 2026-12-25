@@ -37,9 +37,10 @@ public record TestResultResponse(@Schema(description = STATUS_DESCRIPTION) Strin
 			+ " 2026-12-16T08:30:00Z; null for not-tested.";
 
 	/** The reasons of a failed request, which each description of a field {@code reason} lists. */
-	public static final String REASON_LIST = "proxy, no-connection, tls, status-code, timeout, too-large,"
-			+ " error-condition or no-value (the path of a step reference finds no text, number, true or false in the"
-			+ " response of its authentication step)";
+	public static final String REASON_LIST = "incorrect-value (a value has a character that a header cannot have, for"
+			+ " example a line break, or is above a limit, so core did not send the request), proxy, no-connection,"
+			+ " tls, status-code, timeout, too-large, error-condition or no-value (the path of a step reference finds"
+			+ " no text, number, true or false in the response of its authentication step)";
 
 	/** The description of the field {@code reason}, which each response with a result of a test shares. */
 	public static final String REASON_DESCRIPTION = "The reason of a status other than ok: " + REASON_LIST

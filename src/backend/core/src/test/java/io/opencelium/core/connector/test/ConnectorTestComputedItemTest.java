@@ -61,10 +61,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * value of {@code realm}. The protected value has characters outside ASCII, so the Base64 form of its UTF-8 bytes
  * differs from the Base64 form of its bytes in a character set of 1 byte.
  * <p>
- * A sequence of computed items, in which each item names the next one, has 100 computed items or less. The Request
- * Builder refuses a longer sequence with an exception whose message holds no value, so the test sends no request and
- * keeps the stored result. Nothing in core handles the exception, so the real server gives the status code 500. The
- * invoker of that test is {@link InvokerFiles#computedItemSequence(int)}.
+ * A sequence of computed items, in which each item names the next one, has 100 computed items or less. The test sends no
+ * request with a longer sequence and gives {@code down} with the reason {@code incorrect-value}. The invoker of that test
+ * is {@link InvokerFiles#computedItemSequence(int)}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -170,13 +169,12 @@ class ConnectorTestComputedItemTest {
 	}
 
 	/**
-	 * The header of the test operation names the first of 101 computed items, in which each item names the next one.
-	 * The exception of the test, or a cause of it, is the refusal of the Request Builder. The external system gets no
-	 * request, the read shows the stored result of a connector without a test, and no message of the exception and no
-	 * log line holds a value of the connector.
+	 * The header of the test operation names the first of 101 computed items, in which each item names the next one. The
+	 * external system gets no request, the read shows the result of the test, and no response and no log line holds a
+	 * protected value of the connector.
 	 */
 	@Test
-	void connectorTestFailsAndSendsNoRequestWhenASequenceOf101ComputedItemsEachNameTheNextOne(
+	void connectorTestGivesIncorrectValueAndSendsNoRequestWhenASequenceOf101ComputedItemsEachNameTheNextOne(
 			CapturedOutput output) {
 		Connector connector = aConnectorOfANewOwner(SEQUENCE_FILE_NAME,
 				InvokerFiles.computedItemSequence(TOO_LONG_SEQUENCE));
@@ -184,30 +182,22 @@ class ConnectorTestComputedItemTest {
 
 		MvcTestResult test = test(connector);
 
-		assertThat(test).as("the test").hasFailed();
-		List<Throwable> causes = causesOf(test.getUnresolvedException());
-		assertThat(causes).as("the exception of the test and its causes")
-			.hasAtLeastOneElementOfType(IllegalArgumentException.class);
+		assertThat(test).as("the test").hasStatusOk();
+		assertThat(test).bodyJson().extractingPath("$.reason").as("the reason of the test").isEqualTo("incorrect-value");
+		assertThat(test).bodyJson().extractingPath("$.message").as("the message of the test")
+			.isEqualTo("The request \"Get the status\" was not sent, because a value has a character that a header cannot"
+					+ " have, or is above a limit. Examine the values of url, username and password.");
 		assertThat(externalSystem.server().findAll(anyRequestedFor(anyUrl()))).as("the requests at the external system")
 			.isEmpty();
 		MvcTestResult read = ConnectorRequests.read(mvc, connector.owner().sessionJwt(), connector.key());
 		assertThat(read).as("the read").hasStatusOk();
 		assertThat(read).bodyJson().extractingPath("$.test.status").as("the status of the stored result")
-			.isEqualTo("not-tested");
+			.isEqualTo("down");
 		String plainValue = connector.username() + ":" + connector.password();
 		String[] hidden = { plainValue, connector.password(), connector.passwordMarker() };
-		causes.forEach(cause -> assertThat(String.valueOf(cause.getMessage())).as("the message of %s", cause.getClass())
-			.doesNotContain(hidden));
+		assertThat(LoginRequests.bodyOf(test)).as("the body of the test").doesNotContain(hidden);
+		assertThat(LoginRequests.bodyOf(read)).as("the body of the read").doesNotContain(hidden);
 		assertThat(output.getAll()).as("the log").doesNotContain(hidden);
-	}
-
-	/** The exception and each cause of it, in order. */
-	private static List<Throwable> causesOf(Throwable exception) {
-		List<Throwable> causes = new ArrayList<>();
-		for (Throwable cause = exception; cause != null && !causes.contains(cause); cause = cause.getCause()) {
-			causes.add(cause);
-		}
-		return causes;
 	}
 
 	/** The external system answers the test operation with the status code and no body. */

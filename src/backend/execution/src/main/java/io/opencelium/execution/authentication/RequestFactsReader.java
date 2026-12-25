@@ -45,8 +45,8 @@ public final class RequestFactsReader {
 	 */
 	static RequestFacts of(Operation operation, List<InvokerPath> valuePaths, RequestOutcome outcome,
 			List<ConfigItem> config, String host) {
-		return new RequestFacts(host, itemsOf(RequestItemNames.of(operation.request()), config),
-				pathsOf(operation, valuePaths, outcome));
+		Used used = usedBy(RequestItemNames.of(operation.request()), config);
+		return new RequestFacts(host, used.items(), pathsOf(operation, valuePaths, outcome, used));
 	}
 
 	/**
@@ -57,9 +57,15 @@ public final class RequestFactsReader {
 	 * @return the name of each public and protected item that the request needs, in the order of first use
 	 */
 	public static List<String> itemsOf(Set<String> names, List<ConfigItem> config) {
+		return usedBy(names, config).items();
+	}
+
+	/** Reads each item that the names need 1 time: the items and the step references, each in the order of first use. */
+	private static Used usedBy(Set<String> names, List<ConfigItem> config) {
 		Map<String, ConfigItem> byName = new HashMap<>();
 		config.forEach(item -> byName.putIfAbsent(item.name(), item));
 		Set<String> items = new LinkedHashSet<>();
+		Set<String> stepPaths = new LinkedHashSet<>();
 		Set<String> read = new HashSet<>();
 		Deque<String> pending = new ArrayDeque<>();
 		pushInOrder(names, pending);
@@ -72,11 +78,16 @@ public final class RequestFactsReader {
 			if (!PRIVATE.equals(item.access())) {
 				items.add(name);
 			}
-			else if (item.value() != null && !(StepReference.read(item.value()) instanceof StepReference.Found)) {
-				pushInOrder(RequestItemNames.of(item.value()), pending);
+			else if (item.value() != null) {
+				if (StepReference.read(item.value()) instanceof StepReference.Found found) {
+					stepPaths.add(found.reference().path().text());
+				}
+				else {
+					pushInOrder(RequestItemNames.of(item.value()), pending);
+				}
 			}
 		}
-		return List.copyOf(items);
+		return new Used(List.copyOf(items), List.copyOf(stepPaths));
 	}
 
 	/** Puts the names on the stack so that the first name comes off first. */
@@ -88,9 +99,11 @@ public final class RequestFactsReader {
 
 	/**
 	 * The paths that the reason of the request is about: the paths of the step references that the run asked of the
-	 * response for no value, and the paths of the error conditions that apply to the status code for an error condition.
+	 * response for no value, the paths of the error conditions that apply to the status code for an error condition, and
+	 * the paths of the step references that the request uses for an incorrect value.
 	 */
-	private static List<String> pathsOf(Operation operation, List<InvokerPath> valuePaths, RequestOutcome outcome) {
+	private static List<String> pathsOf(Operation operation, List<InvokerPath> valuePaths, RequestOutcome outcome,
+			Used used) {
 		if (outcome.reason() == null) {
 			return List.of();
 		}
@@ -98,8 +111,25 @@ public final class RequestFactsReader {
 			case NO_VALUE -> valuePaths.stream().map(InvokerPath::text).toList();
 			case ERROR_CONDITION -> outcome.statusCode() == null ? List.of()
 					: ResponsePath.errorConditionPaths(operation.responses(), outcome.statusCode());
+			case INCORRECT_VALUE -> used.stepPaths();
 			case PROXY, NO_CONNECTION, TLS, STATUS_CODE, TIMEOUT, TOO_LARGE -> List.of();
 		};
+	}
+
+	/**
+	 * What a request takes its values from.
+	 *
+	 * @param items     the name of each public and protected item
+	 * @param stepPaths the path of each step reference
+	 */
+	private record Used(List<String> items, List<String> stepPaths) {
+
+		/** With only the number of the paths: a path can hold a credential in a filter. */
+		@Override
+		public String toString() {
+			return "Used[items=" + items + ", stepPaths=" + stepPaths.size() + "]";
+		}
+
 	}
 
 }

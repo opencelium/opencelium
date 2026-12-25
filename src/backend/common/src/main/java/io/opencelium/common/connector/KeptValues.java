@@ -15,10 +15,11 @@ import java.util.Set;
  * implementation, which keeps the values in the memory. The implementation is called on the thread of the caller, so it
  * keeps the context of that thread, for example the current tenant.
  * <p>
- * A kept value never stays without the outcome of the request that uses it. When the steps end without an outcome, the
- * send calls {@link Keep#drop()}, and nothing is kept. When the request after the steps gives no outcome, the code that
- * sent the steps calls {@link #end()}. It also calls {@link #end()} when a request that used a kept value got the
- * status code 401, because the external system no longer accepts that value, and then asks for the valid values again.
+ * A value of the steps never stays when the request that uses it does not go out. When a step cannot go out, the send
+ * calls {@link Keep#drop()}, and nothing is kept. When the request after the steps does not go out or its send fails with
+ * an exception, and when a value makes a step incorrect, the code that sent the steps calls {@link #end()}. It also calls
+ * {@link #end()} when a request that used a kept value got the status code 401, because the external system no longer
+ * accepts that value, and then asks for the valid values again.
  */
 public interface KeptValues {
 
@@ -46,11 +47,11 @@ public interface KeptValues {
 	/**
 	 * Ends the connector session that the last call of {@link #use} left as the stored one: the connector session that
 	 * this call wrote, or else the one whose valid values this call gave to the send. The caller ends it when the request
-	 * that follows the steps gives no outcome (the request has no address, or its send fails with an exception), and when
-	 * a request that used a valid kept value got the status code 401. The implementation removes that connector session
-	 * and its secrets, only while it is still the stored one; a connector session that another writer wrote since stays
-	 * as it is. It does nothing when the last call gave no valid value and wrote none, and when {@link #use} was not
-	 * called.
+	 * that follows the steps does not go out (it has no address, or a value makes it incorrect) or its send fails with an
+	 * exception, when a value makes a step incorrect, because a valid kept value can be that value, and when a request
+	 * that used a valid kept value got the status code 401. The implementation removes that connector session and its
+	 * secrets, only while it is still the stored one; a connector session that another writer wrote since stays as it
+	 * is. It does nothing when the last call gave no valid value and wrote none, and when {@link #use} was not called.
 	 */
 	void end();
 
@@ -116,9 +117,9 @@ public interface KeptValues {
 		void value(String item, String value, int lifetimeSeconds);
 
 		/**
-		 * Drops each value that the send gave until now, and each value that it gives later: the send calls it when its
-		 * steps end without an outcome of the request, for example when a step value moves the address of a later
-		 * request, so that no request sends and no result exists for the values.
+		 * Drops each value that the send gave until now, and each value that it gives later: the send calls it when a step
+		 * cannot go out, for example when a step value moves the address of that step, so that no request shows that the
+		 * external system accepts the values.
 		 */
 		void drop();
 

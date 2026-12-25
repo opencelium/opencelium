@@ -48,14 +48,14 @@
  * test operation with the run of the authentication steps of the module {@code execution}, through the effective proxy
  * of the connector, which the feature {@code proxy} gives after the addresses are accepted, and with the kept values of
  * the connector from {@code session}. It gives the status of the result from the reason and the status code of the last
- * request that the run sent, and the ID of the authentication step that failed, and it keeps the result through
+ * request of the run, and the ID of the authentication step that failed, and it keeps the result through
  * {@code store}. It reads the test operation and the authentication
  * steps of the invoker without an access level on the invoker, through the name {@code invoker::connectors}.</li>
  * <li>{@code session}: the kept values of the step items of a connector, as the contract of the module {@code execution}
  * sees them. It gives a test the valid kept values of the connector and keeps the values that the authentication steps
  * of the test give, each until the end of its lifetime, through the write of the connector session in {@code store}. It
- * keeps nothing when the steps end without an outcome of the request, and it ends the values that it kept when the test
- * request gives no outcome.</li>
+ * keeps nothing when a step cannot go out, and it ends the values that it kept when the test request does not go out or
+ * when a value makes a step incorrect.</li>
  * <li>{@code nodes}, {@code UsableConnectors}: the connector keys of a list on which an OpenCelium user has the access
  * level {@code execute}, for the nodes of a workflow. It reads them through {@code store}, and it gives no other field
  * of a connector. For each of these connectors, it also gives the names among the given item names that are public items

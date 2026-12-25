@@ -40,6 +40,7 @@ The result is `ok` when the status code is in `2XX` and no error condition appli
 
 | Reason | Status | Cause |
 |---|---|---|
+| `incorrect-value` | `down` | A value has a character that a header cannot have, for example a line break, or is above a limit. Core does not send the request. |
 | `proxy` | `down` | Core cannot connect to the proxy, or the proxy refuses the request (proxy spec). |
 | `no-connection` | `down` | Core cannot connect to the host, for example an unknown host name. |
 | `tls` | `down` | The TLS connection fails, for example the TLS certificate check refuses the certificate. |
@@ -111,6 +112,7 @@ A change of the connector name, of the description, of an ACL entry or of an ico
 - **COT-04** Given no full response in `timeoutSeconds`, when a connector test runs, then the result must be `down` with `timeout`.
   1. An unknown host name gives `no-connection`.
   2. A response body larger than 10 MB gives `too-large`.
+  3. A value that a header cannot have gives `incorrect-value`, and core does not send that request.
 - **COT-05** Given a TLS certificate that the trust store refuses, when a connector test runs, then the reason must be `tls`.
   1. With `tlsCertificateCheck` as `false`, the same test gives `ok`.
 
