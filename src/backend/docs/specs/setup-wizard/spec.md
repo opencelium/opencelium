@@ -133,7 +133,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 - **SW-43** Given a failed first start, when the application starts again, then it must find the marker and make the admin. When a start stops after it makes the admin, the marker stays. The next start deletes the marker and makes no second admin.
 - **SW-63** Given no admin marker and no OpenCelium user, when the application starts, then it must make the default admin. The default admin has the admin username `admin` and the admin password `1234` of SW-24. The log names the admin username and the admin login page `/login`, but not the admin password. A database with an OpenCelium user and no admin gets no default admin: the user runs `setup`, and the admin step makes the admin. In the cloud mode the start makes no default admin.
 - **SW-64** Given a start, when a tester reads the log, then it must show no Spring Security password. The application makes no Spring Security user, so only an OpenCelium user can log in.
-- **SW-26** Given a secret, when the wizard is complete, then no log, journal or leftover temporary file must hold it. The secrets are the master key and the database password. The summary and each message mask the database password.
+- **SW-26** Given a secret, when the wizard is complete, then no log, journal or leftover temporary file must hold it. The secrets are the master key and the database password. The summary and each message mask the database password. The mask does not find a part of a login that has the form of an address, for example `oc:1234` without the `@`.
 
 ### Handover to the browser
 

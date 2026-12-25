@@ -2,7 +2,6 @@ package io.opencelium.core.config.mongo;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -36,11 +35,21 @@ public record MongoConnection(ConnectionString connectionString, String database
 	/** At most one {@code @}, which ends the login: no {@code /} and no {@code ?} stands between the scheme and it. */
 	private static final Pattern AT_SIGN_ONLY_AFTER_LOGIN = Pattern.compile("(?:[^:/?@]+://)?(?:[^/?@]*@)?[^@]*");
 
-	/** The text between the scheme and the first {@code /} or {@code ?}: the hosts, when there is no login. */
-	private static final Pattern ADDRESS = Pattern.compile("^[^:/?]+://([^/?]*)");
+	private static final Pattern SCHEME = Pattern.compile("^[^:/?@]+://");
 
-	/** A name, an IPv4 address or an IPv6 address in brackets, with an optional port. */
-	private static final Pattern HOST_AND_PORT = Pattern.compile("(?:\\[[^\\]]*]|[^:]*)(?::\\d{1,5})?");
+	/** A host name or an IPv4 address, an IPv6 address in brackets with an optional zone, or the path of a socket. */
+	private static final String HOST = "(?:[^:/?#@%\\[\\],]+|\\[[0-9A-Fa-f:.]+(?:%[^\\]/?@]*)?]"
+			+ "|%2[Ff][^:/?@,]*\\.sock)";
+
+	private static final String HOSTS = HOST + "(?::\\d{1,5})?(?:," + HOST + "(?::\\d{1,5})?)*";
+
+	private static final String DATABASE_AND_OPTIONS = "(?:/[^/?@]*)?(?:\\?[^@]*)?";
+
+	private static final Pattern HOST_LIST = Pattern.compile(HOSTS);
+
+	private static final Pattern ADDRESS = Pattern.compile(HOSTS + DATABASE_AND_OPTIONS);
+
+	private static final Pattern SRV_ADDRESS = Pattern.compile(HOST + DATABASE_AND_OPTIONS);
 
 	public MongoConnection {
 		Objects.requireNonNull(connectionString, "connectionString");
@@ -59,7 +68,7 @@ public record MongoConnection(ConnectionString connectionString, String database
 	 */
 	public String redacted() {
 		String raw = connectionString.getConnectionString();
-		if (hasMisplacedAtSign(raw)) {
+		if (hasMisplacedAtSign(raw) || !hasValidAddress(raw)) {
 			return maskUnparsed(raw);
 		}
 		var shown = new StringBuilder(connectionString.isSrvProtocol() ? "mongodb+srv://" : "mongodb://");
@@ -81,13 +90,13 @@ public record MongoConnection(ConnectionString connectionString, String database
 
 	/**
 	 * {@code uri} without secrets, as {@link #redacted()} shows it, for a URI that has no connection yet, for example
-	 * on a screen of the setup wizard. A URI that the driver cannot parse is masked up to its last {@code @}. Two kinds
-	 * of URI are masked so without a parse: a {@code mongodb+srv} URI, because the driver then reads the DNS of its
-	 * host, and a screen line must not wait for the network or fail with it; and a URI that the driver would misread,
-	 * because the driver logs the options that it does not know, which can be a part of the password.
+	 * on a screen of the setup wizard. A URI that the driver cannot parse is masked as {@link #maskUnparsed} says. Two
+	 * kinds of URI are masked so without a parse: a {@code mongodb+srv} URI, because the driver then reads the DNS of
+	 * its host, and a screen line must not wait for the network or fail with it; and a URI that the driver would
+	 * misread, because the driver logs the options that it does not know, which can be a part of the password.
 	 */
 	public static String redact(String uri) {
-		if (isSrv(uri) || hasMisplacedAtSign(uri) || hasLoginWithoutAtSign(uri)) {
+		if (isSrv(uri) || hasMisplacedAtSign(uri) || !hasValidAddress(uri)) {
 			return maskUnparsed(uri);
 		}
 		try {
@@ -110,19 +119,26 @@ public record MongoConnection(ConnectionString connectionString, String database
 	}
 
 	/**
-	 * Whether {@code uri} has no {@code @}, and the text after the scheme is no list of hosts: a port that is not a
-	 * number, a port of a {@code mongodb+srv} host, or an encoded {@code @}. The text can then be a login whose
-	 * {@code @} is missing or encoded too. A user name with a password of 1 to 5 digits looks the same as a host with
-	 * a port, so this method cannot find it.
+	 * Whether the text after the login, or after the scheme when there is no {@code @}, has the form of an address:
+	 * hosts, a database and options. If not, it can be a part of a login whose {@code @} is missing or URL-encoded,
+	 * which the driver would read as a host. A part of a login that has the form of an address passes, for example
+	 * {@code oc:1234}: nothing tells it from a host with a port.
 	 */
-	static boolean hasLoginWithoutAtSign(String uri) {
-		Matcher address = ADDRESS.matcher(uri);
-		if (uri.contains("@") || !address.find()) {
-			return false;
-		}
-		String hosts = address.group(1);
-		return hosts.contains("%40") || isSrv(uri) && hosts.contains(":")
-				|| Arrays.stream(hosts.split(",")).anyMatch(host -> !HOST_AND_PORT.matcher(host).matches());
+	static boolean hasValidAddress(String uri) {
+		String address = uri.contains("@") ? uri.substring(uri.lastIndexOf('@') + 1)
+				: uri.substring(scheme(uri).length());
+		return (isSrv(uri) ? SRV_ADDRESS : ADDRESS).matcher(address).matches();
+	}
+
+	/** Whether {@code hosts} is a list of hosts with optional ports, thus without a login. */
+	static boolean isHostList(String hosts) {
+		return HOST_LIST.matcher(hosts).matches();
+	}
+
+	/** The scheme with its {@code ://}; empty when {@code uri} has none. */
+	private static String scheme(String uri) {
+		Matcher scheme = SCHEME.matcher(uri);
+		return scheme.find() ? scheme.group() : "";
 	}
 
 	private static boolean isSrv(String uri) {
@@ -131,13 +147,13 @@ public record MongoConnection(ConnectionString connectionString, String database
 
 	/**
 	 * Masks input that the driver cannot parse or would misread: everything up to the last {@code @} and secret option
-	 * values, or everything after the scheme when a login has no {@code @} that shows where it ends. Over-masks on
+	 * values, or everything after the scheme when the rest does not have the form of an address. Over-masks on
 	 * purpose; a garbled address in an error is acceptable, a leaked password is not. A control character shows as
 	 * {@code ?}, because the text reaches a terminal in the start error.
 	 */
 	static String maskUnparsed(String uri) {
-		if (hasLoginWithoutAtSign(uri)) {
-			return TerminalText.printable(uri.substring(0, uri.indexOf("://")) + "://****");
+		if (!hasValidAddress(uri)) {
+			return TerminalText.printable(scheme(uri) + "****");
 		}
 		// What looks like a secret option can be a part of the password, so its '@' stays for the second step.
 		String optionsMasked = SECRET_OPTION.matcher(uri).replaceAll(option -> Matcher

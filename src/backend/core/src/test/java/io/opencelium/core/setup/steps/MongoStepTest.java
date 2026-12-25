@@ -317,8 +317,8 @@ class MongoStepTest {
 				"  ! 'db example" + problem, HOST_PROMPT,
 				// A URI at the host question holds a database password, so the message masks it.
 				"  ! 'mongodb://oc:****@db.example" + problem, HOST_PROMPT,
-				// An IPv6 address without square brackets has the colons of a port.
-				"  ! '::1" + problem, HOST_PROMPT, PORT_PROMPT)
+				// An IPv6 address without square brackets has the colons of a login, so the message masks it too.
+				"  ! '****" + problem, "an IPv6 address needs square brackets", HOST_PROMPT, PORT_PROMPT)
 				.doesNotContain("s3cret");
 		assertThat(context.mongoUri()).contains("mongodb://[::1]:27017/opencelium");
 	}

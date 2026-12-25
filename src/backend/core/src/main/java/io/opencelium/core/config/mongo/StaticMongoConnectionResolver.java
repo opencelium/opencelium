@@ -174,9 +174,11 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 					+ "' has a special character that is not URL-encoded: " + ENCODING_HINT
 					+ ". Write an '@' in the database name or in an option as %40.");
 		}
-		if (MongoConnection.hasLoginWithoutAtSign(uri)) {
+		if (!MongoConnection.hasValidAddress(uri)) {
 			throw new BootstrapPropertyException(MONGODB_URI, "'" + MongoConnection.maskUnparsed(uri)
-					+ "' has a port that is not a number, or a login without the '@' before the host: " + ENCODING_HINT
+					+ "' is not a valid MongoDB connection string: a host, a port or the database name is wrong, or the"
+					+ " login has no '@' before the host. A port has 1 to 5 digits, mongodb+srv takes no port, an IPv6"
+					+ " address needs square brackets, and a database name has no '/'. For a login, " + ENCODING_HINT
 					+ ". Only the '@' before the host stays as it is.");
 		}
 		ConnectionString connectionString;
@@ -274,7 +276,7 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 		if (mongo.getPassword() != null && new String(mongo.getPassword()).contains(" ")) {
 			throw spaceInCredential(MONGODB_PASSWORD);
 		}
-		rejectLoginInHosts(mongo);
+		rejectWrongHosts(mongo);
 		validateDatabaseName(mongo.getDatabase(), MONGODB_DATABASE);
 		try {
 			// No SslBundles: TLS and bundles are rejected above, so Boot never asks for them.
@@ -304,21 +306,21 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 		return TerminalText.printable(String.valueOf(driverFailure.getMessage()));
 	}
 
-	/** A login in a host is not URL-encoded by Boot, so the driver could split its password. */
-	private static void rejectLoginInHosts(MongoProperties mongo) {
-		if (mongo.getHost() != null && mongo.getHost().contains("@")) {
-			throw loginInHost(MONGODB_HOST);
+	/** Boot does not URL-encode a host, so the driver could read a login in it as a host and show it in an error. */
+	private static void rejectWrongHosts(MongoProperties mongo) {
+		if (mongo.getHost() != null && !MongoConnection.isHostList(mongo.getHost())) {
+			throw wrongHost(MONGODB_HOST);
 		}
 		List<String> additionalHosts = mongo.getAdditionalHosts();
-		if (additionalHosts != null && additionalHosts.stream().anyMatch(host -> host.contains("@"))) {
-			throw loginInHost(MONGODB_ADDITIONAL_HOSTS);
+		if (additionalHosts != null && !additionalHosts.stream().allMatch(MongoConnection::isHostList)) {
+			throw wrongHost(MONGODB_ADDITIONAL_HOSTS);
 		}
 	}
 
-	private static BootstrapPropertyException loginInHost(String property) {
-		return new BootstrapPropertyException(property, property + " holds an '@', but it is only the address of the"
-				+ " server. Set the login with " + MONGODB_USERNAME + " and " + MONGODB_PASSWORD + ".",
-				"Remove the login from " + property + ".", null);
+	private static BootstrapPropertyException wrongHost(String property) {
+		return new BootstrapPropertyException(property, property + " is not the address of a server. Use a host name,"
+				+ " an IPv4 address or an IPv6 address in square brackets, and set the login with " + MONGODB_USERNAME
+				+ " and " + MONGODB_PASSWORD + ".", "Correct " + property + ".", null);
 	}
 
 	private static BootstrapPropertyException withoutUsername(String property) {
