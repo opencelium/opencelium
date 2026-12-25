@@ -269,10 +269,14 @@ class ScriptPlaceRulesTest {
 				new Found(alias, inputs + "/list/1/a~1b", "placeholder-in-script-input"));
 	}
 
-	/** An expression, an escaped brace, a name with a space, no name, a reference and an escaped reference. */
+	/**
+	 * An expression, an escaped brace, a name with a space, no name, a reference, a reference with braces in its path, and an
+	 * escaped reference.
+	 */
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{ \"$oc_expr\": \"{url}\" }", "{ \"$oc_expr\": \"'Bearer {token}'\" }", "\"\\\\{token}\"",
-			"\"{my token}\"", "\"{}\"", "\"{#webhook.body.$.token}\"", "\"{##token}\"" })
+			"\"{my token}\"", "\"{}\"", "\"{#webhook.body.$.token}\"", "\"{#webhook.body.$['{token}']}\"",
+			"\"{##token}\"" })
 	void examineAndWarningsOfGiveNoWarningWhenAnInputInAnOperationHoldsNoPlaceholderOutsideAnExpression(String input) {
 		WorkflowBody workflow = bodyOf("operation_1", operation("{ \"body\": { \"Phone\": VALUE } }"),
 				withInputs("{ \"token\": " + input + " }"));

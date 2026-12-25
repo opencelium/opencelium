@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 import io.opencelium.core.tenant.json.StoredJson;
 
@@ -55,6 +56,24 @@ final class DraftLimits {
 	 * @param value any JSON value of a draft
 	 */
 	static void examine(JsonPart value, Findings errors) {
+		examine(value, _ -> false, errors);
+	}
+
+	/**
+	 * Examines a value of a node as {@link #examine(JsonPart, Findings)} does, but not what is in a script: the rules of a
+	 * script examine its code and its inputs, and a second examination would give each error 2 times.
+	 *
+	 * @param value any JSON value of a node
+	 */
+	static void examineOutsideScripts(JsonPart value, Findings errors) {
+		examine(value, ScriptRules::isScript, errors);
+	}
+
+	/** @param leftOut {@code true} for a value that this method does not examine; the key of such a value is examined */
+	private static void examine(JsonPart value, Predicate<JsonPart> leftOut, Findings errors) {
+		if (leftOut.test(value)) {
+			return;
+		}
 		switch (value.value()) {
 			case Number number when !StoredJson.keepsNumber(number) -> errors.add(value, CheckCode.OUTSIDE_LIMITS);
 			case String text when !StoredJson.keepsText(text) -> errors.add(value, CheckCode.INVALID_VALUE);
@@ -62,7 +81,7 @@ final class DraftLimits {
 				if (child.step() instanceof String key) {
 					examineKey(key, child, errors);
 				}
-				examine(child, errors);
+				examine(child, leftOut, errors);
 			});
 		}
 	}

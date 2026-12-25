@@ -11,14 +11,7 @@ Until task 3 is done, core keeps a script without an examination of its code. No
 - **Criteria:** WSC-01 (a script node), WSC-05, WSC-06, WSC-07 (a script node), WSC-08 (`{#` in the code), WSC-09. **Status:** done
 
 ## Task 2: feat(core): permit a script in a field, an if and a loop
-- **Criteria:** WSC-01 (each place of `$oc_script`), WSC-04, WSC-07 (a header, a script as `url`), WSC-08 (a placeholder in an input)
-- **Read:** plan: Interfaces and contracts (the errors, the order of the rules), Risks; architecture: 6.1, decisions 61, 62, 64, 68; the workflows spec, the global-variables spec
-- **Function:** An OpenCelium user saves a workflow with a script as the value of a field, as the full URL, as a condition and as the list of a LOOP. A script at a place that is not permitted gets an error.
-- **Tests:** ScriptPlaceRulesTest, NodeRulesTest, RequestRulesTest, ExpressionRulesTest, SecretPlaceRulesTest (unit, `core.workflow.rules`); WorkflowScriptIntegrationTest (full application, `core.workflow.store`); WorkflowPatchIntegrationTest (full application, `core.workflow.edit`)
-- **Hand test:** 1. Save the 2 examples of the spec with a script as `url` and as `condition`; expect no error. 2. Put a script into the header `Authorization`; expect `script-not-permitted`. 3. Add a path parameter to the node with the script as `url`; expect `url-parameter-mismatch`. 4. Put `{token}` into a text of an input; expect a warning. 5. Put a secret global variable into a header of a `request` node with a script as `url`; expect `secret-address-refused`.
-- **Size:** approximately 300 lines
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** WSC-01 (each place of `$oc_script`), WSC-04, WSC-07 (a header, a script as `url`), WSC-08 (a placeholder in an input). **Status:** done
 
 ## Task 3: feat(core): examine the code of a script at a save
 - **Criteria:** WSC-01 (the cloud mode), WSC-02, WSC-03

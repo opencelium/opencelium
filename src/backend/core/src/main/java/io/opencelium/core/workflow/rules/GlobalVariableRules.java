@@ -27,8 +27,9 @@ import io.opencelium.execution.request.RequestNodeAddress;
  * <li>The workflow limit of the global variable permits the workflow. The next rules also apply when it does not, so that
  * the OpenCelium user sees each reason together.</li>
  * <li>A secret global variable is only in a header of a raw request, and only when the address of the node is an address
- * of the secret. A URL with a reference in its scheme, its host or its port has no address, so the secret cannot go to
- * it.</li>
+ * of the secret. A URL with a reference in its scheme, its host or its port has no address, and a URL that is a script has
+ * none either, so the secret cannot go to it. A script gets no secret, so its inputs never hold one, also when the script
+ * gives the value of such a header.</li>
  * <li>No reference reads the headers of the request of a node with a secret global variable in a header, because it would
  * copy the secret to another place. This rule applies to all headers of that node.</li>
  * <li>The path of a reference finds something in the value. This is only a warning, because the value can change before a

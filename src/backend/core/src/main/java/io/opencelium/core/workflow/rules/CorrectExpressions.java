@@ -88,7 +88,10 @@ final class CorrectExpressions {
 		return places == null || !places.references().isEmpty() || placeholders && !places.placeholders().isEmpty();
 	}
 
-	/** @return the text of each expression with a placeholder outside a quoted text, in the order of the body */
+	/**
+	 * @return the text of each expression with a placeholder outside a quoted text, first those outside the scripts,
+	 *         then those of the script nodes, and then those of the scripts in the fields
+	 */
 	List<JsonPart> withPlaceholder() {
 		return List.copyOf(withPlaceholder);
 	}
@@ -101,7 +104,10 @@ final class CorrectExpressions {
 		return placesByText.get(expression.value()).placeholders();
 	}
 
-	/** @return the text of each expression with the start of a reference in a quoted text, in the order of the body */
+	/**
+	 * @return the text of each expression with the start of a reference in a quoted text, first those outside the scripts,
+	 *         then those of the script nodes, and then those of the scripts in the fields
+	 */
 	List<JsonPart> withQuotedReference() {
 		return List.copyOf(withQuotedReference);
 	}

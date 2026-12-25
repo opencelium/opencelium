@@ -55,9 +55,20 @@ public enum CheckCode {
 	/** A script has too many inputs. */
 	SCRIPT_OUTSIDE_LIMITS("script-outside-limits", "A script can have at most " + ScriptRules.MAX_INPUTS + " inputs."),
 
-	/** A key starts with {@code $oc_} and is not the key of an expression. */
+	/**
+	 * A script is at a place that permits none: in place of all path parameters, all query parameters or all headers of a
+	 * request, in a header that carries a credential, or in an input of a script.
+	 */
+	SCRIPT_NOT_PERMITTED("script-not-permitted", "A script is not permitted at this place. The full path, query or"
+			+ " header of a request cannot be a script. A value of the headers Authorization, Proxy-Authorization and Cookie,"
+			+ " and an input of a script, cannot be or hold a script. A script can be the value of 1 path parameter, query"
+			+ " parameter or other header, the full body or a value in the body, the full URL, the condition of an if or the"
+			+ " items of a loop."),
+
+	/** A key starts with {@code $oc_} and is not the key of an expression and not the key of a script. */
 	UNKNOWN_MARKER("unknown-marker", "A key that starts with " + ExpressionRules.MARKER_START + " can only be "
-			+ ExpressionRules.EXPRESSION + ", the key of an expression."),
+			+ ExpressionRules.EXPRESSION + ", the key of an expression, or " + ScriptRules.SCRIPT
+			+ ", the key of a script."),
 
 	/** An expression is empty, or it does not follow the language of the expressions. */
 	INVALID_EXPRESSION("invalid-expression", "The expression is empty, or it does not follow the language of the"
@@ -110,6 +121,11 @@ public enum CheckCode {
 	REFERENCE_IN_CODE("reference-in-code", "The code of the script holds {#, the start of a reference. A run replaces no"
 			+ " reference in the code. Only an input of the script can hold a reference."),
 
+	/** In a connector operation, a text of an input of a script has a placeholder outside an expression. */
+	PLACEHOLDER_IN_SCRIPT_INPUT("placeholder-in-script-input", "The input of the script holds a placeholder outside an"
+			+ " expression. A run replaces no placeholder there. An expression can give the value of a public item, for"
+			+ " example { \"" + ExpressionRules.EXPRESSION + "\": \"{url}\" }."),
+
 	/** No entry of the order names the node. */
 	NODE_NOT_IN_ORDER("node-not-in-order", "The order has no entry for the node."),
 
@@ -149,7 +165,7 @@ public enum CheckCode {
 
 	/** The {@code :name} parts of the URL and the names in {@code request.path} are different. */
 	URL_PARAMETER_MISMATCH("url-parameter-mismatch", "The :name parts in the path of the URL and the names in"
-			+ " request.path must be the same."),
+			+ " request.path must be the same. A URL that is a script has no :name part."),
 
 	/** The name of a query parameter holds a reference, in the URL or in {@code request.query}. */
 	QUERY_NAME_REFERENCE("query-name-reference", "The name of a query parameter cannot hold a reference. Only its value"
@@ -191,13 +207,19 @@ public enum CheckCode {
 	GLOBAL_VARIABLE_PATH_EMPTY("global-variable-path-empty", "The path of a reference in the text finds nothing in the"
 			+ " value of the global variable."),
 
-	/** A reference names a secret global variable, and the text is in no header of a raw request. */
+	/**
+	 * A reference names a secret global variable, and the text is in no header of a raw request, or it is in an input of a
+	 * script.
+	 */
 	SECRET_NOT_IN_HEADER("secret-not-in-header", "A secret global variable is not permitted at this place. Only a value"
-			+ " in request.header of a request node can hold it."),
+			+ " in request.header of a request node can hold it, and an input of a script cannot hold it."),
 
-	/** A header of a raw request names a secret global variable, and the secret cannot go to the address of the node. */
+	/**
+	 * A header of a raw request names a secret global variable, and the secret cannot go to the address of the node. A URL
+	 * that is a script has no address before a run.
+	 */
 	SECRET_ADDRESS_REFUSED("secret-address-refused", "A secret global variable is not permitted for the address of this"
-			+ " node."),
+			+ " node. A URL that is a script has no address before a run."),
 
 	/** A reference reads the headers of the request of a node that has a secret global variable in a header. */
 	SECRET_READ_BY_REFERENCE("secret-read-by-reference", "A reference in the text reads the headers of the request of a"
