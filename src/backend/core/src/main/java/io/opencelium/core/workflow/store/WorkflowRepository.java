@@ -32,9 +32,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * workflow carries the access condition of the access control, so the nodes of a workflow without access for the
  * OpenCelium user never leave the database.
  * <p>
- * Only the read of 1 workflow gives its draft. The lists, the reads of the ACL entries, the reads of the move and the reads
- * for the global variables name the few fields that they need, and the 2 replaces and the delete give no document. Thus a
- * draft of some megabytes stays in the database, and a damaged draft stops none of these operations.
+ * Only the read of 1 workflow gives its draft. The lists, the reads of the ACL entries, the read for a run, the reads of
+ * the move and the reads for the global variables name the few fields that they need, and the 2 replaces and the delete
+ * give no document. Thus a draft of some megabytes stays in the database, and a damaged draft stops none of these
+ * operations.
  * <p>
  * The reads for the global variables carry the access condition for the access level {@code view}, the one of a read of a
  * workflow, or its opposite. So they give no key and no name of a workflow that the OpenCelium user cannot read, but only
@@ -109,6 +110,24 @@ class WorkflowRepository implements MovableResources {
 			.stream()
 			.findFirst()
 			.map(WorkflowAccessRevision::of);
+	}
+
+	/**
+	 * Reads only the owner, the ACL entries, the name and the revision number of the workflow, with the condition of
+	 * {@link #findWithAccessByKey}. The caller still examines the access level of the user on them.
+	 *
+	 * @param userId the ID of the OpenCelium user who starts a run or reads a run record
+	 * @param key    the workflow key
+	 * @return the fields of the workflow for a run; nothing for a key that no workflow of the current tenant has and for a
+	 *         workflow without an access level for the user
+	 * @throws IllegalStateException when a stored ACL entry is unreadable, as {@link WorkflowForRun#of} says
+	 */
+	Optional<WorkflowForRun> findForRunWithAccessByKey(String userId, String key) {
+		return documents
+			.findFields(WorkflowDocument.class, withAccess(userId, key), Sort.unsorted(), WorkflowForRun.fields())
+			.stream()
+			.findFirst()
+			.map(WorkflowForRun::of);
 	}
 
 	private Criteria withAccess(String userId, String key) {

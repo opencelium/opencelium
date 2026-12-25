@@ -92,6 +92,8 @@ The third limit keeps many starts from using all memory of core. Thus each core 
 
 - The start needs `execute` on the workflow, and the read of a run record needs `view` on it (workflows-access spec).
 - Without access to the workflow, the 2 endpoints give 404, the same as for an unknown key. With `view` only, a start gets 403.
+- At a start, core reads the sender from the database, the same as for a change of a workflow (workflows-access spec). A deleted sender gets 401.
+- A sender with the role `ADMIN` in the session JWT gets 403 when it is locked or has no stored role `ADMIN`. This applies also with an ACL entry, but not to the owner of the workflow.
 - After the delete of a workflow, its run records give 404 (assumption).
 - Each endpoint uses only the workflows and the run records of the current tenant (decision 15).
 
@@ -100,7 +102,8 @@ The third limit keeps many starts from using all memory of core. Thus each core 
 - An open run uses a connector until its end, also after its owner lost `execute` or got a lock. A waiting run can also start then. Only the stop of a run ends it earlier.
 - A lock stops each workflow of that OpenCelium user, until an admin removes the lock or deletes the OpenCelium user (users-delete spec).
 - An owner with role mapping keeps the stored role `ADMIN` until its next login (decision 59). Only a lock or a delete stops its runs.
-- A locked sender with `execute` can start a run until the session JWT expires (decision 70).
+- A locked sender without the role `ADMIN` can start a run with the `execute` of an ACL entry until the session JWT expires (decision 70).
+- A locked or deleted OpenCelium user, or a removed tenant admin, can read run records until the session JWT expires (decisions 56, 60, 70).
 - An OpenCelium user with `view` sees in a run record which connectors and global variables the owner cannot use. `values-missing` also shows the names of required items, without access to the connector or its invoker (decisions 41, 44).
 - `runs.max-waiting-size-mb` counts all tenants together. Thus 1 tenant of the cloud mode can stop the starts of the others.
 - A run record keeps the username of the sender after the delete of that OpenCelium user.

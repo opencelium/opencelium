@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * An installation admin reads and changes the limits of a run through the settings API: 3 limits of the execution data,
- * and 2 limits of the calculation of an expression. Each limit is a whole number:
+ * 2 limits of the calculation of an expression, and the limit of the wait of a run. Each limit is a whole number:
  * <ul>
  * <li>{@code runs.max-response-size-mb}, the largest body that a path reads: 1 to 100, with the default 20.</li>
  * <li>{@code runs.max-path-seconds}, the time of the evaluations of 1 answer: 1 to 60, with the default 5.</li>
@@ -37,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <li>{@code runs.max-expression-memory-mb}, the memory of the values of 1 calculation: 10 to 10000, with the default
  * 500.</li>
  * <li>{@code runs.max-expression-seconds}, the time of 1 calculation: 1 to 60, with the default 5.</li>
+ * <li>{@code runs.max-wait-minutes}, the longest wait of a run for its start: 1 to 10080, with the default 60.</li>
  * </ul>
  * A value outside its bounds changes nothing, and the value {@code null} resets a limit to its default. Each limit is a
  * setting of the installation: core keeps it in the installation settings, and a feature reads it without a current
@@ -75,7 +76,7 @@ class RunLimitSettingsIntegrationTest {
 
 	@ParameterizedTest(name = "{0} is {1}")
 	@CsvSource({ "runs.max-response-size-mb, 20", "runs.max-path-seconds, 5", "runs.max-path-memory-mb, 1000",
-			"runs.max-expression-memory-mb, 500", "runs.max-expression-seconds, 5" })
+			"runs.max-expression-memory-mb, 500", "runs.max-expression-seconds, 5", "runs.max-wait-minutes, 60" })
 	void getGivesTheDefaultOfTheLimitWhenTheDatabaseHasNoValue(String key, int defaultValue) {
 		MvcTestResult read = SettingsRequests.read(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
 
@@ -87,7 +88,8 @@ class RunLimitSettingsIntegrationTest {
 	@CsvSource({ "runs.max-response-size-mb, 1", "runs.max-response-size-mb, 100", "runs.max-path-seconds, 1",
 			"runs.max-path-seconds, 60", "runs.max-path-memory-mb, 128", "runs.max-path-memory-mb, 10000",
 			"runs.max-expression-memory-mb, 10", "runs.max-expression-memory-mb, 10000",
-			"runs.max-expression-seconds, 1", "runs.max-expression-seconds, 60" })
+			"runs.max-expression-seconds, 1", "runs.max-expression-seconds, 60", "runs.max-wait-minutes, 1",
+			"runs.max-wait-minutes, 10080" })
 	void patchGivesTheNewLimitWhenTheValueIsTheLowestOrTheHighestValidValue(String key, int value) {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 
@@ -103,7 +105,8 @@ class RunLimitSettingsIntegrationTest {
 	@CsvSource({ "runs.max-response-size-mb, 0", "runs.max-response-size-mb, 101", "runs.max-path-seconds, 0",
 			"runs.max-path-seconds, 61", "runs.max-path-memory-mb, 127", "runs.max-path-memory-mb, 10001",
 			"runs.max-expression-memory-mb, 9", "runs.max-expression-memory-mb, 10001",
-			"runs.max-expression-seconds, 0", "runs.max-expression-seconds, 61" })
+			"runs.max-expression-seconds, 0", "runs.max-expression-seconds, 61", "runs.max-wait-minutes, 0",
+			"runs.max-wait-minutes, 10081" })
 	void patchGivesInvalidSettingsAndChangesNothingWhenTheValueIsOutsideTheBoundsOfTheLimit(String key, int value) {
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
 				changeBody(key, String.valueOf(value)));
@@ -118,7 +121,7 @@ class RunLimitSettingsIntegrationTest {
 	@ParameterizedTest(name = "{0} from {1} to {2}")
 	@CsvSource({ "runs.max-response-size-mb, 50, 20", "runs.max-path-seconds, 30, 5",
 			"runs.max-path-memory-mb, 512, 1000", "runs.max-expression-memory-mb, 50, 500",
-			"runs.max-expression-seconds, 30, 5" })
+			"runs.max-expression-seconds, 30, 5", "runs.max-wait-minutes, 1, 60" })
 	void patchGivesTheDefaultOfTheLimitWhenTheValueIsNull(String key, int changed, int defaultValue) {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 		assertThat(SettingsRequests.change(mvc, admin, changeBody(key, String.valueOf(changed))))
@@ -136,7 +139,7 @@ class RunLimitSettingsIntegrationTest {
 	@CsvSource({ "runs.max-response-size-mb, max-response-size-mb, 50", "runs.max-path-seconds, max-path-seconds, 30",
 			"runs.max-path-memory-mb, max-path-memory-mb, 512",
 			"runs.max-expression-memory-mb, max-expression-memory-mb, 50",
-			"runs.max-expression-seconds, max-expression-seconds, 30" })
+			"runs.max-expression-seconds, max-expression-seconds, 30", "runs.max-wait-minutes, max-wait-minutes, 1" })
 	void patchKeepsTheLimitInTheInstallationSettingsWhenAnInstallationAdminChangesIt(String key, String name,
 			int value) {
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
@@ -155,7 +158,7 @@ class RunLimitSettingsIntegrationTest {
 	@ParameterizedTest(name = "{0} from {1} to {2}")
 	@CsvSource({ "runs.max-response-size-mb, 20, 50", "runs.max-path-seconds, 5, 30",
 			"runs.max-path-memory-mb, 1000, 512", "runs.max-expression-memory-mb, 500, 50",
-			"runs.max-expression-seconds, 5, 30" })
+			"runs.max-expression-seconds, 5, 30", "runs.max-wait-minutes, 60, 1" })
 	void integerGivesTheChangedLimitWithoutACurrentTenantWhenAnInstallationAdminChangedIt(String key,
 			int defaultValue, int changed) {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
