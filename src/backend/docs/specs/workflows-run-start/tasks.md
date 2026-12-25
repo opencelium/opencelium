@@ -32,7 +32,7 @@ From task 4, an example test helps with the hand tests, because a person cannot 
 - **Hand test:** 1. Run the example test with a connector; expect a ciphertext for the password. 2. Decrypt that ciphertext in the example test; expect the password. 3. Damage the stored secret and start; expect `data-not-readable`. 4. Search the application log for the password; expect nothing.
 - **Size:** approximately 350 lines
 - **Depends on:** task 5
-- **Status:** open
+- **Status:** in work
 
 ## Task 6: feat(core): add the global variables to the job message
 - **Criteria:** WRS-03 (a global variable), WRS-08 (a secret global variable, the global proxy)

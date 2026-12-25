@@ -6,14 +6,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.json.JSONException;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -43,8 +47,10 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.OpenedSecrets;
 import io.opencelium.core.testsupport.RunRequests;
 import io.opencelium.core.testsupport.SettingsRequests;
+import io.opencelium.core.testsupport.StoredConnectors;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.assertion.RunAssertions;
 import io.opencelium.core.testsupport.fake.RecordedJobMessages;
@@ -52,14 +58,16 @@ import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 import io.opencelium.execution.secrets.EngineKeys;
 import io.opencelium.execution.secrets.JobMessageOpen;
+import io.opencelium.execution.secrets.OpenedJobMessage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * The job message has the data of each connector of the workflow with its effective proxy, and for each node the parts of
- * its invoker operation that the engine uses. It has no secret of a connector: no value that core keeps as a secret, no
- * text whose item is protected at the start of the run, and no proxy password.
+ * its invoker operation that the engine uses. It has each secret of a connector only as a ciphertext: a value that core
+ * keeps as a secret, a text whose item is protected at the start of the run, and the password of the effective proxy. A
+ * run with a secret that core cannot read or decrypt fails, and the engine gets no job message.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -70,6 +78,8 @@ class JobMessageConnectorIntegrationTest {
 	private static final String STATUS_DESK_FILE = "status-desk.xml";
 
 	private static final String STATUS_DESK_URL = "https://status.example.org";
+
+	private static final String PROXY_URL = "http://proxy.acme.com:3128";
 
 	@TempDir
 	static Path dataDir;
@@ -146,35 +156,70 @@ class JobMessageConnectorIntegrationTest {
 	/** Core keeps the value as the make wrote it: as a text in the first case, and as a secret in the second one. */
 	@ParameterizedTest(name = "from {0} to {1}")
 	@CsvSource({ "public, protected", "protected, public" })
-	void startLeavesOutTheValueWhenTheInvokerChangedTheAccessOfItsItem(String atTheMake, String atTheStart) {
+	void startEncryptsTheValueWhenTheInvokerChangedTheAccessOfItsItem(String atTheMake, String atTheStart) {
 		LoggedInUser owner = aMember();
 		String team = "Team-" + UUID.randomUUID();
 		String connector = makeAConnector(owner, statusDesk(atTheMake),
 				Map.of("url", STATUS_DESK_URL, "apiKey", apiKey, "team", team));
 		String key = make(owner, WorkflowFixture.withNode("getStatus_1", operation(connector)));
-		assertThat(InvokerRequests.keysOf(InvokerRequests.uploadWithReplace(mvc, owner.sessionJwt(),
-				InvokerRequests.xmlFile(STATUS_DESK_FILE, statusDesk(atTheStart)))))
-			.as("the changed invoker").hasSize(1);
+		replaceTheInvoker(owner, statusDesk(atTheStart));
 
 		RunAssertions.assertWaiting(start(owner, key));
 
-		JobMessage message = open();
+		OpenedJobMessage opened = opened();
+		JobMessage message = opened.message();
 		assertThat(message.connectors()).as("the connectors").containsOnlyKeys(connector);
 		ConnectorData data = message.connectors().get(connector);
 		assertThat(data.publicValues()).as("the public values").isEqualTo(Map.of("url", STATUS_DESK_URL));
 		assertThat(data.config()).extracting(ConfigItem::name, ConfigItem::access)
 			.containsExactly(tuple("url", "public"), tuple("apiKey", "protected"), tuple("team", "protected"));
 		assertThat(JSON.writeValueAsString(message)).as("the opened data").doesNotContain(team, apiKey);
+		assertThat(OpenedSecrets.ofItems(opened, connector)).as("the decrypted secrets")
+			.isEqualTo(Map.of("apiKey", apiKey, "team", team));
 	}
 
-	/** A connector has the proxy mode {@code inherit} when its make gives no proxy. */
+	/** Core still keeps the value of the item {@code team} as a secret of the connector. */
 	@Test
-	void startGivesTheEngineTheGlobalProxyWithoutItsPasswordWhenTheConnectorInheritsIt() {
-		String proxyPassword = "Pw-" + UUID.randomUUID();
+	void startLeavesOutTheSecretWhenTheInvokerNoLongerHasItsItem() {
+		LoggedInUser owner = aMember();
+		String connector = makeAConnector(owner, statusDesk("protected"),
+				Map.of("url", STATUS_DESK_URL, "apiKey", apiKey, "team", "Team-" + UUID.randomUUID()));
+		String key = make(owner, WorkflowFixture.withNode("getStatus_1", operation(connector)));
+		replaceTheInvoker(owner, InvokerFiles.statusDesk("{url}/status", true, ""));
+
+		RunAssertions.assertWaiting(start(owner, key));
+
+		assertThat(OpenedSecrets.ofItems(opened(), connector)).as("the decrypted secrets")
+			.isEqualTo(Map.of("apiKey", apiKey));
+	}
+
+	/**
+	 * A connector has the proxy mode {@code inherit} when its make gives no proxy. The proxy password has a ciphertext of its
+	 * own for each connector, because a ciphertext decrypts only at its place.
+	 */
+	@Test
+	void startGivesTheEngineTheGlobalProxyWithItsEncryptedPasswordWhenTwoConnectorsInheritIt() {
+		String proxyPassword = aProxyPassword();
+		setTheGlobalProxy(PROXY_URL, proxyPassword);
+		LoggedInUser owner = aMember();
+		Map<String, String> values = Map.of("url", STATUS_DESK_URL, "apiKey", apiKey);
+		String first = makeAConnector(owner, statusDesk("public"), values);
+		String second = makeAConnector(owner, statusDesk("public"), values);
+
+		RunAssertions.assertWaiting(start(owner, make(owner, WorkflowFixture
+			.withNodes(Map.of("getStatus_1", operation(first), "getStatus_2", operation(second))))));
+
+		OpenedJobMessage opened = opened();
+		assertThat(opened.message().connectors()).as("the connectors").containsOnlyKeys(first, second);
+		assertProxy(opened, first, proxyPassword, List.of("localhost", "*.acme.com"));
+		assertProxy(opened, second, proxyPassword, List.of("localhost", "*.acme.com"));
+	}
+
+	@Test
+	void startGivesTheEngineTheGlobalProxyWithoutALoginWhenItHasOnlyAUrl() {
 		SettingsRequests.set(mvc, "proxy.servers", """
-				[ { "id": "main", "url": "http://proxy.acme.com:3128", "username": "oc-proxy", "password": "%s",
-				    "no-proxy-hosts": ["localhost", "*.acme.com"] } ]
-				""".formatted(proxyPassword));
+				[ { "id": "main", "url": "%s" } ]
+				""".formatted(PROXY_URL));
 		LoggedInUser owner = aMember();
 		String connector = makeAConnector(owner, statusDesk("public"), Map.of("url", STATUS_DESK_URL, "apiKey", apiKey));
 
@@ -184,8 +229,52 @@ class JobMessageConnectorIntegrationTest {
 		JobMessage message = open();
 		assertThat(message.connectors()).as("the connectors").containsOnlyKeys(connector);
 		assertThat(message.connectors().get(connector).proxy()).as("the proxy")
-			.isEqualTo(new ProxyData("http://proxy.acme.com:3128", "oc-proxy", List.of("localhost", "*.acme.com")));
-		assertThat(JSON.writeValueAsString(message)).as("the opened data").doesNotContain(proxyPassword);
+			.isEqualTo(new ProxyData(PROXY_URL, null, null, List.of()));
+	}
+
+	@Test
+	void startGivesTheEngineTheOwnProxyWithItsEncryptedPasswordWhenAGlobalProxyIsSetToo() {
+		setTheGlobalProxy("http://global.acme.com:3128", aProxyPassword());
+		String ownPassword = aProxyPassword();
+		LoggedInUser owner = aMember();
+		String connector = makeAConnectorWithItsOwnProxy(owner, ownPassword);
+
+		RunAssertions.assertWaiting(
+				start(owner, make(owner, WorkflowFixture.withNode("getStatus_1", operation(connector)))));
+
+		OpenedJobMessage opened = opened();
+		assertThat(opened.message().connectors()).as("the connectors").containsOnlyKeys(connector);
+		assertProxy(opened, connector, ownPassword, List.of());
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("secretsThatCoreCannotRead")
+	void startFailsWithDataNotReadableWhenCoreCannotReadASecret(BiConsumer<MongoTemplate, String> damage)
+			throws JSONException {
+		LoggedInUser owner = aMember();
+		String connector = makeAConnectorWithItsOwnProxy(owner, aProxyPassword());
+		String key = make(owner, WorkflowFixture.withNode("getStatus_1", operation(connector)));
+		damage.accept(mongo, connector);
+
+		MvcTestResult failed = start(owner, key);
+
+		RunAssertions.assertFailed(failed, """
+				[ { "code": "data-not-readable" } ]
+				""");
+		assertThat(jobMessages.all()).as("the job messages of the failed start").isEmpty();
+		MvcTestResult read = RunRequests.read(mvc, owner.sessionJwt(), RunRequests.runOf(failed));
+		assertThat(read).as("the read of the run record").hasStatusOk();
+		assertThat(WorkflowRequests.fieldsOf(read)).as("the run record").isEqualTo(WorkflowRequests.fieldsOf(failed));
+	}
+
+	static Stream<Named<BiConsumer<MongoTemplate, String>>> secretsThatCoreCannotRead() {
+		return Stream.of(
+				Named.of("a damaged value", (mongo, connector) -> StoredConnectors.damageSecret(mongo,
+						StoredConnectors.secretIdOf(mongo, connector, "apiKey"))),
+				Named.of("a missing value", (mongo, connector) -> StoredConnectors.removeSecret(mongo,
+						StoredConnectors.secretIdOf(mongo, connector, "apiKey"))),
+				Named.of("a damaged proxy password", (mongo, connector) -> StoredConnectors.damageSecret(mongo,
+						StoredConnectors.proxySecretIdOf(mongo, connector))));
 	}
 
 	/** With this mode, the credentials of a connector never go through the proxy of the tenant admin. */
@@ -289,6 +378,43 @@ class JobMessageConnectorIntegrationTest {
 		return InvokerFiles.statusDesk("{url}/status", true, "<item name=\"team\" access=\"" + accessOfTeam + "\"/>");
 	}
 
+	private void replaceTheInvoker(LoggedInUser owner, String invokerFile) {
+		assertThat(InvokerRequests.keysOf(InvokerRequests.uploadWithReplace(mvc, owner.sessionJwt(),
+				InvokerRequests.xmlFile(STATUS_DESK_FILE, invokerFile))))
+			.as("the changed invoker").hasSize(1);
+	}
+
+	private static String aProxyPassword() {
+		return "Pw-" + UUID.randomUUID();
+	}
+
+	private void setTheGlobalProxy(String url, String password) {
+		SettingsRequests.set(mvc, "proxy.servers", """
+				[ { "id": "main", "url": "%s", "username": "oc-proxy", "password": "%s",
+				    "no-proxy-hosts": ["localhost", "*.acme.com"] } ]
+				""".formatted(url, password));
+	}
+
+	/** The connector has the proxy {@link #PROXY_URL}, and the data has its proxy password only as a ciphertext. */
+	private static void assertProxy(OpenedJobMessage opened, String connector, String password,
+			List<String> noProxyHosts) {
+		assertThat(opened.message().connectors().get(connector).proxy()).as("the proxy")
+			.extracting(ProxyData::url, ProxyData::username, ProxyData::noProxyHosts)
+			.containsExactly(PROXY_URL, "oc-proxy", noProxyHosts);
+		assertThat(JSON.writeValueAsString(opened.message())).as("the opened data").doesNotContain(password);
+		assertThat(OpenedSecrets.proxyPasswordOf(opened, connector)).as("the decrypted proxy password")
+			.isEqualTo(password);
+	}
+
+	/** Makes a connector from a new invoker, with the proxy URL {@link #PROXY_URL} and a value for each required item. */
+	private String makeAConnectorWithItsOwnProxy(LoggedInUser owner, String proxyPassword) {
+		ObjectNode body = ConnectorRequests.body("Desk " + UUID.randomUUID(),
+				InvokerChanges.upload(mvc, owner, STATUS_DESK_FILE, statusDesk("public")),
+				Map.of("url", STATUS_DESK_URL, "apiKey", apiKey));
+		body.set("proxy", ConnectorRequests.proxy("own", PROXY_URL, "oc-proxy", proxyPassword));
+		return ConnectorRequests.keyOf(ConnectorRequests.make(mvc, owner.sessionJwt(), body.toString()));
+	}
+
 	/** Makes a connector from a new invoker, without a proxy of its own. */
 	private String makeAConnector(LoggedInUser owner, String invokerFile, Map<String, String> values) {
 		String invoker = InvokerChanges.upload(mvc, owner, STATUS_DESK_FILE, invokerFile);
@@ -311,8 +437,12 @@ class JobMessageConnectorIntegrationTest {
 	}
 
 	/** The only job message since the last reset, as the engine opens it. */
+	private OpenedJobMessage opened() {
+		return new JobMessageOpen(engineKeys).open(jobMessages.single()).orElseThrow();
+	}
+
 	private JobMessage open() {
-		return new JobMessageOpen(engineKeys).open(jobMessages.single()).orElseThrow().message();
+		return opened().message();
 	}
 
 	private LoggedInUser aMember() {

@@ -10,6 +10,7 @@ import java.security.PublicKey;
 import java.security.SecureRandom;
 import java.security.Signature;
 import java.util.Arrays;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.zip.GZIPOutputStream;
 
@@ -18,6 +19,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.modulith.NamedInterface;
 
+import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.JobMessageForm;
 import io.opencelium.common.transport.JobMessageParts;
@@ -66,6 +68,29 @@ public final class JobMessageSeal {
 		this.engineKey = engineKey;
 		this.coreKey = coreKey;
 		this.maxDataBytes = maxDataBytes;
+	}
+
+	/**
+	 * @param secrets      the secret storage, which gives the secrets of a run at the moment of their encryption
+	 * @param maxDataBytes the most bytes of the data of 1 run, before the compression
+	 */
+	JobMessageSeal(Supplier<PublicKey> engineKey, Supplier<PrivateKey> coreKey, SecretProvider secrets,
+			long maxDataBytes) {
+		this(engineKey, coreKey, maxDataBytes);
+	}
+
+	/**
+	 * Each call makes a new key, so 2 calls never give the same bytes.
+	 *
+	 * @param run  the run ID, the same as in the data
+	 * @param data makes the data of the run; it gets the encryption of the secrets with the key of this run, which it uses
+	 *             only during this call
+	 * @return the complete bytes for the transport
+	 * @throws JobMessageTooLargeException when the data is above the limit; the seal then stops at the limit
+	 * @throws SecretNotReadableException  when a secret of the run does not exist or does not decrypt
+	 */
+	public byte[] seal(String run, Function<RunSecrets, JobMessage> data) {
+		throw new UnsupportedOperationException();
 	}
 
 	/**

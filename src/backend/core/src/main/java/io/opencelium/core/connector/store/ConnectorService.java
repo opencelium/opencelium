@@ -807,7 +807,7 @@ public final class ConnectorService implements SharedResource {
 				fields.getInteger(ConnectorDocument.TIMEOUT_SECONDS),
 				fields.getBoolean(ConnectorDocument.TLS_CERTIFICATE_CHECK), storedValuesOf(StoredValue.listOf(fields)),
 				fields.getList(ConnectorDocument.ADDRESSES, String.class, List.of()),
-				ConnectorDocument.proxyOf(StoredProxy.of(fields)));
+				ConnectorDocument.proxyOf(StoredProxy.of(fields)), Map.of(), null);
 	}
 
 	/** The secret ID of each value in the secret storage, by item name. */

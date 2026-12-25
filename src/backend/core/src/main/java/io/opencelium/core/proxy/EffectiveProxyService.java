@@ -73,7 +73,7 @@ public final class EffectiveProxyService {
 			.stream()
 			.findFirst()
 			.map(item -> new ProxyData((String) item.get(ProxySettingRule.URL), (String) item.get(ProxyConfig.USERNAME),
-					noProxyHostsOf(item)));
+					null, noProxyHostsOf(item)));
 	}
 
 	/**
@@ -90,9 +90,36 @@ public final class EffectiveProxyService {
 			Supplier<Optional<ProxyData>> global) {
 		return switch (mode) {
 			case NONE -> Optional.empty();
-			case OWN -> Optional.of(new ProxyData(ownUrl, ownUsername, List.of()));
+			case OWN -> Optional.of(new ProxyData(ownUrl, ownUsername, null, List.of()));
 			case INHERIT -> global.get();
 		};
+	}
+
+	/**
+	 * The global proxy for the job message of a run, from 1 read of the settings. It gives the secret reference of the
+	 * proxy password and does not read the secret.
+	 *
+	 * @return the proxy; empty when the tenant has no global proxy
+	 */
+	public Optional<ProxyForRun> readGlobalProxy() {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
+	 * The effective proxy of a connector for the job message of a run, by the same levels as {@link #effectiveProxyOf}. It
+	 * reads no proxy password and no setting, so that each connector of a run can get the same global proxy.
+	 *
+	 * @param mode        the proxy mode of the connector
+	 * @param ownUrl      the proxy URL of the connector; used only for the mode {@code own}
+	 * @param ownUsername the proxy username, {@code null} for none; used only for the mode {@code own}
+	 * @param ownPassword the secret reference of the proxy password, {@code null} for none; used only for the mode
+	 *                    {@code own}
+	 * @param global      gives what {@link #readGlobalProxy} gave for this run; used only for the mode {@code inherit}
+	 * @return the proxy; empty when the requests go without a proxy
+	 */
+	public Optional<ProxyForRun> effectiveProxyForRun(ProxyMode mode, String ownUrl, String ownUsername,
+			SecretReference ownPassword, Supplier<Optional<ProxyForRun>> global) {
+		throw new UnsupportedOperationException();
 	}
 
 	/** The first item of the setting {@code proxy.servers}, which holds at most 1 item. */

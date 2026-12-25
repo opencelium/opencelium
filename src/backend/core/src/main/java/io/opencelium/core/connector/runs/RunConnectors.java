@@ -119,7 +119,8 @@ public final class RunConnectors {
 		return new ConnectorData(config, invoker.authentication(), publicValues, new HashSet<>(connector.addresses()),
 				connector.timeoutSeconds(), connector.tlsCertificateCheck(),
 				proxies.effectiveProxyForRun(proxy.mode(), proxy.url(), proxy.username(),
-						() -> run.globalProxy(proxies::globalProxyForRun)).orElse(null));
+						() -> run.globalProxy(proxies::globalProxyForRun)).orElse(null),
+				Map.of());
 	}
 
 }

@@ -1,19 +1,25 @@
 package io.opencelium.core.testsupport;
 
+import java.util.List;
+
 import com.mongodb.client.result.UpdateResult;
 import org.bson.Document;
+import org.bson.types.Binary;
 import org.bson.types.ObjectId;
 import org.springframework.data.mongodb.core.MongoTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Puts a stored connector in a state that no request gives. Each method writes the document in the collection
- * {@code connectors} directly.
+ * Puts a stored connector, or a secret that it names, in a state that no request gives, and finds the ID of such a secret.
+ * Each method uses the document in the collection {@code connectors} or in {@value StoredGlobalVariables#SECRETS_COLLECTION}
+ * directly, without the tenant limit.
  */
 public final class StoredConnectors {
 
 	private static final String CONNECTORS = "connectors";
+
+	private static final String CIPHERTEXT = "ciphertext";
 
 	private StoredConnectors() {
 	}
@@ -42,6 +48,51 @@ public final class StoredConnectors {
 			.updateOne(new Document("_id", key).append("tenantId", "self-host-tenant"),
 					new Document("$set", new Document("tenantId", "another-tenant")));
 		assertThat(update.getModifiedCount()).as("the connectors in another tenant").isEqualTo(1);
+	}
+
+	/** The ID of the secret that holds the value of the item. The secret storage must keep this value. */
+	public static String secretIdOf(MongoTemplate mongo, String key, String item) {
+		List<String> ids = connector(mongo, key).getList("values", Document.class)
+			.stream()
+			.filter(value -> item.equals(value.getString("item")))
+			.map(value -> value.getString("secretId"))
+			.toList();
+		assertThat(ids).as("the secret ID of the item %s", item).hasSize(1).doesNotContainNull();
+		return ids.getFirst();
+	}
+
+	/** The ID of the secret that holds the proxy password of the connector, which must have its own proxy with one. */
+	public static String proxySecretIdOf(MongoTemplate mongo, String key) {
+		String id = connector(mongo, key).getEmbedded(List.of("proxy", "passwordSecretId"), String.class);
+		assertThat(id).as("the secret ID of the proxy password").isNotNull();
+		return id;
+	}
+
+	/** Changes 1 byte of the stored ciphertext, so that the secret does not decrypt. */
+	public static void damageSecret(MongoTemplate mongo, String secretId) {
+		Document stored = mongo.getCollection(StoredGlobalVariables.SECRETS_COLLECTION)
+			.find(new Document("_id", secretId))
+			.first();
+		assertThat(stored).as("the stored secret").isNotNull();
+		byte[] ciphertext = stored.get(CIPHERTEXT, Binary.class).getData();
+		ciphertext[0] ^= 1;
+		UpdateResult update = mongo.getCollection(StoredGlobalVariables.SECRETS_COLLECTION)
+			.updateOne(new Document("_id", secretId), new Document("$set", new Document(CIPHERTEXT, ciphertext)));
+		assertThat(update.getModifiedCount()).as("the damaged secrets").isEqualTo(1);
+	}
+
+	/** Removes the secret, which must exist. The connector still names it. */
+	public static void removeSecret(MongoTemplate mongo, String secretId) {
+		long removed = mongo.getCollection(StoredGlobalVariables.SECRETS_COLLECTION)
+			.deleteOne(new Document("_id", secretId))
+			.getDeletedCount();
+		assertThat(removed).as("the removed secrets").isEqualTo(1);
+	}
+
+	private static Document connector(MongoTemplate mongo, String key) {
+		Document stored = mongo.getCollection(CONNECTORS).find(new Document("_id", key)).first();
+		assertThat(stored).as("the stored connector %s", key).isNotNull();
+		return stored;
 	}
 
 }
