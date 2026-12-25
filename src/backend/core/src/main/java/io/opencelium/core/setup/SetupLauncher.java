@@ -339,6 +339,7 @@ public final class SetupLauncher {
 			Predicate<String> variable) {
 		for (String argument : springArguments) {
 			if (argument.startsWith("--")) {
+				// The name as Boot reads it, up to the "=": with a space in its place, Boot does not know the property.
 				String name = argument.substring(2).split("=", 2)[0];
 				if (property.test(name.toLowerCase(Locale.ROOT))) {
 					return Optional.of(name);
@@ -369,13 +370,14 @@ public final class SetupLauncher {
 	private void rejectBootstrapProperties(List<String> springArguments) {
 		for (String argument : springArguments) {
 			if (argument.startsWith("--")) {
-				String name = argument.substring(2).split("=", 2)[0];
+				String name = LaunchArguments.propertyName(argument.substring(2));
 				if (isSetupBootstrapProperty(name)) {
 					throw environmentOnly(name, "--" + name);
 				}
 			}
 		}
-		for (String name : new TreeSet<>(systemProperties.stringPropertyNames())) {
+		for (String property : new TreeSet<>(systemProperties.stringPropertyNames())) {
+			String name = LaunchArguments.propertyName(property);
 			if (isSetupBootstrapProperty(name)) {
 				throw environmentOnly(name, "-D" + name);
 			}

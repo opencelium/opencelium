@@ -173,8 +173,7 @@ public final class MasterKeyStep implements SetupStep {
 	/**
 	 * The variables of the master key as the start would read them: not both, and each with a master key. The setup
 	 * stops before the guard, so the message names the variables, and it asks nothing, because each start reads them.
-	 * A master key in the key file variable by mistake is named, not quoted: the message of a missing file would
-	 * show it as a part of the path.
+	 * A master key in the key file variable by mistake is named, so the user knows which variable takes it.
 	 */
 	private static void checkVariables(Optional<String> keyVariable, Optional<EnvironmentSnapshot.Value> fileVariable,
 			EnvironmentSnapshot environment) {

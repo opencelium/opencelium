@@ -56,7 +56,18 @@ public record OpenCeliumProperties(DeploymentMode deploymentMode, Path dataDir, 
 	}
 
 	private static Optional<Path> masterKeyFile(Binder binder) {
-		return BootstrapProperties.read(binder, MASTER_KEY_FILE).map(value -> path(MASTER_KEY_FILE, value));
+		return BootstrapProperties.read(binder, MASTER_KEY_FILE).map(OpenCeliumProperties::masterKeyPath);
+	}
+
+	/** The value can be the master key itself by mistake, so neither the message nor a cause shows it. */
+	private static Path masterKeyPath(String value) {
+		try {
+			return absolute(value);
+		}
+		catch (InvalidPathException ex) {
+			throw new BootstrapPropertyException(MASTER_KEY_FILE,
+					MASTER_KEY_FILE + " is not a valid path: " + ex.getReason() + ".");
+		}
 	}
 
 	private static String required(Binder binder, String name) {
@@ -66,11 +77,15 @@ public record OpenCeliumProperties(DeploymentMode deploymentMode, Path dataDir, 
 
 	private static Path path(String name, String value) {
 		try {
-			return Path.of(value).toAbsolutePath().normalize();
+			return absolute(value);
 		}
 		catch (InvalidPathException ex) {
 			throw new BootstrapPropertyException(name, "'" + value + "' is not a valid path: " + ex.getReason(), ex);
 		}
+	}
+
+	private static Path absolute(String value) {
+		return Path.of(value).toAbsolutePath().normalize();
 	}
 
 }
