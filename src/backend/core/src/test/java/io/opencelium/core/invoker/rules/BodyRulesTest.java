@@ -25,9 +25,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * each {@code +xml} type. Form: {@code application/x-www-form-urlencoded}. Multipart: {@code multipart/form-data}.</li>
  * <li>Text or binary: each other media type. Such a body has no type, no fields and no items, and it has 1 error at the
  * body, whatever of them it has: the rules of the fields do not examine it.</li>
- * <li>A media type is a type and a subtype, without a wildcard and without a control character other than the tab. A
- * body with another contentType has no kind, so it has only this error: no rule of a kind and no rule of the fields
- * examines it.</li>
+ * <li>A media type is a type and a subtype, without a wildcard and without a control character other than the tab. The
+ * media type of a request also has no character outside ISO-8859-1, because a header cannot have it. A body with
+ * another contentType has no kind, so it has only this error: no rule of a kind and no rule of the fields examines
+ * it.</li>
  * <li>Only a JSON body has the attribute {@code graphql}, with the value {@code true} or {@code false}. A GraphQL body,
  * with {@code graphql="true"}, has the top-level field {@code query}, a text: the type {@code string} or no type.</li>
  * <li>An XML body is an object with exactly 1 top-level field, the root element. The root element is no attribute,
@@ -65,6 +66,21 @@ class BodyRulesTest {
 
 		assertThat(errorsOf(file))
 			.containsExactly(new Found(30, REQUEST_BODY + "/@contentType", "invalid-media-type"));
+	}
+
+	/**
+	 * Both bodies have the same media type and an indexed field outside an array. Core never sends the media type of a
+	 * response, so it is correct there, and the rules of the fields examine the field. The body of the request has only
+	 * the error of its media type.
+	 */
+	@Test
+	void checkGivesInvalidMediaTypeOnlyAtTheRequestWhenBothMediaTypesHaveACharacterOutsideIso88591() {
+		String body = "<body contentType=\"application/json; note=\u0416\"><field name=\"note\" index=\"0\"/></body>";
+		String file = withBodies("          " + body, "        " + body);
+
+		assertThat(errorsOf(file)).containsExactly(
+				new Found(19, RESPONSE_BODY + "/field[1]/@index", "indexed-field-not-allowed"),
+				new Found(27, REQUEST_BODY + "/@contentType", "invalid-media-type"));
 	}
 
 	/** A suffix, a parameter and another case of the letters make no error. */

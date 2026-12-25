@@ -87,6 +87,8 @@ class CheckErrorCodeTest {
 			array-option-not-allowed        | Only an array parameter has the attributes style and explode.
 			invalid-style                   | The style does not fit the place: matrix, label or simple for a path parameter; form, spaceDelimited or pipeDelimited for a query parameter.
 			content-type-header-not-allowed | A request has no header Content-Type. The contentType of the body gives it.
+			invalid-header-name             | 'The name of a request header has only letters A to Z or a to z, digits and the characters !#$%&''*+-.^_`|~.'
+			invalid-header-value            | The value of a request header has a line break, another control character or a character outside ISO-8859-1.
 			""")
 	void valuesHaveTheCodeWithItsFixedMessageWhenTheCodeIsAnErrorOfAParameterOrHeader(String code, String message) {
 		assertThat(CheckErrorCode.values()).filteredOn(error -> error.code().equals(code))

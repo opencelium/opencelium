@@ -157,6 +157,16 @@ public enum CheckErrorCode {
 	CONTENT_TYPE_HEADER_NOT_ALLOWED("content-type-header-not-allowed",
 			"A request has no header Content-Type. The contentType of the body gives it."),
 
+	/** The name of a request header is no token of HTTP, for example because it has a space. */
+	INVALID_HEADER_NAME("invalid-header-name",
+			"The name of a request header has only letters A to Z or a to z, digits and the characters "
+					+ "!#$%&'*+-.^_`|~."),
+
+	/** The text of a request header around its placeholders has a character that a header cannot have. */
+	INVALID_HEADER_VALUE("invalid-header-value",
+			"The value of a request header has a line break, another control character or a character outside "
+					+ "ISO-8859-1."),
+
 	/** The {@code contentType} of a body is no type and subtype, it has a wildcard, or it has a control character. */
 	INVALID_MEDIA_TYPE("invalid-media-type", "The contentType is not a media type such as application/json."),
 

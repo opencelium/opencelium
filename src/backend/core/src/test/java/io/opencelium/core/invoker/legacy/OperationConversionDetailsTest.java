@@ -13,6 +13,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.core.invoker.check.InvokerCheckRun;
 import io.opencelium.core.invoker.check.InvokerCheckService;
+import io.opencelium.core.invoker.model.CheckError;
 import io.opencelium.core.invoker.model.CheckResult;
 import io.opencelium.core.invoker.model.InvokerConfig;
 import io.opencelium.core.invoker.model.InvokerWarning;
@@ -39,13 +40,14 @@ import static org.mockito.Mockito.mock;
  * without a name gives no parameter.</li>
  * <li>A path parameter that the path names 2 times is 1 parameter, and 1 endpoint gives 1 warning
  * {@code path-parameter-renamed}, also for 2 renamed names.</li>
+ * <li>A header that no request can have stays as it is, so that the check names it.</li>
  * <li>An attribute of {@code success} or {@code fail} other than {@code status}, and their text, stay on the response,
  * so that the check names them.</li>
  * <li>The IDs of long names that repeat are different, at most 100 characters long, and found in a time that grows
  * with the number of operations and not with its square.</li>
  * </ul>
- * The tests read the converted element tree of the converter. The 1 test of a warning reads the check result, because
- * a warning reaches the HTTP client through the check.
+ * The tests read the converted element tree of the converter. The tests of a warning and of an error read the check
+ * result, because both reach the HTTP client through the check.
  */
 class OperationConversionDetailsTest {
 
@@ -185,6 +187,21 @@ class OperationConversionDetailsTest {
 		assertThat(result.warnings()).as("the conversion warnings")
 			.extracting(InvokerWarning::line, InvokerWarning::path, warning -> warning.code().code())
 			.containsExactly(tuple(10, "/invoker/operations/operation[1]/request/endpoint", "path-parameter-renamed"));
+	}
+
+	/** The header is on the line 11, below the endpoint. Its text is on its own line, so it has 2 line breaks. */
+	@Test
+	void checkGivesTheErrorsOfTheHeaderWhenAnOldRequestHasAHeaderThatNoRequestCanHave() {
+		String operation = oldOperation("GetVM", "GET", "{url}/api/vcenter/vm").replace("      </request>\n",
+				"        <header><item name=\"X Team\">\n          support\n        </item></header>\n      </request>\n");
+
+		CheckResult result = check(oldFile("", operation));
+
+		String header = "/invoker/operations/operation[1]/request/headers/header[1]";
+		assertThat(result.errors()).as("the errors")
+			.extracting(CheckError::line, CheckError::path, error -> error.code().code())
+			.containsExactly(tuple(11, header + "/@name", "invalid-header-name"),
+					tuple(11, header, "invalid-header-value"));
 	}
 
 	/**

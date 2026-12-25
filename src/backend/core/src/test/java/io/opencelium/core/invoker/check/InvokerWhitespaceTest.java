@@ -80,11 +80,11 @@ class InvokerWhitespaceTest {
 	@Test
 	void checkKeepsTheSpacesAroundTheValueWhenTheTextOfAHeaderHasACharacterOtherThanSpaces() {
 		String file = InvokerFiles.example().replace("<header name=\"X-Api-Key\">{apiKey}</header>",
-				"<header name=\"X-Api-Key\">\n  {apiKey}\n</header>");
+				"<header name=\"X-Api-Key\">  {apiKey} </header>");
 
 		JsonNode header = invokerOf(file).at("/operations/0/request/headers/0");
 
-		assertThat(header.path("value").asString()).isEqualTo("\n  {apiKey}\n");
+		assertThat(header.path("value").asString()).isEqualTo("  {apiKey} ");
 	}
 
 	@Test
