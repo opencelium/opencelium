@@ -18,6 +18,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import io.opencelium.core.config.BootstrapProperties;
 import io.opencelium.core.config.BootstrapPropertyException;
 import io.opencelium.core.testsupport.LocalMongo;
+import io.opencelium.core.testsupport.fake.FailingDnsClientProvider;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -74,8 +75,10 @@ class MongoStartupPingTest {
 
 	@Test
 	void srvLookupFailureIsReportedAsSuch() {
+		String uri = "mongodb+srv://" + FailingDnsClientProvider.UNKNOWN_HOST + "/opencelium";
+
 		assertTimeoutPreemptively(Duration.ofSeconds(10), () -> assertThatExceptionOfType(BootstrapPropertyException.class)
-				.isThrownBy(() -> ping.verify(connection("mongodb+srv://cluster0.no-such-host.invalid/opencelium")))
+				.isThrownBy(() -> ping.verify(connection(uri)))
 				.withMessageContaining("host not found (SRV lookup failed)"));
 	}
 

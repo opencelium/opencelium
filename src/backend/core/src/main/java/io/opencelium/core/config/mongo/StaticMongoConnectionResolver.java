@@ -278,6 +278,12 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 							+ (secret ? ENCODING_HINT : ex.getMessage()) + ".",
 					null, secret ? null : ex);
 		}
+		catch (MongoConfigurationException ex) {
+			// With the protocol mongodb+srv the driver reads the TXT record of the host while Boot builds the connection.
+			throw new BootstrapPropertyException(addressProperties.getFirst(),
+					"The connection string built from " + String.join(", ", addressProperties) + " cannot be used: "
+							+ ex.getMessage() + ".", ex);
+		}
 	}
 
 	private static BootstrapPropertyException withoutUsername(String property) {

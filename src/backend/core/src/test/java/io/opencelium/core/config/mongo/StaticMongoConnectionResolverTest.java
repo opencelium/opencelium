@@ -244,6 +244,19 @@ class StaticMongoConnectionResolverTest {
 	}
 
 	@Test
+	void hostStyleSrvAddressWhoseDnsLookupFailsStopsNamingThePropertiesWithoutThePassword() {
+		environment.setProperty(MONGODB_HOST, FailingDnsClientProvider.FAILING_HOST);
+		environment.setProperty("spring.mongodb.protocol", "mongodb+srv");
+		environment.setProperty(MONGODB_USERNAME, "oc");
+		environment.setProperty(MONGODB_PASSWORD, "s3cret");
+
+		assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> resolver(SELF_HOST))
+				.withMessageContaining("spring.mongodb.host").withMessageContaining("spring.mongodb.protocol")
+				.withMessageContaining(FailingDnsClientProvider.FAILING_HOST).withMessageNotContaining("s3cret")
+				.satisfies(failure -> assertThat(failure.propertyName()).isEqualTo("spring.mongodb.host"));
+	}
+
+	@Test
 	void parseUriAppliesTheRulesOfTheStartWithoutAnEnvironment() {
 		assertThat(StaticMongoConnectionResolver.parseUri("mongodb://db.example:27017/oc_prod").databaseName())
 				.isEqualTo("oc_prod");

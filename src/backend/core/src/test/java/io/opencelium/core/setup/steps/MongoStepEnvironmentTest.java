@@ -23,6 +23,7 @@ import io.opencelium.core.setup.values.SetupValues;
 import io.opencelium.core.setup.values.ValueKey;
 import io.opencelium.core.setup.values.ValueSource;
 import io.opencelium.core.testsupport.LocalMongo;
+import io.opencelium.core.testsupport.fake.FailingDnsClientProvider;
 import io.opencelium.core.testsupport.fake.ScriptedConsoleIo;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -223,6 +224,22 @@ class MongoStepEnvironmentTest {
 		assertThat(ex.lines().getFirst()).startsWith("Bad value: SPRING_MONGODB_HOST in the environment: ");
 		assertThat(ex.getMessage()).contains("remove the variable");
 		assertThat(console.output()).doesNotContain(MENU_QUESTION);
+	}
+
+	@Test
+	void runStopsAndNamesTheVariableWhenTheDnsLookupOfTheHostVariablesFails() {
+		SetupContext context = withVariables(Map.of("SPRING_MONGODB_PROTOCOL", "mongodb+srv", "SPRING_MONGODB_HOST",
+				FailingDnsClientProvider.FAILING_HOST, "SPRING_MONGODB_USERNAME", "oc", "SPRING_MONGODB_PASSWORD",
+				"s3cret"));
+
+		SetupFailedException ex = assertThatExceptionOfType(SetupFailedException.class)
+				.isThrownBy(() -> step(ANSWERS).run(context, prompter)).actual();
+
+		assertThat(ex.exitCode()).isEqualTo(1);
+		assertThat(ex.lines().getFirst()).startsWith("Bad value: SPRING_MONGODB_HOST in the environment: ");
+		assertThat(ex.getMessage()).contains(FailingDnsClientProvider.FAILING_HOST, "remove the variable")
+				.doesNotContain("s3cret");
+		assertThat(console.output()).doesNotContain(MENU_QUESTION).doesNotContain("s3cret");
 	}
 
 	@Test
