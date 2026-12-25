@@ -1,5 +1,7 @@
 package io.opencelium.execution.ocel;
 
+import java.lang.management.ManagementFactory;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.AbstractList;
 import java.util.AbstractMap;
@@ -16,10 +18,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
+import com.sun.management.ThreadMXBean;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.execution.ocel.CalculationResult.Failed;
 import io.opencelium.execution.testsupport.fake.FakeRunValues;
@@ -42,11 +46,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A run gives each calculation 2 limits, and a calculation above a limit gives an error that names this limit:
  * <ul>
- * <li>The memory limit is for all values that 1 calculation reads, and for the search with a pattern. A value that it
- * does not read does not count. The position is the start of the reference whose value goes above the limit, or of the
- * operator with the pattern.</li>
+ * <li>The memory limit is for all values that 1 calculation reads, for the results of its functions, and for the search
+ * with a pattern. A value that it does not read does not count. The position is the start of the reference whose value
+ * goes above the limit, of the function with the result, or of the operator with the pattern.</li>
  * <li>The time limit is for the work of all parts of 1 calculation. The time of the answers of the run does not count.
- * The position is the start of the operator that works at the end of the time.</li>
+ * The position is the start of the operator or of the function that works at the end of the time.</li>
  * </ul>
  * The error is no missing value, so no operator hides it. The tests control the clock of a calculation where the time is
  * important.
@@ -57,6 +61,9 @@ class CalculationLimitsTest {
 
 	/** The full text must be read to know that it is no number. */
 	private static final String LARGE_DIGITS = "1".repeat(20 * MB) + "a";
+
+	/** It needs some bytes, and its text without an exponent has 1,000 characters. */
+	private static final BigDecimal NUMBER_WITH_A_LONG_TEXT = new BigDecimal("1e999");
 
 	/** Values with this many elements give the calculation much more than 1 look at the clock. */
 	private static final int MANY = 100_000;
@@ -332,6 +339,97 @@ class CalculationLimitsTest {
 		assertCalculated("false", value(expression, new FakeRunValues(), new CalculationLimits(500, 60)));
 	}
 
+	/**
+	 * Each argument needs less than the limit of 60 MB, and only the result goes above it. A text needs 42 MB as an
+	 * argument and in the result. The JSON list with 1 million empty objects is a text of 6 MB and a value of 85 MB. Each
+	 * of the 40,000 numbers is small, but has 1,000 characters in the JSON text.
+	 * <p>
+	 * The object has 1 field, whose name is as long as the large text. A read that counts only its long text values does
+	 * not see the memory of such a name.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			toJson({#global.text}) exists                  ; 0
+			text([{#global.text}]) exists                  ; 0
+			toJson({#global.numbers}) exists               ; 0
+			parseJson({#global.jsonText}) exists           ; 0
+			parseJson({#global.jsonName}) exists           ; 0
+			true && parseJson({#global.jsonList}) exists   ; 8
+			""")
+	void valueGivesAboveLimitOnlyWhenTheMemoryLimitIsTooSmallForTheResultOfAFunction(String expression, int position) {
+		FakeRunValues large = new FakeRunValues().withValue("{#global.text}", LARGE_TEXT)
+			.withValue("{#global.numbers}", Collections.nCopies(40_000, NUMBER_WITH_A_LONG_TEXT))
+			.withValue("{#global.jsonText}", "\"" + LARGE_TEXT + "\"")
+			.withValue("{#global.jsonName}", "{\"" + LARGE_TEXT + "\":1}")
+			.withValue("{#global.jsonList}", jsonListOf("{}", 1_000_000));
+
+		assertAboveMemory(position, value(expression, large, new CalculationLimits(60, 60)));
+		assertCalculated("true", value(expression, large, new CalculationLimits(500, 60)));
+	}
+
+	/**
+	 * The full result needs 100 MB or more of the memory of the thread. The calculation counts the memory of each part
+	 * before it makes the part, so it ends when the thread has used only a part of that.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "parseJson({#global.jsonList})", "toJson({#global.numbers})" })
+	void valueEndsBeforeTheFullResultIsInTheMemoryWhenTheResultOfAFunctionIsAboveTheMemoryLimit(String expression) {
+		FakeRunValues large = new FakeRunValues().withValue("{#global.jsonList}", jsonListOf("{}", 2_000_000))
+			.withValue("{#global.numbers}", Collections.nCopies(100_000, NUMBER_WITH_A_LONG_TEXT));
+		ThreadMXBean memory = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+		long before = memory.getCurrentThreadAllocatedBytes();
+
+		CalculationResult<Object> result = value(expression, large, new CalculationLimits(15, 60));
+
+		long usedMb = (memory.getCurrentThreadAllocatedBytes() - before) / MB;
+		assertAboveMemory(0, result);
+		assertTrue(usedMb < 60, () -> "the calculation used " + usedMb + " MB");
+	}
+
+	/** Each look at the clock is 50 ms after the look before it, so 20 looks end the time of 1 second. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			number({#large_1.rs.body.$})                   ; 0
+			true && number({#large_1.rs.body.$}) == 5      ; 8
+			toJson({#global.text})                         ; 0
+			text([{#global.text}])                         ; 0
+			parseJson({#global.jsonText})                  ; 0
+			true && parseJson({#global.jsonList}) exists   ; 8
+			""")
+	void valueGivesAboveLimitWhenTheTimeEndsDuringTheWorkOfAFunctionWithALargeText(String expression, int position) {
+		FakeRunValues large = withLargeDigits().withValue("{#global.text}", LARGE_TEXT)
+			.withValue("{#global.jsonText}", "\"" + LARGE_TEXT + "\"")
+			.withValue("{#global.jsonList}", jsonListOf("5", 10_000_000));
+
+		CalculationResult<Object> result = new Calculation(clockWithTimeForEachLook()).value(prepared(expression), large,
+				new CalculationLimits(500, 1));
+
+		assertAboveTime(result);
+		assertFailed(CalculationError.ABOVE_LIMIT, position, result);
+	}
+
+	/**
+	 * The count of the memory reads each element 1 time, and it needs no time here. Then the function reads the elements
+	 * again for the text: each one needs 0.1 ms, and all of them 10 seconds.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@EnumSource(Form.class)
+	void valueEndsTheWriteOfAJsonTextBeforeTheLastElementWhenTheTimeEnds(Form form) {
+		AtomicInteger readElements = new AtomicInteger();
+		FakeRunValues values = new FakeRunValues().withValue("{#global.value}", form.valueWith(() -> {
+			if (readElements.incrementAndGet() > MANY) {
+				now.addAndGet(TIME_OF_AN_ELEMENT);
+			}
+		}));
+
+		CalculationResult<Object> result = new Calculation(now::get)
+			.value(prepared("true && toJson({#global.value}) exists"), values, new CalculationLimits(500, 1));
+
+		assertAboveTime(result);
+		assertFailed(CalculationError.ABOVE_LIMIT, 8, result);
+		assertEndedBeforeTheLastElement(readElements.get() - MANY);
+	}
+
 	/** The text is large, but it is not above a limit, so the search reads all of it and gives the result. */
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
@@ -459,6 +557,11 @@ class CalculationLimitsTest {
 
 	private static FakeRunValues withLargeDigits() {
 		return new FakeRunValues().withValue("{#large_1.rs.body.$}", LARGE_DIGITS);
+	}
+
+	/** @return the JSON text of a list that has the element this many times */
+	private static String jsonListOf(String element, int times) {
+		return "[" + (element + ",").repeat(times - 1) + element + "]";
 	}
 
 	/** @return a clock that gives a time 50 ms after the time before it at each look */

@@ -6,20 +6,23 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** The functions of an expression, each with its name and its number of arguments. */
+/**
+ * The functions of an expression, each with its name, its number of arguments and the rule for its result. A function
+ * without a rule is a part of the language, but a calculation does not have it.
+ */
 public enum ExpressionFunction {
 
 	/** {@code number(value)}: the value as a number. */
-	NUMBER("number", 1),
+	NUMBER("number", 1, TypeFunctions::number),
 
 	/** {@code text(value)}: the value as a text. */
-	TEXT("text", 1),
+	TEXT("text", 1, ValueText::ofEachType),
 
 	/** {@code boolean(value)}: the value as {@code true} or {@code false}. */
-	BOOLEAN("boolean", 1),
+	BOOLEAN("boolean", 1, TypeFunctions::truthValue),
 
 	/** {@code type(value)}: the name of the type of the value as a text. */
-	TYPE("type", 1),
+	TYPE("type", 1, (argument, _, _) -> ValueType.of(argument).text()),
 
 	/** {@code lower(text)}: the text in small letters. */
 	LOWER("lower", 1),
@@ -67,10 +70,10 @@ public enum ExpressionFunction {
 	ENTRIES("entries", 1),
 
 	/** {@code parseJson(text)}: the value of a JSON text. */
-	PARSE_JSON("parseJson", 1),
+	PARSE_JSON("parseJson", 1, TypeFunctions::valueOfJson),
 
 	/** {@code toJson(value)}: the JSON text of the value. */
-	TO_JSON("toJson", 1),
+	TO_JSON("toJson", 1, ValueJson::textOf),
 
 	/** {@code base64(text)}: the Base64 form of the text. */
 	BASE64("base64", 1),
@@ -88,14 +91,26 @@ public enum ExpressionFunction {
 
 	private final int maxArguments;
 
+	/** {@code null} for a function that a calculation does not have. */
+	private final FunctionRule rule;
+
 	ExpressionFunction(String text, int arguments) {
 		this(text, arguments, arguments);
 	}
 
 	ExpressionFunction(String text, int minArguments, int maxArguments) {
+		this(text, minArguments, maxArguments, null);
+	}
+
+	ExpressionFunction(String text, int arguments, FunctionRule rule) {
+		this(text, arguments, arguments, rule);
+	}
+
+	ExpressionFunction(String text, int minArguments, int maxArguments, FunctionRule rule) {
 		this.text = text;
 		this.minArguments = minArguments;
 		this.maxArguments = maxArguments;
+		this.rule = rule;
 	}
 
 	/** @return the function with the name; empty for each other word. The name is case-sensitive. */
@@ -111,6 +126,11 @@ public enum ExpressionFunction {
 	/** @return {@code true} when the function can have this number of arguments */
 	boolean takes(int arguments) {
 		return arguments >= minArguments && arguments <= maxArguments;
+	}
+
+	/** @return the rule for the result; empty for a function that a calculation does not have */
+	Optional<FunctionRule> rule() {
+		return Optional.ofNullable(rule);
 	}
 
 }

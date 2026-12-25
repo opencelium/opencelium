@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
-import java.util.function.LongConsumer;
 import java.util.function.Supplier;
 
 import com.fasterxml.jackson.core.JsonFactory;
@@ -168,64 +167,99 @@ final class ResponseDocuments {
 	}
 
 	private Document readJson(JsonParser parser) throws IOException {
+		return switch (read(parser, newObject, newArray, checkOf(guard))) {
+			case JsonReadResult.Value(Object root) -> new Document.Json(root);
+			case JsonReadResult.NoJson _ -> new Document.Text(response.body());
+			case JsonReadResult.TooManyLevels _ -> new Document.AboveLimit(ExceededLimit.LEVELS);
+			case JsonReadResult.TooManyDigits _ -> new Document.AboveLimit(ExceededLimit.DIGITS);
+		};
+	}
+
+	/**
+	 * Reads a text that must have exactly 1 value.
+	 *
+	 * @param parser    the parser of the full text, which has read nothing
+	 * @param newObject makes an empty object, which keeps the order of its names
+	 * @param newArray  makes an empty array
+	 * @param check     checks the memory of the value
+	 * @return the value, or why the text gives none
+	 * @throws IOException           when the text is no JSON; the message holds a part of the text
+	 * @throws NumberFormatException when the JVM cannot keep the exponent of a number
+	 */
+	static JsonReadResult read(JsonParser parser, Supplier<? extends Map<String, Object>> newObject,
+			Supplier<? extends List<Object>> newArray, JsonReadCheck check) throws IOException {
 		try {
 			JsonToken first = parser.nextToken();
-			Object root = first == null ? null : valueAt(first, parser, newObject, newArray, guard::checkBefore);
-			// A body without a value, and a body with a second value after the first one, are no JSON.
-			return first == null || parser.nextToken() != null ? new Document.Text(response.body())
-					: new Document.Json(root);
+			Object root = first == null ? null : valueAt(first, parser, newObject, newArray, check);
+			// A text without a value, and a text with a second value after the first one, are no JSON.
+			return first == null || parser.nextToken() != null ? new JsonReadResult.NoJson()
+					: new JsonReadResult.Value(root);
 		}
 		catch (StreamConstraintsException aboveLimit) {
 			// The JSON reader of a run has only the limits of the levels and of the digits, and the parser enters a level
 			// before it checks the limit of the levels. A request operation does not ask which limit it is.
 			boolean tooDeep = parser.getParsingContext().getNestingDepth() > MAX_JSON_DEPTH;
-			return new Document.AboveLimit(tooDeep ? ExceededLimit.LEVELS : ExceededLimit.DIGITS);
+			return tooDeep ? new JsonReadResult.TooManyLevels() : new JsonReadResult.TooManyDigits();
 		}
 	}
 
 	/**
 	 * Reads 1 value with the parser. The method calls itself for each level, and the parser has the limit of the levels.
 	 *
-	 * @param first       the first token of the value, which the parser has read
-	 * @param newObject   makes an empty object, which keeps the order of its names
-	 * @param newArray    makes an empty array
-	 * @param checkBefore checks the limits of the evaluation before the copies of a long text. It gets the bytes of the
-	 *                    copies, and it throws the exception of a limit.
+	 * @param first     the first token of the value, which the parser has read
+	 * @param newObject makes an empty object, which keeps the order of its names
+	 * @param newArray  makes an empty array
+	 * @param check     checks the memory of the value; its exceptions pass
 	 */
 	static Object valueAt(JsonToken first, JsonParser parser, Supplier<? extends Map<String, Object>> newObject,
-			Supplier<? extends List<Object>> newArray, LongConsumer checkBefore) throws IOException {
+			Supplier<? extends List<Object>> newArray, JsonReadCheck check) throws IOException {
 		return switch (first) {
 			case START_OBJECT -> {
 				Map<String, Object> object = newObject.get();
+				check.value(object);
 				for (String name = parser.nextFieldName(); name != null; name = parser.nextFieldName()) {
-					object.put(name, valueAt(parser.nextToken(), parser, newObject, newArray, checkBefore));
+					check.member(name);
+					object.put(name, valueAt(parser.nextToken(), parser, newObject, newArray, check));
 				}
 				yield object;
 			}
 			case START_ARRAY -> {
 				List<Object> array = newArray.get();
+				check.value(array);
 				for (JsonToken next = parser.nextToken(); next != JsonToken.END_ARRAY; next = parser.nextToken()) {
-					array.add(valueAt(next, parser, newObject, newArray, checkBefore));
+					check.element(array.size());
+					array.add(valueAt(next, parser, newObject, newArray, check));
 				}
 				yield array;
 			}
-			case VALUE_NUMBER_INT -> parser.getNumberValue();
-			case VALUE_NUMBER_FLOAT -> parser.getDecimalValue();
+			case VALUE_NUMBER_INT, VALUE_NUMBER_FLOAT -> numberAt(first, parser, check);
 			case VALUE_TRUE -> true;
 			case VALUE_FALSE -> false;
 			case VALUE_NULL -> null;
-			case VALUE_STRING -> textAt(parser, checkBefore);
+			case VALUE_STRING -> textAt(parser, check);
 			default -> throw new IllegalStateException("The JSON reader has no value here.");
 		};
 	}
 
+	private static Number numberAt(JsonToken token, JsonParser parser, JsonReadCheck check) throws IOException {
+		Number number = token == JsonToken.VALUE_NUMBER_INT ? parser.getNumberValue() : parser.getDecimalValue();
+		check.value(number);
+		return number;
+	}
+
 	/** The length is known before the copies: the parser reads the text to its end for it, and copies nothing. */
-	private static String textAt(JsonParser parser, LongConsumer checkBefore) throws IOException {
-		int length = parser.getTextLength();
-		if (length > EvaluationGuard.LONG_TEXT) {
-			checkBefore.accept(length * BYTES_OF_A_COPIED_CHARACTER);
-		}
+	private static String textAt(JsonParser parser, JsonReadCheck check) throws IOException {
+		check.text(parser.getTextLength());
 		return parser.getText();
+	}
+
+	/** @return the check of an evaluation: the limits of the guard before the copies of a long text */
+	static JsonReadCheck checkOf(EvaluationGuard guard) {
+		return characters -> {
+			if (characters > EvaluationGuard.LONG_TEXT) {
+				guard.checkBefore(characters * BYTES_OF_A_COPIED_CHARACTER);
+			}
+		};
 	}
 
 	/** @return {@code true} when the text has more bytes in UTF-8 than the limit */

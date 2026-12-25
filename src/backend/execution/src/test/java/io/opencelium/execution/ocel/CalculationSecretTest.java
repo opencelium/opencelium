@@ -34,9 +34,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The value of a secret global variable has the secret mark, and each result from it has the mark too. Only an operation
- * that copies the value accepts it, for example {@code orElse}. Each other operator, a list, a condition and the items of
- * a LOOP give 1 error. This error is the same for each content of the secret, so that the failure of a node shows no part
- * of it.
+ * that copies the value accepts it, for example {@code orElse}. Each other operator, each function that gives the value
+ * another type, a list, a condition and the items of a LOOP give 1 error. This error is the same for each content of the
+ * secret, so that the failure of a node shows no part of it.
  */
 class CalculationSecretTest {
 
@@ -120,6 +120,44 @@ class CalculationSecretTest {
 		assertEquals(List.of("{#global.token}"), values.questions());
 	}
 
+	/**
+	 * The position is the start of the function or of the list that reads the secret. For a value without the mark, the
+	 * contents give a value, an error of the content or an error of a limit.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			number({#global.token})                          ; 0
+			boolean({#global.token})                         ; 0
+			text({#global.token})                            ; 0
+			type({#global.token})                            ; 0
+			parseJson({#global.token})                       ; 0
+			toJson({#global.token})                          ; 0
+			true && number({#global.token}) == 5             ; 8
+			number({#global.none} orElse {#global.token})    ; 0
+			parseJson({#global.token} orElse '5')            ; 0
+			boolean({#global.token}) orElse true             ; 0
+			parseJson({#global.token}) exists                ; 0
+			type({#global.token}) == 'text'                  ; 0
+			type(number({#global.token}))                    ; 5
+			toJson([{#global.token}])                        ; 7
+			text([1, text({#global.token})])                 ; 9
+			""")
+	void valueGivesTheSameErrorForEachContentWhenAFunctionReadsASecret(String expression, int position) {
+		assertSameErrorForEachContent(expression, position);
+	}
+
+	/** An exception or a log line can show the message and the text form of a result. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "number", "boolean", "text", "type", "parseJson", "toJson" })
+	void noMessageAndNoTextFormShowsTheSecretWhenAFunctionReadsIt(String function) {
+		Failed<?> failed = assertInstanceOf(Failed.class,
+				value(function + "({#global.token})", withToken(SECRET)));
+
+		assertAll(() -> assertTrue(failed.message().contains("`" + function + "`"),
+						() -> "the function is not in: " + failed.message()),
+				() -> assertFalse((failed.message() + failed).contains(SECRET), "the error has the secret"));
+	}
+
 	/** 1 of the contents is equal to the number 5. The others are no number, or a number with too many digits. */
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "==", "!=", "<", "<=", ">", ">=", "contains", "!contains", "startsWith", "!startsWith",
@@ -190,12 +228,16 @@ class CalculationSecretTest {
 
 	/**
 	 * A value of a calculation can be a secret, and a package without a logger and without a standard stream cannot write
-	 * it. The rule finds a violation in each of the 2 samples, so it does not pass on each code. The samples are in the
-	 * same package, and the check of the main classes does not see them.
+	 * it. The functions for JSON and for texts give their values to {@code execution.path}. Only the guard of the path
+	 * evaluations has a logger there, for 1 fixed message about the JVM. The rule finds a violation in each of the 2
+	 * samples, so it does not pass on each code. The samples are in the same package, and the check of the main classes does
+	 * not see them.
 	 */
 	@Test
-	void noCalculationWritesALogLineWhenItsPackageHasNoLoggerAndNoStandardStream() {
-		ArchRule noLogLine = noClasses().should()
+	void noCalculationWritesALogLineWhenItsPackagesHaveNoLoggerAndNoStandardStream() {
+		ArchRule noLogLine = noClasses().that()
+			.doNotHaveFullyQualifiedName("io.opencelium.execution.path.EvaluationGuard")
+			.should()
 			.dependOnClassesThat(resideInAnyPackage("org.apache.commons.logging..", "org.slf4j..", "java.util.logging..")
 				.or(equivalentTo(System.Logger.class)))
 			.orShould(ACCESS_STANDARD_STREAMS);
@@ -206,7 +248,7 @@ class CalculationSecretTest {
 		assertTrue(noLogLine.evaluate(classes.importClasses(StandardStreamSample.class)).hasViolation(),
 				"the rule does not find a standard stream");
 		noLogLine.check(classes.withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-			.importPackages("io.opencelium.execution.ocel"));
+			.importPackages("io.opencelium.execution.ocel", "io.opencelium.execution.path"));
 	}
 
 	private static void assertSameErrorForEachContent(String expression, int position) {

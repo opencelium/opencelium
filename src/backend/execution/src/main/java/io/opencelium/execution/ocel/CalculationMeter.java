@@ -29,10 +29,10 @@ final class CalculationMeter {
 
 	/**
 	 * A look at the clock needs some nanoseconds, and almost all steps some microseconds or less, so the looks need almost
-	 * no time, and there are 1 or more in a millisecond. Only 2 kinds of steps need more. One compares 2 large texts or 2
-	 * long field names. The memory limit is its bound, because it counts each character. The other compares 1 character with
-	 * each part of a very large pattern. The limits of a pattern are its bound, and the looks are then some milliseconds
-	 * apart.
+	 * no time, and there are 1 or more in a millisecond. Only 2 kinds of steps need more. One compares or copies a large
+	 * text, a long field name, or the table of a large list or object. The memory limit is its bound, because it counts each
+	 * character, element and field. The other compares 1 character with each part of a very large pattern. The limits of a
+	 * pattern are its bound, and the looks are then some milliseconds apart.
 	 */
 	private static final int STEPS_BETWEEN_LOOKS = 100;
 
@@ -120,8 +120,18 @@ final class CalculationMeter {
 	 * @param position the start of the part of the expression that works, for an error
 	 */
 	void step(int position) {
-		stepsToNextLook--;
-		if (stepsToNextLook == 0) {
+		steps(1, position);
+	}
+
+	/**
+	 * Counts the steps of a part of the work that nothing can interrupt, for example 1 step for each character of some
+	 * thousand characters. There is 1 look at the clock or none, so the part must need less than a millisecond.
+	 *
+	 * @param position the start of the part of the expression that works, for an error
+	 */
+	void steps(int steps, int position) {
+		stepsToNextLook -= steps;
+		if (stepsToNextLook <= 0) {
 			stepsToNextLook = STEPS_BETWEEN_LOOKS;
 			look(position);
 		}

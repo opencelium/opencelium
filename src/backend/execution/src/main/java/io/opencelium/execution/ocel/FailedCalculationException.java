@@ -10,8 +10,9 @@ import io.opencelium.execution.path.ExceededLimit;
  * Ends a calculation at its first error. It stays in this package: the caller gets the error as a result.
  * <p>
  * Each message is a full sentence for an OpenCelium user. A value of a run and a text of an expression can be a
- * credential, so no method here gets one: a message has only the type of a value, and the name of an operator or of a
- * field. The exception has no cause and no stack trace, because a run can calculate an expression many times.
+ * credential, so no method here gets one: a message has only the type of a value, and the name of an operator, of a
+ * function or of a field. The exception has no cause and no stack trace, because a run can calculate an expression many
+ * times.
  */
 final class FailedCalculationException extends RuntimeException {
 
@@ -67,34 +68,46 @@ final class FailedCalculationException extends RuntimeException {
 	/**
 	 * The value is no number and no text.
 	 *
-	 * @param side the side of an operator that compares 2 numbers
-	 * @param type the type of the value
+	 * @param place the place that reads a number
+	 * @param type  the type of the value
 	 */
-	static FailedCalculationException noNumber(OperatorSide side, ValueType type) {
-		return comparesNumbers(CalculationError.WRONG_TYPE, side,
-				"its " + side.valueName() + " is " + type.description());
+	static FailedCalculationException noNumber(ReadingPlace place, ValueType type) {
+		return withoutNumber(CalculationError.WRONG_TYPE, place,
+				"its " + place.valueName() + " is " + type.description());
 	}
 
-	/** @param side the side of an operator that compares 2 numbers, with a text that has no JSON form of a number */
-	static FailedCalculationException textWithoutNumber(OperatorSide side) {
-		return comparesNumbers(CalculationError.INCORRECT_VALUE, side,
-				"its " + side.valueName() + " is a text that is no number");
+	/** @param place the place that reads a number and gets a text that has no JSON form of a number */
+	static FailedCalculationException textWithoutNumber(ReadingPlace place) {
+		return withoutNumber(CalculationError.INCORRECT_VALUE, place,
+				"its " + place.valueName() + " is a text that is no number");
 	}
 
-	/** @param side the side of an operator that compares 2 numbers, with a number in a text */
-	static FailedCalculationException exponentTooLarge(OperatorSide side) {
-		return comparesNumbers(CalculationError.INCORRECT_VALUE, side,
-				"the exponent of its " + side.valueName() + " is too large or too small");
+	/** @param place the place that reads a number and gets it in a text */
+	static FailedCalculationException exponentTooLarge(ReadingPlace place) {
+		return withoutNumber(CalculationError.INCORRECT_VALUE, place,
+				"the exponent of its " + place.valueName() + " is too large or too small");
 	}
 
-	private static FailedCalculationException comparesNumbers(CalculationError error, OperatorSide side, String cause) {
-		return new FailedCalculationException(error, side.position(),
-				side.subject() + " compares 2 numbers, but " + cause + ".");
+	private static FailedCalculationException withoutNumber(CalculationError error, ReadingPlace place, String cause) {
+		String work = place instanceof OperatorSide ? "compares 2 numbers" : "reads a number";
+		return new FailedCalculationException(error, place.position(),
+				place.subject() + " " + work + ", but " + cause + ".");
 	}
 
 	/**
-	 * A number in a text has too many digits, or a number whose text the operator reads. The limit has a fixed text, because
-	 * the language of the computer can change the form of a number.
+	 * The value has a type that the place accepts, but not its content.
+	 *
+	 * @param place    the place that does not accept the value
+	 * @param accepted the values that the place accepts, for example {@code the JSON text of 1 value}
+	 */
+	static FailedCalculationException otherContent(ReadingPlace place, String accepted) {
+		return new FailedCalculationException(CalculationError.INCORRECT_VALUE, place.position(), place.subject()
+				+ " accepts only " + accepted + ", but its " + place.valueName() + " has another content.");
+	}
+
+	/**
+	 * A number in a text has too many digits, or a number whose text the place reads or writes. The limit has a fixed text,
+	 * because the language of the computer can change the form of a number.
 	 *
 	 * @param place the place that reads the number, which can also be in a list or in an object
 	 */
@@ -102,6 +115,18 @@ final class FailedCalculationException extends RuntimeException {
 		return new FailedCalculationException(CalculationError.ABOVE_LIMIT, place.position(),
 				place.subject() + " reads only numbers with 1,000 digits or less, but its " + place.valueName()
 						+ " has a number with more digits.");
+	}
+
+	/** @param place the function that reads a JSON text whose value has too many levels */
+	static FailedCalculationException tooManyLevelsOfAText(ReadingPlace place) {
+		return new FailedCalculationException(CalculationError.ABOVE_LIMIT, place.position(), place.subject()
+				+ " reads only a JSON text with 1,000 levels or less, but its " + place.valueName() + " has more levels.");
+	}
+
+	/** @param place the place that writes a value with too many levels as a JSON text */
+	static FailedCalculationException tooManyLevelsOfAValue(ReadingPlace place) {
+		return new FailedCalculationException(CalculationError.ABOVE_LIMIT, place.position(), place.subject()
+				+ " writes only a value with 1,100 levels or less, but its " + place.valueName() + " has more levels.");
 	}
 
 	/** @param place the operator that compares a text with a pattern whose search needs too much of the stack */

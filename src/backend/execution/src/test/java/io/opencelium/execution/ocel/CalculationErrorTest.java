@@ -3,7 +3,6 @@ package io.opencelium.execution.ocel;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.Duration;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -27,6 +26,7 @@ import io.opencelium.execution.testsupport.fixture.JsonFixture;
 
 import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertCalculated;
 import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertFailed;
+import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertMessageHas;
 import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertMissing;
 import static io.opencelium.execution.testsupport.fixture.CalculationFixture.condition;
 import static io.opencelium.execution.testsupport.fixture.CalculationFixture.items;
@@ -44,8 +44,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * An error of a calculation has its kind, its position and a message, and a missing value also has the reason of the run.
- * The position is the start of the reference, the placeholder, the operator or the list with the error. For a value that
- * a condition or the items of a LOOP cannot have, it is 0.
+ * The position is the start of the reference, the placeholder, the operator, the function or the list with the error. For
+ * a value that a condition or the items of a LOOP cannot have, it is 0.
  * <p>
  * An error of the run, for example a value above a limit, is no missing value, so no operator hides it. An exception of
  * the run is an error of the engine or the end of a cancelled node, and it passes through the calculation.
@@ -104,6 +104,27 @@ class CalculationErrorTest {
 			true && {#global.none} !matches '.*'              ; 8
 			""")
 	void valueGivesTheStartOfTheReferenceWhenItsValueIsMissing(String expression, int position) {
+		assertMissing(MissingReason.NO_VARIABLE, position, value(expression, values));
+	}
+
+	/** Also {@code type} and {@code toJson} accept only {@code null}, and an operator around a function hides no error. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			number({#global.none})                            ; 7
+			boolean({#global.none})                           ; 8
+			text({#global.none})                              ; 5
+			type({#global.none})                              ; 5
+			parseJson({#global.none})                         ; 10
+			toJson({#global.none})                            ; 7
+			toJson([1, {#global.none}])                       ; 11
+			text(({#global.none}))                            ; 6
+			text({#global.none} orElse {#global.none})        ; 27
+			number({#global.none}) exists                     ; 7
+			type({#global.none}) empty                        ; 5
+			toJson({#global.none}) orElse 'none'              ; 7
+			true && boolean({#global.none})                   ; 16
+			""")
+	void valueGivesTheStartOfTheReferenceWhenTheArgumentOfAFunctionIsMissing(String expression, int position) {
 		assertMissing(MissingReason.NO_VARIABLE, position, value(expression, values));
 	}
 
@@ -233,6 +254,37 @@ class CalculationErrorTest {
 		assertEquals(List.of(), values.questions());
 	}
 
+	/** {@code type} and {@code toJson} accept each type, so they have no such error. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			number(true)                      ; 0  ; number    ; boolean
+			number(null)                      ; 0  ; number    ; null
+			number({#global.tags})            ; 0  ; number    ; null
+			number([5])                       ; 0  ; number    ; list
+			number({#global.user})            ; 0  ; number    ; object
+			boolean(null)                     ; 0  ; boolean   ; null
+			boolean([true])                   ; 0  ; boolean   ; list
+			boolean({#global.user})           ; 0  ; boolean   ; object
+			text(null)                        ; 0  ; text      ; null
+			text({#global.tags})              ; 0  ; text      ; null
+			parseJson(null)                   ; 0  ; parseJson ; null
+			parseJson(true)                   ; 0  ; parseJson ; boolean
+			parseJson([1])                    ; 0  ; parseJson ; list
+			parseJson({#global.user})         ; 0  ; parseJson ; object
+			true && boolean(null)             ; 8  ; boolean   ; null
+			5 == number([5])                  ; 5  ; number    ; list
+			toJson([1, text(null)])           ; 11 ; text      ; null
+			text(null) orElse 'none'          ; 0  ; text      ; null
+			number(parseJson('null'))         ; 0  ; number    ; null
+			""")
+	void valueGivesTheFunctionAndTheTypeWhenAFunctionDoesNotAcceptTheType(String expression, int position,
+			String function, String type) {
+		CalculationResult<Object> result = value(expression, values);
+
+		assertFailed(CalculationError.WRONG_TYPE, position, result);
+		assertMessageHas(result, "`" + function + "`", type);
+	}
+
 	/**
 	 * The operators for numbers accept a text, but only with the JSON form of a number. The digit of the last text is
 	 * Arabic.
@@ -263,6 +315,68 @@ class CalculationErrorTest {
 
 		assertFailed(CalculationError.INCORRECT_VALUE, position, result);
 		assertMessageHas(result, "`" + operator + "`", side, "number");
+	}
+
+	/**
+	 * {@code number} accepts only the JSON form of a number. The digit of the last text of {@code number} is Arabic.
+	 * {@code boolean} accepts only {@code true}, {@code false}, 1 and 0. A text must have exactly this form, so
+	 * {@code '1.0'} gives the error. The number 1.0 gives none, because it has the value 1.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			number('abc')                 ; 0 ; number
+			number('')                    ; 0 ; number
+			number(' 5')                  ; 0 ; number
+			number('5 ')                  ; 0 ; number
+			number('05')                  ; 0 ; number
+			number('+5')                  ; 0 ; number
+			number('5.')                  ; 0 ; number
+			number('.5')                  ; 0 ; number
+			number('5d')                  ; 0 ; number
+			number('0x5')                 ; 0 ; number
+			number('1,000')               ; 0 ; number
+			number('true')                ; 0 ; number
+			number('null')                ; 0 ; number
+			number('[5]')                 ; 0 ; number
+			number('\u0665')              ; 0 ; number
+			boolean('')                   ; 0 ; boolean
+			boolean('yes')                ; 0 ; boolean
+			boolean('True')               ; 0 ; boolean
+			boolean(' true')              ; 0 ; boolean
+			boolean('null')               ; 0 ; boolean
+			boolean('2')                  ; 0 ; boolean
+			boolean('1.0')                ; 0 ; boolean
+			boolean('1e0')                ; 0 ; boolean
+			boolean('0.0')                ; 0 ; boolean
+			boolean(2)                    ; 0 ; boolean
+			boolean(-1)                   ; 0 ; boolean
+			boolean(0.5)                  ; 0 ; boolean
+			parseJson('{')                ; 0 ; parseJson
+			parseJson('')                 ; 0 ; parseJson
+			parseJson('abc')              ; 0 ; parseJson
+			false || boolean('yes')       ; 9 ; boolean
+			5 == number('abc')            ; 5 ; number
+			[1, parseJson('{')]           ; 4 ; parseJson
+			parseJson('{') orElse 'none'  ; 0 ; parseJson
+			text(number('abc'))           ; 5 ; number
+			""")
+	void valueGivesTheFunctionWhenItAcceptsTheTypeAndNotTheContent(String expression, int position, String function) {
+		CalculationResult<Object> result = value(expression, values);
+
+		assertFailed(CalculationError.INCORRECT_VALUE, position, result);
+		assertMessageHas(result, "`" + function + "`");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			number('1e99999999999')             ; 0
+			true && number('1e-99999999999')    ; 8
+			""")
+	void valueNamesTheExponentWhenTheFunctionNumberGetsATextWithATooLargeExponent(String expression, int position) {
+		CalculationResult<Object> result = value(expression, values);
+
+		assertFailed(CalculationError.INCORRECT_VALUE, position, result);
+		assertMessageHas(result, "`number`", "exponent");
 	}
 
 	/** The text is a JSON number, but the JVM cannot keep its exponent. So the message names the exponent as the cause. */
@@ -397,6 +511,61 @@ class CalculationErrorTest {
 		assertCalculated(json, value(expression, longNumbers()));
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			number({#global.longest}) == {#global.number}             ; true
+			number({#global.withExponent}) == {#global.zero}          ; true
+			text({#global.number}) == {#global.longest}               ; true
+			toJson({#global.number}) == {#global.longest}             ; true
+			text({#global.numberWithFraction}) matches '-1+[.]1+'     ; true
+			toJson({#global.numberWithExponent}) matches '10{999}'    ; true
+			parseJson({#global.number}) == {#global.number}           ; true
+			""")
+	void valueGivesTheResultWhenAFunctionReadsOrWritesANumberWithOneThousandDigits(String expression, String json) {
+		assertCalculated(json, value(expression, longNumbers()));
+	}
+
+	/** The function counts the digits before it makes the text, because the text of a number can fill the memory. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			number({#global.above})                    ; 0  ; number
+			true && number({#global.fraction}) == 5    ; 8  ; number
+			number({#global.aboveExponent})            ; 0  ; number
+			number({#global.longExponent})             ; 0  ; number
+			text({#global.aboveNumber})                ; 0  ; text
+			text({#global.aboveWithFraction})          ; 0  ; text
+			text([1, {#global.aboveWithExponent}])     ; 0  ; text
+			text({#global.huge})                       ; 0  ; text
+			toJson({#global.aboveNumber})              ; 0  ; toJson
+			toJson([[{#global.huge}]])                 ; 0  ; toJson
+			5 == toJson({#global.tiny})                ; 5  ; toJson
+			parseJson({#global.aboveNumber})           ; 0  ; parseJson
+			parseJson({#global.huge})                  ; 0  ; parseJson
+			parseJson({#global.above}) orElse 5        ; 0  ; parseJson
+			""")
+	void valueNamesTheLimitOfTheDigitsWhenAFunctionReadsOrWritesANumberWithMoreThanOneThousandDigits(String expression,
+			int position, String function) {
+		CalculationResult<Object> result = assertTimeoutPreemptively(Duration.ofSeconds(30),
+				() -> value(expression, longNumbers()));
+
+		assertFailed(CalculationError.ABOVE_LIMIT, position, result);
+		assertMessageHas(result, "`" + function + "`", "digit");
+	}
+
+	/** A number stays a number, and a text with many digits stays a text. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			number({#global.huge}) == {#global.huge}                  ; true
+			type({#global.huge})                                      ; "number"
+			type({#global.above})                                     ; "text"
+			text({#global.above}) == {#global.above}                  ; true
+			toJson({#global.above}) matches '"1+"'                    ; true
+			""")
+	void valueAppliesNoLimitOfTheDigitsWhenAFunctionReadsNoNumberInATextAndMakesNoTextOfANumber(String expression,
+			String json) {
+		assertCalculated(json, value(expression, longNumbers()));
+	}
+
 	/** The comparison stops at the first difference, and the left object gives the order of the fields. */
 	@Test
 	void valueGivesNoErrorOfTheDigitsWhenADifferenceComesBeforeTheNumberWithTooManyDigits() {
@@ -493,6 +662,23 @@ class CalculationErrorTest {
 				value(expression, withAnswer(new ValueAnswer.AboveLimit(ExceededLimit.TIME))));
 	}
 
+	/** The reference reads a part of a request with a secret, or its path goes above a limit. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			number({#call_1.rq.body.$.id})                      ; 7
+			boolean({#call_1.rq.body.$.id})                     ; 8
+			text({#call_1.rq.body.$.id}) orElse 'none'          ; 5
+			type({#call_1.rq.body.$.id})                        ; 5
+			parseJson({#call_1.rq.body.$.id}) exists            ; 10
+			toJson([{#call_1.rq.body.$.id}])                    ; 8
+			""")
+	void valueGivesTheErrorOfTheRunAtTheReferenceWhenAFunctionReadsIt(String expression, int position) {
+		assertFailed(CalculationError.SECRET_IN_REQUEST, position,
+				value(expression, withAnswer(new ValueAnswer.SecretInRequest())));
+		assertFailed(CalculationError.ABOVE_LIMIT, position,
+				value(expression, withAnswer(new ValueAnswer.AboveLimit(ExceededLimit.TIME))));
+	}
+
 	@Test
 	void valueGivesTheErrorOfTheRunWhenTheReferenceHasAQuestionMark() {
 		String reference = "{#call_1.rq.body.$.id?}";
@@ -559,23 +745,21 @@ class CalculationErrorTest {
 	@MethodSource("expressionsWithAnError")
 	void messageIsASentenceWithoutAValueWhenTheCalculationGivesAnError(
 			BiFunction<String, RunValues, CalculationResult<?>> calculation, String expression) {
-		String marker = "Marker" + UUID.randomUUID().toString().replace("-", "");
-		FakeRunValues markers = new FakeRunValues().withValue("{#global.text}", marker)
-			.withValue("{#global.number}", 8412750936L)
-			.withValue("{#global.digits}", "8412750936".repeat(101))
-			.withValue("{#global.object}", JsonFixture.valueOf("{\"" + marker + "\": \"" + marker + "\"}"))
-			.withMissing("{#global.none}", MissingReason.NO_VARIABLE)
-			.withAnswer("{#call_1.rq.body.$.id}", new ValueAnswer.SecretInRequest())
-			.withAnswer("{#call_1.rs.body.$.id}", new ValueAnswer.AboveLimit(ExceededLimit.DIGITS));
+		assertSentenceWithoutAValue(calculation, expression);
+	}
 
-		CalculationResult<?> result = calculation.apply(expression.replace("MARKER", marker), markers);
-
-		String message = messageOf(result);
-		assertAll(() -> assertTrue(message.matches("\\p{Lu}.*\\."), () -> "no full sentence: " + message),
-				() -> assertFalse(message.contains(marker), "the message has the text"),
-				() -> assertFalse(message.contains("8412750936"), "the message has the number"),
-				() -> assertFalse(result.toString().contains(marker), "the text form has the text"),
-				() -> assertFalse(result.toString().contains("8412750936"), "the text form has the number"));
+	/** The message of a JSON reader shows a part of the text that it read, so it must not be in the error. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "number('MARKER')", "number({#global.digits})", "number({#global.object})",
+			"number('8412750936e99999999999')", "boolean('MARKER')", "boolean(8412750936)", "boolean(['MARKER'])",
+			"text({#global.longNumber})", "text(['MARKER', {#global.longNumber}])", "text({#global.none})",
+			"type(['MARKER', {#global.none}])", "toJson({#global.longNumber})",
+			"toJson(['MARKER', {#global.longNumber}])", "parseJson('MARKER')", "parseJson('{\"MARKER\": 8412750936')",
+			"parseJson('{\"MARKER\": \"MARKER\"} MARKER')", "parseJson('[8412750936 8412750936]')",
+			"parseJson('8412750936e99999999999')", "parseJson({#global.digits})", "parseJson({#global.object})",
+			"parseJson({#global.longNumber})" })
+	void messageIsASentenceWithoutAValueWhenAFunctionGivesAnError(String expression) {
+		assertSentenceWithoutAValue(CalculationFixture::value, expression);
 	}
 
 	static Stream<Arguments> expressionsWithAnError() {
@@ -621,6 +805,28 @@ class CalculationErrorTest {
 				() -> assertFalse(items("[{#global.text}]", markers).toString().contains(marker), "the items"));
 	}
 
+	private static void assertSentenceWithoutAValue(BiFunction<String, RunValues, CalculationResult<?>> calculation,
+			String expression) {
+		String marker = "Marker" + UUID.randomUUID().toString().replace("-", "");
+		FakeRunValues markers = new FakeRunValues().withValue("{#global.text}", marker)
+			.withValue("{#global.number}", 8412750936L)
+			.withValue("{#global.digits}", "8412750936".repeat(101))
+			.withValue("{#global.longNumber}", new BigDecimal("8412750936e1000"))
+			.withValue("{#global.object}", JsonFixture.valueOf("{\"" + marker + "\": \"" + marker + "\"}"))
+			.withMissing("{#global.none}", MissingReason.NO_VARIABLE)
+			.withAnswer("{#call_1.rq.body.$.id}", new ValueAnswer.SecretInRequest())
+			.withAnswer("{#call_1.rs.body.$.id}", new ValueAnswer.AboveLimit(ExceededLimit.DIGITS));
+
+		CalculationResult<?> result = calculation.apply(expression.replace("MARKER", marker), markers);
+
+		String message = messageOf(result);
+		assertAll(() -> assertTrue(message.matches("\\p{Lu}.*\\."), () -> "no full sentence: " + message),
+				() -> assertFalse(message.contains(marker), "the message has the text"),
+				() -> assertFalse(message.contains("8412750936"), "the message has the number"),
+				() -> assertFalse(result.toString().contains(marker), "the text form has the text"),
+				() -> assertFalse(result.toString().contains("8412750936"), "the text form has the number"));
+	}
+
 	/** Texts and numbers with 1,000 digits, and with more digits, for the full number or for its exponent. */
 	private static FakeRunValues longNumbers() {
 		return new FakeRunValues().withValue("{#global.number}", new BigInteger("1".repeat(1000)))
@@ -645,12 +851,6 @@ class CalculationErrorTest {
 
 	private static FakeRunValues withAnswer(ValueAnswer answer) {
 		return new FakeRunValues().withAnswer("{#call_1.rq.body.$.id}", answer);
-	}
-
-	private static void assertMessageHas(CalculationResult<?> result, String... parts) {
-		String message = messageOf(result);
-		assertAll(Arrays.stream(parts)
-			.map(part -> () -> assertTrue(message.contains(part), () -> part + " is not in: " + message)));
 	}
 
 	private static String messageOf(CalculationResult<?> result) {

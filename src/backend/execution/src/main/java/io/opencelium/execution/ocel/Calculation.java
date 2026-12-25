@@ -6,11 +6,13 @@ import java.util.function.LongSupplier;
 
 import io.opencelium.execution.ocel.CalculationResult.Calculated;
 import io.opencelium.execution.ocel.PartValue.Present;
+import io.opencelium.execution.ocel.ReadingPlace.FunctionArgument;
 
 /**
  * Calculates the value of an expression with the values of 1 node, in the limits of its run. It goes from left to right,
  * stops at the first error, and asks for a value only when it must have that value. It has 1 operation for each kind of a
- * field, so each caller gets only a value that its field permits.
+ * field, so each caller gets only a value that its field permits. One more operation gives the text of a value, for a node
+ * that writes the value into a text.
  * <p>
  * A calculation runs on the thread of its caller, which is the virtual thread of the node. During a long calculation, the
  * threads of the other runs get the processor again and again.
@@ -19,6 +21,9 @@ import io.opencelium.execution.ocel.PartValue.Present;
  * pass.
  */
 public final class Calculation {
+
+	/** A value that a node writes into a text gets the errors of the function, but it is in no part of an expression. */
+	private static final FunctionArgument VALUE_IN_A_TEXT = new FunctionArgument(ExpressionFunction.TEXT.text(), 0);
 
 	private final LongSupplier nanoTime;
 
@@ -80,12 +85,36 @@ public final class Calculation {
 		});
 	}
 
+	/**
+	 * Gives the text of a value as the function {@code text} does, for a value that a node writes into a text. A text stays
+	 * the same, and each other value gives its compact JSON text, with each digit of a number and without an exponent. The
+	 * text of a value with the secret mark has the mark too.
+	 *
+	 * @param value  the value, which can come from an answer of the run or from a calculation
+	 * @param limits the limits, which are the ones of a calculation
+	 * @return the text, or an error at the position 0: for {@code null}, for a number with too many digits, for a value
+	 *         with too many levels, and above a limit
+	 * @throws java.util.concurrent.CancellationException when the thread of the node is interrupted, because the node is
+	 *                                                    cancelled. The thread keeps its interrupt flag.
+	 */
+	public CalculationResult<String> text(ValueAnswer.Value value, CalculationLimits limits) {
+		return resultOf(limits, meter -> {
+			meter.addValue(value.value(), VALUE_IN_A_TEXT.position());
+			return new Calculated<>(ValueText.ofEachType(value.value(), VALUE_IN_A_TEXT, meter), value.secret());
+		});
+	}
+
 	private <T> CalculationResult<T> resultOf(PreparedExpression expression, RunValues values, CalculationLimits limits,
 			Function<TreeCalculation, Calculated<T>> calculation) {
+		return resultOf(limits, meter -> calculation.apply(new TreeCalculation(expression, values, meter)));
+	}
+
+	private <T> CalculationResult<T> resultOf(CalculationLimits limits,
+			Function<CalculationMeter, Calculated<T>> calculation) {
 		CalculationMeter meter = new CalculationMeter(limits, nanoTime);
 		CalculationResult<T> result;
 		try {
-			result = calculation.apply(new TreeCalculation(expression, values, meter));
+			result = calculation.apply(meter);
 		}
 		catch (FailedCalculationException failed) {
 			result = failed.result();

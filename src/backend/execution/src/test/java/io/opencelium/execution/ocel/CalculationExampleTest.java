@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
 
@@ -24,9 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Some expressions to try by hand. The test calculates each expression of {@link #CONDITIONS}, {@link #ITEMS},
- * {@link #VALUES} and {@link #SEARCHES}. It prints the result and the questions that the calculation asked the run: a
- * value as JSON, an error with its position, its reason and its message, or the refusal of an expression without a
- * calculation. To see another result, change the expressions or the limits and run
+ * {@link #VALUES}, {@link #SEARCHES} and {@link #FUNCTIONS}. It prints the result and the questions that the calculation
+ * asked the run: a value as JSON, an error with its position, its reason and its message, or the refusal of an expression
+ * without a calculation. To see another result, change the expressions or the limits and run
  * {@code ./gradlew :execution:test --tests "*CalculationExampleTest" --info}.
  * <p>
  * The run has these values:
@@ -91,6 +92,23 @@ class CalculationExampleTest {
 			"{#getUser_1.rs.body.$.email} contains 'a'",
 			"true contains 'a'",
 			"{#global.token} matches '.*'");
+
+	/** A text is printed as JSON, so it has quotes, and each quote in it has a backslash. */
+	private static final List<String> FUNCTIONS = List.of(
+			"text([1.50, 'a'])",
+			"toJson(1e3)",
+			"type(null)",
+			"boolean('0')",
+			"number('5')",
+			"number('abc')",
+			"number([5])",
+			"parseJson('{\"a\": [1, null]}')",
+			"parseJson('{')",
+			"toJson(parseJson('{\"a\":1,\"a\":2}'))",
+			"toJson({#getUser_1.rs.body.$})",
+			"text({#getUser_1.rs.body.$.email})");
+
+	private static final String FUNCTION_WITH_A_SECRET = "number({#global.token})";
 
 	private static final String USER = "{\"name\": \"Anna\", \"tags\": null}";
 
@@ -165,6 +183,41 @@ class CalculationExampleTest {
 				() -> assertFalse(searches.toString().contains(TOKEN), "a line has the secret"));
 	}
 
+	@Test
+	void eachFunctionGivesItsResultWhenTheRunHasTheValuesOfTheExample() {
+		Map<String, String> functions = print("value", FUNCTIONS,
+				(expression, run) -> CalculationFixture.value(expression, run, LIMITS));
+
+		assertAll(
+				() -> assertEquals("\"[1.50,\\\"a\\\"]\", questions: []", functions.get("text([1.50, 'a'])")),
+				() -> assertEquals("\"1000\", questions: []", functions.get("toJson(1e3)")),
+				() -> assertEquals("\"null\", questions: []", functions.get("type(null)")),
+				() -> assertEquals("false, questions: []", functions.get("boolean('0')")),
+				() -> assertEquals("5, questions: []", functions.get("number('5')")),
+				() -> assertStart("incorrect-value, position 0:", functions.get("number('abc')")),
+				() -> assertStart("wrong-type, position 0:", functions.get("number([5])")),
+				() -> assertEquals("{\"a\":[1,null]}, questions: []",
+						functions.get("parseJson('{\"a\": [1, null]}')")),
+				() -> assertStart("incorrect-value, position 0:", functions.get("parseJson('{')")),
+				() -> assertEquals("\"{\\\"a\\\":2}\", questions: []",
+						functions.get("toJson(parseJson('{\"a\":1,\"a\":2}'))")),
+				() -> assertEquals(
+						"\"{\\\"name\\\":\\\"Anna\\\",\\\"tags\\\":null}\", questions: [{#getUser_1.rs.body.$}]",
+						functions.get("toJson({#getUser_1.rs.body.$})")),
+				() -> assertStart("missing-value, position 5, no-place:",
+						functions.get("text({#getUser_1.rs.body.$.email})")));
+	}
+
+	/** Without the secret mark, the first content gives the number 5, and the second one gives an error of the content. */
+	@Test
+	void theFunctionNumberGivesTheSameErrorWhenTheContentOfTheSecretIsANumberOrNot() {
+		String ofANumber = resultWithASecret("5");
+		String ofALetter = resultWithASecret("x");
+
+		assertStart("secret-not-permitted, position 0:", ofANumber);
+		assertEquals(ofANumber, ofALetter);
+	}
+
 	/** The clock is that of the JVM, as in a run. */
 	@Test
 	void theLargeSearchGivesAboveLimitWhenTheTimeLimitIsOneSecond() {
@@ -186,12 +239,26 @@ class CalculationExampleTest {
 		assertEquals("false, questions: [{#large_1.rs.body.$}]", sufficient.get(LARGE_COMPARISON));
 	}
 
-	/** @return the printed text of each expression; each expression gets a run of its own */
+	/** @return the printed text of {@link #FUNCTION_WITH_A_SECRET} in a run whose secret has this content */
+	private static String resultWithASecret(String content) {
+		return print("value with another secret", List.of(FUNCTION_WITH_A_SECRET),
+				() -> aRun().withSecret("{#global.token}", content),
+				(expression, run) -> CalculationFixture.value(expression, run, LIMITS))
+			.get(FUNCTION_WITH_A_SECRET);
+	}
+
+	/** @return the printed text of each expression in the run of the example */
 	private static Map<String, String> print(String field, List<String> expressions,
+			BiFunction<String, RunValues, CalculationResult<?>> calculation) {
+		return print(field, expressions, CalculationExampleTest::aRun, calculation);
+	}
+
+	/** @return the printed text of each expression; each expression gets a run of its own */
+	private static Map<String, String> print(String field, List<String> expressions, Supplier<FakeRunValues> runs,
 			BiFunction<String, RunValues, CalculationResult<?>> calculation) {
 		Map<String, String> lines = new LinkedHashMap<>();
 		for (String expression : expressions) {
-			FakeRunValues run = aRun();
+			FakeRunValues run = runs.get();
 			String result = resultOf(expression, run, calculation);
 			lines.put(expression, result + ", questions: " + run.questions());
 		}

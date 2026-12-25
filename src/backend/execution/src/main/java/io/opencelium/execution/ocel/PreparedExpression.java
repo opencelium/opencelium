@@ -70,7 +70,7 @@ public final class PreparedExpression {
 
 	/** Refuses a function without a calculation, so that the error comes before the first calculation. */
 	private static void refuseWithoutCalculation(Expression part) {
-		if (part instanceof FunctionCall call) {
+		if (part instanceof FunctionCall call && call.function().rule().isEmpty()) {
 			throw new IllegalArgumentException(
 					"A calculation does not have the function `" + call.function().text() + "`.");
 		}

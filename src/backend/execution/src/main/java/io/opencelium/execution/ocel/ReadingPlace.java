@@ -1,8 +1,8 @@
 package io.opencelium.execution.ocel;
 
 /**
- * The place that reads a value: the field of the expression, or an operator or a list in the expression. An error gets
- * its position and the subject of its message from the place.
+ * The place that reads a value: the field of the expression, or an operator, a function or a list in the expression. An
+ * error gets its position and the subject of its message from the place.
  */
 sealed interface ReadingPlace {
 
@@ -56,6 +56,26 @@ sealed interface ReadingPlace {
 		@Override
 		public String valueName() {
 			return side.valueName;
+		}
+
+	}
+
+	/**
+	 * The argument of a function with 1 argument.
+	 *
+	 * @param function the name of the function
+	 * @param position the index of the first character of the name; 0 when no part of an expression reads the value
+	 */
+	record FunctionArgument(String function, int position) implements ReadingPlace {
+
+		@Override
+		public String subject() {
+			return "The function `" + function + "`";
+		}
+
+		@Override
+		public String valueName() {
+			return "argument";
 		}
 
 	}

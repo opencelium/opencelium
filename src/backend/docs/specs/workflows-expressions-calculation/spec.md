@@ -52,7 +52,7 @@ The operator examines its left value first. Thus `null contains true` is `false`
 | Function | Rule |
 |---|---|
 | `number(v)` | It accepts a number or its JSON form in a text. |
-| `boolean(v)` | It accepts `true`, `false`, 1 and 0, also in a text (assumption). |
+| `boolean(v)` | It accepts `true`, `false`, 1 and 0, also in a text (assumption). The number `1.0` is 1, but the text `'1.0'` is not correct (assumption). |
 | `text(v)` | A text stays the same. Each other value gives the text of `toJson`. |
 | `toJson(v)` | JSON without white space, with the fields in their order and only the necessary escapes. A number keeps each digit and has no exponent: `1e3` gives `1000`, and `1.50` gives `1.50`. |
 | `parseJson(t)` | The limits of the levels and digits of a body apply (execution-data spec). The last field with a name counts. |
