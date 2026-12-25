@@ -92,6 +92,7 @@ The third limit keeps many starts from using all memory of core. Thus each core 
 
 - The start needs `execute` on the workflow, and the read of a run record needs `view` on it (workflows-access spec).
 - Without access to the workflow, the 2 endpoints give 404, the same as for an unknown key. With `view` only, a start gets 403.
+- A start by a deleted sender gets 401, the same as a change of a workflow (workflows-access spec).
 - After the delete of a workflow, its run records give 404 (assumption).
 - Each endpoint uses only the workflows and the run records of the current tenant (decision 15).
 

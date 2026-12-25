@@ -37,6 +37,7 @@ import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.RunRequests;
 import io.opencelium.core.testsupport.StoredRuns;
 import io.opencelium.core.testsupport.StoredWorkflows;
+import io.opencelium.core.testsupport.UserRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
@@ -52,6 +53,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <li>With only {@code view}, the sender gets the status code 403 and {@code access-denied}.</li>
  * <li>Without access, the sender gets the status code 404 and {@code workflow-not-found}, the same response as for a
  * workflow key that no workflow has. A workflow of another tenant does not exist.</li>
+ * <li>A sender that was deleted after its login gets the status code 401, also when an ACL entry for everyone gives
+ * {@code execute}.</li>
  * <li>When the database cannot keep the run record, the sender gets the status code 500 and {@code start-failed}.</li>
  * </ul>
  * A refused start keeps no run record. The OpenCelium users have the role {@code MEMBER}, if a test does not say another
@@ -260,6 +263,22 @@ class RunStartIntegrationTest {
 
 		LoginRequests.assertProblem(startOfTheOwner, HttpStatus.NOT_FOUND, NOT_FOUND);
 		LoginRequests.assertProblem(startOfTheAdmin, HttpStatus.NOT_FOUND, NOT_FOUND);
+		assertThat(StoredRuns.count(mongo)).as("the stored run records").isZero();
+	}
+
+	/** The session JWT stays valid after the delete, and the ACL entry for everyone still gives {@code execute}. */
+	@Test
+	void startGivesStatus401WithoutABodyAndKeepsNoRunWhenTheSenderWasDeletedAfterItsLogin() {
+		LoggedInUser owner = aMember();
+		LoggedInUser sender = aMember();
+		String key = make(owner, aWorkflow());
+		share(owner, key, null, "execute");
+		assertThat(UserRequests.delete(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), sender.userId()))
+			.as("the delete of the sender").hasStatus(HttpStatus.NO_CONTENT);
+
+		MvcTestResult start = RunRequests.start(mvc, sender.sessionJwt(), key);
+
+		assertThat(start).hasStatus(HttpStatus.UNAUTHORIZED).bodyText().isEmpty();
 		assertThat(StoredRuns.count(mongo)).as("the stored run records").isZero();
 	}
 

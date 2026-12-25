@@ -10,14 +10,7 @@ No engine executes a run in this feature. Thus a correct run stays `waiting` and
 From task 4, an example test helps with the hand tests, because a person cannot read an encrypted job message. It starts a workflow and prints its job message before and after the open. The command `./gradlew :core:test --tests "*JobMessageExampleTest" --info` shows what it prints.
 
 ## Task 1: feat(core): start a workflow and read its run
-- **Criteria:** WRS-01, WRS-02, WRS-06
-- **Read:** plan: Modules and packages, Interfaces and contracts (the endpoints, the run record, the data of a run, the settings), decisions 1, 2; architecture: 3.4, 6.3, 6.4, decisions 15, 16, 19, 20, 24, 41, 43, 70
-- **Function:** An OpenCelium user starts a workflow and reads the run record. The run fails at its latest start time, also after a restart of core.
-- **Tests:** RunStartIntegrationTest (full application, `core.trigger`); RunReadIntegrationTest, RunWaitIntegrationTest (full application, `core.monitoring`); RunLimitSettingsIntegrationTest (full application, `core.dispatch`)
-- **Hand test:** 1. Start a workflow as its owner; expect 201 and `waiting`. 2. Read the run; expect the same fields. 3. Start it with only `view`; expect 403, and without access 404. 4. Set `runs.max-wait-minutes` to 1 and start again. 5. Restart core and read the run after 1 minute; expect `start-too-late`.
-- **Size:** approximately 500 lines, above the target: 3 new packages and the descriptions of 2 endpoints. The start without the read has no hand test.
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** WRS-01, WRS-02, WRS-06. **Status:** done
 
 ## Task 2: feat(core): refuse a run that the owner cannot do
 - **Criteria:** WRS-03 (the connectors, the missing value), WRS-04, WRS-05

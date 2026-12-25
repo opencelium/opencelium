@@ -7,14 +7,25 @@ import io.opencelium.core.settings.SettingDefinition;
 import io.opencelium.core.settings.SettingType;
 
 /**
- * The installation settings with the limits of a run: for the execution data, and for the calculation of an expression.
- * A path that a node reads can find a large body, or can need much time and memory, and so can an expression on large
- * values. The memory of each installation has another size, so an installation admin can change each limit through the
- * settings API. The definitions are the only place of the defaults and of the bounds. 1 MB is 1,048,576 bytes. The
- * limits have no effect yet, because core cannot start a run.
+ * The installation settings with the limits of a run: for its wait, for the execution data, and for the calculation of an
+ * expression. A path that a node reads can find a large body, or can need much time and memory, and so can an expression
+ * on large values. The memory of each installation has another size, so an installation admin can change each limit
+ * through the settings API. The definitions are the only place of the defaults and of the bounds. 1 MB is 1,048,576 bytes.
+ * <p>
+ * The limit of the wait applies to each new run. The limits of the execution data and of the calculation have no effect
+ * yet, because no engine executes a run.
  */
 @Configuration(proxyBeanMethods = false)
 class RunLimitSettings {
+
+	/** The setting key of the longest wait of a run for its start. */
+	static final String MAX_WAIT_MINUTES = "runs.max-wait-minutes";
+
+	/** The longest time between the request of a start and the latest start time of the run, in minutes. */
+	@Bean
+	SettingDefinition runMaxWaitMinutesSetting() {
+		return new SettingDefinition(MAX_WAIT_MINUTES, SettingType.INTEGER, 60, 1, 10_080);
+	}
 
 	/** The largest size of a body that a path reads, in MB. */
 	@Bean

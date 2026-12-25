@@ -1,0 +1,72 @@
+package io.opencelium.core.monitoring;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RestController;
+
+import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.config.ApiPath;
+
+/**
+ * The endpoint of the read of a run record. It makes 1 call of {@link RunService}, which holds the rules, and changes the
+ * result into a response. A session JWT is sufficient, and the access level {@code view} on the workflow of the run is
+ * necessary. The read has no refused access level: {@code view} is the lowest one, and without an access level the run does
+ * not exist for the OpenCelium user.
+ * <p>
+ * An unexpected error gets the error {@code read-failed}. The log line holds only the class of the exception, because its
+ * text can hold a value of the database.
+ */
+@RestController
+@Tag(name = "Runs", description = "The run records of the workflows. A run record shows the state of a run, and the"
+		+ " reasons of a failed run.")
+class RunController {
+
+	private static final String RUN_PATH = ApiPath.PREFIX + "/runs/{run}";
+
+	private static final Log log = LogFactory.getLog(RunController.class);
+
+	private final RunService runs;
+
+	RunController(RunService runs) {
+		this.runs = runs;
+	}
+
+	@GetMapping(RUN_PATH)
+	@Operation(summary = "Read a run",
+			description = "Gives the run record to each OpenCelium user with the access level view or higher on the workflow"
+					+ " of the run. The start of a run gives no access to its run record. The workflow name, the revision"
+					+ " number and the username of the sender are those of the start. The state is that of the time of the"
+					+ " read: a run that did not start before its latest start time is failed with the code"
+					+ " start-too-late, and its end is the latest start time. After the delete of the workflow, its run"
+					+ " records do not exist for any OpenCelium user.")
+	@ApiResponse(responseCode = "200", description = "The run record.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = RunResponse.class)))
+	@ApiResponse(responseCode = "404", description = "run-not-found: no run has the run ID, the OpenCelium user has no"
+			+ " access to the workflow of the run, or the workflow is deleted.")
+	@ApiResponse(responseCode = "500", description = "read-failed: the read ended with an unexpected error.")
+	ResponseEntity<?> read(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(description = "The run ID.") @PathVariable String run) {
+		try {
+			return runs.read(principal, run)
+				.<ResponseEntity<?>>map(found -> ResponseEntity.ok(RunResponse.of(found)))
+				.orElseGet(RunReadError.NOT_FOUND::response);
+		}
+		catch (RuntimeException failure) {
+			log.error("The read of a run failed with an exception of the class " + failure.getClass().getName() + ".");
+			return RunReadError.READ_FAILED.response();
+		}
+	}
+
+}
