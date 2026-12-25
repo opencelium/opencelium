@@ -6,6 +6,7 @@ import java.time.temporal.ChronoUnit;
 
 import org.springframework.stereotype.Component;
 
+import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunReports;
 
 /**
@@ -36,6 +37,11 @@ final class EngineReports implements RunReports {
 	public void jobMessageRefused(String run) {
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
 		runs.failWaiting(run, now, JOB_MESSAGE_REFUSED);
+	}
+
+	@Override
+	public void runEnded(RunEndReport end) {
+		throw new UnsupportedOperationException();
 	}
 
 }

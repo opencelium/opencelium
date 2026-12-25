@@ -15,7 +15,7 @@ A run that needs a function of an open task stays `waiting`, and it sends nothin
 - **Hand test:** 1. Save a workflow with a `request` node that has an XML body, and with a LOOP node. 2. Start it. 3. Read the run record; expect `failed`, the 2 errors with their aliases, and `not-started` for each node. 4. Start a correct workflow; expect `waiting`.
 - **Size:** approximately 600 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(execution): run the request nodes of a workflow in sequence
 - **Criteria:** WRN-02, WRN-05 (1 branch), WRN-08 (no value in a response or a log line), WRN-09 (an internal error)

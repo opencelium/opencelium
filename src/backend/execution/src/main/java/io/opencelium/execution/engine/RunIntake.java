@@ -2,6 +2,7 @@ package io.opencelium.execution.engine;
 
 import java.time.Clock;
 import java.util.Optional;
+import java.util.concurrent.ThreadFactory;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -34,6 +35,32 @@ public final class RunIntake {
 		this.jobMessages = jobMessages;
 		this.reports = reports;
 		this.clock = clock;
+	}
+
+	/**
+	 * @param jobMessages opens the bytes with the keys of the engine
+	 * @param reports     gets each refused job message and the end of each run
+	 * @param clock       the clock for the latest start time
+	 * @param preparation finds the mistakes of a workflow before the first request of its run
+	 * @param threads     makes the thread of each run
+	 */
+	public RunIntake(JobMessageOpen jobMessages, RunReports reports, Clock clock, RunPreparation preparation,
+			ThreadFactory threads) {
+		this(jobMessages, reports, clock);
+	}
+
+	/**
+	 * Accepts the job message as {@link #accept} describes it, and gives the run its own thread. The call does not wait for
+	 * this thread. The thread examines the full workflow before the first request of the run. With 1 mistake or more, the
+	 * run is failed: the intake reports its end with all errors and with the alias of each node, and the run sends nothing.
+	 * A run without a mistake gets no report and waits until its latest start time, because no engine executes a run yet.
+	 * The same applies to a run without a mistake that needs something that this version of the engine does not have yet.
+	 * The key of the run is closed after the thread.
+	 *
+	 * @param jobMessage the bytes as the transport got them, which can be changed or damaged
+	 */
+	public void start(byte[] jobMessage) {
+		throw new UnsupportedOperationException();
 	}
 
 	/**

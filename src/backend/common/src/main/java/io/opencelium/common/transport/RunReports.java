@@ -12,4 +12,12 @@ public interface RunReports {
 	 */
 	void jobMessageRefused(String run);
 
+	/**
+	 * A run ended. The engine reports the end of a run 1 time, and it sends no request of the run after it. The call can come
+	 * on the thread of the run, which has no current tenant.
+	 *
+	 * @param end the end of a run whose job message the engine accepted
+	 */
+	void runEnded(RunEndReport end);
+
 }

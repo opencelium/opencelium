@@ -6,17 +6,30 @@ import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.JobMessageStart;
+import io.opencelium.common.transport.RunEndReport;
+import io.opencelium.common.transport.RunEndState;
+import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.secrets.OpenedJobMessage;
+import io.opencelium.execution.testsupport.fake.HeldThreads;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
+import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
+import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
+import static io.opencelium.execution.testsupport.assertion.ReportedErrorAssertions.assertErrors;
 import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.RUN;
 import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.aJobMessage;
 import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.newRunKey;
@@ -32,14 +45,27 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * <li>It does not accept a job message at the latest start time or later. This is no refused job message, because core
  * calculates the end of the wait itself.</li>
  * </ul>
+ * The start of an accepted job message gives the run its own thread, on which the engine examines the workflow. A workflow
+ * with a mistake gives 1 report: the run is failed, with all errors and with the alias of each node. A run without a
+ * mistake gives no report, so it waits. The same is true for a run without a mistake that needs something that the engine
+ * does not support yet: a connector, or a global variable. Such a run fails too when its workflow has a mistake.
  */
 class RunIntakeTest {
 
 	private static final String BEFORE_THE_LATEST_START_TIME = "2030-01-02T02:59:59.999Z";
 
+	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
+
 	private final SealedJobMessages core = new SealedJobMessages();
 
 	private final RecordedReports reports = new RecordedReports();
+
+	private final HeldThreads threads = new HeldThreads();
+
+	@AfterAll
+	static void stopTheThreads() {
+		EVALUATION_THREADS.close();
+	}
 
 	@Test
 	void acceptGivesTheDataOfTheRunAndReportsNothingWhenTheLatestStartTimeIsLater() {
@@ -95,6 +121,117 @@ class RunIntakeTest {
 		assertEquals(List.of(), reports.refused());
 	}
 
+	/** The nodes in the LOOP and after it have no mistake, and the report names them too. */
+	@Test
+	void startReportsTheFailedRunWithBothErrorsAndEachNodeWhenTheWorkflowHas2Mistakes() throws Exception {
+		start(aWorkflowWith2Mistakes());
+
+		RunEndReport end = singleEnd();
+		assertEquals(RUN, end.run());
+		assertEquals(RunEndState.FAILED, end.state());
+		assertErrors(end.errors(), "loop_1 /draft/nodes/loop_1 loop-not-supported",
+				"getTickets_1 /draft/nodes/getTickets_1/method incorrect-value");
+		assertEquals(List.of("createCI_1", "getTickets_1", "loop_1", "sendReport_1"),
+				end.nodes().stream().sorted().toList());
+		assertEquals(List.of(), reports.refused());
+	}
+
+	@Test
+	void startReports100ErrorsAndEachNodeWhenTheWorkflowHas101Mistakes() throws Exception {
+		start(WorkflowFixture.withIncorrectRequests(101).jobMessage());
+
+		RunEndReport end = singleEnd();
+		assertEquals(100, end.errors().size());
+		assertEquals(IntStream.range(0, 101).mapToObj(i -> "request_" + i).sorted().toList(),
+				end.nodes().stream().sorted().toList());
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("workflowsWithoutAMistake")
+	void startReportsNothingWhenTheWorkflowHasNoMistake(WorkflowFixture workflow) throws Exception {
+		start(workflow.jobMessage());
+
+		assertEquals(List.of(), reports.ended());
+		assertEquals(List.of(), reports.refused());
+	}
+
+	static Stream<Named<WorkflowFixture>> workflowsWithoutAMistake() {
+		return Stream.concat(Stream.of(Named.of("an IF and a Parallel", WorkflowFixture.withAnIfAndAParallel())),
+				workflowsThatNeedMore());
+	}
+
+	/** The node {@code getTickets_1} is the first one of the order. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("workflowsThatNeedMore")
+	void startReportsTheFailedRunWhenAWorkflowThatNeedsMoreThanTheEngineHasAlsoHasAMistake(WorkflowFixture workflow)
+			throws Exception {
+		start(workflow.withAnIncorrectMethod("sendReport_1").jobMessage());
+
+		RunEndReport end = singleEnd();
+		assertEquals(RunEndState.FAILED, end.state());
+		assertErrors(end.errors(), "sendReport_1 /draft/nodes/sendReport_1/method incorrect-value");
+		assertEquals(List.of("closeTicket_1", "createCI_1", "getTickets_1", "if_1", "notify_1", "parallel_1",
+				"sendReport_1", "skipTicket_1"), end.nodes().stream().sorted().toList());
+	}
+
+	/** The engine does not use the data of a connector yet, and it does not get the global variables. */
+	static Stream<Named<WorkflowFixture>> workflowsThatNeedMore() {
+		return Stream.of(
+				Named.of("an operation node", WorkflowFixture.withAnIfAndAParallel()
+					.withNode("getTickets_1", NodeFixture.operationOf("{url}/tickets"))),
+				Named.of("a global variable", WorkflowFixture.withAnIfAndAParallel()
+					.withRequestBody("getTickets_1", "\"{#global.limit}\"")));
+	}
+
+	/** The transport of the monolith calls the intake in the request of the start, which must not wait for a large workflow. */
+	@Test
+	void startEndsBeforeTheExaminationOfTheWorkflowWhenTheThreadOfTheRunWaits() throws Exception {
+		intakeAt(BEFORE_THE_LATEST_START_TIME).start(core.seal(aWorkflowWith2Mistakes()));
+
+		assertEquals(List.of(), reports.ended(), "a report before the thread of the run");
+		threads.runToTheEnd();
+		assertEquals(1, reports.ended().size(), "the reports of the thread of the run");
+	}
+
+	/** Core does not trust the workflow of such a job message, so the engine does not look for a mistake in it. */
+	@Test
+	void startReportsOnlyTheRefusalWhenTheJobMessageOfAWorkflowWithAMistakeIsChanged() throws Exception {
+		byte[] jobMessage = core.seal(aWorkflowWith2Mistakes());
+		jobMessage[jobMessage.length - 1] ^= 1;
+
+		intakeAt(BEFORE_THE_LATEST_START_TIME).start(jobMessage);
+		threads.runToTheEnd();
+
+		assertEquals(List.of(RUN), reports.refused());
+		assertEquals(List.of(), reports.ended());
+	}
+
+	/** Core gives such a run its own error, so the errors of the workflow must not replace it. */
+	@Test
+	void startReportsNothingWhenTheLatestStartTimeIsThereAndTheWorkflowHasAMistake() throws Exception {
+		intakeAt("2030-01-02T03:00:00Z").start(core.seal(aWorkflowWith2Mistakes()));
+		threads.runToTheEnd();
+
+		assertEquals(List.of(), reports.refused());
+		assertEquals(List.of(), reports.ended());
+	}
+
+	/** The method {@code TRACE}, which a save accepts, and a LOOP. */
+	private static JobMessage aWorkflowWith2Mistakes() {
+		return WorkflowFixture.withALoop().withAnIncorrectMethod("getTickets_1").jobMessage();
+	}
+
+	/** Starts the run before its latest start time, and waits for the end of its thread. */
+	private void start(JobMessage message) throws InterruptedException {
+		intakeAt(BEFORE_THE_LATEST_START_TIME).start(core.seal(message));
+		threads.runToTheEnd();
+	}
+
+	private RunEndReport singleEnd() {
+		assertEquals(1, reports.ended().size(), "the number of the reports of the end");
+		return reports.ended().getFirst();
+	}
+
 	/** The intake gives no data of the run, and it reports the run 1 time. */
 	private void assertRefused(byte[] jobMessage) {
 		assertEquals(Optional.empty(), intakeAt(BEFORE_THE_LATEST_START_TIME).accept(jobMessage));
@@ -102,7 +239,8 @@ class RunIntakeTest {
 	}
 
 	private RunIntake intakeAt(String now) {
-		return new RunIntake(new JobMessageOpen(core.keys()), reports, Clock.fixed(Instant.parse(now), ZoneOffset.UTC));
+		return new RunIntake(new JobMessageOpen(core.keys()), reports, Clock.fixed(Instant.parse(now), ZoneOffset.UTC),
+				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS)), threads);
 	}
 
 }
