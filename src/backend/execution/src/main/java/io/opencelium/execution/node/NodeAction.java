@@ -5,15 +5,17 @@ import java.util.concurrent.CancellationException;
 
 import org.springframework.stereotype.Component;
 
+import io.opencelium.common.connector.KeptValues;
 import io.opencelium.execution.authentication.AuthenticationRun;
 import io.opencelium.execution.authentication.ConnectorParts;
-import io.opencelium.execution.authentication.LastRequest;
+import io.opencelium.execution.authentication.PageStepValues;
 import io.opencelium.execution.authentication.Refusal;
 import io.opencelium.execution.authentication.RequestMessages;
 import io.opencelium.execution.authentication.RunEnd;
 import io.opencelium.execution.authentication.RunKeptValues;
 import io.opencelium.execution.authentication.SentRequest;
 import io.opencelium.execution.path.EvaluationThreads;
+import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.request.FullOutcome;
 import io.opencelium.execution.request.RequestClient;
 
@@ -33,7 +35,7 @@ public final class NodeAction {
 	/**
 	 * @param run         sends the authentication steps that an {@code operation} node needs
 	 * @param client      sends the request of a node
-	 * @param evaluations evaluate the error conditions of an operation of an invoker
+	 * @param evaluations evaluate the error conditions and the pagination of an operation of an invoker
 	 */
 	public NodeAction(AuthenticationRun run, RequestClient client, EvaluationThreads evaluations) {
 		this.run = run;
@@ -54,7 +56,11 @@ public final class NodeAction {
 	 * {@code contentType} or a header {@code Content-Type} with a placeholder of an item gives the format only at the send,
 	 * so {@link #send} examines the format and the body then, also a body without a placeholder.
 	 * <p>
-	 * An incorrect field gives an error, and the result has the errors of all fields together, 100 or less:
+	 * The pagination of the operation of the invoker sets 1 parameter, header or body field for each page of a list. The
+	 * node gives the start value there, or else the invoker. The preparation adds the body and each object around a body
+	 * field when the node does not have them, or has {@code null} there.
+	 * <p>
+	 * An incorrect field gives 1 error, and the result has the errors of all fields together, 100 or less:
 	 * <ul>
 	 * <li>{@code connector}: an authentication step that the node needs has no address, or an address that the connector
 	 * does not accept. Only the first such step gives an error.</li>
@@ -64,7 +70,10 @@ public final class NodeAction {
 	 * also an address that the connector does not accept. The public values alone give this address, so a protected or a
 	 * private item in the scheme, the host or the port gives no address. A URL whose encoded path and query have more than
 	 * {@value io.opencelium.execution.request.RequestLimits#MAX_CHARACTERS} characters is an error too, and the action
-	 * examines no field after it.</li>
+	 * examines no field after it. The query of the URL cannot have the parameter that the pagination sets.</li>
+	 * <li>The start value of the pagination: each value that is no whole number of 0 or more with
+	 * {@value PageNumber#MAX_DIGITS} digits or less, also as a text with digits only. A value around a body field that the
+	 * pagination sets: each value that is no object.</li>
 	 * <li>{@code contentType}: a character that a header cannot have, when the field goes out as a header.</li>
 	 * <li>A path parameter: an empty text, {@code .}, {@code ..}, {@code null}, a list and an object.</li>
 	 * <li>A query parameter and a field of a form: an object, and a list with an object or a list in it.</li>
@@ -88,14 +97,14 @@ public final class NodeAction {
 	 * @return the node for each of its executions, or its errors
 	 * @throws IllegalArgumentException when the node has a part that the action cannot examine, also when another field
 	 *                                  is incorrect. Such a part is another node type, an {@code operation} node without
-	 *                                  a connector, an operation of the invoker with a pagination, a reference, an escaped
-	 *                                  reference, an expression, another key that starts with {@code $oc_}, a
-	 *                                  {@code request}, {@code path}, {@code query} or {@code header} that is no object,
-	 *                                  and a {@code :name} part of the URL that does not agree with {@code request.path}.
-	 *                                  In an {@code operation} node, the form of a placeholder hides a {@code :name} in
-	 *                                  it, also without an item of this name. An escaped placeholder is a text, so it
-	 *                                  hides none. The message is "The engine cannot send the field request.path of the
-	 *                                  node createCI_1." with the field of the part:
+	 *                                  a connector, an operation of the invoker with a pagination that does not count the
+	 *                                  pages by a number, a reference, an escaped reference, an expression, another key
+	 *                                  that starts with {@code $oc_}, a {@code request}, {@code path}, {@code query} or
+	 *                                  {@code header} that is no object, and a {@code :name} part of the URL that does not
+	 *                                  agree with {@code request.path}. In an {@code operation} node, the form of a
+	 *                                  placeholder hides a {@code :name} in it, also without an item of this name. An
+	 *                                  escaped placeholder is a text, so it hides none. The message is "The engine cannot
+	 *                                  send the field request.path of the node createCI_1." with the field of the part:
 	 *                                  {@code type}, {@code connector}, {@code operation}, {@code url},
 	 *                                  {@code contentType}, {@code request}, {@code request.path}, {@code request.query},
 	 *                                  {@code request.header} or {@code request.body}. The message shows no value of the
@@ -109,6 +118,14 @@ public final class NodeAction {
 	 * Sends the request of the node and reads the full response. The request goes out 1 time, or 2 times when the external
 	 * system refuses a kept value.
 	 * <p>
+	 * An operation of the invoker with a pagination gives a list in pages. The action then sends 1 request for each page, 1
+	 * after the other, and it gives 1 response with the array elements of all pages. All pages use the values of the same
+	 * authentication steps, also a value without a lifetime. The steps go out again when a lifetime ends, and when a page
+	 * gets the status code 401 for a value from before this page. The action then repeats this page 1 time, and the repeat
+	 * does not count as a page. A page that fails ends the list, and the result has the response of this page. A list with
+	 * more pages than the limit of the run gives a failed request with the response of the last page that the action read,
+	 * and the action sends no request for the next page.
+	 * <p>
 	 * For an {@code operation} node, the action first sends the authentication steps that the node needs: the ones whose
 	 * step items its placeholders name, directly or through a computed item. Then it replaces each placeholder by the value
 	 * of its item. An item without a value gives an empty text, and the action reads no placeholder and no {@code :name} in
@@ -118,8 +135,8 @@ public final class NodeAction {
 	 * <p>
 	 * The action examines each field with a placeholder after this, and the field has the errors that {@link #prepare}
 	 * describes. A value that moves the address of the URL and an item that is above a limit of the computed items are
-	 * errors too. When no request went out, the result has all these errors together. After an authentication step, the
-	 * first error gives a failed request.
+	 * errors too. When no request went out, the result has all these errors together. After an authentication step and
+	 * after a page, the first error gives a failed request.
 	 * <p>
 	 * An authentication step that fails ends the execution with a failed request that has its step ID. The action cannot
 	 * make a step when a value gives the step an incorrect header or moves its address, or when the step names an item
@@ -135,8 +152,8 @@ public final class NodeAction {
 	 * the action also ends the kept values that the node used.
 	 * <p>
 	 * The time limit and the TLS certificate check of the connector apply to each request. The response to the request of
-	 * the node has the size limit of the run. The error conditions of the operation of the invoker apply to a {@code 2XX}
-	 * response, with the limits of the run.
+	 * the node has the size limit of the run, and the bodies of all pages together have it too. The error conditions of the
+	 * operation of the invoker apply to a {@code 2XX} response, with the limits of the run.
 	 *
 	 * @param node    the prepared node
 	 * @param round   the current rounds of the LOOPs around the node, from the outer LOOP to the inner LOOP; empty for a
@@ -150,11 +167,12 @@ public final class NodeAction {
 	 *                                  sent:
 	 *                                  <ul>
 	 *                                  <li>The thread is interrupted, or the evaluations are closed, while the error
-	 *                                  conditions of an {@code operation} node read the response. The request of the node
-	 *                                  already went out and can have an effect in the external system.</li>
+	 *                                  conditions or the pagination of an {@code operation} node read the response. The
+	 *                                  request of the node already went out and can have an effect in the external
+	 *                                  system.</li>
 	 *                                  <li>The thread is interrupted before or while the node waits for its turn to send the
 	 *                                  authentication steps. The request of the node did not go out, or the external system
-	 *                                  refused it with the status code 401.</li>
+	 *                                  refused it with the status code 401. The requests for the pages before went out.</li>
 	 *                                  </ul>
 	 * @throws IllegalArgumentException when an {@code operation} node gets no kept values. The action sends no request then.
 	 * @throws IllegalStateException    when the external system answers with a status code that is no status code of HTTP,
@@ -186,21 +204,45 @@ public final class NodeAction {
 		NodeConnector connector = node.connector();
 		ConnectorParts parts = new ConnectorParts(connector.publicValues(), connector.acceptedAddresses(),
 				secrets::protectedValues, connector.limits(), secrets::proxy);
-		LastRequest<NodeResult> last = new OperationNodeRequest(node, round, parts, client, evaluations);
-		return switch (run.run(last, connector.authentication(), connector.config(), parts,
-				kept.forExecution(connector.limits().timeout()))) {
-			case RunEnd.Last<NodeResult>(IncorrectNode incorrect, boolean afterAnotherOne) ->
-				notSent(node, round, null, incorrect, afterAnotherOne);
-			case RunEnd.Last<NodeResult>(NodeResult result, _) -> result;
-			case RunEnd.FailedStep<NodeResult>(SentRequest step) ->
-				new NodeResult.FailedRequest(node.alias(), round, node.path(), step.stepId(), step.statusCode(),
-						NodeErrorCode.of(step.reason()),
-						RequestMessages.of(step, (int) connector.limits().timeout().toSeconds()), null);
-			case RunEnd.Refused<NodeResult>(String stepId, Refusal reason, boolean afterAnotherOne) -> {
+		OperationNodeRequest request = new OperationNodeRequest(node, round, parts, client, evaluations);
+		KeptValues ofTheExecution = kept.forExecution(connector.limits().timeout());
+		PageStepValues ofThePages = new PageStepValues();
+		// Without a pagination, the first request gives the result.
+		for (int page = 1;; page++) {
+			RequestEnd end = endOf(run.run(request, connector.authentication(), connector.config(), parts,
+					ofTheExecution, ofThePages), node, round, page > 1);
+			switch (end) {
+				case RequestEnd.Ended(NodeResult result) -> {
+					return result;
+				}
+				case RequestEnd.NextPage(ReceivedResponse last) -> {
+					if (page >= node.maxPages()) {
+						return new NodeResult.FailedRequest(node.alias(), round, node.path(), null, last.statusCode(),
+								NodeErrorCode.TOO_MANY_PAGES,
+								RequestMessages.ofTooManyPages(node.alias(), node.maxPages()), last);
+					}
+				}
+			}
+		}
+	}
+
+	/** @param afterAPage {@code true} when the node read a page before this run of the authentication steps */
+	private static RequestEnd endOf(RunEnd<RequestEnd> end, PreparedOperationNode node, List<Integer> round,
+			boolean afterAPage) {
+		return switch (end) {
+			case RunEnd.Last<RequestEnd>(RequestEnd.Ended(IncorrectNode incorrect), boolean afterAnotherOne) ->
+				new RequestEnd.Ended(notSent(node, round, null, incorrect, afterAPage || afterAnotherOne));
+			case RunEnd.Last<RequestEnd>(RequestEnd ofTheRequest, _) -> ofTheRequest;
+			case RunEnd.FailedStep<RequestEnd>(SentRequest step) ->
+				new RequestEnd.Ended(new NodeResult.FailedRequest(node.alias(), round, node.path(), step.stepId(),
+						step.statusCode(), NodeErrorCode.of(step.reason()),
+						RequestMessages.of(step, (int) node.connector().limits().timeout().toSeconds()), null));
+			case RunEnd.Refused<RequestEnd>(String stepId, Refusal reason, boolean afterAnotherOne) -> {
 				// Always a step: the address of the node itself is an accepted one since the preparation.
 				NodeErrors errors = new NodeErrors(node.alias(), node.path());
 				errors.stepThatCannotGoOut(stepId, reason);
-				yield notSent(node, round, stepId, new IncorrectNode(errors.list()), afterAnotherOne);
+				yield new RequestEnd.Ended(notSent(node, round, stepId, new IncorrectNode(errors.list()),
+						afterAPage || afterAnotherOne));
 			}
 		};
 	}

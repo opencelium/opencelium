@@ -1,5 +1,8 @@
 package io.opencelium.execution.node;
 
+import java.util.List;
+import java.util.stream.Collectors;
+
 /**
  * A field of a node that can be incorrect.
  *
@@ -32,6 +35,15 @@ record NodeField(String pointer, String name) {
 
 	static NodeField formField(String name) {
 		return new NodeField(BODY.pointer() + "/" + escaped(name), "form field " + name);
+	}
+
+	/** @param names the names from the body down to the field; an empty list gives the body itself */
+	static NodeField bodyField(List<String> names) {
+		if (names.isEmpty()) {
+			return BODY;
+		}
+		String pointer = names.stream().map(name -> "/" + escaped(name)).collect(Collectors.joining());
+		return new NodeField(BODY.pointer() + pointer, "body field " + String.join(".", names));
 	}
 
 	/** In a JSON Pointer, a slash divides 2 names, and a tilde starts an escape sequence. The tilde must come first. */

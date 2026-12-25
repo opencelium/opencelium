@@ -16,8 +16,8 @@ import io.opencelium.execution.request.RequestLimits;
  * @param config            the items of the config of the invoker, with the access of each item and the text of each
  *                          private item
  * @param authentication    the authentication steps of the invoker, in the order of the invoker
- * @param operation         the operation of the invoker that the node names, for its error conditions; {@code null} when
- *                          the node names none, and when the invoker does not have it
+ * @param operation         the operation of the invoker that the node names, for its error conditions and its pagination;
+ *                          {@code null} when the node names none, and when the invoker does not have it
  * @param publicValues      the text of each public item that has a value, by item name
  * @param acceptedAddresses the accepted addresses of the connector, each as {@code scheme://host:port}
  * @param limits            the limits of the connector: the time limit and the TLS certificate check of each request, and

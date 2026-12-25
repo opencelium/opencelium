@@ -101,24 +101,21 @@ public final class ResponsePath {
 	 * Evaluates the error conditions of an operation in the limits of a run, on the current thread. The thread must be the
 	 * thread that the guard measures. The conditions share 1 parse of the body.
 	 *
-	 * @param responses    the responses of the operation, each with its error conditions
-	 * @param response     the received response
-	 * @param maxJsonBytes the largest body with a JSON media type that a condition reads, in bytes of its text in UTF-8
-	 * @param guard        the limits of the evaluation
+	 * @param responses  the responses of the operation, each with its error conditions
+	 * @param statusCode the status code of the received response
+	 * @param response   the received response with the limits of the run, which other paths can read after the conditions
 	 * @return a condition that applies counts more than another one that is above a limit
 	 */
-	static ConditionsResult conditionsInARun(List<Response> responses, ReceivedResponse response, long maxJsonBytes,
-			EvaluationGuard guard) {
-		ReadableResponse readable = ReadableResponse.inARun(response, maxJsonBytes, guard);
+	static ConditionsResult conditionsInARun(List<Response> responses, int statusCode, ReadableResponse response) {
 		try {
-			if (anyApplies(conditionsOf(responses, response.statusCode()), readable)) {
-				return new ConditionsResult.Applies(errorConditionPaths(responses, response.statusCode()));
+			if (anyApplies(conditionsOf(responses, statusCode), response)) {
+				return new ConditionsResult.Applies(errorConditionPaths(responses, statusCode));
 			}
 		}
 		catch (PathTimeLimitException | PathMemoryLimitException limitEnded) {
 			return new ConditionsResult.AboveLimit();
 		}
-		return readable.isAboveALimit() ? new ConditionsResult.AboveLimit() : new ConditionsResult.DoesNotApply();
+		return response.isAboveALimit() ? new ConditionsResult.AboveLimit() : new ConditionsResult.DoesNotApply();
 	}
 
 	private static boolean anyApplies(List<ErrorCondition> conditions, ReadableResponse response) {

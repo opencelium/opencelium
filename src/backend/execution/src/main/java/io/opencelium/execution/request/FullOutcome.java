@@ -12,7 +12,15 @@ import io.opencelium.execution.path.ReceivedResponse;
  *                   no response of the external system came, and when its body did not come in full for any reason: the
  *                   time limit, the size limit or a connection that breaks. A status code outside {@code 2XX} then
  *                   still gives {@link RequestOutcome.Reason#STATUS_CODE}
+ * @param bodyBytes  the number of bytes of the body as the size limit counts them; 0 without a response. The text of the
+ *                   body can have another number, because its charset can be another one than UTF-8.
  */
-public record FullOutcome(RequestOutcome.Reason reason, Integer statusCode, ReceivedResponse response) {
+public record FullOutcome(RequestOutcome.Reason reason, Integer statusCode, ReceivedResponse response,
+		long bodyBytes) {
+
+	/** The outcome of a failed request whose response did not come in full. */
+	public FullOutcome(RequestOutcome.Reason reason, Integer statusCode, ReceivedResponse response) {
+		this(reason, statusCode, response, 0);
+	}
 
 }

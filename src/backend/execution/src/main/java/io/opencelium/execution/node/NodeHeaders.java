@@ -31,6 +31,27 @@ final class NodeHeaders {
 		});
 	}
 
+	/**
+	 * @param name  the name of a header, in each case
+	 * @param value the JSON value of the header
+	 * @return the same headers with this value. A header that the node has keeps its name and its place.
+	 */
+	NodeHeaders with(String name, Object value) {
+		Map<String, Object> changed = new LinkedHashMap<>(values);
+		changed.put(nameLike(name).orElse(name), value);
+		return new NodeHeaders(changed);
+	}
+
+	/** @return the JSON value of the header with this name in each case; {@code null} when the node does not send it */
+	Object value(String name) {
+		return nameLike(name).map(values::get).orElse(null);
+	}
+
+	/** @return the name as the node has it, for a name in each case; empty when the node does not send the header */
+	Optional<String> nameLike(String name) {
+		return values.keySet().stream().filter(name::equalsIgnoreCase).findFirst();
+	}
+
 	/** @return {@code true} when the node sends its own media type, also an incorrect one */
 	boolean haveAMediaType() {
 		return mediaTypeName().isPresent();
@@ -57,7 +78,7 @@ final class NodeHeaders {
 	}
 
 	private Optional<String> mediaTypeName() {
-		return values.keySet().stream().filter(CONTENT_TYPE::equalsIgnoreCase).findFirst();
+		return nameLike(CONTENT_TYPE);
 	}
 
 	/**

@@ -91,6 +91,30 @@ final class NodeErrors {
 				"Remove it from the URL in the workflow, and use a header for the credential.");
 	}
 
+	/** The query of the URL has a parameter that the pagination sets for each page. */
+	void urlWithThePageParameter() {
+		add(NodeField.URL, NodeErrorCode.INCORRECT_VALUE, "has the query parameter that the pagination sets.",
+				"Remove it from the URL in the workflow, and set it as a query parameter of the request.");
+	}
+
+	/** The JSON type of a start value of the pagination is no number and no text. */
+	void startValueOfAnotherType(NodeField field) {
+		add(field, NodeErrorCode.WRONG_TYPE, "must be a whole number, because the pagination starts at it.",
+				"Set the start value of the list in the workflow, for example 0 for an offset.");
+	}
+
+	void incorrectStartValue(NodeField field) {
+		add(field, NodeErrorCode.INCORRECT_VALUE, "must be a whole number of 0 or more with " + PageNumber.MAX_DIGITS
+				+ " digits or less, because the pagination starts at it.",
+				"Set another number in the workflow, or in the invoker when the workflow has none.");
+	}
+
+	/** The target of the pagination is a field in this value. */
+	void noObjectForThePagination(NodeField field) {
+		add(field, NodeErrorCode.WRONG_TYPE, "must be an object, because the pagination sets a field in it.",
+				"Set an object in the workflow.");
+	}
+
 	/** A field that accepts only 1 value has another value. */
 	void noSingleValue(NodeField field) {
 		add(field, NodeErrorCode.WRONG_TYPE, "must be a text, a number, true or false.", ANOTHER_VALUE);
@@ -201,9 +225,11 @@ final class NodeErrors {
 		add(field, code, "The " + field.name() + " of the node " + alias + " " + cause + " " + repair);
 	}
 
+	/** A field gets only its first error, because 2 examinations can find the same cause in it. */
 	private void add(NodeField field, NodeErrorCode code, String message) {
-		if (!areComplete()) {
-			errors.add(new NodeError(alias, path + field.pointer(), code, message));
+		String place = path + field.pointer();
+		if (!areComplete() && errors.stream().noneMatch(error -> error.path().equals(place))) {
+			errors.add(new NodeError(alias, place, code, message));
 		}
 	}
 

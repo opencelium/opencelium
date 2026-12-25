@@ -30,14 +30,7 @@ Until task 8 is done, the preparation refuses each part of a node that has no im
 - **Criteria:** WRQ-06 (the kept value, the status code 401). **Status:** done
 
 ## Task 5: feat(execution): read all pages of a list by number
-- **Criteria:** WRQ-06 (the authentication steps and the status code 401 of a page), WRQ-08 (the paging kinds `offset` and `page`, the limit of the pages, the size limit)
-- **Read:** plan: Modules and packages, Interfaces and contracts (the engine features, the paths of a response, the paging, the setting), Risks, decision 3; architecture: 3.3, 3.4, 6.4, decisions 13, 20, 24, 39, 53, 69, 76; execution-engine-arch: sections 5, 13; the invokers-pagination spec
-- **Function:** An operation with the paging kind `offset` or `page` gives 1 response with the elements of all pages. After the status code 401 for an earlier value, the engine repeats that page 1 time. The settings API shows and changes the limit of the pages.
-- **Tests:** PageNumberTest, PagedResponseTest (unit, `execution.paging`); NodePagingTest (unit with real HTTP, `execution.node`); NodeRequestExampleTest (unit, `execution.node`); RunLimitSettingsIntegrationTest, SettingsEndpointTest (full application, `core.dispatch` and `core.settings`)
-- **Hand test:** 1. Run the example test with `GET /items`; expect 3 requests and 1 response with 5 elements. 2. Set the limit of the pages to 2; expect `too-many-pages` and 2 requests. 3. Add the authentication steps; expect 1 login for all pages. 4. Start core and send `GET /api/settings` as an admin; expect 10000 for `runs.max-pages`. 5. Set it to 0; expect the status code 400.
-- **Size:** approximately 400 lines
-- **Depends on:** task 4
-- **Status:** open
+- **Criteria:** WRQ-06 (the authentication steps and the status code 401 of a page), WRQ-08 (the paging kinds `offset` and `page`, the limit of the pages, the size limit). **Status:** done
 
 ## Task 6: feat(execution): follow the cursor and the next URL of a list
 - **Criteria:** WRQ-03 (a text `{token}` in a cursor or a next URL), WRQ-08 (the paging kinds `cursor` and `link`, a next URL with another address)

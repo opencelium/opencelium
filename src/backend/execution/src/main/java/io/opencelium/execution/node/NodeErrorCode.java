@@ -23,13 +23,16 @@ public enum NodeErrorCode {
 	/** The response body is larger than the size limit of the run. */
 	TOO_LARGE,
 
+	/** The list has more pages than the limit of the run. */
+	TOO_MANY_PAGES,
+
 	/** An error condition of the operation of the invoker applies to a {@code 2XX} response. */
 	ERROR_CONDITION,
 
 	/** The response to an authentication step has no value for a step item. */
 	NO_VALUE,
 
-	/** The error conditions cannot read the response, because it is above a limit of the run. */
+	/** The error conditions or the pagination cannot read the response, because it is above a limit of the run. */
 	ABOVE_LIMIT,
 
 	/** The field does not accept the JSON type of its value. */
@@ -38,7 +41,7 @@ public enum NodeErrorCode {
 	/** The field accepts the JSON type, but not the value. Also: the engine cannot make an authentication step. */
 	INCORRECT_VALUE,
 
-	/** The engine cannot write the format of the body. */
+	/** The engine cannot write the format of the body. Also: a page of a list is no JSON. */
 	UNKNOWN_FORMAT,
 
 	/** The URL has no address, or a value of the send moves its address. */

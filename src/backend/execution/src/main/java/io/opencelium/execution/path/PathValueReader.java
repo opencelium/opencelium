@@ -19,7 +19,8 @@ import io.opencelium.execution.path.ResponseDocuments.Document;
  * It also gives the value that a path finds in such a text, and it reads a JSON value that is no response, for example
  * the body of a request, in the same way. For a value that is only a text, it reads and writes no JSON. A
  * {@link KeptBody} needs no new parse while its JSON value is in the memory budget. For the error conditions of a
- * response, it gives the limits of the run to the rules of {@link ResponsePath}.
+ * response, it gives the limits of the run to the rules of {@link ResponsePath}, and for a page of a list also to
+ * {@link PageReader}.
  * {@link ResponseDocuments} makes the documents that a path reads, {@link RunJson} writes and reads the texts, and
  * {@link PathValue} says what each kind of path gives.
  * <p>
@@ -151,7 +152,32 @@ final class PathValueReader {
 	 * @return what the error conditions for the status code of the response tell
 	 */
 	ConditionsResult conditions(List<Response> responses, ReceivedResponse response) {
-		return ResponsePath.conditionsInARun(responses, response, maxResponseBytes, guard);
+		return ResponsePath.conditionsInARun(responses, response.statusCode(),
+				ReadableResponse.inARun(response, maxResponseBytes, guard));
+	}
+
+	/**
+	 * Reads a page of a list with 1 parse of its body. The error conditions come first, because they tell more about the
+	 * cause than the format of the body.
+	 *
+	 * @param responses         the responses of the operation, each with its error conditions
+	 * @param paths             the paths of the pagination
+	 * @param page              the received response
+	 * @param withTheOtherParts {@code true} to get also the JSON text around the page array
+	 * @return the values of the paths, or the reason why there are none
+	 */
+	PageReading page(List<Response> responses, PagePaths paths, ReceivedResponse page, boolean withTheOtherParts) {
+		ReadableResponse readable = ReadableResponse.inARun(page, maxResponseBytes, guard);
+		return switch (ResponsePath.conditionsInARun(responses, page.statusCode(), readable)) {
+			case ConditionsResult.Applies conditions -> new PageReading.ConditionApplies(conditions);
+			case ConditionsResult.AboveLimit _ -> new PageReading.AboveLimit();
+			// No body has no format, so the media type of the page is not important.
+			case ConditionsResult.DoesNotApply _ when page.body().isEmpty() ->
+				new PageReading.Read(0, "", null, null, null);
+			case ConditionsResult.DoesNotApply _ -> inTheLimits(
+					() -> measured(() -> new PageReader(paths, readable.documents(), guard).read(withTheOtherParts)),
+					_ -> new PageReading.AboveLimit());
+		};
 	}
 
 	/**
@@ -206,21 +232,26 @@ final class PathValueReader {
 	}
 
 	private PathValue inTheLimits(Supplier<PathValue> evaluation) {
+		return inTheLimits(evaluation, PathValue.AboveLimit::new);
+	}
+
+	/** @param aboveLimit gives the result of an evaluation that a limit ended */
+	private static <T> T inTheLimits(Supplier<T> evaluation, Function<ExceededLimit, T> aboveLimit) {
 		try {
 			return evaluation.get();
 		}
 		catch (PathTimeLimitException timeEnded) {
-			return new PathValue.AboveLimit(ExceededLimit.TIME);
+			return aboveLimit.apply(ExceededLimit.TIME);
 		}
 		catch (PathComparisonLimitException valueTooLarge) {
-			return new PathValue.AboveLimit(ExceededLimit.COMPARISON);
+			return aboveLimit.apply(ExceededLimit.COMPARISON);
 		}
 		catch (PathSizeLimitException textTooLarge) {
-			return new PathValue.AboveLimit(ExceededLimit.RESPONSE_SIZE);
+			return aboveLimit.apply(ExceededLimit.RESPONSE_SIZE);
 		}
 		catch (PathMemoryLimitException | StackOverflowError memoryEnded) {
 			// The stack is memory of the thread too. A path with filters in each other can use all of it.
-			return new PathValue.AboveLimit(ExceededLimit.MEMORY);
+			return aboveLimit.apply(ExceededLimit.MEMORY);
 		}
 	}
 

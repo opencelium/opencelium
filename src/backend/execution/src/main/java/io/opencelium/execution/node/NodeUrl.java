@@ -18,7 +18,7 @@ final class NodeUrl {
 
 	/** @return the URL of a {@code request} node; its request goes out only when the URL has no error */
 	static Optional<RequestNodeUrl> ofRequestNode(FixedFields fields, NodeErrors errors) {
-		return textOf(fields, errors).flatMap(url -> withoutAPlaceholder(url, errors));
+		return textOf(fields, errors).flatMap(url -> withoutAPlaceholder(url, fields, errors));
 	}
 
 	/**
@@ -41,7 +41,7 @@ final class NodeUrl {
 			return Optional.empty();
 		}
 		else if (url.get().itemNames().isEmpty()) {
-			withoutAPlaceholder(url.get(), errors);
+			withoutAPlaceholder(url.get(), fields, errors);
 		}
 		return address;
 	}
@@ -50,11 +50,12 @@ final class NodeUrl {
 	 * @param address the address of the node since its preparation. A value of the user information can move the host, so
 	 *                a URL with another address has an error.
 	 * @param values  the values of the items in this send
-	 * @return the URL with its values; its request goes out only when the URL has no error
+	 * @return the URL with its values; its request goes out only when the URL has no error. Empty also when the URL of the
+	 *         node is no text.
 	 */
-	static Optional<RequestNodeUrl> ofASend(NodeUrlText url, RequestAddress address, ItemValues values,
+	static Optional<RequestNodeUrl> ofASend(FixedFields fields, RequestAddress address, ItemValues values,
 			NodeErrors errors) {
-		return examined(url, values::valueOf, address::equals, errors);
+		return fields.urlText().flatMap(url -> examined(url, values::valueOf, address::equals, fields, errors));
 	}
 
 	private static Optional<NodeUrlText> textOf(FixedFields fields, NodeErrors errors) {
@@ -65,8 +66,9 @@ final class NodeUrl {
 		return fields.urlText();
 	}
 
-	private static Optional<RequestNodeUrl> withoutAPlaceholder(NodeUrlText url, NodeErrors errors) {
-		return examined(url, UnaryOperator.identity(), _ -> true, errors);
+	private static Optional<RequestNodeUrl> withoutAPlaceholder(NodeUrlText url, FixedFields fields,
+			NodeErrors errors) {
+		return examined(url, UnaryOperator.identity(), _ -> true, fields, errors);
 	}
 
 	/**
@@ -74,7 +76,7 @@ final class NodeUrl {
 	 * @param isExpected tells if the URL can have this address
 	 */
 	private static Optional<RequestNodeUrl> examined(NodeUrlText url, UnaryOperator<String> valueOf,
-			Predicate<RequestAddress> isExpected, NodeErrors errors) {
+			Predicate<RequestAddress> isExpected, FixedFields fields, NodeErrors errors) {
 		Optional<RequestNodeUrl> filled;
 		try {
 			filled = url.filledWith(valueOf).filter(found -> isExpected.test(found.address()));
@@ -92,6 +94,10 @@ final class NodeUrl {
 		}
 		else if (filled.get().hasUserInformation()) {
 			errors.urlWithACredential();
+		}
+		else if (fields.pageTarget().filter(target -> target.isInTheQueryOf(filled.get())).isPresent()) {
+			// The external system can read this value for each page, and the list then repeats its elements.
+			errors.urlWithThePageParameter();
 		}
 		return filled;
 	}

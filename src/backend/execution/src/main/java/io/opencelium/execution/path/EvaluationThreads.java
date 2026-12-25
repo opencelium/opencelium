@@ -32,7 +32,8 @@ import io.opencelium.execution.path.MemoryBudget.Portion;
  * {@link #jsonTextIn} for the same in a JSON value that is no response, {@link #jsonText(Object, PathLimits)} for the
  * JSON text of a value, {@link #bodyText} for the one of a full body, and {@link #values} for the values that a path finds
  * in such texts. When many paths read 1 large body or 1 large text, {@link #keep} gives a {@link KeptBody}, which all of
- * them read with 1 parse. {@link #conditions} evaluates the error conditions for a response of a run.
+ * them read with 1 parse. {@link #conditions} evaluates the error conditions for a response of a run, and {@link #page}
+ * does it for a page of a list together with the paths of the pagination.
  * <p>
  * An evaluation can use much time and memory, and the caller can be 1 of very many virtual threads. So the evaluations
  * have 1 thread for each processor, and all of them share 1 {@link MemoryBudget}, the half of the heap.
@@ -392,6 +393,26 @@ public final class EvaluationThreads implements AutoCloseable {
 			return new ConditionsResult.DoesNotApply();
 		}
 		return evaluate(limits, reader -> reader.conditions(responses, response));
+	}
+
+	/**
+	 * Evaluates the error conditions of an operation of an invoker and the paths of its pagination for 1 page of a list,
+	 * with 1 parse of the body. The conditions have the rules of {@link #conditions}. The time limit and the memory limit
+	 * are for the conditions, the paths and the JSON texts together.
+	 *
+	 * @param responses         the responses of the operation, each with its error conditions
+	 * @param paths             the paths of the pagination
+	 * @param page              the received response
+	 * @param withTheOtherParts {@code true} to get also the JSON text around the page array, for example for the first page,
+	 *                          whose body gets the array elements of all pages
+	 * @param limits            the limits of the run
+	 * @return the values of the paths, or the reason why there are none. An error condition that applies comes before each
+	 *         other reason.
+	 * @throws CancellationException as {@link #value} does
+	 */
+	public PageReading page(List<Response> responses, PagePaths paths, ReceivedResponse page, boolean withTheOtherParts,
+			PathLimits limits) {
+		return evaluate(limits, reader -> reader.page(responses, paths, page, withTheOtherParts));
 	}
 
 	/**

@@ -203,12 +203,20 @@ class NodePreparationTest {
 	}
 
 	/** Without this refusal, the node would give only the first page of the list. */
-	@Test
-	void prepareThrowsIllegalArgumentExceptionWithTheFieldOperationWhenTheOperationOfTheInvokerHasAPagination() {
-		Pagination pages = new Pagination("page", "page", null, null, null, "body.$.items", null, null);
-
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("paginationsWithoutAnImplementation")
+	void prepareThrowsIllegalArgumentExceptionWithTheFieldOperationWhenTheActionDoesNotHaveThePagingKind(String kind,
+			Pagination pagination) {
 		assertRefusal("operation",
-				node(ALIAS, operationOf("{url}/hidden4711"), aConnector().withPagination(pages).build()));
+				node(ALIAS, operationOf("{url}/hidden4711"), aConnector().withPagination(pagination).build()));
+	}
+
+	/** Each argument: the paging kind and the pagination. */
+	static Stream<Arguments> paginationsWithoutAnImplementation() {
+		return Stream.of(
+				arguments("cursor",
+						new Pagination("cursor", "after", null, null, "body.$.next", "body.$.items", null, null)),
+				arguments("link", new Pagination("link", null, null, null, "body.$.next", "body.$.items", null, null)));
 	}
 
 	@Test

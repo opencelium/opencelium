@@ -7,13 +7,14 @@ import io.opencelium.core.settings.SettingDefinition;
 import io.opencelium.core.settings.SettingType;
 
 /**
- * The installation settings with the limits of a run: for its wait, for the execution data, and for the calculation of an
- * expression. A path that a node reads can find a large body, or can need much time and memory, and so can an expression
- * on large values. The memory of each installation has another size, so an installation admin can change each limit
- * through the settings API. The definitions are the only place of the defaults and of the bounds. 1 MB is 1,048,576 bytes.
+ * The installation settings with the limits of a run: for its wait, for the execution data, for the calculation of an
+ * expression, and for the pages of a list. A path that a node reads can find a large body, or can need much time and
+ * memory, and so can an expression on large values. A list of an external system can have pages without an end. The memory
+ * of each installation has another size, so an installation admin can change each limit through the settings API. The
+ * definitions are the only place of the defaults and of the bounds. 1 MB is 1,048,576 bytes.
  * <p>
- * The limit of the wait applies to each new run. The limits of the execution data and of the calculation have no effect
- * yet, because no engine executes a run.
+ * The limit of the wait applies to each new run. The limits of the execution data, of the calculation and of the pages
+ * have no effect yet, because no engine executes a run.
  */
 @Configuration(proxyBeanMethods = false)
 class RunLimitSettings {
@@ -55,6 +56,12 @@ class RunLimitSettings {
 	@Bean
 	SettingDefinition runMaxExpressionSecondsSetting() {
 		return new SettingDefinition("runs.max-expression-seconds", SettingType.INTEGER, 5, 1, 60);
+	}
+
+	/** The most pages of a list that 1 node reads in 1 execution. The repeat of a page does not count. */
+	@Bean
+	SettingDefinition runMaxPagesSetting() {
+		return new SettingDefinition("runs.max-pages", SettingType.INTEGER, 10_000, 1, 100_000);
 	}
 
 }

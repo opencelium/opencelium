@@ -48,6 +48,8 @@ public final class NodeConnectorFixture {
 
 	private List<Response> responses = List.of(response("200"));
 
+	private Request request = new Request("GET", "{url}/private", List.of(), List.of(), null);
+
 	private Pagination pagination;
 
 	private boolean hasOperation = true;
@@ -146,7 +148,13 @@ public final class NodeConnectorFixture {
 		return this;
 	}
 
-	/** The operation {@code getPrivate} gives its list in pages. */
+	/** The operation {@code getPrivate} has this request, for example with the default value of a parameter. */
+	public NodeConnectorFixture withRequest(Request request) {
+		this.request = request;
+		return this;
+	}
+
+	/** The operation {@code getPrivate} gives its list in pages; {@code null} for an operation without a pagination. */
 	public NodeConnectorFixture withPagination(Pagination pagination) {
 		this.pagination = pagination;
 		return this;
@@ -171,8 +179,7 @@ public final class NodeConnectorFixture {
 
 	/** @return the connector as the preparation of the node gets it */
 	public NodeConnector build() {
-		Operation operation = new Operation("getPrivate", null, null,
-				new Request("GET", "{url}/private", List.of(), List.of(), null), pagination, responses);
+		Operation operation = new Operation("getPrivate", null, null, request, pagination, responses);
 		return new NodeConnector(List.copyOf(config), steps, hasOperation ? operation : null, Map.copyOf(publicValues),
 				acceptedAddresses, limits);
 	}
