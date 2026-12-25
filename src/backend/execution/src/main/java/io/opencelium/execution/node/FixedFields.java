@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -12,7 +13,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import io.opencelium.common.invoker.ConfigItem;
+import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.workflow.NodeType;
+import io.opencelium.execution.paging.PagedResponse;
 import io.opencelium.execution.request.NodeUrlText;
 
 /**
@@ -21,7 +24,8 @@ import io.opencelium.execution.request.NodeUrlText;
  * fields, so that no incorrect request goes out. It does not examine if a value is correct. A refusal names only the field
  * of the part and the alias, because a value of the node can be a credential.
  * <p>
- * The fields of an {@code operation} node are a copy, because each execution of the node reads them.
+ * The fields of an {@code operation} node are a copy, because each execution of the node reads them. The object does not
+ * change: a method gives the fields of the next page of a list as a new object.
  */
 final class FixedFields {
 
@@ -54,6 +58,9 @@ final class FixedFields {
 	/** The placeholders of the items of the connector; a {@code request} node has none. */
 	private final Placeholders placeholders;
 
+	/** {@code null} for an operation without a pagination, and for a {@code request} node. */
+	private final PageTarget pageTarget;
+
 	private final Map<String, ?> node;
 
 	/** The URL; {@code null} when the field is no text. */
@@ -73,6 +80,7 @@ final class FixedFields {
 		operation = isAnOperation(input.node().get(TYPE));
 		Set<String> items = operation ? itemsOf(input.connector()) : Set.of();
 		placeholders = new Placeholders(items);
+		pageTarget = operation ? pageTargetOf(input.connector().operation()) : null;
 		node = operation ? JsonCopy.of(input.node()) : input.node();
 		refuseUnlessFixed(node.get(URL), URL);
 		refuseUnlessFixed(node.get(CONTENT_TYPE), CONTENT_TYPE);
@@ -92,6 +100,20 @@ final class FixedFields {
 		refuseUnlessFixed(request.get(BODY), "request.body");
 	}
 
+	/** The same fields with another query, other headers or another body. */
+	private FixedFields(FixedFields other, Map<String, ?> query, NodeHeaders headers, Map<String, ?> request) {
+		alias = other.alias;
+		operation = other.operation;
+		placeholders = other.placeholders;
+		pageTarget = other.pageTarget;
+		node = other.node;
+		urlText = other.urlText;
+		path = other.path;
+		this.query = query;
+		this.headers = headers;
+		this.request = request;
+	}
+
 	private boolean isAnOperation(Object type) {
 		return switch (type instanceof String text ? NodeType.of(text).orElse(null) : null) {
 			case OPERATION -> true;
@@ -106,15 +128,43 @@ final class FixedFields {
 		if (connector == null) {
 			throw refusal(CONNECTOR);
 		}
-		if (connector.operation() != null && connector.operation().pagination() != null) {
+		return connector.config().stream().map(ConfigItem::name).collect(Collectors.toUnmodifiableSet());
+	}
+
+	private PageTarget pageTargetOf(Operation ofTheInvoker) {
+		if (ofTheInvoker == null || ofTheInvoker.pagination() == null) {
+			return null;
+		}
+		if (!PagedResponse.isPossibleFor(ofTheInvoker.pagination())) {
 			throw refusal(OPERATION);
 		}
-		return connector.config().stream().map(ConfigItem::name).collect(Collectors.toUnmodifiableSet());
+		return PageTarget.of(ofTheInvoker).orElseThrow(() -> refusal(OPERATION));
 	}
 
 	/** @return {@code true} for an {@code operation} node, {@code false} for a {@code request} node */
 	boolean areOfAnOperation() {
 		return operation;
+	}
+
+	/** @return the place that gets the value of each page; empty for a node whose request gives 1 response */
+	Optional<PageTarget> pageTarget() {
+		return Optional.ofNullable(pageTarget);
+	}
+
+	/** @param changed the value of each query parameter by name */
+	FixedFields withQuery(Map<String, ?> changed) {
+		return new FixedFields(this, changed, headers, request);
+	}
+
+	FixedFields withHeaders(NodeHeaders changed) {
+		return new FixedFields(this, query, changed, request);
+	}
+
+	/** @param changed the JSON value of the body */
+	FixedFields withBody(Object changed) {
+		Map<String, Object> withTheBody = new LinkedHashMap<>(request);
+		withTheBody.put(BODY, changed);
+		return new FixedFields(this, query, headers, withTheBody);
 	}
 
 	/** @return the placeholders that the values of the node can have */

@@ -15,9 +15,9 @@ import io.opencelium.execution.request.RequestHeaders;
 import io.opencelium.execution.request.RequestNodeUrl;
 
 /**
- * Examines the fields of 1 node and makes its request. The caller examines the URL with {@link NodeUrl} between the 2
- * operations of this class, because the order of the calls is the order of the errors. The work stops when the errors are
- * complete.
+ * Examines the fields of 1 node and makes its request. The caller examines the URL with {@link NodeUrl}, and then the
+ * start value of a list, between the 2 operations of this class, because the order of the calls is the order of the
+ * errors. The work stops when the errors are complete.
  */
 final class NodeRequestWriter {
 
@@ -44,8 +44,8 @@ final class NodeRequestWriter {
 		this.size = new RequestSize(errors);
 	}
 
-	/** @return the method; empty for an incorrect one */
-	Optional<String> method() {
+	/** @return the method of the node; empty for an incorrect one */
+	static Optional<String> method(FixedFields fields, NodeErrors errors) {
 		if (!(fields.method() instanceof String method)) {
 			errors.methodWithoutText();
 			return Optional.empty();
@@ -60,7 +60,7 @@ final class NodeRequestWriter {
 	/**
 	 * Examines each field after the URL.
 	 *
-	 * @param method the method that {@link #method()} gave
+	 * @param method the method that {@link #method} gave
 	 * @param url    the URL with its address
 	 * @return the request; empty when the node has an error or an argument is empty
 	 */

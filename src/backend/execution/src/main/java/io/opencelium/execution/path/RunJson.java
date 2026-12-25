@@ -79,6 +79,9 @@ public final class RunJson {
 
 	private static final char EXPONENT = 'E';
 
+	/** The writer escapes each control character in a name and in a text, so no JSON text has this character. */
+	private static final char NO_JSON_CHARACTER = '\0';
+
 	private RunJson() {
 	}
 
@@ -132,6 +135,27 @@ public final class RunJson {
 		GuardedText text = new GuardedText(maxCharacters, guard);
 		return isWritten(value, text, UnaryOperator.identity(), RunJson::keptTextOf) ? Optional.of(text.complete())
 				: Optional.empty();
+	}
+
+	/**
+	 * Writes a value as {@link #textOf(Object, EvaluationGuard)} does, and divides the text at 1 number in it.
+	 *
+	 * @param value the JSON value of a body with this number in it 1 time
+	 * @param place the number, which is found by its identity. It is no part of the 2 texts.
+	 * @param guard the limits of the evaluation, of the thread that calls the method
+	 * @return the text before the number and the text after it
+	 * @throws PathTimeLimitException   when the time limit ends before the end of the text
+	 * @throws PathMemoryLimitException when the memory limit ends before the end of the text
+	 */
+	static PageReading.Around textAround(Object value, Number place, EvaluationGuard guard) {
+		GuardedText writer = new GuardedText(Long.MAX_VALUE, guard);
+		// The writer accepts more levels than a body has, so the text is always complete.
+		isWritten(value, writer, UnaryOperator.identity(),
+				number -> number == place ? String.valueOf(NO_JSON_CHARACTER) : keptTextOf(number));
+		String text = writer.complete();
+		guard.checkBefore(2L * text.length());
+		int divided = text.indexOf(NO_JSON_CHARACTER);
+		return new PageReading.Around(text.substring(0, divided), text.substring(divided + 1));
 	}
 
 	/**

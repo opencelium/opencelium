@@ -6,8 +6,10 @@ import java.util.List;
  * A node with 1 or more errors. The engine sends no request for it.
  *
  * @param errors 1 error for each incorrect field, 100 or less, in the order {@code connector}, {@code method},
- *               {@code url}, {@code contentType}, {@code path}, {@code query}, {@code header} and {@code body}. The error
- *               for a request that is too large is the last one, because the fields after it are not examined.
+ *               {@code url}, {@code contentType}, {@code path}, {@code query}, {@code header} and {@code body}. For an
+ *               operation with a pagination, the error of the field with the start value comes directly after
+ *               {@code url}. The error for a request that is too large is the last one, because the fields after it are
+ *               not examined.
  */
 public record IncorrectNode(List<NodeError> errors) implements NodePreparationResult, NodeResult {
 

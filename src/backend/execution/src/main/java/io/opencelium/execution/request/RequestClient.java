@@ -658,8 +658,11 @@ public final class RequestClient implements AutoCloseable {
 		int statusCode = response.getStatusCode().value();
 		BodyRead read = read(response.getBody(), maxBodyBytes, deadline, charsetOf(response.getHeaders()));
 		RequestOutcome.Reason reason = isSuccess(statusCode) ? read.failure() : RequestOutcome.Reason.STATUS_CODE;
-		return new FullOutcome(reason, statusCode, read.failure() != null ? null
-				: new ReceivedResponse(statusCode, headersOf(response.getHeaders()), read.text()));
+		if (read.failure() != null) {
+			return new FullOutcome(reason, statusCode, null);
+		}
+		return new FullOutcome(reason, statusCode,
+				new ReceivedResponse(statusCode, headersOf(response.getHeaders()), read.text()), read.bytes());
 	}
 
 	private static boolean isSuccess(int statusCode) {
@@ -703,7 +706,7 @@ public final class RequestClient implements AutoCloseable {
 		if (isPast(deadline)) {
 			return BodyRead.failed(RequestOutcome.Reason.TIMEOUT);
 		}
-		return new BodyRead(null, content == null ? "" : content.toString(keptAs));
+		return new BodyRead(null, content == null ? "" : content.toString(keptAs), bytes);
 	}
 
 	/** The charset of the header {@code Content-Type}; UTF-8 when the header has none or is incorrect. */
@@ -857,11 +860,12 @@ public final class RequestClient implements AutoCloseable {
 	 *
 	 * @param failure the reason why the body did not come in full; {@code null} when it did
 	 * @param text    the body as text; empty when the client keeps no body or the body did not come in full
+	 * @param bytes   the number of the bytes of the body, also when the client keeps none; 0 when it did not come in full
 	 */
-	private record BodyRead(RequestOutcome.Reason failure, String text) {
+	private record BodyRead(RequestOutcome.Reason failure, String text, long bytes) {
 
 		static BodyRead failed(RequestOutcome.Reason reason) {
-			return new BodyRead(reason, "");
+			return new BodyRead(reason, "", 0);
 		}
 
 		/** Only the failure: the text is the body, and a log line shows a record. */

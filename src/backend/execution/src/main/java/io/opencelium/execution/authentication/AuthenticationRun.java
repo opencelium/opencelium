@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -51,9 +52,11 @@ import io.opencelium.execution.request.StepItemValues;
  * external system no longer accepts the kept value. The run then ends the kept values, asks them again, sends the steps
  * that the kept values no longer make unnecessary and sends the requests again. It repeats 1 time for each run, so a
  * second 401 ends the run as a failed request. The status code 403, and the status code 401 of a request that names no
- * kept item, give no repeat, because new steps cannot change their answer. The outcome of a connector test lists the
- * requests of both attempts in their order. The comparison of the addresses before the first send is not repeated; each
- * request still compares its address again at its own build.
+ * kept item, give no repeat, because new steps cannot change their answer. For the pages of 1 list, the caller makes 1 run
+ * for each page, and {@link PageStepValues} gives the values without a lifetime to the next page. Such a value counts as a
+ * kept value there, so each page has a repeat of its own. The outcome of a connector test lists the requests of both
+ * attempts in their order. The comparison of the addresses before the first send is not repeated; each request still
+ * compares its address again at its own build.
  * <p>
  * The outcome of a connector test also lists each step that a kept value made unnecessary, as a kept step at its place in
  * the order of the step references; a step that only a kept step needs is no request of the run, and the outcome does not
@@ -143,7 +146,7 @@ public final class AuthenticationRun {
 		InvokerRequests requests = new InvokerRequests(builder, client, config, connector);
 		List<SentRequest> sent = new ArrayList<>();
 		for (Round<Attempt> round : rounds(new OperationRequest(operation, requests), requests, steps, config, connector,
-				kept)) {
+				kept, new PageStepValues())) {
 			sent.addAll(round.steps());
 			switch (round.end()) {
 				case RunEnd.FailedStep<Attempt> _ -> {
@@ -175,15 +178,17 @@ public final class AuthenticationRun {
 	 * @param connector the values, the accepted addresses, the limits and the proxy of the connector; the limits are the
 	 *                  ones of the steps
 	 * @param kept      the kept values of the connector
+	 * @param shared    the values without a lifetime of the runs before this one, for the pages of 1 list; a new object for
+	 *                  the first page and for each other request. The run adds its own values.
 	 * @param <R>       what the last request gives
 	 * @return the result of the last request, or the step that ended the run
 	 * @throws IllegalStateException when a request fails in another way than a failure of the connection, as the request
 	 *                               client says; the message holds no part of a value
 	 */
 	public <R> RunEnd<R> run(LastRequest<R> last, List<Operation> steps, List<ConfigItem> config,
-			ConnectorParts connector, KeptValues kept) {
+			ConnectorParts connector, KeptValues kept, PageStepValues shared) {
 		InvokerRequests requests = new InvokerRequests(builder, client, config, connector);
-		return rounds(last, requests, steps, config, connector, kept).getLast().end();
+		return rounds(last, requests, steps, config, connector, kept, shared).getLast().end();
 	}
 
 	/**
@@ -202,7 +207,7 @@ public final class AuthenticationRun {
 
 	/** @return the 1 attempt of the run, or the 2 attempts of a run with a repeat */
 	private static <R> List<Round<R>> rounds(LastRequest<R> last, InvokerRequests requests, List<Operation> steps,
-			List<ConfigItem> config, ConnectorParts connector, KeptValues kept) {
+			List<ConfigItem> config, ConnectorParts connector, KeptValues kept, PageStepValues shared) {
 		Set<String> itemNames = last.itemNames();
 		Function<Set<String>, RunPlan> planWith = valid -> RunPlan.of(itemNames, steps, config, valid);
 		RunPlan all = planWith.apply(Set.of());
@@ -210,12 +215,13 @@ public final class AuthenticationRun {
 		if (refused.isPresent()) {
 			return List.of(new Round<>(List.of(), refused.get(), false));
 		}
-		Round<R> first = runOnce(all, planWith, last, requests, kept, false);
+		Round<R> first = runOnce(all, planWith, last, requests, kept, shared, false);
 		if (!first.keptValueRefused()) {
 			return List.of(first);
 		}
 		kept.end();
-		return List.of(first, runOnce(all, planWith, last, requests, kept, true));
+		shared.end();
+		return List.of(first, runOnce(all, planWith, last, requests, kept, shared, true));
 	}
 
 	/**
@@ -241,12 +247,14 @@ public final class AuthenticationRun {
 	 * @param repeat   {@code true} for the second attempt of the run
 	 */
 	private static <R> Round<R> runOnce(RunPlan all, Function<Set<String>, RunPlan> planWith, LastRequest<R> last,
-			InvokerRequests requests, KeptValues kept, boolean repeat) {
+			InvokerRequests requests, KeptValues kept, PageStepValues shared, boolean repeat) {
 		Set<String> keepable = all.lifetimeItems();
 		KeptValues used = keepable.isEmpty() ? KeptValues.none() : kept;
-		StepsResult sentSteps = keepable.isEmpty() ? sendSteps(all, all, Map.of(), KEEPS_NOTHING, requests)
-				: kept.use(keepable,
-						(valid, keep) -> sendSteps(all, planWith.apply(valid.keySet()), valid, keep, requests));
+		KeptValues.Send<StepsResult> send = (valid, keep) -> {
+			Map<String, String> known = shared.with(valid);
+			return sendSteps(all, planWith.apply(known.keySet()), known, keep, shared, requests);
+		};
+		StepsResult sentSteps = keepable.isEmpty() ? send.send(Map.of(), KEEPS_NOTHING) : kept.use(keepable, send);
 		boolean afterAnotherOne = repeat || sentSteps.sent().stream().anyMatch(AuthenticationRun::wentOut);
 		return switch (sentSteps) {
 			case StepsResult.Failed failed -> new Round<>(failed.sent(),
@@ -269,16 +277,17 @@ public final class AuthenticationRun {
 
 	/**
 	 * Sends the authentication steps of the plan in their order, with the valid kept values as the values of their
-	 * items, and gives the value of each step item with a lifetime to the kept values after the response of its step.
-	 * The list of the sent requests also has each step that a kept value made unnecessary, at its place in the order of
-	 * the plan without kept values: the steps before the failed step, and all of them when no step failed. A step that a
-	 * value makes incorrect does not go out, and it is the last one of the list, as a failed step.
+	 * items, and gives the value of each step item with a lifetime to the kept values after the response of its step. The
+	 * values without a lifetime go to the shared values. The list of the sent requests also has each step that a kept value
+	 * made unnecessary, at its place in the order of the plan without kept values: the steps before the failed step, and all
+	 * of them when no step failed. A step that a value makes incorrect does not go out, and it is the last one of the list,
+	 * as a failed step.
 	 *
 	 * @param all  the plan without kept values
 	 * @param plan the plan that this send follows, without the steps that the valid kept values make unnecessary
 	 */
 	private static StepsResult sendSteps(RunPlan all, RunPlan plan, Map<String, String> kept, KeptValues.Keep keep,
-			InvokerRequests requests) {
+			PageStepValues shared, InvokerRequests requests) {
 		Map<String, String> stepValues = new HashMap<>(kept);
 		List<SentRequest> sent = new ArrayList<>();
 		for (RunPlan.Planned planned : plan.steps()) {
@@ -293,7 +302,7 @@ public final class AuthenticationRun {
 							refused.reason());
 				}
 				case Attempt.Made made -> {
-					RequestOutcome outcome = takeValues(planned, made.outcome(), stepValues, keep);
+					RequestOutcome outcome = takeValues(planned, made.outcome(), stepValues, keep, shared);
 					sent.add(requests.sentOf(planned.stepId(), planned.step(), planned.valuePaths(),
 							new Attempt.Made(outcome, made.durationMs())));
 					if (outcome.reason() != null) {
@@ -362,14 +371,14 @@ public final class AuthenticationRun {
 
 	/**
 	 * Puts the value of each step item of the step into the step values, and gives it to the kept values when the item
-	 * has a lifetime that the invoker or the response gives. The call is at the full response of the step, because the
-	 * lifetime starts then. A failed step has no values.
+	 * has a lifetime that the invoker or the response gives, else to the shared values. The call is at the full response of
+	 * the step, because the lifetime starts then. A failed step has no values.
 	 *
 	 * @return the outcome of the step; no value when the step values are above the limit of the characters, and then the
-	 *         kept values got none of the step
+	 *         kept values and the shared values got none of the step
 	 */
 	private static RequestOutcome takeValues(RunPlan.Planned planned, RequestOutcome outcome,
-			Map<String, String> stepValues, KeptValues.Keep keep) {
+			Map<String, String> stepValues, KeptValues.Keep keep, PageStepValues shared) {
 		if (outcome.reason() != null) {
 			return outcome;
 		}
@@ -386,9 +395,8 @@ public final class AuthenticationRun {
 		}
 		values.forEach((item, value) -> {
 			ItemLifetime lifetime = planned.lifetimes().get(item);
-			if (lifetime != null) {
-				lifetime.secondsIn(outcome).ifPresent(seconds -> keep.value(item, value, seconds));
-			}
+			OptionalInt found = lifetime == null ? OptionalInt.empty() : lifetime.secondsIn(outcome);
+			found.ifPresentOrElse(seconds -> keep.value(item, value, seconds), () -> shared.add(item, value));
 		});
 		return outcome;
 	}

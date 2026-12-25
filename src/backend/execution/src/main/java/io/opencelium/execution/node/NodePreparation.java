@@ -13,7 +13,7 @@ import io.opencelium.execution.request.RequestLimits;
  * Prepares 1 node for its executions, or finds each of its incorrect fields. {@link FixedFields} first refuses a node with
  * a part that needs a value of the run. The fields are then examined in the order of the errors. The request of a
  * {@code request} node is complete after the preparation. The request of an {@code operation} node gets the values of its
- * items at each send.
+ * items at each send, and the value of the page of a list.
  */
 final class NodePreparation {
 
@@ -26,13 +26,14 @@ final class NodePreparation {
 
 	private final NodeErrors errors;
 
-	private final NodeRequestWriter writer;
+	private final NodeTexts texts;
 
 	private NodePreparation(NodeInput input) {
 		this.input = input;
-		this.fields = new FixedFields(input);
+		FixedFields ofTheNode = new FixedFields(input);
+		this.fields = ofTheNode.pageTarget().map(target -> target.completed(ofTheNode)).orElse(ofTheNode);
 		this.errors = new NodeErrors(input.alias(), input.path());
-		this.writer = new NodeRequestWriter(fields, NodeTexts.ofAPreparation(fields.placeholders(), errors), errors);
+		this.texts = NodeTexts.ofAPreparation(fields.placeholders(), errors);
 	}
 
 	/**
@@ -45,7 +46,9 @@ final class NodePreparation {
 	}
 
 	private NodePreparationResult requestNode() {
-		Optional<PreparedRequest> request = writer.request(writer.method(), NodeUrl.ofRequestNode(fields, errors));
+		Optional<String> method = NodeRequestWriter.method(fields, errors);
+		Optional<PreparedRequest> request = new NodeRequestWriter(fields, texts, errors).request(method,
+				NodeUrl.ofRequestNode(fields, errors));
 		if (request.isEmpty()) {
 			return new IncorrectNode(errors.list());
 		}
@@ -60,15 +63,16 @@ final class NodePreparation {
 			.firstRefused(itemNames, connector.authentication(), connector.config(), connector.publicValues(),
 					connector.acceptedAddresses())
 			.ifPresent(step -> errors.stepThatCannotGoOut(step.stepId(), step.reason()));
-		Optional<String> method = writer.method();
+		Optional<String> method = NodeRequestWriter.method(fields, errors);
 		Optional<RequestAddress> address = NodeUrl.addressOf(fields, connector, errors);
-		// Without the URL there is no request yet: this call only finds the errors of the other fields.
-		writer.request(method, Optional.empty());
+		// There is no request before a send, so the next 2 calls only find the errors of the other fields.
+		fields.pageTarget().ifPresent(target -> target.startIn(fields, texts, errors));
+		new NodeRequestWriter(fields, texts, errors).request(method, Optional.empty());
 		if (address.isEmpty() || !errors.isEmpty()) {
 			return new IncorrectNode(errors.list());
 		}
 		return new PreparedOperationNode(input.alias(), input.path(), fields, itemNames, address.get(), connector,
-				input.limits());
+				input.limits(), input.maxPages());
 	}
 
 }

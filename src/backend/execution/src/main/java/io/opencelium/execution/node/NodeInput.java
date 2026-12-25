@@ -34,7 +34,7 @@ public record NodeInput(String alias, String path, Map<String, ?> node, PathLimi
 	 */
 	@Override
 	public String toString() {
-		return "NodeInput[alias=" + alias + ", path=" + path + ", limits=" + limits + "]";
+		return "NodeInput[alias=" + alias + ", path=" + path + ", limits=" + limits + ", maxPages=" + maxPages + "]";
 	}
 
 }

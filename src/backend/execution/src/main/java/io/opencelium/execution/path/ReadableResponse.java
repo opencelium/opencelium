@@ -97,6 +97,11 @@ final class ReadableResponse {
 		return aboveALimit;
 	}
 
+	/** @return the documents of the response, for a caller that reads more than texts with the same parse */
+	ResponseDocuments documents() {
+		return documents;
+	}
+
 	/** @return the body of the response as text */
 	String bodyText() {
 		return response.body();

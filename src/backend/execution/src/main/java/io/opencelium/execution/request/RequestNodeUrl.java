@@ -1,6 +1,7 @@
 package io.opencelium.execution.request;
 
 import java.net.URI;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
 import java.util.Map;
@@ -28,6 +29,10 @@ public final class RequestNodeUrl {
 	private static final String NUMBER_SIGN = "#";
 
 	private static final char QUERY_START = '?';
+
+	private static final char PARAMETER_END = '&';
+
+	private static final char NAME_END = '=';
 
 	private static final char PERCENT = '%';
 
@@ -94,6 +99,28 @@ public final class RequestNodeUrl {
 	}
 
 	/**
+	 * @param name the name of a query parameter, not encoded
+	 * @return {@code true} when the query of the URL has a parameter with this name, also without a value. An external
+	 *         system decodes a name, so {@code start%41t} has the name {@code startAt}. The case of a name is important.
+	 */
+	public boolean hasQueryParameter(String name) {
+		int queryStart = pathAndQuery.indexOf(QUERY_START);
+		int start = queryStart < 0 ? pathAndQuery.length() : queryStart + 1;
+		while (start < pathAndQuery.length()) {
+			int next = pathAndQuery.indexOf(PARAMETER_END, start);
+			int end = next < 0 ? pathAndQuery.length() : next;
+			int equals = pathAndQuery.indexOf(NAME_END, start, end);
+			String encoded = pathAndQuery.substring(start, equals < 0 ? end : equals);
+			// Each percent sign of the text starts a correct escape sequence, so the decoder refuses nothing.
+			if (URLDecoder.decode(encoded, StandardCharsets.UTF_8).equals(name)) {
+				return true;
+			}
+			start = end + 1;
+		}
+		return false;
+	}
+
+	/**
 	 * @param pathTexts the text of each path parameter, by the name of its {@code :name} part. Each one is encoded as 1
 	 *                  part of a path, so it has no slash and no question mark that divides the URL.
 	 * @param query     the query parameters, already encoded, for example {@code state=new&page=2}; they come after the
@@ -106,7 +133,7 @@ public final class RequestNodeUrl {
 		StringBuilder url = new StringBuilder(beforeThePath)
 			.append(PlaceholderText.replacePlaceholders(pathAndQuery, pathTexts::get));
 		if (!query.isEmpty()) {
-			url.append(pathAndQuery.indexOf(QUERY_START) < 0 ? QUERY_START : '&').append(query);
+			url.append(pathAndQuery.indexOf(QUERY_START) < 0 ? QUERY_START : PARAMETER_END).append(query);
 		}
 		String text = url.toString();
 		// The last guard before a request: the HTTP client connects to the host that this reader finds.

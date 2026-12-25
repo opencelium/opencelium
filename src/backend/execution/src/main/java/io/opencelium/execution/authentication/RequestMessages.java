@@ -121,6 +121,40 @@ public final class RequestMessages {
 				+ " invoker.");
 	}
 
+	/**
+	 * The message for an {@code operation} node whose pagination cannot read a page in the limits of the run.
+	 *
+	 * @param alias the alias of the node
+	 */
+	public static String ofPageAboveALimit(String alias) {
+		return ofUnreadablePage(alias, "it is above a limit.");
+	}
+
+	/**
+	 * The message for an {@code operation} node whose pagination got a page that is no JSON.
+	 *
+	 * @param alias the alias of the node
+	 */
+	public static String ofPageWithoutJson(String alias) {
+		return ofUnreadablePage(alias, "it is not JSON. A list in pages must be JSON.");
+	}
+
+	private static String ofUnreadablePage(String alias, String cause) {
+		return cut("The pagination cannot read the response to the request " + ofTheNode(alias) + ", because " + cause
+				+ " Examine the request in the workflow and the pagination in the invoker.");
+	}
+
+	/**
+	 * The message for an {@code operation} node whose list has a next page after the last page that the run permits.
+	 *
+	 * @param alias    the alias of the node
+	 * @param maxPages the limit of the run for the pages of 1 list
+	 */
+	public static String ofTooManyPages(String alias, int maxPages) {
+		return cut("The list " + ofTheNode(alias) + " has more pages than the limit " + maxPages
+				+ ". Use larger pages in the workflow, or a higher value for the setting runs.max-pages.");
+	}
+
 	private static String ofTheNode(String alias) {
 		return "of the node " + alias;
 	}

@@ -18,9 +18,10 @@ import io.opencelium.execution.request.RequestAddress;
  * @param address   the accepted address of the URL, which each request of the node must have
  * @param connector the connector of the node
  * @param limits    the limits of the run
+ * @param maxPages  the limit of the run for the pages of 1 list
  */
 record PreparedOperationNode(String alias, String path, FixedFields fields, Set<String> itemNames,
-		RequestAddress address, NodeConnector connector, PathLimits limits) implements PreparedNode {
+		RequestAddress address, NodeConnector connector, PathLimits limits, int maxPages) implements PreparedNode {
 
 	/** Copies the names in their order, so that the node does not change after its constructor. */
 	PreparedOperationNode {
