@@ -34,7 +34,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <ul>
  * <li>The response body of {@code getUser_1} is {@link #USER}, so <code>{#getUser_1.rs.body.$.email}</code> is
  * missing.</li>
- * <li>The response body of {@code large_1} is a text of 20 MB with only the letter {@code a}.</li>
+ * <li>The response body of {@code large_1} is a text of 20 MB with only the letter {@code a}. It needs more than the small
+ * part of the memory with which a calculation starts, so the calculation starts again and asks 2 times.</li>
  * <li>The global variable {@code token} is secret, and the test never prints it.</li>
  * </ul>
  * Another reference is an error of the test: add its value to {@link #aRun()}.
@@ -247,7 +248,7 @@ class CalculationExampleTest {
 						functions.get("lower({#getUser_1.rs.body.$.email}) exists")),
 				() -> assertStart("wrong-type, position 0:", functions.get("upper({#getUser_1.rs.body.$.tags})")),
 				() -> assertEquals("\"a\", questions: []", functions.get("trim('  a ')")),
-				() -> assertEquals("20971520, questions: [{#large_1.rs.body.$}]",
+				() -> assertEquals("20971520, questions: [{#large_1.rs.body.$}, {#large_1.rs.body.$}]",
 						functions.get("length({#large_1.rs.body.$})")),
 				() -> assertEquals("\"a\", questions: []", functions.get("first([null, 'a'])")),
 				() -> assertEquals("null, questions: []", functions.get("last([null])")),
@@ -296,7 +297,7 @@ class CalculationExampleTest {
 				(expression, run) -> CalculationFixture.value(expression, run, new CalculationLimits(500, 5)));
 
 		assertStart("above-limit, position 0:", tooSmall.get(LARGE_COMPARISON));
-		assertEquals("false, questions: [{#large_1.rs.body.$}]", sufficient.get(LARGE_COMPARISON));
+		assertEquals("false, questions: [{#large_1.rs.body.$}, {#large_1.rs.body.$}]", sufficient.get(LARGE_COMPARISON));
 	}
 
 	/** @return the printed text of {@link #FUNCTION_WITH_A_SECRET} in a run whose secret has this content */

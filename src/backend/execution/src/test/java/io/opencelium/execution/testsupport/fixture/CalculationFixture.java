@@ -20,6 +20,9 @@ public final class CalculationFixture {
 	/** The defaults of the settings, for the tests that are not about a limit. */
 	public static final CalculationLimits DEFAULT_LIMITS = new CalculationLimits(500, 5);
 
+	/** For the tests that are not about the memory of the process: their values need less than a quarter of this heap. */
+	private static final long LARGE_HEAP = 1L << 40;
+
 	/** A number with the most digits that a calculation reads in a text. The read of 1 such text needs some microseconds. */
 	private static final String LONGEST_NUMBER = "1".repeat(1000);
 
@@ -69,17 +72,22 @@ public final class CalculationFixture {
 
 	/** @return the result of the expression as the condition of an IF, in the limits */
 	public static CalculationResult<Boolean> condition(String expression, RunValues values, CalculationLimits limits) {
-		return new Calculation().condition(prepared(expression), values, limits);
+		return calculation().condition(prepared(expression), values, limits);
 	}
 
 	/** @return the result of the expression as the items of a LOOP, in the limits */
 	public static CalculationResult<List<?>> items(String expression, RunValues values, CalculationLimits limits) {
-		return new Calculation().items(prepared(expression), values, limits);
+		return calculation().items(prepared(expression), values, limits);
 	}
 
 	/** @return the result of the expression as the value of a field that accepts each JSON value, in the limits */
 	public static CalculationResult<Object> value(String expression, RunValues values, CalculationLimits limits) {
-		return new Calculation().value(prepared(expression), values, limits);
+		return calculation().value(prepared(expression), values, limits);
+	}
+
+	/** @return a calculation with the clock of the JVM, which never waits for the memory of another one */
+	private static Calculation calculation() {
+		return new Calculation(System::nanoTime, LARGE_HEAP);
 	}
 
 }

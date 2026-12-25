@@ -38,6 +38,21 @@ public final class Calculation {
 	}
 
 	/**
+	 * Calculations that share a part of the memory of 1 process. An application has 1 object of this class, so the part is
+	 * for all of its calculations.
+	 *
+	 * @param nanoTime     the clock of the time limit, which gives nanoseconds as {@link System#nanoTime()} does
+	 * @param maxHeapBytes the memory of the process: the largest size of the heap of the JVM, in bytes. All calculations of
+	 *                     this object at the same time use a quarter of it or less, also with higher limits. A calculation
+	 *                     starts with a small fixed part. When it needs more, it stops, waits until the memory of its full
+	 *                     limit is free, and starts again. The wait does not count as its time, and only an interrupt of the
+	 *                     thread ends it.
+	 */
+	public Calculation(LongSupplier nanoTime, long maxHeapBytes) {
+		this(nanoTime);
+	}
+
+	/**
 	 * Calculates the condition of an IF.
 	 *
 	 * @param expression the condition

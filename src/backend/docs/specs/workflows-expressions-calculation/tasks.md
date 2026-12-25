@@ -41,4 +41,4 @@ The example test has these values:
 - **Hand test:** 1. Run the load test with 1 large calculation and 100 small ones; expect that the small ones end first. 2. Start 2 calculations that each use the full part of the budget; expect 2 results, one after the other. 3. Make that wait longer than the time limit; expect the same 2 results. 4. With a higher memory limit, calculate a value above that part; expect `above-limit` with the process in the message. 5. Interrupt a calculation that waits; expect its end without a result.
 - **Size:** approximately 300 lines
 - **Depends on:** task 3, and task 6 of the feature execution-data, which makes the memory budget
-- **Status:** open
+- **Status:** in work
