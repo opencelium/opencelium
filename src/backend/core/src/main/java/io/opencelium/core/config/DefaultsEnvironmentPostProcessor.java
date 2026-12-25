@@ -61,6 +61,8 @@ public final class DefaultsEnvironmentPostProcessor implements EnvironmentPostPr
 	/**
 	 * Adds the default of each bootstrap property that {@code environment} leaves out, as the start does. The setup
 	 * wizard calls it before Spring starts, on an environment of its own variables, to read them as the start does.
+	 *
+	 * @throws BootstrapPropertyException when a {@code spring.mongodb.*} value does not fit its property
 	 */
 	public void applyDefaults(ConfigurableEnvironment environment) {
 		Binder binder = Binder.get(environment);
@@ -82,7 +84,7 @@ public final class DefaultsEnvironmentPostProcessor implements EnvironmentPostPr
 		Optional<DeploymentMode> mode = configuredMode.isEmpty() ? Optional.of(DeploymentMode.DEFAULT)
 				: DeploymentMode.parse(configuredMode.get());
 		// Any host-style setting (host, username, ...) means the operator describes the server without a URI.
-		MongoProperties mongo = binder.bindOrCreate("spring.mongodb", MongoProperties.class);
+		MongoProperties mongo = BootstrapProperties.bindMongo(binder, new MongoProperties());
 		if (mode.map(DeploymentMode::mongoUriHasDefault).orElse(false) && mongo.getUri() == null
 				&& BootstrapProperties.mongoAddressPropertiesSet(mongo).isEmpty()) {
 			defaults.put(BootstrapProperties.MONGODB_URI, DEFAULT_MONGODB_URI);

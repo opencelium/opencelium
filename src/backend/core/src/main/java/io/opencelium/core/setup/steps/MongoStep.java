@@ -198,8 +198,9 @@ public final class MongoStep implements SetupStep {
 	private static MongoConnection resolve(EnvironmentSnapshot environment, List<String> variables) {
 		ConfigurableEnvironment start = environment.asEnvironment();
 		// The lines of the applied defaults are for the log of a start, not for the screen of the setup.
-		new DefaultsEnvironmentPostProcessor(destination -> new NoOpLog()).applyDefaults(start);
+		var defaults = new DefaultsEnvironmentPostProcessor(destination -> new NoOpLog());
 		try {
+			defaults.applyDefaults(start);
 			return StaticMongoConnectionResolver.from(SetupContext.DEPLOYMENT_MODE, start).resolve(TenantId.SELF_HOST);
 		}
 		catch (BootstrapPropertyException ex) {
