@@ -9,6 +9,7 @@ import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
 import io.opencelium.common.workflow.Alias;
+import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.core.variables.facts.VariableFacts;
 import io.opencelium.core.workflow.ConnectorUse;
 import io.opencelium.core.workflow.shared.AdminSettings;
@@ -309,6 +310,26 @@ public final class WorkflowRules {
 	public static List<ConnectorUse> connectorUsesOf(Map<String, ?> storedNodes) {
 		return ConnectorRules
 			.usesOf(JsonPart.of(new WorkflowBody(Map.of(DRAFT, Map.of(NODES, storedNodes)))).at(DRAFT));
+	}
+
+	/**
+	 * Gives the order of a stored workflow for the start of a run. A save accepted the order, so it names each node 1 time.
+	 * But another version of core can have saved it, with a node type that this version does not know. A run must not leave
+	 * out a node or an entry without a message, so such an order gives an exception.
+	 *
+	 * @param storedNodes the nodes of the stored workflow by alias, each as a JSON value
+	 * @param storedOrder the entries of the order of the same workflow, each as a JSON value
+	 * @return the entries of the order, which name each node exactly 1 time
+	 * @throws IllegalStateException when a node has an unknown node type, when the order does not name each node exactly 1
+	 *                               time, and when an entry names an unknown node; the text names no stored value
+	 */
+	public static List<OrderEntry> orderOf(Map<String, ?> storedNodes, List<?> storedOrder) {
+		JsonPart draft = JsonPart
+			.of(new WorkflowBody(Map.of(DRAFT, Map.of(NODES, storedNodes, ORDER, storedOrder))))
+			.at(DRAFT);
+		return OrderRules.completeEntries(draft.at(ORDER), draft.at(NODES))
+			.orElseThrow(() -> new IllegalStateException("The stored order of the workflow does not name each node exactly 1"
+					+ " time, or a stored node has an unknown node type."));
 	}
 
 	/**

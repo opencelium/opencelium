@@ -239,7 +239,7 @@ Why the backend is shaped this way — modules, deployment shapes, recorded desi
 - Both deployment shapes must keep working: monolith (`oc-app.jar`, in-process `local` transport) and distributed (`oc-app.jar` + `oc-worker.jar`, broker transport via the SPI).
 - The build rules of [architecture.md section 6.9](docs/architecture.md#69-build-checks) are ArchUnit tests. The `BuildRulesTest` class of each module fails `./gradlew build` when a class breaks a rule, and the report names the rule and the class. Never weaken or skip a rule test to make a build green. Section 6.9 names the modules of each rule:
   - no `@Value`
-  - cryptography with key material only in `core.secrets`; a password hash and a random value that is not a key are outside the rule
+  - cryptography with key material only in `core.secrets` and `execution.secrets`; a password hash and a random value that is not a key are outside the rule
   - no plaintext secret-named fields on `@Document` classes; a secret reference and a name that ends with `Hash` or `Id` pass
   - only the settings service reads and writes the `settings` collection and the `tenant_settings` collection
   - a class reads and writes a tenant document only through the tenant-document access of `core.tenant`. Section 6.9 names the building blocks outside the rule and the 3 exceptions, which are operations of the start.
@@ -253,7 +253,7 @@ Why the backend is shaped this way — modules, deployment shapes, recorded desi
   - a feature uses a feature that its list does not name
   - the features make a dependency cycle
   - a feature uses a type of a sub-package of another feature, and the type has no name
-  - a feature other than `auth` lists `secrets::token-signature`, or a feature other than `setup` lists `secrets::root-key`
+  - a feature other than `auth` lists `secrets::token-signature`, a feature other than `setup` lists `secrets::root-key`, or a feature other than `dispatch` lists `secrets::job-message`
 - Code explains itself. Javadoc and comments state what a class does and why, in their own words; they never reference `docs/architecture.md`, its decision numbers, or Jira tickets. The document can change or get lost, the code must stand alone.
 - New code comes with tests — see below.
 

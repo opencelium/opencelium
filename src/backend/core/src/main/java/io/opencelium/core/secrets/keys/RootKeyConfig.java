@@ -74,6 +74,11 @@ public final class RootKeyConfig {
 	}
 
 	@Bean
+	SealKeys sealKeys(JobMessageKeysLoader loader) {
+		return new SealKeys(loader);
+	}
+
+	@Bean
 	TokenSignature tokenSignature(SigningKeyLoader loader, Clock clock) {
 		return new TokenSignature(loader::signingKey, clock);
 	}

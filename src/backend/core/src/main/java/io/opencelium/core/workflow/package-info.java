@@ -10,7 +10,8 @@
  * and {@code WorkflowRevision}. A feature that starts a workflow or shows a run record finds the workflow with it, for
  * an OpenCelium user with the necessary access level. A start also needs a sender that the database confirms, and it
  * gets the owner of the workflow and the connector of each node, which the feature that starts the run examines for the
- * owner. Each other type is in a sub-package, which other features cannot use.
+ * owner. It also gets the nodes, the order and the applied settings, which the engine needs. Each other type is in a
+ * sub-package, which other features cannot use.
  * <p>
  * <b>Endpoints:</b>
  * <ul>
@@ -34,7 +35,8 @@
  * them, through the contract of the feature {@code share}. {@code WorkflowFacts} implements the 2 contracts of the name
  * {@code variables::in-use}: it gives the workflows that use a global variable, and the workflow keys without access for
  * an OpenCelium user. For the 2 contracts, the access level view is sufficient. {@code StoredWorkflowLookup} implements
- * {@code WorkflowLookup} for the features of a run, and it reads the draft only for a start. {@code WorkflowMove}
+ * {@code WorkflowLookup} for the features of a run, and it reads the draft and calculates the applied settings only for a
+ * start. {@code WorkflowMove}
  * implements the contract of the name {@code user::owned-resources} with the steps of the name {@code share::move}: it
  * gives the workflows of a deleted OpenCelium user to a new owner.</li>
  * <li>{@code edit}: no entry class for other parts. It gives the order of the checks of a change, from the access to the

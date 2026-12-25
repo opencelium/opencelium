@@ -17,12 +17,12 @@ final class LoadedEngineKeys implements EngineKeys {
 
 	@Override
 	public PrivateKey engineKey() {
-		throw new UnsupportedOperationException();
+		return loader.keyPair(JobMessageKeyPurpose.ENGINE).privateKey();
 	}
 
 	@Override
 	public PublicKey coreKey() {
-		throw new UnsupportedOperationException();
+		return loader.keyPair(JobMessageKeyPurpose.SIGNATURE).publicKey();
 	}
 
 }

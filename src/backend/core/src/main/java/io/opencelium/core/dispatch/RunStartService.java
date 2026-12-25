@@ -3,6 +3,7 @@ package io.opencelium.core.dispatch;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -10,6 +11,7 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.acl.AccessLevel;
+import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.monitoring.RunError;
 import io.opencelium.core.monitoring.RunService;
@@ -27,6 +29,10 @@ import io.opencelium.core.workflow.WorkflowLookup;
  * <p>
  * Before the run waits, {@link RunChecks} examines if the owner of the workflow can do it. With an error, the run is
  * failed at once. Such a start has a run record too, so that the run record shows the result of each start.
+ * <p>
+ * Without an error, the start makes the job message first, then the run record, and then it gives the job message to the
+ * transport. So a job message that core cannot make leaves no waiting run behind, and the engine never reports on a run
+ * that core does not know.
  */
 @Service
 public class RunStartService {
@@ -39,29 +45,40 @@ public class RunStartService {
 
 	private final SettingReader settings;
 
+	private final RunJobMessages jobMessages;
+
 	private final RunService runs;
+
+	private final JobMessageTransport transport;
 
 	private final Clock clock;
 
 	RunStartService(WorkflowLookup workflows, RunChecks checks, UsernameLookup users, SettingReader settings,
-			RunService runs, Clock clock) {
+			RunJobMessages jobMessages, RunService runs, JobMessageTransport transport, Clock clock) {
 		this.workflows = workflows;
 		this.checks = checks;
 		this.users = users;
 		this.settings = settings;
+		this.jobMessages = jobMessages;
 		this.runs = runs;
+		this.transport = transport;
 		this.clock = clock;
 	}
 
 	/**
 	 * Starts a workflow of the current tenant for an OpenCelium user with the access level {@link AccessLevel#EXECUTE} or a
 	 * higher one on it. The sender needs no role and no access level on the resources that the nodes use.
+	 * <p>
+	 * The result is the run record from before the transport got the job message, so a run without an error in the checks
+	 * always waits. The engine can refuse the job message a moment later, and only a read of the run record shows it. An
+	 * engine behind a broker refuses it after the end of the start, so a start gives the same result for each transport.
 	 *
 	 * @param sender the OpenCelium user who starts the workflow
 	 * @param key    the workflow key
 	 * @return the run record of the new run, which waits, or which is failed with the errors of the checks; nothing when no
 	 *         workflow of the current tenant has the key and when the sender has no access to it, so that the caller cannot
-	 *         tell the 2 cases apart. Core keeps no run record then, and also none after an exception.
+	 *         tell the 2 cases apart. Core keeps no run record then. After an exception, it keeps one only when the
+	 *         transport failed.
 	 * @throws org.springframework.security.access.AccessDeniedException when the access level of the sender on the workflow
 	 *                                                                   is below {@link AccessLevel#EXECUTE}, and for a
 	 *                                                                   sender that lost the role {@code ADMIN} or is
@@ -71,10 +88,11 @@ public class RunStartService {
 	 *                                                                   was deleted after its login
 	 * @throws IllegalStateException                                     when a stored value of the workflow, a stored ACL
 	 *                                                                   entry of the workflow or of a connector, an item of
-	 *                                                                   an invoker or the value of the setting is unreadable
+	 *                                                                   an invoker or the value of a setting is unreadable
 	 */
 	public Optional<RunView> start(UserPrincipal sender, String key) {
-		Instant requestedAt = clock.instant();
+		// The precision of a stored run record, so that the job message has the same latest start time.
+		Instant requestedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS);
 		return workflows.findForStart(sender, key).map(workflow -> keepRun(workflow, sender, requestedAt));
 	}
 
@@ -87,8 +105,14 @@ public class RunStartService {
 		StartedBy startedBy = StartedBy.user(username);
 		Instant startBefore = requestedAt.plus(maxWait);
 		List<RunError> errors = checks.errorsOf(workflow);
-		return errors.isEmpty() ? runs.keepWaiting(workflow.workflow(), startedBy, requestedAt, startBefore)
-				: runs.keepFailed(workflow.workflow(), startedBy, requestedAt, startBefore, errors);
+		if (!errors.isEmpty()) {
+			return runs.keepFailed(workflow.workflow(), startedBy, requestedAt, startBefore, errors);
+		}
+		String run = runs.newRunId();
+		byte[] jobMessage = jobMessages.make(run, workflow, startedBy, startBefore);
+		RunView waiting = runs.keepWaiting(run, workflow.workflow(), startedBy, requestedAt, startBefore);
+		transport.send(jobMessage);
+		return waiting;
 	}
 
 }

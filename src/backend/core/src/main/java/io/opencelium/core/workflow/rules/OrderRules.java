@@ -1,6 +1,8 @@
 package io.opencelium.core.workflow.rules;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -86,6 +88,35 @@ final class OrderRules {
 	}
 
 	/**
+	 * Gives the order to a run, which must not leave out a part without a message as {@link #correctEntries} does.
+	 *
+	 * @param order the order of a draft
+	 * @param nodes the nodes of the same draft
+	 * @return the entries of the order; nothing when the order does not name each node exactly 1 time, when an entry names
+	 *         an unknown node, and when {@link #correctEntries} leaves out the entry of a node
+	 */
+	static Optional<List<OrderEntry>> completeEntries(JsonPart order, JsonPart nodes) {
+		List<String> named = new ArrayList<>();
+		addAliases(order, named);
+		boolean namesEachNode = named.stream()
+			.sorted()
+			.toList()
+			.equals(nodes.children().map(node -> (String) node.step()).sorted().toList());
+		List<OrderEntry> entries = correctEntries(order, nodes);
+		return namesEachNode && numberOf(entries) == named.size() ? Optional.of(entries) : Optional.empty();
+	}
+
+	/** @return the number of the entries together with the entries in their lists, at each depth */
+	private static int numberOf(List<OrderEntry> entries) {
+		return entries.stream().mapToInt(entry -> 1 + switch (entry) {
+			case OrderEntry.Step _ -> 0;
+			case OrderEntry.If condition -> numberOf(condition.then()) + numberOf(condition.otherwise());
+			case OrderEntry.Loop loop -> numberOf(loop.body());
+			case OrderEntry.Parallel parallel -> parallel.branches().stream().mapToInt(OrderRules::numberOf).sum();
+		}).sum();
+	}
+
+	/**
 	 * @param part  an entry of the order, or a part of an entry
 	 * @param nodes the nodes of the same draft
 	 * @return the alias of the node that the entry names; {@code null} when the entry names no node of the workflow. A
@@ -144,7 +175,7 @@ final class OrderRules {
 	 * does not go: in an unknown field, in an incorrect list, and below the last level. The levels of the draft are in
 	 * their limit, so the recursion has a limit too.
 	 */
-	private static void addAliases(JsonPart part, Set<String> aliases) {
+	private static void addAliases(JsonPart part, Collection<String> aliases) {
 		if (part.at(ALIAS).value() instanceof String alias) {
 			aliases.add(alias);
 		}

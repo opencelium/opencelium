@@ -62,7 +62,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>A sender who is not the owner and whose session JWT has the role {@code ADMIN} gets the status code 403 and
  * {@code access-denied} when the stored sender is locked or lost that role, also with an ACL entry. The owner starts its
  * workflow without the role.</li>
- * <li>When the database cannot keep the run record, the sender gets the status code 500 and {@code start-failed}.</li>
+ * <li>When the database cannot keep the run record, and when core cannot read the stored workflow, the sender gets the
+ * status code 500 and {@code start-failed}.</li>
  * </ul>
  * A refused start keeps no run record. The OpenCelium users have the role {@code MEMBER}, if a test does not say another
  * role. The clock of the application stands still.
@@ -347,6 +348,19 @@ class RunStartIntegrationTest {
 
 		LoginRequests.assertProblem(start, HttpStatus.INTERNAL_SERVER_ERROR, "start-failed");
 		assertThat(StoredRuns.count(mongo)).as("the stored run records").isEqualTo(1L);
+	}
+
+	/** An engine that got such a workflow would skip the node, because the order cannot hold an entry of an unknown type. */
+	@Test
+	void startGivesStartFailedAndKeepsNoRunWhenTheStoredTypeOfANodeIsUnknown() {
+		LoggedInUser owner = aMember();
+		String key = make(owner, aWorkflow());
+		StoredWorkflows.setField(mongo, key, "nodes.request_1.type", "webhook");
+
+		MvcTestResult start = RunRequests.start(mvc, owner.sessionJwt(), key);
+
+		LoginRequests.assertProblem(start, HttpStatus.INTERNAL_SERVER_ERROR, "start-failed");
+		assertThat(StoredRuns.count(mongo)).as("the stored run records").isZero();
 	}
 
 	/** The start has the status code 201 and a waiting run of the workflow, and it names the sender. */
