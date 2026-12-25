@@ -19,10 +19,10 @@ import io.opencelium.core.workflow.WorkflowRevision;
  * @param startedBy   who started the run
  * @param requestedAt the time of the request, for example {@code 2030-01-02T02:00:00Z}
  * @param startBefore the latest start time
- * @param state       the state: {@code waiting} or {@code failed}
+ * @param state       the state: {@code waiting}, {@code running}, {@code completed} or {@code failed}
  * @param startedAt   the time at which the engine started to execute the nodes, or {@code null}
  * @param endedAt     the end of the run, or {@code null}
- * @param nodes       the state of each node by its alias, or {@code null}
+ * @param nodes       each node by its alias, or {@code null}
  * @param errors      the reasons of a failed run
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -32,17 +32,21 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 		@Schema(description = "Who started the run.") Sender startedBy,
 		@Schema(description = "The time of the request that started the run in ISO 8601 and in UTC, for example"
 				+ " 2030-01-02T02:00:00Z.") String requestedAt,
-		@Schema(description = "The latest start time in ISO 8601 and in UTC. A run that waits at this time is failed. The"
-				+ " setting runs.max-wait-minutes at the time of the start gives the length of the wait.")
+		@Schema(description = "The latest start time in ISO 8601 and in UTC. A run that waits at this time is failed. It is"
+				+ " no limit for a run that started. The setting runs.max-wait-minutes at the time of the start gives"
+				+ " the length of the wait.")
 		String startBefore,
-		@Schema(description = "The state of the run: waiting (the run did not start yet) or failed (the run ended with an"
-				+ " error, and core does not start it again).") String state,
+		@Schema(description = "The state of the run: waiting (the run did not start yet), running (the engine executes"
+				+ " the nodes), completed (the run ended after its last node) or failed (the run ended with an error, and"
+				+ " core does not start it again). The states completed and failed do not change.") String state,
 		@Schema(description = "The time at which the engine started to execute the nodes in ISO 8601 and in UTC; null for a"
 				+ " run that did not come to this time.") String startedAt,
-		@Schema(description = "The end of the run in ISO 8601 and in UTC; null for a run that waits.") String endedAt,
+		@Schema(description = "The end of the run in ISO 8601 and in UTC; null for a run that did not end.")
+		String endedAt,
 		@Schema(description = "Each node of the workflow version of the run, by its alias; null until the engine"
-				+ " reports the result of its examination of the workflow.") Map<String, Node> nodes,
-		@Schema(description = "The reasons of a failed run, 100 or less; empty for a run that waits.")
+				+ " reports the result of its examination of the workflow. The nodes get their states at the end of the run:"
+				+ " a run with the state running shows each node as not-started.") Map<String, Node> nodes,
+		@Schema(description = "The reasons of a failed run, 100 or less; empty for each other run.")
 		List<Reason> errors) {
 
 	public static RunResponse of(RunView run) {
@@ -91,36 +95,55 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 
 	}
 
-	/** @param state the state of the node */
-	@Schema(name = "RunNode", description = "A node of a run.")
-	record Node(@Schema(description = "The state of the node: not-started (the run did not start the node).")
-	String state) {
+	/**
+	 * @param state      the state of the node
+	 * @param startedAt  the start of the node; not in the JSON form for a node that did not start
+	 * @param endedAt    the end of the node; not in the JSON form for a node that did not start
+	 * @param statusCode the status code of the last response; not in the JSON form for a node without a response
+	 */
+	@Schema(name = "RunNode", description = "A node of a run. It never holds a value of the run.")
+	record Node(
+			@Schema(description = "The state of the node: not-started (the run did not start the node), done (the node has"
+					+ " its result) or failed (the node has an error, and errors has it with the alias of the node).")
+			String state,
+			@Schema(description = "Only for a node that started: the start of the node in ISO 8601 and in UTC.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) String startedAt,
+			@Schema(description = "Only for a node that started: the end of the node in ISO 8601 and in UTC.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) String endedAt,
+			@Schema(description = "Only for a node with a response: the status code of the last response of the external"
+					+ " system, for example 200.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) Integer statusCode) {
 
-		private static Map<String, Node> of(Map<String, NodeState> states) {
-			if (states == null) {
+		private static Map<String, Node> of(Map<String, RunNode> run) {
+			if (run == null) {
 				return null;
 			}
 			Map<String, Node> nodes = new LinkedHashMap<>();
-			states.forEach((alias, state) -> nodes.put(alias, new Node(state.text())));
+			run.forEach((alias, node) -> nodes.put(alias, new Node(node.state().text(), textOf(node.startedAt()),
+					textOf(node.endedAt()), node.statusCode())));
 			return nodes;
 		}
 
 	}
 
 	/**
-	 * @param code     the code of the reason
-	 * @param message  the reason as a text
-	 * @param alias    the alias of the node; not in the JSON form for a reason for the full run
-	 * @param path     the JSON Pointer of the part of the node; not in the JSON form for a reason for the full run
-	 * @param position the index in the text of an expression; not in the JSON form for each other reason
-	 * @param missing  the names of required items without a value; not in the JSON form when there is no name
+	 * @param code       the code of the reason
+	 * @param message    the reason as a text
+	 * @param alias      the alias of the node; not in the JSON form for a reason for the full run
+	 * @param path       the JSON Pointer of the part of the node; not in the JSON form for a reason for the full run
+	 * @param position   the index in the text of an expression; not in the JSON form for each other reason
+	 * @param reason     why the run has no value for a field; not in the JSON form for each other reason
+	 * @param statusCode the status code of the response to a failed request; not in the JSON form for each other reason
+	 * @param errorId    the ID of an internal error; not in the JSON form for each other reason
+	 * @param missing    the names of required items without a value; not in the JSON form when there is no name
 	 */
-	@Schema(name = "RunError", description = "A reason why a run failed. It never holds a value of the workflow or of a"
-			+ " connector.")
+	@Schema(name = "RunError", description = "A reason why a run failed. It never holds a value of the workflow, of the"
+			+ " run or of a connector.")
 	record Reason(@Schema(description = "The code of the reason. For the full run: owner-locked (the owner of the workflow"
 			+ " is locked or does not exist), start-too-late (the run did not start before its latest start time),"
 			+ " job-message-too-large (the data of the run is above its limit), data-not-readable (core cannot read or"
-			+ " decrypt a secret of the run) or job-message-refused (the engine cannot open the job message of the run)."
+			+ " decrypt a secret of the run), job-message-refused (the engine cannot open the job message of the run) or"
+			+ " internal-error (the engine has a defect, or its memory is not sufficient; this code can also be for 1 node)."
 			+ " For 1 node: connector-not-usable"
 			+ " (no connector has the connector key of the node, or the owner of the workflow does not have the access"
 			+ " level execute on the connector) or values-missing (a required item of the"
@@ -129,7 +152,12 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " unknown-format (a field of the request is incorrect); or the code that the check of a workflow gives for"
 			+ " an incorrect expression or reference: invalid-expression, expression-function, expression-pattern,"
 			+ " expression-outside-limits, invalid-reference, reference-unknown-node, reference-not-before,"
-			+ " reference-outside-loop or round-selector-count.") String code,
+			+ " reference-outside-loop or round-selector-count. For 1 node, during the run: status-code (the status code of"
+			+ " the response is outside 2XX), timeout (the full response did not come in the time limit), no-connection"
+			+ " (the engine cannot connect to the host), tls (the TLS connection failed) or too-large (the response is above"
+			+ " the size limit of the run); missing-value (a field reads a value that the run does not have) or above-limit"
+			+ " (a value is above a limit of the run); or incorrect-value, wrong-type, no-address or unknown-format, as in"
+			+ " the examination, for a field with a value of the run.") String code,
 			@Schema(description = "The reason as a text for a person. The HTTP client reads the code, not the text.")
 			String message,
 			@Schema(description = "Only for a reason at a node: the alias of the node.")
@@ -141,6 +169,16 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			@Schema(description = "Only for a reason at an incorrect expression: the index of the incorrect character in the"
 					+ " text of the expression, from 0. A character is 1 UTF-16 unit.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) Integer position,
+			@Schema(description = "Only for the code missing-value: why the run has no value. no-place (the response has"
+					+ " nothing at the path of the reference), no-part (the request, the response or the start data does not"
+					+ " have the part), not-readable (the path reads a body that is no JSON) or no-item (an expression has a"
+					+ " placeholder, and the node has no connector).")
+			@JsonInclude(JsonInclude.Include.NON_NULL) String reason,
+			@Schema(description = "Only for a failed request with a response: the status code of the response.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) Integer statusCode,
+			@Schema(description = "Only for the code internal-error: the error ID. The application log has the cause with"
+					+ " the same ID.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) String errorId,
 			@Schema(description = "Only for the code values-missing: the names of the required items of the connector"
 					+ " without a value, in the order of the invoker. The names in all reasons of the run together have"
 					+ " 10,000 characters or less. After this limit, a reason has fewer names, or it does not have this"
@@ -149,7 +187,7 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 
 		static Reason of(RunError error) {
 			return new Reason(error.code(), error.message(), error.alias(), error.path(), error.position(),
-					error.missing());
+					error.reason(), error.statusCode(), error.errorId(), error.missing());
 		}
 
 	}

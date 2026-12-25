@@ -1,15 +1,25 @@
 package io.opencelium.core.monitoring;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 
-/** The state of a run. */
+/**
+ * The state of a run. It is also the only place with the permitted changes: each write of a state has the states of
+ * {@link #before()} as its condition. A run with an end state never changes.
+ */
 public enum RunState {
 
 	/** The run did not start yet, and its latest start time is later. */
 	WAITING("waiting"),
 
-	/** The run ended with an error, and core does not start it again. */
+	/** The engine executes the nodes of the run. */
+	RUNNING("running"),
+
+	/** The run ended after its last node. This is an end state. */
+	COMPLETED("completed"),
+
+	/** The run ended with an error, and core does not start it again. This is an end state. */
 	FAILED("failed");
 
 	private final String text;
@@ -24,6 +34,20 @@ public enum RunState {
 	 */
 	public String text() {
 		return text;
+	}
+
+	/**
+	 * A run that waits can end too. It is failed before its start, or its end is the first write that the database gets,
+	 * because the write of its start failed.
+	 *
+	 * @return the states that can change into this state
+	 */
+	List<RunState> before() {
+		return switch (this) {
+			case WAITING -> List.of();
+			case RUNNING -> List.of(WAITING);
+			case COMPLETED, FAILED -> List.of(WAITING, RUNNING);
+		};
 	}
 
 	/**

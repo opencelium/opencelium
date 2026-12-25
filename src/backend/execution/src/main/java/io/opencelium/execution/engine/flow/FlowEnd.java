@@ -13,4 +13,9 @@ import io.opencelium.common.transport.RunEndState;
  */
 public record FlowEnd(RunEndState state, List<ReportedError> errors) {
 
+	/** Copies the list, so that the end does not change after its constructor. */
+	public FlowEnd {
+		errors = List.copyOf(errors);
+	}
+
 }

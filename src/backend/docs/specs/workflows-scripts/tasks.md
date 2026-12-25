@@ -5,7 +5,7 @@ A feature has 8 tasks or less. The status line is the only status in this folder
 A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
-Until task 3 is done, core keeps a script without an examination of its code. No engine executes a run before the feature of the flow. Thus no script and no text of a script leaves OpenCelium, also before task 4.
+Until task 3 is done, core keeps a script without an examination of its code. The engine executes no run with a script. Thus no script and no text of a script leaves OpenCelium, also before task 4.
 
 ## Task 1: feat(core): keep a script node in a workflow
 - **Criteria:** WSC-01 (a script node), WSC-05, WSC-06, WSC-07 (a script node), WSC-08 (`{#` in the code), WSC-09. **Status:** done
@@ -28,7 +28,7 @@ Until task 3 is done, core keeps a script without an examination of its code. No
 - **Read:** plan: Modules and packages, decision 4, Interfaces and contracts (the failed run); architecture: 3.3, 3.4, decisions 72, 73, 75, 80; execution-engine-arch: sections 2, 3
 - **Function:** The run record of a workflow with a script shows `failed` and the reason. The feature that runs a script removes this refusal.
 - **Tests:** RunPreparationTest, RunIntakeTest (unit, `execution.engine`); RunScriptIntegrationTest (full application, `core.dispatch`)
-- **Hand test:** 1. Start a workflow with a script node and read its run record; expect `failed` with `script-not-supported`. 2. Do the same with a script as the condition of an IF; expect the same code. 3. Start a workflow without a script; expect `waiting`.
+- **Hand test:** 1. Start a workflow with a script node and read its run record; expect `failed` with `script-not-supported`. 2. Do the same with a script as the condition of an IF; expect the same code. 3. Start a workflow with 1 `request` node and without a script; expect `completed`.
 - **Size:** approximately 150 lines
 - **Depends on:** task 2
 - **Status:** open

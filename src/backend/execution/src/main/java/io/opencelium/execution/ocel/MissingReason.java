@@ -1,6 +1,11 @@
 package io.opencelium.execution.ocel;
 
-/** The reason why a run has no value for a {@link ValueQuestion}. */
+import java.util.Locale;
+
+/**
+ * The reason why a run has no value for a {@link ValueQuestion}. An error has the reason in lower case with hyphens, for
+ * example {@code no-place}. An HTTP client compares this text, so a constant keeps its name.
+ */
 public enum MissingReason {
 
 	/** The node or its LOOP did not execute, for example in the other branch of an IF, or the node got no response. */
@@ -22,6 +27,11 @@ public enum MissingReason {
 	NOT_READABLE,
 
 	/** The path gives no result, also in a text or a number. */
-	NO_PLACE
+	NO_PLACE;
+
+	/** @return the reason as the errors of a run have it, for example {@code no-place} */
+	public String text() {
+		return name().toLowerCase(Locale.ROOT).replace('_', '-');
+	}
 
 }

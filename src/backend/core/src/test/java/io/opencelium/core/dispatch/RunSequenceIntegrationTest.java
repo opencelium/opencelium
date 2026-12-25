@@ -31,6 +31,7 @@ import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.RunRequests;
+import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.StoredWorkflows;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.assertion.RunAssertions;
@@ -60,6 +61,7 @@ import static org.awaitility.Awaitility.await;
  * of the exception with this ID, but not its text, which can hold a value.</li>
  * <li>The latest start time is a limit only for a run that did not start. After this time, the run record still shows
  * {@code running} for an open run, and then the end of the run with its own errors.</li>
+ * <li>In a tenant with a global proxy, the run waits and sends nothing.</li>
  * </ul>
  * The response to the start shows the run record from before the engine got the run, so each test reads the run record after
  * the end of the run. The external system gives the ticket 4711 and the object 9001. The clock of the application moves
@@ -295,6 +297,30 @@ class RunSequenceIntegrationTest {
 					.containsEntry("errors", List.of()));
 		}
 		external.server().verify(2, postRequestedFor(urlPathEqualTo(MESSAGES)));
+	}
+
+	/**
+	 * The engine cannot use the global proxy for a raw request yet, and a request past the proxy would be incorrect. The
+	 * second run starts after the delete of the proxy. Its end shows that the engine had the time for the first run.
+	 */
+	@Test
+	void readGivesTheWaitingRunAndTheExternalSystemGetsNoRequestWhenTheTenantHasAGlobalProxy() {
+		String key = aWorkflow();
+		String first;
+		SettingsRequests.set(mvc, "proxy.servers", "[ { \"id\": \"main\", \"url\": \"http://127.0.0.1:9\" } ]");
+		try {
+			first = start(key);
+		}
+		finally {
+			SettingsRequests.set(mvc, "proxy.servers", "[]");
+		}
+
+		assertThat(RunRequests.awaitTheEnd(mvc, start(key))).as("the run record of the run without a proxy")
+			.containsEntry("state", "completed");
+
+		assertThat(RunRequests.readAsTheDefaultAdmin(mvc, first)).as("the run record of the run with a proxy")
+			.containsEntry("state", "waiting");
+		external.server().verify(1, anyRequestedFor(urlPathEqualTo(TICKETS)));
 	}
 
 	/** The fields of a node with a response in the run record: these 4 fields and no other one. */

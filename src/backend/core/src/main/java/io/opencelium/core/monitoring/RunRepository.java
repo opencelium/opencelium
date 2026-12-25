@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
@@ -65,19 +66,73 @@ class RunRepository {
 	 * @param nodes the alias of each node, which the run did not start
 	 */
 	void failWaiting(String id, Instant endedAt, List<RunError> errors, List<String> nodes) {
-		Map<String, StoredNode> stored = new LinkedHashMap<>();
-		nodes.forEach(alias -> stored.put(alias, new StoredNode(NodeState.NOT_STARTED.text())));
-		failWaiting(id, endedAt, errors, new Update().set(RunDocument.NODES, stored));
+		failWaiting(id, endedAt, errors, new Update().set(RunDocument.NODES, notStarted(nodes)));
 	}
 
 	private void failWaiting(String id, Instant endedAt, List<RunError> errors, Update change) {
+		change(where(RunDocument.ID).is(id)
+			.and(RunDocument.START_BEFORE).gt(endedAt)
+			.andOperator(where(RunDocument.STATE).is(RunState.WAITING.text())), RunState.FAILED,
+				ended(change, endedAt, errors));
+	}
+
+	/**
+	 * Changes a run that waits into a running one, with each node as not started. The latest start time is no condition:
+	 * the engine compares it directly before the start of the flow, and this write can come later, for example when the
+	 * database answers slowly.
+	 *
+	 * @param id        the run ID; nothing changes for a run of the current tenant that does not wait, or that ended
+	 * @param startedAt the start of the run, in milliseconds
+	 * @param nodes     the alias of each node
+	 */
+	void start(String id, Instant startedAt, List<String> nodes) {
+		change(where(RunDocument.ID).is(id), RunState.RUNNING,
+				new Update().set(RunDocument.STARTED_AT, startedAt).set(RunDocument.NODES, notStarted(nodes)));
+	}
+
+	/**
+	 * Ends a run that started. The change also has the start of the run, so the run record is complete when the write of the
+	 * start failed.
+	 *
+	 * @param id        the run ID; nothing changes for a run of the current tenant that ended
+	 * @param state     the end state
+	 * @param startedAt the start of the run, in milliseconds
+	 * @param endedAt   the end of the run, in milliseconds
+	 * @param nodes     each node at the end of the run, by its alias
+	 * @param errors    the reasons of a failed run; empty for a completed run
+	 */
+	void end(String id, RunState state, Instant startedAt, Instant endedAt, Map<String, RunNode> nodes,
+			List<RunError> errors) {
+		change(where(RunDocument.ID).is(id), state,
+				ended(new Update(), endedAt, errors).set(RunDocument.STARTED_AT, startedAt)
+					.set(RunDocument.NODES, storedOf(nodes)));
+	}
+
+	/**
+	 * The only write of a state. The condition has the states that can change into the new one, so no write changes an end
+	 * state.
+	 */
+	private void change(Criteria run, RunState to, Update change) {
 		documents.update(RunDocument.class,
-				where(RunDocument.ID).is(id)
-					.and(RunDocument.STATE).is(RunState.WAITING.text())
-					.and(RunDocument.START_BEFORE).gt(endedAt),
-				change.set(RunDocument.STATE, RunState.FAILED.text())
-					.set(RunDocument.ENDED_AT, endedAt)
-					.set(RunDocument.ERRORS, errors.stream().map(StoredError::of).toList()));
+				run.and(RunDocument.STATE).in(to.before().stream().map(RunState::text).toList()),
+				change.set(RunDocument.STATE, to.text()));
+	}
+
+	private static Update ended(Update change, Instant endedAt, List<RunError> errors) {
+		return change.set(RunDocument.ENDED_AT, endedAt)
+			.set(RunDocument.ERRORS, errors.stream().map(StoredError::of).toList());
+	}
+
+	private static Map<String, StoredNode> notStarted(List<String> aliases) {
+		Map<String, StoredNode> stored = new LinkedHashMap<>();
+		aliases.forEach(alias -> stored.put(alias, StoredNode.of(RunNode.NOT_STARTED)));
+		return stored;
+	}
+
+	private static Map<String, StoredNode> storedOf(Map<String, RunNode> nodes) {
+		Map<String, StoredNode> stored = new LinkedHashMap<>();
+		nodes.forEach((alias, node) -> stored.put(alias, StoredNode.of(node)));
+		return stored;
 	}
 
 }

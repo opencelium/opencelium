@@ -23,13 +23,14 @@ import io.opencelium.core.workflow.WorkflowRevision;
 /**
  * The run records of the current tenant: the write at a start, the read, and the state of a run.
  * <p>
- * A run that waits is failed from its latest start time on. No task changes the run record at that time. This service
- * calculates the state from the clock each time that it gives a run record, so the state is exact, and a restart of core
- * during the wait does not change it. The database keeps the state {@code waiting}, so a query for waiting runs needs the
- * latest start time as a condition too.
+ * A run that waits is failed from its latest start time on. This time is no limit for a run that started. No task changes
+ * the run record at that time. This service calculates the state from the clock each time that it gives a run record, so
+ * the state is exact, and a restart of core during the wait does not change it. The database keeps the state
+ * {@code waiting}, so a query for waiting runs needs the latest start time as a condition too.
  * <p>
- * A run that failed at its start, or whose job message or workflow the engine refused, has the state {@code failed} in the
- * database, with its end and its errors. The clock does not change it, and core does not start it again.
+ * A run that ended has its end state in the database, with its end and its errors. This is also a run that failed at its
+ * start, or whose job message or workflow the engine refused. The clock does not change it, and core does not start it
+ * again.
  */
 @Service
 public class RunService {
@@ -152,14 +153,14 @@ public class RunService {
 	}
 
 	/**
-	 * The only place that calculates the state of a run. A stored failure stays as it is. A run that waits is failed at
-	 * the latest start time itself and after it.
+	 * The only place that calculates the state of a run. A run that started keeps its stored state, and so does a run that
+	 * ended. A run that waits is failed at the latest start time itself and after it.
 	 */
 	private RunView viewOf(RunDocument stored) {
 		RunState state = RunState.of(stored.state())
 			.orElseThrow(() -> new IllegalStateException("A stored run record has an unknown state."));
 		return switch (state) {
-			case FAILED -> viewOf(stored, RunState.FAILED, stored.endedAt(),
+			case RUNNING, COMPLETED, FAILED -> viewOf(stored, state, stored.endedAt(),
 					stored.errors().stream().map(StoredError::toError).toList());
 			case WAITING -> clock.instant().isBefore(stored.startBefore())
 					? viewOf(stored, RunState.WAITING, null, List.of())
@@ -171,17 +172,16 @@ public class RunService {
 		return new RunView(stored.id(),
 				new WorkflowRevision(stored.workflowKey(), stored.workflowName(), stored.workflowRevision()),
 				new StartedBy(stored.startedByKind(), stored.startedByUsername()), stored.requestedAt(),
-				stored.startBefore(), state, stored.startedAt(), endedAt, statesOf(stored.nodes()), errors);
+				stored.startBefore(), state, stored.startedAt(), endedAt, nodesOf(stored.nodes()), errors);
 	}
 
-	private static Map<String, NodeState> statesOf(Map<String, StoredNode> nodes) {
-		if (nodes == null) {
+	private static Map<String, RunNode> nodesOf(Map<String, StoredNode> stored) {
+		if (stored == null) {
 			return null;
 		}
-		Map<String, NodeState> states = new LinkedHashMap<>();
-		nodes.forEach((alias, node) -> states.put(alias, NodeState.of(node.state())
-			.orElseThrow(() -> new IllegalStateException("A stored run record has a node with an unknown state."))));
-		return states;
+		Map<String, RunNode> nodes = new LinkedHashMap<>();
+		stored.forEach((alias, node) -> nodes.put(alias, node.toNode()));
+		return nodes;
 	}
 
 }

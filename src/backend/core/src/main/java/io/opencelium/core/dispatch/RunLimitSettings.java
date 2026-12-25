@@ -13,8 +13,9 @@ import io.opencelium.core.settings.SettingType;
  * of each installation has another size, so an installation admin can change each limit through the settings API. The
  * definitions are the only place of the defaults and of the bounds. 1 MB is 1,048,576 bytes.
  * <p>
- * The limit of the wait applies to each new run. The job message of each new run holds the limits of the execution data,
- * of the calculation and of the pages. They have no effect yet, because no engine executes a run.
+ * The limit of the wait applies to each new run. The job message of each new run holds the other limits, and the engine
+ * applies them to this run, so a later change of a setting does not change a run that has its job message. Only the limit
+ * of the pages has no effect yet, because the engine reads no list with pages.
  */
 @Configuration(proxyBeanMethods = false)
 class RunLimitSettings {

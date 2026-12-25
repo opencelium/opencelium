@@ -14,6 +14,7 @@ import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.transport.RunReports;
+import io.opencelium.execution.engine.shared.InternalErrors;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.secrets.OpenedJobMessage;
 import io.opencelium.execution.secrets.RunKey;
@@ -35,23 +36,9 @@ public final class RunIntake {
 
 	private final RunPreparation preparation;
 
-	private final ThreadFactory threads;
+	private final RunExecution execution;
 
-	/**
-	 * @param jobMessages opens the bytes with the keys of the engine
-	 * @param reports     gets each refused job message and the end of each run
-	 * @param clock       the clock for the latest start time
-	 * @param preparation finds the mistakes of a workflow before the first request of its run
-	 * @param threads     makes the thread of each run
-	 */
-	public RunIntake(JobMessageOpen jobMessages, RunReports reports, Clock clock, RunPreparation preparation,
-			ThreadFactory threads) {
-		this.jobMessages = jobMessages;
-		this.reports = reports;
-		this.clock = clock;
-		this.preparation = preparation;
-		this.threads = threads;
-	}
+	private final ThreadFactory threads;
 
 	/**
 	 * @param jobMessages opens the bytes with the keys of the engine
@@ -63,7 +50,12 @@ public final class RunIntake {
 	 */
 	public RunIntake(JobMessageOpen jobMessages, RunReports reports, Clock clock, RunPreparation preparation,
 			RunExecution execution, ThreadFactory threads) {
-		this(jobMessages, reports, clock, preparation, threads);
+		this.jobMessages = jobMessages;
+		this.reports = reports;
+		this.clock = clock;
+		this.preparation = preparation;
+		this.execution = execution;
+		this.threads = threads;
 	}
 
 	/**
@@ -73,10 +65,14 @@ public final class RunIntake {
 	 * <p>
 	 * The thread examines the full workflow before the first request of the run. With 1 mistake or more, the run is failed:
 	 * the intake reports its end with all errors and with the alias of each node, and the run sends nothing. A run without a
-	 * mistake gets no report and waits until its latest start time, because no engine executes a run yet. The same applies
-	 * to a run without a mistake that needs something that this version of the engine does not support yet. The end of the
-	 * thread closes the key of the run in each case, also after an exception. Such an exception gives a log line and no
-	 * report, and the run waits.
+	 * mistake executes on the same thread until its end. When it needs something that this version of the engine does not
+	 * support yet, it gets no report, and it waits until its latest start time.
+	 * <p>
+	 * The examination of a large workflow needs time. So the thread compares the latest start time again directly before the
+	 * start of the flow. A run that comes to its flow at this time or later sends nothing and gets no report.
+	 * <p>
+	 * An exception or a fault of the JVM is an internal error, also in the examination. The run is then failed with
+	 * {@code internal-error}. The end of the thread closes the key of the run in each case.
 	 *
 	 * @param jobMessage the bytes as the transport got them, which can be changed or damaged
 	 */
@@ -87,7 +83,7 @@ public final class RunIntake {
 	/** Closes the key also when the thread does not start, for example without memory: only the thread closes it later. */
 	private void startThread(OpenedJobMessage accepted) {
 		try {
-			threads.newThread(() -> prepare(accepted)).start();
+			threads.newThread(() -> run(accepted)).start();
 		}
 		catch (RuntimeException | Error failure) {
 			accepted.key().close();
@@ -96,32 +92,45 @@ public final class RunIntake {
 	}
 
 	/**
-	 * The work of the thread of 1 run. The preparation and the report can fail. The log line holds only the class of the
-	 * exception, because its text can hold a value of the workflow or of the database.
+	 * The work of the thread of 1 run. Each step gives its own internal error to the report of the end, so only a failure of
+	 * this report itself comes to the end of the method. The run then has no other report, and the application log has the
+	 * cause.
 	 */
-	private void prepare(OpenedJobMessage accepted) {
+	private void run(OpenedJobMessage accepted) {
 		JobMessage message = accepted.message();
 		try (RunKey _ = accepted.key()) {
-			List<ReportedError> errors = preparation.errorsOf(message);
-			if (!errors.isEmpty()) {
+			List<ReportedError> errors = errorsOf(message);
+			if (errors.isEmpty()) {
+				execution.execute(message, clock, reports);
+			}
+			else {
 				reports.runEnded(new RunEndReport(message.run(), RunEndState.FAILED, errors,
 						List.copyOf(message.nodes().keySet())));
 			}
 		}
-		catch (RuntimeException failure) {
-			LOG.error("The run " + message.run() + " ended before its first request with an exception of the class "
-					+ failure.getClass().getName() + ".");
+		catch (RuntimeException | Error failure) {
+			InternalErrors.ofRun(message.run(), failure);
+		}
+	}
+
+	/** @return the mistakes of the workflow, or the internal error of their examination; empty for a correct workflow */
+	private List<ReportedError> errorsOf(JobMessage message) {
+		try {
+			return preparation.errorsOf(message);
+		}
+		catch (RuntimeException | Error defect) {
+			return List.of(InternalErrors.ofRun(message.run(), defect));
 		}
 	}
 
 	/**
-	 * Opens the job message and examines the latest start time. It reports a job message that it cannot open, when the
-	 * bytes still name a run. It does not report a job message that comes too late, because core knows the latest start time
-	 * itself. It closes the key of such a run.
+	 * Opens the job message and examines the latest start time for the first time. It reports a job message that it cannot
+	 * open, when the bytes still name a run. It does not report a job message that comes too late, because core knows the
+	 * latest start time itself. It closes the key of such a run.
 	 *
 	 * @param jobMessage the bytes as the transport got them, which can be changed or damaged
-	 * @return the opened job message of a run that can start now, whose key the caller closes at the end of the run; nothing
-	 *         when the run must not start
+	 * @return the opened job message of a run that is before its latest start time, whose key the caller closes at the end
+	 *         of the run; nothing when the run must not start
 	 */
 	Optional<OpenedJobMessage> accept(byte[] jobMessage) {
 		Optional<OpenedJobMessage> opened = jobMessages.open(jobMessage);

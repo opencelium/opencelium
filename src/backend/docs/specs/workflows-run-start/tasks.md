@@ -5,7 +5,7 @@ A feature has 8 tasks or less. The status line is the only status in this folder
 A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
-No engine executes a run in this feature. Thus a correct run stays `waiting` and shows `start-too-late` after its wait. For a short hand test, set `runs.max-wait-minutes` to 1.
+The engine executes only a run whose nodes are all `request` nodes, without a global variable and in a tenant without a global proxy. Each other correct run stays `waiting` and shows `start-too-late` after its wait. For a short hand test, set `runs.max-wait-minutes` to 1.
 
 From task 4, an example test helps with the hand tests, because a person cannot read an encrypted job message. It starts a workflow and prints its job message before and after the open. The command `./gradlew :core:test --tests "*JobMessageExampleTest" --info` shows what it prints.
 

@@ -13,13 +13,26 @@ import static org.assertj.core.api.Assertions.assertThat;
  * request to its logger {@code wire} at the level DEBUG. The configuration of the worker keeps both at INFO when their
  * parent logger is at DEBUG, as an operator can set it to search for a fault. The case makes the 2 loggers first, as
  * Apache HttpClient makes them at its first request.
+ * <p>
+ * The JDK writes the host of each TLS connection to its logger {@code jdk.event.security} at the level DEBUG, and a host
+ * can be a value of a run. The configuration keeps this logger at INFO too.
  */
-@SpringBootTest(properties = "logging.level.org.apache.hc=DEBUG")
+@SpringBootTest(properties = { "logging.level.org.apache.hc=DEBUG", "logging.level.jdk.event=DEBUG" })
 class HttpClientLogTest {
 
 	private static final String HEADERS_LOGGER = "org.apache.hc.client5.http.headers";
 
 	private static final String WIRE_LOGGER = "org.apache.hc.client5.http.wire";
+
+	private static final String TLS_LOGGER = "jdk.event.security";
+
+	@Test
+	void configurationKeepsTheLoggerOfTheTlsConnectionsAtInfoWhenItsParentLoggerIsAtDebug() {
+		LoggerFactory.getLogger(TLS_LOGGER);
+
+		assertThat(LoggingSystem.get(getClass().getClassLoader()).getLoggerConfiguration(TLS_LOGGER).getEffectiveLevel())
+			.isEqualTo(LogLevel.INFO);
+	}
 
 	@Test
 	void configurationKeepsTheHeaderAndWireLoggersAtInfoWhenTheParentLoggerOfApacheHttpClientIsAtDebug() {

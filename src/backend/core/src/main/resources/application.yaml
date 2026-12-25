@@ -40,3 +40,5 @@ logging:
     # Jayway JsonPath writes each value of a filter that it reads, for example an email address, at TRACE, and each
     # path that it evaluates at DEBUG.
     com.jayway.jsonpath: INFO
+    # The JDK writes the host and the certificate of each TLS connection at DEBUG, and a host can be a value of a run.
+    jdk.event.security: INFO

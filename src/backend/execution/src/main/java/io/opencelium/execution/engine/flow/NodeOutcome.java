@@ -24,6 +24,11 @@ public sealed interface NodeOutcome {
 	 */
 	record Failed(Integer statusCode, List<ReportedError> errors) implements NodeOutcome {
 
+		/** Copies the list, so that the outcome does not change after its constructor. */
+		public Failed {
+			errors = List.copyOf(errors);
+		}
+
 	}
 
 }
