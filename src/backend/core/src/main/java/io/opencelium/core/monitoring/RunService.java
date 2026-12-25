@@ -70,7 +70,7 @@ public class RunService {
 
 	/**
 	 * Makes the run ID of a new run, for a caller that needs it before the run has a run record: the job message of a run
-	 * holds it too.
+	 * and a log line of its start hold it too.
 	 *
 	 * @return a random run ID that no other run has
 	 */
@@ -105,20 +105,21 @@ public class RunService {
 	 * result of each start. The run never ran, so its end is the time of the request. The caller examined the access of
 	 * the sender. The run record holds the times in milliseconds, as for {@link #keepWaiting}.
 	 *
+	 * @param run         a run ID of {@link #newRunId}, which no run record has yet
 	 * @param workflow    the version of the workflow of the start
 	 * @param startedBy   who started the run
 	 * @param requestedAt the time of the request
 	 * @param startBefore the latest start time that the run would have
 	 * @param errors      the reasons, at least 1
-	 * @return the failed run record, with a new run ID
+	 * @return the failed run record
 	 * @throws IllegalArgumentException when there is no reason
 	 */
-	public RunView keepFailed(WorkflowRevision workflow, StartedBy startedBy, Instant requestedAt, Instant startBefore,
-			List<RunError> errors) {
+	public RunView keepFailed(String run, WorkflowRevision workflow, StartedBy startedBy, Instant requestedAt,
+			Instant startBefore, List<RunError> errors) {
 		if (errors.isEmpty()) {
 			throw new IllegalArgumentException("A failed run has at least 1 error.");
 		}
-		return keep(newRunId(), workflow, startedBy, requestedAt, startBefore, RunState.FAILED,
+		return keep(run, workflow, startedBy, requestedAt, startBefore, RunState.FAILED,
 				requestedAt.truncatedTo(ChronoUnit.MILLIS), errors);
 	}
 

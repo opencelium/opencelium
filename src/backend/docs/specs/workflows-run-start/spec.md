@@ -66,10 +66,10 @@ The response shows the run record from before the engine gets the job message. I
 | `start-too-late` | The run did not start before its latest start time. |
 | `transport-not-available` | The settings hold a broker connection, and core cannot give the job message to the broker. Core does not use its own engine then. |
 | `job-message-refused` | The engine cannot open the job message, its signature is incorrect, or its format number is unknown. |
-| `data-not-readable` | Core cannot read or decrypt a part of the data. |
+| `data-not-readable` | Core cannot read or decrypt a secret of the run. |
 | `script-not-supported` | The workflow has a script, and the engine cannot run it (workflows-scripts spec). |
 
-Similar texts compress well. Thus a small job message can open to more data than core has memory, and the limit of 100 MB is a fixed value. An accepted address and a public value count 100 bytes more, because they need more memory than their text.
+Similar texts compress well. Thus a small job message can open to more data than core has memory, and the limit of 100 MB is a fixed value. An accepted address, a public value and a secret count 100 bytes more, because they need more memory than their text.
 
 Core does not start a failed run again.
 
@@ -113,6 +113,7 @@ The third limit keeps many starts from using all memory of core. Thus each core 
 - An OpenCelium user with `view` sees in a run record which connectors and global variables the owner cannot use. `values-missing` also shows the names of required items, without access to the connector or its invoker (decisions 41, 44).
 - `runs.max-waiting-size-mb` counts all tenants together. Thus 1 tenant of the cloud mode can stop the starts of the others.
 - A run record keeps the username of the sender after the delete of that OpenCelium user.
+- A change of a secret at the same time as a start can delete the secret that the start must read. Then the run fails with `data-not-readable`, and the next start uses the new secret (assumption).
 
 ## Acceptance criteria
 

@@ -25,14 +25,7 @@ From task 4, an example test helps with the hand tests, because a person cannot 
 - **Criteria:** WRS-08 (no secret of a connector in the job message), WRS-07 (the data before the compression). **Status:** done
 
 ## Task 5a: feat(core): add the secrets of the connectors to the job message
-- **Criteria:** WRS-08 (the ciphertexts of the `protected` items and of the proxy password)
-- **Read:** plan: Modules and packages, Interfaces and contracts (the secrets, the data of a run), decision 7; architecture: 3.4, 6.5, decisions 14, 33, 44, 46, 50, 52, 53, 73
-- **Function:** The job message holds each secret of a connector as a ciphertext. A run whose data core cannot read fails with `data-not-readable`.
-- **Tests:** RunSecretsTest (unit, `core.secrets.run`); RunSecretCipherTest (unit, `execution.secrets`); SecretPlaceTest, JobMessageFormTest (unit, `common.transport`); JobMessageConnectorIntegrationTest, JobMessageSecretLogTest, JobMessageExampleTest (full application, `core.dispatch`)
-- **Hand test:** 1. Run the example test with a connector; expect a ciphertext for the password. 2. Decrypt that ciphertext in the example test; expect the password. 3. Damage the stored secret and start; expect `data-not-readable`. 4. Search the application log for the password; expect nothing.
-- **Size:** approximately 350 lines
-- **Depends on:** task 5
-- **Status:** open
+- **Criteria:** WRS-08 (the ciphertexts of the `protected` items and of the proxy password). **Status:** done
 
 ## Task 6: feat(core): add the global variables to the job message
 - **Criteria:** WRS-03 (a global variable), WRS-08 (a secret global variable, the global proxy)

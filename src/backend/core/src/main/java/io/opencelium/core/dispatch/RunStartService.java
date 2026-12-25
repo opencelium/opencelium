@@ -13,10 +13,12 @@ import org.springframework.stereotype.Service;
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.monitoring.RunError;
 import io.opencelium.core.monitoring.RunService;
 import io.opencelium.core.monitoring.RunView;
 import io.opencelium.core.monitoring.StartedBy;
 import io.opencelium.core.secrets.run.JobMessageTooLargeException;
+import io.opencelium.core.secrets.run.SecretNotReadableException;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.user.UsernameLookup;
 import io.opencelium.core.workflow.WorkflowForStart;
@@ -32,10 +34,18 @@ import io.opencelium.core.workflow.WorkflowLookup;
  * <p>
  * Without an error, the start makes the job message first, then the run record, and then it gives the job message to the
  * transport. So a job message that core cannot make leaves no waiting run behind, and the engine never reports on a run
- * that core does not know. A run whose data is too large for a job message is failed.
+ * that core does not know. A run is failed when its data is too large for a job message, and when core cannot read or
+ * decrypt a secret of the run.
  */
 @Service
 public class RunStartService {
+
+	/**
+	 * It names no connector, because each OpenCelium user who can read the run record sees it. For the operator, the log has
+	 * a warning with the run ID and the connector key.
+	 */
+	private static final RunError DATA_NOT_READABLE = new RunError("data-not-readable",
+			"Core cannot read or decrypt a secret of the run.");
 
 	private final WorkflowLookup workflows;
 
@@ -106,18 +116,22 @@ public class RunStartService {
 		Duration maxWait = Duration.ofMinutes(settings.integer(RunLimitSettings.MAX_WAIT_MINUTES));
 		StartedBy startedBy = StartedBy.user(username);
 		Instant startBefore = requestedAt.plus(maxWait);
+		String run = runs.newRunId();
 		RunCheckResult checked = checks.check(workflow);
 		if (!checked.errors().isEmpty()) {
-			return runs.keepFailed(workflow.workflow(), startedBy, requestedAt, startBefore, checked.errors());
+			return runs.keepFailed(run, workflow.workflow(), startedBy, requestedAt, startBefore, checked.errors());
 		}
-		String run = runs.newRunId();
 		byte[] jobMessage;
 		try {
 			jobMessage = jobMessages.make(run, workflow, checked.connectors(), startedBy, startBefore);
 		}
 		catch (JobMessageTooLargeException tooLarge) {
-			return runs.keepFailed(workflow.workflow(), startedBy, requestedAt, startBefore,
+			return runs.keepFailed(run, workflow.workflow(), startedBy, requestedAt, startBefore,
 					List.of(RunChecks.DATA_TOO_LARGE));
+		}
+		catch (SecretNotReadableException notReadable) {
+			return runs.keepFailed(run, workflow.workflow(), startedBy, requestedAt, startBefore,
+					List.of(DATA_NOT_READABLE));
 		}
 		RunView waiting = runs.keepWaiting(run, workflow.workflow(), startedBy, requestedAt, startBefore);
 		transport.send(jobMessage);

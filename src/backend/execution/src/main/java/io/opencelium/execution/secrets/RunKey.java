@@ -21,8 +21,11 @@ public final class RunKey implements AutoCloseable {
 
 	private boolean closed;
 
-	/** Takes ownership of {@code material}: the caller must not keep or reuse the array. */
-	RunKey(byte[] material) {
+	/**
+	 * @param material the bytes of the key. The object keeps the array itself, and {@link #close()} zeroes it, so the
+	 *                 caller must not change it, and must not use it after the close.
+	 */
+	public RunKey(byte[] material) {
 		if (material.length != LENGTH) {
 			throw new IllegalArgumentException("A key of a run has " + LENGTH + " bytes, not " + material.length + ".");
 		}

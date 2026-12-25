@@ -5,8 +5,8 @@
  * <b>API for other features:</b> {@link io.opencelium.core.proxy.ProxyMode}, the mode of the proxy of a connector,
  * and {@link io.opencelium.core.proxy.EffectiveProxyService}, which gives the proxy that the requests of a connector
  * go through from its mode and its own proxy. The form of a proxy URL and of a no-proxy host is the reader
- * {@code ProxyAddress} of the module {@code execution}, which the rules of this feature and of the connector use. The
- * job message of a run gets the same proxy without its proxy password.
+ * {@code ProxyAddress} of the module {@code execution}, which the rules of this feature and of the connector use. A run
+ * gets the same proxy as {@link io.opencelium.core.proxy.ProxyForRun}, with the secret reference of the proxy password.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

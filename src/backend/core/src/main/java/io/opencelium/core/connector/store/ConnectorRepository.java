@@ -328,16 +328,17 @@ class ConnectorRepository implements MovableResources {
 	 * gives no owner and no ACL entry, so the caller must have examined the access to each connector before.
 	 *
 	 * @param keys   the connector keys; no key makes no query
-	 * @param action gets the key, the values, the accepted addresses, the time limit, the TLS certificate check and the
-	 *               proxy of each connector of the current tenant among the keys, as the database gives them back
+	 * @param action gets the key, the tenant ID, the values, the accepted addresses, the time limit, the TLS certificate
+	 *               check and the proxy of each connector of the current tenant among the keys, as the database gives them
+	 *               back
 	 */
 	void forEachRunFields(Collection<String> keys, Consumer<Document> action) {
 		if (keys.isEmpty()) {
 			return;
 		}
 		documents.forEachFields(ConnectorDocument.class, where(ConnectorDocument.ID).in(keys), action,
-				ConnectorDocument.VALUES, ConnectorDocument.ADDRESSES, ConnectorDocument.TIMEOUT_SECONDS,
-				ConnectorDocument.TLS_CERTIFICATE_CHECK, ConnectorDocument.PROXY);
+				ConnectorDocument.TENANT_ID, ConnectorDocument.VALUES, ConnectorDocument.ADDRESSES,
+				ConnectorDocument.TIMEOUT_SECONDS, ConnectorDocument.TLS_CERTIFICATE_CHECK, ConnectorDocument.PROXY);
 	}
 
 	/**

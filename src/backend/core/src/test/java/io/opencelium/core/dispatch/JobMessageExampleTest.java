@@ -50,6 +50,7 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.OpenedSecrets;
 import io.opencelium.core.testsupport.RunRequests;
 import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
@@ -72,8 +73,10 @@ import static org.assertj.core.api.Assertions.tuple;
  * <p>
  * Each start gives the transport 1 job message. Before the open, only the format number and the run ID are readable. After
  * it, the job message has each node and the order of the last saved workflow, the applied settings, and the limits of the
- * run, which are the installation settings at the time of the start. It also has the data of each connector without its
- * secrets, and the invoker operation that a node names. A start that fails at the checks gives the transport nothing.
+ * run, which are the installation settings at the time of the start. It also has the data of each connector, with each
+ * secret as a ciphertext, and the invoker operation that a node names. A test prints the ciphertext of a password before and
+ * after the decryption; the password is a new random value of the test. A start that fails at the checks gives the transport
+ * nothing.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -148,7 +151,7 @@ class JobMessageExampleTest {
 
 	/** The invoker has 2 authentication steps, and each value of the connector is a new one. */
 	@Test
-	void startGivesTheEngineTheConnectorWithoutItsSecretsWhenANodeUsesIt() {
+	void startGivesTheEngineTheConnectorWithEncryptedSecretsWhenANodeUsesIt() {
 		LoggedInUser owner = aMember();
 		String username = "User-" + UUID.randomUUID();
 		String password = "Pw-" + UUID.randomUUID();
@@ -190,6 +193,11 @@ class JobMessageExampleTest {
 		assertThat(connector.proxy().noProxyHosts()).as("the hosts without the proxy").isEmpty();
 		assertThat(JSON.writeValueAsString(opened.message())).as("the opened data")
 			.doesNotContain(username, password, proxyPassword);
+		Map<String, String> secrets = OpenedSecrets.ofItems(opened, key);
+		System.out.println("The password of the connector in the job message: " + connector.secrets().get("password")
+				+ "\nThe same password after the decryption: " + secrets.get("password") + "\n");
+		assertThat(secrets).as("the decrypted secrets").isEqualTo(Map.of("username", username, "password", password));
+		assertThat(OpenedSecrets.proxyPasswordOf(opened, key)).as("the decrypted proxy password").isEqualTo(proxyPassword);
 	}
 
 	@Test

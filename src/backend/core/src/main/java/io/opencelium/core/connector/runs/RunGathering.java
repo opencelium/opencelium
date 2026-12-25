@@ -9,8 +9,9 @@ import java.util.function.Supplier;
 import org.springframework.modulith.NamedInterface;
 
 import io.opencelium.common.transport.JobMessageForm;
-import io.opencelium.common.transport.ProxyData;
 import io.opencelium.core.authz.RunOwner;
+import io.opencelium.core.proxy.ProxyForRun;
+import io.opencelium.execution.secrets.RunSecretCipher;
 
 /**
  * The state of 1 start of a run while {@link RunConnectors} gathers the data of its connectors, in 1 call or in several
@@ -28,7 +29,7 @@ public final class RunGathering {
 	private long freeBytes;
 
 	/** {@code null} until a connector needs it. */
-	private Optional<ProxyData> globalProxy;
+	private Optional<ProxyForRun> globalProxy;
 
 	/**
 	 * @param owner        the owner of the workflow, as the access control read it for this run
@@ -51,7 +52,7 @@ public final class RunGathering {
 	}
 
 	/** @param read reads the global proxy, only at the first call for this start */
-	Optional<ProxyData> globalProxy(Supplier<Optional<ProxyData>> read) {
+	Optional<ProxyForRun> globalProxy(Supplier<Optional<ProxyForRun>> read) {
 		if (globalProxy == null) {
 			globalProxy = read.get();
 		}
@@ -60,7 +61,8 @@ public final class RunGathering {
 
 	/**
 	 * Counts the data as the job message has it: the authentication steps of an invoker again for each connector. An accepted
-	 * address and a public value count {@value #BYTES_OF_AN_ENTRY} bytes more, because they need more memory than their text.
+	 * address, a public value and a secret count {@value #BYTES_OF_AN_ENTRY} bytes more, because they need more memory than
+	 * their text.
 	 *
 	 * @return {@code false} for the connector that goes above the limit and for each later one, so that core keeps no more
 	 *         data than the limit
@@ -68,9 +70,25 @@ public final class RunGathering {
 	boolean takes(RunConnector.Usable connector) {
 		if (freeBytes >= 0) {
 			freeBytes -= JobMessageForm.sizeOf(connector.data(), connector.operations().values()) + BYTES_OF_AN_ENTRY
-					* (connector.data().acceptedAddresses().size() + connector.data().publicValues().size());
+					* (connector.data().acceptedAddresses().size() + connector.data().publicValues().size())
+					+ sizeOfSecrets(connector);
 		}
 		return freeBytes >= 0;
+	}
+
+	/**
+	 * Core decrypts a secret only after all checks, so a secret of the secret storage counts with the shortest ciphertext.
+	 * The encryption counts the real ones.
+	 */
+	private static long sizeOfSecrets(RunConnector.Usable connector) {
+		long size = connector.proxyPassword() == null ? 0 : BYTES_OF_AN_ENTRY + RunSecretCipher.lengthOf(0);
+		for (String item : connector.secrets().keySet()) {
+			size += BYTES_OF_AN_ENTRY + item.length() + RunSecretCipher.lengthOf(0);
+		}
+		for (Map.Entry<String, String> secret : connector.secretTexts().entrySet()) {
+			size += BYTES_OF_AN_ENTRY + secret.getKey().length() + RunSecretCipher.lengthOf(secret.getValue().length());
+		}
+		return size;
 	}
 
 }

@@ -60,6 +60,11 @@ class JobMessageFormTest {
 
 	private static final String RUN = "4f9a0c27d1b84e6fa35c70d21e98b6f3";
 
+	/** The form does not examine a ciphertext. */
+	private static final String ITEM_CIPHERTEXT = "aXRlbS1jaXBoZXJ0ZXh0";
+
+	private static final String PROXY_CIPHERTEXT = "cHJveHktY2lwaGVydGV4dA==";
+
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	/** Texts with each kind of character that JSON changes, and each JSON type at more than 1 depth. */
@@ -168,7 +173,7 @@ class JobMessageFormTest {
 			List.of(new Response("200", null, null, null)));
 
 	/** The objects of the 2 parts whose keys are data. Each other object of the 2 parts has exactly its fields. */
-	private static final Set<String> KEYED_BY_DATA = Set.of("connectors", "operations", "publicValues");
+	private static final Set<String> KEYED_BY_DATA = Set.of("connectors", "operations", "publicValues", "secrets");
 
 	@Test
 	void readGivesTheSameJobMessageWhenWriteMadeTheText() throws IOException {
@@ -185,7 +190,7 @@ class JobMessageFormTest {
 		assertEquals(Optional.of(message), read(textOf(message)));
 	}
 
-	/** The connectors have a proxy with a proxy username, a proxy without one, and no proxy. */
+	/** The connectors have a proxy with a proxy username and a proxy password, a proxy without them, and no proxy. */
 	@Test
 	void readGivesTheSameConnectorsAndOperationsWhenWriteMadeTheText() throws IOException {
 		JobMessage message = aJobMessageWithConnectors();
@@ -351,7 +356,7 @@ class JobMessageFormTest {
 	@Test
 	void sizeOfCountsTheTextsOfTheConnectorAndOfTheOperationsWhenBothHaveALongText() throws IOException {
 		ConnectorData connector = new ConnectorData(List.of(), List.of(), Map.of("text", "x".repeat(20_000)), Set.of(), 30,
-				true, null);
+				true, null, Map.of());
 		Operation operation = new Operation("list", null, null, null, null,
 				List.of(new Response("200", null, null, List.of(new ErrorCondition(null, null, null, "y".repeat(30_000))))));
 		int fullText = textOf(aJobMessage(Map.of(), List.of(), Map.of("6f1c2a", connector), Map.of("list_1", operation))).length;
@@ -372,6 +377,16 @@ class JobMessageFormTest {
 		assertEquals(Optional.empty(), read(JSON.writeValueAsBytes(json)), "a decimal");
 		proxy.put("url", true);
 		assertEquals(Optional.empty(), read(JSON.writeValueAsBytes(json)), "a boolean");
+	}
+
+	/** Without the refusal, the engine would send a request without a credential. */
+	@Test
+	void readGivesNothingWhenTheSecretsOfAConnectorAreNull() throws IOException {
+		ObjectNode json = (ObjectNode) JSON.readTree(textOf(aJobMessageWithConnectors()));
+
+		((ObjectNode) json.at("/connectors/6f1c2a")).putNull("secrets");
+
+		assertEquals(Optional.empty(), read(JSON.writeValueAsBytes(json)));
 	}
 
 	/** A part without a value is {@code null} in the text, so an object has the same fields in each job message. */
@@ -419,13 +434,16 @@ class JobMessageFormTest {
 	}
 
 	@Test
-	void toStringShowsNoValueOfAConnectorWhenItHasAProxy() {
-		ConnectorData connector = aConnector(new ProxyData("http://proxy.acme.com:3128", "oc-proxy", List.of()));
+	void toStringShowsNoValueAndNoCiphertextOfAConnectorWhenItHasASecretAndAProxy() {
+		ConnectorData connector = aConnector(
+				new ProxyData("http://proxy.acme.com:3128", "oc-proxy", PROXY_CIPHERTEXT, List.of()));
 
 		for (String text : List.of(connector.toString(), connector.proxy().toString())) {
 			assertFalse(text.contains("tickets.example.com"), text);
 			assertFalse(text.contains("proxy.acme.com"), text);
 			assertFalse(text.contains("oc-proxy"), text);
+			assertFalse(text.contains(ITEM_CIPHERTEXT), text);
+			assertFalse(text.contains(PROXY_CIPHERTEXT), text);
 		}
 	}
 
@@ -490,8 +508,9 @@ class JobMessageFormTest {
 	private static JobMessage aJobMessageWithConnectors() {
 		String url = "http://proxy.acme.com:3128";
 		return aJobMessage(nodes(NODES), ORDER,
-				Map.of("6f1c2a", aConnector(new ProxyData(url, "oc-proxy", List.of("localhost", "*.acme.com"))),
-						"8b20d4", aConnector(new ProxyData(url, null, List.of())), "c3e5f7", aConnector(null)),
+				Map.of("6f1c2a", aConnector(
+						new ProxyData(url, "oc-proxy", PROXY_CIPHERTEXT, List.of("localhost", "*.acme.com"))),
+						"8b20d4", aConnector(new ProxyData(url, null, null, List.of())), "c3e5f7", aConnector(null)),
 				Map.of("getTickets_1", SEARCH, "getTickets_2", LIST_WITH_A_HEADER, "getTickets_3", LIST_WITH_A_FIELD));
 	}
 
@@ -511,7 +530,8 @@ class JobMessageFormTest {
 						new ConfigItem("session", "private", null, null, "{#login.body.$.expires_in}",
 								"{#login.header.$.X-Session}")),
 				List.of(LOGIN), Map.of("url", "https://tickets.example.com", "api.version", ""),
-				Set.of("https://tickets.example.com:443", "http://localhost:8080"), 45, false, proxy);
+				Set.of("https://tickets.example.com:443", "http://localhost:8080"), 45, false, proxy,
+				Map.of("apiKey", ITEM_CIPHERTEXT));
 	}
 
 	/** The place of each object of the 2 parts that is not {@link #KEYED_BY_DATA}, also inside another one. */

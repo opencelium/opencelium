@@ -8,6 +8,7 @@ import java.util.Map;
 import org.springframework.modulith.NamedInterface;
 
 import io.opencelium.common.invoker.Operation;
+import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.transport.ConnectorData;
 
 /**
@@ -21,22 +22,31 @@ public sealed interface RunConnector {
 	/**
 	 * The owner of the workflow can use the connector, and each required item of its invoker has a value.
 	 *
-	 * @param data       the data of the connector for the engine, without a secret
-	 * @param operations the pagination and the error conditions of each operation that a node with this connector names, by
-	 *                   operation ID; no operation without one of these 2
+	 * @param data          the data of the connector for the engine, without a ciphertext: the 3 last components name what
+	 *                      the caller must encrypt for it
+	 * @param operations    the pagination and the error conditions of each operation that a node with this connector names,
+	 *                      by operation ID; no operation without one of these 2
+	 * @param secrets       the secret reference of each protected item whose value is in the secret storage, by item name
+	 * @param secretTexts   the value of each protected item that core keeps as a text, by item name: the item was public
+	 *                      when the connector got the value, and the value is a secret now
+	 * @param proxyPassword the secret reference of the password of the proxy in the data; {@code null} for none
 	 */
 	@NamedInterface(name = "runs", propagate = false)
-	record Usable(ConnectorData data, Map<String, Operation> operations) implements RunConnector {
+	record Usable(ConnectorData data, Map<String, Operation> operations, Map<String, SecretReference> secrets,
+			Map<String, String> secretTexts, SecretReference proxyPassword) implements RunConnector {
 
-		/** The copy is a {@link HashMap}, because a person can choose many IDs with 1 hash code. */
+		/** Each copy is a {@link HashMap}, because a person can choose many IDs and names with 1 hash code. */
 		public Usable {
 			operations = Collections.unmodifiableMap(new HashMap<>(operations));
+			secrets = Collections.unmodifiableMap(new HashMap<>(secrets));
+			secretTexts = Collections.unmodifiableMap(new HashMap<>(secretTexts));
 		}
 
-		/** Without the operations: a request can hold an address, and a log line can show the text of a record. */
+		/** Only the counts: a request can hold an address, and a log line can show the text of a record. */
 		@Override
 		public String toString() {
-			return "Usable[data=" + data + ", operations=" + operations.size() + "]";
+			return "Usable[data=" + data + ", operations=" + operations.size() + ", secrets=" + secrets.size()
+					+ ", secretTexts=" + secretTexts.size() + "]";
 		}
 
 	}
