@@ -167,7 +167,10 @@ public enum CheckErrorCode {
 			"The value of a request header has a line break, another control character or a character outside "
 					+ "ISO-8859-1."),
 
-	/** The {@code contentType} of a body is no type and subtype, it has a wildcard, or it has a control character. */
+	/**
+	 * The {@code contentType} of a body is no type and subtype, it has a wildcard, or it has a control character. In a
+	 * request, it can also have a character outside ISO-8859-1.
+	 */
 	INVALID_MEDIA_TYPE("invalid-media-type", "The contentType is not a media type such as application/json."),
 
 	/** A body with a text or binary media type has a type, a field or {@code items}. */

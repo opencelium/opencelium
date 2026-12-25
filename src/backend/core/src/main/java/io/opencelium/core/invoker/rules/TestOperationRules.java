@@ -134,7 +134,7 @@ final class TestOperationRules implements RuleSet {
 		if (body == null) {
 			return;
 		}
-		Optional<BodyKind> kind = BodyKind.of(body.contentType());
+		Optional<BodyKind> kind = BodyRules.kindOfRequest(body);
 		if (kind.isEmpty() || kind.get() == BodyKind.TEXT) {
 			return;
 		}
