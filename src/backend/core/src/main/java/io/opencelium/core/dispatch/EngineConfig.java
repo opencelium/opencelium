@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.common.transport.RunReports;
 import io.opencelium.execution.engine.RunIntake;
+import io.opencelium.execution.engine.RunPreparation;
 import io.opencelium.execution.secrets.EngineKeys;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.transport.LocalTransport;
@@ -24,9 +25,10 @@ class EngineConfig {
 		return new JobMessageOpen(keys);
 	}
 
+	/** Each run has a virtual thread of its own, so the start of a workflow does not wait for the examination of it. */
 	@Bean
-	RunIntake runIntake(JobMessageOpen jobMessages, RunReports reports, Clock clock) {
-		return new RunIntake(jobMessages, reports, clock);
+	RunIntake runIntake(JobMessageOpen jobMessages, RunReports reports, Clock clock, RunPreparation preparation) {
+		return new RunIntake(jobMessages, reports, clock, preparation, Thread.ofVirtual().name("run-", 0).factory());
 	}
 
 	@Bean

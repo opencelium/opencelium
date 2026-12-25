@@ -70,8 +70,9 @@ public class RunStartService {
 	 * higher one on it. The sender needs no role and no access level on the resources that the nodes use.
 	 * <p>
 	 * The result is the run record from before the transport got the job message, so a run without an error in the checks
-	 * always waits. The engine can refuse the job message a moment later, and only a read of the run record shows it. An
-	 * engine behind a broker refuses it after the end of the start, so a start gives the same result for each transport.
+	 * always waits. The engine can refuse the job message or the workflow a moment later, and only a read of the run record
+	 * shows it. An engine behind a broker refuses them after the end of the start, so a start gives the same result for
+	 * each transport.
 	 *
 	 * @param sender the OpenCelium user who starts the workflow
 	 * @param key    the workflow key

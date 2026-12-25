@@ -73,7 +73,8 @@ record NodeField(String pointer, String name) {
 		return pointer.startsWith(HEADER);
 	}
 
-	private static String pointerOf(List<String> names) {
+	/** @return the JSON Pointer of the names; an empty text for none */
+	static String pointerOf(List<String> names) {
 		return names.stream().map(name -> "/" + escaped(name)).collect(Collectors.joining());
 	}
 

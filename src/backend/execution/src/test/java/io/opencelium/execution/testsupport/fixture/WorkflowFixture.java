@@ -1,0 +1,157 @@
+package io.opencelium.execution.testsupport.fixture;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
+
+import io.opencelium.common.transport.JobMessage;
+import io.opencelium.common.workflow.OrderEntry;
+import io.opencelium.common.workflow.OrderEntry.If;
+import io.opencelium.common.workflow.OrderEntry.Loop;
+import io.opencelium.common.workflow.OrderEntry.Parallel;
+import io.opencelium.common.workflow.OrderEntry.Script;
+import io.opencelium.common.workflow.OrderEntry.Step;
+
+/**
+ * The workflow of a run, as its job message holds it. Each entry of the order has a small correct node, until a test gives
+ * the node its own JSON object. That object can also be incorrect.
+ */
+public final class WorkflowFixture {
+
+	private final List<OrderEntry> order;
+
+	private final Map<String, Object> nodes = new LinkedHashMap<>();
+
+	private WorkflowFixture(List<OrderEntry> order) {
+		this.order = order;
+		addSmallNodes(order);
+	}
+
+	/** @return a correct workflow without a reference, whose requests have only a method and a URL */
+	public static WorkflowFixture withOrder(OrderEntry... order) {
+		return new WorkflowFixture(List.of(order));
+	}
+
+	/**
+	 * A correct workflow with a sequence, an IF and a Parallel. References and expressions are in each part of its requests.
+	 * <pre>
+	 * getTickets_1
+	 * if_1          then: createCI_1    else: skipTicket_1
+	 * parallel_1    branch 0: notify_1  branch 1: closeTicket_1
+	 * sendReport_1
+	 * </pre>
+	 */
+	public static WorkflowFixture withAnIfAndAParallel() {
+		return withOrder(new Step("getTickets_1"),
+				new If("if_1", List.of(new Step("createCI_1")), List.of(new Step("skipTicket_1"))),
+				new Parallel("parallel_1", List.of(List.of(new Step("notify_1")), List.of(new Step("closeTicket_1")))),
+				new Step("sendReport_1"))
+			.withNode("if_1", """
+					{ "type": "if", "condition": "{#getTickets_1.rs.body.$.state} == 'open'" }""")
+			.withNode("createCI_1", """
+					{ "type": "request", "method": "POST", "url": "https://cmdb.example.com/objects",
+					  "request": { "query": { "team": "{#getTickets_1.rs.body.$.team?}" },
+					               "body": { "title": "Ticket {#getTickets_1.rs.body.$.id}" } } }""")
+			.withNode("notify_1", """
+					{ "type": "request", "method": "POST", "url": "https://chat.example.com/messages",
+					  "request": { "body": { "ci": { "$oc_expr": "{#createCI_1.rs.body.$.id} orElse 'none'" } } } }""")
+			.withNode("closeTicket_1", """
+					{ "type": "request", "method": "POST", "url": "https://tickets.example.com/tickets/:ticketId/close",
+					  "request": { "path": { "ticketId": "{#getTickets_1.rs.body.$.id}" },
+					               "header": { "X-Team": "{#getTickets_1.rs.body.$.team}" } } }""")
+			.withNode("sendReport_1", """
+					{ "type": "request", "method": "POST", "url": "https://mail.example.com/reports",
+					  "request": { "body": { "status": "{#closeTicket_1.rs.status}" } } }""");
+	}
+
+	/**
+	 * A workflow whose only mistake is its LOOP.
+	 * <pre>
+	 * getTickets_1
+	 * loop_1
+	 *   createCI_1
+	 * sendReport_1
+	 * </pre>
+	 */
+	public static WorkflowFixture withALoop() {
+		return withOrder(new Step("getTickets_1"), new Loop("loop_1", List.of(new Step("createCI_1"))),
+				new Step("sendReport_1"))
+			.withNode("loop_1", """
+					{ "type": "loop", "items": "{#getTickets_1.rs.body.$.result[*]}" }""")
+			.withNode("createCI_1", """
+					{ "type": "request", "method": "POST", "url": "https://cmdb.example.com/objects",
+					  "request": { "body": { "title": "Ticket {#loop_1.item.$.id} of round {#loop_1.index}" } } }""")
+			.withNode("sendReport_1", """
+					{ "type": "request", "method": "POST", "url": "https://mail.example.com/reports",
+					  "request": { "body": { "objects": "{#createCI_1[*].rs.body.$.id}" } } }""");
+	}
+
+	/**
+	 * @param number the number of the nodes
+	 * @return a workflow with only {@code request} nodes, {@code request_0} and so on, each with 1 mistake
+	 */
+	public static WorkflowFixture withIncorrectRequests(int number) {
+		List<String> aliases = IntStream.range(0, number).mapToObj(i -> "request_" + i).toList();
+		WorkflowFixture workflow = withOrder(aliases.stream().map(Step::new).toArray(OrderEntry[]::new));
+		aliases.forEach(workflow::withAnIncorrectMethod);
+		return workflow;
+	}
+
+	/**
+	 * Replaces a node with a request whose only mistake is its method, {@code TRACE}. A save accepts it, and the engine does
+	 * not. The error has the path {@code /draft/nodes/<alias>/method} and the code {@code incorrect-value}.
+	 */
+	public WorkflowFixture withAnIncorrectMethod(String alias) {
+		return withNode(alias, """
+				{ "type": "request", "method": "TRACE", "url": "https://tickets.example.com/tickets" }""");
+	}
+
+	/**
+	 * Replaces a node.
+	 *
+	 * @param alias an alias that the order names
+	 * @param json  the JSON object of the node, as the workflow holds it
+	 */
+	public WorkflowFixture withNode(String alias, String json) {
+		if (nodes.replace(alias, JsonFixture.valueOf(json)) == null) {
+			throw new IllegalArgumentException("The order names no node " + alias + ".");
+		}
+		return this;
+	}
+
+	/** Replaces a node with a correct request whose body is the JSON value. */
+	public WorkflowFixture withRequestBody(String alias, String body) {
+		return withNode(alias, NodeFixture.postWith("\"request\": { \"body\": " + body + " }"));
+	}
+
+	/** @return the job message of a run of the workflow, with the other data of {@link SealedJobMessages#aJobMessage()} */
+	public JobMessage jobMessage() {
+		JobMessage other = SealedJobMessages.aJobMessage();
+		return new JobMessage(other.run(), other.tenant(), other.startedBy(), other.startBefore(), nodes, order,
+				other.connectors(), other.operations(), other.settings(), other.limits());
+	}
+
+	private void addSmallNodes(List<OrderEntry> entries) {
+		for (OrderEntry entry : entries) {
+			nodes.put(entry.alias(), JsonFixture.valueOf(switch (entry) {
+				case Step _ -> NodeFixture.getOf("https://tickets.example.com/tickets");
+				case Script _ -> "{ \"type\": \"script\", \"code\": \"return 5;\" }";
+				case If _ -> "{ \"type\": \"if\", \"condition\": \"1 == 1\" }";
+				case Loop _ -> "{ \"type\": \"loop\", \"items\": \"[1, 2]\" }";
+				case Parallel _ -> "{ \"type\": \"parallel\" }";
+			}));
+			switch (entry) {
+				case Step _, Script _ -> {
+				}
+				case If decision -> {
+					addSmallNodes(decision.then());
+					addSmallNodes(decision.otherwise());
+				}
+				case Loop loop -> addSmallNodes(loop.body());
+				case Parallel parallel -> parallel.branches().forEach(this::addSmallNodes);
+			}
+		}
+	}
+
+}

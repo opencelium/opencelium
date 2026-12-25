@@ -49,7 +49,9 @@ class RunController {
 					+ " number and the username of the sender are those of the start. The state is that of the time of the"
 					+ " read: a run that did not start before its latest start time is failed with the code"
 					+ " start-too-late, and its end is the latest start time. A run that failed before that time keeps"
-					+ " its end and its errors. After the delete of the workflow, its run records do not exist for any"
+					+ " its end and its errors. The engine examines the full workflow before the first request of a run."
+					+ " With 1 mistake or more, the run is failed with all of them, 100 or less, and it sends nothing."
+					+ " After the delete of the workflow, its run records do not exist for any"
 					+ " OpenCelium user.")
 	@ApiResponse(responseCode = "200", description = "The run record.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,

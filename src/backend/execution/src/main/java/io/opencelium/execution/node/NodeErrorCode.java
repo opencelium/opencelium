@@ -1,8 +1,13 @@
 package io.opencelium.execution.node;
 
+import java.util.Locale;
+
 import io.opencelium.execution.request.RequestOutcome;
 
-/** The code of an error of a node. An error has the code in lower case with hyphens, for example {@code status-code}. */
+/**
+ * The code of an error of a node. An error has the code in lower case with hyphens, for example {@code status-code}. An
+ * HTTP client compares this text, so a constant keeps its name.
+ */
 public enum NodeErrorCode {
 
 	/** The engine cannot connect to the proxy, or the proxy refuses the request. */
@@ -80,6 +85,11 @@ public enum NodeErrorCode {
 
 	/** A reference to a secret global variable is at another place than a header of a {@code request} node. */
 	SECRET_PLACE;
+
+	/** @return the code as the errors of a run have it, for example {@code status-code} */
+	public String text() {
+		return name().toLowerCase(Locale.ROOT).replace('_', '-');
+	}
 
 	/** @return the code of a failed request with this reason */
 	static NodeErrorCode of(RequestOutcome.Reason reason) {

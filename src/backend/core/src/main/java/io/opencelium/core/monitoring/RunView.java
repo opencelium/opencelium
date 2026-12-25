@@ -1,7 +1,10 @@
 package io.opencelium.core.monitoring;
 
 import java.time.Instant;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import io.opencelium.core.workflow.WorkflowRevision;
@@ -15,11 +18,16 @@ import io.opencelium.core.workflow.WorkflowRevision;
  * @param requestedAt the time of the request that started the run
  * @param startBefore the latest start time: a run that waits at this time is failed
  * @param state       the state of the run
+ * @param startedAt   the time at which the engine started to execute the order of the workflow; {@code null} for a run that
+ *                    did not come to it
  * @param endedAt     the end of the run; {@code null} for a run that waits
+ * @param nodes       the state of each node by its alias, in the sequence of its workflow; {@code null} until the engine
+ *                    reports the result of its examination of the workflow
  * @param errors      the reasons of a failed run, at least 1; empty for a run that waits
  */
 public record RunView(String run, WorkflowRevision workflow, StartedBy startedBy, Instant requestedAt,
-		Instant startBefore, RunState state, Instant endedAt, List<RunError> errors) {
+		Instant startBefore, RunState state, Instant startedAt, Instant endedAt, Map<String, NodeState> nodes,
+		List<RunError> errors) {
 
 	public RunView {
 		Objects.requireNonNull(run, "run");
@@ -28,6 +36,8 @@ public record RunView(String run, WorkflowRevision workflow, StartedBy startedBy
 		Objects.requireNonNull(requestedAt, "requestedAt");
 		Objects.requireNonNull(startBefore, "startBefore");
 		Objects.requireNonNull(state, "state");
+		// Not Map.copyOf: it loses the order, and it becomes slow when many aliases have the same hash code.
+		nodes = nodes == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(nodes));
 		errors = List.copyOf(errors);
 	}
 

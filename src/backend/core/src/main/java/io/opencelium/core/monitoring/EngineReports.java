@@ -3,15 +3,23 @@ package io.opencelium.core.monitoring;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 
 import org.springframework.stereotype.Component;
 
+import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunReports;
+import io.opencelium.core.tenant.TenantRunner;
 
 /**
- * Takes the reports of the engine for the run records. A report names its run only by the run ID, which the engine cannot
- * always prove. So a report changes only a run of the current tenant, which is the tenant of the start while the engine
- * runs in the same process.
+ * Takes the reports of the engine for the run records. A report names its run only by the run ID, and it never chooses the
+ * tenant:
+ * <ul>
+ * <li>The engine cannot prove the run ID of a refused job message. So this report changes only a run of the current tenant,
+ * which is the tenant of the start while the engine runs in the same process.</li>
+ * <li>The end of a run comes on the thread of the run, which has no current tenant. {@link OpenRuns} gives the tenant of its
+ * start.</li>
+ * </ul>
  */
 @Component
 final class EngineReports implements RunReports {
@@ -21,10 +29,16 @@ final class EngineReports implements RunReports {
 
 	private final RunRepository runs;
 
+	private final OpenRuns openRuns;
+
+	private final TenantRunner tenantRunner;
+
 	private final Clock clock;
 
-	EngineReports(RunRepository runs, Clock clock) {
+	EngineReports(RunRepository runs, OpenRuns openRuns, TenantRunner tenantRunner, Clock clock) {
 		this.runs = runs;
+		this.openRuns = openRuns;
+		this.tenantRunner = tenantRunner;
 		this.clock = clock;
 	}
 
@@ -34,8 +48,30 @@ final class EngineReports implements RunReports {
 	 */
 	@Override
 	public void jobMessageRefused(String run) {
-		Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
-		runs.failWaiting(run, now, JOB_MESSAGE_REFUSED);
+		runs.failWaiting(run, now(), List.of(JOB_MESSAGE_REFUSED));
+	}
+
+	/**
+	 * Fails the run at this moment, with its errors and with each node as not started. A run that does not wait any more
+	 * stays as it is, also a run that reached its latest start time. Nothing changes for a run that this process does not
+	 * know.
+	 */
+	@Override
+	public void runEnded(RunEndReport end) {
+		openRuns.remove(end.run()).ifPresent(tenant -> tenantRunner.run(tenant, changeOf(end)));
+	}
+
+	/** @return the change of the run record; a switch expression, so that a new end state does not compile without one */
+	private Runnable changeOf(RunEndReport end) {
+		return switch (end.state()) {
+			case FAILED -> () -> runs.failWaiting(end.run(), now(), end.errors().stream().map(RunError::of).toList(),
+					end.nodes());
+		};
+	}
+
+	/** @return the time in the precision of the database */
+	private Instant now() {
+		return clock.instant().truncatedTo(ChronoUnit.MILLIS);
 	}
 
 }

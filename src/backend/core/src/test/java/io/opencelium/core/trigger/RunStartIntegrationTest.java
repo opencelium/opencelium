@@ -52,8 +52,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <ul>
  * <li>With the access level {@code execute} or a higher one, the sender gets the status code 201 and the run record: the
  * run ID, the workflow with its last saved revision, the username of the sender, the time of the request, the latest
- * start time 60 minutes later, and the state {@code waiting}. The sender needs no role and no access to the connectors of
- * the workflow.</li>
+ * start time 60 minutes later, and the state {@code waiting}. The start of the flow and the states of the nodes are
+ * {@code null}, because the engine did not examine the workflow yet. The sender needs no role and no access to the
+ * connectors of the workflow.</li>
  * <li>With only {@code view}, the sender gets the status code 403 and {@code access-denied}.</li>
  * <li>Without access, the sender gets the status code 404 and {@code workflow-not-found}, the same response as for a
  * workflow key that no workflow has. A workflow of another tenant does not exist.</li>
@@ -128,13 +129,15 @@ class RunStartIntegrationTest {
 
 		assertThat(start).hasStatus(HttpStatus.CREATED).hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		assertThat(WorkflowRequests.fieldsOf(start))
-			.containsOnlyKeys("run", "workflow", "startedBy", "requestedAt", "startBefore", "state", "endedAt",
-					"errors")
+			.containsOnlyKeys("run", "workflow", "startedBy", "requestedAt", "startBefore", "state", "startedAt",
+					"endedAt", "nodes", "errors")
 			.containsEntry("workflow", Map.of("key", key, "name", "Sync tickets to CMDB", "revision", 1))
 			.containsEntry("startedBy", startedBy(owner))
 			.containsEntry("requestedAt", "2030-01-02T02:00:00Z")
 			.containsEntry("startBefore", "2030-01-02T03:00:00Z")
 			.containsEntry("state", "waiting")
+			.containsEntry("startedAt", null)
+			.containsEntry("nodes", null)
 			.containsEntry("endedAt", null)
 			.containsEntry("errors", List.of());
 		assertThat(RunRequests.runOf(start)).as("the run ID").matches("[a-z0-9]{25,}");
@@ -161,7 +164,10 @@ class RunStartIntegrationTest {
 		LoggedInUser owner = aMember();
 		LoggedInUser sender = aMember();
 		String connector = ConnectorRequests.makeWithANewInvoker(mvc, owner);
-		String key = make(owner, WorkflowFixture.withEachNodeType(connector));
+		String key = make(owner, WorkflowFixture.withNode("getTickets_1", """
+				{ "type": "operation", "connector": "CONNECTOR", "operation": "getTickets", "method": "GET",
+				  "url": "{url}/tickets" }
+				""".replace("CONNECTOR", connector)));
 		share(owner, key, sender, "execute");
 		LoginRequests.assertProblem(ConnectorRequests.read(mvc, sender.sessionJwt(), connector), HttpStatus.NOT_FOUND,
 				"connector-not-found");
