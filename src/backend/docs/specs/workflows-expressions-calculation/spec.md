@@ -96,7 +96,8 @@ The operator examines its left value first. Thus `null contains true` is `false`
 | `runs.max-expression-seconds` | Time of 1 calculation, without its waits for memory, for the execution data and for the other runs (assumption) | `5` | 1 to 60 (assumption) |
 
 - All calculations of a process at the same time use 25% of its memory or less, also with a higher setting. The message then names the process.
-- A calculation without free memory waits.
+- Of these 25%, 1/8 is only for small calculations. The rest is the most memory that 1 calculation can have (assumption).
+- A calculation without free memory waits. Then it starts again, and its full time starts again too (assumption).
 - A value that the expression reads 2 times counts 2 times (assumption).
 - A number in a sum or in a text has 1,000 digits or less (assumption). When the calculation reads a number in a text, the digits of its exponent count too (assumption).
 - `matches` counts the largest memory that its pattern can need, also for a short text (assumption).

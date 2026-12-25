@@ -13,7 +13,8 @@ import java.util.function.Supplier;
  * step of its work. Above a limit, the meter ends the calculation with a {@link FailedCalculationException}.
  * <ul>
  * <li>The memory is the sum of the {@link MemoryEstimate} of each value and of the memory of each comparison with a
- * pattern, also when the calculation does not use it any more.</li>
+ * pattern, also when the calculation does not use it any more. The process can give the calculation less memory than the
+ * limit of the run, and the error above it then names the process.</li>
  * <li>The time is the time of the work. The clock stops while the calculation waits for an answer of the run, and during
  * each pause. So the calculations of other runs, which work in the pauses, do not end this one.</li>
  * </ul>
@@ -23,7 +24,7 @@ import java.util.function.Supplier;
  * threads do not get the processor of 1 long calculation. With only a park, a new thread does not start when there are
  * more long calculations than processors. An interrupt of the thread ends the calculation, because its node is cancelled.
  * <p>
- * An object is for 1 calculation on 1 thread.
+ * An object is for 1 calculation on 1 thread. A calculation that starts again gets a new one.
  */
 final class CalculationMeter {
 
@@ -47,6 +48,9 @@ final class CalculationMeter {
 
 	private final long maxBytes;
 
+	/** {@code true} when {@link #maxBytes} comes from the process, because it has less memory than the limit of the run. */
+	private final boolean processIsTheLimit;
+
 	/** The start of the calculation. Each wait for an answer and each pause moves it, so the time after it has none. */
 	private long startNanos;
 
@@ -60,12 +64,15 @@ final class CalculationMeter {
 	/**
 	 * The time of the calculation starts now.
 	 *
+	 * @param limits   the limits of the run
+	 * @param maxBytes the memory that the calculation can use now, in bytes: the memory limit of the run or less
 	 * @param nanoTime the clock, which gives nanoseconds as {@link System#nanoTime()} does
 	 */
-	CalculationMeter(CalculationLimits limits, LongSupplier nanoTime) {
+	CalculationMeter(CalculationLimits limits, long maxBytes, LongSupplier nanoTime) {
 		this.nanoTime = nanoTime;
 		this.maxNanos = limits.maxExpressionTime().toNanos();
-		this.maxBytes = limits.maxExpressionMemoryBytes();
+		this.maxBytes = maxBytes;
+		this.processIsTheLimit = maxBytes < limits.maxExpressionMemoryBytes();
 		this.startNanos = nanoTime.getAsLong();
 	}
 
@@ -108,9 +115,15 @@ final class CalculationMeter {
 	 */
 	void addBytes(long nextBytes, int position) {
 		bytes += nextBytes;
-		if (bytes > maxBytes) {
-			throw FailedCalculationException.aboveMemory(position);
+		if (isAboveMemory()) {
+			throw processIsTheLimit ? FailedCalculationException.aboveMemoryOfTheProcess(position)
+					: FailedCalculationException.aboveMemory(position);
 		}
+	}
+
+	/** @return {@code true} when the calculation ended because it needs more memory than this meter permits */
+	boolean isAboveMemory() {
+		return bytes > maxBytes;
 	}
 
 	/**
@@ -150,8 +163,13 @@ final class CalculationMeter {
 	/** @throws CancellationException when the thread is interrupted; it keeps its interrupt flag */
 	void checkInterrupt() {
 		if (Thread.currentThread().isInterrupted()) {
-			throw new CancellationException("The calculation of an expression was stopped before its end.");
+			throw stopped();
 		}
+	}
+
+	/** @return the exception of a calculation whose node is cancelled */
+	static CancellationException stopped() {
+		return new CancellationException("The calculation of an expression was stopped before its end.");
 	}
 
 	private void look(int position) {

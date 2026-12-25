@@ -34,12 +34,14 @@ import io.opencelium.execution.testsupport.fake.FakeRunValues;
 
 import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertCalculated;
 import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertFailed;
+import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertMessageHas;
 import static io.opencelium.execution.testsupport.fixture.CalculationFixture.LONG_COMPARISON;
 import static io.opencelium.execution.testsupport.fixture.CalculationFixture.condition;
 import static io.opencelium.execution.testsupport.fixture.CalculationFixture.items;
 import static io.opencelium.execution.testsupport.fixture.CalculationFixture.longComparison;
 import static io.opencelium.execution.testsupport.fixture.CalculationFixture.prepared;
 import static io.opencelium.execution.testsupport.fixture.CalculationFixture.value;
+import static io.opencelium.execution.testsupport.fixture.LargeCalculation.valueOfMb;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.MB;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -56,6 +58,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <li>The time limit is for the work of all parts of 1 calculation. The time of the answers of the run does not count.
  * The position is the start of the operator or of the function that works at the end of the time.</li>
  * </ul>
+ * All calculations of a process have a quarter of its memory together. A calculation that needs more gives the same error,
+ * also in its own limit, and the message then names the process. {@link CalculationMemoryTest} has the wait for memory.
+ * <p>
  * The error is no missing value, so no operator hides it. The tests control the clock of a calculation where the time is
  * important.
  */
@@ -68,6 +73,9 @@ class CalculationLimitsTest {
 
 	/** It needs some bytes, and its text without an exponent has 1,000 characters. */
 	private static final BigDecimal NUMBER_WITH_A_LONG_TEXT = new BigDecimal("1e999");
+
+	/** The message has this word when the memory of all calculations is the limit. */
+	private static final String PROCESS = "process";
 
 	/** Values with this many elements give the calculation much more than 1 look at the clock. */
 	private static final int MANY = 100_000;
@@ -153,6 +161,64 @@ class CalculationLimitsTest {
 	}
 
 	/**
+	 * The process has 400 MB, so its calculations have 100 MB together. The limit of the run is 500 MB. 1 value needs 110
+	 * MB, or 2 values need 60 MB each.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			true && {#global.large} exists                   ; 8
+			{#global.part} exists && {#global.part} exists   ; 25
+			""")
+	void valueNamesTheProcessWhenItsValuesNeedMoreThanAQuarterOfTheMemoryOfTheProcess(String expression, int position) {
+		FakeRunValues values = new FakeRunValues().withValue("{#global.large}", valueOfMb(110))
+			.withValue("{#global.part}", valueOfMb(60));
+
+		assertAboveTheMemoryOfTheProcess(position,
+				inAProcessOf400Mb().value(prepared(expression), values, new CalculationLimits(500, 60)));
+	}
+
+	@Test
+	void eachOtherOperationNamesTheProcessWhenItsValueNeedsMoreThanAQuarterOfTheMemoryOfTheProcess() {
+		FakeRunValues values = new FakeRunValues().withValue("{#global.large}", valueOfMb(110));
+		CalculationLimits limits = new CalculationLimits(500, 60);
+
+		assertAll(
+				() -> assertAboveTheMemoryOfTheProcess(0,
+						inAProcessOf400Mb().condition(prepared("{#global.large} exists"), values, limits)),
+				() -> assertAboveTheMemoryOfTheProcess(0,
+						inAProcessOf400Mb().items(prepared("{#global.large}"), values, limits)),
+				() -> assertAboveTheMemoryOfTheProcess(0,
+						inAProcessOf400Mb().text(new ValueAnswer.Value(valueOfMb(110), false), limits)));
+	}
+
+	/** A higher setting helps only when the setting is the cause of the error, so the 2 messages are different. */
+	@Test
+	void messageNamesTheProcessOnlyWhenTheMemoryLimitIsAboveAQuarterOfTheMemoryOfTheProcess() {
+		FakeRunValues values = new FakeRunValues().withValue("{#global.large}", valueOfMb(110));
+		PreparedExpression expression = prepared("{#global.large} exists");
+
+		CalculationResult<Object> aboveTheProcess = inAProcessOf400Mb().value(expression, values,
+				new CalculationLimits(10_000, 60));
+		CalculationResult<Object> aboveTheLimit = inAProcessOf400Mb().value(expression, values,
+				new CalculationLimits(50, 60));
+
+		assertAll(() -> assertAboveTheMemoryOfTheProcess(0, aboveTheProcess), () -> assertAboveMemory(0, aboveTheLimit),
+				() -> assertFalse(messageOf(aboveTheLimit).contains(PROCESS), "the message names the process"));
+	}
+
+	/** The values need this memory only by the estimate, and not in the test. */
+	@Test
+	void valueNamesTheProcessOnlyWhenItsValueNeedsMoreThanAQuarterOfTheHeapOfThisJvm() {
+		int quarterOfTheHeapMb = Math.toIntExact(Runtime.getRuntime().maxMemory() / MB / 4);
+		FakeRunValues values = new FakeRunValues().withValue("{#global.above}", valueOfMb(quarterOfTheHeapMb + 5))
+			.withValue("{#global.below}", valueOfMb(quarterOfTheHeapMb / 2));
+		CalculationLimits limits = new CalculationLimits(Integer.MAX_VALUE, 60);
+
+		assertAboveTheMemoryOfTheProcess(0, new Calculation().value(prepared("{#global.above} exists"), values, limits));
+		assertCalculated("true", new Calculation().value(prepared("{#global.below} exists"), values, limits));
+	}
+
+	/**
 	 * Each look at the clock is 50 ms after the look before it, so 20 looks end the time of 1 second. The calculation must
 	 * thus look at the clock while it reads the 20 million characters, and not only between 2 parts of the expression.
 	 */
@@ -194,7 +260,7 @@ class CalculationLimitsTest {
 		AtomicInteger comparedElements = new AtomicInteger();
 		FakeRunValues values = new FakeRunValues();
 		Runnable work = () -> {
-			if (values.questions().size() == 2) {
+			if (values.questions().getLast().equals("{#global.right}")) {
 				comparedElements.incrementAndGet();
 				now.addAndGet(TIME_OF_AN_ELEMENT);
 			}
@@ -275,9 +341,9 @@ class CalculationLimitsTest {
 	}
 
 	/**
-	 * The count of the memory reads each element 1 time, and it needs no time here. Then the search reads the elements
-	 * again: each one needs 0.1 ms, and all of them 10 seconds. No element agrees, so the search must see the end of the
-	 * time in its loop over the elements.
+	 * The count of the memory reads each element 1 time after the answer, and it needs no time here. Then the search reads
+	 * the elements again: each one needs 0.1 ms, and all of them 10 seconds. No element agrees, so the search must see the
+	 * end of the time in its loop over the elements.
 	 */
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
@@ -294,8 +360,8 @@ class CalculationLimitsTest {
 			}
 		}));
 
-		CalculationResult<Object> result = new Calculation(now::get).value(prepared(expression), values,
-				new CalculationLimits(500, 1));
+		CalculationResult<Object> result = new Calculation(now::get).value(prepared(expression),
+				afterEachQuestionFromZero(readElements, values), new CalculationLimits(500, 1));
 
 		assertAboveTime(result);
 		assertFailed(CalculationError.ABOVE_LIMIT, position, result);
@@ -474,8 +540,8 @@ class CalculationLimitsTest {
 	}
 
 	/**
-	 * The count of the memory reads each element 1 time, and it needs no time here. Then the function reads the elements
-	 * again for the text: each one needs 0.1 ms, and all of them 10 seconds.
+	 * The count of the memory reads each element 1 time after the answer, and it needs no time here. Then the function
+	 * reads the elements again for the text: each one needs 0.1 ms, and all of them 10 seconds.
 	 */
 	@ParameterizedTest(name = "{0}")
 	@EnumSource(Form.class)
@@ -487,8 +553,9 @@ class CalculationLimitsTest {
 			}
 		}));
 
-		CalculationResult<Object> result = new Calculation(now::get)
-			.value(prepared("true && toJson({#global.value}) exists"), values, new CalculationLimits(500, 1));
+		CalculationResult<Object> result = new Calculation(now::get).value(
+				prepared("true && toJson({#global.value}) exists"), afterEachQuestionFromZero(readElements, values),
+				new CalculationLimits(500, 1));
 
 		assertAboveTime(result);
 		assertFailed(CalculationError.ABOVE_LIMIT, 8, result);
@@ -515,9 +582,9 @@ class CalculationLimitsTest {
 	}
 
 	/**
-	 * The count of the memory reads each element 1 time, and it needs no time here. Then the function reads the elements
-	 * again: each one needs 0.1 ms, and all of them 10 seconds. The function must see the end of the time in its loop
-	 * over the elements.
+	 * The count of the memory reads each element 1 time after the answer, and it needs no time here. Then the function
+	 * reads the elements again: each one needs 0.1 ms, and all of them 10 seconds. The function must see the end of the
+	 * time in its loop over the elements.
 	 */
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
@@ -543,8 +610,8 @@ class CalculationLimitsTest {
 			.withValue("{#global.nulls}", listWithWork(null, work))
 			.withValue("{#global.object}", Form.OBJECT.valueWith(work));
 
-		CalculationResult<Object> result = new Calculation(now::get).value(prepared(expression), values,
-				new CalculationLimits(500, 1));
+		CalculationResult<Object> result = new Calculation(now::get).value(prepared(expression),
+				afterEachQuestionFromZero(readElements, values), new CalculationLimits(500, 1));
 
 		assertAboveTime(result);
 		assertFailed(CalculationError.ABOVE_LIMIT, position, result);
@@ -711,6 +778,12 @@ class CalculationLimitsTest {
 		assertNamesTheLimitOfTheCalculation(List.of("memory"), result);
 	}
 
+	/** The memory of all calculations of the process ended the calculation, and not the limit of its run. */
+	private static void assertAboveTheMemoryOfTheProcess(int position, CalculationResult<?> result) {
+		assertAboveMemory(position, result);
+		assertMessageHas(result, PROCESS);
+	}
+
 	/** Without the position, which depends on the part that works at the end of the time. */
 	private static void assertAboveTime(CalculationResult<?> result) {
 		Failed<?> failed = assertInstanceOf(Failed.class, result);
@@ -748,9 +821,26 @@ class CalculationLimitsTest {
 		return assertInstanceOf(Failed.class, result).message();
 	}
 
+	private static Calculation inAProcessOf400Mb() {
+		return new Calculation(System::nanoTime, 400L * MB);
+	}
+
 	private static FakeRunValues twoTexts() {
 		return new FakeRunValues().withValue("{#global.first}", "\u0436".repeat(3_500_000))
 			.withValue("{#global.second}", "\u0437".repeat(3_500_000));
+	}
+
+	/**
+	 * A calculation that needs more memory than a small part starts again, and it then asks again and reads each element
+	 * again.
+	 *
+	 * @return the values, which set the number of the read elements to 0 at each question
+	 */
+	private static RunValues afterEachQuestionFromZero(AtomicInteger readElements, RunValues values) {
+		return question -> {
+			readElements.set(0);
+			return values.answer(question);
+		};
 	}
 
 	private static FakeRunValues withLargeDigits() {

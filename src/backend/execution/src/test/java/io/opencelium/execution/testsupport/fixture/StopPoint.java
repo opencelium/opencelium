@@ -26,6 +26,11 @@ public final class StopPoint implements Runnable {
 		await(reached, "a thread comes to the stop point");
 	}
 
+	/** @return {@code true} when a thread came here before this call */
+	public boolean isReached() {
+		return reached.getCount() == 0;
+	}
+
 	public void letItGoOn() {
 		mayGoOn.countDown();
 	}

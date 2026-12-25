@@ -122,7 +122,7 @@ public final class MemoryBudget implements AutoCloseable {
 	 * @throws InterruptedException  when the waiting thread is interrupted
 	 * @throws CancellationException when {@link #close()} ends the wait, and for each call after it
 	 */
-	Optional<Portion> take(long bytes, long timeoutNanos) throws InterruptedException {
+	public Optional<Portion> take(long bytes, long timeoutNanos) throws InterruptedException {
 		Condition call = lock.newCondition();
 		lock.lock();
 		try {
@@ -202,7 +202,7 @@ public final class MemoryBudget implements AutoCloseable {
 	}
 
 	/** The memory that 1 call of {@link MemoryBudget#take} took, without the part that a {@link SharedValue} got from it. */
-	final class Portion implements AutoCloseable {
+	public final class Portion implements AutoCloseable {
 
 		/** The shared values that got their memory from this portion. Each of them is in use until the portion comes back. */
 		private final List<SharedValue<?>> made = new ArrayList<>();

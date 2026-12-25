@@ -175,6 +175,16 @@ final class FailedCalculationException extends RuntimeException {
 				"The calculation goes above the limit for the memory of a calculation.");
 	}
 
+	/**
+	 * A higher setting does not help here, so the message is not the one of {@link #aboveMemory}.
+	 *
+	 * @param position the start of the part whose memory goes above the limit together with the memory before it
+	 */
+	static FailedCalculationException aboveMemoryOfTheProcess(int position) {
+		return new FailedCalculationException(CalculationError.ABOVE_LIMIT, position,
+				"The calculation goes above the limit for the memory of all calculations of the process.");
+	}
+
 	/** @param position the start of the part that works at the end of the time */
 	static FailedCalculationException aboveTime(int position) {
 		return new FailedCalculationException(CalculationError.ABOVE_LIMIT, position,

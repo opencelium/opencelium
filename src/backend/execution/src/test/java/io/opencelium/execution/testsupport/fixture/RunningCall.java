@@ -1,5 +1,6 @@
 package io.opencelium.execution.testsupport.fixture;
 
+import java.time.Duration;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
@@ -35,7 +36,7 @@ public final class RunningCall<T> {
 	/** Returns when the call waits for another thread. The assertion fails for a call that ends without a wait. */
 	public RunningCall<T> untilItWaits() {
 		long start = System.nanoTime();
-		while (!waits()) {
+		while (!waits(thread)) {
 			assertFalse(call.isDone(), "the call ended without a wait");
 			assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(LONGEST_WAIT_SECONDS),
 					"the call waits for another thread");
@@ -44,7 +45,8 @@ public final class RunningCall<T> {
 		return this;
 	}
 
-	private boolean waits() {
+	/** @return {@code true} when the thread waits for another thread now, with or without a limit of its wait */
+	static boolean waits(Thread thread) {
 		Thread.State state = thread.getState();
 		return state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING || state == Thread.State.BLOCKED;
 	}
@@ -56,6 +58,15 @@ public final class RunningCall<T> {
 
 	public boolean hasEnded() {
 		return call.isDone();
+	}
+
+	/**
+	 * Waits for the end of the call, with a result or with a failure.
+	 *
+	 * @return {@code false} when the call did not end in 10 seconds; the test can then let it end
+	 */
+	public boolean endsInTime() throws InterruptedException {
+		return thread.join(Duration.ofSeconds(LONGEST_WAIT_SECONDS));
 	}
 
 	/** Waits for the end of the call, which must give a result. */

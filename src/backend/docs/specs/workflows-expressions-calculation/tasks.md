@@ -34,11 +34,4 @@ The example test has these values:
 - **Criteria:** WEC-04 (each other function, a text `{token}` in a value), WEC-06 (these functions), WEC-08 (the memory of a result, the digits of a sum), WEC-09 (`concat` and `base64`). **Status:** done
 
 ## Task 7: feat(execution): share the memory between the calculations
-- **Criteria:** WEC-08 (all calculations of a process, the wait for memory)
-- **Read:** plan: Modules and packages, Interfaces and contracts (the values for a report, the meter), Risks, decision 2; architecture: 3.3, decisions 69, 71, 72; execution-engine-arch: section 13
-- **Function:** All calculations of the application stay in their part of the memory budget. A calculation without free memory waits and then gives its result, and a small calculation does not wait for a large one. A stop of the run ends the wait.
-- **Tests:** CalculationMemoryTest, CalculationLimitsTest, CalculationLoadTest (unit, `execution.ocel`); MemoryBudgetTest (unit, `execution.path`)
-- **Hand test:** 1. Run the load test with 1 large calculation and 100 small ones; expect that the small ones end first. 2. Start 2 calculations that each use the full part of the budget; expect 2 results, one after the other. 3. Make that wait longer than the time limit; expect the same 2 results. 4. With a higher memory limit, calculate a value above that part; expect `above-limit` with the process in the message. 5. Interrupt a calculation that waits; expect its end without a result.
-- **Size:** approximately 300 lines
-- **Depends on:** task 3, and task 6 of the feature execution-data, which makes the memory budget
-- **Status:** open
+- **Criteria:** WEC-08 (all calculations of a process, the wait for memory). **Status:** done

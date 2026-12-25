@@ -9,9 +9,12 @@ import java.time.Duration;
  *
  * @param maxExpressionMemoryMb the approximate memory of all values that 1 calculation reads and makes, and of its
  *                              comparisons with a pattern, in MB. It is an estimate from the form of a value and of a
- *                              pattern, so the same values always give the same result.
+ *                              pattern, so the same values always give the same result. A process with less memory for
+ *                              all of its calculations gives 1 calculation only that memory.
  * @param maxExpressionSeconds  the longest time of the work of 1 calculation, in seconds. The time of the answers of
- *                              {@link RunValues} and the time that the calculation gives to other runs do not count.
+ *                              {@link RunValues}, the wait for memory and the time that the calculation gives to other
+ *                              runs do not count. A calculation that starts again with more memory gets the full time
+ *                              again.
  */
 public record CalculationLimits(int maxExpressionMemoryMb, int maxExpressionSeconds) {
 
