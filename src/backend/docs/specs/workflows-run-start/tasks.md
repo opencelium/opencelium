@@ -20,7 +20,7 @@ From task 4, an example test helps with the hand tests, because a person cannot 
 - **Hand test:** 1. Take `execute` on 2 connectors from the owner and start; expect 2 errors with their aliases. 2. Give the owner the role `ADMIN`, log in and start; expect `waiting`. 3. Remove the role, keep the session JWT and start as the owner; expect the 2 errors. 4. Remove a required value of a connector; expect `values-missing` with the item name. 5. Lock the owner and start as another OpenCelium user; expect `owner-locked`.
 - **Size:** approximately 400 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): make the keys of the job messages at the start
 - **Criteria:** WRS-08, WRS-09 (the 2 key pairs)

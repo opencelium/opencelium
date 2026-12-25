@@ -31,4 +31,17 @@ public final class StoredConnectors {
 		assertThat(update.getModifiedCount()).as("the connectors with a missing owner").isEqualTo(1);
 	}
 
+	/**
+	 * Moves the connector, which must be in the tenant {@code self-host-tenant}, to another tenant. The owner and each
+	 * other field stay as they are.
+	 *
+	 * @param key the connector key of a stored connector
+	 */
+	public static void moveToAnotherTenant(MongoTemplate mongo, String key) {
+		UpdateResult update = mongo.getCollection(CONNECTORS)
+			.updateOne(new Document("_id", key).append("tenantId", "self-host-tenant"),
+					new Document("$set", new Document("tenantId", "another-tenant")));
+		assertThat(update.getModifiedCount()).as("the connectors in another tenant").isEqualTo(1);
+	}
+
 }

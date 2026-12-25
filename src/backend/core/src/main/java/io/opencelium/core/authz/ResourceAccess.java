@@ -189,6 +189,18 @@ public final class ResourceAccess {
 	}
 
 	/**
+	 * Reads the owner of a workflow for the checks before a run. The run uses the access levels of the owner, and another
+	 * OpenCelium user can start it, so the login of the current request has no effect on the result, also when it is the
+	 * login of the owner: the lock state and the roles come from the database of the current tenant.
+	 *
+	 * @param ownerId the user ID of the owner of the workflow
+	 * @return the owner with its lock state and its access levels, also when the current tenant has no such OpenCelium user
+	 */
+	public RunOwner readRunOwner(String ownerId) {
+		throw new UnsupportedOperationException("The read of the owner of a run is not implemented.");
+	}
+
+	/**
 	 * The access rule as the condition of a query on the stored form of a resource, for a read of the resources that an
 	 * OpenCelium user can use. A conditional write uses {@link #accessCondition(String, AccessLevel)}. It matches the
 	 * resources for which {@link #levelOf} gives an access level: the condition {@link #listCondition}, and for the

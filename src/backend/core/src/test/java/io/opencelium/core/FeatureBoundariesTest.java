@@ -51,6 +51,9 @@ class FeatureBoundariesTest {
 
 	private static final String GLOBAL_VARIABLES = "variables";
 
+	/** The feature that starts the runs. */
+	private static final String DISPATCHER = "dispatch";
+
 	/**
 	 * Each name that opens types of the invokers, and the 1 feature that can have that name in its list: the items of
 	 * the config of an invoker, and the contract that gives the invoker keys in use.
@@ -59,9 +62,10 @@ class FeatureBoundariesTest {
 
 	/**
 	 * Each name that opens types of the connectors, and the 1 feature that can have that name in its list: the operation
-	 * that gives the connectors that an OpenCelium user can use in a node of a workflow.
+	 * that gives the connectors that an OpenCelium user can use in a node of a workflow, and the operation that examines
+	 * the connectors of a run for the owner of the workflow.
 	 */
-	private static final Map<String, String> CONNECTOR_GROUPS = Map.of("workflows", WORKFLOWS);
+	private static final Map<String, String> CONNECTOR_GROUPS = Map.of("workflows", WORKFLOWS, "runs", DISPATCHER);
 
 	/**
 	 * Each name that opens types of the global variables, and the 1 feature that can have that name in its list: the
@@ -145,11 +149,12 @@ class FeatureBoundariesTest {
 	}
 
 	/**
-	 * The connectors open the operation for the nodes of a workflow to the workflows only. The connectors have no other
-	 * name, so no second name can open the same type to another feature, and {@code connector::*} opens nothing more.
+	 * The connectors open the operation for the nodes of a workflow to the workflows only, and the operation for a run to
+	 * the feature that starts the runs only. The connectors have no other name, so no other name can open the same types
+	 * to another feature, and no feature has {@code connector::*} in its list, because the 2 names belong to 2 features.
 	 */
 	@Test
-	void onlyTheWorkflowsNameTheConnectorTypesForANode() {
+	void onlyTheFeatureOfAGroupNamesTheConnectorTypesForANodeAndForARun() {
 		assertOnlyTheFeatureOfAGroupNamesIt(CONNECTORS, CONNECTOR_GROUPS);
 	}
 

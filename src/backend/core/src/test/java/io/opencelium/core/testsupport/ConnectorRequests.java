@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import com.jayway.jsonpath.JsonPath;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -25,7 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * of the values of a connector, the delete of 1 connector and of a list, the list of the connectors, also with a query
  * such as {@value #ALL_QUERY}, the read and the change of the ACL entries of a connector, the test of a connector, the
  * body of a make, which a test changes field by field, the field {@code proxy} of a body, the connector key of a make
- * that core kept, and a new connector for a test of another feature.
+ * that core kept, and the steps of a test of another feature: a new connector, 2 or more connectors of 1 invoker, and the
+ * share of several connectors.
  */
 public final class ConnectorRequests {
 
@@ -233,15 +235,51 @@ public final class ConnectorRequests {
 	}
 
 	/**
+	 * Uploads {@link InvokerFiles#connectorExample()}, the invoker {@code Connector Desk}, for the OpenCelium user, who can
+	 * have it 1 time.
+	 *
+	 * @return the invoker key, for {@link #makeFromTheConnectorDesk}
+	 */
+	public static String uploadTheConnectorDesk(MockMvcTester mvc, LoggedInUser user) {
+		return InvokerChanges.upload(mvc, user, "connector-desk.xml", InvokerFiles.connectorExample());
+	}
+
+	/**
+	 * Makes a connector of the OpenCelium user from the invoker {@code Connector Desk}, with a value for each required item:
+	 * the protected {@code apiKey} gets a new value, and {@code url} has a default.
+	 *
+	 * @param invokerKey the invoker key of {@link #uploadTheConnectorDesk}
+	 * @param name       the connector name, which the user can have 1 time
+	 * @return the connector key
+	 */
+	public static String makeFromTheConnectorDesk(MockMvcTester mvc, LoggedInUser user, String invokerKey,
+			String name) {
+		return keyOf(make(mvc, user.sessionJwt(),
+				body(name, invokerKey, Map.of("apiKey", "Key-" + UUID.randomUUID())).toString()));
+	}
+
+	/**
+	 * Gives 1 OpenCelium user the access level on each of the connectors, as their owner. Core must accept each change.
+	 *
+	 * @param owner the OpenCelium user who owns the connectors
+	 * @param level the access level in lower case, or {@code none}, which removes the ACL entry
+	 */
+	public static void shareEach(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner, LoggedInUser user,
+			String level, String... connectorKeys) {
+		String body = InvokerRequests.shareBody(LoginRequests.usernameOf(mongo, user), level);
+		for (String key : connectorKeys) {
+			assertThat(share(mvc, owner.sessionJwt(), key, body)).as("the share of the connector").hasStatusOk();
+		}
+	}
+
+	/**
 	 * Uploads {@link InvokerFiles#connectorExample()} for the OpenCelium user and makes a connector of the user from
 	 * it, for a test that only needs a connector. A user can have the invoker and the connector 1 time.
 	 *
 	 * @return the connector key
 	 */
 	public static String makeWithANewInvoker(MockMvcTester mvc, LoggedInUser user) {
-		String invokerKey = InvokerChanges.upload(mvc, user, "connector-desk.xml", InvokerFiles.connectorExample());
-		return keyOf(make(mvc, user.sessionJwt(),
-				body("Desk Prod", invokerKey, Map.of("apiKey", "Key-" + UUID.randomUUID())).toString()));
+		return makeFromTheConnectorDesk(mvc, user, uploadTheConnectorDesk(mvc, user), "Desk Prod");
 	}
 
 	/** The connector key in the body of a make that core kept: the status code is 201. */
