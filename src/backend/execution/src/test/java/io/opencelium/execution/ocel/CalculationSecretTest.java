@@ -22,6 +22,8 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.GeneralCodingRules.ACCESS_STANDARD_STREAMS;
 import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertCalculated;
 import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertFailed;
+import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertMessageHas;
+import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertMissing;
 import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertSecret;
 import static io.opencelium.execution.testsupport.fixture.CalculationFixture.condition;
 import static io.opencelium.execution.testsupport.fixture.CalculationFixture.items;
@@ -33,10 +35,10 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The value of a secret global variable has the secret mark, and each result from it has the mark too. Only an operation
- * that copies the value accepts it, for example {@code orElse}. Each other operator, each function that gives the value
- * another type, a list, a condition and the items of a LOOP give 1 error. This error is the same for each content of the
- * secret, so that the failure of a node shows no part of it.
+ * The value of a secret global variable has the secret mark, and each result from it has the mark too. Only
+ * {@code orElse}, {@code concat} and {@code base64} accept such a value, because they copy it. Each other operator, each
+ * other function, a list, a condition and the items of a LOOP give 1 error. This error is the same for each content of
+ * the secret, so that the failure of a node shows no part of it.
  */
 class CalculationSecretTest {
 
@@ -54,11 +56,68 @@ class CalculationSecretTest {
 		assertSecret("\"" + SECRET + "\"", value(expression, withToken(SECRET)));
 	}
 
+	/** The content of the secret is 1 letter here, so that the test shows each result. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			concat('Bearer ', {#global.token})                             ; "Bearer \u00E4"
+			concat({#global.token}, 'b')                                   ; "\u00E4b"
+			concat('a', 5, {#global.token}, [1])                           ; "a5\u00E4[1]"
+			concat({#global.token}, {#global.token})                       ; "\u00E4\u00E4"
+			concat('a', {#global.none} orElse {#global.token})             ; "a\u00E4"
+			concat('a', concat({#global.token}, 'b'))                      ; "a\u00E4b"
+			concat('a', {#global.token}) orElse 'none'                     ; "a\u00E4"
+			null orElse base64({#global.token})                            ; "w6Q="
+			base64({#global.token})                                        ; "w6Q="
+			base64(base64({#global.token}))                                ; "dzZRPQ=="
+			base64(concat('user:', {#global.token}))                       ; "dXNlcjrDpA=="
+			concat('Basic ', base64(concat('user:', {#global.token})))     ; "Basic dXNlcjrDpA=="
+			""")
+	void valueGivesTheSecretMarkWhenConcatOrBase64CopiesASecret(String expression, String json) {
+		assertSecret(json, value(expression, withToken("\u00E4")));
+	}
+
+	/** UTF-8 has no form for a half pair of UTF-16. An error would show this part of the content of the secret. */
+	@Test
+	void base64GivesTheSecretMarkAndNoErrorWhenTheSecretHasAHalfPairOfUtf16() {
+		FakeRunValues values = withToken("a\uD83D");
+
+		assertSecret("\"Ye+/vQ==\"", value("base64({#global.token})", values));
+		assertSecret("\"Ye+/vQ==\"", value("base64(concat({#global.token}, ''))", values));
+	}
+
+	/** A log line can show the text form of a result. The Base64 form of a secret shows the secret too. */
+	@Test
+	void theTextFormOfTheResultShowsNoSecretWhenConcatOrBase64CopiesIt() {
+		String copy = value("concat('Bearer ', {#global.token})", withToken(SECRET)).toString();
+		String base64 = value("base64({#global.token})", withToken("\u00E4")).toString();
+
+		assertAll(() -> assertFalse(copy.contains(SECRET), "the text form has the secret"),
+				() -> assertFalse(base64.contains("w6Q"), "the text form has the Base64 form of the secret"));
+	}
+
+	/** The other argument is incorrect or has no value, and the error does not depend on the secret. */
+	@Test
+	void concatGivesTheSameErrorForEachContentWhenAnotherArgumentGivesTheError() {
+		List<CalculationResult<Object>> wrongTypes = CONTENTS.stream()
+			.map(content -> value("concat({#global.token}, null)", withToken(content)))
+			.toList();
+		List<CalculationResult<Object>> missing = CONTENTS.stream()
+			.map(content -> value("concat({#global.token}, {#global.none})", withToken(content)))
+			.toList();
+
+		assertFailed(CalculationError.WRONG_TYPE, 0, wrongTypes.getFirst());
+		assertEquals(1, wrongTypes.stream().distinct().count(), "the number of different errors of the type");
+		assertMissing(MissingReason.NO_VARIABLE, 24, missing.getFirst());
+		assertEquals(1, missing.stream().distinct().count(), "the number of different errors of the missing value");
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
 			'none' orElse {#global.token}      ; "none"
 			false && {#global.token}           ; false
 			true || {#global.token} exists     ; true
+			concat('a', 'b' orElse {#global.token}) ; "ab"
+			base64('a' orElse {#global.token}) ; "YQ=="
 			""")
 	void valueGivesNoSecretMarkAndAsksForNoSecretWhenTheResultDoesNotUseIt(String expression, String json) {
 		FakeRunValues values = withToken(SECRET);
@@ -141,6 +200,35 @@ class CalculationSecretTest {
 			type(number({#global.token}))                    ; 5
 			toJson([{#global.token}])                        ; 7
 			text([1, text({#global.token})])                 ; 9
+			lower({#global.token})                           ; 0
+			upper({#global.token})                           ; 0
+			trim({#global.token})                            ; 0
+			replace({#global.token}, 'a', 'b')               ; 0
+			replace('a', {#global.token}, 'b')               ; 0
+			replace('a', 'b', {#global.token})               ; 0
+			split({#global.token}, ',')                      ; 0
+			split('a,b', {#global.token})                    ; 0
+			join({#global.token}, ',')                       ; 0
+			join(['a', 'b'], {#global.token})                ; 0
+			join([{#global.token}], ',')                     ; 5
+			length({#global.token})                          ; 0
+			first({#global.token})                           ; 0
+			last({#global.token})                            ; 0
+			compact({#global.token})                         ; 0
+			unique({#global.token})                          ; 0
+			flatten({#global.token})                         ; 0
+			sum({#global.token})                             ; 0
+			sum([{#global.token}])                           ; 4
+			entries({#global.token})                         ; 0
+			fromBase64({#global.token})                      ; 0
+			true && lower({#global.token}) == 'a'            ; 8
+			concat('a', lower({#global.token}))              ; 12
+			lower(concat('a', {#global.token}))              ; 0
+			length(concat({#global.token}, 'a'))             ; 0
+			fromBase64(base64({#global.token}))              ; 0
+			[base64({#global.token})]                        ; 0
+			concat('a', {#global.token}) exists              ; 29
+			concat('a', {#global.token}) == 'a5'             ; 29
 			""")
 	void valueGivesTheSameErrorForEachContentWhenAFunctionReadsASecret(String expression, int position) {
 		assertSameErrorForEachContent(expression, position);
@@ -148,7 +236,8 @@ class CalculationSecretTest {
 
 	/** An exception or a log line can show the message and the text form of a result. */
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "number", "boolean", "text", "type", "parseJson", "toJson" })
+	@ValueSource(strings = { "number", "boolean", "text", "type", "parseJson", "toJson", "lower", "upper", "trim",
+			"length", "first", "last", "compact", "unique", "flatten", "sum", "entries", "fromBase64" })
 	void noMessageAndNoTextFormShowsTheSecretWhenAFunctionReadsIt(String function) {
 		Failed<?> failed = assertInstanceOf(Failed.class,
 				value(function + "({#global.token})", withToken(SECRET)));
@@ -156,6 +245,38 @@ class CalculationSecretTest {
 		assertAll(() -> assertTrue(failed.message().contains("`" + function + "`"),
 						() -> "the function is not in: " + failed.message()),
 				() -> assertFalse((failed.message() + failed).contains(SECRET), "the error has the secret"));
+	}
+
+	/** An exception or a log line can show the message and the text form of a result. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			replace({#global.token}, 'a', 'b')     ; replace ; argument 1
+			replace('a', {#global.token}, 'b')     ; replace ; argument 2
+			replace('a', 'b', {#global.token})     ; replace ; argument 3
+			split({#global.token}, ',')            ; split   ; argument 1
+			split('a', {#global.token})            ; split   ; argument 2
+			join({#global.token}, ',')             ; join    ; argument 1
+			join(['a'], {#global.token})           ; join    ; argument 2
+			concat({#global.token}, null)          ; concat  ; argument 2
+			lower(concat('a', {#global.token}))    ; lower   ; its argument
+			""")
+	void theMessageNamesTheArgumentAndShowsNoSecretWhenAFunctionReadsItWithOtherArguments(String expression,
+			String function, String argument) {
+		Failed<?> failed = assertInstanceOf(Failed.class, value(expression, withToken(SECRET)));
+
+		assertAll(() -> assertMessageHas(failed, "`" + function + "`", argument),
+				() -> assertFalse((failed.message() + failed).contains(SECRET), "the error has the secret"));
+	}
+
+	/** The secret is the first error, so the function does not need its next argument. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "replace({#global.token}, {#global.none}, 'a')", "split({#global.token}, {#global.none})",
+			"join({#global.token}, {#global.none})" })
+	void valueAsksForNoValueOfTheNextArgumentWhenAFunctionReadsASecret(String expression) {
+		FakeRunValues values = withToken(SECRET);
+
+		assertFailed(CalculationError.SECRET_NOT_PERMITTED, 0, value(expression, values));
+		assertEquals(List.of("{#global.token}"), values.questions());
 	}
 
 	/** 1 of the contents is equal to the number 5. The others are no number, or a number with too many digits. */
@@ -194,7 +315,8 @@ class CalculationSecretTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "{#global.token}", "{#global.token} orElse true", "{#global.none} orElse {#global.token}" })
+	@ValueSource(strings = { "{#global.token}", "{#global.token} orElse true", "{#global.none} orElse {#global.token}",
+			"concat({#global.token}, '')", "base64({#global.token})" })
 	void conditionAndItemsGiveTheSameErrorForEachContentWhenTheirValueIsASecret(String expression) {
 		List<CalculationResult<?>> results = CONTENTS.stream()
 			.<CalculationResult<?>>map(content -> condition(expression, withToken(content)))

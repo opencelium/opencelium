@@ -25,9 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Some expressions to try by hand. The test calculates each expression of {@link #CONDITIONS}, {@link #ITEMS},
- * {@link #VALUES}, {@link #SEARCHES} and {@link #FUNCTIONS}. It prints the result and the questions that the calculation
- * asked the run: a value as JSON, an error with its position, its reason and its message, or the refusal of an expression
- * without a calculation. To see another result, change the expressions or the limits and run
+ * {@link #VALUES}, {@link #SEARCHES}, {@link #FUNCTIONS} and {@link #TEXT_AND_LIST_FUNCTIONS}. It prints the result and
+ * the questions that the calculation asked the run: a value as JSON, or an error with its position, its reason and its
+ * message. To see another result, change the expressions or the limits and run
  * {@code ./gradlew :execution:test --tests "*CalculationExampleTest" --info}.
  * <p>
  * The run has these values:
@@ -75,8 +75,7 @@ class CalculationExampleTest {
 			"null < 5",
 			"'abc' < 5",
 			"{#global.token} == 'a'",
-			LARGE_COMPARISON,
-			"lower('A')");
+			LARGE_COMPARISON);
 
 	private static final List<String> SEARCHES = List.of(
 			"{#getUser_1.rs.body.$.tags} contains 'vip'",
@@ -107,6 +106,31 @@ class CalculationExampleTest {
 			"toJson(parseJson('{\"a\":1,\"a\":2}'))",
 			"toJson({#getUser_1.rs.body.$})",
 			"text({#getUser_1.rs.body.$.email})");
+
+	private static final List<String> TEXT_AND_LIST_FUNCTIONS = List.of(
+			"concat('Ticket ', 4711)",
+			"split('a,,b', ',')",
+			"join([1, 'a', true], ', ')",
+			"replace('a-b', '-', '+')",
+			"replace('a-b', '', '+')",
+			"lower({#getUser_1.rs.body.$.name})",
+			"lower({#getUser_1.rs.body.$.email}) exists",
+			"upper({#getUser_1.rs.body.$.tags})",
+			"trim('  a ')",
+			"length({#large_1.rs.body.$})",
+			"first([null, 'a'])",
+			"last([null])",
+			"compact([1, null, 2])",
+			"unique([1, 1.0, '1'])",
+			"flatten([[1, 2], 3])",
+			"sum([1.5, 1.5])",
+			"sum([1, 'a'])",
+			"entries(parseJson('{\"a\":1}'))",
+			"base64('\u00E4')",
+			"fromBase64('w6Q')",
+			"concat('Bearer ', {#global.token})",
+			"base64({#global.token})",
+			"lower({#global.token})");
 
 	private static final String FUNCTION_WITH_A_SECRET = "number({#global.token})";
 
@@ -151,8 +175,6 @@ class CalculationExampleTest {
 				() -> assertStart("wrong-type, position 5:", values.get("null < 5")),
 				() -> assertStart("incorrect-value, position 6:", values.get("'abc' < 5")),
 				() -> assertStart("secret-not-permitted, position 16:", values.get("{#global.token} == 'a'")),
-				() -> assertStart("refused:", values.get("lower('A')")),
-				() -> assertTrue(values.get("lower('A')").contains("lower"), "the refusal does not name the function"),
 				() -> assertFalse((conditions.toString() + items + values).contains(TOKEN), "a line has the secret"));
 	}
 
@@ -206,6 +228,44 @@ class CalculationExampleTest {
 						functions.get("toJson({#getUser_1.rs.body.$})")),
 				() -> assertStart("missing-value, position 5, no-place:",
 						functions.get("text({#getUser_1.rs.body.$.email})")));
+	}
+
+	@Test
+	void eachFunctionForATextOrAListGivesItsResultWhenTheRunHasTheValuesOfTheExample() {
+		Map<String, String> functions = print("value", TEXT_AND_LIST_FUNCTIONS,
+				(expression, run) -> CalculationFixture.value(expression, run, LIMITS));
+
+		assertAll(
+				() -> assertEquals("\"Ticket 4711\", questions: []", functions.get("concat('Ticket ', 4711)")),
+				() -> assertEquals("[\"a\",\"\",\"b\"], questions: []", functions.get("split('a,,b', ',')")),
+				() -> assertEquals("\"1, a, true\", questions: []", functions.get("join([1, 'a', true], ', ')")),
+				() -> assertEquals("\"a+b\", questions: []", functions.get("replace('a-b', '-', '+')")),
+				() -> assertStart("incorrect-value, position 0:", functions.get("replace('a-b', '', '+')")),
+				() -> assertEquals("\"anna\", questions: [{#getUser_1.rs.body.$.name}]",
+						functions.get("lower({#getUser_1.rs.body.$.name})")),
+				() -> assertStart("missing-value, position 6, no-place:",
+						functions.get("lower({#getUser_1.rs.body.$.email}) exists")),
+				() -> assertStart("wrong-type, position 0:", functions.get("upper({#getUser_1.rs.body.$.tags})")),
+				() -> assertEquals("\"a\", questions: []", functions.get("trim('  a ')")),
+				() -> assertEquals("20971520, questions: [{#large_1.rs.body.$}]",
+						functions.get("length({#large_1.rs.body.$})")),
+				() -> assertEquals("\"a\", questions: []", functions.get("first([null, 'a'])")),
+				() -> assertEquals("null, questions: []", functions.get("last([null])")),
+				() -> assertEquals("[1,2], questions: []", functions.get("compact([1, null, 2])")),
+				() -> assertEquals("[1,\"1\"], questions: []", functions.get("unique([1, 1.0, '1'])")),
+				() -> assertEquals("[1,2,3], questions: []", functions.get("flatten([[1, 2], 3])")),
+				() -> assertEquals("3.0, questions: []", functions.get("sum([1.5, 1.5])")),
+				() -> assertStart("incorrect-value, position 0:", functions.get("sum([1, 'a'])")),
+				() -> assertEquals("[{\"key\":\"a\",\"value\":1}], questions: []",
+						functions.get("entries(parseJson('{\"a\":1}'))")),
+				() -> assertEquals("\"w6Q=\", questions: []", functions.get("base64('\u00E4')")),
+				() -> assertEquals("\"\u00E4\", questions: []", functions.get("fromBase64('w6Q')")),
+				() -> assertEquals("a value with the secret mark, questions: [{#global.token}]",
+						functions.get("concat('Bearer ', {#global.token})")),
+				() -> assertEquals("a value with the secret mark, questions: [{#global.token}]",
+						functions.get("base64({#global.token})")),
+				() -> assertStart("secret-not-permitted, position 0:", functions.get("lower({#global.token})")),
+				() -> assertFalse(functions.toString().contains(TOKEN), "a line has the secret"));
 	}
 
 	/** Without the secret mark, the first content gives the number 5, and the second one gives an error of the content. */
@@ -268,17 +328,11 @@ class CalculationExampleTest {
 
 	private static String resultOf(String expression, RunValues run,
 			BiFunction<String, RunValues, CalculationResult<?>> calculation) {
-		try {
-			return switch (calculation.apply(expression, run)) {
-				case Calculated<?>(Object value, boolean secret) ->
-					secret ? "a value with the secret mark" : jsonOf(value);
-				case Failed<?> failed -> nameOf(failed.error()) + ", position " + failed.position()
-						+ failed.reason().map(reason -> ", " + nameOf(reason)).orElse("") + ": " + failed.message();
-			};
-		}
-		catch (IllegalArgumentException refused) {
-			return "refused: " + refused.getMessage();
-		}
+		return switch (calculation.apply(expression, run)) {
+			case Calculated<?>(Object value, boolean secret) -> secret ? "a value with the secret mark" : jsonOf(value);
+			case Failed<?> failed -> nameOf(failed.error()) + ", position " + failed.position()
+					+ failed.reason().map(reason -> ", " + nameOf(reason)).orElse("") + ": " + failed.message();
+		};
 	}
 
 	private static FakeRunValues aRun() {

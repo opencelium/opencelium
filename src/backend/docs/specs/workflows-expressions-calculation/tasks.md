@@ -40,7 +40,7 @@ Until task 6 is done, some operators and functions have no calculation. The prep
 - **Hand test:** 1. Run the example test with `concat('Ticket ', 4711)` and `split('a,,b', ',')`; expect `Ticket 4711` and `["a","","b"]`. 2. Calculate `unique([1, 1.0, '1'])` and `sum([1.5, 1.5])`; expect `[1,"1"]` and `3.0`. 3. Calculate `entries(parseJson('{"a":1}'))`; expect `[{"key":"a","value":1}]`. 4. Calculate `base64('ä')` and `fromBase64('w6Q')`; expect `w6Q=` and `ä`. 5. Calculate `concat('Bearer ', {#global.token})`; expect the secret mark. Search the output for the secret; expect nothing.
 - **Size:** approximately 380 lines
 - **Depends on:** task 5
-- **Status:** open
+- **Status:** in work
 
 ## Task 7: feat(execution): share the memory between the calculations
 - **Criteria:** WEC-08 (all calculations of a process, the wait for memory)

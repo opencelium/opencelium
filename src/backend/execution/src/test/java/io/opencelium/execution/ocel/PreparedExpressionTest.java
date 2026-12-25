@@ -1,13 +1,13 @@
 package io.opencelium.execution.ocel;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.execution.ocel.PreparationResult.IncorrectExpression;
 import io.opencelium.execution.ocel.PreparationResult.IncorrectReference;
@@ -24,16 +24,12 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A run prepares each expression 1 time, before its first calculation. The preparation gives the expression in the form
  * for all rounds of a LOOP, with its references, or 1 error: an error of the language, or a reference with a wrong form.
- * The position of the second one is the start of the reference.
- * <p>
- * A function without a calculation gives an exception that names it, at each depth and also at a place that a calculation
- * does not read. So no calculation of such an expression starts.
+ * The position of the second one is the start of the reference. The preparation accepts each operator and each function
+ * of the language.
  */
 class PreparedExpressionTest {
 
@@ -98,51 +94,31 @@ class PreparedExpressionTest {
 		assertEquals(new IncorrectReference(position), PreparedExpression.prepare(text));
 	}
 
-	@ParameterizedTest(name = "{0}")
-	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
-			lower('A')                     ; lower
-			upper('a')                     ; upper
-			trim('a')                      ; trim
-			replace('a', 'b', 'c')         ; replace
-			concat('a', 'b')               ; concat
-			split('a', 'b')                ; split
-			join(['a'], 'b')               ; join
-			length('a')                    ; length
-			first(['a'])                   ; first
-			last(['a'])                    ; last
-			compact(['a'])                 ; compact
-			unique(['a'])                  ; unique
-			flatten(['a'])                 ; flatten
-			sum([1])                       ; sum
-			entries({#global.a})           ; entries
-			base64('a')                    ; base64
-			fromBase64('YQ==')             ; fromBase64
-			""")
-	void prepareRefusesTheExpressionWithTheNameWhenAFunctionHasNoCalculation(String text, String name) {
-		assertRefused(name, text);
-	}
-
-	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "!(lower('A'))", "[1, [lower('A')]]", "lower('A') exists", "(lower('A')) empty",
-			"null orElse lower('A')", "true || lower('A')", "false && (true || lower('A') exists)",
-			"lower('A') == 'a'", "1 < 2 || 5 >= lower('A')" })
-	void prepareRefusesTheExpressionWhenTheFunctionWithoutACalculationIsInAnotherPart(String text) {
-		assertRefused("lower", text);
+	/** The functions come from the language, so this test also prepares each new function. */
+	@Test
+	void prepareGivesThePreparedExpressionWhenItHasAFunctionOfTheLanguage() {
+		assertAll(Arrays.stream(ExpressionFunction.values())
+			.map(PreparedExpressionTest::callOf)
+			.map(call -> () -> assertInstanceOf(Prepared.class, PreparedExpression.prepare(call), call)));
 	}
 
 	@Test
-	void prepareGivesTheReferencesOfTheArgumentsWhenAFunctionHasACalculation() {
+	void prepareGivesTheReferencesOfTheArgumentWhenAFunctionHasOne() {
 		assertAll(
 				() -> assertReferences("number({#global.a}) == 5 && boolean({#global.b})", "{#global.a}", "{#global.b}"),
 				() -> assertReferences("type(text([{#global.a}, toJson({#global.b})]))", "{#global.a}", "{#global.b}"),
 				() -> assertReferences("true || parseJson({#global.a}) exists", "{#global.a}"));
 	}
 
-	/** The refusal names the function without a calculation, and not the one around it. */
-	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "text(lower('A'))", "toJson([1, lower('A')])", "number(lower('5')) == 5" })
-	void prepareRefusesTheExpressionWhenAnArgumentOfAFunctionWithACalculationHasNone(String text) {
-		assertRefused("lower", text);
+	@Test
+	void prepareGivesTheReferencesOfEachArgumentWhenAFunctionHasMoreThanOne() {
+		assertAll(
+				() -> assertReferences("replace({#global.a}, {#global.b}, {#global.c})", "{#global.a}", "{#global.b}",
+						"{#global.c}"),
+				() -> assertReferences("concat('{#x}', {#global.a}, {url}, join([{#global.b}], {#global.c}))",
+						"{#global.a}", "{#global.b}", "{#global.c}"),
+				() -> assertReferences("true || first(split({#global.a}, {#global.b})) exists", "{#global.a}",
+						"{#global.b}"));
 	}
 
 	/** The rounds of a LOOP use 1 prepared expression, each with its own values. */
@@ -170,21 +146,18 @@ class PreparedExpressionTest {
 
 	/** A text of a node can be a credential, and an exception or a log line can show a result. */
 	@Test
-	void prepareShowsNoPartOfTheExpressionInTheTextFormOfTheResultAndInTheRefusal() {
+	void prepareShowsNoPartOfTheExpressionInTheTextFormOfTheResult() {
 		String marker = "Marker" + UUID.randomUUID().toString().replace("-", "");
 		PreparationResult correct = PreparedExpression
-			.prepare("['MARKER', {MARKER}, {#MARKER.rs.body.$}, 8412750936]".replace("MARKER", marker));
+			.prepare("['MARKER', {MARKER}, {#MARKER.rs.body.$}, 8412750936, lower('MARKER')]".replace("MARKER", marker));
 		PreparationResult incorrect = PreparedExpression.prepare("'MARKER' = 1".replace("MARKER", marker));
 		PreparationResult incorrectReference = PreparedExpression.prepare("{#MARKER}".replace("MARKER", marker));
-		IllegalArgumentException refused = assertThrowsExactly(IllegalArgumentException.class,
-				() -> PreparedExpression.prepare("lower('MARKER')".replace("MARKER", marker)));
 
 		assertInstanceOf(Prepared.class, correct);
 		assertFalse(correct.toString().contains(marker), "the text form of the expression has the marker");
 		assertFalse(correct.toString().contains("8412750936"), "the text form of the expression has the number");
 		assertFalse(incorrect.toString().contains(marker), "the text form of the error has the marker");
 		assertFalse(incorrectReference.toString().contains(marker), "the text form of the reference has the marker");
-		assertFalse(refused.toString().contains(marker), "the refusal has the marker");
 	}
 
 	private static FakeRunValues round(String name, String email) {
@@ -196,11 +169,13 @@ class PreparedExpressionTest {
 		assertEquals(expected, prepared(expression).references());
 	}
 
-	/** The name is a full word in the message: a longer word does not name the function. */
-	private static void assertRefused(String name, String text) {
-		String message = assertThrowsExactly(IllegalArgumentException.class, () -> PreparedExpression.prepare(text))
-			.getMessage();
-		assertTrue(message.matches(".*\\b" + name + "\\b.*"), () -> "the name is not in: " + message);
+	/** @return the function with the smallest number of arguments that it can have */
+	private static String callOf(ExpressionFunction function) {
+		int arguments = 1;
+		while (!function.takes(arguments)) {
+			arguments++;
+		}
+		return function.text() + "(" + String.join(", ", Collections.nCopies(arguments, "'a'")) + ")";
 	}
 
 }
