@@ -343,7 +343,7 @@ When the last reader of an entry is done, the execution data deletes the entry. 
 
 ## 7. The IF node and OCEL
 
-OCEL makes a tree from the condition 1 time, in the preparation. The IF node calculates the tree with the values of its round. OCEL asks for a value only when it needs it, through the view of the node (decision 68).
+OCEL makes a tree from the condition 1 time, in the preparation. The IF node calculates the tree with the values of its round. A condition can also be a script ([section 12](#12-the-scripts)). OCEL asks for a value only when it needs it, through the view of the node (decision 68).
 
 ```
 {#loop_1.item.$.state} == 'open' && {#loop_1.item.$.priority} > 3
@@ -376,7 +376,7 @@ After the condition:
 
 The engine calculates the list of a LOOP 1 time. Each element gets 1 round, and the key of each value holds the number of its round. A node in the LOOP reads the values of its own round. A node after the LOOP reads 1 round or all rounds.
 
-1. The engine calculates `items` and gets a list. `null` or an empty list gives 0 rounds. A missing value is an error of the run.
+1. The engine calculates `items`, an expression or a script, and gets a list. `null` or an empty list gives 0 rounds. A missing value is an error of the run.
 2. It starts as many rounds as `concurrency` permits. Without a value, the default of the installation applies.
 3. In 1 round, the nodes run in their order.
 4. When a round ends, the next round starts immediately. The LOOP has no fixed groups, because 1 slow round then stops a full group.
@@ -612,12 +612,14 @@ Another node reads the result with `{#script_1.result.$.open}`. The list of inpu
 }
 ```
 
+A script can also be the full `url` of a node, the `condition` of an IF node or the `items` of a LOOP node. The rules for the value stay the same: a permitted address, `true` or `false`, and a list. The engine reads no reference and replaces no placeholder in the result of a script.
+
 | | Script node | `$oc_script` |
 |---|---|---|
-| The result | For many later nodes, through the execution data | Only for this 1 field |
-| It runs | 1 time, at its place in the order | When its node fills its values |
+| The result | For many later nodes, through the execution data | Only for this 1 field, condition or list |
+| It runs | 1 time, at its place in the order | When its node fills its values, or calculates the condition or the list |
 | In the debugger | Its own step | In the step of its node: the inputs, the code and the result |
-| An error | The node is incorrect. | The field is incorrect, and the node reports it with its other incorrect fields. |
+| An error | The node is incorrect. | The field, the condition or the list is incorrect. A node reports it with its other incorrect fields. |
 
 **The rules of the sandbox:**
 
@@ -625,13 +627,25 @@ Another node reads the result with `{#script_1.result.$.open}`. The list of inpu
 - Only JSON goes in and out.
 - Each call has a hard time limit and a hard memory limit. A script that uses all the memory must not stop the runs of other tenants.
 - Each call starts clean. No call sees data of another call, of another run or of another tenant.
-- The engine prepares the code of a script 1 time for a run.
+- With QuickJS, the engine prepares the code of a script 1 time for a run.
 - The text that a script throws is data. Only Edit sees it, with the masking rules.
 - The lines of `console.log` are data too. They go to the full log, with a size limit and with the masking rules.
 - The only script language is JavaScript, because each language needs its own sandbox.
-- A setting of the tenant turns the scripts on. An OpenCelium user must have a permission to write a script.
+- An OpenCelium user who can change a workflow can write a script in it. No setting turns the scripts off.
 
-The decision record of the scripts and the selection of the sandbox are [open decisions](#17-open-decisions).
+**The script engine** is the sandbox that runs the code. The script runner calls it through 1 contract, so it is replaceable (decision 80):
+
+- **QuickJS**, as WebAssembly inside the process of the engine, is the default. A self-host installation has no other program for the scripts.
+- **The script service** is a separate program of the cloud mode. It gets the code, the inputs and the limits, and no secret. Thus the code of a tenant does not run in a process with the secrets of the tenants. In the cloud mode, no process runs a script in QuickJS. Without a script service or its answer, the script gives an error.
+
+**The protocol of the script service is gRPC:**
+
+- 1 proto file is the contract of the 2 sides, so the script service can use a different programming language.
+- The inputs and the result are JSON text in a field of the message. The type `Struct` of Protobuf is not permitted, because it changes each number to a floating-point number.
+- Each call gives the time limit and the memory limit of the script, and the call has its own time limit.
+- The connection is encrypted. The script service accepts calls only from core and from the workers.
+
+The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of a script and its check at a save.
 
 ## 13. The threads, the limits and the memory
 
@@ -643,7 +657,8 @@ The decision record of the scripts and the selection of the sandbox are [open de
 | Each branch of a Parallel node | 1 virtual thread |
 | The rounds of a LOOP | As many virtual threads as `concurrency`. Each one takes the next round until no round remains. |
 | The request of a node, an IF node, an expression | The thread of its branch or its round |
-| The evaluation of a path in a large body, a script, the masking of a large report | A small pool of platform threads |
+| The evaluation of a path in a large body, a script in QuickJS, the masking of a large report | A small pool of platform threads |
+| The wait for the script service | The thread of the node |
 
 - Java does not take a virtual thread away from a calculation. Thus a calculation on a virtual thread gives the processor to the next thread, approximately each millisecond. It parks its thread for 1 nanosecond, and then it yields. A yield alone is not sufficient: when all processors are busy, the other threads continue to wait. A park alone is not sufficient: when there are more long calculations than processors, a new thread does not start.
 - Work that only calculates for a long time goes to the pool of platform threads.
@@ -668,7 +683,7 @@ The decision record of the scripts and the selection of the sandbox are [open de
 - A changed limit applies to a new run only.
 - Each process counts only its own requests. With 3 workers, a connector limit of 5 permits 15 requests.
 
-**The memory.** 1 memory budget of the process gives memory to the 4 kinds of work that use much memory: the bodies that the engine receives, the path evaluations, the calculations and the scripts. Work that gets no memory waits, and the wait does not count as its time. Thus the sum stays below the memory of the process. In the monolith, the budget and the pool also protect the REST API of core. The path evaluations use half of the memory of the process or less (decision 69), and the calculations use their own part (decision 71). The limit of the sum is an [open decision](#17-open-decisions).
+**The memory.** 1 memory budget of the process gives memory to the 4 kinds of work that use much memory: the bodies that the engine receives, the path evaluations, the calculations and the scripts in QuickJS. Work that gets no memory waits, and the wait does not count as its time. Thus the sum stays below the memory of the process. In the monolith, the budget and the pool also protect the REST API of core. The path evaluations use half of the memory of the process or less (decision 69), and the calculations use their own part (decision 71). The limit of the sum is an [open decision](#17-open-decisions).
 
 ## 14. The working files, a restart and a crash
 
@@ -727,11 +742,11 @@ A planned stop of the application waits for the open requests and writes the jou
 
 These decisions are open on purpose. The first feature that needs one closes it.
 
-- **The scripts.** No decision record gives the script node and the key `$oc_script`. The record changes the clauses of decision 61 on the node types and on the keys that start with `$oc_`. The sandbox is also open. 2 candidates run in the process of the engine, without another program on the host: QuickJS in WebAssembly, and GraalJS with an isolate. A prototype must show the hard time limit and the hard memory limit. It must also show the speed of small calls, the isolation of 2 scripts and the behaviour of the scripts of OpenCelium 5.
 - **The addresses that a request can reach.** In the cloud mode, a request must not reach the network of the installation. Examples are a loopback address, a private IP address and the metadata address of a cloud. The rule must apply to each request of the engine and of a connector test, not only to a raw request node. It must examine the IP address at the moment of the HTTP connection, and the proxy URL. A self-host installation sends requests to its own network on purpose.
 - **The start of a run by a webhook:** the access levels, the secret of a webhook, and the storage of the start data of a run that waits.
 - **A kept value of an authentication step for more than 1 run.** Some external systems limit the number of tokens.
 - **The facts of a run as values,** for example its start time and the start time of the last successful run. Their reference must start with a word that no node can have as its alias.
+- **The script service of the cloud mode** (decision 80): its program, for example Node.js or GraalVM, the setting with its address, and the isolation of 2 tenants in it. These points are open too: how a worker knows its script engine, how core and a worker prove their identity to the script service, and the place of its program outside the 4 modules. The build rules on an HTTP client and on key material ([6.9](architecture.md#69-build-checks)) apply to its client.
 - **Dates in an expression and in a script,** with the time zone of the workflow.
 - **The continuation of a failed run** from its failed node, with the same workflow.
 - **A whole number with more than 15 digits in a script.**
@@ -741,7 +756,7 @@ These decisions are open on purpose. The first feature that needs one closes it.
 - **The events of a worker.** No decision gives their encryption on the broker, or the proof that an event comes from the worker of its run. A candidate is the key of the run: the engine encrypts each block with it, and core opens the block with its copy of that key. The report of a refused job message has no key of the run, so this candidate does not protect it.
 - **The HTTP client of a run.** The request client makes 1 HTTP client for each request (decision 52). A LOOP with 10,000 rounds then opens 10,000 HTTP connections, and so does 1 node with 10,000 pages. A candidate is 1 HTTP client for each connector of a run, with as many HTTP connections as the limits permit. It must not use an HTTP connection again after some seconds without use. It must not keep the proxy password in plaintext (decisions 13, 52).
 - **A change of a global variable by a run.** A candidate is an event with an operation, for example "add 1 to `counter`", that core applies in the database in 1 step. The decision must say if a later node of the same run reads the new value, because that changes a clause of decision 69. It must also say how core applies an operation only 1 time, and how the engine protects the value in the event.
-- **The memory limit of the sum.** No decision gives the limit of the sum of the bodies, the path evaluations, the calculations and the scripts.
+- **The memory limit of the sum.** No decision gives the limit of the sum of the bodies, the path evaluations, the calculations and the scripts in QuickJS.
 - **The evaluation of a simple path in a large body.** The engine reads the full body into memory as a JSON value to evaluate a path. A body of 20 MB then takes up to 249 MB for a short time. A candidate for a simple path, with only names, numbers and `[*]`, reads the text 1 time and copies only the necessary values. A path with a filter or with `..` stays with the JSONPath library. The 2 ways must give the same answer for each body and each path. A load test of a run must show if the candidate is necessary.
 - **The configuration of a worker.** A worker reads the broker address from the environment or from the yml file. No decision says where it reads its data directory, its worker key file and its limit of runs.
 - **The run log:** the access level that permits the stop of a run, and the run log of a deleted workflow.

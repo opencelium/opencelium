@@ -7,14 +7,14 @@
 - **The stored form.** A workflow holds a map of its nodes by alias and 1 order. It holds no edge and no graph.
 - **The document.** Core keeps each workflow as 1 tenant document of the `workflows` collection (decision 16). The document holds the nodes, the order and the layout in the form of MongoDB, and not as a JSON text. Thus the limits of that form apply to a workflow: the size of a document, the levels, and the digits of a number.
 - **The order.** The order is a list of entries, and each entry names 1 node by its alias. The entry of an IF node holds 2 lists, and the entry of a LOOP node holds 1 list. The entry of a Parallel node holds 2 lists or more. Each alias occurs 1 time in the order.
-- **The node types.** The 5 node types are the connector-operation node, the raw request node, the IF node, the LOOP node and the Parallel node. The Wait-for-Human node is a sixth type (decision 12).
+- **The node types.** The 6 node types are the connector-operation node, the raw request node, the script node, the IF node, the LOOP node and the Parallel node. A workflow has no Wait-for-Human node (decision 74).
 - **The graph.** The engine makes the promise graph from the order and the references (decision 8). Core keeps no second form of a workflow.
 - **The 2 dependencies.** A node waits for the entry before it in its list, also without a reference to that entry. A reference adds a data dependency.
 - **The Parallel node.** The branches of a Parallel node start at the same time. The entry after a Parallel node waits for each branch. These are the fan-out and the AND-join of decision 8.
 - **The start.** A workflow starts at the first entry of its order. A Parallel node as the first entry gives more than 1 start node.
 - **What the form does not hold.** The form holds no jump, no cycle and no join of the branches of 2 Parallel nodes.
 - **The references.** A reference names a node by its alias. 1 building block of `execution` reads each reference of a workflow. The check of core and the engine use it (decisions 3, 37, 38).
-- **The expressions.** An object with only the key `$oc_expr` holds an OCEL expression. A workflow uses no other key that starts with `$oc_`.
+- **The expressions.** An object with only the key `$oc_expr` holds an OCEL expression. An object with only the key `$oc_script` holds a script (decision 80). A workflow uses no other key that starts with `$oc_`.
 - **As built.** Core keeps the nodes and the order as the OpenCelium user built them. Core adds no default value to a node.
 - **The model.** The workflow model of `common` holds the nodes and the order, and it holds no edge.
 
