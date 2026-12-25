@@ -1,12 +1,12 @@
-package io.opencelium.core.testsupport;
+package io.opencelium.execution.testsupport.fixture;
 
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
- * Different texts with 1 hash code, for a test of the time of a request. An HTTP client can choose such names, and a
- * hash table with them can become slow.
+ * Different texts with 1 hash code, for a test of a time. An HTTP client can choose such names, and a hash table with
+ * them can become slow.
  */
 public final class HashCodes {
 

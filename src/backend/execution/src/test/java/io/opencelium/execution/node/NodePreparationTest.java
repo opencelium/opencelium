@@ -3,7 +3,12 @@ package io.opencelium.execution.node;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
@@ -13,10 +18,12 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.Pagination;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.request.RequestLimits;
+import io.opencelium.execution.testsupport.fixture.HashCodes;
 import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
@@ -36,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -47,6 +55,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * An {@code operation} node has the same rules, and its connector accepts only the address of {@value #TICKETS}. The
  * preparation examines its address and each field without a placeholder of an item. The errors of a field with a
  * placeholder come at the send.
+ * <p>
+ * An OpenCelium user chooses the names in a body, the names of the items and the addresses of a connector. A preparation
+ * ends in a short time also when many of them have 1 hash code.
  */
 class NodePreparationTest {
 
@@ -306,6 +317,47 @@ class NodePreparationTest {
 				arguments("path/ticketId", "{ \"id\": \"{team}\" }"), arguments("header/X-Team", "[ \"{team}\" ]"),
 				arguments("header/X-Team", "{ \"id\": \"{team}\" }"), arguments("query/tag", "{ \"id\": \"{team}\" }"),
 				arguments("query/tag", "[ [ \"{team}\" ] ]"), arguments("query/tag", "[ \"{team}\", {} ]"));
+	}
+
+	@Test
+	void prepareEndsInAShortTimeWhenManyNamesOfTheBodyHaveOneHashCode() {
+		String body = HashCodes.textsWithOneHashCode(131_072)
+			.map(name -> "\"" + name + "\": 7")
+			.collect(Collectors.joining(", ", "{ ", " }"));
+		NodeInput node = node(ALIAS, postWith("\"request\": { \"body\": " + body + " }"));
+
+		assertTimeoutPreemptively(Duration.ofSeconds(5), () -> prepared(action, node));
+	}
+
+	/** The time includes the copy of the public values in the connector. */
+	@Test
+	void prepareEndsInAShortTimeWhenManyItemsOfTheConnectorHaveOneHashCode() {
+		NodeConnector connector = aConnector().build();
+		List<String> names = HashCodes.textsWithOneHashCode(131_072).toList();
+		List<ConfigItem> config = Stream
+			.concat(connector.config().stream(),
+					names.stream().map(name -> new ConfigItem(name, "public", null, null, null, null)))
+			.toList();
+		Map<String, String> publicValues = new HashMap<>(connector.publicValues());
+		names.forEach(name -> publicValues.put(name, "blue"));
+
+		assertTimeoutPreemptively(Duration.ofSeconds(5),
+				() -> preparedOperation(action, node(ALIAS, operationOf("{url}/tickets"),
+						new NodeConnector(config, connector.authentication(), connector.operation(), publicValues,
+								connector.acceptedAddresses(), connector.limits()))));
+	}
+
+	/** The time includes the copy of the addresses in the connector. */
+	@Test
+	void prepareEndsInAShortTimeWhenManyAddressesOfTheConnectorHaveOneHashCode() {
+		NodeConnector connector = aConnector().build();
+		Set<String> addresses = new HashSet<>(connector.acceptedAddresses());
+		HashCodes.textsWithOneHashCode(131_072).forEach(host -> addresses.add("https://" + host + ".example.com:443"));
+
+		assertTimeoutPreemptively(Duration.ofSeconds(5),
+				() -> preparedOperation(action, node(ALIAS, operationOf("{url}/tickets"),
+						new NodeConnector(connector.config(), connector.authentication(), connector.operation(),
+								connector.publicValues(), addresses, connector.limits()))));
 	}
 
 	/** The connector of {@link NodeConnectorFixture} for a system that no test reaches: the preparation sends nothing. */

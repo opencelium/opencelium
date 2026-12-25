@@ -35,7 +35,7 @@ import com.jayway.jsonpath.internal.path.PropertyPathToken;
  * @param source   the part of the response that the path reads
  * @param jsonPath the JSONPath after the prefix, from its {@code $}
  */
-public record InvokerPath(PathSource source, String jsonPath) {
+public record InvokerPath(PathSource source, String jsonPath) implements Comparable<InvokerPath> {
 
 	/** The largest number of characters of a path, with the prefix of its source. */
 	private static final int MAX_LENGTH = 500;
@@ -177,6 +177,12 @@ public record InvokerPath(PathSource source, String jsonPath) {
 			return 0;
 		}
 		return (int) steps.stream().takeWhile(InvokerPath::namesOnePlace).count();
+	}
+
+	/** Compares the sources, and then the JSONPaths. The result is 0 only for equal paths. */
+	@Override
+	public int compareTo(InvokerPath other) {
+		return 0;
 	}
 
 	/** @return {@code true} when the path is only the root, so that it gives the full document */

@@ -1,6 +1,6 @@
 plugins {
 	id 'java-library'
-	// The test proxy of the request client, which the tests of core use too.
+	// The test proxy of the request client and the texts with 1 hash code, which the tests of core use too.
 	id 'java-test-fixtures'
 }
 
