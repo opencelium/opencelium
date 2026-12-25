@@ -84,6 +84,7 @@ A **save** is a make or a change. The make and `PUT` have this body:
 | `if` | `condition` | `then`, `else` |
 | `loop` | `items`, optional `concurrency` (1 to 50, assumption) | `body` |
 | `parallel` | None | `branches`, 2 or more |
+| `script` | `code`, optional `inputs` (workflows-scripts spec) | None |
 
 A node can have a `name` of 100 characters or less. `request` can have `path`, `query`, `header` and `body`. Its values are JSON. A text in these values, `url` and `contentType` can hold references. `method` and the name of a header or of a `body` field hold no reference and no placeholder. The engine sends such a text without a change. In an `operation` node, a **placeholder** `{name}` gives the value of that item of the connector at an execution, also at the start of `url`. Without that item, the engine sends it as text.
 
@@ -93,7 +94,9 @@ The engine sends a header `Content-Type` as typed. If a request with a body does
 
 A draft has 100 levels or less. A number has 34 digits or less, and an exponent that the database keeps without a change. A text and a key have no half of a surrogate pair. A key does not hold the character U+0000.
 
-An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. Another `$oc_` key is an error. `condition` and `items` are always expressions. The workflows-expressions spec gives its errors and its warnings, and tells which references and placeholders in it count.
+An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. `condition` and `items` are always expressions. The workflows-expressions spec gives its errors and its warnings, and tells which references and placeholders in it count.
+
+A **script** is JavaScript code with its inputs, in a `script` node or in an object with only the key `$oc_script`. The workflows-scripts spec gives its errors and its warnings, and tells which references and placeholders in it count. Another `$oc_` key is an error.
 
 **The references.** The **reader** is the node with the reference.
 
@@ -103,11 +106,12 @@ An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. A
 | `{#createCI_1.rq.body.$.Title}` | A part of the `request` of the node: `path`, `query`, `header` or `body` | After that node |
 | `{#loop_1.item.$.id}`, `{#loop_1.index}` | The element and the number of the round | In that LOOP |
 | `{#createCI_1[*].rs.body.$.id}` | The value of each round | After the LOOP of that node |
+| `{#script_1.result.$.open}` | The result of a script node, or a part of it (workflows-scripts spec) | After that node |
 | `{#webhook.body.$.id}`, `{#global.limit}` | Start data (`query`, `header` or `body`), or a global variable | None |
 
 - "After" is later in `order`, but not in another branch of the same IF or Parallel.
 - A **round selector** is `[*]`, a number (`[-1]` is the last round) or an index, for example `[{#loop_2.index}]`. A reference has 1 round selector for each LOOP around the node that is not around the reader.
-- A reference to a `body` can end without a path. It gives the full body: `{#createCI_1.rs.body}` is equal to `{#createCI_1.rs.body.$}`. A reference to a `header`, a `query`, a `path` or an `item` must have its `$`.
+- A reference to a `body` or to a `result` can end without a path. It gives the full value: `{#createCI_1.rs.body}` is equal to `{#createCI_1.rs.body.$}`. A reference to a `header`, a `query`, a `path` or an `item` must have its `$`.
 - After `$`, the path rules of the invoker-format spec apply, and a bracket can hold an index. Only a filter of a path can hold a function, and only `length()`. In a path with a filter, core also refuses a quoted text that looks like another function, for example `'a.sum(x)'`. Such a text has a function name with `(` directly after `.`, `]`, `)` or `*`. An expression has its own functions (workflows-expressions spec). `?` at the end permits a missing value. `{##` gives the text `{#`.
 - The references of a draft have 1,000 **filter conditions** or less together (assumption). A filter condition is 1 test in a filter: `[?(@.a == 1 && @.b)]` has 2. Core counts each `?`, `&&` and `||` of a path, also in a quoted text of the path. Core examines no reference after this limit, and no reference in a text after one with a wrong form.
 
@@ -198,7 +202,8 @@ Core keeps the nodes and the order as built, and adds no default value.
   3. After the delete of its owner, the new owner has access.
 
 ## Out of scope
-- The other node types, scripts, jumps, and a LOOP over an object.
+- The other node types, jumps, and a LOOP over an object.
+- The form and the errors of a script (workflows-scripts spec).
 - The time limit, the retry, the error handling and the paging of a node.
 - The share, the release, the history, the autosave and the execution of a workflow.
 - A change of `layout` without a new revision number.

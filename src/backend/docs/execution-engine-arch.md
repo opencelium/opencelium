@@ -629,9 +629,9 @@ Another node reads the result with `{#script_1.result.$.open}`. The list of inpu
 - The text that a script throws is data. Only Edit sees it, with the masking rules.
 - The lines of `console.log` are data too. They go to the full log, with a size limit and with the masking rules.
 - The only script language is JavaScript, because each language needs its own sandbox.
-- A setting of the tenant turns the scripts on. An OpenCelium user must have a permission to write a script.
+- An OpenCelium user who can change a workflow can write a script in it. No setting turns the scripts off.
 
-The decision record of the scripts and the selection of the sandbox are [open decisions](#17-open-decisions).
+The sandbox is QuickJS, as WebAssembly inside the process of the engine (decision 80). The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of a script and its check at a save.
 
 ## 13. The threads, the limits and the memory
 
@@ -727,7 +727,6 @@ A planned stop of the application waits for the open requests and writes the jou
 
 These decisions are open on purpose. The first feature that needs one closes it.
 
-- **The scripts.** No decision record gives the script node and the key `$oc_script`. The record changes the clauses of decision 61 on the node types and on the keys that start with `$oc_`. The sandbox is also open. 2 candidates run in the process of the engine, without another program on the host: QuickJS in WebAssembly, and GraalJS with an isolate. A prototype must show the hard time limit and the hard memory limit. It must also show the speed of small calls, the isolation of 2 scripts and the behaviour of the scripts of OpenCelium 5.
 - **The addresses that a request can reach.** In the cloud mode, a request must not reach the network of the installation. Examples are a loopback address, a private IP address and the metadata address of a cloud. The rule must apply to each request of the engine and of a connector test, not only to a raw request node. It must examine the IP address at the moment of the HTTP connection, and the proxy URL. A self-host installation sends requests to its own network on purpose.
 - **The start of a run by a webhook:** the access levels, the secret of a webhook, and the storage of the start data of a run that waits.
 - **A kept value of an authentication step for more than 1 run.** Some external systems limit the number of tokens.

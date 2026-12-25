@@ -1,0 +1,152 @@
+# Workflows: the scripts
+
+## User story
+As an OpenCelium user, I want to write JavaScript in a workflow, so that a node can use a value that an expression cannot calculate.
+
+## Context
+An expression has no arithmetic, no loops and no dates (workflows-expressions spec). But a workflow often calculates a price or joins 2 lists. A script with a mistake cannot run, so core refuses it at the save. Sections 3.3, 3.4 and 6.1 of the architecture document apply, and section 12 of the [engine document](../../execution-engine-arch.md).
+
+## Scope
+This spec gives the form of a script, and its check at each save and in the check endpoint. The workflows spec gives a save, the form of an error and the form of a warning.
+
+A **script** is JavaScript code with a list of its inputs. It has 2 forms:
+
+- A **script node** gives its result to later nodes.
+- A `$oc_script` object gives its result to 1 field.
+
+```json
+{
+  "nodes": {
+    "script_1": {
+      "type": "script", "name": "Count the open tickets",
+      "inputs": { "tickets": "{#getTickets_1.rs.body.$.result}" },
+      "code": "const open = tickets.filter(t => t.state === 'open');\nreturn { open: open.length };"
+    },
+    "createReport_1": {
+      "type": "operation", "connector": "8b20d4", "method": "POST", "url": "{url}/reports",
+      "request": { "body": {
+        "Open": "{#script_1.result.$.open}",
+        "Phone": { "$oc_script": {
+          "inputs": { "raw": "{#getUser_1.rs.body.$.phone}" },
+          "code": "return raw.replace(/[^0-9+]/g, '');"
+        } }
+      } }
+    }
+  }
+}
+```
+
+| Field | Value |
+|---|---|
+| `code` | Necessary. The body of 1 JavaScript function. `return` gives the result. |
+| `inputs` | Optional. An object with 1 field for each input. The code reads an input as a variable with this name. |
+
+- A script node has no field in `order`, and it can have a `name`.
+- A `$oc_script` object has only the key `$oc_script`. It is the value of 1 path parameter, query parameter or header, the full `body`, or a value in it.
+- `url`, `contentType`, `condition` and `items` accept no script. A script node before the IF or the LOOP gives its result to them.
+
+**The inputs.**
+
+- An input name is an ID of the invoker-format spec, but without `-`. It is not a reserved word of JavaScript, for example `class`.
+- The value of an input is a JSON value. A text in it can hold references. A `$oc_expr` object in it is an expression.
+- A script gets no secret. Thus a reference to a secret global variable in an input is error 3 of the global-variables spec, also in a header.
+- In an input, a placeholder is only text. An expression gives the value of a public item, for example `{ "$oc_expr": "{url}" }`.
+- The engine reads no reference in `code`. The list of the inputs is necessary, because the engine must know which values it keeps.
+
+**The result of a script node.** `result` is a new part of a reference:
+
+| Reference | Value | Rule for the reader |
+|---|---|---|
+| `{#script_1.result}` | The full result | After that node |
+| `{#script_1.result.$.open}` | A part of the result | After that node |
+| `{#script_1[*].result.$.open}` | The value of each round | After the LOOP of that node |
+
+Each other rule for a reference of the workflows spec applies. Only a script node has `result`, and it has no `rs` and no `rq`.
+
+**The errors.** Core refuses a save in these cases:
+
+1. A field of a script is unknown, missing or incorrect, or `code` has only white space.
+2. `code` has a syntax error. Code that closes its function has one too, because the code after it is outside the script.
+3. A script or its check is above a limit, or the code is too deep for QuickJS.
+4. A `$oc_script` object is in an input of a script, or it is the full `path`, `query` or `header`.
+5. A `$oc_script` object is the value of a header `Authorization`, `Proxy-Authorization` or `Cookie`. Core cannot examine the result of a script, so it cannot apply the rule of a clear-text credential there.
+
+| Fixed limit (assumption) | Value |
+|---|---|
+| Characters of the code of 1 script | 50,000 |
+| Characters of the code of all scripts of a draft | 500,000 |
+| Scripts of a draft | 500 |
+| Inputs of 1 script | 50 |
+| Time of the check of 1 script | 1 second |
+| Memory of the check of 1 script | 32 MB |
+
+- For each script, core gives the first error of its code.
+- Core examines the code only in a new or changed node (workflows spec). Thus a busy core or a new version of QuickJS does not stop the save of a stored script.
+- After the first check above the time or the memory limit, core examines the code of no more scripts.
+- Error 2 also has the fields `line` and `column` in the code, from 1.
+- The `message` of error 2 gives the cause as QuickJS gives it. It can hold a word of the code, because only the sender reads it.
+- Core examines the code together with its input names. Thus `const tickets` with an input `tickets` is a syntax error.
+- Core does not run the code. An unknown variable or a missing `return` gives no error at a save.
+
+**The warnings.** Core keeps the workflow with a warning in these cases:
+
+1. `code` holds `{#`. The engine does not replace such a text.
+2. In an `operation` node, a text in an input holds a placeholder outside an expression.
+
+**The access.** An OpenCelium user who can change a workflow can write a script in it (workflows-access spec). No other permission and no setting is necessary, because a script is a part of its workflow, the same as each other node. The rules for a change by another OpenCelium user also apply to a script node. No application log line holds the code of a script.
+
+**Accepted risks.**
+
+- Core does not find a credential that an OpenCelium user types into `code` or into an input. Each OpenCelium user with `view` on the workflow can read it. A reference to the result of a script node can also put it into the 3 headers of error 5.
+- No setting turns the scripts off, and core uses QuickJS at each save. If QuickJS has a vulnerability, an admin must install an update or stop OpenCelium.
+
+## Acceptance criteria
+
+### The form
+
+- **WSC-01** Given the 2 forms of a script, when the owner saves, then core must keep them without a change.
+  1. A script without `inputs` gives no error.
+  2. An unknown field in a script gives an error.
+- **WSC-02** Given a syntax error in `code`, when the owner saves the workflow, then core must refuse it.
+  1. The error gives the `line` and the `column`.
+  2. The check endpoint gives the same error.
+  3. Code that closes its function gives an error, and core does not run it.
+- **WSC-03** Given a script above a limit, when the owner saves the workflow, then core must refuse it.
+  1. Core does not examine the code of a node without a change.
+- **WSC-04** Given a `$oc_script` object in the header `Authorization`, when the owner saves, then core must refuse the workflow.
+  1. The full `header` as a script gives an error.
+  2. A script in an input gives an error.
+
+### The references
+
+- **WSC-05** Given a reference to the result of an earlier script node, when the owner saves, then core must keep it.
+  1. A script node after the reader gives an error.
+  2. `rs` of a script node and `result` of an `operation` node give an error.
+- **WSC-06** Given an input with a reference to a later node, when the owner saves, then core must refuse the workflow.
+  1. An incorrect expression in an input gives an error.
+- **WSC-07** Given a secret global variable in an input, when the owner saves, then core must refuse the workflow.
+  1. A script in a header of a `request` node gives the same error.
+- **WSC-08** Given `{#` in `code`, when the owner saves the workflow, then the response must have a warning.
+  1. A read gives the same warning.
+  2. A placeholder in an input of an `operation` node gives a warning.
+
+### The access
+
+- **WSC-09** Given `edit`, when an OpenCelium user without a role adds a script, then core must keep it.
+  1. With `view`, the status code is 403.
+  2. A connector without `execute` gives the error of the workflows-access spec.
+
+## Out of scope
+- The run of a script: its result, its errors, its limits of time and memory, its lines in the run log, and dates.
+- The value of an input at a run, for example a missing value.
+- The scripts of an earlier OpenCelium version.
+- An endpoint that runs a script, and other script languages.
+- The code editor of the frontend.
+
+## Decisions that apply
+Decisions 3, 13, 19, 23, 55, 61, 62, 64, 65, 68, 69, 70, 72, 73, 74, 76 and 80.
+
+A new record is necessary for the sandbox of the scripts: QuickJS (decision 80). These features must follow it: the check of this spec, the run of a script and the change of old scripts. Rejected: GraalJS with an isolate, because it has native code for each platform. Also rejected: Nashorn, because it cannot stop a script without an end. It closes the open decision "The scripts" of the engine document. This feature changes 2 clauses of decision 61: the node types and the key `$oc_script`. It also changes the clause of decision 62 on the placeholders, and the clause of decision 64 on the place.
+
+## Open questions
+None.
