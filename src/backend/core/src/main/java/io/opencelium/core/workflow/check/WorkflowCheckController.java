@@ -73,7 +73,8 @@ class WorkflowCheckController {
 	@Operation(summary = "Check a workflow",
 			description = "The body is a workflow, as an HTTP client sends it for a make. The response names each error"
 					+ " of its fields, of its settings, of the fields of its nodes, of the order of its nodes, of the"
-					+ " requests, the expressions and the references of its nodes and of the limits of its draft."
+					+ " requests, the scripts, the expressions and the references of its nodes and of the limits of its"
+					+ " draft."
 					+ " A node with a connector on which the"
 					+ " OpenCelium user does not have the access level execute is also an error. The same applies to an"
 					+ " expression with a placeholder that names no public item of the connector of its node, to a node"
@@ -83,7 +84,7 @@ class WorkflowCheckController {
 					+ " secret global variable is an error too, and also a setting above an admin limit. Without the"
 					+ " field key, no workflow limit has the workflow. The response also gives a warning for each if,"
 					+ " each loop and each branch of a parallel without a node, for a reference whose path finds nothing in"
-					+ " the value of its global variable, for a"
+					+ " the value of its global variable, for the start of a reference in the code of a script, for a"
 					+ " header Authorization, Proxy-Authorization or Cookie with a global variable that is not secret, and"
 					+ " for a header Content-Type with another format than the field contentType of its node. A"
 					+ " workflow with errors also gets the status code 200. Core saves nothing. The field key is optional."

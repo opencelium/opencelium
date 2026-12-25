@@ -22,10 +22,10 @@ import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
 
 /**
  * The rules of a workflow: the fields of its body, its settings, the fields of each node by the type of the node, the
- * order of the nodes, the request, the expressions, the references, the connector and the global variables of the nodes,
- * and the limits of its draft. The examination names each error of the body, so that 1 response gives all of them: an
- * incorrect part hides no error of another part. The 1 exception is a draft with too many levels, which has only that
- * error, because the other rules go through the levels with recursion.
+ * order of the nodes, the request, the script, the expressions, the references, the connector and the global variables of
+ * the nodes, and the limits of its draft. The examination names each error of the body, so that 1 response gives all of
+ * them: an incorrect part hides no error of another part. The 1 exception is a draft with too many levels, which has only
+ * that error, because the other rules go through the levels with recursion.
  * <p>
  * The rules read no data of another feature. The caller gives the connectors that the OpenCelium user can use, the public
  * items of these connectors and the facts of the global variables as 3 functions. Their results take part in the same
@@ -293,6 +293,7 @@ public final class WorkflowRules {
 		connectors(draft, usableConnectors, findings);
 		GlobalVariableRules.examine(ReferenceRules.globalVariableTexts(draft, expressions), globalVariables, findings);
 		PlaceholderRules.examine(expressions, publicItems, findings);
+		ScriptRules.referencesInCode(draft, findings);
 		ContentTypeRules.examine(draft, findings);
 		ExpressionRules.quotedReferences(expressions, findings);
 		return findings.toResult(List.of());
@@ -375,9 +376,10 @@ public final class WorkflowRules {
 	 * The rules of the expressions come first, because the rules of the request, of the references and of the placeholders
 	 * use the places that they find. The rules of the references come after those of the request, and they stop when no more
 	 * error has space. The connectors, the global variables and the placeholders come after them, because only they can need
-	 * a query of the database. The warnings of the placeholders, then of the media types and of the quoted texts, come last:
-	 * 1 node can have more of them than the result has space for, and they must not hide a warning of a connector or of a
-	 * global variable.
+	 * a query of the database. The warnings of the placeholders, then of the codes of the scripts, of the media types and of
+	 * the quoted texts, come last: a workflow can have more of them than the result has space for, and they must not hide a
+	 * warning of a connector or of a global variable. A script has 1 warning for its code, so it comes before the others, of
+	 * which 1 node can have many.
 	 */
 	private static void draft(JsonPart draft, UnaryOperator<Set<String>> usableConnectors,
 			UnaryOperator<Map<String, Set<String>>> publicItems,
@@ -400,6 +402,7 @@ public final class WorkflowRules {
 		if (!errors.isFull()) {
 			PlaceholderRules.examine(expressions, publicItems, errors);
 		}
+		ScriptRules.referencesInCode(draft, errors);
 		ContentTypeRules.examine(draft, errors);
 		ExpressionRules.quotedReferences(expressions, errors);
 	}

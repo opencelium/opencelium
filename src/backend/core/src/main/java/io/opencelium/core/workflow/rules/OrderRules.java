@@ -109,8 +109,7 @@ final class OrderRules {
 	/** @return the number of the entries together with the entries in their lists, at each depth */
 	private static int numberOf(List<OrderEntry> entries) {
 		return entries.stream().mapToInt(entry -> 1 + switch (entry) {
-			case OrderEntry.Step _ -> 0;
-			case OrderEntry.Script _ -> throw new UnsupportedOperationException();
+			case OrderEntry.Step _, OrderEntry.Script _ -> 0;
 			case OrderEntry.If condition -> numberOf(condition.then()) + numberOf(condition.otherwise());
 			case OrderEntry.Loop loop -> numberOf(loop.body());
 			case OrderEntry.Parallel parallel -> parallel.branches().stream().mapToInt(OrderRules::numberOf).sum();
@@ -141,6 +140,7 @@ final class OrderRules {
 		}
 		return NodeRules.typeOf(nodes.at(alias)).map(type -> switch (type) {
 			case OPERATION, REQUEST -> new OrderEntry.Step(alias);
+			case SCRIPT -> new OrderEntry.Script(alias);
 			case IF -> new OrderEntry.If(alias, correctEntries(entry.at(THEN), nodes),
 					correctEntries(entry.at(ELSE), nodes));
 			case LOOP -> new OrderEntry.Loop(alias, correctEntries(entry.at(BODY), nodes));
@@ -157,7 +157,7 @@ final class OrderRules {
 	private static FieldTable fieldsOf(NodeType type) {
 		FieldTable each = FieldTable.of(necessary(ALIAS, ValueRules::anyText));
 		return switch (type) {
-			case OPERATION, REQUEST -> each;
+			case OPERATION, REQUEST, SCRIPT -> each;
 			case IF -> each.with(necessary(THEN, ValueRules::anyList), necessary(ELSE, ValueRules::anyList));
 			case LOOP -> each.with(necessary(BODY, ValueRules::anyList));
 			case PARALLEL -> each.with(necessary(BRANCHES, ValueRules.list(OrderRules::branches)));
@@ -258,7 +258,7 @@ final class OrderRules {
 			case IF -> isEmptyList(entry.at(THEN)) && isEmptyList(entry.at(ELSE)) ? Stream.of(entry) : Stream.empty();
 			case LOOP -> isEmptyList(entry.at(BODY)) ? Stream.of(entry) : Stream.empty();
 			case PARALLEL -> entry.at(BRANCHES).elements().filter(OrderRules::isEmptyList);
-			case OPERATION, REQUEST -> Stream.empty();
+			case OPERATION, REQUEST, SCRIPT -> Stream.empty();
 		};
 	}
 

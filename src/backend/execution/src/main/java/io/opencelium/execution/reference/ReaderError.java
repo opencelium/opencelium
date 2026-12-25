@@ -6,7 +6,7 @@ public enum ReaderError {
 	/** The workflow has no node with the alias. */
 	UNKNOWN_NODE,
 
-	/** The reference reads the request or the response of an IF, a LOOP or a Parallel, which sends no request. */
+	/** The reference reads the request or the response of an IF, a LOOP, a Parallel or a script, which sends no request. */
 	NO_REQUEST,
 
 	/** The reference reads the result of a node that is no script node. Only a script node has a result. */

@@ -47,14 +47,15 @@
  * <li>{@code access}: no entry class for other parts. Each of its endpoints makes 1 call of the share service, which holds
  * the rules of a share, with the service of {@code store} as the shared resource.</li>
  * <li>{@code rules}, {@code WorkflowRules}: the rules of the fields of a workflow, of its settings and of its nodes, of the
- * order of the nodes, of the request, the expressions with their placeholders, the references, the connector and the
- * global variables of the nodes, of the admin limits, and of the limits of the draft, each with its code. For a change,
- * they compare the settings and the nodes with the stored ones, and they are stricter for a sender who is not the owner
- * and who changes the order or a node. It takes the reader of a reference, the reader of an expression, the reader of the
- * names in the path of a URL and the address of a URL from the module {@code execution}, and the rules of a number and of
- * a text that the database keeps from the name {@code tenant::json}. It reads no connector, no global variable, no admin
- * setting and no stored workflow: {@code store} gives it the usable connectors, their public items, the facts of the
- * global variables, the admin limits, and the stored settings and nodes with their order.</li>
+ * order of the nodes, of the request, the script, the expressions with their placeholders, the references, the connector
+ * and the global variables of the nodes, of the admin limits, and of the limits of the draft, each with its code. For a
+ * change, they compare the settings and the nodes with the stored ones, and they are stricter for a sender who is not the
+ * owner and who changes the order or a node. It takes the reader of a reference, the reader of an expression, the form of
+ * the name of an input of a script, the reader of the names in the path of a URL and the address of a URL from the module
+ * {@code execution}, and the rules of a number and of a text that the database keeps from the name {@code tenant::json}.
+ * It reads no connector, no global variable, no admin setting and no stored workflow: {@code store} gives it the usable
+ * connectors, their public items, the facts of the global variables, the admin limits, and the stored settings and nodes
+ * with their order.</li>
  * <li>{@code settings}, {@code AppliedSettingsService}: the read of the admin settings, and the calculation of the settings
  * that the next run of a workflow uses. The part declares the 4 admin settings: the time zone of the tenant, and the 3
  * admin limits of the installation. It reads their values from the feature {@code settings}, and an admin changes them

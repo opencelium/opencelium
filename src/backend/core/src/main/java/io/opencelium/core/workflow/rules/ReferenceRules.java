@@ -200,8 +200,7 @@ final class ReferenceRules {
 	private static CheckCode codeOf(ReaderError error) {
 		return switch (error) {
 			case UNKNOWN_NODE -> CheckCode.REFERENCE_UNKNOWN_NODE;
-			case NO_REQUEST -> CheckCode.INVALID_REFERENCE;
-			case NO_RESULT -> throw new UnsupportedOperationException();
+			case NO_REQUEST, NO_RESULT -> CheckCode.INVALID_REFERENCE;
 			case NOT_BEFORE -> CheckCode.REFERENCE_NOT_BEFORE;
 			case OUTSIDE_LOOP -> CheckCode.REFERENCE_OUTSIDE_LOOP;
 			case ROUND_SELECTOR_COUNT -> CheckCode.ROUND_SELECTOR_COUNT;

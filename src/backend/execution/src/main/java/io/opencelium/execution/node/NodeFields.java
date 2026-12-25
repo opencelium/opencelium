@@ -160,7 +160,7 @@ final class NodeFields {
 		return switch (type instanceof String text ? NodeType.of(text).orElse(null) : null) {
 			case OPERATION -> true;
 			case REQUEST -> false;
-			case IF, LOOP, PARALLEL -> throw refusal(TYPE);
+			case SCRIPT, IF, LOOP, PARALLEL -> throw refusal(TYPE);
 			case null -> throw refusal(TYPE);
 		};
 	}

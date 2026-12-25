@@ -33,7 +33,7 @@ final class ContentTypeRules {
 		nodes.children().forEach(node -> NodeRules.typeOf(node).ifPresent(type -> {
 			switch (type) {
 				case OPERATION, REQUEST -> node(node, type == NodeType.OPERATION, findings);
-				case IF, LOOP, PARALLEL -> {
+				case SCRIPT, IF, LOOP, PARALLEL -> {
 				}
 			}
 		}));

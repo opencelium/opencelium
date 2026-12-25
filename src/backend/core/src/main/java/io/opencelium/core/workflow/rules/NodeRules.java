@@ -112,10 +112,11 @@ final class NodeRules {
 
 	/**
 	 * Finds the values that can hold references: the URL, the media type of the body, the condition of an IF, the items of
-	 * a LOOP and each value of a request. A field that the type of the node does not have, a value of another JSON type
-	 * than its field, and an expression in place of all path parameters, query parameters or headers have an error, so the
-	 * result leaves them out. The HTTP method and each name, for example of a header, are sent as they are and hold no
-	 * reference.
+	 * a LOOP, each value of a request, and the inputs of a script as 1 object. A field that the type of the node does not
+	 * have, a value of another JSON type than its field, and an expression in place of all path parameters, query parameters
+	 * or headers have an error, so the result leaves them out. The HTTP method and each name, for example of a header, are
+	 * sent as they are and hold no reference. The code of a script goes to the script engine as it is, so it holds none
+	 * either.
 	 *
 	 * @param node the value of an alias in the nodes of a draft, which can be any JSON value
 	 * @return the values, each a text or a JSON value that holds texts; none for a node without a correct type
@@ -124,6 +125,7 @@ final class NodeRules {
 		return typeOf(node).stream().flatMap(type -> switch (type) {
 			case OPERATION, REQUEST ->
 				Stream.concat(textsAt(node, URL, CONTENT_TYPE), requestValues(node.at(REQUEST_VALUES)));
+			case SCRIPT -> Stream.of(node.at(ScriptRules.INPUTS)).filter(JsonPart::isObject);
 			case IF -> textsAt(node, CONDITION);
 			case LOOP -> textsAt(node, ITEMS);
 			case PARALLEL -> Stream.empty();
@@ -134,7 +136,7 @@ final class NodeRules {
 	 * @param nodePart a part of a node that {@link #partsWithReferences} gives
 	 * @param value    the part itself, or a value in it
 	 * @return {@code true} when the value is at the place of an expression: the condition of an IF, the items of a LOOP, and
-	 *         in the values of a request each value with the key of an expression
+	 *         in the values of a request and in the inputs of a script each value with the key of an expression
 	 */
 	static boolean isExpression(JsonPart nodePart, JsonPart value) {
 		return CONDITION.equals(nodePart.step()) || ITEMS.equals(nodePart.step())
@@ -185,6 +187,8 @@ final class NodeRules {
 				withRequestFields(each, necessary(URL, ValueRules.textWith(NodeRules::startsAsUrlOfAnOperation)))
 					.with(necessary(CONNECTOR, ValueRules::anyText), optional("operation", ValueRules::anyText));
 			case REQUEST -> withRequestFields(each, necessary(URL, ValueRules.textWith(NodeRules::startsWithAnAddress)));
+			case SCRIPT -> each.with(necessary(ScriptRules.CODE, ScriptRules::code),
+					optional(ScriptRules.INPUTS, ValueRules.object(ScriptRules::inputs)));
 			case IF -> each.with(necessary(CONDITION, ValueRules::anyText));
 			case LOOP -> each.with(necessary(ITEMS, ValueRules::anyText),
 					optional("concurrency", ValueRules.wholeNumber(MIN_CONCURRENCY, MAX_CONCURRENCY)));

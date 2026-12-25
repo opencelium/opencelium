@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 
 import io.opencelium.common.workflow.OrderEntry;
+import io.opencelium.execution.reference.RoundSelector;
 import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
 import io.opencelium.execution.reference.WorkflowReference.NodeData;
@@ -37,7 +38,10 @@ final class ReadPlan {
 	/** The reads by the key of the value that the run keeps, as in each of the next maps. */
 	private final Map<DataKey, NodeRead> reads = new HashMap<>();
 
-	/** 1 reference for each kept value of the result of a node, by the alias of the node. */
+	/**
+	 * 1 reference for each kept value of the result of a node, by the alias of the node. The result is the request and the
+	 * response here, so a script is not in the map.
+	 */
 	private final Map<String, Map<DataKey, NodeData>> resultsOfNode = new HashMap<>();
 
 	private final Map<DataKey, StartData> startData = new HashMap<>();
@@ -137,9 +141,8 @@ final class ReadPlan {
 		for (OrderEntry entry : entries) {
 			loopsAround.put(entry.alias(), loops);
 			switch (entry) {
-				case OrderEntry.Step _ -> {
+				case OrderEntry.Step _, OrderEntry.Script _ -> {
 				}
-				case OrderEntry.Script _ -> throw new UnsupportedOperationException();
 				case OrderEntry.If condition -> {
 					addLoops(condition.then(), loops);
 					addLoops(condition.otherwise(), loops);
@@ -159,13 +162,10 @@ final class ReadPlan {
 		DataKey key = DataKey.ofKeptValue(reference);
 		switch (reference) {
 			case NodeData data -> {
-				List<String> ofNode = loopsAround(data.alias());
-				int commonLoops = ofNode.size() - data.rounds().size();
 				resultsOfNode.computeIfAbsent(data.alias(), _ -> new HashMap<>()).put(key, data);
-				ofNode.subList(commonLoops, ofNode.size()).forEach(loop -> add(readsOfRounds, loop, key));
-				addRead(reader, new NodeRead(key, data.rounds(), commonLoops, 1));
+				addReadOfNode(reader, key, data.alias(), data.rounds());
 			}
-			case ScriptResult _ -> throw new UnsupportedOperationException();
+			case ScriptResult result -> addReadOfNode(reader, key, result.alias(), result.rounds());
 			case StartData data -> {
 				startData.put(key, data);
 				addRead(reader, new NodeRead(key, List.of(), 0, 1));
@@ -178,6 +178,17 @@ final class ReadPlan {
 				// The end of the round is the end of these reads.
 			}
 		}
+	}
+
+	/**
+	 * @param alias  the alias of the node with the value
+	 * @param rounds the round selectors of the reference, 1 for each LOOP around the node that is not around the reader
+	 */
+	private void addReadOfNode(String reader, DataKey key, String alias, List<RoundSelector> rounds) {
+		List<String> ofNode = loopsAround(alias);
+		int commonLoops = ofNode.size() - rounds.size();
+		ofNode.subList(commonLoops, ofNode.size()).forEach(loop -> add(readsOfRounds, loop, key));
+		addRead(reader, new NodeRead(key, rounds, commonLoops, 1));
 	}
 
 	/** @param read the read with 1 end, which is the end of this reader or of a LOOP around it */

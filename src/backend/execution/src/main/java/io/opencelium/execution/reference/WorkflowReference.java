@@ -21,7 +21,7 @@ public sealed interface WorkflowReference {
 	default int filterConditions() {
 		return switch (this) {
 			case NodeData data -> data.path().filterConditions();
-			case ScriptResult _ -> throw new UnsupportedOperationException();
+			case ScriptResult result -> result.path().filterConditions();
 			case RoundElement element -> element.path().filterConditions();
 			case RoundNumber _ -> 0;
 			case StartData data -> data.path().filterConditions();
@@ -103,6 +103,15 @@ public sealed interface WorkflowReference {
 	 */
 	record ScriptResult(String alias, List<RoundSelector> rounds, ReferencePath path,
 			boolean optional) implements WorkflowReference {
+
+		public ScriptResult {
+			rounds = List.copyOf(rounds);
+		}
+
+		@Override
+		public String toString() {
+			return "ScriptResult[rounds=" + rounds.size() + ", optional=" + optional + "]";
+		}
 
 	}
 

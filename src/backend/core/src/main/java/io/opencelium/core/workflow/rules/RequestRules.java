@@ -59,7 +59,7 @@ final class RequestRules {
 			switch (type) {
 				case OPERATION -> new RequestRules(true, expressions, errors).node(node);
 				case REQUEST -> new RequestRules(false, expressions, errors).node(node);
-				case IF, LOOP, PARALLEL -> {
+				case SCRIPT, IF, LOOP, PARALLEL -> {
 				}
 			}
 		}));

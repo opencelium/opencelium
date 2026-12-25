@@ -46,7 +46,8 @@ record DataKey(String source, ReferencePath path, boolean forRounds) implements 
 		return switch (reference) {
 			case NodeData data ->
 				new DataKey(data.alias() + textOf(data.rounds()) + '.' + data.part(), data.path(), false);
-			case ScriptResult _ -> throw new UnsupportedOperationException();
+			case ScriptResult result ->
+				new DataKey(result.alias() + textOf(result.rounds()) + ".result", result.path(), false);
 			case RoundElement element -> new DataKey(element.alias() + ".item", element.path(), false);
 			case RoundNumber number -> new DataKey(number.alias() + ".index", FULL_VALUE, false);
 			case StartData data -> new DataKey(Alias.WEBHOOK + '.' + data.part(), data.path(), false);
@@ -72,7 +73,7 @@ record DataKey(String source, ReferencePath path, boolean forRounds) implements 
 			case NodeData data when data.part() == NodePart.REQUEST_HEADER || data.part() == NodePart.RESPONSE_HEADER ->
 				FULL_VALUE;
 			case NodeData data -> data.path();
-			case ScriptResult _ -> throw new UnsupportedOperationException();
+			case ScriptResult result -> result.path();
 			case StartData data when data.part() == StartPart.HEADER -> FULL_VALUE;
 			case StartData data -> data.path();
 			case GlobalParam param -> param.path();

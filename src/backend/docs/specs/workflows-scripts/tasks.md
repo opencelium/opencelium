@@ -8,14 +8,7 @@ When a task is done, its PR replaces the task with its done stub.
 Until task 3 is done, core keeps a script without an examination of its code. No engine executes a run before the feature of the flow. Thus no script and no text of a script leaves OpenCelium, also before task 4.
 
 ## Task 1: feat(core): keep a script node in a workflow
-- **Criteria:** WSC-01 (a script node), WSC-05, WSC-06, WSC-07 (a script node), WSC-08 (`{#` in the code), WSC-09
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts (the errors, the order of the rules), Risks; architecture: 3.2, 3.3, 6.1, decisions 61, 64, 68, 69, 70; execution-engine-arch: section 12; the workflows spec
-- **Function:** An OpenCelium user saves and reads a workflow with a script node. A later node can hold a reference to the result of that node, and a wrong reader gets an error.
-- **Tests:** ScriptNodeRulesTest, ReferenceRulesTest, OrderRulesTest, SecretPlaceRulesTest (unit, `core.workflow.rules`); InputNameTest (unit, `execution.script`); WorkflowReferenceTest, ReaderRuleTest (unit, `execution.reference`); NodePreparationTest (unit, `execution.node`); WorkflowScriptIntegrationTest (full application, `core.workflow.store`)
-- **Hand test:** 1. Save the example of the spec with `script_1`; expect the status code 201. 2. Move the script node after its reader; expect `reference-not-before`. 3. Name an input `class`; expect `invalid-input-name`. 4. Put `{#x}` into the code; expect a warning at the save and at the read. 5. Read `{#script_1.rs.body}` in a later node; expect `invalid-reference`.
-- **Size:** approximately 450 lines, above the target: the node type, its reference and its rules need each other for a save.
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** WSC-01 (a script node), WSC-05, WSC-06, WSC-07 (a script node), WSC-08 (`{#` in the code), WSC-09. **Status:** done
 
 ## Task 2: feat(core): permit a script in a field, an if and a loop
 - **Criteria:** WSC-01 (each place of `$oc_script`), WSC-04, WSC-07 (a header, a script as `url`), WSC-08 (a placeholder in an input)

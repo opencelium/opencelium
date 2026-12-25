@@ -67,9 +67,14 @@ public final class ReaderRule {
 	public Set<ReaderError> examine(String reader, WorkflowReference reference) {
 		Set<ReaderError> errors = EnumSet.noneOf(ReaderError.class);
 		Place place = places.get(reader);
-		if (reference instanceof NodeData data) {
-			errorOfTheNode(data, place).ifPresent(errors::add);
-		}
+		Optional<ReaderError> ofTheNode = switch (reference) {
+			case NodeData data ->
+				errorOfTheNode(data.alias(), data.rounds(), OrderEntry.Step.class, ReaderError.NO_REQUEST, place);
+			case ScriptResult result ->
+				errorOfTheNode(result.alias(), result.rounds(), OrderEntry.Script.class, ReaderError.NO_RESULT, place);
+			case RoundElement _, RoundNumber _, StartData _, GlobalParam _ -> Optional.empty();
+		};
+		ofTheNode.ifPresent(errors::add);
 		loopsOf(reference).forEach(loop -> errorOfTheLoop(loop, place).ifPresent(errors::add));
 		return errors;
 	}
@@ -77,15 +82,18 @@ public final class ReaderRule {
 	/** @return the alias of each LOOP whose current round the reference reads */
 	private static Stream<String> loopsOf(WorkflowReference reference) {
 		return switch (reference) {
-			case NodeData data -> Stream.concat(data.rounds().stream().flatMap(ReaderRule::loopOf),
-					data.path().indexLoops().stream());
-			case ScriptResult _ -> throw new UnsupportedOperationException();
+			case NodeData data -> loopsOf(data.rounds(), data.path());
+			case ScriptResult result -> loopsOf(result.rounds(), result.path());
 			case RoundElement element ->
 				Stream.concat(Stream.of(element.alias()), element.path().indexLoops().stream());
 			case RoundNumber number -> Stream.of(number.alias());
 			case StartData data -> data.path().indexLoops().stream();
 			case GlobalParam param -> param.path().indexLoops().stream();
 		};
+	}
+
+	private static Stream<String> loopsOf(List<RoundSelector> rounds, ReferencePath path) {
+		return Stream.concat(rounds.stream().flatMap(ReaderRule::loopOf), path.indexLoops().stream());
 	}
 
 	private static Stream<String> loopOf(RoundSelector round) {
@@ -95,16 +103,23 @@ public final class ReaderRule {
 		};
 	}
 
-	/** @param reader the place of the reader; {@code null} when the order does not name it */
-	private Optional<ReaderError> errorOfTheNode(NodeData data, Place reader) {
-		if (!aliases.contains(data.alias())) {
+	/**
+	 * @param alias         the alias of the node with the data
+	 * @param rounds        the round selectors of the reference
+	 * @param kind          the kind of the entries whose nodes have such data
+	 * @param ofAnotherKind the error for a node with an entry of another kind
+	 * @param reader        the place of the reader; {@code null} when the order does not name it
+	 */
+	private Optional<ReaderError> errorOfTheNode(String alias, List<RoundSelector> rounds,
+			Class<? extends OrderEntry> kind, ReaderError ofAnotherKind, Place reader) {
+		if (!aliases.contains(alias)) {
 			return Optional.of(ReaderError.UNKNOWN_NODE);
 		}
-		Place node = places.get(data.alias());
-		if (node != null && !(node.entry() instanceof OrderEntry.Step)) {
-			return Optional.of(ReaderError.NO_REQUEST);
+		Place node = places.get(alias);
+		if (node != null && !kind.isInstance(node.entry())) {
+			return Optional.of(ofAnotherKind);
 		}
-		return node == null || reader == null ? Optional.empty() : errorOfThePlace(node, reader, data.rounds().size());
+		return node == null || reader == null ? Optional.empty() : errorOfThePlace(node, reader, rounds.size());
 	}
 
 	/**
@@ -162,8 +177,7 @@ public final class ReaderRule {
 	/** Only 1 of the 2 lists of an IF executes, so they are different lists, the same as 2 branches of a Parallel. */
 	private static List<List<OrderEntry>> listsOf(OrderEntry entry) {
 		return switch (entry) {
-			case OrderEntry.Step _ -> List.of();
-			case OrderEntry.Script _ -> throw new UnsupportedOperationException();
+			case OrderEntry.Step _, OrderEntry.Script _ -> List.of();
 			case OrderEntry.If condition -> List.of(condition.then(), condition.otherwise());
 			case OrderEntry.Loop loop -> List.of(loop.body());
 			case OrderEntry.Parallel parallel -> parallel.branches();

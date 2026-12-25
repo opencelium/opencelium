@@ -11,12 +11,14 @@ import io.opencelium.execution.ocel.PatternBudget;
 
 /**
  * The rules of the expressions of the nodes: the condition of an IF, the items of a LOOP, and each expression in the
- * values of a request. {@link ExpressionReader} reads each of them, so a run reads an expression in the same way. An
- * incorrect expression has 1 error, with the position of its first incorrect character. A correct expression has a warning
- * when a quoted text of it holds the start of a reference, because a run replaces no reference there.
+ * values of a request or of the inputs of a script. {@link ExpressionReader} reads each of them, so a run reads an
+ * expression in the same way. An incorrect expression has 1 error, with the position of its first incorrect character. A
+ * correct expression has a warning when a quoted text of it holds the start of a reference, because a run replaces no
+ * reference there.
  * <p>
- * In a request, an expression is an object with only the key {@value #EXPRESSION} and a text. Each other key that starts
- * with {@value #MARKER_START} is an error, so that a new marker never gets a second meaning in a stored workflow.
+ * In a request and in an input, an expression is an object with only the key {@value #EXPRESSION} and a text. Each other
+ * key that starts with {@value #MARKER_START} is an error, so that a new marker never gets a second meaning in a stored
+ * workflow.
  * <p>
  * The patterns of an expression can need much time, and a workflow of a few MB has space for thousands of them. So the
  * patterns of a workflow have their limits together, and these rules read no more expressions above one of them. For the
@@ -71,6 +73,8 @@ final class ExpressionRules {
 			case IF, LOOP -> NodeRules.partsWithReferences(node).forEach(this::expression);
 			// The URL and the media type are texts. Only an object can hold an expression, so the rules find none in them.
 			case OPERATION, REQUEST -> NodeRules.partsWithReferences(node).forEach(this::values);
+			// The key of an input is its name and no marker, so only the value of each input can hold an expression.
+			case SCRIPT -> NodeRules.partsWithReferences(node).flatMap(JsonPart::children).forEach(this::values);
 			case PARALLEL -> {
 			}
 		}
@@ -81,7 +85,7 @@ final class ExpressionRules {
 	 * beside {@value #EXPRESSION} is an unknown field. The levels of the draft are in their limit, so the recursion has
 	 * a limit too.
 	 *
-	 * @param value any JSON value of the request of a node
+	 * @param value any JSON value of the request of a node, or the value of an input of a script
 	 */
 	private void values(JsonPart value) {
 		boolean isExpression = value.has(EXPRESSION);

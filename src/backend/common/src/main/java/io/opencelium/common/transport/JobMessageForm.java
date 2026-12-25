@@ -20,6 +20,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.common.workflow.NodeType;
 import io.opencelium.common.workflow.OrderEntry;
 
 /**
@@ -28,7 +29,8 @@ import io.opencelium.common.workflow.OrderEntry;
  * <p>
  * Each object of the form has exactly its fields. A change of the form needs a new format number when a released engine
  * knows the old one, because the reader refuses a field that it does not know. An entry of the order has no field with its
- * type: its lists tell the type.
+ * type: its lists tell the type. The entry of a script and the entry of a node that sends a request have only the alias, so
+ * the type of the node with that alias tells which of the 2 it is.
  */
 public final class JobMessageForm {
 
@@ -43,6 +45,8 @@ public final class JobMessageForm {
 	private static final String WORKFLOW = "workflow";
 
 	private static final String NODES = "nodes";
+
+	private static final String TYPE = "type";
 
 	private static final String ORDER = "order";
 
@@ -139,8 +143,7 @@ public final class JobMessageForm {
 
 	private static Map<String, Object> fieldsOf(OrderEntry entry) {
 		return switch (entry) {
-			case OrderEntry.Step step -> Map.of(ALIAS, step.alias());
-			case OrderEntry.Script _ -> throw new UnsupportedOperationException();
+			case OrderEntry.Step _, OrderEntry.Script _ -> Map.of(ALIAS, entry.alias());
 			case OrderEntry.If decision -> Map.of(ALIAS, decision.alias(), THEN, fieldsOfEach(decision.then()), ELSE,
 					fieldsOfEach(decision.otherwise()));
 			case OrderEntry.Loop loop -> Map.of(ALIAS, loop.alias(), BODY, fieldsOfEach(loop.body()));
@@ -170,9 +173,10 @@ public final class JobMessageForm {
 		Map<?, ?> fields = object(value,
 				Set.of(RUN, TENANT, STARTED_BY, START_BEFORE, WORKFLOW, SETTINGS, LIMITS));
 		Map<?, ?> workflow = object(fields.get(WORKFLOW), Set.of(NODES, ORDER));
+		Map<String, Object> nodes = nodesOf(valueOf(workflow, NODES, Map.class));
 		return new JobMessage(text(fields, RUN), TenantId.of(text(fields, TENANT)), text(fields, STARTED_BY),
-				Instant.parse(text(fields, START_BEFORE)), nodesOf(valueOf(workflow, NODES, Map.class)),
-				entriesOf(workflow.get(ORDER)), settingsOf(fields.get(SETTINGS)), limitsOf(fields.get(LIMITS)));
+				Instant.parse(text(fields, START_BEFORE)), nodes, entriesOf(workflow.get(ORDER), nodes),
+				settingsOf(fields.get(SETTINGS)), limitsOf(fields.get(LIMITS)));
 	}
 
 	private static Map<String, Object> nodesOf(Map<?, ?> nodes) {
@@ -181,29 +185,41 @@ public final class JobMessageForm {
 		return byAlias;
 	}
 
-	private static List<OrderEntry> entriesOf(Object value) {
-		return list(value).stream().map(JobMessageForm::entryOf).toList();
+	private static List<OrderEntry> entriesOf(Object value, Map<String, Object> nodes) {
+		return list(value).stream().map(entry -> entryOf(entry, nodes)).toList();
 	}
 
-	private static OrderEntry entryOf(Object value) {
+	private static OrderEntry entryOf(Object value, Map<String, Object> nodes) {
 		if (!(value instanceof Map<?, ?> entry)) {
 			throw anotherForm();
 		}
 		Set<?> fields = entry.keySet();
 		if (fields.equals(Set.of(ALIAS))) {
-			return new OrderEntry.Step(text(entry, ALIAS));
+			String alias = text(entry, ALIAS);
+			return isScript(nodes.get(alias)) ? new OrderEntry.Script(alias) : new OrderEntry.Step(alias);
 		}
 		if (fields.equals(Set.of(ALIAS, THEN, ELSE))) {
-			return new OrderEntry.If(text(entry, ALIAS), entriesOf(entry.get(THEN)), entriesOf(entry.get(ELSE)));
+			return new OrderEntry.If(text(entry, ALIAS), entriesOf(entry.get(THEN), nodes),
+					entriesOf(entry.get(ELSE), nodes));
 		}
 		if (fields.equals(Set.of(ALIAS, BODY))) {
-			return new OrderEntry.Loop(text(entry, ALIAS), entriesOf(entry.get(BODY)));
+			return new OrderEntry.Loop(text(entry, ALIAS), entriesOf(entry.get(BODY), nodes));
 		}
 		if (fields.equals(Set.of(ALIAS, BRANCHES))) {
 			return new OrderEntry.Parallel(text(entry, ALIAS),
-					list(entry.get(BRANCHES)).stream().map(JobMessageForm::entriesOf).toList());
+					list(entry.get(BRANCHES)).stream().map(branch -> entriesOf(branch, nodes)).toList());
 		}
 		throw anotherForm();
+	}
+
+	/**
+	 * The form gives no rule for a node, so a node without a correct type is no other form of the job message.
+	 *
+	 * @param node the node of an entry; {@code null} when no node has the alias
+	 */
+	private static boolean isScript(Object node) {
+		return node instanceof Map<?, ?> fields && fields.get(TYPE) instanceof String type
+				&& NodeType.of(type).filter(NodeType.SCRIPT::equals).isPresent();
 	}
 
 	private static RunSettings settingsOf(Object value) {
