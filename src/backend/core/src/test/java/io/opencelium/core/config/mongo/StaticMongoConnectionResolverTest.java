@@ -498,10 +498,10 @@ class StaticMongoConnectionResolverTest {
 	@Test
 	void controlCharacterInTheDatabaseNameShowsAsAQuestionMark() {
 		environment.setProperty(MONGODB_HOST, "db.example");
-		environment.setProperty(MONGODB_DATABASE, "bad name\u001B[2J");
+		environment.setProperty(MONGODB_DATABASE, "bad name\u001Bc");
 
 		assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> resolver(SELF_HOST))
-				.withMessageContaining("'bad name?[2J'").withMessageNotContaining("\u001B");
+				.withMessageContaining("'bad name?c'").withMessageNotContaining("\u001B");
 	}
 
 	@Test

@@ -177,8 +177,9 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 		if (!MongoConnection.hasValidAddress(uri)) {
 			throw new BootstrapPropertyException(MONGODB_URI, "'" + MongoConnection.maskUnparsed(uri)
 					+ "' is not a valid MongoDB connection string: a host, a port or the database name is wrong, or the"
-					+ " login has no '@' before the host. A port has 1 to 5 digits, mongodb+srv takes no port, an IPv6"
-					+ " address needs square brackets, and a database name has no '/'. For a login, " + ENCODING_HINT
+					+ " login has no '@' before the host. The URI starts with mongodb:// or mongodb+srv://. A port has"
+					+ " 1 to 5 digits, mongodb+srv takes 1 host and no port, an IPv6 address needs square brackets, and"
+					+ " a database name has no '/'. For a login, " + ENCODING_HINT
 					+ ". Only the '@' before the host stays as it is.");
 		}
 		ConnectionString connectionString;
@@ -210,7 +211,7 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 
 	private static BootstrapPropertyException unresolvedPlaceholder(String uri, PlaceholderLookup lookup) {
 		Matcher named = URI_PLACEHOLDER.matcher(uri);
-		if (!named.matches()) {
+		if (!named.matches() && MongoConnection.hasValidAddress(uri)) {
 			named = PASSWORD_PLACEHOLDER.matcher(uri);
 		}
 		if (named.matches()) {
@@ -319,8 +320,9 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 
 	private static BootstrapPropertyException wrongHost(String property) {
 		return new BootstrapPropertyException(property, property + " is not the address of a server. Use a host name,"
-				+ " an IPv4 address or an IPv6 address in square brackets, and set the login with " + MONGODB_USERNAME
-				+ " and " + MONGODB_PASSWORD + ".", "Correct " + property + ".", null);
+				+ " an IPv4 address or an IPv6 address in square brackets, with an optional port of 1 to 5 digits. Set"
+				+ " the login with " + MONGODB_USERNAME + " and " + MONGODB_PASSWORD + ".", "Correct " + property + ".",
+				null);
 	}
 
 	private static BootstrapPropertyException withoutUsername(String property) {
@@ -342,7 +344,8 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 			MongoNamespace.checkDatabaseNameValidity(database);
 		}
 		catch (IllegalArgumentException ex) {
-			throw new BootstrapPropertyException(property, "'" + TerminalText.printable(database)
+			// The value can be a whole URI in the wrong property, so it is masked as one.
+			throw new BootstrapPropertyException(property, "'" + MongoConnection.redact(database)
 					+ "' is not a valid MongoDB database name: " + printable(ex) + ".", ex);
 		}
 	}

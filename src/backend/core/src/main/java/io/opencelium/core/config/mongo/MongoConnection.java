@@ -41,7 +41,7 @@ public record MongoConnection(ConnectionString connectionString, String database
 	private static final String HOST = "(?:[^:/?#@%\\[\\],]+|\\[[0-9A-Fa-f:.]+(?:%[^\\]/?@]*)?]"
 			+ "|%2[Ff][^:/?@,]*\\.sock)";
 
-	private static final String HOSTS = HOST + "(?::\\d{1,5})?(?:," + HOST + "(?::\\d{1,5})?)*";
+	private static final String HOSTS = HOST + "(?::\\d{1,5})?(?:," + HOST + "(?::\\d{1,5})?)*+";
 
 	private static final String DATABASE_AND_OPTIONS = "(?:/[^/?@]*)?(?:\\?[^@]*)?";
 
