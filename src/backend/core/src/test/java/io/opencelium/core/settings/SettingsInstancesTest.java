@@ -22,6 +22,7 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.SettingsRequests;
 
+import static io.opencelium.core.testsupport.assertion.HttpAssertions.assertStatusCode;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -45,15 +46,15 @@ class SettingsInstancesTest {
 		try (ConfigurableApplicationContext first = start(); ConfigurableApplicationContext second = start()) {
 			String sessionJwt = logInAsTheDefaultAdmin(first);
 			HttpResponse<String> before = send(second, sessionJwt, "GET", null);
-			assertThat(before.statusCode()).as("the status code of the read before the change").isEqualTo(200);
+			assertStatusCode("read before the change", before, 200);
 			assertThat((Integer) JsonPath.read(before.body(), SettingsRequests.valuePath("broker.port")))
 					.as("the port before the change").isEqualTo(5672);
 
 			HttpResponse<String> change = send(first, sessionJwt, "PATCH", "{\"broker\": {\"port\": 5673}}");
-			assertThat(change.statusCode()).as("the status code of the change").isEqualTo(200);
+			assertStatusCode("change", change, 200);
 
 			HttpResponse<String> read = send(second, sessionJwt, "GET", null);
-			assertThat(read.statusCode()).isEqualTo(200);
+			assertStatusCode("read after the change", read, 200);
 			assertThat((Integer) JsonPath.read(read.body(), SettingsRequests.valuePath("broker.port")))
 					.isEqualTo(5673);
 		}
@@ -70,7 +71,7 @@ class SettingsInstancesTest {
 		HttpResponse<String> login = HTTP.send(HttpRequest.newBuilder(uri(instance, LoginRequests.LOGIN_PATH))
 				.header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
 				.POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
-		assertThat(login.statusCode()).as("the status code of the login").isEqualTo(200);
+		assertStatusCode("login", login, 200);
 		return JsonPath.read(login.body(), "$.sessionJwt");
 	}
 

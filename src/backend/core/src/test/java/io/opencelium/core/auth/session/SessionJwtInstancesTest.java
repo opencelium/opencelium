@@ -24,6 +24,7 @@ import io.opencelium.core.testsupport.CoreStartup;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 
+import static io.opencelium.core.testsupport.assertion.HttpAssertions.assertStatusCode;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -48,7 +49,7 @@ class SessionJwtInstancesTest {
 
 			HttpResponse<String> me = me(second, sessionJwt);
 
-			assertThat(me.statusCode()).isEqualTo(200);
+			assertStatusCode("read of the own account", me, 200);
 			assertThat((String) JsonPath.read(me.body(), "$.username")).isEqualTo(SetupContext.DEFAULT_ADMIN_USERNAME);
 		}
 		assertThat(signingKeyCount()).isEqualTo(1);
@@ -64,7 +65,7 @@ class SessionJwtInstancesTest {
 		try (ConfigurableApplicationContext again = start()) {
 			HttpResponse<String> me = me(again, sessionJwt);
 
-			assertThat(me.statusCode()).isEqualTo(200);
+			assertStatusCode("read of the own account", me, 200);
 			assertThat((String) JsonPath.read(me.body(), "$.username")).isEqualTo(SetupContext.DEFAULT_ADMIN_USERNAME);
 		}
 	}
@@ -81,7 +82,7 @@ class SessionJwtInstancesTest {
 		HttpResponse<String> login = HTTP.send(HttpRequest.newBuilder(uri(instance, LoginRequests.LOGIN_PATH))
 				.header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
 				.POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
-		assertThat(login.statusCode()).as("the status code of the login").isEqualTo(200);
+		assertStatusCode("login", login, 200);
 		return JsonPath.read(login.body(), "$.sessionJwt");
 	}
 
