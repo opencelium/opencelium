@@ -1,8 +1,10 @@
 package io.opencelium.core.variables.store;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import org.bson.Document;
@@ -29,8 +31,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * delete carry the condition with the access level that each of them needs.
  * <p>
  * The read of the global variables that a workflow names has no condition of the access control, because the check of a
- * workflow must know a secret global variable also without an access level on it. The service examines the access level,
- * and gives a value only to an OpenCelium user who can use the global variable.
+ * workflow must know a secret global variable also without an access level on it, and a run has the access levels of the
+ * owner of the workflow. The service examines the access level, and gives a value only to an OpenCelium user or to a run
+ * that can use the global variable.
  * <p>
  * The read of the ACL entries has no condition of the access control. It gives only the owner and the ACL entries, and
  * the service examines the access level on them. The write of the ACL entries carries the condition with the access level
@@ -105,14 +108,31 @@ class GlobalVariableRepository {
 	 * @throws IllegalStateException when a stored ACL entry of 1 of these global variables is unreadable
 	 */
 	List<GlobalVariableSummary> findSummariesByNames(Set<String> names, boolean withValues) {
+		List<GlobalVariableSummary> found = new ArrayList<>();
+		forEachSummaryByNames(names, withValues, found::add);
+		return found;
+	}
+
+	/**
+	 * Gives the summaries of {@link #findSummariesByNames} to the action, 1 at a time, because the values of all these
+	 * global variables together can be too large for the memory.
+	 *
+	 * @param names      the names to look for; no name makes no query
+	 * @param withValues {@code true} when the action also needs the stored values
+	 * @param action     gets the summary of each global variable of the current tenant with 1 of the names, in no order
+	 * @throws IllegalStateException when a stored ACL entry of 1 of these global variables is unreadable
+	 */
+	void forEachSummaryByNames(Set<String> names, boolean withValues, Consumer<GlobalVariableSummary> action) {
+		if (names.isEmpty()) {
+			return;
+		}
 		Set<String> nameKeys = names.stream().map(GlobalVariableDocument::nameKeyOf).collect(Collectors.toSet());
-		return documents
-			.findFields(GlobalVariableDocument.class, where(GlobalVariableDocument.NAME_KEY).in(nameKeys),
-					Sort.unsorted(), GlobalVariableSummary.fields(withValues))
-			.stream()
-			.filter(fields -> names.contains(fields.getString(GlobalVariableDocument.NAME)))
-			.map(GlobalVariableSummary::of)
-			.toList();
+		documents.forEachFields(GlobalVariableDocument.class, where(GlobalVariableDocument.NAME_KEY).in(nameKeys),
+				fields -> {
+					if (names.contains(fields.getString(GlobalVariableDocument.NAME))) {
+						action.accept(GlobalVariableSummary.of(fields));
+					}
+				}, GlobalVariableSummary.fields(withValues));
 	}
 
 	/**

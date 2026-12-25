@@ -6,6 +6,7 @@ import java.util.Base64;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -79,6 +80,9 @@ import io.opencelium.core.variables.use.WorkflowKeyAccess;
  * The check of a workflow reads the global variables that the workflow names with {@link #findForCheck}. That read also
  * finds a global variable without an access level for the OpenCelium user, because the check must know a secret one. It
  * gives a value and the addresses of a secret only to an OpenCelium user with the access level {@code execute}.
+ * <p>
+ * The start of a run reads them with {@link #forEachForRun}, for the owner of the workflow. The examination of the access
+ * level and of the workflow limit, and the value, come from the same read.
  * <p>
  * The class, {@link #readForChange}, {@link #update} and {@link #delete} are public because the part {@code edit} uses
  * them, {@link #findForCheck} is public because the part {@code facts} uses it, and {@link #forEachForRun} is public
@@ -321,7 +325,7 @@ public class GlobalVariableService implements SharedResource {
 			boolean withValues) {
 		return variables.findSummariesByNames(names, withValues)
 			.stream()
-			.map(stored -> forCheck(stored, workflowKey, canUse(user, stored.rule())))
+			.map(stored -> forCheck(stored, workflowKey, canUse(access.levelOf(user.userId(), stored.rule()))))
 			.toList();
 	}
 
@@ -341,7 +345,13 @@ public class GlobalVariableService implements SharedResource {
 	 */
 	public void forEachForRun(RunOwner owner, String workflowKey, Collection<String> names,
 			Consumer<GlobalVariableForRun> action) {
-		throw new UnsupportedOperationException();
+		// Not Set.copyOf: a person can choose many names with 1 hash code, and only a HashSet stays fast then.
+		variables.forEachSummaryByNames(new HashSet<>(names), true, stored -> {
+			if (canUse(owner.levelOf(stored.rule())) && stored.permits(workflowKey)) {
+				action.accept(new GlobalVariableForRun(stored.name(), StoredJson.fromStored(stored.storedValue()),
+						stored.secret(), stored.addresses()));
+			}
+		});
 	}
 
 	/**
@@ -379,14 +389,17 @@ public class GlobalVariableService implements SharedResource {
 				.map(level -> viewOf(stored, usernameOf(stored.owner()), level)));
 	}
 
-	/** @return {@code true} when a node of a workflow of the OpenCelium user can name the global variable */
-	private boolean canUse(UserPrincipal user, AccessRule rule) {
-		return access.levelOf(user.userId(), rule).filter(level -> level.contains(AccessLevel.EXECUTE)).isPresent();
+	/**
+	 * @param level the access level of an OpenCelium user on a global variable; nothing without access
+	 * @return {@code true} when a node of a workflow of the OpenCelium user can name the global variable
+	 */
+	private static boolean canUse(Optional<AccessLevel> level) {
+		return level.filter(found -> found.contains(AccessLevel.EXECUTE)).isPresent();
 	}
 
 	private static GlobalVariableForCheck forCheck(GlobalVariableSummary stored, String workflowKey, boolean usable) {
-		return new GlobalVariableForCheck(stored.name(), usable, usable && stored.permits(workflowKey), stored.secret(),
-				usable ? stored.addresses() : List.of(),
+		return new GlobalVariableForCheck(stored.name(), usable, usable && stored.permits(workflowKey),
+				stored.secret() != null, usable ? stored.addresses() : List.of(),
 				usable ? StoredJson.fromStored(stored.storedValue()) : null);
 	}
 

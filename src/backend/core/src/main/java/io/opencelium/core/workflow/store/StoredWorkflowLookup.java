@@ -69,8 +69,8 @@ final class StoredWorkflowLookup implements WorkflowLookup {
 	private WorkflowForStart forStart(WorkflowDocument stored) {
 		Map<String, Object> nodes = stored.draft().toNodes();
 		return new WorkflowForStart(new WorkflowRevision(stored.id(), stored.name(), stored.revision()), stored.owner(),
-				WorkflowRules.connectorUsesOf(nodes), nodes, WorkflowRules.orderOf(nodes, stored.draft().toOrder()),
-				settingsOf(stored));
+				WorkflowRules.connectorUsesOf(nodes), WorkflowRules.globalVariableReferencesOf(nodes), nodes,
+				WorkflowRules.orderOf(nodes, stored.draft().toOrder()), settingsOf(stored));
 	}
 
 	private RunSettings settingsOf(WorkflowDocument stored) {

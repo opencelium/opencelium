@@ -41,8 +41,8 @@ import io.opencelium.core.workflow.WorkflowLookup;
 public class RunStartService {
 
 	/**
-	 * It names no connector, because each OpenCelium user who can read the run record sees it. For the operator, the log has
-	 * a warning with the run ID and the connector key.
+	 * It names no connector and no global variable, because each OpenCelium user who can read the run record sees it. For
+	 * the operator, the log has a warning with the run ID and the connector key or the name of the global variable.
 	 */
 	private static final RunError DATA_NOT_READABLE = new RunError("data-not-readable",
 			"Core cannot read or decrypt a secret of the run.");
@@ -98,9 +98,10 @@ public class RunStartService {
 	 * @throws org.springframework.security.core.AuthenticationException when the sender has a sufficient access level and
 	 *                                                                   was deleted after its login
 	 * @throws IllegalStateException                                     when a stored value of the workflow, a stored ACL
-	 *                                                                   entry of the workflow or of a connector, the stored
-	 *                                                                   proxy of a connector, an item of an invoker or the
-	 *                                                                   value of a setting is unreadable
+	 *                                                                   entry of the workflow, of a connector or of a
+	 *                                                                   global variable, the stored proxy of a connector, an
+	 *                                                                   item of an invoker, the stored value of a global
+	 *                                                                   variable or the value of a setting is unreadable
 	 */
 	public Optional<RunView> start(UserPrincipal sender, String key) {
 		// The precision of a stored run record, so that the job message has the same latest start time.
@@ -123,7 +124,7 @@ public class RunStartService {
 		}
 		byte[] jobMessage;
 		try {
-			jobMessage = jobMessages.make(run, workflow, checked.connectors(), startedBy, startBefore);
+			jobMessage = jobMessages.make(run, workflow, checked, startedBy, startBefore);
 		}
 		catch (JobMessageTooLargeException tooLarge) {
 			return runs.keepFailed(run, workflow.workflow(), startedBy, requestedAt, startBefore,

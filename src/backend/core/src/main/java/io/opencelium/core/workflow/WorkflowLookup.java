@@ -8,9 +8,9 @@ import io.opencelium.core.auth.UserPrincipal;
 /**
  * The workflows of the current tenant for the features of a run. A run and its run record have no access rule of their
  * own: the access level of the OpenCelium user on the workflow decides who starts a run and who reads a run record. A
- * start also gets the owner of the workflow and the connectors that its nodes use, for the checks before the run, and the
- * nodes, the order and the applied settings, for the engine. A read gets none of them, and the nodes stay in the
- * database.
+ * start also gets the owner of the workflow, the connectors that its nodes use and the global variables that they name,
+ * for the checks before the run, and the nodes, the order and the applied settings, for the engine. A read gets none of
+ * them, and the nodes stay in the database.
  */
 public interface WorkflowLookup {
 
@@ -21,9 +21,10 @@ public interface WorkflowLookup {
 	 *
 	 * @param sender the OpenCelium user who starts the workflow
 	 * @param key    the workflow key
-	 * @return the last saved version of the workflow with its owner and the connectors of its nodes, whether or not the
-	 *         owner can use them, and with the settings that apply at this moment; nothing when no workflow of the current
-	 *         tenant has the key and when the sender has no access to it, so that the caller cannot tell the 2 cases apart
+	 * @return the last saved version of the workflow with its owner and the connectors and the global variables of its
+	 *         nodes, whether or not the owner can use them, and with the settings that apply at this moment; nothing
+	 *         when no workflow of the current tenant has the key and when the sender has no access to it, so that the
+	 *         caller cannot tell the 2 cases apart
 	 * @throws org.springframework.security.access.AccessDeniedException when the access level of the sender on the
 	 *                                                                   workflow is below {@link AccessLevel#EXECUTE}, and
 	 *                                                                   for a sender who is not the owner and who is a

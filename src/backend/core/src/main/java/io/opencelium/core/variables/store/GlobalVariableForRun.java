@@ -16,4 +16,14 @@ import io.opencelium.common.secret.SecretReference;
  */
 public record GlobalVariableForRun(String name, Object value, SecretReference secret, List<String> addresses) {
 
+	public GlobalVariableForRun {
+		addresses = List.copyOf(addresses);
+	}
+
+	/** Without the name, the value, the secret reference and the addresses: a log line can show the text of a record. */
+	@Override
+	public String toString() {
+		return "GlobalVariableForRun[secret=" + (secret != null) + "]";
+	}
+
 }

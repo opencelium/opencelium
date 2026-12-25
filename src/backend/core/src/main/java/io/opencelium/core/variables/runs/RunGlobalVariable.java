@@ -22,6 +22,12 @@ public sealed interface RunGlobalVariable {
 	@NamedInterface(name = "runs", propagate = false)
 	record Usable(GlobalVariableData data, SecretReference secret) implements RunGlobalVariable {
 
+		/** Without the secret reference: a log line can show the text of a record. */
+		@Override
+		public String toString() {
+			return "Usable[data=" + data + "]";
+		}
+
 	}
 
 	/**

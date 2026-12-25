@@ -13,7 +13,7 @@ import io.opencelium.common.workflow.OrderEntry;
 
 /**
  * The data that core gives the engine for 1 run, 1 time, at the start of the run. The engine asks core for nothing after
- * it, so a later change of the workflow, of a connector or of a setting changes no open run.
+ * it, so a later change of the workflow, of a connector, of a global variable or of a setting changes no open run.
  *
  * @param run             the run ID, the same as in the {@link JobMessageStart} of the bytes
  * @param tenant          the tenant of the workflow
@@ -39,7 +39,7 @@ public record JobMessage(String run, TenantId tenant, String startedBy, Instant 
 		List<OrderEntry> order, Map<String, ConnectorData> connectors, Map<String, Operation> operations,
 		Map<String, GlobalVariableData> globalVariables, ProxyData globalProxy, RunSettings settings, RunLimits limits) {
 
-	/** The copies of the maps keep the order, and they stay fast when many aliases have 1 hash code. */
+	/** The copies of the maps keep the order, and they stay fast when many aliases or names have 1 hash code. */
 	public JobMessage {
 		Objects.requireNonNull(run, "run");
 		Objects.requireNonNull(tenant, "tenant");
@@ -51,13 +51,7 @@ public record JobMessage(String run, TenantId tenant, String startedBy, Instant 
 		order = List.copyOf(order);
 		connectors = Collections.unmodifiableMap(new LinkedHashMap<>(connectors));
 		operations = Collections.unmodifiableMap(new LinkedHashMap<>(operations));
-	}
-
-	/** The data of a run without a global variable and without a global proxy. */
-	public JobMessage(String run, TenantId tenant, String startedBy, Instant startBefore, Map<String, Object> nodes,
-			List<OrderEntry> order, Map<String, ConnectorData> connectors, Map<String, Operation> operations,
-			RunSettings settings, RunLimits limits) {
-		this(run, tenant, startedBy, startBefore, nodes, order, connectors, operations, Map.of(), null, settings, limits);
+		globalVariables = Collections.unmodifiableMap(new LinkedHashMap<>(globalVariables));
 	}
 
 	/** Only the number of nodes: a value of a node can be a credential, and a log line can show the text of a record. */

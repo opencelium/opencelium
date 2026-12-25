@@ -110,7 +110,7 @@ final class WorkflowExamination {
 			letOtherRunsWork();
 		}
 		switch (type) {
-			// The job message has no global variable yet, so none of them is secret here.
+			// The engine does not use the global variables of the run yet, so none of them is secret here.
 			case REQUEST -> nodes.errorsOf(new NodeInput(alias, path, node, pathLimits, calculationLimits, Map.of()))
 				.forEach(this::add);
 			case LOOP -> add(alias, path, MistakeCode.LOOP_NOT_SUPPORTED, null);

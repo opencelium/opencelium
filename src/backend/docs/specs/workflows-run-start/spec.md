@@ -48,12 +48,13 @@ The response shows the run record from before the engine gets the job message. I
 
 - `execute` on a connector is sufficient, without an access level on its invoker, as for a connector test.
 - A connector that is not usable gives only `connector-not-usable` for its node, not `values-missing` (assumption). Thus the run record does not show the items of a connector that the owner cannot use.
+- The `message` of `global-variable-not-usable` has the name of the global variable, and it is the same for each cause. 2 such names in 1 text give 2 errors. If the keys in the `path` have more than 5,000 characters together, the `path` is the path of the node (assumption). After 10,000,000 characters in the paths of a workflow, each later text also gets the path of its node.
 - The sender needs no access level on these resources.
 - An owner with the stored role `ADMIN` has `execute` on each connector and each global variable of the tenant. Thus a save and a run follow the same rule.
 - In the cloud mode, no owner passes the rule "tenant admin" (decision 41), and core does not know a lock (assumption).
 - The engine examines the addresses and the place of each secret before each request (workflows-request spec).
 
-**The data.** Section 2 of the document of the execution engine lists the content of a job message, here without start data. Core reads the data 1 time. Thus a later change of the workflow, of a connector, of a global variable or of a setting applies only to later runs.
+**The data.** Section 2 of the document of the execution engine lists the content of a job message, here without start data. Core reads the data 1 time. Thus a later change of the workflow, of a connector, of a global variable or of a setting applies only to later runs. The job message has the global proxy itself only when the workflow has a raw request node.
 
 **A later change of the access.** An open run continues when the owner loses an access level, or when an admin locks the owner. It also continues after the delete of a connector or of the workflow (assumption). The same applies to a waiting run. The next run fails at the checks.
 
@@ -69,7 +70,7 @@ The response shows the run record from before the engine gets the job message. I
 | `data-not-readable` | Core cannot read or decrypt a secret of the run. |
 | `script-not-supported` | The workflow has a script, and the engine cannot run it (workflows-scripts spec). |
 
-Similar texts compress well. Thus a small job message can open to more data than core has memory, and the limit of 100 MB is a fixed value. An accepted address, a public value and a secret count 100 bytes more, because they need more memory than their text.
+Similar texts compress well. Thus a small job message can open to more data than core has memory, and the limit of 100 MB is a fixed value. An address, a public value and a secret count 100 bytes more, because they need more memory than their text. The same applies to the value of a global variable, and to each value in its lists and objects.
 
 Core does not start a failed run again.
 

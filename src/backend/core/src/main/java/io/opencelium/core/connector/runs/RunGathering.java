@@ -15,12 +15,11 @@ import io.opencelium.execution.secrets.RunSecretCipher;
 
 /**
  * The state of 1 start of a run while {@link RunConnectors} gathers the data of its connectors, in 1 call or in several
- * ones. It gives each connector the same global proxy, and it counts the data. It is for 1 start and for 1 thread.
+ * ones. It gives each connector and the raw request nodes the same global proxy, and it counts the data. It is for 1 start
+ * and for 1 thread.
  */
 @NamedInterface(name = "runs", propagate = false)
 public final class RunGathering {
-
-	private static final long BYTES_OF_AN_ENTRY = 100;
 
 	private final RunOwner owner;
 
@@ -28,14 +27,14 @@ public final class RunGathering {
 
 	private long freeBytes;
 
-	/** {@code null} until a connector needs it. */
+	/** {@code null} until a connector or a raw request node needs it. */
 	private Optional<ProxyForRun> globalProxy;
 
 	/**
 	 * @param owner        the owner of the workflow, as the access control read it for this run
 	 * @param operationIds the IDs of the operations that the nodes with a connector name, by connector key; {@code null} in
 	 *                     a set stands for a node that names none
-	 * @param maxBytes     the most bytes that the data of all connectors can have together as JSON
+	 * @param maxBytes     the most bytes that the data of the run can have as JSON; the connectors count first
 	 */
 	public RunGathering(RunOwner owner, Map<String, Set<String>> operationIds, long maxBytes) {
 		this.owner = owner;
@@ -61,16 +60,17 @@ public final class RunGathering {
 
 	/**
 	 * Counts the data as the job message has it: the authentication steps of an invoker again for each connector. An accepted
-	 * address, a public value and a secret count {@value #BYTES_OF_AN_ENTRY} bytes more, because they need more memory than
-	 * their text.
+	 * address, a public value and a secret count {@value JobMessageForm#EXTRA_BYTES_IN_MEMORY} bytes more, because they need
+	 * more memory than their text.
 	 *
 	 * @return {@code false} for the connector that goes above the limit and for each later one, so that core keeps no more
 	 *         data than the limit
 	 */
 	boolean takes(RunConnector.Usable connector) {
 		if (freeBytes >= 0) {
-			freeBytes -= JobMessageForm.sizeOf(connector.data(), connector.operations().values()) + BYTES_OF_AN_ENTRY
-					* (connector.data().acceptedAddresses().size() + connector.data().publicValues().size())
+			freeBytes -= JobMessageForm.sizeOf(connector.data(), connector.operations().values())
+					+ JobMessageForm.EXTRA_BYTES_IN_MEMORY * (connector.data().acceptedAddresses().size()
+							+ connector.data().publicValues().size())
 					+ sizeOfSecrets(connector);
 		}
 		return freeBytes >= 0;
@@ -83,7 +83,7 @@ public final class RunGathering {
 	 * @return the number of bytes that are still free; below 0 after a connector went above the limit
 	 */
 	public long freeBytes() {
-		throw new UnsupportedOperationException();
+		return freeBytes;
 	}
 
 	/**
@@ -91,12 +91,14 @@ public final class RunGathering {
 	 * The encryption counts the real ones.
 	 */
 	private static long sizeOfSecrets(RunConnector.Usable connector) {
-		long size = connector.proxyPassword() == null ? 0 : BYTES_OF_AN_ENTRY + RunSecretCipher.lengthOf(0);
+		long size = connector.proxyPassword() == null ? 0
+				: JobMessageForm.EXTRA_BYTES_IN_MEMORY + RunSecretCipher.lengthOf(0);
 		for (String item : connector.secrets().keySet()) {
-			size += BYTES_OF_AN_ENTRY + item.length() + RunSecretCipher.lengthOf(0);
+			size += JobMessageForm.EXTRA_BYTES_IN_MEMORY + item.length() + RunSecretCipher.lengthOf(0);
 		}
 		for (Map.Entry<String, String> secret : connector.secretTexts().entrySet()) {
-			size += BYTES_OF_AN_ENTRY + secret.getKey().length() + RunSecretCipher.lengthOf(secret.getValue().length());
+			size += JobMessageForm.EXTRA_BYTES_IN_MEMORY + secret.getKey().length()
+					+ RunSecretCipher.lengthOf(secret.getValue().length());
 		}
 		return size;
 	}

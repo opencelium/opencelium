@@ -29,7 +29,8 @@ import io.opencelium.core.proxy.EffectiveProxyService;
 import io.opencelium.core.proxy.ProxyForRun;
 
 /**
- * The connectors of the nodes of a workflow at the start of a run. A run uses the access levels of the owner of the
+ * The connectors of the nodes of a workflow at the start of a run, and the global proxy for the nodes that send a request
+ * without a connector. A run uses the access levels of the owner of the
  * workflow, whoever starts it, so the access level of the sender has no effect here. This class decrypts no secret: it
  * decides which secrets the data has, and gives their secret references. The name {@code connector::runs} opens only this
  * class, {@link RunGathering} and {@link RunConnector} with its results to the dispatcher.
@@ -90,6 +91,18 @@ public final class RunConnectors {
 					connector -> results.put(connector.key(), resultOf(run, invoker, connector, maxNameCharacters)));
 		});
 		return results;
+	}
+
+	/**
+	 * The global proxy for the raw request nodes, which have no connector. It comes from the same read as the one of each
+	 * connector of this start that inherits it, so a change of the setting during the start never gives 1 run 2 versions.
+	 *
+	 * @param run the state of this start, the same as for its connectors
+	 * @return the global proxy of the current tenant with the secret reference of its password; empty when the tenant has
+	 *         none
+	 */
+	public Optional<ProxyForRun> globalProxyForRun(RunGathering run) {
+		return run.globalProxy(proxies::readGlobalProxy);
 	}
 
 	private RunConnector resultOf(RunGathering run, InvokerRunParts invoker, ConnectorForRun connector,
