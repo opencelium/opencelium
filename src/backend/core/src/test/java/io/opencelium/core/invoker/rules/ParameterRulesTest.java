@@ -497,7 +497,7 @@ class ParameterRulesTest {
 				new Found(29, OPERATION_2 + "/request/params/param[1]", "missing-items"));
 	}
 
-	/** The time includes the read of the file, which has about 10 MB. */
+	/** The time includes the read of the file, which has about 13 MB. */
 	@Test
 	void checkEndsInAShortTimeWhenManyPathParametersHaveOneHashCode() {
 		List<String> names = HashCodes.textsWithOneHashCode(131_072).toList();
