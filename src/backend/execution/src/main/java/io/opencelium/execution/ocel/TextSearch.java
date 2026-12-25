@@ -19,14 +19,14 @@ final class TextSearch {
 
 	private final CalculationMeter meter;
 
-	/** The start of the operator that searches, for an error. */
+	/** The start of the operator or of the function that searches, for an error. */
 	private final int position;
 
 	/**
-	 * @param text     the text in which the operator searches
+	 * @param text     the text in which the operator or the function searches
 	 * @param part     the text for which it searches
 	 * @param meter    counts each comparison of 2 characters
-	 * @param position the start of the operator, for an error
+	 * @param position the start of the operator or of the function, for an error
 	 */
 	TextSearch(String text, String part, CalculationMeter meter, int position) {
 		this.text = text;
@@ -37,7 +37,15 @@ final class TextSearch {
 
 	/** @return {@code true} when the part is at 1 place of the text or more; the empty part is in each text */
 	boolean contains() {
-		return placeOf(0, part.length(), 0, false) >= 0;
+		return placeFrom(0) >= 0;
+	}
+
+	/**
+	 * @param firstPlace the index of the text at which the search starts
+	 * @return the first index of the text with the part; -1 when it has none there or after it
+	 */
+	int placeFrom(int firstPlace) {
+		return placeOf(0, part.length(), firstPlace, false);
 	}
 
 	boolean startsWith() {

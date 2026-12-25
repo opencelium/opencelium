@@ -9,6 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.execution.testsupport.fake.FakeRunValues;
 import io.opencelium.execution.testsupport.fixture.JsonFixture;
@@ -62,6 +63,59 @@ class CalculationTextFunctionTest {
 			""")
 	void lowerAndUpperGiveEachLetterInTheirFormWhenTheyReadAText(String expression, String text) {
 		assertText(text, value(expression, values));
+	}
+
+	/** The other form of these letters has 2 characters, for example SS for the German sharp s. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			upper('stra\u00DFe')             ; STRASSE
+			upper('\uFB01x')                 ; FIX
+			lower('\u0130')                  ; i\u0307
+			""")
+	void lowerAndUpperGiveTheFullFormWhenItHasMoreCharactersThanTheLetter(String expression, String text) {
+		assertText(text, value(expression, values));
+	}
+
+	/** At the end of a word, the small sigma has another form. An accent, an apostrophe or a point ends no word. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			lower('\u039F\u03A3 \u03A3\u039F\u03A3') ; \u03BF\u03C2 \u03C3\u03BF\u03C2
+			lower('\u03A3')                          ; \u03C3
+			lower('\u039F\u03A3\u03A3')              ; \u03BF\u03C3\u03C2
+			lower('\u039F\u03A3,\u039F')             ; \u03BF\u03C2,\u03BF
+			lower('\u039F\u03A3.\u039F')             ; \u03BF\u03C3.\u03BF
+			lower('\u039F\u0301\u03A3')              ; \u03BF\u0301\u03C2
+			lower('\u039F\u03A3\u2019')              ; \u03BF\u03C2\u2019
+			lower('1\u03A3')                         ; 1\u03C3
+			""")
+	void lowerGivesTheSigmaForItsPlaceInTheWordWhenItReadsACapitalSigma(String expression, String text) {
+		assertText(text, value(expression, values));
+	}
+
+	/** The calculation changes a long text in parts of 1,000 characters, and the end of a part is no end of a word. */
+	@ParameterizedTest(name = "{0} letters before the sigma")
+	@ValueSource(ints = { 998, 999, 1000, 1999 })
+	void lowerGivesTheSigmaInAWordWhenALongWordHasItAtTheEndOfAPart(int before) {
+		FakeRunValues words = new FakeRunValues()
+			.withValue("{#global.word}", "\u0391".repeat(before) + "\u03A3\u0391")
+			.withValue("{#global.sigmas}", "\u03A3".repeat(before));
+
+		assertAll(
+				() -> assertText("\u03B1".repeat(before) + "\u03C3\u03B1", value("lower({#global.word})", words)),
+				() -> assertText("\u03C3".repeat(before - 1) + "\u03C2", value("lower({#global.sigmas})", words)));
+	}
+
+	/** The calculation changes a long text in parts. The end of a part must not cut a letter with 2 characters. */
+	@ParameterizedTest(name = "{0} characters before the letters")
+	@ValueSource(ints = { 0, 1, 2 })
+	void lowerAndUpperGiveEachLetterWhenALongTextHasLettersWithTwoCharacters(int before) {
+		String start = "1".repeat(before);
+		FakeRunValues text = new FakeRunValues()
+			.withValue("{#global.capitals}", start + "\uD801\uDC00".repeat(5_000))
+			.withValue("{#global.smallLetters}", start + "\uD801\uDC28".repeat(5_000));
+
+		assertAll(() -> assertCalculated("true", value("lower({#global.capitals}) == {#global.smallLetters}", text)),
+				() -> assertCalculated("true", value("upper({#global.smallLetters}) == {#global.capitals}", text)));
 	}
 
 	/** In Turkish, the small form of {@code I} has no dot, and the capital form of {@code i} has one. */
@@ -266,6 +320,7 @@ class CalculationTextFunctionTest {
 			fromBase64('')                         ; ``
 			fromBase64('YQ==')                     ; a
 			fromBase64('YQ')                       ; a
+			fromBase64('YR')                       ; a
 			fromBase64('YWI')                      ; ab
 			fromBase64('YWJj')                     ; abc
 			fromBase64('Pj4+')                     ; >>>
@@ -284,6 +339,24 @@ class CalculationTextFunctionTest {
 		FakeRunValues lines = new FakeRunValues().withValue("{#global.text}", "YWJj\r\nZGVm\n\tZw==\r\n");
 
 		assertText("abcdefg", value("fromBase64({#global.text})", lines));
+	}
+
+	/** The calculation changes a long text in parts, and a part can end in a character with 2 to 4 bytes. */
+	@ParameterizedTest(name = "{0} characters before the others")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			0 ; w6TkuIDwn5iA     ; w6TkuIDwn5iA ; ``
+			1 ; YcOk5LiA8J+Y     ; gMOk5LiA8J+Y ; gA==
+			2 ; YWHDpOS4gPCf     ; mIDDpOS4gPCf ; mIA=
+			3 ; YWFhw6TkuIDwn5iA ; w6TkuIDwn5iA ; ``
+			""")
+	void base64AndFromBase64GiveTheFullTextWhenALongTextHasCharactersWithMoreThanOneByte(int before, String start,
+			String middle, String end) {
+		String text = "a".repeat(before) + "\u00E4\u4E00\uD83D\uDE00".repeat(3_000);
+		String form = start + middle.repeat(2_999) + end;
+		FakeRunValues texts = new FakeRunValues().withValue("{#global.text}", text).withValue("{#global.form}", form);
+
+		assertAll(() -> assertText(form, value("base64({#global.text})", texts)),
+				() -> assertText(text, value("fromBase64({#global.form})", texts)));
 	}
 
 	@ParameterizedTest(name = "{index}")

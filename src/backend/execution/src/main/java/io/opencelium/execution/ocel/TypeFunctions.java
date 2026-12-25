@@ -6,7 +6,8 @@ import io.opencelium.execution.ocel.ReadingPlace.FunctionArgument;
 
 /**
  * The rules of the functions that give a value another type. The rules for a text and for a JSON text are apart, because
- * other parts of a calculation use them too. Each method is a {@link FunctionRule}.
+ * other parts of a calculation use them too. Each method for a function is a
+ * {@link SingleArgumentRule}.
  */
 final class TypeFunctions {
 

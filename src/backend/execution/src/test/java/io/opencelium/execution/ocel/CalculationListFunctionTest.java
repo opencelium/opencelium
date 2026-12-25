@@ -118,6 +118,7 @@ class CalculationListFunctionTest {
 			unique([true, 'true', true, 1, false, 0]) ; [true,"true",1,false,0]
 			unique([[1, 2], [1.0, 2], [2, 1]])        ; [[1,2],[2,1]]
 			unique([[], '', null, []])                ; [[],"",null]
+			unique([['a', 'b'], ['a\\'1:b']])        ; [["a","b"],["a'1:b"]]
 			unique([[5], ['5']])                      ; [[5],["5"]]
 			unique([[5], [5.0]])                      ; [[5]]
 			unique([12345678901234567890, 12345678901234567891]) ; [12345678901234567890,12345678901234567891]
@@ -178,6 +179,16 @@ class CalculationListFunctionTest {
 				.submit(() -> value("length(unique([{#global.first}, {#global.second}, {#global.third}]))", deep))
 				.get());
 		}
+	}
+
+	/** Without the zeros at its end, the first number has an exponent that Java cannot keep in a number. */
+	@Test
+	void uniqueGivesTheFirstOfEqualNumbersWhenTheyHaveTheLargestExponent() {
+		FakeRunValues numbers = new FakeRunValues().withValue("{#global.list}",
+				List.of(new BigDecimal("100e2147483647"), new BigDecimal("1000e2147483646"),
+						new BigDecimal("1e2147483647"), new BigDecimal("0e2147483647"), 0));
+
+		assertCalculated("3", value("length(unique({#global.list}))", numbers));
 	}
 
 	/** Only 1 level goes away, and an element that is no list stays the same. */

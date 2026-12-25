@@ -504,6 +504,30 @@ class CalculationErrorTest {
 		assertHasNoNumberOfAnArgument(result);
 	}
 
+	/**
+	 * The calculation reads a long form in parts, and the end of the first text can be the end of a part. The {@code =}
+	 * characters are correct only at the end of the full form.
+	 */
+	@ParameterizedTest(name = "{0} groups of 4 characters before the end")
+	@ValueSource(ints = { 0, 1, 1023, 2047, 4095 })
+	void valueGivesTheErrorOfTheContentWhenALongBase64FormHasMoreCharactersAfterItsEnd(int groups) {
+		String form = "YWFh".repeat(groups) + "YQ==";
+		FakeRunValues forms = new FakeRunValues().withValue("{#global.form}", form)
+			.withValue("{#global.formWithMore}", form + "YWFh");
+
+		assertCalculated(String.valueOf(3 * groups + 1), value("length(fromBase64({#global.form}))", forms));
+		assertFailed(CalculationError.INCORRECT_VALUE, 0, value("fromBase64({#global.formWithMore})", forms));
+	}
+
+	/** An element without a text is an error of the first argument, so the function does not need its separator. */
+	@Test
+	void valueAsksForNoSeparatorWhenAnElementOfJoinHasTooManyDigits() {
+		FakeRunValues numbers = longNumbers().withMissing("{#global.none}", MissingReason.NO_VARIABLE);
+
+		assertFailed(CalculationError.ABOVE_LIMIT, 0, value("join([{#global.huge}], {#global.none})", numbers));
+		assertEquals(List.of("{#global.huge}"), numbers.questions());
+	}
+
 	/** {@code replace} and {@code split} cannot search for an empty text, also in an empty text. */
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """

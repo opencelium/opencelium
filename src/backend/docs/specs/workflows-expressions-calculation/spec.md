@@ -56,17 +56,17 @@ The operator examines its left value first. Thus `null contains true` is `false`
 | `text(v)` | A text stays the same. Each other value gives the text of `toJson`. |
 | `toJson(v)` | JSON without white space, with the fields in their order and only the necessary escapes. A number keeps each digit and has no exponent: `1e3` gives `1000`, and `1.50` gives `1.50`. |
 | `parseJson(t)` | The limits of the levels and digits of a body apply (execution-data spec). The last field with a name counts. |
-| `concat`, `join` | They read each value as `text(v)`. |
+| `concat`, `join` | They read each value as `text(v)`. The separator of `join` is a text or a number (assumption). |
 | `trim` | It removes each Unicode white space. |
 | `lower`, `upper` | The language of the computer has no effect. |
 | `length(v)` | It counts characters as JavaScript does. It accepts no object. |
 | `replace`, `split` | An empty `old` or separator is an error. `split` keeps an empty part. |
 | `first`, `last` | Without such an element, the result is `null`. |
-| `unique` | It keeps the first of equal elements. A number and a text are different (assumption). |
+| `unique` | It keeps the first of equal elements. A number and a text are different, also in an element (assumption). |
 | `flatten` | An element that is not a list stays the same. |
 | `sum` | It accepts the values of `number(v)`. The sum is exact: `sum([1.5, 1.5])` gives `3.0`. An empty list gives `0`. |
 | `entries` | The order of the fields stays the same. |
-| `base64`, `fromBase64` | UTF-8 and the standard characters of RFC 4648. `fromBase64` ignores white space, and `=` at the end is optional (assumption). |
+| `base64`, `fromBase64` | UTF-8 and the standard characters of RFC 4648. `base64` writes U+FFFD for an incorrect UTF-16 character (assumption). `fromBase64` ignores the white space of `trim` and the unused bits of the last character (assumption). The `=` characters at the end are complete or absent (assumption). |
 
 **The errors.**
 

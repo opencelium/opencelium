@@ -61,12 +61,18 @@ sealed interface ReadingPlace {
 	}
 
 	/**
-	 * The argument of a function with 1 argument.
+	 * An argument of a function.
 	 *
 	 * @param function the name of the function
+	 * @param number   the number of the argument, from 1; 0 for the only argument of a function, which needs no number
 	 * @param position the index of the first character of the name; 0 when no part of an expression reads the value
 	 */
-	record FunctionArgument(String function, int position) implements ReadingPlace {
+	record FunctionArgument(String function, int number, int position) implements ReadingPlace {
+
+		/** The only argument of a function. */
+		FunctionArgument(String function, int position) {
+			this(function, 0, position);
+		}
 
 		@Override
 		public String subject() {
@@ -75,13 +81,37 @@ sealed interface ReadingPlace {
 
 		@Override
 		public String valueName() {
-			return "argument";
+			return number == 0 ? "argument" : "argument " + number;
 		}
 
 	}
 
 	/**
-	 * An element of a list.
+	 * An element of a list that is an argument of a function.
+	 *
+	 * @param list the argument with the list
+	 */
+	record ArgumentElement(FunctionArgument list) implements ReadingPlace {
+
+		@Override
+		public int position() {
+			return list.position();
+		}
+
+		@Override
+		public String subject() {
+			return list.subject();
+		}
+
+		@Override
+		public String valueName() {
+			return "element in " + (list.number() == 0 ? "the " : "") + list.valueName();
+		}
+
+	}
+
+	/**
+	 * An element of a list in the expression.
 	 *
 	 * @param position the index of the opening bracket of the list
 	 */

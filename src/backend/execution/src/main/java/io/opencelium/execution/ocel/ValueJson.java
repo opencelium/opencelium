@@ -31,7 +31,7 @@ final class ValueJson {
 	 */
 	static String textOf(Object value, ReadingPlace place, CalculationMeter meter) {
 		CountedText text = new CountedText(place.position(), meter);
-		if (!RunJson.write(value, text, number -> textOfNumber(number, place))) {
+		if (!RunJson.write(value, new PartsWriter(text), number -> textOfNumber(number, place))) {
 			throw FailedCalculationException.tooManyLevelsOfAValue(place);
 		}
 		return text.complete();
@@ -44,10 +44,15 @@ final class ValueJson {
 	 */
 	static String textOfNumber(Number number, ReadingPlace place) {
 		BigDecimal exact = NumberReader.exactOf(number);
-		if (digitsOf(exact) > NumberReader.MAX_DIGITS) {
+		if (hasTooManyDigits(exact)) {
 			throw FailedCalculationException.tooManyDigits(place);
 		}
 		return exact.toPlainString();
+	}
+
+	/** @return {@code true} when the text of the number, which has no exponent, goes above the limit of the digits */
+	static boolean hasTooManyDigits(BigDecimal number) {
+		return digitsOf(number) > NumberReader.MAX_DIGITS;
 	}
 
 	/** Counts the digits of the text before it exists: the text of a number with a large exponent can fill the memory. */
@@ -81,28 +86,17 @@ final class ValueJson {
 		};
 	}
 
-	/** Takes the text from the JSON writer, and counts each part before it keeps the part. */
-	private static final class CountedText extends Writer {
+	/** Gives each part of the JSON writer to the text, which counts the part before it keeps it. */
+	private static final class PartsWriter extends Writer {
 
-		private final StringBuilder text = new StringBuilder();
+		private final CountedText text;
 
-		private final int position;
-
-		private final CalculationMeter meter;
-
-		CountedText(int position, CalculationMeter meter) {
-			this.position = position;
-			this.meter = meter;
-			meter.addBytes(MemoryEstimate.ofText(0), position);
+		PartsWriter(CountedText text) {
+			this.text = text;
 		}
 
 		@Override
 		public void write(char[] buffer, int offset, int length) {
-			meter.steps(length, position);
-			meter.addBytes(MemoryEstimate.ofCharacters(length), position);
-			if (text.length() > RunJson.MAX_CHARACTERS - length) {
-				throw FailedCalculationException.aboveMemory(position);
-			}
 			text.append(buffer, offset, length);
 		}
 
@@ -114,10 +108,6 @@ final class ValueJson {
 		@Override
 		public void close() {
 			// The text has no resource.
-		}
-
-		String complete() {
-			return text.toString();
 		}
 
 	}

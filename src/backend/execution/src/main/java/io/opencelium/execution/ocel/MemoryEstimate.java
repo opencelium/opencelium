@@ -94,6 +94,11 @@ final class MemoryEstimate {
 		return FIELD + ofText(name.length());
 	}
 
+	/** @return the bytes for the place of 1 text in a table that finds equal texts, without the text */
+	static long ofPlaceInATable() {
+		return FIELD;
+	}
+
 	/** @return the bytes for the digits of a number; 0 when they fit in 64 bits, because the number itself has them */
 	private static long ofDigits(BigInteger digits) {
 		int bits = digits.bitLength();

@@ -614,6 +614,47 @@ class CalculationLimitsTest {
 		assertAboveTime(result);
 	}
 
+	/**
+	 * For these letters, the time that Java needs to change the case of 1 text grows with the square of its length. It
+	 * needs much more than the time of this test for each text, and nothing can stop it.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			length(lower({#global.lettersWithADot}))   ; 2000000
+			length(lower({#global.sigmas}))            ; 1000000
+			length(upper({#global.sharpLetters}))      ; 2000000
+			""")
+	void valueGivesTheResultInAShortTimeWhenTheCaseOfManySpecialLettersChanges(String expression, String json) {
+		FakeRunValues letters = new FakeRunValues()
+			.withValue("{#global.lettersWithADot}", "\u0130".repeat(1_000_000))
+			.withValue("{#global.sigmas}", "\u03A3".repeat(1_000_000))
+			.withValue("{#global.sharpLetters}", "\u00DF".repeat(1_000_000));
+
+		CalculationResult<Object> result = assertTimeoutPreemptively(Duration.ofSeconds(30),
+				() -> value(expression, letters, new CalculationLimits(500, 60)));
+
+		assertCalculated(json, result);
+	}
+
+	/** Each look at the clock is 50 ms after the look before it, so 20 looks end the time of 1 second. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			lower({#global.text})                    ; 0
+			upper({#global.text})                    ; 0
+			true && concat({#global.text}, 'a')      ; 8
+			base64({#global.text})                   ; 0
+			fromBase64({#global.text})               ; 0
+			""")
+	void valueGivesAboveLimitWhenTheTimeEndsWhileAFunctionCopiesALargeText(String expression, int position) {
+		FakeRunValues large = new FakeRunValues().withValue("{#global.text}", LARGE_TEXT);
+
+		CalculationResult<Object> result = new Calculation(clockWithTimeForEachLook()).value(prepared(expression), large,
+				new CalculationLimits(500, 1));
+
+		assertAboveTime(result);
+		assertFailed(CalculationError.ABOVE_LIMIT, position, result);
+	}
+
 	/** The clock moves only when the calculation reads the slow element, 3 seconds for each read. */
 	@Test
 	void valueGivesAboveLimitOnlyWhenTheTimeLimitIsLowerThanTheTimeOfTheWork() {
