@@ -1,0 +1,192 @@
+# Workflows: the run
+
+## User story
+As an OpenCelium user, I want to run my workflow, see the state of each node and stop the run, so that my systems exchange their data.
+
+## Context
+The engine can execute 1 node, but nothing executes a full workflow. Sections 3.3, 3.4 and 6.2 of the architecture document apply. Sections 3 to 5, 7, 9, 10, 13, 14 and 17 of the [engine document](../../execution-engine-arch.md) apply too.
+
+## Scope
+The engine in the process of core executes each run that core gives it (workflows-run-start spec).
+
+```http
+POST /api/runs/{run}/stop    the stop of a run
+GET  /api/runs/{run}         the read of a run record
+```
+
+**The preparation.** The engine examines the full workflow before the first request of the run. 1 mistake fails the run, also at a node that the run possibly does not reach. If not, a run can fail in the middle and leave incomplete data. The engine gives all errors together:
+
+| Mistake | Code |
+|---|---|
+| A field that needs no value of the run is incorrect. | The codes of the workflows-request spec |
+| The engine cannot read an expression or a reference. | The code of the same error at a save |
+| The workflow has a LOOP node. | `loop-not-supported`, with `alias`, for each LOOP node |
+| The workflow has a script. | `script-not-supported` (workflows-run-start spec) |
+
+**The flow.** The engine executes the entries of `order` in sequence, each one after the end of the entry before it.
+
+- **A node with a request.** The workflows-request spec gives its request and its result.
+- **An IF node.** The engine calculates `condition` and executes the entries of `then` or of `else`. Another value than `true` or `false` gives `wrong-result`.
+- **A Parallel node.** All branches start at the same time, and each one executes its entries in sequence. The next entry starts after the end of all branches. An empty branch of an IF or of a Parallel is correct. The engine keeps no order between the requests of 2 branches.
+
+A run starts immediately after the engine accepts its job message, also when the workflow has an open run (assumption).
+
+**The states of a run:**
+
+| `state` | Meaning |
+|---|---|
+| `waiting` | The run did not start. |
+| `running` | The engine executes the run, also during the stop procedure. |
+| `completed` | The flow came to the end of `order`. |
+| `failed` | An error stopped the run. `errors` holds the reasons. |
+| `stopped` | An OpenCelium user stopped the run. |
+
+The last 3 are the **end states**, which do not change.
+
+**The stop procedure.** 1 procedure applies to each reason that stops a run:
+
+1. No new node starts.
+2. The engine sends no new request, no next page of a list and no request after an authentication step.
+3. An open request can end, because nobody knows if the external system already did its work. After its last request, a node gets its usual result.
+4. The run gets its end state when no request is open.
+
+The first reason gives the end state (assumption). `errors` also holds each error that comes after it. If a stop prevents nothing, the run keeps the state of its usual end (assumption).
+
+**The stop by an OpenCelium user.** The request has no body. The response has the status code 202 and the run record, which can still show `waiting` or `running`.
+
+- A waiting run gets `stopped` and sends nothing.
+- A second stop gives the same response, and `stop` keeps the first sender (assumption).
+- A stop after the end of the run gets 409 with `run-ended`.
+- Each core instance accepts the stop. The run gets it 5 seconds later or earlier (assumption).
+
+**The run record.** The run record (workflows-run-start spec) also has `startedAt`, `stop` and `nodes`.
+
+```json
+{
+  "run": "r-81f2",
+  "state": "failed",
+  "requestedAt": "2030-01-02T02:00:00Z",
+  "startedAt": "2030-01-02T02:00:01Z",
+  "endedAt": "2030-01-02T02:00:04Z",
+  "stop": null,
+  "nodes": {
+    "getTickets_1": { "state": "done", "startedAt": "2030-01-02T02:00:01Z", "endedAt": "2030-01-02T02:00:02Z", "statusCode": 200 },
+    "if_1": { "state": "done", "startedAt": "2030-01-02T02:00:02Z", "endedAt": "2030-01-02T02:00:02Z", "branch": "then" },
+    "createCI_1": { "state": "failed", "startedAt": "2030-01-02T02:00:02Z", "endedAt": "2030-01-02T02:00:04Z", "statusCode": 404 },
+    "chat_1": { "state": "not-started" }
+  },
+  "errors": [
+    { "alias": "createCI_1", "path": "/draft/nodes/createCI_1", "code": "status-code", "statusCode": 404, "message": "..." }
+  ]
+}
+```
+
+The names are assumptions (assumption). `stop` holds `username` and `requestedAt`.
+
+| `state` of a node | Meaning |
+|---|---|
+| `not-started` | The node did not start. |
+| `running` | The node has no result yet. |
+| `done` | The node has its result. |
+| `failed` | The node has an error. `errors` holds it, with the alias. |
+| `stopped` | The stop procedure ended the node between 2 of its requests. |
+
+- `nodes` has each node of the workflow version of the run. It is `null` until the end of the preparation (assumption).
+- `startedAt` is `null` until the start of the flow.
+- An IF node shows `done` after its condition, and a Parallel node immediately (assumption). An error in an entry belongs to its own node.
+- `statusCode` comes from the last response of the node, without the authentication steps (assumption).
+- A read shows a change 2 seconds later or earlier (assumption). If the database does not answer, the run continues, and core writes the states later. After 4 minutes without an answer, the stop procedure fails the run with `database-lost` (assumption). Thus a `failed` run sends no new request.
+- `errors` has 100 errors or less (assumption), each with the form of the spec that gives it.
+
+**The other errors of a run:**
+
+| Code | Case |
+|---|---|
+| `internal-error` | The engine has a defect, or the memory is not sufficient. The application log has the cause, with the `errorId` of the error. |
+| `process-ended` | The process of the engine ended during the run. |
+| `database-lost` | The database did not answer. |
+
+**The end of the process.** A planned stop of core starts the stop procedure. The engine waits 30 seconds or less for the open requests (assumption). Then the run gets `failed` with `process-ended`. After a crash, a run with the state `running` gets this state 5 to 6 minutes later, when a core instance is active (assumption). Each node with the state `running` gets `failed`, with 1 more error `process-ended` that has its alias. The message tells that the external system possibly got the request. A waiting run fails with `start-too-late` at its latest start time (workflows-run-start spec).
+
+**The protection.** No run record, response, error message or application log line holds a value of the run, a credential, a header or a body. The exceptions are the status code of a node and the branch of an IF node. At the end of a run, the engine deletes its execution data, the kept values of its authentication steps and the plaintext of its key. Core writes each state in the tenant of the run record.
+
+**The access.**
+
+- The read needs `view` on the workflow. The stop needs `execute`, because the sender of a start must be able to stop a mistake.
+- The rules of the workflows-run-start spec for the sender of a start also apply to a stop.
+- The 2 endpoints use only the run records of the current tenant.
+
+**Accepted risks.**
+
+- After a stop, each request that went out keeps its effect in the external system.
+- An OpenCelium user with `execute` can stop a run that another OpenCelium user started. The run record keeps the username after the delete of that OpenCelium user.
+- A stop or a crash of core, or a lost database, fails each run with the state `running`, because this feature keeps no working files. The external systems can keep incomplete data. The spec of the working files repairs this.
+- After the delete of a workflow, its run records give 404. Thus nobody can stop its open run.
+- Nothing limits the number or the duration of the runs, and the choices `secondStart` and `maxDurationSeconds` have no effect. Thus many starts can use all memory of core. The spec of the limits repairs this.
+- A workflow that moved to a new owner runs without a confirmation. Its nodes can send data of the new owner to an address of the deleted OpenCelium user. The spec of the confirmation repairs this.
+- In the cloud mode, a node can read from the network of the installation, and a later node can send that response to another address. The engine document has the open decision.
+
+## Acceptance criteria
+
+### The preparation
+
+- **WRN-01** Given a workflow with 2 mistakes, when a run starts, then the run must fail before its first request.
+  1. The run record names the 2 mistakes.
+  2. Each node shows `not-started`.
+  3. A LOOP node gives `loop-not-supported`.
+
+### The flow
+
+- **WRN-02** Given a node that reads an earlier node, when the run executes, then its external system must get that value.
+  1. The run shows `completed`.
+  2. Each node shows `done`.
+- **WRN-03** Given a condition with the result `false`, when the run executes, then only the nodes of `else` must execute.
+  1. The IF node shows the branch `else`.
+  2. The nodes of `then` show `not-started`.
+  3. A text as the result gives `wrong-result`.
+- **WRN-04** Given a Parallel node with 2 branches, when the run executes, then the 2 requests must be open together.
+  1. The next entry starts after the end of the 2 branches.
+
+### The stop procedure
+
+- **WRN-05** Given a node with the status code 404, when the run executes, then no later node must start.
+  1. The run shows `failed`, and its error names the node.
+  2. An open request of another branch ends, and its node shows `done`.
+- **WRN-06** Given an open request, when an OpenCelium user stops the run, then the engine must send no new request.
+  1. The open request ends.
+  2. The run shows `stopped` and the username.
+  3. A list gets no next page.
+  4. A waiting run sends nothing.
+- **WRN-07** Given only `view` on the workflow, when an OpenCelium user stops its run, then the status code must be 403.
+  1. Without access, it is 404.
+  2. After the end of the run, a sender with `execute` gets 409.
+
+### The state
+
+- **WRN-08** Given an open run, when an OpenCelium user reads it, then the response must show the state of each node.
+  1. It has the times and the status codes.
+  2. No response and no application log line holds a value of the run.
+- **WRN-09** Given a started run, when the process of core ends, then the run must show `failed` with `process-ended`.
+  1. No node executes after the restart.
+  2. An internal error gives an `errorId` that is in the application log.
+
+## Out of scope
+- The LOOP node and the run of a script.
+- `onError`, `retry` and the time limit of a node.
+- The limits of the runs, of their requests and of their duration, and the second start.
+- The working files, and a run that continues after a restart.
+- The run log, the masking, the live view and the list of the runs.
+- The start by a schedule or by a webhook, the released version, and the execution quota.
+- The workers and the broker.
+- A global variable in a connector, and the change of a global variable by a run.
+
+## Decisions that apply
+Decisions 3, 4, 7, 15, 19, 23, 39, 41, 53, 56, 60, 61, 62, 64, 68, 69, 70, 71, 72, 73, 74, 75 and 76.
+
+The feature closes a part of 2 open decisions of the engine document:
+
+- "The run log": the stop of a run.
+- "A workflow that moved to a new owner": the confirmation is necessary.
+
+## Open questions
+None.
