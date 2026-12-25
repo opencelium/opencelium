@@ -46,4 +46,4 @@ Until task 8 is done, the preparation refuses each reference to a secret global 
 - **Hand test:** 1. Run the example test with `concat('Bearer ', {#global.token})` in a header; expect the secret at the external system. 2. Remove the address from the global variable; expect `new-address` and no read of the secret. 3. Put the secret into the body; expect `secret-place` without a round. 4. Read that header from a later node; expect `secret-in-request`. 5. Search the output of the application for the secret; expect nothing.
 - **Size:** approximately 250 lines
 - **Depends on:** task 7, task 6 of the feature workflows-expressions-calculation, and task 5 of the feature execution-data, which gives `secret-in-request` for a later read of that header
-- **Status:** open
+- **Status:** in work

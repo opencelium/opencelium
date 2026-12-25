@@ -40,10 +40,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * The preparation of a {@code request} node gives its request the fixed limits of the node type and the size limit of
- * the run. It refuses each reference to a secret global variable, another node type, and a request in which the engine
- * cannot find the fields, so that no incorrect request goes out. A refusal comes before each error of the node. The
- * message of the refusal names the field of the part in the node. It shows no value, because a value can be a
- * credential. In each test of a refusal, the run has the secret global variable {@code hidden4711}.
+ * the run. It refuses another node type and a request in which the engine cannot find the fields, so that no incorrect
+ * request goes out. A refusal comes before each error of the node. The message of the refusal names the field of the part
+ * in the node. It shows no value, because a value can be a credential.
  * <p>
  * An {@code operation} node has the same rules, and its connector accepts only the address of {@value #TICKETS}. The
  * preparation examines its address and each field without a placeholder of an item. The errors of a field with a
@@ -91,22 +90,10 @@ class NodePreparationTest {
 				arguments("an operation node without its connector", "connector", """
 						{ "type": "operation", "connector": "hidden4711", "operation": "createTicket", "method": "POST",
 						  "url": "https://hidden4711.example.com/tickets" }"""),
-				arguments("a secret global variable in the URL", "url",
-						getOf("https://tickets.example.com/{#global.hidden4711}")),
 				arguments("a path parameter without a value", "request.path",
 						getOf("https://tickets.example.com/tickets/:hidden4711")),
 				arguments("a request that is no object", "request", postWith("""
 						"request": "hidden4711\"""")),
-				arguments("a secret global variable in contentType", "contentType", postWith("""
-						"contentType": "{#global.hidden4711}", "request": { "body": { "subject": "Router" } }""")),
-				arguments("a secret global variable in a header", "request.header", withHeader("""
-						"Authorization": "Bearer {#global.hidden4711}\"""")),
-				arguments("a secret global variable in an expression of a header", "request.header", withHeader("""
-						"Authorization": { "$oc_expr": "concat('Bearer ', {#global.hidden4711})" }""")),
-				arguments("a secret global variable in the body", "request.body", postWith("""
-						"request": { "body": { "ticket": { "tags": [ "new", "CI {#global.hidden4711}" ] } } }""")),
-				arguments("a secret global variable in an expression of the body", "request.body", postWith("""
-						"request": { "body": { "tags": [ { "$oc_expr": "{#global.hidden4711?} orElse 'none'" } ] } }""")),
 				arguments("an unknown marker in the body", "request.body", postWith("""
 						"request": { "body": { "subject": { "$oc_other": "hidden4711" } } }""")));
 	}
@@ -157,46 +144,20 @@ class NodePreparationTest {
 	/** Each argument: the part, its field in the node, and the node. */
 	static Stream<Arguments> partsNextToAnIncorrectMethod() {
 		return Stream.of(
-				arguments("a secret global variable in the URL", "url",
-						traceOf("https://tickets.example.com/tickets/{#global.hidden4711}", "{}")),
 				arguments("a path parameter without a value", "request.path",
 						traceOf("https://tickets.example.com/tickets/:hidden4711", "{}")),
 				arguments("a path parameter that the URL does not name", "request.path",
 						traceOf("https://tickets.example.com/tickets/:ticketId", """
 								{ "path": { "ticketId": 7, "id": "hidden4711" } }""")),
 				arguments("a full path that is a text", "request.path", traceWith("\"path\": \"hidden4711\"")),
-				arguments("a secret global variable in a path parameter", "request.path",
-						traceOf("https://tickets.example.com/tickets/:ticketId", """
-								{ "path": { "ticketId": "{#global.hidden4711}" } }""")),
-				arguments("a secret global variable in an expression of a path parameter", "request.path",
-						traceOf("https://tickets.example.com/tickets/:ticketId", """
-								{ "path": { "ticketId": { "$oc_expr": "{#global.hidden4711}" } } }""")),
 				arguments("a full query that is a list", "request.query", traceWith("\"query\": [ \"hidden4711\" ]")),
 				arguments("a full query that is an expression", "request.query",
 						traceWith("\"query\": { \"$oc_expr\": \"'hidden4711'\" }")),
-				arguments("a secret global variable in a query parameter", "request.query",
-						traceWith("\"query\": { \"state\": \"{#global.hidden4711}\" }")),
-				arguments("a secret global variable in the list of a query parameter", "request.query",
-						traceWith("\"query\": { \"tag\": [ \"blue\", \"{#global.hidden4711}\" ] }")),
-				arguments("a secret global variable in an expression of a query parameter", "request.query",
-						traceWith("\"query\": { \"state\": { \"$oc_expr\": \"{#global.hidden4711}\" } }")),
 				arguments("an unknown marker in a query parameter", "request.query",
 						traceWith("\"query\": { \"state\": { \"$oc_other\": \"hidden4711\" } }")),
 				arguments("a full header that is null", "request.header", traceWith("\"header\": null")),
-				arguments("a secret global variable in a header", "request.header",
-						traceWith("\"header\": { \"X-Team\": \"{#global.hidden4711}\" }")),
 				arguments("an unknown marker in a header", "request.header",
-						traceWith("\"header\": { \"X-Team\": { \"$oc_other\": \"hidden4711\" } }")),
-				arguments("a secret global variable in a form", "request.body", traceWith("""
-						"header": { "Content-Type": "application/x-www-form-urlencoded" },
-						"body": { "tags": [ "blue", "{#global.hidden4711}" ] }""")),
-				arguments("a secret global variable in the expression of a full form", "request.body", traceWith("""
-						"header": { "Content-Type": "application/x-www-form-urlencoded" },
-						"body": { "$oc_expr": "{#global.hidden4711}" }""")),
-				arguments("a secret global variable in a text body", "request.body", traceWith("""
-						"header": { "Content-Type": "text/plain" }, "body": "Ticket {#global.hidden4711}\"""")),
-				arguments("a secret global variable in an XML body", "request.body", traceWith("""
-						"header": { "Content-Type": "application/xml" }, "body": { "id": "{#global.hidden4711}" }""")));
+						traceWith("\"header\": { \"X-Team\": { \"$oc_other\": \"hidden4711\" } }")));
 	}
 
 	/** Each node also has the method {@code TRACE}, and a placeholder of an item next to the part. */
@@ -210,35 +171,26 @@ class NodePreparationTest {
 	/** Each argument: the part, its field in the node, the URL, and the other fields of the node. */
 	static Stream<Arguments> partsOfAnOperationNode() {
 		return Stream.of(
-				arguments("a secret global variable in the URL", "url", "{url}/{#global.hidden4711}",
-						"\"request\": {}"),
-				arguments("a secret global variable in contentType", "contentType", "{url}/tickets", """
-						"contentType": "{team}/{#global.hidden4711}", "request": { "body": 1 }"""),
 				arguments("a path parameter without a value", "request.path", "{url}/:hidden4711",
 						"\"request\": {}"),
 				arguments("a path parameter that is only in a placeholder", "request.path", "{url}/{tenant:id}", """
 						"request": { "path": { "id": "hidden4711" } }"""),
-				arguments("a secret global variable in a path parameter", "request.path", "{url}/:id", """
-						"request": { "path": { "id": "{team} {#global.hidden4711}" } }"""),
-				arguments("a secret global variable in an expression of a query parameter", "request.query",
-						"{url}/tickets", """
-								"request": { "query": { "state": { "$oc_expr": "concat({team}, {#global.hidden4711})" } } }"""),
-				arguments("a secret global variable in a header", "request.header", "{url}/tickets", """
-						"request": { "header": { "X-Key": "{team} {#global.hidden4711}" } }"""),
-				arguments("a secret global variable in the body", "request.body", "{url}/tickets", """
-						"request": { "body": { "notes": [ "{team} {#global.hidden4711}" ] } }"""),
 				arguments("an unknown marker in the body", "request.body", "{url}/tickets", """
 						"request": { "body": { "team": "{team}", "note": { "$oc_other": "hidden4711" } } }"""));
 	}
 
-	/** A quoted text of an expression is no reference, and no other name of a global variable is secret. */
+	/**
+	 * A quoted text of an expression is no reference, and no other name of a global variable is secret. The secret has no
+	 * address here, so a reference to it would give the error {@code new-address}.
+	 */
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "\"{#global.team}\"", "\"{#getTicket_1.rs.body.$.hidden4711}\"",
 			"\"Use {##global.hidden4711}\"", "{ \"$oc_expr\": \"{#global.team} orElse 'none'\" }",
 			"{ \"$oc_expr\": \"'{#global.hidden4711}'\" }" })
 	void prepareGivesThePreparedNodeWhenNoReferenceOfTheNodeNamesASecretGlobalVariable(String value) {
-		NodePreparationResult result = action
-			.prepare(withTheSecret(node(ALIAS, withHeader("\"X-Team\": " + value))));
+		NodeInput node = node(ALIAS, withHeader("\"X-Team\": " + value));
+
+		NodePreparationResult result = action.prepare(withSecretVariable(node, HIDDEN));
 
 		assertInstanceOf(PreparedNode.class, result);
 	}
@@ -368,19 +320,12 @@ class NodePreparationTest {
 
 	/** Asserts that the preparation refuses the node with the field, and that the exception shows no value. */
 	private void assertRefusal(String field, NodeInput node) {
-		NodeInput inTheRun = withTheSecret(node);
-
-		IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class, () -> action.prepare(inTheRun));
+		IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class, () -> action.prepare(node));
 
 		assertAll(
 				() -> assertEquals("The engine cannot send the field " + field + " of the node createTicket_1.",
 						refusal.getMessage()),
 				() -> assertFalse(withItsCauses(refusal).contains(HIDDEN), "a value of the node in the exception"));
-	}
-
-	/** @return the node in a run whose global variable {@code hidden4711} is secret */
-	private static NodeInput withTheSecret(NodeInput node) {
-		return withSecretVariable(node, HIDDEN, TICKETS);
 	}
 
 	/** @param header the name and the value of 1 header, as JSON */

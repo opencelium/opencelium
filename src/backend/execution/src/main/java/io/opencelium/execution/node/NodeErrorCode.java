@@ -53,6 +53,9 @@ public enum NodeErrorCode {
 	/** A reference of the field reads a part of a request that got the value of a secret global variable. */
 	SECRET_IN_REQUEST,
 
+	/** An expression of a header uses the value of a secret global variable at a place that does not copy it. */
+	SECRET_NOT_PERMITTED,
+
 	/** The field does not accept the JSON type of its value. */
 	WRONG_TYPE,
 
@@ -69,7 +72,10 @@ public enum NodeErrorCode {
 	NO_ADDRESS,
 
 	/** The URL has an address that the connector does not accept. */
-	NEW_ADDRESS;
+	NEW_ADDRESS,
+
+	/** A reference to a secret global variable is at another place than a header of a {@code request} node. */
+	SECRET_PLACE;
 
 	/** @return the code of a failed request with this reason */
 	static NodeErrorCode of(RequestOutcome.Reason reason) {

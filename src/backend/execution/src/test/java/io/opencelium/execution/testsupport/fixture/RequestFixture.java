@@ -6,6 +6,7 @@ import java.util.function.Function;
 
 import io.opencelium.execution.data.NodeRequest;
 import io.opencelium.execution.data.RequestPart;
+import io.opencelium.execution.node.FilledRequest;
 
 /** The requests that a node of a run sent, as the engine gives them at the end of the node. */
 public final class RequestFixture {
@@ -23,7 +24,8 @@ public final class RequestFixture {
 	}
 
 	/**
-	 * @param parts the value of each part that the request has, by the name of the part
+	 * @param parts the value of each part that the request has, by the name of the part, as {@link FilledRequest} has them.
+	 *              A {@link FilledRequest.SecretPart} is a part that got the value of a secret global variable.
 	 * @return the request; it does not have a part that is not in the map
 	 */
 	public static NodeRequest request(Map<?, ?> parts) {
@@ -70,7 +72,13 @@ public final class RequestFixture {
 	}
 
 	private static RequestPart part(Map<?, ?> parts, String name) {
-		return parts.containsKey(name) ? new RequestPart.Content(parts.get(name)) : new RequestPart.None();
+		if (!parts.containsKey(name)) {
+			return new RequestPart.None();
+		}
+		return switch (parts.get(name)) {
+			case FilledRequest.SecretPart _ -> new RequestPart.Secret();
+			case null, default -> new RequestPart.Content(parts.get(name));
+		};
 	}
 
 }

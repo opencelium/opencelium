@@ -27,4 +27,12 @@ public record FilledRequest(Map<String, ?> parts) {
 		return "FilledRequest[parts=" + parts.keySet() + "]";
 	}
 
+	/**
+	 * The mark in place of a part that got the value of a secret global variable. It has no content of the part, so no
+	 * later node can read the secret or another value of this part.
+	 */
+	public record SecretPart() {
+
+	}
+
 }
