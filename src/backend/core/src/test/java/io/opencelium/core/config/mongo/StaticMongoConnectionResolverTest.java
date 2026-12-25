@@ -262,10 +262,25 @@ class StaticMongoConnectionResolverTest {
 	}
 
 	@Test
-	void parseUriRefusesAPlainAtSignInAnOption() {
-		assertThatExceptionOfType(BootstrapPropertyException.class)
-				.isThrownBy(() -> StaticMongoConnectionResolver.parseUri("mongodb://db.example/oc?appName=me@home"))
-				.withMessageContaining("%40");
+	void parseUriTakesTheConnectionStringOfAzureCosmosDb() {
+		// The service gives its users this form, with a plain "@" on each side of the application name.
+		MongoConnection connection = StaticMongoConnectionResolver.parseUri("mongodb://acct:s3cret==@acct.example:10255/"
+				+ "?ssl=true&replicaSet=globaldb&retrywrites=false&maxIdleTimeMS=120000&appName=@acct@");
+
+		assertThat(connection.connectionString().getHosts()).containsExactly("acct.example:10255");
+		assertThat(connection.connectionString().getPassword()).isEqualTo("s3cret==".toCharArray());
+		assertThat(connection.connectionString().getApplicationName()).isEqualTo("@acct@");
+		assertThat(connection.redacted()).contains("acct:****@acct.example:10255").doesNotContain("s3cret");
+	}
+
+	@Test
+	void parseUriRefusesAPlainAtSignInAnotherOption() {
+		for (String options : new String[] { "replicaSet=rs@0", "appName=@acct@&replicaSet=rs@0",
+				"xappName=me@home" }) {
+			assertThatExceptionOfType(BootstrapPropertyException.class).as(options)
+					.isThrownBy(() -> StaticMongoConnectionResolver.parseUri("mongodb://db.example/oc?" + options))
+					.withMessageContaining("%40");
+		}
 	}
 
 	@Test

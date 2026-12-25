@@ -12,8 +12,9 @@ final class UnencodedPasswords {
 	/** The parts of each password; none of them may show. The digits can pass as a port. */
 	static final String[] PARTS = { "Zk9", "1234", "Qv7", "5678", "Wj3" };
 
+	/** Without {@code ?appName=}: a plain {@code @} is valid in that option, so such a password is not found. */
 	private static final String[] SEPARATORS = { "@", "/", "?", "#", ":", ",", "&", "=", "[", "]", " ", "%", "+", "//",
-			"@/", "?x=", "?w=", "/d?x=", "?token=", "&password=", ";token=", "?appName=", "?tls=" };
+			"@/", "?x=", "?w=", "/d?x=", "?token=", "&password=", ";token=", "?tls=" };
 
 	private static final String[] ADDRESSES = { "db.example", "db.example/oc", "db.example/oc?authSource=admin",
 			"db.example?w=1" };

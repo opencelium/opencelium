@@ -97,6 +97,18 @@ class MongoConnectionTest {
 	}
 
 	@Test
+	void redactedShowsThePlainAtSignsOfTheApplicationName() {
+		assertThat(connection("mongodb://acct:s3cret@db.example:10255/?ssl=true&appName=@acct@").redacted())
+				.isEqualTo("mongodb://acct:****@db.example:10255/?ssl=true&appName=@acct@");
+	}
+
+	@Test
+	void redactShowsTheHostOfAnSrvUriWithAPlainAtSignInTheApplicationName() {
+		assertThat(MongoConnection.redact("mongodb+srv://oc:s3cret@db.example/oc?appName=@acct@&w=1"))
+				.isEqualTo("mongodb+srv://****@db.example/oc?appName=****&w=1");
+	}
+
+	@Test
 	void redactShowsAnAddressWithoutALogin() {
 		for (String uri : List.of("mongodb://localhost", "mongodb://db.example:27017/oc?appName=me%40home",
 				"mongodb://a.example:27017,b.example,c.example:65535/oc?replicaSet=rs0", "mongodb://[::1]:27017/oc",
@@ -171,8 +183,9 @@ class MongoConnectionTest {
 
 	@Test
 	void redactedMasksUpToAPlainAtSignInTheOptions() {
-		// "db.example:27017?appName=me" can be the login "db.example" with a password that is not URL-encoded.
-		assertThat(connection("mongodb://db.example:27017?appName=me@home").redacted()).isEqualTo("mongodb://****@home");
+		// "db.example:27017?replicaSet=me" can be a login with a password that is not URL-encoded.
+		assertThat(connection("mongodb://db.example:27017?replicaSet=me@home").redacted())
+				.isEqualTo("mongodb://****@home");
 	}
 
 	@Test
