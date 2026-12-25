@@ -54,7 +54,7 @@ The first reason gives the end state (assumption). `errors` also holds each erro
 
 **The stop by an OpenCelium user.** The request has no body. The response has the status code 202 and the run record, which can still show `waiting` or `running`.
 
-- A waiting run gets `stopped` and sends nothing.
+- A run that still waits when it gets the stop shows `stopped` and sends nothing.
 - A second stop gives the same response, and `stop` keeps the first sender (assumption).
 - A stop after the end of the run gets 409 with `run-ended`.
 - Each core instance accepts the stop. The run gets it 5 seconds later or earlier (assumption).
