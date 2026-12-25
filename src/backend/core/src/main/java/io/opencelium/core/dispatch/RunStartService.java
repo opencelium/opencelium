@@ -13,10 +13,10 @@ import org.springframework.stereotype.Service;
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.core.auth.UserPrincipal;
-import io.opencelium.core.monitoring.RunError;
 import io.opencelium.core.monitoring.RunService;
 import io.opencelium.core.monitoring.RunView;
 import io.opencelium.core.monitoring.StartedBy;
+import io.opencelium.core.secrets.run.JobMessageTooLargeException;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.user.UsernameLookup;
 import io.opencelium.core.workflow.WorkflowForStart;
@@ -32,7 +32,7 @@ import io.opencelium.core.workflow.WorkflowLookup;
  * <p>
  * Without an error, the start makes the job message first, then the run record, and then it gives the job message to the
  * transport. So a job message that core cannot make leaves no waiting run behind, and the engine never reports on a run
- * that core does not know.
+ * that core does not know. A run whose data is too large for a job message is failed.
  */
 @Service
 public class RunStartService {
@@ -75,7 +75,7 @@ public class RunStartService {
 	 *
 	 * @param sender the OpenCelium user who starts the workflow
 	 * @param key    the workflow key
-	 * @return the run record of the new run, which waits, or which is failed with the errors of the checks; nothing when no
+	 * @return the run record of the new run, which waits, or which is failed with its errors; nothing when no
 	 *         workflow of the current tenant has the key and when the sender has no access to it, so that the caller cannot
 	 *         tell the 2 cases apart. Core keeps no run record then. After an exception, it keeps one only when the
 	 *         transport failed.
@@ -87,8 +87,9 @@ public class RunStartService {
 	 * @throws org.springframework.security.core.AuthenticationException when the sender has a sufficient access level and
 	 *                                                                   was deleted after its login
 	 * @throws IllegalStateException                                     when a stored value of the workflow, a stored ACL
-	 *                                                                   entry of the workflow or of a connector, an item of
-	 *                                                                   an invoker or the value of a setting is unreadable
+	 *                                                                   entry of the workflow or of a connector, the stored
+	 *                                                                   proxy of a connector, an item of an invoker or the
+	 *                                                                   value of a setting is unreadable
 	 */
 	public Optional<RunView> start(UserPrincipal sender, String key) {
 		// The precision of a stored run record, so that the job message has the same latest start time.
@@ -104,12 +105,19 @@ public class RunStartService {
 		Duration maxWait = Duration.ofMinutes(settings.integer(RunLimitSettings.MAX_WAIT_MINUTES));
 		StartedBy startedBy = StartedBy.user(username);
 		Instant startBefore = requestedAt.plus(maxWait);
-		List<RunError> errors = checks.errorsOf(workflow);
-		if (!errors.isEmpty()) {
-			return runs.keepFailed(workflow.workflow(), startedBy, requestedAt, startBefore, errors);
+		RunCheckResult checked = checks.check(workflow);
+		if (!checked.errors().isEmpty()) {
+			return runs.keepFailed(workflow.workflow(), startedBy, requestedAt, startBefore, checked.errors());
 		}
 		String run = runs.newRunId();
-		byte[] jobMessage = jobMessages.make(run, workflow, startedBy, startBefore);
+		byte[] jobMessage;
+		try {
+			jobMessage = jobMessages.make(run, workflow, checked.connectors(), startedBy, startBefore);
+		}
+		catch (JobMessageTooLargeException tooLarge) {
+			return runs.keepFailed(workflow.workflow(), startedBy, requestedAt, startBefore,
+					List.of(RunChecks.DATA_TOO_LARGE));
+		}
 		RunView waiting = runs.keepWaiting(run, workflow.workflow(), startedBy, requestedAt, startBefore);
 		transport.send(jobMessage);
 		return waiting;

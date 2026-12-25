@@ -141,9 +141,10 @@ import io.opencelium.core.user.UsernameLookup;
  * {@link #existsForEdit} are public, because the part {@code icon} uses them. The operations {@link #readForView} and
  * {@link #readConfigForView} are public, because the part {@code items} uses them, and so are
  * {@link #readConfigWithoutAccessLevel}, {@link #forEachConfigWithoutAccessLevel},
- * {@link #readTestSourceWithoutAccessLevel} and {@link #readRevisionsWithoutAccessLevel}. These 4 examine no access
+ * {@link #readTestSourceWithoutAccessLevel}, {@link #readForRunWithoutAccessLevel} and
+ * {@link #readRevisionsWithoutAccessLevel}. These 5 examine no access
  * level on the invoker, because the read of a connector needs the items of its invoker for a reader who can have none,
- * the check of a workflow and the start of a run need the items of the invoker of each connector for a sender or an
+ * the check of a workflow and the start of a run need parts of the invoker of each connector for a sender or an
  * owner of the workflow who can have none, a connector test needs the test operation of the invoker for a sender who
  * can have none, and the read and the list of connectors compare the revision number of each invoker with the one of
  * the last test for readers who can have none. The operations of {@link SharedResource} are public, because the part
@@ -337,13 +338,12 @@ public final class InvokerService implements SharedResource {
 
 	/**
 	 * Reads the items of the invokers of the current tenant with these invoker keys, without an access level on the
-	 * invoker, for the placeholders in the expressions of a workflow and for the required items before a run: the sender
-	 * of a workflow, or its owner at a run, has the access level {@code execute} on each connector and can have none on
-	 * its invoker. The read gives the name, the access and the required flag of each item, and {@code null} for each other
-	 * field of it, with 1 query for all keys. It reads no default value, no other part of an invoker, no owner and no ACL
-	 * entry. The action gets 1 invoker at a time, because the items of all invokers together can be too large for the
-	 * memory, so it must keep only what it needs of them. The caller must not give the items to a request that needs an
-	 * access level on the invoker.
+	 * invoker, for the placeholders in the expressions of a workflow: the sender of a workflow has the access level
+	 * {@code execute} on each connector and can have none on its invoker. The read gives the name, the access and the
+	 * required flag of each item, and {@code null} for each other field of it, with 1 query for all keys. It reads no
+	 * default value, no other part of an invoker, no owner and no ACL entry. The action gets 1 invoker at a time, because
+	 * the items of all invokers together can be too large for the memory, so it must keep only what it needs of them. The
+	 * caller must not give the items to a request that needs an access level on the invoker.
 	 *
 	 * @param keys   the invoker keys
 	 * @param action gets the invoker key and the items of the config of each invoker among the keys, the items in the order
@@ -365,6 +365,18 @@ public final class InvokerService implements SharedResource {
 	 */
 	public Optional<InvokerTestSource> readTestSourceWithoutAccessLevel(String key) {
 		return invokers.findTestSourceByKey(key);
+	}
+
+	/**
+	 * Reads 1 invoker of the current tenant for a run, without an access level on the invoker: the owner of the workflow
+	 * has the access level {@code execute} on the connector and can have none on its invoker. The caller must not give the
+	 * result to a request that needs an access level on the invoker.
+	 *
+	 * @param key the invoker key of the connector
+	 * @return the invoker; nothing when no invoker of the current tenant has the key
+	 */
+	public Optional<Invoker> readForRunWithoutAccessLevel(String key) {
+		return invokers.findModelByKey(key);
 	}
 
 	/**

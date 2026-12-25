@@ -31,6 +31,9 @@ final class NodeRules {
 	/** The field of a connector operation with its connector key. */
 	static final String CONNECTOR = "connector";
 
+	/** The field with the ID of the operation of the invoker from which a connector operation comes. */
+	static final String OPERATION = "operation";
+
 	private static final String CONDITION = "condition";
 
 	private static final String ITEMS = "items";
@@ -185,7 +188,7 @@ final class NodeRules {
 		return switch (type) {
 			case OPERATION ->
 				withRequestFields(each, necessary(URL, ValueRules.textWith(NodeRules::startsAsUrlOfAnOperation)))
-					.with(necessary(CONNECTOR, ValueRules::anyText), optional("operation", ValueRules::anyText));
+					.with(necessary(CONNECTOR, ValueRules::anyText), optional(OPERATION, ValueRules::anyText));
 			case REQUEST -> withRequestFields(each, necessary(URL, ValueRules.textWith(NodeRules::startsWithAnAddress)));
 			case SCRIPT -> each.with(necessary(ScriptRules.CODE, ScriptRules::code),
 					optional(ScriptRules.INPUTS, ValueRules.object(ScriptRules::inputs)));

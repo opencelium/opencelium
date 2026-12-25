@@ -89,8 +89,9 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 	@Schema(name = "RunError", description = "A reason why a run failed. It never holds a value of the workflow or of a"
 			+ " connector.")
 	record Reason(@Schema(description = "The code of the reason. For the full run: owner-locked (the owner of the workflow"
-			+ " is locked or does not exist), start-too-late (the run did not start before its latest start time) or"
-			+ " job-message-refused (the engine cannot open the job message of the run). For 1 node: connector-not-usable"
+			+ " is locked or does not exist), start-too-late (the run did not start before its latest start time),"
+			+ " job-message-too-large (the data of the run is above its limit) or job-message-refused (the engine cannot"
+			+ " open the job message of the run). For 1 node: connector-not-usable"
 			+ " (no connector has the connector key of the node, or the owner of the workflow does not have the access"
 			+ " level execute on the connector) or values-missing (a required item of the"
 			+ " connector has no value).") String code,

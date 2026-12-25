@@ -10,8 +10,10 @@ import java.util.Objects;
  * @param alias     the alias of the node
  * @param path      the JSON Pointer (RFC 6901) of the connector key in the body of the workflow, for example
  *                  {@code /draft/nodes/createCI_1/connector}
+ * @param operation the ID of the operation of the invoker that the node names, which the invoker possibly does not have;
+ *                  {@code null} for none
  */
-public record ConnectorUse(String connector, String alias, String path) {
+public record ConnectorUse(String connector, String alias, String path, String operation) {
 
 	public ConnectorUse {
 		Objects.requireNonNull(connector, "connector");

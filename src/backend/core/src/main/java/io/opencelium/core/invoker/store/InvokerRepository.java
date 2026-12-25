@@ -17,6 +17,7 @@ import org.springframework.stereotype.Repository;
 
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.invoker.ConfigItem;
+import io.opencelium.common.invoker.Invoker;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.StoredAclForm;
 import io.opencelium.core.authz.StoredAclMapping;
@@ -48,7 +49,8 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * keys has none for the check of a workflow, whose sender has an access level on each connector and can have none on its
  * invoker, and it gives only the name, the access and the required flag of each item, for 1 invoker at a time. The read
  * of the parts for a connector test has no condition for the same reason, and it gives only the config, the
- * authentication steps, the test operation and the revision number. The read of the revision numbers by invoker keys
+ * authentication steps, the test operation and the revision number. The read of the model for a run has none, because the
+ * owner of a workflow can have no access level on the invoker. The read of the revision numbers by invoker keys
  * has no condition either, because the read and the list of connectors compare them for a reader who can have no
  * access level on the invoker, and it gives only the invoker key and the revision number of each invoker. A read of
  * the invoker keys and the invoker names gives only these 2 fields, a read of the revision number gives only the
@@ -343,6 +345,18 @@ class InvokerRepository implements MovableResources {
 			.stream()
 			.findFirst()
 			.map(InvokerTestSource::of);
+	}
+
+	/**
+	 * Reads the model of an invoker for a run, without a condition of the access control. The caller must be sure that its
+	 * request needs no access level on the invoker.
+	 *
+	 * @param key the invoker key
+	 * @return the model of the invoker; nothing for a key that no invoker of the current tenant has
+	 */
+	Optional<Invoker> findModelByKey(String key) {
+		return documents.findOne(InvokerDocument.class, where(InvokerDocument.ID).is(key))
+			.map(stored -> InvokerStorageMapping.toInvoker(stored.invoker()));
 	}
 
 	/**

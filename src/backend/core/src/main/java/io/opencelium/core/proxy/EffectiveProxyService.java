@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
+import io.opencelium.common.transport.ProxyData;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.execution.request.ProxyAddress;
 import io.opencelium.execution.request.RequestProxy;
@@ -62,6 +63,38 @@ public final class EffectiveProxyService {
 		};
 	}
 
+	/**
+	 * The global proxy for the job message of a run, without its proxy password, which this method does not read.
+	 *
+	 * @return the proxy; empty when the tenant has no global proxy
+	 */
+	public Optional<ProxyData> globalProxyForRun() {
+		return settings.items(ProxyConfig.KEY)
+			.stream()
+			.findFirst()
+			.map(item -> new ProxyData((String) item.get(ProxySettingRule.URL), (String) item.get(ProxyConfig.USERNAME),
+					noProxyHostsOf(item)));
+	}
+
+	/**
+	 * The effective proxy of a connector for the job message of a run, by the same levels as {@link #effectiveProxyOf}. It
+	 * reads no proxy password and no setting, so that each connector of a run can get the same global proxy.
+	 *
+	 * @param mode        the proxy mode of the connector
+	 * @param ownUrl      the proxy URL of the connector; used only for the mode {@code own}
+	 * @param ownUsername the proxy username, {@code null} for none; used only for the mode {@code own}
+	 * @param global      gives what {@link #globalProxyForRun} gave for this run; used only for the mode {@code inherit}
+	 * @return the proxy without its proxy password; empty when the requests go without a proxy
+	 */
+	public Optional<ProxyData> effectiveProxyForRun(ProxyMode mode, String ownUrl, String ownUsername,
+			Supplier<Optional<ProxyData>> global) {
+		return switch (mode) {
+			case NONE -> Optional.empty();
+			case OWN -> Optional.of(new ProxyData(ownUrl, ownUsername, List.of()));
+			case INHERIT -> global.get();
+		};
+	}
+
 	/** The first item of the setting {@code proxy.servers}, which holds at most 1 item. */
 	private Optional<RequestProxy> globalProxy() {
 		List<Map<String, Object>> items = settings.items(ProxyConfig.KEY);
@@ -70,10 +103,13 @@ public final class EffectiveProxyService {
 		}
 		Map<String, Object> item = items.getFirst();
 		SecretReference password = (SecretReference) item.get(ProxyConfig.PASSWORD);
-		List<String> noProxyHosts = item.get(ProxySettingRule.NO_PROXY_HOSTS) instanceof List<?> hosts
-				? hosts.stream().map(String.class::cast).toList() : List.of();
 		return Optional.of(proxyOf((String) item.get(ProxySettingRule.URL), (String) item.get(ProxyConfig.USERNAME),
-				password == null ? null : () -> secrets.read(password), noProxyHosts));
+				password == null ? null : () -> secrets.read(password), noProxyHostsOf(item)));
+	}
+
+	private static List<String> noProxyHostsOf(Map<String, Object> item) {
+		return item.get(ProxySettingRule.NO_PROXY_HOSTS) instanceof List<?> hosts
+				? hosts.stream().map(String.class::cast).toList() : List.of();
 	}
 
 	/**

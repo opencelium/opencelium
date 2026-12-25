@@ -2,10 +2,13 @@ package io.opencelium.core.dispatch;
 
 import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
+import org.json.JSONException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -27,6 +30,7 @@ import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.ErrorCondition;
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Pagination;
+import io.opencelium.common.invoker.Parameter;
 import io.opencelium.common.transport.ConnectorData;
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ProxyData;
@@ -53,9 +57,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 /**
- * The job message has the data of each connector of the workflow with its effective proxy, and for each node the invoker
- * operation that it names. It has no secret of a connector: no value that core keeps as a secret, no text whose item is
- * protected at the start of the run, and no proxy password.
+ * The job message has the data of each connector of the workflow with its effective proxy, and for each node the parts of
+ * its invoker operation that the engine uses. It has no secret of a connector: no value that core keeps as a secret, no
+ * text whose item is protected at the start of the run, and no proxy password.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -131,8 +135,9 @@ class JobMessageConnectorIntegrationTest {
 		Operation searchIssues = message.operations().get("getTickets_1");
 		assertThat(searchIssues.pagination())
 			.isEqualTo(new Pagination("offset", "startAt", null, null, null, "body.$.issues", "body.$.total", null));
-		assertThat(searchIssues.request().params().getFirst().value()).as("the start value")
-			.isEqualTo(new BigDecimal("0"));
+		assertThat(searchIssues.request().params()).as("the parameter with the start value")
+			.extracting(Parameter::name, Parameter::value)
+			.containsExactly(tuple("startAt", new BigDecimal("0")));
 		assertThat(message.operations().get("createCI_1").responses().getFirst().errorIfs()).as("the error conditions")
 			.containsExactly(new ErrorCondition("body.$.error", null, "tab\tline\nreturn\rend", null),
 					new ErrorCondition(null, null, null, "say \"no\" & <stop> 'now'"));
@@ -181,6 +186,102 @@ class JobMessageConnectorIntegrationTest {
 		assertThat(message.connectors().get(connector).proxy()).as("the proxy")
 			.isEqualTo(new ProxyData("http://proxy.acme.com:3128", "oc-proxy", List.of("localhost", "*.acme.com")));
 		assertThat(JSON.writeValueAsString(message)).as("the opened data").doesNotContain(proxyPassword);
+	}
+
+	/** With this mode, the credentials of a connector never go through the proxy of the tenant admin. */
+	@Test
+	void startGivesTheEngineNoProxyWhenTheConnectorHasTheModeNoneAndAGlobalProxyIsSet() {
+		SettingsRequests.set(mvc, "proxy.servers", """
+				[ { "id": "main", "url": "http://proxy.acme.com:3128" } ]
+				""");
+		LoggedInUser owner = aMember();
+		ObjectNode body = ConnectorRequests.body("Desk " + UUID.randomUUID(),
+				InvokerChanges.upload(mvc, owner, STATUS_DESK_FILE, statusDesk("public")),
+				Map.of("url", STATUS_DESK_URL, "apiKey", apiKey));
+		body.putObject("proxy").put("mode", "none");
+		String connector = ConnectorRequests.keyOf(ConnectorRequests.make(mvc, owner.sessionJwt(), body.toString()));
+
+		RunAssertions.assertWaiting(
+				start(owner, make(owner, WorkflowFixture.withNode("getStatus_1", operation(connector)))));
+
+		JobMessage message = open();
+		assertThat(message.connectors()).as("the connectors").containsOnlyKeys(connector);
+		assertThat(message.connectors().get(connector).proxy()).as("the proxy").isNull();
+	}
+
+	/**
+	 * The owner of the workflow can have no access to the invoker, and a text of an operation can be a credential or very
+	 * long. So the job message has only the parts of an operation that the engine uses.
+	 */
+	@Test
+	void startLeavesOutThePartsOfAnOperationThatTheEngineDoesNotUseWhenANodeNamesIt() {
+		LoggedInUser owner = aMember();
+		String connector = makeAConnector(owner, """
+				<invoker formatVersion="1">
+				  <name>Issue Tracker</name>
+				  <config><item name="url" access="public" required="true">https://tracker.example.com</item></config>
+				  <operations test="searchIssues">
+				    <operation id="searchIssues" name="Unused name">
+				      <description>Unused description</description>
+				      <request method="GET" url="{url}/unused-path">
+				        <headers><header name="X-Unused">Unused header</header></headers>
+				        <params>
+				          <param name="startAt" in="query" type="integer">0</param>
+				          <param name="unusedParameter" in="query" type="string">Unused value</param>
+				        </params>
+				      </request>
+				      <pagination kind="offset" param="startAt" items="body.$.issues" total="body.$.total"/>
+				      <responses>
+				        <response status="200"><errorIf path="body.$.error" exists="true"/></response>
+				      </responses>
+				    </operation>
+				  </operations>
+				</invoker>
+				""", Map.of());
+		String node = operation(connector).replace("getStatus", "searchIssues");
+
+		RunAssertions.assertWaiting(start(owner, make(owner, WorkflowFixture.withNode("getIssues_1", node))));
+
+		JobMessage message = open();
+		Operation operation = message.operations().get("getIssues_1");
+		assertThat(operation).as("the operation").isNotNull();
+		assertThat(operation.pagination())
+			.isEqualTo(new Pagination("offset", "startAt", null, null, null, "body.$.issues", "body.$.total", null));
+		assertThat(operation.responses()).as("the responses").hasSize(1);
+		assertThat(operation.responses().getFirst().status()).isEqualTo("200");
+		assertThat(operation.responses().getFirst().errorIfs())
+			.containsExactly(new ErrorCondition("body.$.error", true, null, null));
+		assertThat(JSON.writeValueAsString(message.operations())).as("the operations")
+			.doesNotContainIgnoringCase("unused");
+	}
+
+	/**
+	 * The text of an error condition has 1 MB, and 110 nodes name its operation. The bytes of such a job message are small,
+	 * but the engine would need the memory for all texts. The first start shows that 1 node with this text is permitted.
+	 */
+	@Test
+	void startFailsWithJobMessageTooLargeWhenManyNodesNameAnOperationWithALongText() throws JSONException {
+		LoggedInUser owner = aMember();
+		String text = "x".repeat(1024 * 1024);
+		String connector = makeAConnector(owner, InvokerFiles.paginationExample()
+			.replace("<response status=\"200\"/>",
+					"<response status=\"200\"><errorIf contains=\"" + text + "\"/></response>"), Map.of());
+		String node = operation(connector).replace("getStatus", "listProjects");
+		RunAssertions.assertWaiting(start(owner, make(owner, WorkflowFixture.withNode("getProjects_1", node))));
+		jobMessages.reset();
+		Map<String, String> nodes = new LinkedHashMap<>();
+		IntStream.rangeClosed(1, 110).forEach(number -> nodes.put("getProjects_" + number, node));
+
+		ObjectNode workflow = WorkflowFixture.withNodes(nodes).put("name", "Sync many projects");
+
+		MvcTestResult failed = start(owner, make(owner, workflow));
+
+		RunAssertions.assertFailed(failed, """
+				[ { "code": "job-message-too-large" } ]
+				""");
+		assertThat((String) RunAssertions.errorsOfAFailed(failed).getFirst().get("message")).as("the message")
+			.contains("100 MB");
+		assertThat(jobMessages.all()).as("the job messages of the failed start").isEmpty();
 	}
 
 	/** The invoker {@code Status Desk} with 1 more item, {@code team}. */

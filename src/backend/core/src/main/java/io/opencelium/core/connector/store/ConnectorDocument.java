@@ -174,6 +174,24 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 	 */
 	record StoredProxy(String mode, String url, String username, String passwordSecretId) {
 
+		private static final String MODE = "mode";
+
+		private static final String URL = "url";
+
+		private static final String USERNAME = "username";
+
+		private static final String PASSWORD_SECRET_ID = "passwordSecretId";
+
+		/**
+		 * @param fields a document with the field {@code proxy} of a connector, as a read of a few fields gives it back
+		 * @return the proxy; {@code null} for a connector without the field
+		 */
+		static StoredProxy of(org.bson.Document fields) {
+			org.bson.Document proxy = fields.get(PROXY, org.bson.Document.class);
+			return proxy == null ? null : new StoredProxy(proxy.getString(MODE), proxy.getString(URL),
+					proxy.getString(USERNAME), proxy.getString(PASSWORD_SECRET_ID));
+		}
+
 		/** Without the proxy URL and the proxy username: a log line can show the text of a record. */
 		@Override
 		public String toString() {

@@ -1,5 +1,8 @@
 package io.opencelium.common.transport;
 
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -23,5 +26,22 @@ import io.opencelium.common.invoker.Operation;
  */
 public record ConnectorData(List<ConfigItem> config, List<Operation> authentication, Map<String, String> publicValues,
 		Set<String> acceptedAddresses, int timeoutSeconds, boolean tlsCertificateCheck, ProxyData proxy) {
+
+	/** Copies the lists, the values and the addresses, so that the object does not change after its constructor. */
+	public ConnectorData {
+		config = List.copyOf(config);
+		authentication = List.copyOf(authentication);
+		// Not Map.copyOf and Set.copyOf: an OpenCelium user can choose many names and addresses with 1 hash code, and only a
+		// HashMap and a HashSet stay fast then.
+		publicValues = Collections.unmodifiableMap(new HashMap<>(publicValues));
+		acceptedAddresses = Collections.unmodifiableSet(new HashSet<>(acceptedAddresses));
+	}
+
+	/** Only the numbers of the parts: a log line can show the text of a record. */
+	@Override
+	public String toString() {
+		return "ConnectorData[config=" + config.size() + ", authentication=" + authentication.size() + ", publicValues="
+				+ publicValues.size() + ", acceptedAddresses=" + acceptedAddresses.size() + ", proxy=" + proxy + "]";
+	}
 
 }

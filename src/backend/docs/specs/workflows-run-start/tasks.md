@@ -22,14 +22,7 @@ From task 4, an example test helps with the hand tests, because a person cannot 
 - **Criteria:** WRS-08 (the key of a run), WRS-09. **Status:** done
 
 ## Task 5: feat(core): add the connectors to the job message
-- **Criteria:** WRS-08 (no secret of a connector in the job message)
-- **Read:** plan: Modules and packages, Interfaces and contracts (the bytes of a job message, the data of a run); architecture: 3.4, 6.5, decisions 33, 39, 44, 46, 50, 52, 53, 62, 73
-- **Function:** The job message holds the data of each connector of the workflow without its secrets, and the invoker operation of each `operation` node.
-- **Tests:** JobMessageFormTest (unit, `common.transport`); JobMessageConnectorIntegrationTest, JobMessageExampleTest (full application, `core.dispatch`)
-- **Hand test:** 1. Run the example test with a connector; expect its values, addresses, proxy and authentication steps. 2. Search the opened data for the password and the proxy password; expect nothing.
-- **Size:** approximately 450 lines
-- **Depends on:** tasks 2, 4
-- **Status:** in work
+- **Criteria:** WRS-08 (no secret of a connector in the job message), WRS-07 (the data before the compression). **Status:** done
 
 ## Task 5a: feat(core): add the secrets of the connectors to the job message
 - **Criteria:** WRS-08 (the ciphertexts of the `protected` items and of the proxy password)
@@ -52,7 +45,7 @@ From task 4, an example test helps with the hand tests, because a person cannot 
 - **Status:** open
 
 ## Task 7: feat(core): limit the job messages of the waiting runs
-- **Criteria:** WRS-07
+- **Criteria:** WRS-07 (the settings, the transport)
 - **Read:** plan: Interfaces and contracts (the transport SPI, the settings), Risks, decision 3; architecture: 5.3, 6.4, decisions 4, 13, 20, 24, 73
 - **Function:** A start above a size limit fails with the setting key and the limit. A broker connection in the settings gives `transport-not-available`, and core does not use its own engine.
 - **Tests:** WaitingRunsTest (unit, `core.dispatch`); JobMessageLimitIntegrationTest, RunTransportIntegrationTest, RunLimitSettingsIntegrationTest (full application, `core.dispatch`)

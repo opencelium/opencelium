@@ -1,0 +1,151 @@
+package io.opencelium.core.connector.runs;
+
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import io.opencelium.common.invoker.ConfigItem;
+import io.opencelium.common.transport.ProxyData;
+import io.opencelium.core.authz.RunOwner;
+import io.opencelium.core.connector.shared.ConnectorProxy;
+import io.opencelium.core.connector.store.ConnectorForRun;
+import io.opencelium.core.connector.store.ConnectorService;
+import io.opencelium.core.connector.values.ConnectorValues;
+import io.opencelium.core.connector.values.StoredValues;
+import io.opencelium.core.invoker.items.InvokerItem;
+import io.opencelium.core.invoker.items.InvokerItems;
+import io.opencelium.core.invoker.items.InvokerRunParts;
+import io.opencelium.core.invoker.items.ItemAccess;
+import io.opencelium.core.proxy.EffectiveProxyService;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.Mockito.mock;
+
+/**
+ * The data of the connectors of 1 start has a limit, so that a workflow with many large connectors cannot use the memory of
+ * core. After the limit, the start gets no more data, but still each reason against a connector. All connectors of a start
+ * get the same global proxy, also when an admin changes it during the start.
+ * <p>
+ * Each connector has the invoker {@code invoker-1} with the public item {@code text}, which is required.
+ */
+class RunConnectorsTest {
+
+	private static final String INVOKER = "invoker-1";
+
+	private static final int NO_LIMIT = Integer.MAX_VALUE;
+
+	private final RunOwner owner = mock(RunOwner.class);
+
+	private final ConnectorService connectors = mock(ConnectorService.class);
+
+	private final InvokerItems invokerItems = mock(InvokerItems.class);
+
+	private final EffectiveProxyService proxies = mock(EffectiveProxyService.class);
+
+	private final RunConnectors runConnectors = new RunConnectors(connectors, invokerItems, new ConnectorValues(), proxies);
+
+	@BeforeEach
+	void theOwnerCanUseEachConnectorAndEachOneInheritsTheProxy() {
+		given(connectors.invokerKeysForRun(any(), anyCollection())).willAnswer(call -> call
+			.<Collection<String>>getArgument(1)
+			.stream()
+			.collect(Collectors.toMap(Function.identity(), _ -> INVOKER)));
+		given(invokerItems.runPartsWithoutAccessLevel(any(), any()))
+			.willReturn(new InvokerRunParts(List.of(new InvokerItem("text", ItemAccess.PUBLIC, true, null)),
+					List.of(new ConfigItem("text", "public", null, null, null, null)), List.of(), Map.of()));
+		given(proxies.globalProxyForRun()).willReturn(Optional.empty());
+		given(proxies.effectiveProxyForRun(any(), any(), any(), any()))
+			.willAnswer(call -> call.<Supplier<Optional<ProxyData>>>getArgument(3).get());
+	}
+
+	/** The data of a connector has a little more than its text, so 2 texts of 10,000 characters are below 25,000 bytes. */
+	@Test
+	void findForRunKeepsNoMoreDataAndStillFindsAMissingValueWhenTheDataIsAboveTheLimit() {
+		theDatabaseHas(connector("a", "x".repeat(10_000)), connector("b", "x".repeat(10_000)),
+				connector("c", "x".repeat(10_000)), connector("d", "x"), connector("e", null));
+		RunGathering run = run(25_000, "a", "b", "c", "d", "e");
+
+		Map<String, RunConnector> first = runConnectors.findForRun(run, List.of("a", "b", "c"), NO_LIMIT);
+		Map<String, RunConnector> second = runConnectors.findForRun(run, List.of("d", "e"), NO_LIMIT);
+
+		assertThat(first.get("a")).isInstanceOf(RunConnector.Usable.class);
+		assertThat(first.get("b")).isInstanceOf(RunConnector.Usable.class);
+		assertThat(first.get("c")).as("the connector that goes above the limit").isEqualTo(new RunConnector.AboveLimit());
+		assertThat(second.get("d")).as("a small connector after the limit").isEqualTo(new RunConnector.AboveLimit());
+		assertThat(second.get("e")).as("a connector without its required value after the limit")
+			.isEqualTo(new RunConnector.ValuesMissing(List.of("text")));
+	}
+
+	/** 200 addresses with 15 bytes of JSON each: as text they are far below the limit, but not in memory. */
+	@Test
+	void findForRunKeepsNoDataWhenManyShortAddressesNeedMoreMemoryThanTheLimit() {
+		List<String> addresses = IntStream.range(100, 300).mapToObj(number -> "http://a" + number).toList();
+		theDatabaseHas(new ConnectorForRun("a", 30, true, new StoredValues(Map.of("text", "x"), Set.of()), addresses,
+				ConnectorProxy.INHERIT));
+
+		assertThat(runConnectors.findForRun(run(10_000, "a"), List.of("a"), NO_LIMIT))
+			.isEqualTo(Map.of("a", new RunConnector.AboveLimit()));
+		assertThat(runConnectors.findForRun(run(30_000, "a"), List.of("a"), NO_LIMIT).get("a"))
+			.isInstanceOf(RunConnector.Usable.class);
+	}
+
+	@Test
+	void findForRunGivesEachConnectorTheSameGlobalProxyWhenAnAdminChangesItDuringTheStart() {
+		ProxyData before = new ProxyData("http://before.acme.com:3128", null, List.of());
+		given(proxies.globalProxyForRun()).willReturn(Optional.of(before),
+				Optional.of(new ProxyData("http://after.acme.com:3128", null, List.of())));
+		theDatabaseHas(connector("a", "x"), connector("b", "x"), connector("c", "x"));
+		RunGathering run = run(NO_LIMIT, "a", "b", "c");
+
+		Map<String, RunConnector> first = runConnectors.findForRun(run, List.of("a", "b"), NO_LIMIT);
+		Map<String, RunConnector> second = runConnectors.findForRun(run, List.of("c"), NO_LIMIT);
+
+		assertThat(List.of(first.get("a"), first.get("b"), second.get("c"))).allSatisfy(
+				found -> assertThat(((RunConnector.Usable) found).data().proxy()).isEqualTo(before));
+	}
+
+	@Test
+	void findForRunGivesNotUsableWhenTheConnectorIsDeletedAfterTheReadOfItsAccess() {
+		theDatabaseHas();
+
+		assertThat(runConnectors.findForRun(run(NO_LIMIT, "a"), List.of("a"), NO_LIMIT))
+			.isEqualTo(Map.of("a", new RunConnector.NotUsable()));
+	}
+
+	/** The read gives the connectors in this order, and only the ones among the keys. */
+	private void theDatabaseHas(ConnectorForRun... stored) {
+		willAnswer(call -> {
+			Collection<String> keys = call.getArgument(0);
+			Consumer<ConnectorForRun> action = call.getArgument(1);
+			Arrays.stream(stored).filter(connector -> keys.contains(connector.key())).forEach(action);
+			return null;
+		}).given(connectors).forEachForRun(anyCollection(), any());
+	}
+
+	private RunGathering run(long maxBytes, String... keys) {
+		return new RunGathering(owner,
+				Arrays.stream(keys).collect(Collectors.toMap(Function.identity(), _ -> Set.<String>of())), maxBytes);
+	}
+
+	private static ConnectorForRun connector(String key, String text) {
+		return new ConnectorForRun(key, 30, true,
+				new StoredValues(text == null ? Map.of() : Map.of("text", text), Set.of()), List.of(),
+				ConnectorProxy.INHERIT);
+	}
+
+}

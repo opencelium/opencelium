@@ -337,6 +337,43 @@ class JobMessageFormTest {
 		assertEquals(Optional.empty(), read(JSON.writeValueAsBytes(json)));
 	}
 
+	@Test
+	void readGivesNothingWhenAPartOrTheFullTextIsNull() throws IOException {
+		assertEquals(Optional.empty(), read("null".getBytes(StandardCharsets.UTF_8)));
+		for (String part : List.of("run", "workflow", "connectors", "operations", "limits")) {
+			ObjectNode json = (ObjectNode) JSON.readTree(textOf(aJobMessageWithConnectors()));
+			json.putNull(part);
+			assertEquals(Optional.empty(), read(JSON.writeValueAsBytes(json)), part);
+		}
+	}
+
+	/** The keys of the connectors and of the operations do not count, so the size is not above the one of the full text. */
+	@Test
+	void sizeOfCountsTheTextsOfTheConnectorAndOfTheOperationsWhenBothHaveALongText() throws IOException {
+		ConnectorData connector = new ConnectorData(List.of(), List.of(), Map.of("text", "x".repeat(20_000)), Set.of(), 30,
+				true, null);
+		Operation operation = new Operation("list", null, null, null, null,
+				List.of(new Response("200", null, null, List.of(new ErrorCondition(null, null, null, "y".repeat(30_000))))));
+		int fullText = textOf(aJobMessage(Map.of(), List.of(), Map.of("6f1c2a", connector), Map.of("list_1", operation))).length;
+
+		long size = JobMessageForm.sizeOf(connector, List.of(operation));
+
+		assertTrue(size > 50_000 && size <= fullText, size + " of " + fullText);
+	}
+
+	@Test
+	void readGivesNothingWhenATextOfAConnectorIsANumberOrABoolean() throws IOException {
+		ObjectNode json = (ObjectNode) JSON.readTree(textOf(aJobMessageWithConnectors()));
+		ObjectNode proxy = (ObjectNode) json.at("/connectors/6f1c2a/proxy");
+
+		proxy.put("url", 5);
+		assertEquals(Optional.empty(), read(JSON.writeValueAsBytes(json)), "a number");
+		proxy.put("url", 1.5);
+		assertEquals(Optional.empty(), read(JSON.writeValueAsBytes(json)), "a decimal");
+		proxy.put("url", true);
+		assertEquals(Optional.empty(), read(JSON.writeValueAsBytes(json)), "a boolean");
+	}
+
 	/** A part without a value is {@code null} in the text, so an object has the same fields in each job message. */
 	@Test
 	void readGivesNothingWhenAnObjectOfAConnectorOrOfAnOperationHasAnotherFieldOrOneFieldLess() throws IOException {

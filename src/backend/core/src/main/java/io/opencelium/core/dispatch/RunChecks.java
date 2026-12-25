@@ -2,8 +2,11 @@ package io.opencelium.core.dispatch;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
@@ -11,7 +14,9 @@ import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.RunOwner;
 import io.opencelium.core.connector.runs.RunConnector;
 import io.opencelium.core.connector.runs.RunConnectors;
+import io.opencelium.core.connector.runs.RunGathering;
 import io.opencelium.core.monitoring.RunError;
+import io.opencelium.core.secrets.run.JobMessageSeal;
 import io.opencelium.core.workflow.ConnectorUse;
 import io.opencelium.core.workflow.WorkflowForStart;
 
@@ -25,11 +30,12 @@ import io.opencelium.core.workflow.WorkflowForStart;
  * the names of items. It holds no value of a node or of a connector and no name of a connector, because each OpenCelium
  * user who can read the run record sees it.
  * <p>
- * A workflow can have thousands of nodes, and an invoker and the values of a connector can each have some megabytes. A
- * start needs little memory, because {@link RunConnectors} takes the items of 1 invoker and the values of 1 connector
- * at a time and gives back only the first names of the missing items, and because the checks ask for a limited number
- * of connectors at a time and end at the last permitted error. The item names of all errors together have a limit, so a
- * run record always has space in a document of the database.
+ * The checks also give the data of each connector for the job message, because the check of the required items and the data
+ * must come from the same read. A workflow can have thousands of nodes, and the values of a connector can have some
+ * megabytes. So the checks keep the data only up to a limit, ask for a limited number of connectors at a time and end at
+ * the last permitted error. After the limit of the data, they go on without data, and a run without another error then
+ * fails because of the limit. The item names of all errors together have a limit, so a run record always has space in a
+ * document of the database.
  */
 @Service
 class RunChecks {
@@ -60,6 +66,10 @@ class RunChecks {
 	private static final String VALUES_MISSING_MESSAGE = "The connector of the node has no value for 1 or more required"
 			+ " items.";
 
+	/** The reason of a run whose data is above {@link JobMessageSeal#MAX_DATA_BYTES}. */
+	static final RunError DATA_TOO_LARGE = new RunError("job-message-too-large",
+			"The data of the run is too large. The limit is " + JobMessageSeal.MAX_DATA_BYTES / (1024 * 1024) + " MB.");
+
 	private final ResourceAccess access;
 
 	private final RunConnectors connectors;
@@ -71,37 +81,50 @@ class RunChecks {
 
 	/**
 	 * @param workflow the last saved version of the workflow
-	 * @return the reasons why the workflow cannot run now, {@value #MAX_ERRORS} or less: the reason about the owner first,
-	 *         and then those of the nodes, in the order of {@link WorkflowForStart#connectors}; empty when it can run
-	 * @throws IllegalStateException when a stored ACL entry of a connector or an item of its invoker is unreadable
+	 * @return the connectors of the nodes, and {@value #MAX_ERRORS} errors or less: the reason about the owner first, and
+	 *         then those of the nodes, in the order of {@link WorkflowForStart#connectors}; only {@link #DATA_TOO_LARGE}
+	 *         when the data is above the limit and there is no other error
+	 * @throws IllegalStateException when a stored ACL entry or the stored proxy of a connector or an item of its invoker is
+	 *                               unreadable
 	 */
-	List<RunError> errorsOf(WorkflowForStart workflow) {
+	RunCheckResult check(WorkflowForStart workflow) {
 		RunOwner owner = access.readRunOwner(workflow.ownerId());
 		List<RunError> errors = new ArrayList<>();
 		if (owner.locked()) {
 			errors.add(OWNER_LOCKED);
 		}
-		addErrorsOfTheConnectors(owner, workflow.connectors(), errors);
-		return errors;
+		Map<String, RunConnector.Usable> usable = connectorsOf(owner, workflow.connectors(), errors);
+		return new RunCheckResult(errors, usable);
 	}
 
-	/** Asks 1 time for each connector, because many nodes can have the same one. */
-	private void addErrorsOfTheConnectors(RunOwner owner, List<ConnectorUse> uses, List<RunError> errors) {
-		List<String> keys = uses.stream().map(ConnectorUse::connector).distinct().toList();
+	/**
+	 * Asks 1 time for each connector, because many nodes can have the same one.
+	 *
+	 * @param errors gets the errors of the nodes
+	 * @return each usable connector of the nodes before the last permitted error, by connector key
+	 */
+	private Map<String, RunConnector.Usable> connectorsOf(RunOwner owner, List<ConnectorUse> uses, List<RunError> errors) {
+		Map<String, Set<String>> operations = uses.stream()
+			.collect(Collectors.groupingBy(ConnectorUse::connector, LinkedHashMap::new,
+					Collectors.mapping(ConnectorUse::operation, Collectors.toSet())));
+		List<String> keys = List.copyOf(operations.keySet());
+		var run = new RunGathering(owner, operations, JobMessageSeal.MAX_DATA_BYTES);
+		boolean aboveLimit = false;
+		Map<String, RunConnector.Usable> usable = new HashMap<>();
 		Map<String, RunConnector> found = new HashMap<>();
 		for (ConnectorUse use : uses) {
 			if (errors.size() >= MAX_ERRORS) {
-				return;
+				break;
 			}
 			if (!found.containsKey(use.connector())) {
 				// The keys have the order of the nodes, so the first key without a result is the one of this node.
 				List<String> group = keys.subList(found.size(),
 						Math.min(found.size() + CONNECTORS_OF_A_GROUP, keys.size()));
-				found.putAll(connectors.findForRun(owner, group, freeItemNameCharacters(errors)));
+				found.putAll(connectors.findForRun(run, group, freeItemNameCharacters(errors)));
 			}
 			switch (found.get(use.connector())) {
-				case RunConnector.Usable _ -> {
-				}
+				case RunConnector.Usable connector -> usable.put(use.connector(), connector);
+				case RunConnector.AboveLimit _ -> aboveLimit = true;
 				case RunConnector.NotUsable _ -> errors.add(new RunError(CONNECTOR_NOT_USABLE,
 						CONNECTOR_NOT_USABLE_MESSAGE, use.alias(), use.path(), List.of()));
 				case RunConnector.ValuesMissing connector -> errors.add(new RunError(VALUES_MISSING,
@@ -109,6 +132,10 @@ class RunChecks {
 						connector.cutTo(freeItemNameCharacters(errors)).missing()));
 			}
 		}
+		if (aboveLimit && errors.isEmpty()) {
+			errors.add(DATA_TOO_LARGE);
+		}
+		return usable;
 	}
 
 	/** The number of characters that the item names of the next errors can still have together. */

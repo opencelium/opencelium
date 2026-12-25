@@ -32,7 +32,7 @@ public record JobMessage(String run, TenantId tenant, String startedBy, Instant 
 		List<OrderEntry> order, Map<String, ConnectorData> connectors, Map<String, Operation> operations,
 		RunSettings settings, RunLimits limits) {
 
-	/** The copy of the nodes keeps their order. */
+	/** The copies of the maps keep the order, and they stay fast when many aliases have 1 hash code. */
 	public JobMessage {
 		Objects.requireNonNull(run, "run");
 		Objects.requireNonNull(tenant, "tenant");
@@ -42,12 +42,8 @@ public record JobMessage(String run, TenantId tenant, String startedBy, Instant 
 		Objects.requireNonNull(limits, "limits");
 		nodes = Collections.unmodifiableMap(new LinkedHashMap<>(nodes));
 		order = List.copyOf(order);
-	}
-
-	/** The data of a run without a connector. The parameters are the ones of the record. */
-	public JobMessage(String run, TenantId tenant, String startedBy, Instant startBefore, Map<String, Object> nodes,
-			List<OrderEntry> order, RunSettings settings, RunLimits limits) {
-		this(run, tenant, startedBy, startBefore, nodes, order, Map.of(), Map.of(), settings, limits);
+		connectors = Collections.unmodifiableMap(new LinkedHashMap<>(connectors));
+		operations = Collections.unmodifiableMap(new LinkedHashMap<>(operations));
 	}
 
 	/** Only the number of nodes: a value of a node can be a credential, and a log line can show the text of a record. */
