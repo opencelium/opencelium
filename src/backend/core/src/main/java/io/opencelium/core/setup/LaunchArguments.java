@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import io.opencelium.core.setup.exit.SetupFailedException;
 
@@ -37,6 +39,11 @@ public record LaunchArguments(Optional<Subcommand> subcommand, Optional<Path> se
 	static final String BATCH_FLAG = "--batch";
 
 	private static final List<String> HELP_WORDS = List.of("--help", "-h", "help");
+
+	/** A word that can be a mistyped command, and not a secret: only small letters and hyphens. */
+	private static final Pattern LOOKS_LIKE_COMMAND = Pattern.compile("[a-z][a-z-]*");
+
+	private static final Pattern PROPERTY_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9.\\[\\]_-]*");
 
 	public LaunchArguments {
 		Objects.requireNonNull(subcommand, "subcommand");
@@ -80,12 +87,42 @@ public record LaunchArguments(Optional<Subcommand> subcommand, Optional<Path> se
 				springArguments.add(arg);
 			}
 			else {
-				subcommand = Subcommand.parse(arg)
-						.orElseThrow(() -> SetupFailedException.usage("Unknown command '" + arg + "'."));
+				String before = i > 0 ? args[i - 1] : "";
+				subcommand = Subcommand.parse(arg).orElseThrow(
+						() -> SetupFailedException.usage(unknownCommand(arg, before, springArguments)));
 			}
 		}
 		return new LaunchArguments(Optional.ofNullable(subcommand), Optional.ofNullable(setupFile), batch,
 				template, help, springArguments);
+	}
+
+	/**
+	 * The message for a word that is no command. The word can be a value after a space instead of {@code =}, or the
+	 * rest of a value with a space, and thus a password. So it shows only when no option is before it and it looks
+	 * like a mistyped command.
+	 *
+	 * @param before          the argument before the word; empty when the word is the first one
+	 * @param springArguments the options before the word that go to Spring Boot
+	 */
+	private static String unknownCommand(String word, String before, List<String> springArguments) {
+		String option = before.startsWith("--") && springArguments.contains(before) ? propertyName(before.substring(2))
+				: "";
+		if (!option.isEmpty()) {
+			return "Unknown command after --" + option + ". Write an option as --" + option
+					+ "=<value>, with quotes when the value has a space.";
+		}
+		return springArguments.isEmpty() && LOOKS_LIKE_COMMAND.matcher(word).matches()
+				? "Unknown command '" + word + "'."
+				: "Unknown command. The word is not shown, because it can be a secret.";
+	}
+
+	/**
+	 * The name of a property at the start of {@code text}, without the value behind it, also when a space stands in
+	 * place of the {@code =}; empty when {@code text} does not start with a name.
+	 */
+	static String propertyName(String text) {
+		Matcher name = PROPERTY_NAME.matcher(text);
+		return name.lookingAt() ? name.group() : "";
 	}
 
 	/** Whether the setup wizard was asked for with the {@code setup} command. */

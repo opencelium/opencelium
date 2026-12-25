@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -34,6 +35,20 @@ public final class RootKeyResolver {
 	public static final String ENV_VARIABLE = "OC_MASTER_KEY";
 
 	public static final String DATA_DIR_FILE_NAME = "master.key";
+
+	/**
+	 * A path that looks like a master key or a long part of one: only characters of base64, with a capital letter and
+	 * a digit or a sign, or with 4 capital letters. A path seldom has both. The backslash is the {@code /} of a key on
+	 * Windows.
+	 */
+	private static final Pattern LOOKS_LIKE_KEY = Pattern
+			.compile("(?=.*[A-Z])(?=.*[0-9+=]|(?:[^A-Z]*[A-Z]){4})[A-Za-z0-9+/\\\\=]{20,}");
+
+	/**
+	 * What can come with a key: the line break of a copy, the quotes that {@code docker run --env-file} keeps, the
+	 * prefix {@code file:} of the setup file, and the drive that Windows puts before a key that starts with {@code /}.
+	 */
+	private static final Pattern NOT_OF_THE_KEY = Pattern.compile("^[\\s\"']*(?:file|[A-Za-z]):|[\\s\"']");
 
 	private static final String KEY_FORMAT = "The master key is the base64 of exactly 32 random bytes,"
 			+ " for example the output of: openssl rand -base64 32";
@@ -185,6 +200,12 @@ public final class RootKeyResolver {
 	}
 
 	private static RootKey fromFile(Path file, RootKeySource source, String property, String action) {
+		if (!Files.exists(file) && looksLikeKey(file)) {
+			throw new BootstrapPropertyException(property, "The master key file does not exist. The value looks like a"
+					+ " master key, not a path, so it is not shown.",
+					"Give a master key in " + ENV_VARIABLE + " and remove " + property + ", or point " + property
+							+ " at the master key file, then start again. " + KEY_FORMAT, null);
+		}
 		if (!Files.isRegularFile(file)) {
 			throw new BootstrapPropertyException(property, "Master key file " + file
 					+ (Files.exists(file) ? " is not a regular file." : " does not exist."), action, null);
@@ -206,6 +227,13 @@ public final class RootKeyResolver {
 		finally {
 			Arrays.fill(text, (byte) 0);
 		}
+	}
+
+	/** Whether the operator gave a master key as {@code file}; the start makes an absolute path of the value. */
+	private static boolean looksLikeKey(Path file) {
+		Path workingDirectory = Path.of("").toAbsolutePath();
+		Path asWritten = file.startsWith(workingDirectory) ? workingDirectory.relativize(file) : file;
+		return LOOKS_LIKE_KEY.matcher(NOT_OF_THE_KEY.matcher(asWritten.toString()).replaceAll("")).matches();
 	}
 
 	/**

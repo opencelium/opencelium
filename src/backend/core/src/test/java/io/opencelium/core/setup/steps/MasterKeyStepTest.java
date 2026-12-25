@@ -450,7 +450,7 @@ class MasterKeyStepTest {
 
 	@Test
 	void runStopsWithoutQuotingTheKeyWhenTheKeyFileVariableHoldsAMasterKey() {
-		// The master key itself in the key file variable, by mistake: the path of a missing file would quote it.
+		// The master key itself in the key file variable, by mistake: the message names it, not only a missing file.
 		String key = randomKey();
 		environment.put("OPENCELIUM_MASTERKEYFILE", key);
 		SetupContext fromVariables = withVariables();
@@ -463,6 +463,20 @@ class MasterKeyStepTest {
 				.contains("master key", "OC_MASTER_KEY");
 		assertThat(ex.getMessage()).doesNotContain(key);
 		assertThat(console.output()).doesNotContain(key);
+	}
+
+	@Test
+	void runStopsWithoutQuotingTheValueWhenTheKeyFileVariableHoldsACutMasterKey() {
+		String cutKey = "WlpaAVpaWlpayFpaWlpaWlpaWlpaWl";
+		environment.put("OPENCELIUM_MASTERKEYFILE", cutKey);
+		SetupContext fromVariables = withVariables();
+
+		SetupFailedException ex = assertThatExceptionOfType(SetupFailedException.class)
+				.isThrownBy(() -> step().run(fromVariables, prompter)).actual();
+
+		assertThat(ex.getMessage()).contains("looks like a master key", "OPENCELIUM_MASTERKEYFILE")
+				.doesNotContain(cutKey);
+		assertThat(console.output()).doesNotContain(cutKey);
 	}
 
 	@Test

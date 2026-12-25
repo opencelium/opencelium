@@ -17,6 +17,7 @@ import io.opencelium.core.testsupport.CoreStartup;
 import io.opencelium.core.testsupport.LocalMongo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The complete startup output, as {@code java -jar} prints it, never contains the master key. */
 @ExtendWith({OutputCaptureExtension.class, LocalMongo.Cleanup.class})
@@ -52,6 +53,20 @@ class RootKeyLoggingTest {
 		assertThat(output).contains("Master key loaded from environment variable OC_MASTER_KEY (key id k-01)")
 				.doesNotContain(key);
 		assertThat(dataDir.resolve("master.key")).doesNotExist();
+	}
+
+	@Test
+	void startupOutputNeverShowsAKeyThatIsGivenAsThePathOfTheKeyFile(CapturedOutput output) {
+		byte[] bytes = new byte[32];
+		new SecureRandom().nextBytes(bytes);
+		String key = Base64.getEncoder().encodeToString(bytes);
+
+		assertThatThrownBy(() -> start(Map.of("OPENCELIUM_MASTERKEYFILE", key)));
+
+		// The end of the key too: a path makes "/" of a "//", so the whole key alone proves less.
+		assertThat(output).contains("APPLICATION FAILED TO START").contains("The value looks like a master key")
+				.contains("Property: opencelium.master-key-file").doesNotContain(key)
+				.doesNotContain(key.substring(24, 43));
 	}
 
 	private void start(Map<String, String> environmentVariables) {
