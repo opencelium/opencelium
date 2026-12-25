@@ -101,7 +101,7 @@ An example test prints the results for the hand tests.
 |---|---|
 | A calculation gets a large value before it knows the size. | It stops, removes the value and waits for its full limit. |
 | Many small calculations keep a large one in its wait. | The small parts are apart from the memory of the large ones. The large ones get their memory in the order of their starts. |
-| A large calculation holds its memory while it waits for the execution data. | Accepted. The wait ends at the time limit of the evaluations before it. |
+| A large calculation holds its memory while it waits for the execution data. | Accepted. Each slow reference can add the time limit of 1 evaluation. |
 | The estimate is too low for a form of value. | The fixed parts come from a measurement. A test compares the estimate of 4 forms with it. |
 | A number uses the processor or the memory. A read of 1,000,000 digits needs 10 seconds, and the sum of `1e999999999` and 1 can fill the memory. | The calculation counts the digits of a text before it reads the number. `sum` and `text` count the digits of the result before they make it. |
 | RE2/J uses the stack for each repetition, and memory for each group. | A full stack, for example from `((a?){12}){1000}`, gives `above-limit`. The calculation counts the memory before the search, and the pattern keeps none. |

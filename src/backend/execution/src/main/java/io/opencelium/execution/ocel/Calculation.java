@@ -4,6 +4,9 @@ import java.util.List;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
 import io.opencelium.execution.ocel.CalculationResult.Calculated;
 import io.opencelium.execution.ocel.PartValue.Present;
 import io.opencelium.execution.ocel.ReadingPlace.FunctionArgument;
@@ -17,30 +20,42 @@ import io.opencelium.execution.ocel.ReadingPlace.FunctionArgument;
  * A calculation runs on the thread of its caller, which is the virtual thread of the node. During a long calculation, the
  * threads of the other runs get the processor again and again.
  * <p>
+ * All calculations of 1 object share a quarter of the memory of the process. A calculation that needs much memory waits
+ * until it is free, and a small calculation does not wait for a large one. {@link CalculationSteps} gives them the memory.
+ * An application has only 1 object, the bean, because a second one would use a quarter of its own. Many threads use the
+ * object at the same time. The share is only for the work: the memory of a result does not count after the end of its
+ * calculation, so the caller limits the results that it keeps.
+ * <p>
  * An exception of {@link RunValues} is an error of the engine or the end of a cancelled node, and each operation lets it
  * pass.
  */
+@Component(Calculation.BEAN_NAME)
 public final class Calculation {
+
+	/** The name of the bean, in the form of the name of the other beans of the engine. */
+	static final String BEAN_NAME = "executionCalculation";
 
 	/** A value that a node writes into a text gets the errors of the function, but it is in no part of an expression. */
 	private static final FunctionArgument VALUE_IN_A_TEXT = new FunctionArgument(ExpressionFunction.TEXT.text(), 0);
 
-	private final LongSupplier nanoTime;
+	private final CalculationSteps steps;
 
-	/** Uses the clock of this JVM for the time limit. */
+	/** The calculations of the application, with the clock and the heap of this JVM. */
+	@Autowired
 	public Calculation() {
 		this(System::nanoTime);
 	}
 
-	/** @param nanoTime the clock of the time limit, which gives nanoseconds as {@link System#nanoTime()} does */
+	/**
+	 * Calculations with the heap of this JVM as the memory of the process.
+	 *
+	 * @param nanoTime the clock of the time limit, which gives nanoseconds as {@link System#nanoTime()} does
+	 */
 	Calculation(LongSupplier nanoTime) {
-		this.nanoTime = nanoTime;
+		this(nanoTime, Runtime.getRuntime().maxMemory());
 	}
 
 	/**
-	 * Calculations that share a part of the memory of 1 process. An application has 1 object of this class, so the part is
-	 * for all of its calculations.
-	 *
 	 * @param nanoTime     the clock of the time limit, which gives nanoseconds as {@link System#nanoTime()} does
 	 * @param maxHeapBytes the memory of the process: the largest size of the heap of the JVM, in bytes. All calculations of
 	 *                     this object at the same time use a quarter of it or less, also with higher limits. A calculation
@@ -49,7 +64,7 @@ public final class Calculation {
 	 *                     thread ends it.
 	 */
 	public Calculation(LongSupplier nanoTime, long maxHeapBytes) {
-		this(nanoTime);
+		this.steps = new CalculationSteps(nanoTime, maxHeapBytes);
 	}
 
 	/**
@@ -104,6 +119,9 @@ public final class Calculation {
 	 * Gives the text of a value as the function {@code text} does, for a value that a node writes into a text. A text stays
 	 * the same, and each other value gives its compact JSON text, with each digit of a number and without an exponent. The
 	 * text of a value with the secret mark has the mark too.
+	 * <p>
+	 * The caller has the value before the call. So the value stays in memory also while this operation waits for its own
+	 * memory, and the share of the calculations does not count it during the wait.
 	 *
 	 * @param value  the value, which can come from an answer of the run or from a calculation
 	 * @param limits the limits, which are the ones of a calculation
@@ -113,7 +131,7 @@ public final class Calculation {
 	 *                                                    cancelled. The thread keeps its interrupt flag.
 	 */
 	public CalculationResult<String> text(ValueAnswer.Value value, CalculationLimits limits) {
-		return resultOf(limits, meter -> {
+		return steps.resultOf(limits, meter -> {
 			meter.addValue(value.value(), VALUE_IN_A_TEXT.position());
 			return new Calculated<>(ValueText.ofEachType(value.value(), VALUE_IN_A_TEXT, meter), value.secret());
 		});
@@ -121,22 +139,7 @@ public final class Calculation {
 
 	private <T> CalculationResult<T> resultOf(PreparedExpression expression, RunValues values, CalculationLimits limits,
 			Function<TreeCalculation, Calculated<T>> calculation) {
-		return resultOf(limits, meter -> calculation.apply(new TreeCalculation(expression, values, meter)));
-	}
-
-	private <T> CalculationResult<T> resultOf(CalculationLimits limits,
-			Function<CalculationMeter, Calculated<T>> calculation) {
-		CalculationMeter meter = new CalculationMeter(limits, nanoTime);
-		CalculationResult<T> result;
-		try {
-			result = calculation.apply(meter);
-		}
-		catch (FailedCalculationException failed) {
-			result = failed.result();
-		}
-		// A small calculation ends before its first look at the interrupt, and a cancelled node gets no result.
-		meter.checkInterrupt();
-		return result;
+		return steps.resultOf(limits, meter -> calculation.apply(new TreeCalculation(expression, values, meter)));
 	}
 
 }
