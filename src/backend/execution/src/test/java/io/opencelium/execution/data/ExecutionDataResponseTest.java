@@ -25,6 +25,7 @@ import io.opencelium.execution.testsupport.fixture.RunFixture;
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.assertSameDigits;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.json;
 import static io.opencelium.execution.testsupport.fixture.RunFixture.DEFAULT_LIMITS;
+import static io.opencelium.execution.testsupport.fixture.RunFixture.ORDER_WITH_SCRIPTS;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -40,7 +41,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * mark.</li>
  * <li>A path with a wildcard gives a list, also with 0 values. A JSON {@code null} is the value {@code null}.</li>
  * <li>Without a value, the answer has 1 reason: the node did not execute or got no response, the response has no body, a
- * path other than {@code $} reads a body that is a text, or the path finds no place.</li>
+ * path other than {@code $} reads a body that is a text, or the path finds no place. A script that did not execute has no
+ * result, and the reason is the same.</li>
  * <li>A text of a response is only data, also when it looks like a placeholder or a reference.</li>
  * <li>A result does not change after its node ends. No text form of an answer and no error shows a value.</li>
  * </ul>
@@ -168,6 +170,19 @@ class ExecutionDataResponseTest {
 			"{#skipped_1.rs.body.$.id}", "{#skipped_1.rs.body.$..id}" })
 	void answerGivesNotExecutedWhenTheNodeDidNotExecute(String reference) {
 		RunFixture run = run(reference).nodeEnds("createCI_1", json("{\"id\": 4711}"));
+
+		assertEquals(new Missing(MissingReason.NOT_EXECUTED), run.ask(reference));
+	}
+
+	/** Another node of the run has a response, but the answer is about the script in the reference. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{#script_1.result}", "{#script_1.result.$}", "{#script_1.result.$.id}",
+			"{#script_1.result.$.id?}", "{#script_1.result.$..id}" })
+	void answerGivesNotExecutedWhenTheScriptDidNotExecute(String reference) {
+		RunFixture run = RunFixture
+			.start(THREADS, DEFAULT_LIMITS, ORDER_WITH_SCRIPTS, Map.of("reader_1", List.of(reference)))
+			.nodeEnds("getCIs_1", json("{\"id\": 4711}"))
+			.readsEnd("script_1");
 
 		assertEquals(new Missing(MissingReason.NOT_EXECUTED), run.ask(reference));
 	}

@@ -21,6 +21,7 @@ public sealed interface WorkflowReference {
 	default int filterConditions() {
 		return switch (this) {
 			case NodeData data -> data.path().filterConditions();
+			case ScriptResult _ -> throw new UnsupportedOperationException();
 			case RoundElement element -> element.path().filterConditions();
 			case RoundNumber _ -> 0;
 			case StartData data -> data.path().filterConditions();
@@ -89,6 +90,19 @@ public sealed interface WorkflowReference {
 		public String toString() {
 			return "NodeData[part=" + part + ", rounds=" + rounds.size() + ", optional=" + optional + "]";
 		}
+
+	}
+
+	/**
+	 * The result of a script node or a part of it, for example <code>{#script_1.result.$.open}</code>.
+	 *
+	 * @param alias    the alias of the script node
+	 * @param rounds   the round selectors, from the outer LOOP to the inner LOOP
+	 * @param path     the place in the result; {@code $} when the reference has no path
+	 * @param optional {@code true} when a missing value is permitted
+	 */
+	record ScriptResult(String alias, List<RoundSelector> rounds, ReferencePath path,
+			boolean optional) implements WorkflowReference {
 
 	}
 

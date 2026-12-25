@@ -18,6 +18,7 @@ import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Loop;
 import io.opencelium.common.workflow.OrderEntry.Parallel;
+import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.reference.RoundSelector.EachRound;
 import io.opencelium.execution.reference.RoundSelector.SameRound;
@@ -25,6 +26,7 @@ import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
 import io.opencelium.execution.reference.WorkflowReference.NodeData;
 import io.opencelium.execution.reference.WorkflowReference.RoundElement;
 import io.opencelium.execution.reference.WorkflowReference.RoundNumber;
+import io.opencelium.execution.reference.WorkflowReference.ScriptResult;
 import io.opencelium.execution.reference.WorkflowReference.StartData;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,12 +38,14 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>The request and the response of a node: when the reader is later in the order, but not in another branch of the
  * same IF or Parallel. The reference has 1 round selector for each LOOP around the node that is not around the
  * reader.</li>
+ * <li>The result of a script node: by the same rule. Only a script node has a result, and it has no request and no
+ * response.</li>
  * <li>The element and the number of a round: when the reader is in that LOOP.</li>
  * <li>The start data and a Global Param: always.</li>
  * </ul>
  * An index in a round selector or in a path is a reference to the number of a round, so the same rule applies to it.
  * <p>
- * Each test uses this order, if it does not give another one:
+ * Each test uses this order, if it does not give another one. The tests of the script nodes have an order of their own:
  * <pre>
  * getTickets_1
  * loop_1
@@ -279,8 +283,132 @@ class ReaderRuleTest {
 		assertEquals(Set.of(ReaderError.NOT_BEFORE), rule.examine("getTickets_1", responseOf("sendReport_1", 0)));
 	}
 
+	/** The reader can also be a script node, because a text of its inputs can hold a reference. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			a script before the reader                | sendReport_1  | script_1 | 0
+			a script before the LOOP of the reader    | getTicket_1   | script_1 | 0
+			a script, from another script             | script_2      | script_1 | 0
+			a script in the same LOOP                 | closeTicket_1 | script_2 | 0
+			a script of then, from after the IF       | closeTicket_1 | script_3 | 0
+			a script of a branch, from after all      | sendReport_1  | script_4 | 1
+			a script in a LOOP, from after the LOOP   | sendReport_1  | script_2 | 1
+			""")
+	void examineGivesNoErrorWhenTheReaderIsAfterTheScript(String form, String reader, String script, int rounds) {
+		assertEquals(Set.of(), ruleWithScripts().examine(reader, resultOf(script, rounds)));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			a later script                            | getTickets_1  | script_1 | 0
+			the reader itself                         | script_1      | script_1 | 0
+			a script in a later LOOP                  | getTickets_1  | script_2 | 1
+			a script of then, from the IF             | if_1          | script_3 | 0
+			a script of then, from else               | updateCI_1    | script_3 | 0
+			a script of another branch                | notify_1      | script_4 | 0
+			""")
+	void examineGivesNotBeforeWhenTheReaderIsNotAfterTheScript(String form, String reader, String script, int rounds) {
+		assertEquals(Set.of(ReaderError.NOT_BEFORE), ruleWithScripts().examine(reader, resultOf(script, rounds)));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			none, from after the LOOP                 | sendReport_1  | script_2 | 0
+			2, for 1 LOOP                             | sendReport_1  | script_2 | 2
+			1, in the same LOOP                       | closeTicket_1 | script_2 | 1
+			1, for a script in no LOOP                | sendReport_1  | script_1 | 1
+			""")
+	void examineGivesRoundSelectorCountWhenAResultHasAWrongNumberOfRoundSelectors(String form, String reader,
+			String script, int rounds) {
+		assertEquals(Set.of(ReaderError.ROUND_SELECTOR_COUNT),
+				ruleWithScripts().examine(reader, resultOf(script, rounds)));
+	}
+
+	/** The reader is after the node, and the number of round selectors is correct. */
+	@ParameterizedTest(name = "{1}")
+	@CsvSource({ "sendReport_1, getTickets_1", "sendReport_1, loop_1", "closeTicket_1, getTicket_1", "closeTicket_1, if_1",
+			"closeTicket_1, parallel_1" })
+	void examineGivesNoResultWhenTheReferenceReadsTheResultOfANodeThatIsNoScript(String reader, String alias) {
+		assertEquals(Set.of(ReaderError.NO_RESULT), ruleWithScripts().examine(reader, resultOf(alias, 0)));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@EnumSource(NodePart.class)
+	void examineGivesNoRequestWhenTheReferenceReadsTheRequestOrTheResponseOfAScript(NodePart part) {
+		NodeData data = new NodeData("script_1", List.of(), part, path("$"), false);
+
+		assertEquals(Set.of(ReaderError.NO_REQUEST), ruleWithScripts().examine("sendReport_1", data));
+	}
+
+	@Test
+	void examineGivesNoErrorWhenAScriptReadsTheResponseOfANodeBeforeItAndTheElementOfItsRound() {
+		assertEquals(Set.of(), ruleWithScripts().examine("script_1", responseOf("getTickets_1", 0)));
+		assertEquals(Set.of(), ruleWithScripts().examine("script_2", responseOf("getTicket_1", 0)));
+		assertEquals(Set.of(),
+				ruleWithScripts().examine("script_2", new RoundElement("loop_1", path("$.id"), false)));
+	}
+
+	@Test
+	void examineGivesTheErrorWhenAScriptReadsALaterNodeOrTheElementOfALoopThatIsNotAroundIt() {
+		assertEquals(Set.of(ReaderError.NOT_BEFORE),
+				ruleWithScripts().examine("script_1", responseOf("sendReport_1", 0)));
+		assertEquals(Set.of(ReaderError.OUTSIDE_LOOP),
+				ruleWithScripts().examine("script_1", new RoundElement("loop_1", path("$.id"), false)));
+	}
+
+	/** Capital letters and small letters are different in an alias. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "script_9", "Script_1" })
+	void examineGivesUnknownNodeWhenTheReferenceReadsTheResultOfAnUnknownNode(String alias) {
+		assertEquals(Set.of(ReaderError.UNKNOWN_NODE), ruleWithScripts().examine("sendReport_1", resultOf(alias, 0)));
+	}
+
+	/** The index is 1 time in a round selector and 1 time in the path. The last reader is in {@code loop_1}. */
+	@Test
+	void examineGivesOutsideLoopOnlyWhenTheReaderIsNotInTheLoopOfAnIndexOfAResult() {
+		ScriptResult inTheRoundSelector = new ScriptResult("script_2", List.of(new SameRound("loop_1")), path("$"), false);
+		ScriptResult inThePath = new ScriptResult("script_1", List.of(), path("$[{#loop_1.index}]", "loop_1"), false);
+
+		assertEquals(Set.of(ReaderError.OUTSIDE_LOOP), ruleWithScripts().examine("sendReport_1", inTheRoundSelector));
+		assertEquals(Set.of(ReaderError.OUTSIDE_LOOP), ruleWithScripts().examine("sendReport_1", inThePath));
+		assertEquals(Set.of(), ruleWithScripts().examine("closeTicket_1", inThePath));
+	}
+
 	private static ReaderRule rule() {
 		return ReaderRule.of(ALIASES, ORDER);
+	}
+
+	/**
+	 * The rule for this order:
+	 * <pre>
+	 * getTickets_1
+	 * script_1
+	 * loop_1
+	 *   getTicket_1
+	 *   script_2
+	 *   if_1        then: script_3      else: updateCI_1
+	 *   parallel_1  branch 0: script_4  branch 1: notify_1
+	 *   closeTicket_1
+	 * sendReport_1
+	 * </pre>
+	 */
+	private static ReaderRule ruleWithScripts() {
+		return ReaderRule.of(
+				Set.of("getTickets_1", "script_1", "loop_1", "getTicket_1", "script_2", "if_1", "script_3", "updateCI_1",
+						"parallel_1", "script_4", "notify_1", "closeTicket_1", "sendReport_1"),
+				List.of(new Step("getTickets_1"), new Script("script_1"),
+						new Loop("loop_1",
+								List.of(new Step("getTicket_1"), new Script("script_2"),
+										new If("if_1", List.of(new Script("script_3")), List.of(new Step("updateCI_1"))),
+										new Parallel("parallel_1",
+												List.of(List.of(new Script("script_4")), List.of(new Step("notify_1")))),
+										new Step("closeTicket_1"))),
+						new Step("sendReport_1")));
+	}
+
+	/** A reference to the result of a script, with the round selector {@code [*]} the number of times. */
+	private static ScriptResult resultOf(String alias, int rounds) {
+		return new ScriptResult(alias, Collections.nCopies(rounds, new EachRound()), path("$.open"), false);
 	}
 
 	/** A reference to the response of a node, with the round selector {@code [*]} the number of times. */

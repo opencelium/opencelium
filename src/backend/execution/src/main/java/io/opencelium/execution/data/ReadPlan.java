@@ -15,6 +15,7 @@ import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
 import io.opencelium.execution.reference.WorkflowReference.NodeData;
 import io.opencelium.execution.reference.WorkflowReference.RoundElement;
 import io.opencelium.execution.reference.WorkflowReference.RoundNumber;
+import io.opencelium.execution.reference.WorkflowReference.ScriptResult;
 import io.opencelium.execution.reference.WorkflowReference.StartData;
 
 /**
@@ -138,6 +139,7 @@ final class ReadPlan {
 			switch (entry) {
 				case OrderEntry.Step _ -> {
 				}
+				case OrderEntry.Script _ -> throw new UnsupportedOperationException();
 				case OrderEntry.If condition -> {
 					addLoops(condition.then(), loops);
 					addLoops(condition.otherwise(), loops);
@@ -163,6 +165,7 @@ final class ReadPlan {
 				ofNode.subList(commonLoops, ofNode.size()).forEach(loop -> add(readsOfRounds, loop, key));
 				addRead(reader, new NodeRead(key, data.rounds(), commonLoops, 1));
 			}
+			case ScriptResult _ -> throw new UnsupportedOperationException();
 			case StartData data -> {
 				startData.put(key, data);
 				addRead(reader, new NodeRead(key, List.of(), 0, 1));

@@ -9,6 +9,9 @@ public enum ReaderError {
 	/** The reference reads the request or the response of an IF, a LOOP or a Parallel, which sends no request. */
 	NO_REQUEST,
 
+	/** The reference reads the result of a node that is no script node. Only a script node has a result. */
+	NO_RESULT,
+
 	/** The node is the reader, is later in the order, or is in another branch of the same IF or Parallel. */
 	NOT_BEFORE,
 

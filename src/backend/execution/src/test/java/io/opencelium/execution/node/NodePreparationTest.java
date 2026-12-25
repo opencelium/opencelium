@@ -22,6 +22,8 @@ import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.Pagination;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
+import io.opencelium.execution.reference.ReferencePath;
+import io.opencelium.execution.reference.WorkflowReference.ScriptResult;
 import io.opencelium.execution.request.RequestLimits;
 import io.opencelium.execution.testsupport.fixture.HashCodes;
 import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
@@ -98,6 +100,8 @@ class NodePreparationTest {
 		return Stream.of(
 				arguments("a node type that sends no request", "type", """
 						{ "type": "loop", "list": "hidden4711" }"""),
+				arguments("a script node", "type", """
+						{ "type": "script", "inputs": { "id": "hidden4711" }, "code": "return 'hidden4711' + id;" }"""),
 				arguments("an operation node without its connector", "connector", """
 						{ "type": "operation", "connector": "hidden4711", "operation": "createTicket", "method": "POST",
 						  "url": "https://hidden4711.example.com/tickets" }"""),
@@ -204,6 +208,31 @@ class NodePreparationTest {
 		NodePreparationResult result = action.prepare(withSecretVariable(node, HIDDEN));
 
 		assertInstanceOf(PreparedNode.class, result);
+	}
+
+	/** The run must know each result that the node reads, so that the execution data keep it. */
+	@Test
+	void prepareGivesThePreparedNodeWithEachReferenceWhenItsFieldsReadTheResultsOfScripts() {
+		PreparedNode prepared = preparedOperation(action, node(ALIAS, """
+				{
+				  "type": "request", "method": "POST",
+				  "url": "https://tickets.example.com/{#script_1.result.$.area}/:id",
+				  "contentType": "{#script_1.result.$.format}",
+				  "request": {
+				    "path": { "id": "{#script_2.result.$.id}" },
+				    "query": { "state": "{#script_2.result.$.state?}" },
+				    "header": { "X-Source": "{#script_1.result.$.system}-{#script_3.result.$.version}" },
+				    "body": { "items": "{#script_4.result}",
+				              "many": { "$oc_expr": "{#script_1.result.$.open} > 10" } }
+				  }
+				}"""));
+
+		assertEquals(
+				Set.of(result("script_1", "$.area", false), result("script_1", "$.format", false),
+						result("script_2", "$.id", false), result("script_2", "$.state", true),
+						result("script_1", "$.system", false), result("script_3", "$.version", false),
+						result("script_4", "$", false), result("script_1", "$.open", false)),
+				Set.copyOf(prepared.references()));
 	}
 
 	/** The node gives no start value, and these paging kinds need none. */
@@ -363,6 +392,10 @@ class NodePreparationTest {
 	/** The connector of {@link NodeConnectorFixture} for a system that no test reaches: the preparation sends nothing. */
 	private static NodeConnectorFixture aConnector() {
 		return NodeConnectorFixture.aConnector(TICKETS);
+	}
+
+	private static ScriptResult result(String alias, String path, boolean optional) {
+		return new ScriptResult(alias, List.of(), new ReferencePath(path, List.of()), optional);
 	}
 
 	/** Asserts that the preparation refuses the {@code request} node with the field. */

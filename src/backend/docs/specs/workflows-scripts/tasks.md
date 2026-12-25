@@ -15,7 +15,7 @@ Until task 3 is done, core keeps a script without an examination of its code. No
 - **Hand test:** 1. Save the example of the spec with `script_1`; expect the status code 201. 2. Move the script node after its reader; expect `reference-not-before`. 3. Name an input `class`; expect `invalid-input-name`. 4. Put `{#x}` into the code; expect a warning at the save and at the read. 5. Read `{#script_1.rs.body}` in a later node; expect `invalid-reference`.
 - **Size:** approximately 450 lines, above the target: the node type, its reference and its rules need each other for a save.
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): permit a script in a field, an if and a loop
 - **Criteria:** WSC-01 (each place of `$oc_script`), WSC-04, WSC-07 (a header, a script as `url`), WSC-08 (a placeholder in an input)

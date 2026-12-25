@@ -17,6 +17,7 @@ import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
 import io.opencelium.execution.reference.WorkflowReference.NodeData;
 import io.opencelium.execution.reference.WorkflowReference.RoundElement;
 import io.opencelium.execution.reference.WorkflowReference.RoundNumber;
+import io.opencelium.execution.reference.WorkflowReference.ScriptResult;
 import io.opencelium.execution.reference.WorkflowReference.StartData;
 
 /**
@@ -78,6 +79,7 @@ public final class ReaderRule {
 		return switch (reference) {
 			case NodeData data -> Stream.concat(data.rounds().stream().flatMap(ReaderRule::loopOf),
 					data.path().indexLoops().stream());
+			case ScriptResult _ -> throw new UnsupportedOperationException();
 			case RoundElement element ->
 				Stream.concat(Stream.of(element.alias()), element.path().indexLoops().stream());
 			case RoundNumber number -> Stream.of(number.alias());
@@ -161,6 +163,7 @@ public final class ReaderRule {
 	private static List<List<OrderEntry>> listsOf(OrderEntry entry) {
 		return switch (entry) {
 			case OrderEntry.Step _ -> List.of();
+			case OrderEntry.Script _ -> throw new UnsupportedOperationException();
 			case OrderEntry.If condition -> List.of(condition.then(), condition.otherwise());
 			case OrderEntry.Loop loop -> List.of(loop.body());
 			case OrderEntry.Parallel parallel -> parallel.branches();

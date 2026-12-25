@@ -140,6 +140,7 @@ public final class JobMessageForm {
 	private static Map<String, Object> fieldsOf(OrderEntry entry) {
 		return switch (entry) {
 			case OrderEntry.Step step -> Map.of(ALIAS, step.alias());
+			case OrderEntry.Script _ -> throw new UnsupportedOperationException();
 			case OrderEntry.If decision -> Map.of(ALIAS, decision.alias(), THEN, fieldsOfEach(decision.then()), ELSE,
 					fieldsOfEach(decision.otherwise()));
 			case OrderEntry.Loop loop -> Map.of(ALIAS, loop.alias(), BODY, fieldsOfEach(loop.body()));

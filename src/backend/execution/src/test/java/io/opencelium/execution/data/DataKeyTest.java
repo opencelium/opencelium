@@ -1,15 +1,22 @@
 package io.opencelium.execution.data;
 
+import java.util.List;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import io.opencelium.execution.reference.NodePart;
+import io.opencelium.execution.reference.ReferencePath;
+import io.opencelium.execution.reference.RoundSelector.EachRound;
 import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.reference.WorkflowReference.Found;
+import io.opencelium.execution.reference.WorkflowReference.NodeData;
+import io.opencelium.execution.reference.WorkflowReference.ScriptResult;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -21,7 +28,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * 2 references have equal keys only when they name the same data. The {@code ?} of a reference names no data. A body
- * without a path and a body with the path {@code $} are the same data, so a run keeps 1 value for the 2 references.
+ * without a path and a body with the path {@code $} are the same data, so a run keeps 1 value for the 2 references. The
+ * same applies to the result of a script, which is another part than each part of a request and of a response.
  * <p>
  * The order of the keys is consistent with {@code equals}, so that a hash table with many keys of 1 hash code can use
  * it.
@@ -32,7 +40,8 @@ class DataKeyTest {
 	@CsvSource(delimiter = '|',
 			value = { "{#getCI_1.rs.body.$.id} | {#getCI_1.rs.body.$.id?}", "{#getCI_1.rs.status} | {#getCI_1.rs.status?}",
 					"{#loop_1.item.$.id} | {#loop_1.item.$.id?}", "{#webhook.body.$.id} | {#webhook.body.$.id?}",
-					"{#global.limit} | {#global.limit?}" })
+					"{#global.limit} | {#global.limit?}", "{#script_1.result} | {#script_1.result?}",
+					"{#script_1[*].result.$.id} | {#script_1[*].result.$.id?}" })
 	void ofGivesEqualKeysWhenOnlyOneReferencePermitsAMissingValue(String reference, String optional) {
 		assertAll(() -> assertEquals(key(reference), key(optional)),
 				() -> assertEquals(0, key(reference).compareTo(key(optional))));
@@ -41,7 +50,7 @@ class DataKeyTest {
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|',
 			value = { "{#getCI_1.rs.body} | {#getCI_1.rs.body.$}", "{#getCI_1.rq.body} | {#getCI_1.rq.body.$}",
-					"{#webhook.body} | {#webhook.body.$}" })
+					"{#webhook.body} | {#webhook.body.$}", "{#script_1.result} | {#script_1.result.$}" })
 	void ofGivesEqualKeysWhenOnlyOneReferenceToTheFullBodyHasAPath(String withoutPath, String withPath) {
 		assertAll(() -> assertEquals(key(withPath), key(withoutPath)),
 				() -> assertEquals(0, key(withPath).compareTo(key(withoutPath))));
@@ -62,8 +71,37 @@ class DataKeyTest {
 				arguments("the path", "{#getCI_1.rs.body.$.id}", "{#getCI_1.rs.body.$.title}"),
 				arguments("the path with 1 hash code", "{#getCI_1.rs.body.$.Aa}", "{#getCI_1.rs.body.$.BB}"),
 				arguments("the round", "{#getCI_1[*].rs.status}", "{#getCI_1[0].rs.status}"),
+				arguments("the script", "{#script_1.result.$.id}", "{#script_2.result.$.id}"),
+				arguments("the path in a result", "{#script_1.result.$.id}", "{#script_1.result.$.title}"),
+				arguments("the round of a result", "{#script_1[*].result}", "{#script_1[0].result}"),
 				arguments("the number and the element of a round", "{#loop_1.index}", "{#loop_1.item.$}"),
 				arguments("the global variable with 1 hash code", "{#global.Aa}", "{#global.BB}"));
+	}
+
+	/** The 2 references have the same alias, the same path and the same round, so only the part is different. */
+	@ParameterizedTest(name = "{0}")
+	@EnumSource(NodePart.class)
+	void ofGivesAnotherKeyForAResultThanForEachPartOfARequestAndOfAResponse(NodePart part) {
+		ReferencePath path = new ReferencePath("$.id", List.of());
+		DataKey ofThePart = DataKey.of(new NodeData("script_1", List.of(new EachRound()), part, path, false));
+		DataKey ofTheResult = DataKey.of(new ScriptResult("script_1", List.of(new EachRound()), path, false));
+
+		assertAll(() -> assertNotEquals(ofThePart, ofTheResult),
+				() -> assertNotEquals(0, ofThePart.compareTo(ofTheResult)),
+				() -> assertEquals(Integer.signum(ofThePart.compareTo(ofTheResult)),
+						-Integer.signum(ofTheResult.compareTo(ofThePart)), "the 2 comparisons have the opposite order"));
+	}
+
+	/** The first 2 paths have the definite part {@code $.items} before the number of the round. */
+	@Test
+	void ofKeptValueGives1KeyForEachPathOfAResultWithTheSameDefinitePart() {
+		DataKey id = DataKey.ofKeptValue(reference("{#script_1.result.$.items[{#loop_1.index}].id}"));
+
+		assertAll(
+				() -> assertEquals(id,
+						DataKey.ofKeptValue(reference("{#script_1.result.$.items[{#loop_1.index}].title}"))),
+				() -> assertNotEquals(id, DataKey.ofKeptValue(reference("{#script_1.result.$.names[{#loop_1.index}]}"))),
+				() -> assertNotEquals(id, DataKey.ofKeptValue(reference("{#script_1.result.$.items}"))));
 	}
 
 	@Test
@@ -72,9 +110,11 @@ class DataKeyTest {
 	}
 
 	private static DataKey key(String text) {
-		WorkflowReference reference = assertInstanceOf(Found.class,
-				WorkflowReference.readText(text).iterator().next()).reference();
-		return DataKey.of(reference);
+		return DataKey.of(reference(text));
+	}
+
+	private static WorkflowReference reference(String text) {
+		return assertInstanceOf(Found.class, WorkflowReference.readText(text).iterator().next()).reference();
 	}
 
 }

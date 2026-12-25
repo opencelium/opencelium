@@ -44,6 +44,7 @@ import static io.opencelium.execution.testsupport.assertion.JsonAssertions.asser
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.json;
 import static io.opencelium.execution.testsupport.fixture.RunFixture.DEFAULT_LIMITS;
 import static io.opencelium.execution.testsupport.fixture.RunFixture.ORDER_WITH_LOOPS;
+import static io.opencelium.execution.testsupport.fixture.RunFixture.ORDER_WITH_SCRIPTS;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -67,7 +68,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * stays.</li>
  * <li>For a node in a LOOP, a value from outside that LOOP stays until the LOOP ends, because each round reads it.</li>
  * </ul>
- * The tests with a LOOP use the order {@link RunFixture#ORDER_WITH_LOOPS}.
+ * The run also keeps the number of the rounds for each reader of a script in a LOOP, until the last reader ends. The tests
+ * with a LOOP use the order {@link RunFixture#ORDER_WITH_LOOPS}, and the tests with a script use the order
+ * {@link RunFixture#ORDER_WITH_SCRIPTS}.
  */
 class ExecutionDataLastReaderTest {
 
@@ -607,6 +610,55 @@ class ExecutionDataLastReaderTest {
 		run.loopEnds("loop_3", List.of());
 
 		assertEquals(Set.of(), run.data().keptValues());
+	}
+
+	/** The script reads the value as each other node does, and the end of its reads is the last one. */
+	@Test
+	void keptValuesHasNoValueWhenTheReadsOfTheOnlyReaderEndAndTheReaderIsAScript() {
+		RunFixture run = RunFixture.start(THREADS, DEFAULT_LIMITS, ORDER_WITH_SCRIPTS, Map.of("script_1", List.of(OWNER)))
+			.nodeEnds("getCIs_1", json("{\"owner\": \"admin\"}"));
+		assertEquals(Set.of("\"admin\""), run.data().keptValues());
+
+		run.readsEnd("script_1");
+
+		assertEquals(Set.of(), run.data().keptValues());
+		assertThrows(IllegalStateException.class, () -> run.ask("script_1", OWNER));
+	}
+
+	/** Without the number of the rounds, the second reader would get no list. */
+	@Test
+	void answerGivesTheListOfTheRoundsToTheSecondReaderOfAScriptWhenTheFirstReaderEnded() {
+		String reference = "{#script_2[*].result}";
+		RunFixture run = RunFixture
+			.start(THREADS, DEFAULT_LIMITS, ORDER_WITH_SCRIPTS,
+					Map.of("reader_2", List.of(reference), "reader_1", List.of(reference)))
+			.loopStarts("loop_1", List.of(), "[1, 2]")
+			.roundEnds("loop_1", List.of(0))
+			.roundEnds("loop_1", List.of(1))
+			.loopEnds("loop_1", List.of());
+
+		run.nodeEnds("reader_2", json("{\"id\": 1}"));
+
+		assertAll(() -> assertValue("[null,null]", run.ask("reader_1", reference)),
+				() -> assertThrows(IllegalStateException.class, () -> run.ask("reader_2", reference)));
+	}
+
+	/** Each round of the later LOOP can read the result, so the end of the reader in round 0 is not the last one. */
+	@Test
+	void answerGivesTheListOfTheRoundsInEachRoundOfALaterLoopWhenTheReaderOfAScriptIsInIt() {
+		String reference = "{#script_2[*].result}";
+		RunFixture run = RunFixture
+			.start(THREADS, DEFAULT_LIMITS, ORDER_WITH_SCRIPTS, Map.of("report_1", List.of(reference)))
+			.loopStarts("loop_1", List.of(), "[1, 2]")
+			.roundEnds("loop_1", List.of(0))
+			.roundEnds("loop_1", List.of(1))
+			.loopEnds("loop_1", List.of())
+			.loopStarts("loop_3", List.of(), "[1, 2]");
+		assertValue("[null,null]", run.ask("report_1", List.of(0), reference));
+
+		run.nodeEnds("report_1", List.of(0), json("{\"id\": 1}")).roundEnds("loop_3", List.of(0));
+
+		assertValue("[null,null]", run.ask("report_1", List.of(1), reference));
 	}
 
 	/** The nodes in the LOOP have no round, so the end of the LOOP is the only write for them. */

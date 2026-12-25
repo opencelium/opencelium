@@ -110,6 +110,7 @@ final class OrderRules {
 	private static int numberOf(List<OrderEntry> entries) {
 		return entries.stream().mapToInt(entry -> 1 + switch (entry) {
 			case OrderEntry.Step _ -> 0;
+			case OrderEntry.Script _ -> throw new UnsupportedOperationException();
 			case OrderEntry.If condition -> numberOf(condition.then()) + numberOf(condition.otherwise());
 			case OrderEntry.Loop loop -> numberOf(loop.body());
 			case OrderEntry.Parallel parallel -> parallel.branches().stream().mapToInt(OrderRules::numberOf).sum();

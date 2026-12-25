@@ -34,6 +34,7 @@ import static io.opencelium.execution.testsupport.fixture.ResponseFixture.MB;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.json;
 import static io.opencelium.execution.testsupport.fixture.RunFixture.DEFAULT_LIMITS;
 import static io.opencelium.execution.testsupport.fixture.RunFixture.ORDER_WITH_LOOPS;
+import static io.opencelium.execution.testsupport.fixture.RunFixture.ORDER_WITH_SCRIPTS;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -52,7 +53,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>With a LOOP in a LOOP, the first selector is the one of the outer LOOP. A node that is in the outer LOOP too has
  * only the selector of the inner LOOP, and it reads its own round of the outer LOOP.</li>
  * </ul>
- * Each test uses the order {@link RunFixture#ORDER_WITH_LOOPS}.
+ * The same applies to the result of a script in a LOOP. The tests of the scripts use the order
+ * {@link RunFixture#ORDER_WITH_SCRIPTS}, and no script has a result in them. Each other test uses the order
+ * {@link RunFixture#ORDER_WITH_LOOPS}.
  */
 class RoundSelectorTest {
 
@@ -316,6 +319,104 @@ class RoundSelectorTest {
 				arguments("{#createCI_1[0].rs.body.$.names[{#loop_3.index}]}", "\"b\""));
 	}
 
+	@Test
+	void answerGivesNullForEachRoundAndTheReasonForOneRoundWhenAScriptHasNoResult() {
+		RunFixture run = runWithScripts("reader_1", "{#script_2[*].result}", "{#script_2[*].result.$.id}",
+				"{#script_2[1].result.$.id}", "{#script_2[-1].result}", "{#script_2[3].result}", "{#script_2[-2].result}")
+			.loopStarts("loop_1", List.of(), "[1, 2, 3]")
+			.readsEnd("script_2", List.of(0))
+			.readsEnd("script_2", List.of(1))
+			.readsEnd("script_2", List.of(2));
+		endTheOuterLoop(run, 3);
+
+		assertAll(() -> assertValue("[null,null,null]", run.ask("{#script_2[*].result}")),
+				() -> assertValue("[null,null,null]", run.ask("{#script_2[*].result.$.id}")),
+				() -> assertEquals(new Missing(MissingReason.NOT_EXECUTED), run.ask("{#script_2[1].result.$.id}")),
+				() -> assertEquals(new Missing(MissingReason.NOT_EXECUTED), run.ask("{#script_2[-1].result}")),
+				() -> assertEquals(new Missing(MissingReason.NO_ROUND), run.ask("{#script_2[3].result}")),
+				() -> assertEquals(new Missing(MissingReason.NO_ROUND), run.ask("{#script_2[-2].result}")));
+	}
+
+	@Test
+	void answerGivesAnEmptyListAndNoRoundWhenTheLoopOfAScriptHasZeroRounds() {
+		RunFixture run = runWithScripts("reader_1", "{#script_2[*].result}", "{#script_3[*][*].result}",
+				"{#script_2[0].result}")
+			.loopStarts("loop_1", List.of(), "[]")
+			.loopEnds("loop_1", List.of());
+
+		assertAll(() -> assertValue("[]", run.ask("{#script_2[*].result}")),
+				() -> assertValue("[]", run.ask("{#script_3[*][*].result}")),
+				() -> assertEquals(new Missing(MissingReason.NO_ROUND), run.ask("{#script_2[0].result}")));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "[*]", "[0]", "[-1]" })
+	void answerGivesNotExecutedWhenTheLoopOfAScriptDidNotExecute(String selector) {
+		String reference = "{#script_2" + selector + ".result.$.id}";
+		RunFixture run = runWithScripts("reader_1", reference).readsEnd("loop_1", List.of());
+
+		assertEquals(new Missing(MissingReason.NOT_EXECUTED), run.ask(reference));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', value = { "[*][*] | [[null,null],[],null]", "[*][0] | [null,null,null]",
+			"[0][*] | [null,null]", "[1][*] | []" })
+	void answerGivesTheListOfTheTwoSelectorsWhenAScriptIsInALoopInALoop(String selectors, String expected) {
+		String reference = "{#script_3" + selectors + ".result.$.id}";
+
+		assertValue(expected, runWithInnerLoopsOfAScript(reference).ask(reference));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', value = { "[3][*] | NO_ROUND", "[0][2] | NO_ROUND", "[1][0] | NO_ROUND",
+			"[0][1] | NOT_EXECUTED", "[2][*] | NOT_EXECUTED" })
+	void answerGivesTheReasonOfTheTwoSelectorsWhenAScriptIsInALoopInALoop(String selectors, MissingReason reason) {
+		String reference = "{#script_3" + selectors + ".result.$.id}";
+
+		assertEquals(new Missing(reason), runWithInnerLoopsOfAScript(reference).ask(reference));
+	}
+
+	/**
+	 * The outer LOOP has 3 rounds. The inner LOOP has 2 rounds in round 0 and 0 rounds in round 1, and it did not execute in
+	 * round 2.
+	 */
+	private static RunFixture runWithInnerLoopsOfAScript(String reference) {
+		RunFixture run = runWithScripts("reader_1", reference).loopStarts("loop_1", List.of(), "[1, 2, 3]")
+			.loopStarts("loop_2", List.of(0), "[1, 2]")
+			.loopStarts("loop_2", List.of(1), "[]")
+			.readsEnd("loop_2", List.of(2));
+		endTheInnerLoop(run, 0, 2);
+		endTheInnerLoop(run, 1, 0);
+		endTheOuterLoop(run, 3);
+		return run;
+	}
+
+	@Test
+	void answerGivesTheInnerRoundsOfTheOwnOuterRoundWhenTheReaderOfAScriptIsInTheOuterLoop() {
+		String each = "{#script_3[*].result}";
+		RunFixture run = runWithScripts("closeCI_1", each).loopStarts("loop_1", List.of(), "[1, 2]")
+			.loopStarts("loop_2", List.of(0), "[1, 2]")
+			.loopStarts("loop_2", List.of(1), "[1]");
+		endTheInnerLoop(run, 0, 2);
+		endTheInnerLoop(run, 1, 1);
+
+		assertAll(() -> assertValue("[null,null]", run.ask("closeCI_1", List.of(0), each)),
+				() -> assertValue("[null]", run.ask("closeCI_1", List.of(1), each)));
+	}
+
+	/** The LOOP of the script has 2 rounds, and the LOOP of the reader has 3 rounds. */
+	@Test
+	void answerGivesTheReasonOfTheCurrentRoundWhenTheSelectorOfAScriptIsAnIndex() {
+		String reference = "{#script_2[{#loop_3.index}].result}";
+		RunFixture run = runWithScripts("report_1", reference).loopStarts("loop_1", List.of(), "[1, 2]");
+		endTheOuterLoop(run, 2);
+		run.loopStarts("loop_3", List.of(), "[1, 2, 3]");
+
+		assertAll(
+				() -> assertEquals(new Missing(MissingReason.NOT_EXECUTED), run.ask("report_1", List.of(1), reference)),
+				() -> assertEquals(new Missing(MissingReason.NO_ROUND), run.ask("report_1", List.of(2), reference)));
+	}
+
 	/** Only the body of round 1 is above the limit of 1 MB. */
 	@Test
 	void answerNamesTheLimitOnlyWhenASelectedRoundIsAboveIt() {
@@ -388,6 +489,11 @@ class RoundSelectorTest {
 	/** @return a run whose last node has the references */
 	private static RunFixture run(String... references) {
 		return start(DEFAULT_LIMITS, Map.of("reader_1", List.of(references)));
+	}
+
+	/** @return a run with the order of the scripts, in which only the reader has references */
+	private static RunFixture runWithScripts(String reader, String... references) {
+		return RunFixture.start(THREADS, DEFAULT_LIMITS, ORDER_WITH_SCRIPTS, Map.of(reader, List.of(references)));
 	}
 
 	private static RunFixture start(PathLimits limits, Map<String, List<String>> references) {

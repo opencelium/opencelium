@@ -33,6 +33,7 @@ import static io.opencelium.execution.testsupport.fixture.ResponseFixture.MB;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.json;
 import static io.opencelium.execution.testsupport.fixture.RunFixture.DEFAULT_LIMITS;
 import static io.opencelium.execution.testsupport.fixture.RunFixture.ORDER_WITH_LOOPS;
+import static io.opencelium.execution.testsupport.fixture.RunFixture.ORDER_WITH_SCRIPTS;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -51,7 +52,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>The engine writes the start of a LOOP, the end of a round, the end of a LOOP, and the end of a node in its rounds
  * 1 time. A second write is an error of the engine, and the first result stays.</li>
  * </ul>
- * Each test uses the order {@link RunFixture#ORDER_WITH_LOOPS}.
+ * A script is a node in the LOOPs around it, and it adds no LOOP: it reads the data of its own rounds, and the nodes after
+ * it have the same rounds as without it. The tests of the scripts use the order {@link RunFixture#ORDER_WITH_SCRIPTS}, and
+ * each other test uses the order {@link RunFixture#ORDER_WITH_LOOPS}.
  */
 class ExecutionDataRoundTest {
 
@@ -132,6 +135,62 @@ class ExecutionDataRoundTest {
 		assertAll(() -> assertValue("101", run.ask("closeCI_1", List.of(0), reference)),
 				() -> assertEquals(new Missing(MissingReason.NOT_EXECUTED),
 						run.ask("closeCI_1", List.of(1), reference)));
+	}
+
+	/** The scripts are before the LOOP, in it and in the inner LOOP. */
+	@Test
+	void answerGivesTheDataOfTheOwnRoundWhenTheReaderIsAScript() {
+		String names = "{#getCIs_1.rs.body.$.names}";
+		RunFixture run = runWithScripts(Map.of("script_1", List.of(names), "script_2",
+				List.of("{#loop_1.item.$.id}", "{#loop_1.index}", CREATED_ID), "script_3",
+				List.of("{#loop_1.index}", "{#loop_2.item.$}", CREATED_ID)))
+			.nodeEnds("getCIs_1", json("{\"names\": [\"Router\"]}"))
+			.loopStarts("loop_1", List.of(), "[{\"id\": 4711}, {\"id\": 4712}]")
+			.nodeEnds("createCI_1", List.of(0), json("{\"id\": 101}"))
+			.nodeEnds("createCI_1", List.of(1), json("{\"id\": 102}"))
+			.loopStarts("loop_2", List.of(1), "[\"eth0\", \"eth1\"]");
+
+		assertAll(() -> assertValue("[\"Router\"]", run.ask("script_1", names)),
+				() -> assertValue("4711", run.ask("script_2", List.of(0), "{#loop_1.item.$.id}")),
+				() -> assertValue("4712", run.ask("script_2", List.of(1), "{#loop_1.item.$.id}")),
+				() -> assertValue("1", run.ask("script_2", List.of(1), "{#loop_1.index}")),
+				() -> assertValue("102", run.ask("script_2", List.of(1), CREATED_ID)),
+				() -> assertValue("1", run.ask("script_3", List.of(1, 0), "{#loop_1.index}")),
+				() -> assertValue("\"eth1\"", run.ask("script_3", List.of(1, 1), "{#loop_2.item.$}")),
+				() -> assertValue("102", run.ask("script_3", List.of(1, 0), CREATED_ID)));
+	}
+
+	/** The readers are after a script: in the same LOOP, and outside each LOOP. */
+	@Test
+	void answerGivesTheDataOfTheOwnRoundWhenAScriptIsBeforeTheReader() {
+		RunFixture run = runWithScripts(
+				Map.of("closeCI_1", List.of(CREATED_ID), "reader_1", List.of("{#createCI_1[*].rs.body.$.id}")))
+			.readsEnd("script_1")
+			.loopStarts("loop_1", List.of(), "[1, 2]")
+			.nodeEnds("createCI_1", List.of(0), json("{\"id\": 101}"))
+			.nodeEnds("createCI_1", List.of(1), json("{\"id\": 102}"))
+			.readsEnd("script_2", List.of(0))
+			.readsEnd("script_2", List.of(1));
+		assertAll(() -> assertValue("101", run.ask("closeCI_1", List.of(0), CREATED_ID)),
+				() -> assertValue("102", run.ask("closeCI_1", List.of(1), CREATED_ID)));
+
+		run.roundEnds("loop_1", List.of(0)).roundEnds("loop_1", List.of(1)).loopEnds("loop_1", List.of());
+
+		assertValue("[101,102]", run.ask("{#createCI_1[*].rs.body.$.id}"));
+	}
+
+	/** The reader is in the LOOP. The first script is in the same LOOP, and the second one is before the LOOP. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{#script_2.result}", "{#script_2.result.$.id}",
+			"{#script_2.result.$.names[{#loop_1.index}]}", "{#script_1.result.$.names[{#loop_1.index}]}" })
+	void answerGivesNotExecutedInEachRoundWhenTheScriptOfTheReferenceHasNoResult(String reference) {
+		RunFixture run = runWithScripts(Map.of("closeCI_1", List.of(reference))).readsEnd("script_1")
+			.loopStarts("loop_1", List.of(), "[1, 2]")
+			.readsEnd("script_2", List.of(0));
+
+		assertAll(
+				() -> assertEquals(new Missing(MissingReason.NOT_EXECUTED), run.ask("closeCI_1", List.of(0), reference)),
+				() -> assertEquals(new Missing(MissingReason.NOT_EXECUTED), run.ask("closeCI_1", List.of(1), reference)));
 	}
 
 	/**
@@ -354,6 +413,11 @@ class ExecutionDataRoundTest {
 	/** @return a run with the references of each node; no LOOP has a round */
 	private static RunFixture run(Map<String, List<String>> references) {
 		return RunFixture.start(THREADS, DEFAULT_LIMITS, ORDER_WITH_LOOPS, references);
+	}
+
+	/** @return a run with the order of the scripts and the references of each node; no LOOP has a round */
+	private static RunFixture runWithScripts(Map<String, List<String>> references) {
+		return RunFixture.start(THREADS, DEFAULT_LIMITS, ORDER_WITH_SCRIPTS, references);
 	}
 
 	/** @return the text {@code deep} in so many arrays, each in the array before it */
