@@ -203,6 +203,29 @@ class MongoStepTest {
 	}
 
 	@Test
+	void runAsksAgainAndShowsNoPartOfAPasswordThatIsNotUrlEncoded() {
+		console.type("", "mongodb://oc:pa@ss/word@db.example/oc", "mongodb://db.example/opencelium");
+
+		step(noLocalServer, ANSWERS).run(context, prompter);
+
+		assertThat(console.output()).containsSubsequence("  ! 'mongodb://****@db.example/oc' has a special character",
+				"  MongoDB URI     [", "  OK MongoDB answers at mongodb://db.example/opencelium")
+				.doesNotContain("ss/word").doesNotContain("word@db");
+		assertThat(context.mongoUri()).contains("mongodb://db.example/opencelium");
+	}
+
+	@Test
+	void runAsksAgainAndShowsNoDatabasePasswordWhenTheTypedUriHasNoHost() {
+		console.type("", "mongodb://oc:s3cret/oc", "mongodb://db.example/opencelium");
+
+		step(noLocalServer, ANSWERS).run(context, prompter);
+
+		assertThat(console.output()).containsSubsequence("  ! 'mongodb://****' is not a valid MongoDB",
+				"  MongoDB URI     [", "  OK MongoDB answers at mongodb://db.example/opencelium")
+				.doesNotContain("s3cret");
+	}
+
+	@Test
 	void runKeepsTheWholeUriAndAsksNothingWhenTheTypedUriHasADatabasePassword() {
 		// The input ends after the URI: one more question would cancel the setup.
 		console.type("", "mongodb://oc:s3cr%40t@db.example/opencelium?authSource=admin");
@@ -294,8 +317,8 @@ class MongoStepTest {
 				"  ! 'db example" + problem, HOST_PROMPT,
 				// A URI at the host question holds a database password, so the message masks it.
 				"  ! 'mongodb://oc:****@db.example" + problem, HOST_PROMPT,
-				// An IPv6 address without square brackets has the colons of a port.
-				"  ! '::1" + problem, HOST_PROMPT, PORT_PROMPT)
+				// An IPv6 address without square brackets has the colons of a login, so the message masks it too.
+				"  ! '****" + problem, "an IPv6 address needs square brackets", HOST_PROMPT, PORT_PROMPT)
 				.doesNotContain("s3cret");
 		assertThat(context.mongoUri()).contains("mongodb://[::1]:27017/opencelium");
 	}

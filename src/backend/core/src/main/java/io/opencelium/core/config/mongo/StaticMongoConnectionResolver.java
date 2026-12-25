@@ -22,7 +22,9 @@ import io.opencelium.core.config.BootstrapPropertyException;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.EnvFileEnvironmentPostProcessor;
 import io.opencelium.core.config.OpenCeliumProperties;
+import io.opencelium.core.config.TerminalText;
 
+import static io.opencelium.core.config.BootstrapProperties.MONGODB_ADDITIONAL_HOSTS;
 import static io.opencelium.core.config.BootstrapProperties.MONGODB_AUTHENTICATION_DATABASE;
 import static io.opencelium.core.config.BootstrapProperties.MONGODB_DATABASE;
 import static io.opencelium.core.config.BootstrapProperties.MONGODB_HOST;
@@ -52,10 +54,11 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 
 	/**
 	 * A placeholder for the whole password of the user information, as a yml file written by hand can hold it. Only
-	 * then is the name safe to show; any other {@code ${} can be a part of a password.
+	 * then is the name safe to show; any other {@code ${} can be a part of a password, also when a second {@code @}
+	 * follows.
 	 */
 	private static final Pattern PASSWORD_PLACEHOLDER = Pattern.compile(
-			"^mongodb(?:\\+srv)?://[^:/?@]+:\\$\\{([A-Za-z_][A-Za-z0-9_]*)}@[^/?@]*(?:[/?].*)?$", Pattern.DOTALL);
+			"^mongodb(?:\\+srv)?://[^:/?@]+:\\$\\{([A-Za-z_][A-Za-z0-9_]*)}@[^/?@]*(?:[/?][^@]*)?$");
 
 	private static final String ENCODING_HINT = "check the format mongodb://user:password@host:port/database?options"
 			+ " and URL-encode special characters (@ : / ? # [ ] % space) in the user name and password";
@@ -165,6 +168,20 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 		if (uri.contains(PLACEHOLDER_START)) {
 			throw unresolvedPlaceholder(uri, PlaceholderLookup.PROCESS_ONLY);
 		}
+		if (MongoConnection.hasMisplacedAtSign(uri)) {
+			// Before the parse: for mongodb+srv the driver would look up the DNS of a part of the password.
+			throw new BootstrapPropertyException(MONGODB_URI, "'" + MongoConnection.maskUnparsed(uri)
+					+ "' has a special character that is not URL-encoded: " + ENCODING_HINT
+					+ ". Write an '@' in the database name or in an option as %40.");
+		}
+		if (!MongoConnection.hasValidAddress(uri)) {
+			throw new BootstrapPropertyException(MONGODB_URI, "'" + MongoConnection.maskUnparsed(uri)
+					+ "' is not a valid MongoDB connection string: a host, a port or the database name is wrong, or the"
+					+ " login has no '@' before the host. The URI starts with mongodb:// or mongodb+srv://. A port has"
+					+ " 1 to 5 digits, mongodb+srv takes 1 host and no port, an IPv6 address needs square brackets, and"
+					+ " a database name has no '/'. For a login, " + ENCODING_HINT
+					+ ". Only the '@' before the host stays as it is.");
+		}
 		ConnectionString connectionString;
 		try {
 			connectionString = new ConnectionString(uri);
@@ -173,18 +190,13 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 			// The parser's message can quote parts of the input, so it is shown only when there is nothing to hide.
 			boolean secret = MongoConnection.mayContainSecret(uri);
 			throw new BootstrapPropertyException(MONGODB_URI, "'" + MongoConnection.maskUnparsed(uri)
-					+ "' is not a valid MongoDB connection string: " + (secret ? ENCODING_HINT : ex.getMessage()) + ".",
+					+ "' is not a valid MongoDB connection string: " + (secret ? ENCODING_HINT : printable(ex)) + ".",
 					null, secret ? null : ex);
 		}
 		catch (MongoConfigurationException ex) {
 			// For mongodb+srv the driver reads the TXT record of the host while it parses; its message names the host.
 			throw new BootstrapPropertyException(MONGODB_URI, "'" + MongoConnection.maskUnparsed(uri)
-					+ "' cannot be used: " + ex.getMessage() + ".", ex);
-		}
-		if (connectionString.getUsername() == null && uri.split("\\?", 2)[0].contains("@")) {
-			// For example "oc:1234/abc@db": the driver reads host oc, port 1234 and no credentials.
-			throw new BootstrapPropertyException(MONGODB_URI, "'" + MongoConnection.maskUnparsed(uri)
-					+ "' has an '@' but no user name; the password is probably not URL-encoded: " + ENCODING_HINT + ".");
+					+ "' cannot be used: " + printable(ex) + ".", ex);
 		}
 		if (connectionString.getProxyPassword() != null) {
 			throw new BootstrapPropertyException(MONGODB_URI, "proxyPassword in " + MONGODB_URI + " is not supported:"
@@ -199,8 +211,8 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 
 	private static BootstrapPropertyException unresolvedPlaceholder(String uri, PlaceholderLookup lookup) {
 		Matcher named = URI_PLACEHOLDER.matcher(uri);
-		if (!named.matches()) {
-			named = PASSWORD_PLACEHOLDER.matcher(uri);
+		if (!named.matches() && MongoConnection.hasValidAddress(uri)) {
+			named = PASSWORD_PLACEHOLDER.matcher(MongoConnection.maskApplicationName(uri));
 		}
 		if (named.matches()) {
 			String variable = named.group(1);
@@ -265,6 +277,7 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 		if (mongo.getPassword() != null && new String(mongo.getPassword()).contains(" ")) {
 			throw spaceInCredential(MONGODB_PASSWORD);
 		}
+		rejectWrongHosts(mongo);
 		validateDatabaseName(mongo.getDatabase(), MONGODB_DATABASE);
 		try {
 			// No SslBundles: TLS and bundles are rejected above, so Boot never asks for them.
@@ -275,15 +288,41 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 			boolean secret = mongo.getUsername() != null || mongo.getPassword() != null;
 			throw new BootstrapPropertyException(addressProperties.getFirst(),
 					"The connection string built from " + String.join(", ", addressProperties) + " is not valid: "
-							+ (secret ? ENCODING_HINT : ex.getMessage()) + ".",
+							+ (secret ? ENCODING_HINT : printable(ex)) + ".",
 					null, secret ? null : ex);
 		}
 		catch (MongoConfigurationException ex) {
 			// With the protocol mongodb+srv the driver reads the TXT record of the host while Boot builds the connection.
 			throw new BootstrapPropertyException(addressProperties.getFirst(),
 					"The connection string built from " + String.join(", ", addressProperties) + " cannot be used: "
-							+ ex.getMessage() + ".", ex);
+							+ printable(ex) + ".", ex);
 		}
+	}
+
+	/**
+	 * The message of the driver with each control character as {@code ?}: it can quote an option of the URI or the TXT
+	 * record of a DNS server, and it reaches a terminal in the start error.
+	 */
+	private static String printable(RuntimeException driverFailure) {
+		return TerminalText.printable(String.valueOf(driverFailure.getMessage()));
+	}
+
+	/** Boot does not URL-encode a host, so the driver could read a login in it as a host and show it in an error. */
+	private static void rejectWrongHosts(MongoProperties mongo) {
+		if (mongo.getHost() != null && !MongoConnection.isHostList(mongo.getHost())) {
+			throw wrongHost(MONGODB_HOST);
+		}
+		List<String> additionalHosts = mongo.getAdditionalHosts();
+		if (additionalHosts != null && !additionalHosts.stream().allMatch(MongoConnection::isHostList)) {
+			throw wrongHost(MONGODB_ADDITIONAL_HOSTS);
+		}
+	}
+
+	private static BootstrapPropertyException wrongHost(String property) {
+		return new BootstrapPropertyException(property, property + " is not the address of a server. Use a host name,"
+				+ " an IPv4 address or an IPv6 address in square brackets, with an optional port of 1 to 5 digits. Set"
+				+ " the login with " + MONGODB_USERNAME + " and " + MONGODB_PASSWORD + ".", "Correct " + property + ".",
+				null);
 	}
 
 	private static BootstrapPropertyException withoutUsername(String property) {
@@ -305,8 +344,10 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 			MongoNamespace.checkDatabaseNameValidity(database);
 		}
 		catch (IllegalArgumentException ex) {
-			throw new BootstrapPropertyException(property,
-					"'" + database + "' is not a valid MongoDB database name: " + ex.getMessage() + ".", ex);
+			// The value can be a whole URI in the wrong property, so it is masked as one.
+			String shown = database.isEmpty() ? "" : MongoConnection.redact(database);
+			throw new BootstrapPropertyException(property, "'" + shown
+					+ "' is not a valid MongoDB database name: " + printable(ex) + ".", ex);
 		}
 	}
 

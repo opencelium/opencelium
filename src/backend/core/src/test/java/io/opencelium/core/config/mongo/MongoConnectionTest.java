@@ -1,7 +1,15 @@
 package io.opencelium.core.config.mongo;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.mongodb.ConnectionString;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 import io.opencelium.core.testsupport.fake.FailingDnsClientProvider;
 
@@ -31,6 +39,89 @@ class MongoConnectionTest {
 		var misread = new MongoConnection(new ConnectionString("mongodb://oc:1234/abc@db.example/x"), "x");
 
 		assertThat(misread.redacted()).doesNotContain("1234").doesNotContain("abc");
+	}
+
+	@Test
+	void redactShowsNoPartOfAPasswordThatIsNotUrlEncoded() {
+		for (String uri : UnencodedPasswords.uris("mongodb")) {
+			assertThat(MongoConnection.redact(uri)).as(uri).doesNotContain(UnencodedPasswords.PARTS);
+		}
+		for (String uri : UnencodedPasswords.uris("mongodb+srv")) {
+			assertThat(MongoConnection.redact(uri)).as(uri).doesNotContain(UnencodedPasswords.PARTS);
+		}
+	}
+
+	@Test
+	void redactPutsNoPartOfAPasswordThatIsNotUrlEncodedIntoTheLogOfTheDriver() {
+		// The driver logs the name of an option that it does not know, and a value that is no boolean, in lower case.
+		List<String> uris = new ArrayList<>(UnencodedPasswords.uris("mongodb"));
+		uris.add("mongodb://oc:1234@Qv7?Wj3=x@db.example");
+		var logger = (Logger) LoggerFactory.getLogger("org.mongodb.driver.uri");
+		Level previousLevel = logger.getLevel();
+		var appender = new ListAppender<ILoggingEvent>();
+		appender.start();
+		logger.setLevel(Level.WARN);
+		logger.addAppender(appender);
+		try {
+			uris.forEach(MongoConnection::redact);
+		}
+		finally {
+			logger.detachAppender(appender);
+			logger.setLevel(previousLevel);
+		}
+
+		assertThat(appender.list).extracting(ILoggingEvent::getFormattedMessage).allSatisfy(
+				line -> assertThat(line.toLowerCase()).doesNotContain("zk9", "1234", "qv7", "5678", "wj3"));
+	}
+
+	@Test
+	void redactHidesALoginWhoseAtSignIsMissingOrEncoded() {
+		for (String uri : LoginsWithoutAtSign.URIS) {
+			assertThat(MongoConnection.redact(uri)).as(uri)
+					.isEqualTo(uri.startsWith("mongodb+srv") ? "mongodb+srv://****" : "mongodb://****");
+		}
+	}
+
+	@Test
+	void redactShowsTheHostWhenOnlyTheSlashOfThePasswordIsNotEncoded() {
+		assertThat(MongoConnection.redact("mongodb://oc:s3/cret@db.example/oc"))
+				.isEqualTo("mongodb://****@db.example/oc");
+	}
+
+	@Test
+	void redactShowsNothingOfATextThatIsNoAddressAndHasNoScheme() {
+		for (String text : List.of("oc:s3cret%40db.example/oc", "mongodb:/oc:s3cret%40db.example/oc",
+				"jdbc:mongodb://oc:s3cret%40db.example/oc", "oc:s3cret")) {
+			assertThat(MongoConnection.redact(text)).as(text).isEqualTo("****");
+		}
+	}
+
+	@Test
+	void redactedShowsThePlainAtSignsOfTheApplicationName() {
+		assertThat(connection("mongodb://acct:s3cret@db.example:10255/?ssl=true&appName=@acct@").redacted())
+				.isEqualTo("mongodb://acct:****@db.example:10255/?ssl=true&appName=@acct@");
+	}
+
+	@Test
+	void redactShowsTheHostOfAnSrvUriWithAPlainAtSignInTheApplicationName() {
+		assertThat(MongoConnection.redact("mongodb+srv://oc:s3cret@db.example/oc?appName=@acct@&w=1"))
+				.isEqualTo("mongodb+srv://****@db.example/oc?appName=****&w=1");
+	}
+
+	@Test
+	void redactShowsAnAddressWithoutALogin() {
+		for (String uri : List.of("mongodb://localhost", "mongodb://db.example:27017/oc?appName=me%40home",
+				"mongodb://a.example:27017,b.example,c.example:65535/oc?replicaSet=rs0", "mongodb://[::1]:27017/oc",
+				"mongodb://[fe80::1%25eth0],db_1.example/oc", "mongodb+srv://cluster.example/oc?w=1", "localhost:27017",
+				"my database")) {
+			assertThat(MongoConnection.redact(uri)).isEqualTo(uri);
+		}
+	}
+
+	@Test
+	void redactedShowsAControlCharacterAsAQuestionMark() {
+		assertThat(connection("mongodb://db.example/oc%1B%5B2J?appName=\u001B[2J").redacted())
+				.isEqualTo("mongodb://db.example/oc?[2J?appName=?[2J");
 	}
 
 	@Test
@@ -75,14 +166,26 @@ class MongoConnectionTest {
 
 	@Test
 	void maskUnparsedHidesSecretOptionsEvenWithAnAtSignInTheValue() {
+		// The option can also be a part of the password, so the text before it is hidden too.
+		assertThat(MongoConnection.maskUnparsed("mongodb://db.example/x?proxyPassword=a@b&w=1"))
+				.isEqualTo("mongodb://****@&w=1");
 		assertThat(MongoConnection.maskUnparsed("mongodb://db.example/x?proxyPassword=a@b&w=%zz"))
-				.isEqualTo("mongodb://db.example/x?proxyPassword=****&w=%zz");
+				.isEqualTo("mongodb://****");
+		assertThat(MongoConnection.maskUnparsed("mongodb://db.example/x?w=1&proxyPassword=ab"))
+				.isEqualTo("mongodb://db.example/x?w=1&proxyPassword=****");
 	}
 
 	@Test
-	void redactedLeavesAnAtSignInTheOptionsAlone() {
-		assertThat(connection("mongodb://db.example:27017/x?appName=me@home").redacted())
-				.isEqualTo("mongodb://db.example:27017/x?appName=me@home");
+	void redactedLeavesAnEncodedAtSignInTheOptionsAlone() {
+		assertThat(connection("mongodb://db.example:27017/x?appName=me%40home").redacted())
+				.isEqualTo("mongodb://db.example:27017/x?appName=me%40home");
+	}
+
+	@Test
+	void redactedMasksUpToAPlainAtSignInTheOptions() {
+		// "db.example:27017?replicaSet=me" can be a login with a password that is not URL-encoded.
+		assertThat(connection("mongodb://db.example:27017?replicaSet=me@home").redacted())
+				.isEqualTo("mongodb://****@home");
 	}
 
 	@Test
