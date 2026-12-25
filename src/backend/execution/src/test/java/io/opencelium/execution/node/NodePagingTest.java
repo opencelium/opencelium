@@ -1,0 +1,1199 @@
+package io.opencelium.execution.node;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+import java.util.stream.Stream;
+
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.MappingBuilder;
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import com.github.tomakehurst.wiremock.http.Fault;
+import com.github.tomakehurst.wiremock.http.MultiValue;
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
+import com.github.tomakehurst.wiremock.verification.LoggedRequest;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import io.opencelium.common.invoker.Body;
+import io.opencelium.common.invoker.Field;
+import io.opencelium.common.invoker.Header;
+import io.opencelium.common.invoker.Pagination;
+import io.opencelium.common.invoker.Parameter;
+import io.opencelium.common.invoker.Request;
+import io.opencelium.execution.authentication.RunKeptValues;
+import io.opencelium.execution.path.EvaluationThreads;
+import io.opencelium.execution.path.PathLimits;
+import io.opencelium.execution.request.ProxyAddress;
+import io.opencelium.execution.request.RequestProxy;
+import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
+import io.opencelium.execution.testsupport.fake.TestProxy;
+import io.opencelium.execution.testsupport.fake.TestProxy.ProxyRequest;
+import io.opencelium.execution.testsupport.fixture.JsonFixture;
+import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
+import io.opencelium.execution.testsupport.fixture.ResponseFixture;
+import io.opencelium.execution.testsupport.fixture.RunFixture;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.any;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
+import static io.opencelium.execution.testsupport.assertion.NodeAssertions.HIDDEN;
+import static io.opencelium.execution.testsupport.assertion.NodeAssertions.assertOnlyError;
+import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.exists;
+import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.response;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.DEFAULT_MAX_PAGES;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.preparedOperation;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+/**
+ * An {@code operation} node whose operation has the paging kind {@code offset} or {@code page} sends 1 request for each
+ * page, and its result is 1 response with the array elements of all pages. The run limits the number of the pages, and
+ * the size of all pages together.
+ * <p>
+ * The node gives the start value, or else the invoker, also for a {@code null} in the node. It is a whole number of 0 or
+ * more with 15 digits or less, or a text of 1 to 15 digits. Each other value is an error of its field, before the first
+ * request. Each request has the value with digits only and with the JSON type of the start value. The node adds the body
+ * and the parent fields of the target that it does not have. The query of the URL cannot have the target too.
+ * <p>
+ * The authentication steps go out before the first page, and all pages use their values, also without a lifetime. After
+ * the status code 401 for a value from before the page, the node sends the steps again and repeats that page 1 time. A
+ * repeat is no page. A later page that fails gives the failed request of that page, without the elements before it.
+ * <p>
+ * The external system is a WireMock server on the loopback address. {@code GET /items} gives 5 array elements in pages
+ * of 2, with the number 5 as the total, for the start values 0, 2 and 4. The connector and its step {@code login} are
+ * the ones of {@link NodeConnectorFixture}, whose operation has the pagination of the test.
+ */
+@Timeout(60)
+class NodePagingTest {
+
+	private static final String ALIAS = "getItems_1";
+
+	private static final String NODE = "/draft/nodes/getItems_1";
+
+	private static final Pagination BY_OFFSET = new Pagination("offset", "startAt", null, null, null, "body.$.items",
+			"body.$.total", null);
+
+	/** Only an empty page array ends this list. */
+	private static final Pagination BY_PAGE = new Pagination("page", "page", null, null, null, "body.$.items", null,
+			null);
+
+	private static final String FROM_0 = """
+			"request": { "query": { "startAt": 0, "maxResults": 2 } }""";
+
+	private static final String FROM_0_WITH_THE_TOKEN = """
+			"request": {
+			  "query": { "startAt": 0, "maxResults": 2 }, "header": { "Authorization": "Bearer {token}" }
+			}""";
+
+	private static final String FROM_PAGE_1 = """
+			"request": { "query": { "page": 1 } }""";
+
+	private static final String LOGIN = "POST /login";
+
+	private static final String FIRST = "GET /items?startAt=0&maxResults=2";
+
+	private static final String SECOND = "GET /items?startAt=2&maxResults=2";
+
+	private static final String THIRD = "GET /items?startAt=4&maxResults=2";
+
+	private static final StartField QUERY_FIELD = new StartField("query/startAt", offsetIn("startAt", null, null), """
+			"request": { "query": { "startAt": START } }""", request -> valuesOf(request.queryParameter("startAt")));
+
+	/** The value of this field keeps its JSON type. */
+	private static final StartField JSON_FIELD = new StartField("body/paging/startAt",
+			offsetIn(null, null, "paging.startAt"), """
+					"request": { "body": { "paging": { "startAt": START }, "startAt": "blue" } }""",
+			request -> jsonOf(fieldOf(request, "paging", "startAt")));
+
+	/** The places of the start value. The header has another case than its target. */
+	private static final List<StartField> START_FIELDS = List.of(QUERY_FIELD, JSON_FIELD,
+			new StartField("header/X-Start-At", offsetIn(null, "x-start-at", null), """
+					"request": { "header": { "X-Start-At": START } }""",
+					request -> valuesOf(request.header("X-Start-At"))),
+			new StartField("body/startAt", offsetIn(null, null, "startAt"), """
+					"contentType": "application/x-www-form-urlencoded",
+					"request": { "body": { "startAt": START, "paging": "blue" } }""",
+					request -> valuesOf(request.formParameter("startAt"))));
+
+	/** The target is the field {@code paging.startAt} of the body. */
+	private static final Pagination IN_THE_BODY = offsetIn(null, null, "paging.startAt");
+
+	/** The body of each page by its start value. */
+	private static final Map<String, String> PAGES = Map.of(
+			"0", "{ \"startAt\": 0, \"items\": [ { \"id\": 1 }, { \"id\": 2 } ], \"total\": 5 }",
+			"2", "{ \"startAt\": 2, \"items\": [ { \"id\": 3 }, { \"id\": 4 } ], \"total\": 5 }",
+			"4", "{ \"startAt\": 4, \"items\": [ { \"id\": 5 } ], \"total\": 5 }");
+
+	/** The body of the 1 response of all pages. */
+	private static final String ALL_PAGES = """
+			{ "startAt": 0, "total": 5,
+			  "items": [ { "id": 1 }, { "id": 2 }, { "id": 3 }, { "id": 4 }, { "id": 5 } ] }""";
+
+	private static final String REFUSED_BODY = "{ \"error\": \"the token has ended\" }";
+
+	private static final Instant START = Instant.parse("2026-12-25T10:00:00Z");
+
+	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
+
+	private static WireMockServer externalSystem;
+
+	private final NodeAction action = actionWith(EVALUATION_THREADS);
+
+	private final AtomicReference<Instant> now = new AtomicReference<>(START);
+
+	/** The kept values of the connector in the run of the test. */
+	private final RunKeptValues kept = new RunKeptValues(now::get);
+
+	private final String token = "Token-" + UUID.randomUUID();
+
+	private final String secondToken = "Second-" + UUID.randomUUID();
+
+	private final String thirdToken = "Third-" + UUID.randomUUID();
+
+	private final FakeNodeSecrets secrets = FakeNodeSecrets.withProtectedValue("password",
+			"Password-" + UUID.randomUUID());
+
+	@BeforeAll
+	static void startTheExternalSystem() {
+		externalSystem = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort());
+		externalSystem.start();
+	}
+
+	@AfterAll
+	static void stopTheExternalSystem() {
+		externalSystem.stop();
+		EVALUATION_THREADS.close();
+	}
+
+	@BeforeEach
+	void forgetTheRequestsAndAnswerThePages() {
+		externalSystem.resetAll();
+		PAGES.forEach((start, body) -> answerStart(start, json(200, body)));
+	}
+
+	/** The external system gives the status code 206 until the last page, and each page has its own request ID. */
+	@Test
+	void sendGives1ResponseWithTheElementsOfAllPagesWhenThePagingKindIsOffset() {
+		answerStart("0", json(206, PAGES.get("0")).withHeader("X-Request-Id", "r-1"));
+		answerStart("2", json(206, PAGES.get("2")).withHeader("X-Request-Id", "r-2"));
+		answerStart("4", json(200, PAGES.get("4")).withHeader("X-Request-Id", "r-3"));
+
+		NodeResult.Done done = assertInstanceOf(NodeResult.Done.class, execute(FROM_0, aConnector()));
+
+		assertEquals(List.of(FIRST, SECOND, THIRD), requestsAtTheExternalSystem());
+		assertAll(() -> assertEquals(JsonFixture.valueOf(ALL_PAGES), JsonFixture.valueOf(done.response().body())),
+				() -> assertEquals(200, done.response().statusCode()),
+				() -> assertEquals(List.of("r-3"), done.response().headers().get("X-Request-Id")),
+				() -> assertEquals(List.of("application/json"), done.response().headers().get("Content-Type")));
+	}
+
+	/** The response gives no total number, so a page that is smaller than the pages before it does not end the list. */
+	@Test
+	void sendSendsRequestsUntilAnEmptyPageWhenThePagingKindIsPageAndTheResponseHasNoTotal() {
+		answer4PagesOfWhichTheLastIsEmpty();
+
+		NodeResult result = execute(FROM_PAGE_1, aConnector().withPagination(BY_PAGE));
+
+		assertEquals(List.of(1, 2, 3, 4, 5), itemsOf(result));
+		assertEquals(List.of("GET /items?page=1", "GET /items?page=2", "GET /items?page=3", "GET /items?page=4"),
+				requestsAtTheExternalSystem());
+	}
+
+	@Test
+	void sendSendsNoRequestAfterTheLastElementWhenTheTotalIsAMultipleOfThePageSize() {
+		answerStart("0", json(200, "{ \"items\": [ 1, 2 ], \"total\": 4 }"));
+		answerStart("2", json(200, "{ \"items\": [ 3, 4 ], \"total\": 4 }"));
+
+		NodeResult result = execute(FROM_0, aConnector());
+
+		assertEquals(List.of(1, 2, 3, 4), itemsOf(result));
+		assertEquals(List.of(FIRST, SECOND), requestsAtTheExternalSystem());
+	}
+
+	/** The status code 204 has no body and no media type, and a later node reads the 1 response as JSON. */
+	@Test
+	void sendGivesTheElementsAndTheContentTypeOfTheEarlierPagesWhenALaterPageHasNoBody() {
+		answerPage("1", json(200, "{ \"items\": [ 1, 2 ] }"));
+		answerPage("2", aResponse().withStatus(204));
+
+		NodeResult result = execute(FROM_PAGE_1, aConnector().withPagination(BY_PAGE));
+
+		assertEquals(List.of(1, 2), itemsOf(result));
+		assertResponse(204, "application/json", result);
+		assertEquals(List.of("GET /items?page=1", "GET /items?page=2"), requestsAtTheExternalSystem());
+	}
+
+	@Test
+	void sendGivesTheContentTypeOfTheFirstPageWhenTheLastPageHasAnotherJsonMediaType() {
+		answerStart("0", json(206, "{ \"items\": [ 1, 2 ], \"total\": 3 }"));
+		answerStart("2", aResponse().withStatus(200)
+			.withHeader("Content-Type", "application/vnd.items+json")
+			.withBody("{ \"items\": [ 3 ], \"total\": 3 }"));
+
+		NodeResult result = execute(FROM_0, aConnector());
+
+		assertEquals(List.of(1, 2, 3), itemsOf(result));
+		assertResponse(200, "application/json", result);
+	}
+
+	/** Each execution of a prepared node starts at the start value again. */
+	@Test
+	void sendGivesTheSameResponseWhenAPreparedNodeExecutes2Times() {
+		PreparedNode prepared = prepared(FROM_0, aConnector(), RunFixture.DEFAULT_LIMITS, DEFAULT_MAX_PAGES);
+
+		NodeResult first = action.send(prepared, List.of(0), kept, secrets);
+		NodeResult second = action.send(prepared, List.of(1), kept, secrets);
+
+		assertAllItems(first);
+		assertAllItems(second);
+		assertEquals(List.of(FIRST, SECOND, THIRD, FIRST, SECOND, THIRD), requestsAtTheExternalSystem());
+	}
+
+	/**
+	 * The external system gives 3 pages in their order, whatever the requests have. The item {@code first} has the value
+	 * 0. A node without a start value uses the one of the invoker.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("targets")
+	void sendPutsEachNextValueIntoTheTargetWhenTheNodeOrTheInvokerGivesTheStartValue(String description,
+			Pagination pagination, Request request, String fields, Function<LoggedRequest, ?> target,
+			List<?> expected) {
+		answerInOrder(PAGES.get("0"), PAGES.get("2"), PAGES.get("4"));
+		NodeConnector connector = aConnector().withPagination(pagination)
+			.withRequest(request)
+			.withPublicItem("first", "0")
+			.build();
+		PreparedNode prepared = preparedOperation(action,
+				node(ALIAS, operationOf("POST", systemUrl() + "/items", fields), connector));
+
+		NodeResult result = action.send(prepared, List.of(), kept, secrets);
+
+		assertAllItems(result);
+		assertEquals(expected, requests().stream().map(target).toList());
+	}
+
+	/**
+	 * Each argument: a description, the pagination, the request of the operation of the invoker, the other fields of
+	 * the node, the reader of the target, and the target in each request. A number in a JSON body stays a number.
+	 */
+	static Stream<Arguments> targets() {
+		Request without = new Request("POST", "{url}/items", List.of(), List.of(), null);
+		Pagination parameter = offsetIn("startAt", null, null);
+		Pagination header = offsetIn(null, "x-start-at", null);
+		Pagination field = offsetIn(null, null, "paging.startAt");
+		Function<LoggedRequest, String> ofTheParameter = request -> valuesOf(request.queryParameter("startAt"));
+		Function<LoggedRequest, String> ofTheHeader = request -> valuesOf(request.header("X-Start-At"));
+		Function<LoggedRequest, Object> ofTheBody = request -> JsonFixture.valueOf(textOf(request));
+		Function<LoggedRequest, String> ofTheForm = NodePagingTest::textOf;
+		Function<LoggedRequest, Object> ofTheField = request -> fieldOf(request, "paging", "startAt");
+		return Stream.of(
+				arguments("a query parameter that is a text", parameter, without, """
+						"request": { "query": { "startAt": "0" } }""", ofTheParameter, List.of("0", "2", "4")),
+				arguments("a query parameter with a placeholder", parameter, without, """
+						"request": { "query": { "startAt": "{first}" } }""", ofTheParameter, List.of("0", "2", "4")),
+				arguments("a header whose name has another case", header, without, """
+						"request": { "header": { "X-Start-At": 0 } }""", ofTheHeader, List.of("0", "2", "4")),
+				arguments("a field of the body", offsetIn(null, null, "startAt"), without, """
+						"request": { "body": { "startAt": 0, "filter": "new" } }""", ofTheBody,
+						List.of(Map.of("startAt", 0, "filter", "new"), Map.of("startAt", 2, "filter", "new"),
+								Map.of("startAt", 4, "filter", "new"))),
+				arguments("a field of the body that is a text", offsetIn(null, null, "startAt"), without, """
+						"request": { "body": { "startAt": "0", "filter": "new" } }""", ofTheBody,
+						List.of(Map.of("startAt", "0", "filter", "new"), Map.of("startAt", "2", "filter", "new"),
+								Map.of("startAt", "4", "filter", "new"))),
+				arguments("a field of the body with a placeholder, which gives a text", field, without, """
+						"request": { "body": { "paging": { "startAt": "{first}" } } }""", ofTheField,
+						List.of("0", "2", "4")),
+				arguments("a field in another field of the body", field, without, """
+						"request": { "body": { "paging": { "startAt": 0, "count": 2 }, "startAt": 7 } }""", ofTheBody,
+						List.of(Map.of("paging", Map.of("startAt", 0, "count", 2), "startAt", 7),
+								Map.of("paging", Map.of("startAt", 2, "count", 2), "startAt", 7),
+								Map.of("paging", Map.of("startAt", 4, "count", 2), "startAt", 7))),
+				arguments("a field of a form", offsetIn(null, null, "startAt"), without, """
+						"contentType": "application/x-www-form-urlencoded",
+						"request": { "body": { "startAt": 0, "state": "new" } }""", ofTheForm,
+						List.of("startAt=0&state=new", "startAt=2&state=new", "startAt=4&state=new")),
+				arguments("a query parameter of the invoker", parameter, withStartAtInTheQuery(BigDecimal.ZERO), """
+						"request": { "query": { "maxResults": 2 } }""", ofTheParameter, List.of("0", "2", "4")),
+				arguments("a header of the invoker", header,
+						new Request("POST", "{url}/items", List.of(),
+								List.of(new Header("X-Start-At", null, "0")), null),
+						"\"request\": {}", ofTheHeader, List.of("0", "2", "4")),
+				arguments("a field of the body of the invoker", field,
+						withStartAtInTheBody("integer", BigDecimal.ZERO), """
+						"request": { "body": { "paging": { "count": 2 } } }""", ofTheField, List.of(0, 2, 4)),
+				arguments("a field of the body of the invoker without a type, which gives a text", field,
+						withStartAtInTheBody(null, "0"), """
+						"request": { "body": { "paging": { "count": 2 } } }""", ofTheField, List.of("0", "2", "4")),
+				arguments("a field of the body of the invoker whose parent field is not in the node", field,
+						withStartAtInTheBody("integer", BigDecimal.ZERO), """
+						"request": { "body": { "filter": "new" } }""", ofTheField, List.of(0, 2, 4)),
+				arguments("a query parameter of the invoker, and null in the node", parameter,
+						withStartAtInTheQuery(BigDecimal.ZERO), """
+						"request": { "query": { "startAt": null } }""", ofTheParameter, List.of("0", "2", "4")),
+				arguments("a header of the invoker, and null in the node", header,
+						new Request("POST", "{url}/items", List.of(),
+								List.of(new Header("X-Start-At", null, "0")), null), """
+						"request": { "header": { "x-start-at": null } }""", ofTheHeader, List.of("0", "2", "4")),
+				arguments("a field of the body of the invoker, and null in the node", field,
+						withStartAtInTheBody("integer", BigDecimal.ZERO), """
+						"request": { "body": { "paging": { "startAt": null } } }""", ofTheField, List.of(0, 2, 4)));
+	}
+
+	/** The start value of the invoker is 0. */
+	@Test
+	void sendStartsAtTheValueOfTheNodeWhenTheInvokerHasAnotherStartValue() {
+		answerStart("3", json(200, "{ \"items\": [ 4 ], \"total\": 5 }"));
+		answerStart("4", json(200, "{ \"items\": [ 5 ], \"total\": 5 }"));
+
+		NodeResult result = execute("""
+				"request": { "query": { "startAt": 3, "maxResults": 2 } }""",
+				aConnector().withRequest(withStartAtInTheQuery(BigDecimal.ZERO)));
+
+		assertEquals(List.of(4, 5), itemsOf(result));
+		assertEquals(List.of("GET /items?startAt=3&maxResults=2", THIRD), requestsAtTheExternalSystem());
+	}
+
+	/** The next value has 16 digits, and it is a JSON number without a fraction and without an exponent. */
+	@Test
+	void sendSendsTheNextValueWithEachDigitWhenTheStartValueIsTheHighestOne() {
+		answerInOrder("{ \"items\": [ 1, 2 ] }", "{ \"items\": [] }");
+		PreparedNode prepared = preparedOperation(action, node(ALIAS, operationOf("POST", systemUrl() + "/items", """
+				"request": { "body": { "startAt": 999999999999999 } }"""),
+				aConnector().withPagination(offsetIn(null, null, "startAt")).build()));
+
+		NodeResult result = action.send(prepared, List.of(), kept, secrets);
+
+		assertEquals(List.of(1, 2), itemsOf(result));
+		assertEquals(List.of("{\"startAt\":999999999999999}", "{\"startAt\":1000000000000001}"),
+				requests().stream().map(request -> textOf(request).replace(" ", "")).toList());
+	}
+
+	/** The field is fixed, so the preparation finds the error. */
+	@ParameterizedTest(name = "{0} is {1}")
+	@MethodSource("incorrectStartValues")
+	void prepareGivesTheErrorOfTheFieldWhenTheStartValueIsIncorrect(StartField field, String value,
+			NodeErrorCode code) {
+		NodePreparationResult result = action.prepare(node(ALIAS,
+				operationOf("POST", systemUrl() + "/items", field.fieldsWith(value)),
+				aConnector().withPagination(field.pagination()).build()));
+
+		assertOnlyError(NODE + "/request/" + field.path(), code, result);
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	/** Each argument: the place of the start value, its JSON value and the code. */
+	static Stream<Arguments> incorrectStartValues() {
+		return START_FIELDS.stream()
+			.flatMap(field -> Stream.of(arguments(field, "\"abc\"", NodeErrorCode.INCORRECT_VALUE),
+					arguments(field, "\"hidden4711\"", NodeErrorCode.INCORRECT_VALUE),
+					arguments(field, "\"\"", NodeErrorCode.INCORRECT_VALUE),
+					arguments(field, "-1", NodeErrorCode.INCORRECT_VALUE),
+					arguments(field, "\"-1\"", NodeErrorCode.INCORRECT_VALUE),
+					arguments(field, "1.5", NodeErrorCode.INCORRECT_VALUE),
+					arguments(field, "\"1.5\"", NodeErrorCode.INCORRECT_VALUE),
+					arguments(field, "1000000000000000", NodeErrorCode.INCORRECT_VALUE),
+					arguments(field, "\"1000000000000000\"", NodeErrorCode.INCORRECT_VALUE),
+					arguments(field, "1E15", NodeErrorCode.INCORRECT_VALUE),
+					arguments(field, "1E+999999999", NodeErrorCode.INCORRECT_VALUE),
+					arguments(field, "\"1.0\"", NodeErrorCode.INCORRECT_VALUE),
+					arguments(field, "\"1E1\"", NodeErrorCode.INCORRECT_VALUE),
+					arguments(field, "\"+5\"", NodeErrorCode.INCORRECT_VALUE),
+					arguments(field, "\" 5\"", NodeErrorCode.INCORRECT_VALUE),
+					arguments(field, "true", NodeErrorCode.WRONG_TYPE),
+					arguments(field, "[ 0 ]", NodeErrorCode.WRONG_TYPE),
+					arguments(field, "{ \"value\": \"hidden4711\" }", NodeErrorCode.WRONG_TYPE)));
+	}
+
+	/** Only the send knows the value of the item {@code first}. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("startFields")
+	void sendGivesTheErrorOfTheFieldAndSendsNoRequestWhenTheItemOfTheStartValueIsNoNumber(StartField field) {
+		PreparedNode prepared = preparedOperation(action, node(ALIAS,
+				operationOf("POST", systemUrl() + "/items", field.fieldsWith("\"{first}\"")),
+				aConnector().withPagination(field.pagination()).withPublicItem("first", "hidden4711").build()));
+
+		NodeResult result = action.send(prepared, List.of(), kept, secrets);
+
+		assertOnlyError(NODE + "/request/" + field.path(), NodeErrorCode.INCORRECT_VALUE,
+				assertInstanceOf(IncorrectNode.class, result));
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	static Stream<StartField> startFields() {
+		return START_FIELDS.stream();
+	}
+
+	/** Some external systems do not accept {@code 1.0} as a whole number, so the first request has digits only too. */
+	@ParameterizedTest(name = "{0} is {1}")
+	@MethodSource("otherFormsOfAStartValue")
+	void sendPutsDigitsOnlyIntoEachRequestWhenTheStartValueHasAnotherForm(StartField field, String value,
+			String first, String next) {
+		answerInOrder("{ \"items\": [ 1, 2 ] }", "{ \"items\": [] }");
+
+		NodeResult result = execute("{url}/items", field.fieldsWith(value),
+				aConnector().withPagination(field.pagination()));
+
+		assertEquals(List.of(1, 2), itemsOf(result));
+		assertEquals(List.of(first, next), requests().stream().map(field.reader()).toList());
+	}
+
+	/** Each argument: the place of the start value, its JSON value, and the target in the 2 requests. */
+	static Stream<Arguments> otherFormsOfAStartValue() {
+		return Stream.concat(
+				START_FIELDS.stream()
+					.flatMap(field -> Stream.of(arguments(field, "1.0", "1", "3"), arguments(field, "1E1", "10", "12"))),
+				Stream.of(arguments(QUERY_FIELD, "\"007\"", "7", "9"),
+						arguments(JSON_FIELD, "\"007\"", "\"7\"", "\"9\"")));
+	}
+
+	/** The value has 16 digits, and the node has no such field. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("invokersWithTooManyDigits")
+	void prepareGivesIncorrectValueAtTheTargetWhenTheStartValueOfTheInvokerHasTooManyDigits(String place,
+			Pagination pagination, Request request) {
+		NodePreparationResult result = prepare("{url}/items", "\"request\": {}",
+				aConnector().withPagination(pagination).withRequest(request));
+
+		assertOnlyError(NODE + "/request/" + place, NodeErrorCode.INCORRECT_VALUE, result);
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	/** Each argument: the path of the target in the node, the pagination, and the request of the invoker. */
+	static Stream<Arguments> invokersWithTooManyDigits() {
+		return Stream.of(
+				arguments("query/startAt", offsetIn("startAt", null, null),
+						withStartAtInTheQuery(new BigDecimal("1000000000000000"))),
+				arguments("header/X-Start-At", offsetIn(null, "X-Start-At", null), new Request("POST", "{url}/items",
+						List.of(), List.of(new Header("X-Start-At", null, "1000000000000000")), null)),
+				arguments("body/paging/startAt", IN_THE_BODY,
+						withStartAtInTheBody("integer", new BigDecimal("1000000000000000"))));
+	}
+
+	/**
+	 * The start value 0 comes from the invoker. A body without a media type of the node is JSON, also a body that the
+	 * engine adds.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("nodesWithoutAParentOfTheTarget")
+	void sendAddsTheBodyAndTheParentFieldToEachRequestWhenTheNodeDoesNotHaveThem(String description, String fields,
+			List<Map<String, ?>> expected) {
+		answerInOrder(PAGES.get("0"), PAGES.get("2"), PAGES.get("4"));
+
+		NodeResult result = execute("{url}/items", fields, aConnector().withPagination(IN_THE_BODY)
+			.withRequest(withStartAtInTheBody("integer", BigDecimal.ZERO)));
+
+		assertAllItems(result);
+		assertEquals(expected, requests().stream().map(request -> JsonFixture.valueOf(textOf(request))).toList());
+		assertEquals(List.of("application/json", "application/json", "application/json"),
+				requests().stream().map(request -> valuesOf(request.header("Content-Type"))).toList());
+	}
+
+	/** Each argument: a description, the other fields of the node, and the body of each request. */
+	static Stream<Arguments> nodesWithoutAParentOfTheTarget() {
+		List<Map<String, ?>> onlyTheTarget = List.of(Map.of("paging", Map.of("startAt", 0)),
+				Map.of("paging", Map.of("startAt", 2)), Map.of("paging", Map.of("startAt", 4)));
+		return Stream.of(arguments("no body", "\"request\": {}", onlyTheTarget),
+				arguments("null as the body", "\"request\": { \"body\": null }", onlyTheTarget),
+				arguments("an empty body", "\"request\": { \"body\": {} }", onlyTheTarget),
+				arguments("null as the parent field", """
+						"request": { "body": { "paging": null, "filter": "new" } }""",
+						List.of(Map.of("paging", Map.of("startAt", 0), "filter", "new"),
+								Map.of("paging", Map.of("startAt", 2), "filter", "new"),
+								Map.of("paging", Map.of("startAt", 4), "filter", "new"))));
+	}
+
+	/** The target has no place in a value that is no object. */
+	@ParameterizedTest(name = "{1}")
+	@MethodSource("parentsThatAreNoObject")
+	void prepareGivesWrongTypeAtTheParentOfTheTargetWhenItIsNoObject(String place, String body) {
+		NodePreparationResult result = prepare("{url}/items", "\"request\": { \"body\": " + body + " }", aConnector()
+			.withPagination(IN_THE_BODY)
+			.withRequest(withStartAtInTheBody("integer", BigDecimal.ZERO)));
+
+		assertOnlyError(NODE + "/request/" + place, NodeErrorCode.WRONG_TYPE, result);
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	/** Each argument: the path of the incorrect field, and the body of the node. */
+	static Stream<Arguments> parentsThatAreNoObject() {
+		return Stream.of(arguments("body/paging", "{ \"paging\": 7 }"),
+				arguments("body/paging", "{ \"paging\": \"hidden4711\" }"),
+				arguments("body/paging", "{ \"paging\": [ { \"startAt\": \"hidden4711\" } ] }"),
+				arguments("body", "[ { \"paging\": { \"startAt\": \"hidden4711\" } } ]"),
+				arguments("body", "\"hidden4711\""), arguments("body", "7"));
+	}
+
+	/**
+	 * The external system could read the value of the URL for each page, and the list would repeat its elements. The item
+	 * {@code name} has the value {@code startAt}.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{url}/items?startAt=0", "{url}/items?start%41t=0", "{url}/items?maxResults=2&startAt=0",
+			"{url}/items?startAt", "{url}/items?{name}=0" })
+	void sendGivesIncorrectValueAtTheUrlAndSendsNoRequestWhenTheQueryOfTheUrlHasTheTarget(String url) {
+		NodeResult result = execute(url, QUERY_FIELD.fieldsWith("0"),
+				aConnector().withPagination(QUERY_FIELD.pagination()).withPublicItem("name", "startAt"));
+
+		assertOnlyError(NODE + "/url", NodeErrorCode.INCORRECT_VALUE, assertInstanceOf(IncorrectNode.class, result));
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	/** This URL has no placeholder, so the preparation finds the error. */
+	@Test
+	void prepareGivesIncorrectValueAtTheUrlWhenTheQueryOfAFixedUrlHasTheTarget() {
+		NodePreparationResult result = prepare(systemUrl() + "/items?startAt=0", QUERY_FIELD.fieldsWith("0"),
+				aConnector().withPagination(QUERY_FIELD.pagination()));
+
+		assertOnlyError(NODE + "/url", NodeErrorCode.INCORRECT_VALUE, result);
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	@ParameterizedTest(name = "{0} with the target {1}")
+	@MethodSource("urlsWithAnotherParameter")
+	void sendGivesAllPagesWhenTheQueryOfTheUrlHasNoTarget(String url, StartField field, List<String> expected) {
+		answerInOrder(PAGES.get("0"), PAGES.get("2"), PAGES.get("4"));
+
+		NodeResult result = execute(url, field.fieldsWith("0"), aConnector().withPagination(field.pagination()));
+
+		assertAllItems(result);
+		assertEquals(expected, requestsAtTheExternalSystem());
+		assertEquals(List.of("0", "2", "4"), requests().stream().map(field.reader()).toList());
+	}
+
+	/** Each argument: the URL of the node, the place of the start value, and the requests. */
+	static Stream<Arguments> urlsWithAnotherParameter() {
+		return Stream.concat(
+				Stream.of(arguments("{url}/items?maxResults=2", QUERY_FIELD,
+						List.of("POST /items?maxResults=2&startAt=0", "POST /items?maxResults=2&startAt=2",
+								"POST /items?maxResults=2&startAt=4"))),
+				START_FIELDS.stream()
+					.filter(field -> field != QUERY_FIELD)
+					.map(field -> arguments("{url}/items?startAt=7&x-start-at=7", field,
+							List.of("POST /items?startAt=7&x-start-at=7", "POST /items?startAt=7&x-start-at=7",
+									"POST /items?startAt=7&x-start-at=7"))));
+	}
+
+	/**
+	 * The names and the values of the form have 10,485,760 characters in the first request, the most that a request can
+	 * have. The next offset 10 has 1 digit more than 8. No login goes out before the first page.
+	 */
+	@Test
+	void sendGivesAFailedRequestWithIncorrectValueWhenOnlyTheNextValueMakesTheRequestTooLarge() {
+		answerInOrder("{ \"items\": [ 1, 2 ] }", "{ \"items\": [] }");
+
+		NodeResult result = execute("{url}/items", """
+				"contentType": "application/x-www-form-urlencoded",
+				"request": { "body": { "startAt": 8, "text": "%s" } }""".formatted("a".repeat(10_485_748)),
+				aConnector().withPagination(offsetIn(null, null, "startAt")));
+
+		assertEquals(List.of("POST /items"), requestsAtTheExternalSystem());
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
+		assertAll(() -> assertEquals(NodeErrorCode.INCORRECT_VALUE, failed.code()),
+				() -> assertEquals(ALIAS, failed.alias()), () -> assertEquals(NODE, failed.path()),
+				() -> assertNull(failed.step(), "the authentication step"),
+				() -> assertNull(failed.statusCode(), "the status code"),
+				() -> assertNull(failed.response(), "the response"));
+		assertMessageWithoutAValue(failed);
+	}
+
+	@Test
+	void sendGivesDoneWhenTheListHasAsManyPagesAsTheLimit() {
+		assertAllItems(execute(FROM_0, aConnector(), RunFixture.DEFAULT_LIMITS, 3));
+
+		assertEquals(List.of(FIRST, SECOND, THIRD), requestsAtTheExternalSystem());
+	}
+
+	/** The failed request has the last page as the external system sent it, without the elements of the other pages. */
+	@ParameterizedTest(name = "the limit {0}")
+	@MethodSource("limitsBelowTheNumberOfThePages")
+	void sendGivesTooManyPagesAndTheLastPageAndSendsNoRequestForTheNextPageWhenTheListHasMorePagesThanTheLimit(
+			int maxPages, int statusCode, String requestId, String body, List<String> requests) {
+		answerStart("0", json(206, "{ \"items\": [ \"hidden4711\", 2 ], \"total\": 5 }")
+			.withHeader("X-Request-Id", "r-1"));
+		answerStart("2", json(200, "{ \"items\": [ \"hidden4711\", 4 ], \"total\": 5 }")
+			.withHeader("X-Request-Id", "r-2"));
+		PreparedNode prepared = prepared(FROM_0, aConnector(), RunFixture.DEFAULT_LIMITS, maxPages);
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
+				action.send(prepared, List.of(37, 2), kept, secrets));
+
+		assertEquals(requests, requestsAtTheExternalSystem());
+		assertAll(() -> assertEquals(NodeErrorCode.TOO_MANY_PAGES, failed.code()),
+				() -> assertEquals(ALIAS, failed.alias()), () -> assertEquals(List.of(37, 2), failed.round()),
+				() -> assertEquals(NODE, failed.path()), () -> assertNull(failed.step(), "the authentication step"),
+				() -> assertEquals(statusCode, failed.statusCode()),
+				() -> assertEquals(statusCode, failed.response().statusCode()),
+				() -> assertEquals(List.of(requestId), failed.response().headers().get("X-Request-Id")),
+				() -> assertEquals(body, failed.response().body()),
+				() -> assertEquals("The list of the node getItems_1 has more pages than the limit " + maxPages
+						+ ". Use larger pages in the workflow, or a higher value for the setting runs.max-pages.",
+						failed.message()));
+	}
+
+	/** Each argument: the limit, then the status code, the request ID and the body of the last page, and the requests. */
+	static Stream<Arguments> limitsBelowTheNumberOfThePages() {
+		return Stream.of(
+				arguments(1, 206, "r-1", "{ \"items\": [ \"hidden4711\", 2 ], \"total\": 5 }", List.of(FIRST)),
+				arguments(2, 200, "r-2", "{ \"items\": [ \"hidden4711\", 4 ], \"total\": 5 }", List.of(FIRST, SECOND)));
+	}
+
+	/** The engine finds the end of this list only with the request of the empty page, so the empty page counts too. */
+	@Test
+	void sendCountsTheEmptyLastPageWhenOnlyThisPageEndsTheList() {
+		answer4PagesOfWhichTheLastIsEmpty();
+		NodeConnectorFixture connector = aConnector().withPagination(BY_PAGE);
+
+		NodeResult withALimitOf4 = execute(FROM_PAGE_1, connector, RunFixture.DEFAULT_LIMITS, 4);
+		assertEquals(List.of(1, 2, 3, 4, 5), itemsOf(withALimitOf4));
+		externalSystem.resetRequests();
+
+		NodeResult withALimitOf3 = execute(FROM_PAGE_1, connector, RunFixture.DEFAULT_LIMITS, 3);
+		assertEquals(NodeErrorCode.TOO_MANY_PAGES,
+				assertInstanceOf(NodeResult.FailedRequest.class, withALimitOf3).code());
+		assertEquals(List.of("GET /items?page=1", "GET /items?page=2", "GET /items?page=3"),
+				requestsAtTheExternalSystem());
+	}
+
+	/** The limit is 1 MB, and the 2 bodies have 1 MB together. */
+	@Test
+	void sendGivesDoneWhenTheBodiesOfAllPagesTogetherAreAsLargeAsTheSizeLimit() {
+		answerStart("0", json(200, pageOfBytes(600_000, 1, 2)));
+		answerStart("1", json(200, pageOfBytes(ResponseFixture.MB - 600_000, 2, 2)));
+
+		NodeResult result = execute(FROM_0, aConnector(), new PathLimits(1, 5, 1000), DEFAULT_MAX_PAGES);
+
+		assertEquals(List.of(1, 2), idsOf(result));
+	}
+
+	/** Each body is below the limit of 1 MB, and the first 2 of the 3 bodies are 1 byte above it together. */
+	@Test
+	void sendGivesTooLargeAndNoResponseWhenTheBodiesOfAllPagesTogetherAreAboveTheSizeLimit() {
+		answerStart("0", json(200, pageOfBytes(600_000, 1, 3)));
+		answerStart("1", json(200, pageOfBytes(ResponseFixture.MB - 600_000 + 1, 2, 3)));
+		answerStart("2", json(200, pageOfBytes(1_000, 3, 3)));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
+				execute(FROM_0, aConnector(), new PathLimits(1, 5, 1000), DEFAULT_MAX_PAGES));
+
+		assertAll(() -> assertEquals(NodeErrorCode.TOO_LARGE, failed.code()),
+				() -> assertEquals(200, failed.statusCode()), () -> assertNull(failed.response(), "the response"),
+				() -> assertEquals(List.of(FIRST, "GET /items?startAt=1&maxResults=2"), requestsAtTheExternalSystem()));
+		assertMessageWithoutAValue(failed);
+	}
+
+	/** The status code tells more about the cause than the size. */
+	@Test
+	void sendGivesStatusCodeWhenALaterPageHasAnErrorStatusAndIsAboveTheSizeLimitToo() {
+		answerStart("0", json(200, pageOfBytes(600_000, 1, 3)));
+		answerStart("1", json(500, pageOfBytes(ResponseFixture.MB - 600_000 + 1, 2, 3)));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
+				execute(FROM_0, aConnector(), new PathLimits(1, 5, 1000), DEFAULT_MAX_PAGES));
+
+		assertAll(() -> assertEquals(NodeErrorCode.STATUS_CODE, failed.code()),
+				() -> assertEquals(500, failed.statusCode()));
+	}
+
+	/** The node names no step item, so the status code 401 gives no repeat. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("pagesThatFail")
+	void sendGivesTheReasonAndTheResponseOfTheSecondPageAndSendsNoOtherRequestWhenThatPageFails(String description,
+			ResponseDefinitionBuilder answer, NodeErrorCode code, Integer statusCode, String body) {
+		answerStart("0", json(200, "{ \"items\": [ \"hidden4711\", 2 ], \"total\": 5 }"));
+		answerStart("2", answer);
+		NodeConnectorFixture connector = aConnector().withResponses(response("200", exists("body.$.error")));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, execute(FROM_0, connector));
+
+		assertEquals(List.of(FIRST, SECOND), requestsAtTheExternalSystem());
+		assertAll(() -> assertEquals(code, failed.code()), () -> assertEquals(statusCode, failed.statusCode()),
+				() -> assertNull(failed.step(), "the authentication step"),
+				() -> assertEquals(body, failed.response() == null ? null : failed.response().body()));
+		assertMessageWithoutAValue(failed);
+	}
+
+	/**
+	 * Each argument: a description, the answer to the second page, the reason, and the status code and the body of the
+	 * result. A connection that breaks gives no response.
+	 */
+	static Stream<Arguments> pagesThatFail() {
+		String notFound = "{ \"error\": \"hidden4711\" }";
+		String locked = "{ \"error\": \"hidden4711\", \"items\": [ 3 ], \"total\": 5 }";
+		String xml = "<items><id>hidden4711</id></items>";
+		String cut = "{ \"items\": [ \"hidden4711\", ";
+		String deep = ResponseFixture.jsonOfLevels(1_001).body();
+		return Stream.of(
+				arguments("the status code 404", json(404, notFound), NodeErrorCode.STATUS_CODE, 404, notFound),
+				arguments("the status code 401", json(401, notFound), NodeErrorCode.STATUS_CODE, 401, notFound),
+				arguments("an error condition", json(200, locked), NodeErrorCode.ERROR_CONDITION, 200, locked),
+				arguments("an XML body", aResponse().withHeader("Content-Type", "application/xml").withBody(xml),
+						NodeErrorCode.UNKNOWN_FORMAT, 200, xml),
+				arguments("a text body", aResponse().withHeader("Content-Type", "text/plain").withBody("hidden4711"),
+						NodeErrorCode.UNKNOWN_FORMAT, 200, "hidden4711"),
+				arguments("incorrect JSON", json(200, cut), NodeErrorCode.UNKNOWN_FORMAT, 200, cut),
+				arguments("a body with 1,001 levels", json(200, deep), NodeErrorCode.ABOVE_LIMIT, 200, deep),
+				arguments("a connection that breaks", aResponse().withFault(Fault.EMPTY_RESPONSE),
+						NodeErrorCode.NO_CONNECTION, null, null));
+	}
+
+	/** The operation has no error condition, so only the pagination reads the page. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("pagesThatThePaginationCannotRead")
+	void sendGivesTheCauseAndTheRepairWhenThePaginationCannotReadAPage(String description,
+			ResponseDefinitionBuilder answer, NodeErrorCode code, String message) {
+		answerStart("2", answer);
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
+				execute(FROM_0, aConnector().withResponses(response("200"))));
+
+		assertAll(() -> assertEquals(code, failed.code()), () -> assertEquals(message, failed.message()));
+	}
+
+	/** Each argument: a description, the answer to the second page, the code and the full message. */
+	static Stream<Arguments> pagesThatThePaginationCannotRead() {
+		String noJson = "The pagination cannot read the response to the request of the node getItems_1, because it is not"
+				+ " JSON. A list in pages must be JSON. Examine the request in the workflow and the pagination in the"
+				+ " invoker.";
+		return Stream.of(
+				arguments("an XML body",
+						aResponse().withHeader("Content-Type", "application/xml").withBody("<items><id>3</id></items>"),
+						NodeErrorCode.UNKNOWN_FORMAT, noJson),
+				arguments("a text body", aResponse().withHeader("Content-Type", "text/plain").withBody("[ 3 ]"),
+						NodeErrorCode.UNKNOWN_FORMAT, noJson),
+				arguments("a body with 1,001 levels", json(200, ResponseFixture.jsonOfLevels(1_001).body()),
+						NodeErrorCode.ABOVE_LIMIT,
+						"The pagination cannot read the response to the request of the node getItems_1, because it is"
+								+ " above a limit. Examine the request in the workflow and the pagination in the"
+								+ " invoker."));
+	}
+
+	/** The request client zeroes the proxy password after each send, so each page needs a new one. */
+	@Test
+	void sendSendsEachPageThroughTheProxyWithItsPasswordWhenTheConnectorHasAProxy() {
+		String proxyPassword = "Proxy-" + UUID.randomUUID();
+		try (TestProxy proxy = new TestProxy()) {
+			proxy.requireCredentials("oc-proxy", proxyPassword);
+			FakeNodeSecrets withAProxy = FakeNodeSecrets
+				.withProxy(() -> Optional.of(new RequestProxy(new ProxyAddress("127.0.0.1", proxy.port()), "oc-proxy",
+						proxyPassword.getBytes(StandardCharsets.UTF_8), List.of())));
+
+			NodeResult result = action.send(
+					prepared(FROM_0, aConnector(), RunFixture.DEFAULT_LIMITS, DEFAULT_MAX_PAGES), List.of(), kept,
+					withAProxy);
+
+			assertAllItems(result);
+			String authorization = TestProxy.basicAuthorization("oc-proxy", proxyPassword);
+			assertEquals(Stream.of("0", "2", "4")
+				.map(start -> new ProxyRequest("GET", systemUrl() + "/items?startAt=" + start + "&maxResults=2",
+						authorization))
+				.toList(), proxy.requests());
+		}
+	}
+
+	@Test
+	void sendSends1LoginForAllPagesWhenTheStepItemHasNoLifetime() {
+		answerTheLoginsWith(token);
+		acceptOnly(token, "0", "2", "4");
+
+		assertAllItems(execute(FROM_0_WITH_THE_TOKEN, aConnector()));
+
+		assertEquals(List.of(LOGIN, FIRST, SECOND, THIRD), requestsAtTheExternalSystem());
+	}
+
+	/** The value without a lifetime is only for the pages of 1 node. */
+	@Test
+	void sendSendsTheLoginAgainForTheNextNodeOfTheRunWhenTheStepItemHasNoLifetime() {
+		answerTheLoginsWith(token, secondToken);
+		acceptOnly(token, "0", "2", "4");
+		assertAllItems(execute(FROM_0_WITH_THE_TOKEN, aConnector()));
+		acceptOnly(secondToken, "0", "2", "4");
+		externalSystem.resetRequests();
+
+		assertAllItems(execute(FROM_0_WITH_THE_TOKEN, aConnector()));
+
+		assertEquals(List.of(LOGIN, FIRST, SECOND, THIRD), requestsAtTheExternalSystem());
+	}
+
+	/** The external system ends the first token after the first page. */
+	@ParameterizedTest(name = "with a lifetime: {0}")
+	@ValueSource(booleans = { true, false })
+	void sendSendsTheLoginAgainAndRepeatsOnlyThePageWhenAPageInTheMiddleGets401(boolean withALifetime) {
+		answerTheLoginsWith(token, secondToken);
+		acceptOnly(token, "0");
+		accept(secondToken, "2", "4");
+		NodeConnectorFixture connector = withALifetime ? aConnector().withLifetime("token", 3600) : aConnector();
+
+		assertAllItems(execute(FROM_0_WITH_THE_TOKEN, connector));
+
+		assertEquals(List.of(LOGIN, FIRST, SECOND, LOGIN, SECOND, THIRD), requestsAtTheExternalSystem());
+	}
+
+	/** Each token is valid for 1 page only. */
+	@Test
+	void sendRepeatsEachPage1TimeWhen2PagesGet401() {
+		answerTheLoginsWith(token, secondToken, thirdToken);
+		acceptOnly(token, "0");
+		accept(secondToken, "2");
+		accept(thirdToken, "4");
+
+		assertAllItems(execute(FROM_0_WITH_THE_TOKEN, aConnector()));
+
+		assertEquals(List.of(LOGIN, FIRST, SECOND, LOGIN, SECOND, THIRD, LOGIN, THIRD), requestsAtTheExternalSystem());
+	}
+
+	@Test
+	void sendGivesDoneWhenOnlyTheRepeatOfAPageMakesTheRequestsMoreThanTheLimitOfThePages() {
+		answerTheLoginsWith(token, secondToken);
+		acceptOnly(token, "0");
+		accept(secondToken, "2", "4");
+
+		assertAllItems(execute(FROM_0_WITH_THE_TOKEN, aConnector(), RunFixture.DEFAULT_LIMITS, 3));
+
+		assertEquals(List.of(LOGIN, FIRST, SECOND, LOGIN, SECOND, THIRD), requestsAtTheExternalSystem());
+	}
+
+	@Test
+	void sendGivesStatusCodeWithTheResponseAndNoSecondRepeatWhenTheRepeatedPageGets401Too() {
+		answerTheLoginsWith(token, secondToken);
+		acceptOnly(token, "0");
+
+		assertRefused(execute(FROM_0_WITH_THE_TOKEN, aConnector()));
+
+		assertEquals(List.of(LOGIN, FIRST, SECOND, LOGIN, SECOND), requestsAtTheExternalSystem());
+	}
+
+	/** The token came directly before the first page, so it is no value from before that page. */
+	@Test
+	void sendGivesStatusCodeAndNoRepeatWhenTheFirstPageGets401ForTheTokenOfTheLoginBeforeIt() {
+		answerTheLoginsWith(token, secondToken);
+		acceptOnly(secondToken, "0", "2", "4");
+
+		assertRefused(execute(FROM_0_WITH_THE_TOKEN, aConnector()));
+
+		assertEquals(List.of(LOGIN, FIRST), requestsAtTheExternalSystem());
+	}
+
+	@Test
+	void sendRepeatsTheFirstPageWhenItGets401ForTheKeptTokenOfAnotherNode() {
+		answerTheLoginsWith(token, secondToken);
+		acceptOnly(token, "0", "2", "4");
+		NodeConnectorFixture connector = aConnector().withLifetime("token", 3600);
+		assertAllItems(execute(FROM_0_WITH_THE_TOKEN, connector));
+		acceptOnly(secondToken, "0", "2", "4");
+		externalSystem.resetRequests();
+
+		assertAllItems(execute(FROM_0_WITH_THE_TOKEN, connector));
+
+		assertEquals(List.of(FIRST, LOGIN, FIRST, SECOND, THIRD), requestsAtTheExternalSystem());
+	}
+
+	/** The run keeps the token of the second login, so the next node needs no login. */
+	@Test
+	void sendUsesTheNewTokenForTheNextNodeWhenAPageInTheMiddleGot401AndTheItemHasALifetime() {
+		answerTheLoginsWith(token, secondToken);
+		acceptOnly(token, "0");
+		accept(secondToken, "2", "4");
+		NodeConnectorFixture connector = aConnector().withLifetime("token", 3600);
+		assertAllItems(execute(FROM_0_WITH_THE_TOKEN, connector));
+		acceptOnly(secondToken, "0", "2", "4");
+		externalSystem.resetRequests();
+
+		assertAllItems(execute(FROM_0_WITH_THE_TOKEN, connector));
+
+		assertEquals(List.of(FIRST, SECOND, THIRD), requestsAtTheExternalSystem());
+	}
+
+	/** The lifetime is 60 seconds. The first page is the second request, after the login. */
+	@Test
+	void sendSendsTheLoginAgainBeforeTheNextPageWhenTheLifetimeEndsBetween2Pages() {
+		answerTheLoginsWith(token, secondToken);
+		acceptOnly(token, "0");
+		accept(secondToken, "2", "4");
+		AtomicInteger requests = new AtomicInteger();
+		FakeNodeSecrets untilTheFirstPage = FakeNodeSecrets.withProxy(() -> {
+			if (requests.incrementAndGet() == 2) {
+				now.set(START.plusSeconds(61));
+			}
+			return Optional.empty();
+		});
+
+		NodeResult result = action.send(prepared(FROM_0_WITH_THE_TOKEN, aConnector().withLifetime("token", 60),
+				RunFixture.DEFAULT_LIMITS, DEFAULT_MAX_PAGES), List.of(), kept, untilTheFirstPage);
+
+		assertAllItems(result);
+		assertEquals(List.of(LOGIN, FIRST, LOGIN, SECOND, THIRD), requestsAtTheExternalSystem());
+	}
+
+	/** The second login gets the status code 500. */
+	@Test
+	void sendGivesTheStepAndItsReasonWhenTheLoginAfterThe401OfAPageFails() {
+		answerTheLoginsWith(token);
+		externalSystem.stubFor(post("/login").inScenario("login")
+			.whenScenarioStateIs(token)
+			.willReturn(json(500, "{ \"error\": \"hidden4711\" }")));
+		acceptOnly(token, "0");
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
+				execute(FROM_0_WITH_THE_TOKEN, aConnector()));
+
+		assertEquals(List.of(LOGIN, FIRST, SECOND, LOGIN), requestsAtTheExternalSystem());
+		assertAll(() -> assertEquals("login", failed.step()),
+				() -> assertEquals(NodeErrorCode.STATUS_CODE, failed.code()),
+				() -> assertEquals(500, failed.statusCode()), () -> assertNull(failed.response(), "the response"),
+				() -> assertFalse(failed.message().contains(HIDDEN), "a value in " + failed.message()));
+	}
+
+	/** A line break is not possible in a header, so the second page cannot go out again. */
+	@Test
+	void sendGivesAFailedRequestWithIncorrectValueWhenTheNewTokenMakesTheHeaderOfAPageIncorrect() {
+		answerTheLoginsWith(token, "hidden4711\r\nX-Admin: 1");
+		acceptOnly(token, "0");
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
+				execute(FROM_0_WITH_THE_TOKEN, aConnector()));
+
+		assertEquals(List.of(LOGIN, FIRST, SECOND, LOGIN), requestsAtTheExternalSystem());
+		assertAll(() -> assertEquals(NodeErrorCode.INCORRECT_VALUE, failed.code()),
+				() -> assertNull(failed.step(), "the authentication step"),
+				() -> assertNull(failed.statusCode(), "the status code"),
+				() -> assertNull(failed.response(), "the response"));
+		assertMessageWithoutAValue(failed);
+	}
+
+	/** Executes the node {@code GET /items} 1 time, outside a LOOP and without a proxy. */
+	private NodeResult execute(String fields, NodeConnectorFixture connector) {
+		return execute(fields, connector, RunFixture.DEFAULT_LIMITS, DEFAULT_MAX_PAGES);
+	}
+
+	private NodeResult execute(String fields, NodeConnectorFixture connector, PathLimits limits, int maxPages) {
+		return action.send(prepared(fields, connector, limits, maxPages), List.of(), kept, secrets);
+	}
+
+	/** Prepares a node with the method {@code POST}. */
+	private NodePreparationResult prepare(String url, String fields, NodeConnectorFixture connector) {
+		return action.prepare(node(ALIAS, operationOf("POST", url, fields), connector.build()));
+	}
+
+	/** Executes a node with the method {@code POST} 1 time. The preparation of the node finds no error. */
+	private NodeResult execute(String url, String fields, NodeConnectorFixture connector) {
+		return action.send(assertInstanceOf(PreparedNode.class, prepare(url, fields, connector)), List.of(), kept,
+				secrets);
+	}
+
+	private PreparedNode prepared(String fields, NodeConnectorFixture connector, PathLimits limits, int maxPages) {
+		return preparedOperation(action,
+				node(ALIAS, operationOf("GET", systemUrl() + "/items", fields), limits, maxPages, connector.build()));
+	}
+
+	private static NodeConnectorFixture aConnector() {
+		return NodeConnectorFixture.aConnector(systemUrl()).withPagination(BY_OFFSET);
+	}
+
+	/** @return the pagination {@link #BY_OFFSET} with 1 of the 3 targets */
+	private static Pagination offsetIn(String param, String header, String field) {
+		return new Pagination("offset", param, header, field, null, "body.$.items", "body.$.total", null);
+	}
+
+	/** @param start the default value of the query parameter {@code startAt} */
+	private static Request withStartAtInTheQuery(BigDecimal start) {
+		return new Request("POST", "{url}/items",
+				List.of(new Parameter("startAt", "query", "integer", null, null, null, null, null, start)), List.of(),
+				null);
+	}
+
+	/**
+	 * @param type  the type of the field {@code paging.startAt} in the body of the invoker; {@code null} for no type
+	 * @param start the default value of the field
+	 */
+	private static Request withStartAtInTheBody(String type, Object start) {
+		Field startAt = new Field("startAt", null, type, null, null, null, null, null, start);
+		return new Request("POST", "{url}/items", List.of(), List.of(), new Body("application/json", "object", null,
+				List.of(new Field("paging", null, "object", null, null, null, List.of(startAt), null, null)), null));
+	}
+
+	private static void assertResponse(int statusCode, String contentType, NodeResult result) {
+		NodeResult.Done done = assertInstanceOf(NodeResult.Done.class, result);
+		assertAll(() -> assertEquals(statusCode, done.response().statusCode()),
+				() -> assertEquals(List.of(contentType), done.response().headers().get("Content-Type")));
+	}
+
+	private static void assertAllItems(NodeResult result) {
+		assertEquals(JsonFixture.valueOf(ALL_PAGES),
+				JsonFixture.valueOf(assertInstanceOf(NodeResult.Done.class, result).response().body()));
+	}
+
+	private static void assertRefused(NodeResult result) {
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
+		assertAll(() -> assertEquals(NodeErrorCode.STATUS_CODE, failed.code()),
+				() -> assertEquals(401, failed.statusCode()),
+				() -> assertNull(failed.step(), "the authentication step"),
+				() -> assertEquals(REFUSED_BODY, failed.response().body()));
+	}
+
+	/** The message names the node. It shows no text of a page and not the host. */
+	private static void assertMessageWithoutAValue(NodeResult.FailedRequest failed) {
+		assertAll(() -> assertTrue(failed.message().contains(ALIAS), "the alias in " + failed.message()),
+				() -> assertFalse(failed.message().contains(HIDDEN), "a value in " + failed.message()),
+				() -> assertFalse(failed.message().contains("127.0.0.1"), "the host in " + failed.message()));
+	}
+
+	private static List<?> itemsOf(NodeResult result) {
+		String body = assertInstanceOf(NodeResult.Done.class, result).response().body();
+		return (List<?>) ((Map<?, ?>) JsonFixture.valueOf(body)).get("items");
+	}
+
+	private static List<?> idsOf(NodeResult result) {
+		return itemsOf(result).stream().map(item -> ((Map<?, ?>) item).get("id")).toList();
+	}
+
+	/** @return a page with 1 array element, whose body has this number of bytes */
+	private static String pageOfBytes(int bytes, int id, int total) {
+		String start = "{ \"items\": [ { \"id\": " + id + ", \"text\": \"";
+		String end = "\" } ], \"total\": " + total + " }";
+		return start + "x".repeat(bytes - start.length() - end.length()) + end;
+	}
+
+	/** The pages 1 to 4 of a list with 5 elements in pages of 2. They have no total number. */
+	private static void answer4PagesOfWhichTheLastIsEmpty() {
+		answerPage("1", json(200, "{ \"items\": [ 1, 2 ] }"));
+		answerPage("2", json(200, "{ \"items\": [ 3, 4 ] }"));
+		answerPage("3", json(200, "{ \"items\": [ 5 ] }"));
+		answerPage("4", json(200, "{ \"items\": [] }"));
+	}
+
+	private static void answerPage(String page, ResponseDefinitionBuilder response) {
+		externalSystem
+			.stubFor(get(urlPathEqualTo("/items")).withQueryParam("page", equalTo(page)).willReturn(response));
+	}
+
+	private static void answerStart(String start, ResponseDefinitionBuilder response) {
+		externalSystem.stubFor(itemsFrom(start).willReturn(response));
+	}
+
+	private static MappingBuilder itemsFrom(String start) {
+		return get(urlPathEqualTo("/items")).withQueryParam("startAt", equalTo(start));
+	}
+
+	/** Each next request to {@code /items} gets the next body, whatever the request has. */
+	private static void answerInOrder(String... bodies) {
+		String before = Scenario.STARTED;
+		for (String body : bodies) {
+			externalSystem.stubFor(any(urlPathEqualTo("/items")).inScenario("pages")
+				.whenScenarioStateIs(before)
+				.willSetStateTo("after " + body)
+				.willReturn(json(200, body)));
+			before = "after " + body;
+		}
+	}
+
+	/** Each login gives the next token. The state of the external system is the last token that it gave. */
+	private static void answerTheLoginsWith(String... tokens) {
+		String before = Scenario.STARTED;
+		for (String next : tokens) {
+			externalSystem.stubFor(post("/login").inScenario("login")
+				.whenScenarioStateIs(before)
+				.willSetStateTo(next)
+				.willReturn(json(200, "{ \"token\": " + jsonOf(next) + " }")));
+			before = next;
+		}
+	}
+
+	/** From now on, {@code GET /items} gives the status code 401, but for these start values with this token. */
+	private static void acceptOnly(String accepted, String... starts) {
+		externalSystem.stubFor(get(urlPathEqualTo("/items")).willReturn(json(401, REFUSED_BODY)));
+		accept(accepted, starts);
+	}
+
+	private static void accept(String accepted, String... starts) {
+		for (String start : starts) {
+			externalSystem.stubFor(itemsFrom(start).withHeader("Authorization", equalTo("Bearer " + accepted))
+				.willReturn(json(200, PAGES.get(start))));
+		}
+	}
+
+	private static ResponseDefinitionBuilder json(int statusCode, String body) {
+		return aResponse().withStatus(statusCode).withHeader("Content-Type", "application/json").withBody(body);
+	}
+
+	/** @return the method, the path and the query of each request, in the order of arrival */
+	private static List<String> requestsAtTheExternalSystem() {
+		return requests().stream().map(request -> request.getMethod() + " " + request.getUrl()).toList();
+	}
+
+	private static List<LoggedRequest> requests() {
+		return externalSystem.findAll(anyRequestedFor(anyUrl()));
+	}
+
+	/** @return the values with a comma between them, so a target that a request has 2 times is visible */
+	private static String valuesOf(MultiValue target) {
+		return target.isPresent() ? String.join(",", target.values()) : "no target";
+	}
+
+	private static String textOf(LoggedRequest request) {
+		return new String(request.getBody(), StandardCharsets.UTF_8);
+	}
+
+	/** @return the value of the field in another field of the JSON body of the request */
+	private static Object fieldOf(LoggedRequest request, String parent, String name) {
+		return ((Map<?, ?>) ((Map<?, ?>) JsonFixture.valueOf(textOf(request))).get(parent)).get(name);
+	}
+
+	private static String systemUrl() {
+		return "http://127.0.0.1:" + externalSystem.port();
+	}
+
+	/**
+	 * A place of the start value.
+	 *
+	 * @param path       the path of the field below the field {@code request} of the node
+	 * @param pagination the pagination whose target is the field
+	 * @param fields     the other fields of the node, with the text {@code START} in place of the JSON value
+	 * @param reader     gives the value of the field in a request; the JSON text for a field of a JSON body
+	 */
+	private record StartField(String path, Pagination pagination, String fields,
+			Function<LoggedRequest, String> reader) {
+
+		String fieldsWith(String value) {
+			return fields.replace("START", value);
+		}
+
+		/** The name of a test shows the place. */
+		@Override
+		public String toString() {
+			return path;
+		}
+
+	}
+
+}

@@ -25,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import io.opencelium.common.invoker.ErrorCondition;
+import io.opencelium.common.invoker.Pagination;
 import io.opencelium.execution.authentication.RunKeptValues;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.request.ProxyAddress;
@@ -34,6 +35,7 @@ import io.opencelium.execution.testsupport.fake.TestProxy;
 import io.opencelium.execution.testsupport.fake.TestProxy.ProxyRequest;
 import io.opencelium.execution.testsupport.fixture.JsonFixture;
 import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
+import io.opencelium.execution.testsupport.fixture.RunFixture;
 import io.opencelium.execution.testsupport.fixture.RunningCall;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -45,11 +47,13 @@ import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.aConnector;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.exists;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.response;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.DEFAULT_MAX_PAGES;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.aRun;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
@@ -75,6 +79,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <li>{@code GET /tickets/<id>}: the status code 200 and a JSON body with an {@code id}</li>
  * <li>{@code POST /login}: the status code 200 and a JSON body with a new {@code token}</li>
  * <li>{@code GET /private}: the status code 200 and a JSON body for the last token, and else the status code 401</li>
+ * <li>{@code GET /items?startAt=<number>}: the status code 200 and 1 page of a list with 5 array elements, for the
+ * numbers 0, 2 and 4; the token is not necessary</li>
  * </ul>
  */
 class NodeRequestExampleTest {
@@ -144,11 +150,36 @@ class NodeRequestExampleTest {
 				  "method": "GET", "url": "{url}/private",
 				  "request": { "header": { "Authorization": "Bearer {token}" } }
 				}""");
+		NODES.put("getItems_1", """
+				{
+				  "type": "operation", "connector": "tickets", "operation": "getItems",
+				  "method": "GET", "url": "{url}/items",
+				  "request": { "query": { "startAt": 0, "maxResults": 2 } }
+				}""");
+		NODES.put("getItemsWithTheToken_1", """
+				{
+				  "type": "operation", "connector": "tickets", "operation": "getItems",
+				  "method": "GET", "url": "{url}/items",
+				  "request": {
+				    "query": { "startAt": 0, "maxResults": 2 }, "header": { "Authorization": "Bearer {token}" }
+				  }
+				}""");
 	}
 
 	/** The error conditions for the status code 200 of each operation of the invoker, by the name of the operation. */
 	private static final Map<String, ErrorCondition[]> OPERATIONS = Map.of("getPrivate", new ErrorCondition[0],
-			"getPrivateWithoutAWarning", new ErrorCondition[] { exists("body.$.warning") });
+			"getPrivateWithoutAWarning", new ErrorCondition[] { exists("body.$.warning") }, "getItems",
+			new ErrorCondition[0]);
+
+	/** The pagination of each operation of the invoker that gives a list in pages, by the name of the operation. */
+	private static final Map<String, Pagination> PAGINATIONS = Map.of("getItems",
+			new Pagination("offset", "startAt", null, null, null, "body.$.items", "body.$.total", null));
+
+	/** The body of each page of the list, by its start value. */
+	private static final Map<String, String> PAGES = Map.of(
+			"0", "{ \"items\": [ { \"id\": 1 }, { \"id\": 2 } ], \"total\": 5 }",
+			"2", "{ \"items\": [ { \"id\": 3 }, { \"id\": 4 } ], \"total\": 5 }",
+			"4", "{ \"items\": [ { \"id\": 5 } ], \"total\": 5 }");
 
 	/** The result of a node {@code GET /private} with the last token. */
 	private static final String DONE = "done 200 { \"id\": 4711, \"warning\": \"old version\" }";
@@ -186,6 +217,11 @@ class NodeRequestExampleTest {
 		externalSystem.stubFor(get(urlPathMatching("/tickets/.+")).willReturn(aResponse().withStatus(200)
 			.withHeader("Content-Type", "application/json")
 			.withBody("{ \"id\": 4711 }")));
+		PAGES.forEach((start, body) -> externalSystem
+			.stubFor(get(urlPathEqualTo("/items")).withQueryParam("startAt", equalTo(start))
+				.willReturn(aResponse().withStatus(200)
+					.withHeader("Content-Type", "application/json")
+					.withBody(body))));
 		externalSystem.stubFor(get("/private").willReturn(aResponse().withStatus(401)));
 		String before = Scenario.STARTED;
 		for (String token : TOKENS) {
@@ -365,6 +401,42 @@ class NodeRequestExampleTest {
 		assertEquals(List.of("POST /login", "GET /private"), requestsAtTheExternalSystem());
 	}
 
+	@Test
+	void sendGives1ResponseWithAllElementsWhenTheOperationGivesItsListInPages() {
+		String result = execute("getItems_1", Optional.empty());
+
+		assertAllItems(result);
+		assertEquals(List.of("GET /items?startAt=0&maxResults=2", "GET /items?startAt=2&maxResults=2",
+				"GET /items?startAt=4&maxResults=2"), requestsAtTheExternalSystem());
+	}
+
+	/** The list has 3 pages. */
+	@Test
+	void sendGivesTooManyPagesAfter2RequestsWhenTheLimitOfThePagesIs2() {
+		String result = execute(inputOf("getItems_1", 2), Optional.empty());
+
+		assertTrue(result.startsWith("too-many-pages 200 " + PAGES.get("2") + ": "), result);
+		assertEquals(List.of("GET /items?startAt=0&maxResults=2", "GET /items?startAt=2&maxResults=2"),
+				requestsAtTheExternalSystem());
+	}
+
+	@Test
+	void sendSends1LoginForAllPagesWhenTheConnectorHasAnAuthenticationStep() {
+		String result = execute("getItemsWithTheToken_1", Optional.empty());
+
+		assertAllItems(result);
+		assertEquals(List.of("POST /login", "GET /items?startAt=0&maxResults=2", "GET /items?startAt=2&maxResults=2",
+				"GET /items?startAt=4&maxResults=2"), requestsAtTheExternalSystem());
+	}
+
+	private static void assertAllItems(String result) {
+		String done = "done 200 ";
+		assertTrue(result.startsWith(done), result);
+		assertEquals(JsonFixture.valueOf("""
+				{ "items": [ { "id": 1 }, { "id": 2 }, { "id": 3 }, { "id": 4 }, { "id": 5 } ], "total": 5 }"""),
+				JsonFixture.valueOf(result.substring(done.length())));
+	}
+
 	/** The connector with the operation {@code getPrivate}. A run keeps the value of its item {@code token}. */
 	private static NodeConnectorFixture withALifetime() {
 		return aConnector(systemUrl()).withLifetime("token", LIFETIME);
@@ -385,11 +457,14 @@ class NodeRequestExampleTest {
 
 	/** Executes the node 1 time, and prints the requests of this execution and the result. */
 	private String execute(String alias, Optional<RequestProxy> proxy) {
+		return execute(inputOf(alias, DEFAULT_MAX_PAGES), proxy);
+	}
+
+	private String execute(NodeInput node, Optional<RequestProxy> proxy) {
 		externalSystem.resetRequests();
 		FakeNodeSecrets secrets = new FakeNodeSecrets(Map.of("password", PASSWORD), () -> proxy);
-		String result = resultOf(inputOf(alias, jsonOf(alias)),
-				prepared -> action.send(prepared, List.of(), aRun(), secrets));
-		print(alias, result);
+		String result = resultOf(node, prepared -> action.send(prepared, List.of(), aRun(), secrets));
+		print(node.alias(), result);
 		return result;
 	}
 
@@ -415,12 +490,20 @@ class NodeRequestExampleTest {
 		System.out.println("  the result: " + result);
 	}
 
-	/** @return the node, with its connector when it names an operation */
-	private static NodeInput inputOf(String alias, String json) {
+	/**
+	 * @param maxPages the limit of the run for the pages of 1 list
+	 * @return the node, with its connector when it names an operation
+	 */
+	private static NodeInput inputOf(String alias, int maxPages) {
+		String json = jsonOf(alias);
 		Object operation = ((Map<?, ?>) JsonFixture.valueOf(json)).get("operation");
-		return operation == null ? node(alias, json)
-				: node(alias, json,
-						aConnector(systemUrl()).withResponses(response("200", OPERATIONS.get(operation))).build());
+		if (operation == null) {
+			return node(alias, json);
+		}
+		NodeConnector connector = aConnector(systemUrl()).withResponses(response("200", OPERATIONS.get(operation)))
+			.withPagination(PAGINATIONS.get(operation))
+			.build();
+		return node(alias, json, RunFixture.DEFAULT_LIMITS, maxPages, connector);
 	}
 
 	/** @return the method and the path of each request of the last execution, in the order of arrival */

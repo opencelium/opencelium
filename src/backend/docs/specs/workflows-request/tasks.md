@@ -37,7 +37,7 @@ Until task 8 is done, the preparation refuses each part of a node that has no im
 - **Hand test:** 1. Run the example test with `GET /items`; expect 3 requests and 1 response with 5 elements. 2. Set the limit of the pages to 2; expect `too-many-pages` and 2 requests. 3. Add the authentication steps; expect 1 login for all pages. 4. Start core and send `GET /api/settings` as an admin; expect 10000 for `runs.max-pages`. 5. Set it to 0; expect the status code 400.
 - **Size:** approximately 400 lines
 - **Depends on:** task 4
-- **Status:** open
+- **Status:** in work
 
 ## Task 6: feat(execution): follow the cursor and the next URL of a list
 - **Criteria:** WRQ-03 (a text `{token}` in a cursor or a next URL), WRQ-08 (the paging kinds `cursor` and `link`, a next URL with another address)

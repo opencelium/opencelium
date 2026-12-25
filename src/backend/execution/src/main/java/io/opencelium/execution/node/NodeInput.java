@@ -14,13 +14,18 @@ import io.opencelium.execution.path.PathLimits;
  *                  {@link Map}, a {@link java.util.List}, a {@link String}, a {@link Number}, a {@link Boolean} or
  *                  {@code null}
  * @param limits    the limits of the run; the size of a response body is one of them
+ * @param maxPages  the limit of the run for the pages of 1 list
  * @param connector the connector of an {@code operation} node; {@code null} for a {@code request} node
  */
-public record NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits, NodeConnector connector) {
+public record NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits, int maxPages,
+		NodeConnector connector) {
 
-	/** The data of a {@code request} node, which has no connector. The parameters are the ones of the record. */
+	/**
+	 * The data of a {@code request} node, which has no connector. It has no paging, so it has 1 page. The parameters are
+	 * the ones of the record.
+	 */
 	public NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits) {
-		this(alias, path, node, limits, null);
+		this(alias, path, node, limits, 1, null);
 	}
 
 	/**

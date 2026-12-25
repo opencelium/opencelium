@@ -22,6 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 /** The nodes of a workflow, as the engine gives them to the preparation at the start of a run, and their action. */
 public final class NodeFixture {
 
+	/** The default of the installation setting with the limit of the pages. */
+	public static final int DEFAULT_MAX_PAGES = 10_000;
+
 	private NodeFixture() {
 	}
 
@@ -63,7 +66,16 @@ public final class NodeFixture {
 	 * @param json  the JSON object of the node, as the workflow holds it
 	 */
 	public static NodeInput node(String alias, String json, PathLimits limits, NodeConnector connector) {
-		return new NodeInput(alias, pathOf(alias), fieldsOf(json), limits, connector);
+		return node(alias, json, limits, DEFAULT_MAX_PAGES, connector);
+	}
+
+	/**
+	 * @param alias    the alias of the node, which also gives its path in the draft of the workflow
+	 * @param json     the JSON object of the node, as the workflow holds it
+	 * @param maxPages the limit of the run for the pages of 1 list
+	 */
+	public static NodeInput node(String alias, String json, PathLimits limits, int maxPages, NodeConnector connector) {
+		return new NodeInput(alias, pathOf(alias), fieldsOf(json), limits, maxPages, connector);
 	}
 
 	private static String pathOf(String alias) {

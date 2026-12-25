@@ -23,6 +23,9 @@ public enum NodeErrorCode {
 	/** The response body is larger than the size limit of the run. */
 	TOO_LARGE,
 
+	/** The list has more pages than the limit of the run. */
+	TOO_MANY_PAGES,
+
 	/** An error condition of the operation of the invoker applies to a {@code 2XX} response. */
 	ERROR_CONDITION,
 

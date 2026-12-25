@@ -73,6 +73,16 @@ Each other format is an error. The body uses UTF-8 (assumption).
 
 **The paging.** The invokers-pagination spec gives the paging kinds, the last page and the 1 response. An empty body gives the last page. The node gives the start value, or else the invoker (assumption). The installation setting `runs.max-pages` limits the pages of 1 node: `10000` by default, 1 to 100000.
 
+- The start value of `offset` and `page` is a whole number of 0 or more, with 15 digits or less (assumption). A text of 1 to 15 digits is permitted too. `null` is no start value.
+- Each other start value is an error of its field, also when it comes from the invoker (assumption).
+- Each request has the value of the target with digits only: `1.0` gives `1`, and `"007"` gives `"7"`. The value has the JSON type of the start value (assumption).
+- The engine adds the body and each parent field of the target that the node does not have, or that is `null` (assumption). Another value there that is not an object gives `wrong-type` at that place.
+- A target in the query of `url` gives `incorrect-value` for `url` (assumption). The external system can read that value for each page, and the list then repeats its elements.
+- A `total` that is not a whole number of 0 or more has no effect (assumption). A text gives a number only when it has digits and no other character. Some external systems give `-1` for an unknown number, and the list must not lose its elements.
+- As an exception to the invokers-pagination spec, the 1 response has the header `Content-Type` of the first page (assumption). Its body comes from that page, and the last page can have no body and no such header.
+- A list without an array element gives the body of its page without a change (assumption).
+- A page that fails gives its own response. `too-many-pages` gives the response of the last page that the engine read (assumption).
+
 **The errors.** The engine gives all other errors of an incorrect node together, 1 for each field, 100 or less (assumption):
 
 ```json
