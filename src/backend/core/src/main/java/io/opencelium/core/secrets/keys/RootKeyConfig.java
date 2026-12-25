@@ -61,6 +61,11 @@ public final class RootKeyConfig {
 	}
 
 	@Bean
+	JobMessageKeysLoader jobMessageKeysLoader(MongoTemplate mongo, DekAccess dekAccess, Clock clock) {
+		return new JobMessageKeysLoader(mongo, new JobMessageKeyCipher(), dekAccess, clock);
+	}
+
+	@Bean
 	TokenSignature tokenSignature(SigningKeyLoader loader, Clock clock) {
 		return new TokenSignature(loader::signingKey, clock);
 	}

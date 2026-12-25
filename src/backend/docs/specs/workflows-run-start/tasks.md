@@ -23,7 +23,7 @@ From task 4, an example test helps with the hand tests, because a person cannot 
 - **Hand test:** 1. Start core on an empty database; expect 1 log line for the new key pairs. 2. Restart core; expect no new key pair. 3. Read `job_message_keys` in the database; expect no private key in plaintext. 4. Change 1 byte of a ciphertext and restart; expect `APPLICATION FAILED TO START` with the reason.
 - **Size:** approximately 300 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(execution): give the engine a signed job message
 - **Criteria:** WRS-08 (the key of a run), WRS-09
