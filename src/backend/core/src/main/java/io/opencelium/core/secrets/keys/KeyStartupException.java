@@ -4,8 +4,8 @@ import org.springframework.modulith.NamedInterface;
 
 /**
  * The stored secrets cannot be decrypted at this start: no root key was found for them, the resolved key is not the
- * one that encrypted them, a stored data key is damaged, or the stored signing key does not decrypt. Stops startup;
- * {@link KeyStartupFailureAnalyzer} prints the message and the action.
+ * one that encrypted them, a stored data key is damaged, or the stored signing key or a stored key pair of the job
+ * messages does not decrypt. Stops startup; {@link KeyStartupFailureAnalyzer} prints the message and the action.
  */
 @NamedInterface(name = "root-key", propagate = false)
 public final class KeyStartupException extends RuntimeException {
@@ -39,6 +39,18 @@ public final class KeyStartupException extends RuntimeException {
 		return new KeyStartupException(reason, "Restore the collections '" + WrappedDek.COLLECTION + "' and '"
 				+ EncryptedSigningKey.COLLECTION + "' from 1 database backup, or run an explicit secrets reset, which"
 				+ " also deletes the signing key.");
+	}
+
+	/**
+	 * A stored key pair of the job messages does not decrypt or is damaged. The system data key decrypted the signing
+	 * key just before, so the data keys are usually correct: an old copy of them could make tenant secrets unreadable.
+	 */
+	static KeyStartupException jobMessageKeys(String reason) {
+		return new KeyStartupException(reason, "Restore the collection '" + EncryptedJobMessageKey.COLLECTION
+				+ "' from a database backup. Only if the collection '" + WrappedDek.COLLECTION
+				+ "' was also replaced, restore '" + WrappedDek.COLLECTION + "', '" + EncryptedSigningKey.COLLECTION
+				+ "' and '" + EncryptedJobMessageKey.COLLECTION + "' from the same backup. Without a backup, run an"
+				+ " explicit secrets reset, which also deletes the key pairs of the job messages.");
 	}
 
 	public String action() {

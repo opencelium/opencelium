@@ -242,7 +242,7 @@ class BuildRulesTest {
 			"io.opencelium.core.config.mongo.MongoStartupPing",
 			// the data of the installation
 			"io.opencelium.core.settings.SettingsRepository", "io.opencelium.core.secrets.MongoSecretStorage",
-			"io.opencelium.core.secrets.keys.DekAccess",
+			"io.opencelium.core.secrets.keys.DekAccess", "io.opencelium.core.secrets.keys.JobMessageKeysLoader",
 			// the start checks of the root key and the signing-key loader
 			"io.opencelium.core.secrets.keys.WrappedDekRepository", "io.opencelium.core.secrets.keys.SigningKeyLoader",
 			// the setup wizard with its own MongoDB client, and the admin marker of the completion runner
@@ -259,9 +259,13 @@ class BuildRulesTest {
 	private static final List<String> TENANT_PARTS_OF_THE_SECRETS = List.of(
 			"io.opencelium.core.secrets.TenantSecretStorage", "io.opencelium.core.secrets.keys.TenantDeks");
 
-	/** The parts of the secret storage and of the DEK access that keep the data of the installation. */
+	/**
+	 * The parts of the secret storage and of the DEK access that keep the data of the installation, and the loader of
+	 * the 2 key pairs of the job messages.
+	 */
 	private static final List<String> INSTALLATION_PARTS_OF_THE_SECRETS = List.of(
-			"io.opencelium.core.secrets.MongoSecretStorage", "io.opencelium.core.secrets.keys.DekAccess");
+			"io.opencelium.core.secrets.MongoSecretStorage", "io.opencelium.core.secrets.keys.DekAccess",
+			"io.opencelium.core.secrets.keys.JobMessageKeysLoader");
 
 	/**
 	 * The Mongo template, its fluent operations and its bulk operations. A fluent operation is a supertype of the

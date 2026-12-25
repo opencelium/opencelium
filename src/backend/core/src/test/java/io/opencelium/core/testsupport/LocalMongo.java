@@ -53,6 +53,8 @@ public final class LocalMongo {
 
 	public static final String DEFAULT_SERVER = "mongodb://localhost:27017";
 
+	private static final String JOB_MESSAGE_KEYS = "job_message_keys";
+
 	private static final Map<Class<?>, String> DATABASES = new ConcurrentHashMap<>();
 
 	private LocalMongo() {
@@ -114,15 +116,15 @@ public final class LocalMongo {
 	}
 
 	/**
-	 * Drops the stored data keys and the stored signing key from the database of {@code testClass}. The next start of
-	 * core is then the first start of a new installation: it can generate a master key, and it stores a new system
-	 * data key and a new signing key. A class whose starts use different master keys on its 1 database calls it
-	 * before each test.
+	 * Drops the stored data keys, the stored signing key and the stored key pairs of the job messages from the database
+	 * of {@code testClass}. The next start of core is then the first start of a new installation: it can generate a
+	 * master key, and it stores a new system data key, a new signing key and new key pairs. A class whose starts use
+	 * different master keys on its 1 database calls it before each test.
 	 */
 	public static void dropKeyCollections(Class<?> testClass) {
 		String database = databaseFor(testClass);
 		try (var client = client(database)) {
-			for (String collection : List.of(WrappedDek.COLLECTION, EncryptedSigningKey.COLLECTION)) {
+			for (String collection : List.of(WrappedDek.COLLECTION, EncryptedSigningKey.COLLECTION, JOB_MESSAGE_KEYS)) {
 				client.getDatabase(database).getCollection(collection).drop();
 			}
 		}
