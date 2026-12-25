@@ -40,6 +40,10 @@ final class ReferenceForm {
 
 	private static final String INDEX = "index";
 
+	/** The parts that a reference can name without a path: the status code, which never has one, and a full body. */
+	private static final List<NodePart> PARTS_WITHOUT_A_PATH = List.of(NodePart.RESPONSE_STATUS, NodePart.REQUEST_BODY,
+			NodePart.RESPONSE_BODY);
+
 	private ReferenceForm() {
 	}
 
@@ -110,12 +114,12 @@ final class ReferenceForm {
 		return nodeData(alias, List.of(), data, optional);
 	}
 
-	/** A status code is 1 number, so it is the only part without a path. */
+	/** A body without a path is the full body. A status code is 1 number, so it never has a path. */
 	private static Optional<WorkflowReference> nodeData(String alias, List<RoundSelector> rounds, String data,
 			boolean optional) {
-		if (data.equals(NodePart.RESPONSE_STATUS.text())) {
-			return Optional
-				.of(new NodeData(alias, rounds, NodePart.RESPONSE_STATUS, ReferencePath.FULL_VALUE, optional));
+		Optional<NodePart> partInFull = PARTS_WITHOUT_A_PATH.stream().filter(part -> data.equals(part.text())).findFirst();
+		if (partInFull.isPresent()) {
+			return partInFull.map(part -> new NodeData(alias, rounds, part, ReferencePath.FULL_VALUE, optional));
 		}
 		return Arrays.stream(NodePart.values())
 			.filter(part -> part != NodePart.RESPONSE_STATUS && startsWithWord(data, part.text()))
@@ -124,7 +128,11 @@ final class ReferenceForm {
 				.map(path -> new NodeData(alias, rounds, part, path, optional)));
 	}
 
+	/** A body without a path is the full body, as the one of a node. */
 	private static Optional<WorkflowReference> startData(String data, boolean optional) {
+		if (data.equals(StartPart.BODY.text())) {
+			return Optional.of(new StartData(StartPart.BODY, ReferencePath.FULL_VALUE, optional));
+		}
 		return Arrays.stream(StartPart.values())
 			.filter(part -> startsWithWord(data, part.text()))
 			.findFirst()
