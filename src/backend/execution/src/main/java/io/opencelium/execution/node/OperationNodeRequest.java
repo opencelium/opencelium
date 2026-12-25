@@ -148,6 +148,8 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 				pageNumber = pageNumber.next(number);
 				yield new RequestEnd.NextPage(page);
 			}
+			case PageResult.NextCursor _, PageResult.NextUrl _, PageResult.RepeatedPage _, PageResult.AnotherAddress _ ->
+				throw new UnsupportedOperationException("The paging kinds cursor and link have no implementation.");
 			case PageResult.Last(ReceivedResponse all) -> new RequestEnd.Ended(new NodeResult.Done(all));
 			case PageResult.ConditionApplies(ConditionsResult.Applies applies) -> failed(applies, page);
 			case PageResult.AboveLimit _ -> unreadable(NodeErrorCode.ABOVE_LIMIT,

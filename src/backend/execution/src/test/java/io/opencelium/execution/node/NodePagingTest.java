@@ -3,8 +3,10 @@ package io.opencelium.execution.node;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -56,6 +58,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.HIDDEN;
@@ -76,14 +79,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * An {@code operation} node whose operation has the paging kind {@code offset} or {@code page} sends 1 request for each
- * page, and its result is 1 response with the array elements of all pages. The run limits the number of the pages, and
- * the size of all pages together.
+ * An {@code operation} node whose operation has a pagination sends 1 request for each page, and its result is 1
+ * response with the array elements of all pages. The run limits the number of the pages, and the size of all pages
+ * together.
  * <p>
- * The node gives the start value, or else the invoker, also for a {@code null} in the node. It is a whole number of 0 or
- * more with 15 digits or less, or a text of 1 to 15 digits. Each other value is an error of its field, before the first
- * request. Each request has the value with digits only and with the JSON type of the start value. The node adds the body
- * and the parent fields of the target that it does not have. The query of the URL cannot have the target too.
+ * The node gives the start value, or else the invoker, also for a {@code null} in the node. For the paging kinds
+ * {@code offset} and {@code page}, it is a whole number of 0 or more with 15 digits or less, or a text of 1 to 15
+ * digits. Each other value is an error of its field, before the first request. Each request has the value with digits
+ * only and with the JSON type of the start value. The node adds the body and the parent fields of the target that it
+ * does not have. The query of the URL cannot have the target too.
+ * <p>
+ * For the paging kind {@code cursor}, each page gives the value of the target in the next request, and the first
+ * request can have none. For the paging kind {@code link}, each page gives the URL of the next request, which replaces
+ * the URL and the query parameters of the node. A cursor and a next URL are values of the external system, so no part
+ * of them is a placeholder. A value that the list already used gives {@code repeated-page}. A next URL with another
+ * address than the first request gives {@code next-address}, and no request goes there.
  * <p>
  * The authentication steps go out before the first page, and all pages use their values, also without a lifetime. After
  * the status code 401 for a value from before the page, the node sends the steps again and repeats that page 1 time. A
@@ -107,6 +117,13 @@ class NodePagingTest {
 	private static final Pagination BY_PAGE = new Pagination("page", "page", null, null, null, "body.$.items", null,
 			null);
 
+	/** Only a page without a next value ends this list. */
+	private static final Pagination BY_CURSOR = cursorIn("cursor", null, null);
+
+	/** Only a page without a next value ends this list. */
+	private static final Pagination BY_LINK = new Pagination("link", null, null, null, "body.$.next", "body.$.items",
+			null, null);
+
 	private static final String FROM_0 = """
 			"request": { "query": { "startAt": 0, "maxResults": 2 } }""";
 
@@ -115,10 +132,22 @@ class NodePagingTest {
 			  "query": { "startAt": 0, "maxResults": 2 }, "header": { "Authorization": "Bearer {token}" }
 			}""";
 
+	private static final String WITHOUT_VALUES = "\"request\": {}";
+
+	/** The message for a next value that is correct JSON, and that the next request cannot have at its place. */
+	private static final String NOT_ACCEPTED = "The list of the node getItems_1 gives a next value that a request"
+			+ " cannot have. Examine the request in the workflow and the pagination in the invoker.";
+
+	private static final String WITH_THE_TOKEN = """
+			"request": { "header": { "Authorization": "Bearer {token}" } }""";
+
 	private static final String FROM_PAGE_1 = """
 			"request": { "query": { "page": 1 } }""";
 
 	private static final String LOGIN = "POST /login";
+
+	/** The text for a request without a value in the target. */
+	private static final String NO_TARGET = "no target";
 
 	private static final String FIRST = "GET /items?startAt=0&maxResults=2";
 
@@ -991,6 +1020,497 @@ class NodePagingTest {
 		assertMessageWithoutAValue(failed);
 	}
 
+	/** The request of the first page has no value in the target, because neither the node nor the invoker gives one. */
+	@Test
+	void sendGives1ResponseWithTheElementsOfAllPagesWhenThePagingKindIsCursor() {
+		answerInOrder(page("1, 2", "c2"), page("3, 4", "c3"), page("5", null));
+
+		NodeResult result = execute("""
+				"request": { "query": { "maxResults": 2 } }""", aConnector().withPagination(BY_CURSOR));
+
+		assertEquals(List.of(1, 2, 3, 4, 5), itemsOf(result));
+		assertResponse(200, "application/json", result);
+		assertEquals(List.of(NO_TARGET, "c2", "c3"),
+				requests().stream().map(request -> valuesOf(request.queryParameter("cursor"))).toList());
+		assertEquals(List.of("2", "2", "2"),
+				requests().stream().map(request -> valuesOf(request.queryParameter("maxResults"))).toList());
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("targetsOfACursor")
+	void sendPutsEachCursorIntoTheTargetWhenTheFirstRequestHasAStartValueOrNone(String description,
+			Pagination pagination, Request request, String fields, Function<LoggedRequest, ?> target,
+			List<?> expected) {
+		answerInOrder(page("1, 2", "c2"), page("3, 4", "c3"), page("5", null));
+
+		NodeResult result = execute("{url}/items", fields,
+				aConnector().withPagination(pagination).withRequest(request));
+
+		assertEquals(List.of(1, 2, 3, 4, 5), itemsOf(result));
+		assertEquals(expected, requests().stream().map(target).toList());
+	}
+
+	/**
+	 * Each argument: a description, the pagination, the request of the operation of the invoker, the other fields of the
+	 * node, the reader of the target, and the target in each request.
+	 */
+	static Stream<Arguments> targetsOfACursor() {
+		Request without = new Request("POST", "{url}/items", List.of(), List.of(), null);
+		Pagination header = cursorIn(null, "X-Continuation", null);
+		Function<LoggedRequest, String> ofTheParameter = request -> valuesOf(request.queryParameter("cursor"));
+		Function<LoggedRequest, String> ofTheHeader = request -> valuesOf(request.header("X-Continuation"));
+		Function<LoggedRequest, Object> ofTheBody = request -> JsonFixture.valueOf(textOf(request));
+		Function<LoggedRequest, String> ofTheForm = request -> valuesOf(request.formParameter("after"));
+		return Stream.of(
+				arguments("a query parameter with a start value", BY_CURSOR, without, """
+						"request": { "query": { "cursor": "c1" } }""", ofTheParameter, List.of("c1", "c2", "c3")),
+				arguments("a query parameter with the start value of the invoker", BY_CURSOR,
+						new Request("POST", "{url}/items",
+								List.of(new Parameter("cursor", "query", "string", null, null, null, null, null, "c1")),
+								List.of(), null),
+						WITHOUT_VALUES, ofTheParameter, List.of("c1", "c2", "c3")),
+				arguments("a query parameter that is null in the node", BY_CURSOR, without, """
+						"request": { "query": { "cursor": null } }""", ofTheParameter, List.of(NO_TARGET, "c2", "c3")),
+				arguments("a header without a start value", header, without, WITHOUT_VALUES, ofTheHeader,
+						List.of(NO_TARGET, "c2", "c3")),
+				arguments("a header with a start value, whose name has another case", header, without, """
+						"request": { "header": { "x-continuation": "c1" } }""", ofTheHeader,
+						List.of("c1", "c2", "c3")),
+				arguments("a field in another field of the body without a start value",
+						cursorIn(null, null, "variables.after"), without, """
+						"request": { "body": { "filter": "new", "variables": { "count": 2 } } }""", ofTheBody,
+						List.of(Map.of("filter", "new", "variables", Map.of("count", 2)),
+								Map.of("filter", "new", "variables", Map.of("count", 2, "after", "c2")),
+								Map.of("filter", "new", "variables", Map.of("count", 2, "after", "c3")))),
+				arguments("a field of a form without a start value", cursorIn(null, null, "after"), without, """
+						"contentType": "application/x-www-form-urlencoded",
+						"request": { "body": { "state": "new" } }""", ofTheForm, List.of(NO_TARGET, "c2", "c3")));
+	}
+
+	/** Without a start value, the first request has no body. Each later request has the body for its cursor. */
+	@Test
+	void sendAddsTheBodyAndTheParentFieldForTheCursorWhenTheNodeDoesNotHaveThem() {
+		answerInOrder(page("1, 2", "c2"), page("3, 4", "c3"), page("5", null));
+
+		NodeResult result = execute("{url}/items", WITHOUT_VALUES,
+				aConnector().withPagination(cursorIn(null, null, "variables.after")));
+
+		assertEquals(List.of(1, 2, 3, 4, 5), itemsOf(result));
+		assertEquals("", textOf(requests().getFirst()));
+		List<LoggedRequest> withACursor = requests().subList(1, 3);
+		assertEquals(List.of(Map.of("variables", Map.of("after", "c2")), Map.of("variables", Map.of("after", "c3"))),
+				withACursor.stream().map(request -> JsonFixture.valueOf(textOf(request))).toList());
+		assertEquals(List.of("application/json", "application/json"),
+				withACursor.stream().map(request -> valuesOf(request.header("Content-Type"))).toList());
+	}
+
+	/** Neither the node nor the invoker gives a start value. A {@code null} of the node is a value of its body. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("bodiesWithoutAStartValue")
+	void sendSendsTheBodyOfTheNodeWithoutAChangeInTheFirstRequestWhenTheCursorHasNoStartValue(String body,
+			String withTheCursor) {
+		answerInOrder(page("1, 2", "c2"), page("3", null));
+
+		NodeResult result = execute("{url}/items", "\"request\": { \"body\": " + body + " }",
+				aConnector().withPagination(cursorIn(null, null, "variables.after")));
+
+		assertEquals(List.of(1, 2, 3), itemsOf(result));
+		assertEquals(JsonFixture.valueOf(body), JsonFixture.valueOf(textOf(requests().getFirst())));
+		assertEquals(JsonFixture.valueOf(withTheCursor), JsonFixture.valueOf(textOf(requests().getLast())));
+	}
+
+	/** Each argument: the body of the node, and the body of the second request. */
+	static Stream<Arguments> bodiesWithoutAStartValue() {
+		return Stream.of(
+				arguments("{ \"variables\": { \"after\": null, \"count\": 2 } }",
+						"{ \"variables\": { \"after\": \"c2\", \"count\": 2 } }"),
+				arguments("{ \"filter\": \"new\", \"variables\": null }",
+						"{ \"filter\": \"new\", \"variables\": { \"after\": \"c2\" } }"),
+				arguments("{ \"filter\": \"new\" }",
+						"{ \"filter\": \"new\", \"variables\": { \"after\": \"c2\" } }"),
+				arguments("null", "{ \"variables\": { \"after\": \"c2\" } }"));
+	}
+
+	/**
+	 * The cursor is a full value of its place. A JSON body keeps its JSON type. A query has a number without an
+	 * exponent, and 1 parameter for each element of a list. Some search systems give a list as the cursor.
+	 */
+	@ParameterizedTest(name = "{0}: {1}")
+	@MethodSource("cursorsThatAreNoText")
+	void sendPutsTheCursorIntoTheTargetAsAFullValueWhenItIsNoText(String place, String next, Pagination pagination,
+			Function<LoggedRequest, String> target, String expected) {
+		answerInOrder(pageWithJson("1, 2", next), page("3", null));
+
+		NodeResult result = execute("{url}/items", """
+				"request": { "body": { "variables": { "count": 2 } } }""", aConnector().withPagination(pagination));
+
+		assertEquals(List.of(1, 2, 3), itemsOf(result));
+		assertEquals(expected, target.apply(requests().getLast()));
+	}
+
+	/** Each argument: the place, the JSON text of the cursor, the pagination, the reader and the target. */
+	static Stream<Arguments> cursorsThatAreNoText() {
+		Pagination field = cursorIn(null, null, "variables.after");
+		Function<LoggedRequest, String> ofTheUrl = LoggedRequest::getUrl;
+		Function<LoggedRequest, String> ofTheBody = request -> jsonOf(fieldOf(request, "variables", "after"));
+		return Stream.of(arguments("query", "4711", BY_CURSOR, ofTheUrl, "/items?cursor=4711"),
+				arguments("query", "1E+3", BY_CURSOR, ofTheUrl, "/items?cursor=1000"),
+				arguments("query", "true", BY_CURSOR, ofTheUrl, "/items?cursor=true"),
+				arguments("query", "[ 1463538857, \"a7\" ]", BY_CURSOR, ofTheUrl,
+						"/items?cursor=1463538857&cursor=a7"),
+				arguments("body", "4711", field, ofTheBody, "4711"),
+				arguments("body", "\"4711\"", field, ofTheBody, "\"4711\""),
+				arguments("body", "true", field, ofTheBody, "true"),
+				arguments("body", "[ 1463538857, \"a7\" ]", field, ofTheBody, "[1463538857,\"a7\"]"),
+				arguments("body", "[ \"{team}\", { \"$oc_expr\": \"{#login.body.$.token}\" } ]", field, ofTheBody,
+						"[\"{team}\",{\"$oc_expr\":\"{#login.body.$.token}\"}]"));
+	}
+
+	/**
+	 * The connector has the items {@code token}, {@code team} and {@code password}. Only the placeholder in the header
+	 * {@code Authorization} is a part of the node.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("placesOfACursor")
+	void sendKeepsTheTextOfTheCursorAndFillsThePlaceholderOfTheNodeWhenTheCursorHasTheFormOfAPlaceholder(
+			String place, Pagination pagination, String fields, Function<LoggedRequest, String> target) {
+		String cursor = "{token} \\{token} {team} {password} {#login.body.$.token} :id";
+		answerTheLoginsWith(token);
+		answerInOrder(page("1, 2", cursor), page("3", null));
+
+		NodeResult result = execute("{url}/items", fields, aConnector().withPagination(pagination));
+
+		assertEquals(List.of(1, 2, 3), itemsOf(result));
+		assertEquals(List.of(NO_TARGET, cursor), requestsForPages().stream().map(target).toList());
+		assertEquals(List.of("Bearer " + token, "Bearer " + token), authorizationsOfThePages());
+	}
+
+	/** Each argument: the place, the pagination, the other fields of the node, and the reader of the target. */
+	static Stream<Arguments> placesOfACursor() {
+		Function<LoggedRequest, String> ofTheParameter = request -> valuesOf(request.queryParameter("cursor"));
+		Function<LoggedRequest, String> ofTheHeader = request -> valuesOf(request.header("X-Continuation"));
+		Function<LoggedRequest, String> ofTheBody = request -> Objects
+			.toString(fieldOf(request, "variables", "after"), NO_TARGET);
+		Function<LoggedRequest, String> ofTheForm = request -> valuesOf(request.formParameter("after"));
+		return Stream.of(arguments("query", BY_CURSOR, WITH_THE_TOKEN, ofTheParameter),
+				arguments("header", cursorIn(null, "X-Continuation", null), WITH_THE_TOKEN, ofTheHeader),
+				arguments("JSON body", cursorIn(null, null, "variables.after"), """
+						"request": {
+						  "header": { "Authorization": "Bearer {token}" }, "body": { "variables": { "count": 2 } }
+						}""", ofTheBody),
+				arguments("form", cursorIn(null, null, "after"), """
+						"contentType": "application/x-www-form-urlencoded",
+						"request": {
+						  "header": { "Authorization": "Bearer {token}" }, "body": { "state": "new" }
+						}""", ofTheForm));
+	}
+
+	/** The item {@code first} has the text of another placeholder as its value. */
+	@Test
+	void sendReplacesOnlyThePlaceholderOfTheNodeWhenTheStartValueIsAnItemAndTheCursorLooksLikeIt() {
+		answerInOrder(page("1, 2", "{first}"), page("3", null));
+
+		NodeResult result = execute("""
+				"request": { "query": { "cursor": "{first}" } }""",
+				aConnector().withPagination(BY_CURSOR).withPublicItem("first", "{team}"));
+
+		assertEquals(List.of(1, 2, 3), itemsOf(result));
+		assertEquals(List.of("{team}", "{first}"),
+				requests().stream().map(request -> valuesOf(request.queryParameter("cursor"))).toList());
+	}
+
+	/** A URL permits no brace, so each brace is encoded. The external system decodes it and gets the same text. */
+	@Test
+	void sendKeepsTheTextOfTheNextUrlAndFillsThePlaceholderOfTheNodeWhenTheUrlHasTheFormOfAPlaceholder() {
+		answerTheLoginsWith(token);
+		answerInOrder(page("1, 2", "/items/{team}/:id?after={token}"), page("3", null));
+
+		NodeResult result = execute(WITH_THE_TOKEN, aConnector().withPagination(BY_LINK));
+
+		assertEquals(List.of(1, 2, 3), itemsOf(result));
+		assertEquals(List.of(LOGIN, "GET /items", "GET /items/%7Bteam%7D/:id?after=%7Btoken%7D"),
+				requestsAtTheExternalSystem());
+		assertEquals("{token}", valuesOf(requests().getLast().queryParameter("after")));
+		assertEquals(List.of("Bearer " + token, "Bearer " + token), authorizationsOfThePages());
+	}
+
+	/** The next URL replaces the URL and the query parameters. The method, the headers and the body stay. */
+	@Test
+	void sendSendsEachRequestToTheNextUrlWithoutTheQueryParametersOfTheNodeWhenThePagingKindIsLink() {
+		answerInOrder(page("1", "?page=2"), page("2", "/items/archive?page=3&maxResults=1"),
+				page("3", systemUrl() + "/items/archive?after=a%2Bb%3D%3D"), page("4", "more?page=5"), page("5", null));
+
+		NodeResult result = execute("{url}/items/list", """
+				"request": {
+				  "query": { "maxResults": 2 }, "header": { "X-Team": "{team}" }, "body": { "filter": "new" }
+				}""", aConnector().withPagination(BY_LINK));
+
+		assertEquals(List.of(1, 2, 3, 4, 5), itemsOf(result));
+		assertEquals(List.of("POST /items/list?maxResults=2", "POST /items/list?page=2",
+				"POST /items/archive?page=3&maxResults=1", "POST /items/archive?after=a%2Bb%3D%3D",
+				"POST /items/more?page=5"), requestsAtTheExternalSystem());
+		assertEquals(Collections.nCopies(5, "blue"),
+				requests().stream().map(request -> valuesOf(request.header("X-Team"))).toList());
+		assertEquals(Collections.nCopies(5, Map.of("filter", "new")),
+				requests().stream().map(request -> JsonFixture.valueOf(textOf(request))).toList());
+	}
+
+	@Test
+	void sendFollowsTheLinkWithTheRelationTypeNextWhenThePathReadsTheLinkHeaders() {
+		answerInOrder(
+				json(200, "[ 1, 2 ]")
+					.withHeader("Link", "</items?page=2>; rel=\"next\", </items?page=3>; rel=\"last\""),
+				json(200, "[ 3, 4 ]")
+					.withHeader("Link", "</items?page=1>; rel=\"prev\", </items?page=3>; rel=\"next\""),
+				json(200, "[ 5 ]").withHeader("Link", "</items?page=2>; rel=\"prev\""));
+
+		NodeResult.Done done = assertInstanceOf(NodeResult.Done.class, execute(WITHOUT_VALUES, aConnector()
+			.withPagination(new Pagination("link", null, null, null, "header.$.link.next", "body.$", null, null))));
+
+		assertEquals(List.of(1, 2, 3, 4, 5), JsonFixture.valueOf(done.response().body()));
+		assertEquals(List.of("GET /items", "GET /items?page=2", "GET /items?page=3"), requestsAtTheExternalSystem());
+	}
+
+	/** The cursors of an execution have no effect on the next one. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("listsThatFollowTheResponse")
+	void sendGivesTheSameResponseWhenAPreparedNodeOfAListThatFollowsTheResponseExecutes2Times(String kind,
+			Pagination pagination, String second, String third, List<String> requests) {
+		answerInOrder(page("1, 2", second), page("3, 4", third), page("5", null), page("1, 2", second),
+				page("3, 4", third), page("5", null));
+		PreparedNode prepared = prepared(WITHOUT_VALUES, aConnector().withPagination(pagination),
+				RunFixture.DEFAULT_LIMITS, DEFAULT_MAX_PAGES);
+
+		assertEquals(List.of(1, 2, 3, 4, 5), itemsOf(action.send(prepared, List.of(0), kept, secrets)));
+		assertEquals(requests, requestsAtTheExternalSystem());
+		externalSystem.resetRequests();
+		assertEquals(List.of(1, 2, 3, 4, 5), itemsOf(action.send(prepared, List.of(1), kept, secrets)));
+		assertEquals(requests, requestsAtTheExternalSystem());
+	}
+
+	/** The repeat asks for the same page again, which is no error. The first token ends after the first page. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("listsThatFollowTheResponse")
+	void sendRepeatsOnlyThePageWithANewTokenWhenAPageThatFollowsTheResponseGets401(String kind,
+			Pagination pagination, String second, String third, List<String> requests) {
+		answerTheLoginsWith(token, secondToken);
+		answerInOrder(json(200, page("1, 2", second)), json(401, REFUSED_BODY), json(200, page("3, 4", third)),
+				json(200, page("5", null)));
+
+		NodeResult result = execute(WITH_THE_TOKEN, aConnector().withPagination(pagination));
+
+		assertEquals(List.of(1, 2, 3, 4, 5), itemsOf(result));
+		assertEquals(List.of(LOGIN, requests.get(0), requests.get(1), LOGIN, requests.get(1), requests.get(2)),
+				requestsAtTheExternalSystem());
+		assertEquals(List.of("Bearer " + token, "Bearer " + token, "Bearer " + secondToken, "Bearer " + secondToken),
+				authorizationsOfThePages());
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("listsThatFollowTheResponse")
+	void sendGivesTooManyPagesAndTheLastPageWhenAListThatFollowsTheResponseHasMorePagesThanTheLimit(String kind,
+			Pagination pagination, String second, String third, List<String> requests) {
+		answerInOrder(page("1, 2", second), page("3, 4", third), page("5", null));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
+				execute(WITHOUT_VALUES, aConnector().withPagination(pagination), RunFixture.DEFAULT_LIMITS, 2));
+
+		assertEquals(requests.subList(0, 2), requestsAtTheExternalSystem());
+		assertAll(() -> assertEquals(NodeErrorCode.TOO_MANY_PAGES, failed.code()),
+				() -> assertEquals(page("3, 4", third), failed.response().body()));
+	}
+
+	/** Each argument: the paging kind, the pagination, the next values of the first 2 pages, and the 3 requests. */
+	static Stream<Arguments> listsThatFollowTheResponse() {
+		return Stream.of(
+				arguments("cursor", BY_CURSOR, "c2", "c3",
+						List.of("GET /items", "GET /items?cursor=c2", "GET /items?cursor=c3")),
+				arguments("link", BY_LINK, "/items?page=2", "?page=3",
+						List.of("GET /items", "GET /items?page=2", "GET /items?page=3")));
+	}
+
+	/**
+	 * The failed request has the page that gave the repeated value, as the external system sent it. The start value and
+	 * the URL of the first request are values that a request already used.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("repeatedPages")
+	void sendGivesRepeatedPageAndSendsNoOtherRequestWhenANextValueOccurs2Times(String description,
+			Pagination pagination, Request request, String fields, List<String> next, List<String> requests) {
+		answerInOrder(next.stream().map(value -> pageWithJson("7", value)).toArray(String[]::new));
+		PreparedNode prepared = assertInstanceOf(PreparedNode.class,
+				prepare("{url}/items", fields, aConnector().withPagination(pagination).withRequest(request)));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
+				action.send(prepared, List.of(37, 2), kept, secrets));
+
+		assertEquals(requests, requestsAtTheExternalSystem());
+		assertPageThatEndsTheList(NodeErrorCode.REPEATED_PAGE, pageWithJson("7", next.getLast()), failed);
+		assertEquals("The list of the node getItems_1 gives a next value that a request already used, so its pages"
+				+ " would repeat. Examine the request in the workflow and the pagination in the invoker.",
+				failed.message());
+	}
+
+	/**
+	 * Each argument: a description, the pagination, the request of the operation of the invoker, the other fields of
+	 * the node, the JSON text of the next value of each page, and the requests.
+	 */
+	static Stream<Arguments> repeatedPages() {
+		Request without = new Request("POST", "{url}/items", List.of(), List.of(), null);
+		return Stream.of(
+				arguments("the cursor of the page before", BY_CURSOR, without, WITHOUT_VALUES,
+						List.of("\"hidden4711\"", "\"hidden4711\""),
+						List.of("POST /items", "POST /items?cursor=hidden4711")),
+				arguments("the cursor of an earlier page", BY_CURSOR, without, WITHOUT_VALUES,
+						List.of("\"hidden4711\"", "\"c3\"", "\"hidden4711\""),
+						List.of("POST /items", "POST /items?cursor=hidden4711", "POST /items?cursor=c3")),
+				arguments("the start value of the node", BY_CURSOR, without, """
+						"request": { "query": { "cursor": "c1" } }""", List.of("\"c1\""),
+						List.of("POST /items?cursor=c1")),
+				arguments("the start value of the invoker", BY_CURSOR,
+						new Request("POST", "{url}/items",
+								List.of(new Parameter("cursor", "query", "string", null, null, null, null, null, "c1")),
+								List.of(), null),
+						WITHOUT_VALUES, List.of("\"c1\""), List.of("POST /items?cursor=c1")),
+				arguments("a number as the start value in the body", cursorIn(null, null, "variables.after"),
+						without, """
+						"request": { "body": { "variables": { "after": 7 } } }""", List.of("7"),
+						List.of("POST /items")),
+				arguments("the next URL of an earlier page", BY_LINK, without, WITHOUT_VALUES,
+						List.of("\"/items?page=hidden4711\"", "\"?page=3\"", "\"?page=hidden4711\""),
+						List.of("POST /items", "POST /items?page=hidden4711", "POST /items?page=3")),
+				arguments("the URL of the first request", BY_LINK, without, WITHOUT_VALUES, List.of("\"/items\""),
+						List.of("POST /items")));
+	}
+
+	/**
+	 * The connector accepts each of these addresses, so only the rule of the pagination refuses them. The host
+	 * {@code localhost} is the same server as the external system. The text before an at sign is no host.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "http://127.0.0.1:OTHER/items?key=hidden4711", "//127.0.0.1:OTHER/items?key=hidden4711",
+			"http://127.0.0.1:SYSTEM@127.0.0.1:OTHER/items?key=hidden4711",
+			"http://localhost:SYSTEM/items?key=hidden4711" })
+	void sendGivesNextAddressAndSendsNoRequestThereWhenTheNextUrlHasAnotherAddress(String next) {
+		WireMockServer other = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort());
+		other.start();
+		try {
+			String system = String.valueOf(externalSystem.port());
+			String page = page("1, 2", next.replace("OTHER", String.valueOf(other.port())).replace("SYSTEM", system));
+			answerInOrder(page, page("3", null));
+			PreparedNode prepared = prepared(WITHOUT_VALUES,
+					aConnector().withPagination(BY_LINK)
+						.withAcceptedAddresses(systemUrl(), "http://localhost:" + system,
+								"http://127.0.0.1:" + other.port()),
+					RunFixture.DEFAULT_LIMITS, DEFAULT_MAX_PAGES);
+
+			NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
+					action.send(prepared, List.of(37, 2), kept, secrets));
+
+			assertEquals(List.of("GET /items"), requestsAtTheExternalSystem());
+			assertEquals(List.of(), other.getAllServeEvents());
+			assertPageThatEndsTheList(NodeErrorCode.NEXT_ADDRESS, page, failed);
+			assertEquals("The list of the node getItems_1 gives a next URL with another address than the first request."
+					+ " Examine the request in the workflow and the pagination in the invoker.", failed.message());
+		}
+		finally {
+			other.stop();
+		}
+	}
+
+	/** A line break ends a header, and the full text of the number needs 1 GB. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("cursorsThatTheTargetDoesNotAccept")
+	void sendGivesAFailedRequestAndSendsNoOtherRequestWhenTheTargetDoesNotAcceptTheCursor(String description,
+			Pagination pagination, String next, NodeErrorCode code) {
+		answerInOrder(pageWithJson("1, 2", next), page("3", null));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
+				execute(WITHOUT_VALUES, aConnector().withPagination(pagination)));
+
+		assertEquals(List.of("GET /items"), requestsAtTheExternalSystem());
+		assertAll(() -> assertEquals(code, failed.code()),
+				() -> assertNull(failed.step(), "the authentication step"),
+				() -> assertNull(failed.statusCode(), "the status code"),
+				() -> assertNull(failed.response(), "the response"),
+				() -> assertEquals(NOT_ACCEPTED, failed.message()));
+	}
+
+	/** Each argument: a description, the pagination, the JSON text of the cursor, and the code. */
+	static Stream<Arguments> cursorsThatTheTargetDoesNotAccept() {
+		Pagination header = cursorIn(null, "X-Continuation", null);
+		return Stream.of(
+				arguments("a line break in a header", header, "\"hidden4711\\r\\nX-Admin: 1\"",
+						NodeErrorCode.INCORRECT_VALUE),
+				arguments("a number with too many digits in a query parameter", BY_CURSOR, "1E+999999999",
+						NodeErrorCode.INCORRECT_VALUE),
+				arguments("an object in a query parameter", BY_CURSOR, "{ \"id\": \"hidden4711\" }",
+						NodeErrorCode.WRONG_TYPE),
+				arguments("an object in a header", header, "{ \"id\": \"hidden4711\" }", NodeErrorCode.WRONG_TYPE),
+				arguments("a list in a header", header, "[ \"hidden4711\" ]", NodeErrorCode.WRONG_TYPE));
+	}
+
+	/**
+	 * The text has 1,165,113 characters, and the euro sign has 9 encoded characters. The encoded path and query have
+	 * 10,485,761 characters, 1 more than a URL can have.
+	 */
+	@Test
+	void sendGivesIncorrectValueAndSendsNoOtherRequestWhenTheEncodedNextUrlIs1CharacterAboveTheLimit() {
+		String next = "/items?after=hidden4711" + "\u20ac".repeat(1_165_081) + "a".repeat(9);
+		answerInOrder(page("1, 2", next), page("3", null));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
+				execute(WITHOUT_VALUES, aConnector().withPagination(BY_LINK)));
+
+		assertEquals(List.of("GET /items"), requestsAtTheExternalSystem());
+		assertAll(() -> assertEquals(NodeErrorCode.INCORRECT_VALUE, failed.code()),
+				() -> assertNull(failed.step(), "the authentication step"),
+				() -> assertNull(failed.statusCode(), "the status code"),
+				() -> assertNull(failed.response(), "the response"),
+				() -> assertEquals(NOT_ACCEPTED, failed.message()));
+	}
+
+	/**
+	 * The path of the URL has the token. The first page gets the status code 401 for the token that the node before it
+	 * kept, so the repeat of the page goes to the path with the new token.
+	 */
+	@Test
+	void sendResolvesARelativeNextUrlAgainstTheUrlOfTheRepeatWhenTheFirstPageGot401() {
+		answerTheLoginsWith(token, secondToken);
+		answerInOrder(json(200, page("9", null)), json(401, REFUSED_BODY), json(200, page("1, 2", "?page=2")),
+				json(200, page("3", null)));
+		NodeConnectorFixture connector = aConnector().withPagination(BY_LINK).withLifetime("token", 3600);
+		assertEquals(List.of(9), itemsOf(execute("{url}/items/{token}/list", WITHOUT_VALUES, connector)));
+		externalSystem.resetRequests();
+
+		NodeResult result = execute("{url}/items/{token}/list", WITHOUT_VALUES, connector);
+
+		assertEquals(List.of(1, 2, 3), itemsOf(result));
+		assertEquals(List.of("POST /items/" + token + "/list", LOGIN, "POST /items/" + secondToken + "/list",
+				"POST /items/" + secondToken + "/list?page=2"), requestsAtTheExternalSystem());
+	}
+
+	/** The external system could read the cursor of the URL for each page. */
+	@Test
+	void prepareGivesIncorrectValueAtTheUrlWhenTheQueryOfTheUrlHasTheTargetOfTheCursor() {
+		NodePreparationResult result = prepare(systemUrl() + "/items?cursor=hidden4711", WITHOUT_VALUES,
+				aConnector().withPagination(BY_CURSOR));
+
+		assertOnlyError(NODE + "/url", NodeErrorCode.INCORRECT_VALUE, result);
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	/** Also the first request, which has no cursor, does not go out. */
+	@Test
+	void prepareGivesWrongTypeAtTheParentOfTheTargetOfTheCursorWhenItIsNoObject() {
+		NodePreparationResult result = prepare("{url}/items", """
+				"request": { "body": { "variables": "hidden4711" } }""",
+				aConnector().withPagination(cursorIn(null, null, "variables.after")));
+
+		assertOnlyError(NODE + "/request/body/variables", NodeErrorCode.WRONG_TYPE, result);
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
 	/** Executes the node {@code GET /items} 1 time, outside a LOOP and without a proxy. */
 	private NodeResult execute(String fields, NodeConnectorFixture connector) {
 		return execute(fields, connector, RunFixture.DEFAULT_LIMITS, DEFAULT_MAX_PAGES);
@@ -1023,6 +1543,11 @@ class NodePagingTest {
 	/** @return the pagination {@link #BY_OFFSET} with 1 of the 3 targets */
 	private static Pagination offsetIn(String param, String header, String field) {
 		return new Pagination("offset", param, header, field, null, "body.$.items", "body.$.total", null);
+	}
+
+	/** @return the pagination {@link #BY_CURSOR} with 1 of the 3 targets */
+	private static Pagination cursorIn(String param, String header, String field) {
+		return new Pagination("cursor", param, header, field, "body.$.next", "body.$.items", null, null);
 	}
 
 	/** @param start the default value of the query parameter {@code startAt} */
@@ -1068,6 +1593,19 @@ class NodePagingTest {
 				() -> assertFalse(failed.message().contains("127.0.0.1"), "the host in " + failed.message()));
 	}
 
+	/** The page came, and it ends the list. The node executed in the rounds 37 and 2. */
+	private static void assertPageThatEndsTheList(NodeErrorCode code, String body, NodeResult.FailedRequest failed) {
+		assertAll(() -> assertEquals(code, failed.code()), () -> assertEquals(ALIAS, failed.alias()),
+				() -> assertEquals(List.of(37, 2), failed.round()), () -> assertEquals(NODE, failed.path()),
+				() -> assertNull(failed.step(), "the authentication step"),
+				() -> assertEquals(200, failed.statusCode()), () -> assertEquals(body, failed.response().body()));
+	}
+
+	/** @return the header {@code Authorization} of each request of the node, without the authentication steps */
+	private static List<String> authorizationsOfThePages() {
+		return requestsForPages().stream().map(request -> valuesOf(request.header("Authorization"))).toList();
+	}
+
 	private static List<?> itemsOf(NodeResult result) {
 		String body = assertInstanceOf(NodeResult.Done.class, result).response().body();
 		return (List<?>) ((Map<?, ?>) JsonFixture.valueOf(body)).get("items");
@@ -1075,6 +1613,19 @@ class NodePagingTest {
 
 	private static List<?> idsOf(NodeResult result) {
 		return itemsOf(result).stream().map(item -> ((Map<?, ?>) item).get("id")).toList();
+	}
+
+	/**
+	 * @param items the JSON texts of the array elements with a comma between them
+	 * @param next  the text of the next value; {@code null} for the last page
+	 */
+	private static String page(String items, String next) {
+		return pageWithJson(items, jsonOf(next));
+	}
+
+	/** @param next the JSON text of the next value */
+	private static String pageWithJson(String items, String next) {
+		return "{ \"items\": [ " + items + " ], \"next\": " + next + " }";
 	}
 
 	/** @return a page with 1 array element, whose body has this number of bytes */
@@ -1105,15 +1656,20 @@ class NodePagingTest {
 		return get(urlPathEqualTo("/items")).withQueryParam("startAt", equalTo(start));
 	}
 
-	/** Each next request to {@code /items} gets the next body, whatever the request has. */
+	/** Each next request to {@code /items} or below it gets the next body, whatever the request has. */
 	private static void answerInOrder(String... bodies) {
+		answerInOrder(Stream.of(bodies).map(body -> json(200, body)).toArray(ResponseDefinitionBuilder[]::new));
+	}
+
+	private static void answerInOrder(ResponseDefinitionBuilder... responses) {
 		String before = Scenario.STARTED;
-		for (String body : bodies) {
-			externalSystem.stubFor(any(urlPathEqualTo("/items")).inScenario("pages")
+		for (int i = 0; i < responses.length; i++) {
+			String after = "after the response " + i;
+			externalSystem.stubFor(any(urlPathMatching("/items(/.*)?")).inScenario("pages")
 				.whenScenarioStateIs(before)
-				.willSetStateTo("after " + body)
-				.willReturn(json(200, body)));
-			before = "after " + body;
+				.willSetStateTo(after)
+				.willReturn(responses[i]));
+			before = after;
 		}
 	}
 
@@ -1151,13 +1707,18 @@ class NodePagingTest {
 		return requests().stream().map(request -> request.getMethod() + " " + request.getUrl()).toList();
 	}
 
+	/** @return the requests of the node, without the ones of the authentication steps */
+	private static List<LoggedRequest> requestsForPages() {
+		return externalSystem.findAll(anyRequestedFor(urlPathMatching("/items(/.*)?")));
+	}
+
 	private static List<LoggedRequest> requests() {
 		return externalSystem.findAll(anyRequestedFor(anyUrl()));
 	}
 
 	/** @return the values with a comma between them, so a target that a request has 2 times is visible */
 	private static String valuesOf(MultiValue target) {
-		return target.isPresent() ? String.join(",", target.values()) : "no target";
+		return target.isPresent() ? String.join(",", target.values()) : NO_TARGET;
 	}
 
 	private static String textOf(LoggedRequest request) {

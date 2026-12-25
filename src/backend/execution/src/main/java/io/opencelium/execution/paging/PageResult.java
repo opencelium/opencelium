@@ -1,5 +1,7 @@
 package io.opencelium.execution.paging;
 
+import java.net.URI;
+
 import io.opencelium.execution.path.ConditionsResult;
 import io.opencelium.execution.path.ReceivedResponse;
 
@@ -7,11 +9,44 @@ import io.opencelium.execution.path.ReceivedResponse;
 public sealed interface PageResult {
 
 	/**
-	 * The page is not the last one.
+	 * The page is not the last one, and the paging kind counts the pages or their elements.
 	 *
 	 * @param number the value of the target in the request of the next page
 	 */
 	record Next(long number) implements PageResult {
+
+	}
+
+	/**
+	 * The page is not the last one, and it gives the cursor of the next page.
+	 *
+	 * @param value the JSON value of the target in the request of the next page. It is a value of the external system, so
+	 *              no part of it is a placeholder or a reference.
+	 */
+	record NextCursor(Object value) implements PageResult {
+
+	}
+
+	/**
+	 * The page is not the last one, and it gives the URL of the next page.
+	 *
+	 * @param url the full URL of the request of the next page, with the address of the first request. It has an escape
+	 *            sequence for each character that a URL does not permit, for example for a brace.
+	 */
+	record NextUrl(URI url) implements PageResult {
+
+	}
+
+	/** The page gives a cursor or a URL that a request of the list already used, so the list would repeat its pages. */
+	record RepeatedPage() implements PageResult {
+
+	}
+
+	/**
+	 * The page gives a URL that has another scheme, host or port than the first request, no address, or a username or a
+	 * password, or it gives a next value that is no text.
+	 */
+	record AnotherAddress() implements PageResult {
 
 	}
 

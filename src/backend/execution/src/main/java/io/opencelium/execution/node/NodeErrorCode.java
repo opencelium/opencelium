@@ -26,6 +26,15 @@ public enum NodeErrorCode {
 	/** The list has more pages than the limit of the run. */
 	TOO_MANY_PAGES,
 
+	/** The list gives a next cursor or a next URL that a request of the list already used. */
+	REPEATED_PAGE,
+
+	/**
+	 * The next URL of the list has another address than the first request, no address, or a username or a password, or
+	 * it is no text.
+	 */
+	NEXT_ADDRESS,
+
 	/** An error condition of the operation of the invoker applies to a {@code 2XX} response. */
 	ERROR_CONDITION,
 

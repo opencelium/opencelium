@@ -1,5 +1,6 @@
 package io.opencelium.execution.paging;
 
+import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -78,6 +79,35 @@ public final class PagedResponse {
 		this.limits = limits;
 		this.evaluations = evaluations;
 		this.number = start;
+	}
+
+	/**
+	 * Makes the object for the paging kind {@code cursor}.
+	 *
+	 * @param operation   the operation of the invoker, with a pagination of the paging kind {@code cursor}, and with the
+	 *                    error conditions of its responses
+	 * @param start       the JSON value of the target in the request of the first page; {@code null} when this request has
+	 *                    no value there
+	 * @param limits      the limits of the run
+	 * @param evaluations evaluate the paths of the operation in each page
+	 */
+	public static PagedResponse ofCursor(Operation operation, Object start, PathLimits limits,
+			EvaluationThreads evaluations) {
+		throw new UnsupportedOperationException("The paging kind cursor has no implementation.");
+	}
+
+	/**
+	 * Makes the object for the paging kind {@code link}.
+	 *
+	 * @param operation   the operation of the invoker, with a pagination of the paging kind {@code link}, and with the
+	 *                    error conditions of its responses
+	 * @param first       the URL of the request of the first page, with its query
+	 * @param limits      the limits of the run
+	 * @param evaluations evaluate the paths of the operation in each page
+	 */
+	public static PagedResponse ofLink(Operation operation, URI first, PathLimits limits,
+			EvaluationThreads evaluations) {
+		throw new UnsupportedOperationException("The paging kind link has no implementation.");
 	}
 
 	/** @return {@code true} for a paging kind whose next value is a number that this class can calculate */

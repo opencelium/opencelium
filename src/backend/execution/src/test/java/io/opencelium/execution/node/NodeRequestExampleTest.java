@@ -81,6 +81,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <li>{@code GET /private}: the status code 200 and a JSON body for the last token, and else the status code 401</li>
  * <li>{@code GET /items?startAt=<number>}: the status code 200 and 1 page of a list with 5 array elements, for the
  * numbers 0, 2 and 4; the token is not necessary</li>
+ * <li>the other URLs of {@link #PAGES_BY_URL}: the status code 200 and 1 page, which names the next page</li>
+ * <li>{@code GET /open-items?cursor=c4}: the status code 204 without a body</li>
+ * <li>{@code GET /moved-items}: the status code 200 and 1 page, whose next URL is at the port without a server</li>
  * </ul>
  */
 class NodeRequestExampleTest {
@@ -164,22 +167,70 @@ class NodeRequestExampleTest {
 				    "query": { "startAt": 0, "maxResults": 2 }, "header": { "Authorization": "Bearer {token}" }
 				  }
 				}""");
+		NODES.put("getItemsByCursor_1", """
+				{
+				  "type": "operation", "connector": "tickets", "operation": "getItemsByCursor",
+				  "method": "GET", "url": "{url}/cursor-items"
+				}""");
+		NODES.put("getItemsByLink_1", """
+				{
+				  "type": "operation", "connector": "tickets", "operation": "getItemsByLink",
+				  "method": "GET", "url": "{url}/linked-items"
+				}""");
+		NODES.put("getItemsWithTheSameCursor_1", """
+				{
+				  "type": "operation", "connector": "tickets", "operation": "getItemsByCursor",
+				  "method": "GET", "url": "{url}/repeated-items"
+				}""");
+		NODES.put("getItemsFromAnotherPort_1", """
+				{
+				  "type": "operation", "connector": "tickets", "operation": "getItemsByLink",
+				  "method": "GET", "url": "{url}/moved-items"
+				}""");
+		NODES.put("getItemsWithoutATotal_1", """
+				{
+				  "type": "operation", "connector": "tickets", "operation": "getItemsByCursor",
+				  "method": "GET", "url": "{url}/open-items"
+				}""");
 	}
 
 	/** The error conditions for the status code 200 of each operation of the invoker, by the name of the operation. */
 	private static final Map<String, ErrorCondition[]> OPERATIONS = Map.of("getPrivate", new ErrorCondition[0],
 			"getPrivateWithoutAWarning", new ErrorCondition[] { exists("body.$.warning") }, "getItems",
-			new ErrorCondition[0]);
+			new ErrorCondition[0], "getItemsByCursor", new ErrorCondition[0], "getItemsByLink", new ErrorCondition[0]);
 
 	/** The pagination of each operation of the invoker that gives a list in pages, by the name of the operation. */
 	private static final Map<String, Pagination> PAGINATIONS = Map.of("getItems",
-			new Pagination("offset", "startAt", null, null, null, "body.$.items", "body.$.total", null));
+			new Pagination("offset", "startAt", null, null, null, "body.$.items", "body.$.total", null),
+			"getItemsByCursor",
+			new Pagination("cursor", "cursor", null, null, "body.$.next", "body.$.items", "body.$.total", null),
+			"getItemsByLink",
+			new Pagination("link", null, null, null, "body.$.next", "body.$.items", "body.$.total", null));
 
 	/** The body of each page of the list, by its start value. */
 	private static final Map<String, String> PAGES = Map.of(
 			"0", "{ \"items\": [ { \"id\": 1 }, { \"id\": 2 } ], \"total\": 5 }",
 			"2", "{ \"items\": [ { \"id\": 3 }, { \"id\": 4 } ], \"total\": 5 }",
 			"4", "{ \"items\": [ { \"id\": 5 } ], \"total\": 5 }");
+
+	/** The body of each page that names its next page, by the path and the query of its URL. */
+	private static final Map<String, String> PAGES_BY_URL = Map.ofEntries(
+			Map.entry("/cursor-items",
+					"{ \"items\": [ { \"id\": 1 }, { \"id\": 2 } ], \"total\": 5, \"next\": \"c2\" }"),
+			Map.entry("/cursor-items?cursor=c2",
+					"{ \"items\": [ { \"id\": 3 }, { \"id\": 4 } ], \"total\": 5, \"next\": \"c3\" }"),
+			Map.entry("/cursor-items?cursor=c3", "{ \"items\": [ { \"id\": 5 } ], \"total\": 5, \"next\": \"c4\" }"),
+			Map.entry("/linked-items",
+					"{ \"items\": [ { \"id\": 1 }, { \"id\": 2 } ], \"total\": 5, \"next\": \"/linked-items?page=2\" }"),
+			Map.entry("/linked-items?page=2",
+					"{ \"items\": [ { \"id\": 3 }, { \"id\": 4 } ], \"total\": 5, \"next\": \"?page=3\" }"),
+			Map.entry("/linked-items?page=3",
+					"{ \"items\": [ { \"id\": 5 } ], \"total\": 5, \"next\": \"?page=4\" }"),
+			Map.entry("/repeated-items", "{ \"items\": [ { \"id\": 1 } ], \"next\": \"c2\" }"),
+			Map.entry("/repeated-items?cursor=c2", "{ \"items\": [ { \"id\": 2 } ], \"next\": \"c2\" }"),
+			Map.entry("/open-items", "{ \"items\": [ { \"id\": 1 }, { \"id\": 2 } ], \"next\": \"c2\" }"),
+			Map.entry("/open-items?cursor=c2", "{ \"items\": [ { \"id\": 3 }, { \"id\": 4 } ], \"next\": \"c3\" }"),
+			Map.entry("/open-items?cursor=c3", "{ \"items\": [ { \"id\": 5 } ], \"next\": \"c4\" }"));
 
 	/** The result of a node {@code GET /private} with the last token. */
 	private static final String DONE = "done 200 { \"id\": 4711, \"warning\": \"old version\" }";
@@ -222,6 +273,10 @@ class NodeRequestExampleTest {
 				.willReturn(aResponse().withStatus(200)
 					.withHeader("Content-Type", "application/json")
 					.withBody(body))));
+		PAGES_BY_URL.forEach((url, body) -> externalSystem.stubFor(get(url).willReturn(aResponse().withStatus(200)
+			.withHeader("Content-Type", "application/json")
+			.withBody(body))));
+		externalSystem.stubFor(get("/open-items?cursor=c4").willReturn(aResponse().withStatus(204)));
 		externalSystem.stubFor(get("/private").willReturn(aResponse().withStatus(401)));
 		String before = Scenario.STARTED;
 		for (String token : TOKENS) {
@@ -242,6 +297,9 @@ class NodeRequestExampleTest {
 		try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 }))) {
 			closedSystem = "http://127.0.0.1:" + socket.getLocalPort();
 		}
+		externalSystem.stubFor(get("/moved-items").willReturn(aResponse().withStatus(200)
+			.withHeader("Content-Type", "application/json")
+			.withBody("{ \"items\": [ { \"id\": 1 } ], \"next\": \"" + closedSystem + "/items?page=2\" }")));
 	}
 
 	@AfterAll
@@ -427,6 +485,59 @@ class NodeRequestExampleTest {
 		assertAllItems(result);
 		assertEquals(List.of("POST /login", "GET /items?startAt=0&maxResults=2", "GET /items?startAt=2&maxResults=2",
 				"GET /items?startAt=4&maxResults=2"), requestsAtTheExternalSystem());
+	}
+
+	@Test
+	void sendGives1ResponseWithAllElementsWhenEachPageGivesTheNextCursor() {
+		String result = execute("getItemsByCursor_1", Optional.empty());
+
+		assertIdsOf5Items("done 200 ", result);
+		assertEquals(List.of("GET /cursor-items", "GET /cursor-items?cursor=c2", "GET /cursor-items?cursor=c3"),
+				requestsAtTheExternalSystem());
+	}
+
+	@Test
+	void sendGives1ResponseWithAllElementsWhenEachPageGivesTheNextUrlAsARelativeUrl() {
+		String result = execute("getItemsByLink_1", Optional.empty());
+
+		assertIdsOf5Items("done 200 ", result);
+		assertEquals(List.of("GET /linked-items", "GET /linked-items?page=2", "GET /linked-items?page=3"),
+				requestsAtTheExternalSystem());
+	}
+
+	@Test
+	void sendGivesRepeatedPageAfter2RequestsWhenTheExternalSystemGivesTheSameCursor2Times() {
+		String result = execute("getItemsWithTheSameCursor_1", Optional.empty());
+
+		assertTrue(result.startsWith("repeated-page 200 { \"items\": [ { \"id\": 2 } ], \"next\": \"c2\" }: "), result);
+		assertEquals(List.of("GET /repeated-items", "GET /repeated-items?cursor=c2"), requestsAtTheExternalSystem());
+	}
+
+	/** A request to the other port would give {@code no-connection}. */
+	@Test
+	void sendGivesNextAddressWhenTheNextUrlNamesAnotherPort() {
+		String result = execute("getItemsFromAnotherPort_1", Optional.empty());
+
+		assertTrue(result.startsWith("next-address 200 { \"items\": [ { \"id\": 1 } ], \"next\": "), result);
+		assertEquals(List.of("GET /moved-items"), requestsAtTheExternalSystem());
+	}
+
+	/** Each page gives a next cursor, so the engine finds the end of the list only with the status code 204. */
+	@Test
+	void sendGives1ResponseWithAllElementsWhenTheListHasNoTotalAndEndsWithTheStatusCode204() {
+		String result = execute("getItemsWithoutATotal_1", Optional.empty());
+
+		assertIdsOf5Items("done 204 ", result);
+		assertEquals(List.of("GET /open-items", "GET /open-items?cursor=c2", "GET /open-items?cursor=c3",
+				"GET /open-items?cursor=c4"), requestsAtTheExternalSystem());
+	}
+
+	/** @param start the start of the result: the kind and the status code */
+	private static void assertIdsOf5Items(String start, String result) {
+		assertTrue(result.startsWith(start), result);
+		Map<?, ?> body = (Map<?, ?>) JsonFixture.valueOf(result.substring(start.length()));
+		assertEquals(JsonFixture.valueOf("[ { \"id\": 1 }, { \"id\": 2 }, { \"id\": 3 }, { \"id\": 4 }, { \"id\": 5 } ]"),
+				body.get("items"));
 	}
 
 	private static void assertAllItems(String result) {

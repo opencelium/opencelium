@@ -33,6 +33,7 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.preparedOp
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -202,17 +203,16 @@ class NodePreparationTest {
 						"request": { "body": { "team": "{team}", "note": { "$oc_other": "hidden4711" } } }"""));
 	}
 
-	/** Without this refusal, the node would give only the first page of the list. */
+	/** The node gives no start value, and these paging kinds need none. */
 	@ParameterizedTest(name = "{0}")
-	@MethodSource("paginationsWithoutAnImplementation")
-	void prepareThrowsIllegalArgumentExceptionWithTheFieldOperationWhenTheActionDoesNotHaveThePagingKind(String kind,
-			Pagination pagination) {
-		assertRefusal("operation",
-				node(ALIAS, operationOf("{url}/hidden4711"), aConnector().withPagination(pagination).build()));
+	@MethodSource("paginationsWithoutAStartValue")
+	void prepareGivesThePreparedNodeWhenThePagesGiveTheNextValue(String kind, Pagination pagination) {
+		assertInstanceOf(PreparedNode.class, action
+			.prepare(node(ALIAS, operationOf("{url}/tickets"), aConnector().withPagination(pagination).build())));
 	}
 
 	/** Each argument: the paging kind and the pagination. */
-	static Stream<Arguments> paginationsWithoutAnImplementation() {
+	static Stream<Arguments> paginationsWithoutAStartValue() {
 		return Stream.of(
 				arguments("cursor",
 						new Pagination("cursor", "after", null, null, "body.$.next", "body.$.items", null, null)),

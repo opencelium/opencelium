@@ -40,7 +40,7 @@ Until task 8 is done, the preparation refuses each part of a node that has no im
 - **Hand test:** 1. Run the example test with the paging kind `cursor`; expect 3 requests and 5 elements. 2. Use the paging kind `link` with a relative URL; expect the same result. 3. Make the external system give the same cursor 2 times; expect `repeated-page`. 4. Make the next URL name another port; expect `next-address` and no request there. 5. Remove the total number and end the list with the status code 204; expect all elements.
 - **Size:** approximately 250 lines
 - **Depends on:** task 5
-- **Status:** open
+- **Status:** in work
 
 ## Task 7: feat(execution): fill the values of a run in a request
 - **Criteria:** WRQ-01, WRQ-02 (the values of a run), WRQ-03 (a text `{token}` in a value), WRQ-04 (the media type of a filled `contentType`), WRQ-05 (an `operation` node), WRQ-09 (no value in a message or log line)
