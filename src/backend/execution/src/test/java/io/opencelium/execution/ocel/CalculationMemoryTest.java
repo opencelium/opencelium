@@ -1,10 +1,12 @@
 package io.opencelium.execution.ocel;
 
+import java.lang.ref.WeakReference;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.IntPredicate;
 import java.util.function.Supplier;
@@ -107,7 +109,7 @@ class CalculationMemoryTest {
 	}
 
 	static Stream<Arguments> operations() {
-		FakeRunValues values = new FakeRunValues().withValue(LARGE, valueOfMb(20));
+		FakeRunValues values = new FakeRunValues().withValue(LARGE, valueOfMb(20)).withValue("{#global.text}", LONG_TEXT);
 		return Stream.of(
 				operation("condition", calculation -> calculation.condition(prepared(LARGE + " exists"), values, LIMITS),
 						true),
@@ -115,7 +117,64 @@ class CalculationMemoryTest {
 						List.of(true)),
 				operation("value", calculation -> calculation.value(prepared(LARGE + " exists"), values, LIMITS), true),
 				operation("text", calculation -> calculation.text(new ValueAnswer.Value(LONG_TEXT, false), LIMITS),
-						LONG_TEXT));
+						LONG_TEXT),
+				operation("text of an expression",
+						calculation -> calculation.text(prepared("{#global.text}"), values, LIMITS), LONG_TEXT));
+	}
+
+	/**
+	 * Many nodes can wait at the same time, and nothing counts a value that they hold during the wait. So the calculation
+	 * loses the value before the wait, and it asks for the value again after it.
+	 */
+	@Test
+	void textOfAnExpressionHoldsNoValueWhenItWaitsForMemory() throws Exception {
+		LargeCalculation first = large(70).untilItHasMemory();
+		AtomicInteger questions = new AtomicInteger();
+		AtomicReference<WeakReference<Object>> lastValue = new AtomicReference<>();
+		RunValues values = _ -> {
+			Object value = valueOfMb(20);
+			questions.incrementAndGet();
+			lastValue.set(new WeakReference<>(value));
+			return new ValueAnswer.Value(value, false);
+		};
+
+		RunningCall<CalculationResult<String>> second = RunningCall
+			.start(() -> calculation.text(prepared(LARGE), values, LIMITS));
+		second.untilItWaits();
+		for (int i = 0; i < 20 && !lastValue.get().refersTo(null); i++) {
+			System.gc();
+		}
+		boolean holdsNoValue = lastValue.get().refersTo(null);
+		int questionsBeforeTheMemory = questions.get();
+		first.letItEnd();
+
+		assertInstanceOf(Calculated.class, second.result());
+		assertAll(() -> assertTrue(holdsNoValue, "the calculation holds no value during the wait"),
+				() -> assertEquals(1, questionsBeforeTheMemory, "the questions before the wait"),
+				() -> assertEquals(2, questions.get(), "all questions"));
+	}
+
+	/**
+	 * The value and its text get their memory together. With 2 calculations, 1 for the value and 1 for the text, the second
+	 * one waits behind the third large calculation, and the value stays in memory during this wait.
+	 */
+	@Test
+	void textOfAnExpressionWaitsOnlyOneTimeWhenItsValueAndItsTextNeedMuchMemory() throws Exception {
+		FakeRunValues values = new FakeRunValues().withValue(LARGE, valueOfMb(20));
+		LargeCalculation first = large(70).untilItHasMemory();
+		RunningCall<CalculationResult<String>> second = RunningCall
+			.start(() -> calculation.text(prepared(LARGE), values, LIMITS));
+		second.untilItWaits();
+		LargeCalculation third = large(70).untilItWaitsForMemory();
+
+		first.letItEnd();
+		third.untilItHasMemory();
+		boolean endedBeforeTheThird = second.endsInTime();
+		third.letItEnd();
+
+		assertTrue(endedBeforeTheThird, "the text needs no second wait");
+		assertInstanceOf(Calculated.class, second.result());
+		assertCalculated("true", third.result());
 	}
 
 	/** The time limit is 5 seconds, and the clock moves by 1 hour while the second calculation waits. */

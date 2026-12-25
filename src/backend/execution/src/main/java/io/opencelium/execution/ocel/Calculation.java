@@ -137,6 +137,18 @@ public final class Calculation {
 		});
 	}
 
+	/**
+	 * Calculates an expression and gives the text of its value.
+	 *
+	 * @param expression the expression, for example only 1 reference
+	 * @param values     the values of the node with the text
+	 * @param limits     the limits of the calculation
+	 * @return the text, {@code null} for the value {@code null}, or an error
+	 */
+	public CalculationResult<String> text(PreparedExpression expression, RunValues values, CalculationLimits limits) {
+		throw new UnsupportedOperationException();
+	}
+
 	private <T> CalculationResult<T> resultOf(PreparedExpression expression, RunValues values, CalculationLimits limits,
 			Function<TreeCalculation, Calculated<T>> calculation) {
 		return steps.resultOf(limits, meter -> calculation.apply(new TreeCalculation(expression, values, meter)));
