@@ -35,6 +35,12 @@ public record MongoConnection(ConnectionString connectionString, String database
 	/** At most one {@code @}, which ends the login: no {@code /} and no {@code ?} stands between the scheme and it. */
 	private static final Pattern AT_SIGN_ONLY_AFTER_LOGIN = Pattern.compile("(?:[^:/?@]+://)?(?:[^/?@]*@)?[^@]*");
 
+	/**
+	 * The application name, the one option that can have a plain {@code @}: Azure Cosmos DB gives its users a URI that
+	 * ends with {@code appName=@server@}.
+	 */
+	private static final Pattern APPLICATION_NAME = Pattern.compile("(?i)([?&;]appName=)[^&;]*");
+
 	private static final Pattern SCHEME = Pattern.compile("^[^:/?@]+://");
 
 	/** A host name or an IPv4 address, an IPv6 address in brackets with an optional zone, or the path of a socket. */
@@ -115,7 +121,7 @@ public record MongoConnection(ConnectionString connectionString, String database
 	 * {@code word@db.example}.
 	 */
 	static boolean hasMisplacedAtSign(String uri) {
-		return !AT_SIGN_ONLY_AFTER_LOGIN.matcher(uri).matches();
+		return !AT_SIGN_ONLY_AFTER_LOGIN.matcher(maskApplicationName(uri)).matches();
 	}
 
 	/**
@@ -125,14 +131,20 @@ public record MongoConnection(ConnectionString connectionString, String database
 	 * {@code oc:1234}: nothing tells it from a host with a port.
 	 */
 	static boolean hasValidAddress(String uri) {
-		String address = uri.contains("@") ? uri.substring(uri.lastIndexOf('@') + 1)
-				: uri.substring(scheme(uri).length());
+		String masked = maskApplicationName(uri);
+		String address = masked.contains("@") ? masked.substring(masked.lastIndexOf('@') + 1)
+				: masked.substring(scheme(masked).length());
 		return (isSrv(uri) ? SRV_ADDRESS : ADDRESS).matcher(address).matches();
 	}
 
 	/** Whether {@code hosts} is a list of hosts with optional ports, thus without a login. */
 	static boolean isHostList(String hosts) {
 		return HOST_LIST.matcher(hosts).matches();
+	}
+
+	/** {@code uri} without the application name, whose {@code @} is no sign of a login. */
+	private static String maskApplicationName(String uri) {
+		return APPLICATION_NAME.matcher(uri).replaceAll("$1****");
 	}
 
 	/** The scheme with its {@code ://}; empty when {@code uri} has none. */
@@ -156,7 +168,7 @@ public record MongoConnection(ConnectionString connectionString, String database
 			return TerminalText.printable(scheme(uri) + "****");
 		}
 		// What looks like a secret option can be a part of the password, so its '@' stays for the second step.
-		String optionsMasked = SECRET_OPTION.matcher(uri).replaceAll(option -> Matcher
+		String optionsMasked = SECRET_OPTION.matcher(maskApplicationName(uri)).replaceAll(option -> Matcher
 				.quoteReplacement(option.group(1) + (option.group().contains("@") ? "****@" : "****")));
 		return TerminalText.printable(UP_TO_LAST_AT.matcher(optionsMasked).replaceFirst("$1****@"));
 	}
