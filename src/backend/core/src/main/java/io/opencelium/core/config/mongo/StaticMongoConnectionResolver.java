@@ -212,7 +212,7 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 	private static BootstrapPropertyException unresolvedPlaceholder(String uri, PlaceholderLookup lookup) {
 		Matcher named = URI_PLACEHOLDER.matcher(uri);
 		if (!named.matches() && MongoConnection.hasValidAddress(uri)) {
-			named = PASSWORD_PLACEHOLDER.matcher(uri);
+			named = PASSWORD_PLACEHOLDER.matcher(MongoConnection.maskApplicationName(uri));
 		}
 		if (named.matches()) {
 			String variable = named.group(1);
@@ -345,7 +345,8 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 		}
 		catch (IllegalArgumentException ex) {
 			// The value can be a whole URI in the wrong property, so it is masked as one.
-			throw new BootstrapPropertyException(property, "'" + MongoConnection.redact(database)
+			String shown = database.isEmpty() ? "" : MongoConnection.redact(database);
+			throw new BootstrapPropertyException(property, "'" + shown
 					+ "' is not a valid MongoDB database name: " + printable(ex) + ".", ex);
 		}
 	}

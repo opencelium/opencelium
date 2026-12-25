@@ -37,7 +37,8 @@ public record MongoConnection(ConnectionString connectionString, String database
 
 	/**
 	 * The application name, the one option that can have a plain {@code @}: Azure Cosmos DB gives its users a URI that
-	 * ends with {@code appName=@server@}.
+	 * ends with {@code appName=@server@}. So a password that is not URL-encoded and has the text {@code ?appName=} is
+	 * not found.
 	 */
 	private static final Pattern APPLICATION_NAME = Pattern.compile("(?i)([?&;]appName=)[^&;]*");
 
@@ -47,6 +48,7 @@ public record MongoConnection(ConnectionString connectionString, String database
 	private static final String HOST = "(?:[^:/?#@%\\[\\],]+|\\[[0-9A-Fa-f:.]+(?:%[^\\]/?@]*)?]"
 			+ "|%2[Ff][^:/?@,]*\\.sock)";
 
+	/** The {@code *+} never steps back, so a long list of hosts does not use up the stack. */
 	private static final String HOSTS = HOST + "(?::\\d{1,5})?(?:," + HOST + "(?::\\d{1,5})?)*+";
 
 	private static final String DATABASE_AND_OPTIONS = "(?:/[^/?@]*)?(?:\\?[^@]*)?";
@@ -115,10 +117,10 @@ public record MongoConnection(ConnectionString connectionString, String database
 	}
 
 	/**
-	 * Whether {@code uri} has an {@code @} that does not end the login. Then the parts that the driver reads can be
-	 * parts of a password that is not URL-encoded: it splits the URI at the first {@code /} or {@code ?}, so it reads
-	 * {@code oc:pa@ss/word@db.example} as the password {@code pa}, the host {@code ss} and the database
-	 * {@code word@db.example}.
+	 * Whether {@code uri} has an {@code @} that does not end the login and is not in the application name. Then the
+	 * parts that the driver reads can be parts of a password that is not URL-encoded: it splits the URI at the first
+	 * {@code /} or {@code ?}, so it reads {@code oc:pa@ss/word@db.example} as the password {@code pa}, the host
+	 * {@code ss} and the database {@code word@db.example}.
 	 */
 	static boolean hasMisplacedAtSign(String uri) {
 		return !AT_SIGN_ONLY_AFTER_LOGIN.matcher(maskApplicationName(uri)).matches();
@@ -143,7 +145,7 @@ public record MongoConnection(ConnectionString connectionString, String database
 	}
 
 	/** {@code uri} without the application name, whose {@code @} is no sign of a login. */
-	private static String maskApplicationName(String uri) {
+	static String maskApplicationName(String uri) {
 		return APPLICATION_NAME.matcher(uri).replaceAll("$1****");
 	}
 
@@ -158,10 +160,10 @@ public record MongoConnection(ConnectionString connectionString, String database
 	}
 
 	/**
-	 * Masks input that the driver cannot parse or would misread: everything up to the last {@code @} and secret option
-	 * values, or everything after the scheme when the rest does not have the form of an address. Over-masks on
-	 * purpose; a garbled address in an error is acceptable, a leaked password is not. A control character shows as
-	 * {@code ?}, because the text reaches a terminal in the start error.
+	 * Masks input that the driver cannot parse or would misread: the application name, everything up to the last other
+	 * {@code @} and secret option values, or everything after the scheme when the rest does not have the form of an
+	 * address. Over-masks on purpose; a garbled address in an error is acceptable, a leaked password is not. A control
+	 * character shows as {@code ?}, because the text reaches a terminal in the start error.
 	 */
 	static String maskUnparsed(String uri) {
 		if (!hasValidAddress(uri)) {
