@@ -45,13 +45,13 @@ import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
  * </pre>
  * {@code getUser_1} got {@link #USER}, {@code getText_1} got a text that is no JSON, {@code large_1} got a body of 2 MB
  * with a limit of 1 MB, and {@code skipped_1} did not execute. The global variable {@code limit} is 50. The connector of
- * {@code reader_1} has the public item {@code url}.
+ * {@code reader_1} has the public item {@code url}, and the field {@code note} of the user is a text with its name.
  */
 class ExecutionDataCalculationTest {
 
 	private static final PathLimits LIMITS = new PathLimits(1, 5, 1000);
 
-	private static final String USER = "{\"name\": \"Anna\", \"tags\": null, \"active\": true}";
+	private static final String USER = "{\"name\": \"Anna\", \"tags\": null, \"active\": true, \"note\": \"{url}\"}";
 
 	private static final String READER = "reader_1";
 
@@ -87,6 +87,23 @@ class ExecutionDataCalculationTest {
 		assertCalculated(json, valueInARun(text));
 	}
 
+	/** The kept values of a run do not change, and the text <code>{url}</code> of the response stays a text. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			concat('User ', {#getUser_1.rs.body.$.name}, ' ', {#global.limit})     ; "User Anna 50"
+			lower({#getUser_1.rs.body.$.name})                                     ; "anna"
+			lower({#getUser_1.rs.body.$.email} orElse 'NONE')                      ; "none"
+			sum([{#global.limit}, {#getUser_1.rs.status}])                         ; 250
+			first(compact([{#getUser_1.rs.body.$.tags}, {#getUser_1.rs.body.$.name}])) ; "Anna"
+			length(entries({#getUser_1.rs.body.$}))                                ; 4
+			first(entries({#getUser_1.rs.body.$}))                                 ; {"key":"name","value":"Anna"}
+			concat('Get ', {#getUser_1.rs.body.$.note})                            ; "Get {url}"
+			concat({#getUser_1.rs.body.$.note}, ' ', {url})                        ; "{url} https://cmdb.example.com"
+			""")
+	void valueGivesTheResultOfAFunctionWhenTheExecutionDataHasItsArguments(String text, String json) {
+		assertCalculated(json, valueInARun(text));
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
 			{#getUser_1.rs.body.$.email} && true                   ; NO_PLACE     ; 0
@@ -95,6 +112,8 @@ class ExecutionDataCalculationTest {
 			[{#global.limit}, {#global.unknown}]                   ; NO_VARIABLE  ; 18
 			{token}                                                ; NO_ITEM      ; 0
 			{#getUser_1.rs.body.$.email} orElse {#webhook.body.$}  ; NO_PART      ; 36
+			lower({#getUser_1.rs.body.$.email}) exists             ; NO_PLACE     ; 6
+			concat('a', {#skipped_1.rs.body.$.id})                 ; NOT_EXECUTED ; 12
 			""")
 	void valueGivesTheReasonOfTheExecutionDataWhenAValueIsMissing(String text, MissingReason reason, int position) {
 		assertMissing(reason, position, valueInARun(text));

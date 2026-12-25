@@ -16,7 +16,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import com.sun.management.ThreadMXBean;
 import org.junit.jupiter.api.Test;
@@ -253,6 +257,8 @@ class CalculationLimitsTest {
 	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
 			{#large_1.rs.body.$} contains {#global.part}           ; 21
 			{#large_1.rs.body.$} like {#global.pattern}            ; 21
+			replace({#large_1.rs.body.$}, {#global.part}, 'x')     ; 0
+			true && split({#large_1.rs.body.$}, {#global.part}) exists ; 8
 			""")
 	void valueGivesAboveLimitWhenAlmostThePartIsAtEachPlaceOfALargeText(String expression, int position) {
 		String part = "a".repeat(1_000_000) + "b";
@@ -368,14 +374,73 @@ class CalculationLimitsTest {
 	}
 
 	/**
+	 * Each argument needs less than the limit of 60 MB: a text with 20 million characters needs 40 MB. The result needs
+	 * the rest: 40 MB again, 80 MB from 2 small arguments, or 30 MB for the text of a Base64 form.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			lower({#global.capitals}) exists                              ; 0
+			upper({#global.text}) exists                                  ; 0
+			true && trim({#global.withSpaces}) exists                     ; 8
+			replace({#global.text}, 'a', 'b') exists                      ; 0
+			replace({#global.short}, 'a', {#global.part}) exists          ; 0
+			concat({#global.text}, 'a') exists                            ; 0
+			join({#global.elements}, {#global.part}) exists               ; 0
+			base64({#global.text}) exists                                 ; 0
+			fromBase64({#global.base64}) exists                           ; 0
+			""")
+	void valueGivesAboveLimitOnlyWhenTheMemoryLimitIsTooSmallForTheTextOfAFunction(String expression, int position) {
+		FakeRunValues large = new FakeRunValues().withValue("{#global.text}", LARGE_TEXT)
+			.withValue("{#global.capitals}", "A".repeat(20 * MB))
+			.withValue("{#global.withSpaces}", " " + LARGE_TEXT + " ")
+			.withValue("{#global.base64}", "YWFh".repeat(5 * MB))
+			.withValue("{#global.short}", "a".repeat(10_000))
+			.withValue("{#global.elements}", Collections.nCopies(10_000, "a"))
+			.withValue("{#global.part}", "b".repeat(4_000));
+
+		assertAboveMemory(position, value(expression, large, new CalculationLimits(60, 60)));
+		assertCalculated("true", value(expression, large, new CalculationLimits(500, 60)));
+	}
+
+	/**
+	 * Each argument needs less than the limit of 12 MB. The result is a new list, and only its own memory and that of its
+	 * new elements goes above the limit: an element of the argument is not a new value.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			split({#global.parts}, ',') exists               ; 0
+			compact({#global.truths}) exists                 ; 0
+			true && flatten([{#global.truths}]) exists       ; 8
+			unique({#global.numbers}) exists                 ; 0
+			entries({#global.object}) exists                 ; 0
+			""")
+	void valueGivesAboveLimitOnlyWhenTheMemoryLimitIsTooSmallForTheListOfAFunction(String expression, int position) {
+		FakeRunValues large = new FakeRunValues().withValue("{#global.parts}", "a,".repeat(300_000))
+			.withValue("{#global.truths}", Collections.nCopies(2_000_000, true))
+			.withValue("{#global.numbers}", IntStream.range(0, 400_000).boxed().toList())
+			.withValue("{#global.object}", IntStream.range(0, 80_000)
+				.boxed()
+				.collect(Collectors.toMap(number -> "field" + number, Function.identity())));
+
+		assertAboveMemory(position, value(expression, large, new CalculationLimits(12, 60)));
+		assertCalculated("true", value(expression, large, new CalculationLimits(500, 60)));
+	}
+
+	/**
 	 * The full result needs 100 MB or more of the memory of the thread. The calculation counts the memory of each part
 	 * before it makes the part, so it ends when the thread has used only a part of that.
 	 */
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "parseJson({#global.jsonList})", "toJson({#global.numbers})" })
+	@ValueSource(strings = { "parseJson({#global.jsonList})", "toJson({#global.numbers})",
+			"replace({#global.short}, 'a', {#global.part})", "join({#global.elements}, {#global.part})",
+			"split({#global.parts}, ',')" })
 	void valueEndsBeforeTheFullResultIsInTheMemoryWhenTheResultOfAFunctionIsAboveTheMemoryLimit(String expression) {
 		FakeRunValues large = new FakeRunValues().withValue("{#global.jsonList}", jsonListOf("{}", 2_000_000))
-			.withValue("{#global.numbers}", Collections.nCopies(100_000, NUMBER_WITH_A_LONG_TEXT));
+			.withValue("{#global.numbers}", Collections.nCopies(100_000, NUMBER_WITH_A_LONG_TEXT))
+			.withValue("{#global.short}", "a".repeat(10_000))
+			.withValue("{#global.elements}", Collections.nCopies(10_000, "a"))
+			.withValue("{#global.part}", "b".repeat(10_000))
+			.withValue("{#global.parts}", "a,".repeat(2_000_000));
 		ThreadMXBean memory = (ThreadMXBean) ManagementFactory.getThreadMXBean();
 		long before = memory.getCurrentThreadAllocatedBytes();
 
@@ -430,6 +495,95 @@ class CalculationLimitsTest {
 		assertEndedBeforeTheLastElement(readElements.get() - MANY);
 	}
 
+	/** Each look at the clock is 50 ms after the look before it, so 20 looks end the time of 1 second. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			replace({#global.text}, 'a', 'b')              ; 0
+			replace({#global.text}, 'b', 'c')              ; 0
+			true && split({#global.text}, 'b') exists      ; 8
+			trim({#global.spaces})                         ; 0
+			""")
+	void valueGivesAboveLimitWhenTheTimeEndsDuringTheSearchOfAFunctionInALargeText(String expression, int position) {
+		FakeRunValues large = new FakeRunValues().withValue("{#global.text}", LARGE_TEXT)
+			.withValue("{#global.spaces}", " ".repeat(20 * MB));
+
+		CalculationResult<Object> result = new Calculation(clockWithTimeForEachLook()).value(prepared(expression), large,
+				new CalculationLimits(500, 1));
+
+		assertAboveTime(result);
+		assertFailed(CalculationError.ABOVE_LIMIT, position, result);
+	}
+
+	/**
+	 * The count of the memory reads each element 1 time, and it needs no time here. Then the function reads the elements
+	 * again: each one needs 0.1 ms, and all of them 10 seconds. The function must see the end of the time in its loop
+	 * over the elements.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			join({#global.numbers}, ',')                   ; 0
+			first({#global.nulls})                         ; 0
+			true && last({#global.nulls}) exists           ; 8
+			compact({#global.numbers})                     ; 0
+			unique({#global.numbers})                      ; 0
+			unique([{#global.numbers}])                    ; 0
+			flatten({#global.numbers})                     ; 0
+			flatten([{#global.numbers}])                   ; 0
+			sum({#global.numbers})                         ; 0
+			true && entries({#global.object}) exists       ; 8
+			""")
+	void valueEndsTheWorkOfAFunctionBeforeTheLastElementWhenTheTimeEnds(String expression, int position) {
+		AtomicInteger readElements = new AtomicInteger();
+		Runnable work = () -> {
+			if (readElements.incrementAndGet() > MANY) {
+				now.addAndGet(TIME_OF_AN_ELEMENT);
+			}
+		};
+		FakeRunValues values = new FakeRunValues().withValue("{#global.numbers}", listWithWork(5, work))
+			.withValue("{#global.nulls}", listWithWork(null, work))
+			.withValue("{#global.object}", Form.OBJECT.valueWith(work));
+
+		CalculationResult<Object> result = new Calculation(now::get).value(prepared(expression), values,
+				new CalculationLimits(500, 1));
+
+		assertAboveTime(result);
+		assertFailed(CalculationError.ABOVE_LIMIT, position, result);
+		assertEndedBeforeTheLastElement(readElements.get() - MANY);
+	}
+
+	/** When {@code unique} compares each element with each one before it, it needs 20 billion comparisons here. */
+	@Test
+	void valueGivesTheResultInTheTimeLimitWhenUniqueReadsManyDifferentElements() {
+		FakeRunValues numbers = new FakeRunValues().withValue("{#global.numbers}",
+				IntStream.range(0, 200_000).boxed().toList());
+
+		CalculationResult<Object> result = assertTimeoutPreemptively(Duration.ofSeconds(30),
+				() -> value("length(unique({#global.numbers}))", numbers, new CalculationLimits(500, 60)));
+
+		assertCalculated("200000", result);
+	}
+
+	/**
+	 * An external system can choose elements that Java puts at 1 place of a table, and the table then compares each of
+	 * them with all others. Without a look at the clock, this needs some minutes here, and nothing can stop it. A result
+	 * and the end at the time limit are both correct.
+	 */
+	@Test
+	void valueEndsInAShortTimeWhenAllElementsOfUniqueHaveTheSameHashCode() {
+		List<List<String>> elements = textsWithTheSameHashCode(17).stream().map(List::of).toList();
+		FakeRunValues values = new FakeRunValues().withValue("{#global.list}", elements);
+
+		CalculationResult<Object> result = assertTimeoutPreemptively(Duration.ofSeconds(60),
+				() -> value("length(unique({#global.list}))", values, new CalculationLimits(500, 1)));
+
+		if (result instanceof Failed<?>) {
+			assertAboveTime(result);
+		}
+		else {
+			assertCalculated("131072", result);
+		}
+	}
+
 	/** The text is large, but it is not above a limit, so the search reads all of it and gives the result. */
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
@@ -441,6 +595,9 @@ class CalculationLimitsTest {
 			{#global.text} like 'a*c*'         ; false
 			{#global.text} matches 'a*b'       ; true
 			{#global.text} matches 'a*'        ; false
+			replace({#global.text}, 'ab', '') endsWith 'b'     ; false
+			length(replace({#global.text}, 'ab', 'c'))         ; 20971520
+			length(split({#global.text}, 'ab'))                ; 2
 			""")
 	void valueGivesTheResultWhenASearchReadsALargeTextInTheTimeLimit(String expression, String json) {
 		FakeRunValues large = new FakeRunValues().withValue("{#global.text}", LARGE_TEXT + "b");
@@ -455,6 +612,47 @@ class CalculationLimitsTest {
 				() -> value(LONG_COMPARISON, longComparison(), new CalculationLimits(Integer.MAX_VALUE, 1)));
 
 		assertAboveTime(result);
+	}
+
+	/**
+	 * For these letters, the time that Java needs to change the case of 1 text grows with the square of its length. It
+	 * needs much more than the time of this test for each text, and nothing can stop it.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			length(lower({#global.lettersWithADot}))   ; 2000000
+			length(lower({#global.sigmas}))            ; 1000000
+			length(upper({#global.sharpLetters}))      ; 2000000
+			""")
+	void valueGivesTheResultInAShortTimeWhenTheCaseOfManySpecialLettersChanges(String expression, String json) {
+		FakeRunValues letters = new FakeRunValues()
+			.withValue("{#global.lettersWithADot}", "\u0130".repeat(1_000_000))
+			.withValue("{#global.sigmas}", "\u03A3".repeat(1_000_000))
+			.withValue("{#global.sharpLetters}", "\u00DF".repeat(1_000_000));
+
+		CalculationResult<Object> result = assertTimeoutPreemptively(Duration.ofSeconds(30),
+				() -> value(expression, letters, new CalculationLimits(500, 60)));
+
+		assertCalculated(json, result);
+	}
+
+	/** Each look at the clock is 50 ms after the look before it, so 20 looks end the time of 1 second. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			lower({#global.text})                    ; 0
+			upper({#global.text})                    ; 0
+			true && concat({#global.text}, 'a')      ; 8
+			base64({#global.text})                   ; 0
+			fromBase64({#global.text})               ; 0
+			""")
+	void valueGivesAboveLimitWhenTheTimeEndsWhileAFunctionCopiesALargeText(String expression, int position) {
+		FakeRunValues large = new FakeRunValues().withValue("{#global.text}", LARGE_TEXT);
+
+		CalculationResult<Object> result = new Calculation(clockWithTimeForEachLook()).value(prepared(expression), large,
+				new CalculationLimits(500, 1));
+
+		assertAboveTime(result);
+		assertFailed(CalculationError.ABOVE_LIMIT, position, result);
 	}
 
 	/** The clock moves only when the calculation reads the slow element, 3 seconds for each read. */
@@ -564,10 +762,43 @@ class CalculationLimitsTest {
 		return "[" + (element + ",").repeat(times - 1) + element + "]";
 	}
 
+	/**
+	 * @param pairs the number of the pairs of letters in each text
+	 * @return all texts of the 2 pairs {@code Aa} and {@code BB}, which have the same hash code in Java
+	 */
+	private static List<String> textsWithTheSameHashCode(int pairs) {
+		List<String> texts = List.of("");
+		for (int pair = 0; pair < pairs; pair++) {
+			texts = texts.stream().flatMap(text -> Stream.of(text + "Aa", text + "BB")).toList();
+		}
+		return texts;
+	}
+
 	/** @return a clock that gives a time 50 ms after the time before it at each look */
 	private static LongSupplier clockWithTimeForEachLook() {
 		AtomicLong time = new AtomicLong();
 		return () -> time.addAndGet(Duration.ofMillis(50).toNanos());
+	}
+
+	/**
+	 * @param work the list runs it at each read of an element
+	 * @return a list that has the element {@link #MANY} times
+	 */
+	private static List<Object> listWithWork(Object element, Runnable work) {
+		return new AbstractList<>() {
+
+			@Override
+			public Object get(int index) {
+				work.run();
+				return element;
+			}
+
+			@Override
+			public int size() {
+				return MANY;
+			}
+
+		};
 	}
 
 	/** @return 2 equal lists; each read of the element in the middle of the slow one moves the clock by 3 seconds */
@@ -599,20 +830,7 @@ class CalculationLimitsTest {
 
 			@Override
 			Object valueWith(Runnable work) {
-				return new AbstractList<>() {
-
-					@Override
-					public Object get(int index) {
-						work.run();
-						return 5;
-					}
-
-					@Override
-					public int size() {
-						return MANY;
-					}
-
-				};
+				return listWithWork(5, work);
 			}
 
 		},

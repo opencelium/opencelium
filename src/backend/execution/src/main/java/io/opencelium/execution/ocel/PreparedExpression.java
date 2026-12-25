@@ -5,7 +5,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import io.opencelium.execution.ocel.Expression.FunctionCall;
 import io.opencelium.execution.ocel.Expression.Placeholder;
 import io.opencelium.execution.ocel.Expression.Reference;
 import io.opencelium.execution.ocel.PreparationResult.IncorrectExpression;
@@ -38,9 +37,6 @@ public final class PreparedExpression {
 	 *
 	 * @param text the full text of 1 expression, also a text that is not correct
 	 * @return the prepared expression, or its first error
-	 * @throws IllegalArgumentException when the expression is correct, but {@link Calculation} does not have one of its
-	 *                                  functions, at each depth. The message names this function, and it shows no quoted
-	 *                                  text of the expression.
 	 */
 	public static PreparationResult prepare(String text) {
 		return switch (ExpressionReader.read(text)) {
@@ -51,9 +47,8 @@ public final class PreparedExpression {
 	}
 
 	private static PreparationResult prepare(String text, Expression tree) {
-		List<Expression> parts = tree.parts();
 		Map<Integer, ValueQuestion> questions = new LinkedHashMap<>();
-		for (Expression part : parts) {
+		for (Expression part : tree.parts()) {
 			if (part instanceof Reference(int start, int end)) {
 				if (!(WorkflowReference.readText(text.substring(start, end)).iterator().next() instanceof Found found)) {
 					return new IncorrectReference(start);
@@ -64,16 +59,7 @@ public final class PreparedExpression {
 				questions.put(start, new ItemValue(text.substring(start + 1, end - 1)));
 			}
 		}
-		parts.forEach(PreparedExpression::refuseWithoutCalculation);
 		return new Prepared(new PreparedExpression(tree, questions));
-	}
-
-	/** Refuses a function without a calculation, so that the error comes before the first calculation. */
-	private static void refuseWithoutCalculation(Expression part) {
-		if (part instanceof FunctionCall call && call.function().rule().isEmpty()) {
-			throw new IllegalArgumentException(
-					"A calculation does not have the function `" + call.function().text() + "`.");
-		}
 	}
 
 	/**

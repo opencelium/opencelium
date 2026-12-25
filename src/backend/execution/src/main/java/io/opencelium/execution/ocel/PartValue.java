@@ -14,6 +14,18 @@ sealed interface PartValue {
 	 */
 	record Present(Object value, boolean secret) implements PartValue {
 
+		/**
+		 * Gives the value to a place that does not copy it with its secret mark.
+		 *
+		 * @throws FailedCalculationException when the value has the mark. The error is the same for each content.
+		 */
+		Object valueWithoutSecret(ReadingPlace place) {
+			if (secret) {
+				throw FailedCalculationException.secretNotPermitted(place);
+			}
+			return value;
+		}
+
 		/** Only the mark: the value can be a credential. */
 		@Override
 		public String toString() {

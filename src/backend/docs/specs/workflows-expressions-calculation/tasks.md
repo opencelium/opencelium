@@ -15,8 +15,6 @@ The example test has these values:
 - The response body of `large_1` is a text of 20 MB with only the letter `a`.
 - The global variable `token` is secret.
 
-Until task 6 is done, some operators and functions have no calculation. The preparation of an expression refuses such an operator or function with an exception that names it. Thus no calculation starts, and no incorrect value is possible. A save does not change. Tasks 2, 4, 5 and 6 remove their operators or functions from this refusal, and task 6 removes the refusal.
-
 ## Task 1: feat(execution): calculate a condition with missing values
 - **Criteria:** WEC-01, WEC-03 (`!`, `&&`, `||`), WEC-05, WEC-06 (the references and these operators), WEC-07, WEC-09 (these operators). **Status:** done
 
@@ -33,14 +31,7 @@ Until task 6 is done, some operators and functions have no calculation. The prep
 - **Criteria:** WEC-04 (`number`, `text`, `boolean`, `type`, `parseJson`, `toJson`), WEC-06 (these functions), WEC-08 (the levels and the digits of a JSON text), WEC-09 (these functions, the text of a value). **Status:** done
 
 ## Task 6: feat(execution): calculate the functions for texts and lists
-- **Criteria:** WEC-04 (each other function, a text `{token}` in a value), WEC-06 (these functions), WEC-08 (the memory of a result, the digits of a sum), WEC-09 (`concat` and `base64`)
-- **Read:** plan: Interfaces and contracts (the meter, a value with the secret mark), Risks, decision 4; architecture: decisions 68, 69, 71; the workflows-expressions spec (the functions)
-- **Function:** Each function of the language gives its result. The preparation refuses no operator and no function.
-- **Tests:** CalculationTextFunctionTest, CalculationListFunctionTest, CalculationErrorTest, CalculationLimitsTest, CalculationSecretTest, PreparedExpressionTest, CalculationExampleTest (unit, `execution.ocel`); ExecutionDataCalculationTest (unit, `execution.data`)
-- **Hand test:** 1. Run the example test with `concat('Ticket ', 4711)` and `split('a,,b', ',')`; expect `Ticket 4711` and `["a","","b"]`. 2. Calculate `unique([1, 1.0, '1'])` and `sum([1.5, 1.5])`; expect `[1,"1"]` and `3.0`. 3. Calculate `entries(parseJson('{"a":1}'))`; expect `[{"key":"a","value":1}]`. 4. Calculate `base64('ä')` and `fromBase64('w6Q')`; expect `w6Q=` and `ä`. 5. Calculate `concat('Bearer ', {#global.token})`; expect the secret mark. Search the output for the secret; expect nothing.
-- **Size:** approximately 380 lines
-- **Depends on:** task 5
-- **Status:** open
+- **Criteria:** WEC-04 (each other function, a text `{token}` in a value), WEC-06 (these functions), WEC-08 (the memory of a result, the digits of a sum), WEC-09 (`concat` and `base64`). **Status:** done
 
 ## Task 7: feat(execution): share the memory between the calculations
 - **Criteria:** WEC-08 (all calculations of a process, the wait for memory)

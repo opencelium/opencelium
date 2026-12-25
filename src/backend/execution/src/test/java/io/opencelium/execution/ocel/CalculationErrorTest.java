@@ -123,6 +123,33 @@ class CalculationErrorTest {
 			type({#global.none}) empty                        ; 5
 			toJson({#global.none}) orElse 'none'              ; 7
 			true && boolean({#global.none})                   ; 16
+			lower({#global.none})                             ; 6
+			lower({#global.none}) exists                      ; 6
+			upper({#global.none})                             ; 6
+			trim({#global.none})                              ; 5
+			replace({#global.none}, 'a', 'b')                 ; 8
+			replace('a', {#global.none}, 'b')                 ; 13
+			replace('a', 'b', {#global.none})                 ; 18
+			concat({#global.none}, 'a')                       ; 7
+			concat('a', {#global.none})                       ; 12
+			concat('a', 'b', {#global.none})                  ; 17
+			concat({#global.none} orElse 'a', {#global.none}) ; 34
+			split({#global.none}, ',')                        ; 6
+			split('a', {#global.none})                        ; 11
+			join({#global.none}, ',')                         ; 5
+			join(['a'], {#global.none})                       ; 12
+			join([{#global.none}], ',')                       ; 6
+			length({#global.none})                            ; 7
+			first({#global.none}) orElse 'none'               ; 6
+			last({#global.none})                              ; 5
+			compact({#global.none})                           ; 8
+			unique({#global.none}) empty                      ; 7
+			flatten({#global.none})                           ; 8
+			sum({#global.none})                               ; 4
+			sum([1, {#global.none}])                          ; 8
+			entries({#global.none})                           ; 8
+			base64({#global.none})                            ; 7
+			fromBase64({#global.none})                        ; 11
 			""")
 	void valueGivesTheStartOfTheReferenceWhenTheArgumentOfAFunctionIsMissing(String expression, int position) {
 		assertMissing(MissingReason.NO_VARIABLE, position, value(expression, values));
@@ -254,7 +281,10 @@ class CalculationErrorTest {
 		assertEquals(List.of(), values.questions());
 	}
 
-	/** {@code type} and {@code toJson} accept each type, so they have no such error. */
+	/**
+	 * {@code type} and {@code toJson} accept each type, so they have no such error. A list can hold {@code null}, but
+	 * {@code join} and {@code sum} need the text or the number of each element.
+	 */
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
 			number(true)                      ; 0  ; number    ; boolean
@@ -276,13 +306,101 @@ class CalculationErrorTest {
 			toJson([1, text(null)])           ; 11 ; text      ; null
 			text(null) orElse 'none'          ; 0  ; text      ; null
 			number(parseJson('null'))         ; 0  ; number    ; null
+			lower(null)                       ; 0  ; lower     ; null
+			lower(true)                       ; 0  ; lower     ; boolean
+			lower(['a'])                      ; 0  ; lower     ; list
+			lower({#global.tags}) orElse 'a'  ; 0  ; lower     ; null
+			upper(null)                       ; 0  ; upper     ; null
+			upper({#global.user})             ; 0  ; upper     ; object
+			trim(null)                        ; 0  ; trim      ; null
+			trim(false)                       ; 0  ; trim      ; boolean
+			length(null)                      ; 0  ; length    ; null
+			length(true)                      ; 0  ; length    ; boolean
+			length({#global.user})            ; 0  ; length    ; object
+			first(null)                       ; 0  ; first     ; null
+			first('a')                        ; 0  ; first     ; text
+			last({#global.user})              ; 0  ; last      ; object
+			last(5)                           ; 0  ; last      ; number
+			compact(null)                     ; 0  ; compact   ; null
+			compact('a')                      ; 0  ; compact   ; text
+			unique(null)                      ; 0  ; unique    ; null
+			unique({#global.user})            ; 0  ; unique    ; object
+			flatten(null)                     ; 0  ; flatten   ; null
+			flatten(5)                        ; 0  ; flatten   ; number
+			sum(null)                         ; 0  ; sum       ; null
+			sum('5')                          ; 0  ; sum       ; text
+			sum([1, null])                    ; 0  ; sum       ; null
+			sum([true])                       ; 0  ; sum       ; boolean
+			sum([{#global.user}])             ; 0  ; sum       ; object
+			entries(null)                     ; 0  ; entries   ; null
+			entries([1])                      ; 0  ; entries   ; list
+			entries('a')                      ; 0  ; entries   ; text
+			base64(null)                      ; 0  ; base64    ; null
+			base64(true)                      ; 0  ; base64    ; boolean
+			fromBase64(null)                  ; 0  ; fromBase64 ; null
+			fromBase64([1])                   ; 0  ; fromBase64 ; list
+			true && lower(null)               ; 8  ; lower     ; null
+			concat('a', lower(null))          ; 12 ; lower     ; null
 			""")
 	void valueGivesTheFunctionAndTheTypeWhenAFunctionDoesNotAcceptTheType(String expression, int position,
 			String function, String type) {
 		CalculationResult<Object> result = value(expression, values);
 
 		assertFailed(CalculationError.WRONG_TYPE, position, result);
-		assertMessageHas(result, "`" + function + "`", type);
+		assertMessageHas(result, "`" + function + "`", "argument", type);
+		assertHasNoNumberOfAnArgument(result);
+	}
+
+	/**
+	 * With more arguments, the message has the number of the incorrect one. {@code concat} and {@code join} read each value
+	 * as a text, but the separator of {@code join} must be a text or a number.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			replace(null, 'a', 'b')           ; 0  ; replace   ; 1 ; null
+			replace(['a'], 'a', 'b')          ; 0  ; replace   ; 1 ; list
+			replace('a', null, 'b')           ; 0  ; replace   ; 2 ; null
+			replace('a', true, 'b')           ; 0  ; replace   ; 2 ; boolean
+			replace('a', 'b', null)           ; 0  ; replace   ; 3 ; null
+			replace('a', 'b', {#global.user}) ; 0  ; replace   ; 3 ; object
+			concat(null, 'a')                 ; 0  ; concat    ; 1 ; null
+			concat('a', 'b', {#global.tags})  ; 0  ; concat    ; 3 ; null
+			split(null, ',')                  ; 0  ; split     ; 1 ; null
+			split(['a'], ',')                 ; 0  ; split     ; 1 ; list
+			split('a', null)                  ; 0  ; split     ; 2 ; null
+			split('a', true)                  ; 0  ; split     ; 2 ; boolean
+			join(null, ',')                   ; 0  ; join      ; 1 ; null
+			join('a', ',')                    ; 0  ; join      ; 1 ; text
+			join({#global.user}, ',')         ; 0  ; join      ; 1 ; object
+			join(['a', null], ',')            ; 0  ; join      ; 1 ; null
+			join(['a'], null)                 ; 0  ; join      ; 2 ; null
+			join([1, 2], true)                ; 0  ; join      ; 2 ; boolean
+			join(['a'], ['b'])                ; 0  ; join      ; 2 ; list
+			true && split('a', null) exists   ; 8  ; split     ; 2 ; null
+			""")
+	void valueGivesTheNumberOfTheArgumentAndTheTypeWhenAFunctionWithMoreArgumentsDoesNotAcceptTheType(
+			String expression, int position, String function, int argument, String type) {
+		CalculationResult<Object> result = value(expression, values);
+
+		assertFailed(CalculationError.WRONG_TYPE, position, result);
+		assertMessageHas(result, "`" + function + "`", "argument " + argument, type);
+	}
+
+	/** The calculation goes from left to right, so an incorrect argument is the first error. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "replace(null, {#global.none}, 'b')", "replace('a', true, {#global.none})",
+			"concat(null, {#global.none})", "concat('a', {#global.tags}, {#global.none})", "split(['a'], {#global.none})",
+			"join('a', {#global.none})", "join(['a', null], {#global.none})" })
+	void valueAsksForNoValueOfTheNextArgumentWhenAFunctionDoesNotAcceptTheTypeOfTheOneBefore(String expression) {
+		assertFailed(CalculationError.WRONG_TYPE, 0, value(expression, values));
+		assertFalse(values.questions().contains("{#global.none}"), "the calculation asked for the next argument");
+	}
+
+	/** The function examines the content of an argument too before it asks for the next one. */
+	@Test
+	void valueAsksForNoValueOfTheNextArgumentWhenAFunctionDoesNotAcceptTheContentOfTheOneBefore() {
+		assertFailed(CalculationError.INCORRECT_VALUE, 0, value("replace('a', '', {#global.none})", values));
+		assertEquals(List.of(), values.questions());
 	}
 
 	/**
@@ -321,6 +439,9 @@ class CalculationErrorTest {
 	 * {@code number} accepts only the JSON form of a number. The digit of the last text of {@code number} is Arabic.
 	 * {@code boolean} accepts only {@code true}, {@code false}, 1 and 0. A text must have exactly this form, so
 	 * {@code '1.0'} gives the error. The number 1.0 gives none, because it has the value 1.
+	 * <p>
+	 * {@code fromBase64} accepts only the standard form of a UTF-8 text, and the characters {@code =} at its end are
+	 * complete or absent. The last 2 texts have a byte that UTF-8 does not have, and only the start of a character.
 	 */
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
@@ -359,12 +480,69 @@ class CalculationErrorTest {
 			[1, parseJson('{')]           ; 4 ; parseJson
 			parseJson('{') orElse 'none'  ; 0 ; parseJson
 			text(number('abc'))           ; 5 ; number
+			sum(['abc'])                  ; 0 ; sum
+			sum([1, ''])                  ; 0 ; sum
+			sum([1, ' 5'])                ; 0 ; sum
+			sum(['1e99999999999'])        ; 0 ; sum
+			5 == sum(['abc'])             ; 5 ; sum
+			fromBase64('w6Q*')            ; 0 ; fromBase64
+			fromBase64('Pj4-')            ; 0 ; fromBase64
+			fromBase64('Pz8_')            ; 0 ; fromBase64
+			fromBase64('\u00E4')          ; 0 ; fromBase64
+			fromBase64('A')               ; 0 ; fromBase64
+			fromBase64('YWJjZ')           ; 0 ; fromBase64
+			fromBase64('YQ==YQ==')        ; 0 ; fromBase64
+			fromBase64('YQ=')             ; 0 ; fromBase64
+			fromBase64('/w==')            ; 0 ; fromBase64
+			fromBase64('ww==')            ; 0 ; fromBase64
 			""")
 	void valueGivesTheFunctionWhenItAcceptsTheTypeAndNotTheContent(String expression, int position, String function) {
 		CalculationResult<Object> result = value(expression, values);
 
 		assertFailed(CalculationError.INCORRECT_VALUE, position, result);
-		assertMessageHas(result, "`" + function + "`");
+		assertMessageHas(result, "`" + function + "`", "argument");
+		assertHasNoNumberOfAnArgument(result);
+	}
+
+	/**
+	 * The calculation reads a long form in parts, and the end of the first text can be the end of a part. The {@code =}
+	 * characters are correct only at the end of the full form.
+	 */
+	@ParameterizedTest(name = "{0} groups of 4 characters before the end")
+	@ValueSource(ints = { 0, 1, 1023, 2047, 4095 })
+	void valueGivesTheErrorOfTheContentWhenALongBase64FormHasMoreCharactersAfterItsEnd(int groups) {
+		String form = "YWFh".repeat(groups) + "YQ==";
+		FakeRunValues forms = new FakeRunValues().withValue("{#global.form}", form)
+			.withValue("{#global.formWithMore}", form + "YWFh");
+
+		assertCalculated(String.valueOf(3 * groups + 1), value("length(fromBase64({#global.form}))", forms));
+		assertFailed(CalculationError.INCORRECT_VALUE, 0, value("fromBase64({#global.formWithMore})", forms));
+	}
+
+	/** An element without a text is an error of the first argument, so the function does not need its separator. */
+	@Test
+	void valueAsksForNoSeparatorWhenAnElementOfJoinHasTooManyDigits() {
+		FakeRunValues numbers = longNumbers().withMissing("{#global.none}", MissingReason.NO_VARIABLE);
+
+		assertFailed(CalculationError.ABOVE_LIMIT, 0, value("join([{#global.huge}], {#global.none})", numbers));
+		assertEquals(List.of("{#global.huge}"), numbers.questions());
+	}
+
+	/** {@code replace} and {@code split} cannot search for an empty text, also in an empty text. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			replace('a', '', 'b')         ; 0 ; replace
+			replace('', '', 'b')          ; 0 ; replace
+			split('a', '')                ; 0 ; split
+			split('', '')                 ; 0 ; split
+			true && split('a', '') exists ; 8 ; split
+			""")
+	void valueGivesTheNumberOfTheArgumentWhenAFunctionSearchesForAnEmptyText(String expression, int position,
+			String function) {
+		CalculationResult<Object> result = value(expression, values);
+
+		assertFailed(CalculationError.INCORRECT_VALUE, position, result);
+		assertMessageHas(result, "`" + function + "`", "argument 2");
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -520,6 +698,13 @@ class CalculationErrorTest {
 			text({#global.numberWithFraction}) matches '-1+[.]1+'     ; true
 			toJson({#global.numberWithExponent}) matches '10{999}'    ; true
 			parseJson({#global.number}) == {#global.number}           ; true
+			length({#global.numberWithExponent})                      ; 1000
+			concat({#global.number}, '') == {#global.longest}         ; true
+			length(join([{#global.number}, 1], ''))                   ; 1001
+			sum([{#global.longest}, 0]) == {#global.number}           ; true
+			length(text(sum([{#global.number}, 5])))                  ; 1000
+			length(text(sum([{#global.numberWithExponent}, 1])))      ; 1000
+			sum([{#global.numberWithFraction}, 1]) < 0                ; true
 			""")
 	void valueGivesTheResultWhenAFunctionReadsOrWritesANumberWithOneThousandDigits(String expression, String json) {
 		assertCalculated(json, value(expression, longNumbers()));
@@ -542,6 +727,12 @@ class CalculationErrorTest {
 			parseJson({#global.aboveNumber})           ; 0  ; parseJson
 			parseJson({#global.huge})                  ; 0  ; parseJson
 			parseJson({#global.above}) orElse 5        ; 0  ; parseJson
+			lower({#global.aboveNumber})               ; 0  ; lower
+			upper({#global.huge})                      ; 0  ; upper
+			trim({#global.tiny})                       ; 0  ; trim
+			length({#global.huge})                     ; 0  ; length
+			base64({#global.aboveNumber})              ; 0  ; base64
+			fromBase64({#global.aboveNumber})          ; 0  ; fromBase64
 			""")
 	void valueNamesTheLimitOfTheDigitsWhenAFunctionReadsOrWritesANumberWithMoreThanOneThousandDigits(String expression,
 			int position, String function) {
@@ -549,7 +740,53 @@ class CalculationErrorTest {
 				() -> value(expression, longNumbers()));
 
 		assertFailed(CalculationError.ABOVE_LIMIT, position, result);
-		assertMessageHas(result, "`" + function + "`", "digit");
+		assertMessageHas(result, "`" + function + "`", "argument", "digit");
+		assertHasNoNumberOfAnArgument(result);
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			replace({#global.huge}, '0', '')           ; 0  ; replace ; 1
+			replace('1', {#global.tiny}, '')           ; 0  ; replace ; 2
+			replace('1', '1', {#global.aboveNumber})   ; 0  ; replace ; 3
+			concat('a', {#global.huge})                ; 0  ; concat  ; 2
+			concat('a', [{#global.aboveNumber}])       ; 0  ; concat  ; 2
+			split('1', {#global.aboveNumber})          ; 0  ; split   ; 2
+			join([1, {#global.aboveNumber}], ',')      ; 0  ; join    ; 1
+			join(['a', 'b'], {#global.aboveNumber})    ; 0  ; join    ; 2
+			""")
+	void valueGivesTheNumberOfTheArgumentWhenAFunctionWithMoreArgumentsReadsANumberWithMoreThanOneThousandDigits(
+			String expression, int position, String function, int argument) {
+		CalculationResult<Object> result = assertTimeoutPreemptively(Duration.ofSeconds(30),
+				() -> value(expression, longNumbers()));
+
+		assertFailed(CalculationError.ABOVE_LIMIT, position, result);
+		assertMessageHas(result, "`" + function + "`", "argument " + argument, "digit");
+	}
+
+	/**
+	 * The sum of 2 numbers can fill the memory too, so the function counts the digits before it makes the sum. In the last
+	 * 2 sums, each element has 1,000 digits or less, and only the result has more. The message tells the 2 cases apart.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			sum([1, {#global.above}])                  ; 0  ; false
+			sum([1, {#global.aboveNumber}])            ; 0  ; false
+			sum([{#global.huge}, 1])                   ; 0  ; false
+			sum([1, {#global.tiny}])                   ; 0  ; false
+			sum([{#global.zeroWithManyDigits}, 1])     ; 0  ; false
+			true && sum([{#global.huge}, 1]) > 5       ; 8  ; false
+			sum([{#global.nines}, 1])                  ; 0  ; true
+			sum([{#global.numberWithExponent}, 0.1])   ; 0  ; true
+			""")
+	void valueTellsIfOnlyTheResultHasTooManyDigitsWhenASumGoesAboveTheLimitOfTheDigits(String expression,
+			int position, boolean onlyTheResult) {
+		CalculationResult<Object> result = assertTimeoutPreemptively(Duration.ofSeconds(30),
+				() -> value(expression, longNumbers()));
+
+		assertFailed(CalculationError.ABOVE_LIMIT, position, result);
+		assertMessageHas(result, "`sum`", "digit");
+		assertEquals(onlyTheResult, messageOf(result).contains("result"), () -> "the message: " + messageOf(result));
 	}
 
 	/** A number stays a number, and a text with many digits stays a text. */
@@ -560,6 +797,11 @@ class CalculationErrorTest {
 			type({#global.above})                                     ; "text"
 			text({#global.above}) == {#global.above}                  ; true
 			toJson({#global.above}) matches '"1+"'                    ; true
+			length({#global.above})                                   ; 1001
+			concat({#global.above}, '') == {#global.above}            ; true
+			first([null, {#global.huge}]) == {#global.huge}           ; true
+			length(compact([{#global.huge}, null]))                   ; 1
+			length(flatten([[{#global.huge}], {#global.tiny}]))       ; 2
 			""")
 	void valueAppliesNoLimitOfTheDigitsWhenAFunctionReadsNoNumberInATextAndMakesNoTextOfANumber(String expression,
 			String json) {
@@ -671,6 +913,14 @@ class CalculationErrorTest {
 			type({#call_1.rq.body.$.id})                        ; 5
 			parseJson({#call_1.rq.body.$.id}) exists            ; 10
 			toJson([{#call_1.rq.body.$.id}])                    ; 8
+			lower({#call_1.rq.body.$.id}) exists                ; 6
+			replace('a', 'b', {#call_1.rq.body.$.id})           ; 18
+			concat('a', {#call_1.rq.body.$.id})                 ; 12
+			join(['a'], {#call_1.rq.body.$.id})                 ; 12
+			first([null, {#call_1.rq.body.$.id}])               ; 13
+			sum([{#call_1.rq.body.$.id}])                       ; 5
+			entries({#call_1.rq.body.$.id})                     ; 8
+			base64({#call_1.rq.body.$.id}) orElse 'none'        ; 7
 			""")
 	void valueGivesTheErrorOfTheRunAtTheReferenceWhenAFunctionReadsIt(String expression, int position) {
 		assertFailed(CalculationError.SECRET_IN_REQUEST, position,
@@ -757,7 +1007,14 @@ class CalculationErrorTest {
 			"toJson(['MARKER', {#global.longNumber}])", "parseJson('MARKER')", "parseJson('{\"MARKER\": 8412750936')",
 			"parseJson('{\"MARKER\": \"MARKER\"} MARKER')", "parseJson('[8412750936 8412750936]')",
 			"parseJson('8412750936e99999999999')", "parseJson({#global.digits})", "parseJson({#global.object})",
-			"parseJson({#global.longNumber})" })
+			"parseJson({#global.longNumber})", "lower(['MARKER'])", "upper({#global.object})", "trim({#global.none})",
+			"replace('MARKER', '', '8412750936')", "replace('MARKER', 'MARKER', ['MARKER'])", "concat('MARKER', null)",
+			"concat('MARKER', {#global.longNumber})", "split('MARKER', '')", "split(['MARKER'], 8412750936)",
+			"join('MARKER', 'MARKER')", "join(['MARKER', null], 'MARKER')", "length({#global.object})",
+			"first('MARKER')", "last(8412750936)", "compact('MARKER')", "unique({#global.object})",
+			"flatten(8412750936)", "sum(['MARKER'])", "sum([{#global.digits}])", "sum([{#global.longNumber}, 1])",
+			"sum([{#global.object}])", "entries(['MARKER'])", "base64({#global.object})", "fromBase64('MARKER*')",
+			"fromBase64(8412750936)" })
 	void messageIsASentenceWithoutAValueWhenAFunctionGivesAnError(String expression) {
 		assertSentenceWithoutAValue(CalculationFixture::value, expression);
 	}
@@ -827,6 +1084,12 @@ class CalculationErrorTest {
 				() -> assertFalse(result.toString().contains("8412750936"), "the text form has the number"));
 	}
 
+	/** A function with 1 argument needs no number to tell which argument is incorrect. */
+	private static void assertHasNoNumberOfAnArgument(CalculationResult<?> result) {
+		String message = messageOf(result);
+		assertFalse(message.matches(".*argument [0-9].*"), () -> "the number of an argument is in: " + message);
+	}
+
 	/** Texts and numbers with 1,000 digits, and with more digits, for the full number or for its exponent. */
 	private static FakeRunValues longNumbers() {
 		return new FakeRunValues().withValue("{#global.number}", new BigInteger("1".repeat(1000)))
@@ -846,7 +1109,9 @@ class CalculationErrorTest {
 			.withValue("{#global.aboveWithFraction}", new BigDecimal("1".repeat(990) + "e-1020"))
 			.withValue("{#global.aboveWithExponent}", new BigDecimal("1e1000"))
 			.withValue("{#global.huge}", new BigDecimal("1e999999999"))
-			.withValue("{#global.tiny}", new BigDecimal("1e-999999999"));
+			.withValue("{#global.tiny}", new BigDecimal("1e-999999999"))
+			.withValue("{#global.nines}", new BigInteger("9".repeat(1000)))
+			.withValue("{#global.zeroWithManyDigits}", new BigDecimal("0e-999999999"));
 	}
 
 	private static FakeRunValues withAnswer(ValueAnswer answer) {

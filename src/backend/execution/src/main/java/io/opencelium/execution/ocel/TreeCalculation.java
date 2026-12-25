@@ -24,7 +24,6 @@ import io.opencelium.execution.ocel.Expression.TextValue;
 import io.opencelium.execution.ocel.PartValue.Missing;
 import io.opencelium.execution.ocel.PartValue.Present;
 import io.opencelium.execution.ocel.ReadingPlace.Field;
-import io.opencelium.execution.ocel.ReadingPlace.FunctionArgument;
 import io.opencelium.execution.ocel.ReadingPlace.ListElement;
 import io.opencelium.execution.ocel.ReadingPlace.OperatorSide;
 import io.opencelium.execution.ocel.ReadingPlace.Side;
@@ -105,7 +104,7 @@ final class TreeCalculation {
 			case Matches(int start, Expression value, PreparedPattern pattern) ->
 				plain(agreesWith(pattern, value, new OperatorSide(Operator.MATCHES.text(), Side.ONLY, start)));
 			case FunctionCall(int start, ExpressionFunction function, List<Expression> arguments) ->
-				plain(resultOf(function, start, arguments));
+				resultOf(function, start, arguments);
 		};
 	}
 
@@ -207,12 +206,12 @@ final class TreeCalculation {
 		return NumberReader.numberOf(valueOf(part, side), side, meter);
 	}
 
-	/** Each function with a rule has 1 argument. The value of the function has no secret mark, because it accepts none. */
-	private Object resultOf(ExpressionFunction function, int start, List<Expression> arguments) {
-		FunctionRule rule = function.rule()
-			.orElseThrow(() -> new IllegalStateException("The preparation refuses a function without a rule."));
-		FunctionArgument place = new FunctionArgument(function.text(), start);
-		return rule.resultOf(valueOf(arguments.getFirst(), place), place, meter);
+	/** The rule reads each argument itself, so the calculation of an argument starts only when the rule needs it. */
+	private Present resultOf(ExpressionFunction function, int start, List<Expression> parts) {
+		FunctionArguments arguments = new FunctionArguments(function.text(), start, parts.size(),
+				index -> presentOf(calculate(parts.get(index))));
+		Object result = function.rule().resultOf(arguments, meter);
+		return new Present(result, arguments.haveSecret());
 	}
 
 	/** Reads the left side. The search itself reads the right side, because an error of the left value comes first. */
@@ -255,14 +254,14 @@ final class TreeCalculation {
 
 	/** Reads a value for a place that accepts no missing value and does not copy the value with its secret mark. */
 	private Object valueOf(Expression part, ReadingPlace place) {
-		return withoutSecret(presentOf(calculate(part)), place);
+		return presentOf(calculate(part)).valueWithoutSecret(place);
 	}
 
 	/** Reads the value for an operator that accepts a missing value and gives it the same result as {@code null}. */
 	private Object valueOrNullOf(Expression part, Operator operator, int start) {
 		return switch (calculate(part)) {
 			case Missing _ -> null;
-			case Present present -> withoutSecret(present, new OperatorSide(operator.text(), Side.ONLY, start));
+			case Present present -> present.valueWithoutSecret(new OperatorSide(operator.text(), Side.ONLY, start));
 		};
 	}
 
@@ -272,13 +271,6 @@ final class TreeCalculation {
 			case Missing(MissingReason reason, int position) ->
 				throw FailedCalculationException.missingValue(reason, position);
 		};
-	}
-
-	private static Object withoutSecret(Present present, ReadingPlace place) {
-		if (present.secret()) {
-			throw FailedCalculationException.secretNotPermitted(place);
-		}
-		return present.value();
 	}
 
 	private static boolean isEmpty(Object value) {

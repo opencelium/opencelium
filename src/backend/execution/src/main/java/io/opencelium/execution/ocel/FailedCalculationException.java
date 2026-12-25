@@ -117,6 +117,12 @@ final class FailedCalculationException extends RuntimeException {
 						+ " has a number with more digits.");
 	}
 
+	/** @param place the function that makes a number with too many digits from numbers with fewer digits */
+	static FailedCalculationException tooManyDigitsOfTheResult(ReadingPlace place) {
+		return new FailedCalculationException(CalculationError.ABOVE_LIMIT, place.position(),
+				place.subject() + " gives only a number with 1,000 digits or less, but its result has more digits.");
+	}
+
 	/** @param place the function that reads a JSON text whose value has too many levels */
 	static FailedCalculationException tooManyLevelsOfAText(ReadingPlace place) {
 		return new FailedCalculationException(CalculationError.ABOVE_LIMIT, place.position(), place.subject()
