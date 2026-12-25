@@ -6,11 +6,14 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import com.fasterxml.jackson.core.JsonPointer;
@@ -23,6 +26,17 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.common.invoker.Body;
+import io.opencelium.common.invoker.ConfigItem;
+import io.opencelium.common.invoker.ErrorCondition;
+import io.opencelium.common.invoker.Field;
+import io.opencelium.common.invoker.Header;
+import io.opencelium.common.invoker.Items;
+import io.opencelium.common.invoker.Operation;
+import io.opencelium.common.invoker.Pagination;
+import io.opencelium.common.invoker.Parameter;
+import io.opencelium.common.invoker.Request;
+import io.opencelium.common.invoker.Response;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.workflow.OrderEntry;
 
@@ -106,6 +120,56 @@ class JobMessageFormTest {
 							List.of(List.of(new OrderEntry.Script("script_4")), List.of(new OrderEntry.Step("notify_1")))),
 					new OrderEntry.Script("script_5"))));
 
+	/**
+	 * An authentication step with a default value of each type: a decimal, a whole number, a boolean and a text. The model
+	 * holds each number as a decimal. The 4 operations here are possible in an invoker, and each part of the model has a
+	 * value in at least 1 of them.
+	 */
+	private static final Operation LOGIN = new Operation("login", "Get a token", null,
+			new Request("POST", "{url}/oauth/token", null, List.of(new Header("X-Client", true, "{apiKey}")),
+					new Body("application/json", "object", false, List.of(aField("weight", "number", new BigDecimal("1.5")),
+							aField("force", "boolean", true), aField("grant", "string", "{username}"),
+							new Field("scope", null, "array", null, true, false,
+									List.of(new Field(null, 0, "integer", null, false, null, null, null,
+											new BigDecimal("3600"))),
+									new Items("integer", "int64", false, null, null), null)), null)),
+			null, List.of(new Response("2XX", List.of(new Header("X-Session", null, null)), null,
+					List.of(new ErrorCondition("body.$.error", true, null, null)))));
+
+	/** The body of the response is an array of arrays of objects. */
+	private static final Operation SEARCH = new Operation("searchIssues", "Search issues", "Gives a list.",
+			new Request("GET", "{url}/search",
+					List.of(new Parameter("startAt", "query", "integer", "int32", false, null, null, null,
+							new BigDecimal("3600")),
+							new Parameter("ids", "query", "array", null, null, "form", true,
+									new Items("string", null, null, null, null), null)),
+					null, null),
+			new Pagination("offset", "startAt", null, null, null, "body.$.issues", "body.$.total", null),
+			List.of(new Response("200", null, new Body("application/json", "array", null, null,
+					new Items("array", null, null, null,
+							new Items("object", null, true,
+									List.of(new Field("id", null, "integer", "int64", null, true, null, null, null)),
+									null))),
+					List.of(new ErrorCondition("body.$.state", null, "failed", null),
+							new ErrorCondition(null, null, null, "expired")))));
+
+	/** 1 pagination has only 1 target, so each target has its own operation. */
+	private static final Operation LIST_WITH_A_HEADER = new Operation("listDocuments", "List documents", null,
+			new Request("GET", "{url}/documents", null, List.of(new Header("X-Next", null, null)), null),
+			new Pagination("cursor", null, "X-Next", null, "header.$.X-Next", "body.$.items", null, "body.$.more"),
+			List.of(new Response("200", null, null, null)));
+
+	private static final Operation LIST_WITH_A_FIELD = new Operation("listUsers", "List users", null,
+			new Request("POST", "{url}/graphql", null, null,
+					new Body("application/json", null, true, List.of(aField("query", "string", "query { users { id } }"),
+							new Field("variables", null, "object", null, null, null,
+									List.of(aField("after", "string", null)), null, null)), null)),
+			new Pagination("cursor", null, null, "variables.after", "body.$.next", "body.$.users", null, null),
+			List.of(new Response("200", null, null, null)));
+
+	/** The objects of the 2 parts whose keys are data. Each other object of the 2 parts has exactly its fields. */
+	private static final Set<String> KEYED_BY_DATA = Set.of("connectors", "operations", "publicValues");
+
 	@Test
 	void readGivesTheSameJobMessageWhenWriteMadeTheText() throws IOException {
 		JobMessage message = aJobMessage(nodes(NODES));
@@ -117,6 +181,14 @@ class JobMessageFormTest {
 	@Test
 	void readGivesTheSameJobMessageWhenAScriptIsInEachListOfTheOrder() throws IOException {
 		JobMessage message = aJobMessage(nodes(NODES_WITH_SCRIPTS), ORDER_WITH_SCRIPTS);
+
+		assertEquals(Optional.of(message), read(textOf(message)));
+	}
+
+	/** The connectors have a proxy with a proxy username, a proxy without one, and no proxy. */
+	@Test
+	void readGivesTheSameConnectorsAndOperationsWhenWriteMadeTheText() throws IOException {
+		JobMessage message = aJobMessageWithConnectors();
 
 		assertEquals(Optional.of(message), read(textOf(message)));
 	}
@@ -249,7 +321,7 @@ class JobMessageFormTest {
 	/** The first read shows that only the missing field refuses the text. */
 	@ParameterizedTest(name = "without {0}")
 	@ValueSource(strings = { "/run", "/tenant", "/startedBy", "/startBefore", "/workflow", "/workflow/nodes",
-			"/workflow/order", "/workflow/order/0/alias", "/settings", "/settings/timeZone",
+			"/workflow/order", "/workflow/order/0/alias", "/connectors", "/operations", "/settings", "/settings/timeZone",
 			"/settings/maxDurationSeconds", "/settings/fullLog", "/limits", "/limits/max-response-size-mb",
 			"/limits/max-path-seconds", "/limits/max-path-memory-mb", "/limits/max-expression-memory-mb",
 			"/limits/max-expression-seconds", "/limits/max-pages" })
@@ -263,6 +335,26 @@ class JobMessageFormTest {
 
 		assertNotNull(removed, field);
 		assertEquals(Optional.empty(), read(JSON.writeValueAsBytes(json)));
+	}
+
+	/** A part without a value is {@code null} in the text, so an object has the same fields in each job message. */
+	@Test
+	void readGivesNothingWhenAnObjectOfAConnectorOrOfAnOperationHasAnotherFieldOrOneFieldLess() throws IOException {
+		JobMessage message = aJobMessageWithConnectors();
+		ObjectNode json = (ObjectNode) JSON.readTree(textOf(message));
+		assertEquals(Optional.of(message), read(JSON.writeValueAsBytes(json)));
+
+		for (JsonPointer object : objectsOfTheConnectorsAndTheOperations(json)) {
+			ObjectNode changed = json.deepCopy();
+			((ObjectNode) changed.at(object)).put("unknown", 1);
+			assertEquals(Optional.empty(), read(JSON.writeValueAsBytes(changed)), object + " with an unknown field");
+			for (Map.Entry<String, JsonNode> field : json.at(object).properties()) {
+				changed = json.deepCopy();
+				((ObjectNode) changed.at(object)).remove(field.getKey());
+				assertEquals(Optional.empty(), read(JSON.writeValueAsBytes(changed)),
+						object + " without " + field.getKey());
+			}
+		}
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -287,6 +379,17 @@ class JobMessageFormTest {
 		assertTrue(text.contains(RUN), text);
 		assertFalse(text.contains("cmdb.example.com"), text);
 		assertFalse(text.contains("Größe"), text);
+	}
+
+	@Test
+	void toStringShowsNoValueOfAConnectorWhenItHasAProxy() {
+		ConnectorData connector = aConnector(new ProxyData("http://proxy.acme.com:3128", "oc-proxy", List.of()));
+
+		for (String text : List.of(connector.toString(), connector.proxy().toString())) {
+			assertFalse(text.contains("tickets.example.com"), text);
+			assertFalse(text.contains("proxy.acme.com"), text);
+			assertFalse(text.contains("oc-proxy"), text);
+		}
 	}
 
 	@Test
@@ -337,8 +440,60 @@ class JobMessageFormTest {
 	}
 
 	private static JobMessage aJobMessage(Map<String, Object> nodes, List<OrderEntry> order) {
+		return aJobMessage(nodes, order, Map.of(), Map.of());
+	}
+
+	private static JobMessage aJobMessage(Map<String, Object> nodes, List<OrderEntry> order,
+			Map<String, ConnectorData> connectors, Map<String, Operation> operations) {
 		return new JobMessage(RUN, TenantId.of("acme"), "user", Instant.parse("2030-01-02T03:00:00Z"), nodes, order,
-				new RunSettings("Europe/Berlin", 86_400, false), new RunLimits(20, 5, 1000, 500, 6, 10_000));
+				connectors, operations, new RunSettings("Europe/Berlin", 86_400, false),
+				new RunLimits(20, 5, 1000, 500, 6, 10_000));
+	}
+
+	private static JobMessage aJobMessageWithConnectors() {
+		String url = "http://proxy.acme.com:3128";
+		return aJobMessage(nodes(NODES), ORDER,
+				Map.of("6f1c2a", aConnector(new ProxyData(url, "oc-proxy", List.of("localhost", "*.acme.com"))),
+						"8b20d4", aConnector(new ProxyData(url, null, List.of())), "c3e5f7", aConnector(null)),
+				Map.of("getTickets_1", SEARCH, "getTickets_2", LIST_WITH_A_HEADER, "getTickets_3", LIST_WITH_A_FIELD));
+	}
+
+	/** A field with a name at the top level, or in an object. */
+	private static Field aField(String name, String type, Object defaultValue) {
+		return new Field(name, null, type, null, null, null, null, null, defaultValue);
+	}
+
+	/** The config has a computed item with an encode, and 2 step items: the lifetime is a number, and then a text. */
+	private static ConnectorData aConnector(ProxyData proxy) {
+		return new ConnectorData(
+				List.of(new ConfigItem("url", "public", true, null, null, null),
+						new ConfigItem("username", "public", null, null, null, null),
+						new ConfigItem("apiKey", "protected", null, null, null, null),
+						new ConfigItem("basicAuth", "private", null, "base64", null, "{username}:{apiKey}"),
+						new ConfigItem("token", "private", null, null, 3600, "{#login.body.$.access_token}"),
+						new ConfigItem("session", "private", null, null, "{#login.body.$.expires_in}",
+								"{#login.header.$.X-Session}")),
+				List.of(LOGIN), Map.of("url", "https://tickets.example.com", "api.version", ""),
+				Set.of("https://tickets.example.com:443", "http://localhost:8080"), 45, false, proxy);
+	}
+
+	/** The place of each object of the 2 parts that is not {@link #KEYED_BY_DATA}, also inside another one. */
+	private static List<JsonPointer> objectsOfTheConnectorsAndTheOperations(JsonNode json) {
+		List<JsonPointer> objects = new ArrayList<>();
+		Deque<JsonPointer> open = new ArrayDeque<>(
+				List.of(JsonPointer.compile("/connectors"), JsonPointer.compile("/operations")));
+		while (!open.isEmpty()) {
+			JsonPointer place = open.pop();
+			JsonNode value = json.at(place);
+			if (value.isObject() && !KEYED_BY_DATA.contains(place.last().getMatchingProperty())) {
+				objects.add(place);
+			}
+			value.properties().forEach(field -> open.push(place.appendProperty(field.getKey())));
+			for (int index = 0; value.isArray() && index < value.size(); index++) {
+				open.push(place.appendIndex(index));
+			}
+		}
+		return objects;
 	}
 
 	private static Map<String, Object> nodes(String json) {

@@ -83,7 +83,8 @@ public final class SealedJobMessages {
 		return new JobMessage(RUN, TenantId.of("acme"), "user", START_BEFORE,
 				Map.of("request_1",
 						Map.of("type", "request", "method", "GET", "url", "https://api.example.com/tickets?key=k-4711")),
-				List.of(new OrderEntry.Step("request_1")), new RunSettings("Europe/Berlin", 86_400, false),
+				List.of(new OrderEntry.Step("request_1")), Map.of(), Map.of(),
+				new RunSettings("Europe/Berlin", 86_400, false),
 				new RunLimits(20, 5, 1000, 500, 5, 10_000));
 	}
 

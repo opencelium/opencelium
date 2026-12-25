@@ -22,13 +22,23 @@ From task 4, an example test helps with the hand tests, because a person cannot 
 - **Criteria:** WRS-08 (the key of a run), WRS-09. **Status:** done
 
 ## Task 5: feat(core): add the connectors to the job message
-- **Criteria:** WRS-08 (the `protected` items, the proxy password)
-- **Read:** plan: Modules and packages, Interfaces and contracts (the secrets, the data of a run), decision 7; architecture: 3.4, 6.5, decisions 14, 33, 39, 44, 46, 50, 52, 53, 62, 73
-- **Function:** The job message holds the data of each connector of the workflow, and its secrets only as ciphertexts. A run whose data core cannot read fails with `data-not-readable`.
-- **Tests:** RunSecretsTest (unit, `core.secrets.run`); JobMessageConnectorIntegrationTest, JobMessageSecretLogTest, JobMessageExampleTest (full application, `core.dispatch`)
-- **Hand test:** 1. Run the example test with a connector; expect its values, addresses, proxy and authentication steps. 2. Search the opened data for the password; expect only a ciphertext. 3. Decrypt that ciphertext in the example test; expect the password. 4. Damage the stored secret and start; expect `data-not-readable`. 5. Search the application log for the password; expect nothing.
-- **Size:** approximately 400 lines
+- **Criteria:** WRS-08 (no secret of a connector in the job message)
+- **Read:** plan: Modules and packages, Interfaces and contracts (the bytes of a job message, the data of a run); architecture: 3.4, 6.5, decisions 33, 39, 44, 46, 50, 52, 53, 62, 73
+- **Function:** The job message holds the data of each connector of the workflow without its secrets, and the invoker operation of each `operation` node.
+- **Tests:** JobMessageFormTest (unit, `common.transport`); JobMessageConnectorIntegrationTest, JobMessageExampleTest (full application, `core.dispatch`)
+- **Hand test:** 1. Run the example test with a connector; expect its values, addresses, proxy and authentication steps. 2. Search the opened data for the password and the proxy password; expect nothing.
+- **Size:** approximately 450 lines
 - **Depends on:** tasks 2, 4
+- **Status:** in work
+
+## Task 5a: feat(core): add the secrets of the connectors to the job message
+- **Criteria:** WRS-08 (the ciphertexts of the `protected` items and of the proxy password)
+- **Read:** plan: Modules and packages, Interfaces and contracts (the secrets, the data of a run), decision 7; architecture: 3.4, 6.5, decisions 14, 33, 44, 46, 50, 52, 53, 73
+- **Function:** The job message holds each secret of a connector as a ciphertext. A run whose data core cannot read fails with `data-not-readable`.
+- **Tests:** RunSecretsTest (unit, `core.secrets.run`); RunSecretCipherTest (unit, `execution.secrets`); SecretPlaceTest, JobMessageFormTest (unit, `common.transport`); JobMessageConnectorIntegrationTest, JobMessageSecretLogTest, JobMessageExampleTest (full application, `core.dispatch`)
+- **Hand test:** 1. Run the example test with a connector; expect a ciphertext for the password. 2. Decrypt that ciphertext in the example test; expect the password. 3. Damage the stored secret and start; expect `data-not-readable`. 4. Search the application log for the password; expect nothing.
+- **Size:** approximately 350 lines
+- **Depends on:** task 5
 - **Status:** open
 
 ## Task 6: feat(core): add the global variables to the job message
@@ -38,7 +48,7 @@ From task 4, an example test helps with the hand tests, because a person cannot 
 - **Tests:** RunGlobalVariableIntegrationTest, JobMessageGlobalVariableIntegrationTest, JobMessageSecretLogTest, JobMessageExampleTest (full application, `core.dispatch`)
 - **Hand test:** 1. Use a global variable without `execute` for the owner; expect `global-variable-not-usable`. 2. Give it a workflow limit without this workflow; expect the same code. 3. Run the example test with a global variable of 34 digits; expect the same number. 4. Use a secret global variable; expect a ciphertext and its addresses. 5. Set a global proxy; expect it in the opened data.
 - **Size:** approximately 350 lines
-- **Depends on:** task 5
+- **Depends on:** task 5a
 - **Status:** open
 
 ## Task 7: feat(core): limit the job messages of the waiting runs
