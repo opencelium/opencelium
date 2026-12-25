@@ -83,6 +83,11 @@ class MongoConnectionTest {
 	}
 
 	@Test
+	void redactShowsTheHostWhenOnlyTheSlashOfThePasswordIsNotEncoded() {
+		assertThat(MongoConnection.redact("mongodb://oc:s3/cret@db.example/oc")).isEqualTo("mongodb://****@db.example/oc");
+	}
+
+	@Test
 	void redactShowsAnAddressWithoutALogin() {
 		for (String uri : List.of("mongodb://localhost", "mongodb://db.example:27017/oc?appName=me%40home",
 				"mongodb://a.example:27017,b.example,c.example:65535/oc?replicaSet=rs0", "mongodb://[::1]:27017/oc",

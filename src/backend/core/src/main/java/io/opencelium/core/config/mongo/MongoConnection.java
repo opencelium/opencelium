@@ -2,6 +2,7 @@ package io.opencelium.core.config.mongo;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -34,6 +35,12 @@ public record MongoConnection(ConnectionString connectionString, String database
 
 	/** At most one {@code @}, which ends the login: no {@code /} and no {@code ?} stands between the scheme and it. */
 	private static final Pattern AT_SIGN_ONLY_AFTER_LOGIN = Pattern.compile("(?:[^:/?@]+://)?(?:[^/?@]*@)?[^@]*");
+
+	/** The text between the scheme and the first {@code /} or {@code ?}: the hosts, when there is no login. */
+	private static final Pattern ADDRESS = Pattern.compile("^[^:/?]+://([^/?]*)");
+
+	/** A name, an IPv4 address or an IPv6 address in brackets, with an optional port. */
+	private static final Pattern HOST_AND_PORT = Pattern.compile("(?:\\[[^\\]]*]|[^:]*)(?::\\d{1,5})?");
 
 	public MongoConnection {
 		Objects.requireNonNull(connectionString, "connectionString");
@@ -80,7 +87,7 @@ public record MongoConnection(ConnectionString connectionString, String database
 	 * because the driver logs the options that it does not know, which can be a part of the password.
 	 */
 	public static String redact(String uri) {
-		if (uri.strip().regionMatches(true, 0, SRV_SCHEME, 0, SRV_SCHEME.length()) || hasMisplacedAtSign(uri)) {
+		if (isSrv(uri) || hasMisplacedAtSign(uri) || hasLoginWithoutAtSign(uri)) {
 			return maskUnparsed(uri);
 		}
 		try {
@@ -103,11 +110,35 @@ public record MongoConnection(ConnectionString connectionString, String database
 	}
 
 	/**
+	 * Whether {@code uri} has no {@code @}, and the text after the scheme is no list of hosts: a port that is not a
+	 * number, a port of a {@code mongodb+srv} host, or an encoded {@code @}. The text can then be a login whose
+	 * {@code @} is missing or encoded too. A user name with a password of 1 to 5 digits looks the same as a host with
+	 * a port, so this method cannot find it.
+	 */
+	static boolean hasLoginWithoutAtSign(String uri) {
+		Matcher address = ADDRESS.matcher(uri);
+		if (uri.contains("@") || !address.find()) {
+			return false;
+		}
+		String hosts = address.group(1);
+		return hosts.contains("%40") || isSrv(uri) && hosts.contains(":")
+				|| Arrays.stream(hosts.split(",")).anyMatch(host -> !HOST_AND_PORT.matcher(host).matches());
+	}
+
+	private static boolean isSrv(String uri) {
+		return uri.strip().regionMatches(true, 0, SRV_SCHEME, 0, SRV_SCHEME.length());
+	}
+
+	/**
 	 * Masks input that the driver cannot parse or would misread: everything up to the last {@code @} and secret option
-	 * values. Over-masks on purpose; a garbled address in an error is acceptable, a leaked password is not. A control
-	 * character shows as {@code ?}, because the text reaches a terminal in the start error.
+	 * values, or everything after the scheme when a login has no {@code @} that shows where it ends. Over-masks on
+	 * purpose; a garbled address in an error is acceptable, a leaked password is not. A control character shows as
+	 * {@code ?}, because the text reaches a terminal in the start error.
 	 */
 	static String maskUnparsed(String uri) {
+		if (hasLoginWithoutAtSign(uri)) {
+			return TerminalText.printable(uri.substring(0, uri.indexOf("://")) + "://****");
+		}
 		// What looks like a secret option can be a part of the password, so its '@' stays for the second step.
 		String optionsMasked = SECRET_OPTION.matcher(uri).replaceAll(option -> Matcher
 				.quoteReplacement(option.group(1) + (option.group().contains("@") ? "****@" : "****")));

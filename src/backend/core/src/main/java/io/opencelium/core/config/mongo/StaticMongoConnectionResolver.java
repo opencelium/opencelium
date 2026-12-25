@@ -174,6 +174,11 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 					+ "' has a special character that is not URL-encoded: " + ENCODING_HINT
 					+ ". Write an '@' in the database name or in an option as %40.");
 		}
+		if (MongoConnection.hasLoginWithoutAtSign(uri)) {
+			throw new BootstrapPropertyException(MONGODB_URI, "'" + MongoConnection.maskUnparsed(uri)
+					+ "' has a port that is not a number, or a login without the '@' before the host: " + ENCODING_HINT
+					+ ". Only the '@' before the host stays as it is.");
+		}
 		ConnectionString connectionString;
 		try {
 			connectionString = new ConnectionString(uri);
