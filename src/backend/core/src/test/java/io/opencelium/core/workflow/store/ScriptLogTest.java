@@ -1,6 +1,8 @@
 package io.opencelium.core.workflow.store;
 
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.AbstractList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -31,15 +33,20 @@ import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
+import io.opencelium.execution.script.InputName;
+import io.opencelium.execution.script.ScriptEngine;
+import io.opencelium.execution.script.WaitBudget;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
  * An operator can set the root logger to TRACE. A make then examines a script with a syntax error, a script that closes its
  * function and a script that is too deep for the script engine. The exceptions of the library of the script engine hold the
  * full code, and the message of an error in the response can hold a word of it. No log line and no output of the process
- * holds a part of the code. The test sets only the root logger, so each logger with a level in the configuration of core
- * keeps it.
+ * holds a part of the code. When the script engine itself fails, its log line has only the classes of the failure.
+ * <p>
+ * The tests set only the root logger, so each logger with a level in the configuration of core keeps it.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -64,6 +71,9 @@ class ScriptLogTest {
 
 	@Autowired
 	TenantDocuments documents;
+
+	@Autowired
+	ScriptEngine scriptEngine;
 
 	private final LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
 
@@ -96,6 +106,36 @@ class ScriptLogTest {
 		assertThat(output.getAll()).as("the log").doesNotContain(marker)
 			.doesNotContainIgnoringCase(Bytes.asHexadecimalNumbers(marker))
 			.doesNotContain(Bytes.asDecimalNumbers(marker));
+	}
+
+	/** The list of the inputs fails in place of QuickJS, because no code is known that makes QuickJS itself fail. */
+	@Test
+	void checkLogsOnlyTheClassesOfTheFailureWhenTheScriptEngineFails(CapturedOutput output) {
+		String marker = "Marker" + UUID.randomUUID().toString().replace("-", "");
+		List<InputName> failing = new AbstractList<>() {
+
+			@Override
+			public InputName get(int index) {
+				throw new UnsupportedOperationException(marker, new ArithmeticException(marker));
+			}
+
+			@Override
+			public int size() {
+				return 1;
+			}
+
+		};
+		logging.setLogLevel(LoggingSystem.ROOT_LOGGER_NAME, LogLevel.TRACE);
+
+		assertThatExceptionOfType(IllegalStateException.class).isThrownBy(
+				() -> scriptEngine.check("return '" + marker + "';", failing, new WaitBudget(Duration.ofSeconds(10))));
+
+		assertThat(output.getAll().lines()).as("the log line of the failure")
+			.filteredOn(line -> line.contains(" ERROR "))
+			.singleElement()
+			.asString()
+			.contains("java.lang.UnsupportedOperationException", "java.lang.ArithmeticException");
+		assertThat(output.getAll()).as("the log").doesNotContain(marker);
 	}
 
 	private MvcTestResult make(LoggedInUser owner, String code) {

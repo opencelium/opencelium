@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
@@ -285,7 +286,7 @@ class AdminLimitRulesTest {
 	private static CheckResponse make(ObjectNode workflow, AdminSettings limits) {
 		return WorkflowRules
 			.examineNew(bodyOf(workflow), limits, UnaryOperator.identity(), UnaryOperator.identity(),
-					GlobalVariableRules::eachUsable)
+					GlobalVariableRules::eachUsable, Optional.empty())
 			.toResponse();
 	}
 

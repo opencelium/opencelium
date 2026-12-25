@@ -8,7 +8,8 @@ import org.springframework.http.ResponseEntity;
  * The error responses of the workflow endpoints. Each has the problem-details form of RFC 9457 with the extra field
  * {@value #CODE_FIELD}: the HTTP client reads the code, not the text. The text of an error is fixed, so a response
  * never repeats a value of the body: a value can be a credential. The error {@code invalid-workflow} has the 2 more
- * fields {@value #ERRORS_FIELD} and {@value #WARNINGS_FIELD}, which name the parts of the workflow and never a value.
+ * fields {@value #ERRORS_FIELD} and {@value #WARNINGS_FIELD}, which name the parts of the workflow and never a value. The 1
+ * exception is a syntax error in a script, whose message can repeat a word of the code for its sender.
  * The errors {@code invalid-patch} and {@code patch-failed} have the 1 more field {@value #OPERATION_FIELD}.
  */
 public enum WorkflowError {
@@ -83,6 +84,14 @@ public enum WorkflowError {
 	 */
 	REVISION_MISMATCH(HttpStatus.PRECONDITION_FAILED, "revision-mismatch",
 			"The header If-Match is not the revision number of the workflow. Read the workflow again."),
+
+	/**
+	 * Core examines the code of only a few scripts at the same time, and the scripts of the request waited for a free place
+	 * longer than the limit. Core kept nothing, and the same request can succeed later.
+	 */
+	SCRIPTS_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "scripts-busy",
+			"Core is busy with the scripts of other requests and did not examine the scripts of this workflow in time. Core"
+					+ " kept nothing. Try again later."),
 
 	/**
 	 * The check ended with an unexpected error. The text says nothing of the cause, because the text of an exception

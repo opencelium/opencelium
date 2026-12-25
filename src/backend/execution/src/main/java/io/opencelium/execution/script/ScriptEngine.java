@@ -27,8 +27,8 @@ public interface ScriptEngine {
 	 *                               keeps its interrupt flag, and the exception has no cause. Also when the script engine
 	 *                               closes before the end of the call, and for each call after that.
 	 * @throws IllegalStateException when the script engine fails for a different reason than the code or a limit. The message
-	 *                               has only the class of the failure, and the exception has no cause, because the text of
-	 *                               the failure can hold a part of the code.
+	 *                               has only the class of the failure and the class of its cause, and the exception has no
+	 *                               cause, because the text of the failure can hold a part of the code.
 	 */
 	ScriptCheck check(String code, List<InputName> inputs, WaitBudget wait);
 

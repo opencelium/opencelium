@@ -8,19 +8,21 @@ import java.time.Duration;
  */
 public final class WaitBudget {
 
+	private Duration remaining;
+
 	/** @param limit the longest wait of the request */
 	public WaitBudget(Duration limit) {
-		throw new UnsupportedOperationException();
+		this.remaining = limit;
 	}
 
 	/** @return the time that the request can still wait; zero when it waited as long as the limit or longer */
 	public Duration remaining() {
-		throw new UnsupportedOperationException();
+		return remaining;
 	}
 
 	/** @param waited the time that the request waited for a free thread */
 	public void take(Duration waited) {
-		throw new UnsupportedOperationException();
+		remaining = waited.compareTo(remaining) < 0 ? remaining.minus(waited) : Duration.ZERO;
 	}
 
 }

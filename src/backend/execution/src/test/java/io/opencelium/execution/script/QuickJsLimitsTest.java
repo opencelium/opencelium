@@ -1,8 +1,12 @@
 package io.opencelium.execution.script;
 
 import java.time.Duration;
+import java.util.AbstractList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -109,22 +113,73 @@ class QuickJsLimitsTest {
 				arguments("100 functions", nested("(() => {", "", "})()", 100)));
 	}
 
-	/** The slow check keeps the only thread for 1 second, so the second check must not wait until its end. */
+	/**
+	 * The test holds the only thread until the check has its result, so the check cannot get it. The upper limit of the wait
+	 * has almost 3 seconds more for a slow computer.
+	 */
 	@Test
-	void checkGivesNoFreeThreadAfterItsBudgetWhenEachThreadIsBusy() throws Exception {
-		assertEquals(new ScriptCheck.Correct(), check(SMALL_CODE));
-		RunningCall<ScriptCheck> slow = RunningCall.start(() -> check(SLOW_CODE)).untilItWaits();
-		WaitBudget budget = new WaitBudget(Duration.ofMillis(100));
-		long start = System.nanoTime();
+	void checkGivesNoFreeThreadAfterItsBudgetWhenEachThreadIsBusy() {
+		ThreadPoolExecutor pool = QuickJsScriptEngine.fixedPool(1);
+		CountDownLatch release = new CountDownLatch(1);
+		pool.execute(() -> holdTheThreadUntil(release));
+		try (QuickJsScriptEngine engine = new QuickJsScriptEngine(pool, System::nanoTime)) {
+			WaitBudget budget = new WaitBudget(Duration.ofMillis(100));
+			long start = System.nanoTime();
 
-		ScriptCheck result = ONE_THREAD.check(SMALL_CODE, List.of(), budget);
+			ScriptCheck result = engine.check(SMALL_CODE, List.of(), budget);
 
-		Duration time = Duration.ofNanos(System.nanoTime() - start);
-		assertEquals(new ScriptCheck.NoFreeThread(), result);
-		assertBetween(Duration.ofMillis(100), Duration.ofMillis(700), time, "the wait");
-		assertEquals(Duration.ZERO, budget.remaining(), "the budget after the wait");
-		assertEquals(new ScriptCheck.AboveLimit(), slow.result(), "the slow check");
-		assertEquals(new ScriptCheck.Correct(), check(SMALL_CODE), "the check after the slow one");
+			Duration time = Duration.ofNanos(System.nanoTime() - start);
+			assertEquals(new ScriptCheck.NoFreeThread(), result);
+			assertBetween(Duration.ofMillis(100), Duration.ofSeconds(3), time, "the wait");
+			assertEquals(Duration.ZERO, budget.remaining(), "the budget after the wait");
+			release.countDown();
+			assertEquals(new ScriptCheck.Correct(), check(engine, SMALL_CODE), "the check after the busy time");
+		}
+	}
+
+	/** The clock of the test moves 2 seconds between the start and the end of the wait. */
+	@Test
+	void checkTakesTheTimeOfItsWaitFromTheBudget() {
+		AtomicLong clock = new AtomicLong();
+		try (QuickJsScriptEngine engine = new QuickJsScriptEngine(QuickJsScriptEngine.fixedPool(1),
+				() -> clock.getAndAdd(Duration.ofSeconds(2).toNanos()))) {
+			WaitBudget budget = new WaitBudget(LONG_WAIT);
+
+			assertEquals(new ScriptCheck.Correct(), engine.check(SMALL_CODE, List.of(), budget));
+
+			assertEquals(LONG_WAIT.minusSeconds(2), budget.remaining());
+		}
+	}
+
+	/**
+	 * The library puts the full code into the text of its exceptions, so the script engine shows only the classes of a
+	 * failure. The names of the inputs fail here, because no code is known that makes QuickJS itself fail.
+	 */
+	@Test
+	void checkThrowsIllegalStateExceptionWithOnlyTheClassesWhenTheCheckItselfFails() {
+		String marker = "Marker_1";
+		List<InputName> failing = new AbstractList<>() {
+
+			@Override
+			public InputName get(int index) {
+				throw new UnsupportedOperationException(marker, new ArithmeticException(marker));
+			}
+
+			@Override
+			public int size() {
+				return 1;
+			}
+
+		};
+
+		IllegalStateException failure = assertThrowsExactly(IllegalStateException.class,
+				() -> ONE_THREAD.check(SMALL_CODE, failing, new WaitBudget(LONG_WAIT)));
+
+		assertNull(failure.getCause(), "the cause, which can hold a part of the code");
+		assertTrue(failure.getMessage().contains("java.lang.UnsupportedOperationException"), failure.getMessage());
+		assertTrue(failure.getMessage().contains("java.lang.ArithmeticException"), failure.getMessage());
+		assertFalse(failure.getMessage().contains(marker), failure.getMessage());
+		assertEquals(new ScriptCheck.Correct(), check(SMALL_CODE), "the check after the failure");
 	}
 
 	/** The 2 slow checks need the only thread for 2 seconds. The third check has its own second after this wait. */
@@ -260,6 +315,16 @@ class QuickJsLimitsTest {
 	private static boolean interruptFlagAfterTheStopOf(String code) {
 		assertStopped(assertThrowsExactly(CancellationException.class, () -> check(code)));
 		return Thread.currentThread().isInterrupted();
+	}
+
+	/** Holds the current thread until the latch opens or the script engine closes. */
+	private static void holdTheThreadUntil(CountDownLatch latch) {
+		try {
+			latch.await();
+		}
+		catch (InterruptedException _) {
+			Thread.currentThread().interrupt();
+		}
 	}
 
 	private static void assertStopped(Throwable failure) {

@@ -21,6 +21,12 @@ public sealed interface ScriptCheck {
 	 */
 	record Incorrect(String cause, Integer line) implements ScriptCheck {
 
+		/** Shows the line only. */
+		@Override
+		public String toString() {
+			return "Incorrect[line=" + line + "]";
+		}
+
 	}
 
 	/** The check was above its limit of time or memory, or the code is too deep for the script engine. */
