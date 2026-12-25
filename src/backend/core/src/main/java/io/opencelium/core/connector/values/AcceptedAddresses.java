@@ -1,5 +1,6 @@
 package io.opencelium.core.connector.values;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -65,7 +66,8 @@ final class AcceptedAddresses {
 	 * @return {@code true} when the new addresses have an address that the stored addresses lack
 	 */
 	static boolean isNew(List<String> stored, List<String> after) {
-		return !Set.copyOf(stored).containsAll(after);
+		// Not Set.copyOf: an OpenCelium user can choose many hosts with 1 hash code, and only a HashSet stays fast then.
+		return !new HashSet<>(stored).containsAll(after);
 	}
 
 }

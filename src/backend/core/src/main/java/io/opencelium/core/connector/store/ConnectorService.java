@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -791,10 +792,11 @@ public final class ConnectorService implements SharedResource {
 	private ConnectorForTest forTest(ConnectorDocument stored, TenantId tenant) {
 		Map<String, String> secretIdsByItem = secretIdsByItem(stored);
 		String proxyPasswordId = storedProxySecretId(stored);
+		// Not Set.copyOf: an OpenCelium user can choose many hosts with 1 hash code, and only a HashSet stays fast then.
+		Set<String> addresses = new HashSet<>(stored.addresses());
 		return new ConnectorForTest(stored.id(), stored.invoker(), stored.timeoutSeconds(),
-				stored.tlsCertificateCheck(), storedValuesOf(stored.values()), Set.copyOf(stored.addresses()),
-				stored.revision(), () -> SecretReads.texts(secrets, tenant, secretIdsByItem),
-				ConnectorDocument.proxyOf(stored.proxy()),
+				stored.tlsCertificateCheck(), storedValuesOf(stored.values()), addresses, stored.revision(),
+				() -> SecretReads.texts(secrets, tenant, secretIdsByItem), ConnectorDocument.proxyOf(stored.proxy()),
 				() -> proxyPasswordId == null ? null : secrets.read(new SecretReference(tenant, proxyPasswordId)));
 	}
 
