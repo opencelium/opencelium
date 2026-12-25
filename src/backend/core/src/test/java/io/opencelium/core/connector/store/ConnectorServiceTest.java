@@ -2,6 +2,7 @@ package io.opencelium.core.connector.store;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -48,9 +49,11 @@ import io.opencelium.core.invoker.items.InvokerItems;
 import io.opencelium.core.invoker.items.InvokerParts;
 import io.opencelium.core.invoker.items.ItemAccess;
 import io.opencelium.core.user.UsernameLookup;
+import io.opencelium.execution.testsupport.fixture.HashCodes;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -102,6 +105,8 @@ import static org.mockito.Mockito.never;
  * stay, and no secret ID. A connector that the sender cannot see gives the result of an unknown key and deletes
  * nothing, and an access level below delete gives the refusal of the access control without a key and deletes
  * nothing. The delete decrypts no secret.
+ * <p>
+ * The read of a connector for its test ends in a short time also when many of its addresses have 1 hash code.
  * <p>
  * The delete of a list of connectors deletes each connector of the list or none. Core examines each key before the
  * first delete: a key without a connector that the sender can see is a result that names that key, and an access level
@@ -1070,6 +1075,24 @@ class ConnectorServiceTest {
 				.doesNotContain(STORED_WEBHOOK_ID));
 		assertThat(warningsWith(output, SECOND_KEY)).as("the warnings with the key of the second connector").isEmpty();
 		assertThat(output.getAll()).as("the log").doesNotContain(STORED_API_KEY_ID);
+	}
+
+	@Test
+	void readForTestEndsInAShortTimeWhenManyAddressesHaveOneHashCode() {
+		List<String> addresses = HashCodes.hostsWithOneHashCode(131_072)
+			.map(host -> "https://" + host + ".example.com:443")
+			.toList();
+		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY)).willReturn(Optional
+			.of(new ConnectorDocument(CONNECTOR_KEY, TENANT.value(), OWNER.userId(), "Desk Prod", "desk prod", null,
+					INVOKER_KEY, 30, true, null, List.of(), addresses, null, List.of(), REVISION)));
+		given(access.require(eq(OWNER.userId()), any(), eq(AccessLevel.EXECUTE)))
+			.willReturn(Optional.of(AccessLevel.ADMIN));
+
+		Optional<ConnectorForTest> found = assertTimeoutPreemptively(Duration.ofSeconds(5),
+				() -> service.readForTest(OWNER, CONNECTOR_KEY));
+
+		assertThat(found).hasValueSatisfying(
+				connector -> assertThat(connector.addresses()).as("the addresses").isEqualTo(new HashSet<>(addresses)));
 	}
 
 	/**

@@ -1,5 +1,6 @@
 package io.opencelium.core.connector.values;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,8 +17,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.opencelium.core.invoker.items.InvokerItem;
 import io.opencelium.core.invoker.items.InvokerParts;
 import io.opencelium.core.invoker.items.ItemAccess;
+import io.opencelium.execution.testsupport.fixture.HashCodes;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -421,6 +424,20 @@ class ConnectorValuesTest {
 		assertThat(change).isInstanceOfSatisfying(ValueChange.Accepted.class,
 				accepted -> assertThat(accepted.addresses()).as("the accepted addresses")
 					.containsExactly("https://old:443"));
+	}
+
+	/** An OpenCelium user chooses the hosts of an invoker. */
+	@Test
+	void changeEndsInAShortTimeWhenManyAddressesHaveOneHashCode() {
+		List<String> urls = HashCodes.hostsWithOneHashCode(131_072).map(host -> "https://" + host + ".example.com").toList();
+		List<String> stored = urls.stream().map(url -> url + ":443").toList();
+
+		ValueChange change = assertTimeoutPreemptively(Duration.ofSeconds(5),
+				() -> values.change(new InvokerParts(List.of(), urls), new StoredValues(Map.of(), Set.of()), stored,
+						Map.of(), true, false, true));
+
+		assertThat(change).isInstanceOfSatisfying(ValueChange.Accepted.class,
+				accepted -> assertThat(accepted.addresses()).as("the accepted addresses").isEqualTo(stored));
 	}
 
 	/** The item as the read of a connector gets it: the name, the access and the required flag, no default value. */

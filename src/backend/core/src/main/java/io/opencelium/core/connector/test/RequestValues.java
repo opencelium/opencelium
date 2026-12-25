@@ -1,5 +1,6 @@
 package io.opencelium.core.connector.test;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +29,8 @@ record RequestValues(List<ConfigItem> config, Map<String, String> publicValues,
 
 	public RequestValues {
 		config = List.copyOf(config);
-		publicValues = Map.copyOf(publicValues);
+		// Not Map.copyOf: an OpenCelium user can choose many names with 1 hash code, and only a HashMap stays fast then.
+		publicValues = Collections.unmodifiableMap(new HashMap<>(publicValues));
 	}
 
 	/**

@@ -1,6 +1,7 @@
 package io.opencelium.core.invoker.legacy;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -134,7 +135,8 @@ final class InvokerPartConversion {
 				}
 			}
 		}
-		return Set.copyOf(names);
+		// Not Set.copyOf: an OpenCelium user can choose many names with 1 hash code, and only a HashSet stays fast then.
+		return Collections.unmodifiableSet(names);
 	}
 
 	/** The element {@code tags} with a {@code tag} for each {@code item}; another child element stays as it is. */

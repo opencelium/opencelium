@@ -1,10 +1,14 @@
 package io.opencelium.core.connector.store;
 
 import java.time.Instant;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import io.opencelium.core.connector.store.ConnectorDocument.StoredSession;
 
@@ -51,7 +55,8 @@ public final class KeptSession {
 	KeptSession(long invokerRevision, Map<String, Instant> ends, Function<Set<String>, Map<String, String>> reader,
 			StoredSession stored) {
 		this.invokerRevision = invokerRevision;
-		this.ends = Map.copyOf(ends);
+		// Not Map.copyOf: an OpenCelium user can choose many names with 1 hash code, and only a HashMap stays fast then.
+		this.ends = Collections.unmodifiableMap(new HashMap<>(ends));
 		this.reader = reader;
 		this.stored = stored;
 	}
@@ -71,11 +76,12 @@ public final class KeptSession {
 		if (invoker != invokerRevision) {
 			return Map.of();
 		}
-		Set<String> valid = Set.copyOf(items.stream().filter(item -> {
+		// A HashSet and no immutable set, for the same reason as the HashMap of the end times.
+		Set<String> valid = items.stream().filter(item -> {
 			Instant end = ends.get(item);
 			return end != null && end.isAfter(now);
-		}).toList());
-		return valid.isEmpty() ? Map.of() : reader.apply(valid);
+		}).collect(Collectors.toCollection(HashSet::new));
+		return valid.isEmpty() ? Map.of() : reader.apply(Collections.unmodifiableSet(valid));
 	}
 
 	/**

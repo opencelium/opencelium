@@ -1,5 +1,6 @@
 package io.opencelium.core.invoker.rules;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -11,11 +12,13 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.core.invoker.check.InvokerCheckRun.Found;
+import io.opencelium.execution.testsupport.fixture.HashCodes;
 
 import static io.opencelium.core.invoker.check.InvokerCheckRun.changed;
 import static io.opencelium.core.invoker.check.InvokerCheckRun.errorsOf;
 import static io.opencelium.core.invoker.check.InvokerCheckRun.example;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -44,7 +47,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * </ul>
  * Each test changes parts of the example file, so that the file has exactly the errors of those parts. An error in an
  * attribute has the path of the attribute, and an error of the parameter as a whole has the path of the parameter. The
- * errors are in the order of the file.
+ * errors are in the order of the file. Many path parameters whose names have 1 hash code do not make the check slow.
  */
 class ParameterRulesTest {
 
@@ -492,6 +495,19 @@ class ParameterRulesTest {
 		assertThat(errorsOf(file)).containsExactly(
 				new Found(11, PARAM_1 + "/@required", "path-parameter-not-required"),
 				new Found(29, OPERATION_2 + "/request/params/param[1]", "missing-items"));
+	}
+
+	/** The time includes the read of the file, which has about 13 MB. */
+	@Test
+	void checkEndsInAShortTimeWhenManyPathParametersHaveOneHashCode() {
+		List<String> names = HashCodes.textsWithOneHashCode(131_072).toList();
+		String file = changed(
+				params1(names.stream().map(name -> "<param name=\"" + name + "\" in=\"path\"/>").toArray(String[]::new)),
+				REQUEST_1, request1("{url}/:" + String.join("/:", names)));
+
+		List<Found> errors = assertTimeoutPreemptively(Duration.ofSeconds(10), () -> errorsOf(file));
+
+		assertThat(errors).isEmpty();
 	}
 
 	/**

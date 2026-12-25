@@ -132,7 +132,8 @@ final class ParameterRules implements RuleSet {
 				unnamed.add(parameter.name());
 			}
 		}
-		Set<String> names = Set.copyOf(unnamed);
+		// Not Set.copyOf: an OpenCelium user can choose many names with 1 hash code, and only a HashSet stays fast then.
+		Set<String> names = new HashSet<>(unnamed);
 		boolean unknown = readNames(request.url(), names, unnamed);
 		if (!unknown && unnamed.isEmpty()) {
 			return;

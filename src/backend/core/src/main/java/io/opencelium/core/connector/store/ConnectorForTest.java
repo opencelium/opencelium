@@ -1,5 +1,7 @@
 package io.opencelium.core.connector.store;
 
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -33,7 +35,8 @@ public record ConnectorForTest(String key, String invoker, int timeoutSeconds, b
 		ConnectorProxy proxy, Supplier<byte[]> proxyPassword) {
 
 	public ConnectorForTest {
-		addresses = Set.copyOf(addresses);
+		// Not Set.copyOf: an OpenCelium user can choose many hosts with 1 hash code, and only a HashSet stays fast then.
+		addresses = Collections.unmodifiableSet(new HashSet<>(addresses));
 	}
 
 	/**
