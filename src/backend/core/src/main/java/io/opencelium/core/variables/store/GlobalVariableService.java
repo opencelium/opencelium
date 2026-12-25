@@ -77,7 +77,7 @@ import io.opencelium.core.variables.use.WorkflowKeyAccess;
  * and the stored ACL entries through it, and each of the 2 operations asks the access control for the access level
  * {@code admin}. A global variable accepts each access level in an ACL entry.
  * <p>
- * The check of a workflow reads the global variables that the workflow names with {@link #findForCheck}. That read also
+ * The check of a workflow reads the global variables that the workflow names with {@link #forEachForCheck}. That read also
  * finds a global variable without an access level for the OpenCelium user, because the check must know a secret one. It
  * gives a value and the addresses of a secret only to an OpenCelium user with the access level {@code execute}.
  * <p>
@@ -85,7 +85,7 @@ import io.opencelium.core.variables.use.WorkflowKeyAccess;
  * level and of the workflow limit, and the value, come from the same read.
  * <p>
  * The class, {@link #readForChange}, {@link #update} and {@link #delete} are public because the part {@code edit} uses
- * them, {@link #findForCheck} is public because the part {@code facts} uses it, and {@link #forEachForRun} is public
+ * them, {@link #forEachForCheck} is public because the part {@code facts} uses it, and {@link #forEachForRun} is public
  * because the part {@code runs} uses it. The operations of {@link SharedResource} are public, because the part
  * {@code access} gives this service to the share service.
  */
@@ -309,24 +309,24 @@ public class GlobalVariableService implements SharedResource {
 	}
 
 	/**
-	 * Reads the global variables of the current tenant with these names, of each owner, for the check of a workflow of an
-	 * OpenCelium user. The read is 1 query for all names, and it decrypts no secret. A name is case-sensitive.
+	 * Gives the global variables of the current tenant with these names, of each owner, to the action, for the check of a
+	 * workflow of an OpenCelium user. The action gets them 1 at a time and in no order. The read is 1 query for all names,
+	 * and it decrypts no secret. A name is case-sensitive. The values of all global variables together can be too large
+	 * for the memory, so the action must keep no value.
 	 *
 	 * @param user        the OpenCelium user whose access level counts
 	 * @param workflowKey the key of the workflow, for the workflow limits; {@code null} for a workflow that has no key yet
-	 * @param names       the names in the workflow
-	 * @param withValues  {@code true} when the caller needs the values; without them, the values stay in the database
-	 * @return the global variables with these names; a name that no global variable of the current tenant has gives
-	 *         nothing
+	 * @param names       the names in the workflow; no name makes no query
+	 * @param withValues  {@code true} when the action needs the values; without them, the values stay in the database
+	 * @param action      gets each global variable with 1 of these names; it gets nothing for a name that no global
+	 *                    variable of the current tenant has
 	 * @throws IllegalStateException when a stored ACL entry or a stored value of 1 of these global variables is
 	 *                               unreadable
 	 */
-	public List<GlobalVariableForCheck> findForCheck(UserPrincipal user, String workflowKey, Set<String> names,
-			boolean withValues) {
-		return variables.findSummariesByNames(names, withValues)
-			.stream()
-			.map(stored -> forCheck(stored, workflowKey, canUse(access.levelOf(user.userId(), stored.rule()))))
-			.toList();
+	public void forEachForCheck(UserPrincipal user, String workflowKey, Set<String> names, boolean withValues,
+			Consumer<GlobalVariableForCheck> action) {
+		variables.forEachSummaryByNames(names, withValues, stored -> action
+			.accept(forCheck(stored, workflowKey, canUse(access.levelOf(user.userId(), stored.rule())))));
 	}
 
 	/**

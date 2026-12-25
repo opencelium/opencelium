@@ -5,7 +5,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.modulith.NamedInterface;
@@ -40,7 +39,8 @@ public final class GlobalVariableFacts {
 	/**
 	 * Gives the facts of each name for the sender and the workflow of the check. A name is case-sensitive. The operation
 	 * examines only a path that names 1 place and that has no index of a LOOP, and it decrypts no secret. The read is 1
-	 * query for all names, and it leaves the values in the database when no path goes into a value.
+	 * query for all names, and it leaves the values in the database when no path goes into a value. It examines 1 value at
+	 * a time and keeps none, because a workflow can name so many large values that they do not fit into the memory.
 	 *
 	 * @param sender      the OpenCelium user who sends the request
 	 * @param workflowKey the key of the workflow; {@code null} for the make of a workflow, which has no workflow key yet,
@@ -55,21 +55,15 @@ public final class GlobalVariableFacts {
 			.stream()
 			.flatMap(Set::stream)
 			.anyMatch(path -> !path.text().equals(FULL_VALUE));
-		Map<String, GlobalVariableForCheck> found = variables
-			.findForCheck(sender, workflowKey, pathsByName.keySet(), withValues)
-			.stream()
-			.collect(Collectors.toMap(GlobalVariableForCheck::name, Function.identity()));
 		// Not Map.copyOf: an HTTP client can choose many names with 1 hash code, and only a HashMap stays fast then.
 		Map<String, VariableFacts> facts = new HashMap<>();
-		pathsByName.forEach((name, paths) -> facts.put(name, factsOf(found.get(name), paths)));
+		pathsByName.keySet().forEach(name -> facts.put(name, UNKNOWN_NAME));
+		variables.forEachForCheck(sender, workflowKey, pathsByName.keySet(), withValues,
+				variable -> facts.put(variable.name(), factsOf(variable, pathsByName.get(variable.name()))));
 		return Collections.unmodifiableMap(facts);
 	}
 
-	/** @param variable the global variable; {@code null} for a name that no global variable has */
 	private static VariableFacts factsOf(GlobalVariableForCheck variable, Set<ReferencePath> paths) {
-		if (variable == null) {
-			return UNKNOWN_NAME;
-		}
 		if (!variable.usable()) {
 			return new VariableFacts(false, false, variable.secret(), Set.of());
 		}

@@ -72,6 +72,16 @@ public final class TenantDocuments {
 
 	private static final String RENAME = "$rename";
 
+	/**
+	 * The most documents in 1 answer of the database for an action that gets the documents 1 after the other. The database
+	 * client changes a full answer into objects at once. Without this limit, an answer has up to 16 MB, and as objects it
+	 * can need more than 100 MB.
+	 */
+	private static final int DOCUMENTS_IN_AN_ANSWER = 10;
+
+	/** The database chooses the number of documents in 1 answer. */
+	private static final int CHOSEN_BY_THE_DATABASE = 0;
+
 	private final CurrentTenant currentTenant;
 
 	private final MongoConnectionResolver connections;
@@ -123,16 +133,17 @@ public final class TenantDocuments {
 	public List<Document> findFields(Class<? extends TenantDocument> type, Criteria condition, Sort sort,
 			String... fields) {
 		List<Document> found = new ArrayList<>();
-		readFields(type, condition, sort, found::add, fields);
+		readFields(type, condition, sort, CHOSEN_BY_THE_DATABASE, found::add, fields);
 		return found;
 	}
 
 	/**
 	 * Gives the named fields of each document of the current tenant that matches the condition to the action, 1 document
-	 * after the other and in no order. The database gives the documents in several answers, each of a limited size. The
-	 * read asks for the next answer only after the action got each document of the last one, and it collects no document,
-	 * so that the memory holds 1 answer at a time and never all matching documents. The read stays open while the action
-	 * runs, so the action must be short. An exception of the action ends the read.
+	 * after the other and in no order. The database gives the documents in several answers, each with
+	 * {@value #DOCUMENTS_IN_AN_ANSWER} documents or less. The read asks for the next answer only after the action got
+	 * each document of the last one, and it collects no document, so that the memory holds 1 answer at a time and never
+	 * all matching documents. The read stays open while the action runs, so the action must be short. An exception of the
+	 * action ends the read.
 	 *
 	 * @param action gets each matching document with its field {@code _id} and the named fields that it has, and no other
 	 *               field
@@ -143,10 +154,11 @@ public final class TenantDocuments {
 	public void forEachFields(Class<? extends TenantDocument> type, Criteria condition, Consumer<Document> action,
 			String... fields) {
 		Objects.requireNonNull(action, "action");
-		readFields(type, condition, Sort.unsorted(), action, fields);
+		readFields(type, condition, Sort.unsorted(), DOCUMENTS_IN_AN_ANSWER, action, fields);
 	}
 
-	private void readFields(Class<? extends TenantDocument> type, Criteria condition, Sort sort,
+	/** @param answerSize the most documents in 1 answer, or {@link #CHOSEN_BY_THE_DATABASE} */
+	private void readFields(Class<? extends TenantDocument> type, Criteria condition, Sort sort, int answerSize,
 			Consumer<Document> action, String... fields) {
 		Objects.requireNonNull(sort, "sort");
 		Objects.requireNonNull(fields, "fields");
@@ -159,7 +171,9 @@ public final class TenantDocuments {
 		Document projection = scope.store().mapFields(type, shape);
 		Document order = scope.store().mapSort(type, shape);
 		scope.store().template().execute(type, collection -> {
-			FindIterable<Document> read = collection.find(scope.filter()).projection(projection);
+			FindIterable<Document> read = collection.find(scope.filter())
+				.projection(projection)
+				.batchSize(answerSize);
 			// An action that throws must not leave the cursor open in the database.
 			try (MongoCursor<Document> documents = (order.isEmpty() ? read : read.sort(order)).cursor()) {
 				documents.forEachRemaining(action);
