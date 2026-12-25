@@ -1,12 +1,14 @@
 package io.opencelium.core.testsupport;
 
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
@@ -21,6 +23,7 @@ import io.opencelium.core.config.OpenCeliumProperties;
  * <p>
  * {@link #run(Map, Path, String...)} adds the data directory argument that every start needs, so a generated master
  * key never lands in the working tree. {@link #mongoUri(String)} and {@link #arg(String, String)} build the others.
+ * {@link #runWithClock} also gives the application the clock of a test.
  */
 public final class CoreStartup {
 
@@ -29,17 +32,37 @@ public final class CoreStartup {
 
 	public static ConfigurableApplicationContext run(Map<String, String> environmentVariables, Path dataDir,
 			String... moreArgs) {
-		String[] args = new String[moreArgs.length + 1];
-		args[0] = arg(OpenCeliumProperties.DATA_DIR, dataDir.toString());
-		System.arraycopy(moreArgs, 0, args, 1, moreArgs.length);
-		return run(environmentVariables, args);
+		return run(environmentVariables, withDataDir(dataDir, moreArgs));
 	}
 
 	public static ConfigurableApplicationContext run(Map<String, String> environmentVariables, String... args) {
+		return application(environmentVariables).run(args);
+	}
+
+	/**
+	 * Starts the application as {@link #run(Map, Path, String...)} does, with the clock of a test in place of the clock
+	 * of the application, so that the test moves the time of the started application.
+	 */
+	public static ConfigurableApplicationContext runWithClock(Clock clock, Map<String, String> environmentVariables,
+			Path dataDir, String... moreArgs) {
+		SpringApplication application = application(environmentVariables);
+		application.addInitializers(context -> ((GenericApplicationContext) context).registerBean("testClock",
+				Clock.class, () -> clock, definition -> definition.setPrimary(true)));
+		return application.run(withDataDir(dataDir, moreArgs));
+	}
+
+	private static SpringApplication application(Map<String, String> environmentVariables) {
 		var application = new SpringApplication(CoreApplication.class);
 		application.setWebApplicationType(WebApplicationType.NONE);
 		application.setEnvironment(new FixedVariablesEnvironment(environmentVariables));
-		return application.run(args);
+		return application;
+	}
+
+	private static String[] withDataDir(Path dataDir, String... moreArgs) {
+		String[] args = new String[moreArgs.length + 1];
+		args[0] = arg(OpenCeliumProperties.DATA_DIR, dataDir.toString());
+		System.arraycopy(moreArgs, 0, args, 1, moreArgs.length);
+		return args;
 	}
 
 	/** {@code --spring.mongodb.uri=<uri>}. */

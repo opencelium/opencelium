@@ -17,7 +17,7 @@ From task 4, an example test helps with the hand tests, because a person cannot 
 - **Hand test:** 1. Start a workflow as its owner; expect 201 and `waiting`. 2. Read the run; expect the same fields. 3. Start it with only `view`; expect 403, and without access 404. 4. Set `runs.max-wait-minutes` to 1 and start again. 5. Restart core and read the run after 1 minute; expect `start-too-late`.
 - **Size:** approximately 500 lines, above the target: 3 new packages and the descriptions of 2 endpoints. The start without the read has no hand test.
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): refuse a run that the owner cannot do
 - **Criteria:** WRS-03 (the connectors, the missing value), WRS-04, WRS-05

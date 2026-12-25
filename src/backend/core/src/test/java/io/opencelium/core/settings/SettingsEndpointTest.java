@@ -130,7 +130,7 @@ class SettingsEndpointTest {
 		assertThat(read).bodyJson().extractingPath("$.broker").asMap().containsEntry("host", null);
 		assertThat(read).bodyJson().extractingPath("$.runs").asMap().containsOnlyKeys("full-log-permitted",
 				"max-duration-hours", "max-expression-memory-mb", "max-expression-seconds", "max-full-logs",
-				"max-path-memory-mb", "max-path-seconds", "max-response-size-mb");
+				"max-path-memory-mb", "max-path-seconds", "max-response-size-mb", "max-wait-minutes");
 		assertThat(read).bodyJson().extractingPath("$.workflows").asMap().containsOnlyKeys("time-zone");
 		assertThat(read).bodyText().doesNotContain("broker.");
 	}
