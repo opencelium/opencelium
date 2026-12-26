@@ -3,6 +3,7 @@ package io.opencelium.core.invoker.store;
 import java.net.Socket;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -123,6 +124,20 @@ class OneInvokerRequestForEachUserTest {
 		assertThat(stored).as("the invokers of the owner").hasSize(1);
 		assertThat(stored.getFirst().get("invoker", Document.class).getString("description")).as("the description")
 			.hasSize(LARGE_TEXT.length());
+	}
+
+	/** A request that waits must keep no body in memory, so core answers before the full body of the upload arrives. */
+	@Test
+	void uploadGivesInvokersBusyBeforeItsBodyArrivesWhileCoreStillSendsARead() throws Exception {
+		LoggedInUser owner = aMember();
+		String key = makeALargeInvoker(owner);
+
+		try (Socket _ = http().startAndStopReading(owner, PATH + "/" + key)) {
+			int status = http().statusOfAMultipartRequestWithoutItsEnd(owner.sessionJwt(), "POST", PATH,
+					Duration.ofSeconds(15));
+
+			assertThat(status).as("the status code of the upload").isEqualTo(503);
+		}
 	}
 
 	@Test

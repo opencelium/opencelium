@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.multipart.support.StandardServletMultipartResolver;
 
 /**
- * The limits of a multipart request for each endpoint of core. They are fixed values of the code and no properties: an
+ * The limits of a multipart request for each upload of core. They are fixed values of the code and no properties: an
  * endpoint relies on them to refuse a large upload before it keeps anything.
  * <ul>
  * <li>A request and each of its parts have at most {@value #MAX_REQUEST_MB} MB.</li>

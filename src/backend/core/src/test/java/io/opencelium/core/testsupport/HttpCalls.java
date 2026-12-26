@@ -80,6 +80,29 @@ public record HttpCalls(int port) {
 		return connection;
 	}
 
+	/**
+	 * Sends a multipart request with only the start of the body that it announces, so a read of the body does not end.
+	 *
+	 * @param token the bearer token of the request
+	 * @param wait  the longest time until the response
+	 * @return the status code of the response
+	 */
+	public int statusOfAMultipartRequestWithoutItsEnd(String token, String method, String path, Duration wait)
+			throws IOException {
+		String start = "--oc\r\nContent-Disposition: form-data; name=\"files\"; filename=\"a.xml\"\r\n\r\n<invoker/>";
+		try (Socket connection = new Socket()) {
+			connection.setSoTimeout((int) wait.toMillis());
+			connection.connect(new InetSocketAddress(SERVER_ADDRESS, port));
+			connection.getOutputStream()
+				.write((method + " " + path + " HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer " + token
+						+ "\r\nContent-Type: multipart/form-data; boundary=oc\r\nContent-Length: " + (start.length() + 1_000)
+						+ "\r\n\r\n" + start).getBytes(StandardCharsets.US_ASCII));
+			String statusLine = new String(connection.getInputStream().readNBytes(12), StandardCharsets.US_ASCII);
+			assertThat(statusLine).as("the start of the response").matches("HTTP/1\\.1 \\d{3}");
+			return Integer.parseInt(statusLine.substring(9));
+		}
+	}
+
 	/** The request gets the status code before a request in line would give up. */
 	public static void assertStatusAtOnce(CompletableFuture<HttpResponse<String>> request, int status, String text)
 			throws Exception {

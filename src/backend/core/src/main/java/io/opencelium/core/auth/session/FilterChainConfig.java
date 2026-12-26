@@ -5,15 +5,18 @@ import java.net.URI;
 import java.util.Arrays;
 import java.util.List;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -38,6 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.core.auth.AuthError;
 import io.opencelium.core.auth.OpenEndpoint;
+import io.opencelium.core.auth.UploadEndpoint;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
 
 /**
@@ -67,19 +71,22 @@ class FilterChainConfig {
 	 * main chain. Each request needs a valid login code as the bearer token, and no session JWT; without one it gets the
 	 * answer of {@link #refuse}. The login of the request keeps the login code as its credentials, because the session
 	 * service reads its code ID and the hash of its login verifier. The principal of the login code gives the tenant of
-	 * the exchange, also in the cloud mode. The chain is stateless, as the other chains.
+	 * the exchange, also in the cloud mode. The chain is stateless, as the other chains. It refuses a multipart request
+	 * with {@link #multipartRefusal}.
 	 */
 	@Bean
 	@Order(Ordered.LOWEST_PRECEDENCE - 2)
 	@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-	SecurityFilterChain loginCodeSecurityFilterChain(HttpSecurity http, SessionAuthentication tokens)
-			throws Exception {
+	SecurityFilterChain loginCodeSecurityFilterChain(HttpSecurity http, SessionAuthentication tokens,
+			JsonMapper jsonMapper, ObjectProvider<UploadEndpoint> uploadEndpoints) throws Exception {
 		var authentication = new ProviderManager(tokens.loginCodes());
 		authentication.setEraseCredentialsAfterAuthentication(false);
 		var bearerTokenFilter = new BearerTokenAuthenticationFilter(authentication);
 		bearerTokenFilter.setAuthenticationEntryPoint(FilterChainConfig::refuse);
 		return http.securityMatcher(LOGIN_CODE_CHAIN_PATHS.toArray(String[]::new))
 				.authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
+				.addFilterBefore(multipartRefusal(uploadEndpoints, problemMapper(jsonMapper)),
+						DisableEncodeUrlFilter.class)
 				.addFilter(bearerTokenFilter)
 				.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(FilterChainConfig::refuse))
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -90,18 +97,22 @@ class FilterChainConfig {
 	 * The refresh chain matches the refresh endpoint and the logout endpoint, with each method, and comes before the
 	 * main chain. Each request needs a valid refresh token as the bearer token, and no session JWT; without one it
 	 * gets the answer of {@link #refuse}. The login of the request keeps the refresh token as its credentials, because
-	 * the session service reads its session ID and its token ID. The chain is stateless, as the main chain.
+	 * the session service reads its session ID and its token ID. The chain is stateless, as the main chain. It refuses a
+	 * multipart request with {@link #multipartRefusal}.
 	 */
 	@Bean
 	@Order(Ordered.LOWEST_PRECEDENCE - 1)
 	@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-	SecurityFilterChain refreshSecurityFilterChain(HttpSecurity http, SessionAuthentication tokens) throws Exception {
+	SecurityFilterChain refreshSecurityFilterChain(HttpSecurity http, SessionAuthentication tokens,
+			JsonMapper jsonMapper, ObjectProvider<UploadEndpoint> uploadEndpoints) throws Exception {
 		var authentication = new ProviderManager(tokens.refreshTokens());
 		authentication.setEraseCredentialsAfterAuthentication(false);
 		var bearerTokenFilter = new BearerTokenAuthenticationFilter(authentication);
 		bearerTokenFilter.setAuthenticationEntryPoint(FilterChainConfig::refuse);
 		return http.securityMatcher(REFRESH_CHAIN_PATHS.toArray(String[]::new))
 				.authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
+				.addFilterBefore(multipartRefusal(uploadEndpoints, problemMapper(jsonMapper)),
+						DisableEncodeUrlFilter.class)
 				.addFilter(bearerTokenFilter)
 				.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(FilterChainConfig::refuse))
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -121,9 +132,8 @@ class FilterChainConfig {
 	 * A request that a permission rule of the access control refuses gets the answer of {@link #denial}: the rules run
 	 * before the code of an endpoint, so the chain writes that response for each endpoint.
 	 * <p>
-	 * A multipart request to an open endpoint gets the answer of {@link #multipartRefusal}, from the first filter of the
-	 * chain. No open endpoint takes a multipart body, and the servlet container reads a whole multipart body into
-	 * memory when anything asks it for a parameter or a part, so a caller without a token must never reach that read.
+	 * A multipart request to an endpoint that is no upload gets the answer of {@link #multipartRefusal}, from the first
+	 * filter of the chain, also without a token.
 	 * <p>
 	 * A request to an open endpoint with a body above {@value AuthError#MAX_BODY_BYTES} bytes gets the answer of
 	 * {@link #bodyLimit}, from the next filter. An open endpoint reads its whole body into memory, so without the limit a
@@ -136,9 +146,10 @@ class FilterChainConfig {
 	@Bean
 	@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 	SecurityFilterChain mainSecurityFilterChain(HttpSecurity http, SessionAuthentication tokens,
-			JsonMapper jsonMapper, List<OpenEndpoint> openEndpoints) throws Exception {
+			JsonMapper jsonMapper, List<OpenEndpoint> openEndpoints, ObjectProvider<UploadEndpoint> uploadEndpoints)
+			throws Exception {
 		RequestMatcher open = RequestMatchers.anyOf(openEndpoints.stream()
-			.map(endpoint -> PathPatternRequestMatcher.withDefaults().matcher(endpoint.method(), endpoint.path()))
+			.map(endpoint -> matcher(endpoint.method(), endpoint.path()))
 			.toArray(RequestMatcher[]::new));
 		var headerTokens = new DefaultBearerTokenResolver();
 		var bearerTokens = new BearerTokenAuthenticationConverter();
@@ -150,7 +161,7 @@ class FilterChainConfig {
 		return http
 				.authorizeHttpRequests(requests -> requests.requestMatchers(open).permitAll()
 						.requestMatchers(ERROR_PATH).permitAll().anyRequest().authenticated())
-				.addFilterBefore(multipartRefusal(open, problems), DisableEncodeUrlFilter.class)
+				.addFilterBefore(multipartRefusal(uploadEndpoints, problems), DisableEncodeUrlFilter.class)
 				.addFilterBefore(bodyLimit(open, problems), DisableEncodeUrlFilter.class)
 				.addFilter(bearerTokenFilter)
 				.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(FilterChainConfig::refuse)
@@ -175,23 +186,45 @@ class FilterChainConfig {
 	}
 
 	/**
-	 * The filter that refuses a request with a {@code multipart/} media type to an open endpoint, with the status code
-	 * 415 and the error {@code unsupported-media-type} in the problem-details form. It reads only the header of the
-	 * media type and the method and the path of the request, and it never asks for a parameter, a part or the body.
-	 * Another request goes on to the next filter, also a multipart request to an endpoint that needs a session JWT: its
-	 * endpoint can take files, and the chain refuses it without a token before any read.
+	 * The filter that refuses a request with a {@code multipart/} media type to each endpoint that no feature declares as
+	 * an {@link UploadEndpoint}, with the status code 415 and the error {@code unsupported-media-type} in the
+	 * problem-details form. It is the first filter of each chain. The servlet container keeps a whole multipart body in
+	 * memory when anything asks for a parameter or a part, and Spring asks for a parameter to find the endpoint of many
+	 * requests. So a few requests without an upload could fill the memory of core.
+	 * <p>
+	 * The filter reads only the header of the media type and the method and the path of the request, and it never asks
+	 * for a parameter, a part or the body. An upload goes on to the next filter, and the chain refuses it without a token
+	 * before any read.
+	 * <p>
+	 * When an upload fails outside its endpoint, the servlet container sends the same request, with its media type, to
+	 * the error page. The filter lets that dispatch pass, so that the client gets the status code of the failure. The
+	 * error page reads no parameter, as long as no property {@code spring.web.error.include-*} has the value
+	 * {@code on-param}.
 	 */
-	private static Filter multipartRefusal(RequestMatcher open, JsonMapper problems) {
+	private static Filter multipartRefusal(ObjectProvider<UploadEndpoint> uploadEndpoints, JsonMapper problems) {
+		List<RequestMatcher> uploads = uploadEndpoints.stream()
+			.map(endpoint -> matcher(endpoint.method(), endpoint.path()))
+			.toList();
 		return (request, response, chain) -> {
 			HttpServletRequest httpRequest = (HttpServletRequest) request;
-			if (StringUtils.startsWithIgnoreCase(httpRequest.getContentType(), MULTIPART_PREFIX)
-					&& open.matches(httpRequest)) {
+			if (httpRequest.getDispatcherType() != DispatcherType.ERROR && isMultipart(httpRequest)
+					&& uploads.stream().noneMatch(upload -> upload.matches(httpRequest))) {
 				writeProblem(problems, AuthError.UNSUPPORTED_MEDIA_TYPE, httpRequest, (HttpServletResponse) response);
 			}
 			else {
 				chain.doFilter(request, response);
 			}
 		};
+	}
+
+	/** The value of a header that a client folds into 2 lines can start with a space. */
+	private static boolean isMultipart(HttpServletRequest request) {
+		String mediaType = request.getContentType();
+		return mediaType != null && StringUtils.startsWithIgnoreCase(mediaType.strip(), MULTIPART_PREFIX);
+	}
+
+	private static RequestMatcher matcher(HttpMethod method, String path) {
+		return PathPatternRequestMatcher.withDefaults().matcher(method, path);
 	}
 
 	/**
