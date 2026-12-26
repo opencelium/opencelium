@@ -1,0 +1,78 @@
+package io.opencelium.execution.engine.shared;
+
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
+import java.util.UUID;
+
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+
+import io.opencelium.common.transport.ReportedError;
+
+/**
+ * Makes the error of a run from a defect of the engine or a fault of the JVM, for example not sufficient memory. The
+ * OpenCelium user gets only an error ID. The application log gets the same ID with the cause, so an operator finds the
+ * cause of the error that the OpenCelium user sees.
+ * <p>
+ * The text of an exception can hold a value of the run, for example a credential. So the log line has only the class and
+ * the lines of the exception and of each of its causes. The exception itself never goes to a logger, because a logger
+ * writes its text.
+ */
+public final class InternalErrors {
+
+	private static final Log LOG = LogFactory.getLog(InternalErrors.class);
+
+	private static final String CODE = "internal-error";
+
+	private static final String MESSAGE = "The engine has a defect, or its memory is not sufficient. Give the error ID to"
+			+ " the operator of OpenCelium: the application log has the cause with this ID.";
+
+	private InternalErrors() {
+	}
+
+	/**
+	 * Writes the cause to the application log.
+	 *
+	 * @param run    the run ID
+	 * @param defect the exception or the fault that ended the run outside each of its nodes
+	 * @return the error of the full run, with a new error ID
+	 */
+	public static ReportedError ofRun(String run, Throwable defect) {
+		return log("The run " + run, null, null, defect);
+	}
+
+	/**
+	 * Writes the cause to the application log.
+	 *
+	 * @param run    the run ID
+	 * @param alias  the alias of the node
+	 * @param defect the exception or the fault that ended the node
+	 * @return the error at the node, with a new error ID
+	 */
+	public static ReportedError ofNode(String run, String alias, Throwable defect) {
+		return log("The node " + alias + " of the run " + run, alias, NodePath.of(alias), defect);
+	}
+
+	private static ReportedError log(String place, String alias, String path, Throwable defect) {
+		String errorId = UUID.randomUUID().toString();
+		LOG.error(place + " failed with the internal error " + errorId + "." + linesOf(defect));
+		return new ReportedError(alias, path, CODE, null, null, null, errorId, MESSAGE);
+	}
+
+	/** An exception can be in the causes of its own cause, so the text has each one 1 time. */
+	private static String linesOf(Throwable defect) {
+		StringBuilder lines = new StringBuilder();
+		Set<Throwable> written = Collections.newSetFromMap(new IdentityHashMap<>());
+		String start = "\n";
+		for (Throwable cause = defect; cause != null && written.add(cause); cause = cause.getCause()) {
+			lines.append(start).append(cause.getClass().getName());
+			for (StackTraceElement line : cause.getStackTrace()) {
+				lines.append("\n\tat ").append(line);
+			}
+			start = "\nCaused by: ";
+		}
+		return lines.toString();
+	}
+
+}

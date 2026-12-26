@@ -53,8 +53,8 @@ import static org.awaitility.Awaitility.await;
  * <ul>
  * <li>A mistake fails the run. The run record names each mistake, 100 or less, and shows {@code not-started} for each node
  * of the workflow, also for a node in a block. The external system gets no request.</li>
- * <li>A run without a mistake waits. Its run record shows no node and no start. The same is true for a run without a
- * mistake that needs a connector, which the engine does not use yet.</li>
+ * <li>A run without a mistake that needs an IF or a connector waits, because the engine does not use them yet. Its run
+ * record shows no node and no start, and the external system gets no request, also not for an earlier node.</li>
  * <li>The run record and the application log hold no value of the workflow.</li>
  * </ul>
  * The response to the start shows the run record from before the engine got the run, so each test reads the run record. A
@@ -212,11 +212,17 @@ class RunPreparationIntegrationTest {
 			.isEqualTo(NOT_STARTED));
 	}
 
+	/** The node before the IF needs nothing else. */
 	@Test
-	void readGivesTheWaitingRunWithoutANodeWhenTheWorkflowIsCorrect() {
-		String run = start(make(WorkflowFixture.withNode("getTickets_1", """
+	void readGivesTheWaitingRunWithoutANodeWhenALaterNodeIsAnIf() {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("getTickets_1", """
 				{ "type": "request", "method": "GET", "url": "https://api.example.com/tickets" }
-				""")));
+				""");
+		nodes.put("if_1", """
+				{ "type": "if", "condition": "{#getTickets_1.rs.status} == 200" }
+				""");
+		String run = start(make(WorkflowFixture.withNodes(nodes)));
 
 		assertStaysWaiting(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), run);
 		assertThat(external.server().getAllServeEvents()).as("the requests to the external system").isEmpty();

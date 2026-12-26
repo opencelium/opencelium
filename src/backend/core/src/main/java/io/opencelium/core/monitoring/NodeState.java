@@ -7,7 +7,13 @@ import java.util.Optional;
 public enum NodeState {
 
 	/** The run did not start the node. */
-	NOT_STARTED("not-started");
+	NOT_STARTED("not-started"),
+
+	/** The node has its result. */
+	DONE("done"),
+
+	/** The node has an error. */
+	FAILED("failed");
 
 	private final String text;
 

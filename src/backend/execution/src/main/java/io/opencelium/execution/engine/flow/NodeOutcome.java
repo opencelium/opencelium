@@ -1,0 +1,34 @@
+package io.opencelium.execution.engine.flow;
+
+import java.util.List;
+
+import io.opencelium.common.transport.ReportedError;
+
+/** The result of 1 node, as far as the flow and the reports need it. It holds no value of the run. */
+public sealed interface NodeOutcome {
+
+	/**
+	 * The node has its result, and the flow continues.
+	 *
+	 * @param statusCode the status code of the last response of the node
+	 */
+	record Done(Integer statusCode) implements NodeOutcome {
+
+	}
+
+	/**
+	 * The node failed, and the flow starts no later node.
+	 *
+	 * @param statusCode the status code of the last response of the node; {@code null} for a node without a response
+	 * @param errors     the errors of the node, at least 1, each with its alias
+	 */
+	record Failed(Integer statusCode, List<ReportedError> errors) implements NodeOutcome {
+
+		/** Copies the list, so that the outcome does not change after its constructor. */
+		public Failed {
+			errors = List.copyOf(errors);
+		}
+
+	}
+
+}

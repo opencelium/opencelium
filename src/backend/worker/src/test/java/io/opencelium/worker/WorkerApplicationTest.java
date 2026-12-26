@@ -8,7 +8,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 
 import io.opencelium.common.transport.JobMessageTransport;
-import io.opencelium.execution.engine.RunIntake;
+import io.opencelium.execution.engine.intake.RunIntake;
 import io.opencelium.execution.script.ScriptEngine;
 import io.opencelium.execution.secrets.JobMessageOpen;
 

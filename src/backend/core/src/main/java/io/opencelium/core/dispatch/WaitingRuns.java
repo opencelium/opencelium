@@ -8,8 +8,9 @@ import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /**
- * Counts the bytes of the job messages of all waiting runs that this process gave to its engine, so that many starts do
- * not use all memory of core. The count is only in memory, so it starts at 0 after a restart of core.
+ * Counts the bytes of the job messages of all waiting runs that this process gave to its engine, so that the waiting runs
+ * do not use all memory of core. A run that started does not count. The count is only in memory, so it starts at 0 after a
+ * restart of core.
  */
 @Component
 final class WaitingRuns {

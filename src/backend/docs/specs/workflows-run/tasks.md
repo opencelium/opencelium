@@ -11,21 +11,14 @@ A run that needs a function of an open task stays `waiting`, and it sends nothin
 - **Criteria:** WRN-01. **Status:** done
 
 ## Task 2: feat(execution): run the request nodes of a workflow in sequence
-- **Criteria:** WRN-02, WRN-05 (1 branch), WRN-08 (no value in a response or a log line), WRN-09 (an internal error)
-- **Read:** plan: Approach, Interfaces and contracts (the reports, the run record, an internal error), Test strategy, Risks; architecture: 3.3, 6.8, decisions 64, 69, 72, 73, 75; execution-engine-arch: sections 4, 5, 9
-- **Function:** A workflow with `request` nodes runs from its first node to its last node. After its end, the run record shows the end state, each node and the errors.
-- **Tests:** FlowTest, RunExecutionTest (unit, `execution.engine`); RunSequenceIntegrationTest, RunValueLogTest (full application, `core.dispatch`)
-- **Hand test:** 1. Start a local HTTP server that shows each request. 2. Run 2 `request` nodes, the second one with a value of the first one; expect that value at the server. 3. Read the run record; expect `completed` and 2 times `done`. 4. Let the first node get 404; expect `failed`, and `not-started` for the second node.
-- **Size:** approximately 650 lines
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** WRN-02, WRN-05 (1 branch), WRN-08 (no value in a response or a log line), WRN-09 (an internal error). **Status:** done
 
 ## Task 3: feat(execution): run the operation nodes with their connectors
-- **Criteria:** WRN-01 (the fields of an `operation` node, a secret global variable), WRN-02 (an `operation` node, a global variable), WRN-08 (no credential in a response or a log line)
+- **Criteria:** WRN-01 (the fields of an `operation` node, a secret global variable), WRN-02 (an `operation` node, a global variable), WRN-08 (no credential in a response or a log line), WRQ-07 of workflows-request (the global proxy)
 - **Read:** plan: Interfaces and contracts, Risks (the open tasks, a secret in memory); architecture: 3.3, 6.5, decisions 39, 50, 52, 53, 62, 64, 73, 76
-- **Function:** A run uses the connector of each `operation` node, with its authentication steps, its paging and its secrets. It also uses the global variables of the workflow. The preparation also finds the mistakes in the fields of an `operation` node.
+- **Function:** A run uses the connector of each `operation` node, with its authentication steps, its paging and its secrets. It also uses the global variables of the workflow. A `request` node goes through the global proxy, and the engine removes its check for a global proxy. The preparation also finds the mistakes in the fields of an `operation` node.
 - **Tests:** RunPreparationTest, RunConnectorsTest (unit, `execution.engine`); RunOperationIntegrationTest, RunVariablesIntegrationTest, RunSecretLogTest (full application, `core.dispatch`)
-- **Hand test:** 1. Run an `operation` node whose connector has an authentication step; expect the step and then the request. 2. Use a secret global variable in a header; expect its value at the server. 3. Search the run record and the application log for the 2 credentials; expect nothing. 4. Read a list with 3 pages; expect 3 requests.
+- **Hand test:** 1. Run an `operation` node whose connector has an authentication step; expect the step and then the request. 2. Use a secret global variable in a header; expect its value at the server. 3. Search the run record and the application log for the 2 credentials; expect nothing. 4. Read a list with 3 pages; expect 3 requests. 5. Set a global proxy and run a `request` node; expect the request at the proxy.
 - **Size:** approximately 500 lines
 - **Depends on:** task 2, and tasks 5 and 6 of workflows-run-start
 - **Status:** open

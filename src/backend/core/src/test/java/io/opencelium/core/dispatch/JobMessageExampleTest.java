@@ -82,6 +82,8 @@ import static org.assertj.core.api.Assertions.tuple;
  * secret as a ciphertext, and the invoker operation that a node names. It has the value of each global variable that a node
  * names, and the global proxy for the raw request nodes. A test prints the ciphertext of a secret before and after the
  * decryption; the secret is a new random value of the test. A start that fails at the checks gives the transport nothing.
+ * <p>
+ * The engine gets no bytes, if a test does not say it, so no run sends a request to the addresses in its workflow.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -124,6 +126,7 @@ class JobMessageExampleTest {
 		mongo.getCollection("settings").deleteMany(new Document());
 		SettingsRequests.set(mvc, "proxy.servers", "[]");
 		jobMessages.reset();
+		jobMessages.changeEach(_ -> new byte[0]);
 	}
 
 	@Test

@@ -1,5 +1,7 @@
 package io.opencelium.common.transport;
 
+import java.util.List;
+
 /** Takes the reports of an engine about the runs. The application that keeps the run records gives the implementation. */
 public interface RunReports {
 
@@ -11,6 +13,31 @@ public interface RunReports {
 	 *            or no run.
 	 */
 	void jobMessageRefused(String run);
+
+	/**
+	 * The flow of a run started: the engine found no mistake in the workflow, and the first node comes next. The engine
+	 * reports it 1 time, before each report on a node of the run. No report of a run waits for a write of the application
+	 * or gives the engine an answer, and no report holds a value of the run.
+	 *
+	 * @param run   the run ID of a job message that the engine accepted
+	 * @param nodes the alias of each node of the workflow, in the sequence of the workflow; no node started yet
+	 */
+	void runStarted(String run, List<String> nodes);
+
+	/**
+	 * A node started. The report comes before the first request of the node.
+	 *
+	 * @param run   the run ID of a run that started
+	 * @param alias the alias of the node
+	 */
+	void nodeStarted(String run, String alias);
+
+	/**
+	 * A node ended. The report comes before the start of the next node.
+	 *
+	 * @param end the end of a node that started
+	 */
+	void nodeEnded(NodeEndReport end);
 
 	/**
 	 * A run ended. The engine reports the end of a run 1 time, and it sends no request of the run after it. The call can come

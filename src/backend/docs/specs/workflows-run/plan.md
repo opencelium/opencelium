@@ -21,6 +21,7 @@ The engine reports each change of a run through the contract of `common.transpor
 - The flow decides the end state of a run and the state of each node, and the reports carry them. The stored states need the database, so they are in `core`.
 - `execution.engine` gets 2 parts, each in its own sub-package: the intake with the preparation, and the flow. The intake uses the flow. The flow knows no HTTP and no job message.
 - The watch gives a stop to the transport, so it is in `core.dispatch`. It asks `core.monitoring` for each write. `core.monitoring` sends no stop, so the features and the beans have no cycle.
+- Until the engine sends a `request` node through the global proxy, a run with such a node and a global proxy stays `waiting`, and it sends nothing.
 - `core.workflow` gets 1 published operation: the examination of `execute` for a stop, with the stored sender.
 - The 2 deployment shapes use the same engine code. A worker makes no engine until the spec of the workers.
 
@@ -77,7 +78,7 @@ The engine reports each change of a run through the contract of `common.transpor
 - No report waits for a write of core or gives the engine an answer (decisions 73, 75).
 - No report holds a value of the run. Thus a mask is not necessary.
 
-`core.monitoring` holds the tenant of each open run of its process in memory, because a report names only the run (decision 73). The count of the waiting runs in `core.dispatch` reads this list.
+`core.monitoring` holds the tenant of each open run of its process in memory, because a report names only the run (decision 73). `core.dispatch` counts the waiting runs itself, and the report "run started" ends the wait of a run.
 
 **The run record.** The collection `runs` gets the start time, the stop, the sign of life, and the state of each node. 1 place holds the permitted changes of the state. Each change is a conditional update with the state and the age of the sign of life. Thus an end state does not change, also a calculated one. The watch writes all changes of a run together, at a short fixed interval, and the start and the end of a run immediately. It works for each tenant apart, because each tenant of the cloud mode has its own database (decision 11).
 
@@ -110,7 +111,6 @@ The tests use the clock and the stored runs of `testsupport`. A new fixture give
 
 | Risk | How the plan handles it |
 |---|---|
-| The workflows-run-start spec has open tasks: the connectors, the global variables and the count of the waiting runs. | The first tasks use only `request` nodes. The tasks with an `operation` node or a global variable come after them. The second feature connects the count to the report "run started". |
 | The workflows-scripts feature also adds the preparation, for `script-not-supported`. | The first feature makes the preparation, and the second one adds its mistake. |
 | The preparation of a large workflow holds a processor for a long time. | It lets other threads work between 2 nodes, as a calculation does. |
 | A database call that never ends blocks the watch. | It holds no write, no stop and no sign of life of another tenant. Another thread measures the age of the last write for each tenant. |

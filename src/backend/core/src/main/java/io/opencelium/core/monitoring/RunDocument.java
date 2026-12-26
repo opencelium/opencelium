@@ -28,14 +28,15 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param startBefore       the latest start time of the run
  * @param startedAt         the time at which the engine started to execute the order of the workflow; {@code null} for a
  *                          run that did not come to it
- * @param endedAt           the end of a run with the state {@code failed}: the time of the request for a run that failed at
- *                          the checks, and the time of the report of the engine for a run whose job message or workflow the
- *                          engine refused; {@code null} for a run that waits
- * @param nodes             the state of each node by its alias, in the sequence of its workflow; {@code null} until the
- *                          engine reports the result of its examination of the workflow. An alias has only letters,
- *                          digits, {@code _} and {@code -}, so it is a correct field name of the database.
- * @param errors            the reasons of a run with the state {@code failed}; empty for a run that waits, and for a
- *                          stored run record without this field
+ * @param endedAt           the end of a run with an end state: the time of the request for a run that failed at the checks,
+ *                          and the time of the report of the engine for each other run; {@code null} for a run without an
+ *                          end
+ * @param nodes             each node by its alias, in the sequence of its workflow; {@code null} until the engine reports
+ *                          the result of its examination of the workflow. A run with the state {@code running} has each node
+ *                          as not started, because the changes of the nodes come with the end of the run. An alias has only
+ *                          letters, digits, {@code _} and {@code -}, so it is a correct field name of the database.
+ * @param errors            the reasons of a run with the state {@code failed}; empty for each other run, and for a stored
+ *                          run record without this field
  */
 @Document(RunDocument.COLLECTION)
 record RunDocument(@Id String id, String tenantId, String workflowKey, String workflowName, long workflowRevision,
@@ -50,6 +51,8 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	static final String STATE = "state";
 
 	static final String START_BEFORE = "startBefore";
+
+	static final String STARTED_AT = "startedAt";
 
 	static final String ENDED_AT = "endedAt";
 
@@ -72,27 +75,47 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	}
 
 	/**
-	 * 1 node of the run.
+	 * 1 node of the run. The components have the names of the stored fields, and a field with {@code null} is not in the
+	 * database.
 	 *
-	 * @param state the text of the {@link NodeState}
+	 * @param state      the text of the {@link NodeState}
+	 * @param startedAt  the start of the node, as in {@link RunNode}
+	 * @param endedAt    the end of the node, as in {@link RunNode}
+	 * @param statusCode the status code of the last response of the node, as in {@link RunNode}
 	 */
-	record StoredNode(String state) {
+	record StoredNode(String state, Instant startedAt, Instant endedAt, Integer statusCode) {
+
+		static StoredNode of(RunNode node) {
+			return new StoredNode(node.state().text(), node.startedAt(), node.endedAt(), node.statusCode());
+		}
+
+		/** @throws IllegalStateException when no {@link NodeState} has the stored text */
+		RunNode toNode() {
+			return new RunNode(NodeState.of(state)
+				.orElseThrow(() -> new IllegalStateException("A stored run record has a node with an unknown state.")),
+					startedAt, endedAt, statusCode);
+		}
 
 	}
 
 	/**
 	 * 1 reason of a failed run. The components have the names of the stored fields.
 	 *
-	 * @param code     the code of the reason
-	 * @param message  the reason as a text for a person
-	 * @param alias    the alias of the node; {@code null} for a reason for the full run
-	 * @param path     the JSON Pointer of the part of the node; {@code null} for a reason for the full run
-	 * @param position the index in the text of an expression, as in {@link RunError}; {@code null} for each other reason
-	 * @param missing  the names of required items without a value, as in {@link RunError}; empty for each reason without
-	 *                 such a name
+	 * @param code       the code of the reason
+	 * @param message    the reason as a text for a person
+	 * @param alias      the alias of the node; {@code null} for a reason for the full run
+	 * @param path       the JSON Pointer of the part of the node; {@code null} for a reason for the full run
+	 * @param position   the index in the text of an expression, as in {@link RunError}; {@code null} for each other reason
+	 * @param reason     why the run has no value for a field, as in {@link RunError}; {@code null} for each other reason
+	 * @param statusCode the status code of the response to a failed request, as in {@link RunError}; {@code null} for each
+	 *                   other reason
+	 * @param errorId    the ID of an internal error of the engine, as in {@link RunError}; {@code null} for each other
+	 *                   reason
+	 * @param missing    the names of required items without a value, as in {@link RunError}; empty for each reason without
+	 *                   such a name
 	 */
-	record StoredError(String code, String message, String alias, String path, Integer position,
-			List<String> missing) {
+	record StoredError(String code, String message, String alias, String path, Integer position, String reason,
+			Integer statusCode, String errorId, List<String> missing) {
 
 		StoredError {
 			missing = missing == null ? List.of() : List.copyOf(missing);
@@ -100,11 +123,11 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 
 		static StoredError of(RunError error) {
 			return new StoredError(error.code(), error.message(), error.alias(), error.path(), error.position(),
-					error.missing());
+					error.reason(), error.statusCode(), error.errorId(), error.missing());
 		}
 
 		RunError toError() {
-			return new RunError(code, message, alias, path, position, missing);
+			return new RunError(code, message, alias, path, position, reason, statusCode, errorId, missing);
 		}
 
 	}

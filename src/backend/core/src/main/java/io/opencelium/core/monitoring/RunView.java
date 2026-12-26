@@ -20,13 +20,13 @@ import io.opencelium.core.workflow.WorkflowRevision;
  * @param state       the state of the run
  * @param startedAt   the time at which the engine started to execute the order of the workflow; {@code null} for a run that
  *                    did not come to it
- * @param endedAt     the end of the run; {@code null} for a run that waits
- * @param nodes       the state of each node by its alias, in the sequence of its workflow; {@code null} until the engine
- *                    reports the result of its examination of the workflow
- * @param errors      the reasons of a failed run, at least 1; empty for a run that waits
+ * @param endedAt     the end of the run; {@code null} for a run that did not end
+ * @param nodes       each node by its alias, in the sequence of its workflow; {@code null} until the engine reports the
+ *                    result of its examination of the workflow
+ * @param errors      the reasons of a failed run, at least 1; empty for each other run
  */
 public record RunView(String run, WorkflowRevision workflow, StartedBy startedBy, Instant requestedAt,
-		Instant startBefore, RunState state, Instant startedAt, Instant endedAt, Map<String, NodeState> nodes,
+		Instant startBefore, RunState state, Instant startedAt, Instant endedAt, Map<String, RunNode> nodes,
 		List<RunError> errors) {
 
 	public RunView {

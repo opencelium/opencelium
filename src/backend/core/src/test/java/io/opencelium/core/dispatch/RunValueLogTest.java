@@ -1,0 +1,203 @@
+package io.opencelium.core.dispatch;
+
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+
+import io.opencelium.core.testsupport.LocalMongo;
+import io.opencelium.core.testsupport.LoginRequests;
+import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.RunRequests;
+import io.opencelium.core.testsupport.WorkflowRequests;
+import io.opencelium.core.testsupport.fake.FakeExternalSystem;
+import io.opencelium.core.testsupport.fixture.WorkflowFixture;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * No run record and no application log line holds a value of a run, a header or a body, also when an operator sets the
+ * parent loggers to TRACE to search for a fault. The first node of the run has a header with an API key. The external
+ * system answers with a title in the body and with a trace ID in a header. The second node sends the title in the query, in
+ * a header and in the body, and the trace ID in the body. This is true when the run is completed, when the external system
+ * refuses the second request and repeats the values in its answer, and when a value is incorrect in the second node.
+ */
+@MongoIntegrationTest
+@AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
+class RunValueLogTest {
+
+	/** The parents of the loggers of the application, of Spring, of Apache HttpClient and of Jayway JsonPath. */
+	private static final List<String> PARENT_LOGGERS = List.of("io.opencelium", "org.springframework", "org.apache",
+			"com.jayway");
+
+	private static final String TICKETS = "/tickets";
+
+	private static final String OBJECTS = "/objects";
+
+	private static FakeExternalSystem external;
+
+	@TempDir
+	static Path dataDir;
+
+	@DynamicPropertySource
+	static void properties(DynamicPropertyRegistry registry) {
+		LocalMongo.register(registry, RunValueLogTest.class, () -> dataDir);
+	}
+
+	@Autowired
+	MockMvcTester mvc;
+
+	private final LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+
+	private final String apiKey = "Key-" + UUID.randomUUID();
+
+	private final String title = "Title-" + UUID.randomUUID();
+
+	private final String traceId = "Trace-" + UUID.randomUUID();
+
+	@BeforeAll
+	static void startTheExternalSystem() {
+		external = new FakeExternalSystem();
+	}
+
+	@AfterAll
+	static void stopTheExternalSystem() {
+		external.close();
+	}
+
+	@BeforeEach
+	void resetTheExternalSystem() {
+		external.server().resetAll();
+	}
+
+	/** The log level belongs to the JVM, so it must not stay for the next test class. */
+	@AfterEach
+	void logAsBefore() {
+		PARENT_LOGGERS.forEach(logger -> logging.setLogLevel(logger, null));
+	}
+
+	@Test
+	void theRunRecordAndTheLogHoldNoValueOfTheRunWhenEachNodeIsDone(CapturedOutput output) {
+		answerWith(title, okJson("{ \"title\": \"%s\", \"trace\": \"%s\" }".formatted(title, traceId)));
+
+		Map<String, Object> run = runTheWorkflow();
+
+		assertThat(run).as("the run record").containsEntry("state", "completed");
+		assertTheExternalSystemGotTheValues();
+		assertNoValueIn(run, output);
+	}
+
+	@Test
+	void theRunRecordAndTheLogHoldNoValueOfTheRunWhenTheExternalSystemRefusesTheValues(CapturedOutput output) {
+		answerWith(title, aResponse().withStatus(404)
+			.withHeader("X-Title", title)
+			.withBody("No object with %s and %s".formatted(title, traceId)));
+
+		Map<String, Object> run = runTheWorkflow();
+
+		assertThat(run).as("the run record").containsEntry("state", "failed");
+		assertThat(codesOf(run)).containsExactly("status-code");
+		assertTheExternalSystemGotTheValues();
+		assertNoValueIn(run, output);
+	}
+
+	/** A header cannot have the character after the title. */
+	@Test
+	void theRunRecordAndTheLogHoldNoValueOfTheRunWhenAValueIsIncorrectInALaterNode(CapturedOutput output) {
+		answerWith(title + " €", okJson("{}"));
+
+		Map<String, Object> run = runTheWorkflow();
+
+		assertThat(run).as("the run record").containsEntry("state", "failed");
+		assertThat(codesOf(run)).containsExactly("incorrect-value");
+		assertThat(external.server().findAll(postRequestedFor(urlPathEqualTo(OBJECTS)))).as("the second request")
+			.isEmpty();
+		assertNoValueIn(run, output);
+	}
+
+	/**
+	 * @param titleOfTheTicket the title in the answer to the first node, which also has the trace ID in a header
+	 * @param second           the answer to the second node
+	 */
+	private void answerWith(String titleOfTheTicket, ResponseDefinitionBuilder second) {
+		external.server().stubFor(get(urlPathEqualTo(TICKETS))
+			.willReturn(okJson("{ \"title\": \"%s\" }".formatted(titleOfTheTicket)).withHeader("X-Trace", traceId)));
+		external.server().stubFor(post(urlPathEqualTo(OBJECTS)).willReturn(second));
+	}
+
+	/**
+	 * Runs the 2 nodes, and gives the run record after the end. The loggers go to TRACE after the make of the workflow, so
+	 * the log has only the lines of the run and of its read at this level.
+	 */
+	private Map<String, Object> runTheWorkflow() {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("getTickets_1", """
+				{ "type": "request", "method": "GET", "url": "https://api.example.com/tickets",
+				  "request": { "header": { "X-Api-Key": "API-KEY" } } }
+				""".replace("API-KEY", apiKey));
+		nodes.put("createCI_1", """
+				{ "type": "request", "method": "POST", "url": "https://api.example.com/objects",
+				  "request": { "query": { "title": "{#getTickets_1.rs.body.$.title}" },
+				               "header": { "X-Title": "{#getTickets_1.rs.body.$.title}" },
+				               "body": { "title": "Ticket {#getTickets_1.rs.body.$.title}",
+				                         "trace": "{#getTickets_1.rs.header.$.X-Trace}" } } }
+				""");
+		String key = WorkflowRequests.keyOf(WorkflowRequests.make(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+				WorkflowFixture.withNodes(nodes)
+					.put("name", "Sync " + UUID.randomUUID())
+					.toString()
+					.replace("https://api.example.com", external.url())));
+		PARENT_LOGGERS.forEach(logger -> logging.setLogLevel(logger, LogLevel.TRACE));
+		String run = RunRequests.runOf(RunRequests.start(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), key));
+		return RunRequests.awaitTheEnd(mvc, run);
+	}
+
+	private void assertTheExternalSystemGotTheValues() {
+		external.server().verify(1, postRequestedFor(urlPathEqualTo(OBJECTS)).withQueryParam("title", equalTo(title))
+			.withHeader("X-Title", equalTo(title))
+			.withRequestBody(containing(title))
+			.withRequestBody(containing(traceId)));
+	}
+
+	/** The first check shows that the loggers write their lines at the level TRACE. */
+	private void assertNoValueIn(Map<String, Object> run, CapturedOutput output) {
+		assertThat(output.getAll().lines()).as("the log lines at the level TRACE")
+			.anyMatch(line -> line.contains(" TRACE "));
+		assertThat(run.toString()).as("the run record").doesNotContain(apiKey, title, traceId);
+		assertThat(output.getAll()).as("the application log").doesNotContain(apiKey, title, traceId);
+	}
+
+	@SuppressWarnings("unchecked")
+	private static List<Object> codesOf(Map<String, Object> run) {
+		return ((List<Map<String, Object>>) run.get("errors")).stream().map(error -> error.get("code")).toList();
+	}
+
+}

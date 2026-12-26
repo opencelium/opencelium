@@ -67,6 +67,8 @@ class RunTransportIntegrationTest {
 	void removeTheSettingsAndTheJobMessagesOfAnotherTest() {
 		mongo.getCollection("settings").deleteMany(new Document());
 		jobMessages.reset();
+		// The engine cannot open these bytes, and they name no run. So each run waits, and it sends no request.
+		jobMessages.changeEach(_ -> new byte[0]);
 	}
 
 	@Test

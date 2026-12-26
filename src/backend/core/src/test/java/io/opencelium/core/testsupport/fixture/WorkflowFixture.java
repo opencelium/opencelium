@@ -11,8 +11,9 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The bodies of a workflow for a test: a workflow with each node type except a script, a workflow with a raw request at
- * each place of an order, a workflow with each setting, and a workflow with the nodes that a test gives. A body is a JSON
- * tree, so that a test adds, changes or removes a part before it sends the body with {@code toString()}.
+ * each place of an order, a workflow with 3 raw requests in sequence, a workflow with each setting, and a workflow with the
+ * nodes that a test gives. A body is a JSON tree, so that a test adds, changes or removes a part before it sends the body
+ * with {@code toString()}.
  */
 public final class WorkflowFixture {
 
@@ -102,6 +103,23 @@ public final class WorkflowFixture {
 			}
 			""";
 
+	private static final String SEQUENCE = """
+			{
+			  "name": "Sync tickets",
+			  "draft": {
+			    "nodes": {
+			      "getTickets_1": { "type": "request", "method": "GET", "url": "https://api.example.com/tickets" },
+			      "createCI_1": { "type": "request", "method": "POST", "url": "https://api.example.com/objects",
+			        "request": { "body": { "ticket": "{#getTickets_1.rs.body.$.id}",
+			                               "title": "Ticket {#getTickets_1.rs.body.$.title}" } } },
+			      "notify_1": { "type": "request", "method": "POST", "url": "https://api.example.com/messages",
+			        "request": { "body": { "text": "CI {#createCI_1.rs.body.$.id}" } } }
+			    },
+			    "order": [ { "alias": "getTickets_1" }, { "alias": "createCI_1" }, { "alias": "notify_1" } ]
+			  }
+			}
+			""";
+
 	private static final String EACH_SETTING = """
 			{
 			  "timeZone": "Europe/Berlin",
@@ -161,6 +179,15 @@ public final class WorkflowFixture {
 	 */
 	public static ObjectNode withEachBlock() {
 		return (ObjectNode) JSON.readTree(EACH_BLOCK);
+	}
+
+	/**
+	 * A correct workflow with 3 raw requests in sequence, and without a block. {@code getTickets_1} gets {@code /tickets}.
+	 * {@code createCI_1} posts to {@code /objects} a body with the {@code id} and the {@code title} of the ticket.
+	 * {@code notify_1} posts to {@code /messages} a body with the {@code id} of the object.
+	 */
+	public static ObjectNode withASequence() {
+		return (ObjectNode) JSON.readTree(SEQUENCE);
 	}
 
 	/**

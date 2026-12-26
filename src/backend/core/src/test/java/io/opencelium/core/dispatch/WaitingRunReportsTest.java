@@ -7,6 +7,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 
+import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.transport.RunReports;
@@ -41,6 +42,14 @@ class WaitingRunReportsTest {
 	}
 
 	@Test
+	void runStartedGivesBackTheSpaceOfTheRunWhenTheDatabaseRefusesTheChange() {
+		assertThatExceptionOfType(DataAccessResourceFailureException.class)
+			.isThrownBy(() -> reports.runStarted("run1", List.of("request_1")));
+
+		assertThat(waitingRuns.add("run2", 100, LATEST_START_TIME, 100)).as("the next run").isTrue();
+	}
+
+	@Test
 	void runEndedGivesBackTheSpaceOfTheRunWhenTheDatabaseRefusesTheChange() {
 		RunEndReport end = new RunEndReport("run1", RunEndState.FAILED, List.of(), List.of());
 
@@ -54,6 +63,21 @@ class WaitingRunReportsTest {
 
 		@Override
 		public void jobMessageRefused(String run) {
+			throw new DataAccessResourceFailureException("no database");
+		}
+
+		@Override
+		public void runStarted(String run, List<String> nodes) {
+			throw new DataAccessResourceFailureException("no database");
+		}
+
+		@Override
+		public void nodeStarted(String run, String alias) {
+			throw new DataAccessResourceFailureException("no database");
+		}
+
+		@Override
+		public void nodeEnded(NodeEndReport end) {
 			throw new DataAccessResourceFailureException("no database");
 		}
 

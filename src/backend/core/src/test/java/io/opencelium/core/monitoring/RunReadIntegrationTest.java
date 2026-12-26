@@ -21,6 +21,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.node.ObjectNode;
 
+import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.InvokerRequests;
@@ -48,7 +49,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * run records do not exist, also for the tenant admin. A run record of another tenant does not exist.</li>
  * <li>A stored run record that core cannot read gives the status code 500 and {@code read-failed}.</li>
  * </ul>
- * The clock of the application stands still, at a time with 9 digits after the second: the database keeps only 3 of them.
+ * The engine gets no job message, so each run waits, and only the fields of its start are in its run record. The clock of
+ * the application stands still, at a time with 9 digits after the second: the database keeps only 3 of them.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -76,6 +78,15 @@ class RunReadIntegrationTest {
 
 	static Clock clock() {
 		return CLOCK;
+	}
+
+	/** The transport to an engine that never gets a job message, so each run waits. */
+	@TestBean
+	JobMessageTransport jobMessageTransport;
+
+	static JobMessageTransport jobMessageTransport() {
+		return _ -> {
+		};
 	}
 
 	@Autowired

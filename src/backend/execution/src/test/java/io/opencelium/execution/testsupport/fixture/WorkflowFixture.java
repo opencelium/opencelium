@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.stream.IntStream;
 
 import io.opencelium.common.transport.JobMessage;
+import io.opencelium.common.transport.ProxyData;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Loop;
@@ -22,6 +23,8 @@ public final class WorkflowFixture {
 	private final List<OrderEntry> order;
 
 	private final Map<String, Object> nodes = new LinkedHashMap<>();
+
+	private ProxyData globalProxy;
 
 	private WorkflowFixture(List<OrderEntry> order) {
 		this.order = order;
@@ -125,11 +128,17 @@ public final class WorkflowFixture {
 		return withNode(alias, NodeFixture.postWith("\"request\": { \"body\": " + body + " }"));
 	}
 
+	/** Gives the run a global proxy without a login. No server listens at its address. */
+	public WorkflowFixture withAGlobalProxy() {
+		globalProxy = new ProxyData("http://127.0.0.1:1", null, null, List.of());
+		return this;
+	}
+
 	/** @return the job message of a run of the workflow, with the other data of {@link SealedJobMessages#aJobMessage()} */
 	public JobMessage jobMessage() {
 		JobMessage other = SealedJobMessages.aJobMessage();
 		return new JobMessage(other.run(), other.tenant(), other.startedBy(), other.startBefore(), nodes, order,
-				other.connectors(), other.operations(), other.globalVariables(), other.globalProxy(), other.settings(),
+				other.connectors(), other.operations(), other.globalVariables(), globalProxy, other.settings(),
 				other.limits());
 	}
 

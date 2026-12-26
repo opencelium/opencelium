@@ -28,8 +28,8 @@ import io.opencelium.core.config.ApiPath;
  * text can hold a value of the database.
  */
 @RestController
-@Tag(name = "Runs", description = "The run records of the workflows. A run record shows the state of a run, and the"
-		+ " reasons of a failed run.")
+@Tag(name = "Runs", description = "The run records of the workflows. A run record shows the state of a run and of each"
+		+ " of its nodes, and the reasons of a failed run.")
 class RunController {
 
 	private static final String RUN_PATH = ApiPath.PREFIX + "/runs/{run}";
@@ -48,11 +48,15 @@ class RunController {
 					+ " of the run. The start of a run gives no access to its run record. The workflow name, the revision"
 					+ " number and the username of the sender are those of the start. The state is that of the time of the"
 					+ " read: a run that did not start before its latest start time is failed with the code"
-					+ " start-too-late, and its end is the latest start time. A run that failed before that time keeps"
-					+ " its end and its errors. The engine examines the full workflow before the first request of a run."
+					+ " start-too-late, and its end is the latest start time. A run that ended keeps its end and its errors."
+					+ " The engine examines the full workflow before the first request of a run."
 					+ " With 1 mistake or more, the run is failed with all of them, 100 or less, and it sends nothing."
-					+ " After the delete of the workflow, its run records do not exist for any"
-					+ " OpenCelium user.")
+					+ " Then the nodes execute in sequence. After a node with an error, no later node starts, and the run is"
+					+ " failed with the errors of this node. After the last node, the run is completed. This version of the"
+					+ " engine executes only workflows with raw requests and without a global variable: each other run stays"
+					+ " waiting until its latest start time. A run with a raw request in a tenant with a global proxy stays"
+					+ " waiting too, because the engine cannot use this proxy for a raw request yet. After the delete of the"
+					+ " workflow, its run records do not exist for any OpenCelium user.")
 	@ApiResponse(responseCode = "200", description = "The run record.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = RunResponse.class)))

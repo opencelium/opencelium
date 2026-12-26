@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 
 import org.bson.Document;
 import org.json.JSONException;
@@ -38,9 +39,13 @@ import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.StoredRuns;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.assertion.RunAssertions;
+import io.opencelium.core.testsupport.fake.FakeExternalSystem;
 import io.opencelium.core.testsupport.fake.RecordedJobMessages;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.ok;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -56,7 +61,8 @@ import static org.awaitility.Awaitility.await;
  * The message of the 2 errors names the setting and the limit. The engine gets no job message of a run that fails
  * because of a limit. A random text has 6 bits of information in each character, so its job message has approximately 3
  * bytes for 4 characters: the job messages of 2 large texts have less than 10 MB together, and those of 3 large texts
- * have more. The clock of the application moves only when a test moves it.
+ * have more. The engine of core gets no usable bytes, if a test does not say it, so each run waits. The clock of the
+ * application moves only when a test moves it.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -117,6 +123,7 @@ class JobMessageLimitIntegrationTest {
 		CLOCK.advance(Duration.ofDays(1));
 		mongo.getCollection("settings").deleteMany(new Document());
 		jobMessages.reset();
+		keepEachNewRunWaiting();
 	}
 
 	@ParameterizedTest(name = "{0} MB")
@@ -222,7 +229,7 @@ class JobMessageLimitIntegrationTest {
 		jobMessages.changeEach(JobMessageChanges::changeTheSignature);
 		assertThat(read(start(large))).as("the first run").containsEntry("state", "failed");
 		assertThat(read(start(large))).as("the second run").containsEntry("state", "failed");
-		jobMessages.reset();
+		keepEachNewRunWaiting();
 
 		RunAssertions.assertWaiting(start(large));
 	}
@@ -242,6 +249,7 @@ class JobMessageLimitIntegrationTest {
 		String incorrectWorkflow = make(incorrect.put("name", "Sync " + UUID.randomUUID()).toString());
 		String large = makeAWorkflow(LARGE_TEXT);
 		SettingsRequests.set(mvc, MAX_WAITING_SIZE, "10");
+		jobMessages.changeEach(UnaryOperator.identity());
 		for (int number = 1; number <= 2; number++) {
 			MvcTestResult start = start(incorrectWorkflow);
 			RunAssertions.assertWaiting(start);
@@ -249,8 +257,32 @@ class JobMessageLimitIntegrationTest {
 				.untilAsserted(() -> assertThat(read(start)).as("the run with the mistake")
 					.containsEntry("state", "failed"));
 		}
+		keepEachNewRunWaiting();
 
 		RunAssertions.assertWaiting(start(large));
+	}
+
+	/** The external system holds its answers, so the 2 earlier runs are open and do not wait any more. */
+	@Test
+	void startGivesAWaitingRunWhenTheFlowOfTheEarlierRunsStarted() {
+		String large = makeAWorkflow(LARGE_TEXT);
+		SettingsRequests.set(mvc, MAX_WAITING_SIZE, "10");
+		try (FakeExternalSystem external = new FakeExternalSystem()) {
+			external.server().stubFor(post(urlPathEqualTo("/tickets")).willReturn(ok()));
+			external.holdAnswers();
+			String open = make(WorkflowFixture.withRequestBody("Sync " + UUID.randomUUID(), bodyWith(LARGE_TEXT))
+				.replace("https://api.example.com", external.url()));
+			jobMessages.changeEach(UnaryOperator.identity());
+			for (int number = 1; number <= 2; number++) {
+				MvcTestResult start = start(open);
+				RunAssertions.assertWaiting(start);
+				await().atMost(LONGEST_EXAMINATION)
+					.untilAsserted(() -> assertThat(read(start)).as("the open run").containsEntry("state", "running"));
+			}
+			keepEachNewRunWaiting();
+
+			RunAssertions.assertWaiting(start(large));
+		}
 	}
 
 	/** The first start makes the collection of the run records, which must exist for the refusal. */
@@ -285,6 +317,11 @@ class JobMessageLimitIntegrationTest {
 		SettingsRequests.set(mvc, "broker.host", "null");
 
 		RunAssertions.assertWaiting(start(large));
+	}
+
+	/** The engine cannot open the bytes, and they name no run. So each run of a later start waits, and it sends no request. */
+	private void keepEachNewRunWaiting() {
+		jobMessages.changeEach(_ -> new byte[0]);
 	}
 
 	/** The message of the first error of the failed run has the setting key and the limit as a whole number. */

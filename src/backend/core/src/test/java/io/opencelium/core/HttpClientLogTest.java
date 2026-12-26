@@ -9,7 +9,10 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -34,10 +37,16 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code org.apache.hc.client5.http} at the level DEBUG. The configuration of core keeps those loggers at INFO, so a
  * parent logger at DEBUG, as an operator can set it to search for a fault, writes no credential to the log. The case
  * sets {@code org.apache.hc} to DEBUG and sends a request with a credential header to the external system.
+ * <p>
+ * The JDK writes the host of each TLS connection to its logger {@code jdk.event.security} at the level DEBUG, and a host
+ * can be a value of a run. The configuration keeps this logger at INFO. The JDK reads its level only 1 time in each JVM,
+ * so the case examines the level and not the log.
  */
 @MongoIntegrationTest
-@TestPropertySource(properties = "logging.level.org.apache.hc=DEBUG")
+@TestPropertySource(properties = { "logging.level.org.apache.hc=DEBUG", "logging.level.jdk.event=DEBUG" })
 class HttpClientLogTest {
+
+	private static final String TLS_LOGGER = "jdk.event.security";
 
 	@TempDir
 	static Path dataDir;
@@ -49,6 +58,14 @@ class HttpClientLogTest {
 
 	@Autowired
 	RequestClient client;
+
+	@Test
+	void configurationKeepsTheLoggerOfTheTlsConnectionsAtInfoWhenItsParentLoggerIsAtDebug() {
+		LoggerFactory.getLogger(TLS_LOGGER);
+
+		assertThat(LoggingSystem.get(getClass().getClassLoader()).getLoggerConfiguration(TLS_LOGGER).getEffectiveLevel())
+			.isEqualTo(LogLevel.INFO);
+	}
 
 	@Test
 	@ExtendWith(OutputCaptureExtension.class)
