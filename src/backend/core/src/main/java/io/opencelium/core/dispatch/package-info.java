@@ -5,15 +5,16 @@
  * time of the run, and asks the feature {@code monitoring} for the run record, also for a run that failed at these
  * checks. For a run that waits, it gathers the data of the job message, also the global proxy for the nodes that send a
  * request without a connector, gets the sealed bytes from the feature {@code secrets}, and gives them to the transport.
- * It limits the size of 1 job message and of the job messages of all waiting runs together. It makes the engine that runs
- * in the process of core, and the transport to it, which it uses only while the settings have no broker host. It also
- * declares the installation settings with the limits of a run: the longest wait for the start, the 2 limits of the size of
- * the job messages, the limits of the execution data (the values that the nodes of a run read from the results of earlier
- * nodes), the limits of the calculation of an expression, and the limit of the pages of a list that 1 node reads.
+ * It limits the starts at the same time, the size of 1 job message, and the size of the job messages of all waiting
+ * runs together. It makes the engine that runs in the process of core, and the transport to it, which it uses only
+ * while the settings have no broker host. It also declares the installation settings with the limits of a run: the
+ * longest wait for the start, the 2 limits of the size of the job messages, the limits of the execution data (the
+ * values that the nodes of a run read from the results of earlier nodes), the limits of the calculation of an
+ * expression, and the limit of the pages of a list that 1 node reads.
  * <p>
- * <b>API for other features:</b> {@code RunStartService}, the start of 1 workflow, for each trigger. The settings feature
- * collects the setting definitions as beans, and an installation admin reads and changes their values through the settings
- * API.
+ * <b>API for other features:</b> {@code RunStartService}, the start of 1 workflow, for each trigger. A trigger must
+ * handle its {@code StartsBusyException}, because such a start leaves no run record. The settings feature collects the
+ * setting definitions as beans, and an installation admin reads and changes their values through the settings API.
  * <p>
  * <b>Endpoints:</b> none. The feature {@code trigger} has the endpoint of the start.
  * <p>

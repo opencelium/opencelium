@@ -16,7 +16,7 @@ GET  /api/runs/{run}              the read of a run record
 
 **The start.** The request has no body. The run uses the last saved version of the workflow. A session JWT is sufficient, without an RBAC role. Core examines the access of the sender first, then it does the checks before the run.
 
-The response has the status code 201 and the run record, also for a run that cannot start. The reason: a schedule has no response, so the run record shows the result of each start.
+The response has the status code 201 and the run record, also for a run that cannot start. The reason: a schedule has no response, so the run record shows the result of each start. A start without a free place has no run record.
 
 ```json
 {
@@ -74,6 +74,8 @@ Similar texts compress well. Thus a small job message can open to more data than
 
 Core does not start a failed run again.
 
+**The starts at the same time.** A start can use much memory before core knows the size of its job message. Thus each core instance does only 2 starts at the same time. Another start waits 5 seconds or less for a free place. Without a free place, it gets the status code 503 with the code `starts-busy`. Core then reads no workflow and keeps no run record, because each workflow in memory also needs space. Thus the response is the same for each workflow key. The 2 numbers are fixed values.
+
 **The latest start time.** Core calculates `startBefore` from the time of the request and the setting `runs.max-wait-minutes`. At that time, core sets a waiting run to `failed`, and the engine does not start it. This also applies to a run that waits during a restart of core. Thus old runs do not all start together after a long failure.
 
 **The settings.** An installation admin changes them through the settings API (settings-and-secrets spec). A change applies to later runs only.
@@ -114,6 +116,7 @@ The third limit keeps the waiting runs from using all memory of core. A run that
 - An OpenCelium user with `view` sees in a run record which connectors and global variables the owner cannot use. `values-missing` also shows the names of required items, without access to the connector or its invoker (decisions 41, 44).
 - `runs.max-waiting-size-mb` counts all tenants together. Thus 1 tenant of the cloud mode can stop the starts of the others.
 - `runs.max-waiting-size-mb` also has no limit for each OpenCelium user. Thus 1 OpenCelium user can use all of it, and the runs of all others fail with `too-many-waiting`. This continues until waiting runs start, end or get to their latest start time.
+- 1 OpenCelium user can use the 2 places for a start again and again. Then the starts of all others wait or get `starts-busy`. A start with very many secrets can use its place for more than 1 minute.
 - A run record keeps the username of the sender after the delete of that OpenCelium user.
 - A change of a secret at the same time as a start can delete the secret that the start must read. Then the run fails with `data-not-readable`, and the next start uses the new secret (assumption).
 
@@ -149,6 +152,10 @@ The third limit keeps the waiting runs from using all memory of core. A run that
   2. Waiting runs at `runs.max-waiting-size-mb` give `too-many-waiting`.
   3. A broker connection gives `transport-not-available`.
   4. Too much uncompressed data gives `job-message-too-large`.
+- **WRS-10** Given 2 open starts, when a third start waits 5 seconds, then it must get the status code 503.
+  1. The code is `starts-busy`, and core keeps no run record.
+  2. If a place gets free in this time, the third start continues.
+  3. A start gives its place back, whatever its result is.
 
 ### The protection
 
