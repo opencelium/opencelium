@@ -1,6 +1,7 @@
 package io.opencelium.execution.engine.intake;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,7 @@ import io.opencelium.execution.engine.flow.ConditionCalculation;
 import io.opencelium.execution.engine.flow.ConditionOutcome;
 import io.opencelium.execution.engine.flow.Flow;
 import io.opencelium.execution.engine.flow.FlowEnd;
+import io.opencelium.execution.engine.flow.LongestRunTime;
 import io.opencelium.execution.engine.flow.NodeExecution;
 import io.opencelium.execution.engine.flow.StopSign;
 import io.opencelium.execution.engine.shared.InternalErrors;
@@ -69,7 +71,8 @@ public final class RunExecution {
 	 * <p>
 	 * The latest start time is examined directly before the start of the flow, because the work before it needs time in a
 	 * large workflow. At this time or later, the run sends nothing and gets no report: core knows the time itself, and it
-	 * shows the run as failed since then. The time is no limit for a run whose flow started.
+	 * shows the run as failed since then. The time is no limit for a run whose flow started. The longest run time of the
+	 * workflow is: it starts with the flow and stops the run at its end.
 	 * <p>
 	 * A run that an OpenCelium user or its process stopped before the start of its flow sends nothing and has no start. After
 	 * the start of the flow, the stop applies as {@link Flow} describes it.
@@ -84,7 +87,7 @@ public final class RunExecution {
 	 * @param scripts the script runner that prepared the scripts of this run; empty when the host application has no script
 	 *                engine, and the workflow then has no script
 	 * @param stop    the stop sign of the run, which an OpenCelium user and the process can set at each time
-	 * @param clock   the clock for the latest start time and for the lifetime of each kept value
+	 * @param clock   the clock for the latest start time, for the longest run time and for the lifetime of each kept value
 	 * @param reports gets each change of the run. It gives no report of a run that its process stopped before its flow to the
 	 *                application.
 	 * @param threads makes the thread of each branch of a Parallel
@@ -112,6 +115,8 @@ public final class RunExecution {
 					end = stop.endBeforeTheFlow(List.of());
 				}
 				else {
+					stop.stopAfter(new LongestRunTime(clock,
+							Duration.ofSeconds(message.settings().maxDurationSeconds())));
 					reports.runStarted(message.run(), aliases);
 					started = true;
 					NodeExecution requestNodes = new RequestNodes(nodes, ready, data, stop.ofTheRequests());

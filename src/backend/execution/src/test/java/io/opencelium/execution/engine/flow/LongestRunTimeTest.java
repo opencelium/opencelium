@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
@@ -13,6 +15,8 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ReportedError;
@@ -141,6 +145,70 @@ class LongestRunTimeTest {
 
 		assertRunTooLong(end.state(), end.errors());
 		assertEquals(List.of("node-started getTickets_1", "node-ended getTickets_1 stopped 206"), flow.steps());
+	}
+
+	/** The node saw the end of the time before somebody set the clock back, so the run must not be completed. */
+	@Test
+	void walkFailsTheRunWhenTheClockGoesBackAfterTheLongestRunTimeStoppedTheLastNode() throws Exception {
+		limitTheRunTime();
+		flow.nodes().with("getTickets_1", () -> {
+			clock.moveTo(AFTER_THE_END);
+			boolean stopped = stop.ofTheRequests().isSet();
+			clock.moveTo(BEFORE_THE_END);
+			return stopped ? new NodeOutcome.Stopped(206) : new NodeOutcome.Done(200);
+		});
+
+		FlowEnd end = flow.walk(List.of(new Step("getTickets_1")));
+
+		assertRunTooLong(end.state(), end.errors());
+	}
+
+	/**
+	 * Time also goes on between 2 looks at the clock before the only node of the run. At each of them, the time can be over,
+	 * and the run must never be completed without its node.
+	 */
+	@ParameterizedTest(name = "the time is over after {0} looks at the clock")
+	@ValueSource(ints = { 0, 1, 2, 3 })
+	void walkNeverGivesCompletedWithoutTheNodeWhenTheLongestRunTimeEndsBetween2LooksAtTheClock(int looksBeforeTheEnd)
+			throws Exception {
+		AtomicInteger looks = new AtomicInteger();
+		LongestRunTime time = new LongestRunTime(() -> {
+			int look = looks.getAndIncrement();
+			return look == 0 ? START : look <= looksBeforeTheEnd ? BEFORE_THE_END : AFTER_THE_END;
+		}, Duration.ofSeconds(40));
+		stop.stopAfter(time);
+
+		FlowEnd end = flow.walk(List.of(new Step("notify_1")));
+
+		if (flow.steps().isEmpty()) {
+			assertRunTooLong(end.state(), end.errors());
+		}
+		else {
+			assertEquals(new FlowEnd(RunEndState.COMPLETED, List.of()), end);
+		}
+	}
+
+	/** The clock needs memory for each time that it gives. The fault of the node must still stop the run. */
+	@Test
+	void walkGivesAnInternalErrorAndStartsNoLaterNodeWhenTheClockHasNoMemoryDuringTheFaultOfANode() throws Exception {
+		AtomicBoolean noMemory = new AtomicBoolean();
+		stop.stopAfter(new LongestRunTime(() -> {
+			if (noMemory.get()) {
+				throw new OutOfMemoryError("No space for a time.");
+			}
+			return START;
+		}, Duration.ofSeconds(40)));
+		flow.nodes().with("createCI_1", () -> {
+			noMemory.set(true);
+			throw new OutOfMemoryError("No space for a node.");
+		});
+
+		FlowEnd end = flow.walk(List.of(new Step("createCI_1"), new Step("notify_1")));
+
+		assertEquals(RunEndState.FAILED, end.state());
+		assertEquals(List.of("internal-error"), end.errors().stream().map(ReportedError::code).toList());
+		assertEquals(List.of("node-started createCI_1"),
+				flow.steps().stream().filter(step -> step.startsWith("node-started")).toList());
 	}
 
 	@Test

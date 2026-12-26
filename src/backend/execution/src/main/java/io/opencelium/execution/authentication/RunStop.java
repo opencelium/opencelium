@@ -4,6 +4,7 @@ import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -21,8 +22,25 @@ public final class RunStop {
 	/** Each thread that calculates now. Guarded by this object. */
 	private final Set<Thread> calculating = new HashSet<>();
 
+	private final BooleanSupplier over;
+
 	/** Guarded by this object. */
 	private boolean set;
+
+	/** Makes a stop that only {@link #set()} sets. */
+	public RunStop() {
+		this(() -> false);
+	}
+
+	/**
+	 * Makes a stop that also sets itself, at the first look after the end of the run time.
+	 *
+	 * @param over gives {@code true} when the time of the run is over. Each look at a stop that is not set asks it, and holds
+	 *             the lock of this object during the call. So it must not wait for a lock.
+	 */
+	public RunStop(BooleanSupplier over) {
+		this.over = over;
+	}
 
 	/**
 	 * Stops the run: no new request of its nodes goes out, and each open calculation ends. Nothing takes the stop back. The
@@ -43,6 +61,9 @@ public final class RunStop {
 
 	/** @return {@code true} when no new request of the run must go out */
 	public synchronized boolean isSet() {
+		if (!set && over.getAsBoolean()) {
+			set();
+		}
 		return set;
 	}
 
@@ -78,10 +99,11 @@ public final class RunStop {
 
 	/** @return {@code false} when the stop is set already, and the work must not start */
 	private synchronized boolean start() {
-		if (!set) {
+		boolean permitted = !isSet();
+		if (permitted) {
 			calculating.add(Thread.currentThread());
 		}
-		return !set;
+		return permitted;
 	}
 
 	/** After this step, no interrupt of the stop can come any more. One that came before it is still on the thread. */
