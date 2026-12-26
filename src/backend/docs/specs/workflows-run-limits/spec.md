@@ -24,13 +24,13 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 | The run queue has space. | 429 with `too-many-waiting` |
 
 - Each other start gets 201 and the run record with `waiting`, without a wait for a place.
-- A refused start keeps no run record (assumption), because the sender sees the response. The text of a 429 names the setting and the limit.
+- A skipped start keeps no run record, because the sender sees the response. The same applies to a start with 429 (assumption). The text of a 429 names the setting and the limit.
 - Only the run record waits, with the workflow, the sender and the time. It holds no job message, because 1,000 job messages are too large to keep.
 - During the wait, `workflow.revision` is `null`. The run record shows no reason of the wait and no position (assumption).
 
 **The turn.** Core does the checks and gathers the data of the workflows-run-start spec at the turn. Thus the run uses the last saved version of the workflow, and the access levels and the settings of that moment. Only a read of the run record shows an error.
 
-- A locked or deleted sender fails the run with `sender-locked` (assumption), because a lock must stop a stolen account. In the cloud mode, core knows no lock.
+- A locked or deleted sender fails the run with `sender-locked`, because a lock must stop a stolen account. In the cloud mode, core knows no lock.
 - After the delete of a workflow, its waiting runs do not start.
 - Each run gets 1 turn, from 1 core instance. If that process ends before the run starts, the run fails with `process-ended`, at the time of the workflows-run spec.
 - Each core instance makes only 2 job messages at the same time, because 1 can use much memory (assumption).
@@ -44,13 +44,13 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 - A free place gives a turn immediately, and through another core instance 5 seconds later or earlier (assumption).
 - In the cloud mode, each tenant also has a limit of open runs. When all places are in use, the next place goes to the tenant that waits longest for a turn (assumption).
 - The 2 limits of the run queue, the limit of a tenant and the second start apply to all core instances together. A run that still waits after its latest start time does not count.
-- A test run counts in each limit, because it uses the same memory (assumption).
+- A test run counts in each limit, because it uses the same memory.
 
 **The second start.** The workflows-settings spec gives the meaning of `parallel`, `wait` and `skip`. The default is `parallel` for each trigger, because a run of 10 minutes can start each 2 minutes.
 
 - With `wait`, a run gets its turn when its workflow has no open run.
 - With `skip`, only 1 run of the workflow waits or is open. After a change to `skip`, the runs that already wait follow `wait` (assumption).
-- In `appliedSettings`, `secondStart` is 1 value for all triggers (assumption).
+- In `appliedSettings`, `secondStart` is 1 value, because the default is the same for each trigger.
 
 **The longest run time.** After the applied `maxDurationSeconds` (workflows-settings spec), the stop procedure fails the run with `run-too-long` (assumption). The time starts at `startedAt`, so the wait does not count. An open request can still end, and the `message` has the limit. An open run keeps the limit from its turn.
 
@@ -157,7 +157,4 @@ Decisions 3, 4, 7, 9, 11, 13, 15, 16, 19, 20, 22, 24, 56, 60, 69, 70, 72, 73, 74
 The schedules, the webhooks and the workers must follow decision 82.
 
 ## Open questions
-1. Is 1 value for `secondStart` in `appliedSettings` correct? Assumption: yes, because each trigger has the same default (assumption).
-2. Must a locked or deleted sender also stop its waiting runs? Assumption: yes (assumption).
-3. Does a test run count in the limits? Assumption: yes (assumption).
-4. Does a skipped start of an OpenCelium user keep a run record? Assumption: no (assumption).
+None.
