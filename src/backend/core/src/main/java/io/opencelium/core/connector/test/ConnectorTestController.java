@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.opencelium.core.auth.InUserLine;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.connector.shared.ConnectorError;
@@ -25,7 +26,8 @@ import io.opencelium.core.connector.shared.ConnectorError;
  * an access level for the OpenCelium user get the same response, the status code 404 and the error
  * {@code connector-not-found}. An access level below {@code execute} is a refusal of the access control, which the
  * endpoint does not catch, so that the access-denied handler of the security chain answers it with the status code 403
- * and the error {@code access-denied}.
+ * and the error {@code access-denied}. The tests of an OpenCelium user wait in {@link ConnectorTestLine} before the
+ * endpoint runs, so a test that gets no place has the same response for each connector key.
  */
 @RestController
 @Tag(name = "Connector tests", description = "The test of a connector: core sends the test operation of its invoker"
@@ -33,7 +35,7 @@ import io.opencelium.core.connector.shared.ConnectorError;
 		+ " connector and no access level on the invoker.")
 class ConnectorTestController {
 
-	private static final String TEST_PATH = ApiPath.PREFIX + "/connectors/{key}/test";
+	static final String TEST_PATH = ApiPath.PREFIX + "/connectors/{key}/test";
 
 	private final ConnectorTestService tests;
 
@@ -42,6 +44,7 @@ class ConnectorTestController {
 	}
 
 	@PostMapping(TEST_PATH)
+	@InUserLine
 	@Operation(summary = "Test a connector",
 			description = "Sends the test operation of the invoker with the values of the connector, without a body"
 					+ " and without the header If-Match. Before it, core sends each authentication step of the invoker"
@@ -68,6 +71,10 @@ class ConnectorTestController {
 			+ " the field missing names each such item. no-address: the URL of a request of the test, of the test"
 			+ " operation or of a needed authentication step, has no address. new-address: the address of such a"
 			+ " request is not an accepted address; the field address gives it.")
+	@ApiResponse(responseCode = "503", description = "tests-busy: core does only " + ConnectorTestLine.TESTS_OF_A_USER
+			+ " tests at the same time for each OpenCelium user, and this test waited 5 seconds for the end of another"
+			+ " one. Core gives this response at once when too many tests of the user wait already, or when too many tests"
+			+ " of all users run. Core sends no request and keeps the stored result. Try again later.")
 	ResponseEntity<?> test(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The connector key.") @PathVariable String key) {
 		return switch (tests.test(principal, key)) {

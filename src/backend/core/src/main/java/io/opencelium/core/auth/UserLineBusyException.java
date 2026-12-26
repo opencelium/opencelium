@@ -3,8 +3,8 @@ package io.opencelium.core.auth;
 import org.springframework.http.ProblemDetail;
 
 /**
- * Core still handles another request of the same OpenCelium user in the line, and the place of the user did not get free in
- * time. The endpoint did not run, so the same request can succeed later.
+ * Core still handles other requests of the line, and no place of the OpenCelium user got free in time, or the request is
+ * above a limit of the line. The endpoint did not run, so the same request can succeed later.
  * <p>
  * It is a checked exception, because some endpoints answer each {@link RuntimeException} with the error of a failed
  * operation.
@@ -15,7 +15,7 @@ final class UserLineBusyException extends Exception {
 
 	/** @param problem the body of the response */
 	UserLineBusyException(ProblemDetail problem) {
-		super("The place of the OpenCelium user in the line did not get free in time.");
+		super("The request got no place in the line.");
 		this.problem = problem;
 	}
 

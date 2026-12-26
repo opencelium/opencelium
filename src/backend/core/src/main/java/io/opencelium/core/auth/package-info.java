@@ -3,7 +3,7 @@
  * <p>
  * This package holds what another feature and each part of the authentication can use: the user of a request, the
  * error responses, the declaration of an open endpoint, the size limit of a request body, and the line that lets core
- * handle 1 request at a time for each user. Each part is in a
+ * handle only 1 or a few requests at the same time for each user. Each part is in a
  * sub-package, and this package uses none of them.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other. Of the keys,

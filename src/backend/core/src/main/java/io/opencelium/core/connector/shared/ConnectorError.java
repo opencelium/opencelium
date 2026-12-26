@@ -107,6 +107,13 @@ public enum ConnectorError {
 			"The address of the request of the test is not an accepted address of the connector, so core sends no"
 					+ " request. The field address gives it."),
 
+	/**
+	 * Core still does other connector tests: of the OpenCelium user, and none of them ended in time, or of all users
+	 * together. Core sent no request and kept the stored result, and the same test can succeed later.
+	 */
+	TESTS_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "tests-busy",
+			"Core still does other connector tests. Core sent no request for this test. Try again later."),
+
 	/** A change has no header {@code If-Match}, or the header is {@code *}. */
 	REVISION_REQUIRED(HttpStatus.PRECONDITION_REQUIRED, "revision-required",
 			"A change needs the header If-Match with the revision number that the HTTP client read, for example \"3\"."
