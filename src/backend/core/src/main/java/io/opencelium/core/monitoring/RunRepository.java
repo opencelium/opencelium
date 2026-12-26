@@ -5,7 +5,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
+import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
@@ -55,9 +58,10 @@ class RunRepository {
 	 * @param endedAt the time of the failure, which is the end of the run, in milliseconds; nothing changes for a run whose
 	 *                latest start time is not after it
 	 * @param errors  the reasons
+	 * @return {@code true} when the run waited and is failed now; {@code false} when nothing changed
 	 */
-	void failWaiting(String id, Instant endedAt, List<RunError> errors) {
-		endWaiting(id, RunState.FAILED, endedAt, errors, new Update());
+	boolean failWaiting(String id, Instant endedAt, List<RunError> errors) {
+		return endWaiting(id, RunState.FAILED, endedAt, errors, new Update());
 	}
 
 	/**
@@ -70,8 +74,8 @@ class RunRepository {
 		endWaiting(id, state, endedAt, errors, new Update().set(RunDocument.NODES, notStarted(nodes)));
 	}
 
-	private void endWaiting(String id, RunState state, Instant endedAt, List<RunError> errors, Update change) {
-		change(where(RunDocument.ID).is(id)
+	private boolean endWaiting(String id, RunState state, Instant endedAt, List<RunError> errors, Update change) {
+		return change(where(RunDocument.ID).is(id)
 			.and(RunDocument.START_BEFORE).gt(endedAt)
 			.andOperator(where(RunDocument.STATE).is(RunState.WAITING.text())), state,
 				ended(change, endedAt, errors));
@@ -99,45 +103,63 @@ class RunRepository {
 	}
 
 	/**
-	 * Changes a run that waits into a running one, with each node as not started. The latest start time is no condition:
-	 * the engine compares it directly before the start of the flow, and this write can come later, for example when the
-	 * database answers slowly.
+	 * Keeps the nodes of a run that started and did not end. The first call changes the run that waits into a running one.
+	 * The latest start time is no condition: the engine compares it directly before the start of the flow, and this write can
+	 * come later, for example when the database answers slowly.
 	 *
-	 * @param id        the run ID; nothing changes for a run of the current tenant that does not wait, or that ended
+	 * @param id        the run ID
 	 * @param startedAt the start of the run, in milliseconds
-	 * @param nodes     the alias of each node
+	 * @param nodes     each node of the run until a call was successful, and then the changed nodes
+	 * @return {@code false} when nothing changed, because the run of the current tenant ended or does not exist
 	 */
-	void start(String id, Instant startedAt, List<String> nodes) {
-		change(where(RunDocument.ID).is(id), RunState.RUNNING,
-				new Update().set(RunDocument.STARTED_AT, startedAt).set(RunDocument.NODES, notStarted(nodes)));
+	boolean keepRunning(String id, Instant startedAt, ChangedNodes nodes) {
+		return change(where(RunDocument.ID).is(id), RunState.RUNNING,
+				with(nodes, new Update().set(RunDocument.STARTED_AT, startedAt)));
 	}
 
 	/**
-	 * Ends a run that started. The change also has the start of the run, so the run record is complete when the write of the
-	 * start failed.
+	 * Ends a run that started. The change also has the start of the run, so the run record is complete when no other write
+	 * of the run was successful.
 	 *
-	 * @param id        the run ID; nothing changes for a run of the current tenant that ended
+	 * @param id        the run ID
 	 * @param state     the end state
 	 * @param startedAt the start of the run, in milliseconds
 	 * @param endedAt   the end of the run, in milliseconds
-	 * @param nodes     each node at the end of the run, by its alias
+	 * @param nodes     each node of the run, or the nodes that changed since the last successful write of the run
 	 * @param errors    the reasons of a failed run, or the errors of a stopped run after its stop; empty for a completed run
+	 * @return {@code false} when nothing changed, because the run of the current tenant ended already or does not exist
 	 */
-	void end(String id, RunState state, Instant startedAt, Instant endedAt, Map<String, RunNode> nodes,
+	boolean end(String id, RunState state, Instant startedAt, Instant endedAt, ChangedNodes nodes,
 			List<RunError> errors) {
-		change(where(RunDocument.ID).is(id), state,
-				ended(new Update(), endedAt, errors).set(RunDocument.STARTED_AT, startedAt)
-					.set(RunDocument.NODES, storedOf(nodes)));
+		return change(where(RunDocument.ID).is(id), state,
+				with(nodes, ended(new Update(), endedAt, errors).set(RunDocument.STARTED_AT, startedAt)));
+	}
+
+	/**
+	 * Finds the runs with a stop. The database gives only the run IDs, because a run record can have some megabytes.
+	 *
+	 * @param ids the run IDs to look for
+	 * @return the run ID of each run of the current tenant that is one of them and that has a stop
+	 */
+	Set<String> findStopped(Set<String> ids) {
+		return documents
+			.findFields(RunDocument.class, where(RunDocument.ID).in(ids).and(RunDocument.STOP).ne(null), Sort.unsorted(),
+					RunDocument.ID)
+			.stream()
+			.map(found -> found.getString(RunDocument.ID))
+			.collect(Collectors.toUnmodifiableSet());
 	}
 
 	/**
 	 * The only write of a state. The condition has the states that can change into the new one, so no write changes an end
 	 * state.
+	 *
+	 * @return {@code false} when no run record matches the condition
 	 */
-	private void change(Criteria run, RunState to, Update change) {
-		documents.update(RunDocument.class,
+	private boolean change(Criteria run, RunState to, Update change) {
+		return documents.update(RunDocument.class,
 				run.and(RunDocument.STATE).in(to.before().stream().map(RunState::text).toList()),
-				change.set(RunDocument.STATE, to.text()));
+				change.set(RunDocument.STATE, to.text())) > 0;
 	}
 
 	private static Update ended(Update change, Instant endedAt, List<RunError> errors) {
@@ -151,10 +173,31 @@ class RunRepository {
 		return stored;
 	}
 
-	private static Map<String, StoredNode> storedOf(Map<String, RunNode> nodes) {
+	/** Complete nodes replace the stored ones. Else the change names each field of each changed node. */
+	private static Update with(ChangedNodes nodes, Update change) {
+		if (!nodes.complete()) {
+			nodes.byAlias().forEach((alias, node) -> change(StoredNode.of(node), alias, change));
+			return change;
+		}
 		Map<String, StoredNode> stored = new LinkedHashMap<>();
-		nodes.forEach((alias, node) -> stored.put(alias, StoredNode.of(node)));
-		return stored;
+		nodes.byAlias().forEach((alias, node) -> stored.put(alias, StoredNode.of(node)));
+		return change.set(RunDocument.NODES, stored);
+	}
+
+	/**
+	 * Names the fields and not the node. An alias can be the name of a field of a node, for example {@code state}. Spring
+	 * Data then takes the path {@code nodes.state} for a field of a node, and writes to a wrong place.
+	 */
+	private static void change(StoredNode node, String alias, Update change) {
+		node.forEachField((field, value) -> {
+			String path = RunDocument.NODES + "." + alias + "." + field;
+			if (value == null) {
+				change.unset(path);
+			}
+			else {
+				change.set(path, value);
+			}
+		});
 	}
 
 }

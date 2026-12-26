@@ -49,14 +49,15 @@ public enum RunState {
 
 	/**
 	 * A run that waits can end too. It is failed or stopped before its start, or its end is the first write that the
-	 * database gets, because the write of its start failed.
+	 * database gets, because the write of its start failed. A run that is running can get this state again: each write of its
+	 * nodes has the state too, and core repeats a write when it does not know if the database did it.
 	 *
 	 * @return the states that can change into this state
 	 */
 	List<RunState> before() {
 		return switch (this) {
 			case WAITING -> List.of();
-			case RUNNING -> List.of(WAITING);
+			case RUNNING -> List.of(WAITING, RUNNING);
 			case COMPLETED, FAILED, STOPPED -> List.of(WAITING, RUNNING);
 		};
 	}

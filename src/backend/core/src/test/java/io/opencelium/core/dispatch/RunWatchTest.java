@@ -135,10 +135,26 @@ class RunWatchTest {
 		runARound();
 
 		assertThat(database.calls()).as("the tenant of each call").containsExactlyInAnyOrder(ACME, GLOBEX);
-		assertThat(output.getAll().lines()).as("the log lines about the failure")
-			.filteredOn(line -> line.contains("DataAccessResourceFailureException"))
-			.hasSize(1);
+		assertThat(linesOfTheFailures(output)).as("the log lines about the failure").hasSize(1);
 		assertThat(output.getAll()).as("the application log").doesNotContain(DatabaseCalls.TEXT_OF_THE_FAILURE);
+	}
+
+	/** A database can be down for hours, and the watch has 2 rounds in each second. */
+	@Test
+	void roundLogsOnlyTheFirstFailureOfATenantUntilItsCallIsSuccessfulWhenTheCallsFail(CapturedOutput output) {
+		database.failFor(ACME);
+		runARound();
+		runARound();
+		runARound();
+		assertThat(linesOfTheFailures(output)).as("the log lines after 3 failures").hasSize(1);
+
+		database.answerAgain();
+		runARound();
+		database.failFor(ACME);
+		runARound();
+		runARound();
+
+		assertThat(linesOfTheFailures(output)).as("the log lines after a successful call and 2 more failures").hasSize(2);
 	}
 
 	@Test
@@ -150,6 +166,10 @@ class RunWatchTest {
 
 		assertThat(database.calls()).as("the current tenant of each call").containsExactlyInAnyOrder(ACME, GLOBEX);
 		assertThat(transport.stops()).as("the stops").containsExactlyInAnyOrder("acme-run", "globex-run");
+	}
+
+	private static List<String> linesOfTheFailures(CapturedOutput output) {
+		return output.getAll().lines().filter(line -> line.contains("DataAccessResourceFailureException")).toList();
 	}
 
 	/** Returns when each work of the round ended or hangs in the call of its tenant. */

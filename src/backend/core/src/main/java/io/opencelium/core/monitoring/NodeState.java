@@ -9,6 +9,9 @@ public enum NodeState {
 	/** The run did not start the node. */
 	NOT_STARTED("not-started"),
 
+	/** The node started, and it has no result yet. */
+	RUNNING("running"),
+
 	/** The node has its result. */
 	DONE("done"),
 

@@ -10,8 +10,8 @@ import io.opencelium.common.transport.IfBranch;
  *
  * @param state      the state of the node
  * @param startedAt  the start of the node; {@code null} for a node that did not start
- * @param endedAt    the end of the node; {@code null} for a node that did not start
- * @param statusCode the status code of the last response of the node; {@code null} for a node that did not start, and for a
+ * @param endedAt    the end of the node; {@code null} for a node that did not end
+ * @param statusCode the status code of the last response of the node; {@code null} for a node that did not end, and for a
  *                   node without a response
  * @param branch     the branch that the condition of an IF selected; {@code null} for an IF without a truth value, and for
  *                   each other node
@@ -22,6 +22,23 @@ public record RunNode(NodeState state, Instant startedAt, Instant endedAt, Integ
 
 	public RunNode {
 		Objects.requireNonNull(state, "state");
+	}
+
+	/** @return a node that started at this time, and that has no result yet */
+	static RunNode runningSince(Instant startedAt) {
+		return new RunNode(NodeState.RUNNING, startedAt, null, null, null);
+	}
+
+	/**
+	 * Gives this node after its end, with the start that it has.
+	 *
+	 * @param state      the state after the end
+	 * @param endedAt    the end of the node
+	 * @param statusCode the status code of the last response; {@code null} for a node without a response
+	 * @param branch     the branch that an IF selected; {@code null} for each node without one
+	 */
+	RunNode ended(NodeState state, Instant endedAt, Integer statusCode, IfBranch branch) {
+		return new RunNode(state, startedAt, endedAt, statusCode, branch);
 	}
 
 }

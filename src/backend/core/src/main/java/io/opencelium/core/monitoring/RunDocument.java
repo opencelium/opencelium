@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -36,9 +37,9 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param stop              the first stop by an OpenCelium user; {@code null} for a run without one. It is no state: the
  *                          engine decides later if the run ends because of it.
  * @param nodes             each node by its alias, in the sequence of its workflow; {@code null} until the engine reports
- *                          the result of its examination of the workflow. A run with the state {@code running} has each node
- *                          as not started, because the changes of the nodes come with the end of the run. An alias has only
- *                          letters, digits, {@code _} and {@code -}, so it is a correct field name of the database.
+ *                          the result of its examination of the workflow. A run with the state {@code running} has the
+ *                          states of the last write, which comes a short time after a change. An alias has only letters,
+ *                          digits, {@code _} and {@code -}, so it is a correct field name of the database.
  * @param errors            the reasons of a run with the state {@code failed}, and the errors after the stop of a run with
  *                          the state {@code stopped}; empty for each other run, and for a stored run record without this
  *                          field
@@ -120,6 +121,15 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 		static StoredNode of(RunNode node) {
 			return new StoredNode(node.state().text(), node.startedAt(), node.endedAt(), node.statusCode(),
 					node.branch() == null ? null : node.branch().text());
+		}
+
+		/** Gives each field with its stored name to the action, a field without a value with {@code null}. */
+		void forEachField(BiConsumer<String, Object> action) {
+			action.accept("state", state);
+			action.accept("startedAt", startedAt);
+			action.accept("endedAt", endedAt);
+			action.accept("statusCode", statusCode);
+			action.accept("branch", branch);
 		}
 
 		/** @throws IllegalStateException when no {@link NodeState} or no {@link IfBranch} has the stored text */

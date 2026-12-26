@@ -17,6 +17,9 @@ import io.opencelium.core.workflow.WorkflowLookup;
  * The stop of a run. The run record gets the stop first, and then the transport gives it to the engine. So each run that
  * the engine stops for an OpenCelium user names this OpenCelium user, and a stop that the database refuses has no effect.
  * The engine decides what the stop prevents, and its report gives the end state.
+ * <p>
+ * The engine of another core instance can have the run. This call of the transport then has no effect, and the
+ * {@link RunWatch} of the other instance finds the stop in the run record.
  */
 @Service
 public class RunStopService {

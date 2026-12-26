@@ -21,14 +21,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WRN-06 (1 core instance), WRN-07. **Status:** done
 
 ## Task 6: feat(core): show the state of each node during a run
-- **Criteria:** WRN-08, WRN-06 (a second core instance)
-- **Read:** plan: Approach, Modules and packages, decision 1, Interfaces and contracts (the run record), Risks (the blocked watch, the many nodes); architecture: 3.4, 6.3, 6.6, decisions 11, 15, 16, 75
-- **Function:** A read during a run shows the nodes that ended and the open nodes. A stop also works through another core instance.
-- **Tests:** OpenRunsTest (unit, `core.monitoring`); RunStateIntegrationTest, RunSizeIntegrationTest (full application, `core.monitoring`); RunStopInstancesTest (full application, `core.dispatch`)
-- **Hand test:** 1. Run 3 nodes of 10 seconds each. 2. Read the run each 5 seconds; expect `running` and the change of each node. 3. Start a second core on the same database with another port. 4. Start a run on the first core and stop it through the second one; expect `stopped`.
-- **Size:** approximately 500 lines
-- **Depends on:** task 5
-- **Status:** in work
+- **Criteria:** WRN-06 (a second core instance), WRN-08. **Status:** done
 
 ## Task 7: feat(core): fail a run after the loss of its process or its database
 - **Criteria:** WRN-09

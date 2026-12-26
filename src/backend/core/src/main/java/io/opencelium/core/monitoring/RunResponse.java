@@ -48,8 +48,9 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 		@Schema(description = "The first stop of the run by an OpenCelium user; null for a run without a stop. A run that"
 				+ " ended before the stop prevented something has another state than stopped.") Stop stop,
 		@Schema(description = "Each node of the workflow version of the run, by its alias; null until the engine"
-				+ " reports the result of its examination of the workflow. The nodes get their states at the end of the run:"
-				+ " a run with the state running shows each node as not-started.") Map<String, Node> nodes,
+				+ " reports the result of its examination of the workflow. During the run, the change of a node shows 2 seconds"
+				+ " later or earlier, and later than this only when the database does not accept the write.")
+		Map<String, Node> nodes,
 		@Schema(description = "The reasons of a failed run, or the errors of a stopped run after its stop, 100 or less;"
 				+ " empty for each other run.")
 		List<Reason> errors) {
@@ -119,23 +120,24 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 	/**
 	 * @param state      the state of the node
 	 * @param startedAt  the start of the node; not in the JSON form for a node that did not start
-	 * @param endedAt    the end of the node; not in the JSON form for a node that did not start
+	 * @param endedAt    the end of the node; not in the JSON form for a node that did not end
 	 * @param statusCode the status code of the last response; not in the JSON form for a node without a response
 	 * @param branch     the branch that an IF selected; not in the JSON form for each other node
 	 */
 	@Schema(name = "RunNode", description = "A node of a run. It never holds a value of the run.")
 	record Node(
-			@Schema(description = "The state of the node: not-started (the run did not start the node), done (the node has"
-					+ " its result), failed (the node has an error, and errors has it with the alias of the node) or stopped"
-					+ " (the run stopped after the start of the node and before its result, for example between 2 pages of a"
-					+ " list or during the condition of an if).")
+			@Schema(description = "The state of the node: not-started (the run did not start the node), running (the node"
+					+ " started and has no result yet), done (the node has its result), failed (the node has an error, and after"
+					+ " the end of the run errors has it with the alias of the node) or stopped (the run stopped after the start"
+					+ " of the node and before its result, for example between 2 pages of a list or during the condition of an"
+					+ " if).")
 			String state,
 			@Schema(description = "Only for a node that started: the start of the node in ISO 8601 and in UTC.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String startedAt,
-			@Schema(description = "Only for a node that started: the end of the node in ISO 8601 and in UTC.")
+			@Schema(description = "Only for a node that ended: the end of the node in ISO 8601 and in UTC.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String endedAt,
-			@Schema(description = "Only for a node with a response: the status code of the last response of the external"
-					+ " system, for example 200. The response to an authentication step does not count.")
+			@Schema(description = "Only for a node that ended with a response: the status code of the last response of the"
+					+ " external system, for example 200. The response to an authentication step does not count.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) Integer statusCode,
 			@Schema(description = "Only for an if whose condition gave a truth value: the branch that the condition selected,"
 					+ " then for true or else for false.")
