@@ -14,11 +14,19 @@ import io.opencelium.common.transport.RunEndState;
  */
 final class StopSign {
 
-	/** In the order in which the threads give them, so the first one is the reason of the stop. Guarded by this object. */
+	/**
+	 * In the order in which the threads give them. The first one is the reason of the stop, but the error of a fault can come
+	 * after the error of a node that ended at the same moment. Guarded by this object.
+	 */
 	private final List<ReportedError> errors = new ArrayList<>();
 
 	/** Guarded by this object. */
 	private boolean failed;
+
+	/** Fails the run before its error is known. It needs no memory, so it also works when the memory is the fault. */
+	synchronized void set() {
+		failed = true;
+	}
 
 	/**
 	 * Fails the run. A run that failed already keeps its first errors and also gets these ones, up to the most errors that
