@@ -3,8 +3,9 @@ package io.opencelium.execution.script;
 import java.time.Duration;
 
 /**
- * The time that 1 request can wait for a free thread of the script engine, for all its scripts together. A request makes 1
- * budget and gives it to each check, so many short waits have the same limit as 1 long wait. Only 1 thread uses a budget.
+ * The time that 1 request can wait for the memory and for a free thread of the script engine, for all its scripts together.
+ * A request makes 1 budget and gives it to each check, so many short waits have the same limit as 1 long wait. Only 1
+ * thread uses a budget.
  */
 public final class WaitBudget {
 
@@ -20,7 +21,7 @@ public final class WaitBudget {
 		return remaining;
 	}
 
-	/** @param waited the time that the request waited for a free thread */
+	/** @param waited the time that the request waited for the memory or for a free thread */
 	public void take(Duration waited) {
 		remaining = waited.compareTo(remaining) < 0 ? remaining.minus(waited) : Duration.ZERO;
 	}

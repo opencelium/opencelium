@@ -16,6 +16,10 @@ import io.opencelium.common.transport.ReportedError;
  * @param position   the index of the incorrect character or of the start of the incorrect part in the text of an
  *                   expression, from 0; {@code null} for each reason that is not in an expression, and for a reference in
  *                   an expression that the engine cannot read
+ * @param line       the number of the line in the code of a script, from 1; {@code null} for each reason that is not in the
+ *                   code of a script, and when the script engine gives no line
+ * @param error      the name of the error that stopped a script, for example {@code TypeError}; {@code null} for each other
+ *                   reason
  * @param reason     why the run has no value for a field, for example {@code no-place}; {@code null} for each other reason
  * @param step       the ID of the authentication step of the connector that failed; {@code null} for each other reason
  * @param statusCode the status code of the response to a failed request, for a reason with a step the one of this step;
@@ -25,8 +29,8 @@ import io.opencelium.common.transport.ReportedError;
  * @param missing    the names of required items without a value; empty for each reason that is not about items. The names
  *                   in all reasons of a run together have a limit, so the list can be shorter than these items, or empty.
  */
-public record RunError(String code, String message, String alias, String path, Integer position, String reason,
-		String step, Integer statusCode, String errorId, List<String> missing) {
+public record RunError(String code, String message, String alias, String path, Integer position, Integer line,
+		String error, String reason, String step, Integer statusCode, String errorId, List<String> missing) {
 
 	public RunError {
 		Objects.requireNonNull(code, "code");
@@ -41,13 +45,13 @@ public record RunError(String code, String message, String alias, String path, I
 
 	/** A reason at a node that is not about an expression. The parameters are the ones of the record. */
 	public RunError(String code, String message, String alias, String path, List<String> missing) {
-		this(code, message, alias, path, null, null, null, null, null, missing);
+		this(code, message, alias, path, null, null, null, null, null, null, null, missing);
 	}
 
 	/** @return the reason that the engine reported */
 	static RunError of(ReportedError error) {
-		return new RunError(error.code(), error.message(), error.alias(), error.path(), error.position(), error.reason(),
-				error.step(), error.statusCode(), error.errorId(), List.of());
+		return new RunError(error.code(), error.message(), error.alias(), error.path(), error.position(), error.line(),
+				error.error(), error.reason(), error.step(), error.statusCode(), error.errorId(), List.of());
 	}
 
 }

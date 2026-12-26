@@ -10,9 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.execution.script.InputName;
 import io.opencelium.execution.script.ScriptCheck;
@@ -37,8 +35,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>The check runs nothing: code without an end is correct, and an unknown variable is no error.</li>
  * <li>An input is a variable of the code, so a second declaration of it is a syntax error.</li>
  * </ul>
- * {@link QuickJsLimitsTest} has the limits of a check. The texts of the causes are those of the QuickJS version of this
- * module: a new version can change them.
+ * {@link QuickJsPrepareTest} gives the same codes to the preparation of a script for a run. {@link QuickJsLimitsTest} has
+ * the limits of a check. The texts of the causes are those of the QuickJS version of this module: a new version can change
+ * them.
  */
 @Timeout(20)
 class QuickJsCheckTest {
@@ -94,10 +93,14 @@ class QuickJsCheckTest {
 
 	/** A run would find each of these mistakes, and the first code has no end. */
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "while (true) {}", "for (;;) { }", "return unknown;", "x = 5;", "const a = 5;",
-			"throw new Error('a');", "return null.a;" })
+	@MethodSource("codesWithAMistakeOfARun")
 	void checkRunsNothingAndGivesCorrectWhenOnlyARunWouldFindTheMistake(String code) {
 		assertEquals(new ScriptCheck.Correct(), check(code));
+	}
+
+	static Stream<String> codesWithAMistakeOfARun() {
+		return Stream.of("while (true) {}", "for (;;) { }", "return unknown;", "x = 5;", "const a = 5;",
+				"throw new Error('a');", "return null.a;");
 	}
 
 	@Test
@@ -144,13 +147,15 @@ class QuickJsCheckTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@CsvSource(delimiter = '|', textBlock = """
-			return /(/.test('a'); | expecting ')'
-			return /[b-a]/;       | invalid class range
-			return /a/gg;         | invalid regular expression flags
-			""")
-	void checkGivesTheCauseWithoutALineWhenARegularExpressionIsIncorrect(String statement, String cause) {
-		assertEquals(new ScriptCheck.Incorrect(cause, null), check("const a = 1;\n" + statement));
+	@MethodSource("incorrectRegularExpressions")
+	void checkGivesTheCauseWithoutALineWhenARegularExpressionIsIncorrect(String code, String cause) {
+		assertEquals(new ScriptCheck.Incorrect(cause, null), check(code));
+	}
+
+	static Stream<Arguments> incorrectRegularExpressions() {
+		return Stream.of(arguments("const a = 1;\nreturn /(/.test('a');", "expecting ')'"),
+				arguments("const a = 1;\nreturn /[b-a]/;", "invalid class range"),
+				arguments("const a = 1;\nreturn /a/gg;", "invalid regular expression flags"));
 	}
 
 	/** QuickJS finds each of these errors in the text after the code, which is no part of the code. */
@@ -193,19 +198,24 @@ class QuickJsCheckTest {
 	 * no end in some of them, so a check that runs it does not give this result.
 	 */
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "}\nx();\nfunction b() {", "}\nwhile (true) {}\nfunction b() {",
-			"}; x(); const g = function () {", "}; while (true) {} {", "}\n{", "}() ; {", "}.name; {", "}, g = function () {", "}, g = x(), h = () => {",
-			"} + x() + function () {", "}`a${x()}` + function () {", "}\nif (a) {", "}, g() {", "}, get g() {",
-			"}, ...x(), h() {", "}, [x()]: function () {", "}, async *g() {", "}, b: {", "} }; x(); const p = { g() {",
-			"} }; while (true) {} const p = { g() {", "}); x(); (function () {", "})(); x(); (function () {",
-			"} } x(); function g() { {", "}", "}//", "} {", "return 5;\n}\nx();\nfunction b() {\nreturn 6;",
-			"} /* a */ x(); function b() { //", "`}`; } x(); { `{`;" })
+	@MethodSource("codesThatCloseTheirFunction")
 	void checkGivesIncorrectWithALineOfTheCodeWhenTheCodeClosesItsFunction(String code) {
 		ScriptCheck.Incorrect result = assertIncorrect(check(code));
 
 		assertNotNull(result.cause(), "the cause");
 		assertNotNull(result.line(), "the line");
 		assertTrue(result.line() >= 1 && result.line() <= code.lines().count(), "the line " + result.line());
+	}
+
+	static Stream<String> codesThatCloseTheirFunction() {
+		return Stream.of("}\nx();\nfunction b() {", "}\nwhile (true) {}\nfunction b() {",
+				"}; x(); const g = function () {", "}; while (true) {} {", "}\n{", "}() ; {", "}.name; {",
+				"}, g = function () {", "}, g = x(), h = () => {", "} + x() + function () {",
+				"}`a${x()}` + function () {", "}\nif (a) {", "}, g() {", "}, get g() {", "}, ...x(), h() {",
+				"}, [x()]: function () {", "}, async *g() {", "}, b: {", "} }; x(); const p = { g() {",
+				"} }; while (true) {} const p = { g() {", "}); x(); (function () {", "})(); x(); (function () {",
+				"} } x(); function g() { {", "}", "}//", "} {", "return 5;\n}\nx();\nfunction b() {\nreturn 6;",
+				"} /* a */ x(); function b() { //", "`}`; } x(); { `{`;");
 	}
 
 	/** Without the input, the same code is correct. */
@@ -220,9 +230,13 @@ class QuickJsCheckTest {
 
 	/** QuickJS4J refuses such a code before QuickJS reads it, so there is no line. */
 	@ParameterizedTest(name = "{index}")
-	@ValueSource(strings = { "return 5;\u0000", "return 'a\u0000b';", "return 5; // a\u0000\nconst y = ;" })
+	@MethodSource("codesWithTheCharacterZero")
 	void checkGivesIncorrectWithoutALineWhenTheCodeHasTheCharacterZero(String code) {
 		assertNull(assertIncorrect(check(code)).line(), "the line");
+	}
+
+	static Stream<String> codesWithTheCharacterZero() {
+		return Stream.of("return 5;\u0000", "return 'a\u0000b';", "return 5; // a\u0000\nconst y = ;");
 	}
 
 	/** The cause repeats a word of the code. The other words of the code are not in the cause. */

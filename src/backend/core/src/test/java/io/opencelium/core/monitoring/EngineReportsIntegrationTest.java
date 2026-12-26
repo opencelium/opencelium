@@ -41,6 +41,7 @@ import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.RunRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
+import io.opencelium.core.testsupport.assertion.RunAssertions;
 import io.opencelium.core.testsupport.fake.SilentTransport;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
@@ -53,6 +54,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <li>No report waits for a write of the run record, and the write of the end starts after the write of the start.</li>
  * <li>When the write of the start fails, the write of the end still gives the complete run record.</li>
  * <li>A node that started and has no report of its end is failed at the end of the run.</li>
+ * <li>An error in the code of a script has the line and the name of the error. Each other error has none of the 2
+ * fields.</li>
  * <li>The start of a run that this process does not know gives a warning in the application log.</li>
  * </ul>
  * The engine of the application gets no job message, so each report comes from the test. The run starts at 02:00:00, and
@@ -183,6 +186,24 @@ class EngineReportsIntegrationTest {
 							Map.of("state", "failed", "startedAt", "2030-01-02T02:00:02Z", "endedAt",
 									"2030-01-02T02:00:05Z"),
 							"notify_1", NOT_STARTED));
+	}
+
+	@Test
+	void endGivesTheLineAndTheNameOfTheErrorOnlyForTheErrorOfAScriptWhenTheRunFails() {
+		EngineReports reports = reports(Thread.ofVirtual().factory());
+		String run = aWaitingRun();
+		ReportedError ofAScript = new ReportedError("createCI_1", "/draft/nodes/createCI_1/request/body/$oc_script",
+				"script-failed", null, 3, "TypeError", null, null, null, null, "The script stopped with an error.");
+
+		reports.runStarted(run, List.of("getTickets_1", "createCI_1", "notify_1"));
+		reports.runEnded(new RunEndReport(run, RunEndState.FAILED, List.of(ofAScript, anInternalError()), List.of()));
+
+		assertThat(RunAssertions.errorsOf(RunRequests.awaitTheEnd(mvc, run))).as("the errors of the run")
+			.containsExactly(
+					Map.of("alias", "createCI_1", "path", "/draft/nodes/createCI_1/request/body/$oc_script", "code",
+							"script-failed", "line", 3, "error", "TypeError", "message",
+							"The script stopped with an error."),
+					Map.of("code", "internal-error", "errorId", "error-1", "message", "The engine has a defect."));
 	}
 
 	@Test

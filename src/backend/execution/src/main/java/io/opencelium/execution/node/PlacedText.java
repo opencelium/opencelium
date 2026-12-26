@@ -14,13 +14,11 @@ import io.opencelium.execution.script.ScriptForm;
  * An object writes its JSON Pointer only for a caller that asks for it. A few long names can be around very many texts, so
  * the pointers of all texts of a workflow can need gigabytes.
  */
-public final class PlacedText {
+public final class PlacedText implements PlacedPart {
 
 	private static final String CONDITION = "condition";
 
 	private static final String ITEMS = "items";
-
-	private static final String INPUTS = "inputs";
 
 	private static final JsonPlace FULL_NODE = JsonPlace.ofFull(new NodeField("", "node"));
 
@@ -40,63 +38,70 @@ public final class PlacedText {
 	}
 
 	/**
-	 * Finds the texts at the places that can have a reference: the URL, the media type and each value of a request, each
-	 * input of a script, the condition of an IF, and the items of a LOOP. A script can also be in place of one of the other
-	 * values, and it then has the texts of its inputs there. A name in an object is no value, so its characters are no
-	 * reference. The method of a request and the code of a script have none either.
+	 * Finds the texts at the places that can have a reference: the URL, the media type and each value of a request, the
+	 * condition of an IF, and the items of a LOOP. Also finds each script: the one of a script node, and a script in place of
+	 * one of these values. {@link PlacedScript#inputs()} gives the texts of its inputs. A name in an object is no value, so
+	 * its characters are no reference. The method of a request and the code of a script have none either.
 	 *
 	 * @param type the type of the node
 	 * @param path the JSON Pointer of the node in the workflow, for example {@code /draft/nodes/createCI_1}
 	 * @param node the JSON object of the node as the workflow holds it, which a save accepted
-	 * @return each expression, and each other text with the start of a reference, in the order of these places
+	 * @return each script, each expression, and each other text with the start of a reference, in the order of these places
 	 */
-	public static List<PlacedText> allIn(NodeType type, String path, Map<String, ?> node) {
-		List<PlacedText> texts = new ArrayList<>();
+	public static List<PlacedPart> allIn(NodeType type, String path, Map<String, ?> node) {
+		List<PlacedPart> parts = new ArrayList<>();
 		switch (type) {
 			case OPERATION, REQUEST -> List.of(NodeFields.URL, NodeFields.CONTENT_TYPE, NodeFields.REQUEST)
-				.forEach(field -> addValues(path, FULL_NODE.inside(field), node.get(field), texts));
-			case SCRIPT -> addInputs(path, FULL_NODE, node, texts);
-			case IF -> addExpressionOrScript(path, FULL_NODE.inside(CONDITION), node.get(CONDITION), texts);
-			case LOOP -> addExpressionOrScript(path, FULL_NODE.inside(ITEMS), node.get(ITEMS), texts);
+				.forEach(field -> addValues(path, FULL_NODE.inside(field), node.get(field), parts));
+			case SCRIPT -> parts.add(new PlacedScript(path, FULL_NODE, node));
+			case IF -> addExpressionOrScript(path, FULL_NODE.inside(CONDITION), node.get(CONDITION), parts);
+			case LOOP -> addExpressionOrScript(path, FULL_NODE.inside(ITEMS), node.get(ITEMS), parts);
 			case PARALLEL -> {
 			}
 		}
-		return texts;
+		return parts;
 	}
 
-	private static void addExpressionOrScript(String nodePath, JsonPlace place, Object value, List<PlacedText> texts) {
+	/**
+	 * @param nodePath the JSON Pointer of the node in the workflow
+	 * @param place    the place of the value in the node
+	 * @param value    a JSON value whose texts can have a reference, at each depth
+	 * @return the parts of the value, as {@link #allIn(NodeType, String, Map)} gives the ones of a node
+	 */
+	static List<PlacedPart> partsOf(String nodePath, JsonPlace place, Object value) {
+		List<PlacedPart> parts = new ArrayList<>();
+		addValues(nodePath, place, value, parts);
+		return parts;
+	}
+
+	private static void addExpressionOrScript(String nodePath, JsonPlace place, Object value, List<PlacedPart> parts) {
 		if (ScriptForm.isScript(value)) {
-			addValues(nodePath, place, value, texts);
+			addValues(nodePath, place, value, parts);
 		}
 		else {
-			texts.add(new PlacedText(nodePath, place, (String) value, true));
+			parts.add(new PlacedText(nodePath, place, (String) value, true));
 		}
-	}
-
-	/** @param script the object with the code and the inputs. The engine replaces nothing in the code. */
-	private static void addInputs(String nodePath, JsonPlace place, Map<?, ?> script, List<PlacedText> texts) {
-		addValues(nodePath, place.inside(INPUTS), script.get(INPUTS), texts);
 	}
 
 	/** A save limits the levels of a workflow, so the recursion has a limit too. */
-	private static void addValues(String nodePath, JsonPlace place, Object value, List<PlacedText> texts) {
+	private static void addValues(String nodePath, JsonPlace place, Object value, List<PlacedPart> parts) {
 		switch (value) {
 			case String text when text.contains(OpenValueReader.REFERENCE_START) ->
-				texts.add(new PlacedText(nodePath, place, text, false));
-			case Map<?, ?> object when ScriptForm.isScript(object) ->
-				addInputs(nodePath, place.inside(ScriptForm.KEY), (Map<?, ?>) object.get(ScriptForm.KEY), texts);
+				parts.add(new PlacedText(nodePath, place, text, false));
+			case Map<?, ?> object when ScriptForm.isScript(object) -> parts
+				.add(new PlacedScript(nodePath, place.inside(ScriptForm.KEY), (Map<?, ?>) object.get(ScriptForm.KEY)));
 			case Map<?, ?> object -> object.forEach((name, member) -> {
 				JsonPlace inside = place.inside((String) name);
 				if (OpenValueReader.EXPRESSION.equals(name) && member instanceof String expression) {
-					texts.add(new PlacedText(nodePath, inside, expression, true));
+					parts.add(new PlacedText(nodePath, inside, expression, true));
 				}
 				else {
-					addValues(nodePath, inside, member, texts);
+					addValues(nodePath, inside, member, parts);
 				}
 			});
 			case List<?> list -> {
 				for (int i = 0; i < list.size(); i++) {
-					addValues(nodePath, place.inside(Integer.toString(i)), list.get(i), texts);
+					addValues(nodePath, place.inside(Integer.toString(i)), list.get(i), parts);
 				}
 			}
 			case null, default -> {

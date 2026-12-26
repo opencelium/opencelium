@@ -90,6 +90,10 @@ public final class JobMessageForm {
 
 	private static final String MAX_PAGES = "max-pages";
 
+	private static final String MAX_SCRIPT_SECONDS = "max-script-seconds";
+
+	private static final String MAX_SCRIPT_MEMORY_MB = "max-script-memory-mb";
+
 	/**
 	 * Core examined each name, each text and each number at the save, so the reader has no limit for their length: a second
 	 * limit could refuse a workflow that core accepted. The names of a job message do not stay in a table of the reader
@@ -205,7 +209,9 @@ public final class JobMessageForm {
 				MAX_PATH_MEMORY_MB, limits.maxPathMemoryMb(),
 				MAX_EXPRESSION_MEMORY_MB, limits.maxExpressionMemoryMb(),
 				MAX_EXPRESSION_SECONDS, limits.maxExpressionSeconds(),
-				MAX_PAGES, limits.maxPages());
+				MAX_PAGES, limits.maxPages(),
+				MAX_SCRIPT_SECONDS, limits.maxScriptSeconds(),
+				MAX_SCRIPT_MEMORY_MB, limits.maxScriptMemoryMb());
 	}
 
 	private static JobMessage messageOf(Parts parts) {
@@ -268,13 +274,15 @@ public final class JobMessageForm {
 
 	private static RunLimits limitsOf(Object value) {
 		Map<?, ?> limits = object(value, Set.of(MAX_RESPONSE_SIZE_MB, MAX_PATH_SECONDS, MAX_PATH_MEMORY_MB,
-				MAX_EXPRESSION_MEMORY_MB, MAX_EXPRESSION_SECONDS, MAX_PAGES));
+				MAX_EXPRESSION_MEMORY_MB, MAX_EXPRESSION_SECONDS, MAX_PAGES, MAX_SCRIPT_SECONDS, MAX_SCRIPT_MEMORY_MB));
 		return new RunLimits(valueOf(limits, MAX_RESPONSE_SIZE_MB, Integer.class),
 				valueOf(limits, MAX_PATH_SECONDS, Integer.class),
 				valueOf(limits, MAX_PATH_MEMORY_MB, Integer.class),
 				valueOf(limits, MAX_EXPRESSION_MEMORY_MB, Integer.class),
 				valueOf(limits, MAX_EXPRESSION_SECONDS, Integer.class),
-				valueOf(limits, MAX_PAGES, Integer.class));
+				valueOf(limits, MAX_PAGES, Integer.class),
+				valueOf(limits, MAX_SCRIPT_SECONDS, Integer.class),
+				valueOf(limits, MAX_SCRIPT_MEMORY_MB, Integer.class));
 	}
 
 	/** An object that has each of the fields and no other field. */

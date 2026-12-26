@@ -131,7 +131,7 @@ class SettingsEndpointTest {
 		assertThat(read).bodyJson().extractingPath("$.runs").asMap().containsOnlyKeys("full-log-permitted",
 				"max-duration-hours", "max-expression-memory-mb", "max-expression-seconds", "max-full-logs",
 				"max-job-message-size-mb", "max-pages", "max-path-memory-mb", "max-path-seconds", "max-response-size-mb",
-				"max-wait-minutes", "max-waiting-size-mb");
+				"max-script-memory-mb", "max-script-seconds", "max-wait-minutes", "max-waiting-size-mb");
 		assertThat(read).bodyJson().extractingPath("$.workflows").asMap().containsOnlyKeys("time-zone");
 		assertThat(read).bodyText().doesNotContain("broker.");
 	}

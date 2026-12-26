@@ -177,7 +177,9 @@ class RunJobMessages {
 				settings.integer(RunLimitSettings.MAX_PATH_MEMORY_MB),
 				settings.integer(RunLimitSettings.MAX_EXPRESSION_MEMORY_MB),
 				settings.integer(RunLimitSettings.MAX_EXPRESSION_SECONDS),
-				settings.integer(RunLimitSettings.MAX_PAGES));
+				settings.integer(RunLimitSettings.MAX_PAGES),
+				settings.integer(RunLimitSettings.MAX_SCRIPT_SECONDS),
+				settings.integer(RunLimitSettings.MAX_SCRIPT_MEMORY_MB));
 	}
 
 }

@@ -10,14 +10,7 @@ A run with a script that needs an open task fails with `script-not-supported` be
 Before task 1, a refactoring PR moves the script engine with QuickJS into its own package. It also makes build rule 11 narrower (plan: Modules and packages, Definition of done).
 
 ## Task 1: feat(execution): fail a run with a mistake in a script
-- **Criteria:** WSR-09
-- **Read:** plan: Modules and packages, decision 2, Interfaces and contracts (the script engine, no script engine, the job message, the settings, the run record), Risks; architecture: 3.3, 6.4, decisions 24, 64, 76, 78, 80, 81
-- **Function:** The preparation of a run examines the code and the inputs of each script with the limits of the 2 new settings. The run record shows each mistake, with its line. The PR changes the table of mistakes in the workflows-run spec.
-- **Tests:** RunScriptPreparationTest (unit, `execution.engine`); QuickJsMemoryTest (unit, `execution.script.quickjs`); JobMessageFormTest (unit, `common.transport`); RunLimitSettingsIntegrationTest, RunScriptIntegrationTest (full application, `core.dispatch`)
-- **Hand test:** 1. Save a script node with a global variable as its input. 2. Make the global variable secret and start the workflow. 3. Read the run; expect `failed` with `secret-place` at the input. 4. Set `runs.max-script-seconds` to 61; expect 400. 5. Read `/api/settings`; expect 5 seconds and 128 MB.
-- **Size:** approximately 450 lines. The plan names no seam.
-- **Depends on:** the refactoring PR
-- **Status:** open
+- **Criteria:** WSR-09. **Status:** done
 
 ## Task 2: feat(execution): run a script node
 - **Criteria:** WSR-01, WSR-03, WSR-04, WSR-08

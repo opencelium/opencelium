@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
@@ -381,7 +382,7 @@ class RunStopTest {
 	private RunIntake intake(Calculation calculation, ThreadFactory threadsOfTheRun) {
 		return new RunIntake(new JobMessageOpen(core.keys()), reports,
 				Clock.fixed(Instant.parse("2030-01-02T02:00:00Z"), ZoneOffset.UTC),
-				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS, calculation)),
+				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS, calculation), Optional.empty()),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS, calculation), EVALUATION_THREADS, calculation),
 				threadsOfTheRun);
 	}

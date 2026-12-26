@@ -3,6 +3,7 @@ package io.opencelium.execution.engine.intake;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -13,6 +14,8 @@ import io.opencelium.common.workflow.NodeType;
 import io.opencelium.execution.engine.shared.Pauses;
 import io.opencelium.execution.node.ConditionErrors;
 import io.opencelium.execution.node.NodeAction;
+import io.opencelium.execution.node.PlacedPart;
+import io.opencelium.execution.node.PlacedScript;
 import io.opencelium.execution.node.PlacedText;
 import io.opencelium.execution.ocel.Expression;
 import io.opencelium.execution.ocel.ExpressionError;
@@ -20,14 +23,16 @@ import io.opencelium.execution.ocel.ExpressionReader;
 import io.opencelium.execution.ocel.ExpressionResult;
 import io.opencelium.execution.reference.ReaderRule;
 import io.opencelium.execution.reference.WorkflowReference;
+import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.script.ScriptForm;
+import io.opencelium.execution.script.ScriptPreparation;
 
 /**
  * Examines the workflow of 1 run, 1 node after the other, and collects its mistakes. The examination ends at the last
  * permitted error, because the read of a very large workflow needs much time.
  * <p>
- * The look for a script comes before the examination of the nodes. In a node, the texts come first, for each node type in
- * the same way. The fields of a request come after them, and an incorrect text or a script hides no error of them.
+ * In a node, the texts and the scripts come first, for each node type in the same way. The fields of a request come after
+ * them, and an incorrect text or a script hides no error of them.
  */
 final class WorkflowExamination {
 
@@ -35,6 +40,9 @@ final class WorkflowExamination {
 	private static final int MAX_ERRORS = RunEndReport.MAX_ERRORS;
 
 	private final NodeAction nodes;
+
+	/** Empty when the host application has no script engine. */
+	private final Optional<RunScriptEngine> scriptEngine;
 
 	private final ReaderRule readerRule;
 
@@ -44,22 +52,32 @@ final class WorkflowExamination {
 
 	private final Pauses pauses = new Pauses();
 
-	private WorkflowExamination(NodeAction nodes, JobMessage message) {
+	/** {@code true} after the error of all scripts together. */
+	private boolean scriptsAreRefused;
+
+	/** {@code true} after the first code above a limit of the run. */
+	private boolean aCodeWasAboveALimit;
+
+	private WorkflowExamination(NodeAction nodes, Optional<RunScriptEngine> scriptEngine, JobMessage message) {
 		this.nodes = nodes;
+		this.scriptEngine = scriptEngine;
 		this.readerRule = ReaderRule.of(message.nodes().keySet(), message.order());
 		this.inputs = new NodeInputs(message);
 	}
 
 	/**
-	 * @param nodes   examines the fields of each request
-	 * @param message the data of the run
-	 * @return the error of the scripts, and then the errors in the order of the nodes in the workflow, {@value #MAX_ERRORS}
-	 *         or less together
+	 * @param nodes        examines the fields of each request
+	 * @param scriptEngine examines the code of each script; empty when the host application has none
+	 * @param message      the data of the run
+	 * @return the error of all scripts together, and then the errors in the order of the nodes in the workflow,
+	 *         {@value #MAX_ERRORS} or less together
 	 */
-	static List<ReportedError> errorsOf(NodeAction nodes, JobMessage message) {
-		WorkflowExamination examination = new WorkflowExamination(nodes, message);
+	static List<ReportedError> errorsOf(NodeAction nodes, Optional<RunScriptEngine> scriptEngine, JobMessage message) {
+		WorkflowExamination examination = new WorkflowExamination(nodes, scriptEngine, message);
 		List<WorkflowNode> workflow = WorkflowNode.allIn(message);
-		examination.refuseScripts(workflow);
+		if (scriptEngine.isEmpty()) {
+			examination.refuseTheScriptsOf(workflow);
+		}
 		for (WorkflowNode node : workflow) {
 			if (examination.isComplete()) {
 				break;
@@ -71,28 +89,36 @@ final class WorkflowExamination {
 	}
 
 	/**
-	 * The engine cannot run a script, so the first one fails the run. The error is for the full run, because it is the same
-	 * for each script. It is the first error, so that many other mistakes do not hide it.
+	 * Without a script engine, the first script fails the run. The look for it comes before the examination of the nodes, so
+	 * that many other mistakes do not end the examination before this script.
 	 */
-	private void refuseScripts(List<WorkflowNode> workflow) {
+	private void refuseTheScriptsOf(List<WorkflowNode> workflow) {
 		for (WorkflowNode node : workflow) {
 			if (node.type() == NodeType.SCRIPT || ScriptForm.isIn(node.fields())) {
-				add(new ReportedError(null, null, MistakeCode.SCRIPT_NOT_SUPPORTED.text(), null,
-						MistakeCode.SCRIPT_NOT_SUPPORTED.message()));
+				refuseTheScripts();
 				return;
 			}
 			pauses.letOtherRunsWork();
 		}
 	}
 
+	/**
+	 * Adds 1 error for all scripts of the run, because it is the same for each script. The examination still has space for an
+	 * error when it calls this. The error becomes the first one, so that the errors after it do not hide it.
+	 */
+	private void refuseTheScripts() {
+		if (!scriptsAreRefused) {
+			scriptsAreRefused = true;
+			errors.addFirst(new ReportedError(null, null, MistakeCode.SCRIPT_NOT_SUPPORTED.text(), null,
+					MistakeCode.SCRIPT_NOT_SUPPORTED.message()));
+		}
+	}
+
 	private void examineNode(WorkflowNode node) {
 		NodeType type = node.type();
-		for (PlacedText text : PlacedText.allIn(type, node.path(), node.fields())) {
-			if (isComplete()) {
-				return;
-			}
-			examineText(node, text);
-			pauses.letOtherRunsWork();
+		examineParts(node, PlacedText.allIn(type, node.path(), node.fields()), false);
+		if (isComplete()) {
+			return;
 		}
 		switch (type) {
 			case OPERATION, REQUEST -> nodes.errorsOf(inputs.of(node)).forEach(error -> add(PartErrors.of(error)));
@@ -102,9 +128,52 @@ final class WorkflowExamination {
 		}
 	}
 
-	private void examineText(WorkflowNode node, PlacedText text) {
+	/** @param inAScript {@code true} for the parts of the inputs of a script */
+	private void examineParts(WorkflowNode node, List<PlacedPart> parts, boolean inAScript) {
+		for (PlacedPart part : parts) {
+			if (isComplete()) {
+				return;
+			}
+			switch (part) {
+				case PlacedText text -> examineText(node, text, inAScript);
+				case PlacedScript script -> examineScript(node, script);
+			}
+			pauses.letOtherRunsWork();
+		}
+	}
+
+	/** Examines the inputs, and then the code. The engine cannot run a script, so a script without a mistake is refused. */
+	private void examineScript(WorkflowNode node, PlacedScript script) {
+		int earlierErrors = errors.size();
+		examineParts(node, script.inputs(), true);
+		if (scriptEngine.isEmpty() || aCodeWasAboveALimit || isComplete()) {
+			return;
+		}
+		switch (scriptEngine.get().prepare(script.code(), script.inputNames(), inputs.scriptLimits())) {
+			case ScriptPreparation.Prepared _ -> {
+				if (errors.size() == earlierErrors) {
+					refuseTheScripts();
+				}
+			}
+			case ScriptPreparation.Incorrect(Integer line) ->
+				add(PartErrors.ofCode(node.alias(), script.codePath(), MistakeCode.SCRIPT_SYNTAX, line));
+			case ScriptPreparation.AboveLimit _ -> {
+				add(PartErrors.ofCode(node.alias(), script.codePath(), MistakeCode.SCRIPT_OUTSIDE_LIMITS, null));
+				aCodeWasAboveALimit = true;
+			}
+		}
+	}
+
+	/**
+	 * Refuses a secret global variable in an input of a script and in the condition of an IF. The action of a node finds a
+	 * secret in the other fields of a request, and a LOOP fails the run in each case.
+	 */
+	private void examineText(WorkflowNode node, PlacedText text, boolean inAScript) {
 		if (!text.isExpression()) {
 			examineReferences(node.alias(), text, text.text());
+			if (inAScript && namesASecret(text.text())) {
+				add(PartErrors.of(node.alias(), text.path(), MistakeCode.SECRET_IN_SCRIPT, null));
+			}
 			return;
 		}
 		switch (ExpressionReader.read(text.text())) {
@@ -112,8 +181,13 @@ final class WorkflowExamination {
 				add(PartErrors.of(node.alias(), text.path(), MistakeCode.of(error), position));
 			case ExpressionResult.Correct(Expression tree) -> {
 				examineReferences(node.alias(), text, referencesOf(tree, text.text()));
-				if (node.type() == NodeType.IF) {
-					refuseASecretIn(node.alias(), text, tree);
+				if (inAScript) {
+					positionOfASecret(text, tree).ifPresent(position -> add(
+							PartErrors.of(node.alias(), text.path(), MistakeCode.SECRET_IN_SCRIPT, position)));
+				}
+				else if (node.type() == NodeType.IF) {
+					positionOfASecret(text, tree).ifPresent(position -> add(
+							PartErrors.of(ConditionErrors.withASecret(node.alias(), text.path(), position))));
 				}
 			}
 		}
@@ -124,25 +198,26 @@ final class WorkflowExamination {
 		codesOf(reader, references).forEach(code -> add(PartErrors.of(reader, text.path(), code, null)));
 	}
 
-	/**
-	 * Refuses a secret global variable in the condition of an IF, also one that the calculation possibly does not read. The
-	 * error names the first reference to one. The action of a node finds a secret in the fields of a request, and a LOOP
-	 * fails the run in each case.
-	 */
-	private void refuseASecretIn(String alias, PlacedText condition, Expression tree) {
+	/** @return the index of the first reference to a secret, also of one that the calculation possibly does not read */
+	private Optional<Integer> positionOfASecret(PlacedText expression, Expression tree) {
 		for (Expression part : tree.parts()) {
 			if (part instanceof Expression.Reference(int start, int end)
-					&& isASecret(condition.text().substring(start, end))) {
-				add(PartErrors.of(ConditionErrors.withASecret(alias, condition.path(), start)));
-				return;
+					&& namesASecret(expression.text().substring(start, end))) {
+				return Optional.of(start);
 			}
 		}
+		return Optional.empty();
 	}
 
-	/** @param reference the text of 1 reference with its 2 braces, which can have a wrong form */
-	private boolean isASecret(String reference) {
-		return WorkflowReference.readText(reference).iterator().next() instanceof WorkflowReference.Found(
-				WorkflowReference.GlobalParam variable) && inputs.isSecret(variable.name());
+	/** @param text a text with references, which can have a wrong form */
+	private boolean namesASecret(String text) {
+		for (WorkflowReference.Part part : WorkflowReference.readText(text)) {
+			if (part instanceof WorkflowReference.Found(WorkflowReference.GlobalParam variable)
+					&& inputs.isSecret(variable.name())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** @return only the references outside a quoted text, each one directly after the one before it */

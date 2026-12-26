@@ -1,12 +1,14 @@
 package io.opencelium.execution.engine.intake;
 
+import io.opencelium.execution.node.NodeErrorCode;
 import io.opencelium.execution.ocel.ExpressionError;
 import io.opencelium.execution.reference.ReaderError;
 
 /**
  * The code and the message of each mistake that the engine finds in a workflow outside the fields of a request. A mistake
- * in an expression or in a reference has the code that a save of the workflow gives it, so an OpenCelium user sees 1 code
- * for 1 mistake. An HTTP client compares the code, so it does not change. A message shows no value of the workflow.
+ * in an expression, in a reference or in the code of a script has the code that a save of the workflow gives it, so an
+ * OpenCelium user sees 1 code for 1 mistake. An HTTP client compares the code, so it does not change. A message shows no
+ * value of the workflow and no word of a code.
  */
 enum MistakeCode {
 
@@ -16,6 +18,23 @@ enum MistakeCode {
 	/** This version of the engine runs no script. */
 	SCRIPT_NOT_SUPPORTED("script-not-supported", "The engine cannot run a script. Remove each script from the workflow:"
 			+ " each script node, and each object with the key $oc_script."),
+
+	/** An input of a script reads a secret global variable. The result of the script could show the secret at any place. */
+	SECRET_IN_SCRIPT(NodeErrorCode.SECRET_PLACE.text(), "An input of a script has a reference to a secret global variable."
+			+ " No script can read a secret, also not a script in a header. Remove the reference from the input in the"
+			+ " workflow, or set it directly in a header of a request node."),
+
+	/** The code of a script has a syntax error, or it closes its function. */
+	SCRIPT_SYNTAX("script-syntax", "The code of the script has a syntax error, or it is not the body of only 1 JavaScript"
+			+ " function. The field line gives the line in the code, when the script engine knows it. Correct the code in"
+			+ " the workflow."),
+
+	/** The examination of the code of a script is above a limit of the run. */
+	SCRIPT_OUTSIDE_LIMITS("script-outside-limits", "The examination of the code of the script needs too much time or"
+			+ " memory, or the code has too many levels, for example of parentheses in each other. The engine examined no"
+			+ " more codes after this one. Use a smaller code in the workflow, or higher values for the settings"
+			+ " runs.max-script-seconds and runs.max-script-memory-mb. All scripts together have an eighth of the memory of"
+			+ " the process, so a process with little memory needs more memory too."),
 
 	/** An expression is empty, or it does not follow the language of the expressions. */
 	INVALID_EXPRESSION("invalid-expression", "The expression is empty, or it does not follow the language of the"

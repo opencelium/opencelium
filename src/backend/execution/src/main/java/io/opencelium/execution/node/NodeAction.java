@@ -150,7 +150,7 @@ public final class NodeAction {
 	 * incorrect form. Such a value gives no error here and hides none: the action treats its field as one that only
 	 * {@link #fill} can examine. A secret global variable in the same text keeps its error, but not in a script and not in an
 	 * expression that does not follow its language. The caller finds the references and the expressions with
-	 * {@link PlacedText}, also the ones in the inputs of a script, for each node type in the same way.
+	 * {@link PlacedText}, and each script with {@link PlacedScript}, for each node type in the same way.
 	 *
 	 * @param input the data of the node that are the same for each execution
 	 * @return the errors of all fields together, as {@link #prepare} describes them; empty for none

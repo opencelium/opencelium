@@ -281,7 +281,7 @@ class RunIntakeTest {
 
 	private RunIntake intakeAt(String now) {
 		return new RunIntake(new JobMessageOpen(core.keys()), reports, Clock.fixed(Instant.parse(now), ZoneOffset.UTC),
-				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS)),
+				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), Optional.empty()),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
 						CalculationFixture.calculation()),
 				threads);

@@ -21,7 +21,7 @@ GET  /api/runs/{run}         the read of a run record
 | A field that needs no value of the run is incorrect. | The codes of the workflows-request spec |
 | The engine cannot read an expression or a reference. | The code of the same error at a save |
 | The workflow has a LOOP node. | `loop-not-supported`, with `alias`, for each LOOP node |
-| The workflow has a script. | `script-not-supported` (workflows-run-start spec) |
+| A script has a mistake that needs no value of the run, or the engine has no script engine. | The codes of the workflows-scripts-run spec |
 
 **The flow.** The engine executes the entries of `order` in sequence, each one after the end of the entry before it.
 

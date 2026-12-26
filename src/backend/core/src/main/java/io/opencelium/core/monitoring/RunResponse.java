@@ -159,6 +159,8 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 	 * @param alias      the alias of the node; not in the JSON form for a reason for the full run
 	 * @param path       the JSON Pointer of the part of the node; not in the JSON form for a reason for the full run
 	 * @param position   the index in the text of an expression; not in the JSON form for each other reason
+	 * @param line       the number of the line in the code of a script; not in the JSON form for each other reason
+	 * @param error      the name of the error that stopped a script; not in the JSON form for each other reason
 	 * @param reason     why the run has no value for a field; not in the JSON form for each other reason
 	 * @param step       the ID of the authentication step that failed; not in the JSON form for each other reason
 	 * @param statusCode the status code of the response to a failed request; not in the JSON form for each other reason
@@ -174,7 +176,8 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " messages of all waiting runs together are above their limit), transport-not-available (the settings have a"
 			+ " broker connection, and core cannot give the run to the broker), data-not-readable (core cannot read or"
 			+ " decrypt a secret of the run), job-message-refused (the engine cannot open the job message of the run),"
-			+ " script-not-supported (the workflow has a script, and the engine cannot run it) or"
+			+ " script-not-supported (the engine cannot run the scripts of the workflow, or the installation has no script"
+			+ " engine) or"
 			+ " internal-error (the engine has a defect, or its memory is not sufficient; this code can also be for 1 node)."
 			+ " For 1 node: connector-not-usable"
 			+ " (no connector has the connector key of the node, or the owner of the workflow does not have the access"
@@ -185,7 +188,9 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " loop-not-supported (the engine cannot execute a loop); incorrect-value, wrong-type, no-address or"
 			+ " unknown-format (a field of the request, or an authentication step that the node needs, is incorrect);"
 			+ " new-address (the connector, or a secret global variable in a header, does not accept the address of the"
-			+ " request); secret-place (a secret global variable is outside a header of a raw request); or the code that the"
+			+ " request); secret-place (a secret global variable is outside a header of a raw request, or in an input of a"
+			+ " script); script-syntax (the code of a script has a syntax error); script-outside-limits (the examination of"
+			+ " the code of a script is above a limit, and the engine examined no more codes after it); or the code that the"
 			+ " check of a workflow gives for an incorrect expression or reference: invalid-expression, expression-function,"
 			+ " expression-pattern,"
 			+ " expression-outside-limits, invalid-reference, reference-unknown-node, reference-not-before,"
@@ -214,6 +219,12 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 					+ " of the incorrect part, in the text of the expression, from 0. A character is 1 UTF-16 unit. A reference"
 					+ " in an expression that the engine cannot read has no position.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) Integer position,
+			@Schema(description = "Only for a reason in the code of a script: the number of the line in the code, from 1. An"
+					+ " error in a regular expression has no line.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) Integer line,
+			@Schema(description = "Only for a script that stopped with an error: the name of the error, for example"
+					+ " TypeError. It is a standard name of JavaScript.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) String error,
 			@Schema(description = "Only for the code missing-value: why the run has no value. no-place (the response has"
 					+ " nothing at the path of the reference), no-part (the request, the response or the start data does not"
 					+ " have the part), not-executed (the run did not execute the node of the reference, for example in the"
@@ -238,7 +249,8 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 
 		static Reason of(RunError error) {
 			return new Reason(error.code(), error.message(), error.alias(), error.path(), error.position(),
-					error.reason(), error.step(), error.statusCode(), error.errorId(), error.missing());
+					error.line(), error.error(), error.reason(), error.step(), error.statusCode(), error.errorId(),
+					error.missing());
 		}
 
 	}

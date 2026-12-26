@@ -1,0 +1,31 @@
+package io.opencelium.execution.script;
+
+import java.util.List;
+import java.util.concurrent.CancellationException;
+
+/**
+ * The script engine for the scripts of a run. It accepts the same JavaScript as the {@link ScriptEngine} that examines a
+ * code at a save.
+ * <p>
+ * The code can hold data of an OpenCelium user, so an implementation shows no part of it in a result, in an exception or in
+ * a log line.
+ */
+public interface RunScriptEngine {
+
+	/**
+	 * Examines and compiles a code before the first request of its run, and runs nothing. The code is the body of 1 function
+	 * in the strict mode of JavaScript, and each input is a parameter of this function.
+	 * <p>
+	 * The caller waits until the script engine has a free thread and the memory for the script. This wait has no limit, and
+	 * it does not count as the time of the script.
+	 *
+	 * @param code   the code as the workflow holds it
+	 * @param inputs the names of the inputs of the script, each 1 time
+	 * @param limits the limits of the run for each script
+	 * @return the prepared script, or the error of the code
+	 * @throws CancellationException as {@link ScriptEngine#check} throws it
+	 * @throws IllegalStateException as {@link ScriptEngine#check} throws it
+	 */
+	ScriptPreparation prepare(String code, List<InputName> inputs, ScriptLimits limits);
+
+}

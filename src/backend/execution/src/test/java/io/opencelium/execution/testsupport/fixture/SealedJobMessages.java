@@ -85,7 +85,7 @@ public final class SealedJobMessages {
 						Map.of("type", "request", "method", "GET", "url", "https://api.example.com/tickets?key=k-4711")),
 				List.of(new OrderEntry.Step("request_1")), Map.of(), Map.of(), Map.of(), null,
 				new RunSettings("Europe/Berlin", 86_400, false),
-				new RunLimits(20, 5, 1000, 500, 5, 10_000));
+				new RunLimits(20, 5, 1000, 500, 5, 10_000, 5, 128));
 	}
 
 	/** A new key of a run. */

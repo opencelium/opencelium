@@ -24,20 +24,25 @@ final class PartErrors {
 
 	/** @param error an incorrect field of a {@code request} node or of an {@code operation} node, or an incorrect condition */
 	static ReportedError of(NodeError error) {
-		return of(error.alias(), error.path(), error.code().text(), error.position(),
+		return of(error.alias(), error.path(), error.code().text(), error.position(), null,
 				error.reason() == null ? null : error.reason().text(), error.message());
 	}
 
 	/** @param position the index in the text of an expression; {@code null} for another mistake */
 	static ReportedError of(String alias, String path, MistakeCode code, Integer position) {
-		return of(alias, path, code.text(), position, null, code.message());
+		return of(alias, path, code.text(), position, null, null, code.message());
 	}
 
-	private static ReportedError of(String alias, String path, String code, Integer position, String reason,
-			String message) {
+	/** @param line the number of the line in the code of a script; {@code null} when the script engine gives none */
+	static ReportedError ofCode(String alias, String path, MistakeCode code, Integer line) {
+		return of(alias, path, code.text(), null, line, null, code.message());
+	}
+
+	private static ReportedError of(String alias, String path, String code, Integer position, Integer line,
+			String reason, String message) {
 		return path.length() > MAX_PATH_CHARACTERS
 				? new ReportedError(alias, NodePath.of(alias), code, null, reason, null, null, ERROR_WITH_A_LONG_PATH)
-				: new ReportedError(alias, path, code, position, reason, null, null, message);
+				: new ReportedError(alias, path, code, position, line, null, reason, null, null, null, message);
 	}
 
 }

@@ -10,8 +10,10 @@ package io.opencelium.common.transport;
  * @param maxExpressionMemoryMb the memory of all values that 1 calculation of an expression reads and makes, in MB
  * @param maxExpressionSeconds  the longest time of 1 calculation of an expression, in seconds
  * @param maxPages              the most pages of a list that 1 node reads in 1 execution
+ * @param maxScriptSeconds      the longest time of 1 script without its waits, in seconds
+ * @param maxScriptMemoryMb     the most memory of 1 script, in MB
  */
 public record RunLimits(int maxResponseSizeMb, int maxPathSeconds, int maxPathMemoryMb, int maxExpressionMemoryMb,
-		int maxExpressionSeconds, int maxPages) {
+		int maxExpressionSeconds, int maxPages, int maxScriptSeconds, int maxScriptMemoryMb) {
 
 }

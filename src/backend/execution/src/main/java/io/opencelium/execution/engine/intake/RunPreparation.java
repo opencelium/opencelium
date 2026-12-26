@@ -1,12 +1,14 @@
 package io.opencelium.execution.engine.intake;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.execution.node.NodeAction;
+import io.opencelium.execution.script.RunScriptEngine;
 
 /**
  * Examines the full workflow of a run before its first request, so that a run with a mistake does not fail in the middle
@@ -17,9 +19,15 @@ public final class RunPreparation {
 
 	private final NodeAction nodes;
 
-	/** @param nodes prepares each node that sends a request */
-	public RunPreparation(NodeAction nodes) {
+	private final Optional<RunScriptEngine> scriptEngine;
+
+	/**
+	 * @param nodes        prepares each node that sends a request
+	 * @param scriptEngine examines the code of each script; empty when the host application has no script engine
+	 */
+	public RunPreparation(NodeAction nodes, Optional<RunScriptEngine> scriptEngine) {
 		this.nodes = nodes;
+		this.scriptEngine = scriptEngine;
 	}
 
 	/**
@@ -34,25 +42,33 @@ public final class RunPreparation {
 	 * has the code, the path and the position that the same mistake gets at the save of a workflow. So an error of the
 	 * expression itself has a position, and an error of a reference in an expression has none.</li>
 	 * <li>A LOOP node gives {@code loop-not-supported} with the path of the node.</li>
-	 * <li>A script gives {@code script-not-supported}, as a script node and at each place of a field, a condition or the
-	 * items of a LOOP. It is 1 error for all scripts of the workflow, without an alias and without a path. It is the first
-	 * error, so the run always shows it.</li>
+	 * <li>An input of a script reads a secret global variable, as a script node and at each place of a field, a condition or
+	 * the items of a LOOP. The error has the code of {@link NodeAction#prepare} for a secret at an incorrect place.</li>
+	 * <li>The code of a script has a syntax error or closes its function, or its examination is above a limit of the run. The
+	 * error has the code and the path that the same mistake gets at the save of a workflow. A syntax error has its line when
+	 * the script engine gives it. After the first code above a limit, the script engine gets no more codes, because each of
+	 * them could need the full time too.</li>
+	 * <li>A script without a mistake gives {@code script-not-supported}, because the engine cannot run it. Without a script
+	 * engine, each script gives this error, also after 100 other mistakes. It is 1 error for all scripts of the workflow,
+	 * without an alias and without a path, and it is the first one.</li>
 	 * </ul>
 	 * An expression or a reference that the engine cannot read hides no mistake of a field, also not in the same text. But
-	 * a secret global variable gives no error in 3 cases: in an expression that does not follow its language, because nobody
-	 * can tell its references from its quoted texts, in a script, and in the items of a LOOP. The run fails in each case, with
-	 * the error of the expression, with {@code script-not-supported} or with {@code loop-not-supported}.
+	 * a secret global variable gives no error in 2 cases: in an expression that does not follow its language, because nobody
+	 * can tell its references from its quoted texts, and in an expression that gives the items of a LOOP. The run fails in
+	 * each case, with the error of the expression or with {@code loop-not-supported}.
 	 * <p>
 	 * An error with a very long path names only its node. A large workflow needs much time, so the thread gives the other
-	 * runs time between 2 nodes, and between 2 texts of a node.
+	 * runs time between 2 nodes, and between 2 texts of a node. The thread also waits when other scripts use the memory or
+	 * the threads of the script engine.
 	 *
 	 * @param message the data of the run, with a workflow that core examined at its save
 	 * @return the errors of all nodes together, 100 or less; empty for a correct workflow. No message shows a value of the
 	 *         workflow.
-	 * @throws RuntimeException when a node has a part that no save accepts, for example an unknown node type
+	 * @throws RuntimeException when a node has a part that no save accepts, for example an unknown node type, and when the
+	 *                          script engine fails or closes
 	 */
 	public List<ReportedError> errorsOf(JobMessage message) {
-		return WorkflowExamination.errorsOf(nodes, message);
+		return WorkflowExamination.errorsOf(nodes, scriptEngine, message);
 	}
 
 }

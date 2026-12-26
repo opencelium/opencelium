@@ -12,6 +12,10 @@ package io.opencelium.common.transport;
  *                   permit it, or a missing value: the index of the incorrect character or of the start of the incorrect
  *                   part in the text of the expression, from 0. {@code null} for each other error, and for a reference in an
  *                   expression that the engine cannot read.
+ * @param line       only for an error in the code of a script: the number of the line in the code, from 1. {@code null} for
+ *                   each other error, and when the script engine gives no line.
+ * @param error      only for a script that stops with an error: the name of the error, for example {@code TypeError};
+ *                   {@code null} for each other error
  * @param reason     only for the code {@code missing-value}: why the run has no value, for example {@code no-place};
  *                   {@code null} for each other code
  * @param step       only when an authentication step of the connector fails, or when the engine cannot make it after an
@@ -22,8 +26,14 @@ package io.opencelium.common.transport;
  *                   the cause; {@code null} for each other code
  * @param message    the cause and the repair, for the OpenCelium user
  */
-public record ReportedError(String alias, String path, String code, Integer position, String reason, String step,
-		Integer statusCode, String errorId, String message) {
+public record ReportedError(String alias, String path, String code, Integer position, Integer line, String error,
+		String reason, String step, Integer statusCode, String errorId, String message) {
+
+	/** An error that is not in the code of a script. The parameters are the ones of the record. */
+	public ReportedError(String alias, String path, String code, Integer position, String reason, String step,
+			Integer statusCode, String errorId, String message) {
+		this(alias, path, code, position, null, null, reason, step, statusCode, errorId, message);
+	}
 
 	/** An error that belongs to no authentication step. The parameters are the ones of the record. */
 	public ReportedError(String alias, String path, String code, Integer position, String reason, Integer statusCode,

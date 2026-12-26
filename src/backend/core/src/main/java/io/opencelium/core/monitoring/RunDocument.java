@@ -144,6 +144,10 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	 * @param alias      the alias of the node; {@code null} for a reason for the full run
 	 * @param path       the JSON Pointer of the part of the node; {@code null} for a reason for the full run
 	 * @param position   the index in the text of an expression, as in {@link RunError}; {@code null} for each other reason
+	 * @param line       the number of the line in the code of a script, as in {@link RunError}; {@code null} for each other
+	 *                   reason
+	 * @param error      the name of the error that stopped a script, as in {@link RunError}; {@code null} for each other
+	 *                   reason
 	 * @param reason     why the run has no value for a field, as in {@link RunError}; {@code null} for each other reason
 	 * @param step       the ID of the authentication step that failed, as in {@link RunError}; {@code null} for each other
 	 *                   reason
@@ -154,8 +158,8 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	 * @param missing    the names of required items without a value, as in {@link RunError}; empty for each reason without
 	 *                   such a name
 	 */
-	record StoredError(String code, String message, String alias, String path, Integer position, String reason,
-			String step, Integer statusCode, String errorId, List<String> missing) {
+	record StoredError(String code, String message, String alias, String path, Integer position, Integer line,
+			String error, String reason, String step, Integer statusCode, String errorId, List<String> missing) {
 
 		StoredError {
 			missing = missing == null ? List.of() : List.copyOf(missing);
@@ -163,11 +167,13 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 
 		static StoredError of(RunError error) {
 			return new StoredError(error.code(), error.message(), error.alias(), error.path(), error.position(),
-					error.reason(), error.step(), error.statusCode(), error.errorId(), error.missing());
+					error.line(), error.error(), error.reason(), error.step(), error.statusCode(), error.errorId(),
+					error.missing());
 		}
 
 		RunError toError() {
-			return new RunError(code, message, alias, path, position, reason, step, statusCode, errorId, missing);
+			return new RunError(code, message, alias, path, position, line, error, reason, step, statusCode, errorId,
+					missing);
 		}
 
 	}
