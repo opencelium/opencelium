@@ -28,6 +28,7 @@ import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.workflow.shared.BodyReader;
 import io.opencelium.core.workflow.shared.BodyResult;
 import io.opencelium.core.workflow.shared.CheckResponse;
+import io.opencelium.core.workflow.shared.ScriptsBusyException;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowError;
 import io.opencelium.core.workflow.shared.WorkflowForm;
@@ -81,7 +82,9 @@ class WorkflowCheckController {
 					+ " that names a global variable without that access level or an unknown global variable, to a global"
 					+ " variable whose workflow limit does not have the workflow, and to a secret global variable at a place"
 					+ " or for an address that is not permitted. A reference that reads the headers of a request with a"
-					+ " secret global variable is an error too, and also a setting above an admin limit. Without the"
+					+ " secret global variable is an error too, and also a setting above an admin limit. The code of a"
+					+ " script gets a check of its syntax and does not run. In an installation without a script service, as"
+					+ " in the cloud mode, each new or changed script is an error. Without the"
 					+ " field key, no workflow limit has the workflow. The response also gives a warning for each if,"
 					+ " each loop and each branch of a parallel without a node, for a reference whose path finds nothing in"
 					+ " the value of its global variable, for the start of a reference in the code of a script, for a"
@@ -93,7 +96,8 @@ class WorkflowCheckController {
 					+ " the settings and the nodes with it. A setting without a change gives only a warning when it is"
 					+ " above an admin limit. A node without a change gives only a warning for its connector, for its"
 					+ " placeholders and for its global variables, but an error for a reference to the headers of a request"
-					+ " with a secret. A node has a change when a field other than its name differs. But for an OpenCelium"
+					+ " with a secret. The code of a script in a node without a change gets no check. A node has a change when"
+					+ " a field other than its name differs. But for an OpenCelium"
 					+ " user who is not the owner and who changes the order, or adds, changes or removes a node, a connector"
 					+ " or a global variable without the access level execute is an error of each node, also of a node"
 					+ " without a change. The OpenCelium user needs the access level edit on the workflow of the key. The"
@@ -119,6 +123,8 @@ class WorkflowCheckController {
 	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the media type is not"
 			+ " application/json.")
 	@ApiResponse(responseCode = "500", description = "check-failed: the check ended with an unexpected error.")
+	@ApiResponse(responseCode = "503", description = "scripts-busy: core examines the code of only a few scripts at the"
+			+ " same time, and the scripts of the body waited longer than 5 seconds together. Try again later.")
 	ResponseEntity<?> check(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) String contentType,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_LENGTH, required = false) Long contentLength,
@@ -138,6 +144,12 @@ class WorkflowCheckController {
 	@ExceptionHandler({ AuthenticationException.class, AccessDeniedException.class })
 	void refusedByTheAccessControl(RuntimeException refusal) {
 		throw refusal;
+	}
+
+	/** The workflow can be correct, so this is no error of the check and gives no log line. */
+	@ExceptionHandler(ScriptsBusyException.class)
+	ResponseEntity<ProblemDetail> scriptsBusy() {
+		return WorkflowError.SCRIPTS_BUSY.response();
 	}
 
 	/**

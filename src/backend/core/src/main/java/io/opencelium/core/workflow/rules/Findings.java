@@ -77,7 +77,7 @@ final class Findings {
 
 	/** Adds an error, which refuses the workflow. */
 	void add(JsonPart part, CheckCode code) {
-		addError(part, code, code.message(), null);
+		addError(part, code, code.message(), null, null);
 	}
 
 	/**
@@ -86,7 +86,7 @@ final class Findings {
 	 * @param message the message in place of the fixed one of the code, without a value of the workflow
 	 */
 	void add(JsonPart part, CheckCode code, String message) {
-		addError(part, code, message, null);
+		addError(part, code, message, null, null);
 	}
 
 	/**
@@ -96,14 +96,25 @@ final class Findings {
 	 * @param position the index of the incorrect character in the text, from 0
 	 */
 	void add(JsonPart part, CheckCode code, int position) {
-		addError(part, code, code.message(), position);
+		addError(part, code, code.message(), position, null);
 	}
 
-	private void addError(JsonPart part, CheckCode code, String message, Integer position) {
+	/**
+	 * Adds a syntax error in the code of a script, which refuses the workflow.
+	 *
+	 * @param code    the code of the script
+	 * @param message the cause as the script engine gives it, which can repeat a word of the code, or the fixed message
+	 * @param line    the number of the line in the code, from 1; {@code null} when the script engine gives none
+	 */
+	void addSyntaxError(JsonPart code, String message, Integer line) {
+		addError(code, CheckCode.SCRIPT_SYNTAX, message, null, line);
+	}
+
+	private void addError(JsonPart part, CheckCode code, String message, Integer position, Integer line) {
 		if (isFull()) {
 			return;
 		}
-		Finding error = findingOf(part, code, message, position);
+		Finding error = findingOf(part, code, message, position, line);
 		errors.add(error);
 		pathCharactersOfTheErrors += error.path().length();
 	}
@@ -134,7 +145,7 @@ final class Findings {
 		if (warnings.size() >= MAX_FINDINGS || pathCharactersOfTheWarnings > MAX_PATH_CHARACTERS) {
 			return;
 		}
-		Finding warning = findingOf(part, code, message, position);
+		Finding warning = findingOf(part, code, message, position, null);
 		warnings.add(warning);
 		pathCharactersOfTheWarnings += warning.path().length();
 	}
@@ -164,7 +175,7 @@ final class Findings {
 			addWarning(part, code, code.message(), position);
 		}
 		else {
-			addError(part, code, code.message(), position);
+			addError(part, code, code.message(), position, null);
 		}
 	}
 
@@ -202,8 +213,8 @@ final class Findings {
 		return new CheckResult(errors, warningsWithSpace, globalVariables);
 	}
 
-	private static Finding findingOf(JsonPart part, CheckCode code, String message, Integer position) {
-		return new Finding(aliasOf(part), pointer(part.steps()), code, message, position);
+	private static Finding findingOf(JsonPart part, CheckCode code, String message, Integer position, Integer line) {
+		return new Finding(aliasOf(part), pointer(part.steps()), code, message, position, line);
 	}
 
 	/**

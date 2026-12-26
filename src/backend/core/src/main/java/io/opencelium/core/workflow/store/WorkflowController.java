@@ -38,6 +38,7 @@ import io.opencelium.core.config.ApiProblem;
 import io.opencelium.core.workflow.shared.BodyReader;
 import io.opencelium.core.workflow.shared.BodyResult;
 import io.opencelium.core.workflow.shared.CheckResponse;
+import io.opencelium.core.workflow.shared.ScriptsBusyException;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowError;
 import io.opencelium.core.workflow.shared.WorkflowForm;
@@ -92,7 +93,9 @@ class WorkflowController {
 					+ " workflow limit, because the limit cannot have its workflow key yet. A placeholder in an expression"
 					+ " names a public item of the connector of its node. Core keeps the nodes and their order as the body"
 					+ " gives them, and it compares nothing else of a node with an invoker. The settings are optional, and"
-					+ " core adds no default value to them. A setting above an admin limit is an error. The field"
+					+ " core adds no default value to them. A setting above an admin limit is an error. A syntax error in"
+					+ " the code of a script is an error too, and core does not run the code. In an installation without a"
+					+ " script service, as in the cloud mode, each script is an error. The field"
 					+ " appliedSettings of the response gives the settings that the next run uses. A workflow with an error"
 					+ " keeps nothing. A sender that was deleted after its login gets the answer to a request without a"
 					+ " valid token.",
@@ -119,6 +122,9 @@ class WorkflowController {
 			+ " application/json.")
 	@ApiResponse(responseCode = "500", description = "make-failed: the make ended with an unexpected error. Core can"
 			+ " have kept the workflow, or not.")
+	@ApiResponse(responseCode = "503", description = "scripts-busy: core examines the code of only a few scripts at the"
+			+ " same time, and the scripts of the body waited longer than 5 seconds together. Core keeps nothing. Try again"
+			+ " later.")
 	ResponseEntity<?> make(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) String contentType,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_LENGTH, required = false) Long contentLength,
@@ -128,6 +134,9 @@ class WorkflowController {
 				case BodyResult.Refused refused -> refused.error().response();
 				case BodyResult.Read read -> responseOf(workflows.make(principal, read.body()));
 			};
+		}
+		catch (ScriptsBusyException _) {
+			return WorkflowError.SCRIPTS_BUSY.response();
 		}
 		catch (RuntimeException failure) {
 			log.error("The make of a workflow failed with an exception of the class " + failure.getClass().getName()

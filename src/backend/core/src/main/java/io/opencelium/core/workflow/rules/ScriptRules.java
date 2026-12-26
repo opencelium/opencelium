@@ -54,11 +54,19 @@ final class ScriptRules {
 		scripts.inFields().forEach(script -> SCRIPT_IN_A_FIELD.examine(script, errors));
 	}
 
-	/** The rule of the field {@value #CODE}: a text with more than white space. */
+	/**
+	 * The rule of the field {@value #CODE}: a text with more than white space, up to a largest number of characters.
+	 * {@link ScriptCodeRules} examines the JavaScript in it.
+	 */
 	private static void code(JsonPart code, Findings errors) {
-		ValueRules.text(code, errors)
-			.filter(String::isBlank)
-			.ifPresent(_ -> errors.add(code, CheckCode.INVALID_VALUE));
+		ValueRules.text(code, errors).ifPresent(text -> {
+			if (text.isBlank()) {
+				errors.add(code, CheckCode.INVALID_VALUE);
+			}
+			else if (ValueRules.length(text) > ScriptCodeRules.MAX_CHARACTERS) {
+				errors.add(code, CheckCode.SCRIPT_OUTSIDE_LIMITS);
+			}
+		});
 	}
 
 	/**

@@ -91,7 +91,7 @@ A script can also be the full URL or a condition:
 
 **The inputs.**
 
-- An input name is an ID of the invoker-format spec, but without `-`. It is not a reserved word of the strict mode of JavaScript, for example `class` or `let`, and it is not `eval` or `arguments`.
+- An input name is an ID of the invoker-format spec, but without `-`. It is not a reserved word of the strict mode of JavaScript, for example `class` or `let`, and it is not `eval`, `arguments` or `await`. The script engine reads the code as a JavaScript module, and a module reserves `await`.
 - The value of an input is a JSON value. A text in it can hold references. A `$oc_expr` object in it is an expression.
 - A script gets no secret. Thus a reference to a secret global variable in an input is error 3 of the global-variables spec, also in a header.
 - In an input, a placeholder is only text. An expression gives the value of a public item, for example `{ "$oc_expr": "{url}" }`.
