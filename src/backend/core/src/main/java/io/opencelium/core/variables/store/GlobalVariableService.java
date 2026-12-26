@@ -2,6 +2,7 @@ package io.opencelium.core.variables.store;
 
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Comparator;
@@ -59,8 +60,8 @@ import io.opencelium.core.variables.use.WorkflowKeyAccess;
  * A list finds the global variables with the list condition of the access control: those that the OpenCelium user owns
  * and those with an ACL entry for it or for each OpenCelium user. The tenant admin gets this list too, and the list of
  * each global variable of the tenant is {@link #listAll}. Both lists ask the access control for the access level of
- * each entry, so that a list never shows a global variable that a read refuses. An entry leaves out a large value, so
- * that a list of many global variables stays small.
+ * each entry, so that a list never shows a global variable that a read refuses. An entry leaves out a large value, and a
+ * list keeps none while it reads, so that a list of many global variables stays small, also in memory.
  * <p>
  * A change and a delete examine the access level in the write of the database itself, so an ACL entry that another
  * request lowers or removes at the same time never lets one of them pass. The write of a change also examines the
@@ -262,7 +263,9 @@ public class GlobalVariableService implements SharedResource {
 	 * @throws IllegalStateException when a stored ACL entry of a global variable of the list is unreadable
 	 */
 	List<GlobalVariableListItem> list(UserPrincipal reader) {
-		return itemsOf(reader, variables.findListed(reader.userId()));
+		List<ListedVariable> found = new ArrayList<>();
+		variables.forEachListed(reader.userId(), stored -> listedOf(reader, stored).ifPresent(found::add));
+		return itemsOf(found);
 	}
 
 	/**
@@ -275,7 +278,9 @@ public class GlobalVariableService implements SharedResource {
 	 * @throws IllegalStateException when a stored ACL entry of a global variable of the tenant is unreadable
 	 */
 	List<GlobalVariableListItem> listAll(UserPrincipal reader) {
-		return itemsOf(reader, variables.findAll());
+		List<ListedVariable> found = new ArrayList<>();
+		variables.forEachOfTheTenant(stored -> listedOf(reader, stored).ifPresent(found::add));
+		return itemsOf(found);
 	}
 
 	/**
@@ -416,17 +421,24 @@ public class GlobalVariableService implements SharedResource {
 	}
 
 	/** The entries in the order of the names, with 1 query for the usernames of all owners. */
-	private List<GlobalVariableListItem> itemsOf(UserPrincipal reader, List<GlobalVariableDocument> found) {
+	private List<GlobalVariableListItem> itemsOf(List<ListedVariable> found) {
 		Map<String, String> usernames = users
-			.usernamesOf(found.stream().map(GlobalVariableDocument::owner).collect(Collectors.toSet()));
+			.usernamesOf(found.stream().map(listed -> listed.fields().owner()).collect(Collectors.toSet()));
 		return found.stream()
-			.sorted(Comparator.comparing(GlobalVariableDocument::nameKey))
-			.flatMap(stored -> access.levelOf(reader.userId(), ruleOf(stored))
-				.map(level -> new GlobalVariableListItem(stored.id(), stored.name(), listedValueOf(stored),
-						stored.description(), stored.workflows(), stored.hasSecret(), stored.addresses(),
-						usernames.get(stored.owner()), level))
-				.stream())
+			.sorted(Comparator.comparing(listed -> listed.fields().nameKey()))
+			.map(listed -> listed.toItem(usernames.get(listed.fields().owner())))
 			.toList();
+	}
+
+	/**
+	 * The part of a stored global variable that a list needs. It holds no large value, because the values of all global
+	 * variables of a list together can be too large for the memory.
+	 *
+	 * @return nothing when the reader has no access level on the global variable
+	 */
+	private Optional<ListedVariable> listedOf(UserPrincipal reader, GlobalVariableDocument stored) {
+		return access.levelOf(reader.userId(), ruleOf(stored))
+			.map(level -> new ListedVariable(stored.withoutValueAndAcl(), listedValueOf(stored), level));
 	}
 
 	/** @return the JSON text of the value; {@code null} when it is too large for a list */
@@ -459,6 +471,29 @@ public class GlobalVariableService implements SharedResource {
 		byte[] bytes = new byte[KEY_BYTES];
 		RANDOM.nextBytes(bytes);
 		return KEY_FORM.encodeToString(bytes);
+	}
+
+	/**
+	 * An entry of a list before the read of the usernames.
+	 *
+	 * @param fields    the stored global variable without its value and its ACL entries
+	 * @param valueJson the JSON text of the value; {@code null} when it is too large for a list
+	 * @param level     the access level of the OpenCelium user who lists
+	 */
+	private record ListedVariable(GlobalVariableDocument fields, String valueJson, AccessLevel level) {
+
+		/** @param owner the username of the owner, or {@code null} when the owner does not exist any more */
+		GlobalVariableListItem toItem(String owner) {
+			return new GlobalVariableListItem(fields.id(), fields.name(), valueJson, fields.description(),
+					fields.workflows(), fields.hasSecret(), fields.addresses(), owner, level);
+		}
+
+		/** Without the value: a log line can show the text of a record. */
+		@Override
+		public String toString() {
+			return "ListedVariable[fields=" + fields + ", level=" + level + "]";
+		}
+
 	}
 
 }

@@ -56,12 +56,13 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * no stored value. A change and a delete that give the document are already in the database at that moment: only the
  * result is missing.
  * <p>
- * The read of whole documents gives each matching document as its type. The change of 1 document in 1 operation also
- * gives the document as it was before the change, like the delete of 1 document gives the deleted document. The read of
- * named fields gives raw documents with only the ID and the named fields, in the order of a sort that the database
- * makes, so that a caller that needs a few small fields of large documents never holds the large documents. When the
- * named fields of all matching documents together can be too large for the memory, a second form of this read gives the
- * documents to an action, 1 after the other, and collects none of them.
+ * The read of whole documents gives each matching document as its type, in a list or 1 after the other to an action.
+ * The change of 1 document in 1 operation also gives the document as it was before the change, like the delete of 1
+ * document gives the deleted document. The read of named fields gives raw documents with only the ID and the named
+ * fields, in the order of a sort that the database makes, so that a caller that needs a few small fields of large
+ * documents never holds the large documents. When the named fields of all matching documents together can be too
+ * large for the memory, a second form of this read gives the documents to an action, 1 after the other, and collects
+ * none of them.
  * <p>
  * The templates of this class are not Spring beans: entity callbacks and mapping events of Spring Data do not run for
  * tenant documents. A feature that needs them, for example auditing, gives the templates the application context
@@ -116,6 +117,23 @@ public final class TenantDocuments {
 			return null;
 		});
 		return found;
+	}
+
+	/**
+	 * Gives each document of the current tenant that matches the condition to the action, 1 document after the other and
+	 * in no order, for documents that together can be too large for the memory. The answers of the database and the rules
+	 * for the action are those of {@link #forEachFields}.
+	 *
+	 * @param action gets each matching document
+	 */
+	public <T extends TenantDocument> void forEach(Class<T> type, Criteria condition, Consumer<T> action) {
+		Objects.requireNonNull(action, "action");
+		Scope scope = scope(type, condition);
+		scope.store().template().execute(type, collection -> {
+			giveEach(collection.find(scope.filter()).batchSize(DOCUMENTS_IN_AN_ANSWER),
+					document -> action.accept(scope.store().read(type, document)));
+			return null;
+		});
 	}
 
 	/**
@@ -174,12 +192,16 @@ public final class TenantDocuments {
 			FindIterable<Document> read = collection.find(scope.filter())
 				.projection(projection)
 				.batchSize(answerSize);
-			// An action that throws must not leave the cursor open in the database.
-			try (MongoCursor<Document> documents = (order.isEmpty() ? read : read.sort(order)).cursor()) {
-				documents.forEachRemaining(action);
-			}
+			giveEach(order.isEmpty() ? read : read.sort(order), action);
 			return null;
 		});
+	}
+
+	/** An action that throws must not leave the cursor open in the database. */
+	private static void giveEach(FindIterable<Document> read, Consumer<Document> action) {
+		try (MongoCursor<Document> documents = read.cursor()) {
+			documents.forEachRemaining(action);
+		}
 	}
 
 	/** The number of documents of the current tenant that match the condition. */

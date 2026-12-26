@@ -51,8 +51,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * the named fields only, in the order of the sort, and it refuses a read without a field name before a query. The read
  * of named fields with an action gives each document to the action before it reads the documents after it, and it asks
  * the database for a small number of documents at a time, because the documents of 1 answer are in memory together. The
- * change of 1 document in 1 operation gives the document as it was before the change, only for a document of the
- * current tenant, and it refuses the changes that the change of many documents refuses.
+ * read of whole documents with an action does the same. The change of 1 document in 1 operation gives the document as it
+ * was before the change, only for a document of the current tenant, and it refuses the changes that the change of many
+ * documents refuses.
  * <p>
  * A stored document that lacks a field or has a field of the wrong type is damaged. Each operation that gives a whole
  * document then stops with an exception that names the document type and holds no stored value, also not in a cause,
@@ -202,6 +203,42 @@ class TenantDocumentsTest {
 				}
 				found.add(document);
 			}, TestDocument.NAME);
+			return null;
+		});
+
+		assertThat(found).as("the documents of the action").isNotEmpty().hasSizeLessThanOrEqualTo(10);
+	}
+
+	@Test
+	void forEachGivesOnlyTheMatchingDocumentsOfTheCurrentTenantWhenAnotherTenantHasOnesToo() {
+		TestDocument own = mongo.insert(new TestDocument(null, OWN, "x", 1));
+		mongo.insert(new TestDocument(null, OTHER, "x", 2));
+		mongo.insert(new TestDocument(null, OWN, "y", 3));
+		List<TestDocument> found = new ArrayList<>();
+
+		asSelfHost(() -> {
+			documents.forEach(TestDocument.class, named("x"), found::add);
+			return null;
+		});
+
+		assertThat(found).as("the documents of the action").containsExactly(own);
+	}
+
+	/** The action deletes all documents at the first one, as in the test of the read of named fields. */
+	@Test
+	void forEachReadsTheNextDocumentsAfterTheActionWhenMoreDocumentsMatchThanOneAnswerHolds() {
+		mongo.insert(IntStream.range(0, 300).mapToObj(number -> TestDocument.of(OWN, "name-" + number)).toList(),
+				TestDocument.class);
+		List<TestDocument> found = new ArrayList<>();
+
+		asSelfHost(() -> {
+			documents.forEach(TestDocument.class, new Criteria(), document -> {
+				if (found.isEmpty()) {
+					assertThat(documents.delete(TestDocument.class, new Criteria())).as("the deleted documents")
+						.isEqualTo(300L);
+				}
+				found.add(document);
+			});
 			return null;
 		});
 
@@ -502,6 +539,18 @@ class TenantDocumentsTest {
 	}
 
 	@Test
+	void forEachStopsBeforeAQueryWhenNoTenantIsBound() {
+		// MongoDB refuses this condition, so a read that sends the query ends with the error of the server.
+		Criteria refusedByTheServer = where(TestDocument.NAME).is(new Document("$noSuchOperator", 1));
+		List<TestDocument> found = new ArrayList<>();
+		assertThatExceptionOfType(DataAccessException.class)
+				.isThrownBy(() -> mongo.find(new Query(refusedByTheServer), TestDocument.class));
+
+		assertThatExceptionOfType(NoCurrentTenantException.class)
+				.isThrownBy(() -> documents.forEach(TestDocument.class, refusedByTheServer, found::add));
+	}
+
+	@Test
 	void findAndDeleteStopsBeforeAQueryWhenNoTenantIsBound() {
 		// MongoDB refuses this condition, so an operation that sends the query ends with the error of the server.
 		Criteria refusedByTheServer = where(TestDocument.NAME).is(new Document("$noSuchOperator", 1));
@@ -542,12 +591,18 @@ class TenantDocumentsTest {
 	static Stream<Arguments> operationsThatGiveAWholeDocument() {
 		Function<TenantDocuments, Object> findOne = access -> access.findOne(TestDocument.class, new Criteria());
 		Function<TenantDocuments, Object> find = access -> access.find(TestDocument.class, new Criteria());
+		Function<TenantDocuments, Object> forEach = access -> {
+			List<TestDocument> found = new ArrayList<>();
+			access.forEach(TestDocument.class, new Criteria(), found::add);
+			return found;
+		};
 		Function<TenantDocuments, Object> findAndModify = access -> access.findAndModify(TestDocument.class,
 				new Criteria(), new Update().set(TestDocument.NAME, "new"));
 		Function<TenantDocuments, Object> findAndDelete = access -> access.findAndDelete(TestDocument.class,
 				new Criteria());
 		return Stream.of(arguments("findOne", findOne), arguments("find", find),
-				arguments("findAndModify", findAndModify), arguments("findAndDelete", findAndDelete));
+				arguments("forEach", forEach), arguments("findAndModify", findAndModify),
+				arguments("findAndDelete", findAndDelete));
 	}
 
 	/** The text of the exception of a conversion repeats the value that has the wrong type. */

@@ -78,22 +78,24 @@ class GlobalVariableRepository {
 	/**
 	 * Reads each global variable that the list condition of the user matches: the global variables that the user owns
 	 * and the global variables with an ACL entry for the user or for each OpenCelium user, also for the tenant admin.
+	 * The action gets them 1 at a time, because their values together can be too large for the memory.
 	 *
 	 * @param userId the ID of the OpenCelium user who lists
-	 * @return the matching global variables of the current tenant, in no order; empty when none matches
+	 * @param action gets each matching global variable of the current tenant, in no order
 	 */
-	List<GlobalVariableDocument> findListed(String userId) {
-		return documents.find(GlobalVariableDocument.class, access.listCondition(userId));
+	void forEachListed(String userId, Consumer<GlobalVariableDocument> action) {
+		documents.forEach(GlobalVariableDocument.class, access.listCondition(userId), action);
 	}
 
 	/**
 	 * Reads each global variable of the current tenant, of each owner, without a condition of the access control. The
-	 * caller asks the access control for the access level on each of them.
+	 * caller asks the access control for the access level on each of them. The action gets them 1 at a time, because their
+	 * values together can be too large for the memory.
 	 *
-	 * @return the global variables of the current tenant, in no order; empty when the tenant has none
+	 * @param action gets each global variable of the current tenant, in no order
 	 */
-	List<GlobalVariableDocument> findAll() {
-		return documents.find(GlobalVariableDocument.class, new Criteria());
+	void forEachOfTheTenant(Consumer<GlobalVariableDocument> action) {
+		documents.forEach(GlobalVariableDocument.class, new Criteria(), action);
 	}
 
 	/**
