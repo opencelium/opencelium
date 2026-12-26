@@ -39,10 +39,13 @@ final class ProcessEnded {
 		return Stream.concat(errors.stream(), ofTheNodes).limit(RunEndReport.MAX_ERRORS).toList();
 	}
 
-	/** An alias has only letters, digits, hyphens and low lines, so it needs no escape in the path. */
+	/**
+	 * The run record does not know the type of a node, and a script node or an IF sends no request. An alias has only
+	 * letters, digits, hyphens and low lines, so it needs no escape in the path.
+	 */
 	private static RunError ofTheNode(String alias) {
-		return new RunError(CODE, "The process of OpenCelium ended before the node had a result. The external system"
-				+ " possibly got the request.", alias, "/draft/nodes/" + alias, List.of());
+		return new RunError(CODE, "The process of OpenCelium ended before the node had a result. If the node sent a request,"
+				+ " the external system possibly got it.", alias, "/draft/nodes/" + alias, List.of());
 	}
 
 }

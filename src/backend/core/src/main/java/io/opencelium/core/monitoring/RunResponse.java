@@ -182,7 +182,7 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " script-not-supported (the workflow has a script in a field of a request or in a condition, which the engine"
 			+ " cannot run, or it has a script and the installation has no script engine), database-lost (core could not write"
 			+ " the run record for 4 minutes, so core stopped the run), process-ended (the process of core ended during the run;"
-			+ " this code is also for each node that was open, and the external system possibly got its request) or"
+			+ " this code is also for each node that was open, and the external system possibly got a request of it) or"
 			+ " internal-error (the engine has a defect, or its memory is not sufficient; this code can also be for 1 node)."
 			+ " For 1 node: connector-not-usable"
 			+ " (no connector has the connector key of the node, or the owner of the workflow does not have the access"
