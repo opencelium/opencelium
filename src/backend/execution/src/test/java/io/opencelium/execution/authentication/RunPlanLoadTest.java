@@ -53,19 +53,20 @@ class RunPlanLoadTest {
 		Set<String> kept = namesOf("token").collect(Collectors.toSet());
 
 		assertPlanAllocatesLessThan(50 * MB, connector, kept,
-				plan -> assertEquals(COUNT, plan.steps().stream().filter(RunPlanLoadTest::namesAKeptItem).count()));
+				plan -> assertEquals(COUNT, plan.steps().stream().filter(RunPlan.Planned::namesKeptItem).count()));
 	}
 
 	/**
-	 * Each computed item names the next one and a step item, and each step names another one of these computed items. With 1
-	 * list of the needed steps for each step, the plan takes more than 500 MB.
+	 * Each computed item names a step item and the next computed item, which the config lacks for the last one. Each step
+	 * names another one of these computed items. With 1 list of the needed steps for each step, the plan takes more than 500
+	 * MB.
 	 */
 	@Test
 	void ofReadsEachComputedItem1TimeWhenManyStepsNameDifferentPartsOf1Chain() {
 		List<ConfigItem> config = new ArrayList<>(stepItems("token", "login"));
 		config.addAll(stepItems("exchanged", "exchange"));
 		IntStream.range(0, COUNT)
-			.forEach(i -> config.add(item("chain" + i, "{token" + i + "}" + (i + 1 < COUNT ? "{chain" + (i + 1) + "}" : ""))));
+			.forEach(i -> config.add(item("chain" + i, "{token" + i + "}{chain" + (i + 1) + "}")));
 		SharedConnector connector = connectorWith(config, i -> "{chain" + i + "}");
 
 		assertPlanAllocatesLessThan(50 * MB, connector, Set.of(),
@@ -96,10 +97,6 @@ class RunPlanLoadTest {
 			.forEach(i -> steps.add(step("exchange" + i, "{url}/exchange", new Header("X-Token", null, header.apply(i)))));
 		IntStream.range(0, COUNT).forEach(i -> steps.add(step("login" + i, "{url}/login")));
 		return new SharedConnector(config, steps, Map.of(), Set.of());
-	}
-
-	private static boolean namesAKeptItem(RunPlan.Planned request) {
-		return !request.keptItems().isEmpty();
 	}
 
 	/** @return 1 step item with this name and a number for each step with this ID and the same number */

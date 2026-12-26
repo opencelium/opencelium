@@ -428,7 +428,7 @@ public final class AuthenticationRun {
 	 *         {@code false}.
 	 */
 	private static boolean refusesAKeptValue(LastRequest.Answer answer, RunPlan.Planned request) {
-		return answer == LastRequest.Answer.UNAUTHORIZED && !request.keptItems().isEmpty();
+		return answer == LastRequest.Answer.UNAUTHORIZED && request.namesKeptItem();
 	}
 
 	/**
@@ -457,7 +457,7 @@ public final class AuthenticationRun {
 		 * Each step went out and none failed.
 		 *
 		 * @param stepValues the value of each step item, kept or new, by item name; a value can be a credential
-		 * @param last       the last request in the plan that sent the steps, with the kept items that it names
+		 * @param last       the last request in the plan that sent the steps, which notes whether it names a kept item
 		 */
 		record Done(List<SentRequest> sent, Map<String, String> stepValues, RunPlan.Planned last)
 				implements StepsResult {

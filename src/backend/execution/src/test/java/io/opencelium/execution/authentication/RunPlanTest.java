@@ -30,9 +30,10 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
  * The plan of a run gives the authentication steps that the request of the operation needs, each after the steps that
  * its request needs, and the request of the operation last. A request needs a step when it names a step item of the
  * step in a header, a parameter or a body field, or through a chain of computed items, and when the request of a needed
- * step does. Steps that no step reference orders keep the order of the invoker list. The steps that 1 request needs come in
- * the order of its step items, and then of its computed items. A step reference to a step that the list lacks gives no step, and a cycle of step references gives each step of it once. Each needed step has the paths
- * of the step items that a request names, and no other path.
+ * step does. Steps that no step reference orders keep the order of the invoker list. When a request needs steps that come
+ * later in this list, the steps of its step items go first, and then the steps of each of its computed items. A step
+ * reference to a step that the list lacks gives no step, and a cycle of step references gives each step of it once. Each
+ * needed step has the paths of the step items that a request names, and no other path.
  * <p>
  * A step item that the plan gets as kept needs no step and has no path: the plan has no step that only kept items need,
  * and it keeps a step that another item of the request needs. A step item with a lifetime gives the lifetime of the
@@ -181,7 +182,7 @@ class RunPlanTest {
 				List.of(step("exchange", "{outer}"), step("session", null)), CONFIG, Set.of("accessToken"));
 
 		assertEquals(Arrays.asList("exchange", null),
-				plan.requests().stream().filter(RunPlanTest::namesAKeptItem).map(RunPlan.Planned::stepId).toList());
+				plan.requests().stream().filter(RunPlan.Planned::namesKeptItem).map(RunPlan.Planned::stepId).toList());
 	}
 
 	/** The 2 needed steps name the kept item of {@code login} through 1 computed item. */
@@ -309,7 +310,7 @@ class RunPlanTest {
 				() -> RunPlan.of(names, connectorWith(List.of(step("login", null)), config), names));
 
 		assertAll(() -> assertEquals(Arrays.asList((String) null), idsOf(plan)),
-				() -> assertEquals(names, plan.last().keptItems()));
+				() -> assertEquals(names, plan.keptItems()));
 	}
 
 	@Test
@@ -360,10 +361,6 @@ class RunPlanTest {
 	/** A plan reads no value and no address of the connector. */
 	private static SharedConnector connectorWith(List<Operation> steps, List<ConfigItem> config) {
 		return new SharedConnector(config, steps, Map.of(), Set.of());
-	}
-
-	private static boolean namesAKeptItem(RunPlan.Planned request) {
-		return !request.keptItems().isEmpty();
 	}
 
 	/** The step ID of each request of the plan in its order; {@code null} for the operation. */
