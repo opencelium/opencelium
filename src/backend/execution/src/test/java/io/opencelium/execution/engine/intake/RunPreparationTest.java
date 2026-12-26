@@ -2,6 +2,7 @@ package io.opencelium.execution.engine.intake;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -52,7 +53,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * workflow</li>
  * <li>each LOOP node, with {@code loop-not-supported} and the path of the node</li>
  * <li>a script, with {@code script-not-supported}: a script node, or an object with only the key {@code $oc_script} at
- * a place that permits one. The run has this error 1 time for all its scripts, so it has no alias and no path.</li>
+ * a place that permits one. The run has this error 1 time for all its scripts, so it has no alias and no path. The engine
+ * of these tests has no script engine; {@link RunScriptPreparationTest} has the tests with one.</li>
  * </ul>
  * It also examines a node that the run possibly does not reach. A mistake hides no other one, also in 1 text.
  * <p>
@@ -87,7 +89,8 @@ class RunPreparationTest {
 			                  "inputs": { "id": "{#getTickets_1.rs.body.$.id}",
 			                              "open": [ { "$oc_expr": "{#getTickets_1.rs.body.$.state} == 'open'" } ] } } }""";
 
-	private final RunPreparation preparation = new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS));
+	private final RunPreparation preparation = new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS),
+			Optional.empty());
 
 	@AfterAll
 	static void stopTheThreads() {

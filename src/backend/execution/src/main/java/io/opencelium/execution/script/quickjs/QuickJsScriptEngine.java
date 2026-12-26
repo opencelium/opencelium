@@ -18,8 +18,11 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 
 import io.opencelium.execution.script.InputName;
+import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.script.ScriptCheck;
 import io.opencelium.execution.script.ScriptEngine;
+import io.opencelium.execution.script.ScriptLimits;
+import io.opencelium.execution.script.ScriptPreparation;
 import io.opencelium.execution.script.WaitBudget;
 
 /**
@@ -39,7 +42,7 @@ import io.opencelium.execution.script.WaitBudget;
  * limit of a check does not use this clock: it stops a real calculation of QuickJS on a real thread, so only real time can
  * measure it.
  */
-public final class QuickJsScriptEngine implements ScriptEngine, AutoCloseable {
+public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine, AutoCloseable {
 
 	private static final Log LOG = LogFactory.getLog(QuickJsScriptEngine.class);
 
@@ -72,6 +75,21 @@ public final class QuickJsScriptEngine implements ScriptEngine, AutoCloseable {
 	/** Makes the script engine with the number of threads for this process. */
 	public QuickJsScriptEngine() {
 		this(poolSize(Runtime.getRuntime().availableProcessors(), Runtime.getRuntime().maxMemory()));
+	}
+
+	/**
+	 * Makes the script engine for a process with this size.
+	 * <p>
+	 * A script and a check take their memory first, and then they wait for a free thread. The memory goes to the calls in
+	 * their order, also when a later call needs less and its memory is free. So many small scripts cannot hold back a large
+	 * one without an end.
+	 *
+	 * @param processors   the number of processors of the process
+	 * @param maxHeapBytes the largest memory of the process. All scripts and all checks at the same time use an eighth of it
+	 *                     or less, also with higher limits, but 1 script can always use 32 MB.
+	 */
+	QuickJsScriptEngine(int processors, long maxHeapBytes) {
+		throw new UnsupportedOperationException();
 	}
 
 	/** @param threads the number of checks that run at the same time */
@@ -152,6 +170,11 @@ public final class QuickJsScriptEngine implements ScriptEngine, AutoCloseable {
 			check.cancel(true);
 			threads.remove(check);
 		}
+	}
+
+	@Override
+	public ScriptPreparation prepare(String code, List<InputName> inputs, ScriptLimits limits) {
+		throw new UnsupportedOperationException();
 	}
 
 	/** Ends the threads. A caller that waits for a thread or for the end of its check does not wait any longer. */

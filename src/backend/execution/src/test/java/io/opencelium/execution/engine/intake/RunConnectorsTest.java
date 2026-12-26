@@ -200,7 +200,7 @@ class RunConnectorsTest {
 		HeldThreads threads = new HeldThreads();
 		String ciphertext = itemOf("cmdb", "password", password);
 		RunIntake intake = new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
-				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS)),
+				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), Optional.empty()),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
 						CalculationFixture.calculation()),
 				threads);

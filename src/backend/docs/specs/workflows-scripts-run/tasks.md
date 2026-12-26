@@ -17,7 +17,7 @@ Before task 1, a refactoring PR moves the script engine with QuickJS into its ow
 - **Hand test:** 1. Save a script node with a global variable as its input. 2. Make the global variable secret and start the workflow. 3. Read the run; expect `failed` with `secret-place` at the input. 4. Set `runs.max-script-seconds` to 61; expect 400. 5. Read `/api/settings`; expect 5 seconds and 128 MB.
 - **Size:** approximately 450 lines. The plan names no seam.
 - **Depends on:** the refactoring PR
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(execution): run a script node
 - **Criteria:** WSR-01, WSR-03, WSR-04, WSR-08

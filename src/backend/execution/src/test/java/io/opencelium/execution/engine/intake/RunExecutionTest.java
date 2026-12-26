@@ -2,6 +2,7 @@ package io.opencelium.execution.engine.intake;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.AfterAll;
@@ -309,7 +310,7 @@ class RunExecutionTest {
 
 	private RunIntake intake() {
 		return new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
-				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS)), execution, threads);
+				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), Optional.empty()), execution, threads);
 	}
 
 }

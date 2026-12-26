@@ -2,6 +2,7 @@ package io.opencelium.execution.engine.intake;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -49,7 +50,8 @@ class RunPreparationLoadTest {
 
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
 
-	private final RunPreparation preparation = new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS));
+	private final RunPreparation preparation = new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS),
+			Optional.empty());
 
 	@AfterAll
 	static void stopTheThreads() {

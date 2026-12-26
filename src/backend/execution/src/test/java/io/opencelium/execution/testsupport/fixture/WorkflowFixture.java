@@ -11,6 +11,7 @@ import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.transport.ConnectorData;
 import io.opencelium.common.transport.GlobalVariableData;
 import io.opencelium.common.transport.JobMessage;
+import io.opencelium.common.transport.RunLimits;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Loop;
@@ -33,6 +34,8 @@ public final class WorkflowFixture {
 	private final Map<String, Operation> operations = new HashMap<>();
 
 	private final Map<String, GlobalVariableData> globalVariables = new HashMap<>();
+
+	private RunLimits limits = SealedJobMessages.aJobMessage().limits();
 
 	private WorkflowFixture(List<OrderEntry> order) {
 		this.order = order;
@@ -168,11 +171,17 @@ public final class WorkflowFixture {
 		return this;
 	}
 
+	/** Gives the run other limits than the ones of {@link SealedJobMessages#aJobMessage()}. */
+	public WorkflowFixture withLimits(RunLimits newLimits) {
+		limits = newLimits;
+		return this;
+	}
+
 	/** @return the job message of a run of the workflow, with the other data of {@link SealedJobMessages#aJobMessage()} */
 	public JobMessage jobMessage() {
 		JobMessage other = SealedJobMessages.aJobMessage();
 		return new JobMessage(other.run(), other.tenant(), other.startedBy(), other.startBefore(), nodes, order,
-				connectors, operations, globalVariables, null, other.settings(), other.limits());
+				connectors, operations, globalVariables, null, other.settings(), limits);
 	}
 
 	private void addSmallNodes(List<OrderEntry> entries) {

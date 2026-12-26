@@ -1,12 +1,15 @@
 package io.opencelium.execution.engine.intake;
 
 import java.util.List;
+import java.util.Optional;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.execution.node.NodeAction;
+import io.opencelium.execution.script.RunScriptEngine;
 
 /**
  * Examines the full workflow of a run before its first request, so that a run with a mistake does not fail in the middle
@@ -17,9 +20,21 @@ public final class RunPreparation {
 
 	private final NodeAction nodes;
 
+	private final Optional<RunScriptEngine> scriptEngine;
+
 	/** @param nodes prepares each node that sends a request */
 	public RunPreparation(NodeAction nodes) {
+		this(nodes, Optional.empty());
+	}
+
+	/**
+	 * @param nodes        prepares each node that sends a request
+	 * @param scriptEngine examines the code of each script; empty when the host application has no script engine
+	 */
+	@Autowired
+	public RunPreparation(NodeAction nodes, Optional<RunScriptEngine> scriptEngine) {
 		this.nodes = nodes;
+		this.scriptEngine = scriptEngine;
 	}
 
 	/**
