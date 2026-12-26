@@ -176,7 +176,7 @@ The example shows the data of a job message before the encryption. The bytes sta
 | 6 | It makes the execution data, with the list of all readers and the values from the start. |
 | 7 | It examines the latest start time again. After that time, it does not start the run. Before that time, it starts 1 virtual thread for the run and reports "run started". |
 
-The run intake reports each refused job message to core, with the run ID and the reason. Core then shows the run as `failed`.
+The run intake reports each refused job message to core, with the run ID and the reason. It also reports a run that comes after its latest start time. Core then shows the run as `failed`, and its place is free.
 
 A crash between step 3 and step 4 leaves a folder without the line "accepted". After a restart, the engine removes such a folder and does not continue that run. Core then shows the run as `failed`. With workers, this occurs after the second delivery of its job message, or at its latest start time. In the monolith, it occurs when core finds that the process ended ([workflows-run-limits spec](specs/workflows-run-limits/spec.md)).
 
@@ -665,7 +665,7 @@ The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of 
 
 - Java does not take a virtual thread away from a calculation. Thus a calculation on a virtual thread gives the processor to the next thread, approximately each millisecond. It parks its thread for 1 nanosecond, and then it yields. A yield alone is not sufficient: when all processors are busy, the other threads continue to wait. A park alone is not sufficient: when there are more long calculations than processors, a new thread does not start.
 - Work that only calculates for a long time goes to the pool of platform threads.
-- The engine starts the branches, waits for all of them, and gives them 1 shared stop sign. Each branch reads the sign before it starts a node. The engine does not interrupt an open request ([section 4](#4-the-flow)).
+- The engine starts the branches, waits for all of them, and gives them 1 shared stop sign. Each branch reads the sign before it starts a node. The sign also compares the longest run time of the run with the clock. The engine does not interrupt an open request ([section 4](#4-the-flow)).
 
 **The limits.** A limit of the load is a setting or a field of the workflow. The limits of the form of a value are fixed, for example the levels of a body (decision 69).
 

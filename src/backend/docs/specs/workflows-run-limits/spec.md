@@ -26,12 +26,13 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 - Each other start gets 201 and the run record with `waiting`, without a wait for a place.
 - A skipped start keeps no run record, because the sender sees the response. The same applies to a start with 429 (assumption). The text of a 429 names the setting and the limit.
 - Only the run record waits, with the workflow, the sender and the time. It holds no job message, because 1,000 job messages are too large to keep.
-- During the wait, `workflow.revision` is `null`. The run record shows no reason of the wait and no position (assumption).
+- During the wait, `workflow.revision` is `null`, and `workflow.name` is the name at the start (assumption). The run record shows no reason of the wait and no position (assumption).
 
 **The turn.** Core does the checks and gathers the data of the workflows-run-start spec at the turn. Thus the run uses the last saved version of the workflow, and the access levels and the settings of that moment. Only a read of the run record shows an error.
 
 - A locked or deleted sender fails the run with `sender-locked`, because a lock must stop a stolen account. In the cloud mode, core knows no lock.
 - After the delete of a workflow, its waiting runs do not start.
+- An unexpected error at the turn fails the run with `internal-error` (workflows-run spec), because the start has no response for it (assumption).
 - Each run gets 1 turn, from 1 core instance. If that process ends before the run starts, the run fails with `process-ended`, at the time of the workflows-run spec.
 - Each core instance makes only 2 job messages at the same time, because 1 can use much memory (assumption).
 
@@ -90,6 +91,7 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 - A run with very many secrets can delay other turns for more than 1 minute.
 - Slow scripts can make the scripts of other runs wait (workflows-scripts-run spec). The limits only make this risk smaller.
 - After a crash of core, an open run counts in the limits and for the second start for 5 to 6 minutes more.
+- Clocks that differ by more than 1 minute, or a process that pauses for 5 minutes, can end an open run. The next run then starts too early, also with `wait`.
 - A sender who lost `execute` keeps its waiting runs.
 - After a long wait, also with `wait`, a run fails with `start-too-late`.
 
