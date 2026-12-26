@@ -24,4 +24,4 @@ The engine executes no run with a script. Thus no script and no text of a script
 - **Hand test:** 1. Start a workflow with a script node and read its run record; expect `failed` with `script-not-supported`. 2. Do the same with a script as the condition of an IF; expect the same code. 3. Start a workflow with 1 `request` node and without a script; expect `completed`.
 - **Size:** approximately 150 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
