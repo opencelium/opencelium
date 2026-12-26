@@ -13,7 +13,7 @@ The engine runs each script node and each `$oc_script` object in the script engi
 
 | Mistake | Code |
 |---|---|
-| An input reads a global variable that is secret at the start of the run. | `secret-place` (workflows-request spec) |
+| An input reads a global variable that is secret at the turn of the run. | `secret-place` (workflows-request spec) |
 | The code has an error of the workflows-scripts spec. | The code of the same error at a save |
 | The engine has no script engine, for example in the cloud mode without a script service. | `script-not-supported` (workflows-run-start spec) |
 
@@ -92,7 +92,7 @@ The engine runs each script node and each `$oc_script` object in the script engi
 **Accepted risks.**
 
 - The scripts of the runs and the check of a script at a save use the same threads (decision 81). Thus many slow scripts can give the status code 503 for a save with a changed script. The sender can save again.
-- No limit applies to the scripts of 1 OpenCelium user or of 1 tenant. Thus their slow scripts can make the scripts of other runs wait. The spec of the run limits repairs this.
+- No limit applies to the scripts of 1 OpenCelium user or of 1 tenant. Thus their slow scripts can make the scripts of other runs wait. The limits of the runs make this risk smaller, and they do not repair it (workflows-run-limits spec).
 - A large number is a text, but a small number in the same field is a number. `+` then joins 2 texts, and another system gets a text.
 - A credential that a response shows has no secret mark (execution-data spec). Thus an input can hold it, and the result can send it to another address.
 - The run record gives only the line and the error name. Thus a mistake in the code is difficult to find until the run log shows the error text.
