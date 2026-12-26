@@ -34,7 +34,7 @@ Then only its owner and the tenant admin can use the global variable, in each wo
 | `description` | A text of 1,000 characters or less | `null` |
 | `workflows` | The **workflow limit**: 1 to 100 workflow keys. Only these workflows can use the global variable. | `null`: each workflow |
 | `secret` | `true` makes a **secret global variable** | `false` |
-| `addresses` | 1 to 20 addresses with the address rules of the connectors-test spec, for example `https://chat.example.com`. A request can send the secret only to them. | Necessary for a secret, else not permitted |
+| `addresses` | 1 to 20 addresses with the address rules of the connectors-test spec, for example `https://chat.example.com`. A host has 253 characters or less. A request can send the secret only to them. | Necessary for a secret, else not permitted |
 
 Each limit is a fixed value. The sender must have access to each new workflow key of `workflows`. The workflow limit gives no access level. A deleted workflow stays in the workflow limit, so its delete does not open the global variable to other workflows.
 
@@ -42,7 +42,7 @@ Each limit is a fixed value. The sender must have access to each new workflow ke
 
 **The read.** It gives each field of the make, `key`, `owner` (username) and `access` (the access level of the sender), with the header `ETag`. Core makes the key. The list has the same fields, in name order (not case-sensitive), without pages. It leaves out a `value` larger than 1,024 bytes of JSON (assumption). `all=true` follows the connectors-access spec.
 
-**The change.** It follows decision 40 with the header `If-Match`. The body has 1 field of the make or more. `null` gives the default of a field, but for `value` it is the new value. These changes must also give `value`:
+**The change.** It follows decision 40 with the header `If-Match`. The body has 1 field of the make or more. `null` gives the default of a field, but for `value` it is the new value. A change of a secret global variable without `addresses` keeps the stored addresses and does not examine them again. These changes must also give `value`:
 
 1. A new address in `addresses`.
 2. `secret` from `true` to `false`.
@@ -93,6 +93,7 @@ Core keeps the workflow with a warning in these cases:
   1. No application log line holds the value.
   2. A new address without `value` gets 400, also from the owner.
   3. `secret` as `false` without `value` gets 400.
+  4. A host of 253 characters is correct. A host of 254 characters gets 400, at the make and at the change.
 - **GLV-03** Given a global variable, when its owner changes `value`, then a read must give the new value.
   1. The other fields stay the same.
   2. An old revision number gets 412, before 409. No `If-Match` gets 428.

@@ -60,9 +60,9 @@ import static org.mockito.BDDMockito.willThrow;
 
 /**
  * An OpenCelium user makes a secret global variable: the body has {@code secret} as {@code true}, a text as the value,
- * and 1 to 20 addresses that a request can send the secret to. The response of the make, each read and each entry of a
- * list show {@code ****} in place of the value, for each access level, and they show the addresses as
- * {@code scheme://host:port}.
+ * and 1 to 20 addresses that a request can send the secret to, each with a host of 253 characters or less. The response
+ * of the make, each read and each entry of a list show {@code ****} in place of the value, for each access level, and
+ * they show the addresses as {@code scheme://host:port}.
  * <p>
  * Core keeps the value as exactly 1 encrypted secret of the tenant. No document holds the value as a text, and the
  * document of the global variable names only the secret ID. No log line and no error response holds the value. A
@@ -149,6 +149,18 @@ class SecretGlobalVariableTest {
 			assertThat(response.getResponse().getHeaders(HttpHeaders.ETAG)).as("the header ETag")
 				.containsExactly(FIRST_ETAG);
 		}
+	}
+
+	@Test
+	void makeGivesTheAddressWhenItsHostHas253Characters() {
+		LoggedInUser owner = logInAMember();
+		String address = "https://" + GlobalVariableRequests.aHost(253) + ":443";
+		ObjectNode body = GlobalVariableRequests.secretBody(GlobalVariableRequests.aName(), marker(), address);
+
+		MvcTestResult make = GlobalVariableRequests.make(mvc, owner.sessionJwt(), body.toString());
+
+		assertThat(make).hasStatus(HttpStatus.CREATED);
+		assertThat(make).bodyJson().extractingPath("$.addresses").isEqualTo(List.of(address));
 	}
 
 	@Test
@@ -306,6 +318,8 @@ class SecretGlobalVariableTest {
 						withTheAddresses(IntStream.rangeClosed(1, 21)
 							.mapToObj(number -> "\"https://chat-" + number + ".example.com\"")
 							.collect(Collectors.joining(", ", "[ ", " ]")))),
+				arguments("a host of 254 characters", "addresses", "outside-limits",
+						withTheAddresses("[ \"https://" + GlobalVariableRequests.aHost(254) + "\" ]")),
 				arguments("addresses that are a text", "addresses", "wrong-type",
 						withTheAddresses("\"https://chat.example.com\"")),
 				arguments("a second address with the scheme ftp", "addresses", "wrong-form",

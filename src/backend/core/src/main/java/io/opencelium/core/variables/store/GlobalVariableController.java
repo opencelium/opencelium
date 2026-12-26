@@ -43,6 +43,7 @@ import io.opencelium.core.variables.shared.GlobalVariableError;
 import io.opencelium.core.variables.shared.GlobalVariableErrors;
 import io.opencelium.core.variables.shared.GlobalVariableResponse;
 import io.opencelium.core.variables.shared.WorkflowLimitRules;
+import io.opencelium.execution.request.ProxyAddress;
 
 /**
  * The endpoints of the make and of the read of a global variable, and of the list. Each makes 1 call of
@@ -287,7 +288,8 @@ class GlobalVariableController {
 			@ArraySchema(minItems = 1, maxItems = AddressRules.MAX_ADDRESSES,
 					arraySchema = @Schema(description = "The addresses that a request can send the secret to. They are"
 							+ " necessary for a secret global variable, and not permitted for another one, which can have"
-							+ " null. An address is only the scheme http or https, a host and, optionally, a port, for"
+							+ " null. An address is only the scheme http or https, a host of "
+							+ ProxyAddress.MAX_HOST_LENGTH + " characters or less and, optionally, a port, for"
 							+ " example https://chat.example.com. Without a port, the default port of the scheme"
 							+ " applies."))
 			List<String> addresses) {

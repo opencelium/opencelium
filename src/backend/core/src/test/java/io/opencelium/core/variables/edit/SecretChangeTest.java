@@ -66,6 +66,9 @@ import static org.mockito.BDDMockito.willThrow;
  * code 400 and the error {@code invalid-global-variable}, which names {@code value}. This applies to each sender, also
  * to the owner. An address in another form, for example with the default port, is no new address.
  * <p>
+ * A change examines only the addresses of its body. So a stored address whose host has more characters than the limit
+ * stays, and does not refuse a change of another field. The same address in the body gets the status code 400.
+ * <p>
  * A new value is a new secret of the tenant, and core deletes the replaced one. A global variable that is not secret
  * any more has no address and no secret, and its value is in its document. A global variable that becomes secret needs
  * a value and an address, so core never moves the value of before into the secret storage.
@@ -271,6 +274,60 @@ class SecretChangeTest {
 		assertSecretIsReplaced(variable, newValue, secretsBefore);
 	}
 
+	@Test
+	void changeGivesTheNewAddressWhenItsHostHas253Characters() {
+		LoggedInUser owner = logInAMember();
+		SecretVariable variable = makeASecret(owner, ADDRESS);
+		String address = "https://" + GlobalVariableRequests.aHost(253) + ":443";
+
+		MvcTestResult change = change(owner, variable,
+				"{ \"value\": \"" + marker() + "\", \"addresses\": [ \"" + address + "\" ] }");
+
+		assertShowsASecret(change, owner, variable.key(), address);
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{ \"name\": \"NAME\" }", "{ \"description\": \"The token of the chat.\" }",
+			"{ \"secret\": true }" })
+	void changeKeepsAStoredAddressAboveTheLimitWhenTheBodyHasNoAddresses(String template) {
+		LoggedInUser owner = logInAMember();
+		SecretVariable variable = makeASecret(owner, ADDRESS);
+		String longAddress = storeALongAddress(variable);
+		Set<String> secretsBefore = storage.secretIds();
+
+		MvcTestResult change = change(owner, variable, template.replace("NAME", GlobalVariableRequests.aName()));
+
+		assertShowsASecret(change, owner, variable.key(), longAddress);
+		assertSecretIsKept(variable, secretsBefore);
+	}
+
+	@Test
+	void changeReplacesTheSecretAndKeepsAStoredAddressAboveTheLimitWhenTheBodyHasOnlyTheValue() {
+		LoggedInUser owner = logInAMember();
+		SecretVariable variable = makeASecret(owner, ADDRESS);
+		String longAddress = storeALongAddress(variable);
+		Set<String> secretsBefore = storage.secretIds();
+		String newValue = marker();
+
+		MvcTestResult change = change(owner, variable, "{ \"value\": \"" + newValue + "\" }");
+
+		assertShowsASecret(change, owner, variable.key(), longAddress);
+		assertSecretIsReplaced(variable, newValue, secretsBefore);
+	}
+
+	@Test
+	void changeNamesTheAddressesAndKeepsNothingWhenTheBodyHasAStoredAddressAboveTheLimit() {
+		LoggedInUser owner = logInAMember();
+		SecretVariable variable = makeASecret(owner, ADDRESS);
+		String longAddress = storeALongAddress(variable);
+		Snapshot before = snapshotOf(variable);
+
+		MvcTestResult change = change(owner, variable, "{ \"addresses\": [ \"" + longAddress + "\" ] }");
+
+		assertRefusedOnlyFor(change, "addresses", "outside-limits");
+		assertUnchanged(variable, before);
+	}
+
 	/** {@code null} gives the default of a field, and the default of {@code secret} is {@code false}. */
 	@ParameterizedTest(name = "secret as {0}")
 	@ValueSource(strings = { "false", "null" })
@@ -425,6 +482,9 @@ class SecretChangeTest {
 						IntStream.rangeClosed(1, 21)
 							.mapToObj(number -> "\"https://chat-" + number + ".example.com\"")
 							.collect(Collectors.joining(", ", "{ \"value\": \"MARKER\", \"addresses\": [ ", " ] }"))),
+				arguments("a host of 254 characters", "addresses", "outside-limits",
+						"{ \"value\": \"MARKER\", \"addresses\": [ \"https://" + GlobalVariableRequests.aHost(254)
+								+ "\" ] }"),
 				arguments("an address without a scheme", "addresses", "wrong-form",
 						"{ \"value\": \"MARKER\", \"addresses\": [ \"files.example.com\" ] }"),
 				arguments("an address of a global variable that is not secret any more", "addresses", "not-permitted",
@@ -781,6 +841,13 @@ class SecretChangeTest {
 			.updateOne(new Document("_id", key), new Document("$set", new Document(field, value)))
 			.getModifiedCount();
 		assertThat(changed).as("the changed documents").isEqualTo(1);
+	}
+
+	/** Replaces the stored addresses with 1 address whose host is longer than a request can give it. */
+	private String storeALongAddress(SecretVariable variable) {
+		String address = "https://" + GlobalVariableRequests.aHost(254) + ":443";
+		setInTheDocument(variable.key(), "addresses", List.of(address));
+		return address;
 	}
 
 	private static Set<String> without(Set<String> ids, String removed) {
