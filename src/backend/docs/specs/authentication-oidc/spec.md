@@ -31,6 +31,7 @@ These terms apply in this specification:
 - The **login options** are the list of the OIDC providers that the login page shows.
 - A login **waits for the IdP** in 2 parts. At the start, it waits for the discovery document. After the answer of the IdP, it waits for the ID token. Core keeps a discovery document for 5 minutes, and a start in this time does not wait.
 - Each core instance lets a maximum of 20 OIDC logins wait for the IdPs at the same time. 20 more logins can wait for a place (AO-11). The 2 parts share these numbers, which are not settings.
+- A **login record** holds the data of 1 OIDC login from the redirect to the answer of the IdP. The limit of the number of login records (AO-13) is not a setting.
 
 ## Acceptance criteria
 Each criterion has an ID and the form "Given ..., when ..., then ...".
@@ -61,6 +62,10 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 - **AO-12** Given a failed read of a discovery document, when a login needs it again, then core must refuse the login. These rules apply:
   1. The rule applies for 10 seconds after the failed read.
   2. Core sends no request to the IdP. The error code is `idp-error`.
+- **AO-13** Given 100,000 started OIDC logins, when another one starts, then core must remove the oldest login record. These rules apply:
+  1. Each core instance counts the logins that it started in the last 10 minutes.
+  2. Core redirects the browser of the new login to the IdP.
+  3. An answer of the IdP to the removed login gets the error code `login-expired`. The person can start the login again.
 
 ### The OpenCelium user of a login
 

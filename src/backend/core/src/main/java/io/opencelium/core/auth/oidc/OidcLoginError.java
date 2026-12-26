@@ -23,7 +23,10 @@ enum OidcLoginError {
 	/** Other OIDC logins still wait for an IdP, and the request got no place: the same login can succeed later. */
 	IDP_BUSY("idp-busy"),
 
-	/** The answer of the IdP names no login record of the OIDC provider: a wrong state, a second or a late answer. */
+	/**
+	 * The answer of the IdP names no login record of the OIDC provider: a wrong state, a second or a late answer, or an
+	 * old login whose record core removed because too many newer logins started.
+	 */
 	LOGIN_EXPIRED("login-expired"),
 
 	/** The ID token has a wrong issuer, audience, signature or nonce, or it expired. */

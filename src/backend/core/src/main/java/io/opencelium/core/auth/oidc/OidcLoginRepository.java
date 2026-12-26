@@ -31,7 +31,7 @@ class OidcLoginRepository {
 
 	/** Deletes the login record with the ID; a login that the IdP answered has no login record any more. */
 	void delete(String id) {
-		throw new UnsupportedOperationException();
+		documents.delete(OidcLoginRecord.class, where(OidcLoginRecord.ID).is(id));
 	}
 
 	/**

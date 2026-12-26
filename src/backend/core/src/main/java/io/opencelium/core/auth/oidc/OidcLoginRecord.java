@@ -13,7 +13,8 @@ import io.opencelium.core.tenant.TenantDocument;
  * tenant of the login. It holds what core must find again when the IdP answers: the state that names the record, the
  * nonce that the ID token must have, the PKCE verifier for the token request, and the hash of the login verifier that
  * the HTTP client gave at the start. It holds no client secret, no token and no code of the IdP, and the PKCE verifier
- * gives no access without them. MongoDB removes a record after its end ({@link OidcLoginIndexes}).
+ * gives no access without them. MongoDB removes a record after its end ({@link OidcLoginIndexes}), and core removes the
+ * oldest record when too many logins started ({@link OidcStartedLogins}).
  *
  * @param id                the ID that the database gives the record
  * @param providerId        the provider ID of the OIDC provider whose login page the browser got; the IdP answers at
@@ -29,6 +30,8 @@ record OidcLoginRecord(@Id String id, String tenantId, String providerId, String
 		String codeVerifier, String loginVerifierHash, Instant expiresAt) implements TenantDocument {
 
 	static final String COLLECTION = "oidc_logins";
+
+	static final String ID = "_id";
 
 	static final String STATE = "state";
 

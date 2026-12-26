@@ -71,6 +71,7 @@ class OidcConfig {
 		return new LoginPlaces();
 	}
 
+	/** The login records of the started logins, with the limit of their number. */
 	@Bean
 	OidcStartedLogins oidcStartedLogins(OidcLoginRepository logins, Clock clock) {
 		return new OidcStartedLogins(logins, clock);
