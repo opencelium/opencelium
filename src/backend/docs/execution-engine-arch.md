@@ -627,6 +627,8 @@ A script can also be the full `url` of a node, the `condition` of an IF node or 
 - Only JSON goes in and out.
 - Each call has a hard time limit and a hard memory limit. A script that uses all the memory must not stop the runs of other tenants.
 - Each call starts clean. No call sees data of another call, of another run or of another tenant.
+- The local time zone of a date in a script is the time zone of the workflow.
+- A number that is too large for JavaScript comes in as a text.
 - With QuickJS, the engine prepares the code of a script 1 time for a run.
 - The text that a script throws is data. Only Edit sees it, with the masking rules.
 - The lines of `console.log` are data too. They go to the full log, with a size limit and with the masking rules.
@@ -636,16 +638,16 @@ A script can also be the full `url` of a node, the `condition` of an IF node or 
 **The script engine** is the sandbox that runs the code. The script runner calls it through 1 contract, so it is replaceable (decision 80):
 
 - **QuickJS**, as WebAssembly inside the process of the engine, is the default. A self-host installation has no other program for the scripts.
-- **The script service** is a separate program of the cloud mode. It gets the code, the inputs and the limits, and no secret. Thus the code of a tenant does not run in a process with the secrets of the tenants. In the cloud mode, no process runs a script in QuickJS. Without a script service or its answer, the script gives an error.
+- **The script service** is a separate program of the cloud mode. It gets the code, the inputs, the limits and the time zone of the workflow, and no secret. Thus the code of a tenant does not run in a process with the secrets of the tenants. In the cloud mode, no process runs a script in QuickJS. Without a script service or its answer, the script gives an error.
 
 **The protocol of the script service is gRPC:**
 
 - 1 proto file is the contract of the 2 sides, so the script service can use a different programming language.
 - The inputs and the result are JSON text in a field of the message. The type `Struct` of Protobuf is not permitted, because it changes each number to a floating-point number.
-- Each call gives the time limit and the memory limit of the script, and the call has its own time limit.
+- Each call gives the time limit and the memory limit of the script and the time zone of the workflow. The call has its own time limit.
 - The connection is encrypted. The script service accepts calls only from core and from the workers.
 
-The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of a script and its check at a save.
+The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of a script and its check at a save. The [workflows-scripts-run spec](specs/workflows-scripts-run/spec.md) gives its run.
 
 ## 13. The threads, the limits and the memory
 
@@ -675,7 +677,7 @@ The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of 
 | The runs of 1 process at the same time | The installation admin, for core and for each worker | The run has the state `waiting`. |
 | The time limit of a request | The OpenCelium user, in the connector. A `request` node has its own time limit. | The request fails. |
 | The size of a response and the number of pages | The installation admin | The request fails. |
-| The time and the memory of 1 path evaluation and of 1 calculation | The installation admin | The node gets an error. |
+| The time and the memory of 1 path evaluation, of 1 calculation and of 1 script | The installation admin | The node gets an error. |
 | The duration of a run | The installation admin. The OpenCelium user can set a lower one in the workflow ([workflows-settings spec](specs/workflows-settings/spec.md)). | The run fails. |
 | All data that 1 run keeps | The installation admin | The run fails. |
 
@@ -748,9 +750,8 @@ These decisions are open on purpose. The first feature that needs one closes it.
 - **A kept value of an authentication step for more than 1 run.** Some external systems limit the number of tokens.
 - **The facts of a run as values,** for example its start time and the start time of the last successful run. Their reference must start with a word that no node can have as its alias.
 - **The script service of the cloud mode** (decision 80): its program, for example Node.js or GraalVM, the setting with its address, and the isolation of 2 tenants in it. These points are open too: how a worker knows its script engine, how core and a worker prove their identity to the script service, and the place of its program outside the 4 modules. The build rules on an HTTP client and on key material ([6.9](architecture.md#69-build-checks)) apply to its client.
-- **Dates in an expression and in a script,** with the time zone of the workflow.
+- **Dates in an expression,** with the time zone of the workflow.
 - **The continuation of a failed run** from its failed node, with the same workflow.
-- **A whole number with more than 15 digits in a script.**
 - **The stop of a waiting run with workers.** A run in the queue of the broker has no worker, so a stop has no address.
 - **A workflow that moved to a new owner:** the new owner must confirm it before its first run after the move. The form of the confirmation is open.
 - **The signal of the live view** with more than 1 core instance.
