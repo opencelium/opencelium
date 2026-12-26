@@ -62,6 +62,16 @@ class GlobalVariableRepository {
 	}
 
 	/**
+	 * Counts the global variables of the current tenant that the OpenCelium user owns. The database reads only an index, so
+	 * the count stays fast also with large values.
+	 *
+	 * @param ownerId the ID of the OpenCelium user
+	 */
+	long countOfOwner(String ownerId) {
+		return documents.count(GlobalVariableDocument.class, where(StoredAclForm.OWNER).is(ownerId));
+	}
+
+	/**
 	 * Reads the global variable only when the access condition of the user matches. The caller still examines the access
 	 * level of the user on the owner and the ACL entries that this read gives.
 	 *

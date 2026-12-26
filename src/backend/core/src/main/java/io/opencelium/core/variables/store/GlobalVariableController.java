@@ -110,7 +110,9 @@ class GlobalVariableController {
 			+ " key.")
 	@ApiResponse(responseCode = "409", description = "global-variable-name-in-use: a global variable of the tenant has"
 			+ " the name, also one that the OpenCelium user has no access to. The comparison is not case-sensitive. The"
-			+ " response names no owner.")
+			+ " response names no owner. too-many-global-variables: the OpenCelium user owns "
+			+ GlobalVariableService.MAX_OF_AN_OWNER + " global variables or more. The global variables that others share"
+			+ " with the user do not count.")
 	@ApiResponse(responseCode = "413", description = "body-too-large: the body is larger than " + BodyReader.MAX_BYTES
 			+ " bytes.")
 	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the body does not have the media type"
@@ -192,6 +194,7 @@ class GlobalVariableController {
 			case MakeResult.Made made -> GlobalVariableResponse.of(HttpStatus.CREATED, made.variable());
 			case MakeResult.Invalid invalid -> GlobalVariableError.INVALID_FIELDS.responseWithErrors(invalid.errors());
 			case MakeResult.UnknownWorkflow _ -> GlobalVariableError.WORKFLOW_NOT_FOUND.response();
+			case MakeResult.TooMany _ -> GlobalVariableError.TOO_MANY.response();
 			case MakeResult.NameInUse _ -> GlobalVariableError.NAME_IN_USE.response();
 		};
 	}

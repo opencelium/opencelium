@@ -38,6 +38,11 @@ sealed interface MakeResult {
 
 	}
 
+	/** The owner has the largest number of global variables that a make permits, or more. */
+	record TooMany() implements MakeResult {
+
+	}
+
 	/** A global variable of the tenant has the name, not case-sensitive, also one without access for the owner. */
 	record NameInUse() implements MakeResult {
 
