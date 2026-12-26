@@ -124,7 +124,8 @@ class WorkflowCheckController {
 			+ " application/json.")
 	@ApiResponse(responseCode = "500", description = "check-failed: the check ended with an unexpected error.")
 	@ApiResponse(responseCode = "503", description = "scripts-busy: core examines the code of only a few scripts at the"
-			+ " same time, and the scripts of the body waited longer than 5 seconds together. Try again later.")
+			+ " same time, and the scripts of only 1 request of each OpenCelium user. The scripts of the body waited longer"
+			+ " than 5 seconds together. Try again later.")
 	ResponseEntity<?> check(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) String contentType,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_LENGTH, required = false) Long contentLength,

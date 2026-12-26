@@ -2,6 +2,7 @@ package io.opencelium.core.testsupport.fake;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
 
@@ -13,7 +14,7 @@ import io.opencelium.execution.script.WaitBudget;
 /**
  * A script engine that reads no JavaScript: a test gives the result of each code. It records each code that it examines, in
  * the order of the checks. Its waits need no time: they only take their time from the budget. A check whose wait is longer
- * than the rest of the budget gets no thread, as in the real script engine. A test uses it on 1 thread.
+ * than the rest of the budget gets no thread, as in the real script engine. More than 1 thread can use it.
  */
 public final class FakeScriptEngine implements ScriptEngine {
 
@@ -21,7 +22,7 @@ public final class FakeScriptEngine implements ScriptEngine {
 
 	private final Duration waitOfEachCheck;
 
-	private final List<Examined> examined = new ArrayList<>();
+	private final List<Examined> examined = Collections.synchronizedList(new ArrayList<>());
 
 	private FakeScriptEngine(Function<String, ScriptCheck> resultOf, Duration waitOfEachCheck) {
 		this.resultOf = resultOf;
@@ -50,7 +51,7 @@ public final class FakeScriptEngine implements ScriptEngine {
 
 	/** @return only the text of each code of {@link #examined()} */
 	public List<String> examinedCodes() {
-		return examined.stream().map(Examined::code).toList();
+		return examined().stream().map(Examined::code).toList();
 	}
 
 	@Override

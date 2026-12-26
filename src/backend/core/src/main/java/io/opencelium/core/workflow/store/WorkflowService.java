@@ -40,7 +40,6 @@ import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowSettings;
 import io.opencelium.core.workflow.shared.WorkflowView;
 import io.opencelium.execution.reference.ReferencePath;
-import io.opencelium.execution.script.ScriptEngine;
 
 /**
  * The workflows of an OpenCelium user: the check of a workflow without a save, the make, the read, the replace and the
@@ -69,9 +68,10 @@ import io.opencelium.execution.script.ScriptEngine;
  * gives a warning.
  * <p>
  * The script engine of the installation examines the code of each script in a new or changed node, after all other rules
- * and before the write. Only a few codes get a check at the same time. When no thread is free in time, the check, the make
- * and the replace end with {@link ScriptsBusyException}, and core keeps nothing. An installation without a script engine,
- * as in the cloud mode, refuses a new or changed script. A read examines no code.
+ * and before the write. Only a few codes get a check at the same time, and only 1 request of the sender at a time checks
+ * its scripts ({@link ScriptPlaces}). When a request waits too long, the check, the make and the replace end with
+ * {@link ScriptsBusyException}, and core keeps nothing. An installation without a script engine, as in the cloud mode,
+ * refuses a new or changed script. A read examines no code.
  * <p>
  * A make and a replace keep only a workflow without an error. Core measures the draft in the form of the database before
  * the write, so a workflow that is too large for a document has its own result and is no error of the database. The
@@ -151,19 +151,18 @@ public class WorkflowService implements SharedResource {
 
 	private final AppliedSettingsService appliedSettings;
 
-	private final Optional<ScriptEngine> scriptEngine;
+	private final ScriptPlaces scriptPlaces;
 
-	/** @param scriptEngine the script engine of the installation; empty when it has none, as in the cloud mode */
 	WorkflowService(WorkflowRepository workflows, UsernameLookup users, ResourceAccess access,
 			UsableConnectors connectors, GlobalVariableFacts globalVariables, AppliedSettingsService appliedSettings,
-			Optional<ScriptEngine> scriptEngine) {
+			ScriptPlaces scriptPlaces) {
 		this.workflows = workflows;
 		this.users = users;
 		this.access = access;
 		this.connectors = connectors;
 		this.globalVariables = globalVariables;
 		this.appliedSettings = appliedSettings;
-		this.scriptEngine = scriptEngine;
+		this.scriptPlaces = scriptPlaces;
 	}
 
 	/**
@@ -182,7 +181,7 @@ public class WorkflowService implements SharedResource {
 	 * @throws IllegalStateException         when a stored ACL entry or a stored value of the workflow, or of a global
 	 *                                       variable that the body names, an item of the invoker of a connector or the
 	 *                                       value of an admin setting is unreadable
-	 * @throws ScriptsBusyException          when no thread of the script engine was free in time
+	 * @throws ScriptsBusyException          when the scripts of the body got no check in time
 	 */
 	public Optional<CheckResponse> check(UserPrincipal sender, WorkflowBody body) {
 		return switch (body.fields().get(WorkflowRules.KEY)) {
@@ -202,7 +201,7 @@ public class WorkflowService implements SharedResource {
 	 * @throws IllegalStateException when the owner is no user of the current tenant, or when a stored ACL entry or a stored
 	 *                               value of a global variable that the body names, an item of the invoker of a connector or
 	 *                               the value of an admin setting is unreadable; core keeps nothing
-	 * @throws ScriptsBusyException  when no thread of the script engine was free in time; core keeps nothing
+	 * @throws ScriptsBusyException  when the scripts of the body got no check in time; core keeps nothing
 	 */
 	MakeResult make(UserPrincipal owner, WorkflowBody body) {
 		AdminSettings adminSettings = appliedSettings.adminSettings();
@@ -318,7 +317,7 @@ public class WorkflowService implements SharedResource {
 	 * @throws IllegalStateException         when a stored ACL entry or a stored value of the workflow, or of a global
 	 *                                       variable that the body names, an item of the invoker of a connector or the
 	 *                                       value of an admin setting is unreadable; core keeps nothing
-	 * @throws ScriptsBusyException          when no thread of the script engine was free in time; core keeps nothing
+	 * @throws ScriptsBusyException          when the scripts of the body got no check in time; core keeps nothing
 	 */
 	public ReplaceResult replace(UserPrincipal sender, String key, long revision, WorkflowBody body) {
 		Optional<WorkflowDocument> found = findWithLevel(sender, key, AccessLevel.EDIT);
@@ -456,17 +455,18 @@ public class WorkflowService implements SharedResource {
 
 	/** Examines a workflow that is not stored yet: each of its nodes is new, and it has no workflow key. */
 	private CheckResult examineNew(UserPrincipal sender, WorkflowBody body, AdminSettings adminSettings) {
-		return WorkflowRules.examineNew(body, adminSettings, usableBy(sender), publicItemsFor(sender),
-				factsFor(sender, null), scriptEngine);
+		return scriptPlaces.examine(sender, scriptEngine -> WorkflowRules.examineNew(body, adminSettings,
+				usableBy(sender), publicItemsFor(sender), factsFor(sender, null), scriptEngine));
 	}
 
 	/** Examines a workflow that takes the place of the stored one. */
 	private CheckResult examineChange(UserPrincipal sender, WorkflowBody body, WorkflowDocument stored,
 			AdminSettings adminSettings) {
 		StoredDraft draft = stored.draft();
-		return WorkflowRules.examine(body, stored.settings().toSettings(), draft.toNodes(), draft.toOrder(),
-				isOwner(sender, stored.owner()), adminSettings, usableBy(sender), publicItemsFor(sender),
-				factsFor(sender, stored.id()), scriptEngine);
+		return scriptPlaces.examine(sender,
+				scriptEngine -> WorkflowRules.examine(body, stored.settings().toSettings(), draft.toNodes(),
+						draft.toOrder(), isOwner(sender, stored.owner()), adminSettings, usableBy(sender),
+						publicItemsFor(sender), factsFor(sender, stored.id()), scriptEngine));
 	}
 
 	/** The question of the rules for the connectors that the OpenCelium user can use in a node. */

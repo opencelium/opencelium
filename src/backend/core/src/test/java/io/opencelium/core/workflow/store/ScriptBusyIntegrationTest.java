@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import org.bson.Document;
@@ -48,11 +49,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <li>A request can wait 5 seconds for a free thread of the script engine, for all its scripts together. After that, a
  * make, the 2 changes and the check endpoint give the status code 503 with the code {@code scripts-busy}. A request
  * without a new or changed script does not wait.</li>
+ * <li>Only 1 request of an OpenCelium user at a time uses the script engine, and a second one waits for its end in the same
+ * 5 seconds. A request of another OpenCelium user does not wait for it.</li>
  * <li>When the script engine fails, the same requests give the status code 500, and the response and the log hold no part
  * of the code.</li>
  * </ul>
  * In place of the script engine of the application, each test has one whose threads other requests hold, or one that
- * fails. Only the test of the wait really waits.
+ * fails. Only the 2 tests of the wait really wait.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -144,6 +147,38 @@ class ScriptBusyIntegrationTest {
 			.hasStatusOk();
 	}
 
+	/** The check endpoint and the make use the same place, so the check of the first request stops the make of the second. */
+	@Test
+	void makeGivesStatus503OnlyToTheSameUserWhenItsOtherRequestStillChecksAScript() throws Exception {
+		LoggedInUser owner = aMember();
+		LoggedInUser other = aMember();
+		String workflow = workflow("script_1", SCRIPT);
+		String slowWorkflow = workflow("script_1", SCRIPT.replace("return 5;", SlowCode.CODE));
+		SlowCode slow = new SlowCode(new CountDownLatch(1), new CountDownLatch(1));
+		current = slow;
+		FutureTask<MvcTestResult> first = new FutureTask<>(
+				() -> WorkflowRequests.check(mvc, owner.sessionJwt(), slowWorkflow));
+		Thread.ofVirtual().start(first);
+		try {
+			assertThat(slow.started().await(10, TimeUnit.SECONDS)).as("the check of the first request started").isTrue();
+
+			MvcTestResult ofAnotherUser = WorkflowRequests.make(mvc, other.sessionJwt(), workflow);
+			MvcTestResult withoutAScript = WorkflowRequests.check(mvc, owner.sessionJwt(),
+					workflow("getTickets_1", REQUEST));
+			MvcTestResult second = WorkflowRequests.make(mvc, owner.sessionJwt(), workflow);
+
+			WorkflowRequests.keyOf(ofAnotherUser);
+			assertThat(withoutAScript).as("a request of the same user without a script").hasStatusOk();
+			LoginRequests.assertProblem(second, HttpStatus.SERVICE_UNAVAILABLE, SCRIPTS_BUSY);
+			assertThat(workflowsOf(owner)).as("the workflows of the owner").isZero();
+		}
+		finally {
+			slow.end().countDown();
+		}
+		assertThat(first.get(10, TimeUnit.SECONDS)).as("the first request").hasStatusOk();
+		WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(), workflow));
+	}
+
 	/** The script engine fails as its contract says: the text of the exception has only the class of the failure. */
 	@Test
 	void makeCheckAndChangesGiveStatus500WithoutTheCodeAndKeepNothingWhenTheScriptEngineFails(CapturedOutput output) {
@@ -203,6 +238,33 @@ class ScriptBusyIntegrationTest {
 			nodes.put(aliasesAndNodes[i], aliasesAndNodes[i + 1]);
 		}
 		return WorkflowFixture.withNodes(nodes).toString();
+	}
+
+	/**
+	 * A script engine with a free thread for each check. Each code is correct, and the check of {@link #CODE} does not end
+	 * before the test permits it.
+	 *
+	 * @param started counted down when the check of that code starts
+	 * @param end     the check of that code ends when the test counts it down
+	 */
+	private record SlowCode(CountDownLatch started, CountDownLatch end) implements ScriptEngine {
+
+		static final String CODE = "return 'slow';";
+
+		@Override
+		public ScriptCheck check(String code, List<InputName> inputs, WaitBudget wait) {
+			if (CODE.equals(code)) {
+				started.countDown();
+				try {
+					assertThat(end.await(30, TimeUnit.SECONDS)).as("the test ended the check").isTrue();
+				}
+				catch (InterruptedException interrupted) {
+					throw new IllegalStateException("The slow check was interrupted.", interrupted);
+				}
+			}
+			return new ScriptCheck.Correct();
+		}
+
 	}
 
 	/**

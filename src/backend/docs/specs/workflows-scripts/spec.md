@@ -124,12 +124,14 @@ Each other rule for a reference of the workflows spec applies. Only a script nod
 | Inputs of 1 script | 50 |
 | Time of the check of 1 script | 1 second |
 | Memory of the check of 1 script | 32 MB |
+| Requests of 1 OpenCelium user whose scripts core examines at the same time | 1 |
 | Wait of 1 request for a free place, for all its scripts together | 5 seconds |
 
 - For each script, core gives the first error of its code.
 - Core examines the code only in a new or changed node (workflows spec). Thus a new script engine does not stop the save of a stored script.
 - After the first check above the time or the memory limit, core examines the code of no more scripts.
 - Core examines only a few scripts at the same time. A request that waits longer than the limit gets the status code 503, and core keeps nothing. The reason: saves that wait must not hold each thread of core.
+- A second request of the same OpenCelium user waits for the end of the first check. This wait is a part of the wait for a free place. The reason: 1 OpenCelium user must not use all places.
 - Error 2 also has the field `line`, the number of the line in the code, from 1. An error in a regular expression can have no `line`, because the script engine gives none.
 - Core uses the script engine that also runs the script. Thus each installation has 1 JavaScript for the check and for the run.
 - The `message` of error 2 gives the cause as the script engine gives it. It can hold a word of the code, because only the sender reads it.
@@ -165,6 +167,7 @@ Each other rule for a reference of the workflows spec applies. Only a script nod
 - **WSC-03** Given a script above a limit, when the owner saves the workflow, then core must refuse it.
   1. Core does not examine the code of a node without a change.
   2. A request with a wait above its limit gets 503.
+  3. While core examines the scripts of 1 request, a second request of the same OpenCelium user waits. A request of another OpenCelium user does not wait for it.
 - **WSC-04** Given a `$oc_script` object in the header `Authorization`, when the owner saves, then core must refuse the workflow.
   1. The full `header` as a script gives an error.
   2. A script in an input gives an error.
