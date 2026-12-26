@@ -13,8 +13,9 @@ public enum FieldProblem {
 	WRONG_TYPE("wrong-type"),
 
 	/**
-	 * The value is outside the limits of the field: a length, the number of the workflow keys or of the addresses, the
-	 * levels, or the digits or the exponent of a number that the database does not keep as it is.
+	 * The value is outside the limits of the field: a length, also of the host of an address, the number of the workflow
+	 * keys or of the addresses, the levels, or the digits or the exponent of a number that the database does not keep as
+	 * it is.
 	 */
 	OUTSIDE_LIMITS("outside-limits"),
 

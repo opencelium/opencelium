@@ -36,7 +36,7 @@ public record ProxyAddress(String host, int port) {
 	private static final int MAX_PORT = 65535;
 
 	/** The longest host name, in characters. */
-	private static final int MAX_HOST_LENGTH = 253;
+	public static final int MAX_HOST_LENGTH = 253;
 
 	/** The start of a no-proxy host that matches each host name below a domain. */
 	private static final String WILDCARD = "*.";

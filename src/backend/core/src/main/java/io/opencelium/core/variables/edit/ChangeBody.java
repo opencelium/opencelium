@@ -67,7 +67,7 @@ record ChangeBody(GlobalVariableBody body) {
 			return AddressRules.addresses(fields.get(FieldRules.ADDRESSES), secret, errors);
 		}
 		// A global variable that was not secret has no addresses, so a new secret gets the error of a missing field.
-		return secret ? AddressRules.addresses(current.addresses(), errors) : null;
+		return AddressRules.storedAddresses(secret ? current.addresses() : null, secret, errors);
 	}
 
 	/**
