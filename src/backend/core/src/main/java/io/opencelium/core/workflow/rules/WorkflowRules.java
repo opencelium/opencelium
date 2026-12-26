@@ -246,10 +246,10 @@ public final class WorkflowRules {
 	 *                         in an expression of a node with a connector, and never when the result has no space for 1
 	 *                         more error.
 	 * @param globalVariables  gives the facts of each name of a global variable for the sender, from the names with the
-	 *                         paths of their references and from the addresses that the rules ask for, each as
-	 *                         {@code scheme://host:port}. The examination calls it 1 time or less: never for a workflow
-	 *                         without a reference to a global variable, and never when the result has no space for 1 more
-	 *                         error.
+	 *                         paths of their references and from the address of each raw request with a global variable in
+	 *                         a header, as {@code scheme://host:port}. The examination calls it 1 time or less: never for
+	 *                         a workflow without a reference to a global variable, and never when the result has no space
+	 *                         for 1 more error.
 	 * @param scriptEngine     the script engine of the installation, called 1 time or less for each script and never when the
 	 *                         result has no space for 1 more error; empty when the installation has none
 	 * @return the errors and the warnings of the workflow, and the names of its global variables; no error when the
@@ -320,9 +320,9 @@ public final class WorkflowRules {
 	 *                         change; called 1 time or less, and never for a workflow without a placeholder in an
 	 *                         expression of a node with a connector
 	 * @param globalVariables  gives the facts of each name of a global variable for the OpenCelium user, from the names
-	 *                         with the paths of their references and from the addresses that the rules ask for, as for a
-	 *                         change; called 1 time or less, and never for a workflow without
-	 *                         a reference to a global variable
+	 *                         with the paths of their references and from the addresses of the raw requests, as for a
+	 *                         change; called 1 time or less, and never for a workflow without a reference to a global
+	 *                         variable
 	 * @return the warnings of the workflow, and always an empty list of errors
 	 */
 	public static CheckResult warningsOf(WorkflowBody stored, AdminSettings adminSettings,

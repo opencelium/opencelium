@@ -34,10 +34,10 @@
  * of a share, with the service of {@code store} as the shared resource.</li>
  * <li>{@code facts}, {@code GlobalVariableFacts}: the facts of the global variables that the nodes of a workflow name,
  * for the check of the workflow: if the OpenCelium user has the access level {@code execute}, if the workflow limit
- * permits the workflow, if the global variable is secret, the addresses of the secret, and the paths that find nothing in
- * its value. It reads them through {@code store}, it examines a path with the path dialect of the module
- * {@code execution}, and it gives no value, no owner and no description. The name {@code variables::workflows} opens only
- * its 2 types, to the workflow feature only.</li>
+ * permits the workflow, if the global variable is secret, which of the given addresses the secret has, and which of the
+ * given paths find nothing in its value. It reads them through {@code store}, it examines a path with the path dialect of
+ * the module {@code execution}, and it gives no value, no owner and no description. The name {@code variables::workflows}
+ * opens only its 2 types, to the workflow feature only.</li>
  * <li>{@code use}: the contracts for the facts of the workflows, which this feature does not know.
  * {@code GlobalVariableUse} gives the workflows that use a global variable, and {@code WorkflowKeyAccess} gives the
  * workflow keys without access for an OpenCelium user. The workflow feature implements them. The name
