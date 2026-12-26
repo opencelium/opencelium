@@ -19,6 +19,8 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 
 	private static final String CONNECTOR = "connector";
 
+	private static final String CONDITION = "condition";
+
 	/** @return each node of the workflow, in the sequence of the workflow */
 	@SuppressWarnings("unchecked")
 	static List<WorkflowNode> allIn(JobMessage message) {
@@ -38,6 +40,16 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 	/** @return the connector key of an {@code operation} node */
 	String connector() {
 		return (String) fields.get(CONNECTOR);
+	}
+
+	/** @return the expression of an IF node */
+	String condition() {
+		return (String) fields.get(CONDITION);
+	}
+
+	/** @return the JSON Pointer of the expression of an IF node in the body of the workflow */
+	String pathOfTheCondition() {
+		return path() + "/" + CONDITION;
 	}
 
 	/** @return the JSON Pointer of the node in the body of the workflow */

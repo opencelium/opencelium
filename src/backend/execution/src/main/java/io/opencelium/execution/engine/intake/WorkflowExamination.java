@@ -8,7 +8,10 @@ import java.util.stream.Collectors;
 
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ReportedError;
+import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.workflow.NodeType;
+import io.opencelium.execution.engine.shared.Pauses;
+import io.opencelium.execution.node.ConditionErrors;
 import io.opencelium.execution.node.NodeAction;
 import io.opencelium.execution.node.PlacedText;
 import io.opencelium.execution.ocel.Expression;
@@ -29,7 +32,7 @@ import io.opencelium.execution.script.ScriptForm;
 final class WorkflowExamination {
 
 	/** The most errors of 1 run. */
-	private static final int MAX_ERRORS = 100;
+	private static final int MAX_ERRORS = RunEndReport.MAX_ERRORS;
 
 	private final NodeAction nodes;
 
@@ -88,7 +91,7 @@ final class WorkflowExamination {
 			if (isComplete()) {
 				return;
 			}
-			examineText(node.alias(), text);
+			examineText(node, text);
 			pauses.letOtherRunsWork();
 		}
 		switch (type) {
@@ -99,18 +102,47 @@ final class WorkflowExamination {
 		}
 	}
 
-	private void examineText(String reader, PlacedText text) {
-		String references = text.text();
-		if (text.isExpression()) {
-			switch (ExpressionReader.read(text.text())) {
-				case ExpressionResult.Incorrect(ExpressionError error, int position) -> {
-					add(PartErrors.of(reader, text.path(), MistakeCode.of(error), position));
-					return;
+	private void examineText(WorkflowNode node, PlacedText text) {
+		if (!text.isExpression()) {
+			examineReferences(node.alias(), text, text.text());
+			return;
+		}
+		switch (ExpressionReader.read(text.text())) {
+			case ExpressionResult.Incorrect(ExpressionError error, int position) ->
+				add(PartErrors.of(node.alias(), text.path(), MistakeCode.of(error), position));
+			case ExpressionResult.Correct(Expression tree) -> {
+				examineReferences(node.alias(), text, referencesOf(tree, text.text()));
+				if (node.type() == NodeType.IF) {
+					refuseASecretIn(node.alias(), text, tree);
 				}
-				case ExpressionResult.Correct(Expression tree) -> references = referencesOf(tree, text.text());
 			}
 		}
+	}
+
+	/** @param references the text itself, or only the references of an expression */
+	private void examineReferences(String reader, PlacedText text, String references) {
 		codesOf(reader, references).forEach(code -> add(PartErrors.of(reader, text.path(), code, null)));
+	}
+
+	/**
+	 * Refuses a secret global variable in the condition of an IF, also one that the calculation possibly does not read. The
+	 * error names the first reference to one. The action of a node finds a secret in the fields of a request, and a LOOP
+	 * fails the run in each case.
+	 */
+	private void refuseASecretIn(String alias, PlacedText condition, Expression tree) {
+		for (Expression part : tree.parts()) {
+			if (part instanceof Expression.Reference(int start, int end)
+					&& isASecret(condition.text().substring(start, end))) {
+				add(PartErrors.of(ConditionErrors.withASecret(alias, condition.path(), start)));
+				return;
+			}
+		}
+	}
+
+	/** @param reference the text of 1 reference with its 2 braces, which can have a wrong form */
+	private boolean isASecret(String reference) {
+		return WorkflowReference.readText(reference).iterator().next() instanceof WorkflowReference.Found(
+				WorkflowReference.GlobalParam variable) && inputs.isSecret(variable.name());
 	}
 
 	/** @return only the references outside a quoted text, each one directly after the one before it */

@@ -30,6 +30,7 @@ import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 import static io.opencelium.execution.testsupport.assertion.ReportedErrorAssertions.assertErrors;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A run executes on its own thread, and each change of it gives a report: the start of the run with the alias of each node,
@@ -168,6 +169,18 @@ class RunExecutionTest {
 		assertErrors(end.errors(), "if_1 /draft/nodes/if_1/condition " + code);
 		assertEquals(position, end.errors().getFirst().position());
 		assertEquals(reason, end.errors().getFirst().reason());
+	}
+
+	/** A number can have 1,000 digits. A correct expression cannot repair a value that is too large, so the message differs. */
+	@Test
+	void startFailsTheIfWithAboveLimitWhenAValueInItsConditionIsTooLarge() throws Exception {
+		start(WorkflowFixture.withOrder(new If("if_1", List.of(), List.of()))
+			.withNode("if_1", anIf("parseJson('" + "7".repeat(1001) + "') == 1")));
+
+		RunEndReport end = singleEnd();
+		assertErrors(end.errors(), "if_1 /draft/nodes/if_1/condition above-limit");
+		String message = end.errors().getFirst().message();
+		assertTrue(message.endsWith(" Use smaller values in the workflow."), message);
 	}
 
 	/** The second condition reads {@code createCI_1}, which is in the branch that the first condition does not select. */

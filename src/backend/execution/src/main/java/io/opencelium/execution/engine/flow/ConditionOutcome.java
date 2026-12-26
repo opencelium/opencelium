@@ -18,7 +18,7 @@ public sealed interface ConditionOutcome {
 	}
 
 	/**
-	 * The condition has no truth value, and the flow starts no later node.
+	 * The condition has no truth value, and the flow starts no new node.
 	 *
 	 * @param error the error of the condition, with the alias of the IF
 	 */

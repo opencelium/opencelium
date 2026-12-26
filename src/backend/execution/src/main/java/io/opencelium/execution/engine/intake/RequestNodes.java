@@ -24,7 +24,7 @@ import io.opencelium.execution.path.ReceivedResponse;
 final class RequestNodes implements NodeExecution {
 
 	/** The flow executes no LOOP, so each node is outside a LOOP. */
-	private static final List<Integer> NO_ROUND = List.of();
+	static final List<Integer> NO_ROUND = List.of();
 
 	private final NodeAction action;
 

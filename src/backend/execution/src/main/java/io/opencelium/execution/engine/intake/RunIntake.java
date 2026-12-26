@@ -46,7 +46,7 @@ public final class RunIntake {
 	 * @param clock       the clock for the latest start time
 	 * @param preparation finds the mistakes of a workflow before the first request of its run
 	 * @param execution   executes the workflow of a run without a mistake
-	 * @param threads     makes the thread of each run
+	 * @param threads     makes the thread of each run, and the thread of each branch of a Parallel
 	 */
 	public RunIntake(JobMessageOpen jobMessages, RunReports reports, Clock clock, RunPreparation preparation,
 			RunExecution execution, ThreadFactory threads) {
@@ -65,8 +65,7 @@ public final class RunIntake {
 	 * <p>
 	 * The thread examines the full workflow before the first request of the run. With 1 mistake or more, the run is failed:
 	 * the intake reports its end with all errors and with the alias of each node, and the run sends nothing. A run without a
-	 * mistake executes on the same thread until its end. When it needs something that this version of the engine does not
-	 * support yet, it gets no report, and it waits until its latest start time.
+	 * mistake executes on the same thread until its end, and each branch of a Parallel gets a thread of its own.
 	 * <p>
 	 * The examination of a large workflow needs time. So the thread compares the latest start time again directly before the
 	 * start of the flow. A run that comes to its flow at this time or later sends nothing and gets no report.
@@ -101,7 +100,7 @@ public final class RunIntake {
 		try (RunKey _ = accepted.key()) {
 			List<ReportedError> errors = errorsOf(message);
 			if (errors.isEmpty()) {
-				execution.execute(accepted, clock, reports);
+				execution.execute(accepted, clock, reports, threads);
 			}
 			else {
 				reports.runEnded(new RunEndReport(message.run(), RunEndState.FAILED, errors,

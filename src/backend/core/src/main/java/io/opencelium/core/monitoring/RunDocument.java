@@ -9,6 +9,7 @@ import java.util.Map;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
+import io.opencelium.common.transport.IfBranch;
 import io.opencelium.core.tenant.TenantDocument;
 
 /**
@@ -82,18 +83,25 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	 * @param startedAt  the start of the node, as in {@link RunNode}
 	 * @param endedAt    the end of the node, as in {@link RunNode}
 	 * @param statusCode the status code of the last response of the node, as in {@link RunNode}
+	 * @param branch     the text of the {@link IfBranch}, as in {@link RunNode}
 	 */
-	record StoredNode(String state, Instant startedAt, Instant endedAt, Integer statusCode) {
+	record StoredNode(String state, Instant startedAt, Instant endedAt, Integer statusCode, String branch) {
 
 		static StoredNode of(RunNode node) {
-			return new StoredNode(node.state().text(), node.startedAt(), node.endedAt(), node.statusCode());
+			return new StoredNode(node.state().text(), node.startedAt(), node.endedAt(), node.statusCode(),
+					node.branch() == null ? null : node.branch().text());
 		}
 
-		/** @throws IllegalStateException when no {@link NodeState} has the stored text */
+		/** @throws IllegalStateException when no {@link NodeState} or no {@link IfBranch} has the stored text */
 		RunNode toNode() {
 			return new RunNode(NodeState.of(state)
 				.orElseThrow(() -> new IllegalStateException("A stored run record has a node with an unknown state.")),
-					startedAt, endedAt, statusCode);
+					startedAt, endedAt, statusCode, branch == null ? null : branchOf(branch));
+		}
+
+		private static IfBranch branchOf(String text) {
+			return IfBranch.of(text)
+				.orElseThrow(() -> new IllegalStateException("A stored run record has a node with an unknown branch."));
 		}
 
 	}

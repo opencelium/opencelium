@@ -46,8 +46,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>a field that needs no value of the run and is incorrect, with the code that the request of a node gives. The field
  * of an {@code operation} node is examined with the public values, the accepted addresses, the authentication steps and the
  * pagination of its connector.</li>
- * <li>a secret global variable outside a header of a {@code request} node, with {@code secret-place}, and in a header of a
- * node with another address, with {@code new-address}</li>
+ * <li>a secret global variable outside a header of a {@code request} node, with {@code secret-place}: in another field of
+ * a node, and in the condition of an IF. In a header of a node with another address, the code is {@code new-address}.</li>
  * <li>an expression or a reference that the engine cannot read, with the code of the same mistake at the save of a
  * workflow</li>
  * <li>each LOOP node, with {@code loop-not-supported} and the path of the node</li>
@@ -222,6 +222,23 @@ class RunPreparationTest {
 						"request": { "body": { "notes": [ { "$oc_expr": "concat('hidden4711', {#global.token})" } ] } }""")),
 				arguments("/request/header/X-Key", null, operationOf("GET", "{url}/reports", """
 						"request": { "header": { "X-Key": "{#global.token}" } }""")));
+	}
+
+	/**
+	 * No condition can have a secret, because the branch of the IF would show a part of it. So the run fails before its first
+	 * request, also when the calculation possibly does not read the secret. The position is the one of the reference.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(quoteCharacter = '"',
+			value = { "{#global.token} == 'hidden4711', 0", "'hidden4711' == {#global.token.$.key}, 16",
+					"1 == 2 && {#global.token} exists, 10" })
+	void errorsOfGivesSecretPlaceWhenASecretGlobalVariableIsInTheConditionOfAnIf(String condition, int position) {
+		List<ReportedError> errors = errorsOf(WorkflowFixture.withAnIfAndAParallel()
+			.withSecretVariable("token", MAIL)
+			.withNode("if_1", "{ \"type\": \"if\", \"condition\": \"" + condition + "\" }"));
+
+		assertErrors(errors, "if_1 /draft/nodes/if_1/condition secret-place");
+		assertEquals(position, errors.getFirst().position());
 	}
 
 	/** The owner of the global variable can remove the address after the save of the workflow. */

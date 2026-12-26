@@ -17,7 +17,7 @@ public sealed interface NodeOutcome {
 	}
 
 	/**
-	 * The node failed, and the flow starts no later node.
+	 * The node failed, and the flow starts no new node.
 	 *
 	 * @param statusCode the status code of the last response of the node; {@code null} for a node without a response
 	 * @param errors     the errors of the node, at least 1, each with its alias

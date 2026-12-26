@@ -106,8 +106,8 @@ public final class FlowFixture {
 	}
 
 	/**
-	 * Returns when the thread of the flow waits. A walk that ends before that fails the test. It shows only that the thread
-	 * waits somewhere, and not for which branch.
+	 * Returns when the thread of the flow waits without a limit. A walk that ends before that fails the test. It shows only
+	 * that the thread waits somewhere, and not for which branch. A pause of the flow has a limit, so it is no such wait.
 	 * <p>
 	 * Directly after {@link StopPoint#letItGoOnToItsEnd()} of a branch, it is no wait for this branch: a flow that waited for
 	 * it is awake then. So a flow with nothing else to wait for goes on until its next wait or its end, and the steps after
@@ -115,7 +115,7 @@ public final class FlowFixture {
 	 */
 	public void awaitTheWait() {
 		long start = System.nanoTime();
-		while (run.getState() != Thread.State.WAITING && run.getState() != Thread.State.TIMED_WAITING) {
+		while (run.getState() != Thread.State.WAITING) {
 			assertFalse(end.isDone(), "the flow ended without a wait");
 			assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(LONGEST_WAIT_SECONDS), "the flow waits");
 			Thread.onSpinWait();
