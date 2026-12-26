@@ -64,6 +64,7 @@ import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 import io.opencelium.core.user.store.UserDocument;
 
 import static io.opencelium.core.testsupport.StoredGlobalVariables.everyoneEntry;
+import static io.opencelium.core.testsupport.StoredGlobalVariables.userEntry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -621,9 +622,11 @@ class WorkflowPatchIntegrationTest {
 	@ValueSource(strings = { NEW_NAME, NEW_NAME_WITHOUT_A_DESCRIPTION })
 	void patchGivesRevisionMismatchAndKeepsTheOtherChangeWhenTheWorkflowChangesWhileTheBodyArrives(String text) {
 		LoggedInUser owner = aMember();
+		LoggedInUser editor = aMember();
 		String key = make(owner, named("Sync tickets"));
+		StoredWorkflows.setField(mongo, key, "acl", List.of(userEntry(editor, "edit")));
 		ObjectNode ofTheOtherClient = named("Sync tickets").put("description", "The change of the other client.");
-		lateBody.set(() -> assertThat(WorkflowRequests.change(mvc, owner.sessionJwt(), key, FIRST_ETAG,
+		lateBody.set(() -> assertThat(WorkflowRequests.change(mvc, editor.sessionJwt(), key, FIRST_ETAG,
 				ofTheOtherClient.toString()))
 			.as("the change of the other client")
 			.hasStatusOk());
@@ -668,23 +671,29 @@ class WorkflowPatchIntegrationTest {
 		assertUnchanged(key, moved);
 	}
 
-	/** The 2 patches change different parts, so a workflow with the 2 changes shows that core kept both. */
+	/**
+	 * The 2 patches change different parts, so a workflow with the 2 changes shows that core kept both. They come from 2
+	 * OpenCelium users, because core handles 1 workflow request of a user at a time.
+	 */
 	@Test
 	void patchKeepsOnePatchWhenTwoPatchesWithTheSameRevisionNumberRunAtTheSameTime() throws Exception {
 		LoggedInUser owner = aMember();
+		LoggedInUser editor = aMember();
 		String newDescription = "[ { \"op\": \"add\", \"path\": \"/description\", \"value\": \"Each hour.\" } ]";
 
 		for (int round = 0; round < 10; round++) {
 			String oldName = "Sync round " + round;
 			String newName = "Sync first " + round;
 			String key = make(owner, named(oldName));
+			StoredWorkflows.setField(mongo, key, "acl", List.of(userEntry(editor, "edit")));
+			String nameChange = NEW_NAME.replace("Sync orders", newName);
 			CyclicBarrier together = new CyclicBarrier(2);
 			List<Integer> statusCodes = new ArrayList<>();
 			try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
-				List<Future<MvcTestResult>> sent = Stream.of(NEW_NAME.replace("Sync orders", newName), newDescription)
+				List<Future<MvcTestResult>> sent = Stream.of(nameChange, newDescription)
 					.map(patch -> threads.submit(() -> {
 						together.await(30, TimeUnit.SECONDS);
-						return patch(owner, key, FIRST_ETAG, patch);
+						return patch(patch.equals(nameChange) ? owner : editor, key, FIRST_ETAG, patch);
 					}))
 					.toList();
 				for (Future<MvcTestResult> result : sent) {

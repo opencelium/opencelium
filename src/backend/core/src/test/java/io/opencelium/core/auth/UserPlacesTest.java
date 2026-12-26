@@ -1,4 +1,4 @@
-package io.opencelium.core.variables.store;
+package io.opencelium.core.auth;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -14,19 +14,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import io.opencelium.common.tenant.TenantId;
-import io.opencelium.core.auth.UserPrincipal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * The places for the lists of the global variables. Each OpenCelium user has 1 place, and 4 more requests of the user can
+ * The places of 1 line of requests. Each OpenCelium user has 1 place, and only the given number of requests of the user can
  * wait for it. The places keep nothing for a user without a request.
  */
 @Timeout(30)
-class ListPlacesTest {
+class UserPlacesTest {
 
-	/** A short wait for the place, so that a busy list ends fast. */
+	private static final int WAITING_REQUESTS = 4;
+
+	/** A short wait for the place, so that a refused request ends fast. */
 	private static final Duration SHORT_WAIT = Duration.ofMillis(200);
 
 	/** The time in which a request that waits for the place must not end. */
@@ -41,48 +42,48 @@ class ListPlacesTest {
 
 	@Test
 	void takeGivesFalseAfterTheWaitWhenTheUserHasThePlace() {
-		ListPlaces places = new ListPlaces(SHORT_WAIT);
-		assertThat(places.take(ANNA)).as("the first list").isTrue();
+		UserPlaces places = new UserPlaces(WAITING_REQUESTS, SHORT_WAIT);
+		assertThat(places.take(ANNA)).as("the first request").isTrue();
 
 		long begin = System.nanoTime();
 		boolean second = places.take(ANNA);
 
-		assertThat(second).as("the second list").isFalse();
+		assertThat(second).as("the second request").isFalse();
 		assertThat(Duration.ofNanos(System.nanoTime() - begin)).as("the wait").isGreaterThanOrEqualTo(SHORT_WAIT);
 	}
 
 	@Test
 	void takeGivesAPlaceToAnotherUserAndToTheSameIdInAnotherTenantWhenTheUserHasThePlace() {
-		ListPlaces places = new ListPlaces(SHORT_WAIT);
-		assertThat(places.take(ANNA)).as("the first list").isTrue();
+		UserPlaces places = new UserPlaces(WAITING_REQUESTS, SHORT_WAIT);
+		assertThat(places.take(ANNA)).as("the first request").isTrue();
 
-		assertThat(places.take(BEN)).as("the list of another user").isTrue();
-		assertThat(places.take(user("anna", new TenantId("tenant-a")))).as("the list in another tenant").isTrue();
+		assertThat(places.take(BEN)).as("the request of another user").isTrue();
+		assertThat(places.take(user("anna", new TenantId("tenant-a")))).as("the request in another tenant").isTrue();
 	}
 
 	@Test
-	void takeGivesThePlaceWhenTheFirstListGivesItBackWithinTheWait() throws Exception {
-		ListPlaces places = new ListPlaces(LONG_WAIT);
-		assertThat(places.take(ANNA)).as("the first list").isTrue();
+	void takeGivesThePlaceWhenTheFirstRequestGivesItBackWithinTheWait() throws Exception {
+		UserPlaces places = new UserPlaces(WAITING_REQUESTS, LONG_WAIT);
+		assertThat(places.take(ANNA)).as("the first request").isTrue();
 
 		try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
 			Future<Boolean> second = threads.submit(() -> places.take(ANNA));
 			assertWaits(second);
 			places.giveBack(ANNA);
 
-			assertThat(second.get(LONG_WAIT.toMillis(), TimeUnit.MILLISECONDS)).as("the second list").isTrue();
+			assertThat(second.get(LONG_WAIT.toMillis(), TimeUnit.MILLISECONDS)).as("the second request").isTrue();
 		}
 	}
 
 	/** A request that waits holds a thread of the server, so 1 user must not have any number of them. */
 	@Test
-	void takeGivesFalseAtOnceOnlyWhen4RequestsOfTheUserWait() throws Exception {
-		ListPlaces places = new ListPlaces(LONG_WAIT);
-		assertThat(places.take(ANNA)).as("the first list").isTrue();
+	void takeGivesFalseAtOnceOnlyWhenTheGivenNumberOfRequestsOfTheUserWait() throws Exception {
+		UserPlaces places = new UserPlaces(WAITING_REQUESTS, LONG_WAIT);
+		assertThat(places.take(ANNA)).as("the first request").isTrue();
 
 		try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
 			List<Future<Boolean>> waiting = new ArrayList<>();
-			for (int number = 1; number <= 4; number++) {
+			for (int number = 1; number <= WAITING_REQUESTS; number++) {
 				waiting.add(threads.submit(() -> {
 					boolean taken = places.take(ANNA);
 					if (taken) {
@@ -96,7 +97,7 @@ class ListPlacesTest {
 			}
 
 			long begin = System.nanoTime();
-			assertThat(places.take(ANNA)).as("the fifth request that would wait").isFalse();
+			assertThat(places.take(ANNA)).as("1 more request that would wait").isFalse();
 			assertThat(Duration.ofNanos(System.nanoTime() - begin)).as("its wait").isLessThan(Duration.ofSeconds(2));
 
 			places.giveBack(ANNA);
@@ -109,8 +110,8 @@ class ListPlacesTest {
 
 	@Test
 	void takeGivesFalseAndKeepsTheInterruptWhenTheThreadIsInterruptedDuringTheWait() {
-		ListPlaces places = new ListPlaces(LONG_WAIT);
-		assertThat(places.take(ANNA)).as("the first list").isTrue();
+		UserPlaces places = new UserPlaces(WAITING_REQUESTS, LONG_WAIT);
+		assertThat(places.take(ANNA)).as("the first request").isTrue();
 
 		Thread.currentThread().interrupt();
 		boolean second;
@@ -121,29 +122,29 @@ class ListPlacesTest {
 			assertThat(Thread.interrupted()).as("the interrupt of the thread").isTrue();
 		}
 
-		assertThat(second).as("the second list").isFalse();
+		assertThat(second).as("the second request").isFalse();
 	}
 
 	@Test
-	void placesAreEmptyOnlyWhenEachListGaveItsPlaceBackAndNoRequestWaits() {
-		ListPlaces places = new ListPlaces(SHORT_WAIT);
-		assertThat(places.take(ANNA)).as("the first list").isTrue();
-		assertThat(places.take(ANNA)).as("a busy list").isFalse();
+	void placesAreEmptyOnlyWhenEachRequestGaveItsPlaceBackAndNoRequestWaits() {
+		UserPlaces places = new UserPlaces(WAITING_REQUESTS, SHORT_WAIT);
+		assertThat(places.take(ANNA)).as("the first request").isTrue();
+		assertThat(places.take(ANNA)).as("a refused request").isFalse();
 
-		assertThat(places.isEmpty()).as("empty during the first list").isFalse();
+		assertThat(places.isEmpty()).as("empty during the first request").isFalse();
 		places.giveBack(ANNA);
 
-		assertThat(places.isEmpty()).as("empty after the first list").isTrue();
+		assertThat(places.isEmpty()).as("empty after the first request").isTrue();
 	}
 
 	/** The wait of the application. */
 	@Test
 	void takeGivesFalseAfter5SecondsWhenTheUserHasThePlaceOfTheApplication() {
-		ListPlaces places = new ListPlaces();
-		assertThat(places.take(ANNA)).as("the first list").isTrue();
+		UserPlaces places = new UserPlaces(WAITING_REQUESTS);
+		assertThat(places.take(ANNA)).as("the first request").isTrue();
 
 		long begin = System.nanoTime();
-		assertThat(places.take(ANNA)).as("the second list").isFalse();
+		assertThat(places.take(ANNA)).as("the second request").isFalse();
 
 		assertThat(Duration.ofNanos(System.nanoTime() - begin)).as("the wait")
 			.isBetween(Duration.ofSeconds(5), Duration.ofSeconds(8));

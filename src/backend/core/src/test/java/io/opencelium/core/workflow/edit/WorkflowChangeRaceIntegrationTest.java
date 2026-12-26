@@ -73,6 +73,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * Some tests make the other write without a timing race: core asks the connector feature for the usable connectors
  * after it examined the access and the revision number of the request, and before the write. A spy on this question
  * makes the other write at that time.
+ * <p>
+ * The other change comes from another OpenCelium user with {@code edit}: core handles 1 workflow request of a user at a
+ * time, so 2 changes of 1 user never run at the same time.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -111,16 +114,18 @@ class WorkflowChangeRaceIntegrationTest {
 	@Test
 	void changeKeepsOneFullChangeWhenTwoChangesWithTheSameRevisionNumberRunAtTheSameTime() throws Exception {
 		LoggedInUser owner = aMember();
+		LoggedInUser editor = aMember();
 
 		for (int round = 0; round < ROUNDS; round++) {
 			String key = make(owner, aRequest("Sync round " + round));
+			setEntries(key, List.of(userEntry(editor, "edit")));
 			ObjectNode first = aRequest("Sync first " + round).put("description", "The first change.");
 			ObjectNode second = WorkflowFixture.withEachBlock()
 				.put("name", "Sync second " + round)
 				.put("description", "The second change.");
 
 			List<MvcTestResult> results = atTheSameTime(() -> change(owner, key, first),
-					() -> change(owner, key, second));
+					() -> change(editor, key, second));
 
 			LoginRequests.assertProblem(theOnlyRefusedOf(results, HttpStatus.PRECONDITION_FAILED),
 					HttpStatus.PRECONDITION_FAILED, "revision-mismatch");
@@ -136,17 +141,19 @@ class WorkflowChangeRaceIntegrationTest {
 	@Test
 	void changeKeepsOneNameWhenTwoWorkflowsOfAnOwnerGetTheSameNameAtTheSameTime() throws Exception {
 		LoggedInUser owner = aMember();
+		LoggedInUser editor = aMember();
 
 		for (int round = 0; round < ROUNDS; round++) {
 			String keyOfTheFirst = make(owner, aRequest("Sync tickets " + round));
 			String keyOfTheSecond = make(owner, aRequest("Close tickets " + round));
+			setEntries(keyOfTheSecond, List.of(userEntry(editor, "edit")));
 			Document firstBefore = StoredWorkflows.workflow(mongo, keyOfTheFirst);
 			Document secondBefore = StoredWorkflows.workflow(mongo, keyOfTheSecond);
 			ObjectNode first = WorkflowFixture.withEachBlock().put("name", "ORDERS " + round);
 			ObjectNode second = WorkflowFixture.withEachBlock().put("name", "orders " + round);
 
 			List<MvcTestResult> results = atTheSameTime(() -> change(owner, keyOfTheFirst, first),
-					() -> change(owner, keyOfTheSecond, second));
+					() -> change(editor, keyOfTheSecond, second));
 
 			LoginRequests.assertProblem(theOnlyRefusedOf(results, HttpStatus.CONFLICT), HttpStatus.CONFLICT,
 					"workflow-name-in-use");
@@ -171,8 +178,10 @@ class WorkflowChangeRaceIntegrationTest {
 		make(owner, aRequest("Close tickets"));
 		ObjectNode workflow = anOperationOf(owner);
 		String key = make(owner, workflow);
+		LoggedInUser editor = aMember();
+		setEntries(key, List.of(userEntry(editor, "edit")));
 		ObjectNode ofTheOtherClient = workflow.deepCopy().put("description", "The change of the other client.");
-		AtomicBoolean otherWrite = beforeTheWrite(() -> assertThat(change(owner, key, ofTheOtherClient))
+		AtomicBoolean otherWrite = beforeTheWrite(() -> assertThat(change(editor, key, ofTheOtherClient))
 			.as("the change of the other client")
 			.hasStatusOk());
 
