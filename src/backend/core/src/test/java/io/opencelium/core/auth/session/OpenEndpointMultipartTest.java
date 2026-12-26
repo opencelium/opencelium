@@ -7,6 +7,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
@@ -30,9 +32,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * with a {@code multipart/} media type to each open endpoint with the status code 415 and the error
  * {@code unsupported-media-type}, before anything reads a parameter or a part: the servlet container reads a whole
  * multipart body into memory then, and a caller without a token must not make it do so. The refusal does not depend on
- * the method, on the case of the media type or on the multipart subtype. A request with another media type to an open
- * endpoint, and a multipart request to an endpoint that needs a session JWT, are not refused as multipart: the first
- * reaches its endpoint, and the second gets the answer to a request without a token.
+ * the method, on the case of the media type, on a space before it or on the multipart subtype. A request with another
+ * media type to an open endpoint, and a multipart request to the upload of invoker files, are not refused as multipart:
+ * the first reaches its endpoint, and the second gets the answer to a request without a token.
  * <p>
  * The test sends the body as a plain body with the header of the media type, because the chain reads only that
  * header. The open endpoints come from the application, so a new open endpoint is in the test without a change of it.
@@ -70,9 +72,10 @@ class OpenEndpointMultipartTest {
 		});
 	}
 
-	@Test
-	void requestGivesUnsupportedMediaTypeWhenTheMediaTypeIsAnotherMultipartTypeInOtherCase() {
-		MvcTestResult response = send(HttpMethod.POST, LoginRequests.LOGIN_PATH, "Multipart/Mixed; boundary=oc");
+	@ParameterizedTest(name = "[{0}]")
+	@ValueSource(strings = { "Multipart/Mixed; boundary=oc", " multipart/form-data; boundary=oc" })
+	void requestGivesUnsupportedMediaTypeWhenTheMediaTypeIsAMultipartTypeInAnotherForm(String mediaType) {
+		MvcTestResult response = send(HttpMethod.POST, LoginRequests.LOGIN_PATH, mediaType);
 
 		LoginRequests.assertProblem(response, HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type");
 	}
@@ -85,7 +88,7 @@ class OpenEndpointMultipartTest {
 	}
 
 	@Test
-	void requestGivesTheAnswerOfARequestWithoutATokenWhenAnEndpointWithASessionJwtGetsAMultipartBody() {
+	void requestGivesTheAnswerOfARequestWithoutATokenWhenTheUploadGetsAMultipartBody() {
 		MvcTestResult response = send(HttpMethod.POST, InvokerRequests.PATH, FORM_DATA);
 
 		assertThat(response).hasStatus(HttpStatus.UNAUTHORIZED);

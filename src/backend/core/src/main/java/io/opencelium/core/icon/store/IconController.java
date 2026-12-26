@@ -100,7 +100,8 @@ final class IconController {
 			+ IconImages.MAX_UPLOAD_PIXELS + " pixels.")
 	@ApiResponse(responseCode = "415", description = "unsupported-icon: the media type is not image/png or image/jpeg,"
 			+ " or the content is not a PNG or a JPEG that core reads, for example a damaged image, a JPEG with CMYK"
-			+ " colours or a JPEG with more than " + IconImages.MAX_JPEG_SCANS + " scans.")
+			+ " colours or a JPEG with more than " + IconImages.MAX_JPEG_SCANS + " scans. unsupported-media-type: the"
+			+ " body is a multipart body.")
 	@ApiResponse(responseCode = "503", description = "icons-busy: core is busy with other uploads and did not read this"
 			+ " upload in time. The old icon stays. The same upload can succeed later.")
 	ResponseEntity<?> set(Authentication login,

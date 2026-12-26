@@ -19,9 +19,8 @@ import io.opencelium.core.config.UserPlaces;
  * core. A client that reads very slowly keeps the place of its own user for a long time, and it stops no other user.
  * <p>
  * A feature registers 1 object of this class for the paths of its endpoints. Only the endpoints with
- * {@link InUserLine} are in the line. An endpoint reads its body after the wait, so it keeps no body in memory during
- * the wait. The line does not limit a multipart body that the servlet container reads before the interceptors run, for
- * example that of a {@code GET} request.
+ * {@link InUserLine} are in the line. An endpoint reads its body after the wait, so a waiting request has no
+ * body in memory.
  * <p>
  * Only an interceptor can give the place back after the response: the call of a service ends before core sends the
  * first part of the response.

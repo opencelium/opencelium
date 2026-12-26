@@ -25,9 +25,8 @@ public enum AuthError {
 	ACCESS_DENIED("access-denied", HttpStatus.FORBIDDEN, "The OpenCelium user has no permission for this request."),
 
 	/**
-	 * A multipart request to an endpoint that needs no session JWT. The main chain refuses it before anything reads the
-	 * request, because the servlet container reads a multipart body into memory and a caller without a token must not
-	 * make it do so.
+	 * A multipart request to an endpoint that is no {@link UploadEndpoint}. The security filter chains refuse it before
+	 * anything reads the request, because the servlet container keeps a whole multipart body in memory.
 	 */
 	UNSUPPORTED_MEDIA_TYPE("unsupported-media-type", HttpStatus.UNSUPPORTED_MEDIA_TYPE,
 			"This endpoint takes no multipart request."),
