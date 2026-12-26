@@ -105,9 +105,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * The outcome also lists each step that a kept value made unnecessary, as kept, at its place in the order of the step
  * references, also in the first attempt before a repeat. A step that only a kept step needs is no request of the run,
  * and the outcome does not list it. Each request has the ID and the name of its step or operation, the time until its
- * full response, which a kept step and a request without a response do not have, and the facts that a message about
- * it can name: the host of the request URL, its public and protected items, also through a computed item, and the
- * paths of the step references for no value or of the error conditions for an error condition.
+ * full response, which a kept step and a request without a response do not have. Only a failed request has facts, which
+ * its message can name: the host of the request URL, its public and protected items, also through a computed item, and
+ * the paths of the step references for no value or of the error conditions for an error condition.
  * <p>
  * The external system is a WireMock server on the loopback address with a free port, which records each request in the
  * order of arrival. The connector has the public value {@code url}, the URL of the external system, the protected value
@@ -1039,25 +1039,14 @@ class AuthenticationRunTest {
 				() -> assertNull(step.name(), "the name of a step without a name"));
 	}
 
-	/**
-	 * The step {@code login} is <code>POST {url}/oauth/token</code> with the header
-	 * <code>X-Client-Secret: {clientSecret}</code>. The operation is <code>GET {url}/status</code> with the header
-	 * <code>Authorization: Bearer {accessToken}</code>, a step item, and the header
-	 * <code>X-Api-Key: {apiKeyHeader}</code>, a computed item with the text <code>Key {clientSecret}</code>. The items of
-	 * each request are its public and protected items, also through a computed item, and not the step item or the
-	 * computed item themselves.
-	 */
+	/** The step has the name {@value #LOGIN_NAME}, and the operation has the name {@code Get the status}. */
 	@Test
-	void runGivesTheNameTheHostAndTheItemsOfEachRequestWhenTheOperationNamesAProtectedItemThroughAComputedItem() {
+	void runGivesTheNamesAndNoFactsWhenEachRequestSucceeds() {
 		answerTheToken();
 		answerTheStatus();
-		List<Operation> steps = List.of(login("{url}" + TOKEN_PATH, LOGIN_NAME));
-		List<ConfigItem> config = new ArrayList<>(configOf(steps));
-		config.add(computed("apiKeyHeader", "Key {clientSecret}"));
-		Operation operation = getStatusWithHeaders(new Header("Authorization", null, "Bearer {accessToken}"),
-				new Header("X-Api-Key", null, "{apiKeyHeader}"));
 
-		RunOutcome outcome = run.run(operation, steps, config, connector());
+		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"), List.of(login("{url}" + TOKEN_PATH, LOGIN_NAME)),
+				connector());
 
 		List<SentRequest> requests = requestsOf(outcome);
 		assertEquals(2, requests.size(), "the requests of the run");
@@ -1067,14 +1056,76 @@ class AuthenticationRunTest {
 				() -> assertEquals("login", step.operationId(), "the ID of the operation of the step"),
 				() -> assertEquals(LOGIN_NAME, step.name(), "the name of the step"),
 				() -> assertFalse(step.kept(), "the step is kept"),
-				() -> assertEquals("127.0.0.1", step.facts().host(), "the host of the step"),
-				() -> assertEquals(List.of("url", "clientSecret"), step.facts().items(), "the items of the step"),
+				() -> assertEquals(RequestFacts.NONE, step.facts(), "the facts of the step"),
 				() -> assertNull(ofTheOperation.stepId(), "the step ID of the operation"),
 				() -> assertEquals("getStatus", ofTheOperation.operationId(), "the ID of the operation"),
 				() -> assertEquals("Get the status", ofTheOperation.name(), "the name of the operation"),
-				() -> assertEquals("127.0.0.1", ofTheOperation.facts().host(), "the host of the operation"),
-				() -> assertEquals(List.of("url", "clientSecret"), ofTheOperation.facts().items(),
-						"the items of the operation"));
+				() -> assertEquals(RequestFacts.NONE, ofTheOperation.facts(), "the facts of the operation"));
+	}
+
+	/**
+	 * The operation is <code>GET {url}/status</code> with the header <code>Authorization: Bearer {accessToken}</code>, a
+	 * step item, and the header <code>X-Api-Key: {apiKeyHeader}</code>, a computed item with the text
+	 * <code>Key {clientSecret}</code>. It gets the status code 500. Its items are its public and protected items, also
+	 * through a computed item, and not the step item or the computed item themselves.
+	 */
+	@Test
+	void runGivesTheHostAndTheItemsOfTheOperationWhenItFailsAndNamesAProtectedItemThroughAComputedItem() {
+		answerTheToken();
+		externalSystem.stubFor(get(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(500)));
+		List<Operation> steps = List.of(login());
+		List<ConfigItem> config = new ArrayList<>(configOf(steps));
+		config.add(computed("apiKeyHeader", "Key {clientSecret}"));
+		Operation operation = getStatusWithHeaders(new Header("Authorization", null, "Bearer {accessToken}"),
+				new Header("X-Api-Key", null, "{apiKeyHeader}"));
+
+		RunOutcome outcome = run.run(operation, steps, config, connector());
+
+		SentRequest ofTheOperation = requestsOf(outcome).getLast();
+		assertAll(() -> assertEquals(Reason.STATUS_CODE, ofTheOperation.reason(), "the reason"),
+				() -> assertEquals("127.0.0.1", ofTheOperation.facts().host(), "the host"),
+				() -> assertEquals(List.of("url", "clientSecret"), ofTheOperation.facts().items(), "the items"));
+	}
+
+	/**
+	 * The step {@code session} succeeds, and then the step {@code exchange}, which names the public item {@code url} and
+	 * the value of the first step, fails. The message about the failed step names its parts, and there is no message
+	 * about the successful one.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("messagesOfAFailedStep")
+	void runGivesTheMessageOnlyOfTheFailedStepWhenTheStepBeforeItSucceeds(Reason reason, String session,
+			ResponseDefinitionBuilder answer, String expected) {
+		answerJson(LOGIN_PATH, 200, "{\"session\": \"" + session + "\"}");
+		externalSystem.stubFor(post(urlPathEqualTo(TOKEN_PATH)).willReturn(answer));
+		Operation exchange = new Operation("exchange", null, null, exchange().request(), null, ERROR_EXISTS);
+
+		RunOutcome outcome = runOf(getStatus("Bearer {exchangedToken}"), List.of(session(), exchange), connector());
+
+		List<SentRequest> requests = requestsOf(outcome);
+		assertEquals(2, requests.size(), "the requests of the run");
+		assertAll(() -> assertEquals(reason, requests.get(1).reason(), "the reason of the failed step"),
+				() -> assertNull(RequestMessages.of(requests.get(0), 10), "the message of the successful step"),
+				() -> assertEquals(expected, RequestMessages.of(requests.get(1), 10), "the message of the failed step"));
+	}
+
+	/** Each argument: the reason, the value of the first step, the answer to the second step, and its message. */
+	static Stream<Arguments> messagesOfAFailedStep() {
+		return Stream.of(
+				arguments(Reason.STATUS_CODE, "blue", json(500, "{}"),
+						"The request exchange got the status code 500. Examine the values of url."),
+				arguments(Reason.ERROR_CONDITION, "blue", json(200, "{\"error\": \"locked\"}"),
+						"An error condition of the request exchange applies at body.$.error. Examine the values of url."),
+				arguments(Reason.NO_VALUE, "blue", json(200, "{}"),
+						"The response to the request exchange has no value at body.$.access_token. Examine the values of"
+								+ " url."),
+				arguments(Reason.NO_CONNECTION, "blue", aResponse().withFault(Fault.EMPTY_RESPONSE),
+						"The request exchange cannot connect to the host 127.0.0.1. Examine the host name and the"
+								+ " network."),
+				arguments(Reason.INCORRECT_VALUE, "blue\\ngreen", json(200, "{}"),
+						"The request exchange was not sent, because a value has a character that a header cannot have, or"
+								+ " is above a limit. Examine the values of url, and the values that the authentication"
+								+ " steps give at body.$.session."));
 	}
 
 	/** The response of the step has no field {@code access_token}, which the operation needs. */
