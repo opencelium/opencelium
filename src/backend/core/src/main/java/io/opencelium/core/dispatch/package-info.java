@@ -21,9 +21,22 @@
  * <b>API for other features:</b> {@code RunStartService}, the start of 1 workflow, for each trigger. A trigger must
  * handle its {@code StartsBusyException}, because such a start leaves no run record. {@code RunStopService} is the
  * stop of 1 run, with its {@code RunStopResult}. The settings feature collects the setting definitions as beans, and
- * an installation admin reads and changes their values through the settings API.
+ * an installation admin reads and changes their values through the settings API. Each other type is in a sub-package,
+ * which other features cannot use.
  * <p>
  * <b>Endpoints:</b> none. The feature {@code trigger} has the endpoints of the start and of the stop.
+ * <p>
+ * <b>Parts:</b>
+ * <ul>
+ * <li>{@code queue}: implements the start, and limits the starts at the same time and the job messages of the waiting
+ * runs. It also makes the engine of core and the transport to it. It uses {@code job}.</li>
+ * <li>{@code job}, {@code RunChecks} and {@code RunJobMessages}: does the checks before a run, which also give the data
+ * of its connectors and global variables, and makes the job message from this data.</li>
+ * <li>{@code watch}: implements the stop, and has the watch of the open runs and their planned stop at the end of core.
+ * No other part uses it.</li>
+ * </ul>
+ * <b>Shared by the parts:</b> {@code shared} holds the setting definitions with the limits of a run. It uses no part, and
+ * this package uses no sub-package.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

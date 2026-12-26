@@ -6,7 +6,7 @@ package io.opencelium.core.dispatch;
  */
 public final class StartsBusyException extends RuntimeException {
 
-	StartsBusyException() {
+	public StartsBusyException() {
 		super("No place for a start of a workflow got free in time.");
 	}
 
