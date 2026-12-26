@@ -45,7 +45,7 @@ class RunServiceTurnTest {
 
 	private final TenantRunner tenantRunner = TenantRunnerFixture.inTheCloudMode();
 
-	private final OpenRuns openRuns = new OpenRuns(CLOCK);
+	private final OpenRuns openRuns = new OpenRuns();
 
 	private final RunRepository database = mock(RunRepository.class, this::answerOfTheDatabase);
 

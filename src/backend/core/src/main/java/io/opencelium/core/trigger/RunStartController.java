@@ -21,7 +21,6 @@ import org.springframework.web.bind.annotation.RestController;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.dispatch.RunStartService;
-import io.opencelium.core.dispatch.StartsBusyException;
 import io.opencelium.core.monitoring.RunResponse;
 
 /**
@@ -52,23 +51,21 @@ class RunStartController {
 
 	@PostMapping(START_PATH)
 	@Operation(summary = "Start a workflow",
-			description = "Starts the last saved version of the workflow and gives the run record of the new run. The request"
-					+ " has no body. The OpenCelium user needs the access level execute on the workflow, no role, and no"
-					+ " access level on its connectors and its global variables. The run uses the access levels of the"
-					+ " owner of the workflow, whoever starts it. Core examines the owner and the connector of each node"
-					+ " before the run. With an error, the run is failed at once, and the run record has all errors"
-					+ " together, 100 or less. The run is also failed at once when its data or its job message is above its"
-					+ " limit, when the job messages of all waiting runs together are above their limit, when the settings"
-					+ " have a broker connection, which core cannot use yet, and when core cannot read or decrypt a secret"
-					+ " of a connector. Core does not start a failed run again."
-					+ " Without an error, the run waits for its"
-					+ " start until its latest start time, which the setting runs.max-wait-minutes gives. A later change"
-					+ " of the setting does not change it. The response has the run record from before the engine got the"
-					+ " run. When the engine refuses the run a moment later, for example because of a mistake in the"
-					+ " workflow, only a read of the run record shows it. A"
-					+ " sender that was deleted after its login gets the answer to a request without a valid token.")
-	@ApiResponse(responseCode = "201", description = "The run record of the new run, also for a run that failed before it"
-			+ " could wait for its start: the field state tells the 2 cases apart.",
+			description = "Makes a new run of the workflow and gives its run record. The request has no body. The OpenCelium"
+					+ " user needs the access level execute on the workflow, no role, and no access level on its connectors"
+					+ " and its global variables. The new run always waits for its turn: core gives the runs their turns in"
+					+ " the sequence of the starts, only a few at the same time, and this response does not wait for them."
+					+ " At its turn, the run uses the last saved version of the workflow, and the access levels of the"
+					+ " owner of the workflow, whoever starts it. Core examines the sender, the owner, the connector of"
+					+ " each node and the global variables then, and gives the run to the engine. So only a later read of"
+					+ " the run record shows an error of the run, for example a locked sender, a connector that the owner"
+					+ " cannot use, a mistake in the workflow, a job message above its limit, or a broker connection in the"
+					+ " settings, which core cannot use yet. Core does not start a failed run again. A run that did not"
+					+ " start before its latest start time is failed. The setting runs.max-wait-minutes gives this time, and"
+					+ " a later change of the setting does not change it. A sender that was deleted after its login gets the"
+					+ " answer to a request without a valid token.")
+	@ApiResponse(responseCode = "201", description = "The run record of the new run, with the state waiting and without a"
+			+ " revision number of the workflow.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = RunResponse.class)))
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
@@ -78,9 +75,6 @@ class RunStartController {
 			+ " has no access to it.")
 	@ApiResponse(responseCode = "500", description = "start-failed: the start ended with an unexpected error. Core can"
 			+ " have kept the run record, or not.")
-	@ApiResponse(responseCode = "503", description = "starts-busy: core does only a few starts at the same time, and no"
-			+ " place got free in some seconds. Core kept no run record. The response is the same for each workflow key,"
-			+ " because core did not read the workflow. The same request can succeed later.")
 	ResponseEntity<?> start(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The workflow key.") @PathVariable String key) {
 		try {
@@ -90,9 +84,6 @@ class RunStartController {
 		}
 		catch (AuthenticationException | AccessDeniedException refused) {
 			throw refused;
-		}
-		catch (StartsBusyException _) {
-			return RunStartError.STARTS_BUSY.response();
 		}
 		catch (RuntimeException failure) {
 			log.error("The start of a workflow failed with an exception of the class " + failure.getClass().getName()

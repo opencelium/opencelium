@@ -14,8 +14,8 @@ import io.opencelium.core.proxy.ProxyForRun;
 import io.opencelium.execution.secrets.RunSecretCipher;
 
 /**
- * The state of 1 start of a run while {@link RunConnectors} gathers the data of its connectors, in 1 call or in several
- * ones. It gives each connector and the raw request nodes the same global proxy, and it counts the data. It is for 1 start
+ * The state of the turn of 1 run while {@link RunConnectors} gathers the data of its connectors, in 1 call or in several
+ * ones. It gives each connector and the raw request nodes the same global proxy, and it counts the data. It is for 1 turn
  * and for 1 thread.
  */
 @NamedInterface(name = "runs", propagate = false)
@@ -50,7 +50,7 @@ public final class RunGathering {
 		return operationIds.get(connectorKey);
 	}
 
-	/** @param read reads the global proxy, only at the first call for this start */
+	/** @param read reads the global proxy, only at the first call for this turn */
 	Optional<ProxyForRun> globalProxy(Supplier<Optional<ProxyForRun>> read) {
 		if (globalProxy == null) {
 			globalProxy = read.get();
@@ -77,7 +77,7 @@ public final class RunGathering {
 	}
 
 	/**
-	 * The rest of the limit of this start. The connectors and the other data of the run have 1 limit together, so the caller
+	 * The rest of the limit of this turn. The connectors and the other data of the run have 1 limit together, so the caller
 	 * gives this rest to the part that gathers the other data.
 	 *
 	 * @return the number of bytes that are still free; below 0 after a connector went above the limit

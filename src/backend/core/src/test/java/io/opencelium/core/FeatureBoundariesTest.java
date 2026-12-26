@@ -19,6 +19,8 @@ import org.springframework.modulith.core.ApplicationModules;
 import org.springframework.modulith.core.JavaPackage;
 import org.springframework.modulith.core.NamedInterface;
 
+import io.opencelium.core.workflow.WorkflowsForRuns;
+
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -76,6 +78,12 @@ class FeatureBoundariesTest {
 	 */
 	private static final Map<String, String> GLOBAL_VARIABLE_GROUPS = Map.of("workflows", WORKFLOWS, "in-use",
 			WORKFLOWS, "runs", DISPATCHER);
+
+	/**
+	 * Each name that opens types of the workflows, and the 1 feature that can have that name in its list: the operation
+	 * that reads the workflow of a run at its turn. It examines no access level, so no other feature can use it.
+	 */
+	private static final Map<String, String> WORKFLOW_GROUPS = Map.of("runs", DISPATCHER);
 
 	/** Each package is 1 slice: the package of the feature itself, and each package under it. */
 	private static final SliceAssignment EACH_PACKAGE = new SliceAssignment() {
@@ -170,6 +178,19 @@ class FeatureBoundariesTest {
 	@Test
 	void onlyTheFeatureOfAGroupNamesTheGlobalVariableTypesForAWorkflowAndForARun() {
 		assertOnlyTheFeatureOfAGroupNamesIt(GLOBAL_VARIABLES, GLOBAL_VARIABLE_GROUPS);
+	}
+
+	/**
+	 * The workflows open the read without an access level to the feature that gives a run its turn only. They have no other
+	 * name, so no other name can open this read to another feature. The type is in the package of the feature itself, so the
+	 * last assertion makes sure that the feature name without a second part does not open it.
+	 */
+	@Test
+	void onlyTheFeatureThatStartsTheRunsNamesTheWorkflowTypesForARun() {
+		assertOnlyTheFeatureOfAGroupNamesIt(WORKFLOWS, WORKFLOW_GROUPS);
+		assertThat(FEATURES.getModuleByName(WORKFLOWS).orElseThrow().getNamedInterfaces().getUnnamedInterface()
+			.contains(WorkflowsForRuns.class)).as("the name of the feature opens the read without an access level")
+			.isFalse();
 	}
 
 	/**

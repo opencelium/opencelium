@@ -19,6 +19,7 @@ import io.opencelium.core.monitoring.RunDocument.StoredError;
 import io.opencelium.core.monitoring.RunDocument.StoredNode;
 import io.opencelium.core.monitoring.RunDocument.StoredStop;
 import io.opencelium.core.tenant.TenantDocuments;
+import io.opencelium.core.workflow.WorkflowRevision;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
@@ -33,7 +34,10 @@ class RunRepository {
 
 	private final Clock clock;
 
-	/** @param clock the time of each sign of life, and the time that decides if a run is failed because its process is lost */
+	/**
+	 * @param clock the time of each sign of life after the turn, and the time that decides if a run is failed because its
+	 *              process is lost
+	 */
 	RunRepository(TenantDocuments documents, Clock clock) {
 		this.documents = documents;
 		this.clock = clock;
@@ -56,13 +60,56 @@ class RunRepository {
 	}
 
 	/**
-	 * Changes a run that waits into a failed run, in 1 operation of the database, so a second failure at the same time
-	 * does not replace the first one. The condition examines the latest start time too, because the database keeps the
-	 * state of a run that did not start before it.
+	 * Gives a run its turn, in 1 operation of the database. So a run gets 1 turn, also when 2 core instances try it at the
+	 * same time, and a stop or the latest start time before the turn leaves none. The turn is the first sign of life of the
+	 * run. It removes the user ID of the sender, which no later step needs. A waiting run record without this ID comes from a
+	 * version without a turn, and it gets none.
 	 *
-	 * @param id      the run ID; nothing changes for one that no waiting run of the current tenant has
-	 * @param endedAt the time of the failure, which is the end of the run, in milliseconds; nothing changes for a run whose
-	 *                latest start time is not after it
+	 * @param id the run ID
+	 * @param at the time of the turn, in milliseconds
+	 * @return the run record from before the turn; nothing when nothing changed, because no run of the current tenant with the
+	 *         run ID waits for a turn
+	 * @throws org.springframework.data.mapping.MappingException when the stored run record is damaged; the run has its turn
+	 *                                                           then
+	 */
+	Optional<RunDocument> giveTurn(String id, Instant at) {
+		return documents.findAndModify(RunDocument.class, waitsForItsTurn(id, at).and(RunDocument.SENDER_ID).ne(null),
+				new Update().set(RunDocument.TURN_AT, at)
+					.set(RunDocument.SIGN_OF_LIFE, at)
+					.unset(RunDocument.SENDER_ID));
+	}
+
+	/**
+	 * Keeps the version of the workflow that a run uses, after its turn and before its start.
+	 *
+	 * @param id the run ID
+	 * @return {@code false} when nothing changed, because no run of the current tenant with the run ID waits after its turn
+	 */
+	boolean keepWorkflow(String id, WorkflowRevision workflow) {
+		return documents.update(RunDocument.class,
+				new Criteria().andOperator(where(RunDocument.ID).is(id), openWith(RunState.WAITING)),
+				new Update().set(RunDocument.WORKFLOW_NAME, workflow.name())
+					.set(RunDocument.WORKFLOW_REVISION, workflow.revision())) > 0;
+	}
+
+	/**
+	 * Keeps a sign of life of each run that waits after its turn. The time of the sign of life is the one of this call.
+	 * Nothing changes for a run that started or ended in the meantime.
+	 *
+	 * @param ids the run IDs
+	 */
+	void keepSignsOfWaitingRuns(Set<String> ids) {
+		documents.update(RunDocument.class,
+				new Criteria().andOperator(where(RunDocument.ID).in(ids), openWith(RunState.WAITING)),
+				new Update().set(RunDocument.SIGN_OF_LIFE, clock.instant().truncatedTo(ChronoUnit.MILLIS)));
+	}
+
+	/**
+	 * Changes a run that waits after its turn into a failed run, in 1 operation of the database, so a second failure at the
+	 * same time does not replace the first one.
+	 *
+	 * @param id      the run ID; nothing changes for one that no such run of the current tenant has
+	 * @param endedAt the time of the failure, which is the end of the run, in milliseconds
 	 * @param errors  the reasons
 	 * @return {@code true} when the run waited and is failed now; {@code false} when nothing changed
 	 */
@@ -81,17 +128,42 @@ class RunRepository {
 	}
 
 	private boolean endWaiting(String id, RunState state, Instant endedAt, List<RunError> errors, Update change) {
-		return change(where(RunDocument.ID).is(id)
-			.and(RunDocument.START_BEFORE).gt(endedAt)
-			.andOperator(where(RunDocument.STATE).is(RunState.WAITING.text())), state,
+		return change(
+				where(RunDocument.ID).is(id).andOperator(where(RunDocument.STATE).is(RunState.WAITING.text())), state,
 				ended(change, endedAt, errors));
 	}
 
 	/**
-	 * Keeps the stop of a run that did not end and that has no stop yet, in 1 operation of the database. So the first one of
-	 * 2 stops at the same time stays, and a run that ends at the same time has the stop only when the stop came first. The
-	 * state does not change. The condition examines the latest start time of a run that waits and the last sign of life of a
-	 * started run, because the database keeps the state of a run that is failed since one of these times.
+	 * Stops a run without a turn, in 1 operation of the database. No engine has such a run, so this write is its end. The turn
+	 * of a run has the opposite condition, so of a stop and a turn at the same time only 1 changes the run. The user ID of
+	 * the sender goes, because the run gets no turn any more.
+	 *
+	 * @param id   the run ID
+	 * @param stop the stop, with its time in milliseconds, which is the end of the run too
+	 * @return {@code false} when nothing changed, because the run of the current tenant had its turn, ended or does not exist
+	 */
+	boolean stopBeforeTheTurn(String id, StopRequest stop) {
+		return documents.update(RunDocument.class, waitsForItsTurn(id, stop.requestedAt()).and(RunDocument.STOP).is(null),
+				ended(new Update(), stop.requestedAt(), List.of()).set(RunDocument.STOP, StoredStop.of(stop))
+					.set(RunDocument.STATE, RunState.STOPPED.text())
+					.unset(RunDocument.SENDER_ID)) > 0;
+	}
+
+	/**
+	 * The condition of a run without a turn at a time. It examines the latest start time, because the database keeps the
+	 * state of a run that did not get its turn before it.
+	 */
+	private static Criteria waitsForItsTurn(String id, Instant at) {
+		return where(RunDocument.ID).is(id)
+			.and(RunDocument.STATE).is(RunState.WAITING.text())
+			.and(RunDocument.TURN_AT).is(null)
+			.and(RunDocument.START_BEFORE).gt(at);
+	}
+
+	/**
+	 * Keeps the stop of a run that had its turn, that did not end and that has no stop yet, in 1 operation of the database. So
+	 * the first one of 2 stops at the same time stays, and a run that ends at the same time has the stop only when the stop
+	 * came first. The state does not change: the engine decides what the stop prevents.
 	 *
 	 * @param id   the run ID
 	 * @param stop the stop, with its time in milliseconds
@@ -102,8 +174,7 @@ class RunRepository {
 		return documents.update(RunDocument.class,
 				where(RunDocument.ID).is(id)
 					.and(RunDocument.STOP).is(null)
-					.orOperator(openWith(RunState.RUNNING),
-							openWith(RunState.WAITING).and(RunDocument.START_BEFORE).gt(stop.requestedAt())),
+					.orOperator(openWith(RunState.RUNNING), openWith(RunState.WAITING)),
 				new Update().set(RunDocument.STOP, StoredStop.of(stop))) > 0;
 	}
 
@@ -160,8 +231,8 @@ class RunRepository {
 	}
 
 	/**
-	 * The only write of a state. The condition has the states that can change into the new one, so no write changes an end
-	 * state.
+	 * The only write of a state after the turn of a run. The condition has the states that can change into the new one, so no
+	 * write changes an end state.
 	 *
 	 * @return {@code false} when no run record matches the condition
 	 */
@@ -170,10 +241,13 @@ class RunRepository {
 				change.set(RunDocument.STATE, to.text())) > 0;
 	}
 
-	/** @return the condition of an open run with this stored state: without a run that is failed because its process is lost */
+	/**
+	 * @return the condition of an open run with this stored state: a run that waits after its turn or a started run, without
+	 *         a run that is failed because its process is lost
+	 */
 	private Criteria openWith(RunState state) {
-		Criteria stored = where(RunDocument.STATE).is(state.text());
-		return state == RunState.RUNNING ? stored.andOperator(SignOfLife.isNotLost(clock.instant())) : stored;
+		Criteria stored = where(RunDocument.STATE).is(state.text()).andOperator(SignOfLife.isNotLost(clock.instant()));
+		return state == RunState.WAITING ? stored.and(RunDocument.TURN_AT).ne(null) : stored;
 	}
 
 	private static Update ended(Update change, Instant endedAt, List<RunError> errors) {

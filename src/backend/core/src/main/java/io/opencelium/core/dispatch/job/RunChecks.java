@@ -24,12 +24,12 @@ import io.opencelium.core.workflow.GlobalVariableReference;
 import io.opencelium.core.workflow.WorkflowForStart;
 
 /**
- * The checks before a run. A run uses the access levels of the owner of the workflow, whoever starts it. An access
- * level, the owner, a connector and a global variable can change after the save of the workflow, so the checks read the
- * owner, each connector and each global variable of the nodes again at each start.
+ * The checks of a workflow at the turn of a run. A run uses the access levels of the owner of the workflow, whoever starts
+ * it. An access level, the owner, a connector and a global variable can change after the save of the workflow, and also
+ * while the run waits. So the checks read the owner, each connector and each global variable of the nodes at each turn.
  * <p>
  * The checks look for all errors, also for the connectors of a locked owner and for a node that the run possibly does
- * not reach, so that 1 start shows as much as possible of what a person must repair. An error names a node, a place, the
+ * not reach, so that 1 run shows as much as possible of what a person must repair. An error names a node, a place, the
  * names of items and the name of a global variable, which the text of the node shows too. It holds no value of a node, of
  * a connector or of a global variable and no name of a connector, because each OpenCelium user who can read the run
  * record sees it.
@@ -42,10 +42,10 @@ import io.opencelium.core.workflow.WorkflowForStart;
  * all errors together have a limit, so a run record always has space in a document of the database.
  */
 @Service
-public class RunChecks {
+class RunChecks {
 
 	/** The most errors of 1 run. */
-	private static final int MAX_ERRORS = 100;
+	static final int MAX_ERRORS = 100;
 
 	/** The most connectors that the checks ask for in 1 call. */
 	private static final int CONNECTORS_OF_A_GROUP = 100;
@@ -81,7 +81,7 @@ public class RunChecks {
 			+ " workflow.";
 
 	/** The reason of a run whose data is above {@link JobMessageSeal#MAX_DATA_BYTES}. */
-	public static final RunError DATA_TOO_LARGE = new RunError("job-message-too-large",
+	static final RunError DATA_TOO_LARGE = new RunError("job-message-too-large",
 			"The data of the run is too large. The limit is " + JobMessageSeal.MAX_DATA_BYTES / (1024 * 1024) + " MB.");
 
 	private final ResourceAccess access;
@@ -107,7 +107,7 @@ public class RunChecks {
 	 *                               stored ACL entry or the stored value of a global variable, or the global proxy is
 	 *                               unreadable
 	 */
-	public RunCheckResult check(WorkflowForStart workflow) {
+	RunCheckResult check(WorkflowForStart workflow) {
 		RunOwner owner = access.readRunOwner(workflow.ownerId());
 		List<RunError> errors = new ArrayList<>();
 		if (owner.locked()) {
@@ -169,7 +169,7 @@ public class RunChecks {
 	/**
 	 * Asks 1 time for all global variables: the answer to a name without data is small, and the data has a limit.
 	 *
-	 * @param run    the state of this start after its connectors, which gives the rest of the limit of the data
+	 * @param run    the state of this turn after its connectors, which gives the rest of the limit of the data
 	 * @param errors gets the errors of the references
 	 * @return the result of each global variable, by its name; empty when the connectors gave the last permitted error
 	 */

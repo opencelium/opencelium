@@ -30,9 +30,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * The workflows collection, limited to the workflows of the current tenant: each operation goes through the
  * tenant-document access, so a workflow of another tenant looks like a workflow that does not exist. The read of 1
  * workflow carries the access condition of the access control, so the nodes of a workflow without access for the
- * OpenCelium user never leave the database.
+ * OpenCelium user never leave the database. The only exception is the read for the turn of a run, which serves no request
+ * of an OpenCelium user.
  * <p>
- * Only the read of 1 workflow gives its draft. The lists, the reads of the ACL entries, the read for a run record, the
+ * Only the 2 reads of 1 workflow give its draft. The lists, the reads of the ACL entries, the read for a run record, the
  * reads of the move and the reads for the global variables name the few fields that they need, and the 2 replaces and
  * the delete give no document. Thus a draft of some megabytes stays in the database, and a damaged draft stops none of
  * these operations.
@@ -94,6 +95,17 @@ class WorkflowRepository implements MovableResources {
 	}
 
 	/**
+	 * Reads the workflow for the turn of a run, without an examination of an access level: nobody is logged in at a turn, and
+	 * the start of the run examined the sender.
+	 *
+	 * @param key the workflow key
+	 * @return the workflow; nothing for a key that no workflow of the current tenant has
+	 */
+	Optional<WorkflowDocument> findByKeyWithoutAccessLevel(String key) {
+		return documents.findOne(WorkflowDocument.class, where(WorkflowDocument.ID).is(key));
+	}
+
+	/**
 	 * Reads only the owner, the ACL entries and the revision number of the workflow, with the condition of
 	 * {@link #findWithAccessByKey}. The caller still examines the access level of the user on them.
 	 *
@@ -116,7 +128,7 @@ class WorkflowRepository implements MovableResources {
 	 * Reads only the owner, the ACL entries, the name and the revision number of the workflow, with the condition of
 	 * {@link #findWithAccessByKey}. The caller still examines the access level of the user on them.
 	 *
-	 * @param userId the ID of the OpenCelium user who reads a run record
+	 * @param userId the ID of the OpenCelium user who starts the workflow, stops a run or reads a run record
 	 * @param key    the workflow key
 	 * @return the fields of the workflow for a run record; nothing for a key that no workflow of the current tenant has and
 	 *         for a workflow without an access level for the user

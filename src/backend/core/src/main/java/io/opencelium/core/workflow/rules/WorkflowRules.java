@@ -351,7 +351,7 @@ public final class WorkflowRules {
 	}
 
 	/**
-	 * Finds the connector of each connector operation of a stored workflow for the start of a run. This method examines no
+	 * Finds the connector of each connector operation of a stored workflow for the turn of a run. This method examines no
 	 * rule: the caller examines the connectors for the owner of the workflow. The nodes hold also those in a block of an
 	 * IF, a LOOP or a Parallel, so the result has these too.
 	 *
@@ -364,7 +364,7 @@ public final class WorkflowRules {
 	}
 
 	/**
-	 * Finds the references to global variables in a stored workflow for the start of a run, with the same readers as the
+	 * Finds the references to global variables in a stored workflow for the turn of a run, with the same readers as the
 	 * examination of a save. This method examines no rule: the caller examines the global variables for the owner of the
 	 * workflow. The nodes hold also those in a block of an IF, a LOOP or a Parallel, so the result has these too.
 	 *
@@ -386,7 +386,7 @@ public final class WorkflowRules {
 	}
 
 	/**
-	 * Gives the order of a stored workflow for the start of a run. A save accepted the order, so it names each node 1 time.
+	 * Gives the order of a stored workflow for the turn of a run. A save accepted the order, so it names each node 1 time.
 	 * But another version of core can have saved it, with a node type that this version does not know. A run must not leave
 	 * out a node or an entry without a message, so such an order gives an exception.
 	 *

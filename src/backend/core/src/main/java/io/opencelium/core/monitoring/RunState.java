@@ -7,12 +7,12 @@ import java.util.Optional;
 /**
  * The state of a run. It is also the only place with the permitted changes: each write of a state has the states of
  * {@link #before()} as its condition. A run with an end state never changes. This includes a run that is failed because of
- * the time, although the database keeps an earlier state. So the condition also has the latest start time or
- * {@link SignOfLife}.
+ * the time, although the database keeps an earlier state. So the condition also has the latest start time for a run without
+ * a turn, and {@link SignOfLife} for each other run.
  */
 public enum RunState {
 
-	/** The run did not start yet, and its latest start time is later. */
+	/** The run did not start yet: it waits for its turn, or after its turn for the engine. */
 	WAITING("waiting"),
 
 	/** The engine executes the nodes of the run. */

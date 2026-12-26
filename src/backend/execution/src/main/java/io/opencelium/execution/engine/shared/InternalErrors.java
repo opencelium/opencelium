@@ -17,7 +17,7 @@ import io.opencelium.common.transport.ReportedError;
  * <p>
  * The text of an exception can hold a value of the run, for example a credential. So the log line has only the class and
  * the lines of the exception and of each of its causes. The exception itself never goes to a logger, because a logger
- * writes its text.
+ * writes its text. An application that fails a run before the engine gets it writes its log line with {@link #linesOf} too.
  */
 public final class InternalErrors {
 
@@ -60,8 +60,14 @@ public final class InternalErrors {
 		return new ReportedError(alias, path, CODE, null, null, null, errorId, MESSAGE);
 	}
 
-	/** An exception can be in the causes of its own cause, so the text has each one 1 time. */
-	private static String linesOf(Throwable defect) {
+	/**
+	 * Gives the cause of a defect for the application log, without the text of any exception. An exception can be in the
+	 * causes of its own cause, so the result has each one 1 time.
+	 *
+	 * @param defect the exception or the fault
+	 * @return the class and the stack lines of the defect and of each of its causes; the result starts with a line break
+	 */
+	public static String linesOf(Throwable defect) {
 		StringBuilder lines = new StringBuilder();
 		Set<Throwable> written = Collections.newSetFromMap(new IdentityHashMap<>());
 		String start = "\n";

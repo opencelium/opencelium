@@ -51,7 +51,8 @@ public interface RunReports {
 	 * on the thread of the run, which has no current tenant. At the end of the process of the engine, a node can still be
 	 * open: it has no report of its end then.
 	 *
-	 * @param end the end of a run whose job message the engine accepted
+	 * @param end the end of a run whose job message the engine could open. Each such run has this report, also when its flow
+	 *            never started, for example because its latest start time was over.
 	 */
 	void runEnded(RunEndReport end);
 

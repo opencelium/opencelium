@@ -81,7 +81,7 @@ class RunSignOfLifeTest {
 
 	private final TenantRunner tenantRunner = TenantRunnerFixture.inTheCloudMode();
 
-	private final OpenRuns openRuns = new OpenRuns(clock);
+	private final OpenRuns openRuns = new OpenRuns();
 
 	/** The tenants whose database does not answer. */
 	private final Set<TenantId> lost = ConcurrentHashMap.newKeySet();
@@ -312,7 +312,7 @@ class RunSignOfLifeTest {
 	/** The run waits for the engine. Its wait of 5 minutes is no loss of the database, which answers each read. */
 	@Test
 	void findCutOffRunsGivesNothingWhenTheOnlyRunWaitsForItsStartFor5Minutes() {
-		openRuns.add("waiting-run", ACME, LAST_SIGN_OF_LIFE.plusSeconds(3600));
+		openRuns.add("waiting-run", ACME);
 
 		for (int minute = 1; minute <= 5; minute++) {
 			clock.set(LAST_SIGN_OF_LIFE.plusSeconds(60 * minute));
@@ -348,7 +348,7 @@ class RunSignOfLifeTest {
 	}
 
 	private void startARun(String run, TenantId tenant) {
-		openRuns.add(run, tenant, clock.instant().plusSeconds(3600));
+		openRuns.add(run, tenant);
 		reports.runStarted(run, List.of("getTickets_1"));
 	}
 

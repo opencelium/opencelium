@@ -150,6 +150,22 @@ class RunTurnStopIntegrationTest {
 			.isEqualTo(stopped);
 	}
 
+	/** Only the checks at the turn need the user ID, so a run that got its turn or a stop does not keep it. */
+	@Test
+	void startKeepsTheUserIdOfTheSenderOnlyUntilTheStopOrTheTurnWhenTheRunWaits() {
+		String workflow = makeAWorkflow();
+		String stopped = start(workflow);
+		String completed = start(workflow);
+		assertThat(StoredRuns.find(mongo, stopped)).as("the run that waits").containsEntry("senderId", owner.userId());
+
+		assertThat(RunRequests.stop(mvc, owner.sessionJwt(), stopped)).as("the stop").hasStatus(HttpStatus.ACCEPTED);
+		jobMessages.letGo();
+
+		assertThat(RunRequests.awaitTheEnd(mvc, completed)).as("the later run").containsEntry("state", "completed");
+		assertThat(StoredRuns.find(mongo, stopped)).as("the run after its stop").doesNotContainKey("senderId");
+		assertThat(StoredRuns.find(mongo, completed)).as("the run after its turn").doesNotContainKey("senderId");
+	}
+
 	/** The default admin sends the second stop 2 seconds after the first one. */
 	@Test
 	void stopGivesRunEndedAndKeepsTheFirstStopWhenTheRunWasStoppedDuringItsWait() {

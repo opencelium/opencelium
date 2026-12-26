@@ -141,6 +141,21 @@ class RunWaitIntegrationTest {
 	}
 
 	@Test
+	void readGivesTheFailedRunWithStartTooLateWhenCoreStartsAgainDuringTheWait() throws Exception {
+		Map<String, Object> started = start(makeAWorkflow());
+		CLOCK.set(Instant.parse("2030-01-02T02:30:00Z"));
+
+		try (ConfigurableApplicationContext again = startCoreAgain()) {
+			CLOCK.set(Instant.parse("2030-01-02T02:59:59.999Z"));
+			assertThat(read(again, started)).as("the read after the restart, before the latest start time")
+				.isEqualTo(started);
+
+			CLOCK.set(Instant.parse("2030-01-02T03:00:00Z"));
+			assertStartedTooLate(read(again, started), started, "2030-01-02T03:00:00Z");
+		}
+	}
+
+	@Test
 	void readGivesTheFailedRunWithStartTooLateWhenCoreStartsAgainAtTheLatestStartTime() throws Exception {
 		Map<String, Object> started = start(makeAWorkflow());
 		CLOCK.set(Instant.parse("2030-01-02T03:00:00Z"));

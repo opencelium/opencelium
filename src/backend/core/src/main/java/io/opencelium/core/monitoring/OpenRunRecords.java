@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Service;
 
@@ -12,8 +13,8 @@ import io.opencelium.core.tenant.CurrentTenant;
 
 /**
  * Keeps the run records of the runs of this process up to date, for the watch of the feature {@code dispatch}. A run has
- * work for the watch until its end is in the database: while it waits for its start, after its start, and also after its
- * end when the database did not accept the write of the end.
+ * work for the watch from its turn until its end is in the database: while it waits for the engine, after its start, and
+ * also after its end when the database did not accept the write of the end.
  */
 @Service
 public class OpenRunRecords {
@@ -25,6 +26,9 @@ public class OpenRunRecords {
 	private final RunRepository runs;
 
 	private final CurrentTenant currentTenant;
+
+	/** The time of the last signs of life of the waiting runs, for each tenant that has such a run. */
+	private final Map<TenantId, Instant> signsOfWaitingRuns = new ConcurrentHashMap<>();
 
 	OpenRunRecords(EngineReports reports, OpenRuns openRuns, RunRepository runs, CurrentTenant currentTenant) {
 		this.reports = reports;
@@ -72,6 +76,34 @@ public class OpenRunRecords {
 	}
 
 	/**
+	 * Writes a sign of life for each run of the current tenant that waits after its turn, when the last ones are old. So no
+	 * read shows such a run as one of a lost process, however long the engine needs for it. 1 write is for all these runs
+	 * together. The call can wait for the database for a long time, and it throws a failure of the write. The next call then
+	 * tries it again.
+	 * <p>
+	 * This is no part of {@link #writeStatesAndFindStops}, so that a failure of this write has no effect on the started runs
+	 * and on the stops.
+	 */
+	public void writeSignsOfWaitingRuns() {
+		TenantId tenant = currentTenant.get();
+		Set<String> waiting = openRuns.withoutAStart(tenant);
+		if (waiting.isEmpty()) {
+			signsOfWaitingRuns.remove(tenant);
+			return;
+		}
+		Instant now = reports.now();
+		if (isASignDue(signsOfWaitingRuns.get(tenant), now)) {
+			runs.keepSignsOfWaitingRuns(waiting);
+			signsOfWaitingRuns.put(tenant, now);
+		}
+	}
+
+	/** A last time after this moment is the one of a clock that went back, and nobody knows how old the signs are then. */
+	private static boolean isASignDue(Instant last, Instant now) {
+		return last == null || last.isAfter(now) || !now.isBefore(last.plus(SignOfLife.INTERVAL));
+	}
+
+	/**
 	 * Writes each change that is not in the run records of the current tenant yet, as {@link #writeStatesAndFindStops} does,
 	 * but reads no stops. It is for the end of the process, after which no stop has an effect. The call throws no failure of a
 	 * write, and it can wait for the database for a long time.
@@ -103,7 +135,7 @@ public class OpenRunRecords {
 	 * <li>The run record refused a write, because the run has an end there. This is the case when the process wrote no sign
 	 * of life for 6 minutes, for example because the machine slept.</li>
 	 * </ul>
-	 * A run that waits for its start is not one of them. The answer comes from the memory of this process, so the call never
+	 * A run that waits for the engine is not one of them. The answer comes from the memory of this process, so the call never
 	 * waits for a database, and it needs no current tenant.
 	 *
 	 * @return the run ID of each such run of this process that did not end, of all tenants, also when an earlier call gave it

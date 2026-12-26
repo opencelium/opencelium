@@ -3,7 +3,7 @@ package io.opencelium.core.workflow;
 import java.util.Objects;
 
 /**
- * 1 saved version of a workflow: the last one for a start, and the one of the start for a run record.
+ * 1 saved version of a workflow, without its content.
  *
  * @param key      the workflow key
  * @param name     the workflow name of this version

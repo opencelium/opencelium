@@ -88,7 +88,7 @@ import io.opencelium.core.variables.use.WorkflowKeyAccess;
  * finds a global variable without an access level for the OpenCelium user, because the check must know a secret one. It
  * gives a value and the addresses of a secret only to an OpenCelium user with the access level {@code execute}.
  * <p>
- * The start of a run reads them with {@link #forEachForRun}, for the owner of the workflow. The examination of the access
+ * The turn of a run reads them with {@link #forEachForRun}, for the owner of the workflow. The examination of the access
  * level and of the workflow limit, and the value, come from the same read.
  * <p>
  * The class, {@link #readForChange}, {@link #update} and {@link #delete} are public because the part {@code edit} uses
