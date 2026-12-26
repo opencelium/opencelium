@@ -1,5 +1,6 @@
 package io.opencelium.execution.engine.intake;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 
@@ -67,8 +68,8 @@ public final class RunPreparation {
 	 * @throws RuntimeException when a node has a part that no save accepts, for example an unknown node type, and when the
 	 *                          script engine fails or closes
 	 */
-	public List<ReportedError> errorsOf(JobMessage message) {
-		return WorkflowExamination.errorsOf(nodes, scriptEngine, message);
+	public Optional<List<ReportedError>> errorsOf(JobMessage message, Clock clock) {
+		return Optional.of(WorkflowExamination.errorsOf(nodes, scriptEngine, message));
 	}
 
 }

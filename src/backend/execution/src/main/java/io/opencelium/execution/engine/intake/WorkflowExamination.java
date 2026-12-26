@@ -1,5 +1,6 @@
 package io.opencelium.execution.engine.intake;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -26,6 +27,7 @@ import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.script.ScriptForm;
 import io.opencelium.execution.script.ScriptPreparation;
+import io.opencelium.execution.script.WaitBudget;
 
 /**
  * Examines the workflow of 1 run, 1 node after the other, and collects its mistakes. The examination ends at the last
@@ -149,7 +151,9 @@ final class WorkflowExamination {
 		if (scriptEngine.isEmpty() || aCodeWasAboveALimit || isComplete()) {
 			return;
 		}
-		switch (scriptEngine.get().prepare(script.code(), script.inputNames(), inputs.scriptLimits())) {
+		switch (scriptEngine.get()
+			.prepare(script.code(), script.inputNames(), inputs.scriptLimits(),
+					new WaitBudget(Duration.ofNanos(Long.MAX_VALUE)))) {
 			case ScriptPreparation.Prepared _ -> {
 				if (errors.size() == earlierErrors) {
 					refuseTheScripts();
@@ -161,6 +165,7 @@ final class WorkflowExamination {
 				add(PartErrors.ofCode(node.alias(), script.codePath(), MistakeCode.SCRIPT_OUTSIDE_LIMITS, null));
 				aCodeWasAboveALimit = true;
 			}
+			case ScriptPreparation.NoFreeThread _ -> throw new UnsupportedOperationException();
 		}
 	}
 

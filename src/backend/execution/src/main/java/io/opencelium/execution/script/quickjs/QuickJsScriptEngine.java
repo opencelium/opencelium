@@ -163,7 +163,7 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 	}
 
 	@Override
-	public ScriptPreparation prepare(String code, List<InputName> inputs, ScriptLimits limits) {
+	public ScriptPreparation prepare(String code, List<InputName> inputs, ScriptLimits limits, WaitBudget wait) {
 		long memoryOfTheScript = Math.min(limits.maxScriptMemoryBytes(), memoryBytes);
 		return switch (examine(code, inputs, new WaitBudget(WITHOUT_LIMIT), memoryOfTheScript, limits.maxScriptTime())) {
 			case ScriptCheck.Correct _ -> new ScriptPreparation.Prepared();

@@ -154,7 +154,7 @@ public final class RunIntake {
 	/** @return the mistakes of the workflow, or the internal error of their examination; empty for a correct workflow */
 	private List<ReportedError> errorsOf(JobMessage message) {
 		try {
-			return preparation.errorsOf(message);
+			return preparation.errorsOf(message, clock).orElseThrow();
 		}
 		catch (RuntimeException | Error defect) {
 			return List.of(InternalErrors.ofRun(message.run(), defect));
