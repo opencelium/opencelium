@@ -1,5 +1,6 @@
 package io.opencelium.execution.script;
 
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
@@ -51,5 +52,13 @@ public interface RunScriptEngine {
 	 * @throws IllegalStateException as {@link ScriptEngine#check} throws it
 	 */
 	ScriptOutcome run(PreparedScript script, LongFunction<Optional<String>> inputs);
+
+	/**
+	 * Runs a prepared script as {@link #run(PreparedScript, LongFunction)} does, with the time zone of the workflow.
+	 * {@code Date} in the code follows the JavaScript standard with this local time zone, also for the summer time.
+	 *
+	 * @param timeZone the time zone from the applied settings of the workflow: a time zone with a name, or only an offset
+	 */
+	ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs);
 
 }

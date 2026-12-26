@@ -12,6 +12,7 @@ import io.opencelium.common.transport.ConnectorData;
 import io.opencelium.common.transport.GlobalVariableData;
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.RunLimits;
+import io.opencelium.common.transport.RunSettings;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Loop;
@@ -36,6 +37,8 @@ public final class WorkflowFixture {
 	private final Map<String, GlobalVariableData> globalVariables = new HashMap<>();
 
 	private RunLimits limits = SealedJobMessages.aJobMessage().limits();
+
+	private RunSettings settings = SealedJobMessages.aJobMessage().settings();
 
 	private WorkflowFixture(List<OrderEntry> order) {
 		this.order = order;
@@ -177,11 +180,17 @@ public final class WorkflowFixture {
 		return this;
 	}
 
+	/** Gives the run another time zone than the one of {@link SealedJobMessages#aJobMessage()}. */
+	public WorkflowFixture withTimeZone(String timeZone) {
+		settings = new RunSettings(timeZone, settings.maxDurationSeconds(), settings.fullLog());
+		return this;
+	}
+
 	/** @return the job message of a run of the workflow, with the other data of {@link SealedJobMessages#aJobMessage()} */
 	public JobMessage jobMessage() {
 		JobMessage other = SealedJobMessages.aJobMessage();
 		return new JobMessage(other.run(), other.tenant(), other.startedBy(), other.startBefore(), nodes, order,
-				connectors, operations, globalVariables, null, other.settings(), limits);
+				connectors, operations, globalVariables, null, settings, limits);
 	}
 
 	private void addSmallNodes(List<OrderEntry> entries) {

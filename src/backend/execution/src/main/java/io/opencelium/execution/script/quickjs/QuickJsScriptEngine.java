@@ -1,6 +1,7 @@
 package io.opencelium.execution.script.quickjs;
 
 import java.time.Duration;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
@@ -204,6 +205,11 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 			case WorkResult.NotStarted() ->
 				throw new IllegalStateException("A script that can wait without a limit did not start.");
 		};
+	}
+
+	@Override
+	public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs) {
+		throw new UnsupportedOperationException();
 	}
 
 	/** Names the limit that a higher value helps: with little memory in the process, a higher setting changes nothing. */

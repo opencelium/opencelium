@@ -1,6 +1,7 @@
 package io.opencelium.execution.testsupport.fake;
 
 import java.time.Duration;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -106,6 +107,12 @@ public final class FakeRunScriptEngine implements RunScriptEngine {
 		Optional<String> text = inputs.apply(mostCharacters);
 		text.ifPresent(json -> runs.add(new Run(((Script) script).code(), json)));
 		return text.isPresent() ? outcome : TOO_LARGE_INPUTS;
+	}
+
+	/** Reads no date, so the time zone has no effect on the outcome. */
+	@Override
+	public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs) {
+		return run(script, inputs);
 	}
 
 	/**

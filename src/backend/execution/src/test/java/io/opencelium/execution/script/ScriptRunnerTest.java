@@ -1,6 +1,7 @@
 package io.opencelium.execution.script;
 
 import java.time.Duration;
+import java.time.ZoneId;
 import java.util.AbstractList;
 import java.util.Collections;
 import java.util.Iterator;
@@ -368,6 +369,11 @@ class ScriptRunnerTest {
 			catch (InterruptedException | BrokenBarrierException | TimeoutException ex) {
 				throw new IllegalStateException("The second caller did not come into the script engine.", ex);
 			}
+		}
+
+		@Override
+		public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs) {
+			return run(script, inputs);
 		}
 
 	}

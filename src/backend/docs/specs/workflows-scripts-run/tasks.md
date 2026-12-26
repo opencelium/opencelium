@@ -26,7 +26,7 @@ Before task 1, a refactoring PR moves the script engine with QuickJS into its ow
 - **Hand test:** 1. Set the time zone `Europe/Berlin` in a workflow. 2. Return `new Date('2030-01-15T07:00:00Z').getHours()`; expect 8. 3. Use July; expect 9. 4. Return `new Date('2030-01-15T08:00').toISOString()`; expect 07:00.
 - **Size:** approximately 300 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(execution): use a script as a value of a request
 - **Criteria:** WSR-02 (a body, a parameter, a header, `url`), WSR-06 (no request after an error)
