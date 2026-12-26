@@ -53,9 +53,11 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>A code above a limit gives {@code script-outside-limits} at the code. The script engine then gets no more codes,
  * because each further one could need the full time too. The inputs of the later scripts are still examined.</li>
  * <li>The script engine gets each code 1 time, with the names of its inputs and with the limits of the run.</li>
- * <li>This version of the engine cannot run a script. So 1 or more scripts without a mistake give the run
- * {@code script-not-supported} 1 time, also next to the mistakes of other scripts. This error is for the full run and has no
- * alias and no path. A script whose code nobody examined does not give it.</li>
+ * <li>A script node without a mistake gives no error, because the engine can run it.</li>
+ * <li>This version of the engine cannot run a script that gives a value of a request or of a condition. So 1 or more of
+ * these scripts without a mistake give the run {@code script-not-supported} 1 time, also next to the mistakes of other
+ * scripts. This error is for the full run and has no alias and no path. A script whose code nobody examined does not give
+ * it.</li>
  * <li>Without a script engine, each script gives this error, and the engine still examines the inputs.</li>
  * <li>A script waits for the script engine only until the latest start time of its run. At this time, the examination ends
  * without a result, and the script engine gets no more codes.</li>
@@ -75,7 +77,7 @@ class RunScriptPreparationTest {
 	/** The error of the full run, without an alias and without a path. */
 	private static final String SCRIPT_NOT_SUPPORTED = "null null script-not-supported";
 
-	private static final ScriptPreparation PREPARED = new ScriptPreparation.Prepared();
+	private static final ScriptPreparation PREPARED = FakeRunScriptEngine.prepared("return 5;");
 
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
 
@@ -245,11 +247,36 @@ class RunScriptPreparationTest {
 	}
 
 	@Test
-	void errorsOfGivesTheMistakeAndScriptNotSupportedWhenOnly1Of2ScriptsHasAMistake() {
+	void errorsOfGivesNoErrorWhenEachScriptIsAScriptNodeWithoutAMistake() {
+		WorkflowFixture workflow = WorkflowFixture
+			.withOrder(new Step("getTickets_1"), new Script("script_1"), new Script("script_2"))
+			.withNode("script_1", """
+					{ "type": "script", "inputs": { "tickets": "{#getTickets_1.rs.body}", "limit": 5 },
+					  "code": "return tickets.length;" }""")
+			.withNode("script_2", """
+					{ "type": "script", "inputs": { "count": "{#script_1.result}" }, "code": "return count;" }""");
+
+		assertErrors(errorsOf(workflow, FakeRunScriptEngine.thatGives(PREPARED)));
+	}
+
+	@Test
+	void errorsOfGivesOnlyTheMistakeWhen1Of2ScriptNodesHasAMistake() {
 		assertErrors(
 				errorsOf(
 						WorkflowFixture.withOrder(new Script("script_1"), new Script("script_2"))
 							.withNode("script_1", "{ \"type\": \"script\", \"code\": \"return hidden4711 5;\" }"),
+						FakeRunScriptEngine
+							.thatGives(code -> code.contains("hidden4711") ? new ScriptPreparation.Incorrect(1) : PREPARED)),
+				"script_1 /draft/nodes/script_1/code script-syntax");
+	}
+
+	@Test
+	void errorsOfGivesTheMistakeAndScriptNotSupportedWhenAScriptWithoutAMistakeGivesAValueOfARequest() {
+		assertErrors(
+				errorsOf(
+						WorkflowFixture.withOrder(new Script("script_1"), new Step("sendReport_1"))
+							.withNode("script_1", "{ \"type\": \"script\", \"code\": \"return hidden4711 5;\" }")
+							.withRequestBody("sendReport_1", "{ \"id\": { \"$oc_script\": { \"code\": \"return 5;\" } } }"),
 						FakeRunScriptEngine
 							.thatGives(code -> code.contains("hidden4711") ? new ScriptPreparation.Incorrect(1) : PREPARED)),
 				"script_1 /draft/nodes/script_1/code script-syntax", SCRIPT_NOT_SUPPORTED);
@@ -257,7 +284,7 @@ class RunScriptPreparationTest {
 
 	/**
 	 * The engine replaces nothing in a code, so the script engine gets each character of it, and a reference in it is only a
-	 * text. The scripts have no mistake, but this version of the engine cannot run them.
+	 * text. The scripts have no mistake, but this version of the engine cannot run the 2 scripts outside the script node.
 	 */
 	@Test
 	void errorsOfGivesTheScriptEngineEachCodeOneTimeWithItsInputNamesAndTheLimitsOfTheRun() {
@@ -338,7 +365,7 @@ class RunScriptPreparationTest {
 
 		assertEquals(List.of(Duration.ofMinutes(60), Duration.ofMinutes(35), Duration.ofMinutes(10)),
 				scriptEngine.waits());
-		assertErrors(errors.orElseThrow(), SCRIPT_NOT_SUPPORTED);
+		assertEquals(Optional.of(List.of()), errors);
 	}
 
 	/** Core shows such a run as failed with a reason of its own, so the mistake of the first script is not necessary. */

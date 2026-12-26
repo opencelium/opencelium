@@ -5,30 +5,41 @@ import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import io.opencelium.execution.script.InputName;
+import io.opencelium.execution.script.PreparedScript;
 import io.opencelium.execution.script.ScriptCheck;
 import io.opencelium.execution.script.ScriptLimits;
+import io.opencelium.execution.script.ScriptOutcome;
 import io.opencelium.execution.script.ScriptPreparation;
 import io.opencelium.execution.script.WaitBudget;
 import io.opencelium.execution.testsupport.fixture.RunningCall;
 
+import static io.opencelium.execution.testsupport.assertion.MemoryAssertions.assertHasAtItsPeak;
+import static io.opencelium.execution.testsupport.fixture.JsonFixture.valueOf;
+import static io.opencelium.execution.testsupport.fixture.ResponseFixture.MB;
+import static io.opencelium.execution.testsupport.fixture.ResponseFixture.jsonOfNumberedItems;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The memory that the scripts of the runs and the checks at a save share in QuickJS, and the limits of the preparation of a
- * script.
+ * The memory that the scripts of the runs and the checks at a save share in QuickJS, and the limits of the preparation and
+ * of the run of a script.
  * <ul>
  * <li>A preparation has the time and the memory of its run. Above one of them, it gives
  * {@link ScriptPreparation.AboveLimit}.</li>
+ * <li>When a script runs, the text of its inputs is a part of its memory limit. So a larger text leaves less memory for the
+ * code.</li>
  * <li>All scripts and all checks at the same time have an eighth of the memory of the process or less. A script takes its
- * full limit at its start, and a check takes 32 MB. Without this memory, a script waits as long as its caller permits, and
- * the wait is no part of its time. A check waits too, and the wait counts for its request.</li>
+ * full limit for its preparation and for each run, and a check takes 32 MB. Without this memory, a script waits as long as
+ * its caller permits, and the wait is no part of its time. A check waits too, and the wait counts for its request.</li>
  * <li>The memory goes to the calls in their order, so small scripts cannot hold back a large one again and again.</li>
  * <li>A script with its memory also waits for a free thread, and this wait is no part of its time either.</li>
  * <li>When an eighth of the memory is smaller than the limit of the run, it is the limit of a script. But 1 script can
@@ -43,10 +54,20 @@ class QuickJsMemoryTest {
 
 	private static final String SMALL_CODE = "return 5;";
 
+	private static final String ENDLESS_CODE = "while (true) { }";
+
 	/** The declaration of 32,000 variables: QuickJS compares each name with each one before it, for many seconds. */
 	static final String SLOW_CODE = "let " + IntStream.range(0, 32_000)
 		.mapToObj(QuickJsMemoryTest::letter)
 		.collect(Collectors.joining(",")) + ";";
+
+	/** Code that takes all the memory that it can have, and that holds it until the time limit. */
+	private static final String FILLS_ITS_MEMORY = """
+			const parts = [];
+			try {
+			  while (true) { parts.push(new Uint8Array(1_000_000)); }
+			} catch (error) { }
+			while (true) { }""";
 
 	private static final int SLOW_SECONDS = 3;
 
@@ -55,7 +76,7 @@ class QuickJsMemoryTest {
 
 	private static final Duration LONG_WAIT = Duration.ofSeconds(30);
 
-	private static final ScriptPreparation PREPARED = new ScriptPreparation.Prepared();
+	private static final Class<ScriptPreparation.Prepared> PREPARED = ScriptPreparation.Prepared.class;
 
 	private static final ScriptPreparation ABOVE_LIMIT = new ScriptPreparation.AboveLimit();
 
@@ -70,7 +91,9 @@ class QuickJsMemoryTest {
 	void prepareGivesAboveLimitOnlyWhenTheCodeNeedsMoreMemoryThanTheRunOrTheProcessPermits(int processMb, int limitMb,
 			int patterns, boolean inTheLimit) {
 		try (QuickJsScriptEngine engine = processWith(8, processMb)) {
-			assertEquals(inTheLimit ? PREPARED : ABOVE_LIMIT, prepare(engine, patterns(patterns), 30, limitMb));
+			ScriptPreparation result = prepare(engine, patterns(patterns), 30, limitMb);
+
+			assertEquals(inTheLimit ? PREPARED : ABOVE_LIMIT.getClass(), result.getClass());
 		}
 	}
 
@@ -86,7 +109,7 @@ class QuickJsMemoryTest {
 			assertEquals(ABOVE_LIMIT, slow);
 			assertBetween(Duration.ofMillis(1_900), Duration.ofSeconds(4), time, "the time of the slow preparation");
 			assertEquals(new ScriptPreparation.Incorrect(2), prepare(engine, "return 5;\nconst y = ;", 2, 128));
-			assertEquals(PREPARED, prepare(engine, SMALL_CODE, 2, 128));
+			assertInstanceOf(PREPARED, prepare(engine, SMALL_CODE, 2, 128));
 		}
 	}
 
@@ -100,7 +123,7 @@ class QuickJsMemoryTest {
 			ScriptPreparation small = prepare(engine, SMALL_CODE, 1, 128);
 
 			assertBetween(A_WAIT, LONG_WAIT, Duration.ofNanos(System.nanoTime() - start), "the time of the small script");
-			assertEquals(PREPARED, small);
+			assertInstanceOf(PREPARED, small);
 			assertEquals(ABOVE_LIMIT, slow.result());
 		}
 	}
@@ -115,7 +138,7 @@ class QuickJsMemoryTest {
 			ScriptPreparation small = prepare(engine, SMALL_CODE, 1, 64);
 
 			assertBetween(A_WAIT, LONG_WAIT, Duration.ofNanos(System.nanoTime() - start), "the time of the small script");
-			assertEquals(PREPARED, small);
+			assertInstanceOf(PREPARED, small);
 			assertEquals(ABOVE_LIMIT, slow.result());
 		}
 	}
@@ -135,8 +158,8 @@ class QuickJsMemoryTest {
 			ScriptPreparation small = prepare(engine, SMALL_CODE, 1, 64);
 
 			assertBetween(A_WAIT, LONG_WAIT, Duration.ofNanos(System.nanoTime() - start), "the time of the small script");
-			assertEquals(PREPARED, small);
-			assertEquals(PREPARED, large.result());
+			assertInstanceOf(PREPARED, small);
+			assertInstanceOf(PREPARED, large.result());
 			assertEquals(ABOVE_LIMIT, slow.result());
 		}
 	}
@@ -152,7 +175,7 @@ class QuickJsMemoryTest {
 
 			assertBetween(Duration.ZERO, A_WAIT, Duration.ofNanos(System.nanoTime() - start),
 					"the time of the small script");
-			assertEquals(PREPARED, small);
+			assertInstanceOf(PREPARED, small);
 			assertEquals(ABOVE_LIMIT, slow.result());
 		}
 	}
@@ -169,7 +192,7 @@ class QuickJsMemoryTest {
 
 			assertBetween(A_WAIT, Duration.ofSeconds(5), Duration.ofNanos(System.nanoTime() - start),
 					"the time of the third script");
-			assertEquals(PREPARED, third);
+			assertInstanceOf(PREPARED, third);
 			assertEquals(ABOVE_LIMIT, first.result());
 			assertEquals(ABOVE_LIMIT, second.result());
 		}
@@ -206,6 +229,96 @@ class QuickJsMemoryTest {
 		}
 	}
 
+	/** An input of almost 20 MB, and 128 MB for the script: the largest response and the memory of a run by default. */
+	@Test
+	void runReadsEachObjectOfAnInputOf20MbWhenTheScriptHas128Mb() {
+		String inputs = jsonOfNumberedItems(1, 150_000, 115).body();
+		try (QuickJsScriptEngine engine = warmProcessWith(1024)) {
+			PreparedScript script = prepared(engine, """
+					let ids = 0;
+					let letters = 0;
+					for (const item of items) {
+					  ids += item.id;
+					  letters += item.text.length;
+					}
+					return [items.length, ids, letters];""", 30, 128, "items");
+
+			ScriptOutcome outcome = engine.run(script, inputs);
+
+			assertEquals(valueOf("[150000, 11250075000, 17250000]"),
+					valueOf(assertInstanceOf(ScriptOutcome.Returned.class, outcome).json()));
+		}
+	}
+
+	/**
+	 * The text of the input has 20 MB, so the sandbox can have 108 MB. A sandbox with the full limit next to the text would
+	 * need 148 MB. The code fills its memory and holds it until its time limit, so that the test can measure it.
+	 */
+	@Test
+	void runNeedsOnlyTheLimitOfTheScriptWhenTheCodeFillsItsMemoryNextToAnInputOf20Mb() throws Exception {
+		try (QuickJsScriptEngine engine = warmProcessWith(1024)) {
+			PreparedScript script = prepared(engine, FILLS_ITS_MEMORY, 5, 128, "title");
+
+			ScriptOutcome outcome = assertHasAtItsPeak(100L * MB, 138L * MB,
+					() -> startARun(engine, script, aTitleOf20Mb()));
+
+			assertEquals(new ScriptOutcome.Failed(), outcome);
+		}
+	}
+
+	/** An eighth of the memory is 128 MB, the limit of each of the 2 scripts. The first one ends at its time limit. */
+	@Test
+	void runWaitsForTheEndOfTheScriptThatRunsWhenThisOneHasAnEighthOfTheMemory() throws Exception {
+		try (QuickJsScriptEngine engine = warmProcessWith(1024)) {
+			PreparedScript small = prepared(engine, SMALL_CODE, 1, 128);
+			PreparedScript endless = prepared(engine, ENDLESS_CODE, SLOW_SECONDS, 128);
+			RunningCall<ScriptOutcome> first = startARun(engine, endless, "{}").untilItWaits();
+			long start = System.nanoTime();
+
+			ScriptOutcome second = engine.run(small, "{}");
+
+			assertBetween(A_WAIT, LONG_WAIT, Duration.ofNanos(System.nanoTime() - start), "the time of the second script");
+			assertEquals(new ScriptOutcome.Returned("5"), second);
+			assertEquals(new ScriptOutcome.Failed(), first.result());
+		}
+	}
+
+	/**
+	 * An eighth of the memory is 160 MB. The first script has 128 MB of it: 20 MB for the text of its input, and 108 MB for
+	 * its sandbox. The second one needs 40 MB, so it would have its memory at once if the text did not count.
+	 */
+	@Test
+	void runWaitsForTheEndOfAnotherScriptWhenOnlyTheTextOfItsInputMakesTheFreeMemoryTooSmall() throws Exception {
+		try (QuickJsScriptEngine engine = warmProcessWith(1280)) {
+			PreparedScript small = prepared(engine, SMALL_CODE, 1, 40);
+			PreparedScript endless = prepared(engine, ENDLESS_CODE, SLOW_SECONDS, 128, "title");
+			RunningCall<ScriptOutcome> first = startARun(engine, endless, aTitleOf20Mb()).untilItWaits();
+			long start = System.nanoTime();
+
+			ScriptOutcome second = engine.run(small, "{}");
+
+			assertBetween(A_WAIT, LONG_WAIT, Duration.ofNanos(System.nanoTime() - start), "the time of the second script");
+			assertEquals(new ScriptOutcome.Returned("5"), second);
+			assertEquals(new ScriptOutcome.Failed(), first.result());
+		}
+	}
+
+	/** The runs and the preparations have 1 eighth of the memory together, and not 1 eighth each. */
+	@Test
+	void runWaitsForTheEndOfAPreparationWhenItHasAnEighthOfTheMemory() throws Exception {
+		try (QuickJsScriptEngine engine = warmProcessWith(1024)) {
+			PreparedScript small = prepared(engine, SMALL_CODE, 1, 128);
+			RunningCall<ScriptPreparation> slow = startASlowScript(engine, 128);
+			long start = System.nanoTime();
+
+			ScriptOutcome outcome = engine.run(small, "{}");
+
+			assertBetween(A_WAIT, LONG_WAIT, Duration.ofNanos(System.nanoTime() - start), "the time of the small script");
+			assertEquals(new ScriptOutcome.Returned("5"), outcome);
+			assertEquals(ABOVE_LIMIT, slow.result());
+		}
+	}
+
 	/** The slow script needs 3 seconds and the caller can wait 30 seconds, so only the close can end the wait. */
 	@Test
 	void prepareThrowsCancellationExceptionWhenTheScriptEngineClosesWhileTheScriptWaitsForItsMemory() {
@@ -231,7 +344,7 @@ class QuickJsMemoryTest {
 	/** The first script of a process is slow, because the JVM loads the sandbox. So a small one comes before the test. */
 	private static QuickJsScriptEngine warmProcessWith(int processors, long memoryMb) {
 		QuickJsScriptEngine engine = processWith(processors, memoryMb);
-		assertEquals(PREPARED, prepare(engine, SMALL_CODE, 30, 32));
+		assertInstanceOf(PREPARED, prepare(engine, SMALL_CODE, 30, 32));
 		return engine;
 	}
 
@@ -239,8 +352,25 @@ class QuickJsMemoryTest {
 		return RunningCall.start(() -> prepare(engine, SLOW_CODE, SLOW_SECONDS, limitMb)).untilItWaits();
 	}
 
-	private static ScriptPreparation prepare(QuickJsScriptEngine engine, String code, int seconds, int memoryMb) {
-		return engine.prepare(code, List.of(), new ScriptLimits(seconds, memoryMb), new WaitBudget(LONG_WAIT));
+	private static ScriptPreparation prepare(QuickJsScriptEngine engine, String code, int seconds, int memoryMb,
+			String... inputs) {
+		return engine.prepare(code, Stream.of(inputs).map(InputName::new).toList(), new ScriptLimits(seconds, memoryMb),
+				new WaitBudget(LONG_WAIT));
+	}
+
+	private static PreparedScript prepared(QuickJsScriptEngine engine, String code, int seconds, int memoryMb,
+			String... inputs) {
+		return assertInstanceOf(PREPARED, prepare(engine, code, seconds, memoryMb, inputs)).script();
+	}
+
+	/** @return the inputs of a script with 1 text of 20 MB, the input {@code title} */
+	private static String aTitleOf20Mb() {
+		return "{\"title\":\"" + "x".repeat(20 * MB) + "\"}";
+	}
+
+	/** @param inputs the JSON object with the value of each input */
+	private static RunningCall<ScriptOutcome> startARun(QuickJsScriptEngine engine, PreparedScript script, String inputs) {
+		return RunningCall.start(() -> engine.run(script, inputs));
 	}
 
 	/** A variable name of 1 letter: a Chinese one, and then a Korean one. */

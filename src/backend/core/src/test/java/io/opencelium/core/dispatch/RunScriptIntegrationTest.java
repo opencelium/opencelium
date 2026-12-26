@@ -44,27 +44,32 @@ import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * A save accepts a script, but the engine of core cannot run one yet. So a run of a workflow with a script fails before
- * its first request.
+ * A run executes each script node, and a later node sends its result to the external system.
  * <ul>
+ * <li>The run record shows {@code done} for the script node. A number that JavaScript cannot hold comes to the external
+ * system as a text with each digit.</li>
+ * <li>The script does not start when an input has no value. The run record then shows {@code missing-value} at the input.
+ * With {@code ?}, the code reads {@code null}. A script that stops with an error gives {@code script-failed} at the node. No
+ * later node starts after these errors.</li>
  * <li>The engine examines each script again at the start of a run, because a script can become incorrect after its save.
- * The run record then shows each mistake at its place: {@code secret-place} at an input, {@code script-syntax} at a code,
- * with the line, and {@code script-outside-limits} at a code that needs more memory than the setting permits.</li>
- * <li>For scripts without a mistake, the run record shows the code {@code script-not-supported}. This reason is for the
- * full run, so it has no alias and no path.</li>
- * <li>Each node shows {@code not-started}, also a node before the script, and the external system gets no request.</li>
- * <li>The run record and the application log hold no text of the script.</li>
- * <li>After a change that removes the script, the next run of the same workflow is completed.</li>
+ * The run then fails before its first request, and the run record shows each mistake at its place: {@code secret-place} at an
+ * input, {@code script-syntax} at a code, with the line, and {@code script-outside-limits} at a code that needs more memory
+ * than the setting permits.</li>
+ * <li>The engine cannot run a script that gives a value of a request or of a condition yet. Such a script without a mistake
+ * fails the run before its first request too, with the code {@code script-not-supported}. This reason is for the full run,
+ * so it has no alias and no path. After a change that removes the script, the next run of the same workflow is
+ * completed.</li>
  * </ul>
  * The response to the start shows the run record from before the engine got the run, so each test reads the run record
  * after the end of the run. The clock of the application does not move. The default admin of the setup makes and starts
- * each workflow.
+ * each workflow. {@link RunScriptLogTest} has the protection of the values.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -117,36 +122,85 @@ class RunScriptIntegrationTest {
 
 	/** The script node is between 2 requests, and the last request reads its result. */
 	@Test
-	@ExtendWith(OutputCaptureExtension.class)
-	void readGivesTheFailedRunWithoutAStartedNodeAndWithoutATextOfTheScriptWhenALaterNodeIsAScript(
-			CapturedOutput output) {
-		String hidden = "hidden" + UUID.randomUUID();
-		Map<String, String> nodes = new LinkedHashMap<>();
-		nodes.put("getTickets_1", """
-				{ "type": "request", "method": "GET", "url": "https://api.example.com/tickets" }
-				""");
-		nodes.put("script_1", """
-				{ "type": "script", "inputs": { "title": "{#getTickets_1.rs.body.$.title}", "team": "HIDDEN" },
-				  "code": "return { text: title + ' of HIDDEN' };" }
-				""".replace("HIDDEN", hidden));
-		nodes.put("notify_1", """
-				{ "type": "request", "method": "POST", "url": "https://api.example.com/messages",
-				  "request": { "body": { "text": "{#script_1.result.$.text}" } } }
-				""");
+	void readGivesDoneForEachNodeAndTheExternalSystemGetsTheResultWhenAScriptNodeCountsAList() {
+		answerWithTheTickets("""
+				{ "result": [ { "id": 1, "state": "open" }, { "id": 2, "state": "closed" },
+				              { "id": 3, "state": "open" } ] }""");
 
-		Map<String, Object> failed = RunRequests.awaitTheEnd(mvc, start(make(WorkflowFixture.withNodes(nodes))));
+		Map<String, Object> completed = RunRequests.awaitTheEnd(mvc, start(make(aScriptBetween2Requests(
+				"{ \"tickets\": \"{#getTickets_1.rs.body.$.result}\", \"state\": \"open\" }",
+				"const ids = tickets.filter(ticket => ticket.state === state).map(ticket => ticket.id); "
+						+ "return { open: ids.length, ids: ids };",
+				"{ \"count\": \"{#script_1.result.$.open}\", \"all\": \"{#script_1.result}\" }"))));
 
-		assertThat(failed).as("the run record").containsEntry("state", "failed")
-			.containsEntry("startedAt", null)
+		assertThat(completed).as("the run record").containsEntry("state", "completed")
+			.containsEntry("startedAt", "2030-01-02T02:00:00Z")
 			.containsEntry("endedAt", "2030-01-02T02:00:00Z")
-			.containsEntry("nodes",
-					Map.of("getTickets_1", NOT_STARTED, "script_1", NOT_STARTED, "notify_1", NOT_STARTED));
+			.containsEntry("errors", List.of());
+		assertThat(statesOf(completed)).as("the states of the nodes")
+			.isEqualTo(Map.of("getTickets_1", "done", "script_1", "done", "notify_1", "done"));
+		assertTheMessage("{ \"count\": 2, \"all\": { \"open\": 2, \"ids\": [ 1, 3 ] } }");
+	}
+
+	/** The second ID is the largest whole number that JavaScript holds exactly. */
+	@Test
+	void readGivesTheCompletedRunAndTheExternalSystemGetsEachDigitWhenAScriptReturnsALargeId() {
+		answerWithTheTickets("{ \"id\": 9007199254740993, \"parent\": 9007199254740991 }");
+
+		Map<String, Object> completed = RunRequests.awaitTheEnd(mvc, start(make(aScriptBetween2Requests(
+				"{ \"id\": \"{#getTickets_1.rs.body.$.id}\", \"parent\": \"{#getTickets_1.rs.body.$.parent}\" }",
+				"return [id, parent];", "{ \"ids\": \"{#script_1.result}\" }"))));
+
+		assertThat(completed).as("the run record").containsEntry("state", "completed");
+		assertTheMessage("{ \"ids\": [ \"9007199254740993\", 9007199254740991 ] }");
+	}
+
+	/** The ticket has no team and no owner. */
+	@Test
+	void readGivesMissingValueAtEachInputAndNoLaterNodeWhenAnEarlierResponseHasNoSuchValue() {
+		answerWithTheTickets("{ \"id\": 4711 }");
+
+		Map<String, Object> failed = RunRequests.awaitTheEnd(mvc, start(make(aScriptBetween2Requests("""
+				{ "id": "{#getTickets_1.rs.body.$.id}", "team": "{#getTickets_1.rs.body.$.team}",
+				  "owner": "{#getTickets_1.rs.body.$.owner}" }""", "return 5;", "{ \"id\": \"{#script_1.result}\" }"))));
+
+		assertThat(failed).as("the run record").containsEntry("state", "failed");
+		assertThat(statesOf(failed)).as("the states of the nodes")
+			.isEqualTo(Map.of("getTickets_1", "done", "script_1", "failed", "notify_1", "not-started"));
+		assertThat(errorsOf(failed)).as("the errors")
+			.satisfiesExactlyInAnyOrder(error -> assertMissingValue("/draft/nodes/script_1/inputs/team", error),
+					error -> assertMissingValue("/draft/nodes/script_1/inputs/owner", error));
+		assertNoMessage();
+	}
+
+	@Test
+	void readGivesTheCompletedRunAndTheCodeReadsNullWhenTheReferencePermitsAMissingValue() {
+		answerWithTheTickets("{ \"id\": 4711 }");
+
+		Map<String, Object> completed = RunRequests.awaitTheEnd(mvc, start(make(aScriptBetween2Requests(
+				"{ \"team\": \"{#getTickets_1.rs.body.$.team?}\" }", "return { isNull: team === null };",
+				"{ \"result\": \"{#script_1.result}\" }"))));
+
+		assertThat(completed).as("the run record").containsEntry("state", "completed");
+		assertTheMessage("{ \"result\": { \"isNull\": true } }");
+	}
+
+	/** The title has no field, so the second access stops the code. */
+	@Test
+	void readGivesScriptFailedAtTheNodeAndNoLaterNodeWhenTheScriptStopsWithAnError() {
+		Map<String, Object> failed = RunRequests.awaitTheEnd(mvc, start(make(aScriptBetween2Requests(
+				"{ \"title\": \"{#getTickets_1.rs.body.$.title}\" }", "return title.owner.name;",
+				"{ \"owner\": \"{#script_1.result}\" }"))));
+
+		assertThat(failed).as("the run record").containsEntry("state", "failed");
+		assertThat(statesOf(failed)).as("the states of the nodes")
+			.isEqualTo(Map.of("getTickets_1", "done", "script_1", "failed", "notify_1", "not-started"));
 		assertThat(errorsOf(failed)).as("the errors")
 			.singleElement()
-			.satisfies(RunScriptIntegrationTest::assertScriptNotSupported);
-		assertNoRequest();
-		assertThat(failed.toString()).as("the run record").doesNotContain(hidden);
-		assertThat(output.getAll()).as("the application log").doesNotContain(hidden);
+			.satisfies(error -> assertThat(error).containsEntry("alias", "script_1")
+				.containsEntry("path", "/draft/nodes/script_1")
+				.containsEntry("code", "script-failed"));
+		assertNoMessage();
 	}
 
 	@Test
@@ -271,7 +325,8 @@ class RunScriptIntegrationTest {
 	/**
 	 * The code needs from 32 to 64 MB, because QuickJS writes out all letters of Unicode for each pattern. The check at a
 	 * save has 32 MB, so the test changes the stored code. The first run has the default of the setting, 128 MB. But all
-	 * scripts together have an eighth of the memory of the process, so a script of this test has 64 MB then.
+	 * scripts together have an eighth of the memory of the process, so a script of this test has 64 MB then. The first run
+	 * sends its request, because its examination finds no mistake.
 	 */
 	@Test
 	void readGivesScriptOutsideLimitsOnlyAfterTheChangeWhenAnAdminSetsLessMemoryForAScript() {
@@ -279,12 +334,14 @@ class RunScriptIntegrationTest {
 		StoredWorkflows.setField(mongo, key, "nodes.script_1.code", "return [" + "/\\p{L}/u,".repeat(2_000) + "];");
 
 		Map<String, Object> withTheDefault = RunRequests.awaitTheEnd(mvc, start(key));
+		int requestsWithTheDefault = external.server().getAllServeEvents().size();
+		external.server().resetRequests();
 		SettingsRequests.set(mvc, "runs.max-script-memory-mb", "32");
 		Map<String, Object> withTheNewLimit = RunRequests.awaitTheEnd(mvc, start(key));
 
-		assertThat(errorsOf(withTheDefault)).as("the errors with the default of the setting")
-			.singleElement()
-			.satisfies(RunScriptIntegrationTest::assertScriptNotSupported);
+		assertThat(statesOf(withTheDefault)).as("the states with the default of the setting")
+			.containsEntry("getTickets_1", "done");
+		assertThat(requestsWithTheDefault).as("the requests with the default of the setting").isEqualTo(1);
 		assertFailedBeforeTheFirstNode(withTheNewLimit);
 		assertThat(errorsOf(withTheNewLimit)).as("the errors with the new limit")
 			.singleElement()
@@ -305,6 +362,44 @@ class RunScriptIntegrationTest {
 				""");
 		nodes.put("script_1", "{ \"type\": \"script\", \"inputs\": " + inputs + ", \"code\": \"" + code + "\" }");
 		return WorkflowFixture.withNodes(nodes);
+	}
+
+	/**
+	 * @param inputs the JSON object with the inputs of the script node {@code script_1}
+	 * @param body   the JSON body of the request {@code notify_1}, which can read the result of the script
+	 * @return a workflow with the raw request {@code getTickets_1}, then the script node, and then {@code notify_1}
+	 */
+	private static ObjectNode aScriptBetween2Requests(String inputs, String code, String body) {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("getTickets_1", """
+				{ "type": "request", "method": "GET", "url": "https://api.example.com/tickets" }
+				""");
+		nodes.put("script_1", "{ \"type\": \"script\", \"inputs\": " + inputs + ", \"code\": \"" + code + "\" }");
+		nodes.put("notify_1", "{ \"type\": \"request\", \"method\": \"POST\", "
+				+ "\"url\": \"https://api.example.com/messages\", \"request\": { \"body\": " + body + " } }");
+		return WorkflowFixture.withNodes(nodes);
+	}
+
+	/** The external system answers the first request of each workflow with this JSON body. */
+	private static void answerWithTheTickets(String body) {
+		external.server().stubFor(get(urlPathEqualTo("/tickets")).willReturn(okJson(body)));
+	}
+
+	/** Asserts that the external system got the message of {@code notify_1} 1 time, with this JSON body. */
+	private static void assertTheMessage(String body) {
+		external.server().verify(1,
+				postRequestedFor(urlPathEqualTo("/messages")).withRequestBody(equalToJson(body)));
+	}
+
+	private static void assertNoMessage() {
+		external.server().verify(0, postRequestedFor(urlPathEqualTo("/messages")));
+	}
+
+	private static void assertMissingValue(String path, Map<String, Object> error) {
+		assertThat(error).containsEntry("alias", "script_1")
+			.containsEntry("path", path)
+			.containsEntry("code", "missing-value")
+			.containsEntry("reason", "no-place");
 	}
 
 	/** Asserts that a run of {@link #aRequestAndThenAScript} started no node and sent no request. */
@@ -341,6 +436,14 @@ class RunScriptIntegrationTest {
 		MvcTestResult start = RunRequests.start(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), key);
 		RunAssertions.assertWaiting(start);
 		return RunRequests.runOf(start);
+	}
+
+	/** @return the state of each node by its alias */
+	@SuppressWarnings("unchecked")
+	private static Map<String, Object> statesOf(Map<String, Object> run) {
+		Map<String, Object> states = new LinkedHashMap<>();
+		((Map<String, Map<String, Object>>) run.get("nodes")).forEach((alias, node) -> states.put(alias, node.get("state")));
+		return states;
 	}
 
 	@SuppressWarnings("unchecked")

@@ -16,10 +16,12 @@ import org.apache.commons.logging.LogFactory;
 
 import io.opencelium.execution.path.MemoryBudget;
 import io.opencelium.execution.script.InputName;
+import io.opencelium.execution.script.PreparedScript;
 import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.script.ScriptCheck;
 import io.opencelium.execution.script.ScriptEngine;
 import io.opencelium.execution.script.ScriptLimits;
+import io.opencelium.execution.script.ScriptOutcome;
 import io.opencelium.execution.script.ScriptPreparation;
 import io.opencelium.execution.script.WaitBudget;
 
@@ -169,6 +171,11 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 			case ScriptCheck.AboveLimit _ -> new ScriptPreparation.AboveLimit();
 			case ScriptCheck.NoFreeThread _ -> new ScriptPreparation.NoFreeThread();
 		};
+	}
+
+	@Override
+	public ScriptOutcome run(PreparedScript script, String inputs) {
+		throw new UnsupportedOperationException();
 	}
 
 	/**

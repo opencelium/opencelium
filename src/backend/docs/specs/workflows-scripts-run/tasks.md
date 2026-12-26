@@ -20,7 +20,7 @@ Before task 1, a refactoring PR moves the script engine with QuickJS into its ow
 - **Hand test:** 1. Run a script node that counts a list, and a request with the result; expect the number at the server. 2. Read the run; expect `done` for each node. 3. Return the ID 9007199254740993; expect a text with each digit. 4. Print an input with `console.log`; search the application log for it; expect nothing.
 - **Size:** approximately 850 lines: above 700 lines, the reviewer decides. The sandbox has no visible effect without its first user.
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(execution): show the cause of a failed script
 - **Criteria:** WSR-06, WSR-07

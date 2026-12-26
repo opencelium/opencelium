@@ -230,6 +230,21 @@ public final class ExecutionData implements AutoCloseable {
 		endNode(alias, rounds, request, Optional.empty());
 	}
 
+	/**
+	 * A script node ended with a result. The reads of the node have ended too. The later nodes read the result as a JSON
+	 * body, with the limits of a body.
+	 *
+	 * @param alias  the alias of the script node
+	 * @param rounds the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
+	 *               empty when no LOOP is around it
+	 * @param result the result as a JSON text
+	 * @throws IllegalStateException when the node has ended in these rounds, or when the round has ended. The first result
+	 *                               stays.
+	 */
+	public void scriptEnded(String alias, List<Integer> rounds, String result) {
+		throw new UnsupportedOperationException();
+	}
+
 	private void endNode(String alias, List<Integer> rounds, NodeRequest request,
 			Optional<ReceivedResponse> response) {
 		Objects.requireNonNull(request, "request");

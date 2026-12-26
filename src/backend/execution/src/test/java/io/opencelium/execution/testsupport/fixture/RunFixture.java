@@ -186,6 +186,17 @@ public final class RunFixture {
 		return this;
 	}
 
+	/** The script node ends with a result, as a JSON text. */
+	public RunFixture scriptEnds(String alias, String result) {
+		return scriptEnds(alias, List.of(), result);
+	}
+
+	/** The script node ends with a result in its current rounds. */
+	public RunFixture scriptEnds(String alias, List<Integer> rounds, String result) {
+		data.scriptEnded(alias, rounds, result);
+		return this;
+	}
+
 	/** The IF node has the result of its condition, or the node does not execute. */
 	public RunFixture readsEnd(String alias) {
 		return readsEnd(alias, List.of());

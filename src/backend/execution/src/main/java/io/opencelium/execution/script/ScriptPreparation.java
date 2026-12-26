@@ -6,8 +6,17 @@ package io.opencelium.execution.script;
  */
 public sealed interface ScriptPreparation {
 
-	/** The code is the body of a function, and the script engine can run it. */
-	record Prepared() implements ScriptPreparation {
+	/**
+	 * The code is the body of a function, and the script engine can run it.
+	 *
+	 * @param script the script that the same script engine can run
+	 */
+	record Prepared(PreparedScript script) implements ScriptPreparation {
+
+		/** The code without its prepared script. */
+		public Prepared() {
+			this(null);
+		}
 
 	}
 
