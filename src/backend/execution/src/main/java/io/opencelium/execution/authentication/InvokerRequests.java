@@ -76,16 +76,22 @@ final class InvokerRequests {
 	}
 
 	/**
-	 * The request that went out, as the outcome of a run lists it, with its operation, its duration and its facts.
+	 * The request that went out, as the outcome of a run lists it, with its operation and its duration. Only a failed
+	 * request gets facts: a successful one has no message, and the run keeps each request until its end.
 	 *
 	 * @param stepId     the ID of the authentication step; {@code null} for the operation of a connector test
 	 * @param valuePaths the paths that the response must have a value for
 	 */
 	SentRequest sentOf(String stepId, Operation operation, List<InvokerPath> valuePaths, Attempt.Made made) {
 		RequestOutcome outcome = made.outcome();
-		String host = addressOf(operation).map(RequestAddress::host).orElse(null);
+		RequestFacts facts = outcome.reason() == null ? RequestFacts.NONE : factsOf(operation, valuePaths, outcome);
 		return new SentRequest(stepId, operation.id(), operation.name(), false, outcome.reason(), outcome.statusCode(),
-				made.durationMs(), RequestFactsReader.of(operation, valuePaths, outcome, connector.shared(), host));
+				made.durationMs(), facts);
+	}
+
+	private RequestFacts factsOf(Operation operation, List<InvokerPath> valuePaths, RequestOutcome failed) {
+		String host = addressOf(operation).map(RequestAddress::host).orElse(null);
+		return RequestFactsReader.of(operation, valuePaths, failed, connector.shared(), host);
 	}
 
 	/**

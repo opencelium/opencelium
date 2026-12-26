@@ -61,9 +61,10 @@ import io.opencelium.execution.request.StepItemValues;
  * <p>
  * The outcome of a connector test also lists each step that a kept value made unnecessary, as a kept step at its place in
  * the order of the step references; a step that only a kept step needs is no request of the run, and the outcome does not
- * list it. Each request has the ID and the name of its step or operation, the time until its full response (none for a kept
- * step and for a request without a full response), and the facts that a message about it can name: its host, its items and
- * its paths. The facts hold names, paths and the host of the public values, never a value of an item.
+ * list it. Each request has the ID and the name of its step or operation, and the time until its full response (none for a
+ * kept step and for a request without a full response). Only a failed request also has the facts that its message can name:
+ * its host, its items and its paths. The facts hold names, paths and the host of the public values, never a value of an
+ * item.
  * <p>
  * Each step reads the protected values at its own build, through the supplier of the connector, after the Request
  * Builder compares the address of that step again. No object of the run keeps a copy of them after the build. A kept

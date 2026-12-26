@@ -19,7 +19,7 @@ import io.opencelium.execution.request.RequestOutcome;
 import io.opencelium.execution.request.SharedConnector;
 
 /**
- * Reads the facts of 1 request of the run, which a message about the request can name. It reads names and paths from the
+ * Reads the facts of 1 failed request of the run, which the message about it can name. It reads names and paths from the
  * invoker, and it never reads a value of the connector, a step value, a header or a body, so a fact holds no value.
  * <p>
  * The items of a request are found as the Request Builder finds the values that it needs: from the placeholders of the
@@ -37,7 +37,7 @@ public final class RequestFactsReader {
 	/**
 	 * @param operation  the authentication step or the operation, with its request and its responses
 	 * @param valuePaths the paths that the run asked of the response
-	 * @param outcome    the outcome of the request; it gives the reason and the status code that select the paths
+	 * @param outcome    the outcome of the failed request; its reason and its status code select the paths
 	 * @param connector  the items of the invoker, with the access of each item
 	 * @param host       the host of the request from the public values alone; {@code null} when no host is known
 	 * @return the facts of the request
@@ -101,9 +101,6 @@ public final class RequestFactsReader {
 	 */
 	private static List<String> pathsOf(Operation operation, List<InvokerPath> valuePaths, RequestOutcome outcome,
 			Used used) {
-		if (outcome.reason() == null) {
-			return List.of();
-		}
 		return switch (outcome.reason()) {
 			case NO_VALUE -> valuePaths.stream().map(InvokerPath::text).toList();
 			case ERROR_CONDITION -> outcome.statusCode() == null ? List.of()
