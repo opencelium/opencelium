@@ -16,7 +16,7 @@ Before task 3, 1 mechanical PR moves the classes of `core.dispatch` into the pac
 - **Hand test:** 1. Make a workflow without settings and read it; expect `parallel` as 1 text in `appliedSettings`. 2. Save it with `skip`; expect `skip` as 1 text.
 - **Size:** approximately 120 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(execution): fail a run after its longest run time
 - **Criteria:** WRL-08

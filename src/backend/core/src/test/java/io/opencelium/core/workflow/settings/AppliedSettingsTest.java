@@ -14,12 +14,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.shared.AppliedSettings;
-import io.opencelium.core.workflow.shared.AppliedSettings.SecondStarts;
 import io.opencelium.core.workflow.shared.SecondStart;
 import io.opencelium.core.workflow.shared.WorkflowSettings;
 
 import static io.opencelium.core.workflow.shared.SecondStart.PARALLEL;
-import static io.opencelium.core.workflow.shared.SecondStart.SKIP;
 import static io.opencelium.core.workflow.shared.SecondStart.WAIT;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -31,8 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * one can be only an offset. A stored zone name that the installed Java does not know stays as it is.</li>
  * <li>The longest run time is the choice, or the admin limit without a choice. 1 hour of the limit is 3,600
  * seconds.</li>
- * <li>The second start has 1 value for each kind of start. Without a choice, a start from a schedule uses {@code skip},
- * and the 2 other starts use {@code wait}. A choice gives the 3 the same value.</li>
+ * <li>The second start is 1 value, which applies to each kind of start. It is the choice, or {@code parallel} without a
+ * choice.</li>
  * <li>The full log is off without a choice, and core keeps 2 full logs of successful runs and 3 of failed runs.</li>
  * </ul>
  * An admin limit applies to a choice and to a default above it. The host of each test has the time zone
@@ -51,19 +49,23 @@ class AppliedSettingsTest {
 	void appliedGivesEachDefaultWhenTheWorkflowHasNoChoiceAndTheInstallationIsNew() {
 		AppliedSettings applied = service.applied(WorkflowSettings.NO_CHOICE, NEW_INSTALLATION);
 
-		assertThat(applied).isEqualTo(new AppliedSettings("Asia/Kathmandu", 86_400,
-				new SecondStarts(SKIP, WAIT, WAIT), new AppliedSettings.FullLog(false, 2, 3)));
+		assertThat(applied)
+			.extracting(AppliedSettings::timeZone, AppliedSettings::maxDurationSeconds, AppliedSettings::secondStart,
+					AppliedSettings::fullLog)
+			.containsExactly("Asia/Kathmandu", 86_400L, PARALLEL, new AppliedSettings.FullLog(false, 2, 3));
 	}
 
 	@Test
 	void appliedGivesEachChoiceWhenTheWorkflowHasEachSettingInsideTheLimits() {
-		WorkflowSettings choices = new WorkflowSettings("Europe/Berlin", 600L, PARALLEL,
+		WorkflowSettings choices = new WorkflowSettings("Europe/Berlin", 600L, WAIT,
 				new WorkflowSettings.FullLog(true, 4, 5));
 
 		AppliedSettings applied = service.applied(choices, new AdminSettings("Asia/Tashkent", 24, true, 10));
 
-		assertThat(applied).isEqualTo(new AppliedSettings("Europe/Berlin", 600,
-				new SecondStarts(PARALLEL, PARALLEL, PARALLEL), new AppliedSettings.FullLog(true, 4, 5)));
+		assertThat(applied)
+			.extracting(AppliedSettings::timeZone, AppliedSettings::maxDurationSeconds, AppliedSettings::secondStart,
+					AppliedSettings::fullLog)
+			.containsExactly("Europe/Berlin", 600L, WAIT, new AppliedSettings.FullLog(true, 4, 5));
 	}
 
 	@Test
@@ -129,11 +131,11 @@ class AppliedSettingsTest {
 
 	@ParameterizedTest
 	@EnumSource
-	void appliedGivesTheChoiceForEachKindOfStartWhenTheWorkflowHasASecondStart(SecondStart choice) {
+	void appliedGivesTheChoiceWhenTheWorkflowHasASecondStart(SecondStart choice) {
 		AppliedSettings applied = service.applied(
 				new WorkflowSettings(null, null, choice, WorkflowSettings.FullLog.NO_CHOICE), NEW_INSTALLATION);
 
-		assertThat(applied.secondStart()).isEqualTo(new SecondStarts(choice, choice, choice));
+		assertThat(applied.secondStart()).isEqualTo(choice);
 	}
 
 	/** Without a choice, the full log is off, so a permitted full log does not turn it on. */

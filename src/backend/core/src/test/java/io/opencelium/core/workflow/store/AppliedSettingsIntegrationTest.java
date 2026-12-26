@@ -67,9 +67,8 @@ class AppliedSettingsIntegrationTest {
 
 	private static final String TIME_ZONE = "workflows.time-zone";
 
-	/** The second start of a workflow without a choice. */
-	private static final Map<String, Object> DEFAULT_SECOND_START = Map.of("schedule", "skip", "webhook", "wait", "user",
-			"wait");
+	/** The second start of a workflow without a choice: 1 text, which applies to each kind of start. */
+	private static final String DEFAULT_SECOND_START = "parallel";
 
 	/** The full log of a workflow without a choice. */
 	private static final Map<String, Object> DEFAULT_FULL_LOG = Map.of("enabled", false, "keepSuccessful", 2,
@@ -79,15 +78,12 @@ class AppliedSettingsIntegrationTest {
 	private static final Map<String, Object> EACH_DEFAULT = Map.of("timeZone", TIME_ZONE_OF_THE_HOST,
 			"maxDurationSeconds", 86_400, "secondStart", DEFAULT_SECOND_START, "fullLog", DEFAULT_FULL_LOG);
 
-	/** The settings of {@link WorkflowFixture#withEachSetting()}. */
+	/**
+	 * The settings of {@link WorkflowFixture#withEachSetting()}. The applied settings are the same while no choice is
+	 * above an admin limit.
+	 */
 	private static final Map<String, Object> EACH_CHOICE = Map.of("timeZone", "Europe/Berlin", "maxDurationSeconds",
 			600, "secondStart", "parallel", "fullLog",
-			Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5));
-
-	/** The applied settings of {@link WorkflowFixture#withEachSetting()} while no choice is above an admin limit. */
-	private static final Map<String, Object> EACH_CHOICE_APPLIED = Map.of("timeZone", "Europe/Berlin",
-			"maxDurationSeconds", 600, "secondStart",
-			Map.of("schedule", "parallel", "webhook", "parallel", "user", "parallel"), "fullLog",
 			Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5));
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -170,7 +166,7 @@ class AppliedSettingsIntegrationTest {
 
 		String key = WorkflowRequests.keyOf(make(owner, WorkflowFixture.withEachSetting()));
 
-		assertThat(readBy(owner, key)).containsEntry(APPLIED_SETTINGS, EACH_CHOICE_APPLIED)
+		assertThat(readBy(owner, key)).containsEntry(APPLIED_SETTINGS, EACH_CHOICE)
 			.containsEntry(SETTINGS, EACH_CHOICE);
 	}
 
@@ -252,7 +248,8 @@ class AppliedSettingsIntegrationTest {
 
 	/** The field has no rule, so also a value that no read form has is no error. */
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "{ \"timeZone\": \"Europe/Berlin\", \"maxDurationSeconds\": 60 }",
+	@ValueSource(strings = {
+			"{ \"timeZone\": \"Europe/Berlin\", \"maxDurationSeconds\": 60, \"secondStart\": \"skip\" }",
 			"{ \"timeZone\": \"+02:00\", \"secondStart\": \"queue\", \"colour\": \"red\" }", "5", "null" })
 	void makeCheckAndChangeIgnoreTheAppliedSettingsWhenTheBodyHasThem(String appliedSettings) {
 		LoggedInUser owner = aMember();
@@ -288,7 +285,7 @@ class AppliedSettingsIntegrationTest {
 		assertThat(change).as("the change").hasStatusOk();
 		assertThat(WorkflowRequests.fieldsOf(change)).as("the change")
 			.containsEntry(APPLIED_SETTINGS, Map.of("timeZone", TIME_ZONE_OF_THE_HOST, "maxDurationSeconds", 86_400,
-					"secondStart", Map.of("schedule", "skip", "webhook", "skip", "user", "skip"), "fullLog",
+					"secondStart", "skip", "fullLog",
 					Map.of("enabled", true, "keepSuccessful", 2, "keepFailed", 3)));
 		assertThat(patch).as("the patch").hasStatusOk();
 		assertThat(WorkflowRequests.fieldsOf(patch)).as("the patch")
@@ -305,7 +302,7 @@ class AppliedSettingsIntegrationTest {
 		StoredWorkflows.setField(mongo, key, "acl", List.of(userEntry(reader, "view")));
 
 		assertThat(readBy(reader, key)).containsEntry("access", "view")
-			.containsEntry(APPLIED_SETTINGS, EACH_CHOICE_APPLIED);
+			.containsEntry(APPLIED_SETTINGS, EACH_CHOICE);
 	}
 
 	/**

@@ -203,8 +203,7 @@ class WorkflowSettingsIntegrationTest {
 		readForm.put(SETTINGS, Map.of("timeZone", "Asia/Tashkent", "maxDurationSeconds", 600, "secondStart", "parallel",
 				"fullLog", Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5)));
 		readForm.put("appliedSettings", Map.of("timeZone", "Asia/Tashkent", "maxDurationSeconds", 600, "secondStart",
-				Map.of("schedule", "parallel", "webhook", "parallel", "user", "parallel"), "fullLog",
-				Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5)));
+				"parallel", "fullLog", Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5)));
 		assertThat(patch).as("the patch").hasStatusOk();
 		assertThat(etagsOf(patch)).as("the header ETag").containsExactly(SECOND_ETAG);
 		assertThat(WorkflowRequests.fieldsOf(patch)).as("the read form of the patch").isEqualTo(readForm);
