@@ -39,6 +39,18 @@ final class QuickJsCompiler {
 		return method instanceof CompileResult.Compiled ? function : method;
 	}
 
+	/**
+	 * Compiles a module that is only our own code.
+	 *
+	 * @throws IllegalStateException when QuickJS refuses the module, so it has a defect
+	 */
+	static byte[] compileOwnModule(String module, long memoryBytes) {
+		if (compiled(module, module, memoryBytes) instanceof CompileResult.Compiled(byte[] bytecode)) {
+			return bytecode;
+		}
+		throw new IllegalStateException("QuickJS does not accept a module of our own code.");
+	}
+
 	private static CompileResult compiled(String module, String code, long memoryBytes) {
 		ByteArrayOutputStream errors = QuickJsSandbox.output();
 		// The error output tells when a compile has no memory.

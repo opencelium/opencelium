@@ -11,8 +11,8 @@ import io.opencelium.common.transport.ReportedError;
  * @param code       the code of the reason, which does not change, for example {@code start-too-late}
  * @param message    the reason as a text for a person; it holds no secret and no value of a workflow
  * @param alias      the alias of the node; {@code null} for a reason for the full run
- * @param path       the JSON Pointer (RFC 6901) of the part of the node in the body of the workflow; {@code null} for a
- *                   reason for the full run
+ * @param path       the JSON Pointer (RFC 6901) of the part of the node or of the setting in the body of the workflow;
+ *                   {@code null} for each other reason for the full run
  * @param position   the index of the incorrect character or of the start of the incorrect part in the text of an
  *                   expression, from 0; {@code null} for each reason that is not in an expression, and for a reference in
  *                   an expression that the engine cannot read

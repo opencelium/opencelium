@@ -158,6 +158,10 @@ class QuickJsDateTest {
 			"2030-03-30T01:30Z | setDate(31) | 2030-03-31T01:30:00.000Z",
 			"2030-10-27T01:30Z | setMinutes(45) | 2030-10-27T00:45:00.000Z", "2030-01-15T07:00Z | setHours() | null",
 			"2030-01-15T07:00Z | setHours(9, undefined) | null", "2030-01-15T07:00Z | setDate(1e300) | null",
+			"2030-01-15T07:00Z | setUTCDate(NaN) | null", "2030-01-15T07:00Z | setUTCFullYear(NaN) | null",
+			"2030-01-15T07:00Z | setUTCHours(9, undefined) | null", "2030-01-15T07:00Z | setUTCMilliseconds(NaN) | null",
+			"2030-01-15T07:00Z | setUTCMinutes(NaN) | null", "2030-01-15T07:00Z | setUTCMonth(NaN) | null",
+			"2030-01-15T07:00Z | setUTCSeconds(NaN) | null", "2030-01-15T07:00Z | setFullYear() | null",
 			"no date | setHours(9) | null", "no date | setMonth(6) | null",
 			"no date | setFullYear(2030) | 2029-12-31T23:00:00.000Z" })
 	void runChangesTheLocalTimeWhenTheCodeCallsASetFunction(String before, String call, String after) {
@@ -286,12 +290,14 @@ class QuickJsDateTest {
 		assertResult(json, resultOf(BERLIN, "return " + expression + ";"));
 	}
 
-	/** Each function of a date for the local time, with the number of its parameters. */
+	/** Each function of a date for the local time, and each one that changes a date in UTC, with the number of its parameters. */
 	@Test
 	void runFindsEachFunctionWithTheNameAndTheParametersOfTheStandardWhenTheCodeListsThem() {
 		String functions = "getDate 0, getDay 0, getFullYear 0, getHours 0, getMilliseconds 0, getMinutes 0, getMonth 0, "
 				+ "getSeconds 0, getTimezoneOffset 0, getYear 0, setDate 1, setFullYear 3, setHours 4, setMilliseconds 1, "
-				+ "setMinutes 3, setMonth 2, setSeconds 2, setYear 1, toDateString 0, toLocaleDateString 0, "
+				+ "setMinutes 3, setMonth 2, setSeconds 2, setUTCDate 1, setUTCFullYear 3, setUTCHours 4, "
+				+ "setUTCMilliseconds 1, setUTCMinutes 3, setUTCMonth 2, setUTCSeconds 2, setYear 1, toDateString 0, "
+				+ "toLocaleDateString 0, "
 				+ "toLocaleString 0, toLocaleTimeString 0, toString 0, toTimeString 0";
 
 		assertEquals(functions, resultOf(BERLIN, """
@@ -347,8 +353,9 @@ class QuickJsDateTest {
 	}
 
 	/**
-	 * The code replaces each function of the objects that JavaScript uses for lists, texts, numbers and calls. The dates still
-	 * give the local time, so no function of the code gets a value of the script engine.
+	 * The code replaces each function of the objects that JavaScript uses for lists, texts, numbers and calls. It also gives
+	 * each object a function for a change of the field {@code 0}. The dates still give the local time, so no function of the
+	 * code gets a value of the script engine.
 	 */
 	@Test
 	void runGivesTheLocalTimeAndCallsNoFunctionOfTheCodeWhenTheCodeReplacedTheFunctionsOfJavaScript() {
@@ -370,6 +377,8 @@ class QuickJsDateTest {
 						    }
 						  }
 						}
+						defineProperty(Object.prototype, '0', { set() { calls++; } });
+						new Date(0).setFullYear();
 						const winter = new Date('2030-01-15T07:00Z');
 						const changed = new Date(2030, 0, 15, 8);
 						changed.setMonth(6);

@@ -34,6 +34,12 @@ enum MistakeCode {
 			+ " also when the workflow has it with an exponent. A script gets a large number as a text with all of its"
 			+ " digits. Set another number in the workflow."),
 
+	/** The Java of the engine does not know the time zone of a workflow with a script. */
+	UNKNOWN_TIME_ZONE(NodeErrorCode.INCORRECT_VALUE.text(), "The engine does not know the time zone of the workflow, and a"
+			+ " script needs it for its dates. The Java of the engine can have fewer time zones than the Java of core. Choose"
+			+ " another time zone in the settings of the workflow. If the workflow has no time zone of its own, ask an admin"
+			+ " for another value of the setting workflows.time-zone."),
+
 	/** The code of a script has a syntax error, or it closes its function. */
 	SCRIPT_SYNTAX("script-syntax", "The code of the script has a syntax error, or it is not the body of only 1 JavaScript"
 			+ " function. The field line gives the line in the code, when the script engine knows it. Correct the code in"

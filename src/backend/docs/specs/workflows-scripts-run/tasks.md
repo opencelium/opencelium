@@ -19,14 +19,7 @@ Before task 1, a refactoring PR moves the script engine with QuickJS into its ow
 - **Criteria:** WSR-06, WSR-07. **Status:** done
 
 ## Task 4: feat(execution): give a script the time zone of its workflow
-- **Criteria:** WSR-05
-- **Read:** plan: decision 1, Interfaces and contracts (the sandbox), Test strategy, Risks; architecture: decision 80; workflows-settings spec: the settings
-- **Function:** `Date` in a script uses the time zone in the applied settings of the workflow. Until this task, it uses UTC.
-- **Tests:** QuickJsDateTest (unit, `execution.script.quickjs`); RunScriptDateIntegrationTest (full application, `core.dispatch`)
-- **Hand test:** 1. Set the time zone `Europe/Berlin` in a workflow. 2. Return `new Date('2030-01-15T07:00:00Z').getHours()`; expect 8. 3. Use July; expect 9. 4. Return `new Date('2030-01-15T08:00').toISOString()`; expect 07:00.
-- **Size:** approximately 300 lines
-- **Depends on:** task 2
-- **Status:** in work
+- **Criteria:** WSR-05. **Status:** done
 
 ## Task 5: feat(execution): use a script as a value of a request
 - **Criteria:** WSR-02 (a body, a parameter, a header, `url`), WSR-06 (no request after an error)

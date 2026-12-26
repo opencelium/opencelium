@@ -157,7 +157,8 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	 * @param code       the code of the reason
 	 * @param message    the reason as a text for a person
 	 * @param alias      the alias of the node; {@code null} for a reason for the full run
-	 * @param path       the JSON Pointer of the part of the node; {@code null} for a reason for the full run
+	 * @param path       the JSON Pointer of the part of the node or of the setting of the workflow, as in {@link RunError};
+	 *                   {@code null} for each other reason
 	 * @param position   the index in the text of an expression, as in {@link RunError}; {@code null} for each other reason
 	 * @param line       the number of the line in the code of a script, as in {@link RunError}; {@code null} for each other
 	 *                   reason

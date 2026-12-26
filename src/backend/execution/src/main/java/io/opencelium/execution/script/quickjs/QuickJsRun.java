@@ -1,5 +1,6 @@
 package io.opencelium.execution.script.quickjs;
 
+import java.time.ZoneId;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -16,9 +17,9 @@ import run.endive.wasm.WasmEngineException;
  * Runs a compiled script 1 time in a new sandbox on the current thread. An interrupt of the thread stops it before its end
  * with an exception, also during the write of the inputs.
  * <p>
- * The sandbox has 4 host functions: one gives the inputs of this script, and each other one gets an end of it, its result or
- * its error. Only our own code in the sandbox knows them. Code that finds a way to them can read only its own inputs and
- * give only its own end.
+ * The sandbox has 5 host functions: one gives the inputs of this script, one gives the offsets of its time zone, and each
+ * other one gets an end of it, its result or its error. Only our own code in the sandbox knows them. Code that finds a way
+ * to them can read only its own inputs and the public data of its time zone, and give only its own end.
  * <p>
  * The code can throw the same error as QuickJS without memory, and it can also catch that error and go on. So a script is
  * above its memory only when 2 things are true: the sandbox did not get more memory, and the script ended with such an error
@@ -47,20 +48,21 @@ final class QuickJsRun {
 	 * of the script. So it is a part of the memory of the script, and the sandbox gets the rest.
 	 *
 	 * @param bytecode    the script, as {@link QuickJsCompiler} gives it
+	 * @param timeZone    the local time zone of {@code Date}
 	 * @param inputs      gives the JSON object with the value of each input, or nothing when the text would have more
 	 *                    characters than the number that it gets
 	 * @param memoryBytes the memory of the script
 	 * @return the result or the error as the sandbox gives it, or that the memory is not sufficient
 	 * @throws CancellationException when the thread is interrupted before the start of the sandbox
 	 */
-	static RunResult of(byte[] bytecode, LongFunction<Optional<String>> inputs, long memoryBytes) {
+	static RunResult of(byte[] bytecode, ZoneId timeZone, LongFunction<Optional<String>> inputs, long memoryBytes) {
 		Optional<String> written = inputs.apply(memoryBytes / COPIES_OF_THE_INPUTS);
 		if (Thread.currentThread().isInterrupted()) {
 			// The text is then possibly missing for this reason, and not because it is too long.
 			throw new CancellationException();
 		}
 		return written.filter(text -> bytesDuringTheChangeIntoUtf8(text) <= memoryBytes)
-			.map(text -> inASandbox(bytecode, text, memoryBytes - bytesOf(text)))
+			.map(text -> inASandbox(bytecode, timeZone, text, memoryBytes - bytesOf(text)))
 			.orElseGet(RunResult.AboveMemory::new);
 	}
 
@@ -90,10 +92,11 @@ final class QuickJsRun {
 			.sum();
 	}
 
-	private static RunResult inASandbox(byte[] bytecode, String inputs, long memoryBytes) {
+	private static RunResult inASandbox(byte[] bytecode, ZoneId timeZone, String inputs, long memoryBytes) {
 		AtomicBoolean noMoreMemory = new AtomicBoolean();
 		Builtins host = Builtins.builder(ScriptModule.HOST)
 			.addVoidToString(ScriptModule.INPUTS, () -> inputs)
+			.addStringToString(LocalDateModule.PERIOD, time -> OffsetPeriod.at(time, timeZone))
 			.addStringToVoid(ScriptModule.RESULT, json -> {
 				throw new ScriptEnd(new RunResult.Ended(
 						json.isEmpty() ? new ScriptOutcome.WrongResult() : new ScriptOutcome.Returned(json)));
@@ -108,6 +111,7 @@ final class QuickJsRun {
 		try (Engine engine = QuickJsSandbox.with(memoryBytes, () -> noMoreMemory.set(true), QuickJsSandbox.output())
 			.addBuiltins(host)
 			.build()) {
+			engine.exec(engine.writeCompiled(LocalDateModule.bytecode()));
 			engine.exec(engine.writeCompiled(bytecode));
 		}
 		catch (ScriptEnd end) {

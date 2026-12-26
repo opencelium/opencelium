@@ -1,5 +1,6 @@
 package io.opencelium.execution.script;
 
+import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -31,6 +32,8 @@ public final class ScriptRunner {
 
 	private final ScriptLimits limits;
 
+	private final ZoneId timeZone;
+
 	/** Only {@link #prepare} changes it, and the run calls that method before its branches start. */
 	private final Map<ScriptKey, PreparedScript> kept = new HashMap<>();
 
@@ -40,12 +43,14 @@ public final class ScriptRunner {
 	private final Lock scriptThatIsNotKept = new ReentrantLock();
 
 	/**
-	 * @param engine the script engine of the installation
-	 * @param limits the limits of the run for each script
+	 * @param engine   the script engine of the installation
+	 * @param limits   the limits of the run for each script
+	 * @param timeZone the local time zone of the dates in each script
 	 */
-	public ScriptRunner(RunScriptEngine engine, ScriptLimits limits) {
+	public ScriptRunner(RunScriptEngine engine, ScriptLimits limits, ZoneId timeZone) {
 		this.engine = engine;
 		this.limits = limits;
+		this.timeZone = timeZone;
 	}
 
 	/**
@@ -116,7 +121,7 @@ public final class ScriptRunner {
 	 * the script engine is examined.
 	 */
 	private ScriptOutcome outcomeOf(PreparedScript script, String code, Map<String, ?> inputs) {
-		return switch (engine.run(script, mostCharacters -> InputsText.of(inputs, mostCharacters))) {
+		return switch (engine.run(script, timeZone, mostCharacters -> InputsText.of(inputs, mostCharacters))) {
 			case ScriptOutcome.Returned(String json) when !RunJson.isValue(json) -> new ScriptOutcome.WrongResult();
 			case ScriptOutcome.Failed(String error, Integer line) ->
 				new ScriptOutcome.Failed(standardNameOf(error), isIn(code, line) ? line : null);

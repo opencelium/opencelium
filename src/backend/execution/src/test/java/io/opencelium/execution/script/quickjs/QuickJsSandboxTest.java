@@ -24,6 +24,7 @@ import io.opencelium.execution.script.WaitBudget;
 
 import static io.opencelium.execution.testsupport.fixture.JsonFixture.inputsOf;
 import static io.opencelium.execution.testsupport.fixture.JsonFixture.valueOf;
+import static java.time.ZoneOffset.UTC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -125,18 +126,18 @@ class QuickJsSandboxTest {
 				return 5;""", "title");
 		PreparedScript second = prepared("""
 				return [ typeof kept, typeof title, typeof {}.kept, typeof console.kept, [1, 2].map(n => n + 1) ];""");
-		ENGINE.run(first, inputsOf("{ \"title\": \"Printer\" }"));
+		ENGINE.run(first, UTC, inputsOf("{ \"title\": \"Printer\" }"));
 
 		assertEquals(valueOf("[ \"undefined\", \"undefined\", \"undefined\", \"undefined\", [2, 3] ]"),
-				resultOf(ENGINE.run(second, inputsOf("{}"))));
+				resultOf(ENGINE.run(second, UTC, inputsOf("{}"))));
 	}
 
 	@Test
 	void runFindsNothingOfTheFirstCallWhenTheSamePreparedScriptRunsAgain() {
 		PreparedScript script = prepared("globalThis.calls = (globalThis.calls ?? 0) + 1;\nreturn globalThis.calls;");
 
-		assertEquals(1, resultOf(ENGINE.run(script, inputsOf("{}"))));
-		assertEquals(1, resultOf(ENGINE.run(script, inputsOf("{}"))));
+		assertEquals(1, resultOf(ENGINE.run(script, UTC, inputsOf("{}"))));
+		assertEquals(1, resultOf(ENGINE.run(script, UTC, inputsOf("{}"))));
 	}
 
 	/** The object with an error in its text form shows that the text has no effect on the run. */
@@ -167,7 +168,7 @@ class QuickJsSandboxTest {
 
 	/** @return the result of a code without inputs, as a value of Java */
 	private static Object resultOf(String code) {
-		return resultOf(ENGINE.run(prepared(code), inputsOf("{}")));
+		return resultOf(ENGINE.run(prepared(code), UTC, inputsOf("{}")));
 	}
 
 	private static Object resultOf(ScriptOutcome outcome) {

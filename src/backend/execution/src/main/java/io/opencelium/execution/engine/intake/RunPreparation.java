@@ -1,6 +1,8 @@
 package io.opencelium.execution.engine.intake;
 
 import java.time.Clock;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -37,15 +39,17 @@ public final class RunPreparation {
 
 	/**
 	 * Makes the script runner of 1 run. {@link #errorsOf} prepares the scripts of the run with it, and the execution of the
-	 * same run then runs them without a second preparation.
+	 * same run then runs them without a second preparation. An unknown time zone gives no exception here: {@link #errorsOf}
+	 * reports it for each workflow with a script, so no script runs then.
 	 *
-	 * @param message the data of the run, with the limits of its scripts
+	 * @param message the data of the run, with the limits of its scripts and their time zone
 	 * @return the script runner, which has no script yet; empty when the host application has no script engine
 	 */
 	Optional<ScriptRunner> scriptsOf(JobMessage message) {
 		RunLimits limits = message.limits();
+		ZoneId timeZone = RunTimeZone.of(message).orElse(ZoneOffset.UTC);
 		return scriptEngine.map(engine -> new ScriptRunner(engine,
-				new ScriptLimits(limits.maxScriptSeconds(), limits.maxScriptMemoryMb())));
+				new ScriptLimits(limits.maxScriptSeconds(), limits.maxScriptMemoryMb()), timeZone));
 	}
 
 	/**
@@ -68,6 +72,9 @@ public final class RunPreparation {
 	 * error has the code and the path that the same mistake gets at the save of a workflow. A syntax error has its line when
 	 * the script engine gives it. After the first code above a limit, the script engine gets no more codes, because each of
 	 * them could need the full time too.</li>
+	 * <li>The Java of the engine does not know the time zone in the applied settings of a workflow with a script. This gives
+	 * {@code incorrect-value} with the path {@code /settings/timeZone} and without an alias. It is 1 error for all scripts of
+	 * the workflow, also after 100 other mistakes.</li>
 	 * <li>A script without a mistake that gives a value of a request or of a condition gives {@code script-not-supported},
 	 * because the engine runs only the scripts of the script nodes. Without a script engine, each script gives this error,
 	 * also after 100 other mistakes. It is 1 error for all scripts of the workflow, without an alias and without a path, and
