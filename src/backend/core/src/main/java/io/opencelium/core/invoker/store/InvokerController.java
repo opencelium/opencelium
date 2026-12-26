@@ -34,6 +34,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import io.opencelium.core.auth.InUserLine;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.MemberOnly;
 import io.opencelium.core.authz.TenantAdminOnly;
@@ -162,6 +163,7 @@ class InvokerController {
 	 * rule is the rule of both methods.
 	 */
 	@MemberOnly
+	@InUserLine
 	@PostMapping(PATH)
 	@Operation(summary = "Upload invoker files or make an invoker",
 			description = "An upload is a multipart request with 1 to " + InvokerConfig.MAX_UPLOAD_FILES + " XML"
@@ -216,6 +218,7 @@ class InvokerController {
 	@ApiResponse(responseCode = "500", description = "upload-failed: the upload ended with an unexpected error. The"
 			+ " invokers of the files before the error are kept. make-failed: the make ended with an unexpected error."
 			+ " Read the list of the invokers to see whether core kept the invoker.")
+	@ApiResponse(responseCode = "503", description = InvokerError.BUSY_TEXT)
 	ResponseEntity<?> upload(@AuthenticationPrincipal UserPrincipal principal, HttpServletRequest request) {
 		try {
 			List<UploadResult> results = invokers.upload(principal, reader.read(request), permitsReplace(request));
@@ -239,6 +242,7 @@ class InvokerController {
 	 * an exception can hold one: the log line holds only the class of the exception.
 	 */
 	@MemberOnly
+	@InUserLine
 	@PostMapping(path = PATH, consumes = MediaType.APPLICATION_JSON_VALUE)
 	@Hidden
 	ResponseEntity<?> make(@AuthenticationPrincipal UserPrincipal principal, InputStream body) {
@@ -282,6 +286,7 @@ class InvokerController {
 	 * The list is a JSON array without pages, with 1 item for each invoker that the OpenCelium user owns and for each
 	 * invoker that is shared with the user.
 	 */
+	@InUserLine
 	@GetMapping(PATH)
 	@Operation(summary = "List the invokers",
 			description = "A JSON array without pages, in the order of the invoker names: 1 item for each invoker that"
@@ -295,6 +300,7 @@ class InvokerController {
 	@ApiResponse(responseCode = "200", description = "The invokers.")
 	@ApiResponse(responseCode = "403", description = "access-denied: the query parameter all=true, and the OpenCelium"
 			+ " user does not pass the permission rule tenant admin.")
+	@ApiResponse(responseCode = "503", description = InvokerError.BUSY_TEXT)
 	List<ListItem> list(@AuthenticationPrincipal UserPrincipal principal) {
 		return invokers.list(principal).stream().map(ListItem::of).toList();
 	}
@@ -305,6 +311,7 @@ class InvokerController {
 	 * {@code all} with the value {@code true} selects this list; without it, the tenant admin gets {@link #list}.
 	 */
 	@TenantAdminOnly
+	@InUserLine
 	@GetMapping(path = PATH, params = ALL_INVOKERS)
 	@Hidden
 	List<ListItem> listAll(@AuthenticationPrincipal UserPrincipal principal) {
@@ -318,6 +325,7 @@ class InvokerController {
 	 * {@code icon}, which is the fingerprint of the icon of the invoker, or {@code null} without an icon. The responses
 	 * to a change have no such field.
 	 */
+	@InUserLine
 	@GetMapping(KEY_PATH)
 	@Operation(summary = "Read an invoker",
 			description = "Gives the JSON form of the invoker and the field icon, to an OpenCelium user with the access"
@@ -329,6 +337,7 @@ class InvokerController {
 					schema = @Schema(implementation = InvokerApiDocs.InvokerForm.class)))
 	@ApiResponse(responseCode = "404", description = "invoker-not-found: no invoker has the key, or the OpenCelium user"
 			+ " has no access level on it.")
+	@ApiResponse(responseCode = "503", description = InvokerError.BUSY_TEXT)
 	ResponseEntity<?> read(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The invoker key.") @PathVariable String key) {
 		return invokers.readWithIcon(principal, key)
@@ -363,6 +372,7 @@ class InvokerController {
 	 * An {@link IOException} of the response stream, for example a client that closed the connection, holds no value of
 	 * a file and goes to the container as it is.
 	 */
+	@InUserLine
 	@PostMapping(DOWNLOAD_PATH)
 	@Operation(summary = "Download invoker files",
 			description = "Gives the XML file of 1 invoker, or the ZIP file " + ZIP_FILE_NAME + " with the XML file of"
@@ -387,6 +397,7 @@ class InvokerController {
 	@ApiResponse(responseCode = "500", description = "download-failed: the download ended with an unexpected error"
 			+ " before the first byte of the response. After the first byte, the connection closes without an error"
 			+ " response.")
+	@ApiResponse(responseCode = "503", description = InvokerError.BUSY_TEXT)
 	ResponseEntity<?> download(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(hidden = true) InputStream body, HttpServletResponse response) throws IOException {
 		Optional<DownloadRequest> request = DownloadRequest.read(body);

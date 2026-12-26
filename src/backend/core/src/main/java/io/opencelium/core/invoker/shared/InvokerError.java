@@ -89,6 +89,13 @@ public enum InvokerError {
 			"An upload must be a multipart request with the media type multipart/form-data, and a make must have the"
 					+ " media type application/json."),
 
+	/**
+	 * Core still handles another invoker request of the OpenCelium user, and it did not end in time, or too many requests
+	 * of the user wait already. Core kept nothing, and the same request can succeed later.
+	 */
+	INVOKERS_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "invokers-busy",
+			"Core still works on another invoker request of this user. Core kept nothing. Try again later."),
+
 	/** The check ended with an unexpected error. */
 	CHECK_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "check-failed", "The check of the invoker file failed."),
 
@@ -235,6 +242,12 @@ public enum InvokerError {
 	 * cannot read a stored invoker. A download that fails after the first byte has no error response.
 	 */
 	DOWNLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "download-failed", "The download of the invoker files failed.");
+
+	/** The text of {@link #INVOKERS_BUSY} for the API documentation. */
+	public static final String BUSY_TEXT = "invokers-busy: core handles only 1 invoker request at a time for each"
+			+ " OpenCelium user: a list, a read, a check, an upload, a make, a change or a download. This request waited 5"
+			+ " seconds for the end of another one, or too many requests of the user wait already. Core keeps nothing. Try"
+			+ " again later.";
 
 	public static final String CODE_FIELD = "code";
 

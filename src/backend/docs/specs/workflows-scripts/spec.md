@@ -131,7 +131,7 @@ Each other rule for a reference of the workflows spec applies. Only a script nod
 - Core examines the code only in a new or changed node (workflows spec). Thus a new script engine does not stop the save of a stored script.
 - After the first check above the time or the memory limit, core examines the code of no more scripts.
 - Core examines only a few scripts at the same time. A request that waits longer than the limit gets the status code 503, and core keeps nothing. The reason: saves that wait must not hold each thread of core.
-- A second request of the same OpenCelium user waits for the end of the first check. This wait is a part of the wait for a free place. The reason: 1 OpenCelium user must not use all places.
+- A second request of the same OpenCelium user waits for the end of the first one (workflows spec). The reason: 1 OpenCelium user must not use all places.
 - Error 2 also has the field `line`, the number of the line in the code, from 1. An error in a regular expression can have no `line`, because the script engine gives none.
 - Core uses the script engine that also runs the script. Thus each installation has 1 JavaScript for the check and for the run.
 - The `message` of error 2 gives the cause as the script engine gives it. It can hold a word of the code, because only the sender reads it.

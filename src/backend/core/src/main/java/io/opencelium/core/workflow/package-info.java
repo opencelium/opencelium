@@ -66,8 +66,9 @@
  * <b>Shared by the parts:</b> {@code shared} holds the strict reader of the JSON body of a workflow and of a JSON Patch
  * with their size limit, the comparison of 2 JSON values, the choices and the applied settings of a workflow, the values
  * of the admin settings with the setting keys of the admin limits, the check of a zone name, the form of the body of a
- * workflow in the OpenAPI document, the read form, the JSON form of the errors and the warnings, the error responses, and
- * the exception for scripts that got no check in time. It uses no other part.
+ * workflow in the OpenAPI document, the read form, the JSON form of the errors and the warnings, the error responses,
+ * the line of the requests of each OpenCelium user, and the exception for scripts that got no check in time. It uses no
+ * other part.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

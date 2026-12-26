@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.opencelium.core.auth.InUserLine;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.MemberOnly;
 import io.opencelium.core.authz.TenantAdminOnly;
@@ -83,6 +84,7 @@ class WorkflowController {
 	 * @throws IOException when the connection to the HTTP client fails during the read of the body
 	 */
 	@MemberOnly
+	@InUserLine
 	@PostMapping(PATH)
 	@Operation(summary = "Make a workflow",
 			description = "Makes a workflow with a name and a draft. The OpenCelium user is its owner. A new workflow has no"
@@ -123,8 +125,8 @@ class WorkflowController {
 	@ApiResponse(responseCode = "500", description = "make-failed: the make ended with an unexpected error. Core can"
 			+ " have kept the workflow, or not.")
 	@ApiResponse(responseCode = "503", description = "scripts-busy: core examines the code of only a few scripts at the"
-			+ " same time, and the scripts of only 1 request of each OpenCelium user. The scripts of the body waited longer"
-			+ " than 5 seconds together. Core keeps nothing. Try again later.")
+			+ " same time. The scripts of the body waited longer than 5 seconds together. Core keeps nothing. Try again"
+			+ " later. " + WorkflowError.BUSY_TEXT)
 	ResponseEntity<?> make(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) String contentType,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_LENGTH, required = false) Long contentLength,
@@ -145,6 +147,7 @@ class WorkflowController {
 		}
 	}
 
+	@InUserLine
 	@GetMapping(PATH + "/{key}")
 	@Operation(summary = "Read a workflow",
 			description = "Gives the read form of the workflow to each OpenCelium user with the access level view or higher"
@@ -166,6 +169,7 @@ class WorkflowController {
 	@ApiResponse(responseCode = "404", description = "workflow-not-found: no workflow has the key, or the OpenCelium user"
 			+ " has no access to it.")
 	@ApiResponse(responseCode = "500", description = "read-failed: the read ended with an unexpected error.")
+	@ApiResponse(responseCode = "503", description = WorkflowError.BUSY_TEXT)
 	ResponseEntity<?> read(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The workflow key.") @PathVariable String key) {
 		try {
@@ -196,6 +200,7 @@ class WorkflowController {
 				: WorkflowError.NOT_FOUND.response();
 	}
 
+	@InUserLine
 	@GetMapping(PATH)
 	@Operation(summary = "List the workflows",
 			description = "A JSON array without pages, in the order of the workflow names, not case-sensitive: 1 entry for"
@@ -214,6 +219,7 @@ class WorkflowController {
 					array = @ArraySchema(schema = @Schema(implementation = ListItem.class))))
 	@ApiResponse(responseCode = "403", description = "access-denied: the query parameter all=true, and the OpenCelium"
 			+ " user does not pass the permission rule tenant admin.")
+	@ApiResponse(responseCode = "503", description = WorkflowError.BUSY_TEXT)
 	List<ListItem> list(@AuthenticationPrincipal UserPrincipal principal) {
 		return workflows.list(principal).stream().map(ListItem::of).toList();
 	}
@@ -224,6 +230,7 @@ class WorkflowController {
 	 * with the value {@code true} selects this list.
 	 */
 	@TenantAdminOnly
+	@InUserLine
 	@GetMapping(path = PATH, params = ALL_WORKFLOWS)
 	@Hidden
 	List<ListItem> listAll(@AuthenticationPrincipal UserPrincipal principal) {

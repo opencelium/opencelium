@@ -86,6 +86,13 @@ public enum WorkflowError {
 			"The header If-Match is not the revision number of the workflow. Read the workflow again."),
 
 	/**
+	 * Core still handles another workflow request of the OpenCelium user, and it did not end in time, or too many requests
+	 * of the user wait already. Core kept nothing, and the same request can succeed later.
+	 */
+	WORKFLOWS_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "workflows-busy",
+			"Core still works on another workflow request of this user. Core kept nothing. Try again later."),
+
+	/**
 	 * Core examines the code of only a few scripts at the same time, and the scripts of the request waited for a free place
 	 * longer than the limit. Core kept nothing, and the same request can succeed later.
 	 */
@@ -111,6 +118,11 @@ public enum WorkflowError {
 
 	/** The read ended with an unexpected error. The text says nothing of the cause, as for a check that failed. */
 	READ_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "read-failed", "The read of the workflow failed.");
+
+	/** The text of {@link #WORKFLOWS_BUSY} for the API documentation. */
+	public static final String BUSY_TEXT = "workflows-busy: core handles only 1 workflow request at a time for each"
+			+ " OpenCelium user: a list, a read, a check, a make or a change. This request waited 5 seconds for the end of"
+			+ " another one, or too many requests of the user wait already. Core keeps nothing. Try again later.";
 
 	static final String CODE_FIELD = "code";
 

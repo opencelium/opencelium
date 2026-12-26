@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.opencelium.core.auth.InUserLine;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
@@ -100,9 +101,9 @@ class WorkflowEditController {
 	private static final String CHANGE_FAILED_TEXT = "change-failed: the change ended with an unexpected error. Read the"
 			+ " workflow again to see whether core kept the change.";
 
-	private static final String SCRIPTS_BUSY_TEXT = "scripts-busy: core examines the code of only a few scripts at the same"
-			+ " time, and the scripts of only 1 request of each OpenCelium user. The new and changed scripts of the workflow"
-			+ " waited longer than 5 seconds together. Core keeps no change. Try again later.";
+	private static final String BUSY_TEXT = "scripts-busy: core examines the code of only a few scripts at the same"
+			+ " time. The new and changed scripts of the workflow waited longer than 5 seconds together. Core keeps no"
+			+ " change. Try again later. " + WorkflowError.BUSY_TEXT;
 
 	private static final Log log = LogFactory.getLog(WorkflowEditController.class);
 
@@ -113,8 +114,9 @@ class WorkflowEditController {
 	}
 
 	/**
-	 * The status codes come in this order: 404 and 403 of the access, 401 and 403 of the stored sender, 428 and 412 of the
-	 * revision number, 415, 413 and 400 of the body, 503 of its scripts, and then 409 of the name.
+	 * The status codes come in this order: 503 of the line of the sender, 404 and 403 of the access, 401 and 403 of the
+	 * stored sender, 428 and 412 of the revision number, 415, 413 and 400 of the body, 503 of its scripts, and then 409
+	 * of the name.
 	 *
 	 * @param ifMatch       the header {@code If-Match}; {@code null} for a request without it
 	 * @param contentType   the media type of the body; {@code null} for a request without it
@@ -122,6 +124,7 @@ class WorkflowEditController {
 	 * @param body          the body of the request, which the service reads only after the access and the revision number
 	 * @throws IOException when the connection to the HTTP client fails during the read of the body
 	 */
+	@InUserLine
 	@PutMapping(KEY_PATH)
 	@Operation(summary = "Change a workflow",
 			description = "Replaces the name, the description, the settings and the draft of a workflow with those of the"
@@ -165,7 +168,7 @@ class WorkflowEditController {
 			+ " application/json.")
 	@ApiResponse(responseCode = "428", description = REVISION_REQUIRED_TEXT)
 	@ApiResponse(responseCode = "500", description = CHANGE_FAILED_TEXT)
-	@ApiResponse(responseCode = "503", description = SCRIPTS_BUSY_TEXT)
+	@ApiResponse(responseCode = "503", description = BUSY_TEXT)
 	ResponseEntity<?> change(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The workflow key.") @PathVariable String key,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
@@ -185,6 +188,7 @@ class WorkflowEditController {
 	 * @param body          the body of the request, which the service reads only after the access and the revision number
 	 * @throws IOException when the connection to the HTTP client fails during the read of the body
 	 */
+	@InUserLine
 	@PatchMapping(KEY_PATH)
 	@Operation(summary = "Change some parts of a workflow",
 			description = "Changes only the parts of the paths of a JSON Patch (RFC 6902). A path is a JSON Pointer (RFC"
@@ -228,7 +232,7 @@ class WorkflowEditController {
 			+ BodyReader.JSON_PATCH + ". The media type application/json is not permitted either.")
 	@ApiResponse(responseCode = "428", description = REVISION_REQUIRED_TEXT)
 	@ApiResponse(responseCode = "500", description = CHANGE_FAILED_TEXT)
-	@ApiResponse(responseCode = "503", description = SCRIPTS_BUSY_TEXT)
+	@ApiResponse(responseCode = "503", description = BUSY_TEXT)
 	ResponseEntity<?> patch(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The workflow key.") @PathVariable String key,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
