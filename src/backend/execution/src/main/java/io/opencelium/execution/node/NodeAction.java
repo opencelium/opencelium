@@ -22,6 +22,7 @@ import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.request.FullOutcome;
 import io.opencelium.execution.request.RequestClient;
+import io.opencelium.execution.script.ScriptRunner;
 
 /**
  * The action of a node that sends a request. The engine prepares each node 1 time for a run. For each execution, it fills
@@ -195,6 +196,33 @@ public final class NodeAction {
 	 */
 	public NodeFillResult fill(PreparedNode node, List<Integer> round, RunValues values) {
 		return NodeFill.of(node, round, values, calculation);
+	}
+
+	/**
+	 * Fills a prepared node as {@link #fill(PreparedNode, List, RunValues)} does, also a node with scripts. A script can give
+	 * the full URL of the node, a path parameter, a query parameter, a header, the full body, or a value at each depth of the
+	 * body.
+	 * <p>
+	 * Each script runs 1 time in this call. {@link #send} uses the same result for each page and for a repeated request. The
+	 * result follows the rules of a value that is only 1 expression, and the result of a script in {@code url} is the full
+	 * URL. A result is only data too: the action reads no reference, no placeholder and no {@code :name} in it. The filled
+	 * request has the result at the place of the script.
+	 * <p>
+	 * An input keeps the JSON type of its value, and a placeholder in it is only text. When an input is incorrect, the script
+	 * does not start, and each incorrect input gives 1 error with its full place. A script without a value gives 1 error at
+	 * the script, whose path ends with {@code /$oc_script}. After a script above a limit, no other script of the node starts,
+	 * and the action examines the other fields. A field that does not accept a result has the error of the field.
+	 *
+	 * @param node    the prepared node, which does not change
+	 * @param round   the current rounds of the LOOPs around the node, from the outer LOOP to the inner LOOP; empty for a
+	 *                node outside a LOOP
+	 * @param values  the values that the node and the inputs of its scripts read in these rounds
+	 * @param scripts runs the scripts of the run; empty when the engine has no script engine, and the node then has no
+	 *                script
+	 * @return the node for its send, or the errors of all its fields together, each with the round
+	 */
+	public NodeFillResult fill(PreparedNode node, List<Integer> round, RunValues values, Optional<ScriptRunner> scripts) {
+		throw new UnsupportedOperationException();
 	}
 
 	/**

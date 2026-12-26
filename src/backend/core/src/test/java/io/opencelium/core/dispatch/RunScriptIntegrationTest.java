@@ -62,14 +62,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The run then fails before its first request, and the run record shows each mistake at its place: {@code secret-place} at an
  * input, {@code script-syntax} at a code, with the line, and {@code script-outside-limits} at a code that needs more memory
  * than the setting permits.</li>
- * <li>The engine cannot run a script that gives a value of a request or of a condition yet. Such a script without a mistake
- * fails the run before its first request too, with the code {@code script-not-supported}. This reason is for the full run,
- * so it has no alias and no path. After a change that removes the script, the next run of the same workflow is
- * completed.</li>
+ * <li>The engine cannot run a script that gives a condition or the items of a LOOP yet. Such a script without a mistake fails
+ * the run before its first request too, with the code {@code script-not-supported}. This reason is for the full run, so it
+ * has no alias and no path. After a change that removes the script, the next run of the same workflow is completed.</li>
  * </ul>
  * The response to the start shows the run record from before the engine got the run, so each test reads the run record
  * after the end of the run. The clock of the application does not move. The default admin of the setup makes and starts
- * each workflow. {@link RunScriptLogTest} has the protection of the values.
+ * each workflow. {@link RunRequestScriptIntegrationTest} has the scripts that give a value of a request, and
+ * {@link RunScriptLogTest} has the protection of the values.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -225,9 +225,12 @@ class RunScriptIntegrationTest {
 		assertNoRequest();
 	}
 
-	/** The script gives a value in the body of {@code notify_1}, a node in a branch of a Parallel in the LOOP. */
+	/**
+	 * The script gives a value in the body of {@code notify_1}, a node in a branch of a Parallel in the LOOP. The engine can
+	 * run this script, but not the LOOP around it.
+	 */
 	@Test
-	void readGivesTheErrorsOfTheScriptAndOfTheLoopWhenAFieldOfANodeInTheLoopIsAScript() {
+	void readGivesOnlyTheErrorOfTheLoopWhenAFieldOfANodeInTheLoopIsAScript() {
 		ObjectNode workflow = WorkflowFixture.withEachBlock();
 		WorkflowFixture.setRequestBody(workflow, "notify_1", """
 				{ "text": { "$oc_script": { "code": "return 'CI';" } } }
@@ -237,27 +240,35 @@ class RunScriptIntegrationTest {
 
 		assertThat(failed).as("the run record").containsEntry("state", "failed").containsEntry("startedAt", null);
 		assertThat(errorsOf(failed)).as("the errors")
-			.satisfiesExactlyInAnyOrder(RunScriptIntegrationTest::assertScriptNotSupported,
-					error -> assertThat(error).containsEntry("code", "loop-not-supported").containsEntry("alias", "loop_1"));
+			.singleElement()
+			.satisfies(error -> assertThat(error).containsEntry("code", "loop-not-supported")
+				.containsEntry("alias", "loop_1"));
 		assertNoRequest();
 	}
 
-	/** The body of the third node holds the script of the first run. A text then takes the place of the script. */
+	/** An expression takes the place of the script. The body of {@code notify_1} has the key of a script only as a text. */
 	@Test
-	void readGivesTheCompletedRunWhenAChangeRemovedTheOnlyScriptAfterAFailedRun() {
-		ObjectNode workflow = WorkflowFixture.withASequence();
-		WorkflowFixture.setRequestBody(workflow, "notify_1", """
-				{ "text": { "$oc_script": { "code": "return 'CI';" } } }
+	void readGivesTheCompletedRunWhenAChangeRemovedTheScriptOfTheConditionAfterAFailedRun() {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("getTickets_1", """
+				{ "type": "request", "method": "GET", "url": "https://api.example.com/tickets" }
 				""");
-		String key = make(workflow);
+		nodes.put("if_1", """
+				{ "type": "if", "condition": { "$oc_script": { "code": "return true;" } } }
+				""");
+		nodes.put("notify_1", """
+				{ "type": "request", "method": "POST", "url": "https://api.example.com/messages",
+				  "request": { "body": { "text": "$oc_script {#getTickets_1.rs.body.$.id}" } } }
+				""");
+		String key = make(WorkflowFixture.withNodes(nodes));
 		Map<String, Object> failed = RunRequests.awaitTheEnd(mvc, start(key));
 		assertThat(errorsOf(failed)).as("the errors of the run with the script")
 			.singleElement()
 			.satisfies(RunScriptIntegrationTest::assertScriptNotSupported);
 		assertNoRequest();
 		assertThat(WorkflowRequests.patch(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), key, "\"1\"", """
-				[ { "op": "replace", "path": "/draft/nodes/notify_1/request/body/text",
-				    "value": "$oc_script {#createCI_1.rs.body.$.id}" } ]
+				[ { "op": "replace", "path": "/draft/nodes/if_1/condition",
+				    "value": "{#getTickets_1.rs.body.$.id} > 9000" } ]
 				""")).as("the change of the workflow").hasStatusOk();
 
 		Map<String, Object> completed = RunRequests.awaitTheEnd(mvc, start(key));

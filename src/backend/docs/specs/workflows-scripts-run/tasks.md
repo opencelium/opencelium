@@ -29,7 +29,7 @@ Before task 1, a refactoring PR moves the script engine with QuickJS into its ow
 - **Hand test:** 1. Put a script that returns a number into a body; expect a JSON number at the server. 2. Use a script as `url` with an accepted address; expect the request. 3. Return another address; expect `new-address` and no request. 4. Let the script fail; expect `failed` and no request.
 - **Size:** approximately 500 lines. The plan names no seam.
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 6: feat(execution): use a script as the condition of an if node
 - **Criteria:** WSR-02 (`condition`)

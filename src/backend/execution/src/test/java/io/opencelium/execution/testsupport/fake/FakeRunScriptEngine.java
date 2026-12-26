@@ -29,7 +29,7 @@ public final class FakeRunScriptEngine implements RunScriptEngine {
 
 	private final Function<String, ScriptPreparation> resultOf;
 
-	private final ScriptOutcome outcome;
+	private final Function<String, ScriptOutcome> outcomeOf;
 
 	private long mostCharacters = 1_000_000;
 
@@ -39,9 +39,9 @@ public final class FakeRunScriptEngine implements RunScriptEngine {
 
 	private final List<Run> runs = new ArrayList<>();
 
-	private FakeRunScriptEngine(Function<String, ScriptPreparation> resultOf, ScriptOutcome outcome) {
+	private FakeRunScriptEngine(Function<String, ScriptPreparation> resultOf, Function<String, ScriptOutcome> outcomeOf) {
 		this.resultOf = resultOf;
-		this.outcome = outcome;
+		this.outcomeOf = outcomeOf;
 	}
 
 	/** Each code gets the same result. */
@@ -51,7 +51,7 @@ public final class FakeRunScriptEngine implements RunScriptEngine {
 
 	/** Each code gets the result of the function, and each run of a script gives the JSON value {@code null}. */
 	public static FakeRunScriptEngine thatGives(Function<String, ScriptPreparation> resultOf) {
-		return new FakeRunScriptEngine(resultOf, new ScriptOutcome.Returned("null"));
+		return new FakeRunScriptEngine(resultOf, _ -> new ScriptOutcome.Returned("null"));
 	}
 
 	/** Each code is correct, and each run of a script has the same outcome. */
@@ -59,9 +59,23 @@ public final class FakeRunScriptEngine implements RunScriptEngine {
 		return thatRuns(outcome, SMALL_SIZE);
 	}
 
+	/**
+	 * Each code is correct, and each run of a script returns the same value.
+	 *
+	 * @param json the value as JSON
+	 */
+	public static FakeRunScriptEngine returning(String json) {
+		return thatRuns(new ScriptOutcome.Returned(json));
+	}
+
 	/** @param sizeInBytes the size of each prepared script */
 	public static FakeRunScriptEngine thatRuns(ScriptOutcome outcome, long sizeInBytes) {
-		return new FakeRunScriptEngine(code -> prepared(code, sizeInBytes), outcome);
+		return new FakeRunScriptEngine(code -> prepared(code, sizeInBytes), _ -> outcome);
+	}
+
+	/** Each code is correct, and each run of a script has the outcome that the function gives for its code. */
+	public static FakeRunScriptEngine thatRuns(Function<String, ScriptOutcome> outcomeOf) {
+		return new FakeRunScriptEngine(code -> prepared(code, SMALL_SIZE), outcomeOf);
 	}
 
 	/** @param characters the most characters that this script engine accepts for the inputs of a script */
@@ -106,8 +120,12 @@ public final class FakeRunScriptEngine implements RunScriptEngine {
 	@Override
 	public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs) {
 		Optional<String> text = inputs.apply(mostCharacters);
-		text.ifPresent(json -> runs.add(new Run(((Script) script).code(), json)));
-		return text.isPresent() ? outcome : TOO_LARGE_INPUTS;
+		if (text.isEmpty()) {
+			return TOO_LARGE_INPUTS;
+		}
+		String code = ((Script) script).code();
+		runs.add(new Run(code, text.get()));
+		return outcomeOf.apply(code);
 	}
 
 	/**

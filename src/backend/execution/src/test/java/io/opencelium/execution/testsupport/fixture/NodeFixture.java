@@ -4,6 +4,7 @@ import java.time.InstantSource;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import io.opencelium.execution.authentication.AuthenticationRun;
@@ -26,9 +27,13 @@ import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.request.RequestBuilder;
 import io.opencelium.execution.request.RequestClient;
+import io.opencelium.execution.script.RunScriptEngine;
+import io.opencelium.execution.script.ScriptLimits;
+import io.opencelium.execution.script.ScriptRunner;
 import io.opencelium.execution.testsupport.fake.FakeRunValues;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
+import static java.time.ZoneOffset.UTC;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 /** The nodes of a workflow, as the engine gives them to the preparation at the start of a run, and their action. */
@@ -151,6 +156,19 @@ public final class NodeFixture {
 				+ jsonOf(method) + ", \"url\": " + jsonOf(url) + ", " + fields + " }";
 	}
 
+	/** @return the JSON object of a script without an input, as it gives a value of a node */
+	public static String scriptOf(String code) {
+		return "{ \"$oc_script\": { \"code\": " + jsonOf(code) + " } }";
+	}
+
+	/**
+	 * @param inputs the inputs as a JSON object
+	 * @return the JSON object of a script, as it gives a value of a node
+	 */
+	public static String scriptOf(String code, String inputs) {
+		return "{ \"$oc_script\": { \"code\": " + jsonOf(code) + ", \"inputs\": " + inputs + " } }";
+	}
+
 	/** @return the {@code request} node after a preparation that finds no error */
 	public static PreparedRequestNode prepared(NodeAction action, NodeInput node) {
 		return assertInstanceOf(PreparedRequestNode.class, preparedOperation(action, node));
@@ -172,6 +190,23 @@ public final class NodeFixture {
 	 */
 	public static NodeFillResult fill(NodeAction action, NodeInput node, List<Integer> round, RunValues values) {
 		return action.fill(preparedOperation(action, node), round, values);
+	}
+
+	/**
+	 * Prepares the node, which has no error then, and fills it 1 time.
+	 *
+	 * @param round  the current rounds of the LOOPs around the node; empty for a node outside a LOOP
+	 * @param values the values that the node and its scripts read
+	 * @param engine runs the scripts of the node
+	 */
+	public static NodeFillResult fill(NodeAction action, NodeInput node, List<Integer> round, RunValues values,
+			RunScriptEngine engine) {
+		return action.fill(preparedOperation(action, node), round, values, scriptsIn(engine));
+	}
+
+	/** @return the script runner of a run with the default limits of a script and with the time zone UTC */
+	public static Optional<ScriptRunner> scriptsIn(RunScriptEngine engine) {
+		return Optional.of(new ScriptRunner(engine, new ScriptLimits(5, 128), UTC));
 	}
 
 	/** @return the node outside a LOOP after a preparation and a fill that find no error */
@@ -204,6 +239,23 @@ public final class NodeFixture {
 	public static NodeResult send(NodeAction action, PreparedNode node, List<Integer> round, RunValues values,
 			RunKeptValues kept, NodeSecrets secrets) {
 		return switch (action.fill(node, round, values)) {
+			case FilledNode filled -> action.send(filled, kept, secrets, new RunStop());
+			case IncorrectNode incorrect -> incorrect;
+		};
+	}
+
+	/**
+	 * Fills a prepared node with the values of the run and with the results of its scripts, and sends it when the fill finds
+	 * no error.
+	 *
+	 * @param round  the current rounds of the LOOPs around the node; empty for a node outside a LOOP
+	 * @param values the values that the node and its scripts read
+	 * @param engine runs the scripts of the node
+	 * @param kept   the kept values of the run; {@code null} for a {@code request} node
+	 */
+	public static NodeResult send(NodeAction action, PreparedNode node, List<Integer> round, RunValues values,
+			RunScriptEngine engine, RunKeptValues kept, NodeSecrets secrets) {
+		return switch (action.fill(node, round, values, scriptsIn(engine))) {
 			case FilledNode filled -> action.send(filled, kept, secrets, new RunStop());
 			case IncorrectNode incorrect -> incorrect;
 		};
