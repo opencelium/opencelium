@@ -21,6 +21,12 @@ record NodeField(String pointer, String name) {
 
 	static final NodeField BODY = new NodeField("/request/body", "body");
 
+	/** The object with the inputs of a script node. */
+	static final NodeField INPUTS = new NodeField("/inputs", "inputs");
+
+	/** The script of a script node. Its error has the path of the node, because the code is not the only cause. */
+	static final NodeField SCRIPT = new NodeField("", "script");
+
 	/** A field of a form whose name only the run knows. The name can be a credential, so the field is the body. */
 	static final NodeField FORM_FIELD_OF_THE_RUN = new NodeField(BODY.pointer(), "form field in the body");
 
@@ -46,10 +52,24 @@ record NodeField(String pointer, String name) {
 
 	/** @param names the names from the body down to the field; an empty list gives the body itself */
 	static NodeField bodyField(List<String> names) {
-		if (names.isEmpty()) {
-			return BODY;
+		return BODY.partAt(names);
+	}
+
+	/**
+	 * @param names the names from this field down to a value in it; an empty list gives this field itself
+	 * @return the place of the value. A message names the value itself only in a JSON body and in the inputs of a script,
+	 *         and the full field in each other case.
+	 */
+	NodeField partAt(List<String> names) {
+		return names.isEmpty() ? this : new NodeField(pointer + pointerOf(names), nameOfThePart(names));
+	}
+
+	private String nameOfThePart(List<String> names) {
+		String part = String.join(".", names);
+		if (equals(INPUTS)) {
+			return "input " + part;
 		}
-		return new NodeField(BODY.pointer() + pointerOf(names), "body field " + String.join(".", names));
+		return equals(BODY) ? "body field " + part : name;
 	}
 
 	/**
@@ -57,8 +77,8 @@ record NodeField(String pointer, String name) {
 	 * @return the text of the expression, because the position of an error counts in it
 	 */
 	NodeField expressionAt(List<String> names) {
-		String place = equals(BODY) ? bodyField(names).name() : name;
-		return new NodeField(pointer + pointerOf(names) + "/" + OpenValueReader.EXPRESSION, "expression in the " + place);
+		NodeField place = partAt(names);
+		return new NodeField(place.pointer + "/" + OpenValueReader.EXPRESSION, "expression in the " + place.name);
 	}
 
 	/**

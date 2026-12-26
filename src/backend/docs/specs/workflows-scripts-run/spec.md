@@ -14,6 +14,7 @@ The engine runs each script node and each `$oc_script` object in the script engi
 | Mistake | Code |
 |---|---|
 | An input reads a global variable that is secret at the turn of the run. | `secret-place` (workflows-request spec) |
+| A number in an input needs more than 1,000 digits as a text. | `incorrect-value` (workflows-request spec) |
 | The code has an error of the workflows-scripts spec. | The code of the same error at a save |
 | The engine has no script engine, for example in the cloud mode without a script service. | `script-not-supported` (workflows-run-start spec) |
 
@@ -25,7 +26,7 @@ The engine runs each script node and each `$oc_script` object in the script engi
 **The inputs.** An input follows the rules of a body value in the workflows-request spec, but a placeholder in it is only text.
 
 - An input that is only 1 reference or 1 expression keeps its JSON type. With `?`, a missing value gives `null`.
-- If an input is incorrect, the script does not start. The `path` of the error ends at that input. The engine gives the errors of all inputs together.
+- If an input is incorrect, the script does not start. The `path` of the error shows the full place in that input, as for a body value. The engine gives the errors of all inputs together.
 - A number above 9007199254740991 or below -9007199254740991 comes in as a text, as the function `text` gives it. The reason: JavaScript changes the last digits of such a number, and the script then uses an incorrect ID.
 - Each other number has the precision of JavaScript, approximately 15 digits.
 
@@ -80,7 +81,7 @@ The engine runs each script node and each `$oc_script` object in the script engi
 | `runs.max-script-seconds` | Time of 1 script, without its waits | `5` | 1 to 60 |
 | `runs.max-script-memory-mb` | Memory of 1 script, with its inputs and its result | `128` | 32 to 1000 |
 
-- The default memory is sufficient for an input of 20 MB, the largest default response of a run (assumption).
+- With the default memory, a script can read an input of 20 MB, the largest default response of a run. 1 character such as `€` makes the text larger in the memory, and the limit is then approximately 13 MB. More than 400,000 objects, or a result of the same size, can need a higher setting.
 - In QuickJS, all scripts together use an eighth of the memory of the process or less, also with a higher setting (decision 81). If this part is smaller than the setting, it is the limit of 1 script, but 32 MB always stay possible (assumption).
 - The `message` of `above-limit` has the setting key and the limit. For the limit of the process, it names the process.
 - A script without a free place waits. A changed setting applies only to a new run.
@@ -111,7 +112,7 @@ The engine runs each script node and each `$oc_script` object in the script engi
   2. As `url`, a result with an address that is not permitted gives no request.
   3. As `condition`, a text gives `wrong-result`.
 - **WSR-03** Given an input with a missing value, when its node executes, then the script must not start.
-  1. The error has the `path` of the input.
+  1. The error has the `path` of the place in the input.
   2. With `?`, the code reads `null`.
 - **WSR-04** Given the number 9007199254740993 in an input, when the code returns it, then the result must be `"9007199254740993"`.
   1. 9007199254740991 stays a number.

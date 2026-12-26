@@ -1,7 +1,9 @@
 package io.opencelium.execution.script;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CancellationException;
+import java.util.function.LongFunction;
 
 /**
  * The script engine for the scripts of a run. It accepts the same JavaScript as the {@link ScriptEngine} that examines a
@@ -38,12 +40,15 @@ public interface RunScriptEngine {
 	 * the time of the script.
 	 *
 	 * @param script a script that this script engine prepared
-	 * @param inputs a JSON object with the value of each input by its name
+	 * @param inputs gives a JSON object with the value of each input by its name. The text is a part of the memory of the
+	 *               script, so the script engine asks for it 1 time when the script has its memory, possibly on another
+	 *               thread. It gives the most characters that the text can have. Nothing comes back for a longer text, and
+	 *               the script then failed without a start of the code.
 	 * @return the value that the code returns, as {@code JSON.stringify} writes it, or the failure. The code can change the
 	 *         objects of JavaScript that write this text, so the text is possibly no JSON.
 	 * @throws CancellationException as {@link ScriptEngine#check} throws it
 	 * @throws IllegalStateException as {@link ScriptEngine#check} throws it
 	 */
-	ScriptOutcome run(PreparedScript script, String inputs);
+	ScriptOutcome run(PreparedScript script, LongFunction<Optional<String>> inputs);
 
 }

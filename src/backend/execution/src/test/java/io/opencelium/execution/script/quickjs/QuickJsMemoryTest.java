@@ -2,7 +2,10 @@ package io.opencelium.execution.script.quickjs;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -11,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.execution.script.InputName;
 import io.opencelium.execution.script.PreparedScript;
@@ -21,7 +25,9 @@ import io.opencelium.execution.script.ScriptPreparation;
 import io.opencelium.execution.script.WaitBudget;
 import io.opencelium.execution.testsupport.fixture.RunningCall;
 
+import static io.opencelium.execution.testsupport.assertion.MemoryAssertions.assertAllocatesLessThan;
 import static io.opencelium.execution.testsupport.assertion.MemoryAssertions.assertHasAtItsPeak;
+import static io.opencelium.execution.testsupport.fixture.JsonFixture.inputsOf;
 import static io.opencelium.execution.testsupport.fixture.JsonFixture.valueOf;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.MB;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.jsonOfNumberedItems;
@@ -243,9 +249,24 @@ class QuickJsMemoryTest {
 					}
 					return [items.length, ids, letters];""", 30, 128, "items");
 
-			ScriptOutcome outcome = engine.run(script, inputs);
+			ScriptOutcome outcome = engine.run(script, inputsOf(inputs));
 
 			assertEquals(valueOf("[150000, 11250075000, 17250000]"),
+					valueOf(assertInstanceOf(ScriptOutcome.Returned.class, outcome).json()));
+		}
+	}
+
+	/** 1 euro sign is sufficient to give each character of the text 2 bytes, in Java and in QuickJS. */
+	@Test
+	void runReadsAnInputOf13MbWithAEuroSignWhenTheScriptHas128Mb() {
+		String items = jsonOfNumberedItems(1, 97_500, 115).body();
+		String inputs = items.substring(0, items.length() - 1) + ",\"price\":\"5 \u20ac\"}";
+		try (QuickJsScriptEngine engine = warmProcessWith(1024)) {
+			PreparedScript script = prepared(engine, "return [items.length, price];", 30, 128, "items", "price");
+
+			ScriptOutcome outcome = engine.run(script, inputsOf(inputs));
+
+			assertEquals(valueOf("[97500, \"5 \u20ac\"]"),
 					valueOf(assertInstanceOf(ScriptOutcome.Returned.class, outcome).json()));
 		}
 	}
@@ -275,7 +296,7 @@ class QuickJsMemoryTest {
 			RunningCall<ScriptOutcome> first = startARun(engine, endless, "{}").untilItWaits();
 			long start = System.nanoTime();
 
-			ScriptOutcome second = engine.run(small, "{}");
+			ScriptOutcome second = engine.run(small, inputsOf("{}"));
 
 			assertBetween(A_WAIT, LONG_WAIT, Duration.ofNanos(System.nanoTime() - start), "the time of the second script");
 			assertEquals(new ScriptOutcome.Returned("5"), second);
@@ -295,11 +316,88 @@ class QuickJsMemoryTest {
 			RunningCall<ScriptOutcome> first = startARun(engine, endless, aTitleOf20Mb()).untilItWaits();
 			long start = System.nanoTime();
 
-			ScriptOutcome second = engine.run(small, "{}");
+			ScriptOutcome second = engine.run(small, inputsOf("{}"));
 
 			assertBetween(A_WAIT, LONG_WAIT, Duration.ofNanos(System.nanoTime() - start), "the time of the second script");
 			assertEquals(new ScriptOutcome.Returned("5"), second);
 			assertEquals(new ScriptOutcome.Failed(), first.result());
+		}
+	}
+
+	/** A script that waits must not hold the text of its inputs: 1 run can have many scripts that wait. */
+	@Test
+	void runAsksForTheInputsOnlyWhenTheScriptHasItsMemory() throws Exception {
+		try (QuickJsScriptEngine engine = warmProcessWith(1024)) {
+			PreparedScript small = prepared(engine, SMALL_CODE, 1, 128);
+			PreparedScript endless = prepared(engine, ENDLESS_CODE, SLOW_SECONDS, 128);
+			AtomicInteger questions = new AtomicInteger();
+			RunningCall<ScriptOutcome> first = startARun(engine, endless, "{}").untilItWaits();
+
+			RunningCall<ScriptOutcome> second = RunningCall.start(() -> engine.run(small, _ -> {
+				questions.incrementAndGet();
+				return Optional.of("{}");
+			})).untilItWaits();
+
+			assertEquals(0, questions.get(), "the questions for the inputs during the wait");
+			assertEquals(new ScriptOutcome.Returned("5"), second.result());
+			assertEquals(1, questions.get(), "the questions for the inputs");
+			assertEquals(new ScriptOutcome.Failed(), first.result());
+		}
+	}
+
+	/**
+	 * The setting is 128 MB, and the script has 128 MB of the large process and 32 MB of the small one. Its memory must hold
+	 * 4 copies of the text, so the text can have a quarter of it.
+	 */
+	@ParameterizedTest(name = "a process with {0} MB")
+	@CsvSource({ "1024, 33554432", "256, 8388608" })
+	void runAsksForAQuarterOfTheMemoryOfTheScriptAndGivesFailedWhenTheInputsHaveMoreCharacters(int processMb,
+			long mostCharacters) {
+		try (QuickJsScriptEngine engine = warmProcessWith(processMb)) {
+			AtomicLong most = new AtomicLong();
+
+			ScriptOutcome outcome = engine.run(prepared(engine, SMALL_CODE, 5, 128), characters -> {
+				most.set(characters);
+				return Optional.empty();
+			});
+
+			assertEquals(new ScriptOutcome.Failed(), outcome);
+			assertEquals(mostCharacters, most.get(), "the most characters");
+			assertEquals(new ScriptOutcome.Returned("5"),
+					engine.run(prepared(engine, SMALL_CODE, 5, 128), inputsOf("{}")));
+		}
+	}
+
+	/**
+	 * The patterns without a difference between large and small letters need 66 MB, and the text has 2 times 33 MB: outside
+	 * the sandbox and in it. So 128 MB are not sufficient. The library then writes the text over the data of QuickJS.
+	 */
+	@Test
+	void runGivesFailedWhenTheSandboxHasNoMemoryForTheTextOfTheInputs() {
+		try (QuickJsScriptEngine engine = warmProcessWith(1024)) {
+			PreparedScript large = prepared(engine, "return [" + "/\\p{L}/iu,".repeat(4_500) + "];", 30, 128, "title");
+
+			ScriptOutcome outcome = engine.run(large, inputsOf("{\"title\":\"" + "x".repeat(33_000_000) + "\"}"));
+
+			assertEquals(new ScriptOutcome.Failed(), outcome);
+			assertEquals(new ScriptOutcome.Returned("5"),
+					engine.run(prepared(engine, SMALL_CODE, 5, 128), inputsOf("{}")));
+		}
+	}
+
+	/**
+	 * Java needs 2 bytes for each character of these texts, 3 bytes in the buffer for UTF-8, and the bytes of the UTF-8 form.
+	 * So the 7.5 million letters need 45 MB and the Chinese characters 60 MB, and the script has 32 MB.
+	 */
+	@ParameterizedTest(name = "a text of {0} with a euro sign")
+	@ValueSource(strings = { "x", "\u754c" })
+	void runGivesFailedWithoutACopyOfTheInputsWhenTheCopiesNeedMoreThanTheMemoryOfTheScript(String character) {
+		try (QuickJsScriptEngine engine = warmProcessWith(1024)) {
+			byte[] bytecode = ((QuickJsScript) prepared(engine, SMALL_CODE, 5, 32)).bytecode();
+			String inputs = "{\"title\":\"\u20ac" + character.repeat(7_500_000) + "\"}";
+
+			assertAllocatesLessThan(MB, () -> assertEquals(new ScriptOutcome.Failed(),
+					QuickJsRun.of(bytecode, inputsOf(inputs), 32L * MB)));
 		}
 	}
 
@@ -311,7 +409,7 @@ class QuickJsMemoryTest {
 			RunningCall<ScriptPreparation> slow = startASlowScript(engine, 128);
 			long start = System.nanoTime();
 
-			ScriptOutcome outcome = engine.run(small, "{}");
+			ScriptOutcome outcome = engine.run(small, inputsOf("{}"));
 
 			assertBetween(A_WAIT, LONG_WAIT, Duration.ofNanos(System.nanoTime() - start), "the time of the small script");
 			assertEquals(new ScriptOutcome.Returned("5"), outcome);
@@ -370,7 +468,7 @@ class QuickJsMemoryTest {
 
 	/** @param inputs the JSON object with the value of each input */
 	private static RunningCall<ScriptOutcome> startARun(QuickJsScriptEngine engine, PreparedScript script, String inputs) {
-		return RunningCall.start(() -> engine.run(script, inputs));
+		return RunningCall.start(() -> engine.run(script, inputsOf(inputs)));
 	}
 
 	/** A variable name of 1 letter: a Chinese one, and then a Korean one. */

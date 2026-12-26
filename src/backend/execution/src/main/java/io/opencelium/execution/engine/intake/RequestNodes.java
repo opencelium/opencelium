@@ -83,8 +83,8 @@ final class RequestNodes implements NodeExecution {
 						failed.statusCode(), null, failed.message())));
 	}
 
-	/** The engine sent no request, so the node has no status code. */
-	private static NodeOutcome outcomeOf(IncorrectNode incorrect) {
+	/** The engine sent no request, so the node has no status code. A script node never sends one. */
+	static NodeOutcome outcomeOf(IncorrectNode incorrect) {
 		return new NodeOutcome.Failed(null, incorrect.errors().stream().map(PartErrors::of).toList());
 	}
 

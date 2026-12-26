@@ -1,5 +1,6 @@
 package io.opencelium.execution.data;
 
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +32,8 @@ import io.opencelium.execution.reference.WorkflowReference.StartData;
  * <p>
  * After {@link #close()}, each operation throws an {@link IllegalStateException} too. But the end of a node and the start
  * of a LOOP are 2 or 3 operations with an evaluation between them, and the close can come between them. So
- * {@link #readsOf}, {@link #keep} and {@link #startLoop}, which follow another operation, have no effect then.
+ * {@link #readsOf}, {@link #readsOfScript}, {@link #keep} and {@link #startLoop}, which follow another operation, have no
+ * effect then.
  */
 final class KeptValues {
 
@@ -102,12 +104,22 @@ final class KeptValues {
 		endReadsInLoop(loop, around);
 	}
 
-	/** @return the references to the result of a node that ends, for which a node can still ask */
+	/** @return the references to the request and to the response of a node that ends, for which a node can still ask */
 	synchronized List<NodeData> readsOf(String alias, List<Integer> rounds) {
+		return stillRead(plan.resultsOfNode(alias), alias, rounds);
+	}
+
+	/** @return the references to the result of a script node that ends, for which a node can still ask */
+	synchronized List<ScriptResult> readsOfScript(String alias, List<Integer> rounds) {
+		return stillRead(plan.resultsOfScript(alias), alias, rounds);
+	}
+
+	private <R extends WorkflowReference> List<R> stillRead(Collection<R> references, String alias,
+			List<Integer> rounds) {
 		if (closed) {
 			return List.of();
 		}
-		return plan.resultsOfNode(alias).stream().filter(reference -> {
+		return references.stream().filter(reference -> {
 			NodeRead read = plan.readOf(DataKey.ofKeptValue(reference));
 			return resultsOf(read, alias, rounds).areRead(selectedRounds(read, rounds));
 		}).toList();
@@ -123,9 +135,9 @@ final class KeptValues {
 	}
 
 	/**
-	 * Keeps the results of a node, but no result whose last reader ended after {@link #readsOf}.
+	 * Keeps the results of a node, but no result whose last reader ended after {@link #readsOf} or {@link #readsOfScript}.
 	 *
-	 * @param results the result for each reference of {@link #readsOf}, by its key
+	 * @param results the result for each reference of that operation, by its key
 	 */
 	synchronized void keep(String alias, List<Integer> rounds, Map<DataKey, KeptResult> results) {
 		if (closed) {

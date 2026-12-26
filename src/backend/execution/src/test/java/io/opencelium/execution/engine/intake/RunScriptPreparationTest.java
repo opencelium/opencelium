@@ -1,5 +1,6 @@
 package io.opencelium.execution.engine.intake;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -351,6 +352,15 @@ class RunScriptPreparationTest {
 		assertEquals(100, scriptEngine.preparations().size(), "the codes that the script engine got");
 	}
 
+	/** A script gets a large number as a text, and the text of this one has 6,001 digits. It needs no value of the run. */
+	@Test
+	void errorsOfGivesIncorrectValueAtAFixedNumberOfAnInputWhenItHasMoreThan1000Digits() {
+		assertErrors(errorsOf(aScriptNode("""
+				{ "type": "script", "code": "return 5;", "inputs": { "limit": 1E999, "filter": { "a/b": [ 7, 1E6000 ] } } }"""),
+				FakeRunScriptEngine.thatGives(PREPARED)),
+				"script_1 /draft/nodes/script_1/inputs/filter/a~1b/1 incorrect-value");
+	}
+
 	/** The preparation of each code takes 25 minutes on the clock of the engine, so less time stays for each later wait. */
 	@Test
 	void errorsOfLetsEachScriptWaitOnlyUntilTheLatestStartTimeOfTheRun() {
@@ -360,8 +370,7 @@ class RunScriptPreparationTest {
 			return PREPARED;
 		});
 
-		Optional<List<ReportedError>> errors = preparationWith(Optional.of(scriptEngine)).errorsOf(aRunWith3Scripts(),
-				clock);
+		Optional<List<ReportedError>> errors = errorsOf(aRunWith3Scripts(), scriptEngine, clock);
 
 		assertEquals(List.of(Duration.ofMinutes(60), Duration.ofMinutes(35), Duration.ofMinutes(10)),
 				scriptEngine.waits());
@@ -375,7 +384,7 @@ class RunScriptPreparationTest {
 			.thatGives(code -> code.equals("return 1;") ? new ScriptPreparation.Incorrect(1)
 					: new ScriptPreparation.NoFreeThread());
 
-		Optional<List<ReportedError>> errors = preparationWith(Optional.of(scriptEngine)).errorsOf(aRunWith3Scripts(),
+		Optional<List<ReportedError>> errors = errorsOf(aRunWith3Scripts(), scriptEngine,
 				AN_HOUR_BEFORE);
 
 		assertEquals(Optional.empty(), errors);
@@ -395,8 +404,7 @@ class RunScriptPreparationTest {
 			return PREPARED;
 		});
 
-		Optional<List<ReportedError>> errors = preparationWith(Optional.of(scriptEngine)).errorsOf(aRunWith3Scripts(),
-				clock);
+		Optional<List<ReportedError>> errors = errorsOf(aRunWith3Scripts(), scriptEngine, clock);
 
 		assertEquals(Optional.empty(), errors);
 		assertEquals(List.of("return 1;", "return 2;"),
@@ -427,7 +435,14 @@ class RunScriptPreparationTest {
 	}
 
 	private static List<ReportedError> errorsOf(WorkflowFixture workflow, Optional<RunScriptEngine> scriptEngine) {
-		return preparationWith(scriptEngine).errorsOf(workflow.jobMessage(), AN_HOUR_BEFORE).orElseThrow();
+		RunPreparation preparation = preparationWith(scriptEngine);
+		JobMessage message = workflow.jobMessage();
+		return preparation.errorsOf(message, preparation.scriptsOf(message), AN_HOUR_BEFORE).orElseThrow();
+	}
+
+	private static Optional<List<ReportedError>> errorsOf(JobMessage message, RunScriptEngine scriptEngine, Clock clock) {
+		RunPreparation preparation = preparationWith(Optional.of(scriptEngine));
+		return preparation.errorsOf(message, preparation.scriptsOf(message), clock);
 	}
 
 	private static RunPreparation preparationWith(Optional<RunScriptEngine> scriptEngine) {

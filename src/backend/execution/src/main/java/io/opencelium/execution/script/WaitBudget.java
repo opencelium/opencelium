@@ -17,6 +17,14 @@ public final class WaitBudget {
 		this.remaining = limit;
 	}
 
+	/**
+	 * @return a budget for a caller that waits as long as the script engine needs. It has the longest time that the script
+	 *         engine can count in nanoseconds, approximately 292 years.
+	 */
+	public static WaitBudget withoutALimit() {
+		return new WaitBudget(Duration.ofNanos(Long.MAX_VALUE));
+	}
+
 	/** @return the time that the caller can still wait; zero when it waited as long as the limit or longer */
 	public Duration remaining() {
 		return remaining;

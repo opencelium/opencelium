@@ -20,6 +20,7 @@ import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.Parallel;
+import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.testsupport.fixture.FlowFixture;
 import io.opencelium.execution.testsupport.fixture.StopPoint;
@@ -31,6 +32,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A run has 20 open nodes or less at the same time, so 1 large workflow does not take all connections of the application:
  * <ul>
+ * <li>A script node is an open node too, because it holds the values of its inputs while it waits for the script
+ * engine.</li>
  * <li>The next node waits without an error and without a report of its start, until an open node ends.</li>
  * <li>A node that waits during an error does not start, also when the error is a fault outside the action of a node. The run
  * still comes to its end. The same applies to a stop by an OpenCelium user, and the run is then stopped.</li>
@@ -85,6 +88,22 @@ class OpenNodesTest {
 
 		assertEquals(new FlowEnd(RunEndState.FAILED, List.of(statusCode404(failed))), flow.end());
 		assertEquals(open, started(), "the nodes that started");
+	}
+
+	/** The scripts and the requests have the 20 places together. */
+	@Test
+	void walkStartsNoMoreThan20NodesWhenHalfOfThe30BranchesHaveAScript() throws Exception {
+		List<List<OrderEntry>> branches = IntStream.range(0, 30)
+			.mapToObj(i -> List.<OrderEntry>of(i % 2 == 0 ? new Script("notify_" + i) : new Step("notify_" + i)))
+			.toList();
+		startWithOpenNodes(new Parallel("parallel_1", branches), _ -> new NodeOutcome.Done(null));
+
+		assertEquals(20, openNodes().size(), "the open nodes");
+		assertEquals(20, started().size(), "the nodes with a report of their start");
+
+		points.values().forEach(StopPoint::letItGoOn);
+		assertEquals(COMPLETED, flow.end());
+		assertEquals(30, started().size(), "the nodes with a report of their start at the end");
 	}
 
 	/** No entry comes after a node, so only the 5 waiting nodes show that the stop prevented something. */
@@ -160,13 +179,19 @@ class OpenNodesTest {
 
 	/** Starts a Parallel with 1 node in each branch, and returns when each branch waits: in its node, or before it. */
 	private void startWithOpenNodes(int branches, Function<String, NodeOutcome> outcome) {
+		startWithOpenNodes(parallelOf(aliases(branches)), outcome);
+	}
+
+	/** @param parallel has 1 node in each branch, with the alias of {@link #aliases} */
+	private void startWithOpenNodes(Parallel parallel, Function<String, NodeOutcome> outcome) {
+		int branches = parallel.branches().size();
 		aliases(branches).forEach(alias -> points.put(alias, flow.nodes().hold(alias, () -> outcome.apply(alias))));
 		flow.withThreadsOfTheBranches(work -> {
 			Thread thread = Thread.ofPlatform().daemon().unstarted(work);
 			threads.add(thread);
 			return thread;
 		});
-		flow.start(List.of(parallelOf(aliases(branches))));
+		flow.start(List.of(parallel));
 		until(() -> threads.size() == branches, "each branch has its thread");
 		awaitTheWaitOfEachOpenBranch();
 	}

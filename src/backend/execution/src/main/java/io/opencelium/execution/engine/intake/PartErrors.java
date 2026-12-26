@@ -22,7 +22,10 @@ final class PartErrors {
 	private PartErrors() {
 	}
 
-	/** @param error an incorrect field of a {@code request} node or of an {@code operation} node, or an incorrect condition */
+	/**
+	 * @param error an incorrect field of a {@code request} node or of an {@code operation} node, an incorrect condition, or
+	 *              an input with an incorrect value of the run or a failed script of a script node
+	 */
 	static ReportedError of(NodeError error) {
 		return of(error.alias(), error.path(), error.code().text(), error.position(), null,
 				error.reason() == null ? null : error.reason().text(), error.message());

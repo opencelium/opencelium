@@ -1,6 +1,8 @@
 package io.opencelium.execution.testsupport.fixture;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.function.LongFunction;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
@@ -39,6 +41,14 @@ public final class JsonFixture {
 		catch (JsonProcessingException notJson) {
 			throw new IllegalArgumentException("This text is not JSON: " + json, notJson);
 		}
+	}
+
+	/**
+	 * @param json the JSON object with the value of each input of a script
+	 * @return the inputs as a script engine asks for them, without a look at its limit
+	 */
+	public static LongFunction<Optional<String>> inputsOf(String json) {
+		return _ -> Optional.of(json);
 	}
 
 }

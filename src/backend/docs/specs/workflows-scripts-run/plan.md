@@ -1,7 +1,7 @@
 # Workflows: the run of a script: the plan
 
 ## Approach
-The preparation of a run gives the code of each script to the script engine 1 time. The script engine examines the code and compiles it. When a node starts, the engine fills the inputs of its script with the values of the run. It writes them as 1 JSON text. The script then waits for its memory and for a thread, and it runs in a new QuickJS sandbox.
+The preparation of a run gives the code of each script to the script engine 1 time. The script engine examines the code and compiles it. When a node starts, the engine fills the inputs of its script with the values of the run. The script waits for its memory and for a thread. The engine then writes the inputs as 1 JSON text, and the script runs in a new sandbox.
 
 The **wrapper code** is our own JavaScript around each script. It gives `Date` the time zone of the workflow, reads the inputs and calls the code. It gives back the result as a JSON text, or the error name and the line. The script node, the field or the condition gets the result with the rules of its place.
 
@@ -61,10 +61,10 @@ The **wrapper code** is our own JavaScript around each script. It gives `Date` t
 
 ## Interfaces and contracts
 
-**The script engine.** Core puts its own rules around the check at a save, so the check and the run are 2 contracts (decision 80). 1 object gives both, because the check and the run must use the same JavaScript. The run has 2 operations:
+**The script engine.** Core puts its own rules around the check at a save, so the check and the run are 2 contracts (decision 80). 1 object gives both, so that they use the same JavaScript. The run has 2 operations:
 
 - The preparation takes the code, the input names and the 2 limits. It gives the prepared script or an error of the code.
-- The run takes that script, the inputs as a JSON text and the time zone. It gives a JSON text, a failed script, a wrong result or the exceeded limit.
+- The run takes that script and the time zone, and it asks for the inputs as a JSON text. It gives a JSON text, a failed script, a wrong result or the exceeded limit.
 
 **The script runner.** It changes a large number into a text (WSR-04), and it writes the inputs as a JSON text. Code can change the objects that the wrapper code uses. Thus the script runner examines each value that a script engine gives back: the JSON text, the line and the error name. A prepared script never comes from outside.
 

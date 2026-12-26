@@ -3,7 +3,9 @@ package io.opencelium.execution.testsupport.fake;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.LongFunction;
 
 import io.opencelium.execution.script.InputName;
 import io.opencelium.execution.script.PreparedScript;
@@ -24,6 +26,8 @@ public final class FakeRunScriptEngine implements RunScriptEngine {
 	private final Function<String, ScriptPreparation> resultOf;
 
 	private final ScriptOutcome outcome;
+
+	private long mostCharacters = 1_000_000;
 
 	private final List<Preparation> preparations = new ArrayList<>();
 
@@ -54,6 +58,12 @@ public final class FakeRunScriptEngine implements RunScriptEngine {
 	/** @param sizeInBytes the size of each prepared script */
 	public static FakeRunScriptEngine thatRuns(ScriptOutcome outcome, long sizeInBytes) {
 		return new FakeRunScriptEngine(code -> prepared(code, sizeInBytes), outcome);
+	}
+
+	/** @param characters the most characters that this script engine accepts for the inputs of a script */
+	public FakeRunScriptEngine withTheMostCharacters(long characters) {
+		mostCharacters = characters;
+		return this;
 	}
 
 	/** @return the result of the preparation of a correct code */
@@ -89,9 +99,10 @@ public final class FakeRunScriptEngine implements RunScriptEngine {
 	}
 
 	@Override
-	public ScriptOutcome run(PreparedScript script, String inputs) {
-		runs.add(new Run(((Script) script).code(), inputs));
-		return outcome;
+	public ScriptOutcome run(PreparedScript script, LongFunction<Optional<String>> inputs) {
+		Optional<String> text = inputs.apply(mostCharacters);
+		text.ifPresent(json -> runs.add(new Run(((Script) script).code(), json)));
+		return text.isPresent() ? outcome : new ScriptOutcome.Failed();
 	}
 
 	/**

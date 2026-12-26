@@ -41,12 +41,14 @@ public final class PlacedText implements PlacedPart {
 	 * Finds the texts at the places that can have a reference: the URL, the media type and each value of a request, the
 	 * condition of an IF, and the items of a LOOP. Also finds each script: the one of a script node, and a script in place of
 	 * one of these values. {@link PlacedScript#inputs()} gives the texts of its inputs. A name in an object is no value, so
-	 * its characters are no reference. The method of a request and the code of a script have none either.
+	 * its characters are no reference. The method of a request and the code of a script have none either. Also finds each
+	 * number that has too many digits for an input of a script, at each of these places.
 	 *
 	 * @param type the type of the node
 	 * @param path the JSON Pointer of the node in the workflow, for example {@code /draft/nodes/createCI_1}
 	 * @param node the JSON object of the node as the workflow holds it, which a save accepted
-	 * @return each script, each expression, and each other text with the start of a reference, in the order of these places
+	 * @return each script, each expression, each other text with the start of a reference, and each {@link PlacedNumber}, in
+	 *         the order of these places
 	 */
 	public static List<PlacedPart> allIn(NodeType type, String path, Map<String, ?> node) {
 		List<PlacedPart> parts = new ArrayList<>();
@@ -88,6 +90,7 @@ public final class PlacedText implements PlacedPart {
 		switch (value) {
 			case String text when text.contains(OpenValueReader.REFERENCE_START) ->
 				parts.add(new PlacedText(nodePath, place, text, false));
+			case Number number when ValueText.hasTooManyDigits(number) -> parts.add(new PlacedNumber(nodePath, place));
 			case Map<?, ?> object when ScriptForm.isScript(object) -> parts
 				.add(new PlacedScript(nodePath, place.inside(ScriptForm.KEY), (Map<?, ?>) object.get(ScriptForm.KEY)));
 			case Map<?, ?> object -> object.forEach((name, member) -> {

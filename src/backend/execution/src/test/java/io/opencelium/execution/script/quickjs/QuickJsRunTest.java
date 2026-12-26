@@ -24,6 +24,7 @@ import io.opencelium.execution.script.WaitBudget;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.HIDDEN;
+import static io.opencelium.execution.testsupport.fixture.JsonFixture.inputsOf;
 import static io.opencelium.execution.testsupport.fixture.JsonFixture.valueOf;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -169,8 +170,8 @@ class QuickJsRunTest {
 	void runGivesFailedAndRunsTheNextScriptWhenACodeIsAboveALimit(String reason, String code) {
 		ScriptLimits small = new ScriptLimits(2, 32);
 
-		assertEquals(FAILED, ENGINE.run(prepared(code, small), "{}"));
-		assertResult("5", ENGINE.run(prepared("return 5;", small), "{}"));
+		assertEquals(FAILED, ENGINE.run(prepared(code, small), inputsOf("{}")));
+		assertResult("5", ENGINE.run(prepared("return 5;", small), inputsOf("{}")));
 	}
 
 	static Stream<Arguments> codesWithoutAnEnd() {
@@ -196,8 +197,8 @@ class QuickJsRunTest {
 	void runGivesTheResultOfEachCallWhenAPreparedScriptRunsWithOtherInputs() {
 		PreparedScript script = prepared("return count + 1;", LIMITS, "count");
 
-		assertResult("2", ENGINE.run(script, "{ \"count\": 1 }"));
-		assertResult("8", ENGINE.run(script, "{ \"count\": 7 }"));
+		assertResult("2", ENGINE.run(script, inputsOf("{ \"count\": 1 }")));
+		assertResult("8", ENGINE.run(script, inputsOf("{ \"count\": 7 }")));
 	}
 
 	/** The run keeps 5 MB of prepared scripts or less, so it must know the size of each one. */
@@ -228,7 +229,7 @@ class QuickJsRunTest {
 	/** @param inputs the JSON object with the value of each input */
 	private static ScriptOutcome run(String code, String inputs) {
 		String[] names = ((Map<?, ?>) valueOf(inputs)).keySet().toArray(String[]::new);
-		return ENGINE.run(prepared(code, LIMITS, names), inputs);
+		return ENGINE.run(prepared(code, LIMITS, names), inputsOf(inputs));
 	}
 
 	private static PreparedScript prepared(String code, ScriptLimits limits, String... inputs) {

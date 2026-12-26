@@ -173,6 +173,17 @@ class ScriptNodeTest {
 		assertEquals(List.of(), engine.runs());
 	}
 
+	/** The path ends at the reference. The names after it come from a response, and each reader of the run sees the path. */
+	@Test
+	void executeGivesTheFullPlaceInTheInputAndNoNameOfTheValueWhenANumberHasMoreThan1000Digits() {
+		ScriptNodeResult result = execute(engine, "{ \"filter\": { \"ids\": [ 7, \"" + TITLE + "\" ] }, \"limit\": 50 }",
+				new FakeRunValues().withValue(TITLE, valueOf("{ \"" + HIDDEN + "\": [ 1E1000, 1E1000 ] }")));
+
+		assertEquals(List.of(NODE + "/inputs/filter/ids/1 INCORRECT_VALUE"), placesOf(result));
+		errorsOf(result).forEach(error -> assertFalse(error.message().contains(HIDDEN), error.message()));
+		assertEquals(List.of(), engine.runs());
+	}
+
 	@Test
 	void executeGivesScriptFailedAtTheNodeWhenTheScriptGivesNoValue() {
 		FakeRunScriptEngine failing = FakeRunScriptEngine.thatRuns(new ScriptOutcome.Failed());

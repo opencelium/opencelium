@@ -13,11 +13,6 @@ public sealed interface ScriptPreparation {
 	 */
 	record Prepared(PreparedScript script) implements ScriptPreparation {
 
-		/** The code without its prepared script. */
-		public Prepared() {
-			this(null);
-		}
-
 	}
 
 	/**

@@ -2,6 +2,8 @@ package io.opencelium.execution.script.quickjs;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -9,6 +11,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.LongFunction;
 import java.util.function.LongSupplier;
 
 import org.apache.commons.logging.Log;
@@ -159,40 +162,64 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 
 	@Override
 	public ScriptCheck check(String code, List<InputName> inputs, WaitBudget wait) {
-		return examine(code, inputs, wait, MEMORY_OF_A_CHECK_BYTES, TIME_OF_A_CHECK);
-	}
-
-	@Override
-	public ScriptPreparation prepare(String code, List<InputName> inputs, ScriptLimits limits, WaitBudget wait) {
-		long memoryOfTheScript = Math.min(limits.maxScriptMemoryBytes(), memoryBytes);
-		return switch (examine(code, inputs, wait, memoryOfTheScript, limits.maxScriptTime())) {
-			case ScriptCheck.Correct _ -> new ScriptPreparation.Prepared();
-			case ScriptCheck.Incorrect(_, Integer line) -> new ScriptPreparation.Incorrect(line);
-			case ScriptCheck.AboveLimit _ -> new ScriptPreparation.AboveLimit();
-			case ScriptCheck.NoFreeThread _ -> new ScriptPreparation.NoFreeThread();
+		return switch (inASandbox(() -> QuickJsCompiler.compile(code, inputs, MEMORY_OF_A_CHECK_BYTES),
+				MEMORY_OF_A_CHECK_BYTES, TIME_OF_A_CHECK, wait)) {
+			case WorkResult.Done(CompileResult.Compiled _) -> new ScriptCheck.Correct();
+			case WorkResult.Done(CompileResult.Incorrect(ScriptCheck.Incorrect error)) -> error;
+			case WorkResult.Done(CompileResult.AboveLimit _), WorkResult.AboveTime() -> new ScriptCheck.AboveLimit();
+			case WorkResult.NotStarted() -> new ScriptCheck.NoFreeThread();
 		};
 	}
 
 	@Override
-	public ScriptOutcome run(PreparedScript script, String inputs) {
-		throw new UnsupportedOperationException();
+	public ScriptPreparation prepare(String code, List<InputName> inputs, ScriptLimits limits, WaitBudget wait) {
+		long scriptBytes = memoryOfAScript(limits);
+		return switch (inASandbox(() -> QuickJsCompiler.compile(code, inputs, scriptBytes), scriptBytes,
+				limits.maxScriptTime(), wait)) {
+			case WorkResult.Done(CompileResult.Compiled(byte[] bytecode)) ->
+				new ScriptPreparation.Prepared(new QuickJsScript(bytecode, limits));
+			case WorkResult.Done(CompileResult.Incorrect(ScriptCheck.Incorrect(_, Integer line))) ->
+				new ScriptPreparation.Incorrect(line);
+			case WorkResult.Done(CompileResult.AboveLimit _), WorkResult.AboveTime() ->
+				new ScriptPreparation.AboveLimit();
+			case WorkResult.NotStarted() -> new ScriptPreparation.NoFreeThread();
+		};
+	}
+
+	/** The thread of the sandbox asks for the inputs, so a script that waits for its memory holds no text of them. */
+	@Override
+	public ScriptOutcome run(PreparedScript script, LongFunction<Optional<String>> inputs) {
+		if (!(script instanceof QuickJsScript(byte[] bytecode, ScriptLimits limits))) {
+			throw new IllegalArgumentException("This script engine did not prepare the script.");
+		}
+		long scriptBytes = memoryOfAScript(limits);
+		return switch (inASandbox(() -> QuickJsRun.of(bytecode, inputs, scriptBytes), scriptBytes,
+				limits.maxScriptTime(), WaitBudget.withoutALimit())) {
+			case WorkResult.Done(ScriptOutcome outcome) -> outcome;
+			case WorkResult.AboveTime(), WorkResult.NotStarted() -> new ScriptOutcome.Failed();
+		};
+	}
+
+	/** A process with little memory gives a script less than the limit of the run. */
+	private long memoryOfAScript(ScriptLimits limits) {
+		return Math.min(limits.maxScriptMemoryBytes(), memoryBytes);
 	}
 
 	/**
-	 * Examines a code in a sandbox and waits for the result.
+	 * Does work in a sandbox and waits for its end.
 	 *
-	 * @param wait         the time that the caller can wait for the memory and for a thread; the method takes both waits
-	 *                     from it
-	 * @param sandboxBytes the memory of the sandbox, {@link #memoryBytes} or less
-	 * @param timeLimit    the longest time of the sandbox
+	 * @param sandbox   the work, on a thread of the pool
+	 * @param bytes     the memory that the work takes from the memory of all sandboxes, {@link #memoryBytes} or less
+	 * @param timeLimit the longest time of the work
+	 * @param wait      the time that the caller can wait for the memory and for a thread; the method takes both waits from
+	 *                  it
 	 */
-	private ScriptCheck examine(String code, List<InputName> inputs, WaitBudget wait, long sandboxBytes,
-			Duration timeLimit) {
+	private <T> WorkResult<T> inASandbox(Callable<T> sandbox, long bytes, Duration timeLimit, WaitBudget wait) {
 		// The work exists before its memory: a failure between the two would lose the memory for ever.
-		SandboxWork work = new SandboxWork(this::loadSandbox, () -> QuickJsCompiler.examine(code, inputs, sandboxBytes));
+		SandboxWork<T> work = new SandboxWork<>(this::loadSandbox, sandbox);
 		try {
-			ScriptCheck result = startsInTime(work, sandboxBytes, wait) ? resultOf(work, timeLimit)
-					: new ScriptCheck.NoFreeThread();
+			WorkResult<T> result = startsInTime(work, bytes, wait) ? resultOf(work, timeLimit)
+					: new WorkResult.NotStarted<>();
 			if (Thread.interrupted()) {
 				throw new InterruptedException();
 			}
@@ -221,10 +248,9 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 	 *
 	 * @return {@code false} when the budget ended before the start; the work can then still have its memory
 	 */
-	private boolean startsInTime(SandboxWork work, long sandboxBytes, WaitBudget wait) throws InterruptedException {
+	private boolean startsInTime(SandboxWork<?> work, long bytes, WaitBudget wait) throws InterruptedException {
 		// The memory is almost always free, and the first call takes it without a wait.
-		if (!work.getsMemory(memory, sandboxBytes, 0)
-				&& !endsInTime(nanos -> work.getsMemory(memory, sandboxBytes, nanos), wait)) {
+		if (!work.getsMemory(memory, bytes, 0) && !endsInTime(nanos -> work.getsMemory(memory, bytes, nanos), wait)) {
 			return false;
 		}
 		threads.execute(work);
@@ -242,12 +268,12 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 		}
 	}
 
-	private ScriptCheck resultOf(SandboxWork work, Duration timeLimit) throws InterruptedException {
+	private <T> WorkResult<T> resultOf(SandboxWork<T> work, Duration timeLimit) throws InterruptedException {
 		try {
-			return work.get(timeLimit.toNanos(), TimeUnit.NANOSECONDS);
+			return new WorkResult.Done<>(work.get(timeLimit.toNanos(), TimeUnit.NANOSECONDS));
 		}
 		catch (TimeoutException _) {
-			return new ScriptCheck.AboveLimit();
+			return new WorkResult.AboveTime<>();
 		}
 		catch (ExecutionException ex) {
 			if (threads.isShutdown()) {
@@ -258,8 +284,8 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 	}
 
 	/**
-	 * The text of the failure and the text of its cause can hold the code, so only their classes go into the log and to the
-	 * caller. The class of the cause can be the real reason, because an exception of the sandbox can wrap a
+	 * The text of the failure and the text of its cause can hold the code or an input, so only their classes go into the
+	 * log and to the caller. The class of the cause can be the real reason, because an exception of the sandbox can wrap a
 	 * different exception.
 	 */
 	private static IllegalStateException failure(Throwable failure) {
@@ -272,14 +298,14 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 
 	private void loadSandbox() {
 		if (!sandboxIsLoaded) {
-			QuickJsCompiler.examine(SMALL_CODE, List.of(), MEMORY_OF_A_CHECK_BYTES);
+			QuickJsCompiler.compile(SMALL_CODE, List.of(), MEMORY_OF_A_CHECK_BYTES);
 			sandboxIsLoaded = true;
 		}
 	}
 
 	/** Ends work that gets no thread any more, so that its caller does not wait and its memory comes back. */
 	private static void stop(Runnable work) {
-		((SandboxWork) work).stop();
+		((SandboxWork<?>) work).stop();
 	}
 
 	/** 1 wait of a caller: for its memory or for a thread. */

@@ -10,6 +10,12 @@ public sealed interface ScriptNodeResult permits ScriptNodeResult.Done, Incorrec
 	 */
 	record Done(String result) implements ScriptNodeResult {
 
+		/** Without the value: it can be a credential, and a log line shows a record. */
+		@Override
+		public String toString() {
+			return "Done[]";
+		}
+
 	}
 
 }

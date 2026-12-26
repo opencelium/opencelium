@@ -12,7 +12,7 @@ import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunReports;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.execution.engine.shared.InternalErrors;
-import io.opencelium.execution.engine.shared.Pauses;
+import io.opencelium.execution.path.Pauses;
 
 /**
  * The flow of 1 run: it walks through the order of the workflow, and it decides the state of each node and the end state of
@@ -32,6 +32,7 @@ import io.opencelium.execution.engine.shared.Pauses;
  * <p>
  * A Parallel can have very many branches, but all runs share the connections and the memory of the application. So only
  * {@value #MAX_OPEN_NODES} nodes of the run are open at the same time, and the next one waits for the end of one of them.
+ * A script node counts too: while it waits for the script engine, it already holds the values of its inputs.
  */
 public final class Flow {
 
@@ -55,7 +56,7 @@ public final class Flow {
 
 	/**
 	 * @param run        the run ID, for the reports and for the application log
-	 * @param nodes      executes each node of the run that sends a request
+	 * @param nodes      executes each node of the run that sends a request, and each script node
 	 * @param conditions calculates the condition of each IF of the run
 	 * @param reports    gets the start and the end of each node. The branches of a Parallel report at the same time.
 	 * @param threads    makes 1 thread for each branch of a Parallel
@@ -85,7 +86,7 @@ public final class Flow {
 	 * node and in the calculation of a condition, it is the error of this node. In each other place, for example at the start
 	 * of the thread of a branch, it is an error of the full run. The application log gets the error ID, the run ID, and the
 	 * class and the lines of the exception. The text of the exception can hold a value of the run, so neither the log nor the
-	 * error has it. A script and a LOOP are such an internal error too, because the caller starts no run with them.
+	 * error has it. A LOOP is such an internal error too, because the caller starts no run with one.
 	 *
 	 * @param order the order of the workflow
 	 * @return the end of the run
@@ -112,11 +113,11 @@ public final class Flow {
 				return;
 			}
 			switch (entry) {
-				case OrderEntry.Step(String alias) -> executeNode(alias);
+				case OrderEntry.Step _, OrderEntry.Script _ -> executeNode(entry.alias());
 				case OrderEntry.If decision -> executeIf(decision, pauses);
 				case OrderEntry.Parallel parallel -> executeParallel(parallel, pauses);
-				case OrderEntry.Script _, OrderEntry.Loop _ -> throw new IllegalStateException("The node " + entry.alias()
-						+ " is a script or a LOOP, and the flow executes none of them.");
+				case OrderEntry.Loop _ -> throw new IllegalStateException(
+						"The node " + entry.alias() + " is a LOOP, and the flow executes none.");
 			}
 			pauses.letOtherRunsWork();
 		}

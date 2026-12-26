@@ -340,7 +340,7 @@ class RunScriptIntegrationTest {
 		Map<String, Object> withTheNewLimit = RunRequests.awaitTheEnd(mvc, start(key));
 
 		assertThat(statesOf(withTheDefault)).as("the states with the default of the setting")
-			.containsEntry("getTickets_1", "done");
+			.isEqualTo(Map.of("getTickets_1", "done", "script_1", "done"));
 		assertThat(requestsWithTheDefault).as("the requests with the default of the setting").isEqualTo(1);
 		assertFailedBeforeTheFirstNode(withTheNewLimit);
 		assertThat(errorsOf(withTheNewLimit)).as("the errors with the new limit")

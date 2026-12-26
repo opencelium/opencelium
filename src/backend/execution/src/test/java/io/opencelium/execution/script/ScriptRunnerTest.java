@@ -1,15 +1,19 @@
 package io.opencelium.execution.script;
 
 import java.time.Duration;
+import java.util.AbstractList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.LongFunction;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,6 +41,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * it is.</li>
  * <li>Code can change the objects of JavaScript that write the result. So a text of the script engine that is no JSON is a
  * failed script.</li>
+ * <li>The script engine gives a limit for the text of the inputs. Inputs above it are a failed script, and the script runner
+ * writes no more than this text.</li>
  * <li>A run keeps 5 MB of prepared scripts or less. The script engine prepares such a script 1 time, and it prepares each
  * other script again before each use. Such a preparation waits for the script engine without a practical limit, as the run
  * of a script does. When it gives no script, the script failed.</li>
@@ -208,6 +214,44 @@ class ScriptRunnerTest {
 		return List.of(new ScriptPreparation.AboveLimit(), new ScriptPreparation.NoFreeThread());
 	}
 
+	/** The JSON object {@code {"id":5}} has 8 characters. */
+	@ParameterizedTest(name = "{0} characters")
+	@CsvSource({ "8, 1", "7, 0" })
+	void runGivesTheInputsOnlyWhenTheyHaveNoMoreCharactersThanTheScriptEngineAccepts(long most, int runs) {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.thatRuns(FIVE).withTheMostCharacters(most);
+
+		ScriptOutcome outcome = new ScriptRunner(engine, LIMITS).run(CODE, inputs("{ \"id\": 5 }"));
+
+		assertEquals(runs == 1 ? FIVE : new ScriptOutcome.Failed(), outcome);
+		assertEquals(runs, engine.runs().size(), "the runs of the script");
+	}
+
+	/** Many references can read 1 large value. So the text of the inputs can be far larger than the memory of the process. */
+	@Test
+	void runReadsNoMoreOfTheInputsWhenTheirTextIsAboveTheLimit() {
+		AtomicInteger reads = new AtomicInteger();
+		String title = "x".repeat(1000);
+		List<String> titles = new AbstractList<>() {
+
+			@Override
+			public String get(int index) {
+				reads.incrementAndGet();
+				return title;
+			}
+
+			@Override
+			public int size() {
+				return 100_000;
+			}
+
+		};
+		FakeRunScriptEngine engine = FakeRunScriptEngine.thatRuns(FIVE).withTheMostCharacters(100_000);
+
+		assertEquals(new ScriptOutcome.Failed(), new ScriptRunner(engine, LIMITS).run(CODE, Map.of("id", titles)));
+
+		assertTrue(reads.get() < 1000, "the titles that the script runner read: " + reads.get());
+	}
+
 	/** The script engine gives a result only when the 2 callers are in it at the same time. */
 	@Test
 	void runDoesNotWaitForTheScriptOfAnotherCallerWhen2BranchesUseTheScriptRunner() throws Exception {
@@ -274,7 +318,7 @@ class ScriptRunnerTest {
 		}
 
 		@Override
-		public ScriptOutcome run(PreparedScript script, String inputs) {
+		public ScriptOutcome run(PreparedScript script, LongFunction<Optional<String>> inputs) {
 			try {
 				callers.await(5, TimeUnit.SECONDS);
 				return FIVE;

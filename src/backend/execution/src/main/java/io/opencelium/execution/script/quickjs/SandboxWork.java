@@ -8,15 +8,16 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import io.opencelium.execution.path.MemoryBudget;
 import io.opencelium.execution.path.MemoryBudget.Portion;
-import io.opencelium.execution.script.ScriptCheck;
 
 /**
  * The work of 1 code in a sandbox. Its caller first takes the memory for it, and then gives it to a thread.
  * <p>
  * The memory comes back exactly 1 time. A sandbox that nobody waits for any more still needs its memory until it has really
  * ended, so its thread gives the memory back. Work that no thread started gives it back in {@link #stop()}.
+ *
+ * @param <T> the type of the result of the sandbox
  */
-final class SandboxWork extends FutureTask<ScriptCheck> {
+final class SandboxWork<T> extends FutureTask<T> {
 
 	/** Opens when the sandbox starts, or when the work ends without a start. */
 	private final CountDownLatch startOrEnd;
@@ -28,11 +29,11 @@ final class SandboxWork extends FutureTask<ScriptCheck> {
 	 * @param preparation the work of the thread before the sandbox, which is a part of the wait of the caller
 	 * @param sandbox     the work in the sandbox
 	 */
-	SandboxWork(Runnable preparation, Callable<ScriptCheck> sandbox) {
+	SandboxWork(Runnable preparation, Callable<T> sandbox) {
 		this(preparation, sandbox, new CountDownLatch(1));
 	}
 
-	private SandboxWork(Runnable preparation, Callable<ScriptCheck> sandbox, CountDownLatch startOrEnd) {
+	private SandboxWork(Runnable preparation, Callable<T> sandbox, CountDownLatch startOrEnd) {
 		super(() -> {
 			preparation.run();
 			startOrEnd.countDown();

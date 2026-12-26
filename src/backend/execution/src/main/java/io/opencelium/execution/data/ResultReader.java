@@ -2,6 +2,7 @@ package io.opencelium.execution.data;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -26,15 +27,16 @@ import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
 import io.opencelium.execution.reference.WorkflowReference.NodeData;
 import io.opencelium.execution.reference.WorkflowReference.RoundElement;
+import io.opencelium.execution.reference.WorkflowReference.ScriptResult;
 import io.opencelium.execution.reference.WorkflowReference.StartData;
 
 /**
  * Finds what a run keeps for a reference in the result of a node or in the data of the start: the value as a JSON text,
  * or why there is none. The text is a copy, so the run needs the result and the data of the start no more.
  * <p>
- * All paths to the body of a response need 1 parse of it, and so do all paths to the body of the start data, because the
- * reader keeps the body for them until it has read all of them. In each other part and in a global variable, each path
- * reads the data again.
+ * All paths to the body of a response need 1 parse of it, and so do all paths to the result of a script and to the body of
+ * the start data, because the reader keeps the body for them until it has read all of them. In each other part and in a
+ * global variable, each path reads the data again.
  * <p>
  * Only the node that asks knows the number of a round. So for a path with such a number in a bracket, the run keeps the
  * value at the definite part of the path, and the answer evaluates the rest of the path from there. The headers have no
@@ -54,6 +56,9 @@ final class ResultReader {
 
 	/** The message of a node without a response and of a run without a webhook; no path reads it. */
 	private static final ReceivedResponse NO_MESSAGE = ReceivedResponse.withoutStatusCode(Map.of(), "");
+
+	/** The result of a script is always JSON, so it is read as a body with this media type. */
+	private static final Map<String, List<String>> JSON = Map.of("Content-Type", List.of("application/json"));
 
 	private static final KeptResult NOT_EXECUTED = new None(MissingReason.NOT_EXECUTED);
 
@@ -102,6 +107,20 @@ final class ResultReader {
 		try (KeptBody body = evaluations.keep(message)) {
 			reads.forEach(data -> results.put(DataKey.ofKeptValue(data),
 					webhook.map(request -> partOf(request, data.part(), data.path(), message, body)).orElse(NO_PART)));
+		}
+		return results;
+	}
+
+	/**
+	 * @param reads  1 reference for each value that the run keeps
+	 * @param result the result of a script node as a JSON text
+	 * @return the result for each reference, by the key of the kept value
+	 */
+	Map<DataKey, KeptResult> read(Collection<ScriptResult> reads, String result) {
+		Map<DataKey, KeptResult> results = new HashMap<>();
+		ReceivedResponse message = ReceivedResponse.withoutStatusCode(JSON, result);
+		try (KeptBody body = evaluations.keep(message)) {
+			reads.forEach(script -> results.put(DataKey.ofKeptValue(script), bodyOf(message, body, script.path())));
 		}
 		return results;
 	}
