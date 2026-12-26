@@ -41,20 +41,17 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>Each input is a variable with its JSON type. The text of an input is never read as JavaScript.</li>
  * <li>The result is the JSON value that {@code JSON.stringify} makes from the value of {@code return}. {@code return null;}
  * gives {@code null}.</li>
- * <li>A script fails when it stops with an error, when it gives no value or a value without a JSON form, and when it is
- * above a limit. The next script then runs correctly.</li>
  * <li>A script ends at its {@code return}, so no work of a Promise changes the result or holds the thread.</li>
  * </ul>
  * The tests use only the contract of the script engine, so another script engine must pass them too.
- * {@link QuickJsSandboxTest} has what the code can see.
+ * {@link QuickJsSandboxTest} has what the code can see, {@link QuickJsFailureTest} has the failures of a code, and
+ * {@link QuickJsRunLimitsTest} has the scripts above a limit.
  */
 @Timeout(60)
 class QuickJsRunTest {
 
-	/** The limits are far above the time and the memory that each code here needs, except the codes above a limit. */
+	/** The limits are far above the time and the memory that each code here needs. */
 	private static final ScriptLimits LIMITS = new ScriptLimits(30, 64);
-
-	private static final ScriptOutcome FAILED = new ScriptOutcome.Failed();
 
 	@AutoClose
 	private static final RunScriptEngine ENGINE = new QuickJsScriptEngine();
@@ -131,52 +128,6 @@ class QuickJsRunTest {
 
 		assertResult("[ \"undefined\", [ \"__proto__\", \"name\" ] ]",
 				run("return [typeof team.admin, Object.keys(team)];", inputs));
-	}
-
-	/** Each argument: the reason, and the code. */
-	@ParameterizedTest(name = "{0}")
-	@MethodSource("codesThatFail")
-	void runGivesFailedWhenTheCodeGivesNoValue(String reason, String code) {
-		assertEquals(FAILED, run(code, "{ \"title\": \"Printer\" }"));
-		assertResult("\"Printer\"", run("return title;", "{ \"title\": \"Printer\" }"));
-	}
-
-	static Stream<Arguments> codesThatFail() {
-		return Stream.of(arguments("an error of the code", "throw new Error(title);"),
-				arguments("a text as the error", "throw title;"),
-				arguments("null as the error", "throw null;"),
-				arguments("an error of JavaScript", "const ticket = null;\nreturn ticket.id;"),
-				arguments("an unknown variable", "return ticket;"),
-				arguments("an error in the JSON form", "return { toJSON() { throw new Error(title); } };"),
-				arguments("too many calls in each other", "function call() { return 1 + call(); }\nreturn call();"),
-				arguments("no return", "const count = 5;"),
-				arguments("no value", "return;"),
-				arguments("undefined", "return undefined;"),
-				arguments("a function", "return () => 5;"),
-				arguments("a symbol", "return Symbol('open');"),
-				arguments("a Promise", "return Promise.resolve(5);"),
-				arguments("the Promise of an async function", "return (async () => 5)();"),
-				arguments("NaN", "return Number(title);"),
-				arguments("an infinite number", "return 1 / 0;"),
-				arguments("NaN in a list", "return [1, [NaN]];"),
-				arguments("an infinite number in an object", "return { count: { open: -Infinity } };"),
-				arguments("an object that contains itself", "const ticket = {};\nticket.next = ticket;\nreturn ticket;"),
-				arguments("a BigInt, which has no JSON form", "return 5n;"));
-	}
-
-	/** Each argument: the reason, and the code. The script has 2 seconds and 32 MB. */
-	@ParameterizedTest(name = "{0}")
-	@MethodSource("codesWithoutAnEnd")
-	void runGivesFailedAndRunsTheNextScriptWhenACodeIsAboveALimit(String reason, String code) {
-		ScriptLimits small = new ScriptLimits(2, 32);
-
-		assertEquals(FAILED, ENGINE.run(prepared(code, small), inputsOf("{}")));
-		assertResult("5", ENGINE.run(prepared("return 5;", small), inputsOf("{}")));
-	}
-
-	static Stream<Arguments> codesWithoutAnEnd() {
-		return Stream.of(arguments("the time", "while (true) { }"),
-				arguments("the memory", "const texts = [];\nwhile (true) { texts.push('x'.repeat(1000) + texts.length); }"));
 	}
 
 	/** Each argument: the code, and the result as JSON. The end of the script is long before its time limit of 30 seconds. */

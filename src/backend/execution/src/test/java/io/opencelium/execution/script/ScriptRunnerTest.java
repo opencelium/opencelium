@@ -19,8 +19,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.execution.script.ScriptOutcome.Limit;
 import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine;
 import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine.Preparation;
 import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine.Run;
@@ -40,12 +42,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * such a number as a text with each digit and without an exponent, also in a list or in an object. Each other value stays as
  * it is.</li>
  * <li>Code can change the objects of JavaScript that write the result. So a text of the script engine that is no JSON is a
- * failed script.</li>
- * <li>The script engine gives a limit for the text of the inputs. Inputs above it are a failed script, and the script runner
- * writes no more than this text.</li>
+ * wrong result.</li>
+ * <li>Code can also change its error. So an error name that is no standard name of JavaScript becomes {@code Error}, and a
+ * line that the code does not have is no line.</li>
+ * <li>The script engine gives a limit for the text of the inputs. Inputs above it are above the memory limit of the script,
+ * and the script runner writes no more than this text.</li>
  * <li>A run keeps 5 MB of prepared scripts or less. The script engine prepares such a script 1 time, and it prepares each
  * other script again before each use. Such a preparation waits for the script engine without a practical limit, as the run
- * of a script does. When it gives no script, the script failed.</li>
+ * of a script does. When it is above its limit, the script is above its time limit.</li>
  * <li>The branches of a run use 1 script runner, and their scripts run at the same time.</li>
  * </ul>
  * A fake script engine records what it gets, and it reads no JavaScript.
@@ -59,6 +63,9 @@ class ScriptRunnerTest {
 	private static final long MB = 1024 * 1024;
 
 	private static final ScriptOutcome FIVE = new ScriptOutcome.Returned("5");
+
+	/** The code has 3 lines. */
+	private static final String CODE_OF_3_LINES = "const count = 5;\n\nreturn id;";
 
 	/** Each argument: the number in the input, and the JSON value that the code gets. */
 	@ParameterizedTest(name = "{0}")
@@ -121,19 +128,48 @@ class ScriptRunnerTest {
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "", " ", HIDDEN, "undefined", "NaN", "{\"open\":", "{\"open\":NaN}", "{open:3}", "5 6",
 			"[1,2]]", "'open'" })
-	void runGivesFailedWhenTheTextOfTheScriptEngineIsNoJson(String text) {
-		assertEquals(new ScriptOutcome.Failed(), runOf(new ScriptOutcome.Returned(text)));
+	void runGivesWrongResultWhenTheTextOfTheScriptEngineIsNoJson(String text) {
+		assertEquals(new ScriptOutcome.WrongResult(), runOf(new ScriptOutcome.Returned(text)));
 	}
 
-	@Test
-	void runGivesFailedWhenTheScriptFailed() {
-		assertEquals(new ScriptOutcome.Failed(), runOf(new ScriptOutcome.Failed()));
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "Error", "AggregateError", "EvalError", "RangeError", "ReferenceError", "SyntaxError",
+			"TypeError", "URIError" })
+	void runGivesTheErrorNameOnlyWhenItIsAStandardNameOfJavaScript(String name) {
+		assertEquals(new ScriptOutcome.Failed(name, 3), failureOf(name, 3));
+		assertEquals(new ScriptOutcome.Failed("Error", 3), failureOf(name + HIDDEN, 3));
+	}
+
+	/** QuickJS has the class {@code InternalError}, but the standard does not have it. */
+	@ParameterizedTest(name = "{0}")
+	@NullSource
+	@ValueSource(strings = { "", " ", HIDDEN, "TicketError", "InternalError", "typeerror", "TYPEERROR", "TypeError ",
+			"TypeError\n", "TypeError: " + HIDDEN })
+	void runGivesTheNameErrorWhenTheNameOfTheScriptEngineIsNoStandardName(String name) {
+		assertEquals(new ScriptOutcome.Failed("Error", 3), failureOf(name, 3));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(ints = { 4, Integer.MAX_VALUE, 0, -1 })
+	void runGivesNoLineOnlyWhenTheCodeDoesNotHaveTheLineOfTheScriptEngine(int line) {
+		assertEquals(new ScriptOutcome.Failed("TypeError", null), failureOf("TypeError", line));
+		assertEquals(new ScriptOutcome.Failed("TypeError", 1), failureOf("TypeError", 1));
+		assertEquals(new ScriptOutcome.Failed("TypeError", 3), failureOf("TypeError", 3));
+		assertEquals(new ScriptOutcome.Failed("TypeError", null), failureOf("TypeError", null));
 	}
 
 	/** A log line shows a record, and the result can be a credential. */
 	@Test
 	void toStringShowsNoPartOfTheResultWhenTheScriptReturnedAText() {
 		String text = new ScriptOutcome.Returned("\"" + HIDDEN + "\"").toString();
+
+		assertFalse(text.contains(HIDDEN), text);
+	}
+
+	/** A script engine can give the name as the code wrote it, and this name can be a credential too. */
+	@Test
+	void toStringShowsNoPartOfTheErrorNameWhenTheNameIsNoStandardName() {
+		String text = new ScriptOutcome.Failed(HIDDEN, 3).toString();
 
 		assertFalse(text.contains(HIDDEN), text);
 	}
@@ -196,22 +232,22 @@ class ScriptRunnerTest {
 			.forEach(wait -> assertTrue(wait.toNanos() >= Duration.ofDays(1).toNanos(), "the longest wait is " + wait));
 	}
 
-	/** The first preparation was correct. The memory or the threads of the process can give a different result later. */
-	@ParameterizedTest
-	@MethodSource("laterPreparationsWithoutAScript")
-	void runGivesFailedAndRunsNothingWhenTheSecondPreparationOfAScriptAbove5MbGivesNoScript(ScriptPreparation second) {
-		Iterator<ScriptPreparation> results = List.of(FakeRunScriptEngine.prepared(CODE, 6 * MB), second).iterator();
+	/**
+	 * The first preparation of the same code had the same memory and was correct. So only the time of the second one can be
+	 * above its limit, for example when the process has much other work.
+	 */
+	@Test
+	void runGivesTheTimeLimitAndRunsNothingWhenTheSecondPreparationOfAScriptAbove5MbIsAboveItsLimit() {
+		Iterator<ScriptPreparation> results = List
+			.of(FakeRunScriptEngine.prepared(CODE, 6 * MB), new ScriptPreparation.AboveLimit())
+			.iterator();
 		FakeRunScriptEngine engine = FakeRunScriptEngine.thatGives(_ -> results.next());
 		ScriptRunner scripts = new ScriptRunner(engine, LIMITS);
 		prepare(scripts, CODE);
 
-		assertEquals(new ScriptOutcome.Failed(), scripts.run(CODE, inputs("{ \"id\": 5 }")));
+		assertEquals(new ScriptOutcome.AboveLimit(Limit.TIME, 5), scripts.run(CODE, inputs("{ \"id\": 5 }")));
 
 		assertEquals(List.of(), engine.runs());
-	}
-
-	static List<ScriptPreparation> laterPreparationsWithoutAScript() {
-		return List.of(new ScriptPreparation.AboveLimit(), new ScriptPreparation.NoFreeThread());
 	}
 
 	/** The JSON object {@code {"id":5}} has 8 characters. */
@@ -222,7 +258,7 @@ class ScriptRunnerTest {
 
 		ScriptOutcome outcome = new ScriptRunner(engine, LIMITS).run(CODE, inputs("{ \"id\": 5 }"));
 
-		assertEquals(runs == 1 ? FIVE : new ScriptOutcome.Failed(), outcome);
+		assertEquals(runs == 1 ? FIVE : FakeRunScriptEngine.TOO_LARGE_INPUTS, outcome);
 		assertEquals(runs, engine.runs().size(), "the runs of the script");
 	}
 
@@ -247,7 +283,7 @@ class ScriptRunnerTest {
 		};
 		FakeRunScriptEngine engine = FakeRunScriptEngine.thatRuns(FIVE).withTheMostCharacters(100_000);
 
-		assertEquals(new ScriptOutcome.Failed(), new ScriptRunner(engine, LIMITS).run(CODE, Map.of("id", titles)));
+		assertEquals(FakeRunScriptEngine.TOO_LARGE_INPUTS, new ScriptRunner(engine, LIMITS).run(CODE, Map.of("id", titles)));
 
 		assertTrue(reads.get() < 1000, "the titles that the script runner read: " + reads.get());
 	}
@@ -290,6 +326,12 @@ class ScriptRunnerTest {
 	/** @return the outcome of a run in which the script engine gives this outcome */
 	private static ScriptOutcome runOf(ScriptOutcome ofTheScriptEngine) {
 		return new ScriptRunner(FakeRunScriptEngine.thatRuns(ofTheScriptEngine), LIMITS).run(CODE, inputs("{ \"id\": 5 }"));
+	}
+
+	/** @return the outcome of a code with 3 lines whose error has this name and this line in the script engine */
+	private static ScriptOutcome failureOf(String name, Integer line) {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.thatRuns(new ScriptOutcome.Failed(name, line));
+		return new ScriptRunner(engine, LIMITS).run(CODE_OF_3_LINES, inputs("{ \"id\": 5 }"));
 	}
 
 	private static ScriptPreparation prepare(ScriptRunner scripts, String code) {

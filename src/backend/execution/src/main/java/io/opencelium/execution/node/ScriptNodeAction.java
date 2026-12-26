@@ -72,6 +72,7 @@ public final class ScriptNodeAction {
 					return new ScriptNodeResult.Done(json);
 				}
 				case ScriptOutcome.Failed _ -> errors.scriptWithoutAValue();
+				case ScriptOutcome.WrongResult _, ScriptOutcome.AboveLimit _ -> throw new UnsupportedOperationException();
 			}
 		}
 		return new IncorrectNode(errors.list());

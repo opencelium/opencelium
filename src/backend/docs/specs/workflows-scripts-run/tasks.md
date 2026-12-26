@@ -23,7 +23,7 @@ Before task 1, a refactoring PR moves the script engine with QuickJS into its ow
 - **Hand test:** 1. Run `null.x;` in line 3 of a script node; expect `script-failed`, `TypeError` and the line 3. 2. Remove `return`; expect `wrong-result`. 3. Run `while (true) {}`; expect `above-limit` with the setting key after 5 seconds. 4. Run another workflow during step 3; expect `completed`.
 - **Size:** approximately 350 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(execution): give a script the time zone of its workflow
 - **Criteria:** WSR-05

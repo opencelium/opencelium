@@ -42,10 +42,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * {@code ?}, a missing value gives {@code null}. A placeholder is only text, because a script node has no connector.</li>
  * <li>With 1 incorrect input or more, the script does not start. The node gives the errors of all inputs together, each with
  * its full place in the input, as for a value in a body.</li>
- * <li>The result of the script is the result of the node. A script without a value gives {@code script-failed} at the
- * node.</li>
+ * <li>The result of the script is the result of the node.</li>
  * </ul>
  * No error and no text form shows a value. A fake script engine records each run, and it reads no JavaScript.
+ * {@link ScriptNodeErrorTest} has the errors of the script itself.
  */
 class ScriptNodeTest {
 
@@ -182,18 +182,6 @@ class ScriptNodeTest {
 		assertEquals(List.of(NODE + "/inputs/filter/ids/1 INCORRECT_VALUE"), placesOf(result));
 		errorsOf(result).forEach(error -> assertFalse(error.message().contains(HIDDEN), error.message()));
 		assertEquals(List.of(), engine.runs());
-	}
-
-	@Test
-	void executeGivesScriptFailedAtTheNodeWhenTheScriptGivesNoValue() {
-		FakeRunScriptEngine failing = FakeRunScriptEngine.thatRuns(new ScriptOutcome.Failed());
-
-		ScriptNodeResult result = execute(failing, "{ \"title\": \"" + TITLE + "\" }", List.of(37),
-				new FakeRunValues().withValue(TITLE, HIDDEN));
-
-		assertOnlyError(NODE, NodeErrorCode.SCRIPT_FAILED, result);
-		assertEquals(Set.of(new NodeError(ALIAS, List.of(37), NODE, NodeErrorCode.SCRIPT_FAILED, null, null, "")),
-				withoutMessages(result));
 	}
 
 	/** The engine keeps only the values that a node names here. The text in the code is no reference. */
