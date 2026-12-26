@@ -1,4 +1,4 @@
-package io.opencelium.execution.script;
+package io.opencelium.execution.script.quickjs;
 
 import java.time.Duration;
 import java.util.AbstractList;
@@ -19,6 +19,10 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import io.opencelium.execution.script.InputName;
+import io.opencelium.execution.script.ScriptCheck;
+import io.opencelium.execution.script.ScriptEngine;
+import io.opencelium.execution.script.WaitBudget;
 import io.opencelium.execution.testsupport.fixture.RunningCall;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

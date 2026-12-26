@@ -27,7 +27,7 @@ import com.tngtech.archunit.lang.EvaluationResult;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.UrlResource;
 
-import io.opencelium.execution.script.QuickJsScriptEngine;
+import io.opencelium.execution.script.quickjs.QuickJsScriptEngine;
 
 import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
@@ -132,12 +132,12 @@ class BuildRulesTest {
 		.because("a regular expression from a workflow or an invoker can run without an end; keep a fixed one in a"
 				+ " static field, and use RE2/J or indexOf for the text of a user");
 
-	static final ArchRule SCRIPT_LIBRARIES_ONLY_IN_SCRIPT = noClasses().that()
-		.resideOutsideOfPackage("io.opencelium.execution.script..")
+	static final ArchRule SCRIPT_LIBRARIES_ONLY_IN_QUICKJS = noClasses().that()
+		.resideOutsideOfPackage("io.opencelium.execution.script.quickjs..")
 		.should()
 		.dependOnClassesThat()
 		.resideInAnyPackage("io.roastedroot.quickjs4j..", "run.endive..")
-		.as("QuickJS4J and Endive only in execution.script")
+		.as("QuickJS4J and Endive only in execution.script.quickjs")
 		.because("another class can start a sandbox without the limits of time and memory; use the script engine of"
 				+ " execution.script");
 
@@ -246,18 +246,23 @@ class BuildRulesTest {
 	}
 
 	@Test
-	void scriptLibrariesOnlyInScriptPassesWhenTheCodeOfTheModuleIsImported() {
-		SCRIPT_LIBRARIES_ONLY_IN_SCRIPT.check(MODULE);
+	void scriptLibrariesOnlyInQuickJsPassesWhenTheCodeOfTheModuleIsImported() {
+		SCRIPT_LIBRARIES_ONLY_IN_QUICKJS.check(MODULE);
 	}
 
 	@Test
-	void scriptLibrariesOnlyInScriptFailsWhenAClassOutsideUsesQuickJs4J() {
-		assertFails(SCRIPT_LIBRARIES_ONLY_IN_SCRIPT, "io.opencelium.buildrules.QuickJsSample");
+	void scriptLibrariesOnlyInQuickJsFailsWhenAClassOutsideUsesQuickJs4J() {
+		assertFails(SCRIPT_LIBRARIES_ONLY_IN_QUICKJS, "io.opencelium.buildrules.QuickJsSample");
 	}
 
 	@Test
-	void scriptLibrariesOnlyInScriptFailsWhenAClassOutsideUsesEndive() {
-		assertFails(SCRIPT_LIBRARIES_ONLY_IN_SCRIPT, "io.opencelium.buildrules.EndiveSample");
+	void scriptLibrariesOnlyInQuickJsFailsWhenAClassOutsideUsesEndive() {
+		assertFails(SCRIPT_LIBRARIES_ONLY_IN_QUICKJS, "io.opencelium.buildrules.EndiveSample");
+	}
+
+	@Test
+	void scriptLibrariesOnlyInQuickJsFailsWhenAClassNextToTheContractUsesQuickJs4J() {
+		assertFails(SCRIPT_LIBRARIES_ONLY_IN_QUICKJS, "io.opencelium.execution.script.SandboxSample");
 	}
 
 	@Test
