@@ -10,7 +10,7 @@ public sealed interface NodeOutcome {
 	/**
 	 * The node has its result, and the flow continues.
 	 *
-	 * @param statusCode the status code of the last response of the node
+	 * @param statusCode the status code of the last response of the node; {@code null} for a script node
 	 */
 	record Done(Integer statusCode) implements NodeOutcome {
 

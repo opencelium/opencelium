@@ -13,14 +13,7 @@ Before task 1, a refactoring PR moves the script engine with QuickJS into its ow
 - **Criteria:** WSR-09. **Status:** done
 
 ## Task 2: feat(execution): run a script node
-- **Criteria:** WSR-01, WSR-03, WSR-04, WSR-08
-- **Read:** plan: Approach, Modules and packages, decisions 2, 4, Interfaces and contracts, Test strategy, Risks; architecture: 3.3, 6.8, decisions 3, 69, 72, 75, 80, 81; execution-engine-arch: sections 6, 12, 13
-- **Function:** A run executes each script node, and the later nodes read its result. Until task 3, each error of a script gives `script-failed` without its cause. The PR changes "The flow" and "Out of scope" in the workflows-run spec.
-- **Tests:** ScriptRunnerTest (unit, `execution.script`); QuickJsRunTest, QuickJsSandboxTest (unit, `execution.script.quickjs`); ScriptNodeTest (unit, `execution.node`); ExecutionDataScriptTest (unit, `execution.data`); RunScriptIntegrationTest, RunScriptLogTest (full application, `core.dispatch`)
-- **Hand test:** 1. Run a script node that counts a list, and a request with the result; expect the number at the server. 2. Read the run; expect `done` for each node. 3. Return the ID 9007199254740993; expect a text with each digit. 4. Print an input with `console.log`; search the application log for it; expect nothing.
-- **Size:** approximately 850 lines: above 700 lines, the reviewer decides. The sandbox has no visible effect without its first user.
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** WSR-01, WSR-03, WSR-04, WSR-08. **Status:** done
 
 ## Task 3: feat(execution): show the cause of a failed script
 - **Criteria:** WSR-06, WSR-07

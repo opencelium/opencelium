@@ -43,12 +43,12 @@ record QuickJsErrorText(String output) {
 
 	/**
 	 * @param code the code that QuickJS refused, as the OpenCelium user wrote it
-	 * @return {@link ScriptCheck.AboveLimit} when the memory was not sufficient; for an output of an unknown form,
-	 *         {@link ScriptCheck.Incorrect} without a cause
+	 * @return {@link CompileResult.AboveLimit} when the memory was not sufficient; for an output of an unknown form,
+	 *         {@link CompileResult.Incorrect} without a cause
 	 */
-	ScriptCheck resultFor(String code) {
+	CompileResult resultFor(String code) {
 		if (output.startsWith(NO_MORE_MEMORY)) {
-			return new ScriptCheck.AboveLimit();
+			return new CompileResult.AboveLimit();
 		}
 		Matcher withLine = CAUSE_WITH_LINE.matcher(output);
 		if (withLine.matches()) {
@@ -58,8 +58,9 @@ record QuickJsErrorText(String output) {
 		return result(withoutLine.matches() ? withoutLine.group(1) : null, null);
 	}
 
-	private static ScriptCheck result(String cause, Integer line) {
-		return OUT_OF_MEMORY.equals(cause) ? new ScriptCheck.AboveLimit() : new ScriptCheck.Incorrect(cause, line);
+	private static CompileResult result(String cause, Integer line) {
+		return OUT_OF_MEMORY.equals(cause) ? new CompileResult.AboveLimit()
+				: new CompileResult.Incorrect(new ScriptCheck.Incorrect(cause, line));
 	}
 
 	/** QuickJS finds a missing end after the last line of the code. Then the last line is the place of the error. */

@@ -78,29 +78,30 @@ final class NodeTexts {
 	}
 
 	/**
-	 * Gives a value of the run to a part of a JSON body, which also accepts {@code null} from a reference.
+	 * Gives a value of the run to a part of a JSON body or of the inputs of a script, which also accepts {@code null} from a
+	 * reference.
 	 *
-	 * @param value the value of the body, or a value in it
-	 * @return as {@link #given(Object, NodeField)}. The place of the value in the body gets the error. The value
+	 * @param value the full JSON value, or a value in it
+	 * @return as {@link #given(Object, NodeField)}. The place of the value in its field gets the error. The value
 	 *         {@code null} of a reference that does not permit it is {@link RunValue#NULL_OF_A_REFERENCE}.
 	 */
-	Object givenInTheBody(Object value) {
+	Object givenInJson(Object value) {
 		if (!(value instanceof OpenValue open)) {
 			return value;
 		}
-		Object given = given(open, Long.MAX_VALUE, true, () -> NodeField.bodyField(open.place().names()));
+		Object given = given(open, Long.MAX_VALUE, true, open.place()::asField);
 		return given == null && !open.canBeNull() ? RunValue.NULL_OF_A_REFERENCE : given;
 	}
 
 	/**
 	 * @param value the value of a field
-	 * @return a copy of the value, in which {@link #givenInTheBody} gave each value at each depth. After the last error of
+	 * @return a copy of the value, in which {@link #givenInJson} gave each value at each depth. After the last error of
 	 *         the node, the other values stay open.
 	 */
 	Object givenAtEachDepth(Object value) {
 		// At the send of an operation node, no value is open.
 		return valueOf != null ? value
-				: JsonCopy.of(value, part -> errors.areComplete() ? part : givenInTheBody(part));
+				: JsonCopy.of(value, part -> errors.areComplete() ? part : givenInJson(part));
 	}
 
 	/** @param field gives the field, whose name can be long, only for an error */

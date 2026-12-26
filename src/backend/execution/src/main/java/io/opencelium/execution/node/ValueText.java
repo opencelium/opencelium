@@ -44,12 +44,22 @@ final class ValueText {
 	}
 
 	private static Optional<String> ofNumber(Number number, NodeField field, NodeErrors errors) {
-		BigDecimal exact = number instanceof BigDecimal decimal ? decimal : new BigDecimal(number.toString());
-		if (digitsOf(exact) > MAX_DIGITS) {
+		if (hasTooManyDigits(number)) {
 			errors.tooManyDigits(field);
 			return Optional.empty();
 		}
-		return Optional.of(exact.toPlainString());
+		return Optional.of(exact(number).toPlainString());
+	}
+
+	/** @return {@code true} when the text of the number, without an exponent, has more than {@value #MAX_DIGITS} digits */
+	static boolean hasTooManyDigits(Number number) {
+		// A list of a run can have millions of these numbers, and none of them has so many digits.
+		boolean isShort = number instanceof Integer || number instanceof Long;
+		return !isShort && digitsOf(exact(number)) > MAX_DIGITS;
+	}
+
+	private static BigDecimal exact(Number number) {
+		return number instanceof BigDecimal decimal ? decimal : new BigDecimal(number.toString());
 	}
 
 	/** Counts the digits of the text before it exists: a number with a large exponent has a text of gigabytes. */

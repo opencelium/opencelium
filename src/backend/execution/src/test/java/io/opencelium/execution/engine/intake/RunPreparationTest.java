@@ -18,6 +18,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.opencelium.common.invoker.Pagination;
 import io.opencelium.common.invoker.Parameter;
 import io.opencelium.common.invoker.Request;
+import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Loop;
@@ -681,7 +682,8 @@ class RunPreparationTest {
 	}
 
 	private List<ReportedError> errorsOf(WorkflowFixture workflow) {
-		return preparation.errorsOf(workflow.jobMessage(), AN_HOUR_BEFORE).orElseThrow();
+		JobMessage message = workflow.jobMessage();
+		return preparation.errorsOf(message, preparation.scriptsOf(message), AN_HOUR_BEFORE).orElseThrow();
 	}
 
 }

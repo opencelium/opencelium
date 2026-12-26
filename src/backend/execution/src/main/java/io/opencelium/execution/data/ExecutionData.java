@@ -39,18 +39,19 @@ import io.opencelium.execution.reference.WorkflowReference;
 
 /**
  * Keeps the values that the nodes of 1 run read, and gives a node the value of each of its references and of each item of
- * its connector. The values are from the requests and the responses of other nodes, from the lists of the LOOPs, and from
- * the start of the run. The engine makes it with the data of the start, and it writes the end of each node, of each round
- * and of each LOOP 1 time. The values can be credentials, so no text form, no reason and no error message shows one.
+ * its connector. The values are from the requests and the responses of other nodes, from the results of the script nodes,
+ * from the lists of the LOOPs, and from the start of the run. The engine makes it with the data of the start, and it writes
+ * the end of each node, of each round and of each LOOP 1 time. The values can be credentials, so no text form, no reason
+ * and no error message shows one.
  * <p>
- * When a node ends, the run evaluates each reference of a later node to its request or to its response. It keeps only the
- * values that it finds, as JSON texts, and nothing else of the 2. A path with the number of a round in a bracket has another
- * value in each round, so the run keeps 1 value for all rounds, and it evaluates the rest of the path when a node asks. This
- * is the value at the definite part of the path before that number, for example the list at {@code $.result} for
- * <code>$.result[{#loop_1.index}].id</code>. It is the full body only when the path has no such part, or when a filter of
- * the path reads the root. In the same way, the run evaluates each reference to the start data and to a global variable
- * that is not secret 1 time, at its start. So a later change of these data changes no answer, and a question does not read
- * a large body of the start data again.
+ * When a node ends, the run evaluates each reference of a later node to its request, to its response or to the result of its
+ * script. It keeps only the values that it finds, as JSON texts, and nothing else of them. A path with the number of a
+ * round in a bracket has another value in each round, so the run keeps 1 value for all rounds, and it evaluates the rest of
+ * the path when a node asks. This is the value at the definite part of the path before that number, for example the list at
+ * {@code $.result} for <code>$.result[{#loop_1.index}].id</code>. It is the full body only when the path has no such part,
+ * or when a filter of the path reads the root. In the same way, the run evaluates each reference to the start data and to a
+ * global variable that is not secret 1 time, at its start. So a later change of these data changes no answer, and a
+ * question does not read a large body of the start data again.
  * <p>
  * While the memory of the evaluations has space, 1 parse is sufficient for all paths to the large body of a response when
  * its node ends, for all paths to the large body of the start data at the start, and for all rounds that read 1 large kept
@@ -228,6 +229,24 @@ public final class ExecutionData implements AutoCloseable {
 	 */
 	public void nodeEndedWithoutResponse(String alias, List<Integer> rounds, NodeRequest request) {
 		endNode(alias, rounds, request, Optional.empty());
+	}
+
+	/**
+	 * A script node ended with a result. The reads of the node have ended too. The later nodes read the result as a JSON
+	 * body, with the limits of a body.
+	 *
+	 * @param alias  the alias of the script node
+	 * @param rounds the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
+	 *               empty when no LOOP is around it
+	 * @param result the result as a JSON text
+	 * @throws IllegalStateException                      when the node has ended in these rounds, or when the round has
+	 *                                                    ended. The first result stays.
+	 * @throws java.util.concurrent.CancellationException as {@link #nodeEnded} throws it
+	 */
+	public void scriptEnded(String alias, List<Integer> rounds, String result) {
+		Objects.requireNonNull(result, "result");
+		values.endReads(alias, rounds);
+		values.keep(alias, rounds, results.read(values.readsOfScript(alias, rounds), result));
 	}
 
 	private void endNode(String alias, List<Integer> rounds, NodeRequest request,

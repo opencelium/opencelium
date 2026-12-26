@@ -73,6 +73,17 @@ public final class RunJson {
 		.streamWriteConstraints(StreamWriteConstraints.builder().maxNestingDepth(MAX_VALUE_DEPTH).build())
 		.build();
 
+	/**
+	 * The levels of a text that is only examined. The examination does not call itself for each level, so this limit is
+	 * only for the memory of the reader.
+	 */
+	private static final int MAX_EXAMINED_DEPTH = 100_000;
+
+	private static final JsonFactory EXAMINED = VALUES.rebuild()
+		.streamReadConstraints(
+				VALUES.streamReadConstraints().rebuild().maxNestingDepth(MAX_EXAMINED_DEPTH).build())
+		.build();
+
 	/** The most characters of 1 text. A longer Java text is not always possible: 1 character can need 2 bytes. */
 	public static final int MAX_CHARACTERS = 1_000_000_000;
 
@@ -194,6 +205,26 @@ public final class RunJson {
 	}
 
 	/**
+	 * Examines a text and keeps no value of it, so it needs little memory. The limits of a body apply only when a caller
+	 * reads the value. The caller can be a virtual thread, because it pauses for the other runs.
+	 *
+	 * @param text a text from outside the engine, for example the result of a script
+	 * @return {@code true} when the text is exactly 1 JSON value with {@value #MAX_EXAMINED_DEPTH} levels or less
+	 */
+	public static boolean isValue(String text) {
+		try (JsonParser parser = EXAMINED.createParser(new TextWithPauses(text))) {
+			if (parser.nextToken() == null) {
+				return false;
+			}
+			parser.skipChildren();
+			return parser.nextToken() == null;
+		}
+		catch (IOException _) {
+			return false;
+		}
+	}
+
+	/**
 	 * Reads a text of {@link #textOf} without a limit, so the calling thread can be a virtual thread.
 	 *
 	 * @param text a text with {@value EvaluationGuard#LONG_TEXT} characters or less
@@ -261,6 +292,23 @@ public final class RunJson {
 		String text = number.toString();
 		return number instanceof BigDecimal decimal && text.indexOf(EXPONENT) >= 0
 				? decimal.unscaledValue().toString() + EXPONENT + -(long) decimal.scale() : text;
+	}
+
+	/** Gives the JSON reader the text in parts of some thousand characters, and pauses the thread between them. */
+	private static final class TextWithPauses extends StringReader {
+
+		private final Pauses pauses = new Pauses();
+
+		TextWithPauses(String text) {
+			super(text);
+		}
+
+		@Override
+		public int read(char[] buffer, int offset, int length) throws IOException {
+			pauses.letOtherRunsWork();
+			return super.read(buffer, offset, length);
+		}
+
 	}
 
 	/**

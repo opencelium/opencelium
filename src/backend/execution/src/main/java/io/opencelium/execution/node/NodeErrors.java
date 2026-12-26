@@ -323,6 +323,14 @@ final class NodeErrors {
 				"Remove levels in the workflow.");
 	}
 
+	/** The script of a script node has no result. The message does not have the text of an error of the code. */
+	void scriptWithoutAValue() {
+		add(NodeField.SCRIPT, NodeErrorCode.SCRIPT_FAILED,
+				"gave no value. It stopped with an error, it returned no value that JSON can have, or it was above its"
+						+ " limit of time or memory.",
+				"Correct the code in the workflow, or give the script smaller inputs.");
+	}
+
 	/** @param cause the end of the sentence that starts with the field and the node */
 	private void add(NodeField field, NodeErrorCode code, String cause, String repair) {
 		add(field, code, hasTheCursor(field) ? RequestMessages.ofAnIncorrectNextValue(alias)

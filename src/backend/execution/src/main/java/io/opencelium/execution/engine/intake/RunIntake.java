@@ -18,6 +18,7 @@ import io.opencelium.common.transport.RunReports;
 import io.opencelium.execution.engine.flow.FlowEnd;
 import io.opencelium.execution.engine.flow.StopSign;
 import io.opencelium.execution.engine.shared.InternalErrors;
+import io.opencelium.execution.script.ScriptRunner;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.secrets.OpenedJobMessage;
 import io.opencelium.execution.secrets.RunKey;
@@ -134,8 +135,11 @@ public final class RunIntake {
 	private void run(OpenedJobMessage accepted, StopSign stop) {
 		JobMessage message = accepted.message();
 		try (RunKey _ = accepted.key()) {
+			// 1 object for the 2 steps, because the execution runs the scripts that the preparation compiled. Its
+			// creation reads only the limits of the run, so it has no failure that needs a report.
+			Optional<ScriptRunner> scripts = preparation.scriptsOf(message);
 			// Without a result, the latest start time is over. Core knows this time itself, so the run gets no report.
-			errorsOf(message).ifPresent(errors -> executeOrFail(accepted, stop, errors));
+			errorsOf(message, scripts).ifPresent(errors -> executeOrFail(accepted, scripts, stop, errors));
 		}
 		catch (RuntimeException | Error failure) {
 			InternalErrors.ofRun(message.run(), failure);
@@ -145,10 +149,14 @@ public final class RunIntake {
 		}
 	}
 
-	/** @param errors the errors that the engine found before the flow; empty for a run that can execute */
-	private void executeOrFail(OpenedJobMessage accepted, StopSign stop, List<ReportedError> errors) {
+	/**
+	 * @param scripts the prepared scripts of the run; empty without a script engine
+	 * @param errors  the errors that the engine found before the flow; empty for a run that can execute
+	 */
+	private void executeOrFail(OpenedJobMessage accepted, Optional<ScriptRunner> scripts, StopSign stop,
+			List<ReportedError> errors) {
 		if (errors.isEmpty()) {
-			execution.execute(accepted, stop, clock, reports, threads);
+			execution.execute(accepted, scripts, stop, clock, reports, threads);
 			return;
 		}
 		JobMessage message = accepted.message();
@@ -161,9 +169,9 @@ public final class RunIntake {
 	 * @return the mistakes of the workflow, or the internal error of their examination; an empty list for a correct
 	 *         workflow, and nothing when the latest start time came before the end of the examination
 	 */
-	private Optional<List<ReportedError>> errorsOf(JobMessage message) {
+	private Optional<List<ReportedError>> errorsOf(JobMessage message, Optional<ScriptRunner> scripts) {
 		try {
-			return preparation.errorsOf(message, clock);
+			return preparation.errorsOf(message, scripts, clock);
 		}
 		catch (RuntimeException | Error defect) {
 			return Optional.of(List.of(InternalErrors.ofRun(message.run(), defect)));

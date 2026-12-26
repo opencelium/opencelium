@@ -66,7 +66,16 @@ public final class RunningCall<T> {
 	 * @return {@code false} when the call did not end in 10 seconds; the test can then let it end
 	 */
 	public boolean endsInTime() throws InterruptedException {
-		return thread.join(Duration.ofSeconds(LONGEST_WAIT_SECONDS));
+		return endsIn(Duration.ofSeconds(LONGEST_WAIT_SECONDS));
+	}
+
+	/**
+	 * Waits for the end of the call, with a result or with a failure.
+	 *
+	 * @return {@code false} when the call did not end in this time
+	 */
+	public boolean endsIn(Duration time) throws InterruptedException {
+		return thread.join(time);
 	}
 
 	/** Waits for the end of the call, which must give a result. */

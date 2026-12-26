@@ -26,9 +26,10 @@ GET  /api/runs/{run}         the read of a run record
 **The flow.** The engine executes the entries of `order` in sequence, each one after the end of the entry before it.
 
 - **A node with a request.** The workflows-request spec gives its request and its result.
+- **A script node.** The workflows-scripts-run spec gives its run and its result.
 - **An IF node.** The engine calculates `condition` and executes the entries of `then` or of `else`. Another value than `true` or `false` gives `wrong-result`.
 - **A Parallel node.** All branches start at the same time, and each one executes its entries in sequence. The next entry starts after the end of all branches. An empty branch of an IF or of a Parallel is correct. The engine keeps no order between the requests of 2 branches.
-- **The limit of the open nodes.** A run has 20 nodes or less with an open request at the same time (assumption). The next node waits and shows `not-started`. It does not start after a stop.
+- **The limit of the open nodes.** A run has 20 nodes or less with an open request or script at the same time (assumption). The next node waits and shows `not-started`. It does not start after a stop.
 
 A run starts immediately after the engine accepts its job message, also when the workflow has an open run (assumption).
 
@@ -173,7 +174,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
   2. An internal error gives an `errorId` that is in the application log.
 
 ## Out of scope
-- The LOOP node and the run of a script.
+- The LOOP node.
 - `onError`, `retry` and the time limit of a node.
 - The limits of the runs and of their duration, the setting for the limit of the open nodes, and the second start.
 - The working files, and a run that continues after a restart.

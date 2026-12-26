@@ -11,9 +11,9 @@ import io.opencelium.execution.script.InputName;
  */
 public final class PlacedScript implements PlacedPart {
 
-	private static final String CODE = "code";
+	static final String CODE = "code";
 
-	private static final String INPUTS = "inputs";
+	static final String INPUTS = "inputs";
 
 	private final String nodePath;
 
@@ -48,7 +48,10 @@ public final class PlacedScript implements PlacedPart {
 				? inputs.keySet().stream().map(name -> new InputName((String) name)).toList() : List.of();
 	}
 
-	/** @return the parts of the values of all inputs, as {@link PlacedText#allIn} gives the parts of a node */
+	/**
+	 * @return the parts of the values of all inputs, as {@link PlacedText#allIn} gives the parts of a node. Each
+	 *         {@link PlacedNumber} in it is a mistake of the workflow.
+	 */
 	public List<PlacedPart> inputs() {
 		return PlacedText.partsOf(nodePath, place.inside(INPUTS), script.get(INPUTS));
 	}

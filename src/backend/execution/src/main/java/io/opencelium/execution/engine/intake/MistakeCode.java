@@ -15,14 +15,24 @@ enum MistakeCode {
 	/** This version of the engine executes no LOOP. */
 	LOOP_NOT_SUPPORTED("loop-not-supported", "The engine cannot execute a loop. Remove the loop from the workflow."),
 
-	/** This version of the engine runs no script. */
-	SCRIPT_NOT_SUPPORTED("script-not-supported", "The engine cannot run a script. Remove each script from the workflow:"
-			+ " each script node, and each object with the key $oc_script."),
+	/**
+	 * This version of the engine runs only the script of a script node, and only with a script engine. The error is for the
+	 * full run, so its message is correct in both cases.
+	 */
+	SCRIPT_NOT_SUPPORTED("script-not-supported", "The engine cannot run a script of the workflow. It runs no script in a"
+			+ " field of a request or in a condition, which is an object with the key $oc_script. It runs a script node"
+			+ " only when the installation has a script engine. Remove each script that the engine cannot run from the"
+			+ " workflow."),
 
 	/** An input of a script reads a secret global variable. The result of the script could show the secret at any place. */
 	SECRET_IN_SCRIPT(NodeErrorCode.SECRET_PLACE.text(), "An input of a script has a reference to a secret global variable."
 			+ " No script can read a secret, also not a script in a header. Remove the reference from the input in the"
 			+ " workflow, or set it directly in a header of a request node."),
+
+	/** An input of a script has a fixed number that is too large for a script. */
+	NUMBER_IN_SCRIPT(NodeErrorCode.INCORRECT_VALUE.text(), "An input of a script has a number with more than 1,000 digits,"
+			+ " also when the workflow has it with an exponent. A script gets a large number as a text with all of its"
+			+ " digits. Set another number in the workflow."),
 
 	/** The code of a script has a syntax error, or it closes its function. */
 	SCRIPT_SYNTAX("script-syntax", "The code of the script has a syntax error, or it is not the body of only 1 JavaScript"

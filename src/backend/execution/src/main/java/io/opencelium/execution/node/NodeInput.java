@@ -20,15 +20,15 @@ import io.opencelium.execution.path.PathLimits;
  * @param maxPages          the limit of the run for the pages of 1 list
  * @param secretVariables   the accepted addresses of each secret global variable of the run, by its name; each address as
  *                          {@code scheme://host:port}
- * @param connector         the connector of an {@code operation} node; {@code null} for a {@code request} node
+ * @param connector         the connector of an {@code operation} node; {@code null} for each other node
  */
 public record NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits,
 		CalculationLimits calculationLimits, int maxPages, Map<String, Set<String>> secretVariables,
 		NodeConnector connector) {
 
 	/**
-	 * The data of a {@code request} node, which has no connector. It has no paging, so it has 1 page. The parameters are
-	 * the ones of the record.
+	 * The data of a {@code request} node or of a script node, which has no connector. It has no paging, so it has 1 page.
+	 * The parameters are the ones of the record.
 	 */
 	public NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits,
 			CalculationLimits calculationLimits, Map<String, Set<String>> secretVariables) {

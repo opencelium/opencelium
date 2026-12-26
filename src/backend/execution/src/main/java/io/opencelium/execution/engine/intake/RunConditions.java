@@ -7,11 +7,11 @@ import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.engine.flow.ConditionCalculation;
 import io.opencelium.execution.engine.flow.ConditionOutcome;
-import io.opencelium.execution.engine.shared.Pauses;
 import io.opencelium.execution.node.ConditionErrors;
 import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.ocel.CalculationLimits;
 import io.opencelium.execution.ocel.CalculationResult;
+import io.opencelium.execution.path.Pauses;
 
 /**
  * Calculates the conditions of 1 run for its flow, with the values of the run. After a condition, it also tells the
