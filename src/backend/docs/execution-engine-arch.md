@@ -468,12 +468,7 @@ There are 3 kinds of errors:
 
 An error of the preparation has no `round`. A failed request has the same form, with its status code and the authentication step that failed ([spec of the request of a node](specs/workflows-request/spec.md)).
 
-**A node that continues.** With `onError: continue`, a failed request does not stop the run. A later node can read 2 values of the failed node:
-
-| Reference | Value |
-|---|---|
-| `{#getUser_1.failed}` | `true` or `false`. It has a value in each case, also after a timeout without a response. |
-| `{#getUser_1.error.code}` | The error code, for example `timeout`. `null` if the node did not fail. |
+**A node that continues.** With `onError: continue`, a failed request does not stop the run. A later node can read `{#getUser_1.failed}`. It is `true` or `false` after each execution of the node, also after a timeout without a response. The [spec of a run that continues](specs/workflows-run-errors/spec.md) gives the rules.
 
 **The repeat of a request.** The engine repeats no request by itself during a run. A repeat is a choice of the OpenCelium user on the node. 2 repeats are automatic: 1 repeat after the status code `401` with a kept value, for each page (decisions 53, 76), and a `GET` request after a crash.
 
