@@ -1,7 +1,9 @@
 package io.opencelium.core.monitoring;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -11,8 +13,9 @@ import io.opencelium.core.testsupport.MutableClock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * The memory of the open runs gives the tenant of the start of a run, 1 time. It forgets a run at its latest start time,
- * when the next run starts.
+ * The memory of the open runs gives the tenant of a run until the end of the run. It forgets a run that did not start at
+ * its latest start time, when the next run starts. It also gives the waiting and the started runs of each tenant, so that
+ * core asks only the database of a tenant with such a run for a stop.
  */
 class OpenRunsTest {
 
@@ -56,6 +59,57 @@ class OpenRunsTest {
 
 		assertEquals(Optional.empty(), openRuns.remove("run1"));
 		assertEquals(Optional.of(ACME), openRuns.remove("run2"));
+	}
+
+	@Test
+	void startGivesTheTenantAndKeepsTheRunUntilItsEnd() {
+		openRuns.add("run1", ACME, LATEST_START_TIME);
+
+		assertEquals(Optional.of(ACME), openRuns.start("run1"));
+
+		assertEquals(Optional.of(ACME), openRuns.remove("run1"));
+		assertEquals(Optional.empty(), openRuns.remove("run1"));
+	}
+
+	@Test
+	void startGivesNothingAndKeepsNothingWhenTheRunIsUnknown() {
+		assertEquals(Optional.empty(), openRuns.start("run1"));
+
+		assertEquals(Optional.empty(), openRuns.remove("run1"));
+	}
+
+	/** The latest start time of the 2 earlier runs is there when the third run starts. */
+	@Test
+	void addForgetsTheWaitingRunAndKeepsTheStartedOneWhenTheirLatestStartTimeIsThere() {
+		openRuns.add("started", ACME, LATEST_START_TIME);
+		openRuns.add("waiting", ACME, LATEST_START_TIME);
+		openRuns.start("started");
+		clock.set(LATEST_START_TIME);
+
+		openRuns.add("next", ACME, LATEST_START_TIME.plusSeconds(3600));
+
+		assertEquals(Map.of(ACME, Set.of("started", "next")), openRuns.byTenant());
+	}
+
+	@Test
+	void byTenantGivesTheWaitingAndTheStartedRunsWhenTwoTenantsHaveOpenRuns() {
+		openRuns.add("run1", ACME, LATEST_START_TIME);
+		openRuns.add("run2", GLOBEX, LATEST_START_TIME);
+		openRuns.add("run3", ACME, LATEST_START_TIME);
+		openRuns.start("run1");
+
+		assertEquals(Map.of(ACME, Set.of("run1", "run3"), GLOBEX, Set.of("run2")), openRuns.byTenant());
+	}
+
+	/** So core sends no query to the database of a tenant without an open run. */
+	@Test
+	void byTenantLeavesOutTheTenantWhenItsLastRunEnds() {
+		openRuns.add("run1", ACME, LATEST_START_TIME);
+		openRuns.add("run2", GLOBEX, LATEST_START_TIME);
+		openRuns.start("run1");
+		openRuns.remove("run1");
+
+		assertEquals(Map.of(GLOBEX, Set.of("run2")), openRuns.byTenant());
 	}
 
 }

@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Component;
@@ -42,6 +43,26 @@ final class OpenRuns {
 		Instant now = clock.instant();
 		runs.values().removeIf(other -> !now.isBefore(other.startBefore()));
 		runs.put(run, new OpenRun(tenant, startBefore));
+	}
+
+	/**
+	 * Marks a run as started. The object then keeps it until {@link #remove}, also after its latest start time, which is no
+	 * limit for a run that started.
+	 *
+	 * @param run the run ID
+	 * @return the tenant of the run; empty for a run that this process does not know, or not any more
+	 */
+	Optional<TenantId> start(String run) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
+	 * Gives the runs that an engine of this process has: each one that waits for its start and each one that started.
+	 *
+	 * @return the run IDs of each tenant with 1 run or more; a copy, which a later change of the runs does not change
+	 */
+	Map<TenantId, Set<String>> byTenant() {
+		throw new UnsupportedOperationException();
 	}
 
 	/**

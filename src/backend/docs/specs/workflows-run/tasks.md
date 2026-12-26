@@ -28,7 +28,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Run 3 nodes of 10 seconds each. 2. Read the run each 5 seconds; expect `running` and the change of each node. 3. Start a second core on the same database with another port. 4. Start a run on the first core and stop it through the second one; expect `stopped`.
 - **Size:** approximately 500 lines
 - **Depends on:** task 5
-- **Status:** open
+- **Status:** in work
 
 ## Task 7: feat(core): fail a run after the loss of its process or its database
 - **Criteria:** WRN-09
