@@ -13,4 +13,4 @@
 - **The public key of an IdP.** A public key of an IdP is not key material, because core does not find or generate it for its own cryptography. The OIDC client examines the signature of an ID token with that key. The OIDC client signs nothing, encrypts nothing, and holds no key of core (decision 17).
 - **The 1 building block.** Only the OIDC client of `core.auth.oidc` examines a signature outside `core.secrets`, and only with a public key of an IdP.
 
-*(The login record of a Service Portal login is on the [open decisions](../architecture.md#open-decisions) list. The database of the indexes of a tenant collection in the cloud mode is also on that list.)*
+*(The login record of a Service Portal login is on the [open decisions](../architecture.md#open-decisions) list. The database of the indexes of a tenant collection in the cloud mode is in decision 83.)*

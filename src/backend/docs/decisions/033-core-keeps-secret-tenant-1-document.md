@@ -12,4 +12,4 @@
 - **1 DEK for all core instances.** A unique index accepts only 1 DEK of a tenant for each version. When the index does not accept the DEK of a core instance, that instance reads the DEK in the collection (decision 17).
 - **The build rules.** The secret storage and the DEK access each have a part for the data of the installation. Of these 2 building blocks, only those parts are outside the rule for the tenant documents (decision 25). The 3 exceptions of [6.9](../architecture.md#69-build-checks) do not change: the start checks already read the `keys` collection without a tenant.
 
-*(The TOTP secret and the recovery codes are in decision 34. The collection of the tenant settings is in decision 51. The database of the indexes of a tenant collection in the cloud mode is on the [open decisions](../architecture.md#open-decisions) list.)*
+*(The TOTP secret and the recovery codes are in decision 34. The collection of the tenant settings is in decision 51. The database of the indexes of a tenant collection in the cloud mode is in decision 83.)*
