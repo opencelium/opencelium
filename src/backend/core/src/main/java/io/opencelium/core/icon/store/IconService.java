@@ -5,12 +5,16 @@ import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 
+import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.LimitedBody;
+import io.opencelium.core.config.LineLimits;
+import io.opencelium.core.config.UserPlaces;
 import io.opencelium.core.icon.IconAccess;
 import io.opencelium.core.icon.IconOperation;
 import io.opencelium.core.icon.SubjectIconService;
 import io.opencelium.core.icon.image.CleanCopy;
 import io.opencelium.core.icon.image.IconImages;
+import io.opencelium.core.tenant.CurrentTenant;
 
 /**
  * The icons of the subjects of the current tenant for an OpenCelium user: the set, the read and the removal of the
@@ -31,22 +35,36 @@ final class IconService {
 	/** The largest upload in bytes: 5 MB. */
 	static final int MAX_UPLOAD_BYTES = 5_242_880;
 
+	/** How many uploads of 1 OpenCelium user can wait. A user changes 1 icon at a time, so normally no upload waits. */
+	private static final int MAX_WAITING_UPLOADS = 4;
+
 	private final IconKinds kinds;
 
 	private final IconImages images;
 
 	private final IconRepository icons;
 
-	IconService(IconKinds kinds, IconImages images, IconRepository icons) {
+	private final CurrentTenant tenant;
+
+	/** The place of each OpenCelium user for an upload. The body of an upload is in memory only with the place. */
+	private final UserPlaces uploads = new UserPlaces(LineLimits.oneRequestOfAUser(MAX_WAITING_UPLOADS));
+
+	IconService(IconKinds kinds, IconImages images, IconRepository icons, CurrentTenant tenant) {
 		this.kinds = kinds;
 		this.images = images;
 		this.icons = icons;
+		this.tenant = tenant;
 	}
 
 	/**
 	 * Sets the icon of a subject. The order of the checks is the order of the results: the access, the size of the body,
 	 * the media type and the content. An upload that passes them waits for a place to decode, and the result is busy when
 	 * it gets none in time.
+	 * <p>
+	 * The service reads 1 upload at a time for each OpenCelium user, because it keeps the whole body in memory and a
+	 * slow client can send it for a long time. Another upload of the user waits before the read of its body, and the
+	 * result is busy when the first one does not end in time. A client that sends very slowly stops only the uploads of
+	 * its own user.
 	 * <p>
 	 * A body that the limit refuses is too large. A read that fails for another reason, for example because the HTTP
 	 * client closed the connection, gives the same result: the limit is the only refusal that has a client left to read
@@ -65,13 +83,29 @@ final class IconService {
 		if (documentId.isEmpty()) {
 			return new SetResult.NoSubject();
 		}
+		if (upload.contentLength() > MAX_UPLOAD_BYTES) {
+			return new SetResult.TooLarge();
+		}
+		TenantId tenantId = tenant.get();
+		if (!uploads.take(tenantId, userId)) {
+			return new SetResult.Busy();
+		}
+		try {
+			return keepCleanCopy(documentId.get(), upload);
+		}
+		finally {
+			uploads.giveBack(tenantId, userId);
+		}
+	}
+
+	private SetResult keepCleanCopy(String documentId, IconUpload upload) {
 		Optional<byte[]> body = readBody(upload);
 		if (body.isEmpty()) {
 			return new SetResult.TooLarge();
 		}
 		return switch (images.cleanCopy(body.get(), upload.mediaType())) {
 			case CleanCopy.Png png -> {
-				icons.save(documentId.get(), png.bytes(), png.fingerprint());
+				icons.save(documentId, png.bytes(), png.fingerprint());
 				yield new SetResult.Stored(png.fingerprint());
 			}
 			case CleanCopy.TooLarge tooLarge -> new SetResult.TooLarge();
@@ -113,15 +147,12 @@ final class IconService {
 	}
 
 	/**
-	 * Reads the body up to the limit. A header {@code Content-Length} above the limit is refused before the first byte,
-	 * and a body without that header is refused at the first byte above the limit.
+	 * Reads the body up to the limit. A body without the header {@code Content-Length} is refused at the first byte
+	 * above the limit.
 	 *
 	 * @return the bytes; nothing when the body is larger than the limit
 	 */
 	private static Optional<byte[]> readBody(IconUpload upload) {
-		if (upload.contentLength() > MAX_UPLOAD_BYTES) {
-			return Optional.empty();
-		}
 		try {
 			return Optional.of(LimitedBody.of(upload.body(), MAX_UPLOAD_BYTES).readAllBytes());
 		}

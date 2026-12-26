@@ -1,4 +1,4 @@
-package io.opencelium.core.auth;
+package io.opencelium.core.config;
 
 /**
  * The limits of 1 line of requests in this process.
@@ -11,8 +11,12 @@ package io.opencelium.core.auth;
  */
 public record LineLimits(int requestsOfAUser, int waitingRequestsOfAUser, int requestsOfAllUsers) {
 
-	/** 1 request at a time for each user, and no limit for all users together. */
-	static LineLimits oneRequestOfAUser(int waitingRequests) {
+	/**
+	 * 1 request at a time for each user, and no limit for all users together.
+	 *
+	 * @param waitingRequests how many more requests of 1 user can wait at the same time
+	 */
+	public static LineLimits oneRequestOfAUser(int waitingRequests) {
 		return new LineLimits(1, waitingRequests, Integer.MAX_VALUE);
 	}
 

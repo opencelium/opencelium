@@ -10,6 +10,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
+import io.opencelium.core.config.LineLimits;
+import io.opencelium.core.config.UserPlaces;
+
 /**
  * A line of requests for each OpenCelium user: core handles only a few requests of the line at the same time for the user,
  * in most lines 1, until it sent the full response. The data of a response can be many megabytes, and it stays in memory
@@ -72,7 +75,7 @@ public final class UserLine implements HandlerInterceptor {
 				&& login.getPrincipal() instanceof UserPrincipal user) {
 			// Before the take, so that nothing can fail between the take and the end of this method.
 			request.setAttribute(userWithAPlace, user);
-			if (!places.take(user)) {
+			if (!places.take(user.tenantId(), user.userId())) {
 				request.removeAttribute(userWithAPlace);
 				throw new UserLineBusyException(busy.get().getBody());
 			}
@@ -86,7 +89,7 @@ public final class UserLine implements HandlerInterceptor {
 			Exception failure) {
 		if (request.getAttribute(userWithAPlace) instanceof UserPrincipal user) {
 			request.removeAttribute(userWithAPlace);
-			places.giveBack(user);
+			places.giveBack(user.tenantId(), user.userId());
 		}
 	}
 

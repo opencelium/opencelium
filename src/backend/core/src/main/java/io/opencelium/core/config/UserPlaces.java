@@ -1,4 +1,4 @@
-package io.opencelium.core.auth;
+package io.opencelium.core.config;
 
 import java.time.Duration;
 import java.util.concurrent.ConcurrentHashMap;
@@ -16,7 +16,7 @@ import io.opencelium.common.tenant.TenantId;
  * hold each thread of the server. A line can also have a limit for the requests of all users together that have a place. A
  * request above that limit does not wait for the end of another one.
  */
-final class UserPlaces {
+public final class UserPlaces {
 
 	/** The longest wait of a request for a place of its user. */
 	private static final Duration MAX_WAIT = Duration.ofSeconds(5);
@@ -36,7 +36,7 @@ final class UserPlaces {
 	 *
 	 * @param limits the limits of the line
 	 */
-	UserPlaces(LineLimits limits) {
+	public UserPlaces(LineLimits limits) {
 		this(limits, MAX_WAIT);
 	}
 
@@ -51,12 +51,14 @@ final class UserPlaces {
 	 * Takes a place of the OpenCelium user, and waits for it when other requests of the user have each of them. Then the
 	 * place counts for all users together.
 	 *
+	 * @param tenant the tenant of the user
+	 * @param userId the ID of the user
 	 * @return {@code true} when the request has a place now, and the caller must give it back; {@code false} when no
 	 *         place got free in time, when too many requests of the user wait already, when all users together have as
 	 *         many places as they can have, and when the thread was interrupted during the wait
 	 */
-	boolean take(UserPrincipal principal) {
-		User user = User.of(principal);
+	public boolean take(TenantId tenant, String userId) {
+		User user = new User(tenant, userId);
 		AtomicBoolean canWait = new AtomicBoolean();
 		Places own = places.compute(user, (_, current) -> {
 			Places used = current == null ? new Places(limits.requestsOfAUser()) : current;
@@ -90,11 +92,11 @@ final class UserPlaces {
 	}
 
 	/** Gives the place back that {@link #take} gave to a request of the OpenCelium user. */
-	void giveBack(UserPrincipal principal) {
+	public void giveBack(TenantId tenant, String userId) {
 		// First for all users: a waiting request of this user takes its place at once, and it must count then. Nothing can
 		// fail before it, because a lost place would be lost for all users.
 		freeForAllUsers.release();
-		User user = User.of(principal);
+		User user = new User(tenant, userId);
 		places.get(user).free.release();
 		leave(user);
 	}
@@ -123,10 +125,6 @@ final class UserPlaces {
 	}
 
 	private record User(TenantId tenant, String id) {
-
-		static User of(UserPrincipal principal) {
-			return new User(principal.tenantId(), principal.userId());
-		}
 
 	}
 

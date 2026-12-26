@@ -69,8 +69,8 @@ final class IconController {
 
 	/**
 	 * The response to a set has the status code 200 and the body {@code {"icon": "<fingerprint>"}}. An upload that core
-	 * refuses gets the error of the refusal and keeps nothing. An upload that waits too long for a free place to decode
-	 * it gets the status code 503, and the old icon stays.
+	 * refuses gets the error of the refusal and keeps nothing. An upload that waits too long for another upload of the
+	 * same OpenCelium user or for a free place to decode it gets the status code 503, and the old icon stays.
 	 *
 	 * @throws IOException when the servlet container gives no stream of the body
 	 */

@@ -37,8 +37,9 @@ sealed interface SetResult {
 	}
 
 	/**
-	 * Core decodes only a limited number of uploads at the same time, and no place for a decode got free while this
-	 * upload waited. The service kept nothing, and the old icon stays. The same upload can succeed later.
+	 * Another upload of the same OpenCelium user did not end while this upload waited, too many uploads of the user
+	 * wait already, or no place for a decode got free in time. The service kept nothing, and the old icon stays. The
+	 * same upload can succeed later.
 	 */
 	record Busy() implements SetResult {
 

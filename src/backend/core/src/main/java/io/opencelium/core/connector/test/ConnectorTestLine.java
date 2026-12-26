@@ -4,8 +4,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-import io.opencelium.core.auth.LineLimits;
 import io.opencelium.core.auth.UserLine;
+import io.opencelium.core.config.LineLimits;
 import io.opencelium.core.connector.shared.ConnectorError;
 
 /**

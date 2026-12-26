@@ -1,10 +1,12 @@
-package io.opencelium.execution.script;
+package io.opencelium.execution.script.quickjs;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import io.opencelium.execution.script.InputName;
+import io.opencelium.execution.script.ScriptCheck;
 import io.roastedroot.quickjs4j.core.Engine;
 import io.roastedroot.quickjs4j.core.JsonCodec;
 import run.endive.log.Logger;

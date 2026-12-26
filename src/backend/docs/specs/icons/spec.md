@@ -30,6 +30,7 @@ The endpoint reads and writes only the icons of the current tenant (decision 15)
 | The format of the content | PNG or JPEG | 415 |
 | The scans of a JPEG file | 30 or less | 415 |
 | The number of uploads that core decodes at the same time | 2 or less; an upload waits 5 seconds or less | 503 |
+| The number of uploads of 1 OpenCelium user that core reads at the same time | 1; 4 or less can wait, each for 5 seconds or less | 503 |
 
 - An SVG file, a GIF file, a WebP file and a damaged image get the status code 415.
 - A JPEG file in CMYK colours also gets 415.
@@ -37,6 +38,7 @@ The endpoint reads and writes only the icons of the current tenant (decision 15)
 - A header `Content-Type` with another value also gets 415.
 - A refused upload keeps nothing, and the old icon stays.
 - No application log line holds the image.
+- Core keeps the body of an upload in memory. Many slow uploads of 1 OpenCelium user must not fill the memory. A very slow upload stops only the other uploads of the same OpenCelium user (accepted risk).
 
 **The clean copy.** Core decodes the upload in memory and keeps only a new PNG:
 
@@ -93,6 +95,10 @@ The frontend keeps each icon by its fingerprint and reads an icon only for a new
   1. A width or a height above 4096 pixels also gets 413.
   2. Core keeps nothing, and the old icon stays.
   3. A decode wait above 5 seconds gets 503.
+- **ICO-10** Given a slow upload of an OpenCelium user, when this OpenCelium user sends another upload, then core must give 503.
+  1. The code is `icons-busy`, and core does not read the second body.
+  2. When the first upload ends in time, core reads the second upload.
+  3. The read, the removal, a refusal with 404 or 403, and other OpenCelium users do not wait.
 
 ### The read and the removal
 
