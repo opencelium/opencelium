@@ -75,6 +75,13 @@ public enum GlobalVariableError {
 			"A workflow uses the global variable, so core did not delete or change it. The field workflows names each such"
 					+ " workflow that the OpenCelium user can read, and the field hidden counts the others."),
 
+	/**
+	 * Core sends only 1 list at a time to each OpenCelium user, and this list waited for the end of another one longer than
+	 * the limit, or too many lists of the user wait already. The same request can succeed later.
+	 */
+	LIST_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "list-busy",
+			"Core still sends another list of the global variables to the OpenCelium user. Try again later."),
+
 	/** A change has no header {@code If-Match}, or the header is {@code *}. */
 	REVISION_REQUIRED(HttpStatus.PRECONDITION_REQUIRED, "revision-required",
 			"A change needs the header If-Match with the revision number that the HTTP client read, for example \"3\"."
