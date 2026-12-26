@@ -100,6 +100,17 @@ class TenantDocumentsLogTest {
 	}
 
 	@Test
+	void findCalculatedFieldsWritesNoValueOfTheConditionToTheLogWhenTheDataAccessLogIsAtDebug(CapturedOutput output) {
+		List<Document> found = atDebug(() -> documents.findCalculatedFields(TestDocument.class, marked(),
+				Sort.by(TestDocument.NUMBER),
+				Map.of(TestDocument.NAME, new Document("$substrCP", List.of("$" + TestDocument.NAME, 0, 1))),
+				TestDocument.NUMBER));
+
+		assertThat(found).as("the found documents").hasSize(1);
+		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(MARKER);
+	}
+
+	@Test
 	void countWritesNoValueOfTheConditionToTheLogWhenTheDataAccessLogIsAtDebug(CapturedOutput output) {
 		long count = atDebug(() -> documents.count(TestDocument.class, marked()));
 

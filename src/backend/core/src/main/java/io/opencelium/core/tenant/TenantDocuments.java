@@ -156,6 +156,15 @@ public final class TenantDocuments {
 	}
 
 	/**
+	 * The named fields and the calculated fields of each document of the current tenant that matches the condition, in the
+	 * order of the sort.
+	 */
+	public List<Document> findCalculatedFields(Class<? extends TenantDocument> type, Criteria condition, Sort sort,
+			Map<String, Document> calculated, String... fields) {
+		throw new UnsupportedOperationException("not implemented");
+	}
+
+	/**
 	 * Gives the named fields of each document of the current tenant that matches the condition to the action, 1 document
 	 * after the other and in no order. The database gives the documents in several answers, each with
 	 * {@value #DOCUMENTS_IN_AN_ANSWER} documents or less. The read asks for the next answer only after the action got

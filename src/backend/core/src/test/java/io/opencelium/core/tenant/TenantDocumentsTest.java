@@ -49,6 +49,7 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * through the access for the self-host tenant, also with the read and delete in 1 operation. A document of the other
  * tenant stays as it is. The read of named fields gives each matching document of the current tenant with its ID and
  * the named fields only, in the order of the sort, and it refuses a read without a field name before a query. The read
+ * with calculated fields does the same, and it also gives each field that the database calculates. The read
  * of named fields with an action gives each document to the action before it reads the documents after it, and it asks
  * the database for a small number of documents at a time, because the documents of 1 answer are in memory together. The
  * read of whole documents with an action does the same. The change of 1 document in 1 operation gives the document as it
@@ -71,6 +72,10 @@ class TenantDocumentsTest {
 
 	/** A stored value that no exception can hold. */
 	private static final String MARKER = "TenantDamageMarker4Kx";
+
+	/** The expression of the database for the first 2 characters of the name. */
+	private static final Document FIRST_CHARACTERS_OF_THE_NAME = new Document("$substrCP",
+			List.of("$" + TestDocument.NAME, 0, 2));
 
 	@TempDir
 	static Path dataDir;
@@ -164,6 +169,39 @@ class TenantDocumentsTest {
 		assertThat(found).extracting(document -> String.valueOf(document.get(ID)))
 			.containsExactly(first.id(), second.id());
 		assertThat(found).extracting(document -> document.getString(TestDocument.NAME)).containsExactly("a", "b");
+	}
+
+	/** The first 2 characters of the name are calculated by the database, in the place of the name. */
+	@Test
+	void findCalculatedFieldsGivesTheNamedAndTheCalculatedFieldsOfTheCurrentTenantInTheOrderOfTheSort() {
+		TestDocument second = mongo.insert(new TestDocument(null, OWN, "beta", 2));
+		TestDocument first = mongo.insert(new TestDocument(null, OWN, "alpha", 1));
+		mongo.insert(new TestDocument(null, OWN, "gamma", 3));
+		mongo.insert(new TestDocument(null, OTHER, "alpha", 1));
+
+		List<Document> found = asSelfHost(() -> documents.findCalculatedFields(TestDocument.class,
+				where(TestDocument.NUMBER).lt(3), Sort.by(TestDocument.NUMBER),
+				Map.of(TestDocument.NAME, FIRST_CHARACTERS_OF_THE_NAME), TestDocument.NUMBER));
+
+		assertThat(found).as("the found documents")
+			.hasSize(2)
+			.allSatisfy(document -> assertThat(document.keySet()).as("the fields of a found document")
+				.containsExactlyInAnyOrder(ID, TestDocument.NUMBER, TestDocument.NAME));
+		assertThat(found).extracting(document -> String.valueOf(document.get(ID)))
+			.containsExactly(first.id(), second.id());
+		assertThat(found).extracting(document -> document.getString(TestDocument.NAME)).containsExactly("al", "be");
+	}
+
+	@Test
+	void findCalculatedFieldsGivesEachMatchingDocumentWhenTheReadHasNoSort() {
+		store(OWN, "alpha");
+		store(OWN, "beta");
+
+		List<Document> found = asSelfHost(() -> documents.findCalculatedFields(TestDocument.class, new Criteria(),
+				Sort.unsorted(), Map.of(TestDocument.NAME, FIRST_CHARACTERS_OF_THE_NAME), TestDocument.NUMBER));
+
+		assertThat(found).extracting(document -> document.getString(TestDocument.NAME))
+			.containsExactlyInAnyOrder("al", "be");
 	}
 
 	@Test
@@ -520,6 +558,20 @@ class TenantDocumentsTest {
 
 		assertThatIllegalArgumentException().isThrownBy(() -> asSelfHost(
 				() -> documents.findFields(TestDocument.class, refusedByTheServer, Sort.by(TestDocument.NAME))));
+	}
+
+	@Test
+	void findCalculatedFieldsStopsBeforeAQueryWhenNoTenantIsBoundOrWhenItNamesNoField() {
+		// MongoDB refuses this condition, so a read that sends the query ends with the error of the server.
+		Criteria refusedByTheServer = where(TestDocument.NAME).is(new Document("$noSuchOperator", 1));
+		Map<String, Document> calculated = Map.of(TestDocument.NAME, FIRST_CHARACTERS_OF_THE_NAME);
+		assertThatExceptionOfType(DataAccessException.class)
+				.isThrownBy(() -> mongo.find(new Query(refusedByTheServer), TestDocument.class));
+
+		assertThatExceptionOfType(NoCurrentTenantException.class).isThrownBy(() -> documents.findCalculatedFields(
+				TestDocument.class, refusedByTheServer, Sort.unsorted(), calculated, TestDocument.NUMBER));
+		assertThatIllegalArgumentException().isThrownBy(() -> asSelfHost(() -> documents
+			.findCalculatedFields(TestDocument.class, refusedByTheServer, Sort.unsorted(), calculated)));
 	}
 
 	@Test
