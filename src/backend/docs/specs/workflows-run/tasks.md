@@ -21,7 +21,7 @@ A run that needs a function of an open task stays `waiting`, and it sends nothin
 - **Hand test:** 1. Run an `operation` node whose connector has an authentication step; expect the step and then the request. 2. Use a secret global variable in a header; expect its value at the server. 3. Search the run record and the application log for the 2 credentials; expect nothing. 4. Read a list with 3 pages; expect 3 requests. 5. Set a global proxy and run a `request` node; expect the request at the proxy.
 - **Size:** approximately 500 lines
 - **Depends on:** task 2, and tasks 5 and 6 of workflows-run-start
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(execution): run the branches of an if and a parallel node
 - **Criteria:** WRN-03, WRN-04, WRN-05 (an open request of another branch)

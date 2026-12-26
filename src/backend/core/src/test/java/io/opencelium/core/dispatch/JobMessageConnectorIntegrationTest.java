@@ -67,7 +67,8 @@ import static org.assertj.core.api.Assertions.tuple;
  * The job message has the data of each connector of the workflow with its effective proxy, and for each node the parts of
  * its invoker operation that the engine uses. It has each secret of a connector only as a ciphertext: a value that core
  * keeps as a secret, a text whose item is protected at the start of the run, and the password of the effective proxy. A
- * run with a secret that core cannot read or decrypt fails, and the engine gets no job message.
+ * run with a secret that core cannot read or decrypt fails, and the engine gets no job message. The transport gets no
+ * usable bytes, so each other run waits and sends nothing.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -113,6 +114,7 @@ class JobMessageConnectorIntegrationTest {
 	void removeTheGlobalProxyAndResetTheTransport() {
 		SettingsRequests.set(mvc, "proxy.servers", "[]");
 		jobMessages.reset();
+		jobMessages.changeEach(_ -> new byte[0]);
 	}
 
 	/**

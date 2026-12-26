@@ -62,8 +62,9 @@ class RunExecutionTest {
 	}
 
 	@Test
-	void executeFailsTheRunWithBothErrorsAndStartsNoLaterNodeWhen2FieldsOfTheFirstNodeHaveNoValue() {
-		execution.execute(aRunWithoutItsStartData(), clock, reports);
+	void startFailsTheRunWithBothErrorsAndStartsNoLaterNodeWhen2FieldsOfTheFirstNodeHaveNoValue() throws Exception {
+		intake().start(core.seal(aRunWithoutItsStartData()));
+		threads.runToTheEnd();
 
 		assertTheStepsOfARunWithoutItsStartData();
 		RunEndReport end = singleEnd();

@@ -44,6 +44,7 @@ import io.opencelium.core.testsupport.assertion.RunAssertions;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
+import static io.opencelium.core.testsupport.assertion.RunAssertions.errorsOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
@@ -53,8 +54,8 @@ import static org.awaitility.Awaitility.await;
  * <ul>
  * <li>A mistake fails the run. The run record names each mistake, 100 or less, and shows {@code not-started} for each node
  * of the workflow, also for a node in a block. The external system gets no request.</li>
- * <li>A run without a mistake that needs an IF or a connector waits, because the engine does not use them yet. Its run
- * record shows no node and no start, and the external system gets no request, also not for an earlier node.</li>
+ * <li>A run without a mistake that needs an IF waits, because the engine does not execute it yet. Its run record shows no
+ * node and no start, and the external system gets no request, also not for an earlier node.</li>
  * <li>The run record and the application log hold no value of the workflow.</li>
  * </ul>
  * The response to the start shows the run record from before the engine got the run, so each test reads the run record. A
@@ -146,7 +147,7 @@ class RunPreparationIntegrationTest {
 		assertThat(external.server().getAllServeEvents()).as("the requests to the external system").isEmpty();
 	}
 
-	/** The workflow has 3 nodes with a connector, which the engine does not use yet. Its only mistake is the LOOP. */
+	/** The workflow has 3 nodes with a connector. Its only mistake is the LOOP. */
 	@Test
 	void readGivesTheFailedRunWhenTheWorkflowHasOperationNodesAndALoop() {
 		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
@@ -226,21 +227,6 @@ class RunPreparationIntegrationTest {
 
 		assertStaysWaiting(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), run);
 		assertThat(external.server().getAllServeEvents()).as("the requests to the external system").isEmpty();
-	}
-
-	@Test
-	void readGivesTheWaitingRunWithoutANodeWhenANodeNeedsItsConnector() {
-		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
-		String key = WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(),
-				WorkflowFixture.withNode("getTickets_1", """
-						{ "type": "operation", "connector": "CONNECTOR", "operation": "getTickets", "method": "GET",
-						  "url": "{url}/tickets" }
-						""".replace("CONNECTOR", ConnectorRequests.makeWithANewInvoker(mvc, owner))).toString()));
-
-		MvcTestResult start = RunRequests.start(mvc, owner.sessionJwt(), key);
-
-		RunAssertions.assertWaiting(start);
-		assertStaysWaiting(owner.sessionJwt(), RunRequests.runOf(start));
 	}
 
 	/** Each of the 3 nodes has a mistake, and a value with the text in another place: the URL, a header and the body. */
@@ -324,11 +310,6 @@ class RunPreparationIntegrationTest {
 		MvcTestResult read = RunRequests.read(mvc, sessionJwt, run);
 		assertThat(read).as("the read of the run").hasStatusOk();
 		return WorkflowRequests.fieldsOf(read);
-	}
-
-	@SuppressWarnings("unchecked")
-	private static List<Map<String, Object>> errorsOf(Map<String, Object> run) {
-		return (List<Map<String, Object>>) run.get("errors");
 	}
 
 }

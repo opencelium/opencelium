@@ -14,6 +14,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.common.invoker.Pagination;
+import io.opencelium.common.invoker.Parameter;
+import io.opencelium.common.invoker.Request;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Loop;
@@ -21,12 +24,16 @@ import io.opencelium.common.workflow.OrderEntry.Parallel;
 import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.path.EvaluationThreads;
+import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
 import static io.opencelium.execution.testsupport.assertion.ReportedErrorAssertions.assertErrors;
+import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.aConnector;
+import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.login;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.getOf;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.postWith;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,22 +43,36 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 /**
  * The preparation examines the full workflow of a run and gives all its mistakes together, 100 or less:
  * <ul>
- * <li>a field that needs no value of the run and is incorrect, with the code that the request of a node gives</li>
+ * <li>a field that needs no value of the run and is incorrect, with the code that the request of a node gives. The field
+ * of an {@code operation} node is examined with the public values, the accepted addresses, the authentication steps and the
+ * pagination of its connector.</li>
+ * <li>a secret global variable outside a header of a {@code request} node, with {@code secret-place}, and in a header of a
+ * node with another address, with {@code new-address}</li>
  * <li>an expression or a reference that the engine cannot read, with the code of the same mistake at the save of a
  * workflow</li>
  * <li>each LOOP node, with {@code loop-not-supported} and the path of the node</li>
  * <li>a script, with {@code script-not-supported}: a script node, or an object with only the key {@code $oc_script} at
  * a place that permits one. The run has this error 1 time for all its scripts, so it has no alias and no path.</li>
  * </ul>
- * It also examines a node that the run possibly does not reach. An {@code operation} node gives the errors of its
- * references and its expressions, and it hides no mistake of another node.
+ * It also examines a node that the run possibly does not reach. A mistake hides no other one, also in 1 text.
  * <p>
- * Each other error has the alias of its node, the JSON Pointer of the part, a code and a message. Only an error of an
- * expression itself has a position in the text of the expression. An error of a reference in an expression has none,
- * the same as at a save. No error shows a value of the workflow or a text of a script. The values with a mistake and
- * the code of the scripts have the text {@code hidden4711}, and each comparison looks for it.
+ * The connector {@code tickets} is the one of {@link NodeConnectorFixture}, and it accepts only the address
+ * {@value #TICKETS}. The secret global variable {@code token} accepts the address {@value #MAIL}.
+ * <p>
+ * Each other error has the alias of its node, the JSON Pointer of the part, a code and a message. Only 2 kinds of errors
+ * have a position in the text of an expression: an error of the expression itself, and {@code secret-place}, with the
+ * position of the reference to the secret. An error of a reference in an expression that the engine cannot read has none,
+ * the same as at a save. No error shows a value of the workflow or a text of a script. The values with a mistake and the
+ * code of the scripts have the text {@code hidden4711}, and each comparison looks for it.
  */
 class RunPreparationTest {
+
+	private static final String TICKETS = "https://tickets.example.com:443";
+
+	private static final String MAIL = "https://mail.example.com:443";
+
+	private static final Pagination BY_OFFSET = new Pagination("offset", "startAt", null, null, null, "body.$.items",
+			"body.$.total", null);
 
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
 
@@ -109,6 +130,160 @@ class RunPreparationTest {
 						postWith("\"request\": { \"header\": { \"X-Team\": \"hidden4711\\r\\nX-Admin: 1\" } }")));
 	}
 
+	/** Each node has only this mistake. A protected item gives no address. */
+	@ParameterizedTest(name = "{0} {1}")
+	@MethodSource("incorrectFieldsOfAnOperation")
+	void errorsOfGivesTheCodeOfTheRequestWhenAFixedFieldOfAnOperationNodeIsIncorrect(String field, String code,
+			String node) {
+		assertErrors(errorsOf(withTheConnector(aConnector(TICKETS)).withNode("sendReport_1", node)),
+				"sendReport_1 /draft/nodes/sendReport_1" + field + " " + code);
+	}
+
+	/** Each argument: the path of the field in the node, the code, and the node. */
+	static Stream<Arguments> incorrectFieldsOfAnOperation() {
+		return Stream.of(arguments("/method", "incorrect-value", operationOf("TRACE", "{url}/reports", "\"request\": {}")),
+				arguments("/url", "new-address", operationOf("https://hidden4711.example.com/reports")),
+				arguments("/url", "no-address", operationOf("{password}/hidden4711")),
+				arguments("/contentType", "unknown-format", operationOf("POST", "{url}/reports", """
+						"contentType": "application/xml", "request": { "body": "<id>hidden4711</id>" }""")),
+				arguments("/request/path/id", "incorrect-value", operationOf("GET", "{url}/reports/:id", """
+						"request": { "path": { "id": "" } }""")),
+				arguments("/request/query/filter", "wrong-type", operationOf("GET", "{url}/reports", """
+						"request": { "query": { "filter": { "state": "hidden4711" } } }""")),
+				arguments("/request/header/X-Team", "incorrect-value", operationOf("GET", "{url}/reports", """
+						"request": { "header": { "X-Team": "hidden4711\\r\\nX-Admin: 1" } }""")));
+	}
+
+	/** Without this error, the run sends its first requests, and the node with the authentication step then fails. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource({ "https://hidden4711.example.com/login, new-address", "{password}/hidden4711, no-address" })
+	void errorsOfGivesTheErrorAtTheConnectorWhenAnAuthenticationStepOfTheNodeHasNoAcceptedAddress(String url,
+			String code) {
+		assertErrors(
+				errorsOf(withTheConnector(aConnector(TICKETS).withSteps(login(url))).withNode("sendReport_1",
+						operationOf("GET", "{url}/reports", """
+								"request": { "header": { "Authorization": "Bearer {token}" } }"""))),
+				"sendReport_1 /draft/nodes/sendReport_1/connector " + code);
+	}
+
+	/**
+	 * The operation of the invoker has the start value for a list in pages, until the node gives another one. A start value
+	 * is a whole number, and the URL cannot have the parameter that the pagination sets. The URL has no placeholder there,
+	 * because only a send examines the query of a URL with one.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("incorrectLists")
+	void errorsOfGivesTheErrorOfThePaginationWhenTheListOfAnOperationNodeIsIncorrect(String description,
+			String startValueOfTheInvoker, String url, String query, String expected) {
+		NodeConnectorFixture connector = aConnector(TICKETS).withPagination(BY_OFFSET)
+			.withRequest(new Request("GET", "{url}/reports", List.of(new Parameter("startAt", "query", "string", null, false,
+					null, null, null, startValueOfTheInvoker)), List.of(), null));
+
+		assertErrors(
+				errorsOf(withTheConnector(connector).withOperation("sendReport_1", connector.operation())
+					.withNode("sendReport_1",
+							operationOf("GET", url, "\"request\": { \"query\": " + query + " }"))),
+				"sendReport_1 /draft/nodes/sendReport_1" + expected);
+	}
+
+	/** Each argument: a description, the 2 start values with the URL between them, and the only error. */
+	static Stream<Arguments> incorrectLists() {
+		return Stream.of(
+				arguments("the start value of the node", "0", "{url}/reports", "{ \"startAt\": \"hidden4711\" }",
+						"/request/query/startAt incorrect-value"),
+				arguments("the start value of the invoker", "hidden4711", "{url}/reports", "{}",
+						"/request/query/startAt incorrect-value"),
+				arguments("the parameter in the URL", "0", "https://tickets.example.com/reports?startAt=5", "{}",
+						"/url incorrect-value"));
+	}
+
+	/** The run has the address of the secret in each case, so only the place is incorrect. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("incorrectPlacesOfASecret")
+	void errorsOfGivesSecretPlaceWhenASecretGlobalVariableIsOutsideAHeaderOfARequestNode(String field, Integer position,
+			String node) {
+		List<ReportedError> errors = errorsOf(withTheConnector(aConnector(TICKETS))
+			.withSecretVariable("token", MAIL, TICKETS)
+			.withNode("sendReport_1", node));
+
+		assertErrors(errors, "sendReport_1 /draft/nodes/sendReport_1" + field + " secret-place");
+		assertEquals(position, errors.getFirst().position());
+	}
+
+	/**
+	 * Each argument: the path of the field in the node, the position of the reference in the text of the expression, and the
+	 * node. The position is {@code null} outside an expression.
+	 */
+	static Stream<Arguments> incorrectPlacesOfASecret() {
+		return Stream.of(arguments("/url", null, getOf("https://mail.example.com/hidden4711/{#global.token}")),
+				arguments("/request/query/key", null, postWith("""
+						"request": { "query": { "key": "{#global.token}" } }""")),
+				arguments("/request/body/notes/0/$oc_expr", 21, postWith("""
+						"request": { "body": { "notes": [ { "$oc_expr": "concat('hidden4711', {#global.token})" } ] } }""")),
+				arguments("/request/header/X-Key", null, operationOf("GET", "{url}/reports", """
+						"request": { "header": { "X-Key": "{#global.token}" } }""")));
+	}
+
+	/** The owner of the global variable can remove the address after the save of the workflow. */
+	@Test
+	void errorsOfGivesNewAddressWhenTheSecretInAHeaderDoesNotAcceptTheAddressOfItsNode() {
+		assertErrors(errorsOf(WorkflowFixture.withAnIfAndAParallel()
+			.withSecretVariable("token", MAIL)
+			.withNode("sendReport_1", """
+					{ "type": "request", "method": "POST", "url": "https://hidden4711.example.com/reports",
+					  "request": { "header": { "Authorization": "Bearer {#global.token}" } } }""")),
+				"sendReport_1 /draft/nodes/sendReport_1/url new-address");
+	}
+
+	@Test
+	void errorsOfGivesEachMistakeWhenAnOperationNodeAndANodeWithASecretAreIncorrect() {
+		assertErrors(
+				errorsOf(withTheConnector(aConnector(TICKETS)).withSecretVariable("token", MAIL)
+					.withNode("createCI_1", operationOf("TRACE", "https://hidden4711.example.com/objects", "\"request\": {}"))
+					.withRequestBody("notify_1", "{ \"key\": \"{#global.token}\" }")),
+				"createCI_1 /draft/nodes/createCI_1/method incorrect-value",
+				"createCI_1 /draft/nodes/createCI_1/url new-address",
+				"notify_1 /draft/nodes/notify_1/request/body/key secret-place");
+	}
+
+	/**
+	 * 1 text has a reference that the engine cannot read and a secret at an incorrect place. When the run names only the
+	 * first mistake, the next run fails again because of the second one.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("textsWithAnIncorrectReferenceAndASecret")
+	void errorsOfGivesBothMistakesWhen1TextHasAnIncorrectReferenceAndASecretAtAnIncorrectPlace(String field,
+			String node) {
+		String path = "sendReport_1 /draft/nodes/sendReport_1" + field;
+
+		assertErrors(
+				errorsOf(withTheConnector(aConnector(TICKETS)).withSecretVariable("token", MAIL, TICKETS)
+					.withNode("sendReport_1", node)),
+				path + " invalid-reference", path + " secret-place");
+	}
+
+	/** Each argument: the path of the text in the node, and the node. */
+	static Stream<Arguments> textsWithAnIncorrectReferenceAndASecret() {
+		return Stream.of(
+				arguments("/url", getOf("https://mail.example.com/{#global.token}/{#getTickets_1.body.$.hidden4711}")),
+				arguments("/request/body/note", postWith("""
+						"request": { "body": { "note": "{#getTickets_1.body.$.hidden4711} {#global.token}" } }""")),
+				arguments("/request/header/X-Key", operationOf("GET", "{url}/reports", """
+						"request": { "header": { "X-Key": "{#global.token} {#getTickets_1.body.$.hidden4711}" } }""")));
+	}
+
+	/** The secret in the header is at a correct place, and its address is not the one of the node. */
+	@Test
+	void errorsOfGivesBothMistakesWhenAHeaderHasAnIncorrectReferenceAndASecretForAnotherAddress() {
+		assertErrors(errorsOf(WorkflowFixture.withAnIfAndAParallel()
+			.withSecretVariable("token", MAIL)
+			.withNode("sendReport_1", """
+					{ "type": "request", "method": "POST", "url": "https://hidden4711.example.com/reports",
+					  "request": { "header": { "X-Key": "{#global.token} {#getTickets_1.body.$.hidden4711}" } } }""")),
+				"sendReport_1 /draft/nodes/sendReport_1/url new-address",
+				"sendReport_1 /draft/nodes/sendReport_1/request/header/X-Key invalid-reference");
+	}
+
 	/** The same expression is the condition of an IF and a value in a body. The position counts in the text of it. */
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
@@ -152,11 +327,10 @@ class RunPreparationTest {
 		assertEquals(Arrays.asList(null, null), errors.stream().map(ReportedError::position).toList());
 	}
 
-	/** The engine examines these texts without the data of the connector. */
 	@Test
 	void errorsOfGivesTheCodesOfTheSaveWhenAnOperationNodeHasIncorrectReferencesAndAnIncorrectExpression() {
-		assertErrors(errorsOf(WorkflowFixture.withAnIfAndAParallel()
-			.withNode("sendReport_1", NodeFixture.operationOf("POST", "{url}/reports", """
+		assertErrors(errorsOf(withTheConnector(aConnector(TICKETS))
+			.withNode("sendReport_1", operationOf("POST", "{url}/reports", """
 					"request": { "query": { "id": "{#getTickets_1.body.$.hidden4711}" },
 					             "header": { "X-Team": "{#hidden4711.rs.body.$.team}" },
 					             "body": { "open": { "$oc_expr": "1 = 'hidden4711'" } } }"""))),
@@ -169,12 +343,12 @@ class RunPreparationTest {
 	@MethodSource("mistakesNextToAnOperationNode")
 	void errorsOfGivesTheMistakeOfTheOtherNodeWhenTheWorkflowHasAnOperationNodeToo(String description,
 			WorkflowFixture workflow, String expected) {
-		assertErrors(errorsOf(workflow), expected);
+		assertErrors(errorsOf(workflow.withConnector("tickets", aConnector(TICKETS).data())), expected);
 	}
 
 	/** Each argument: a description, the workflow, and its only error. */
 	static Stream<Arguments> mistakesNextToAnOperationNode() {
-		String operation = NodeFixture.operationOf("{url}/tickets");
+		String operation = operationOf("{url}/tickets");
 		return Stream.of(
 				arguments("a LOOP after it", WorkflowFixture.withALoop().withNode("getTickets_1", operation),
 						"loop_1 /draft/nodes/loop_1 loop-not-supported"),
@@ -460,6 +634,11 @@ class RunPreparationTest {
 						WorkflowFixture.withOrder(new Step("getTickets_1"), new Step("sendReport_1"))
 							.withNode("getTickets_1", with60Mistakes)
 							.withNode("sendReport_1", with60Mistakes)));
+	}
+
+	/** @return the correct workflow with an IF and a Parallel, in a run with the connector {@code tickets} */
+	private static WorkflowFixture withTheConnector(NodeConnectorFixture connector) {
+		return WorkflowFixture.withAnIfAndAParallel().withConnector("tickets", connector.data());
 	}
 
 	private static String expressionOf(String text) {

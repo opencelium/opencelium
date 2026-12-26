@@ -59,8 +59,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * storage, a value that core keeps as a text from before the invoker protected its item, and a proxy password. For a raw
  * request node, it uses a secret global variable, a global variable that is not secret, and the password of the global
  * proxy. No log line and no response of the start and of the read of the run record holds one of these values, also when
- * the start fails because of a damaged secret. The tests set only the root logger, so each logger with a level in the
- * configuration of core keeps it.
+ * the start fails because of a damaged secret. The transport gets no usable bytes, so the run waits and sends nothing. The
+ * tests set only the root logger, so each logger with a level in the configuration of core keeps it.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -106,6 +106,7 @@ class JobMessageSecretLogTest {
 	@BeforeEach
 	void resetTheTransport() {
 		jobMessages.reset();
+		jobMessages.changeEach(_ -> new byte[0]);
 	}
 
 	/** The log level belongs to the JVM, so it must not stay for the next test class. */
