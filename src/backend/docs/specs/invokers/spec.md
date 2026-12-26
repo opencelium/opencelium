@@ -51,6 +51,8 @@ Core refuses the full upload when it breaks a limit:
 | The files of the request | XML files or 1 ZIP file, not the 2 | 400 |
 | The ZIP file | Readable and not encrypted | 400 |
 
+Core takes a multipart request only for the upload. A multipart request to another endpoint gets 415 with the code `unsupported-media-type`, before core examines the token and the access. Core does not read its body, because a large body must not fill the memory.
+
 **Equal content.** The download makes the XML file from the fields. 2 invoker files have **equal content** when they differ only in these points:
 
 1. The comments, the XML declaration and the character encoding.

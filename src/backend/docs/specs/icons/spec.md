@@ -18,7 +18,7 @@ The endpoint reads and writes only the icons of the current tenant (decision 15)
 
 - The invokers-access spec gives the access levels of an invoker and the refused requests.
 - An unknown kind gets the status code 404.
-- Core examines the access before the image. Thus 404 and 403 come before 413 and 415.
+- Core examines the access before the image. Thus 404 and 403 come before 413 and 415. Only the 415 for a multipart request comes first (invokers spec).
 - No other endpoint sets an icon. No endpoint gives an icon by its fingerprint.
 
 **The upload.** The body of a `PUT` request is the image, with the header `Content-Type` `image/png` or `image/jpeg`. Core examines the real content of the body, not only the header. The content gives the format, so a JPEG body with the header `image/png` is valid. These limits are fixed and are not settings:
@@ -111,7 +111,7 @@ The frontend keeps each icon by its fingerprint and reads an icon only for a new
   2. The XML download holds no icon.
 - **ICO-08** Given `view`, when an OpenCelium user sets or removes an invoker icon, then the status code must be 403.
   1. Without access, the status code is 404, the same as for an unknown invoker key.
-  2. 404 and 403 come before 413 and 415.
+  2. 404 and 403 come before 413 and 415, but not before the 415 for a multipart request.
 
 ### The OpenCelium user
 
