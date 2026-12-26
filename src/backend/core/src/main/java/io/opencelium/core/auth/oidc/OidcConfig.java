@@ -11,6 +11,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.client.ClientHttpRequestFactory;
 
 import io.opencelium.core.auth.OpenEndpoint;
+import io.opencelium.core.auth.shared.LoginPlaces;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingDefinition;
 import io.opencelium.core.settings.SettingReader;
@@ -28,6 +29,9 @@ class OidcConfig {
 
 	/** The name of the bean of the HTTP client of the calls to an IdP; a test replaces the bean by this name. */
 	static final String REQUEST_FACTORY = "oidcRequestFactory";
+
+	/** The name of the bean of the places of the OIDC logins; a test replaces the bean by this name. */
+	static final String LOGIN_PLACES = "oidcLoginPlaces";
 
 	/** The longest time to connect to an IdP, and the longest wait for its answer, for each call. */
 	private static final Duration CALL_TIMEOUT = Duration.ofSeconds(10);
@@ -59,6 +63,12 @@ class OidcConfig {
 	@Bean
 	OidcDiscoveryCache oidcDiscoveryCache(OidcDiscovery discovery, Clock clock) {
 		return new OidcDiscoveryCache(discovery, clock);
+	}
+
+	/** 1 set of places for the start of a login and for the answer of the IdP. */
+	@Bean(name = LOGIN_PLACES, defaultCandidate = false)
+	LoginPlaces oidcLoginPlaces() {
+		return new LoginPlaces();
 	}
 
 	@Bean

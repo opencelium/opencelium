@@ -103,7 +103,7 @@ sequenceDiagram
     BE-->>FE: Session JWT + refresh token (each holds the tenant ID)
     FE-->>U: Logged in, tenant context set
 
-    Note over U,L: A wrong LDAP password gets the status code 401 with invalid-credentials.<br/>0 or more than 1 LDAP account, an empty password and no LDAP configuration get the same response.<br/>Core sends no empty password to the LDAP directory.<br/>Without an LDAP configuration, core sends no request to the LDAP directory.<br/>If the LDAP server refuses the bind DN or the search, the response is also invalid-credentials.<br/>The same applies when the user search base or the user search filter is not valid.<br/>In that case, core writes a warning without a value to the application log.<br/>If no LDAP server answers, the response is the status code 503 with ldap-unavailable and no server URL.
+    Note over U,L: A wrong LDAP password gets the status code 401 with invalid-credentials.<br/>0 or more than 1 LDAP account, an empty password and no LDAP configuration get the same response.<br/>Core sends no empty password to the LDAP directory.<br/>Without an LDAP configuration, core sends no request to the LDAP directory.<br/>If the LDAP server refuses the bind DN or the search, the response is also invalid-credentials.<br/>The same applies when the user search base or the user search filter is not valid.<br/>In that case, core writes a warning without a value to the application log.<br/>If no LDAP server answers, the response is the status code 503 with ldap-unavailable and no server URL.<br/>If the login gets no place because too many LDAP logins wait, the response is 503 with ldap-busy.
 ```
 
 ## Cloud: redirect flow (brokered)

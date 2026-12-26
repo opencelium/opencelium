@@ -17,12 +17,15 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.auth.shared.LoginPlaces;
+import io.opencelium.core.auth.shared.NoLoginPlaces;
 import io.opencelium.core.settings.SettingDefinition;
 import io.opencelium.core.settings.SettingRule;
 import io.opencelium.core.testsupport.CloudStart;
@@ -43,7 +46,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The login endpoint has no LDAP login strategy in the cloud mode either: a login with the username and the LDAP
  * password of an LDAP account starts no session and sends no request to the LDAP directory, also when the database
  * holds an LDAP configuration. No change can save one in the cloud mode, so the case writes it into the settings
- * document, with its bind password as a secret of the installation, as a save of the self-host mode keeps it.
+ * document, with its bind password as a secret of the installation, as a save of the self-host mode keeps it. The limit
+ * of the LDAP logins does not apply either: the login gets the same response when no LDAP login gets a place.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -59,6 +63,10 @@ class LdapCloudTest {
 		CloudStart.register(registry, LdapCloudTest.class, () -> dataDir);
 	}
 
+	/** No LDAP login gets a place, so a login that asks for one gets another response. */
+	@TestBean(name = LdapConfig.LOGIN_PLACES, methodName = "noPlaces")
+	LoginPlaces ldapLoginPlaces;
+
 	@Autowired
 	List<SettingDefinition> definitions;
 
@@ -70,6 +78,10 @@ class LdapCloudTest {
 
 	@Autowired
 	SecretProvider secrets;
+
+	static LoginPlaces noPlaces() {
+		return NoLoginPlaces.create();
+	}
 
 	@Test
 	void validateRefusesTheLdapConfigurationWhenTheModeIsCloud() {

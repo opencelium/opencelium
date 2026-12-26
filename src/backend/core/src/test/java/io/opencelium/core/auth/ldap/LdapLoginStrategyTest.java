@@ -10,11 +10,15 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.auth.shared.LoginPlaces;
+import io.opencelium.core.auth.shared.NoLoginPlaces;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.testsupport.fake.FakeLdapDirectory;
 import io.opencelium.core.testsupport.fake.FakeLdapDirectory.Bind;
@@ -22,6 +26,7 @@ import io.opencelium.core.testsupport.fake.SilentLdapServer;
 import io.opencelium.core.user.LdapUserService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.BDDMockito.given;
@@ -38,6 +43,9 @@ import static org.mockito.Mockito.mock;
  * second for the search and again for the bind. The LDAP configuration and the bind password come from stubs of the
  * settings service and of the secret provider. The total wait is also 1 for the searches of more than 1 LDAP
  * configuration together.
+ * <p>
+ * A login that sends a request to an LDAP server needs a place. Without a place it stops with
+ * {@link LdapBusyException} and sends no request.
  */
 class LdapLoginStrategyTest {
 
@@ -93,7 +101,7 @@ class LdapLoginStrategyTest {
 		String jdoeDn = directory.addAccount("jdoe", "jdoe@example.com", jdoePassword);
 		configure(List.of(silent.ldapUrl(), directory.url()));
 		AuthenticationProvider login = new LdapLoginStrategy(settings, secrets, client, mock(LdapUserService.class),
-				TOTAL_WAIT).authenticationProvider();
+				new LoginPlaces(), TOTAL_WAIT).authenticationProvider();
 
 		long start = System.nanoTime();
 		Throwable thrown = assertTimeoutPreemptively(TOTAL_WAIT.plus(MARGIN), () -> catchThrowable(
@@ -125,7 +133,7 @@ class LdapLoginStrategyTest {
 		}
 		configureDirectories(items);
 		AuthenticationProvider login = new LdapLoginStrategy(settings, secrets, client, mock(LdapUserService.class),
-				TOTAL_WAIT).authenticationProvider();
+				new LoginPlaces(), TOTAL_WAIT).authenticationProvider();
 
 		long start = System.nanoTime();
 		Throwable thrown = assertTimeoutPreemptively(TOTAL_WAIT.plus(MARGIN), () -> catchThrowable(() -> login
@@ -134,6 +142,59 @@ class LdapLoginStrategyTest {
 
 		assertThat(thrown).isExactlyInstanceOf(LdapUnavailableException.class);
 		assertThat(waited).as("the wait of the login").isGreaterThanOrEqualTo(TOTAL_WAIT.minus(TOLERANCE));
+	}
+
+	/**
+	 * A login that sends a request to an LDAP server needs a place, with a name and with an LDAP link. Without a place it
+	 * sends none.
+	 */
+	@Test
+	void authenticateThrowsLdapBusyExceptionWithoutARequestWhenTheLoginGetsNoPlace() {
+		FakeLdapDirectory directory = new FakeLdapDirectory(BIND_DN, bindPassword);
+		servers.add(directory);
+		String password = UUID.randomUUID().toString();
+		String dn = directory.addAccount("jdoe", "jdoe@example.com", password);
+		configure(List.of(directory.url()));
+		AuthenticationProvider login = strategyWithoutAFreePlace();
+
+		assertThatThrownBy(() -> login.authenticate(attempt("jdoe", password, null)))
+			.isExactlyInstanceOf(LdapBusyException.class);
+		assertThatThrownBy(() -> login.authenticate(attempt("jdoe", password, new LdapLinkedUser("corp", dn, null))))
+			.isExactlyInstanceOf(LdapBusyException.class);
+
+		assertThat(directory.requestCount()).as("the requests at the LDAP directory").isZero();
+	}
+
+	/** A login that sends no request to an LDAP server does not wait for a place. */
+	@Test
+	void authenticateThrowsBadCredentialsExceptionWithoutAPlaceWhenTheLoginNeedsNoLdapServer() {
+		String password = UUID.randomUUID().toString();
+		AuthenticationProvider login = strategyWithoutAFreePlace();
+
+		configureDirectories(List.of());
+		assertThatThrownBy(() -> login.authenticate(attempt("jdoe", password, null)))
+			.as("a login without an LDAP configuration")
+			.isExactlyInstanceOf(BadCredentialsException.class);
+
+		configure(List.of("ldap://127.0.0.1:1"));
+		assertThatThrownBy(() -> login.authenticate(attempt("jdoe", "", null))).as("a login with an empty password")
+			.isExactlyInstanceOf(BadCredentialsException.class);
+		assertThatThrownBy(() -> login
+			.authenticate(attempt("jdoe", password, new LdapLinkedUser("removed", "uid=jdoe,dc=example", null))))
+			.as("a login of an LDAP link without its LDAP configuration")
+			.isExactlyInstanceOf(BadCredentialsException.class);
+	}
+
+	private AuthenticationProvider strategyWithoutAFreePlace() {
+		return new LdapLoginStrategy(settings, secrets, client, mock(LdapUserService.class), NoLoginPlaces.create(),
+				TOTAL_WAIT).authenticationProvider();
+	}
+
+	/** @param linkedUser the user of the LDAP link of the name, or {@code null} for a name that no user has */
+	private static Authentication attempt(String name, String password, LdapLinkedUser linkedUser) {
+		var attempt = UsernamePasswordAuthenticationToken.unauthenticated(name, password);
+		attempt.setDetails(linkedUser);
+		return attempt;
 	}
 
 	/** The LDAP configuration of the server URLs as the only one of the installation. */

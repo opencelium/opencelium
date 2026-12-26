@@ -16,7 +16,7 @@ Core gives the LDAP login strategy in the self-host mode. The feature does these
 - No response and no log line shows an LDAP password or the bind password.
 - With `ldap`, a person on the network can read the passwords and can act as the LDAP server. Thus `ldap` is an explicit choice of the admin.
 
-The refresh, the logout and the current OpenCelium user are the same as in the authentication feature. AU-02 has 1 exception: the status code 503 of AL-07 and the response time can show a local OpenCelium user.
+The refresh, the logout and the current OpenCelium user are the same as in the authentication feature. AU-02 has 1 exception. The status code 503 (AL-07, AL-10) and the response time can show an OpenCelium user without an LDAP link.
 
 These terms apply in this specification:
 
@@ -32,6 +32,7 @@ These terms apply in this specification:
 - The LDAP configuration also has **advanced items**. An advanced item changes the behaviour of the LDAP login, and it has a default value. When an admin gives no value, core uses the default value. These are the advanced items:
   1. The **timeout**. It is the maximum time that core waits for 1 answer of an LDAP server. It is a whole number of seconds from 1 to 30, and 5 seconds by default. Core refuses a timeout outside this range. When an LDAP server gives no answer in this time, core uses the next server URL.
 - An LDAP login waits 30 seconds or less in total for the LDAP servers of all LDAP configurations. After this time, core gives the response of AL-07. The LDAP bind at the save uses the timeout of the change.
+- Each core instance handles a maximum of 20 LDAP logins at the same time, and 20 more can wait (AL-10). The 30 seconds of a login start when core handles it. These numbers are not settings.
 - An installation has 5 LDAP configurations or less, 1 for each LDAP directory. The copies of 1 LDAP directory are server URLs of 1 LDAP configuration.
 - These rules apply to the server URLs:
   1. Core refuses a server URL with `ldap` when the plain-LDAP option is off.
@@ -75,6 +76,11 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
   3. After a refused LDAP bind, core searches the next LDAP configurations, but binds at none of them. Thus the status code does not show which usernames exist.
   4. The response shows no server URL.
 - **AL-08** Given a locked LDAP OpenCelium user, when the person logs in, then core must start no session. The same applies when the username or the email of a new OpenCelium user belongs to another OpenCelium user.
+- **AL-10** Given 20 LDAP logins at the same time, when another one waits 5 seconds, then it must get 503. These rules apply:
+  1. The code is `ldap-busy`. Core sends no request to an LDAP server.
+  2. When 1 of the 20 logins ends in time, core handles the other login.
+  3. When 20 logins wait already, the next one gets this response immediately.
+  4. A login that needs no LDAP server does not wait, for example a local login.
 
 ### The deployment mode
 

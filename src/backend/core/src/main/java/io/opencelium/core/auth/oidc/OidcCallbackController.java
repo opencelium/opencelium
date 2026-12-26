@@ -39,7 +39,9 @@ class OidcCallbackController {
 			+ " login code, or with 1 of these error codes. unknown-provider: no OIDC provider has the provider ID, or"
 			+ " the deployment mode is the cloud mode. login-expired: the answer names no started login of the OIDC"
 			+ " provider, for example a wrong state, a second or a late answer. idp-error: the IdP answered with an"
-			+ " error, or it gave no discovery document or no ID token. invalid-id-token: the ID token has a wrong"
+			+ " error, or it gave no discovery document or no ID token. idp-busy: core lets a limited number of OIDC"
+			+ " logins wait for an IdP at the same time. This login got no place in 5 seconds, or too many logins wait"
+			+ " for a place already. The person can start the login again later. invalid-id-token: the ID token has a wrong"
 			+ " issuer, audience, signature or nonce, or it expired. user-locked: the OpenCelium user of the ID token"
 			+ " is locked. email-taken: core must make an OpenCelium user with the verified email of the ID token, and"
 			+ " another OpenCelium user has that email.")

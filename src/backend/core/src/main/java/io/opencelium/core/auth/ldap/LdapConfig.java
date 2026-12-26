@@ -2,10 +2,12 @@ package io.opencelium.core.auth.ldap;
 
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import io.opencelium.common.secret.SecretProvider;
+import io.opencelium.core.auth.shared.LoginPlaces;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingDefinition;
 import io.opencelium.core.settings.SettingReader;
@@ -20,6 +22,9 @@ import io.opencelium.core.user.RoleMappingLinks;
  */
 @Configuration(proxyBeanMethods = false)
 class LdapConfig {
+
+	/** The name of the bean of the places of the LDAP logins; a test replaces the bean by this name. */
+	static final String LOGIN_PLACES = "ldapLoginPlaces";
 
 	/**
 	 * The most LDAP configurations of an installation. A login with an unknown name can search each of them inside 1
@@ -47,6 +52,12 @@ class LdapConfig {
 		return new LdapRoleMappingLinks(settings);
 	}
 
+	/** The LDAP logins have places of their own, so that they and the OIDC logins do not wait for each other. */
+	@Bean(name = LOGIN_PLACES, defaultCandidate = false)
+	LoginPlaces ldapLoginPlaces() {
+		return new LoginPlaces();
+	}
+
 	/**
 	 * The LDAP login strategy, a plain bean and no authentication provider, so that Spring Security builds no global
 	 * authentication manager from it. The bean exists in each deployment mode. Only the selection of the self-host mode
@@ -54,8 +65,8 @@ class LdapConfig {
 	 */
 	@Bean
 	LdapLoginStrategy ldapLoginStrategy(SettingReader settings, SecretProvider secrets, LdapClient client,
-			LdapUserService users) {
-		return new LdapLoginStrategy(settings, secrets, client, users);
+			LdapUserService users, @Qualifier(LOGIN_PLACES) LoginPlaces places) {
+		return new LdapLoginStrategy(settings, secrets, client, users, places);
 	}
 
 }

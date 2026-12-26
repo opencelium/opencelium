@@ -1,10 +1,12 @@
 package io.opencelium.core.testsupport.fake;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.net.ConnectException;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -22,6 +24,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
@@ -112,6 +116,9 @@ public final class FakeIdp implements ClientHttpRequestFactory {
 	/** The time from the issue of an ID token to its expiry. */
 	public static final Duration ID_TOKEN_LIFE = Duration.ofMinutes(5);
 
+	/** The longest hold of an answer. */
+	private static final Duration LONGEST_HOLD = Duration.ofSeconds(30);
+
 	/** The signature of the ID tokens that the token endpoint issues. */
 	public enum IdTokenSignature {
 
@@ -142,6 +149,9 @@ public final class FakeIdp implements ClientHttpRequestFactory {
 	private final Map<URI, Answer> answers = new ConcurrentHashMap<>();
 
 	private final List<URI> requests = new CopyOnWriteArrayList<>();
+
+	/** The hold of each address whose answers wait for {@link #releaseAnswers}. */
+	private final Map<URI, CountDownLatch> holds = new ConcurrentHashMap<>();
 
 	/** The issuer URL of each authorization endpoint, token endpoint and key address that the fake serves. */
 	private final Map<URI, String> authorizationEndpoints = new ConcurrentHashMap<>();
@@ -213,6 +223,20 @@ public final class FakeIdp implements ClientHttpRequestFactory {
 	/** A request to the address fails with an I/O error and gets no answer, as a host that does not answer. */
 	public void unreachable(String url) {
 		answers.put(URI.create(url), new Answer(null, new HttpHeaders(), new byte[0]));
+	}
+
+	/**
+	 * From now on, the fake records a request to the address and holds its answer until {@link #releaseAnswers}, as an
+	 * IdP that answers late. A request that waits longer than {@link #LONGEST_HOLD} fails, so that a test cannot hang.
+	 */
+	public void holdAnswersTo(String url) {
+		holds.put(URI.create(url), new CountDownLatch(1));
+	}
+
+	/** Gives each answer that {@link #holdAnswersTo} holds, and holds no answer after it. */
+	public void releaseAnswers() {
+		holds.values().forEach(CountDownLatch::countDown);
+		holds.clear();
 	}
 
 	/** The token endpoint accepts the client ID with this client secret. */
@@ -297,9 +321,11 @@ public final class FakeIdp implements ClientHttpRequestFactory {
 
 	/**
 	 * Removes each answer, each recorded request, each served issuer URL, each registered client, each code and each
-	 * issued token, and signs the ID tokens with the served key again without a padding. The keys stay.
+	 * issued token, releases each held answer, and signs the ID tokens with the served key again without a padding. The
+	 * keys stay.
 	 */
 	public void reset() {
+		releaseAnswers();
 		answers.clear();
 		requests.clear();
 		authorizationEndpoints.clear();
@@ -373,6 +399,7 @@ public final class FakeIdp implements ClientHttpRequestFactory {
 			@Override
 			protected ClientHttpResponse executeInternal() throws IOException {
 				requests.add(uri);
+				waitForTheRelease(uri);
 				Answer answer = answers.get(uri);
 				if (answer != null) {
 					return answer.response(uri);
@@ -389,6 +416,22 @@ public final class FakeIdp implements ClientHttpRequestFactory {
 			}
 
 		};
+	}
+
+	private void waitForTheRelease(URI uri) throws IOException {
+		CountDownLatch hold = holds.get(uri);
+		if (hold == null) {
+			return;
+		}
+		try {
+			if (!hold.await(LONGEST_HOLD.toMillis(), TimeUnit.MILLISECONDS)) {
+				throw new HttpTimeoutException("The test did not release the answer.");
+			}
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			throw new InterruptedIOException("The held request is interrupted.");
+		}
 	}
 
 	/**

@@ -23,14 +23,18 @@ import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.session.AuthenticatedUser;
 import io.opencelium.core.auth.session.SessionService;
+import io.opencelium.core.auth.shared.LoginPlaces;
+import io.opencelium.core.auth.shared.NoLoginPlaces;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingReader;
+import io.opencelium.core.testsupport.fake.FakeIdp;
 import io.opencelium.core.user.OidcIdentity;
 import io.opencelium.core.user.OidcUserService;
 import io.opencelium.core.user.UserAccount;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -55,6 +59,8 @@ class OidcLoginCompletionTest {
 	private static final String REDIRECT_URI = "https://oc.example.com/api/auth/oidc/kc/callback";
 
 	private static final Instant NOW = Instant.parse("2026-11-27T10:00:00Z");
+
+	private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
 
 	private static final SecretReference CLIENT_SECRET = new SecretReference(TenantId.SYSTEM, "secret-of-kc");
 
@@ -83,11 +89,15 @@ class OidcLoginCompletionTest {
 
 	@BeforeEach
 	void makeTheCompletion() {
+		completion = completion(discovery, new LoginPlaces());
+		given(settings.items(OidcProviders.KEY)).willReturn(List.of(provider()));
+	}
+
+	private OidcLoginCompletion completion(OidcDiscoveryCache cache, LoginPlaces places) {
 		var properties = new OpenCeliumProperties(DeploymentMode.SELF_HOST,
 				Path.of(System.getProperty("java.io.tmpdir")), Optional.empty());
-		completion = new OidcLoginCompletion(properties, settings, secrets, discovery, idTokens, logins, users,
-				sessions, Clock.fixed(NOW, ZoneOffset.UTC));
-		given(settings.items(OidcProviders.KEY)).willReturn(List.of(provider()));
+		return new OidcLoginCompletion(properties, settings, secrets, cache, idTokens, places, logins, users, sessions,
+				CLOCK);
 	}
 
 	@Test
@@ -115,6 +125,24 @@ class OidcLoginCompletionTest {
 
 		assertThat(outcome).isEqualTo(new OidcLoginOutcome.Refused(OidcLoginError.IDP_ERROR));
 		verifyNoInteractions(discovery, secrets, idTokens);
+	}
+
+	/** The IdP gives its discovery document again, but core keeps the failure for a short time. */
+	@Test
+	void completeRefusesWithIdpErrorWithoutAPlaceWhenAReadOfTheDiscoveryDocumentFailedJustBefore() {
+		FakeIdp idp = new FakeIdp();
+		OidcDiscoveryCache cache = new OidcDiscoveryCache(new OidcDiscovery(idp), CLOCK);
+		assertThatExceptionOfType(NoDiscoveryDocumentException.class)
+			.isThrownBy(() -> cache.discover(PROVIDER_ID, ISSUER_URL));
+		idp.serveDiscoveryDocument(ISSUER_URL);
+		given(logins.take(PROVIDER_ID, STATE)).willReturn(Optional.of(login()));
+
+		OidcLoginOutcome outcome = completion(cache, NoLoginPlaces.create()).complete(PROVIDER_ID, STATE,
+				"code-of-the-idp", null, REDIRECT_URI);
+
+		assertThat(outcome).isEqualTo(new OidcLoginOutcome.Refused(OidcLoginError.IDP_ERROR));
+		assertThat(idp.requests()).as("the requests to the IdP").hasSize(1);
+		verifyNoInteractions(secrets, idTokens);
 	}
 
 	@Test

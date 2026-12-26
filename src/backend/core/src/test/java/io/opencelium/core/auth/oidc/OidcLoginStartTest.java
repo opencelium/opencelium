@@ -60,7 +60,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * and its end 10 minutes after the start. A TTL index deletes the record at its end. The record and the redirect hold
  * no client secret. A start that core refuses keeps no login record.
  * <p>
- * Core keeps the discovery document of an issuer URL for 5 minutes. A case that counts the reads of a discovery
+ * Core keeps the discovery document of an issuer URL for 5 minutes, and a failed read of it for 10 seconds. A case that counts the reads of a discovery
  * document, or that removes one, has an issuer URL of its own, so that a document that core keeps from another case
  * does not change its result. The clock of core starts at the real time: MongoDB deletes a login record at its end by
  * the real time, and a record with an end in the past could disappear during a test.
@@ -78,6 +78,9 @@ class OidcLoginStartTest {
 	/** The issuer URL of the case that counts the reads of its discovery document. */
 	private static final String KEPT_ISSUER_URL = "https://kept-idp.example.com/realms/oc";
 
+	/** The issuer URL of the case whose IdP gives its discovery document again after a failed read. */
+	private static final String REPAIRED_ISSUER_URL = "https://repaired-idp.example.com/realms/oc";
+
 	/** The issuer URL of the case whose IdP stops serving its discovery document. */
 	private static final String STOPPED_ISSUER_URL = "https://stopped-idp.example.com/realms/oc";
 
@@ -86,6 +89,8 @@ class OidcLoginStartTest {
 	private static final Duration LIFE_OF_A_LOGIN_RECORD = Duration.ofMinutes(10);
 
 	private static final Duration LIFE_OF_A_KEPT_DISCOVERY_DOCUMENT = Duration.ofMinutes(5);
+
+	private static final Duration LIFE_OF_A_FAILED_READ = Duration.ofSeconds(10);
 
 	/** The characters and the length of a PKCE verifier (RFC 7636, section 4.1). */
 	private static final String PKCE_VERIFIER = "[A-Za-z0-9._~-]{43,128}";
@@ -363,10 +368,32 @@ class OidcLoginStartTest {
 		assertThat(loginRecords()).as("the login records").isEmpty();
 	}
 
+	@Test
+	void loginReadsTheDiscoveryDocumentAgainOnly10SecondsAfterAFailedRead() {
+		saveTheProvider("repaired", REPAIRED_ISSUER_URL);
+		URI discoveryUrl = URI.create(FakeIdp.discoveryUrlOf(REPAIRED_ISSUER_URL));
+		IDP.stopServingDiscoveryDocument(REPAIRED_ISSUER_URL);
+		assertErrorRedirect(start(mvc, "repaired", newLoginVerifierHash()), "idp-error");
+		long readsAfterTheFailure = readsOf(discoveryUrl);
+		IDP.serveDiscoveryDocument(REPAIRED_ISSUER_URL);
+
+		CLOCK.advance(LIFE_OF_A_FAILED_READ.minusSeconds(1));
+		assertErrorRedirect(start(mvc, "repaired", newLoginVerifierHash()), "idp-error");
+		assertThat(readsOf(discoveryUrl)).as("the reads of the discovery document 9 seconds after the failed read")
+			.isEqualTo(readsAfterTheFailure);
+
+		CLOCK.advance(Duration.ofSeconds(1));
+		assertThat(locationOf(start(mvc, "repaired", newLoginVerifierHash())))
+			.startsWith(REPAIRED_ISSUER_URL + FakeIdp.AUTHORIZATION_PATH + "?");
+		assertThat(readsOf(discoveryUrl)).as("the reads of the discovery document 10 seconds after the failed read")
+			.isEqualTo(readsAfterTheFailure + 1);
+	}
+
 	private static void serveTheDiscoveryDocuments() {
 		IDP.serveDiscoveryDocument(ISSUER_URL);
 		IDP.serveDiscoveryDocument(KEPT_ISSUER_URL);
 		IDP.serveDiscoveryDocument(STOPPED_ISSUER_URL);
+		IDP.serveDiscoveryDocument(REPAIRED_ISSUER_URL);
 	}
 
 	/** Removes the record of each request to the IdP, for example the read of the discovery document at a save. */

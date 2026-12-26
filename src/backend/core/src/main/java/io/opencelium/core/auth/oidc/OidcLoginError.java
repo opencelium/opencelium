@@ -20,6 +20,9 @@ enum OidcLoginError {
 	/** The IdP gives no discovery document. */
 	IDP_ERROR("idp-error"),
 
+	/** Other OIDC logins still wait for an IdP, and the request got no place: the same login can succeed later. */
+	IDP_BUSY("idp-busy"),
+
 	/** The answer of the IdP names no login record of the OIDC provider: a wrong state, a second or a late answer. */
 	LOGIN_EXPIRED("login-expired"),
 

@@ -50,6 +50,11 @@ sealed interface LoginResult {
 		LDAP_UNAVAILABLE,
 
 		/**
+		 * An LDAP login got no place, because others still wait for the LDAP servers: the same login can succeed later.
+		 */
+		LDAP_BUSY,
+
+		/**
 		 * The LDAP password was correct, and the new LDAP OpenCelium user would get the username of another OpenCelium
 		 * user.
 		 */

@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,6 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.auth.shared.LoginPlaces;
+import io.opencelium.core.auth.shared.LoginPlacesBusyException;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
@@ -64,15 +67,18 @@ final class OidcLoginController {
 
 	private final OidcDiscoveryCache discovery;
 
+	private final LoginPlaces places;
+
 	private final OidcLoginRepository logins;
 
 	private final Clock clock;
 
 	OidcLoginController(OpenCeliumProperties properties, SettingReader settings, OidcDiscoveryCache discovery,
-			OidcLoginRepository logins, Clock clock) {
+			@Qualifier(OidcConfig.LOGIN_PLACES) LoginPlaces places, OidcLoginRepository logins, Clock clock) {
 		this.mode = properties.deploymentMode();
 		this.settings = settings;
 		this.discovery = discovery;
+		this.places = places;
 		this.logins = logins;
 		this.clock = clock;
 	}
@@ -86,7 +92,10 @@ final class OidcLoginController {
 	@ApiResponse(responseCode = "302", description = "The header Location is the login page of the IdP. After an"
 			+ " error it is the login page of the frontend with 1 of these error codes. unknown-provider: no OIDC"
 			+ " provider has the provider ID, or the deployment mode is the cloud mode. bad-request: the hash of the"
-			+ " login verifier is missing or not valid. idp-error: the IdP gives no discovery document.")
+			+ " login verifier is missing or not valid. idp-error: the IdP gives no discovery document. After a failed"
+			+ " read of the document, core gives this error at once for 10 seconds. idp-busy: core lets a limited number"
+			+ " of OIDC logins wait for an IdP at the same time. This login got no place in 5 seconds, or too many"
+			+ " logins wait for a place already. The person can start the login again later.")
 	ResponseEntity<Void> login(
 			@Parameter(description = "The provider ID of the OIDC provider.") @PathVariable("providerId")
 			String providerId,
@@ -120,7 +129,12 @@ final class OidcLoginController {
 		}
 		OidcDiscoveryDocument document;
 		try {
-			document = discovery.discover(providerId, provider.get().issuerUrl());
+			document = documentOf(providerId, provider.get().issuerUrl());
+		}
+		catch (LoginPlacesBusyException ex) {
+			return refuse(OidcLoginError.IDP_BUSY,
+					"other logins still wait for an IdP, so the login of the OIDC provider " + providerId
+							+ " got no place.");
 		}
 		catch (NoDiscoveryDocumentException ex) {
 			return refuse(OidcLoginError.IDP_ERROR, ex.getMessage());
@@ -131,6 +145,12 @@ final class OidcLoginController {
 				authorization.nonce(), authorization.codeVerifier(), loginVerifierHash,
 				clock.instant().plus(OidcLoginRecord.LIFE)));
 		return ResponseEntity.status(HttpStatus.FOUND).location(authorization.uri()).build();
+	}
+
+	/** The discovery document of the issuer URL. The start needs a place only when core must ask the IdP for it. */
+	private OidcDiscoveryDocument documentOf(String providerId, String issuerUrl) {
+		return discovery.kept(providerId, issuerUrl)
+			.orElseGet(() -> places.inAPlace(() -> discovery.discover(providerId, issuerUrl)));
 	}
 
 	/**

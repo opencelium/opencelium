@@ -29,6 +29,8 @@ These terms apply in this specification:
 - A **login code** is a value that core gives to the browser after an OIDC login. The HTTP client exchanges it for the session JWT and the refresh token.
 - A **login verifier** is a random value of the HTTP client. It binds a login code to the HTTP client that started the login. It has 43 to 128 characters. Its characters are the letters A to Z and a to z, the digits, `-`, `.`, `_` and `~`.
 - The **login options** are the list of the OIDC providers that the login page shows.
+- A login **waits for the IdP** in 2 parts. At the start, it waits for the discovery document. After the answer of the IdP, it waits for the ID token. Core keeps a discovery document for 5 minutes, and a start in this time does not wait.
+- Each core instance lets a maximum of 20 OIDC logins wait for the IdPs at the same time. 20 more logins can wait for a place (AO-11). The 2 parts share these numbers, which are not settings.
 
 ## Acceptance criteria
 Each criterion has an ID and the form "Given ..., when ..., then ...".
@@ -51,6 +53,14 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 - **AO-06** Given a wrong answer of the IdP, when core receives it, then core must start no session. These rules apply:
   1. Core redirects the browser to the frontend with an error code.
   2. Core refuses a wrong state, issuer, audience, signature or nonce, and an expired ID token.
+- **AO-11** Given 20 OIDC logins that wait for an IdP, when another one waits 5 seconds, then core must refuse it. These rules apply:
+  1. Core redirects the browser to the frontend with the error code `idp-busy`. Core sends no request to the IdP.
+  2. When 1 of the 20 logins ends in time, core continues the other login.
+  3. When 20 logins wait for a place already, core refuses the next one immediately.
+  4. A login that does not wait for the IdP needs no place.
+- **AO-12** Given a failed read of a discovery document, when a login needs it again, then core must refuse the login. These rules apply:
+  1. The rule applies for 10 seconds after the failed read.
+  2. Core sends no request to the IdP. The error code is `idp-error`.
 
 ### The OpenCelium user of a login
 
