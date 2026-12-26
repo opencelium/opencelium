@@ -113,6 +113,7 @@ The third limit keeps many starts from using all memory of core. Thus each core 
 - A locked or deleted OpenCelium user, or a removed tenant admin, can read run records until the session JWT expires (decisions 56, 60, 70).
 - An OpenCelium user with `view` sees in a run record which connectors and global variables the owner cannot use. `values-missing` also shows the names of required items, without access to the connector or its invoker (decisions 41, 44).
 - `runs.max-waiting-size-mb` counts all tenants together. Thus 1 tenant of the cloud mode can stop the starts of the others.
+- `runs.max-waiting-size-mb` also has no limit for each OpenCelium user. Thus 1 OpenCelium user can use all of it, and the runs of all others fail with `too-many-waiting`. This continues until waiting runs end or get to their latest start time.
 - A run record keeps the username of the sender after the delete of that OpenCelium user.
 - A change of a secret at the same time as a start can delete the secret that the start must read. Then the run fails with `data-not-readable`, and the next start uses the new secret (assumption).
 
