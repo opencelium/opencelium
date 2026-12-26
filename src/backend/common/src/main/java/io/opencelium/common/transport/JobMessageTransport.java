@@ -1,6 +1,9 @@
 package io.opencelium.common.transport;
 
-/** The way of a job message from core to an engine. Each kind of transport is 1 implementation. */
+/**
+ * The way of the messages of a run from core to an engine: its job message, and then its stop. Each kind of transport is 1
+ * implementation.
+ */
 public interface JobMessageTransport {
 
 	/**
@@ -10,5 +13,14 @@ public interface JobMessageTransport {
 	 * @param jobMessage the complete bytes: compressed, encrypted and signed
 	 */
 	void send(byte[] jobMessage);
+
+	/**
+	 * Gives the stop of 1 run by an OpenCelium user to the engine that has the run. The call does not wait for the end of the
+	 * run, which the engine reports through {@link RunReports}. A stop of a run that no engine has, or not any more, has no
+	 * effect.
+	 *
+	 * @param run the run ID of a job message that {@link #send} got before
+	 */
+	void stop(String run);
 
 }

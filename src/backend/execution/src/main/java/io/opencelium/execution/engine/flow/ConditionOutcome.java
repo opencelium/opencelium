@@ -26,4 +26,9 @@ public sealed interface ConditionOutcome {
 
 	}
 
+	/** The stop of the run ended the calculation, so the IF selects no branch and the flow starts no new node. */
+	record Stopped() implements ConditionOutcome {
+
+	}
+
 }

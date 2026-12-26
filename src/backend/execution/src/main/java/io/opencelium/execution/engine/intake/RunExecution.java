@@ -10,14 +10,18 @@ import java.util.concurrent.ThreadFactory;
 import org.springframework.stereotype.Component;
 
 import io.opencelium.common.transport.JobMessage;
+import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
-import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.transport.RunReports;
 import io.opencelium.common.workflow.NodeType;
+import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.data.RunStart;
+import io.opencelium.execution.engine.flow.ConditionCalculation;
+import io.opencelium.execution.engine.flow.ConditionOutcome;
 import io.opencelium.execution.engine.flow.Flow;
 import io.opencelium.execution.engine.flow.FlowEnd;
+import io.opencelium.execution.engine.flow.StopSign;
 import io.opencelium.execution.engine.shared.InternalErrors;
 import io.opencelium.execution.engine.shared.Pauses;
 import io.opencelium.execution.node.IncorrectNode;
@@ -64,16 +68,22 @@ public final class RunExecution {
 	 * large workflow. At this time or later, the run sends nothing and gets no report: core knows the time itself, and it
 	 * shows the run as failed since then. The time is no limit for a run whose flow started.
 	 * <p>
-	 * An exception or a fault of the JVM is an internal error, and the run is failed with it. Before the start of the flow,
-	 * the report of the end is then the only one, so it has the alias of each node.
+	 * A run that an OpenCelium user stopped before the start of its flow sends nothing and has no start. After the start of
+	 * the flow, the stop applies as {@link Flow} describes it.
+	 * <p>
+	 * An exception or a fault of the JVM is an internal error, and the run is failed with it. But a run that an OpenCelium
+	 * user stopped before the error is stopped, with this error: before the start of the flow in each case, and after it only
+	 * when the stop prevented something. Before the start of the flow, the report of the end is the only one, so it has the
+	 * alias of each node.
 	 *
 	 * @param opened  the data of a run whose workflow has no mistake, with the key of the run, which the caller closes after
 	 *                the end of the run
+	 * @param stop    the stop sign of the run, which an OpenCelium user can set at each time
 	 * @param clock   the clock for the latest start time and for the lifetime of each kept value
 	 * @param reports gets each change of the run
 	 * @param threads makes the thread of each branch of a Parallel
 	 */
-	void execute(OpenedJobMessage opened, Clock clock, RunReports reports, ThreadFactory threads) {
+	void execute(OpenedJobMessage opened, StopSign stop, Clock clock, RunReports reports, ThreadFactory threads) {
 		JobMessage message = opened.message();
 		List<String> aliases = List.copyOf(message.nodes().keySet());
 		boolean started = false;
@@ -90,17 +100,31 @@ public final class RunExecution {
 				if (!clock.instant().isBefore(message.startBefore())) {
 					return;
 				}
-				reports.runStarted(message.run(), aliases);
-				started = true;
-				end = new Flow(message.run(), new RequestNodes(nodes, ready, data),
-						new RunConditions(calculation, inputs.calculationLimits(), conditions, data), reports, threads)
-					.walk(message.order());
+				if (stop.isSet()) {
+					end = stop.endBeforeTheFlow(List.of());
+				}
+				else {
+					reports.runStarted(message.run(), aliases);
+					started = true;
+					end = new Flow(message.run(), new RequestNodes(nodes, ready, data, stop.ofTheRequests()),
+							untilTheStop(stop.ofTheRequests(),
+									new RunConditions(calculation, inputs.calculationLimits(), conditions, data)),
+							reports, threads, stop)
+						.walk(message.order());
+				}
 			}
 		}
 		catch (RuntimeException | Error defect) {
-			end = new FlowEnd(RunEndState.FAILED, List.of(InternalErrors.ofRun(message.run(), defect)));
+			ReportedError error = InternalErrors.ofRun(message.run(), defect);
+			end = started ? stop.endWithADefect(error) : stop.endBeforeTheFlow(List.of(error));
 		}
 		reports.runEnded(new RunEndReport(message.run(), end.state(), end.errors(), started ? List.of() : aliases));
+	}
+
+	/** @return the same conditions, but the stop ends an open calculation, and no calculation starts after the stop */
+	private static ConditionCalculation untilTheStop(RunStop stop, ConditionCalculation conditions) {
+		return entry -> stop.resultBeforeTheStop(() -> conditions.calculate(entry))
+			.orElseGet(ConditionOutcome.Stopped::new);
 	}
 
 	/**

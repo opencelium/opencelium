@@ -2,7 +2,9 @@ package io.opencelium.execution.engine.intake;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadFactory;
 
 import org.apache.commons.logging.Log;
@@ -12,8 +14,9 @@ import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.JobMessageStart;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
-import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.transport.RunReports;
+import io.opencelium.execution.engine.flow.FlowEnd;
+import io.opencelium.execution.engine.flow.StopSign;
 import io.opencelium.execution.engine.shared.InternalErrors;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.secrets.OpenedJobMessage;
@@ -21,8 +24,8 @@ import io.opencelium.execution.secrets.RunKey;
 
 /**
  * The first building block of the engine: it accepts the job message of a run from the transport and starts the run, in the
- * same way in each application. The host application makes the object, because it implements the contracts of the keys and
- * of the reports.
+ * same way in each application. It also knows its open runs, so that a stop from the transport finds its run. The host
+ * application makes the object, because it implements the contracts of the keys and of the reports.
  */
 public final class RunIntake {
 
@@ -39,6 +42,12 @@ public final class RunIntake {
 	private final RunExecution execution;
 
 	private final ThreadFactory threads;
+
+	/**
+	 * The stop sign of each run from the accept of its job message to the end of its thread, by run ID. The removal compares
+	 * the stop sign too, so it never removes the one of another job message with the same run ID.
+	 */
+	private final Map<String, StopSign> openRuns = new ConcurrentHashMap<>();
 
 	/**
 	 * @param jobMessages opens the bytes with the keys of the engine
@@ -72,20 +81,46 @@ public final class RunIntake {
 	 * <p>
 	 * An exception or a fault of the JVM is an internal error, also in the examination. The run is then failed with
 	 * {@code internal-error}. The end of the thread closes the key of the run in each case.
+	 * <p>
+	 * After the return of this call, {@link #stop} finds the run until its end.
 	 *
 	 * @param jobMessage the bytes as the transport got them, which can be changed or damaged
 	 */
 	public void start(byte[] jobMessage) {
-		accept(jobMessage).ifPresent(this::startThread);
+		// Before the key of the run is open, so that no missing memory for the stop sign leaves the key open.
+		StopSign stop = new StopSign();
+		accept(jobMessage).ifPresent(accepted -> startThread(accepted, stop));
 	}
 
-	/** Closes the key also when the thread does not start, for example without memory: only the thread closes it later. */
-	private void startThread(OpenedJobMessage accepted) {
+	/**
+	 * Stops 1 run, because an OpenCelium user wants it. The call does not wait for the end of the run, which comes as a
+	 * report. A run whose flow did not start yet sends nothing, and the report of its end is its only one. When the
+	 * examination of its workflow finds mistakes, this report has them too. Each other run starts no new node and sends no new
+	 * request, but an open request comes to its end. A second stop changes nothing. A stop of a run that the engine does not
+	 * have, or not any more, has no effect.
+	 *
+	 * @param run the run ID
+	 */
+	public void stop(String run) {
+		StopSign stop = openRuns.get(run);
+		if (stop != null) {
+			stop.stopByUser();
+		}
+	}
+
+	/**
+	 * Closes the key and forgets the run also when the thread does not start, for example without memory: only the thread
+	 * does it later.
+	 */
+	private void startThread(OpenedJobMessage accepted, StopSign stop) {
+		String run = accepted.message().run();
 		try {
-			threads.newThread(() -> run(accepted)).start();
+			openRuns.put(run, stop);
+			threads.newThread(() -> run(accepted, stop)).start();
 		}
 		catch (RuntimeException | Error failure) {
 			accepted.key().close();
+			openRuns.remove(run, stop);
 			throw failure;
 		}
 	}
@@ -95,20 +130,24 @@ public final class RunIntake {
 	 * this report itself comes to the end of the method. The run then has no other report, and the application log has the
 	 * cause.
 	 */
-	private void run(OpenedJobMessage accepted) {
+	private void run(OpenedJobMessage accepted, StopSign stop) {
 		JobMessage message = accepted.message();
 		try (RunKey _ = accepted.key()) {
 			List<ReportedError> errors = errorsOf(message);
 			if (errors.isEmpty()) {
-				execution.execute(accepted, clock, reports, threads);
+				execution.execute(accepted, stop, clock, reports, threads);
 			}
 			else {
-				reports.runEnded(new RunEndReport(message.run(), RunEndState.FAILED, errors,
+				FlowEnd end = stop.endBeforeTheFlow(errors);
+				reports.runEnded(new RunEndReport(message.run(), end.state(), end.errors(),
 						List.copyOf(message.nodes().keySet())));
 			}
 		}
 		catch (RuntimeException | Error failure) {
 			InternalErrors.ofRun(message.run(), failure);
+		}
+		finally {
+			openRuns.remove(message.run(), stop);
 		}
 	}
 

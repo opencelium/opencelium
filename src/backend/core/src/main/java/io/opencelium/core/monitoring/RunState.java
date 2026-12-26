@@ -20,7 +20,10 @@ public enum RunState {
 	COMPLETED("completed"),
 
 	/** The run ended with an error, and core does not start it again. This is an end state. */
-	FAILED("failed");
+	FAILED("failed"),
+
+	/** An OpenCelium user stopped the run, and core does not start it again. This is an end state. */
+	STOPPED("stopped");
 
 	private final String text;
 
@@ -36,9 +39,17 @@ public enum RunState {
 		return text;
 	}
 
+	/** @return {@code true} for a state that never changes, because the run ended */
+	boolean isEnd() {
+		return switch (this) {
+			case WAITING, RUNNING -> false;
+			case COMPLETED, FAILED, STOPPED -> true;
+		};
+	}
+
 	/**
-	 * A run that waits can end too. It is failed before its start, or its end is the first write that the database gets,
-	 * because the write of its start failed.
+	 * A run that waits can end too. It is failed or stopped before its start, or its end is the first write that the
+	 * database gets, because the write of its start failed.
 	 *
 	 * @return the states that can change into this state
 	 */
@@ -46,7 +57,7 @@ public enum RunState {
 		return switch (this) {
 			case WAITING -> List.of();
 			case RUNNING -> List.of(WAITING);
-			case COMPLETED, FAILED -> List.of(WAITING, RUNNING);
+			case COMPLETED, FAILED, STOPPED -> List.of(WAITING, RUNNING);
 		};
 	}
 

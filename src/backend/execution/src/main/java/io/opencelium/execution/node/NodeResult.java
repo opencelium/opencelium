@@ -5,7 +5,8 @@ import java.util.List;
 import io.opencelium.execution.path.ReceivedResponse;
 
 /** The result of 1 execution of a node. */
-public sealed interface NodeResult permits NodeResult.Done, NodeResult.FailedRequest, IncorrectNode {
+public sealed interface NodeResult permits NodeResult.Done, NodeResult.FailedRequest, NodeResult.Stopped,
+		IncorrectNode {
 
 	/**
 	 * The external system accepted the request.
@@ -67,6 +68,18 @@ public sealed interface NodeResult permits NodeResult.Done, NodeResult.FailedReq
 			return "FailedRequest[alias=" + alias + ", round=" + round + ", path=" + path + ", step=" + step
 					+ ", statusCode=" + statusCode + ", code=" + code + ", lastStatusCode=" + lastStatusCode + "]";
 		}
+
+	}
+
+	/**
+	 * The run stopped, and the node had 1 more request to send, which did not go out: its first one, the one after an
+	 * authentication step, the one for the next page of a list, or the repeat after the status code 401 for a kept value.
+	 *
+	 * @param statusCode the status code of the last response to a request of the node itself, for a list the one of the last
+	 *                   page; {@code null} for a node without a response of its own. The response to an authentication step
+	 *                   does not count.
+	 */
+	record Stopped(Integer statusCode) implements NodeResult {
 
 	}
 

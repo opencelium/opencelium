@@ -15,7 +15,8 @@ import io.opencelium.core.tenant.TenantDocument;
 /**
  * The run record of 1 run, a tenant document of the tenant of its workflow. It holds the name and the revision number of
  * the workflow and the username of the sender as they were at the start, so it stays correct after a change of the
- * workflow and after a delete of the OpenCelium user. The errors stay as they were too, with their messages.
+ * workflow and after a delete of the OpenCelium user. The same applies to the username of a stop. The errors stay as they
+ * were too, with their messages.
  *
  * @param id                the run ID: a random value that does not change and gives no access
  * @param workflowKey       the workflow key; the access level on this workflow decides who reads the run record
@@ -32,17 +33,20 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param endedAt           the end of a run with an end state: the time of the request for a run that failed at the checks,
  *                          and the time of the report of the engine for each other run; {@code null} for a run without an
  *                          end
+ * @param stop              the first stop by an OpenCelium user; {@code null} for a run without one. It is no state: the
+ *                          engine decides later if the run ends because of it.
  * @param nodes             each node by its alias, in the sequence of its workflow; {@code null} until the engine reports
  *                          the result of its examination of the workflow. A run with the state {@code running} has each node
  *                          as not started, because the changes of the nodes come with the end of the run. An alias has only
  *                          letters, digits, {@code _} and {@code -}, so it is a correct field name of the database.
- * @param errors            the reasons of a run with the state {@code failed}; empty for each other run, and for a stored
- *                          run record without this field
+ * @param errors            the reasons of a run with the state {@code failed}, and the errors after the stop of a run with
+ *                          the state {@code stopped}; empty for each other run, and for a stored run record without this
+ *                          field
  */
 @Document(RunDocument.COLLECTION)
 record RunDocument(@Id String id, String tenantId, String workflowKey, String workflowName, long workflowRevision,
 		String startedByKind, String startedByUsername, String state, Instant requestedAt, Instant startBefore,
-		Instant startedAt, Instant endedAt, Map<String, StoredNode> nodes,
+		Instant startedAt, Instant endedAt, StoredStop stop, Map<String, StoredNode> nodes,
 		List<StoredError> errors) implements TenantDocument {
 
 	static final String COLLECTION = "runs";
@@ -57,6 +61,8 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 
 	static final String ENDED_AT = "endedAt";
 
+	static final String STOP = "stop";
+
 	static final String NODES = "nodes";
 
 	static final String ERRORS = "errors";
@@ -67,12 +73,36 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 		errors = errors == null ? List.of() : List.copyOf(errors);
 	}
 
-	/** Without the workflow name, the username and the errors: a log line can show the text of a record. */
+	/** Without the workflow name, the 2 usernames and the errors: a log line can show the text of a record. */
 	@Override
 	public String toString() {
 		return "RunDocument[id=" + id + ", tenantId=" + tenantId + ", workflowKey=" + workflowKey
 				+ ", workflowRevision=" + workflowRevision + ", state=" + state + ", requestedAt=" + requestedAt
 				+ ", startBefore=" + startBefore + "]";
+	}
+
+	/**
+	 * The stop of the run. The components have the names of the stored fields.
+	 *
+	 * @param username    the username at the time of the stop, as in {@link StopRequest}
+	 * @param requestedAt the time of the stop
+	 */
+	record StoredStop(String username, Instant requestedAt) {
+
+		static StoredStop of(StopRequest stop) {
+			return new StoredStop(stop.username(), stop.requestedAt());
+		}
+
+		StopRequest toStop() {
+			return new StopRequest(username, requestedAt);
+		}
+
+		/** Without the username, as in {@link StopRequest}. */
+		@Override
+		public String toString() {
+			return "StoredStop[requestedAt=" + requestedAt + "]";
+		}
+
 	}
 
 	/**
@@ -107,7 +137,7 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	}
 
 	/**
-	 * 1 reason of a failed run. The components have the names of the stored fields.
+	 * 1 error of a failed or a stopped run. The components have the names of the stored fields.
 	 *
 	 * @param code       the code of the reason
 	 * @param message    the reason as a text for a person

@@ -28,6 +28,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
@@ -515,6 +516,7 @@ class RequestNodeSendTest {
 		String message = switch (result) {
 			case NodeResult.Done _ -> "";
 			case NodeResult.FailedRequest failed -> failed.message();
+			case NodeResult.Stopped _ -> throw new AssertionError("Nothing stops the run.");
 			case IncorrectNode incorrect -> incorrect.errors().toString();
 		};
 		assertAll(() -> assertEquals(1, externalSystem.findAll(anyRequestedFor(urlPathEqualTo("/" + hidden))).size()),
@@ -582,7 +584,7 @@ class RequestNodeSendTest {
 
 		FilledNode filled = assertInstanceOf(FilledNode.class, action.fill(prepared, List.of(37), values));
 		List<String> questionsOfTheFill = values.questions();
-		NodeResult result = action.send(filled, null, FakeNodeSecrets.none());
+		NodeResult result = action.send(filled, null, FakeNodeSecrets.none(), new RunStop());
 
 		assertInstanceOf(NodeResult.Done.class, result);
 		assertAll(() -> assertFalse(questionsOfTheFill.contains(TOKEN), "a question for the secret in the fill"),
@@ -604,6 +606,7 @@ class RequestNodeSendTest {
 		FilledRequest filledRequest = switch (result) {
 			case NodeResult.Done done -> done.filledRequest();
 			case NodeResult.FailedRequest failed -> failed.filledRequest();
+			case NodeResult.Stopped _ -> throw new AssertionError("Nothing stops the run.");
 			case IncorrectNode incorrect -> throw new AssertionError("The node has errors: " + incorrect.errors());
 		};
 		assertEquals(Map.of("query", Map.of("state", "new"), "header", new FilledRequest.SecretPart(), "body",

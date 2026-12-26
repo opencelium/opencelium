@@ -949,6 +949,7 @@ class OperationNodeSendTest {
 		FilledRequest filledRequest = switch (result) {
 			case NodeResult.Done done -> done.filledRequest();
 			case NodeResult.FailedRequest failed -> failed.filledRequest();
+			case NodeResult.Stopped _ -> throw new AssertionError("Nothing stops the run.");
 			case IncorrectNode incorrect -> throw new AssertionError("The node has errors: " + incorrect.errors());
 		};
 		assertEquals(JsonFixture.valueOf("""

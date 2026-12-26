@@ -31,4 +31,13 @@ public sealed interface NodeOutcome {
 
 	}
 
+	/**
+	 * The stop of the run ended the node before its result, so the flow starts no new node.
+	 *
+	 * @param statusCode the status code of the last response of the node; {@code null} for a node without a response
+	 */
+	record Stopped(Integer statusCode) implements NodeOutcome {
+
+	}
+
 }

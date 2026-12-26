@@ -8,6 +8,7 @@ import java.util.Set;
 
 import io.opencelium.execution.authentication.AuthenticationRun;
 import io.opencelium.execution.authentication.RunKeptValues;
+import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.node.FilledNode;
 import io.opencelium.execution.node.IncorrectNode;
 import io.opencelium.execution.node.NodeAction;
@@ -18,6 +19,8 @@ import io.opencelium.execution.node.NodeResult;
 import io.opencelium.execution.node.NodeSecrets;
 import io.opencelium.execution.node.PreparedNode;
 import io.opencelium.execution.node.PreparedRequestNode;
+import io.opencelium.execution.ocel.Calculation;
+import io.opencelium.execution.ocel.CalculationLimits;
 import io.opencelium.execution.ocel.RunValues;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
@@ -43,9 +46,13 @@ public final class NodeFixture {
 	 * @param evaluations evaluate the paths of the invoker in a response
 	 */
 	public static NodeAction actionWith(EvaluationThreads evaluations) {
+		return actionWith(evaluations, CalculationFixture.calculation());
+	}
+
+	/** @param calculation calculates the expressions of the nodes; it can share its memory with a calculation of the test */
+	public static NodeAction actionWith(EvaluationThreads evaluations, Calculation calculation) {
 		RequestClient client = new RequestClient(evaluations);
-		return new NodeAction(new AuthenticationRun(new RequestBuilder(), client), client, evaluations,
-				CalculationFixture.calculation());
+		return new NodeAction(new AuthenticationRun(new RequestBuilder(), client), client, evaluations, calculation);
 	}
 
 	/** @return the kept values of the connector in a new run; the nodes that get the same object are in the same run */
@@ -99,6 +106,12 @@ public final class NodeFixture {
 		secretVariables.put(name, Set.of(addresses));
 		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), node.calculationLimits(),
 				node.maxPages(), secretVariables, node.connector());
+	}
+
+	/** @return the same node in a run with these limits for each calculation */
+	public static NodeInput withCalculationLimits(NodeInput node, CalculationLimits limits) {
+		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), limits, node.maxPages(),
+				node.secretVariables(), node.connector());
 	}
 
 	private static String pathOf(String alias) {
@@ -191,8 +204,24 @@ public final class NodeFixture {
 	public static NodeResult send(NodeAction action, PreparedNode node, List<Integer> round, RunValues values,
 			RunKeptValues kept, NodeSecrets secrets) {
 		return switch (action.fill(node, round, values)) {
-			case FilledNode filled -> action.send(filled, kept, secrets);
+			case FilledNode filled -> action.send(filled, kept, secrets, new RunStop());
 			case IncorrectNode incorrect -> incorrect;
+		};
+	}
+
+	/**
+	 * Fills a prepared node outside a LOOP with the values of the run, and sends it until the stop of the run. The fill finds
+	 * no error.
+	 *
+	 * @param values the values that the node reads
+	 * @param kept   the kept values of the run; {@code null} for a {@code request} node
+	 * @param stop   the stop of the run
+	 */
+	public static NodeResult sendUntilTheStop(NodeAction action, PreparedNode node, RunValues values, RunKeptValues kept,
+			NodeSecrets secrets, RunStop stop) {
+		return switch (action.fill(node, List.of(), values)) {
+			case FilledNode filled -> action.send(filled, kept, secrets, stop);
+			case IncorrectNode incorrect -> throw new AssertionError("The node has errors: " + incorrect.errors());
 		};
 	}
 

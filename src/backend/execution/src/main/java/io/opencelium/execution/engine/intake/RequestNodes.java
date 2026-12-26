@@ -2,8 +2,10 @@ package io.opencelium.execution.engine.intake;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import io.opencelium.common.transport.ReportedError;
+import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.data.NodeRequest;
 import io.opencelium.execution.data.RequestPart;
@@ -13,13 +15,15 @@ import io.opencelium.execution.node.FilledNode;
 import io.opencelium.execution.node.FilledRequest;
 import io.opencelium.execution.node.IncorrectNode;
 import io.opencelium.execution.node.NodeAction;
+import io.opencelium.execution.node.NodeFillResult;
 import io.opencelium.execution.node.NodeResult;
 import io.opencelium.execution.path.ReceivedResponse;
 
 /**
  * Executes the {@code request} nodes and the {@code operation} nodes of 1 run for its flow: it fills a node with the values
  * of the run and sends it. When the node is done, the execution data of the run gets the values that later nodes read. A
- * node with an error ends the run, so no later node reads its values and the execution data does not get them.
+ * node with an error ends the run, so no later node reads its values and the execution data does not get them. The same
+ * applies to a node that the stop of the run ends, in the fill or between 2 of its requests.
  */
 final class RequestNodes implements NodeExecution {
 
@@ -32,32 +36,42 @@ final class RequestNodes implements NodeExecution {
 
 	private final ExecutionData data;
 
+	private final RunStop stop;
+
 	/**
 	 * @param nodes each node of the workflow after its preparation, by its alias
 	 * @param data  the values of the run, which the caller closes at the end of the run
+	 * @param stop  the stop of the run
 	 */
-	RequestNodes(NodeAction action, Map<String, ReadyNode> nodes, ExecutionData data) {
+	RequestNodes(NodeAction action, Map<String, ReadyNode> nodes, ExecutionData data, RunStop stop) {
 		this.action = action;
 		this.nodes = nodes;
 		this.data = data;
+		this.stop = stop;
 	}
 
 	@Override
 	public NodeOutcome execute(String alias) {
 		ReadyNode node = nodes.get(alias);
-		return switch (action.fill(node.prepared(), NO_ROUND, data.viewOf(alias, NO_ROUND))) {
-			case FilledNode filled -> send(filled, node);
+		Optional<NodeFillResult> filled = stop
+			.resultBeforeTheStop(() -> action.fill(node.prepared(), NO_ROUND, data.viewOf(alias, NO_ROUND)));
+		if (filled.isEmpty()) {
+			return new NodeOutcome.Stopped(null);
+		}
+		return switch (filled.get()) {
+			case FilledNode complete -> send(complete, node);
 			case IncorrectNode incorrect -> outcomeOf(incorrect);
 		};
 	}
 
 	private NodeOutcome send(FilledNode filled, ReadyNode node) {
-		return switch (action.send(filled, node.keptValues(), node.secrets())) {
+		return switch (action.send(filled, node.keptValues(), node.secrets(), stop)) {
 			case NodeResult.Done(ReceivedResponse response, FilledRequest request) -> {
 				data.nodeEnded(filled.alias(), NO_ROUND, requestOf(request), response);
 				yield new NodeOutcome.Done(response.statusCode());
 			}
 			case NodeResult.FailedRequest failed -> outcomeOf(failed);
+			case NodeResult.Stopped(Integer lastStatusCode) -> new NodeOutcome.Stopped(lastStatusCode);
 			case IncorrectNode incorrect -> outcomeOf(incorrect);
 		};
 	}

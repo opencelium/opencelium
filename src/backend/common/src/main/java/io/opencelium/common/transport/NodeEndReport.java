@@ -7,8 +7,8 @@ package io.opencelium.common.transport;
  * @param alias      the alias of the node
  * @param state      the state of the node after its end
  * @param statusCode the status code of the last response of the node; {@code null} for a node without a response
- * @param branch     the branch that the condition of an IF selected; {@code null} for an IF whose condition failed, and
- *                   for each other node
+ * @param branch     the branch that the condition of an IF selected; {@code null} for an IF whose condition failed or was
+ *                   stopped, and for each other node
  */
 public record NodeEndReport(String run, String alias, NodeEndState state, Integer statusCode, IfBranch branch) {
 

@@ -19,6 +19,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.workflow.OrderEntry.Step;
+import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.data.RunStart;
 import io.opencelium.execution.ocel.MissingReason;
@@ -290,7 +291,7 @@ class NodeSecretHeaderTest {
 						new FakeRunValues().withSecret(TOKEN, HIDDEN + "x".repeat(1_000))));
 
 		assertOnlyError(NODE + "/request/header/X-Key", NodeErrorCode.INCORRECT_VALUE,
-				action.send(filled, null, FakeNodeSecrets.none()));
+				action.send(filled, null, FakeNodeSecrets.none(), new RunStop()));
 	}
 
 	/** The header {@code Content-Type} gives the format of the body, and a node cannot send XML. */
@@ -343,7 +344,7 @@ class NodeSecretHeaderTest {
 					action.fill(prepared, List.of(), data.viewOf(ALIAS, List.of())));
 
 			IllegalStateException failure = assertThrowsExactly(IllegalStateException.class,
-					() -> action.send(filled, null, FakeNodeSecrets.none()));
+					() -> action.send(filled, null, FakeNodeSecrets.none(), new RunStop()));
 
 			String text = withItsCauses(failure);
 			assertAll(() -> assertTrue(text.contains(IllegalArgumentException.class.getName()), "the class of the failure"),
@@ -372,7 +373,7 @@ class NodeSecretHeaderTest {
 	private NodeResult sendFilled(String headers, FakeRunValues values) {
 		FilledNode filled = assertInstanceOf(FilledNode.class,
 				action.fill(preparedOperation(action, inTheRun(node(ALIAS, withHeaders(CLOSED, headers)))), ROUND, values));
-		return action.send(filled, null, FakeNodeSecrets.none());
+		return action.send(filled, null, FakeNodeSecrets.none(), new RunStop());
 	}
 
 	/** Prepares, fills and sends the node in the round 37, until an operation gives errors. */

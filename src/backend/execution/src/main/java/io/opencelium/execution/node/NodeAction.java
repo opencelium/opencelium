@@ -1,6 +1,7 @@
 package io.opencelium.execution.node;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CancellationException;
 
 import org.springframework.stereotype.Component;
@@ -13,6 +14,7 @@ import io.opencelium.execution.authentication.Refusal;
 import io.opencelium.execution.authentication.RequestMessages;
 import io.opencelium.execution.authentication.RunEnd;
 import io.opencelium.execution.authentication.RunKeptValues;
+import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.authentication.SentRequest;
 import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.ocel.RunValues;
@@ -247,16 +249,23 @@ public final class NodeAction {
 	 * The time limit and the TLS certificate check of the connector apply to each request. The response to the request of
 	 * the node has the size limit of the run, and the bodies of all pages together have it too. The error conditions of the
 	 * operation of the invoker apply to a {@code 2XX} response, with the limits of the run.
+	 * <p>
+	 * After the stop of the run, the action sends no new request: not the first one, no request after an authentication step,
+	 * no repeat, and no request for the next page of a list. The stop also ends a calculation of the node and its wait for
+	 * memory. A request that is open at the stop comes to its end. When the node has no other request after it, the node gets
+	 * its usual result.
 	 *
 	 * @param node    the node with the values of this execution
 	 * @param kept    the kept values of the run for the connector of the node; {@code null} for a {@code request} node,
 	 *                which has no connector
 	 * @param secrets gives the protected values of the connector of an {@code operation} node, and the proxy of each
 	 *                request
+	 * @param stop    the stop of the run of the node
 	 * @return the response or the reason of the failed request, each with the filled request of the node, or the errors
-	 *         that the action found before the first request, each with the round of the node
-	 * @throws CancellationException    in 3 cases, which the caller cannot tell apart, so it must not treat the node as not
-	 *                                  sent:
+	 *         that the action found before the first request, each with the round of the node; {@link NodeResult.Stopped}
+	 *         only when the stop kept a request from going out
+	 * @throws CancellationException    in 3 cases, but never because of the stop. The caller cannot tell the cases apart, so
+	 *                                  it must not treat the node as not sent:
 	 *                                  <ul>
 	 *                                  <li>The thread is interrupted while a header with a secret global variable gets its
 	 *                                  value. The request of the node did not go out.</li>
@@ -274,18 +283,30 @@ public final class NodeAction {
 	 *                                  when the preparation did not know that a global variable of a header with a secret is
 	 *                                  secret too; the request did not go out then. The message shows no value.
 	 */
-	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets) {
+	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop) {
 		return switch (node) {
-			case FilledRequestNode requestNode -> sendRequestNode(requestNode, secrets);
-			case SecretRequestNode secretNode -> switch (NodeFill.withTheSecrets(secretNode, calculation)) {
-				case FilledNode complete -> send(complete, kept, secrets);
-				case IncorrectNode incorrect -> incorrect;
-			};
-			case FilledOperationNode operationNode -> sendOperationNode(operationNode, kept, secrets);
+			case FilledRequestNode requestNode -> sendRequestNode(requestNode, secrets, stop);
+			case SecretRequestNode secretNode -> sendSecretNode(secretNode, kept, secrets, stop);
+			case FilledOperationNode operationNode -> sendOperationNode(operationNode, kept, secrets, stop);
 		};
 	}
 
-	private NodeResult sendRequestNode(FilledRequestNode node, NodeSecrets secrets) {
+	private NodeResult sendSecretNode(SecretRequestNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop) {
+		Optional<NodeFillResult> filled = stop
+			.resultBeforeTheStop(() -> NodeFill.withTheSecrets(node, calculation));
+		if (filled.isEmpty()) {
+			return new NodeResult.Stopped(null);
+		}
+		return switch (filled.get()) {
+			case FilledNode complete -> send(complete, kept, secrets, stop);
+			case IncorrectNode incorrect -> incorrect;
+		};
+	}
+
+	private NodeResult sendRequestNode(FilledRequestNode node, NodeSecrets secrets, RunStop stop) {
+		if (stop.isSet()) {
+			return new NodeResult.Stopped(null);
+		}
 		FullOutcome outcome = client.sendForFullResponse(node.request(), node.limits(), secrets.proxy());
 		if (outcome.reason() == null) {
 			return new NodeResult.Done(outcome.response(), node.filledRequest());
@@ -296,7 +317,8 @@ public final class NodeAction {
 				NodeErrorCode.of(outcome.reason()), message, outcome.response(), node.filledRequest());
 	}
 
-	private NodeResult sendOperationNode(FilledOperationNode node, RunKeptValues kept, NodeSecrets secrets) {
+	private NodeResult sendOperationNode(FilledOperationNode node, RunKeptValues kept, NodeSecrets secrets,
+			RunStop stop) {
 		if (kept == null) {
 			throw new IllegalArgumentException("The operation node " + node.alias() + " has no kept values of the run.");
 		}
@@ -308,7 +330,7 @@ public final class NodeAction {
 		PageStepValues ofThePages = new PageStepValues();
 		// Without a pagination, the first request gives the result.
 		for (int page = 1;; page++) {
-			RequestEnd end = endOf(run.run(request, parts, ofTheExecution, ofThePages), node, page > 1);
+			RequestEnd end = endOf(run.run(request, parts, ofTheExecution, ofThePages, stop), request, node, page > 1);
 			switch (end) {
 				case RequestEnd.Ended(NodeResult.FailedRequest failed) -> {
 					return failed.withLastStatusCode(request.lastStatusCode());
@@ -327,8 +349,12 @@ public final class NodeAction {
 		}
 	}
 
-	/** @param afterAPage {@code true} when the node read a page before this run of the authentication steps */
-	private static RequestEnd endOf(RunEnd<RequestEnd> end, FilledOperationNode node, boolean afterAPage) {
+	/**
+	 * @param request    the request of the node, which knows the status code of its last response
+	 * @param afterAPage {@code true} when the node read a page before this run of the authentication steps
+	 */
+	private static RequestEnd endOf(RunEnd<RequestEnd> end, OperationNodeRequest request, FilledOperationNode node,
+			boolean afterAPage) {
 		return switch (end) {
 			case RunEnd.Last<RequestEnd>(RequestEnd.Ended(IncorrectNode incorrect), boolean afterAnotherOne) ->
 				new RequestEnd.Ended(notSent(node, null, incorrect, afterAPage || afterAnotherOne));
@@ -345,6 +371,8 @@ public final class NodeAction {
 				yield new RequestEnd.Ended(notSent(node, stepId, new IncorrectNode(errors.list()),
 						afterAPage || afterAnotherOne));
 			}
+			case RunEnd.Stopped<RequestEnd> _ ->
+				new RequestEnd.Ended(new NodeResult.Stopped(request.lastStatusCode()));
 		};
 	}
 

@@ -23,8 +23,9 @@ import io.opencelium.execution.engine.shared.Pauses;
  * <li>A Parallel gives each of its branches a thread of its own, and the next entry waits for the end of all of them.</li>
  * </ul>
  * The first error stops the full run, also when it is in 1 branch of a Parallel: no new node starts in any branch. Nothing
- * interrupts a node that is open then, because nobody knows if the external system already did the work of its request. The
- * node gets its usual result, and the run ends after it.
+ * interrupts an open request, because nobody knows if the external system already did its work. A node that is open then gets
+ * its usual result, and the run ends after it. But a node that has 1 more request to send, or that still calculates, is
+ * stopped. An OpenCelium user can stop the run too, and the same applies then.
  * <p>
  * An order can have very many entries that wait for nothing, for example each IF with a small condition. So each thread of
  * the flow gives the threads of the other runs time between 2 entries, but not more often than each millisecond.
@@ -47,7 +48,7 @@ public final class Flow {
 
 	private final ThreadFactory threads;
 
-	private final StopSign stop = new StopSign();
+	private final StopSign stop;
 
 	/** Fair, so that no node waits until the end of all others. */
 	private final Semaphore openNodes = new Semaphore(MAX_OPEN_NODES, true);
@@ -58,20 +59,24 @@ public final class Flow {
 	 * @param conditions calculates the condition of each IF of the run
 	 * @param reports    gets the start and the end of each node. The branches of a Parallel report at the same time.
 	 * @param threads    makes 1 thread for each branch of a Parallel
+	 * @param stop       the stop sign of the run, which the caller can set at each time, also before the walk. The flow sets it
+	 *                   at the first error. The nodes and the conditions use its {@link StopSign#ofTheRequests()}.
 	 */
 	public Flow(String run, NodeExecution nodes, ConditionCalculation conditions, RunReports reports,
-			ThreadFactory threads) {
+			ThreadFactory threads, StopSign stop) {
 		this.run = run;
 		this.nodes = nodes;
 		this.conditions = conditions;
 		this.reports = reports;
 		this.threads = threads;
+		this.stop = stop;
 	}
 
 	/**
 	 * Executes the order and returns after the end of each node that started, also of the nodes on other threads. A run with
 	 * an error is failed. It has the first error, and also the errors of each node that was open at that moment, up to the
-	 * most errors of a run.
+	 * most errors of a run. A run that an OpenCelium user stopped before its first error is stopped, and it has the errors of
+	 * the nodes that were open at the stop. But when the stop prevented nothing, the run is completed or failed as without it.
 	 * <p>
 	 * An IF is done after its condition, and a Parallel immediately, so an error in one of their entries belongs only to the
 	 * node of this entry.
@@ -103,7 +108,7 @@ public final class Flow {
 	/** The recursion is as deep as the blocks of the order, and each branch of a Parallel starts with an empty stack. */
 	private void execute(List<OrderEntry> entries, Pauses pauses) {
 		for (OrderEntry entry : entries) {
-			if (stop.isSet()) {
+			if (stop.preventsTheNextEntry()) {
 				return;
 			}
 			switch (entry) {
@@ -125,7 +130,7 @@ public final class Flow {
 	private void executeNode(String alias) {
 		openNodes.acquireUninterruptibly();
 		try {
-			if (stop.isSet()) {
+			if (stop.preventsTheNextEntry()) {
 				return;
 			}
 			reports.nodeStarted(run, alias);
@@ -133,6 +138,7 @@ public final class Flow {
 				case NodeOutcome.Done(Integer statusCode) ->
 					reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.DONE, statusCode));
 				case NodeOutcome.Failed(Integer statusCode, List<ReportedError> errors) -> fail(alias, statusCode, errors);
+				case NodeOutcome.Stopped(Integer statusCode) -> endWithoutAResult(alias, statusCode);
 			}
 		}
 		catch (RuntimeException | Error defect) {
@@ -155,6 +161,7 @@ public final class Flow {
 				execute(value ? decision.then() : decision.otherwise(), pauses);
 			}
 			case ConditionOutcome.Failed(ReportedError error) -> fail(alias, null, List.of(error));
+			case ConditionOutcome.Stopped() -> endWithoutAResult(alias, null);
 		}
 	}
 
@@ -202,6 +209,12 @@ public final class Flow {
 	private void fail(String alias, Integer statusCode, List<ReportedError> errors) {
 		stop.fail(errors);
 		reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.FAILED, statusCode));
+	}
+
+	/** Ends a node that started, and that the stop of the run ended before its result. */
+	private void endWithoutAResult(String alias, Integer statusCode) {
+		stop.preventedTheResultOfANode();
+		reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.STOPPED, statusCode));
 	}
 
 	private NodeOutcome outcomeOf(String alias) {

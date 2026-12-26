@@ -9,6 +9,7 @@ import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.execution.engine.flow.Flow;
 import io.opencelium.execution.engine.flow.FlowEnd;
+import io.opencelium.execution.engine.flow.StopSign;
 import io.opencelium.execution.testsupport.fake.FakeConditions;
 import io.opencelium.execution.testsupport.fake.FakeNodes;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
@@ -39,6 +40,8 @@ public final class FlowFixture {
 
 	private ThreadFactory branches = Thread.ofPlatform().daemon().factory();
 
+	private final StopSign stop = new StopSign();
+
 	private FutureTask<FlowEnd> end;
 
 	private Thread run;
@@ -49,6 +52,11 @@ public final class FlowFixture {
 	public FlowFixture withThreadsOfTheBranches(ThreadFactory branches) {
 		this.branches = branches;
 		return this;
+	}
+
+	/** @return the stop sign of the flow, with which the test stops the run as an OpenCelium user does */
+	public StopSign stopSign() {
+		return stop;
 	}
 
 	public FakeNodes nodes() {
@@ -85,7 +93,7 @@ public final class FlowFixture {
 
 	/** Starts the walk through the order, and does not wait for its end. */
 	public void start(List<OrderEntry> order) {
-		end = new FutureTask<>(() -> new Flow(RUN, nodes, conditions, reports, branches).walk(order));
+		end = new FutureTask<>(() -> new Flow(RUN, nodes, conditions, reports, branches, stop).walk(order));
 		run = Thread.ofVirtual().start(end);
 	}
 

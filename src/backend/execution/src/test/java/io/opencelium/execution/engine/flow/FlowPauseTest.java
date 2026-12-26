@@ -51,7 +51,7 @@ class FlowPauseTest {
 			try {
 				keepAllCarriersButOneBusy(threads, released);
 				Future<FlowEnd> walk = threads.submit(() -> new Flow("r-81f2", alias -> new NodeOutcome.Done(200),
-						conditions, new NoReports(), Thread.ofVirtual().factory())
+						conditions, new NoReports(), Thread.ofVirtual().factory(), new StopSign())
 					.walk(Collections.nCopies(Integer.MAX_VALUE, new If("if_1", List.of(), List.of()))));
 				assertTrue(walkStarted.await(LONGEST_WAIT_SECONDS, TimeUnit.SECONDS), "the walk started");
 				threads.execute(() -> otherRunWorked.set(true));

@@ -52,7 +52,7 @@ flowchart LR
 
 | Part | Responsibility | It does not know |
 |---|---|---|
-| Run intake | It accepts a job message, prepares the workflow and starts the run. | The transport |
+| Run intake | It accepts a job message, prepares the workflow and starts the run. It gives a stop to its run. | The transport |
 | Flow | It walks through the order of the workflow: IF, LOOP, Parallel and the stop procedure. | HTTP |
 | Action of a node | It executes 1 node: fill the values, send, read. | The order |
 | Values | The execution data, OCEL and the script runner give each value. | The node that asks |
@@ -234,8 +234,9 @@ The flow makes no graph. A save refuses a reference to a node that is not earlie
 
 1. No new node and no new round starts.
 2. The engine sends no new request. A request that waits for a free place does not go out. The same applies to the next page of a list and to the request after an authentication step.
-3. An open request can end. If the engine stops a `POST` request, nobody knows if the other system received it.
-4. The run gets the state `failed` or `stopped`. When the procedure prevents nothing, the run keeps the state of its usual end.
+3. An open calculation and its wait for memory end.
+4. An open request can end. If the engine stops a `POST` request, nobody knows if the other system received it.
+5. The run gets the state `failed` or `stopped`. When the procedure prevents nothing, the run keeps the state of its usual end.
 
 A stop of the application is not the end of a run ([section 14](#14-the-working-files-a-restart-and-a-crash)).
 
@@ -275,13 +276,14 @@ Example: `updateTicket_1` in round 3. The ticket of round 3 has the `id` 4711, a
 
 The engine divides a field into its parts only in the preparation. A value that comes in is only data, and the engine does not read it as a field again. If a ticket has the title `{token}`, the engine sends the text `{token}` and not the value of the placeholder.
 
-**The 3 results of a node:**
+**The 4 results of a node:**
 
 | Result | Example |
 |---|---|
 | Done | A response with a success status, and no error condition applies |
 | Failed request | The status code `404`, a timeout, no HTTP connection, or an error condition that applies |
 | Incorrect node | A value is missing. The engine sends nothing and names each incorrect field. |
+| Stopped | The stop procedure ended the node before its result, for example between 2 pages of a list. |
 
 **The HTTP client.** The engine sends each request through the request client (decision 52). An HTTP client that the engine keeps for a run is an [open decision](#17-open-decisions).
 
@@ -665,7 +667,7 @@ The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of 
 
 - Java does not take a virtual thread away from a calculation. Thus a calculation on a virtual thread gives the processor to the next thread, approximately each millisecond. It parks its thread for 1 nanosecond, and then it yields. A yield alone is not sufficient: when all processors are busy, the other threads continue to wait. A park alone is not sufficient: when there are more long calculations than processors, a new thread does not start.
 - Work that only calculates for a long time goes to the pool of platform threads.
-- The engine starts the branches, waits for all of them, and gives them 1 shared stop sign. Each branch reads the sign before it starts a node. The sign also compares the longest run time of the run with the clock. The engine does not interrupt an open request ([section 4](#4-the-flow)).
+- The engine starts the branches, waits for all of them, and gives them 1 shared stop sign. Each branch reads the sign before it starts a node. The sign also compares the longest run time of the run with the clock. The stop procedure interrupts only a calculation, not an open request ([section 4](#4-the-flow)).
 
 **The limits.** A limit of the load is a setting or a field of the workflow. The limits of the form of a value are fixed, for example the levels of a body (decision 69).
 

@@ -7,6 +7,9 @@ public enum RunEndState {
 	COMPLETED,
 
 	/** An error stopped the run. */
-	FAILED
+	FAILED,
+
+	/** An OpenCelium user stopped the run, before an error and before the end of the order. */
+	STOPPED
 
 }

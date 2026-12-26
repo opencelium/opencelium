@@ -21,10 +21,10 @@ import io.opencelium.core.workflow.shared.AppliedSettings;
 /**
  * Finds the workflow of a run in the database. The read carries the access condition of the access control, and the access
  * control then examines the access level that the operation needs, the same as for each endpoint of the workflows. For a
- * start, the access control also examines the stored sender, the same as for a change of a workflow. A start reads the
- * whole workflow in 1 read, so its owner, its revision number, its nodes and the choices of its settings always belong
- * together. The applied settings come from these choices and from the admin settings of the moment, the same as at a read
- * of the workflow. A read of a run record leaves the nodes in the database.
+ * start and for a stop, the access control also examines the stored sender, the same as for a change of a workflow. A
+ * start reads the whole workflow in 1 read, so its owner, its revision number, its nodes and the choices of its settings
+ * always belong together. The applied settings come from these choices and from the admin settings of the moment, the same
+ * as at a read of the workflow. A stop of a run and a read of a run record leave the nodes in the database.
  */
 @Component
 final class StoredWorkflowLookup implements WorkflowLookup {
@@ -49,10 +49,16 @@ final class StoredWorkflowLookup implements WorkflowLookup {
 
 	@Override
 	public Optional<WorkflowForStart> findForStart(UserPrincipal sender, String key) {
-		Optional<WorkflowDocument> found = workflows.findWithAccessByKey(sender.userId(), key)
-			.filter(stored -> access.require(sender.userId(), ruleOf(stored), AccessLevel.EXECUTE).isPresent());
-		found.ifPresent(stored -> access.requireConfirmedSender(sender.userId(), ruleOf(stored)));
-		return found.map(this::forStart);
+		return workflows.findWithAccessByKey(sender.userId(), key)
+			.filter(stored -> canExecute(sender, ruleOf(stored)))
+			.map(this::forStart);
+	}
+
+	@Override
+	public Optional<WorkflowRevision> findForStop(UserPrincipal sender, String key) {
+		return workflows.findForRunWithAccessByKey(sender.userId(), key)
+			.filter(stored -> canExecute(sender, stored.rule()))
+			.map(WorkflowForRun::workflow);
 	}
 
 	@Override
@@ -60,6 +66,20 @@ final class StoredWorkflowLookup implements WorkflowLookup {
 		return workflows.findForRunWithAccessByKey(reader.userId(), key)
 			.filter(stored -> access.require(reader.userId(), stored.rule(), AccessLevel.VIEW).isPresent())
 			.map(WorkflowForRun::workflow);
+	}
+
+	/**
+	 * The rule for the sender of a start and of a stop. The access control refuses an access level that is too low, and a
+	 * sender that the database does not confirm.
+	 *
+	 * @return {@code false} when the sender has no access to the workflow
+	 */
+	private boolean canExecute(UserPrincipal sender, AccessRule rule) {
+		if (access.require(sender.userId(), rule, AccessLevel.EXECUTE).isEmpty()) {
+			return false;
+		}
+		access.requireConfirmedSender(sender.userId(), rule);
+		return true;
 	}
 
 	private static AccessRule ruleOf(WorkflowDocument stored) {

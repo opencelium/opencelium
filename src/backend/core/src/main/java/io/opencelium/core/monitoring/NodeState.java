@@ -13,7 +13,10 @@ public enum NodeState {
 	DONE("done"),
 
 	/** The node has an error. */
-	FAILED("failed");
+	FAILED("failed"),
+
+	/** The stop of the run ended the node before its result. */
+	STOPPED("stopped");
 
 	private final String text;
 

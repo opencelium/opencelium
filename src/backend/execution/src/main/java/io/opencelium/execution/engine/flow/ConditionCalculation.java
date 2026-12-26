@@ -15,7 +15,7 @@ public interface ConditionCalculation {
 	 * exception or an error is an internal error of the engine.
 	 *
 	 * @param entry the entry of the IF in the order of the workflow, with the entries of its 2 branches
-	 * @return the truth value of the condition, or its error
+	 * @return the truth value of the condition, its error, or its end by the stop of the run
 	 */
 	ConditionOutcome calculate(OrderEntry.If entry);
 
