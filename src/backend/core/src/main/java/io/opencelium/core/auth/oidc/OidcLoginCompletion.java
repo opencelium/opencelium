@@ -6,11 +6,13 @@ import java.util.Optional;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.core.auth.session.AuthenticatedUser;
 import io.opencelium.core.auth.session.SessionService;
+import io.opencelium.core.auth.shared.LoginPlaces;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingReader;
@@ -65,6 +67,8 @@ class OidcLoginCompletion {
 
 	private final OidcIdTokenCheck idTokens;
 
+	private final LoginPlaces places;
+
 	private final OidcLoginRepository logins;
 
 	private final OidcUserService users;
@@ -74,13 +78,15 @@ class OidcLoginCompletion {
 	private final Clock clock;
 
 	OidcLoginCompletion(OpenCeliumProperties properties, SettingReader settings, SecretProvider secrets,
-			OidcDiscoveryCache discovery, OidcIdTokenCheck idTokens, OidcLoginRepository logins, OidcUserService users,
+			OidcDiscoveryCache discovery, OidcIdTokenCheck idTokens,
+			@Qualifier(OidcConfig.LOGIN_PLACES) LoginPlaces places, OidcLoginRepository logins, OidcUserService users,
 			SessionService sessions, Clock clock) {
 		this.mode = properties.deploymentMode();
 		this.settings = settings;
 		this.secrets = secrets;
 		this.discovery = discovery;
 		this.idTokens = idTokens;
+		this.places = places;
 		this.logins = logins;
 		this.users = users;
 		this.sessions = sessions;

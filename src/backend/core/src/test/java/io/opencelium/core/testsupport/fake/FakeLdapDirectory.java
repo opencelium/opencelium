@@ -120,6 +120,9 @@ public final class FakeLdapDirectory implements AutoCloseable {
 	/** The normalized DN of each search base whose searches get no answer. */
 	private final Set<String> silentSearchBases = ConcurrentHashMap.newKeySet();
 
+	/** The hold of each search base whose searches wait for {@link #releaseSearches}, by the normalized DN. */
+	private final Map<String, CountDownLatch> heldSearchBases = new ConcurrentHashMap<>();
+
 	/** Released by {@link #close}, so that no held search outlives the server. */
 	private final CountDownLatch stopped = new CountDownLatch(1);
 
@@ -275,6 +278,22 @@ public final class FakeLdapDirectory implements AutoCloseable {
 	 */
 	public void neverAnswerEachSearchOf(String baseDn) {
 		silentSearchBases.add(normalized(baseDn));
+	}
+
+	/**
+	 * From now on, the server records a search whose search base is the DN and holds it until {@link #releaseSearches}.
+	 * Then the search gets its normal answer.
+	 *
+	 * @param baseDn the search base, in the forms of {@link #neverAnswerEachSearchOf}
+	 */
+	public void holdEachSearchOf(String baseDn) {
+		heldSearchBases.put(normalized(baseDn), new CountDownLatch(1));
+	}
+
+	/** Answers each search that {@link #holdEachSearchOf} holds, and holds no search after it. */
+	public void releaseSearches() {
+		heldSearchBases.values().forEach(CountDownLatch::countDown);
+		heldSearchBases.clear();
 	}
 
 	/** @return each simple bind that the server got, in the order of their answers */
@@ -450,12 +469,13 @@ public final class FakeLdapDirectory implements AutoCloseable {
 	}
 
 	/**
-	 * Releases each search that {@link #neverAnswerEachSearchOf} holds, then stops the server and closes each
-	 * connection to it.
+	 * Releases each search that {@link #neverAnswerEachSearchOf} or {@link #holdEachSearchOf} holds, then stops the
+	 * server and closes each connection to it.
 	 */
 	@Override
 	public void close() {
 		stopped.countDown();
+		releaseSearches();
 		server.shutDown(true);
 	}
 
@@ -574,6 +594,10 @@ public final class FakeLdapDirectory implements AutoCloseable {
 			if (silentSearchBases.contains(searchBase)) {
 				holdUntilTheServerStops();
 			}
+			CountDownLatch held = heldSearchBases.get(searchBase);
+			if (held != null) {
+				holdUntilTheRelease(held);
+			}
 			ResultCode answer = searchAnswers.get(searchBase);
 			if (answer != null) {
 				throw new LDAPException(answer);
@@ -604,6 +628,16 @@ public final class FakeLdapDirectory implements AutoCloseable {
 				Thread.currentThread().interrupt();
 			}
 			throw new LDAPException(ResultCode.UNAVAILABLE);
+		}
+
+		private void holdUntilTheRelease(CountDownLatch held) throws LDAPException {
+			try {
+				held.await();
+			}
+			catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
+				throw new LDAPException(ResultCode.UNAVAILABLE);
+			}
 		}
 
 		@Override

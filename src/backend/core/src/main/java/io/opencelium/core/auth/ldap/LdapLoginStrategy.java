@@ -17,6 +17,7 @@ import org.springframework.security.core.Authentication;
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.auth.rolemap.RoleMap;
+import io.opencelium.core.auth.shared.LoginPlaces;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.user.EmailTakenException;
 import io.opencelium.core.user.LdapIdentity;
@@ -102,6 +103,8 @@ public final class LdapLoginStrategy {
 
 	private final LdapUserService users;
 
+	private final LoginPlaces places;
+
 	private final Duration totalWait;
 
 	/**
@@ -111,9 +114,11 @@ public final class LdapLoginStrategy {
 	 * @param secrets  reads the plaintext of the bind password at the moment of the search
 	 * @param client   binds and searches at the server URLs
 	 * @param users    finds or makes the LDAP OpenCelium user of an LDAP account
+	 * @param places   the places of the logins that wait for the LDAP servers
 	 */
-	LdapLoginStrategy(SettingReader settings, SecretProvider secrets, LdapClient client, LdapUserService users) {
-		this(settings, secrets, client, users, TOTAL_WAIT);
+	LdapLoginStrategy(SettingReader settings, SecretProvider secrets, LdapClient client, LdapUserService users,
+			LoginPlaces places) {
+		this(settings, secrets, client, users, places, TOTAL_WAIT);
 	}
 
 	/**
@@ -121,14 +126,16 @@ public final class LdapLoginStrategy {
 	 * @param secrets   reads the plaintext of the bind password at the moment of the search
 	 * @param client    binds and searches at the server URLs
 	 * @param users     finds or makes the LDAP OpenCelium user of an LDAP account
+	 * @param places    the places of the logins that wait for the LDAP servers
 	 * @param totalWait the longest wait of 1 login for the LDAP servers, for the search and the bind together
 	 */
 	LdapLoginStrategy(SettingReader settings, SecretProvider secrets, LdapClient client, LdapUserService users,
-			Duration totalWait) {
+			LoginPlaces places, Duration totalWait) {
 		this.settings = settings;
 		this.secrets = secrets;
 		this.client = client;
 		this.users = users;
+		this.places = places;
 		this.totalWait = totalWait;
 	}
 

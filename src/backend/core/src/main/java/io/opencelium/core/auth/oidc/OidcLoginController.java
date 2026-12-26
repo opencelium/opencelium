@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.auth.shared.LoginPlaces;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
@@ -64,15 +66,18 @@ final class OidcLoginController {
 
 	private final OidcDiscoveryCache discovery;
 
+	private final LoginPlaces places;
+
 	private final OidcLoginRepository logins;
 
 	private final Clock clock;
 
 	OidcLoginController(OpenCeliumProperties properties, SettingReader settings, OidcDiscoveryCache discovery,
-			OidcLoginRepository logins, Clock clock) {
+			@Qualifier(OidcConfig.LOGIN_PLACES) LoginPlaces places, OidcLoginRepository logins, Clock clock) {
 		this.mode = properties.deploymentMode();
 		this.settings = settings;
 		this.discovery = discovery;
+		this.places = places;
 		this.logins = logins;
 		this.clock = clock;
 	}

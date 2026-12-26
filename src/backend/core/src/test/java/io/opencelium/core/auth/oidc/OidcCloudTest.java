@@ -21,6 +21,8 @@ import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import io.opencelium.core.auth.shared.LoginPlaces;
+import io.opencelium.core.auth.shared.NoLoginPlaces;
 import io.opencelium.core.settings.SettingDefinition;
 import io.opencelium.core.settings.SettingRule;
 import io.opencelium.core.testsupport.CloudStart;
@@ -48,6 +50,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * there gets the error code {@code unknown-provider} without a request to the IdP and without a session. Before the
  * tenant catalog no tenant has a database, so a read of a login record or the write of a session record would end the
  * request with an error and not with the redirect.
+ * <p>
+ * The limit of the OIDC logins does not apply in the cloud mode: the start and the answer of an IdP get the same error
+ * code when no OIDC login gets a place.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -70,6 +75,10 @@ class OidcCloudTest {
 	@TestBean(name = FakeIdp.BEAN_NAME, methodName = "fakeIdp")
 	ClientHttpRequestFactory oidcRequestFactory;
 
+	/** No OIDC login gets a place, so a login that asks for one gets another error code. */
+	@TestBean(name = OidcConfig.LOGIN_PLACES, methodName = "noPlaces")
+	LoginPlaces oidcLoginPlaces;
+
 	@Autowired
 	List<SettingDefinition> definitions;
 
@@ -81,6 +90,10 @@ class OidcCloudTest {
 
 	static ClientHttpRequestFactory fakeIdp() {
 		return IDP;
+	}
+
+	static LoginPlaces noPlaces() {
+		return NoLoginPlaces.create();
 	}
 
 	@BeforeEach
