@@ -1253,13 +1253,16 @@ class AuthenticationRunTest {
 				listOf(outcome));
 	}
 
-	/** The token makes the request of the operation larger than the limit of the connector. */
+	/**
+	 * The step has less than 500 bytes with its header. The token of 400 characters makes the request of the operation
+	 * larger than the limit of 700 bytes.
+	 */
 	@Test
 	void runListsTheOperationWithIncorrectValueAndDoesNotSendItWhenItIsLargerThanTheLimitOfTheConnector() {
-		answerJson(TOKEN_PATH, 200, tokenBody("\"" + "t".repeat(200) + "\""));
+		answerJson(TOKEN_PATH, 200, tokenBody("\"" + "t".repeat(400) + "\""));
 
 		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"), List.of(login()),
-				connectorWith(new HeldSizes(200, 1_000, 1_000)));
+				connectorWith(new HeldSizes(700, 1_000, 1_000)));
 
 		assertAll(
 				() -> assertEquals(

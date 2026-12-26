@@ -1,7 +1,7 @@
 package io.opencelium.execution.request;
 
 import java.util.Optional;
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import io.opencelium.common.invoker.Body;
 import io.opencelium.common.invoker.BodyKind;
@@ -28,18 +28,18 @@ record RequestBody(String contentType, String text) {
 
 	/**
 	 * @param body      the shape of the body of a request
-	 * @param itemValue gives the text for the item name of a placeholder; it must not give {@code null}
+	 * @param fill      gives a text of the invoker with the value of each placeholder
 	 * @param size      counts the bytes of the request, also of the parts before the body
 	 * @return the body of the request; empty for a body without a media type and for a body with an incorrect one
 	 * @throws RequestSizeException     when the request is too large with the body
 	 * @throws IllegalArgumentException when a default value has an incorrect placeholder; the message holds no part of
 	 *                                  the text
 	 */
-	static Optional<RequestBody> of(Body body, Function<String, String> itemValue, RequestBytes size) {
+	static Optional<RequestBody> of(Body body, UnaryOperator<String> fill, RequestBytes size) {
 		if (body.contentType() == null) {
 			return Optional.empty();
 		}
-		return BodyKind.of(body.contentType()).map(kind -> writerOf(kind).write(body, itemValue, new BodyText(size)));
+		return BodyKind.of(body.contentType()).map(kind -> writerOf(kind).write(body, fill, new RequestText(size)));
 	}
 
 	private static BodyWriter writerOf(BodyKind kind) {

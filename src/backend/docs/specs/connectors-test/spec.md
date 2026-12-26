@@ -17,7 +17,7 @@ Each endpoint of this feature reads and writes only the connectors of the curren
 4. With `tlsCertificateCheck` set to `false`, core accepts each TLS certificate.
 5. Core follows no redirect and sends no page request.
 6. Core reads 10 MB or less of the response body. When an error condition or a step item reads the body, the limit is 2 MB. The limits are fixed values (assumption).
-7. The full request has 1 MB or less: the URL, the headers and the body, also with the fixed text of the invoker (assumption).
+7. The full request has 1 MB or less: the URL, the headers and the body, also with the fixed text of the invoker (assumption). Each header counts 400 bytes besides its name and its value (assumption).
 
 The body kind of the test operation gives the body of the request:
 

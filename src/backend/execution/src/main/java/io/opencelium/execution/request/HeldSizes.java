@@ -5,7 +5,8 @@ package io.opencelium.execution.request;
  * waits for the external system.
  *
  * @param requestBytes      the largest request in bytes: the URL, the name and the value of each header, and the body in
- *                          UTF-8, also with the fixed text of the invoker
+ *                          UTF-8, also with the fixed text of the invoker. Each header counts 400 bytes besides its
+ *                          name and its value.
  * @param readResponseBytes the largest response body in bytes that an error condition or a value path reads. The client
  *                          keeps no byte of another body, so this limit does not apply to it.
  * @param valueCharacters   the most characters that the values of the placeholders of 1 request have together, as

@@ -2,10 +2,12 @@ package io.opencelium.execution.request;
 
 /**
  * Counts the bytes of 1 request in UTF-8, part by part, and refuses the part that goes above the largest size of the
- * request. The caller counts a part before it keeps the part, so it never has the full text of a request that is too
- * large. The object is for the thread that builds the request.
+ * request. The object is for the thread that builds the request.
  */
 final class RequestBytes {
+
+	/** The bytes that each header counts besides its name and its value. */
+	private static final int BYTES_OF_A_HEADER = 400;
 
 	/** The bytes that the request can still get. */
 	private long remaining;
@@ -22,8 +24,10 @@ final class RequestBytes {
 	 * @throws RequestSizeException when the request is too large with this part
 	 */
 	void add(CharSequence part) {
-		// Without this examination, the count would read the full text of a part that is much too large.
-		examine(part);
+		// Each character has 1 byte or more, so a part with too many characters needs no count.
+		if (part.length() > remaining) {
+			throw new RequestSizeException();
+		}
 		long bytes = 0;
 		for (int i = 0; i < part.length(); i++) {
 			bytes += bytesOf(part.charAt(i));
@@ -50,22 +54,14 @@ final class RequestBytes {
 	}
 
 	/**
-	 * Examines a text before its encoding, and counts nothing. An encoding never makes a text shorter, so a text with more
-	 * characters than the bytes that remain is too large in each form.
+	 * Counts a header: its name, its value and {@value #BYTES_OF_A_HEADER} bytes.
 	 *
-	 * @param text a text whose encoded form goes into the request later
-	 * @return the same text
-	 * @throws RequestSizeException when the request is too large with this text
+	 * @throws RequestSizeException when the request is too large with this header
 	 */
-	String examine(String text) {
-		examine((CharSequence) text);
-		return text;
-	}
-
-	private void examine(CharSequence text) {
-		if (text.length() > remaining) {
-			throw new RequestSizeException();
-		}
+	void addHeader(String name, String value) {
+		add(name);
+		add(value);
+		take(BYTES_OF_A_HEADER);
 	}
 
 	private void take(long bytes) {

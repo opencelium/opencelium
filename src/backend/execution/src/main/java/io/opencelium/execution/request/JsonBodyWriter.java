@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -38,9 +38,9 @@ final class JsonBodyWriter implements BodyWriter {
 	private static final ObjectMapper JSON = new ObjectMapper();
 
 	@Override
-	public RequestBody write(Body body, Function<String, String> itemValue, BodyText text) {
-		Object document = FieldShape.isArray(body.type()) ? array(body.fields(), body.items(), itemValue)
-				: object(body.fields(), Boolean.TRUE.equals(body.graphql()), itemValue);
+	public RequestBody write(Body body, UnaryOperator<String> fill, RequestText text) {
+		Object document = FieldShape.isArray(body.type()) ? array(body.fields(), body.items(), fill)
+				: object(body.fields(), Boolean.TRUE.equals(body.graphql()), fill);
 		try {
 			JSON.writeValue(text, document);
 			return new RequestBody(body.contentType(), text.text());
@@ -56,13 +56,13 @@ final class JsonBodyWriter implements BodyWriter {
 	}
 
 	/** @param graphql {@code true} for the top level of a GraphQL body, where the text of {@code query} stays as is */
-	private static Map<String, Object> object(List<Field> fields, boolean graphql, Function<String, String> itemValue) {
+	private static Map<String, Object> object(List<Field> fields, boolean graphql, UnaryOperator<String> fill) {
 		Map<String, Object> object = new LinkedHashMap<>();
 		if (fields != null) {
 			for (Field field : fields) {
 				if (field.name() != null) {
 					Optional<Object> value = graphql && GRAPHQL_QUERY.equals(field.name())
-							&& field.value() instanceof String query ? Optional.of(query) : member(field, itemValue);
+							&& field.value() instanceof String query ? Optional.of(query) : member(field, fill);
 					value.ifPresent(present -> object.put(field.name(), present));
 				}
 			}
@@ -70,39 +70,39 @@ final class JsonBodyWriter implements BodyWriter {
 		return object;
 	}
 
-	private static List<Object> array(List<Field> indexedFields, Items items, Function<String, String> itemValue) {
+	private static List<Object> array(List<Field> indexedFields, Items items, UnaryOperator<String> fill) {
 		List<Object> array = new ArrayList<>();
 		for (Field field : FieldShape.indexed(indexedFields)) {
-			array.add(member(field, itemValue).orElse(null));
+			array.add(member(field, fill).orElse(null));
 		}
 		if (items != null) {
-			element(items, itemValue).ifPresent(array::add);
+			element(items, fill).ifPresent(array::add);
 		}
 		return array;
 	}
 
 	/** The value of a field; empty when the field is not in the body. */
-	private static Optional<Object> member(Field field, Function<String, String> itemValue) {
+	private static Optional<Object> member(Field field, UnaryOperator<String> fill) {
 		if (FieldShape.isObject(field.type())) {
-			Map<String, Object> object = object(field.fields(), false, itemValue);
+			Map<String, Object> object = object(field.fields(), false, fill);
 			return FieldShape.isRequired(field) || !object.isEmpty() ? Optional.of(object) : Optional.empty();
 		}
 		if (FieldShape.isArray(field.type())) {
-			List<Object> array = array(field.fields(), field.items(), itemValue);
+			List<Object> array = array(field.fields(), field.items(), fill);
 			boolean hasValue = array.stream().anyMatch(Objects::nonNull);
 			return FieldShape.isRequired(field) || hasValue ? Optional.of(array) : Optional.empty();
 		}
-		return DefaultValue.typed(field, itemValue);
+		return DefaultValue.typed(field, fill);
 	}
 
 	/** The element that the shape of the elements of an array gives; empty for a scalar or a shape without a value. */
-	private static Optional<Object> element(Items items, Function<String, String> itemValue) {
+	private static Optional<Object> element(Items items, UnaryOperator<String> fill) {
 		if (FieldShape.isObject(items.type())) {
-			Map<String, Object> object = object(items.fields(), false, itemValue);
+			Map<String, Object> object = object(items.fields(), false, fill);
 			return object.isEmpty() ? Optional.empty() : Optional.of(object);
 		}
 		if (FieldShape.isArray(items.type())) {
-			List<Object> array = array(List.of(), items.items(), itemValue);
+			List<Object> array = array(List.of(), items.items(), fill);
 			return array.isEmpty() ? Optional.empty() : Optional.of(array);
 		}
 		return Optional.empty();

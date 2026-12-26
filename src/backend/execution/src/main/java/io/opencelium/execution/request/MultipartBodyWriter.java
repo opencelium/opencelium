@@ -1,7 +1,7 @@
 package io.opencelium.execution.request;
 
 import java.util.UUID;
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import io.opencelium.common.invoker.Body;
 import io.opencelium.common.invoker.Field;
@@ -22,17 +22,17 @@ final class MultipartBodyWriter implements BodyWriter {
 	private static final String BINARY = ValueFormat.BINARY.formatName();
 
 	@Override
-	public RequestBody write(Body body, Function<String, String> itemValue, BodyText text) {
+	public RequestBody write(Body body, UnaryOperator<String> fill, RequestText text) {
 		String boundary = "----OpenCeliumBoundary" + UUID.randomUUID().toString().replace("-", "");
 		for (Field field : FieldShape.namedScalars(body.fields())) {
-			DefaultValue.text(field.value(), itemValue).ifPresent(value -> appendPart(field, value, boundary, text));
+			DefaultValue.text(field.value(), fill).ifPresent(value -> appendPart(field, value, boundary, text));
 		}
 		text.append("--").append(boundary).append("--").append(LINE_BREAK);
 		return new RequestBody(mediaTypeWithoutParameters(body.contentType()) + "; boundary=" + boundary,
 				text.text());
 	}
 
-	private static void appendPart(Field field, String value, String boundary, BodyText parts) {
+	private static void appendPart(Field field, String value, String boundary, RequestText parts) {
 		String name = quoted(field.name());
 		parts.append("--").append(boundary).append(LINE_BREAK);
 		parts.append("Content-Disposition: form-data; name=\"").append(name).append('"');

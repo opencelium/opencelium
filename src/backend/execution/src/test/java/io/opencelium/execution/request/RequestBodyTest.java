@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -32,6 +32,7 @@ import org.w3c.dom.Node;
 import io.opencelium.common.invoker.Body;
 import io.opencelium.common.invoker.Field;
 import io.opencelium.common.invoker.Items;
+import io.opencelium.common.invoker.PlaceholderText;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -95,7 +96,9 @@ class RequestBodyTest {
 	private static final Map<String, String> ITEM_VALUES = Map.of("team", "blue", "limit", "50", "ratio", "0.5", "flag",
 			"true", "word", "fifty", "apiKey", API_KEY);
 
-	private static final Function<String, String> ITEM_VALUE = name -> ITEM_VALUES.getOrDefault(name, "");
+	/** Gives a text of the invoker with the value of each placeholder. */
+	private static final UnaryOperator<String> FILL = text -> PlaceholderText.replacePlaceholders(text,
+			name -> ITEM_VALUES.getOrDefault(name, ""));
 
 	private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -398,7 +401,7 @@ class RequestBodyTest {
 	void ofGivesNoBodyWhenTheMediaTypeIsIncorrect(String mediaType) {
 		Body body = new Body(mediaType, null, null, List.of(scalar("team", "string", "{team}")), null);
 
-		assertEquals(Optional.empty(), RequestBody.of(body, ITEM_VALUE, new RequestBytes(Long.MAX_VALUE)));
+		assertEquals(Optional.empty(), RequestBody.of(body, FILL, new RequestBytes(Long.MAX_VALUE)));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -406,7 +409,7 @@ class RequestBodyTest {
 	void ofThrowsIllegalArgumentExceptionWithoutAPartOfTheTextWhenADefaultValueHasAnIncorrectPlaceholder(
 			String kind, String secret, Body body) {
 		IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
-				() -> RequestBody.of(body, ITEM_VALUE, new RequestBytes(Long.MAX_VALUE)));
+				() -> RequestBody.of(body, FILL, new RequestBytes(Long.MAX_VALUE)));
 
 		String message = String.valueOf(refusal.getMessage());
 		assertAll(() -> assertFalse(message.contains(secret), "the text in " + message),
@@ -432,7 +435,7 @@ class RequestBodyTest {
 
 	/** The body of {@link RequestBody#of}, which must be there. */
 	private static RequestBody of(Body body) {
-		Optional<RequestBody> request = RequestBody.of(body, ITEM_VALUE, new RequestBytes(Long.MAX_VALUE));
+		Optional<RequestBody> request = RequestBody.of(body, FILL, new RequestBytes(Long.MAX_VALUE));
 		assertTrue(request.isPresent(), "a body of the media type " + body.contentType());
 		return request.get();
 	}
