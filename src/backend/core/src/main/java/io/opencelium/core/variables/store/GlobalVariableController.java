@@ -21,8 +21,10 @@ import org.apache.commons.logging.LogFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -61,7 +63,7 @@ import io.opencelium.execution.request.ProxyAddress;
 @Tag(name = "Global variables", description = "The values with a name that the workflows of the tenant can use.")
 class GlobalVariableController {
 
-	private static final String PATH = ApiPath.PREFIX + "/global-variables";
+	static final String PATH = ApiPath.PREFIX + "/global-variables";
 
 	/** The query parameter of the list of each global variable of the tenant, with its only value. */
 	private static final String ALL_VARIABLES = "all=true";
@@ -173,6 +175,9 @@ class GlobalVariableController {
 					array = @ArraySchema(schema = @Schema(implementation = ListItem.class))))
 	@ApiResponse(responseCode = "403", description = "access-denied: the query parameter all=true, and the OpenCelium"
 			+ " user does not pass the permission rule tenant admin.")
+	@ApiResponse(responseCode = "503", description = "list-busy: core sends only 1 list at a time to each OpenCelium"
+			+ " user, also with all=true. This list waited some seconds for the end of another one, or too many lists of the"
+			+ " user wait already. The same request can succeed later.")
 	List<ListItem> list(@AuthenticationPrincipal UserPrincipal principal) {
 		return variables.list(principal).stream().map(ListItem::of).toList();
 	}
@@ -187,6 +192,12 @@ class GlobalVariableController {
 	@Hidden
 	List<ListItem> listAll(@AuthenticationPrincipal UserPrincipal principal) {
 		return variables.listAll(principal).stream().map(ListItem::of).toList();
+	}
+
+	/** The response of a list that {@link OneListForEachUser} refused before the call of an endpoint. */
+	@ExceptionHandler(ListBusyException.class)
+	ResponseEntity<ProblemDetail> listBusy() {
+		return GlobalVariableError.LIST_BUSY.response();
 	}
 
 	private static ResponseEntity<?> responseOf(MakeResult result) {

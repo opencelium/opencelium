@@ -44,6 +44,8 @@ Each limit is a fixed value. The sender must have access to each new workflow ke
 
 **The read.** It gives each field of the make, `key`, `owner` (username) and `access` (the access level of the sender), with the header `ETag`. Core makes the key. The list has the same fields, in name order (not case-sensitive), without pages. It leaves out a `value` larger than 1,024 bytes of JSON (assumption). `all=true` follows the connectors-access spec.
 
+Core sends 1 list at a time to each OpenCelium user, also with `all=true`. Another list of the same user waits for the end of the first one. When the first one does not end in 5 seconds, the other list gets 503 with the code `list-busy`. When 4 lists of the user wait, the next one gets this response immediately.
+
 **The change.** It follows decision 40 with the header `If-Match`. The body has 1 field of the make or more. `null` gives the default of a field, but for `value` it is the new value. A change of a secret global variable without `addresses` keeps the stored addresses and does not examine them again. These changes must also give `value`:
 
 1. A new address in `addresses`.
@@ -100,6 +102,10 @@ Core keeps the workflow with a warning in these cases:
 - **GLV-03** Given a global variable, when its owner changes `value`, then a read must give the new value.
   1. The other fields stay the same.
   2. An old revision number gets 412, before 409. No `If-Match` gets 428.
+
+- **GLV-10** Given a list in progress, when the same OpenCelium user asks for another list, then that list must get 503.
+  1. The other list waits 5 seconds or less. When the first list ends before that, the other list gets 200.
+  2. A list of another OpenCelium user gets 200 immediately.
 
 ### The use
 

@@ -1,28 +1,105 @@
 package io.opencelium.core.variables.store;
 
 import java.time.Duration;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
 
-/** The places for the lists of the global variables: each OpenCelium user has 1. */
-class ListPlaces {
+/**
+ * The places for the lists of the global variables: each OpenCelium user has 1, so this process sends 1 list at a time to
+ * the user. Another request of the same user waits for the place. A request that waits holds its request thread, so the
+ * wait is short, and only a few requests of a user can wait: 1 user must not hold each thread of the server.
+ */
+final class ListPlaces {
 
+	/** The longest wait of a request for the place of its user. */
+	private static final Duration MAX_WAIT = Duration.ofSeconds(5);
+
+	private static final int MAX_WAITING_REQUESTS = 4;
+
+	private final Duration maxWait;
+
+	/** Only the users with a request that has the place or waits for it, so that the map does not grow with each user. */
+	private final ConcurrentMap<User, Place> places = new ConcurrentHashMap<>();
+
+	/** The places of the application. */
 	ListPlaces() {
+		this(MAX_WAIT);
 	}
 
+	/** @param maxWait the longest wait of a request for the place of its user */
 	ListPlaces(Duration maxWait) {
+		this.maxWait = maxWait;
 	}
 
-	boolean take(UserPrincipal user) {
-		return true;
+	/**
+	 * Takes the place of the OpenCelium user, and waits for it when another request of the user has it.
+	 *
+	 * @return {@code true} when the request has the place now, and the caller must give it back; {@code false} when the
+	 *         place did not get free in time, when too many requests of the user wait already, and when the thread was
+	 *         interrupted during the wait
+	 */
+	boolean take(UserPrincipal principal) {
+		User user = User.of(principal);
+		AtomicBoolean canWait = new AtomicBoolean();
+		Place place = places.compute(user, (_, current) -> {
+			Place used = current == null ? new Place() : current;
+			canWait.set(used.requests <= MAX_WAITING_REQUESTS);
+			used.requests++;
+			return used;
+		});
+		boolean taken = false;
+		try {
+			taken = place.free.tryAcquire(canWait.get() ? maxWait.toNanos() : 0, TimeUnit.NANOSECONDS);
+		}
+		catch (InterruptedException _) {
+			Thread.currentThread().interrupt();
+		}
+		finally {
+			if (!taken) {
+				leave(user);
+			}
+		}
+		return taken;
 	}
 
-	void giveBack(UserPrincipal user) {
+	/** Gives the place back that {@link #take} gave to a request of the OpenCelium user. */
+	void giveBack(UserPrincipal principal) {
+		User user = User.of(principal);
+		places.get(user).free.release();
+		leave(user);
 	}
 
 	/** @return {@code true} when no request has a place or waits for one */
 	boolean isEmpty() {
-		return true;
+		return places.isEmpty();
+	}
+
+	private void leave(User user) {
+		places.computeIfPresent(user, (_, place) -> --place.requests == 0 ? null : place);
+	}
+
+	private static final class Place {
+
+		/** The place goes to the request that waits longest. */
+		private final Semaphore free = new Semaphore(1, true);
+
+		/** The requests that have the place or wait for it. Only the atomic operations of the map read and change it. */
+		private int requests;
+
+	}
+
+	private record User(TenantId tenant, String id) {
+
+		static User of(UserPrincipal principal) {
+			return new User(principal.tenantId(), principal.userId());
+		}
+
 	}
 
 }
