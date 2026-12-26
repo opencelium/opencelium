@@ -21,20 +21,23 @@ import io.opencelium.execution.engine.flow.ConditionCalculation;
 import io.opencelium.execution.engine.flow.ConditionOutcome;
 import io.opencelium.execution.engine.flow.Flow;
 import io.opencelium.execution.engine.flow.FlowEnd;
+import io.opencelium.execution.engine.flow.NodeExecution;
 import io.opencelium.execution.engine.flow.StopSign;
 import io.opencelium.execution.engine.shared.InternalErrors;
-import io.opencelium.execution.engine.shared.Pauses;
 import io.opencelium.execution.node.IncorrectNode;
 import io.opencelium.execution.node.NodeAction;
 import io.opencelium.execution.node.NodeInput;
 import io.opencelium.execution.node.NodeSecrets;
 import io.opencelium.execution.node.PreparedNode;
+import io.opencelium.execution.node.ScriptNodeAction;
 import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.ocel.PreparationResult;
 import io.opencelium.execution.ocel.PreparedExpression;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
+import io.opencelium.execution.path.Pauses;
 import io.opencelium.execution.reference.WorkflowReference;
+import io.opencelium.execution.script.ScriptRunner;
 import io.opencelium.execution.secrets.OpenedJobMessage;
 
 /** Executes the workflow of 1 run after its examination, from the start of its flow to its end. */
@@ -50,7 +53,7 @@ public final class RunExecution {
 	/**
 	 * @param nodes       prepares, fills and sends each node that sends a request
 	 * @param evaluations evaluate the path of each reference to the result of an earlier node
-	 * @param calculation calculates the condition of each IF
+	 * @param calculation calculates the condition of each IF, and the expressions in the inputs of each script node
 	 */
 	public RunExecution(NodeAction nodes, EvaluationThreads evaluations, Calculation calculation) {
 		this.nodes = nodes;
@@ -78,13 +81,16 @@ public final class RunExecution {
 	 *
 	 * @param opened  the data of a run whose workflow has no mistake, with the key of the run, which the caller closes after
 	 *                the end of the run
+	 * @param scripts the script runner that prepared the scripts of this run; empty when the host application has no script
+	 *                engine, and the workflow then has no script
 	 * @param stop    the stop sign of the run, which an OpenCelium user and the process can set at each time
 	 * @param clock   the clock for the latest start time and for the lifetime of each kept value
 	 * @param reports gets each change of the run. It gives no report of a run that its process stopped before its flow to the
 	 *                application.
 	 * @param threads makes the thread of each branch of a Parallel
 	 */
-	void execute(OpenedJobMessage opened, StopSign stop, Clock clock, RunReports reports, ThreadFactory threads) {
+	void execute(OpenedJobMessage opened, Optional<ScriptRunner> scripts, StopSign stop, Clock clock, RunReports reports,
+			ThreadFactory threads) {
 		JobMessage message = opened.message();
 		List<String> aliases = List.copyOf(message.nodes().keySet());
 		boolean started = false;
@@ -95,9 +101,10 @@ public final class RunExecution {
 			JobMessageSecrets secrets = new JobMessageSecrets(message, opened.key());
 			Map<String, ReadyNode> ready = prepare(workflow, inputs, secrets.ofRequestNodes(),
 					new RunConnectors(message, opened.key(), clock));
+			Map<String, ReadyScript> readyScripts = scriptNodesOf(workflow, inputs, scripts);
 			Map<String, ReadyCondition> conditions = conditionsOf(workflow);
-			try (ExecutionData data = new ExecutionData(evaluations,
-					startOf(message, inputs.pathLimits(), workflow, referencesOf(ready, conditions), secrets))) {
+			try (ExecutionData data = new ExecutionData(evaluations, startOf(message, inputs.pathLimits(), workflow,
+					referencesOf(ready, readyScripts, conditions), secrets))) {
 				if (!clock.instant().isBefore(message.startBefore())) {
 					return;
 				}
@@ -107,7 +114,10 @@ public final class RunExecution {
 				else {
 					reports.runStarted(message.run(), aliases);
 					started = true;
-					end = new Flow(message.run(), new RequestNodes(nodes, ready, data, stop.ofTheRequests()),
+					NodeExecution requestNodes = new RequestNodes(nodes, ready, data, stop.ofTheRequests());
+					NodeExecution scriptNodes = new ScriptNodes(readyScripts, data);
+					end = new Flow(message.run(),
+							alias -> (readyScripts.containsKey(alias) ? scriptNodes : requestNodes).execute(alias),
 							untilTheStop(stop.ofTheRequests(),
 									new RunConditions(calculation, inputs.calculationLimits(), conditions, data)),
 							reports, threads, stop)
@@ -144,9 +154,9 @@ public final class RunExecution {
 				case OPERATION -> ready.put(node.alias(), new ReadyNode(preparedOf(inputs.of(node)),
 						connectors.keptValuesOf(node.connector()), connectors.secretsOf(node.connector())));
 				case REQUEST -> ready.put(node.alias(), new ReadyNode(preparedOf(inputs.of(node)), null, ofRequestNodes));
-				case IF, PARALLEL -> {
+				case SCRIPT, IF, PARALLEL -> {
 				}
-				case SCRIPT, LOOP -> throw notFoundInTheExamination(node.alias());
+				case LOOP -> throw notFoundInTheExamination(node.alias());
 			}
 			pauses.letOtherRunsWork();
 		}
@@ -158,6 +168,22 @@ public final class RunExecution {
 			case PreparedNode correct -> correct;
 			case IncorrectNode _ -> throw notFoundInTheExamination(input.alias());
 		};
+	}
+
+	/** Reads the inputs of each script node 1 time for all of the run, with pauses as for the other nodes. */
+	private Map<String, ReadyScript> scriptNodesOf(List<WorkflowNode> workflow, NodeInputs inputs,
+			Optional<ScriptRunner> scripts) {
+		Map<String, ReadyScript> ready = new HashMap<>();
+		Optional<ScriptNodeAction> action = scripts.map(runner -> new ScriptNodeAction(calculation, runner));
+		Pauses pauses = new Pauses();
+		for (WorkflowNode node : workflow) {
+			if (node.type() == NodeType.SCRIPT) {
+				ScriptNodeAction ofTheRun = action.orElseThrow(() -> notFoundInTheExamination(node.alias()));
+				ready.put(node.alias(), new ReadyScript(ofTheRun.prepare(inputs.of(node)), ofTheRun));
+			}
+			pauses.letOtherRunsWork();
+		}
+		return ready;
 	}
 
 	/** Reads the condition of each IF 1 time for all of the run, with pauses as for the other nodes. */
@@ -189,9 +215,10 @@ public final class RunExecution {
 
 	/** @return the references of each node that reads a value of the run, by its alias */
 	private static Map<String, List<WorkflowReference>> referencesOf(Map<String, ReadyNode> ready,
-			Map<String, ReadyCondition> conditions) {
+			Map<String, ReadyScript> scripts, Map<String, ReadyCondition> conditions) {
 		Map<String, List<WorkflowReference>> references = new HashMap<>();
 		ready.forEach((alias, node) -> references.put(alias, node.prepared().references()));
+		scripts.forEach((alias, script) -> references.put(alias, script.prepared().references()));
 		conditions.forEach((alias, condition) -> references.put(alias, condition.expression().references()));
 		return references;
 	}

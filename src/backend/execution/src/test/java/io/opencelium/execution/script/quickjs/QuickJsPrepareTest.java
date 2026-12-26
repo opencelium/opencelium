@@ -45,7 +45,7 @@ class QuickJsPrepareTest {
 
 	private static final String SMALL_CODE = "return 5;";
 
-	private static final ScriptPreparation PREPARED = new ScriptPreparation.Prepared();
+	private static final Class<ScriptPreparation.Prepared> PREPARED = ScriptPreparation.Prepared.class;
 
 	/** The limits are far above the time and the memory that each code here needs, except the slow one. */
 	private static final ScriptLimits LIMITS = new ScriptLimits(30, 64);
@@ -58,20 +58,20 @@ class QuickJsPrepareTest {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource(CHECK_TEST + "correctCodes")
 	void prepareGivesPreparedWhenTheCodeIsTheBodyOfAFunction(String statement, String code) {
-		assertEquals(PREPARED, prepare(code, "tickets"));
+		assertInstanceOf(PREPARED, prepare(code, "tickets"));
 	}
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource(CHECK_TEST + "codesWithAMistakeOfARun")
 	void prepareRunsNothingAndGivesPreparedWhenOnlyARunWouldFindTheMistake(String code) {
-		assertEquals(PREPARED, prepare(code));
+		assertInstanceOf(PREPARED, prepare(code));
 	}
 
 	@Test
 	void prepareGivesPreparedWhenTheCodeReadsEachOf50Inputs() {
 		String[] inputs = IntStream.range(0, 50).mapToObj(i -> "input_" + i + "_" + "a".repeat(90)).toArray(String[]::new);
 
-		assertEquals(PREPARED, prepare("return [" + String.join(", ", inputs) + "];", inputs));
+		assertInstanceOf(PREPARED, prepare("return [" + String.join(", ", inputs) + "];", inputs));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -107,7 +107,7 @@ class QuickJsPrepareTest {
 	void prepareGivesTheErrorOnlyWhenTheCodeDeclaresAnInputAgain() {
 		String code = "const a = 5;\nconst tickets = [];\nreturn tickets;";
 
-		assertEquals(PREPARED, prepare(code, "users"));
+		assertInstanceOf(PREPARED, prepare(code, "users"));
 		assertEquals(new ScriptPreparation.Incorrect(2), prepare(code, "users", "tickets"));
 	}
 
@@ -136,7 +136,7 @@ class QuickJsPrepareTest {
 		assertTrue(failure.getMessage().contains("java.lang.UnsupportedOperationException"), failure.getMessage());
 		assertTrue(failure.getMessage().contains("java.lang.ArithmeticException"), failure.getMessage());
 		assertFalse(failure.getMessage().contains(marker), failure.getMessage());
-		assertEquals(PREPARED, prepare(SMALL_CODE), "the preparation after the failure");
+		assertInstanceOf(PREPARED, prepare(SMALL_CODE), "the preparation after the failure");
 	}
 
 	/**
@@ -161,7 +161,7 @@ class QuickJsPrepareTest {
 			assertTrue(caller.result(), "the interrupt flag of the caller");
 			assertFalse(slow.hasEnded(), "the caller waited until the slow script ended");
 			assertEquals(new ScriptPreparation.AboveLimit(), slow.result());
-			assertEquals(PREPARED, engine.prepare(SMALL_CODE, List.of(), new ScriptLimits(30, 128), aLongWait()),
+			assertInstanceOf(PREPARED, engine.prepare(SMALL_CODE, List.of(), new ScriptLimits(30, 128), aLongWait()),
 					"the preparation after the interrupt");
 		}
 	}
@@ -186,7 +186,7 @@ class QuickJsPrepareTest {
 			assertEquals(new ScriptPreparation.NoFreeThread(), result);
 			assertEquals(Duration.ZERO, wait.remaining(), "the time that the caller can still wait");
 			assertEquals(new ScriptPreparation.AboveLimit(), slow.result());
-			assertEquals(PREPARED, engine.prepare(SMALL_CODE, List.of(), new ScriptLimits(30, 128), aLongWait()),
+			assertInstanceOf(PREPARED, engine.prepare(SMALL_CODE, List.of(), new ScriptLimits(30, 128), aLongWait()),
 					"the preparation after the end of the wait");
 		}
 	}
@@ -203,7 +203,8 @@ class QuickJsPrepareTest {
 			caller.interrupt();
 
 			assertTrue(caller.result(), "the interrupt flag of the caller");
-			assertEquals(PREPARED, engine.prepare(SMALL_CODE, List.of(), LIMITS, aLongWait()), "the preparation after the interrupt");
+			assertInstanceOf(PREPARED, engine.prepare(SMALL_CODE, List.of(), LIMITS, aLongWait()),
+					"the preparation after the interrupt");
 		}
 	}
 
@@ -218,14 +219,15 @@ class QuickJsPrepareTest {
 			});
 
 			assertTrue(caller.result(), "the interrupt flag of the caller");
-			assertEquals(PREPARED, engine.prepare(SMALL_CODE, List.of(), LIMITS, aLongWait()), "the preparation after the interrupt");
+			assertInstanceOf(PREPARED, engine.prepare(SMALL_CODE, List.of(), LIMITS, aLongWait()),
+					"the preparation after the interrupt");
 		}
 	}
 
 	/** The first script of a process is slow, because the JVM loads the sandbox. So a small one comes before the test. */
 	private static QuickJsScriptEngine warmEngine(int processors, long memoryMb) {
 		QuickJsScriptEngine engine = new QuickJsScriptEngine(processors, memoryMb * MB);
-		assertEquals(PREPARED, engine.prepare(SMALL_CODE, List.of(), LIMITS, aLongWait()));
+		assertInstanceOf(PREPARED, engine.prepare(SMALL_CODE, List.of(), LIMITS, aLongWait()));
 		return engine;
 	}
 

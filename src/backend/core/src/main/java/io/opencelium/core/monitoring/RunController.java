@@ -56,7 +56,8 @@ class RunController {
 					+ " Then the nodes execute in sequence. After a node with an error, no later node starts, and the run is"
 					+ " failed with the errors of this node. After the last node, the run is completed. After a stop by an"
 					+ " OpenCelium user, an open request comes to its end, no other request goes out, and the run is stopped."
-					+ " This version of the engine executes no loop and no script, so a run of a workflow with one of them is"
+					+ " This version of the engine executes no loop, and it runs a script only as a script node and only"
+					+ " with a script engine in the installation. A run of a workflow with a loop or with another script is"
 					+ " failed before its first request. After the delete of the workflow, its run records do not exist for"
 					+ " any OpenCelium user.")
 	@ApiResponse(responseCode = "200", description = "The run record.",

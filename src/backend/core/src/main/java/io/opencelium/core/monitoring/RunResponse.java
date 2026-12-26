@@ -179,10 +179,10 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " messages of all waiting runs together are above their limit), transport-not-available (the settings have a"
 			+ " broker connection, and core cannot give the run to the broker), data-not-readable (core cannot read or"
 			+ " decrypt a secret of the run), job-message-refused (the engine cannot open the job message of the run),"
-			+ " script-not-supported (the engine cannot run the scripts of the workflow, or the installation has no script"
-			+ " engine), database-lost (core could not write the run record for 4 minutes, so core stopped the run),"
-			+ " process-ended (the process of core ended during the run; this code is also for each node that was open, and the"
-			+ " external system possibly got its request) or"
+			+ " script-not-supported (the workflow has a script in a field of a request or in a condition, which the engine"
+			+ " cannot run, or it has a script and the installation has no script engine), database-lost (core could not write"
+			+ " the run record for 4 minutes, so core stopped the run), process-ended (the process of core ended during the run;"
+			+ " this code is also for each node that was open, and the external system possibly got its request) or"
 			+ " internal-error (the engine has a defect, or its memory is not sufficient; this code can also be for 1 node)."
 			+ " For 1 node: connector-not-usable"
 			+ " (no connector has the connector key of the node, or the owner of the workflow does not have the access"
@@ -191,7 +191,8 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " owner of the workflow does not have the access level execute on it, or its workflow limit does not have the"
 			+ " workflow; the message has the name). For 1 node, from the examination of the engine before the first request:"
 			+ " loop-not-supported (the engine cannot execute a loop); incorrect-value, wrong-type, no-address or"
-			+ " unknown-format (a field of the request, or an authentication step that the node needs, is incorrect);"
+			+ " unknown-format (a field of the request, or an authentication step that the node needs, is incorrect, or an"
+			+ " input of a script has a number with more than 1,000 digits, which gives incorrect-value);"
 			+ " new-address (the connector, or a secret global variable in a header, does not accept the address of the"
 			+ " request); secret-place (a secret global variable is outside a header of a raw request, or in an input of a"
 			+ " script); script-syntax (the code of a script has a syntax error); script-outside-limits (the examination of"
@@ -208,10 +209,12 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " the limit of the run), repeated-page (the list gives a page again) or next-address (the next URL of the list"
 			+ " has another address than the first request); missing-value (a field reads a value that the run does not have)"
 			+ " or above-limit (a value is above a limit of the run); wrong-result (the condition of an if gives another value"
-			+ " than true or false); secret-in-request (a field reads the headers of a"
+			+ " than true or false); script-failed (the script of the node stopped with an error, gave no value that JSON"
+			+ " can have, or was above its limit of time or memory); secret-in-request (a field reads the headers of a"
 			+ " request with a secret global variable) or secret-not-permitted (an expression uses a secret global variable in"
 			+ " an operation that does not copy it); or incorrect-value, wrong-type, no-address, new-address or"
-			+ " unknown-format, as in the examination, for a field with a value of the run or of the connector.") String code,
+			+ " unknown-format, as in the examination, for a field or an input of a script with a value of the run or of the"
+			+ " connector.") String code,
 			@Schema(description = "The reason as a text for a person. The HTTP client reads the code, not the text.")
 			String message,
 			@Schema(description = "Only for a reason at a node: the alias of the node.")

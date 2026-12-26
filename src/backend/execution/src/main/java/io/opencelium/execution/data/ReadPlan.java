@@ -38,11 +38,11 @@ final class ReadPlan {
 	/** The reads by the key of the value that the run keeps, as in each of the next maps. */
 	private final Map<DataKey, NodeRead> reads = new HashMap<>();
 
-	/**
-	 * 1 reference for each kept value of the result of a node, by the alias of the node. The result is the request and the
-	 * response here, so a script is not in the map.
-	 */
+	/** 1 reference for each kept value of the request and of the response of a node, by the alias of the node. */
 	private final Map<String, Map<DataKey, NodeData>> resultsOfNode = new HashMap<>();
+
+	/** 1 reference for each kept value of the result of a script node, by the alias of the node. */
+	private final Map<String, Map<DataKey, ScriptResult>> resultsOfScript = new HashMap<>();
 
 	private final Map<DataKey, StartData> startData = new HashMap<>();
 
@@ -102,9 +102,14 @@ final class ReadPlan {
 		return reads.get(key);
 	}
 
-	/** @return 1 reference for each value that the run keeps of the result of the node */
+	/** @return 1 reference for each value that the run keeps of the request and of the response of the node */
 	Collection<NodeData> resultsOfNode(String alias) {
 		return Collections.unmodifiableCollection(resultsOfNode.getOrDefault(alias, Map.of()).values());
+	}
+
+	/** @return 1 reference for each value that the run keeps of the result of the script node */
+	Collection<ScriptResult> resultsOfScript(String alias) {
+		return Collections.unmodifiableCollection(resultsOfScript.getOrDefault(alias, Map.of()).values());
 	}
 
 	/** @return 1 reference for each value that the run keeps of the start data */
@@ -165,7 +170,10 @@ final class ReadPlan {
 				resultsOfNode.computeIfAbsent(data.alias(), _ -> new HashMap<>()).put(key, data);
 				addReadOfNode(reader, key, data.alias(), data.rounds());
 			}
-			case ScriptResult result -> addReadOfNode(reader, key, result.alias(), result.rounds());
+			case ScriptResult result -> {
+				resultsOfScript.computeIfAbsent(result.alias(), _ -> new HashMap<>()).put(key, result);
+				addReadOfNode(reader, key, result.alias(), result.rounds());
+			}
 			case StartData data -> {
 				startData.put(key, data);
 				addRead(reader, new NodeRead(key, List.of(), 0, 1));

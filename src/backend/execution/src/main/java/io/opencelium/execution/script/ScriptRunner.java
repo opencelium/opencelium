@@ -1,0 +1,136 @@
+package io.opencelium.execution.script;
+
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Collectors;
+
+import io.opencelium.execution.path.RunJson;
+
+/**
+ * Prepares and runs the scripts of 1 run with the script engine. It keeps 5 MB of prepared scripts or less, and it prepares
+ * each other script again before each use. All branches of the run use it at the same time.
+ */
+public final class ScriptRunner {
+
+	/** A small code can need some hundred times its size, so a run does not keep each prepared script. */
+	private static final long MAX_KEPT_BYTES = 5L * 1024 * 1024;
+
+	private final RunScriptEngine engine;
+
+	private final ScriptLimits limits;
+
+	/** Only {@link #prepare} changes it, and the run calls that method before its branches start. */
+	private final Map<ScriptKey, PreparedScript> kept = new HashMap<>();
+
+	private long keptBytes;
+
+	/** A script that the run does not keep can be large, so only 1 branch at a time has one. */
+	private final Lock scriptThatIsNotKept = new ReentrantLock();
+
+	/**
+	 * @param engine the script engine of the installation
+	 * @param limits the limits of the run for each script
+	 */
+	public ScriptRunner(RunScriptEngine engine, ScriptLimits limits) {
+		this.engine = engine;
+		this.limits = limits;
+	}
+
+	/**
+	 * Examines and compiles a code before the first request of the run, and runs nothing. Only the thread of the run calls
+	 * this method, and only before the first call of {@link #run}.
+	 *
+	 * @param code   the code as the workflow holds it
+	 * @param inputs the names of the inputs of the script, each 1 time
+	 * @param wait   the time that the caller can still wait for the script engine
+	 * @return the result of the script engine
+	 */
+	public ScriptPreparation prepare(String code, List<InputName> inputs, WaitBudget wait) {
+		ScriptPreparation result = engine.prepare(code, inputs, limits, wait);
+		if (result instanceof ScriptPreparation.Prepared(PreparedScript script)) {
+			keep(ScriptKey.of(code, inputs), script);
+		}
+		return result;
+	}
+
+	/** 2 script nodes with the same code and the same input names have 1 prepared script. */
+	private void keep(ScriptKey key, PreparedScript script) {
+		long bytes = script.sizeInBytes();
+		if (bytes <= MAX_KEPT_BYTES - keptBytes && kept.putIfAbsent(key, script) == null) {
+			keptBytes += bytes;
+		}
+	}
+
+	/**
+	 * Runs a script 1 time and waits for its end. The code gets a number that JavaScript cannot hold as a text with each
+	 * digit and without an exponent, at each depth of an input.
+	 * <p>
+	 * The caller waits until the script engine has the memory for the script and a free thread, without a limit of this wait.
+	 * This also applies to the second preparation of a script that the run does not keep. During the wait, only the values
+	 * of the inputs need memory: the script engine asks for their text when the script has its memory.
+	 *
+	 * @param code   the code as the workflow holds it
+	 * @param inputs the value of each input by its name: a {@link Map}, a {@link List}, a {@link String}, a {@link Number}
+	 *               with 1,000 digits or less, a {@link Boolean} or {@code null}
+	 * @return the value of the script as a correct JSON text, or the failure, also for inputs whose text is too long for the
+	 *         memory of the script, and for inputs with more levels than a value of a run can have
+	 */
+	public ScriptOutcome run(String code, Map<String, ?> inputs) {
+		List<InputName> names = inputs.keySet().stream().map(InputName::new).toList();
+		PreparedScript script = kept.get(ScriptKey.of(code, names));
+		if (script != null) {
+			return outcomeOf(script, inputs);
+		}
+		scriptThatIsNotKept.lock();
+		try {
+			return switch (engine.prepare(code, names, limits, WaitBudget.withoutALimit())) {
+				case ScriptPreparation.Prepared(PreparedScript prepared) -> outcomeOf(prepared, inputs);
+				case ScriptPreparation.Incorrect _, ScriptPreparation.AboveLimit _, ScriptPreparation.NoFreeThread _ ->
+					new ScriptOutcome.Failed();
+			};
+		}
+		finally {
+			scriptThatIsNotKept.unlock();
+		}
+	}
+
+	/** The code can change the objects of JavaScript that write its result, so the text of the script engine is examined. */
+	private ScriptOutcome outcomeOf(PreparedScript script, Map<String, ?> inputs) {
+		ScriptOutcome outcome = engine.run(script, mostCharacters -> InputsText.of(inputs, mostCharacters));
+		return outcome instanceof ScriptOutcome.Returned(String json) && !RunJson.isValue(json)
+				? new ScriptOutcome.Failed() : outcome;
+	}
+
+	/**
+	 * What makes 2 scripts the same: the code and the names of the inputs in their order. An OpenCelium user can write many
+	 * codes with 1 hash code, and the order of the keys then keeps the map fast.
+	 *
+	 * @param inputs the names with a comma between them, which no name has
+	 */
+	private record ScriptKey(String code, String inputs) implements Comparable<ScriptKey> {
+
+		private static final Comparator<ScriptKey> ORDER = Comparator.comparing(ScriptKey::code)
+			.thenComparing(ScriptKey::inputs);
+
+		static ScriptKey of(String code, List<InputName> inputs) {
+			return new ScriptKey(code, inputs.stream().map(InputName::text).collect(Collectors.joining(",")));
+		}
+
+		@Override
+		public int compareTo(ScriptKey other) {
+			return ORDER.compare(this, other);
+		}
+
+		/** Without the code, because it can hold data of an OpenCelium user. */
+		@Override
+		public String toString() {
+			return "ScriptKey[]";
+		}
+
+	}
+
+}

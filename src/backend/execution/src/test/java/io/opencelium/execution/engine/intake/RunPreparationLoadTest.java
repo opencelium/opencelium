@@ -119,7 +119,7 @@ class RunPreparationLoadTest {
 	}
 
 	private List<ReportedError> errorsOf(JobMessage message) {
-		return preparation.errorsOf(message, AN_HOUR_BEFORE).orElseThrow();
+		return preparation.errorsOf(message, preparation.scriptsOf(message), AN_HOUR_BEFORE).orElseThrow();
 	}
 
 }

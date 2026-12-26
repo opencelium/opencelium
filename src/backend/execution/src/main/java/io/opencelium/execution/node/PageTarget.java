@@ -212,7 +212,7 @@ sealed interface PageTarget {
 
 		@Override
 		public Object givenIn(NodeFields fields, NodeTexts texts) {
-			return texts.givenInTheBody(valueIn(fields));
+			return texts.givenInJson(valueIn(fields));
 		}
 
 		@Override
@@ -220,7 +220,7 @@ sealed interface PageTarget {
 			NodeFields opened = fields;
 			for (int depth = 0; depth <= names.size(); depth++) {
 				Object value = valueAt(opened, depth);
-				Object given = texts.givenInTheBody(value);
+				Object given = texts.givenInJson(value);
 				if (given == RunValue.NULL_OF_A_REFERENCE) {
 					// This is no start value and no object around it, so the invoker can give the start value. Only a form
 					// does not accept it in a field, and the format is not known here.

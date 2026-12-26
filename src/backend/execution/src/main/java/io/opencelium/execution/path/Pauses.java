@@ -1,4 +1,4 @@
-package io.opencelium.execution.engine.shared;
+package io.opencelium.execution.path;
 
 import java.time.Duration;
 import java.util.concurrent.locks.LockSupport;

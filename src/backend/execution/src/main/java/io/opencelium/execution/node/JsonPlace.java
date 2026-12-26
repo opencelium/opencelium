@@ -39,6 +39,11 @@ final class JsonPlace {
 		return field;
 	}
 
+	/** @return the value at this place as a field of its own, for an error */
+	NodeField asField() {
+		return field.partAt(names());
+	}
+
 	/** @return the JSON Pointer of the value in the node */
 	String pointer() {
 		return field.pointer() + NodeField.pointerOf(names());

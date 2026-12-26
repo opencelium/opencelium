@@ -88,7 +88,10 @@ public enum NodeErrorCode {
 	NEW_ADDRESS,
 
 	/** A reference to a secret global variable is at another place than a header of a {@code request} node. */
-	SECRET_PLACE;
+	SECRET_PLACE,
+
+	/** The script of the node gives no value. */
+	SCRIPT_FAILED;
 
 	/** @return the code as the errors of a run have it, for example {@code status-code} */
 	public String text() {

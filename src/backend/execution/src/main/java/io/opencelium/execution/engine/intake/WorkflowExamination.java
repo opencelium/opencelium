@@ -14,9 +14,9 @@ import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.workflow.NodeType;
-import io.opencelium.execution.engine.shared.Pauses;
 import io.opencelium.execution.node.ConditionErrors;
 import io.opencelium.execution.node.NodeAction;
+import io.opencelium.execution.node.PlacedNumber;
 import io.opencelium.execution.node.PlacedPart;
 import io.opencelium.execution.node.PlacedScript;
 import io.opencelium.execution.node.PlacedText;
@@ -24,11 +24,12 @@ import io.opencelium.execution.ocel.Expression;
 import io.opencelium.execution.ocel.ExpressionError;
 import io.opencelium.execution.ocel.ExpressionReader;
 import io.opencelium.execution.ocel.ExpressionResult;
+import io.opencelium.execution.path.Pauses;
 import io.opencelium.execution.reference.ReaderRule;
 import io.opencelium.execution.reference.WorkflowReference;
-import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.script.ScriptForm;
 import io.opencelium.execution.script.ScriptPreparation;
+import io.opencelium.execution.script.ScriptRunner;
 import io.opencelium.execution.script.WaitBudget;
 
 /**
@@ -50,7 +51,7 @@ final class WorkflowExamination {
 	private final NodeAction nodes;
 
 	/** Empty when the host application has no script engine. */
-	private final Optional<RunScriptEngine> scriptEngine;
+	private final Optional<ScriptRunner> scripts;
 
 	private final ReaderRule readerRule;
 
@@ -73,10 +74,9 @@ final class WorkflowExamination {
 	/** {@code true} after the first code above a limit of the run. */
 	private boolean aCodeWasAboveALimit;
 
-	private WorkflowExamination(NodeAction nodes, Optional<RunScriptEngine> scriptEngine, JobMessage message,
-			Clock clock) {
+	private WorkflowExamination(NodeAction nodes, Optional<ScriptRunner> scripts, JobMessage message, Clock clock) {
 		this.nodes = nodes;
-		this.scriptEngine = scriptEngine;
+		this.scripts = scripts;
 		this.readerRule = ReaderRule.of(message.nodes().keySet(), message.order());
 		this.inputs = new NodeInputs(message);
 		this.clock = clock;
@@ -84,19 +84,19 @@ final class WorkflowExamination {
 	}
 
 	/**
-	 * @param nodes        examines the fields of each request
-	 * @param scriptEngine examines the code of each script; empty when the host application has none
-	 * @param message      the data of the run
-	 * @param clock        the clock for the latest start time
+	 * @param nodes   examines the fields of each request
+	 * @param scripts prepares the code of each script for the run; empty when the host application has no script engine
+	 * @param message the data of the run
+	 * @param clock   the clock for the latest start time
 	 * @return the error of all scripts together, and then the errors in the order of the nodes in the workflow,
 	 *         {@value #MAX_ERRORS} or less together; nothing when the latest start time came before the script engine
 	 *         examined each code
 	 */
-	static Optional<List<ReportedError>> errorsOf(NodeAction nodes, Optional<RunScriptEngine> scriptEngine,
-			JobMessage message, Clock clock) {
-		WorkflowExamination examination = new WorkflowExamination(nodes, scriptEngine, message, clock);
+	static Optional<List<ReportedError>> errorsOf(NodeAction nodes, Optional<ScriptRunner> scripts, JobMessage message,
+			Clock clock) {
+		WorkflowExamination examination = new WorkflowExamination(nodes, scripts, message, clock);
 		List<WorkflowNode> workflow = WorkflowNode.allIn(message);
-		if (scriptEngine.isEmpty()) {
+		if (scripts.isEmpty()) {
 			examination.refuseTheScriptsOf(workflow);
 		}
 		for (WorkflowNode node : workflow) {
@@ -158,16 +158,24 @@ final class WorkflowExamination {
 			switch (part) {
 				case PlacedText text -> examineText(node, text, inAScript);
 				case PlacedScript script -> examineScript(node, script);
+				case PlacedNumber number when inAScript ->
+					add(PartErrors.of(node.alias(), number.path(), MistakeCode.NUMBER_IN_SCRIPT, null));
+				case PlacedNumber _ -> {
+					// The action of the node examines the numbers of a request, and a JSON body can have each number.
+				}
 			}
 			pauses.letOtherRunsWork();
 		}
 	}
 
-	/** Examines the inputs, and then the code. The engine cannot run a script, so a script without a mistake is refused. */
+	/**
+	 * Examines the inputs, and then the code. The engine runs only the script of a script node, so another script without a
+	 * mistake is refused.
+	 */
 	private void examineScript(WorkflowNode node, PlacedScript script) {
 		int earlierErrors = errors.size();
 		examineParts(node, script.inputs(), true);
-		if (scriptEngine.isEmpty() || aCodeWasAboveALimit || isComplete()) {
+		if (scripts.isEmpty() || aCodeWasAboveALimit || isComplete()) {
 			return;
 		}
 		Instant now = clock.instant();
@@ -176,10 +184,9 @@ final class WorkflowExamination {
 			return;
 		}
 		WaitBudget untilTheLatestStart = new WaitBudget(Duration.between(now, startBefore));
-		switch (scriptEngine.get()
-			.prepare(script.code(), script.inputNames(), inputs.scriptLimits(), untilTheLatestStart)) {
+		switch (scripts.get().prepare(script.code(), script.inputNames(), untilTheLatestStart)) {
 			case ScriptPreparation.Prepared _ -> {
-				if (errors.size() == earlierErrors) {
+				if (node.type() != NodeType.SCRIPT && errors.size() == earlierErrors) {
 					refuseTheScripts();
 				}
 			}
