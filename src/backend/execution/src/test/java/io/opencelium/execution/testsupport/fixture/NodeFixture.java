@@ -204,7 +204,7 @@ public final class NodeFixture {
 	public static NodeResult send(NodeAction action, PreparedNode node, List<Integer> round, RunValues values,
 			RunKeptValues kept, NodeSecrets secrets) {
 		return switch (action.fill(node, round, values)) {
-			case FilledNode filled -> action.send(filled, kept, secrets);
+			case FilledNode filled -> action.send(filled, kept, secrets, new RunStop());
 			case IncorrectNode incorrect -> incorrect;
 		};
 	}

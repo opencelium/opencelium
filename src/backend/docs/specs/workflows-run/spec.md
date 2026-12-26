@@ -90,7 +90,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 | `running` | The node has no result yet. |
 | `done` | The node has its result. |
 | `failed` | The node has an error. `errors` holds it, with the alias. |
-| `stopped` | The stop procedure ended the node between 2 of its requests. |
+| `stopped` | The stop procedure ended the node before its result, for example between 2 of its requests or during a condition (assumption). |
 
 - `nodes` has each node of the workflow version of the run. It is `null` until the end of the preparation (assumption).
 - `startedAt` is `null` until the start of the flow.

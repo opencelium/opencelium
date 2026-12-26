@@ -7,8 +7,8 @@ import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.workflow.WorkflowRevision;
 
 /**
- * The fields of a stored workflow that the read of a run record needs, while the draft stays in the database. The text
- * of the value shows no user ID and no workflow name.
+ * The fields of a stored workflow that the read of a run record and the stop of a run need, while the draft stays in the
+ * database. The text of the value shows no user ID and no workflow name.
  *
  * @param rule     the owner and the ACL entries of the workflow, for the access level of the OpenCelium user
  * @param workflow the key, the name and the revision number of the workflow

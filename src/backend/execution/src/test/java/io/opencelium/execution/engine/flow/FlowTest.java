@@ -201,7 +201,8 @@ class FlowTest {
 	}
 
 	private static FlowEnd walk(List<OrderEntry> order, FakeNodes nodes, RecordedReports reports) {
-		return new Flow(RUN, nodes, new FakeConditions(), reports, Thread.ofVirtual().factory()).walk(order);
+		return new Flow(RUN, nodes, new FakeConditions(), reports, Thread.ofVirtual().factory(), new StopSign())
+			.walk(order);
 	}
 
 }

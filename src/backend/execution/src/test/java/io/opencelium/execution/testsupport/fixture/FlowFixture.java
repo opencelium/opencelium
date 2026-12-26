@@ -40,8 +40,7 @@ public final class FlowFixture {
 
 	private ThreadFactory branches = Thread.ofPlatform().daemon().factory();
 
-	/** {@code null} for a run that no OpenCelium user stops. */
-	private StopSign stop;
+	private final StopSign stop = new StopSign();
 
 	private FutureTask<FlowEnd> end;
 
@@ -56,8 +55,7 @@ public final class FlowFixture {
 	}
 
 	/** @return the stop sign of the flow, with which the test stops the run as an OpenCelium user does */
-	public StopSign withAStopSign() {
-		stop = new StopSign();
+	public StopSign stopSign() {
 		return stop;
 	}
 
@@ -95,13 +93,8 @@ public final class FlowFixture {
 
 	/** Starts the walk through the order, and does not wait for its end. */
 	public void start(List<OrderEntry> order) {
-		end = new FutureTask<>(() -> newFlow().walk(order));
+		end = new FutureTask<>(() -> new Flow(RUN, nodes, conditions, reports, branches, stop).walk(order));
 		run = Thread.ofVirtual().start(end);
-	}
-
-	private Flow newFlow() {
-		return stop == null ? new Flow(RUN, nodes, conditions, reports, branches)
-				: new Flow(RUN, nodes, conditions, reports, branches, stop);
 	}
 
 	/** Returns when all points hold a thread at the same time. A walk that ends before that fails the test. */

@@ -38,4 +38,9 @@ public sealed interface RunEnd<R> {
 
 	}
 
+	/** The next request did not go out because of the {@link RunStop}. The requests before it can have an effect. */
+	record Stopped<R>() implements RunEnd<R> {
+
+	}
+
 }

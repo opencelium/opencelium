@@ -7,6 +7,9 @@ public enum NodeEndState {
 	DONE,
 
 	/** The node has an error. */
-	FAILED
+	FAILED,
+
+	/** The stop of the run ended the node before its result, for example between 2 of its requests or during a condition. */
+	STOPPED
 
 }

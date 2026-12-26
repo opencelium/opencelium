@@ -102,32 +102,32 @@ final class EngineReports implements RunReports {
 			started.nodeEnded(end.alias(), switch (end.state()) {
 				case DONE -> NodeState.DONE;
 				case FAILED -> NodeState.FAILED;
+				case STOPPED -> NodeState.STOPPED;
 			}, end.statusCode(), end.branch(), now());
 		}
 	}
 
 	/**
-	 * Ends the run at this moment. A run that never started is failed with its errors and with each node as not started. It
-	 * stays as it is when it reached its latest start time, because it is failed since then. This time is no limit for a run
-	 * that started.
+	 * Ends the run at this moment. A run that never started is failed or stopped, with its errors and with each node as not
+	 * started. It stays as it is when it reached its latest start time, because it is failed since then. This time is no
+	 * limit for a run that started.
 	 */
 	@Override
 	public void runEnded(RunEndReport end) {
 		Instant endedAt = now();
 		List<RunError> errors = end.errors().stream().map(RunError::of).toList();
+		RunState state = switch (end.state()) {
+			case COMPLETED -> RunState.COMPLETED;
+			case FAILED -> RunState.FAILED;
+			case STOPPED -> RunState.STOPPED;
+		};
 		StartedRun started = startedRuns.remove(end.run());
 		if (started == null) {
 			openRuns.remove(end.run())
 				.ifPresent(tenant -> writesOf(end.run(), tenant)
-					.add(() -> runs.failWaiting(end.run(), endedAt, errors, end.nodes())));
+					.add(() -> runs.endWaiting(end.run(), state, endedAt, errors, end.nodes())));
 			return;
 		}
-		RunState state = switch (end.state()) {
-			case COMPLETED -> RunState.COMPLETED;
-			case FAILED -> RunState.FAILED;
-			case STOPPED ->
-				throw new UnsupportedOperationException("The run record of a stopped run is not implemented yet.");
-		};
 		Map<String, RunNode> nodes = started.nodesAtTheEnd(endedAt);
 		started.writes().add(() -> runs.end(end.run(), state, started.startedAt(), endedAt, nodes, errors));
 	}

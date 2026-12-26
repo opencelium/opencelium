@@ -52,9 +52,10 @@ class RunController {
 					+ " The engine examines the full workflow before the first request of a run."
 					+ " With 1 mistake or more, the run is failed with all of them, 100 or less, and it sends nothing."
 					+ " Then the nodes execute in sequence. After a node with an error, no later node starts, and the run is"
-					+ " failed with the errors of this node. After the last node, the run is completed. This version of the"
-					+ " engine executes only workflows with raw requests and connector operations: each other run stays"
-					+ " waiting until its latest start time. After the delete of the workflow, its run records do not exist for"
+					+ " failed with the errors of this node. After the last node, the run is completed. After a stop by an"
+					+ " OpenCelium user, an open request comes to its end, no other request goes out, and the run is stopped."
+					+ " This version of the engine executes no loop and no script, so a run of a workflow with one of them is"
+					+ " failed before its first request. After the delete of the workflow, its run records do not exist for"
 					+ " any OpenCelium user.")
 	@ApiResponse(responseCode = "200", description = "The run record.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,

@@ -18,14 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WRN-03, WRN-04, WRN-05 (an open request of another branch). **Status:** done
 
 ## Task 5: feat(core): stop a run
-- **Criteria:** WRN-06 (1 core instance), WRN-07
-- **Read:** plan: Modules and packages, decision 2, Interfaces and contracts (the endpoints, the transport SPI, the run record); architecture: 3.2, 3.4, 6.2, 6.7, decisions 4, 19, 23, 41, 56, 60, 70, 72, 73
-- **Function:** An OpenCelium user with `execute` stops a run. The run record shows the username of the sender and the end state.
-- **Tests:** RunStopTest (unit, `execution.engine`); NodeActionStopTest (unit, `execution.node`), also for a stop before the first request of a node and during a calculation; RunStopIntegrationTest, RunStopAccessIntegrationTest (full application, `core.trigger`)
-- **Hand test:** 1. Run a node of 20 seconds with a node after it, and stop the run; expect 202. 2. Read the run after the 20 seconds; expect `stopped`, `done` and `not-started`. 3. Stop it again; expect 409. 4. Stop a run with only `view`; expect 403. 5. Stop a run during a list; expect no next page.
-- **Size:** approximately 600 lines
-- **Depends on:** tasks 3, 4
-- **Status:** in work
+- **Criteria:** WRN-06 (1 core instance), WRN-07. **Status:** done
 
 ## Task 6: feat(core): show the state of each node during a run
 - **Criteria:** WRN-08, WRN-06 (a second core instance)

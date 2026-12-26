@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <ul>
  * <li>The next node waits without an error and without a report of its start, until an open node ends.</li>
  * <li>A node that waits during an error does not start, also when the error is a fault outside the action of a node. The run
- * still comes to its end.</li>
+ * still comes to its end. The same applies to a stop by an OpenCelium user, and the run is then stopped.</li>
  * <li>A Parallel is no open node. So the branches of many Parallels cannot wait for each other for all time.</li>
  * </ul>
  */
@@ -84,6 +84,21 @@ class OpenNodesTest {
 		points.values().forEach(StopPoint::letItGoOn);
 
 		assertEquals(new FlowEnd(RunEndState.FAILED, List.of(statusCode404(failed))), flow.end());
+		assertEquals(open, started(), "the nodes that started");
+	}
+
+	/** No entry comes after a node, so only the 5 waiting nodes show that the stop prevented something. */
+	@Test
+	void walkGivesStoppedAndStartsNoWaitingNodeWhenTheUserStopsTheRunDuringTheWait() throws Exception {
+		StopSign stop = flow.stopSign();
+		startWithOpenNodes(25, _ -> new NodeOutcome.Done(200));
+		Set<String> open = openNodes();
+		assertEquals(20, open.size(), "the open nodes");
+
+		stop.stopByUser();
+		points.values().forEach(StopPoint::letItGoOn);
+
+		assertEquals(new FlowEnd(RunEndState.STOPPED, List.of()), flow.end());
 		assertEquals(open, started(), "the nodes that started");
 	}
 

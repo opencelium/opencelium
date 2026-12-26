@@ -1,11 +1,13 @@
 /**
- * The triggers of the workflows: what starts a run. The feature has 1 trigger, the request of an OpenCelium user. A
- * trigger holds no rule of a start: the feature {@code dispatch} holds these rules, the same for each trigger.
+ * The triggers of the workflows: what starts a run. The feature has 1 trigger, the request of an OpenCelium user. It also
+ * has the stop of a run by an OpenCelium user. It holds no rule of a start or of a stop: the feature {@code dispatch} holds
+ * these rules, the same for each trigger.
  * <p>
  * <b>API for other features:</b> none.
  * <p>
- * <b>Endpoint:</b> {@code RunStartController}: the start of 1 workflow. It answers with the run record in the JSON form of
- * the feature {@code monitoring}, the same as the read of a run record.
+ * <b>Endpoints:</b> {@code RunStartController}: the start of 1 workflow. {@code RunStopController}: the stop of 1 run. The 2
+ * endpoints answer with the run record in the JSON form of the feature {@code monitoring}, the same as the read of a run
+ * record.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

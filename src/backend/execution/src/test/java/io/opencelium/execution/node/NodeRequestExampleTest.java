@@ -31,6 +31,7 @@ import io.opencelium.common.invoker.Pagination;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.authentication.RunKeptValues;
+import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.data.RunStart;
 import io.opencelium.execution.path.EvaluationThreads;
@@ -792,7 +793,7 @@ class NodeRequestExampleTest {
 				externalSystem.resetRequests();
 				NodeResult result = switch (action.fill(prepared, List.of(), data.viewOf(alias, List.of()))) {
 					case FilledNode filled ->
-						action.send(filled, kept, FakeNodeSecrets.withProtectedValue("password", PASSWORD));
+						action.send(filled, kept, FakeNodeSecrets.withProtectedValue("password", PASSWORD), new RunStop());
 					case IncorrectNode incorrect -> incorrect;
 				};
 				if (result instanceof NodeResult.Done(ReceivedResponse response, FilledRequest request)) {

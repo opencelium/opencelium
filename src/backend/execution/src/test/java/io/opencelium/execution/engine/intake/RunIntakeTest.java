@@ -140,6 +140,24 @@ class RunIntakeTest {
 		assertEquals(List.of(), reports.refused());
 	}
 
+	/** The stop is the first reason, so it gives the end state. The report still shows each mistake of the workflow. */
+	@Test
+	void startReportsTheStoppedRunWithBothErrorsWhenTheStopComesBeforeTheExaminationOfAWorkflowWith2Mistakes()
+			throws Exception {
+		RunIntake intake = intakeAt(BEFORE_THE_LATEST_START_TIME);
+		intake.start(core.seal(aWorkflowWith2Mistakes()));
+
+		intake.stop(RUN);
+		threads.runToTheEnd();
+
+		RunEndReport end = singleEnd();
+		assertEquals(RunEndState.STOPPED, end.state());
+		assertErrors(end.errors(), "loop_1 /draft/nodes/loop_1 loop-not-supported",
+				"getTickets_1 /draft/nodes/getTickets_1/method incorrect-value");
+		assertEquals(List.of("createCI_1", "getTickets_1", "loop_1", "sendReport_1"),
+				end.nodes().stream().sorted().toList());
+	}
+
 	@Test
 	void startReports100ErrorsAndEachNodeWhenTheWorkflowHas101Mistakes() throws Exception {
 		start(WorkflowFixture.withIncorrectRequests(101).jobMessage());

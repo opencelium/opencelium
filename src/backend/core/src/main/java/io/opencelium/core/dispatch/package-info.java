@@ -1,22 +1,25 @@
 /**
- * The start of the runs of the workflows. The feature examines if the sender can start the workflow, and if the owner
- * of the workflow can do the run: the owner is not locked, it can use the connector of each node and each global
- * variable that a node names, and each required item of these connectors has a value. It calculates the latest start
- * time of the run, and asks the feature {@code monitoring} for the run record, also for a run that failed at these
- * checks. For a run that waits, it gathers the data of the job message, also the global proxy for the nodes that send a
- * request without a connector, gets the sealed bytes from the feature {@code secrets}, and gives them to the transport.
- * It limits the starts at the same time, the size of 1 job message, and the size of the job messages of all waiting
- * runs together. It makes the engine that runs in the process of core, and the transport to it, which it uses only
- * while the settings have no broker host. It also declares the installation settings with the limits of a run: the
- * longest wait for the start, the 2 limits of the size of the job messages, the limits of the execution data (the
- * values that the nodes of a run read from the results of earlier nodes), the limits of the calculation of an
- * expression, and the limit of the pages of a list that 1 node reads.
+ * The start and the stop of the runs of the workflows. The feature examines if the sender can start the workflow,
+ * and if the owner of the workflow can do the run: the owner is not locked, it can use the connector of each node
+ * and each global variable that a node names, and each required item of these connectors has a value. It calculates
+ * the latest start time of the run, and asks the feature {@code monitoring} for the run record, also for a run that
+ * failed at these checks. For a run that waits, it gathers the data of the job message, also the global proxy for
+ * the nodes that send a request without a connector, gets the sealed bytes from the feature {@code secrets}, and
+ * gives them to the transport. It limits the starts at the same time, the size of 1 job message, and the size of the
+ * job messages of all waiting runs together. For a stop, it asks the feature {@code monitoring} to keep the stop in
+ * the run record, and then gives the stop to the transport. It makes the engine that runs in the process of core,
+ * and the transport to it, which a start uses only while the settings have no broker host. It also declares the
+ * installation settings with the limits of a run: the longest wait for the start, the 2 limits of the size of the
+ * job messages, the limits of the execution data (the values that the nodes of a run read from the results of
+ * earlier nodes), the limits of the calculation of an expression, and the limit of the pages of a list that 1 node
+ * reads.
  * <p>
  * <b>API for other features:</b> {@code RunStartService}, the start of 1 workflow, for each trigger. A trigger must
- * handle its {@code StartsBusyException}, because such a start leaves no run record. The settings feature collects the
- * setting definitions as beans, and an installation admin reads and changes their values through the settings API.
+ * handle its {@code StartsBusyException}, because such a start leaves no run record. {@code RunStopService} is the
+ * stop of 1 run, with its {@code RunStopResult}. The settings feature collects the setting definitions as beans, and
+ * an installation admin reads and changes their values through the settings API.
  * <p>
- * <b>Endpoints:</b> none. The feature {@code trigger} has the endpoint of the start.
+ * <b>Endpoints:</b> none. The feature {@code trigger} has the endpoints of the start and of the stop.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

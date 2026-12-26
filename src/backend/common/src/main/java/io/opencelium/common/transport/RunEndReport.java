@@ -8,9 +8,10 @@ import java.util.Objects;
  *
  * @param run    the run ID
  * @param state  the state after the end
- * @param errors the reasons of a failed run, {@value #MAX_ERRORS} or less
- * @param nodes  the alias of each node of the workflow for a run that fails before its start: it has no other report, and
- *               no node started. Empty for a run that started, because the report of its start names the nodes.
+ * @param errors the reasons of a failed run, or the errors of a stopped run that came after its stop,
+ *               {@value #MAX_ERRORS} or less
+ * @param nodes  the alias of each node of the workflow for a run that fails or is stopped before its start: it has no other
+ *               report, and no node started. Empty for a run that started, because the report of its start names the nodes.
  */
 public record RunEndReport(String run, RunEndState state, List<ReportedError> errors, List<String> nodes) {
 

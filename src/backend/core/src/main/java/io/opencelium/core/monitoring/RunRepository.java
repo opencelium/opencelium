@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 
 import io.opencelium.core.monitoring.RunDocument.StoredError;
 import io.opencelium.core.monitoring.RunDocument.StoredNode;
+import io.opencelium.core.monitoring.RunDocument.StoredStop;
 import io.opencelium.core.tenant.TenantDocuments;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -56,24 +57,45 @@ class RunRepository {
 	 * @param errors  the reasons
 	 */
 	void failWaiting(String id, Instant endedAt, List<RunError> errors) {
-		failWaiting(id, endedAt, errors, new Update());
+		endWaiting(id, RunState.FAILED, endedAt, errors, new Update());
 	}
 
 	/**
-	 * Changes a run that waits into a failed run as {@link #failWaiting(String, Instant, List)} does, and keeps the nodes of
-	 * its workflow in the same operation.
+	 * Ends a run that waits as {@link #failWaiting} does, and keeps the nodes of its workflow in the same operation.
 	 *
+	 * @param state the end state
 	 * @param nodes the alias of each node, which the run did not start
 	 */
-	void failWaiting(String id, Instant endedAt, List<RunError> errors, List<String> nodes) {
-		failWaiting(id, endedAt, errors, new Update().set(RunDocument.NODES, notStarted(nodes)));
+	void endWaiting(String id, RunState state, Instant endedAt, List<RunError> errors, List<String> nodes) {
+		endWaiting(id, state, endedAt, errors, new Update().set(RunDocument.NODES, notStarted(nodes)));
 	}
 
-	private void failWaiting(String id, Instant endedAt, List<RunError> errors, Update change) {
+	private void endWaiting(String id, RunState state, Instant endedAt, List<RunError> errors, Update change) {
 		change(where(RunDocument.ID).is(id)
 			.and(RunDocument.START_BEFORE).gt(endedAt)
-			.andOperator(where(RunDocument.STATE).is(RunState.WAITING.text())), RunState.FAILED,
+			.andOperator(where(RunDocument.STATE).is(RunState.WAITING.text())), state,
 				ended(change, endedAt, errors));
+	}
+
+	/**
+	 * Keeps the stop of a run that did not end and that has no stop yet, in 1 operation of the database. So the first one of
+	 * 2 stops at the same time stays, and a run that ends at the same time has the stop only when the stop came first. The
+	 * state does not change. The condition examines the latest start time of a run that waits, because the database keeps the
+	 * state of a run that did not start before it.
+	 *
+	 * @param id   the run ID
+	 * @param stop the stop, with its time in milliseconds
+	 * @return {@code true} when the run record has this stop now; {@code false} when nothing changed, because the run of the
+	 *         current tenant ended, has a stop already or does not exist
+	 */
+	boolean keepStop(String id, StopRequest stop) {
+		return documents.update(RunDocument.class,
+				where(RunDocument.ID).is(id)
+					.and(RunDocument.STOP).is(null)
+					.orOperator(where(RunDocument.STATE).is(RunState.RUNNING.text()),
+							where(RunDocument.STATE).is(RunState.WAITING.text())
+								.and(RunDocument.START_BEFORE).gt(stop.requestedAt())),
+				new Update().set(RunDocument.STOP, StoredStop.of(stop))) > 0;
 	}
 
 	/**
@@ -99,7 +121,7 @@ class RunRepository {
 	 * @param startedAt the start of the run, in milliseconds
 	 * @param endedAt   the end of the run, in milliseconds
 	 * @param nodes     each node at the end of the run, by its alias
-	 * @param errors    the reasons of a failed run; empty for a completed run
+	 * @param errors    the reasons of a failed run, or the errors of a stopped run after its stop; empty for a completed run
 	 */
 	void end(String id, RunState state, Instant startedAt, Instant endedAt, Map<String, RunNode> nodes,
 			List<RunError> errors) {

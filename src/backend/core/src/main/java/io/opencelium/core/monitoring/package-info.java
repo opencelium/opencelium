@@ -3,8 +3,9 @@
  * state of the run with the reasons of a failure.
  * <p>
  * <b>API for other features:</b> {@code RunService} keeps the run record of a new run, which waits for its start or
- * which failed at the checks before the run. {@code RunView} is a run record with the state of the moment, with its
- * values {@code StartedBy}, {@code RunState}, {@code RunNode}, {@code NodeState} and {@code RunError}.
+ * which failed at the checks before the run. It also examines who can stop a run, and keeps the stop. {@code RunView} is a run
+ * record with the state of the moment, with its values {@code StartedBy}, {@code RunState}, {@code StopRequest},
+ * {@code RunNode}, {@code NodeState} and {@code RunError}.
  * {@code RunResponse} is its JSON form, for each endpoint that answers with a run record.
  * <p>
  * <b>Contract for the engine:</b> {@code EngineReports} implements the reports of the module {@code common}. The engine
@@ -15,7 +16,7 @@
  * run, which the workflow feature examines: a run record has no ACL entries of its own.
  * <p>
  * The feature keeps the run records in the collection {@code runs}, and no other feature reads or changes them. It starts
- * no run: the feature {@code dispatch} does that, and asks this feature for the run record.
+ * no run and gives no stop to the engine: the feature {@code dispatch} does that, and asks this feature for the run record.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

@@ -21,7 +21,7 @@ import io.opencelium.core.workflow.WorkflowLookup;
 import io.opencelium.core.workflow.WorkflowRevision;
 
 /**
- * The run records of the current tenant: the write at a start, the read, and the state of a run.
+ * The run records of the current tenant: the write at a start and at a stop, the read, and the state of a run.
  * <p>
  * A run that waits is failed from its latest start time on. This time is no limit for a run that started. No task changes
  * the run record at that time. This service calculates the state from the clock each time that it gives a run record, so
@@ -31,6 +31,9 @@ import io.opencelium.core.workflow.WorkflowRevision;
  * A run that ended has its end state in the database, with its end and its errors. This is also a run that failed at its
  * start, or whose job message or workflow the engine refused. The clock does not change it, and core does not start it
  * again.
+ * <p>
+ * A stop changes no state here. The run record keeps the sender and the time of the stop, and the engine reports the end
+ * of the run later. That end can be the usual one, when the stop came too late to prevent something.
  */
 @Service
 public class RunService {
@@ -129,7 +132,7 @@ public class RunService {
 		RunDocument run = new RunDocument(id, currentTenant.get().value(), workflow.key(), workflow.name(),
 				workflow.revision(), startedBy.kind(), startedBy.username(), state.text(),
 				requestedAt.truncatedTo(ChronoUnit.MILLIS), startBefore.truncatedTo(ChronoUnit.MILLIS), null, endedAt, null,
-				errors.stream().map(StoredError::of).toList());
+				null, errors.stream().map(StoredError::of).toList());
 		runs.insert(run);
 		return viewOf(run);
 	}
@@ -153,6 +156,56 @@ public class RunService {
 	}
 
 	/**
+	 * Examines the access of an OpenCelium user who stops a run. The sender needs the access level
+	 * {@link AccessLevel#EXECUTE} or a higher one on the workflow of the run. The rules for the sender are the ones of a
+	 * start.
+	 *
+	 * @param sender the OpenCelium user who stops the run
+	 * @param run    the run ID
+	 * @return {@code true} also for a run that ended; {@code false} in the 3 cases in which a read gives nothing, so that
+	 *         the caller cannot tell them apart
+	 * @throws org.springframework.security.access.AccessDeniedException as {@link WorkflowLookup#findForStop} says
+	 * @throws org.springframework.security.core.AuthenticationException as {@link WorkflowLookup#findForStop} says
+	 * @throws org.springframework.data.mapping.MappingException         when the stored run record is damaged
+	 * @throws IllegalStateException                                     when a stored ACL entry of the workflow is
+	 *                                                                   unreadable
+	 */
+	public boolean canStop(UserPrincipal sender, String run) {
+		return runs.findById(run)
+			.filter(stored -> workflows.findForStop(sender, stored.workflowKey()).isPresent())
+			.isPresent();
+	}
+
+	/**
+	 * Keeps the stop of a run that did not end, at this moment. The first stop stays: a later one changes nothing and gives
+	 * the run record with the first one. The caller examined the access of the sender with {@link #canStop}. The caller
+	 * gives the stop to the engine only after this call, so that the run record of each stopped run names the sender.
+	 *
+	 * @param run      the run ID
+	 * @param username the current username of the OpenCelium user who stops the run
+	 * @return the run record with the first stop. A run that ended directly after the write has its end state in it. Nothing
+	 *         when the run ended before the stop, also at its latest start time, and the run record is as it was.
+	 * @throws org.springframework.data.mapping.MappingException when the stored run record is damaged
+	 * @throws IllegalStateException                             when a stored value of the run record is unreadable
+	 */
+	public Optional<RunView> keepStop(String run, String username) {
+		StopRequest stop = new StopRequest(username, clock.instant().truncatedTo(ChronoUnit.MILLIS));
+		Optional<RunView> stopped = tryToKeepStop(run, stop);
+		if (stopped.isPresent() && stopped.get().stop() == null) {
+			// The late write of the start of the run came between the refused stop and the read. The run cannot wait again, so
+			// the second try finds an open run or its end.
+			stopped = tryToKeepStop(run, stop);
+		}
+		return stopped;
+	}
+
+	/** @return the run record after the try, without a stop when the run started during it; nothing for a run that ended */
+	private Optional<RunView> tryToKeepStop(String run, StopRequest stop) {
+		boolean kept = runs.keepStop(run, stop);
+		return runs.findById(run).map(this::viewOf).filter(current -> kept || !current.state().isEnd());
+	}
+
+	/**
 	 * The only place that calculates the state of a run. A run that started keeps its stored state, and so does a run that
 	 * ended. A run that waits is failed at the latest start time itself and after it.
 	 */
@@ -160,7 +213,7 @@ public class RunService {
 		RunState state = RunState.of(stored.state())
 			.orElseThrow(() -> new IllegalStateException("A stored run record has an unknown state."));
 		return switch (state) {
-			case RUNNING, COMPLETED, FAILED -> viewOf(stored, state, stored.endedAt(),
+			case RUNNING, COMPLETED, FAILED, STOPPED -> viewOf(stored, state, stored.endedAt(),
 					stored.errors().stream().map(StoredError::toError).toList());
 			case WAITING -> clock.instant().isBefore(stored.startBefore())
 					? viewOf(stored, RunState.WAITING, null, List.of())
@@ -172,7 +225,8 @@ public class RunService {
 		return new RunView(stored.id(),
 				new WorkflowRevision(stored.workflowKey(), stored.workflowName(), stored.workflowRevision()),
 				new StartedBy(stored.startedByKind(), stored.startedByUsername()), stored.requestedAt(),
-				stored.startBefore(), state, stored.startedAt(), endedAt, nodesOf(stored.nodes()), errors);
+				stored.startBefore(), state, stored.startedAt(), endedAt,
+				stored.stop() == null ? null : stored.stop().toStop(), nodesOf(stored.nodes()), errors);
 	}
 
 	private static Map<String, RunNode> nodesOf(Map<String, StoredNode> stored) {

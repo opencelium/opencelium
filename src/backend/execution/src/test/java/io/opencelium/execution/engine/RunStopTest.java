@@ -90,7 +90,7 @@ class RunStopTest {
 
 	private final FlowFixture flow = new FlowFixture();
 
-	private final StopSign stop = flow.withAStopSign();
+	private final StopSign stop = flow.stopSign();
 
 	private final SealedJobMessages core = new SealedJobMessages();
 

@@ -17,6 +17,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
@@ -335,7 +336,8 @@ class NodeLogTest {
 			return switch (action.fill(prepared, List.of(37), values)) {
 				case FilledNode filled -> {
 					assertFalse(filled.toString().contains(secret), "the value in the text of the filled node");
-					yield action.send(filled, aRun(), FakeNodeSecrets.withProtectedValue("password", secret));
+					yield action.send(filled, aRun(), FakeNodeSecrets.withProtectedValue("password", secret),
+							new RunStop());
 				}
 				case IncorrectNode incorrect -> incorrect;
 			};
