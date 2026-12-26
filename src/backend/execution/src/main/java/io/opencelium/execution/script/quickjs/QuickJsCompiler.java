@@ -41,7 +41,8 @@ final class QuickJsCompiler {
 
 	private static CompileResult compiled(String module, String code, long memoryBytes) {
 		ByteArrayOutputStream errors = QuickJsSandbox.output();
-		try (Engine engine = QuickJsSandbox.with(memoryBytes, errors).build()) {
+		// The error output tells when a compile has no memory.
+		try (Engine engine = QuickJsSandbox.with(memoryBytes, () -> { }, errors).build()) {
 			int compiled = engine.compileRaw(module.getBytes(StandardCharsets.UTF_8));
 			return new CompileResult.Compiled(engine.readCompiled(compiled));
 		}

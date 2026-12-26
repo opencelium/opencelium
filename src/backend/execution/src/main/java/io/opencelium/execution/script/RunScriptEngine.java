@@ -43,9 +43,10 @@ public interface RunScriptEngine {
 	 * @param inputs gives a JSON object with the value of each input by its name. The text is a part of the memory of the
 	 *               script, so the script engine asks for it 1 time when the script has its memory, possibly on another
 	 *               thread. It gives the most characters that the text can have. Nothing comes back for a longer text, and
-	 *               the script then failed without a start of the code.
-	 * @return the value that the code returns, as {@code JSON.stringify} writes it, or the failure. The code can change the
-	 *         objects of JavaScript that write this text, so the text is possibly no JSON.
+	 *               the script is then above its memory limit without a start of the code.
+	 * @return the value that the code returns, as {@code JSON.stringify} writes it, or why the script gave none. The code can
+	 *         change the objects of JavaScript that write this text and its own error, so the text is possibly no JSON, the
+	 *         error name possibly no name of JavaScript, and the line possibly outside the code.
 	 * @throws CancellationException as {@link ScriptEngine#check} throws it
 	 * @throws IllegalStateException as {@link ScriptEngine#check} throws it
 	 */

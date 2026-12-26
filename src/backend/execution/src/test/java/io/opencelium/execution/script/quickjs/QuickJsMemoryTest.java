@@ -34,6 +34,7 @@ import static io.opencelium.execution.testsupport.fixture.ResponseFixture.MB;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.jsonOfNumberedItems;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -434,6 +435,18 @@ class QuickJsMemoryTest {
 
 		assertEquals(CancellationException.class, waiting.failure().getClass());
 		assertEquals(CancellationException.class, slow.failure().getClass());
+	}
+
+	/** The close interrupts the write of the inputs, so their text is missing. This is no limit of the script. */
+	@Test
+	void runThrowsCancellationExceptionWhenTheScriptEngineClosesDuringTheWriteOfTheInputs() {
+		QuickJsScriptEngine engine = warmProcessWith(1024);
+		PreparedScript script = prepared(engine, SMALL_CODE, 5, 32);
+
+		assertThrows(CancellationException.class, () -> engine.run(script, _ -> {
+			engine.close();
+			return Optional.empty();
+		}));
 	}
 
 	private static QuickJsScriptEngine processWith(int processors, long memoryMb) {

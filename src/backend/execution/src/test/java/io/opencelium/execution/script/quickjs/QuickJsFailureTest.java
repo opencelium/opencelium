@@ -157,6 +157,9 @@ class QuickJsFailureTest {
 				arguments("a standard name with small letters", anErrorWith("failure.name = 'typeerror';")),
 				arguments("an empty name", anErrorWith("failure.name = '';")),
 				arguments("a very long name", anErrorWith("failure.name = title.repeat(1000000);")),
+				arguments("half of a character", anErrorWith("failure.name = '\\uD800';")),
+				arguments("a very long name whose limit cuts a character",
+						anErrorWith("failure.name = 'x' + '\\uD83D\\uDE00'.repeat(2000);")),
 				arguments("no name", anErrorWith("failure.name = undefined;")),
 				arguments("a list as the name", anErrorWith("failure.name = [title];")),
 				arguments("a symbol as the name", anErrorWith("failure.name = Symbol(title);")),
@@ -221,6 +224,7 @@ class QuickJsFailureTest {
 						"failure.stack = '    at script (function.mjs:99999999999999999999:1)';"),
 				arguments("a value of the run", "failure.stack = title;"),
 				arguments("a number", "failure.stack = 999;"),
+				arguments("half of a character", "failure.stack = '\\uD800';"),
 				arguments("nothing", "delete failure.stack;"),
 				arguments("a text form that stops with an error", "failure.stack = { toString() { throw title; } };"),
 				arguments("a read that stops with an error",
@@ -249,6 +253,22 @@ class QuickJsFailureTest {
 				arguments("a field of each object",
 						"Object.prototype.toJSON = () => title; Object.prototype.stack = title; Object.prototype.line = 999;"),
 				arguments("a deleted class", "delete globalThis.TypeError; delete globalThis.Error;"));
+	}
+
+	/** Such a function would get the functions on the call stack, also the ones of our own code around the script. */
+	@Test
+	void runGivesNoCallToTheCodeWhenTheCodeSetsAFunctionForThePlaceOfAnError() {
+		assertEquals(new ScriptOutcome.Returned("0"), run("""
+				let calls = 0;
+				Error.prepareStackTrace = () => { calls++; return ''; };
+				try { null.x; } catch (failure) { failure.stack; }
+				return calls;"""));
+	}
+
+	/** The code cannot remove the line from its error with the limit for the calls in the text of the place. */
+	@Test
+	void runGivesTheLineWhenTheCodeSetsTheMostCallsOfAnErrorToZero() {
+		assertEquals(new ScriptOutcome.Failed("TypeError", 2), failureOf("Error.stackTraceLimit = 0;\nnull.x;"));
 	}
 
 	/** Each argument: the kind of the calls, and the code. */

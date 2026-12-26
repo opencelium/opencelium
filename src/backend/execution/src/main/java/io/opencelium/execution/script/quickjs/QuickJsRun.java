@@ -1,22 +1,28 @@
 package io.opencelium.execution.script.quickjs;
 
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongFunction;
 
 import io.opencelium.execution.script.ScriptOutcome;
 import io.roastedroot.quickjs4j.core.Builtins;
 import io.roastedroot.quickjs4j.core.Engine;
 import io.roastedroot.quickjs4j.core.GuestException;
-import run.endive.runtime.TrapException;
-import run.endive.runtime.WasmRuntimeException;
+import run.endive.runtime.WasmInterruptedException;
 import run.endive.wasm.WasmEngineException;
 
 /**
- * Runs a compiled script 1 time in a new sandbox on the current thread. An interrupt of the thread stops it before its end:
- * during the write of the inputs without a start, and later with an exception of the sandbox.
+ * Runs a compiled script 1 time in a new sandbox on the current thread. An interrupt of the thread stops it before its end
+ * with an exception, also during the write of the inputs.
  * <p>
- * The sandbox has 2 host functions: one gives the inputs of this script, and the other one gets its result. Only our own
- * code in the sandbox knows them. Code that finds a way to them can read only its own inputs and give only its own result.
+ * The sandbox has 4 host functions: one gives the inputs of this script, and each other one gets an end of it, its result or
+ * its error. Only our own code in the sandbox knows them. Code that finds a way to them can read only its own inputs and
+ * give only its own end.
+ * <p>
+ * The code can throw the same error as QuickJS without memory, and it can also catch that error and go on. So a script is
+ * above its memory only when 2 things are true: the sandbox did not get more memory, and the script ended with such an error
+ * or with a failure of the sandbox itself.
  */
 final class QuickJsRun {
 
@@ -26,6 +32,12 @@ final class QuickJsRun {
 	 * write of the text, also when each character has 2 bytes.
 	 */
 	private static final int COPIES_OF_THE_INPUTS = 4;
+
+	/**
+	 * The end of code with too many calls in each other. The sandbox itself ends then, so JavaScript gives no error. The
+	 * name is the one that JavaScript has for this error.
+	 */
+	private static final RunResult TOO_MANY_CALLS = new RunResult.Ended(new ScriptOutcome.Failed("RangeError", null));
 
 	private QuickJsRun() {
 	}
@@ -38,13 +50,18 @@ final class QuickJsRun {
 	 * @param inputs      gives the JSON object with the value of each input, or nothing when the text would have more
 	 *                    characters than the number that it gets
 	 * @param memoryBytes the memory of the script
-	 * @return the result as the sandbox gives it, or {@link ScriptOutcome.Failed}, also for too little memory
+	 * @return the result or the error as the sandbox gives it, or that the memory is not sufficient
+	 * @throws CancellationException when the thread is interrupted before the start of the sandbox
 	 */
-	static ScriptOutcome of(byte[] bytecode, LongFunction<Optional<String>> inputs, long memoryBytes) {
-		return inputs.apply(memoryBytes / COPIES_OF_THE_INPUTS)
-			.filter(text -> bytesDuringTheChangeIntoUtf8(text) <= memoryBytes)
+	static RunResult of(byte[] bytecode, LongFunction<Optional<String>> inputs, long memoryBytes) {
+		Optional<String> written = inputs.apply(memoryBytes / COPIES_OF_THE_INPUTS);
+		if (Thread.currentThread().isInterrupted()) {
+			// The text is then possibly missing for this reason, and not because it is too long.
+			throw new CancellationException();
+		}
+		return written.filter(text -> bytesDuringTheChangeIntoUtf8(text) <= memoryBytes)
 			.map(text -> inASandbox(bytecode, text, memoryBytes - bytesOf(text)))
-			.orElseGet(ScriptOutcome.Failed::new);
+			.orElseGet(RunResult.AboveMemory::new);
 	}
 
 	/** The JVM keeps a text with 1 byte for each character, or with 2 when 1 character or more is not in ISO 8859-1. */
@@ -73,45 +90,68 @@ final class QuickJsRun {
 			.sum();
 	}
 
-	private static ScriptOutcome inASandbox(byte[] bytecode, String inputs, long memoryBytes) {
+	private static RunResult inASandbox(byte[] bytecode, String inputs, long memoryBytes) {
+		AtomicBoolean noMoreMemory = new AtomicBoolean();
 		Builtins host = Builtins.builder(ScriptModule.HOST)
 			.addVoidToString(ScriptModule.INPUTS, () -> inputs)
-			.addStringToVoid(ScriptModule.RESULT, result -> {
-				throw new ScriptEnd(result);
+			.addStringToVoid(ScriptModule.RESULT, json -> {
+				throw new ScriptEnd(new RunResult.Ended(
+						json.isEmpty() ? new ScriptOutcome.WrongResult() : new ScriptOutcome.Returned(json)));
+			})
+			.addStringToVoid(ScriptModule.ERROR, error -> {
+				throw new ScriptEnd(endWith(error));
+			})
+			.addStringToVoid(ScriptModule.POSSIBLE_MEMORY_ERROR, error -> {
+				throw new ScriptEnd(noMoreMemory.get() ? new RunResult.AboveMemory() : endWith(error));
 			})
 			.build();
-		try (Engine engine = QuickJsSandbox.with(memoryBytes, QuickJsSandbox.output()).addBuiltins(host).build()) {
+		try (Engine engine = QuickJsSandbox.with(memoryBytes, () -> noMoreMemory.set(true), QuickJsSandbox.output())
+			.addBuiltins(host)
+			.build()) {
 			engine.exec(engine.writeCompiled(bytecode));
 		}
 		catch (ScriptEnd end) {
-			return end.result.isEmpty() ? new ScriptOutcome.Failed() : new ScriptOutcome.Returned(end.result);
+			return end.result;
 		}
-		catch (GuestException | TrapException | WasmRuntimeException _) {
-			// A trap of the sandbox, which had no memory for the inputs, for the script or for its result. The library does
-			// not see that the inputs have no memory, and it writes them to the address 0. This goes past the end of the
-			// sandbox, or over the data of QuickJS. QuickJS then reads an address from this text at its next step. A JSON
-			// text has no byte below 0x20, so this address is at 514 MB or more, and no sandbox is so large before the start
-			// of the code. The message can hold a text of the script.
-			return new ScriptOutcome.Failed();
+		catch (WasmInterruptedException stopped) {
+			throw stopped;
 		}
-		catch (WasmEngineException ex) {
-			if (QuickJsSandbox.isTooDeep(ex)) {
-				return new ScriptOutcome.Failed();
-			}
-			throw ex;
+		catch (GuestException | WasmEngineException failure) {
+			return resultOf(failure, noMoreMemory.get());
 		}
 		throw new IllegalStateException("The sandbox ended without a result of the script.");
 	}
 
-	/** Ends the sandbox at the result of the script, so that no work of a Promise runs after it. */
+	private static RunResult endWith(String error) {
+		return new RunResult.Ended(QuickJsErrorText.outcomeOf(error));
+	}
+
+	/**
+	 * Gives the result of a script whose sandbox failed. A sandbox without memory comes first, because it can fail with an
+	 * address below zero, as too many calls do. For example, the library does not see that the inputs have no memory, and it
+	 * writes them to the address 0, over the data of QuickJS. QuickJS then reads an address from this text at its next step.
+	 *
+	 * @param failure      its message can hold a text of the script
+	 * @param noMoreMemory {@code true} when the sandbox did not get more memory
+	 */
+	private static RunResult resultOf(RuntimeException failure, boolean noMoreMemory) {
+		if (noMoreMemory) {
+			return new RunResult.AboveMemory();
+		}
+		if (failure instanceof WasmEngineException ofTheSandbox && QuickJsSandbox.isTooDeep(ofTheSandbox)) {
+			return TOO_MANY_CALLS;
+		}
+		throw failure;
+	}
+
+	/** Ends the sandbox at the end of the script, so that no work of a Promise runs after it. */
 	private static final class ScriptEnd extends RuntimeException {
 
 		private static final long serialVersionUID = 1L;
 
-		private final String result;
+		private final transient RunResult result;
 
-		/** @param result the JSON text of the result; empty when the script gave no value */
-		ScriptEnd(String result) {
+		ScriptEnd(RunResult result) {
 			super(null, null, false, false);
 			this.result = result;
 		}

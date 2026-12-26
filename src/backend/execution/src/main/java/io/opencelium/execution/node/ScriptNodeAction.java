@@ -71,8 +71,7 @@ public final class ScriptNodeAction {
 				case ScriptOutcome.Returned(String json) -> {
 					return new ScriptNodeResult.Done(json);
 				}
-				case ScriptOutcome.Failed _ -> errors.scriptWithoutAValue();
-				case ScriptOutcome.WrongResult _, ScriptOutcome.AboveLimit _ -> throw new UnsupportedOperationException();
+				case ScriptOutcome.NoValue reason -> errors.scriptWithoutAValue(NodeField.SCRIPT, reason);
 			}
 		}
 		return new IncorrectNode(errors.list());

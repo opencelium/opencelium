@@ -79,6 +79,12 @@ class QuickJsRunTest {
 				arguments("function twice(n) { return 2 * n; }\nreturn [1, 2].map(twice);", "[2, 4]"));
 	}
 
+	/** Half of a character has no form in UTF-8. The code can write it into the JSON text only as raw JSON. */
+	@Test
+	void runGivesAResultWithoutHalfOfACharacterWhenTheCodeWritesItAsRawJson() {
+		assertEquals(new ScriptOutcome.Returned("[\"x\uFFFD\"]"), run("return [JSON.rawJSON('\"x\\uD800\"')];", "{}"));
+	}
+
 	@Test
 	void runGivesTheCodeEachInputAsAVariableWithItsJsonTypeWhenTheScriptHasInputs() {
 		String inputs = """

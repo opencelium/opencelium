@@ -69,6 +69,7 @@ The engine runs each script node and each `$oc_script` object in the script engi
 | `above-limit` | The script is above a limit. |
 
 - The error name is a standard name of JavaScript, for example `TypeError` or `ReferenceError`. Each other name gives `Error`, because the code can put a value of the run into a name.
+- With QuickJS, some errors have no `line` or have the line of an earlier part of the code, for example an error in a `return`.
 - Too many calls in each other give `script-failed` with `RangeError`, as in Node.js. With QuickJS, this error has no `line`.
 - The `message` tells the cause and the repair. It never has the error text of the script. The reason: each OpenCelium user with `view` can read the run record.
 - An error of a script makes its node incorrect. The node sends no request, and the run fails.

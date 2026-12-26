@@ -4,11 +4,13 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
 import io.opencelium.execution.path.RunJson;
+import io.opencelium.execution.script.ScriptOutcome.Limit;
 
 /**
  * Prepares and runs the scripts of 1 run with the script engine. It keeps 5 MB of prepared scripts or less, and it prepares
@@ -18,6 +20,12 @@ public final class ScriptRunner {
 
 	/** A small code can need some hundred times its size, so a run does not keep each prepared script. */
 	private static final long MAX_KEPT_BYTES = 5L * 1024 * 1024;
+
+	private static final String ANY_ERROR = "Error";
+
+	/** The error names of the JavaScript standard. */
+	private static final Set<String> STANDARD_ERRORS = Set.of(ANY_ERROR, "AggregateError", "EvalError", "RangeError",
+			"ReferenceError", "SyntaxError", "TypeError", "URIError");
 
 	private final RunScriptEngine engine;
 
@@ -76,21 +84,26 @@ public final class ScriptRunner {
 	 * @param code   the code as the workflow holds it
 	 * @param inputs the value of each input by its name: a {@link Map}, a {@link List}, a {@link String}, a {@link Number}
 	 *               with 1,000 digits or less, a {@link Boolean} or {@code null}
-	 * @return the value of the script as a correct JSON text, or the failure, also for inputs whose text is too long for the
-	 *         memory of the script, and for inputs with more levels than a value of a run can have
+	 * @return the value of the script as a correct JSON text, or why it gave none. A script is above its memory limit also
+	 *         for inputs whose text is too long for this memory, and for inputs with more levels than a value of a run can
+	 *         have. The error name of a failed script is a standard name of JavaScript, and its line is in the code.
+	 * @throws IllegalStateException when the script engine refuses a code that it prepared before
 	 */
 	public ScriptOutcome run(String code, Map<String, ?> inputs) {
 		List<InputName> names = inputs.keySet().stream().map(InputName::new).toList();
 		PreparedScript script = kept.get(ScriptKey.of(code, names));
 		if (script != null) {
-			return outcomeOf(script, inputs);
+			return outcomeOf(script, code, inputs);
 		}
 		scriptThatIsNotKept.lock();
 		try {
 			return switch (engine.prepare(code, names, limits, WaitBudget.withoutALimit())) {
-				case ScriptPreparation.Prepared(PreparedScript prepared) -> outcomeOf(prepared, inputs);
-				case ScriptPreparation.Incorrect _, ScriptPreparation.AboveLimit _, ScriptPreparation.NoFreeThread _ ->
-					new ScriptOutcome.Failed();
+				case ScriptPreparation.Prepared(PreparedScript prepared) -> outcomeOf(prepared, code, inputs);
+				// The first preparation of the code had the same memory, so only the time can be the reason.
+				case ScriptPreparation.AboveLimit _ ->
+					new ScriptOutcome.AboveLimit(Limit.TIME, limits.maxScriptSeconds());
+				case ScriptPreparation.Incorrect _, ScriptPreparation.NoFreeThread _ ->
+					throw new IllegalStateException("The script engine refused a script that it prepared before.");
 			};
 		}
 		finally {
@@ -98,11 +111,28 @@ public final class ScriptRunner {
 		}
 	}
 
-	/** The code can change the objects of JavaScript that write its result, so the text of the script engine is examined. */
-	private ScriptOutcome outcomeOf(PreparedScript script, Map<String, ?> inputs) {
-		ScriptOutcome outcome = engine.run(script, mostCharacters -> InputsText.of(inputs, mostCharacters));
-		return outcome instanceof ScriptOutcome.Returned(String json) && !RunJson.isValue(json)
-				? new ScriptOutcome.Failed() : outcome;
+	/**
+	 * The code can change the objects of JavaScript that write its result, and it can change its own error. So each value of
+	 * the script engine is examined.
+	 */
+	private ScriptOutcome outcomeOf(PreparedScript script, String code, Map<String, ?> inputs) {
+		return switch (engine.run(script, mostCharacters -> InputsText.of(inputs, mostCharacters))) {
+			case ScriptOutcome.Returned(String json) when !RunJson.isValue(json) -> new ScriptOutcome.WrongResult();
+			case ScriptOutcome.Failed(String error, Integer line) ->
+				new ScriptOutcome.Failed(standardNameOf(error), isIn(code, line) ? line : null);
+			case ScriptOutcome.Returned value -> value;
+			case ScriptOutcome.WrongResult wrong -> wrong;
+			case ScriptOutcome.AboveLimit limit -> limit;
+		};
+	}
+
+	/** Each other name can hold a value of the run, and each reader of the run record sees the name. */
+	private static String standardNameOf(String error) {
+		return error != null && STANDARD_ERRORS.contains(error) ? error : ANY_ERROR;
+	}
+
+	private static boolean isIn(String code, Integer line) {
+		return line != null && line >= 1 && line <= CodeLines.in(code);
 	}
 
 	/**

@@ -6,6 +6,11 @@ package io.opencelium.execution.script;
  */
 public sealed interface ScriptOutcome {
 
+	/** The script gave no value, so its node is incorrect. */
+	sealed interface NoValue extends ScriptOutcome {
+
+	}
+
 	/**
 	 * The script gave a value.
 	 *
@@ -32,17 +37,18 @@ public sealed interface ScriptOutcome {
 	 * @param line  the number of the line in the code, from 1; {@code null} when the script engine gives none. The script
 	 *              runner also gives {@code null} for a line that the code does not have.
 	 */
-	record Failed(String error, Integer line) implements ScriptOutcome {
+	record Failed(String error, Integer line) implements NoValue {
 
-		/** A failure without its cause. */
-		public Failed() {
-			this(null, null);
+		/** Without the name: it is possibly the one of the code, and a log line shows a record. */
+		@Override
+		public String toString() {
+			return "Failed[line=" + line + "]";
 		}
 
 	}
 
 	/** The code ended without an error, but it gave no value, or a value that has no JSON form. */
-	record WrongResult() implements ScriptOutcome {
+	record WrongResult() implements NoValue {
 
 	}
 
@@ -53,7 +59,7 @@ public sealed interface ScriptOutcome {
 	 * @param value the value of this limit, in the unit of its installation setting: seconds for the time, and MB for the
 	 *              memory
 	 */
-	record AboveLimit(Limit limit, int value) implements ScriptOutcome {
+	record AboveLimit(Limit limit, int value) implements NoValue {
 
 	}
 
