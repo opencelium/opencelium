@@ -5,7 +5,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
+import org.assertj.core.groups.Tuple;
 import org.json.JSONException;
 import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompareMode;
@@ -16,10 +18,12 @@ import tools.jackson.databind.json.JsonMapper;
 import io.opencelium.core.testsupport.WorkflowRequests;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * The 2 results of a start that core kept: a run record that waits, and a run record that failed at the checks before
- * the run. The 2 results have the status code 201. For the run record of a read, it also gives the nodes and the errors.
+ * the run. The 2 results have the status code 201. For the run record of a read, it also gives the nodes and the errors,
+ * and it examines a run whose process ended.
  */
 public final class RunAssertions {
 
@@ -115,6 +119,55 @@ public final class RunAssertions {
 		assertThat(errors).as("the errors of the run").hasSize(1);
 		assertThat((String) errors.getFirst().get("message")).as("the message of the error").isNotBlank();
 		return errors.getFirst();
+	}
+
+	/**
+	 * Asserts that the run failed because its process ended: it has an end, an error for the full run and an error for each
+	 * node with an open request. Such a node is failed without a status code. The message of its error tells that the
+	 * external system possibly got the request.
+	 *
+	 * @param run       the fields of the run record
+	 * @param openNodes the alias of each node with an open request at the end of the process
+	 */
+	public static void assertProcessEnded(Map<String, Object> run, String... openNodes) {
+		assertThat(run).as("the run record").containsEntry("state", "failed");
+		assertErrorsOfTheProcess(run, Stream.of(tuple("process-ended", null, null)), openNodes);
+	}
+
+	/**
+	 * Asserts that an OpenCelium user stopped the run before its process ended. The end of the process is not the first
+	 * reason, so it is no error of the full run. The nodes with an open request are as {@link #assertProcessEnded} says.
+	 *
+	 * @param run       the fields of the run record
+	 * @param openNodes the alias of each node with an open request at the end of the process
+	 */
+	public static void assertStoppedBeforeTheProcessEnded(Map<String, Object> run, String... openNodes) {
+		assertThat(run).as("the run record").containsEntry("state", "stopped");
+		assertErrorsOfTheProcess(run, Stream.empty(), openNodes);
+	}
+
+	private static void assertErrorsOfTheProcess(Map<String, Object> run, Stream<Tuple> errorsOfTheFullRun,
+			String... openNodes) {
+		assertThat(run.get("endedAt")).as("the end of the run").isNotNull();
+		List<Map<String, Object>> errors = errorsOf(run);
+		assertThat(errors).as("the errors of the run")
+			.extracting(error -> error.get("code"), error -> error.get("alias"), error -> error.get("path"))
+			.containsExactlyInAnyOrderElementsOf(Stream
+				.concat(errorsOfTheFullRun,
+						Stream.of(openNodes).map(alias -> tuple("process-ended", alias, "/draft/nodes/" + alias)))
+				.toList());
+		assertThat(errors).allSatisfy(error -> {
+			assertThat((String) error.get("message")).as("the message of the error").isNotBlank();
+			if (error.containsKey("alias")) {
+				assertThat((String) error.get("message")).as("the message of the node")
+					.contains("external system", "possibly");
+			}
+		});
+		for (String alias : openNodes) {
+			assertThat(nodesOf(run).get(alias)).as("the node %s with the open request", alias)
+				.containsOnlyKeys("state", "startedAt", "endedAt")
+				.containsEntry("state", "failed");
+		}
 	}
 
 }

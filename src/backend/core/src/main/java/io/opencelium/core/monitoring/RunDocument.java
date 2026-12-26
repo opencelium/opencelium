@@ -26,11 +26,14 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param startedByKind     the kind of the sender
  * @param startedByUsername the username of the sender at the start
  * @param state             the text of the {@link RunState}. A run that waits keeps {@code waiting} also after its latest
- *                          start time: the time gives the state then, and not a write.
+ *                          start time, and a started run keeps {@code running} also after the loss of its process: the time
+ *                          gives the state then, and not a write.
  * @param requestedAt       the time of the request that started the run
  * @param startBefore       the latest start time of the run
  * @param startedAt         the time at which the engine started to execute the order of the workflow; {@code null} for a
  *                          run that did not come to it
+ * @param signOfLife        the last time at which the process with the run wrote that it has the run; {@code null} for a run
+ *                          that did not start, and for a started run of a version without signs of life
  * @param endedAt           the end of a run with an end state: the time of the request for a run that failed at the checks,
  *                          and the time of the report of the engine for each other run; {@code null} for a run without an
  *                          end
@@ -47,7 +50,7 @@ import io.opencelium.core.tenant.TenantDocument;
 @Document(RunDocument.COLLECTION)
 record RunDocument(@Id String id, String tenantId, String workflowKey, String workflowName, long workflowRevision,
 		String startedByKind, String startedByUsername, String state, Instant requestedAt, Instant startBefore,
-		Instant startedAt, Instant endedAt, StoredStop stop, Map<String, StoredNode> nodes,
+		Instant startedAt, Instant signOfLife, Instant endedAt, StoredStop stop, Map<String, StoredNode> nodes,
 		List<StoredError> errors) implements TenantDocument {
 
 	static final String COLLECTION = "runs";
@@ -59,6 +62,8 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	static final String START_BEFORE = "startBefore";
 
 	static final String STARTED_AT = "startedAt";
+
+	static final String SIGN_OF_LIFE = "signOfLife";
 
 	static final String ENDED_AT = "endedAt";
 

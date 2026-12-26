@@ -20,7 +20,8 @@ import io.opencelium.core.workflow.WorkflowRevision;
  * @param state       the state of the run
  * @param startedAt   the time at which the engine started to execute the order of the workflow; {@code null} for a run that
  *                    did not come to it
- * @param endedAt     the end of the run; {@code null} for a run that did not end
+ * @param endedAt     the end of the run; {@code null} for a run that did not end. For a run whose process ended without a
+ *                    report, it is the last time at which core wrote the run record.
  * @param stop        the first stop by an OpenCelium user; {@code null} for a run without one. The run can still wait or be
  *                    open, and it can end as without the stop.
  * @param nodes       each node by its alias, in the sequence of its workflow; {@code null} until the engine reports the

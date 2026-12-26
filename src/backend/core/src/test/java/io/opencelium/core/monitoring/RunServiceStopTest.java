@@ -67,8 +67,8 @@ class RunServiceStopTest {
 
 	private static RunDocument stored(String state, Instant endedAt, StoredStop stop) {
 		return new RunDocument(RUN, "tenant-1", "w-1", "Sync tickets", 1, "manual", "alice", state,
-				Instant.parse("2030-01-02T02:00:00Z"), LATEST_START_TIME, Instant.parse("2030-01-02T02:59:59Z"), endedAt, stop,
-				Map.of(), List.of());
+				Instant.parse("2030-01-02T02:00:00Z"), LATEST_START_TIME, Instant.parse("2030-01-02T02:59:59Z"),
+				Instant.parse("2030-01-02T02:59:59Z"), endedAt, stop, Map.of(), List.of());
 	}
 
 }

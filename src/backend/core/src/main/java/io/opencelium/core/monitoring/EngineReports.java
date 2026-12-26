@@ -3,8 +3,11 @@ package io.opencelium.core.monitoring;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -31,9 +34,9 @@ import io.opencelium.core.tenant.TenantRunner;
  * start.</li>
  * </ul>
  * A thread of a run waits for no write. The start and the end of a run each start a write at once. The changes of the
- * nodes stay in memory for a short time, until {@link OpenRunRecords} asks for their write. A change that the database did
- * not accept stays too, also the one of the start or of the end. The memory forgets a run when its end is in the run record.
- * Nothing changes for a run that this process does not know.
+ * nodes stay in memory for a short time, until {@link OpenRunRecords} asks for their write. The same call writes the signs
+ * of life of the open runs. A change that the database did not accept stays too, also the one of the start or of the end.
+ * The memory forgets a run when its end is in the run record. Nothing changes for a run that this process does not know.
  */
 final class EngineReports implements RunReports {
 
@@ -97,7 +100,10 @@ final class EngineReports implements RunReports {
 		}
 		StartedRun started = new StartedRun(run, now(), nodes);
 		startedRuns.put(run, started);
-		addWrites(run, tenant.get(), () -> started.write(runs)).start();
+		addWrites(run, tenant.get(), () -> {
+			started.writeAt(now());
+			return started.write(runs);
+		}).start();
 	}
 
 	@Override
@@ -149,17 +155,50 @@ final class EngineReports implements RunReports {
 		}).start());
 	}
 
-	/** @return a copy with the tenant of each run whose run record can need a later write */
-	Set<TenantId> tenantsWithOpenWrites() {
-		return openWrites.values().stream().map(RunWrites::tenant).collect(Collectors.toUnmodifiableSet());
+	/** @return a copy with the run ID of each run whose run record can need a later write, by the tenant of the run */
+	Map<TenantId, Set<String>> runsWithOpenWrites() {
+		Map<TenantId, Set<String>> byTenant = new HashMap<>();
+		openWrites.forEach((run, writes) -> byTenant.computeIfAbsent(writes.tenant(), _ -> new HashSet<>()).add(run));
+		return byTenant;
+	}
+
+	/** @return the run ID of each started run that did not end, and that is cut off from its run record */
+	Set<String> cutOffRuns() {
+		Instant now = now();
+		return startedRuns.entrySet()
+			.stream()
+			.filter(run -> run.getValue().isCutOffAt(now))
+			.map(Map.Entry::getKey)
+			.collect(Collectors.toUnmodifiableSet());
 	}
 
 	/**
-	 * Writes the changes that are not in the run records of the tenant yet, 1 run after the other. The call can wait for the
-	 * database for a long time. It leaves out a run with an open write, and it throws no failure of a write.
+	 * Writes the changes that are not in the run records of the tenant yet, 1 run after the other. An open run without a
+	 * change gets a sign of life when its last one is old. The call can wait for the database for a long time. It leaves out a
+	 * run with an open write, and it throws no failure of a write.
+	 *
+	 * @return the run ID of each run without a failed and without an open write, also of a run that needed no write
 	 */
-	void writeChangesOf(TenantId tenant) {
-		openWrites.values().stream().filter(writes -> writes.tenant().equals(tenant)).forEach(RunWrites::writeNow);
+	Set<String> writeChangesOf(TenantId tenant) {
+		Set<String> written = new HashSet<>();
+		openWrites.forEach((run, writes) -> {
+			if (writes.tenant().equals(tenant) && writes.writeNow()) {
+				written.add(run);
+			}
+		});
+		return written;
+	}
+
+	/**
+	 * Keeps that the run records are up to date. A run without a change sends nothing to the database, so only the caller
+	 * knows if its database works.
+	 *
+	 * @param runs    the runs that {@link #writeChangesOf} gave, after a later question that the database answered
+	 * @param askedAt the time {@link #now} before the writes, and not the one of the answer: an answer that comes after a
+	 *                long wait does not show that the database works now
+	 */
+	void keepUpToDate(Set<String> runs, Instant askedAt) {
+		runs.stream().map(startedRuns::get).filter(Objects::nonNull).forEach(run -> run.keepUpToDate(askedAt));
 	}
 
 	/** @param write gives {@code true} when the run record needs no later write, so the memory forgets its writes */
@@ -174,7 +213,7 @@ final class EngineReports implements RunReports {
 	}
 
 	/** @return the time in the precision of the database */
-	private Instant now() {
+	Instant now() {
 		return clock.instant().truncatedTo(ChronoUnit.MILLIS);
 	}
 

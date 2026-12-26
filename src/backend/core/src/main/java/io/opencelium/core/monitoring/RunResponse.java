@@ -43,7 +43,8 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 				+ " completed, failed and stopped do not change, and core does not start such a run again.") String state,
 		@Schema(description = "The time at which the engine started to execute the nodes in ISO 8601 and in UTC; null for a"
 				+ " run that did not come to this time.") String startedAt,
-		@Schema(description = "The end of the run in ISO 8601 and in UTC; null for a run that did not end.")
+		@Schema(description = "The end of the run in ISO 8601 and in UTC; null for a run that did not end. After a crash of"
+				+ " core, it is the last time at which core wrote the run record.")
 		String endedAt,
 		@Schema(description = "The first stop of the run by an OpenCelium user; null for a run without a stop. A run that"
 				+ " ended before the stop prevented something has another state than stopped.") Stop stop,
@@ -179,7 +180,9 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " broker connection, and core cannot give the run to the broker), data-not-readable (core cannot read or"
 			+ " decrypt a secret of the run), job-message-refused (the engine cannot open the job message of the run),"
 			+ " script-not-supported (the workflow has a script in a field of a request or in a condition, which the engine"
-			+ " cannot run, or it has a script and the installation has no script engine) or"
+			+ " cannot run, or it has a script and the installation has no script engine), database-lost (core could not write"
+			+ " the run record for 4 minutes, so core stopped the run), process-ended (the process of core ended during the run;"
+			+ " this code is also for each node that was open, and the external system possibly got a request of it) or"
 			+ " internal-error (the engine has a defect, or its memory is not sufficient; this code can also be for 1 node)."
 			+ " For 1 node: connector-not-usable"
 			+ " (no connector has the connector key of the node, or the owner of the workflow does not have the access"

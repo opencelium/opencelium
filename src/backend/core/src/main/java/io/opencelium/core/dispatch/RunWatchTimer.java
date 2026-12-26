@@ -21,7 +21,7 @@ final class RunWatchTimer implements SmartLifecycle {
 	private static final Duration INTERVAL = Duration.ofMillis(500);
 
 	/** Before the web server starts, and after it stopped: so the watch runs during each request. */
-	private static final int PHASE = 0;
+	static final int PHASE = 0;
 
 	private final RunWatch watch;
 

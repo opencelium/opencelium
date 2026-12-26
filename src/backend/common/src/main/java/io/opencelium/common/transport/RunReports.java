@@ -6,7 +6,9 @@ import java.util.List;
  * Takes the reports of an engine about the runs. The application that keeps the run records gives the implementation.
  * <p>
  * The branches of a Parallel execute at the same time, so 2 reports on nodes of 1 run can come at the same time on
- * different threads. The start and the end of a run never come at the same time as another report of this run.
+ * different threads. The start of a run never comes at the same time as another report of this run. The same applies to the
+ * end, with 1 exception: at the end of its process, the engine ends a run that still has an open request. A report on a node
+ * can then come at the same time as the end or directly after it, and the application ignores such a report.
  */
 public interface RunReports {
 
@@ -46,7 +48,8 @@ public interface RunReports {
 
 	/**
 	 * A run ended. The engine reports the end of a run 1 time, and it sends no request of the run after it. The call can come
-	 * on the thread of the run, which has no current tenant.
+	 * on the thread of the run, which has no current tenant. At the end of the process of the engine, a node can still be
+	 * open: it has no report of its end then.
 	 *
 	 * @param end the end of a run whose job message the engine accepted
 	 */

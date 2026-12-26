@@ -22,6 +22,7 @@ import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Parallel;
 import io.opencelium.common.workflow.OrderEntry.Step;
+import io.opencelium.execution.engine.ProcessStopReason;
 import io.opencelium.execution.testsupport.assertion.NodeAssertions;
 import io.opencelium.execution.testsupport.fake.RecordedLog;
 import io.opencelium.execution.testsupport.fixture.FlowFixture;
@@ -44,6 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * together.</li>
  * <li>An internal error does the same, also when it occurs outside a node: in a report on the thread of a branch, or at the
  * start of this thread. The run ends in each case.</li>
+ * <li>After the end of the process ended a run with an open node, a late fault of this node is no internal error.</li>
  * </ul>
  * A fake executes the nodes and holds them until the test lets them end. After an error, a test waits for the end of the
  * thread of its branch, so the other branch goes on only after the engine knows the error.
@@ -347,6 +349,84 @@ class StopProcedureTest {
 			}
 		}
 
+	}
+
+	/** The process closes what an open node needs, so the late fault of the node is no defect. */
+	@Test
+	void walkGivesTheEndOfTheProcessWithoutAnInternalErrorWhenAnOpenNodeHasAFaultAfterTheEndOfTheRun() throws Exception {
+		StopPoint open = flow.nodes().hold("notify_1", StopProcedureTest::aLateFault);
+
+		flow.start(List.of(new Step("notify_1"), new Step("archive_1")));
+		flow.awaitOpen(open);
+		FlowEnd reported = endWithTheOpenNodes(flow);
+		open.letItGoOn();
+
+		assertErrors(reported.errors(), "null null process-ended");
+		assertEquals(reported, flow.end());
+		assertEquals(List.of("node-ended notify_1 stopped null"), flow.stepsAfterTheOpenPoints());
+	}
+
+	@Test
+	void walkGivesTheEndOfTheProcessWithoutAnInternalErrorWhenAnOpenConditionHasAFaultAfterTheEndOfTheRun()
+			throws Exception {
+		StopPoint open = flow.conditions().hold("if_1", StopProcedureTest::aLateFault);
+
+		flow.start(List.of(new If("if_1", List.of(new Step("createCI_1")), List.of()), new Step("archive_1")));
+		flow.awaitOpen(open);
+		FlowEnd reported = endWithTheOpenNodes(flow);
+		open.letItGoOn();
+
+		assertErrors(reported.errors(), "null null process-ended");
+		assertEquals(reported, flow.end());
+		assertEquals(List.of("node-ended if_1 stopped null"), flow.stepsAfterTheOpenPoints());
+	}
+
+	/** An operator who stops core must not see an error for each request that was open. Each logger writes each level here. */
+	@Test
+	void theLogHasNoLineWhenANodeAndAConditionHaveAFaultAfterTheEndOfTheirRun(@TempDir Path backend) throws Exception {
+		assertEquals(List.of(), RecordedLog.linesOf(FaultsAfterTheEndOfTheRun.class, NodeAssertions.HIDDEN, backend));
+	}
+
+	/**
+	 * Executes a run with an open node and a run with an open condition. Both have a fault after the end of their run. It
+	 * gives each line of the log. It is public, because the test makes it by its name.
+	 */
+	public static final class FaultsAfterTheEndOfTheRun implements Function<String, List<String>> {
+
+		@Override
+		public List<String> apply(String value) {
+			FlowFixture withANode = new FlowFixture();
+			FlowFixture withACondition = new FlowFixture();
+			try {
+				endBeforeTheFaultAt(withANode.nodes().hold("notify_1", StopProcedureTest::aLateFault), withANode,
+						new Step("notify_1"));
+				endBeforeTheFaultAt(withACondition.conditions().hold("if_1", StopProcedureTest::aLateFault),
+						withACondition, new If("if_1", List.of(), List.of()));
+				return RecordedLog.lines();
+			}
+			catch (Exception failure) {
+				throw new IllegalStateException("The flow gave no end.", failure);
+			}
+		}
+
+		private static void endBeforeTheFaultAt(StopPoint open, FlowFixture flow, OrderEntry entry) throws Exception {
+			flow.start(List.of(entry));
+			flow.awaitOpen(open);
+			endWithTheOpenNodes(flow);
+			open.letItGoOn();
+			flow.end();
+		}
+
+	}
+
+	/** Ends the run as the end of the process does, 30 seconds after its stop. */
+	private static FlowEnd endWithTheOpenNodes(FlowFixture flow) {
+		flow.stopSign().stopByProcess(ProcessStopReason.PROCESS_ENDED);
+		return flow.stopSign().endWithOpenNodes();
+	}
+
+	private static <T> T aLateFault() {
+		throw new IllegalStateException("The client is closed for " + NodeAssertions.HIDDEN + ".");
 	}
 
 	/** The point holds the node open, and the node then fails with the status code 404. */

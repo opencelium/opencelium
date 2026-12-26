@@ -1,6 +1,8 @@
 package io.opencelium.core.monitoring;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,8 +31,12 @@ class RunRepository {
 
 	private final TenantDocuments documents;
 
-	RunRepository(TenantDocuments documents) {
+	private final Clock clock;
+
+	/** @param clock the time of each sign of life, and the time that decides if a run is failed because its process is lost */
+	RunRepository(TenantDocuments documents, Clock clock) {
 		this.documents = documents;
+		this.clock = clock;
 	}
 
 	void insert(RunDocument run) {
@@ -84,8 +90,8 @@ class RunRepository {
 	/**
 	 * Keeps the stop of a run that did not end and that has no stop yet, in 1 operation of the database. So the first one of
 	 * 2 stops at the same time stays, and a run that ends at the same time has the stop only when the stop came first. The
-	 * state does not change. The condition examines the latest start time of a run that waits, because the database keeps the
-	 * state of a run that did not start before it.
+	 * state does not change. The condition examines the latest start time of a run that waits and the last sign of life of a
+	 * started run, because the database keeps the state of a run that is failed since one of these times.
 	 *
 	 * @param id   the run ID
 	 * @param stop the stop, with its time in milliseconds
@@ -96,25 +102,27 @@ class RunRepository {
 		return documents.update(RunDocument.class,
 				where(RunDocument.ID).is(id)
 					.and(RunDocument.STOP).is(null)
-					.orOperator(where(RunDocument.STATE).is(RunState.RUNNING.text()),
-							where(RunDocument.STATE).is(RunState.WAITING.text())
-								.and(RunDocument.START_BEFORE).gt(stop.requestedAt())),
+					.orOperator(openWith(RunState.RUNNING),
+							openWith(RunState.WAITING).and(RunDocument.START_BEFORE).gt(stop.requestedAt())),
 				new Update().set(RunDocument.STOP, StoredStop.of(stop))) > 0;
 	}
 
 	/**
-	 * Keeps the nodes of a run that started and did not end. The first call changes the run that waits into a running one.
-	 * The latest start time is no condition: the engine compares it directly before the start of the flow, and this write can
-	 * come later, for example when the database answers slowly.
+	 * Keeps a sign of life and the changed nodes of a run that started and did not end. The time of the sign of life is the
+	 * one of this call. The first call changes the run that waits into a running one. The latest start time is no condition:
+	 * the engine compares it directly before the start of the flow, and this write can come later, for example when the
+	 * database answers slowly.
 	 *
 	 * @param id        the run ID
 	 * @param startedAt the start of the run, in milliseconds
-	 * @param nodes     each node of the run until a call was successful, and then the changed nodes
-	 * @return {@code false} when nothing changed, because the run of the current tenant ended or does not exist
+	 * @param nodes     each node of the run until a call was successful, and then the changed nodes, also none
+	 * @return {@code false} when nothing changed, because the run of the current tenant ended or does not exist. A run whose
+	 *         last sign of life is too old ended too.
 	 */
 	boolean keepRunning(String id, Instant startedAt, ChangedNodes nodes) {
 		return change(where(RunDocument.ID).is(id), RunState.RUNNING,
-				with(nodes, new Update().set(RunDocument.STARTED_AT, startedAt)));
+				with(nodes, new Update().set(RunDocument.STARTED_AT, startedAt)
+					.set(RunDocument.SIGN_OF_LIFE, clock.instant().truncatedTo(ChronoUnit.MILLIS))));
 	}
 
 	/**
@@ -127,7 +135,8 @@ class RunRepository {
 	 * @param endedAt   the end of the run, in milliseconds
 	 * @param nodes     each node of the run, or the nodes that changed since the last successful write of the run
 	 * @param errors    the reasons of a failed run, or the errors of a stopped run after its stop; empty for a completed run
-	 * @return {@code false} when nothing changed, because the run of the current tenant ended already or does not exist
+	 * @return {@code false} when nothing changed, because the run of the current tenant ended already or does not exist. A
+	 *         run whose last sign of life is too old ended too.
 	 */
 	boolean end(String id, RunState state, Instant startedAt, Instant endedAt, ChangedNodes nodes,
 			List<RunError> errors) {
@@ -157,9 +166,14 @@ class RunRepository {
 	 * @return {@code false} when no run record matches the condition
 	 */
 	private boolean change(Criteria run, RunState to, Update change) {
-		return documents.update(RunDocument.class,
-				run.and(RunDocument.STATE).in(to.before().stream().map(RunState::text).toList()),
+		return documents.update(RunDocument.class, run.orOperator(to.before().stream().map(this::openWith).toList()),
 				change.set(RunDocument.STATE, to.text())) > 0;
+	}
+
+	/** @return the condition of an open run with this stored state: without a run that is failed because its process is lost */
+	private Criteria openWith(RunState state) {
+		Criteria stored = where(RunDocument.STATE).is(state.text());
+		return state == RunState.RUNNING ? stored.andOperator(SignOfLife.isNotLost(clock.instant())) : stored;
 	}
 
 	private static Update ended(Update change, Instant endedAt, List<RunError> errors) {
