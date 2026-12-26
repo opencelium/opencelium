@@ -310,6 +310,24 @@ class ConnectorTestStepTest {
 						null));
 	}
 
+	/** The step item has the token of 600,000 characters 2 times, and the values of a test have 1,048,576 or less. */
+	@Test
+	void connectorTestGivesAuthFailedWithNoValueAndSendsNoTestRequestWhenTheStepValuesAreAboveTheLimit() {
+		String file = InvokerFiles.tokenDesk(LOGIN_URL)
+			.replace("{#login.body.$.access_token}", "{#login.body.$.concat($.access_token,$.access_token)}");
+		Connector connector = aConnectorOfANewOwner(TOKEN_FILE_NAME, file, "Secret-" + UUID.randomUUID());
+		answerJson(TOKEN_PATH, 200, "{\"access_token\": \"" + "t".repeat(600_000) + "\"}");
+		answerTheStatus();
+
+		MvcTestResult test = test(connector);
+
+		assertThat(resultOf(test)).as("the result of the test")
+			.containsEntry("status", "auth-failed")
+			.containsEntry("reason", "no-value")
+			.containsEntry("step", "login");
+		assertThat(requestsAtTheExternalSystem()).as("the requests of the test").containsExactly("POST " + TOKEN_PATH);
+	}
+
 	/** The step {@code login} succeeds, and the test request gets 401, so no authentication step failed. */
 	@Test
 	void connectorTestGivesAuthFailedWithoutAStepWhenTheStepSucceedsAndTheTestRequestGets401() {

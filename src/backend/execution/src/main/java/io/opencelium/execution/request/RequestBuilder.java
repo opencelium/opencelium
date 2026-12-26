@@ -92,7 +92,7 @@ public final class RequestBuilder {
 	}
 
 	/**
-	 * Builds the request as {@link #prepare(Request, SharedConnector, Supplier, StepItemValues)} does, for a caller with 1
+	 * Builds the request as {@link #prepare(Request, SharedConnector, Supplier, StepItemValues, HeldSizes)} does, for a caller with 1
 	 * request of the connector.
 	 *
 	 * @param request           the request of the operation or of the authentication step
@@ -106,7 +106,7 @@ public final class RequestBuilder {
 	public RequestPreparation prepare(Request request, List<ConfigItem> config, Map<String, String> publicValues,
 			Set<String> acceptedAddresses, Supplier<Map<String, String>> protectedValues, StepItemValues stepValues) {
 		return prepare(request, new SharedConnector(config, List.of(), publicValues, acceptedAddresses), protectedValues,
-				stepValues);
+				stepValues, HeldSizes.OF_A_RUN);
 	}
 
 	/**
@@ -122,11 +122,13 @@ public final class RequestBuilder {
 	 * @param protectedValues gives the text of each protected item of the connector, by item name; called 1 time,
 	 *                        and only when the address of the request is an accepted address
 	 * @param stepValues      the values of the step items, by item name
+	 * @param held            the sizes that the request can have in the memory
 	 * @return the prepared request, no address, or the new address
-	 * @throws IllegalArgumentException as {@link #prepare(Request, List, Map, Set, Supplier)} does
+	 * @throws IllegalArgumentException as {@link #prepare(Request, List, Map, Set, Supplier)} does, and when the request
+	 *                                  is larger than {@link HeldSizes#requestBytes()}
 	 */
 	public RequestPreparation prepare(Request request, SharedConnector connector,
-			Supplier<Map<String, String>> protectedValues, StepItemValues stepValues) {
+			Supplier<Map<String, String>> protectedValues, StepItemValues stepValues, HeldSizes held) {
 		Optional<RequestAddress> compared = RequestAddress.of(request.url(), connector);
 		if (compared.isEmpty()) {
 			return new RequestPreparation.NoAddress();
@@ -142,7 +144,7 @@ public final class RequestBuilder {
 		}
 		Map<String, String> headers = headersOf(request, itemValue);
 		Optional<RequestBody> body = request.schema() == null ? Optional.empty()
-				: RequestBody.of(request.schema(), itemValue);
+				: RequestBody.of(request.schema(), itemValue, new RequestBytes(held.requestBytes()));
 		body.ifPresent(present -> headers.put(CONTENT_TYPE, present.contentType()));
 		return new RequestPreparation.Prepared(
 				new PreparedRequest(request.method(), uri.get(), headers, body.map(RequestBody::text).orElse(null)));

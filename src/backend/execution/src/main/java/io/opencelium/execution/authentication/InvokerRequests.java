@@ -59,7 +59,8 @@ final class InvokerRequests {
 			StepItemValues stepValues) {
 		RequestPreparation preparation;
 		try {
-			preparation = builder.prepare(operation.request(), connector.shared(), connector.protectedValues(), stepValues);
+			preparation = builder.prepare(operation.request(), connector.shared(), connector.protectedValues(), stepValues,
+					connector.limits().held());
 			if (preparation instanceof RequestPreparation.Prepared prepared) {
 				RequestHeaders.check(prepared.request());
 			}

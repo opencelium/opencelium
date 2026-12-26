@@ -29,11 +29,12 @@ record RequestBody(String contentType, String text) {
 	/**
 	 * @param body      the shape of the body of a request
 	 * @param itemValue gives the text for the item name of a placeholder; it must not give {@code null}
+	 * @param size      counts the bytes of the request
 	 * @return the body of the request; empty for a body without a media type and for a body with an incorrect one
 	 * @throws IllegalArgumentException when a default value has an incorrect placeholder; the message holds no part of
 	 *                                  the text
 	 */
-	static Optional<RequestBody> of(Body body, Function<String, String> itemValue) {
+	static Optional<RequestBody> of(Body body, Function<String, String> itemValue, RequestBytes size) {
 		if (body.contentType() == null) {
 			return Optional.empty();
 		}

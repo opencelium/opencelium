@@ -8,8 +8,9 @@ import java.time.Duration;
  * @param timeout              the time limit of the request and its full response
  * @param tlsCertificateCheck  {@code false} accepts each TLS certificate
  * @param maxResponseBodyBytes the largest response body that the request reads, in bytes
+ * @param held                 the sizes that the request can hold in the memory
  */
-public record RequestLimits(Duration timeout, boolean tlsCertificateCheck, long maxResponseBodyBytes) {
+public record RequestLimits(Duration timeout, boolean tlsCertificateCheck, long maxResponseBodyBytes, HeldSizes held) {
 
 	/**
 	 * The most characters that the values of 1 request give in total: 10 MiB of characters. For a request of a connector,
@@ -24,5 +25,10 @@ public record RequestLimits(Duration timeout, boolean tlsCertificateCheck, long 
 	 * its requests, so a step gives the same result in a test and in a run.
 	 */
 	public static final long MAX_STEP_RESPONSE_BYTES = 10L * 1024 * 1024;
+
+	/** The limits of a request of a run, with {@link HeldSizes#OF_A_RUN}. */
+	public RequestLimits(Duration timeout, boolean tlsCertificateCheck, long maxResponseBodyBytes) {
+		this(timeout, tlsCertificateCheck, maxResponseBodyBytes, HeldSizes.OF_A_RUN);
+	}
 
 }

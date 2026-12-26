@@ -398,7 +398,7 @@ class RequestBodyTest {
 	void ofGivesNoBodyWhenTheMediaTypeIsIncorrect(String mediaType) {
 		Body body = new Body(mediaType, null, null, List.of(scalar("team", "string", "{team}")), null);
 
-		assertEquals(Optional.empty(), RequestBody.of(body, ITEM_VALUE));
+		assertEquals(Optional.empty(), RequestBody.of(body, ITEM_VALUE, new RequestBytes(Long.MAX_VALUE)));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -406,7 +406,7 @@ class RequestBodyTest {
 	void ofThrowsIllegalArgumentExceptionWithoutAPartOfTheTextWhenADefaultValueHasAnIncorrectPlaceholder(
 			String kind, String secret, Body body) {
 		IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
-				() -> RequestBody.of(body, ITEM_VALUE));
+				() -> RequestBody.of(body, ITEM_VALUE, new RequestBytes(Long.MAX_VALUE)));
 
 		String message = String.valueOf(refusal.getMessage());
 		assertAll(() -> assertFalse(message.contains(secret), "the text in " + message),
@@ -432,7 +432,7 @@ class RequestBodyTest {
 
 	/** The body of {@link RequestBody#of}, which must be there. */
 	private static RequestBody of(Body body) {
-		Optional<RequestBody> request = RequestBody.of(body, ITEM_VALUE);
+		Optional<RequestBody> request = RequestBody.of(body, ITEM_VALUE, new RequestBytes(Long.MAX_VALUE));
 		assertTrue(request.isPresent(), "a body of the media type " + body.contentType());
 		return request.get();
 	}
