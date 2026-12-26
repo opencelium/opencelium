@@ -1,9 +1,8 @@
-package io.opencelium.core.auth;
+package io.opencelium.core.config;
 
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -19,8 +18,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * The places of 1 line of requests. Each OpenCelium user has 1 place, and only the given number of requests of the user can
- * wait for it. The places keep nothing for a user without a request.
+ * The places of 1 kind of request. Each OpenCelium user has 1 place, and only the given number of requests of the user
+ * can wait for it. The places keep nothing for a user without a request.
  */
 @Timeout(30)
 class UserPlacesTest {
@@ -36,17 +35,17 @@ class UserPlacesTest {
 	/** Far longer than each correct wait of a test. */
 	private static final Duration LONG_WAIT = Duration.ofSeconds(10);
 
-	private static final UserPrincipal ANNA = user("anna", TenantId.SELF_HOST);
+	private static final User ANNA = new User(TenantId.SELF_HOST, "anna");
 
-	private static final UserPrincipal BEN = user("ben", TenantId.SELF_HOST);
+	private static final User BEN = new User(TenantId.SELF_HOST, "ben");
 
 	@Test
 	void takeGivesFalseAfterTheWaitWhenTheUserHasThePlace() {
 		UserPlaces places = new UserPlaces(WAITING_REQUESTS, SHORT_WAIT);
-		assertThat(places.take(ANNA)).as("the first request").isTrue();
+		assertThat(take(places, ANNA)).as("the first request").isTrue();
 
 		long begin = System.nanoTime();
-		boolean second = places.take(ANNA);
+		boolean second = take(places, ANNA);
 
 		assertThat(second).as("the second request").isFalse();
 		assertThat(Duration.ofNanos(System.nanoTime() - begin)).as("the wait").isGreaterThanOrEqualTo(SHORT_WAIT);
@@ -55,21 +54,22 @@ class UserPlacesTest {
 	@Test
 	void takeGivesAPlaceToAnotherUserAndToTheSameIdInAnotherTenantWhenTheUserHasThePlace() {
 		UserPlaces places = new UserPlaces(WAITING_REQUESTS, SHORT_WAIT);
-		assertThat(places.take(ANNA)).as("the first request").isTrue();
+		assertThat(take(places, ANNA)).as("the first request").isTrue();
 
-		assertThat(places.take(BEN)).as("the request of another user").isTrue();
-		assertThat(places.take(user("anna", new TenantId("tenant-a")))).as("the request in another tenant").isTrue();
+		assertThat(take(places, BEN)).as("the request of another user").isTrue();
+		assertThat(take(places, new User(new TenantId("tenant-a"), "anna"))).as("the request in another tenant")
+			.isTrue();
 	}
 
 	@Test
 	void takeGivesThePlaceWhenTheFirstRequestGivesItBackWithinTheWait() throws Exception {
 		UserPlaces places = new UserPlaces(WAITING_REQUESTS, LONG_WAIT);
-		assertThat(places.take(ANNA)).as("the first request").isTrue();
+		assertThat(take(places, ANNA)).as("the first request").isTrue();
 
 		try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
-			Future<Boolean> second = threads.submit(() -> places.take(ANNA));
+			Future<Boolean> second = threads.submit(() -> take(places, ANNA));
 			assertWaits(second);
-			places.giveBack(ANNA);
+			giveBack(places, ANNA);
 
 			assertThat(second.get(LONG_WAIT.toMillis(), TimeUnit.MILLISECONDS)).as("the second request").isTrue();
 		}
@@ -79,15 +79,15 @@ class UserPlacesTest {
 	@Test
 	void takeGivesFalseAtOnceOnlyWhenTheGivenNumberOfRequestsOfTheUserWait() throws Exception {
 		UserPlaces places = new UserPlaces(WAITING_REQUESTS, LONG_WAIT);
-		assertThat(places.take(ANNA)).as("the first request").isTrue();
+		assertThat(take(places, ANNA)).as("the first request").isTrue();
 
 		try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
 			List<Future<Boolean>> waiting = new ArrayList<>();
 			for (int number = 1; number <= WAITING_REQUESTS; number++) {
 				waiting.add(threads.submit(() -> {
-					boolean taken = places.take(ANNA);
+					boolean taken = take(places, ANNA);
 					if (taken) {
-						places.giveBack(ANNA);
+						giveBack(places, ANNA);
 					}
 					return taken;
 				}));
@@ -97,10 +97,10 @@ class UserPlacesTest {
 			}
 
 			long begin = System.nanoTime();
-			assertThat(places.take(ANNA)).as("1 more request that would wait").isFalse();
+			assertThat(take(places, ANNA)).as("1 more request that would wait").isFalse();
 			assertThat(Duration.ofNanos(System.nanoTime() - begin)).as("its wait").isLessThan(Duration.ofSeconds(2));
 
-			places.giveBack(ANNA);
+			giveBack(places, ANNA);
 			for (Future<Boolean> request : waiting) {
 				assertThat(request.get(LONG_WAIT.toMillis(), TimeUnit.MILLISECONDS)).as("a request that waited").isTrue();
 			}
@@ -111,12 +111,12 @@ class UserPlacesTest {
 	@Test
 	void takeGivesFalseAndKeepsTheInterruptWhenTheThreadIsInterruptedDuringTheWait() {
 		UserPlaces places = new UserPlaces(WAITING_REQUESTS, LONG_WAIT);
-		assertThat(places.take(ANNA)).as("the first request").isTrue();
+		assertThat(take(places, ANNA)).as("the first request").isTrue();
 
 		Thread.currentThread().interrupt();
 		boolean second;
 		try {
-			second = places.take(ANNA);
+			second = take(places, ANNA);
 		}
 		finally {
 			assertThat(Thread.interrupted()).as("the interrupt of the thread").isTrue();
@@ -128,11 +128,11 @@ class UserPlacesTest {
 	@Test
 	void placesAreEmptyOnlyWhenEachRequestGaveItsPlaceBackAndNoRequestWaits() {
 		UserPlaces places = new UserPlaces(WAITING_REQUESTS, SHORT_WAIT);
-		assertThat(places.take(ANNA)).as("the first request").isTrue();
-		assertThat(places.take(ANNA)).as("a refused request").isFalse();
+		assertThat(take(places, ANNA)).as("the first request").isTrue();
+		assertThat(take(places, ANNA)).as("a refused request").isFalse();
 
 		assertThat(places.isEmpty()).as("empty during the first request").isFalse();
-		places.giveBack(ANNA);
+		giveBack(places, ANNA);
 
 		assertThat(places.isEmpty()).as("empty after the first request").isTrue();
 	}
@@ -141,10 +141,10 @@ class UserPlacesTest {
 	@Test
 	void takeGivesFalseAfter5SecondsWhenTheUserHasThePlaceOfTheApplication() {
 		UserPlaces places = new UserPlaces(WAITING_REQUESTS);
-		assertThat(places.take(ANNA)).as("the first request").isTrue();
+		assertThat(take(places, ANNA)).as("the first request").isTrue();
 
 		long begin = System.nanoTime();
-		assertThat(places.take(ANNA)).as("the second request").isFalse();
+		assertThat(take(places, ANNA)).as("the second request").isFalse();
 
 		assertThat(Duration.ofNanos(System.nanoTime() - begin)).as("the wait")
 			.isBetween(Duration.ofSeconds(5), Duration.ofSeconds(8));
@@ -156,8 +156,16 @@ class UserPlacesTest {
 			.isInstanceOf(TimeoutException.class);
 	}
 
-	private static UserPrincipal user(String id, TenantId tenant) {
-		return new UserPrincipal(id, tenant, "session-1", Set.of());
+	private static boolean take(UserPlaces places, User user) {
+		return places.take(user.tenant(), user.id());
+	}
+
+	private static void giveBack(UserPlaces places, User user) {
+		places.giveBack(user.tenant(), user.id());
+	}
+
+	private record User(TenantId tenant, String id) {
+
 	}
 
 }

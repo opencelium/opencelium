@@ -1,4 +1,4 @@
-package io.opencelium.core.auth;
+package io.opencelium.core.config;
 
 import java.time.Duration;
 import java.util.concurrent.ConcurrentHashMap;
@@ -10,11 +10,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import io.opencelium.common.tenant.TenantId;
 
 /**
- * The places of 1 line of requests: each OpenCelium user has 1, so this process handles 1 request of the line at a time for
- * the user. Another request of the same user waits for the place. A request that waits holds its request thread, so the
- * wait is short, and only a few requests of a user can wait: 1 user must not hold each thread of the server.
+ * The places of 1 kind of request: each OpenCelium user has 1, so this process handles 1 request of the kind at a time
+ * for the user. Another request of the same user waits for the place. A request that waits holds its request thread, so
+ * the wait is short, and only a few requests of a user can wait: 1 user must not hold each thread of the server.
  */
-final class UserPlaces {
+public final class UserPlaces {
 
 	/** The longest wait of a request for the place of its user. */
 	private static final Duration MAX_WAIT = Duration.ofSeconds(5);
@@ -31,7 +31,7 @@ final class UserPlaces {
 	 *
 	 * @param maxWaitingRequests how many requests of 1 user can wait for its place at the same time
 	 */
-	UserPlaces(int maxWaitingRequests) {
+	public UserPlaces(int maxWaitingRequests) {
 		this(maxWaitingRequests, MAX_WAIT);
 	}
 
@@ -44,12 +44,14 @@ final class UserPlaces {
 	/**
 	 * Takes the place of the OpenCelium user, and waits for it when another request of the user has it.
 	 *
+	 * @param tenant the tenant of the user
+	 * @param userId the ID of the user
 	 * @return {@code true} when the request has the place now, and the caller must give it back; {@code false} when the
 	 *         place did not get free in time, when too many requests of the user wait already, and when the thread was
 	 *         interrupted during the wait
 	 */
-	boolean take(UserPrincipal principal) {
-		User user = User.of(principal);
+	public boolean take(TenantId tenant, String userId) {
+		User user = new User(tenant, userId);
 		AtomicBoolean canWait = new AtomicBoolean();
 		Place place = places.compute(user, (_, current) -> {
 			Place used = current == null ? new Place() : current;
@@ -73,8 +75,8 @@ final class UserPlaces {
 	}
 
 	/** Gives the place back that {@link #take} gave to a request of the OpenCelium user. */
-	void giveBack(UserPrincipal principal) {
-		User user = User.of(principal);
+	public void giveBack(TenantId tenant, String userId) {
+		User user = new User(tenant, userId);
 		places.get(user).free.release();
 		leave(user);
 	}
@@ -99,10 +101,6 @@ final class UserPlaces {
 	}
 
 	private record User(TenantId tenant, String id) {
-
-		static User of(UserPrincipal principal) {
-			return new User(principal.tenantId(), principal.userId());
-		}
 
 	}
 

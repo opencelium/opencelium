@@ -39,8 +39,9 @@ enum IconError {
 					+ " scans are not supported."),
 
 	/**
-	 * Core decodes only a limited number of uploads at the same time, and the upload waited for a free place longer than
-	 * {@code IconImages.MAX_DECODE_WAIT}. The icon stays as it was, and the same upload can succeed later.
+	 * Core reads 1 upload at a time for each OpenCelium user and decodes only a limited number of uploads at the same
+	 * time, and the upload got no place for one of them in time. The icon stays as it was, and the same upload can
+	 * succeed later.
 	 */
 	ICONS_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "icons-busy",
 			"Core is busy with other uploads and did not read this upload in time. The icon stays as it was. Try again"
