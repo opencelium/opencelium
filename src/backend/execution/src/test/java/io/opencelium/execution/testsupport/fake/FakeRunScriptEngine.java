@@ -21,6 +21,9 @@ import io.opencelium.execution.script.WaitBudget;
  */
 public final class FakeRunScriptEngine implements RunScriptEngine {
 
+	/** The outcome of a script whose inputs have more characters than this script engine accepts. */
+	public static final ScriptOutcome TOO_LARGE_INPUTS = new ScriptOutcome.AboveLimit(ScriptOutcome.Limit.MEMORY, 128);
+
 	private static final long SMALL_SIZE = 1000;
 
 	private final Function<String, ScriptPreparation> resultOf;
@@ -102,7 +105,7 @@ public final class FakeRunScriptEngine implements RunScriptEngine {
 	public ScriptOutcome run(PreparedScript script, LongFunction<Optional<String>> inputs) {
 		Optional<String> text = inputs.apply(mostCharacters);
 		text.ifPresent(json -> runs.add(new Run(((Script) script).code(), json)));
-		return text.isPresent() ? outcome : new ScriptOutcome.Failed();
+		return text.isPresent() ? outcome : TOO_LARGE_INPUTS;
 	}
 
 	/**

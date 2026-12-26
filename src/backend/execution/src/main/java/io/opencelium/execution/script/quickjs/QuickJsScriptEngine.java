@@ -25,6 +25,7 @@ import io.opencelium.execution.script.ScriptCheck;
 import io.opencelium.execution.script.ScriptEngine;
 import io.opencelium.execution.script.ScriptLimits;
 import io.opencelium.execution.script.ScriptOutcome;
+import io.opencelium.execution.script.ScriptOutcome.Limit;
 import io.opencelium.execution.script.ScriptPreparation;
 import io.opencelium.execution.script.WaitBudget;
 
@@ -59,7 +60,9 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 	/** The memory for the check of 1 code. 1 script can always have it too, also in a process with little memory. */
 	private static final int MEMORY_OF_A_CHECK_MB = 32;
 
-	private static final long MEMORY_OF_A_CHECK_BYTES = MEMORY_OF_A_CHECK_MB * 1024L * 1024;
+	private static final long BYTES_OF_1_MB = 1024L * 1024;
+
+	private static final long MEMORY_OF_A_CHECK_BYTES = MEMORY_OF_A_CHECK_MB * BYTES_OF_1_MB;
 
 	/** The part of the memory of the process that all sandboxes together can use: an eighth. */
 	private static final int PART_OF_THE_MEMORY = 8;
@@ -195,9 +198,19 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 		long scriptBytes = memoryOfAScript(limits);
 		return switch (inASandbox(() -> QuickJsRun.of(bytecode, inputs, scriptBytes), scriptBytes,
 				limits.maxScriptTime(), WaitBudget.withoutALimit())) {
-			case WorkResult.Done(ScriptOutcome outcome) -> outcome;
-			case WorkResult.AboveTime(), WorkResult.NotStarted() -> new ScriptOutcome.Failed();
+			case WorkResult.Done(RunResult.Ended(ScriptOutcome outcome)) -> outcome;
+			case WorkResult.Done(RunResult.AboveMemory _) -> aboveTheMemory(limits);
+			case WorkResult.AboveTime() -> new ScriptOutcome.AboveLimit(Limit.TIME, limits.maxScriptSeconds());
+			case WorkResult.NotStarted() ->
+				throw new IllegalStateException("A script that can wait without a limit did not start.");
 		};
+	}
+
+	/** Names the limit that a higher value helps: with little memory in the process, a higher setting changes nothing. */
+	private ScriptOutcome aboveTheMemory(ScriptLimits limits) {
+		return limits.maxScriptMemoryBytes() <= memoryBytes
+				? new ScriptOutcome.AboveLimit(Limit.MEMORY, limits.maxScriptMemoryMb())
+				: new ScriptOutcome.AboveLimit(Limit.PROCESS_MEMORY, Math.toIntExact(memoryBytes / BYTES_OF_1_MB));
 	}
 
 	/** A process with little memory gives a script less than the limit of the run. */

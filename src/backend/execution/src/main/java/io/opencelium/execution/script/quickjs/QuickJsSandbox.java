@@ -6,7 +6,6 @@ import java.util.List;
 import io.roastedroot.quickjs4j.core.Engine;
 import io.roastedroot.quickjs4j.core.JsonCodec;
 import run.endive.log.Logger;
-import run.endive.runtime.ByteArrayMemory;
 import run.endive.runtime.Memory;
 import run.endive.runtime.WasmRuntimeException;
 import run.endive.wasm.WasmEngineException;
@@ -26,15 +25,16 @@ final class QuickJsSandbox {
 
 	/**
 	 * @param memoryBytes the largest memory of the sandbox
+	 * @param refusal     runs each time when the sandbox does not get the memory that it asks for
 	 * @param errors      gets the error output, an object of {@link #output()}
 	 */
-	static Engine.Builder with(long memoryBytes, ByteArrayOutputStream errors) {
+	static Engine.Builder with(long memoryBytes, Runnable refusal, ByteArrayOutputStream errors) {
 		return Engine.builder()
 			.withJsonCodec(new PlainText())
 			.withLogger(new NoLog())
 			.withStdout(output())
 			.withStderr(errors)
-			.withMemoryFactory(limits -> memory(limits, memoryBytes));
+			.withMemoryFactory(limits -> memory(limits, memoryBytes, refusal));
 	}
 
 	/** @return an output that keeps the first {@value #MAX_OUTPUT_BYTES} bytes and drops the others */
@@ -42,9 +42,9 @@ final class QuickJsSandbox {
 		return new LimitedOutput();
 	}
 
-	private static Memory memory(MemoryLimits limits, long memoryBytes) {
+	private static Memory memory(MemoryLimits limits, long memoryBytes, Runnable refusal) {
 		int pages = (int) Math.min(limits.maximumPages(), memoryBytes / Memory.PAGE_SIZE);
-		return new ByteArrayMemory(new MemoryLimits(limits.initialPages(), pages));
+		return new SandboxMemory(new MemoryLimits(limits.initialPages(), pages), refusal);
 	}
 
 	/**

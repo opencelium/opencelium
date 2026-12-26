@@ -16,14 +16,7 @@ Before task 1, a refactoring PR moves the script engine with QuickJS into its ow
 - **Criteria:** WSR-01, WSR-03, WSR-04, WSR-08. **Status:** done
 
 ## Task 3: feat(execution): show the cause of a failed script
-- **Criteria:** WSR-06, WSR-07
-- **Read:** plan: Interfaces and contracts (the script engine, the script runner, the sandbox, the run record), Test strategy, Risks; architecture: decisions 43, 75, 80, 81
-- **Function:** The run record shows why a script failed: the error name with the line, a wrong result, or the limit with its setting key.
-- **Tests:** QuickJsFailureTest, QuickJsRunLimitsTest (unit, `execution.script.quickjs`); ScriptNodeErrorTest (unit, `execution.node`); RunScriptErrorIntegrationTest (full application, `core.dispatch`)
-- **Hand test:** 1. Run `null.x;` in line 3 of a script node; expect `script-failed`, `TypeError` and the line 3. 2. Remove `return`; expect `wrong-result`. 3. Run `while (true) {}`; expect `above-limit` with the setting key after 5 seconds. 4. Run another workflow during step 3; expect `completed`.
-- **Size:** approximately 350 lines
-- **Depends on:** task 2
-- **Status:** open
+- **Criteria:** WSR-06, WSR-07. **Status:** done
 
 ## Task 4: feat(execution): give a script the time zone of its workflow
 - **Criteria:** WSR-05

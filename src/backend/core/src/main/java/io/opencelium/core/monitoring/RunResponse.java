@@ -208,9 +208,11 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " authentication step has no value for an item of the connector); too-many-pages (the list has more pages than"
 			+ " the limit of the run), repeated-page (the list gives a page again) or next-address (the next URL of the list"
 			+ " has another address than the first request); missing-value (a field reads a value that the run does not have)"
-			+ " or above-limit (a value is above a limit of the run); wrong-result (the condition of an if gives another value"
-			+ " than true or false); script-failed (the script of the node stopped with an error, gave no value that JSON"
-			+ " can have, or was above its limit of time or memory); secret-in-request (a field reads the headers of a"
+			+ " or above-limit (a value is above a limit of the run, or a script needs more time or more memory than a limit"
+			+ " permits; for a script, the message has the setting key and the limit, or it names the process); wrong-result"
+			+ " (the condition of an if gives another value than true or false, or a script gives no value that JSON can have,"
+			+ " for example because its code has no return); script-failed (the code of a script stopped with an error);"
+			+ " secret-in-request (a field reads the headers of a"
 			+ " request with a secret global variable) or secret-not-permitted (an expression uses a secret global variable in"
 			+ " an operation that does not copy it); or incorrect-value, wrong-type, no-address, new-address or"
 			+ " unknown-format, as in the examination, for a field or an input of a script with a value of the run or of the"
@@ -227,11 +229,12 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 					+ " of the incorrect part, in the text of the expression, from 0. A character is 1 UTF-16 unit. A reference"
 					+ " in an expression that the engine cannot read has no position.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) Integer position,
-			@Schema(description = "Only for a reason in the code of a script: the number of the line in the code, from 1. An"
-					+ " error in a regular expression has no line.")
+			@Schema(description = "Only for a reason in the code of a script: the number of the line in the code, from 1. The"
+					+ " script engine does not know the line of each error. Then the reason does not have this field, for example"
+					+ " for an error in a regular expression, or it has the line of an earlier part of the code.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) Integer line,
 			@Schema(description = "Only for a script that stopped with an error: the name of the error, for example"
-					+ " TypeError. It is a standard name of JavaScript.")
+					+ " TypeError. It is a standard name of JavaScript. Each other name gives Error.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String error,
 			@Schema(description = "Only for the code missing-value: why the run has no value. no-place (the response has"
 					+ " nothing at the path of the reference), no-part (the request, the response or the start data does not"

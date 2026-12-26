@@ -49,7 +49,8 @@ public enum NodeErrorCode {
 
 	/**
 	 * A value is above a limit of the run: the response that the error conditions or the pagination read, the value of a
-	 * reference, the calculation of an expression, or the text of a value in a text with other characters.
+	 * reference, the calculation of an expression, or the text of a value in a text with other characters. Also: a script
+	 * needs more time or more memory than a limit permits.
 	 */
 	ABOVE_LIMIT,
 
@@ -71,7 +72,10 @@ public enum NodeErrorCode {
 	 */
 	INCORRECT_VALUE,
 
-	/** The condition of an IF gives another value than {@code true} or {@code false}. */
+	/**
+	 * The condition of an IF gives another value than {@code true} or {@code false}. Also: a script gives no value, or a value
+	 * without a JSON form.
+	 */
 	WRONG_RESULT,
 
 	/** The engine cannot write the format of the body. Also: a page of a list is no JSON. */
@@ -90,7 +94,7 @@ public enum NodeErrorCode {
 	/** A reference to a secret global variable is at another place than a header of a {@code request} node. */
 	SECRET_PLACE,
 
-	/** The script of the node gives no value. */
+	/** The code of a script stops with an error. */
 	SCRIPT_FAILED;
 
 	/** @return the code as the errors of a run have it, for example {@code status-code} */

@@ -10,6 +10,7 @@ import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.request.ItemLimitException;
 import io.opencelium.execution.request.ItemValues;
 import io.opencelium.execution.request.RequestLimits;
+import io.opencelium.execution.script.ScriptOutcome;
 
 /**
  * Collects the errors of 1 node, in the order in which the caller finds them, and writes their messages. A message names
@@ -323,12 +324,40 @@ final class NodeErrors {
 				"Remove levels in the workflow.");
 	}
 
-	/** The script of a script node has no result. The message does not have the text of an error of the code. */
-	void scriptWithoutAValue() {
-		add(NodeField.SCRIPT, NodeErrorCode.SCRIPT_FAILED,
-				"gave no value. It stopped with an error, it returned no value that JSON can have, or it was above its"
-						+ " limit of time or memory.",
-				"Correct the code in the workflow, or give the script smaller inputs.");
+	/**
+	 * A script gave no value.
+	 *
+	 * @param script the field with the script
+	 * @param reason why it gave none, as the script runner gives it. So an error name is a standard name of JavaScript and
+	 *               no text of the code.
+	 */
+	void scriptWithoutAValue(NodeField script, ScriptOutcome.NoValue reason) {
+		switch (reason) {
+			case ScriptOutcome.Failed(String error, Integer line) -> add(script, NodeErrorCode.SCRIPT_FAILED, null, null,
+					line, error,
+					message(script, "stopped with the error " + error + (line == null ? "." : " in line " + line + "."),
+							"Correct the code in the workflow, or the values of its inputs."));
+			case ScriptOutcome.WrongResult _ -> add(script, NodeErrorCode.WRONG_RESULT,
+					"gave no value that JSON can have.",
+					"Return such a value in the code in the workflow, for example null when the script has no result.");
+			case ScriptOutcome.AboveLimit(ScriptOutcome.Limit limit, int value) -> scriptAboveALimit(script, limit, value);
+		}
+	}
+
+	private void scriptAboveALimit(NodeField script, ScriptOutcome.Limit limit, int value) {
+		switch (limit) {
+			case TIME -> add(script, NodeErrorCode.ABOVE_LIMIT,
+					"needs more time than the setting runs.max-script-seconds permits. Its value is " + value + ".",
+					"Correct a loop without an end in the code in the workflow, use smaller inputs, or set a higher value"
+							+ " for the setting.");
+			case MEMORY -> add(script, NodeErrorCode.ABOVE_LIMIT,
+					"needs more memory than the setting runs.max-script-memory-mb permits. Its value is " + value + ".",
+					"Use smaller inputs or less data in the code in the workflow, or set a higher value for the setting.");
+			case PROCESS_MEMORY -> add(script, NodeErrorCode.ABOVE_LIMIT,
+					"needs more memory than the process of the engine has for its scripts, which is " + value + " MB.",
+					"Use smaller inputs or less data in the code in the workflow, or give the process more memory. A higher"
+							+ " setting does not help.");
+		}
 	}
 
 	/** @param cause the end of the sentence that starts with the field and the node */
@@ -353,11 +382,16 @@ final class NodeErrors {
 		add(field, code, null, null, message);
 	}
 
-	/** A field gets only its first error, because 2 examinations can find the same cause in it. */
 	private void add(NodeField field, NodeErrorCode code, MissingReason reason, Integer position, String message) {
+		add(field, code, reason, position, null, null, message);
+	}
+
+	/** A field gets only its first error, because 2 examinations can find the same cause in it. */
+	private void add(NodeField field, NodeErrorCode code, MissingReason reason, Integer position, Integer line,
+			String error, String message) {
 		String place = path + field.pointer();
-		if (!areComplete() && errors.stream().noneMatch(error -> error.path().equals(place))) {
-			errors.add(new NodeError(alias, round, place, code, reason, position, message));
+		if (!areComplete() && errors.stream().noneMatch(earlier -> earlier.path().equals(place))) {
+			errors.add(new NodeError(alias, round, place, code, reason, position, line, error, message));
 		}
 	}
 
