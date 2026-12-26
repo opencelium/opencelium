@@ -1,6 +1,7 @@
 package io.opencelium.core.workflow.store;
 
 import java.time.Duration;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -110,6 +111,18 @@ class ScriptPlacesTest {
 		assertThat(second.get(10, TimeUnit.SECONDS)).isEqualTo(new ScriptCheck.Correct());
 		assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo(new ScriptCheck.Correct());
 		assertThat(wait.remaining()).as("the rest of the wait").isPositive().isLessThan(LONG_WAIT);
+	}
+
+	/** The clock shows 7 seconds at the start of the wait and 9 seconds at its end. */
+	@Test
+	void examineTakesTheExactTimeOfTheWaitFromTheBudget() {
+		Iterator<Duration> clock = List.of(Duration.ofSeconds(7), Duration.ofSeconds(9)).iterator();
+		ScriptPlaces measured = new ScriptPlaces(Optional.of(engine), () -> clock.next().toNanos());
+		WaitBudget wait = new WaitBudget(LONG_WAIT);
+
+		measured.examine(ANNA, engine -> check(engine, "return 1;", wait));
+
+		assertThat(wait.remaining()).as("the rest of the wait").isEqualTo(LONG_WAIT.minusSeconds(2));
 	}
 
 	@Test

@@ -101,8 +101,8 @@ class WorkflowEditController {
 			+ " workflow again to see whether core kept the change.";
 
 	private static final String SCRIPTS_BUSY_TEXT = "scripts-busy: core examines the code of only a few scripts at the same"
-			+ " time, and the new and changed scripts of the workflow waited longer than 5 seconds together. Core keeps no"
-			+ " change. Try again later.";
+			+ " time, and the scripts of only 1 request of each OpenCelium user. The new and changed scripts of the workflow"
+			+ " waited longer than 5 seconds together. Core keeps no change. Try again later.";
 
 	private static final Log log = LogFactory.getLog(WorkflowEditController.class);
 

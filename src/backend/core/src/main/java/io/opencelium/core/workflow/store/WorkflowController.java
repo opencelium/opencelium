@@ -123,8 +123,8 @@ class WorkflowController {
 	@ApiResponse(responseCode = "500", description = "make-failed: the make ended with an unexpected error. Core can"
 			+ " have kept the workflow, or not.")
 	@ApiResponse(responseCode = "503", description = "scripts-busy: core examines the code of only a few scripts at the"
-			+ " same time, and the scripts of the body waited longer than 5 seconds together. Core keeps nothing. Try again"
-			+ " later.")
+			+ " same time, and the scripts of only 1 request of each OpenCelium user. The scripts of the body waited longer"
+			+ " than 5 seconds together. Core keeps nothing. Try again later.")
 	ResponseEntity<?> make(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) String contentType,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_LENGTH, required = false) Long contentLength,
