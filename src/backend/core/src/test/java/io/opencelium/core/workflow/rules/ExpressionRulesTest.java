@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -455,8 +456,8 @@ class ExpressionRulesTest {
 		Collections.nCopies(200, "'{#webhook.body.$.id}'")
 			.forEach(expression -> list.addObject().put("$oc_expr", expression));
 		WorkflowBody stored = body(workflow);
-		Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> notUsable = pathsByName -> pathsByName
-			.keySet()
+		BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> notUsable = (pathsByName,
+				_) -> pathsByName.keySet()
 			.stream()
 			.collect(Collectors.toMap(Function.identity(), _ -> new VariableFacts(false, false, false, Set.of())));
 

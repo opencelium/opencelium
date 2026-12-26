@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -83,11 +84,14 @@ class SecretPlaceRulesTest {
 	private final Map<String, VariableFacts> variables = new HashMap<>(
 			Map.of("chatToken", secretFor("https://chat.example.com:443", "http://localhost:8080")));
 
-	private final Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> facts = pathsByName -> pathsByName
-		.keySet()
-		.stream()
-		.collect(Collectors.toMap(Function.identity(),
-				name -> variables.getOrDefault(name, new VariableFacts(true, true, false, Set.of()))));
+	/** Gives only addresses of the question, as the global variables do. */
+	private final BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> facts = (pathsByName,
+			addresses) -> pathsByName.keySet().stream().collect(Collectors.toMap(Function.identity(), name -> {
+				VariableFacts known = variables.getOrDefault(name, new VariableFacts(true, true, false, Set.of()));
+				return new VariableFacts(known.usable(), known.insideLimit(), known.secret(),
+						known.addresses().stream().filter(addresses::contains).collect(Collectors.toSet()),
+						known.pathsWithoutValue());
+			}));
 
 	/** The second column has the path parameters of the request. */
 	@ParameterizedTest(name = "{0}")

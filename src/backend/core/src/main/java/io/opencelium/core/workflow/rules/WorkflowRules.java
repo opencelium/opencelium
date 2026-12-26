@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import java.util.function.UnaryOperator;
 
 import io.opencelium.common.workflow.Alias;
@@ -137,14 +137,14 @@ public final class WorkflowRules {
 	/** Examines a workflow with stored nodes for its owner, for whom a change of the order has no effect on the rules. */
 	static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes,
 			UnaryOperator<Set<String>> usableConnectors,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+			BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> globalVariables) {
 		return examine(body, storedNodes, List.of(), true, usableConnectors, globalVariables);
 	}
 
 	/** Examines a change of a stored workflow, and each placeholder in an expression of a node with a connector passes. */
 	static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes, List<?> storedOrder,
 			boolean sentByTheOwner, UnaryOperator<Set<String>> usableConnectors,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+			BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> globalVariables) {
 		return examine(body, storedNodes, storedOrder, sentByTheOwner, usableConnectors, UnaryOperator.identity(),
 				globalVariables);
 	}
@@ -153,7 +153,7 @@ public final class WorkflowRules {
 	static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes, List<?> storedOrder,
 			boolean sentByTheOwner, UnaryOperator<Set<String>> usableConnectors,
 			UnaryOperator<Map<String, Set<String>>> publicItems,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+			BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> globalVariables) {
 		return examine(body, WorkflowSettings.NO_CHOICE, storedNodes, storedOrder, sentByTheOwner, LARGEST_LIMITS,
 				usableConnectors, publicItems, globalVariables);
 	}
@@ -162,7 +162,7 @@ public final class WorkflowRules {
 	static CheckResult examine(WorkflowBody body, WorkflowSettings storedSettings, Map<String, ?> storedNodes,
 			List<?> storedOrder, boolean sentByTheOwner, AdminSettings adminSettings,
 			UnaryOperator<Set<String>> usableConnectors, UnaryOperator<Map<String, Set<String>>> publicItems,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+			BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> globalVariables) {
 		return examine(body, storedSettings, storedNodes, storedOrder, sentByTheOwner, adminSettings, usableConnectors,
 				publicItems, globalVariables, EACH_CODE_CORRECT);
 	}
@@ -170,14 +170,14 @@ public final class WorkflowRules {
 	/** Examines a new workflow with the public items of the connectors for an OpenCelium user. */
 	static CheckResult examineNew(WorkflowBody body, UnaryOperator<Set<String>> usableConnectors,
 			UnaryOperator<Map<String, Set<String>>> publicItems,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+			BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> globalVariables) {
 		return examineNew(body, LARGEST_LIMITS, usableConnectors, publicItems, globalVariables, EACH_CODE_CORRECT);
 	}
 
 	/**
 	 * Examines a new workflow for the OpenCelium user who sends it and who becomes its owner. The rules are those of
 	 * {@link #examine(WorkflowBody, WorkflowSettings, Map, List, boolean, AdminSettings, UnaryOperator, UnaryOperator,
-	 * Function, Optional)}. Each node is a new node, and each choice of the settings is a new choice.
+	 * BiFunction, Optional)}. Each node is a new node, and each choice of the settings is a new choice.
 	 *
 	 * @param body             the body of a workflow, which can break each rule
 	 * @param adminSettings    the admin limits, which no choice can exceed
@@ -191,7 +191,7 @@ public final class WorkflowRules {
 	 */
 	public static CheckResult examineNew(WorkflowBody body, AdminSettings adminSettings,
 			UnaryOperator<Set<String>> usableConnectors, UnaryOperator<Map<String, Set<String>>> publicItems,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables,
+			BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> globalVariables,
 			Optional<ScriptEngine> scriptEngine) {
 		return examine(body, WorkflowSettings.NO_CHOICE, Map.of(), List.of(), true, adminSettings, usableConnectors,
 				publicItems, globalVariables, scriptEngine);
@@ -246,9 +246,10 @@ public final class WorkflowRules {
 	 *                         in an expression of a node with a connector, and never when the result has no space for 1
 	 *                         more error.
 	 * @param globalVariables  gives the facts of each name of a global variable for the sender, from the names with the
-	 *                         paths of their references. The examination calls it 1 time or less: never for a workflow
-	 *                         without a reference to a global variable, and never when the result has no space for 1 more
-	 *                         error.
+	 *                         paths of their references and from the address of each raw request with a global variable in
+	 *                         a header, as {@code scheme://host:port}. The examination calls it 1 time or less: never for
+	 *                         a workflow without a reference to a global variable, and never when the result has no space
+	 *                         for 1 more error.
 	 * @param scriptEngine     the script engine of the installation, called 1 time or less for each script and never when the
 	 *                         result has no space for 1 more error; empty when the installation has none
 	 * @return the errors and the warnings of the workflow, and the names of its global variables; no error when the
@@ -258,7 +259,7 @@ public final class WorkflowRules {
 	public static CheckResult examine(WorkflowBody body, WorkflowSettings storedSettings, Map<String, ?> storedNodes,
 			List<?> storedOrder, boolean sentByTheOwner, AdminSettings adminSettings,
 			UnaryOperator<Set<String>> usableConnectors, UnaryOperator<Map<String, Set<String>>> publicItems,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables,
+			BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> globalVariables,
 			Optional<ScriptEngine> scriptEngine) {
 		JsonPart workflow = JsonPart.of(body);
 		boolean needsEachNode = !sentByTheOwner
@@ -266,10 +267,10 @@ public final class WorkflowRules {
 		Findings findings = new Findings(node -> NodeComparison.isUnchanged(node, storedNodes),
 				needsEachNode ? NOT_USABLE : Set.of());
 		List<String> names = new ArrayList<>();
-		bodyFields(storedSettings, adminSettings, usableConnectors, publicItems, pathsByName -> {
+		bodyFields(storedSettings, adminSettings, usableConnectors, publicItems, (pathsByName, addresses) -> {
 			// The rules ask 1 time for the facts of all names in the nodes, so the question gives the names of the workflow.
 			names.addAll(pathsByName.keySet());
-			return globalVariables.apply(pathsByName);
+			return globalVariables.apply(pathsByName, addresses);
 		}, scriptEngine).examine(workflow, findings);
 		return findings.toResult(names.stream().sorted().toList());
 	}
@@ -288,14 +289,14 @@ public final class WorkflowRules {
 
 	/** Gives the warnings of a stored workflow, and each placeholder in an expression of a node with a connector passes. */
 	static CheckResult warningsOf(WorkflowBody stored, UnaryOperator<Set<String>> usableConnectors,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+			BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> globalVariables) {
 		return warningsOf(stored, usableConnectors, UnaryOperator.identity(), globalVariables);
 	}
 
 	/** Gives the warnings of a stored workflow with the public items of the connectors for an OpenCelium user. */
 	static CheckResult warningsOf(WorkflowBody stored, UnaryOperator<Set<String>> usableConnectors,
 			UnaryOperator<Map<String, Set<String>>> publicItems,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+			BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> globalVariables) {
 		return warningsOf(stored, LARGEST_LIMITS, usableConnectors, publicItems, globalVariables);
 	}
 
@@ -319,13 +320,14 @@ public final class WorkflowRules {
 	 *                         change; called 1 time or less, and never for a workflow without a placeholder in an
 	 *                         expression of a node with a connector
 	 * @param globalVariables  gives the facts of each name of a global variable for the OpenCelium user, from the names
-	 *                         with the paths of their references; called 1 time or less, and never for a workflow without
-	 *                         a reference to a global variable
+	 *                         with the paths of their references and from the addresses of the raw requests, as for a
+	 *                         change; called 1 time or less, and never for a workflow without a reference to a global
+	 *                         variable
 	 * @return the warnings of the workflow, and always an empty list of errors
 	 */
 	public static CheckResult warningsOf(WorkflowBody stored, AdminSettings adminSettings,
 			UnaryOperator<Set<String>> usableConnectors, UnaryOperator<Map<String, Set<String>>> publicItems,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+			BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> globalVariables) {
 		Findings findings = Findings.ofAStoredWorkflow();
 		JsonPart workflow = JsonPart.of(stored);
 		JsonPart settings = workflow.at(SETTINGS);
@@ -410,7 +412,7 @@ public final class WorkflowRules {
 	 */
 	private static FieldTable bodyFields(WorkflowSettings storedSettings, AdminSettings adminSettings,
 			UnaryOperator<Set<String>> usableConnectors, UnaryOperator<Map<String, Set<String>>> publicItems,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables,
+			BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> globalVariables,
 			Optional<ScriptEngine> scriptEngine) {
 		return FieldTable.of(necessary(NAME, WorkflowRules::name), optional(DESCRIPTION, WorkflowRules::description),
 				optional(SETTINGS, ValueRules.object((settings, errors) -> {
@@ -455,7 +457,7 @@ public final class WorkflowRules {
 	 */
 	private static void draft(JsonPart draft, UnaryOperator<Set<String>> usableConnectors,
 			UnaryOperator<Map<String, Set<String>>> publicItems,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables,
+			BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> globalVariables,
 			Optional<ScriptEngine> scriptEngine, Findings errors) {
 		Optional<JsonPart> tooDeep = DraftLimits.firstPartBelowTheLastLevel(draft);
 		if (tooDeep.isPresent()) {

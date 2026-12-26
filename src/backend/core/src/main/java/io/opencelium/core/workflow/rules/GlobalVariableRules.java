@@ -1,6 +1,7 @@
 package io.opencelium.core.workflow.rules;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -9,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -73,8 +75,8 @@ final class GlobalVariableRules {
 
 	private final Findings findings;
 
-	/** The address of each raw request with a secret global variable in a header, by alias, as the facts give one. */
-	private final Map<Object, Optional<String>> addressesByAlias = new HashMap<>();
+	/** The address of each raw request with a global variable in a header, by alias; empty for a URL without one. */
+	private final Map<Object, Optional<String>> addressesByAlias;
 
 	/**
 	 * Tells for each of these raw requests, by alias, and for the name of each secret in its headers if the secret can go
@@ -92,18 +94,22 @@ final class GlobalVariableRules {
 	/** The alias of each node whose headers no reference can read. */
 	private final Set<Object> nodesWithASecret = new HashSet<>();
 
-	private GlobalVariableRules(Map<String, VariableFacts> factsByName, Findings findings) {
+	private GlobalVariableRules(Map<String, VariableFacts> factsByName, Map<Object, Optional<String>> addressesByAlias,
+			Findings findings) {
 		this.factsByName = factsByName;
+		this.addressesByAlias = addressesByAlias;
 		this.findings = findings;
 	}
 
 	/**
 	 * @param texts           the texts of the nodes that name a global variable or read the headers of a request
-	 * @param globalVariables gives the facts of each name, from the names with the paths of their references; called 1
-	 *                        time with all names, and not without a name, because a call can be a query of the database
+	 * @param globalVariables gives the facts of each name, from the names with the paths of their references and from the
+	 *                        address of each raw request with a global variable in a header; called 1 time with all
+	 *                        names, and not without a name, because a call can be a query of the database
 	 */
 	static void examine(List<GlobalVariableText> texts,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables, Findings findings) {
+			BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> globalVariables,
+			Findings findings) {
 		Map<String, Set<ReferencePath>> pathsByName = new HashMap<>();
 		texts.stream()
 			.flatMap(text -> text.references().stream())
@@ -112,7 +118,13 @@ final class GlobalVariableRules {
 		if (pathsByName.isEmpty()) {
 			return;
 		}
-		GlobalVariableRules rules = new GlobalVariableRules(globalVariables.apply(pathsByName), findings);
+		Map<Object, Optional<String>> addressesByAlias = addressesByAlias(texts);
+		Set<String> addresses = addressesByAlias.values()
+			.stream()
+			.flatMap(Optional::stream)
+			.collect(Collectors.toSet());
+		GlobalVariableRules rules = new GlobalVariableRules(globalVariables.apply(pathsByName, addresses),
+				addressesByAlias, findings);
 		texts.forEach(rules::globalVariables);
 		// Only now the rules know each node with a secret: a reader can be before that node in the body.
 		texts.forEach(rules::readsOfHeaders);
@@ -122,7 +134,7 @@ final class GlobalVariableRules {
 	 * The facts for an examination without an OpenCelium user: each name is a usable global variable without a workflow
 	 * limit that is not secret, and each path finds a value.
 	 */
-	static Map<String, VariableFacts> eachUsable(Map<String, Set<ReferencePath>> pathsByName) {
+	static Map<String, VariableFacts> eachUsable(Map<String, Set<ReferencePath>> pathsByName, Set<String> addresses) {
 		return pathsByName.keySet()
 			.stream()
 			.collect(Collectors.toMap(Function.identity(), _ -> new VariableFacts(true, true, false, Set.of())));
@@ -164,6 +176,23 @@ final class GlobalVariableRules {
 		return references;
 	}
 
+	/**
+	 * The address of each raw request with a global variable in a header. The rules do not know yet which global variable
+	 * is secret, because the question for the facts needs these addresses.
+	 */
+	private static Map<Object, Optional<String>> addressesByAlias(List<GlobalVariableText> texts) {
+		Map<Object, Optional<String>> addresses = new HashMap<>();
+		// All texts in the headers of a node have the same part, and the comparison of 2 long aliases needs much time.
+		Set<JsonPart> examined = Collections.newSetFromMap(new IdentityHashMap<>());
+		texts.stream()
+			.filter(text -> !text.references().isEmpty())
+			.map(GlobalVariableText::nodePart)
+			.filter(examined::add)
+			.flatMap(nodePart -> rawRequestWithHeaders(nodePart).stream())
+			.forEach(node -> addresses.computeIfAbsent(node.step(), _ -> addressOf(node)));
+		return addresses;
+	}
+
 	/** Examines the references of the text to global variables, and keeps the alias of a node with a secret. */
 	private void globalVariables(GlobalVariableText text) {
 		Optional<JsonPart> nodeWithHeaders = NodeRules.nodeWithHeaders(text.nodePart());
@@ -201,24 +230,29 @@ final class GlobalVariableRules {
 	/**
 	 * @param nodePart  the part of a node that holds a reference to a secret
 	 * @param name      the name of the secret global variable
-	 * @param addresses the addresses of the secret
+	 * @param addresses the addresses of the question for the facts that the secret has
 	 * @return the code of the rule that the place breaks; empty for a correct place
 	 */
 	private Optional<CheckCode> placeOfASecret(JsonPart nodePart, String name, Set<String> addresses) {
-		Optional<JsonPart> rawRequest = NodeRules.nodeWithHeaders(nodePart)
-			.filter(node -> NodeRules.typeOf(node).filter(NodeType.REQUEST::equals).isPresent());
+		Optional<JsonPart> rawRequest = rawRequestWithHeaders(nodePart);
 		if (rawRequest.isEmpty()) {
 			return Optional.of(CheckCode.SECRET_NOT_IN_HEADER);
 		}
-		boolean permitted = permittedNamesByAlias.computeIfAbsent(rawRequest.get().step(), _ -> new HashMap<>())
-			.computeIfAbsent(name, _ -> addressOf(rawRequest.get()).filter(addresses::contains).isPresent());
+		Object alias = rawRequest.get().step();
+		boolean permitted = permittedNamesByAlias.computeIfAbsent(alias, _ -> new HashMap<>())
+			.computeIfAbsent(name, _ -> addressesByAlias.get(alias).filter(addresses::contains).isPresent());
 		return permitted ? Optional.empty() : Optional.of(CheckCode.SECRET_ADDRESS_REFUSED);
 	}
 
-	private Optional<String> addressOf(JsonPart rawRequest) {
-		return addressesByAlias.computeIfAbsent(rawRequest.step(),
-				_ -> rawRequest.at(NodeRules.URL).value() instanceof String url
-						? RequestNodeAddress.of(url).map(RequestAddress::text) : Optional.empty());
+	/** @return the node when it is a raw request and the part is in its headers; empty for each other part */
+	private static Optional<JsonPart> rawRequestWithHeaders(JsonPart nodePart) {
+		return NodeRules.nodeWithHeaders(nodePart)
+			.filter(node -> NodeRules.typeOf(node).filter(NodeType.REQUEST::equals).isPresent());
+	}
+
+	private static Optional<String> addressOf(JsonPart rawRequest) {
+		return rawRequest.at(NodeRules.URL).value() instanceof String url
+				? RequestNodeAddress.of(url).map(RequestAddress::text) : Optional.empty();
 	}
 
 	/** @param text a text in the headers of a request, at each depth of the value of a header */

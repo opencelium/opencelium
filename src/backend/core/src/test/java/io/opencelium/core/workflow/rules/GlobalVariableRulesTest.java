@@ -6,7 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -82,15 +82,24 @@ class GlobalVariableRulesTest {
 	/** The names of each question with their paths, in the order of the questions. */
 	private final List<Map<String, Set<ReferencePath>>> questions = new ArrayList<>();
 
+	/** The addresses of each question, in the order of the questions. */
+	private final List<Set<String>> addressQuestions = new ArrayList<>();
+
 	/** The facts of each name that a global variable has. */
 	private final Map<String, VariableFacts> variables = new HashMap<>();
 
-	/** Gives the facts of each name of the question, and only paths of the question, as the global variables do. */
-	private final Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> facts = pathsByName -> {
+	/**
+	 * Gives the facts of each name of the question, and only paths and addresses of the question, as the global variables
+	 * do.
+	 */
+	private final BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> facts = (pathsByName,
+			addresses) -> {
 		questions.add(pathsByName);
+		addressQuestions.add(addresses);
 		return pathsByName.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, asked -> {
 			VariableFacts known = variables.getOrDefault(asked.getKey(), UNKNOWN);
-			return new VariableFacts(known.usable(), known.insideLimit(), known.secret(), known.addresses(),
+			return new VariableFacts(known.usable(), known.insideLimit(), known.secret(),
+					known.addresses().stream().filter(addresses::contains).collect(Collectors.toSet()),
 					known.pathsWithoutValue().stream().filter(asked.getValue()::contains).collect(Collectors.toSet()));
 		}));
 	};
@@ -339,6 +348,32 @@ class GlobalVariableRulesTest {
 		});
 	}
 
+	/**
+	 * Only the header of a raw request can hold a secret, so the rules need the address of no other node. The 2 last
+	 * nodes have no address: a reference is in the host, and the URL is a script.
+	 */
+	@Test
+	void examineAsksOnlyForTheAddressesOfTheRawRequestsWithAGlobalVariableInAHeader() {
+		String header = "{ \"header\": { \"X-Team\": \"{#global.team}\" } }";
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("header_1", rawRequest("\"https://chat.example.com/messages\"", header));
+		nodes.put("header_2", rawRequest("\"https://chat.example.com:443/users\"", header));
+		nodes.put("header_3", rawRequest("\"http://localhost:8080\"", header));
+		nodes.put("noReference_1",
+				rawRequest("\"https://plain.example.com\"", "{ \"header\": { \"X-Team\": \"a\" } }"));
+		nodes.put("body_1", rawRequest("\"https://body.example.com\"", "{ \"body\": \"{#global.team}\" }"));
+		nodes.put("host_1", rawRequest("\"https://{#global.team}.example.com\"", header));
+		nodes.put("script_1", rawRequest("{ \"$oc_script\": { \"inputs\": {}, \"code\": \"return 5;\" } }", header));
+
+		WorkflowBody workflow = body(WorkflowFixture.withNodes(nodes));
+		WorkflowRules.examine(workflow, Map.of(), UnaryOperator.identity(), facts);
+		WorkflowRules.warningsOf(workflow, UnaryOperator.identity(), facts);
+
+		assertThat(addressQuestions).as("the addresses in the questions of the save and of the read").hasSize(2)
+			.allSatisfy(addresses -> assertThat(addresses).containsExactlyInAnyOrder("https://chat.example.com:443",
+					"http://localhost:8080"));
+	}
+
 	/** The name of a node has no effect on a run, so a new name is no change of the node. */
 	@Test
 	void examineGivesAWarningOnlyAtTheNodeWithoutAChangeWhenOtherNodesAreChangedOrNew() {
@@ -566,6 +601,14 @@ class GlobalVariableRulesTest {
 
 		assertThat(found(result.errors())).containsExactly(new Found("report_1",
 				"/draft/nodes/report_1/request/body/1/$oc_expr", "secret-read-by-reference"));
+	}
+
+	/**
+	 * @param url     the JSON text of the URL
+	 * @param request the JSON text of the request
+	 */
+	private static String rawRequest(String url, String request) {
+		return "{ \"type\": \"request\", \"method\": \"POST\", \"url\": " + url + ", \"request\": " + request + " }";
 	}
 
 	/** Examines the workflow of a make, in which each node is new and each connector is usable. */

@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -101,8 +102,8 @@ class OtherSenderRulesTest {
 		.filter(key -> key.equals(usableKey))
 		.collect(Collectors.toSet());
 
-	private final Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> facts = pathsByName -> pathsByName
-		.keySet()
+	private final BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> facts = (pathsByName,
+			_) -> pathsByName.keySet()
 		.stream()
 		.collect(Collectors.toMap(Function.identity(), name -> variables.getOrDefault(name, NOT_USABLE)));
 
@@ -326,8 +327,7 @@ class OtherSenderRulesTest {
 	void examineKeepsEachOtherWarningOfANodeWithoutAChangeWhenAnotherSenderChangesANode() {
 		usableKey = NOT_USABLE_KEY;
 		variables.put("limit", new VariableFacts(true, false, false, Set.of()));
-		variables.put("chatToken",
-				new VariableFacts(true, true, true, Set.of("https://chat.example.com:443"), Set.of()));
+		variables.put("chatToken", new VariableFacts(true, true, true, Set.of()));
 		ObjectNode stored = json(STORED);
 		addRequest(stored, "sendMessage_1").putObject("request").putObject("header").put("X-Token", "{#global.chatToken}");
 		orderOf(stored).addObject().put("alias", "sendMessage_1");

@@ -86,7 +86,7 @@ class WorkflowCheckControllerTest {
 	void checkGivesThePositionOnlyAtTheErrorOfTheExpressionWhenAnotherNodeIsIncorrectToo() {
 		given(workflows.check(any(), any())).willAnswer(check -> Optional.of(WorkflowRules
 			.examineNew(check.getArgument(1), new AdminSettings(null, 24, true, 10), UnaryOperator.identity(),
-					UnaryOperator.identity(), _ -> Map.of(), Optional.empty())
+					UnaryOperator.identity(), (_, _) -> Map.of(), Optional.empty())
 			.toResponse()));
 		Map<String, String> nodes = new LinkedHashMap<>();
 		nodes.put("if_1", "{ \"type\": \"if\", \"condition\": \"{#webhook.body.$.limit} = 5\" }");

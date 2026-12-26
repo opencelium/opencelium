@@ -64,7 +64,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * tell that the workflow limit has the workflow.</li>
  * <li>The global variable is secret. The facts tell it also without {@code execute}, and the operation decrypts no
  * secret.</li>
- * <li>The addresses of a secret global variable, only with {@code execute}, each with its port.</li>
+ * <li>The given addresses that a secret global variable has, only with {@code execute}, each with its port.</li>
  * <li>The paths that find nothing in the value, only with {@code execute}. The value of a secret global variable is
  * always a text, so each path into it finds nothing. The operation examines only a path that names 1 place, and no path
  * with an index, because only a round of a LOOP gives the number of the index.</li>
@@ -229,6 +229,25 @@ class GlobalVariableFactsTest {
 
 		assertThat(factsOf(owner, Map.of(secret.name(), paths(FULL_VALUE, "$.max")))).containsOnly(
 				Map.entry(secret.name(), new VariableFacts(true, true, true, ADDRESSES, paths("$.max"))));
+	}
+
+	/** The facts of thousands of secrets are in memory together, so they hold only what the workflow needs. */
+	@Test
+	void factsOfGivesOnlyTheAddressesOfTheQuestionThatTheSecretHas() {
+		LoggedInUser owner = aMember();
+		String name = makeSecret(owner, "https://chat.example.com", "http://localhost:8080").name();
+		Map<String, Set<ReferencePath>> names = Map.of(name, paths(FULL_VALUE));
+
+		assertThat(factsForAddresses(owner, null, names,
+				Set.of("http://localhost:8080", "https://other.example.com:443")))
+			.as("1 of the 2 addresses")
+			.containsOnly(Map.entry(name,
+					new VariableFacts(true, true, true, Set.of("http://localhost:8080"), Set.of())));
+		assertThat(factsForAddresses(owner, null, names, Set.of("https://chat.example.com:8443")))
+			.as("another port of the same host")
+			.containsOnly(Map.entry(name, new VariableFacts(true, true, true, Set.of())));
+		assertThat(factsForAddresses(owner, null, names, Set.of())).as("no address")
+			.containsOnly(Map.entry(name, new VariableFacts(true, true, true, Set.of())));
 	}
 
 	/** A stored node can keep the name after its sender loses {@code execute}, and its header still holds the secret. */
@@ -416,9 +435,15 @@ class GlobalVariableFactsTest {
 	/** @param workflowKey the key of the workflow of the check; {@code null} for the make of a workflow */
 	private Map<String, VariableFacts> factsForWorkflow(LoggedInUser sender, String workflowKey,
 			Map<String, Set<ReferencePath>> pathsByName) {
+		return factsForAddresses(sender, workflowKey, pathsByName, ADDRESSES);
+	}
+
+	/** @param addresses the addresses that the check of the workflow asks for */
+	private Map<String, VariableFacts> factsForAddresses(LoggedInUser sender, String workflowKey,
+			Map<String, Set<ReferencePath>> pathsByName, Set<String> addresses) {
 		UserPrincipal principal = new UserPrincipal(sender.userId(), TenantId.SELF_HOST, "session-1", Set.of());
 		return TenantTasks.call(tenantRunner, TenantId.SELF_HOST,
-				() -> facts.factsOf(principal, workflowKey, pathsByName));
+				() -> facts.factsOf(principal, workflowKey, pathsByName, addresses));
 	}
 
 	/** Puts the login of the OpenCelium user with the role into the security context, as a request has it. */
@@ -446,10 +471,14 @@ class GlobalVariableFactsTest {
 	}
 
 	private Made makeSecret(LoggedInUser owner) {
+		return makeSecret(owner, "https://chat.example.com");
+	}
+
+	private Made makeSecret(LoggedInUser owner, String... addresses) {
 		String name = GlobalVariableRequests.aName();
 		return new Made(name,
 				GlobalVariableRequests.keyOf(GlobalVariableRequests.make(mvc, owner.sessionJwt(), GlobalVariableRequests
-					.secretBody(name, "Key-" + UUID.randomUUID(), "https://chat.example.com")
+					.secretBody(name, "Key-" + UUID.randomUUID(), addresses)
 					.toString())));
 	}
 
