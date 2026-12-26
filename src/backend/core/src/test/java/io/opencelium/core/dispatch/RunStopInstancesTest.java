@@ -146,10 +146,7 @@ class RunStopInstancesTest {
 	@BeforeAll
 	static void startTheExternalSystemAndTheSecondInstance(@Autowired ApplicationContext firstInstance) {
 		external = new FakeExternalSystem();
-		secondInstance = CoreStartup.runWithClock(CLOCK, Map.of(), dataDir,
-				CoreStartup.mongoUri(LocalMongo.uriFor(RunStopInstancesTest.class)),
-				CoreStartup.arg("spring.main.web-application-type", "servlet"), CoreStartup.arg("server.port", "0"),
-				CoreStartup.arg("server.address", HttpCalls.SERVER_ADDRESS));
+		secondInstance = CoreStartup.runAsAnInstance(CLOCK, dataDir, LocalMongo.uriFor(RunStopInstancesTest.class));
 	}
 
 	@AfterAll

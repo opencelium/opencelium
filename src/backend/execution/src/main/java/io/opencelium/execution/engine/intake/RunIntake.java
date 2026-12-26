@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadFactory;
+import java.util.function.Predicate;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -15,6 +16,7 @@ import io.opencelium.common.transport.JobMessageStart;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunReports;
+import io.opencelium.execution.engine.ProcessStopReason;
 import io.opencelium.execution.engine.flow.FlowEnd;
 import io.opencelium.execution.engine.flow.StopSign;
 import io.opencelium.execution.engine.shared.InternalErrors;
@@ -107,6 +109,25 @@ public final class RunIntake {
 		if (stop != null) {
 			stop.stopByUser();
 		}
+	}
+
+	/**
+	 * Stops open runs for a reason of their process. No new node of these runs starts, and no new request goes out, but an
+	 * open request comes to its end. A run that waits for its start sends nothing and gets no report, because core knows its
+	 * latest start time itself.
+	 * <ul>
+	 * <li>{@link ProcessStopReason#PROCESS_ENDED}: the call waits until no request of the runs is open, 30 seconds or less.
+	 * The end of each run is reported before the return of the call. A run whose request is still open after 30 seconds ends
+	 * then, and its request gives no report later.</li>
+	 * <li>{@link ProcessStopReason#DATABASE_LOST}: the call returns at once. Each run ends with its last request, also when
+	 * this takes longer than 30 seconds.</li>
+	 * </ul>
+	 *
+	 * @param runs   selects the runs by their run ID; each other run continues
+	 * @param reason why the application stops the runs
+	 */
+	public void stopOpenRuns(Predicate<String> runs, ProcessStopReason reason) {
+		throw new UnsupportedOperationException();
 	}
 
 	/**

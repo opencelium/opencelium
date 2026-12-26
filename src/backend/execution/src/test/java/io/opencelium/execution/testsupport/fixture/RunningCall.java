@@ -45,6 +45,17 @@ public final class RunningCall<T> {
 		return this;
 	}
 
+	/** Returns when the call waits for another thread, or when it ended without a wait. */
+	public RunningCall<T> untilItWaitsOrEnds() {
+		long start = System.nanoTime();
+		while (!call.isDone() && !waits(thread)) {
+			assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(LONGEST_WAIT_SECONDS),
+					"the call waits for another thread or ends");
+			Thread.onSpinWait();
+		}
+		return this;
+	}
+
 	/** @return {@code true} when the thread waits for another thread now, with or without a limit of its wait */
 	static boolean waits(Thread thread) {
 		Thread.State state = thread.getState();
@@ -67,6 +78,15 @@ public final class RunningCall<T> {
 	 */
 	public boolean endsInTime() throws InterruptedException {
 		return thread.join(Duration.ofSeconds(LONGEST_WAIT_SECONDS));
+	}
+
+	/**
+	 * Waits for the end of the call, but only for a short time that the test chooses.
+	 *
+	 * @return {@code true} when the call is still open after this real time
+	 */
+	public boolean staysOpenFor(Duration time) throws InterruptedException {
+		return !thread.join(time);
 	}
 
 	/** Waits for the end of the call, which must give a result. */

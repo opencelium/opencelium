@@ -7,10 +7,13 @@ import java.util.Map;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.webmvc.test.autoconfigure.SpringBootMockMvcBuilderCustomizer;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.web.context.WebApplicationContext;
 
 import io.opencelium.core.CoreApplication;
 import io.opencelium.core.config.BootstrapProperties;
@@ -23,7 +26,8 @@ import io.opencelium.core.config.OpenCeliumProperties;
  * <p>
  * {@link #run(Map, Path, String...)} adds the data directory argument that every start needs, so a generated master
  * key never lands in the working tree. {@link #mongoUri(String)} and {@link #arg(String, String)} build the others.
- * {@link #runWithClock} also gives the application the clock of a test.
+ * {@link #runWithClock} also gives the application the clock of a test. {@link #runAsAnInstance} starts it as 1 more core
+ * instance of the installation of a test, and {@link #mvcOf} sends requests to it.
  */
 public final class CoreStartup {
 
@@ -49,6 +53,32 @@ public final class CoreStartup {
 		application.addInitializers(context -> ((GenericApplicationContext) context).registerBean("testClock",
 				Clock.class, () -> clock, definition -> definition.setPrimary(true)));
 		return application.run(withDataDir(dataDir, moreArgs));
+	}
+
+	/**
+	 * Starts the application with its web server on a random port of 127.0.0.1. The first core instance made the keys of the
+	 * installation, so all instances have the same data directory.
+	 *
+	 * @param mongoUri the database of the installation: {@link LocalMongo#uriFor}, or {@link LocalMongo#uriThrough} so that a
+	 *                 test takes the database away from this instance only
+	 */
+	public static ConfigurableApplicationContext runAsAnInstance(Clock clock, Path dataDir, String mongoUri) {
+		return runWithClock(clock, Map.of(), dataDir, mongoUri(mongoUri),
+				arg("spring.main.web-application-type", "servlet"), arg("server.port", "0"),
+				arg("server.address", HttpCalls.SERVER_ADDRESS));
+	}
+
+	/**
+	 * Sends the requests of a test to an application of {@link #runAsAnInstance}, with each filter of the application and
+	 * without its web server, as {@code @AutoConfigureMockMvc} does for the application of a test class. Call it 1 time for
+	 * each application, because it registers an object there.
+	 */
+	public static MockMvcTester mvcOf(ConfigurableApplicationContext application) {
+		WebApplicationContext web = (WebApplicationContext) application;
+		return MockMvcTester.from(web, builder -> {
+			new SpringBootMockMvcBuilderCustomizer(web).customize(builder);
+			return builder.build();
+		});
 	}
 
 	private static SpringApplication application(Map<String, String> environmentVariables) {

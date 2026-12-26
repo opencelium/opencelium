@@ -1,8 +1,10 @@
 package io.opencelium.core.testsupport;
 
+import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.bson.Document;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -51,8 +53,7 @@ public final class StoredRuns {
 	 * document, and it cannot read it.
 	 */
 	public static void damageTheTimes(MongoTemplate mongo, String run) {
-		Document stored = mongo.getCollection(COLLECTION).find(new Document("_id", run)).first();
-		assertThat(stored).as("the stored run record %s", run).isNotNull();
+		Document stored = find(mongo, run);
 		List<String> times = stored.entrySet().stream()
 			.filter(field -> field.getValue() instanceof Date)
 			.map(Map.Entry::getKey)
@@ -66,6 +67,31 @@ public final class StoredRuns {
 		assertThat(changed).as("the damaged run records").isEqualTo(1L);
 	}
 
+	/** The last sign of life in the run record, which must exist; {@code null} for a run record without one. */
+	public static Instant signOfLifeOf(MongoTemplate mongo, String run) {
+		Date signOfLife = find(mongo, run).getDate("signOfLife");
+		return signOfLife == null ? null : signOfLife.toInstant();
+	}
+
+	/**
+	 * Keeps a copy of the run record as a process leaves it that ends during the request of a node: the run is open, and no
+	 * core instance has it.
+	 *
+	 * @param run  the run ID of a run that ended
+	 * @param node the alias of the node with the open request
+	 * @param at   the start of this node and the last sign of life of the run
+	 * @return the run ID of the copy
+	 */
+	public static String keepALostCopy(MongoTemplate mongo, String run, String node, Instant at) {
+		String lost = UUID.randomUUID().toString().replace("-", "");
+		Document copy = find(mongo, run);
+		copy.append("_id", lost).append("state", "running").append("signOfLife", Date.from(at)).remove("endedAt");
+		copy.get("nodes", Document.class)
+			.append(node, new Document("state", "running").append("startedAt", Date.from(at)));
+		mongo.getCollection(COLLECTION).insertOne(copy);
+		return lost;
+	}
+
 	/**
 	 * MongoDB refuses each write of a run record while the rule is on, as when the database cannot keep it. The
 	 * collection must exist.
@@ -73,6 +99,12 @@ public final class StoredRuns {
 	public static void refuseEachWrite(MongoTemplate mongo, boolean refuse) {
 		Document rule = refuse ? new Document("neverThere", new Document("$exists", true)) : new Document();
 		mongo.getDb().runCommand(new Document("collMod", COLLECTION).append("validator", rule));
+	}
+
+	private static Document find(MongoTemplate mongo, String run) {
+		Document stored = mongo.getCollection(COLLECTION).find(new Document("_id", run)).first();
+		assertThat(stored).as("the stored run record %s", run).isNotNull();
+		return stored;
 	}
 
 }

@@ -132,9 +132,10 @@ class RunSequenceIntegrationTest {
 	}
 
 	@BeforeEach
-	void resetTheClockTheGlobalProxyAndTheExternalSystem() {
+	void resetTheClockTheSettingsAndTheExternalSystem() {
 		CLOCK.set(START);
 		SettingsRequests.set(mvc, "proxy.servers", "[]");
+		SettingsRequests.set(mvc, "runs.max-wait-minutes", "null");
 		globalProxy.reset();
 		external.release();
 		external.server().resetAll();
@@ -265,39 +266,43 @@ class RunSequenceIntegrationTest {
 		assertThat(RunRequests.awaitTheEnd(mvc, run)).as("the run record after its latest start time").isEqualTo(completed);
 	}
 
-	/** The first request is open until 1 second after the latest start time, and the second one then gets 404. */
+	/**
+	 * The latest start time is 02:01. The first request is open until 1 second after it, and the second one then gets 404.
+	 */
 	@Test
 	void readGivesOnlyTheErrorOfTheNodeWhenTheRunFailsAfterItsLatestStartTime() {
+		SettingsRequests.set(mvc, "runs.max-wait-minutes", "1");
 		external.server().stubFor(post(urlPathEqualTo(OBJECTS)).willReturn(aResponse().withStatus(404)));
 		external.holdAnswers();
 		String run = start(aWorkflow());
 		awaitTheRequests(1, TICKETS);
 		awaitTheRunning(run);
-		CLOCK.set(Instant.parse("2030-01-02T03:00:01Z"));
+		CLOCK.set(Instant.parse("2030-01-02T02:01:01Z"));
 		external.release();
 
 		Map<String, Object> failed = RunRequests.awaitTheEnd(mvc, run);
 
 		assertThat(failed).as("the run record").containsEntry("state", "failed")
 			.containsEntry("startedAt", "2030-01-02T02:00:00Z")
-			.containsEntry("endedAt", "2030-01-02T03:00:01Z");
+			.containsEntry("endedAt", "2030-01-02T02:01:01Z");
 		assertThat(singleErrorOf(failed)).containsEntry("alias", "createCI_1").containsEntry("code", "status-code");
 		assertThat(nodesOf(failed).get("createCI_1")).as("the node with the error").containsEntry("state", "failed");
 		assertNoRequestTo(MESSAGES);
 	}
 
 	/**
-	 * The latest start time of the first run is 03:00. Its first request is open until after this time, and a second run of
+	 * The latest start time of the first run is 02:01. Its first request is open until after this time, and a second run of
 	 * the same workflow starts before the answer. The first run is open then, so its run record must not show an end.
 	 */
 	@Test
 	void readGives2CompletedRunsWhenTheSecondStartComesAfterTheLatestStartTimeOfTheOpenFirstRun() {
+		SettingsRequests.set(mvc, "runs.max-wait-minutes", "1");
 		String key = aWorkflow();
 		external.holdAnswers();
 		String first = start(key);
 		awaitTheRequests(1, TICKETS);
 		awaitTheRunning(first);
-		CLOCK.set(Instant.parse("2030-01-02T03:00:01Z"));
+		CLOCK.set(Instant.parse("2030-01-02T02:01:01Z"));
 		String second = start(key);
 		awaitTheRequests(2, TICKETS);
 		assertRunning(first);
@@ -307,7 +312,7 @@ class RunSequenceIntegrationTest {
 			await().atMost(LONGEST_WAIT)
 				.untilAsserted(() -> assertThat(RunRequests.readAsTheDefaultAdmin(mvc, run)).as("the run record")
 					.containsEntry("state", "completed")
-					.containsEntry("endedAt", "2030-01-02T03:00:01Z")
+					.containsEntry("endedAt", "2030-01-02T02:01:01Z")
 					.containsEntry("errors", List.of()));
 		}
 		external.server().verify(2, postRequestedFor(urlPathEqualTo(MESSAGES)));

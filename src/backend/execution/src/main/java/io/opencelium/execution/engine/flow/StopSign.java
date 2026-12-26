@@ -7,6 +7,7 @@ import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunEndState;
 import io.opencelium.execution.authentication.RunStop;
+import io.opencelium.execution.engine.ProcessStopReason;
 
 /**
  * The stop sign of 1 run, which all threads of its flow share. The first reason sets it, and nothing takes it back: an error
@@ -61,6 +62,17 @@ public final class StopSign {
 	public synchronized void stopByUser() {
 		stoppedByUser = stoppedByUser || !failed;
 		requests.set();
+	}
+
+	/**
+	 * Stops the run for a reason of its process. Each thread can call it at each time. A run that failed or stopped already
+	 * keeps its first reason and gets no error of this one. A run whose first reason this is fails with the error of the
+	 * reason, but only when the stop prevented something.
+	 *
+	 * @param reason why the application stops the run
+	 */
+	public void stopByProcess(ProcessStopReason reason) {
+		throw new UnsupportedOperationException();
 	}
 
 	/** @return {@code true} when no new node must start and no new request must go out */

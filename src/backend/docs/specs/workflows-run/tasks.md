@@ -31,4 +31,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Stop core with Ctrl+C during a request of 10 seconds. 2. Start core and read the run; expect `failed` with `process-ended`. 3. End core with `kill -9` during a request and start it again. 4. Read the run after 6 minutes; expect the same code, also at the open node.
 - **Size:** approximately 500 lines
 - **Depends on:** task 6
-- **Status:** open
+- **Status:** in work

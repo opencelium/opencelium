@@ -131,8 +131,8 @@ public class RunService {
 			Instant startBefore, RunState state, Instant endedAt, List<RunError> errors) {
 		RunDocument run = new RunDocument(id, currentTenant.get().value(), workflow.key(), workflow.name(),
 				workflow.revision(), startedBy.kind(), startedBy.username(), state.text(),
-				requestedAt.truncatedTo(ChronoUnit.MILLIS), startBefore.truncatedTo(ChronoUnit.MILLIS), null, endedAt, null,
-				null, errors.stream().map(StoredError::of).toList());
+				requestedAt.truncatedTo(ChronoUnit.MILLIS), startBefore.truncatedTo(ChronoUnit.MILLIS), null, null, endedAt,
+				null, null, errors.stream().map(StoredError::of).toList());
 		runs.insert(run);
 		return viewOf(run);
 	}

@@ -13,6 +13,7 @@ import java.util.function.Supplier;
 
 import com.mongodb.ConnectionString;
 import com.mongodb.MongoClientSettings;
+import com.mongodb.ServerAddress;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import org.junit.jupiter.api.extension.AfterAllCallback;
@@ -62,13 +63,7 @@ public final class LocalMongo {
 
 	/** The test server with {@code database} as path, keeping its credentials and options. */
 	public static String uri(String database) {
-		ConnectionString server = server();
-		String login = "";
-		if (server.getUsername() != null) {
-			String password = server.getPassword() != null ? ":" + encode(new String(server.getPassword())) : "";
-			login = encode(server.getUsername()) + password + "@";
-		}
-		return build(server, login, database);
+		return build(server(), ownLogin(), database);
 	}
 
 	/**
@@ -82,6 +77,21 @@ public final class LocalMongo {
 	/** The test server with the database of {@code testClass} as path. */
 	public static String uriFor(Class<?> testClass) {
 		return uri(databaseFor(testClass));
+	}
+
+	/**
+	 * The database of {@code testClass} through a relay on a port of 127.0.0.1, with the credentials and the options of the
+	 * test server. The driver then uses only this address, and a call fails 2 seconds after the relay cut its connections,
+	 * not after the driver's 30 seconds. The test server must accept a connection without TLS.
+	 */
+	public static String uriThrough(int port, Class<?> testClass) {
+		String uri = build("mongodb://", "127.0.0.1:" + port, server(), ownLogin(), databaseFor(testClass));
+		return uri + (uri.contains("?") ? "&" : "?") + "directConnection=true&serverSelectionTimeoutMS=2000";
+	}
+
+	/** The first host of the test server with its port. */
+	public static ServerAddress serverAddress() {
+		return new ServerAddress(server().getHosts().getFirst());
 	}
 
 	/** The test server with {@code database} as path, but logging in as {@code user}/{@code password} instead. */
@@ -151,15 +161,29 @@ public final class LocalMongo {
 		return new ConnectionString(System.getenv().getOrDefault(SERVER_VARIABLE, DEFAULT_SERVER));
 	}
 
+	/** The credentials of the test server in the form of a URI, with the {@code @}; empty for a server without a login. */
+	private static String ownLogin() {
+		ConnectionString server = server();
+		if (server.getUsername() == null) {
+			return "";
+		}
+		String password = server.getPassword() != null ? ":" + encode(new String(server.getPassword())) : "";
+		return encode(server.getUsername()) + password + "@";
+	}
+
 	private static String build(ConnectionString server, String login, String database) {
+		return build(server.isSrvProtocol() ? "mongodb+srv://" : "mongodb://", String.join(",", server.getHosts()), server,
+				login, database);
+	}
+
+	private static String build(String scheme, String hosts, ConnectionString server, String login, String database) {
 		String raw = server.getConnectionString();
 		String options = raw.contains("?") ? raw.substring(raw.indexOf('?') + 1) : "";
 		// Without authSource the path database becomes the login's source; test users live in admin.
 		if (!login.isEmpty() && !options.toLowerCase(Locale.ROOT).contains("authsource=")) {
 			options = options.isEmpty() ? "authSource=admin" : options + "&authSource=admin";
 		}
-		return (server.isSrvProtocol() ? "mongodb+srv://" : "mongodb://") + login + String.join(",", server.getHosts())
-				+ "/" + database + (options.isEmpty() ? "" : "?" + options);
+		return scheme + login + hosts + "/" + database + (options.isEmpty() ? "" : "?" + options);
 	}
 
 	private static String encode(String value) {

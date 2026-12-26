@@ -62,4 +62,23 @@ public class OpenRunRecords {
 		return open.isEmpty() ? Set.of() : runs.findStopped(open);
 	}
 
+	/**
+	 * Finds the started runs that are cut off from their run records, so that the watch can stop them. Such a run must send
+	 * no new request, because its run record shows a failed run now or soon:
+	 * <ul>
+	 * <li>The database of the tenant took no write for 4 minutes. The time counts for each tenant apart, and for a tenant
+	 * without an earlier open run from the start of its run.</li>
+	 * <li>The run record refused a write, because the run has an end there. This is the case when the process wrote no sign
+	 * of life for 6 minutes, for example because the machine slept.</li>
+	 * </ul>
+	 * A run that waits for its start is not one of them. The answer comes from the memory of this process, so the call never
+	 * waits for a database, and it needs no current tenant.
+	 *
+	 * @return the run ID of each such run of this process that did not end, of all tenants, also when an earlier call gave it
+	 *         already
+	 */
+	public Set<String> findCutOffRuns() {
+		throw new UnsupportedOperationException();
+	}
+
 }
