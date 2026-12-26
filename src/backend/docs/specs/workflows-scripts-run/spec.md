@@ -67,6 +67,7 @@ The engine runs each script node and each `$oc_script` object in the script engi
 | `above-limit` | The script is above a limit. |
 
 - The error name is a standard name of JavaScript, for example `TypeError` or `ReferenceError`. Each other name gives `Error`, because the code can put a value of the run into a name.
+- Too many calls in each other give `script-failed` with `RangeError`, as in Node.js. With QuickJS, this error has no `line`.
 - The `message` tells the cause and the repair. It never has the error text of the script. The reason: each OpenCelium user with `view` can read the run record.
 - An error of a script makes its node incorrect. The node sends no request, and the run fails.
 - The other fields of the node give their errors too. After a script above a limit, no other script of the node starts (assumption).
@@ -83,7 +84,7 @@ The engine runs each script node and each `$oc_script` object in the script engi
 - The `message` of `above-limit` has the setting key and the limit. For the limit of the process, it names the process.
 - A script without a free place waits. A changed setting applies only to a new run.
 
-**The stop procedure.** After a stop, no script starts. An open script can end, as an open request does, and its node then sends no request. A script node gets its usual result. Another node shows `stopped` (assumption).
+**The stop procedure.** After a stop, no script starts. An open script can end, as an open request does, and its node then sends no request. A script node gets its usual result. Another node shows `stopped` (assumption). A script node whose script waits at the stop shows `stopped` too, because it has no result.
 
 **The printed text.** The text that the code prints with `console` has no effect on the run, also when it is very long.
 
@@ -150,7 +151,7 @@ The engine runs each script node and each `$oc_script` object in the script engi
 ## Decisions that apply
 Decisions 3, 9, 13, 20, 24, 50, 61, 62, 64, 68, 69, 71, 72, 73, 75, 76, 78, 80 and 81.
 
-The feature closes the open decision "A whole number with more than 15 digits in a script" of the engine document. It closes the part of "Dates in an expression and in a script" for a script. It changes 1 clause of 3 decisions: the content (69), the check of the place (76) and the contract (80).
+The feature closes the open decision "A whole number with more than 15 digits in a script" of the engine document. It closes the part of "Dates in an expression and in a script" for a script. It changes 1 clause of 4 decisions: the content (69), the check of the place (76), the contract (80) and the accepted risk (81).
 
 ## Open questions
 None.

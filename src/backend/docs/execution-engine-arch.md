@@ -629,13 +629,13 @@ A script can also be the full `url` of a node, the `condition` of an IF node or 
 - Each call starts clean. No call sees data of another call, of another run or of another tenant.
 - The local time zone of a date in a script is the time zone of the workflow.
 - A number that is too large for JavaScript comes in as a text.
-- With QuickJS, the engine prepares the code of a script 1 time for a run.
+- With QuickJS, the engine prepares the code of a script 1 time for a run. It keeps the prepared scripts of a run only up to a fixed size, and it prepares each other script again before each use.
 - The text that a script throws is data. Only Edit sees it, with the masking rules.
 - The lines of `console.log` are data too. They go to the full log, with a size limit and with the masking rules.
 - The only script language is JavaScript, because each language needs its own sandbox. A script uses the strict mode of JavaScript.
 - An OpenCelium user who can change a workflow can write a script in it. No setting turns the scripts off.
 
-**The script engine** is the sandbox that runs the code. The script runner calls it through 1 contract, so it is replaceable (decision 80):
+**The script engine** is the sandbox that runs the code. It has 2 contracts: the check of a code, and the run, which only the script runner calls. Thus it is replaceable (decision 80):
 
 - **QuickJS**, as WebAssembly inside the process of the engine, is the default. A self-host installation has no other program for the scripts.
 - **The script service** is a separate program of the cloud mode. It gets the code, the inputs, the limits and the time zone of the workflow, and no secret. Thus the code of a tenant does not run in a process with the secrets of the tenants. In the cloud mode, no process runs a script in QuickJS. Without a script service or its answer, the script gives an error.
