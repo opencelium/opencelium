@@ -1,6 +1,7 @@
 package io.opencelium.execution.engine.flow;
 
 import java.util.List;
+import java.util.concurrent.ThreadFactory;
 
 import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.NodeEndState;
@@ -31,6 +32,18 @@ public final class Flow {
 		this.run = run;
 		this.nodes = nodes;
 		this.reports = reports;
+	}
+
+	/**
+	 * @param run        the run ID, for the reports and for the application log
+	 * @param nodes      executes each node of the run that sends a request
+	 * @param conditions calculates the condition of each IF of the run
+	 * @param reports    gets the start and the end of each node
+	 * @param threads    makes 1 thread for each branch of a Parallel
+	 */
+	public Flow(String run, NodeExecution nodes, ConditionCalculation conditions, RunReports reports,
+			ThreadFactory threads) {
+		this(run, nodes, reports);
 	}
 
 	/**

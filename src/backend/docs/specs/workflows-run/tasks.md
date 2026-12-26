@@ -24,7 +24,7 @@ A run that needs a function of an open task stays `waiting`, and it sends nothin
 - **Hand test:** 1. Run an IF with a false condition; expect the branch `else` and `not-started` in `then`. 2. Run 2 parallel requests of 5 seconds; expect an end after approximately 5 seconds. 3. Let 1 of them get 404 at once; expect `done` for the other one and `failed` for the run.
 - **Size:** approximately 450 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(core): stop a run
 - **Criteria:** WRN-06 (1 core instance), WRN-07

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import io.opencelium.common.transport.JobMessage;
@@ -22,6 +23,7 @@ import io.opencelium.execution.node.IncorrectNode;
 import io.opencelium.execution.node.NodeAction;
 import io.opencelium.execution.node.NodeSecrets;
 import io.opencelium.execution.node.PreparedNode;
+import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.reference.WorkflowReference;
@@ -42,6 +44,16 @@ public final class RunExecution {
 	public RunExecution(NodeAction nodes, EvaluationThreads evaluations) {
 		this.nodes = nodes;
 		this.evaluations = evaluations;
+	}
+
+	/**
+	 * @param nodes       prepares, fills and sends each node that sends a request
+	 * @param evaluations evaluate the path of each reference to the result of an earlier node
+	 * @param calculation calculates the condition of each IF
+	 */
+	@Autowired
+	public RunExecution(NodeAction nodes, EvaluationThreads evaluations, Calculation calculation) {
+		this(nodes, evaluations);
 	}
 
 	/**
