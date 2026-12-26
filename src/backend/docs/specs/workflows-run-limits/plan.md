@@ -96,7 +96,7 @@ After the turn, core does the checks and gives the job message to the transport.
 
 - The turn writes the first sign of life, so the rule for a crash also applies before the start.
 - Core writes the name and the revision number when it reads the workflow at the turn.
-- A stop before the turn writes the end state directly, because no engine has the run.
+- A stop before the turn writes the end state, because no engine has the run.
 
 **The collection `run_queues`.** It is data of the installation (decision 20). A start writes the document of its tenant before the run record and again after it. The queue task removes a document without a waiting run only if no start changed it. Thus a crash or a start at the same moment loses no run. After the 2 together, the run waits for the next start of its tenant.
 
@@ -119,7 +119,7 @@ Each test of 2 core instances starts the application 2 times on 1 database, with
 
 | Criterion | Test |
 |---|---|
-| WRL-01, WRL-03, WRL-04 | Full application, with stored waiting runs for the limits |
+| WRL-01, WRL-03, WRL-04 | Full application, with stored runs for the limits |
 | WRL-02 | Full application: the sequence, a higher setting, and 50 open runs. WireMock needs more than its 25 default threads. |
 | WRL-05 | Full application: a restart, 2 core instances, a stop before the turn |
 | WRL-06, WRL-07 | Full application: 2 core instances, parallel starts, a crash |
@@ -138,10 +138,10 @@ A hand test measures 20 and 50 open runs, each with a response of 1 MB.
 
 | Risk | How the plan handles it |
 |---|---|
-| Tasks 4 to 7 of the workflows-run feature change the same packages. | The code starts after them and uses their stop sign, watch and sign of life. |
+| Tasks 4 to 7 of the workflows-run feature change the same packages. | A task in these packages starts after them and uses their stop sign, watch and sign of life. |
 | The engine ends a run without a report. | A unit test examines each path of the run intake. |
 | A stop comes between the turn and the engine. | The watch gives the stop to the engine again until the run ends. |
-| Many runs of 1 workflow wait with `wait`. | The query for the next run ignores this workflow, and it uses an index. |
+| Many runs of 1 workflow wait with `wait`. | The query for the next run ignores this workflow and uses an index. |
 | An admin lowers the limit of a tenant. | Each open run above the limit makes the permitted numbers fewer. |
 | The database of 1 tenant does not answer. | The queue task examines each tenant apart. |
 | The second start changes, and an earlier run has no reservation. | The queue task and a start with `skip` also examine such runs. A turn at the same moment uses the earlier choice. |
