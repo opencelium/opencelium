@@ -19,7 +19,7 @@ Before task 3, 1 mechanical PR moves the classes of `core.dispatch` into the pac
 - **Hand test:** 1. Give a workflow a longest run time of 5 seconds. 2. Run 2 nodes in sequence, each with a request of 10 seconds. 3. Read the run after 15 seconds; expect `run-too-long`, `done` for the first node and `not-started` for the second one.
 - **Size:** approximately 180 lines
 - **Depends on:** tasks 4 to 7 of workflows-run
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): examine a run at its turn and not at its start
 - **Criteria:** WRL-01, WRL-03, WRL-05 (a stop before the turn)

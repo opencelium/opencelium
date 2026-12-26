@@ -86,6 +86,16 @@ public final class StopSign {
 		requests.set();
 	}
 
+	/**
+	 * Stops the run at the end of its longest run time. A run that failed or stopped before this end keeps its first reason. A
+	 * run whose first reason this is fails with {@code run-too-long}, but only when the stop prevented something.
+	 *
+	 * @param time the longest run time of the run, which started with the flow
+	 */
+	public void stopAfter(LongestRunTime time) {
+		throw new UnsupportedOperationException("The stop sign knows no longest run time yet.");
+	}
+
 	private static ReportedError errorOf(ProcessStopReason reason) {
 		return switch (reason) {
 			case PROCESS_ENDED -> new ReportedError(null, null, "process-ended", null,
