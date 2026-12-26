@@ -21,10 +21,12 @@ import io.opencelium.execution.script.ScriptOutcome;
  * note: run with ...
  * </pre>
  *
- * An error during a run has 1 line for each call on the stack, from the inner call to the outer one:
+ * An error during a run has 1 line for each call on the stack, from the inner call to the outer one. The calls of our own
+ * code are in line 1:
  *
  * <pre>
- *     at stringify (native)
+ *     at getTime (native)
+ *     at getHours (function.mjs:1:5230)
  *     at script (function.mjs:3:12)
  *     at &lt;anonymous&gt; (function.mjs:1:201)
  * </pre>
@@ -91,11 +93,18 @@ record QuickJsErrorText(String output) {
 				: new ScriptOutcome.Failed(error.substring(0, endOfTheName), lineOfTheInnerCallIn(calls));
 	}
 
-	/** QuickJS gives the first line of its text when it does not know the line of an error in the code. */
+	/**
+	 * Our own code can be the inner call, for example in a function of {@code Date}. The next call in the code of the script
+	 * is then the place of the error. QuickJS also gives the first line of its text when it does not know the line of an
+	 * error in the code.
+	 */
 	private static Integer lineOfTheInnerCallIn(String calls) {
-		Matcher call = CALL_WITH_LINE.matcher(calls);
-		int line = call.find() ? Integer.parseInt(call.group(1)) - LINES_BEFORE_THE_CODE : 0;
-		return line < 1 ? null : line;
+		return CALL_WITH_LINE.matcher(calls)
+			.results()
+			.map(call -> Integer.parseInt(call.group(1)) - LINES_BEFORE_THE_CODE)
+			.filter(line -> line >= 1)
+			.findFirst()
+			.orElse(null);
 	}
 
 	private static CompileResult result(String cause, Integer line) {

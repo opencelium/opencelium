@@ -160,7 +160,8 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 	 * @param code       the code of the reason
 	 * @param message    the reason as a text
 	 * @param alias      the alias of the node; not in the JSON form for a reason for the full run
-	 * @param path       the JSON Pointer of the part of the node; not in the JSON form for a reason for the full run
+	 * @param path       the JSON Pointer of the part of the node or of the setting of the workflow; not in the JSON form for
+	 *                   each other reason
 	 * @param position   the index in the text of an expression; not in the JSON form for each other reason
 	 * @param line       the number of the line in the code of a script; not in the JSON form for each other reason
 	 * @param error      the name of the error that stopped a script; not in the JSON form for each other reason
@@ -183,7 +184,9 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " cannot run, or it has a script and the installation has no script engine), database-lost (core could not write"
 			+ " the run record for 4 minutes, so core stopped the run), process-ended (the process of core ended during the run;"
 			+ " this code is also for each node that was open, and the external system possibly got a request of it),"
-			+ " run-too-long (the run did not end in its longest run time; the message has the limit) or internal-error"
+			+ " run-too-long (the run did not end in its longest run time; the message has the limit), incorrect-value (the"
+			+ " Java of the engine does not know the time zone of a workflow with a script; the reason has the path of this"
+			+ " setting) or internal-error"
 			+ " (the engine has a defect, or its memory is not sufficient; this code can also be for 1 node)."
 			+ " For 1 node: connector-not-usable"
 			+ " (no connector has the connector key of the node, or the owner of the workflow does not have the access"
@@ -222,9 +225,9 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			String message,
 			@Schema(description = "Only for a reason at a node: the alias of the node.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String alias,
-			@Schema(description = "Only for a reason at a node: the JSON Pointer (RFC 6901) of the part of the node in the"
-					+ " body of the workflow, for example /draft/nodes/createCI_1/connector. For a part whose path is very"
-					+ " long, it is the path of the node.")
+			@Schema(description = "Only for a reason at a node or at a setting of the workflow: the JSON Pointer (RFC 6901)"
+					+ " of this part in the body of the workflow, for example /draft/nodes/createCI_1/connector or"
+					+ " /settings/timeZone. For a part of a node whose path is very long, it is the path of the node.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String path,
 			@Schema(description = "Only for a reason in an expression: the index of the incorrect character, or of the start"
 					+ " of the incorrect part, in the text of the expression, from 0. A character is 1 UTF-16 unit. A reference"

@@ -48,6 +48,9 @@ final class WorkflowExamination {
 	/** The most errors of 1 run. */
 	private static final int MAX_ERRORS = RunEndReport.MAX_ERRORS;
 
+	/** The JSON Pointer of the time zone in the body of a workflow. */
+	private static final String TIME_ZONE_PATH = "/settings/timeZone";
+
 	private final NodeAction nodes;
 
 	/** Empty when the host application has no script engine. */
@@ -88,7 +91,7 @@ final class WorkflowExamination {
 	 * @param scripts prepares the code of each script for the run; empty when the host application has no script engine
 	 * @param message the data of the run
 	 * @param clock   the clock for the latest start time
-	 * @return the error of all scripts together, and then the errors in the order of the nodes in the workflow,
+	 * @return the errors of all scripts together, and then the errors in the order of the nodes in the workflow,
 	 *         {@value #MAX_ERRORS} or less together; nothing when the latest start time came before the script engine
 	 *         examined each code
 	 */
@@ -96,8 +99,15 @@ final class WorkflowExamination {
 			Clock clock) {
 		WorkflowExamination examination = new WorkflowExamination(nodes, scripts, message, clock);
 		List<WorkflowNode> workflow = WorkflowNode.allIn(message);
-		if (scripts.isEmpty()) {
-			examination.refuseTheScriptsOf(workflow);
+		boolean isUnknownTimeZone = RunTimeZone.of(message).isEmpty();
+		if ((isUnknownTimeZone || scripts.isEmpty()) && examination.hasAScript(workflow)) {
+			if (isUnknownTimeZone) {
+				examination.add(new ReportedError(null, TIME_ZONE_PATH, MistakeCode.UNKNOWN_TIME_ZONE.text(), null,
+						MistakeCode.UNKNOWN_TIME_ZONE.message()));
+			}
+			if (scripts.isEmpty()) {
+				examination.refuseTheScripts();
+			}
 		}
 		for (WorkflowNode node : workflow) {
 			if (examination.isComplete()) {
@@ -110,17 +120,17 @@ final class WorkflowExamination {
 	}
 
 	/**
-	 * Without a script engine, the first script fails the run. The look for it comes before the examination of the nodes, so
-	 * that many other mistakes do not end the examination before this script.
+	 * Without a script engine or without a known time zone, the first script fails the run. The look for it comes before the
+	 * examination of the nodes, so that many other mistakes do not end the examination before this script.
 	 */
-	private void refuseTheScriptsOf(List<WorkflowNode> workflow) {
+	private boolean hasAScript(List<WorkflowNode> workflow) {
 		for (WorkflowNode node : workflow) {
 			if (node.type() == NodeType.SCRIPT || ScriptForm.isIn(node.fields())) {
-				refuseTheScripts();
-				return;
+				return true;
 			}
 			pauses.letOtherRunsWork();
 		}
+		return false;
 	}
 
 	/**

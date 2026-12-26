@@ -30,6 +30,7 @@ import static io.opencelium.execution.testsupport.assertion.NodeAssertions.error
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.placesOf;
 import static io.opencelium.execution.testsupport.fixture.JsonFixture.valueOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
+import static java.time.ZoneOffset.UTC;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -214,7 +215,8 @@ class ScriptNodeTest {
 	}
 
 	private static ScriptNodeAction actionWith(FakeRunScriptEngine engine) {
-		return new ScriptNodeAction(CalculationFixture.calculation(), new ScriptRunner(engine, new ScriptLimits(5, 128)));
+		return new ScriptNodeAction(CalculationFixture.calculation(),
+				new ScriptRunner(engine, new ScriptLimits(5, 128), UTC));
 	}
 
 	private static ScriptNodeResult execute(FakeRunScriptEngine engine, String inputs, RunValues values) {

@@ -1,6 +1,7 @@
 package io.opencelium.execution.script.quickjs;
 
 import java.time.Duration;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
@@ -43,8 +44,9 @@ import io.opencelium.execution.script.WaitBudget;
  * waits for a free thread. The memory goes to the calls in their order, also when a later call needs less and its memory is
  * free. So many small scripts cannot hold back a large one without an end.
  * <p>
- * The first sandbox of a process is slow, because the JVM loads its classes. So a thread compiles a small fixed code before
- * its work until this was successful 1 time. That time is a part of the wait for a thread and not of the sandbox.
+ * The first sandbox of a process is slow, because the JVM loads its classes. So a thread compiles the
+ * {@link LocalDateModule} before its work until this was successful 1 time. That time is a part of the wait for a thread and
+ * not of the sandbox.
  * <p>
  * The pool and the clock of the waits are collaborators that a constructor gets, so that a test controls them. The time
  * limit of a sandbox does not use this clock: it stops a real calculation of QuickJS on a real thread, so only real time can
@@ -77,8 +79,6 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 	/** A thread without work ends after this time, because its stack keeps the memory of the deepest code. */
 	private static final Duration IDLE_TIME = Duration.ofMinutes(1);
 
-	private static final String SMALL_CODE = "return 5;";
-
 	private static final String STOPPED = "The work on a script was stopped before its end.";
 
 	private final ThreadPoolExecutor threads;
@@ -89,8 +89,6 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 	private final long memoryBytes;
 
 	private final MemoryBudget memory;
-
-	private volatile boolean sandboxIsLoaded;
 
 	/** Makes the script engine for this process. */
 	public QuickJsScriptEngine() {
@@ -191,12 +189,12 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 
 	/** The thread of the sandbox asks for the inputs, so a script that waits for its memory holds no text of them. */
 	@Override
-	public ScriptOutcome run(PreparedScript script, LongFunction<Optional<String>> inputs) {
+	public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs) {
 		if (!(script instanceof QuickJsScript(byte[] bytecode, ScriptLimits limits))) {
 			throw new IllegalArgumentException("This script engine did not prepare the script.");
 		}
 		long scriptBytes = memoryOfAScript(limits);
-		return switch (inASandbox(() -> QuickJsRun.of(bytecode, inputs, scriptBytes), scriptBytes,
+		return switch (inASandbox(() -> QuickJsRun.of(bytecode, timeZone, inputs, scriptBytes), scriptBytes,
 				limits.maxScriptTime(), WaitBudget.withoutALimit())) {
 			case WorkResult.Done(RunResult.Ended(ScriptOutcome outcome)) -> outcome;
 			case WorkResult.Done(RunResult.AboveMemory _) -> aboveTheMemory(limits);
@@ -229,7 +227,7 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 	 */
 	private <T> WorkResult<T> inASandbox(Callable<T> sandbox, long bytes, Duration timeLimit, WaitBudget wait) {
 		// The work exists before its memory: a failure between the two would lose the memory for ever.
-		SandboxWork<T> work = new SandboxWork<>(this::loadSandbox, sandbox);
+		SandboxWork<T> work = new SandboxWork<>(LocalDateModule::bytecode, sandbox);
 		try {
 			WorkResult<T> result = startsInTime(work, bytes, wait) ? resultOf(work, timeLimit)
 					: new WorkResult.NotStarted<>();
@@ -307,13 +305,6 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 				+ (cause == null ? "." : " and a cause of the class " + cause.getClass().getName() + ".");
 		LOG.error(message);
 		return new IllegalStateException(message);
-	}
-
-	private void loadSandbox() {
-		if (!sandboxIsLoaded) {
-			QuickJsCompiler.compile(SMALL_CODE, List.of(), MEMORY_OF_A_CHECK_BYTES);
-			sandboxIsLoaded = true;
-		}
 	}
 
 	/** Ends work that gets no thread any more, so that its caller does not wait and its memory comes back. */

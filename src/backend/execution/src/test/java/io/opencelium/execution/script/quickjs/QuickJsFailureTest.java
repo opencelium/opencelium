@@ -17,6 +17,7 @@ import io.opencelium.execution.script.ScriptOutcome;
 import io.opencelium.execution.script.ScriptRunner;
 
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.HIDDEN;
+import static java.time.ZoneOffset.UTC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -347,7 +348,7 @@ class QuickJsFailureTest {
 	}
 
 	private static ScriptOutcome run(String code) {
-		return new ScriptRunner(ENGINE, LIMITS).run(code, Map.of("title", HIDDEN));
+		return new ScriptRunner(ENGINE, LIMITS, UTC).run(code, Map.of("title", HIDDEN));
 	}
 
 }

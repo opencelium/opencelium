@@ -18,6 +18,7 @@ import static io.opencelium.execution.testsupport.assertion.NodeAssertions.HIDDE
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.assertOnlyError;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.errorsOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
+import static java.time.ZoneOffset.UTC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -105,7 +106,7 @@ class ScriptNodeErrorTest {
 	/** Executes the node 1 time in a round of a LOOP. The script engine gives this outcome. */
 	private static ScriptNodeResult execute(ScriptOutcome outcome) {
 		ScriptNodeAction action = new ScriptNodeAction(CalculationFixture.calculation(),
-				new ScriptRunner(FakeRunScriptEngine.thatRuns(outcome), new ScriptLimits(45, 256)));
+				new ScriptRunner(FakeRunScriptEngine.thatRuns(outcome), new ScriptLimits(45, 256), UTC));
 		return action.execute(action.prepare(node(ALIAS, SCRIPT_NODE)), ROUND, new FakeRunValues().withValue(TITLE, HIDDEN));
 	}
 

@@ -6,7 +6,9 @@ package io.opencelium.common.transport;
  * @param alias      the alias of the node with the error; {@code null} for an error of the full run
  * @param path       the JSON Pointer (RFC 6901) of the part with the error in the body of the workflow, for example
  *                   {@code /draft/nodes/createCI_1/request/header/X-Team}. An error of the full node has the path of the
- *                   node, for example {@code /draft/nodes/loop_1}. {@code null} for an error of the full run.
+ *                   node, for example {@code /draft/nodes/loop_1}. An error in a setting of the workflow has the path of
+ *                   the setting, for example {@code /settings/timeZone}, and no alias. {@code null} for each other error
+ *                   of the full run.
  * @param code       the code of the error, for example {@code incorrect-value}; it does not change
  * @param position   only for an error in an expression, for example an unknown function, a secret at a place that does not
  *                   permit it, or a missing value: the index of the incorrect character or of the start of the incorrect

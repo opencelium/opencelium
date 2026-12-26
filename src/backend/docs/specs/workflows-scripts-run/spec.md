@@ -17,6 +17,7 @@ The engine runs each script node and each `$oc_script` object in the script engi
 | A number in an input needs more than 1,000 digits as a text. | `incorrect-value` (workflows-request spec) |
 | The code has an error of the workflows-scripts spec. | The code of the same error at a save |
 | The engine has no script engine, for example in the cloud mode without a script service. | `script-not-supported` (workflows-run-start spec) |
+| The Java of the engine does not know the time zone of a workflow with a script, for example after a change of Java. | `incorrect-value` with the `path` `/settings/timeZone` and no `alias` (assumption) |
 
 - A global variable can become secret after the save. Thus the engine examines each input again.
 - The engine examines the code again, because an update of OpenCelium can change the script engine. This check has the limits of a run (assumption).

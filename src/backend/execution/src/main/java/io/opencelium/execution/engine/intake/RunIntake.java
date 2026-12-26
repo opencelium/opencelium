@@ -193,7 +193,8 @@ public final class RunIntake {
 		JobMessage message = accepted.message();
 		try (RunKey _ = accepted.key()) {
 			// 1 object for the 2 steps, because the execution runs the scripts that the preparation compiled. Its
-			// creation reads only the limits of the run, so it has no failure that needs a report.
+			// creation reads only the limits and the time zone of the run, and an unknown time zone gives a mistake
+			// only in the examination. So the creation has no failure that needs a report.
 			Optional<ScriptRunner> scripts = preparation.scriptsOf(message);
 			// Without a result, the latest start time is over. Core knows this time itself, so the run gets no report.
 			errorsOf(message, scripts).ifPresent(errors -> executeOrFail(accepted, scripts, open, errors));

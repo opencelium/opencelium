@@ -41,6 +41,7 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.postWith;
 import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.AN_HOUR_BEFORE;
 import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.START_BEFORE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -60,6 +61,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * scripts. This error is for the full run and has no alias and no path. A script whose code nobody examined does not give
  * it.</li>
  * <li>Without a script engine, each script gives this error, and the engine still examines the inputs.</li>
+ * <li>A time zone that the Java of the engine does not know gives {@code incorrect-value} at the setting of the workflow, 1
+ * time for all scripts and without an alias. Only a workflow with a script needs the time zone, for its dates.</li>
  * <li>A script waits for the script engine only until the latest start time of its run. At this time, the examination ends
  * without a result, and the script engine gets no more codes.</li>
  * </ul>
@@ -359,6 +362,46 @@ class RunScriptPreparationTest {
 				{ "type": "script", "code": "return 5;", "inputs": { "limit": 1E999, "filter": { "a/b": [ 7, 1E6000 ] } } }"""),
 				FakeRunScriptEngine.thatGives(PREPARED)),
 				"script_1 /draft/nodes/script_1/inputs/filter/a~1b/1 incorrect-value");
+	}
+
+	/** Core accepts the zone names of its own Java, and the Java of the engine can have other ones. */
+	@ParameterizedTest(name = "scripts: {0}")
+	@ValueSource(ints = { 1, 2 })
+	void errorsOfGivesIncorrectValueAtTheTimeZoneOneTimeWhenAWorkflowWithScriptsHasAnUnknownOne(int scripts) {
+		WorkflowFixture workflow = WorkflowFixture
+			.withOrder(IntStream.range(0, scripts).mapToObj(i -> new Script("script_" + i)).toArray(OrderEntry[]::new))
+			.withTimeZone("Europe/Atlantis");
+
+		List<ReportedError> errors = errorsOf(workflow, FakeRunScriptEngine.thatGives(PREPARED));
+
+		assertErrors(errors, "null /settings/timeZone incorrect-value");
+		assertFalse(errors.getFirst().message().contains("Atlantis"), "the zone name in the message");
+	}
+
+	/** The engine runs no script in a body yet, so the workflow has this mistake too. */
+	@Test
+	void errorsOfGivesIncorrectValueAtTheTimeZoneWhenOnlyABodyHasAScriptAndTheTimeZoneIsUnknown() {
+		WorkflowFixture workflow = WorkflowFixture.withOrder(new Step("request_1"))
+			.withRequestBody("request_1", "{ \"day\": { \"$oc_script\": { \"code\": \"return 5;\" } } }")
+			.withTimeZone("Europe/Atlantis");
+
+		assertErrors(errorsOf(workflow, FakeRunScriptEngine.thatGives(PREPARED)), SCRIPT_NOT_SUPPORTED,
+				"null /settings/timeZone incorrect-value");
+	}
+
+	/** A host can have only an offset as its time zone, and this offset is then the default of a workflow. */
+	@Test
+	void errorsOfGivesNoErrorWhenTheTimeZoneOfAWorkflowWithAScriptIsAnOffset() {
+		WorkflowFixture workflow = WorkflowFixture.withOrder(new Script("script_1")).withTimeZone("GMT+01:00");
+
+		assertErrors(errorsOf(workflow, FakeRunScriptEngine.thatGives(PREPARED)));
+	}
+
+	@Test
+	void errorsOfGivesNoErrorWhenAWorkflowWithoutAScriptHasAnUnknownTimeZone() {
+		WorkflowFixture workflow = WorkflowFixture.withAnIfAndAParallel().withTimeZone("Europe/Atlantis");
+
+		assertErrors(errorsOf(workflow, FakeRunScriptEngine.thatGives(PREPARED)));
 	}
 
 	/** The preparation of each code takes 25 minutes on the clock of the engine, so less time stays for each later wait. */
