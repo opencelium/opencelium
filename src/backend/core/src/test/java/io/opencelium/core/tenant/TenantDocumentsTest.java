@@ -49,7 +49,8 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * through the access for the self-host tenant, also with the read and delete in 1 operation. A document of the other
  * tenant stays as it is. The read of named fields gives each matching document of the current tenant with its ID and
  * the named fields only, in the order of the sort, and it refuses a read without a field name before a query. The read
- * of named fields with an action gives each document to the action before it reads the documents after it. The
+ * of named fields with an action gives each document to the action before it reads the documents after it, and it asks
+ * the database for a small number of documents at a time, because the documents of 1 answer are in memory together. The
  * change of 1 document in 1 operation gives the document as it was before the change, only for a document of the
  * current tenant, and it refuses the changes that the change of many documents refuses.
  * <p>
@@ -183,8 +184,9 @@ class TenantDocumentsTest {
 	}
 
 	/**
-	 * The first answer of MongoDB holds 101 documents or less. The action deletes all documents at the first one, so the
-	 * read finds none for its next answer. A read that collects the documents before the action would give all 300.
+	 * Each answer holds 10 documents or less; without a limit in the read, the first answer of MongoDB holds 101. The
+	 * action deletes all documents at the first one, so the read finds none for its next answer. A read that collects the
+	 * documents before the action would give all 300.
 	 */
 	@Test
 	void forEachFieldsReadsTheNextDocumentsAfterTheActionWhenMoreDocumentsMatchThanOneAnswerHolds() {
@@ -203,7 +205,7 @@ class TenantDocumentsTest {
 			return null;
 		});
 
-		assertThat(found).as("the documents of the action").isNotEmpty().hasSizeLessThanOrEqualTo(101);
+		assertThat(found).as("the documents of the action").isNotEmpty().hasSizeLessThanOrEqualTo(10);
 	}
 
 	@Test

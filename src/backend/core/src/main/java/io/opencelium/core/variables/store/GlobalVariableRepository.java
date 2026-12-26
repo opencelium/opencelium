@@ -1,6 +1,5 @@
 package io.opencelium.core.variables.store;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -101,21 +100,9 @@ class GlobalVariableRepository {
 	 * Reads only a few fields of the global variables with these names, of each owner, without a condition of the access
 	 * control: the caller examines the access level. The query uses the name key, so that the unique index of the names
 	 * finds each global variable, and the comparison of the name itself is case-sensitive.
-	 *
-	 * @param names      the names to look for
-	 * @param withValues {@code true} when the caller also needs the stored values
-	 * @return the summary of each global variable of the current tenant with 1 of the names, in no order
-	 * @throws IllegalStateException when a stored ACL entry of 1 of these global variables is unreadable
-	 */
-	List<GlobalVariableSummary> findSummariesByNames(Set<String> names, boolean withValues) {
-		List<GlobalVariableSummary> found = new ArrayList<>();
-		forEachSummaryByNames(names, withValues, found::add);
-		return found;
-	}
-
-	/**
-	 * Gives the summaries of {@link #findSummariesByNames} to the action, 1 at a time, because the values of all these
-	 * global variables together can be too large for the memory.
+	 * <p>
+	 * The action gets the summaries 1 at a time, because the values of all these global variables together can be too large
+	 * for the memory.
 	 *
 	 * @param names      the names to look for; no name makes no query
 	 * @param withValues {@code true} when the action also needs the stored values
