@@ -12,6 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.workflow.OrderEntry.If;
@@ -27,6 +28,7 @@ import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonO
 import static io.opencelium.execution.testsupport.assertion.ReportedErrorAssertions.assertErrors;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.getOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.postWith;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -38,18 +40,31 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>an expression or a reference that the engine cannot read, with the code of the same mistake at the save of a
  * workflow</li>
  * <li>each LOOP node, with {@code loop-not-supported} and the path of the node</li>
+ * <li>a script, with {@code script-not-supported}: a script node, or an object with only the key {@code $oc_script} at
+ * a place that permits one. The run has this error 1 time for all its scripts, so it has no alias and no path.</li>
  * </ul>
  * It also examines a node that the run possibly does not reach. An {@code operation} node gives the errors of its
  * references and its expressions, and it hides no mistake of another node.
  * <p>
- * An error has the alias of its node, the JSON Pointer of the part, a code and a message. Only an error of an expression
- * itself has a position in the text of the expression. An error of a reference in an expression has none, the same as at a
- * save. No error shows a value of the workflow. The values with a mistake have the text {@code hidden4711}, and each
- * comparison looks for it.
+ * Each other error has the alias of its node, the JSON Pointer of the part, a code and a message. Only an error of an
+ * expression itself has a position in the text of the expression. An error of a reference in an expression has none,
+ * the same as at a save. No error shows a value of the workflow or a text of a script. The values with a mistake and
+ * the code of the scripts have the text {@code hidden4711}, and each comparison looks for it.
  */
 class RunPreparationTest {
 
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
+
+	/** The error of the full run, without an alias and without a path. */
+	private static final String SCRIPT_NOT_SUPPORTED = "null null script-not-supported";
+
+	private static final String SMALL_SCRIPT = "{ \"$oc_script\": { \"code\": \"return 5;\" } }";
+
+	/** A correct script with 2 inputs. A save accepts the start of a reference as a part of the code. */
+	private static final String SCRIPT = """
+			{ "$oc_script": { "code": "return '{#hidden4711' + id;",
+			                  "inputs": { "id": "{#getTickets_1.rs.body.$.id}",
+			                              "open": [ { "$oc_expr": "{#getTickets_1.rs.body.$.state} == 'open'" } ] } } }""";
 
 	private final RunPreparation preparation = new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS));
 
@@ -270,16 +285,152 @@ class RunPreparationTest {
 				"sendReport_1 /draft/nodes/sendReport_1/request/path/id incorrect-value");
 	}
 
+	/** The script is the only mistake of the workflow. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("workflowsWithAScript")
+	void errorsOfGivesOnlyScriptNotSupportedWhenAScriptIsAtAPermittedPlace(String place, WorkflowFixture workflow) {
+		assertErrors(errorsOf(workflow), SCRIPT_NOT_SUPPORTED);
+	}
+
+	/** Each argument: the place of the script, and the workflow. */
+	static Stream<Arguments> workflowsWithAScript() {
+		return Stream.of(
+				arguments("a script node",
+						WorkflowFixture.withOrder(new Step("getTickets_1"), new Script("script_1"))
+							.withNode("script_1", """
+									{ "type": "script", "code": "return '{#hidden4711' + id;",
+									  "inputs": { "id": "{#getTickets_1.rs.body.$.id}" } }""")),
+				arguments("a script node in a branch of a Parallel in an IF", WorkflowFixture.withOrder(new If("if_1",
+						List.of(new Parallel("parallel_1", List.of(List.of(new Step("notify_1")), List.of(new Script("script_1"))))),
+						List.of()))),
+				withALastNode("a path parameter", """
+						{ "type": "request", "method": "GET", "url": "https://mail.example.com/reports/:id",
+						  "request": { "path": { "id": SCRIPT } } }"""),
+				withALastNode("a query parameter", postWith("\"request\": { \"query\": { \"team\": SCRIPT } }")),
+				withALastNode("a header", postWith("\"request\": { \"header\": { \"X-Team\": SCRIPT } }")),
+				withALastNode("the full body", postWith("\"request\": { \"body\": SCRIPT }")),
+				withALastNode("a value in the lists and objects of a body",
+						postWith("\"request\": { \"body\": { \"open\": [ 1, [ { \"id\": SCRIPT } ] ] } }")),
+				withALastNode("a field of a form", postWith("""
+						"contentType": "application/x-www-form-urlencoded", "request": { "body": { "team": SCRIPT } }""")),
+				withALastNode("the full url", "{ \"type\": \"request\", \"method\": \"GET\", \"url\": SCRIPT }"),
+				withALastNode("a header of an operation node",
+						NodeFixture.operationOf("GET", "{url}/reports", "\"request\": { \"header\": { \"X-Team\": SCRIPT } }")),
+				withALastNode("an element of a list in a query parameter",
+						postWith("\"request\": { \"query\": { \"tag\": [ \"a\", SCRIPT ] } }")),
+				// In a request node, a list in a path parameter and an object in a header are a mistake of their own.
+				withALastNode("an element of a list in a path parameter of an operation node", NodeFixture
+					.operationOf("GET", "{url}/reports/:id", "\"request\": { \"path\": { \"id\": [ SCRIPT ] } }")),
+				withALastNode("a value of an object in a header of an operation node", NodeFixture.operationOf("GET",
+						"{url}/reports", "\"request\": { \"header\": { \"X-Team\": { \"a\": SCRIPT } } }")),
+				arguments("the full condition", WorkflowFixture.withAnIfAndAParallel()
+					.withNode("if_1", "{ \"type\": \"if\", \"condition\": " + SCRIPT + " }")));
+	}
+
+	/** @param node the JSON object of the last node of the workflow, with the word SCRIPT in place of the script */
+	private static Arguments withALastNode(String place, String node) {
+		return arguments(place,
+				WorkflowFixture.withAnIfAndAParallel().withNode("sendReport_1", node.replace("SCRIPT", SCRIPT)));
+	}
+
+	/** A run executes only 1 list of the IF, so it possibly does not reach the script. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "getTickets_1", "createCI_1", "skipTicket_1", "notify_1", "closeTicket_1", "sendReport_1" })
+	void errorsOfGivesOnlyScriptNotSupportedWhenOneNodeOfTheOrderHasAScript(String alias) {
+		assertErrors(errorsOf(WorkflowFixture.withAnIfAndAParallel().withRequestBody(alias, "[ " + SMALL_SCRIPT + " ]")),
+				SCRIPT_NOT_SUPPORTED);
+	}
+
+	@Test
+	void errorsOfGivesTheErrorOfTheLoopTooWhenAScriptIsInTheLoopOrGivesItsItems() {
+		String loop = "loop_1 /draft/nodes/loop_1 loop-not-supported";
+
+		assertErrors(errorsOf(WorkflowFixture.withALoop().withRequestBody("createCI_1", SCRIPT)), loop,
+				SCRIPT_NOT_SUPPORTED);
+		assertErrors(errorsOf(WorkflowFixture.withALoop()
+			.withNode("loop_1", "{ \"type\": \"loop\", \"items\": " + SCRIPT + " }")), loop, SCRIPT_NOT_SUPPORTED);
+	}
+
+	@Test
+	void errorsOfGivesScriptNotSupportedOneTimeWhenTheWorkflowHasManyScripts() {
+		assertErrors(
+				errorsOf(WorkflowFixture
+					.withOrder(new Step("getTickets_1"), new Script("script_1"), new If("if_1", List.of(), List.of()),
+							new Script("script_2"), new Step("sendReport_1"))
+					.withNode("if_1", "{ \"type\": \"if\", \"condition\": " + SCRIPT + " }")
+					.withRequestBody("sendReport_1", "[ " + SCRIPT + ", " + SMALL_SCRIPT + " ]")),
+				SCRIPT_NOT_SUPPORTED);
+	}
+
+	/** The 2 bodies have the same characters: 1 time as an object, and 1 time in a text. */
+	@Test
+	void errorsOfGivesScriptNotSupportedOnlyForTheObjectWhenATextHasTheSameCharacters() {
+		WorkflowFixture withAnObject = WorkflowFixture.withAnIfAndAParallel()
+			.withRequestBody("sendReport_1", "[ " + SMALL_SCRIPT + ", \"$oc_script\" ]");
+		WorkflowFixture withATextOnly = WorkflowFixture.withAnIfAndAParallel()
+			.withRequestBody("sendReport_1", "[ " + jsonOf(SMALL_SCRIPT) + ", \"$oc_script\" ]");
+
+		assertAll(() -> assertErrors(errorsOf(withAnObject), SCRIPT_NOT_SUPPORTED),
+				() -> assertErrors(errorsOf(withATextOnly)));
+	}
+
 	/** The engine replaces no reference in the code of a script, so the code has no mistake here. */
 	@Test
-	void errorsOfGivesTheCodesOfTheSaveWhenTheInputsOfAScriptAreIncorrect() {
+	void errorsOfGivesTheCodesOfTheSaveAndScriptNotSupportedWhenTheInputsOfAScriptNodeAreIncorrect() {
 		assertErrors(errorsOf(WorkflowFixture.withOrder(new Step("getTickets_1"), new Script("script_1"))
 			.withNode("script_1", """
 					{ "type": "script", "code": "return '{#hidden4711';",
 					  "inputs": { "id": "{#getTickets_1.rs.body.$.id}", "team": "{#hidden4711.rs.body.$.team}",
 					              "open": [ { "$oc_expr": "1 = 'hidden4711'" } ] } }""")),
 				"script_1 /draft/nodes/script_1/inputs/team reference-unknown-node",
-				"script_1 /draft/nodes/script_1/inputs/open/0/$oc_expr invalid-expression");
+				"script_1 /draft/nodes/script_1/inputs/open/0/$oc_expr invalid-expression", SCRIPT_NOT_SUPPORTED);
+	}
+
+	/** Each path is the one of the same mistake at the save. */
+	@ParameterizedTest(name = "{0} {1}")
+	@MethodSource("fieldsWithAScript")
+	void errorsOfGivesTheCodesOfTheSaveAndScriptNotSupportedWhenTheInputsOfAScriptInAFieldAreIncorrect(String alias,
+			String field, String node) {
+		String script = """
+				{ "$oc_script": { "code": "return '{#hidden4711';",
+				                  "inputs": { "team": "{#hidden4711.rs.body.$.team}",
+				                              "open": [ { "$oc_expr": "1 = 'hidden4711'" } ] } } }""";
+
+		String inputs = alias + " /draft/nodes/" + alias + field + "/$oc_script/inputs";
+		assertErrors(errorsOf(WorkflowFixture.withAnIfAndAParallel().withNode(alias, node.replace("SCRIPT", script))),
+				inputs + "/team reference-unknown-node", inputs + "/open/0/$oc_expr invalid-expression",
+				SCRIPT_NOT_SUPPORTED);
+	}
+
+	/** Each argument: the alias, the path of the field in the node, and the node with the word SCRIPT in the field. */
+	static Stream<Arguments> fieldsWithAScript() {
+		return Stream.of(
+				arguments("sendReport_1", "/url", "{ \"type\": \"request\", \"method\": \"GET\", \"url\": SCRIPT }"),
+				arguments("sendReport_1", "/request/body/open/0",
+						postWith("\"request\": { \"body\": { \"open\": [ SCRIPT ] } }")),
+				arguments("if_1", "/condition", "{ \"type\": \"if\", \"condition\": SCRIPT }"));
+	}
+
+	/** Only the script needs a value of the run. The method and the header are incorrect without one. */
+	@Test
+	void errorsOfGivesTheErrorsOfTheOtherFieldsTooWhenTheUrlOfTheNodeIsAScript() {
+		assertErrors(errorsOf(WorkflowFixture.withAnIfAndAParallel().withNode("sendReport_1", """
+				{ "type": "request", "method": "TRACE", "url": SCRIPT,
+				  "request": { "header": { "X-Team": "hidden4711\\r\\nX-Admin: 1" } } }""".replace("SCRIPT", SCRIPT))),
+				"sendReport_1 /draft/nodes/sendReport_1/method incorrect-value",
+				"sendReport_1 /draft/nodes/sendReport_1/request/header/X-Team incorrect-value", SCRIPT_NOT_SUPPORTED);
+	}
+
+	/** The script is in the last node, after 100 nodes with 1 mistake. The run record must still show this reason. */
+	@Test
+	void errorsOfGivesScriptNotSupportedInThe100ErrorsWhenTheWorkflowHas100OtherMistakes() {
+		List<ReportedError> errors = errorsOf(
+				WorkflowFixture.withIncorrectRequests(101).withRequestBody("request_100", SMALL_SCRIPT));
+
+		assertEquals(100, errors.size());
+		assertEquals(1, errors.stream().filter(error -> error.code().equals("script-not-supported")).count(),
+				"the errors with script-not-supported");
+		assertEquals("script-not-supported", errors.getFirst().code(), "the first error");
 	}
 
 	/** Without this, some long names could make the errors too large for 1 run record. */

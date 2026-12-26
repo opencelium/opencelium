@@ -31,6 +31,9 @@ public final class RunPreparation {
 	 * has the code, the path and the position that the same mistake gets at the save of a workflow. So only an error of the
 	 * expression itself has a position, and an error of a reference in an expression has none.</li>
 	 * <li>A LOOP node gives {@code loop-not-supported} with the path of the node.</li>
+	 * <li>A script gives {@code script-not-supported}, as a script node and at each place of a field, a condition or the
+	 * items of a LOOP. It is 1 error for all scripts of the workflow, without an alias and without a path. It is the first
+	 * error, so the run always shows it.</li>
 	 * </ul>
 	 * An {@code operation} node gives the errors of its expressions and its references. It gives none for its fixed fields,
 	 * because the engine does not use the data of its connector yet. It does not hide a mistake of another node.

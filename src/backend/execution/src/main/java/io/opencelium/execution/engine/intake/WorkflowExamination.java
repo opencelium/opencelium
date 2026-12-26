@@ -17,13 +17,14 @@ import io.opencelium.execution.ocel.ExpressionReader;
 import io.opencelium.execution.ocel.ExpressionResult;
 import io.opencelium.execution.reference.ReaderRule;
 import io.opencelium.execution.reference.WorkflowReference;
+import io.opencelium.execution.script.ScriptForm;
 
 /**
  * Examines the workflow of 1 run, 1 node after the other, and collects its mistakes. The examination ends at the last
  * permitted error, because the read of a very large workflow needs much time.
  * <p>
- * The texts of each node come first, for each node type in the same way. The fields of a request come after them, and an
- * incorrect text hides no error of them.
+ * The look for a script comes before the examination of the nodes. In a node, the texts come first, for each node type in
+ * the same way. The fields of a request come after them, and an incorrect text or a script hides no error of them.
  */
 final class WorkflowExamination {
 
@@ -49,11 +50,14 @@ final class WorkflowExamination {
 	/**
 	 * @param nodes   examines the fields of each request
 	 * @param message the data of the run
-	 * @return the errors in the order of the nodes in the workflow, {@value #MAX_ERRORS} or less
+	 * @return the error of the scripts, and then the errors in the order of the nodes in the workflow, {@value #MAX_ERRORS}
+	 *         or less together
 	 */
 	static List<ReportedError> errorsOf(NodeAction nodes, JobMessage message) {
 		WorkflowExamination examination = new WorkflowExamination(nodes, message);
-		for (WorkflowNode node : WorkflowNode.allIn(message)) {
+		List<WorkflowNode> workflow = WorkflowNode.allIn(message);
+		examination.refuseScripts(workflow);
+		for (WorkflowNode node : workflow) {
 			if (examination.isComplete()) {
 				break;
 			}
@@ -61,6 +65,21 @@ final class WorkflowExamination {
 			examination.pauses.letOtherRunsWork();
 		}
 		return examination.errors;
+	}
+
+	/**
+	 * The engine cannot run a script, so the first one fails the run. The error is for the full run, because it is the same
+	 * for each script. It is the first error, so that many other mistakes do not hide it.
+	 */
+	private void refuseScripts(List<WorkflowNode> workflow) {
+		for (WorkflowNode node : workflow) {
+			if (node.type() == NodeType.SCRIPT || ScriptForm.isIn(node.fields())) {
+				add(new ReportedError(null, null, MistakeCode.SCRIPT_NOT_SUPPORTED.text(), null,
+						MistakeCode.SCRIPT_NOT_SUPPORTED.message()));
+				return;
+			}
+			pauses.letOtherRunsWork();
+		}
 	}
 
 	private void examineNode(WorkflowNode node) {

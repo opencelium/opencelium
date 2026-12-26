@@ -17,11 +17,4 @@ The engine executes no run with a script. Thus no script and no text of a script
 - **Criteria:** WSC-01 (the cloud mode), WSC-02, WSC-03. **Status:** done
 
 ## Task 4: feat(execution): fail a run with a script before its first request
-- **Criteria:** no criterion of its own: the first line of "Out of scope", and the code `script-not-supported` of the workflows-run-start spec
-- **Read:** plan: Modules and packages, decision 4, Interfaces and contracts (the failed run); architecture: 3.3, 3.4, decisions 72, 73, 75, 80; execution-engine-arch: sections 2, 3
-- **Function:** The run record of a workflow with a script shows `failed` and the reason. The feature that runs a script removes this refusal.
-- **Tests:** RunPreparationTest, RunIntakeTest (unit, `execution.engine`); RunScriptIntegrationTest (full application, `core.dispatch`)
-- **Hand test:** 1. Start a workflow with a script node and read its run record; expect `failed` with `script-not-supported`. 2. Do the same with a script as the condition of an IF; expect the same code. 3. Start a workflow with 1 `request` node and without a script; expect `completed`.
-- **Size:** approximately 150 lines
-- **Depends on:** task 2
-- **Status:** open
+- **Criteria:** no criterion of its own: the first line of "Out of scope", and the code `script-not-supported` of the workflows-run-start spec. **Status:** done
