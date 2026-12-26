@@ -100,6 +100,7 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 	 * @param startedAt  the start of the node; not in the JSON form for a node that did not start
 	 * @param endedAt    the end of the node; not in the JSON form for a node that did not start
 	 * @param statusCode the status code of the last response; not in the JSON form for a node without a response
+	 * @param branch     the branch that an IF selected; not in the JSON form for each other node
 	 */
 	@Schema(name = "RunNode", description = "A node of a run. It never holds a value of the run.")
 	record Node(
@@ -112,7 +113,10 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			@JsonInclude(JsonInclude.Include.NON_NULL) String endedAt,
 			@Schema(description = "Only for a node with a response: the status code of the last response of the external"
 					+ " system, for example 200. The response to an authentication step does not count.")
-			@JsonInclude(JsonInclude.Include.NON_NULL) Integer statusCode) {
+			@JsonInclude(JsonInclude.Include.NON_NULL) Integer statusCode,
+			@Schema(description = "Only for an if whose condition gave a truth value: the branch that the condition selected,"
+					+ " then for true or else for false.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) String branch) {
 
 		private static Map<String, Node> of(Map<String, RunNode> run) {
 			if (run == null) {
@@ -120,7 +124,7 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			}
 			Map<String, Node> nodes = new LinkedHashMap<>();
 			run.forEach((alias, node) -> nodes.put(alias, new Node(node.state().text(), textOf(node.startedAt()),
-					textOf(node.endedAt()), node.statusCode())));
+					textOf(node.endedAt()), node.statusCode(), node.branch() == null ? null : node.branch().text())));
 			return nodes;
 		}
 
@@ -169,7 +173,8 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " authentication step has no value for an item of the connector); too-many-pages (the list has more pages than"
 			+ " the limit of the run), repeated-page (the list gives a page again) or next-address (the next URL of the list"
 			+ " has another address than the first request); missing-value (a field reads a value that the run does not have)"
-			+ " or above-limit (a value is above a limit of the run); secret-in-request (a field reads the headers of a"
+			+ " or above-limit (a value is above a limit of the run); wrong-result (the condition of an if gives another value"
+			+ " than true or false); secret-in-request (a field reads the headers of a"
 			+ " request with a secret global variable) or secret-not-permitted (an expression uses a secret global variable in"
 			+ " an operation that does not copy it); or incorrect-value, wrong-type, no-address, new-address or"
 			+ " unknown-format, as in the examination, for a field with a value of the run or of the connector.") String code,
@@ -187,8 +192,9 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			@JsonInclude(JsonInclude.Include.NON_NULL) Integer position,
 			@Schema(description = "Only for the code missing-value: why the run has no value. no-place (the response has"
 					+ " nothing at the path of the reference), no-part (the request, the response or the start data does not"
-					+ " have the part), not-readable (the path reads a body that is no JSON) or no-item (an expression has a"
-					+ " placeholder, and the node has no connector, or its connector has no public item with this name and"
+					+ " have the part), not-executed (the run did not execute the node of the reference, for example in the"
+					+ " other branch of an if), not-readable (the path reads a body that is no JSON) or no-item (an expression"
+					+ " has a placeholder, and the node has no connector, or its connector has no public item with this name and"
 					+ " with a value).")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String reason,
 			@Schema(description = "Only for a failed authentication step of the connector: the ID of this step in the"

@@ -11,9 +11,9 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The bodies of a workflow for a test: a workflow with each node type except a script, a workflow with a raw request at
- * each place of an order, a workflow with 3 raw requests in sequence, a workflow with each setting, and a workflow with the
- * nodes that a test gives. A body is a JSON tree, so that a test adds, changes or removes a part before it sends the body
- * with {@code toString()}.
+ * each place of an order, a workflow with 3 raw requests in sequence, a workflow with an IF and a Parallel, a workflow with
+ * each setting, and a workflow with the nodes that a test gives. A body is a JSON tree, so that a test adds, changes or
+ * removes a part before it sends the body with {@code toString()}.
  */
 public final class WorkflowFixture {
 
@@ -120,6 +120,38 @@ public final class WorkflowFixture {
 			}
 			""";
 
+	private static final String AN_IF_AND_A_PARALLEL = """
+			{
+			  "name": "Sync tickets",
+			  "draft": {
+			    "nodes": {
+			      "getTickets_1": { "type": "request", "method": "GET", "url": "https://api.example.com/tickets" },
+			      "if_1": { "type": "if", "condition": "{#getTickets_1.rs.body.$.state} == 'open'" },
+			      "createCI_1": { "type": "request", "method": "POST", "url": "https://api.example.com/objects",
+			        "request": { "body": { "ticket": "{#getTickets_1.rs.body.$.id}" } } },
+			      "skipTicket_1": { "type": "request", "method": "POST", "url": "https://api.example.com/skipped",
+			        "request": { "body": { "ticket": "{#getTickets_1.rs.body.$.id}" } } },
+			      "parallel_1": { "type": "parallel" },
+			      "notify_1": { "type": "request", "method": "POST", "url": "https://api.example.com/messages" },
+			      "archive_1": { "type": "request", "method": "POST", "url": "https://api.example.com/archive" },
+			      "closeTicket_1": { "type": "request", "method": "POST", "url": "https://api.example.com/closed" },
+			      "sendReport_1": { "type": "request", "method": "POST", "url": "https://api.example.com/reports",
+			        "request": { "body": {
+			          "result": { "$oc_expr": "{#createCI_1.rs.body.$.id} orElse {#skipTicket_1.rs.body.$.id}" },
+			          "message": "{#notify_1.rs.body.$.id}",
+			          "closed": "{#closeTicket_1.rs.body.$.id}" } } }
+			    },
+			    "order": [
+			      { "alias": "getTickets_1" },
+			      { "alias": "if_1", "then": [ { "alias": "createCI_1" } ], "else": [ { "alias": "skipTicket_1" } ] },
+			      { "alias": "parallel_1",
+			        "branches": [ [ { "alias": "notify_1" }, { "alias": "archive_1" } ], [ { "alias": "closeTicket_1" } ] ] },
+			      { "alias": "sendReport_1" }
+			    ]
+			  }
+			}
+			""";
+
 	private static final String EACH_SETTING = """
 			{
 			  "timeZone": "Europe/Berlin",
@@ -188,6 +220,24 @@ public final class WorkflowFixture {
 	 */
 	public static ObjectNode withASequence() {
 		return (ObjectNode) JSON.readTree(SEQUENCE);
+	}
+
+	/**
+	 * A correct workflow with raw requests in sequence, in an IF and in a Parallel, and without a LOOP:
+	 * <pre>
+	 * getTickets_1    GET /tickets
+	 * if_1            the ticket has the state open
+	 *   then: createCI_1      POST /objects, with the id of the ticket
+	 *   else: skipTicket_1    POST /skipped, with the id of the ticket
+	 * parallel_1
+	 *   branch 0: notify_1        POST /messages
+	 *             archive_1       POST /archive
+	 *   branch 1: closeTicket_1   POST /closed
+	 * sendReport_1    POST /reports, with the id of the response in then or in else, and of a response in each branch
+	 * </pre>
+	 */
+	public static ObjectNode withAnIfAndAParallel() {
+		return (ObjectNode) JSON.readTree(AN_IF_AND_A_PARALLEL);
 	}
 
 	/**

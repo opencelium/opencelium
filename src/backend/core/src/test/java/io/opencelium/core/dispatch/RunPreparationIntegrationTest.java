@@ -5,7 +5,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -54,8 +53,6 @@ import static org.awaitility.Awaitility.await;
  * <ul>
  * <li>A mistake fails the run. The run record names each mistake, 100 or less, and shows {@code not-started} for each node
  * of the workflow, also for a node in a block. The external system gets no request.</li>
- * <li>A run without a mistake that needs an IF waits, because the engine does not execute it yet. Its run record shows no
- * node and no start, and the external system gets no request, also not for an earlier node.</li>
  * <li>The run record and the application log hold no value of the workflow.</li>
  * </ul>
  * The response to the start shows the run record from before the engine got the run, so each test reads the run record. A
@@ -213,22 +210,6 @@ class RunPreparationIntegrationTest {
 			.isEqualTo(NOT_STARTED));
 	}
 
-	/** The node before the IF needs nothing else. */
-	@Test
-	void readGivesTheWaitingRunWithoutANodeWhenALaterNodeIsAnIf() {
-		Map<String, String> nodes = new LinkedHashMap<>();
-		nodes.put("getTickets_1", """
-				{ "type": "request", "method": "GET", "url": "https://api.example.com/tickets" }
-				""");
-		nodes.put("if_1", """
-				{ "type": "if", "condition": "{#getTickets_1.rs.status} == 200" }
-				""");
-		String run = start(make(WorkflowFixture.withNodes(nodes)));
-
-		assertStaysWaiting(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), run);
-		assertThat(external.server().getAllServeEvents()).as("the requests to the external system").isEmpty();
-	}
-
 	/** Each of the 3 nodes has a mistake, and a value with the text in another place: the URL, a header and the body. */
 	@Test
 	void theRunRecordAndTheLogHoldNoValueOfTheWorkflowWhenTheRunFails(CapturedOutput output) {
@@ -291,18 +272,6 @@ class RunPreparationIntegrationTest {
 		assertThat(errorsOf(failed)).as("the errors")
 			.allSatisfy(error -> assertThat((String) error.get("message")).as("the message").isNotBlank());
 		return failed;
-	}
-
-	/** The run record shows a run that waits, also some time after the engine got the run. */
-	private void assertStaysWaiting(String sessionJwt, String run) {
-		await().during(Duration.ofSeconds(1))
-			.atMost(LONGEST_EXAMINATION)
-			.untilAsserted(() -> assertThat(read(sessionJwt, run)).as("the run record")
-				.containsEntry("state", "waiting")
-				.containsEntry("startedAt", null)
-				.containsEntry("endedAt", null)
-				.containsEntry("nodes", null)
-				.containsEntry("errors", List.of()));
 	}
 
 	/** The fields of the run record, which core must find. */

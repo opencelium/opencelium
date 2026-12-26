@@ -28,6 +28,7 @@ import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.secrets.OpenedJobMessage;
 import io.opencelium.execution.testsupport.fake.HeldThreads;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
+import io.opencelium.execution.testsupport.fixture.CalculationFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
@@ -50,9 +51,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * </ul>
  * The start of an accepted job message gives the run its own thread, on which the engine examines the workflow. A workflow
  * with a mistake gives 1 report: the run is failed, with all errors and with the alias of each node. A script is such a
- * mistake, because the engine cannot run it. A run without a mistake that needs something that the engine does not support
- * yet gives no report, so it waits and no node starts, also no node before the part that needs it: an IF or a Parallel.
- * Such a run fails too when its workflow has a mistake.
+ * mistake, because the engine cannot run it. A run without a mistake executes on this thread, also with an IF and a
+ * Parallel. A mistake after an IF or a Parallel fails the run before its first node.
  */
 class RunIntakeTest {
 
@@ -150,19 +150,26 @@ class RunIntakeTest {
 				end.nodes().stream().sorted().toList());
 	}
 
+	/** The first node reads the body of a webhook, which did not start the run. So the node fails, and it sends nothing. */
 	@Test
-	void startReportsNothingWhenAWorkflowWithoutAMistakeNeedsMoreThanTheEngineHas() throws Exception {
-		start(WorkflowFixture.withAnIfAndAParallel().jobMessage());
+	void startReportsTheStartOfTheRunAndItsFirstNodeWhenTheWorkflowHasAnIfAndAParallel() throws Exception {
+		start(WorkflowFixture.withAnIfAndAParallel()
+			.withRequestBody("getTickets_1", "{ \"title\": \"{#webhook.body.$.title}\" }")
+			.jobMessage());
 
-		assertEquals(List.of(), reports.steps());
-		assertEquals(List.of(), reports.ended());
-		assertEquals(List.of(), reports.refused());
+		assertEquals(List.of(
+				"run-started getTickets_1 if_1 createCI_1 skipTicket_1 parallel_1 notify_1 closeTicket_1 sendReport_1",
+				"node-started getTickets_1", "node-ended getTickets_1 failed null"), reports.steps());
+		RunEndReport end = singleEnd();
+		assertEquals(RunEndState.FAILED, end.state());
+		assertErrors(end.errors(), "getTickets_1 /draft/nodes/getTickets_1/request/body/title missing-value");
 	}
 
 	@Test
-	void startReportsTheFailedRunWhenAWorkflowThatNeedsMoreThanTheEngineHasAlsoHasAMistake() throws Exception {
+	void startReportsOnlyTheFailedRunWithEachNodeWhenANodeAfterAnIfAndAParallelHasAMistake() throws Exception {
 		start(WorkflowFixture.withAnIfAndAParallel().withAnIncorrectMethod("sendReport_1").jobMessage());
 
+		assertEquals(List.of(), reports.steps(), "the reports of a start or of a node");
 		RunEndReport end = singleEnd();
 		assertEquals(RunEndState.FAILED, end.state());
 		assertErrors(end.errors(), "sendReport_1 /draft/nodes/sendReport_1/method incorrect-value");
@@ -257,7 +264,9 @@ class RunIntakeTest {
 	private RunIntake intakeAt(String now) {
 		return new RunIntake(new JobMessageOpen(core.keys()), reports, Clock.fixed(Instant.parse(now), ZoneOffset.UTC),
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS)),
-				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS), threads);
+				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
+						CalculationFixture.calculation()),
+				threads);
 	}
 
 }

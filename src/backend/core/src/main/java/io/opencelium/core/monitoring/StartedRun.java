@@ -6,9 +6,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import io.opencelium.common.transport.IfBranch;
+
 /**
  * Collects the changes of the nodes of 1 run in memory, from the start of the run to its end. So a report on a node needs
- * no write of the database. The class is safe for reports on different threads.
+ * no write of the database. The branches of a Parallel report on different threads at the same time, and the class is safe
+ * for that.
  */
 final class StartedRun {
 
@@ -45,9 +48,12 @@ final class StartedRun {
 		openNodes.put(alias, at);
 	}
 
-	/** @param statusCode the status code of the last response of the node; {@code null} for a node without a response */
-	synchronized void nodeEnded(String alias, NodeState state, Integer statusCode, Instant at) {
-		nodes.put(alias, new RunNode(state, openNodes.remove(alias), at, statusCode));
+	/**
+	 * @param statusCode the status code of the last response of the node; {@code null} for a node without a response
+	 * @param branch     the branch that an IF selected; {@code null} for an IF without a truth value, and for each other node
+	 */
+	synchronized void nodeEnded(String alias, NodeState state, Integer statusCode, IfBranch branch, Instant at) {
+		nodes.put(alias, new RunNode(state, openNodes.remove(alias), at, statusCode, branch));
 	}
 
 	/**
@@ -59,7 +65,8 @@ final class StartedRun {
 	 */
 	synchronized Map<String, RunNode> nodesAtTheEnd(Instant endedAt) {
 		Map<String, RunNode> atTheEnd = new LinkedHashMap<>(nodes);
-		openNodes.forEach((alias, start) -> atTheEnd.put(alias, new RunNode(NodeState.FAILED, start, endedAt, null)));
+		openNodes.forEach(
+				(alias, start) -> atTheEnd.put(alias, new RunNode(NodeState.FAILED, start, endedAt, null, null)));
 		return atTheEnd;
 	}
 

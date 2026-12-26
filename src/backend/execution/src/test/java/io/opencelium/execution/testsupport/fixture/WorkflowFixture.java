@@ -152,6 +152,12 @@ public final class WorkflowFixture {
 		return this;
 	}
 
+	/** Gives the run a global variable that is not secret. */
+	public WorkflowFixture withVariable(String name, Object value) {
+		globalVariables.put(name, new GlobalVariableData(value, null, Set.of()));
+		return this;
+	}
+
 	/**
 	 * Gives the run a secret global variable. Its ciphertext is no correct one, so the run can only examine its workflow.
 	 *

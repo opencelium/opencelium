@@ -47,7 +47,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * parent loggers to TRACE to search for a fault. The first node of the run has a header with an API key. The external
  * system answers with a title in the body and with a trace ID in a header. The second node sends the title in the query, in
  * a header and in the body, and the trace ID in the body. This is true when the run is completed, when the external system
- * refuses the second request and repeats the values in its answer, and when a value is incorrect in the second node.
+ * refuses the second request and repeats the values in its answer, when a value is incorrect in the second node, and when
+ * the condition of an IF has the title as its result.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -61,6 +62,12 @@ class RunValueLogTest {
 	private static final String TICKETS = "/tickets";
 
 	private static final String OBJECTS = "/objects";
+
+	/** The first node of each run, with a place for the API key. */
+	private static final String GET_TICKETS = """
+			{ "type": "request", "method": "GET", "url": "https://api.example.com/tickets",
+			  "request": { "header": { "X-Api-Key": "API-KEY" } } }
+			""";
 
 	private static FakeExternalSystem external;
 
@@ -143,6 +150,23 @@ class RunValueLogTest {
 		assertNoValueIn(run, output);
 	}
 
+	/** The title is a text, and a condition accepts only a truth value. */
+	@Test
+	void theRunRecordAndTheLogHoldNoValueOfTheRunWhenTheResultOfAConditionIsAText(CapturedOutput output) {
+		answerWith(title, okJson("{}"));
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("getTickets_1", GET_TICKETS.replace("API-KEY", apiKey));
+		nodes.put("if_1", """
+				{ "type": "if", "condition": "{#getTickets_1.rs.body.$.title}" }
+				""");
+
+		Map<String, Object> run = runTheWorkflow(nodes);
+
+		assertThat(run).as("the run record").containsEntry("state", "failed");
+		assertThat(codesOf(run)).containsExactly("wrong-result");
+		assertNoValueIn(run, output);
+	}
+
 	/**
 	 * @param titleOfTheTicket the title in the answer to the first node, which also has the trace ID in a header
 	 * @param second           the answer to the second node
@@ -153,16 +177,10 @@ class RunValueLogTest {
 		external.server().stubFor(post(urlPathEqualTo(OBJECTS)).willReturn(second));
 	}
 
-	/**
-	 * Runs the 2 nodes, and gives the run record after the end. The loggers go to TRACE after the make of the workflow, so
-	 * the log has only the lines of the run and of its read at this level.
-	 */
+	/** Runs the 2 nodes that send a request, and gives the run record after the end. */
 	private Map<String, Object> runTheWorkflow() {
 		Map<String, String> nodes = new LinkedHashMap<>();
-		nodes.put("getTickets_1", """
-				{ "type": "request", "method": "GET", "url": "https://api.example.com/tickets",
-				  "request": { "header": { "X-Api-Key": "API-KEY" } } }
-				""".replace("API-KEY", apiKey));
+		nodes.put("getTickets_1", GET_TICKETS.replace("API-KEY", apiKey));
 		nodes.put("createCI_1", """
 				{ "type": "request", "method": "POST", "url": "https://api.example.com/objects",
 				  "request": { "query": { "title": "{#getTickets_1.rs.body.$.title}" },
@@ -170,6 +188,14 @@ class RunValueLogTest {
 				               "body": { "title": "Ticket {#getTickets_1.rs.body.$.title}",
 				                         "trace": "{#getTickets_1.rs.header.$.X-Trace}" } } }
 				""");
+		return runTheWorkflow(nodes);
+	}
+
+	/**
+	 * Runs the nodes in sequence, and gives the run record after the end. The loggers go to TRACE after the make of the
+	 * workflow, so the log has only the lines of the run and of its read at this level.
+	 */
+	private Map<String, Object> runTheWorkflow(Map<String, String> nodes) {
 		String key = WorkflowRequests.keyOf(WorkflowRequests.make(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
 				WorkflowFixture.withNodes(nodes)
 					.put("name", "Sync " + UUID.randomUUID())

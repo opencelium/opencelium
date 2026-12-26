@@ -1,5 +1,8 @@
 package io.opencelium.core.testsupport.fake;
 
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -21,7 +24,8 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
  * store.
  * <p>
  * A test can hold the answers of the server until it releases them, so that it can act while core waits for an
- * answer. The record of a request is complete before the hold. A hold ends after {@value #HOLD_LIMIT_SECONDS} seconds
+ * answer. It can also hold and release only the answers of 1 path, so that 2 requests at the same time end in the order
+ * of the test. The record of a request is complete before the hold. A hold ends after {@value #HOLD_LIMIT_SECONDS} seconds
  * at the latest, so a test that does not release it cannot stop the build.
  */
 public final class FakeExternalSystem implements AutoCloseable {
@@ -43,6 +47,21 @@ public final class FakeExternalSystem implements AutoCloseable {
 	/** Holds each answer of the server from now until {@link #release()}. */
 	public void holdAnswers() {
 		hold.arm();
+	}
+
+	/**
+	 * Holds each answer to a request with the path from now until {@link #releaseAnswersTo} or {@link #release()}. The answers
+	 * of the other paths come at once.
+	 *
+	 * @param path the path of the request URL without the query, for example {@code /tickets}
+	 */
+	public void holdAnswersTo(String path) {
+		hold.arm(path);
+	}
+
+	/** Sends each held answer of the path. The answers of the other paths stay held. */
+	public void releaseAnswersTo(String path) {
+		hold.release(path);
 	}
 
 	/** Sends each held answer and holds no answer after it. Without a hold, nothing changes. */
@@ -89,8 +108,21 @@ public final class FakeExternalSystem implements AutoCloseable {
 
 		private final AtomicReference<CountDownLatch> latch = new AtomicReference<>();
 
+		private final Map<String, CountDownLatch> latches = new ConcurrentHashMap<>();
+
 		void arm() {
 			latch.set(new CountDownLatch(1));
+		}
+
+		void arm(String path) {
+			latches.put(path, new CountDownLatch(1));
+		}
+
+		void release(String path) {
+			CountDownLatch held = latches.remove(path);
+			if (held != null) {
+				held.countDown();
+			}
 		}
 
 		void release() {
@@ -98,16 +130,20 @@ public final class FakeExternalSystem implements AutoCloseable {
 			if (held != null) {
 				held.countDown();
 			}
+			List.copyOf(latches.keySet()).forEach(this::release);
 		}
 
 		@Override
 		public void beforeResponseSent(ServeEvent serveEvent, Parameters parameters) {
 			CountDownLatch held = latch.get();
-			if (held == null) {
-				return;
-			}
+			CountDownLatch heldPath = latches.get(serveEvent.getRequest().getUrl().split("\\?", 2)[0]);
 			try {
-				held.await(HOLD_LIMIT_SECONDS, TimeUnit.SECONDS);
+				if (held != null) {
+					held.await(HOLD_LIMIT_SECONDS, TimeUnit.SECONDS);
+				}
+				if (heldPath != null) {
+					heldPath.await(HOLD_LIMIT_SECONDS, TimeUnit.SECONDS);
+				}
 			}
 			catch (InterruptedException ex) {
 				Thread.currentThread().interrupt();

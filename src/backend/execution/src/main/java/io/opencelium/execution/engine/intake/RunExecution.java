@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ThreadFactory;
 
 import org.springframework.stereotype.Component;
 
@@ -18,10 +19,15 @@ import io.opencelium.execution.data.RunStart;
 import io.opencelium.execution.engine.flow.Flow;
 import io.opencelium.execution.engine.flow.FlowEnd;
 import io.opencelium.execution.engine.shared.InternalErrors;
+import io.opencelium.execution.engine.shared.Pauses;
 import io.opencelium.execution.node.IncorrectNode;
 import io.opencelium.execution.node.NodeAction;
+import io.opencelium.execution.node.NodeInput;
 import io.opencelium.execution.node.NodeSecrets;
 import io.opencelium.execution.node.PreparedNode;
+import io.opencelium.execution.ocel.Calculation;
+import io.opencelium.execution.ocel.PreparationResult;
+import io.opencelium.execution.ocel.PreparedExpression;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.reference.WorkflowReference;
@@ -35,57 +41,60 @@ public final class RunExecution {
 
 	private final EvaluationThreads evaluations;
 
+	private final Calculation calculation;
+
 	/**
 	 * @param nodes       prepares, fills and sends each node that sends a request
 	 * @param evaluations evaluate the path of each reference to the result of an earlier node
+	 * @param calculation calculates the condition of each IF
 	 */
-	public RunExecution(NodeAction nodes, EvaluationThreads evaluations) {
+	public RunExecution(NodeAction nodes, EvaluationThreads evaluations, Calculation calculation) {
 		this.nodes = nodes;
 		this.evaluations = evaluations;
+		this.calculation = calculation;
 	}
 
 	/**
-	 * Executes the run on the current thread and returns after its end. It reports the start of the run, the start and the
-	 * end of each node, and the end of the run. The execution data of the run and the kept values of its authentication steps
-	 * end before the report of the end, also after an error.
-	 * <p>
-	 * This version of the engine executes only {@code request} nodes and {@code operation} nodes. A run that needs more, at
-	 * any place of its workflow, sends nothing and gets no report, so it waits until its latest start time.
+	 * Executes the run on the current thread and returns after its end. Only the branches of a Parallel execute on other
+	 * threads, and the run ends after all of them. It reports the start of the run, the start and the end of each node, and
+	 * the end of the run. The execution data of the run and the kept values of its authentication steps end before the report
+	 * of the end, also after an error.
 	 * <p>
 	 * The latest start time is examined directly before the start of the flow, because the work before it needs time in a
 	 * large workflow. At this time or later, the run sends nothing and gets no report: core knows the time itself, and it
 	 * shows the run as failed since then. The time is no limit for a run whose flow started.
 	 * <p>
-	 * An exception or a fault of the JVM outside a node is an internal error, and the run is failed with it. Before the
-	 * start of the flow, the report of the end is then the only one, so it has the alias of each node.
+	 * An exception or a fault of the JVM is an internal error, and the run is failed with it. Before the start of the flow,
+	 * the report of the end is then the only one, so it has the alias of each node.
 	 *
 	 * @param opened  the data of a run whose workflow has no mistake, with the key of the run, which the caller closes after
 	 *                the end of the run
 	 * @param clock   the clock for the latest start time and for the lifetime of each kept value
 	 * @param reports gets each change of the run
+	 * @param threads makes the thread of each branch of a Parallel
 	 */
-	void execute(OpenedJobMessage opened, Clock clock, RunReports reports) {
+	void execute(OpenedJobMessage opened, Clock clock, RunReports reports, ThreadFactory threads) {
 		JobMessage message = opened.message();
 		List<String> aliases = List.copyOf(message.nodes().keySet());
 		boolean started = false;
 		FlowEnd end;
 		try {
 			List<WorkflowNode> workflow = WorkflowNode.allIn(message);
-			if (!workflow.stream().allMatch(RunExecution::isExecutable)) {
-				return;
-			}
 			NodeInputs inputs = new NodeInputs(message);
 			JobMessageSecrets secrets = new JobMessageSecrets(message, opened.key());
 			Map<String, ReadyNode> ready = prepare(workflow, inputs, secrets.ofRequestNodes(),
 					new RunConnectors(message, opened.key(), clock));
+			Map<String, ReadyCondition> conditions = conditionsOf(workflow);
 			try (ExecutionData data = new ExecutionData(evaluations,
-					startOf(message, inputs.pathLimits(), workflow, ready, secrets))) {
+					startOf(message, inputs.pathLimits(), workflow, referencesOf(ready, conditions), secrets))) {
 				if (!clock.instant().isBefore(message.startBefore())) {
 					return;
 				}
 				reports.runStarted(message.run(), aliases);
 				started = true;
-				end = new Flow(message.run(), new RequestNodes(nodes, ready, data), reports).walk(message.order());
+				end = new Flow(message.run(), new RequestNodes(nodes, ready, data),
+						new RunConditions(calculation, inputs.calculationLimits(), conditions, data), reports, threads)
+					.walk(message.order());
 			}
 		}
 		catch (RuntimeException | Error defect) {
@@ -94,15 +103,9 @@ public final class RunExecution {
 		reports.runEnded(new RunEndReport(message.run(), end.state(), end.errors(), started ? List.of() : aliases));
 	}
 
-	private static boolean isExecutable(WorkflowNode node) {
-		return switch (node.type()) {
-			case OPERATION, REQUEST -> true;
-			case SCRIPT, IF, LOOP, PARALLEL -> false;
-		};
-	}
-
 	/**
-	 * Reads each text of each node 1 time for all of the run. A large workflow needs much time, so the work has pauses.
+	 * Reads each text of each node that sends a request 1 time for all of the run. A large workflow needs much time, so the
+	 * work has pauses.
 	 *
 	 * @param ofRequestNodes the secrets of each {@code request} node
 	 * @param connectors     the secrets and the kept values of each {@code operation} node
@@ -112,25 +115,65 @@ public final class RunExecution {
 		Map<String, ReadyNode> ready = new HashMap<>();
 		Pauses pauses = new Pauses();
 		for (WorkflowNode node : workflow) {
-			PreparedNode prepared = switch (nodes.prepare(inputs.of(node))) {
-				case PreparedNode correct -> correct;
-				case IncorrectNode _ -> throw new IllegalStateException(
-						"The node " + node.alias() + " has a mistake that the examination of the workflow did not find.");
-			};
-			ready.put(node.alias(), node.type() == NodeType.OPERATION
-					? new ReadyNode(prepared, connectors.keptValuesOf(node.connector()),
-							connectors.secretsOf(node.connector()))
-					: new ReadyNode(prepared, null, ofRequestNodes));
+			switch (node.type()) {
+				case OPERATION -> ready.put(node.alias(), new ReadyNode(preparedOf(inputs.of(node)),
+						connectors.keptValuesOf(node.connector()), connectors.secretsOf(node.connector())));
+				case REQUEST -> ready.put(node.alias(), new ReadyNode(preparedOf(inputs.of(node)), null, ofRequestNodes));
+				case IF, PARALLEL -> {
+				}
+				case SCRIPT, LOOP -> throw notFoundInTheExamination(node.alias());
+			}
 			pauses.letOtherRunsWork();
 		}
 		return ready;
 	}
 
-	/** No webhook starts a run yet, so the run has no start data. */
-	private static RunStart startOf(JobMessage message, PathLimits limits, List<WorkflowNode> workflow,
-			Map<String, ReadyNode> ready, JobMessageSecrets secrets) {
+	private PreparedNode preparedOf(NodeInput input) {
+		return switch (nodes.prepare(input)) {
+			case PreparedNode correct -> correct;
+			case IncorrectNode _ -> throw notFoundInTheExamination(input.alias());
+		};
+	}
+
+	/** Reads the condition of each IF 1 time for all of the run, with pauses as for the other nodes. */
+	private static Map<String, ReadyCondition> conditionsOf(List<WorkflowNode> workflow) {
+		Map<String, ReadyCondition> conditions = new HashMap<>();
+		Pauses pauses = new Pauses();
+		for (WorkflowNode node : workflow) {
+			if (node.type() == NodeType.IF) {
+				conditions.put(node.alias(), conditionOf(node));
+			}
+			pauses.letOtherRunsWork();
+		}
+		return conditions;
+	}
+
+	private static ReadyCondition conditionOf(WorkflowNode node) {
+		return switch (PreparedExpression.prepare(node.condition())) {
+			case PreparationResult.Prepared(PreparedExpression expression) ->
+				new ReadyCondition(expression, node.pathOfTheCondition());
+			case PreparationResult.IncorrectExpression _, PreparationResult.IncorrectReference _ ->
+				throw notFoundInTheExamination(node.alias());
+		};
+	}
+
+	private static IllegalStateException notFoundInTheExamination(String alias) {
+		return new IllegalStateException(
+				"The node " + alias + " has a mistake that the examination of the workflow did not find.");
+	}
+
+	/** @return the references of each node that reads a value of the run, by its alias */
+	private static Map<String, List<WorkflowReference>> referencesOf(Map<String, ReadyNode> ready,
+			Map<String, ReadyCondition> conditions) {
 		Map<String, List<WorkflowReference>> references = new HashMap<>();
 		ready.forEach((alias, node) -> references.put(alias, node.prepared().references()));
+		conditions.forEach((alias, condition) -> references.put(alias, condition.expression().references()));
+		return references;
+	}
+
+	/** No webhook starts a run yet, so the run has no start data. */
+	private static RunStart startOf(JobMessage message, PathLimits limits, List<WorkflowNode> workflow,
+			Map<String, List<WorkflowReference>> references, JobMessageSecrets secrets) {
 		Map<String, Object> globalVariables = new HashMap<>();
 		message.globalVariables().forEach((name, variable) -> {
 			if (variable.secret() == null) {

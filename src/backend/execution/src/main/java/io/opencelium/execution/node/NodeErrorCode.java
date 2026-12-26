@@ -2,6 +2,7 @@ package io.opencelium.execution.node;
 
 import java.util.Locale;
 
+import io.opencelium.execution.ocel.CalculationError;
 import io.opencelium.execution.request.RequestOutcome;
 
 /**
@@ -70,6 +71,9 @@ public enum NodeErrorCode {
 	 */
 	INCORRECT_VALUE,
 
+	/** The condition of an IF gives another value than {@code true} or {@code false}. */
+	WRONG_RESULT,
+
 	/** The engine cannot write the format of the body. Also: a page of a list is no JSON. */
 	UNKNOWN_FORMAT,
 
@@ -89,6 +93,19 @@ public enum NodeErrorCode {
 	/** @return the code as the errors of a run have it, for example {@code status-code} */
 	public String text() {
 		return name().toLowerCase(Locale.ROOT).replace('_', '-');
+	}
+
+	/** @return the code of an expression whose calculation gave this error */
+	static NodeErrorCode of(CalculationError error) {
+		return switch (error) {
+			case MISSING_VALUE -> MISSING_VALUE;
+			case WRONG_TYPE -> WRONG_TYPE;
+			case INCORRECT_VALUE -> INCORRECT_VALUE;
+			case WRONG_RESULT -> WRONG_RESULT;
+			case SECRET_NOT_PERMITTED -> SECRET_NOT_PERMITTED;
+			case SECRET_IN_REQUEST -> SECRET_IN_REQUEST;
+			case ABOVE_LIMIT -> ABOVE_LIMIT;
+		};
 	}
 
 	/** @return the code of a failed request with this reason */

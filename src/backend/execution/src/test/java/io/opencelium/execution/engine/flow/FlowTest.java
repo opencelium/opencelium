@@ -19,6 +19,7 @@ import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.testsupport.assertion.NodeAssertions;
+import io.opencelium.execution.testsupport.fake.FakeConditions;
 import io.opencelium.execution.testsupport.fake.FakeNodes;
 import io.opencelium.execution.testsupport.fake.RecordedLog;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
@@ -192,11 +193,15 @@ class FlowTest {
 	}
 
 	private FlowEnd walk(List<OrderEntry> order) {
-		return new Flow(RUN, nodes, reports).walk(order);
+		return walk(order, nodes, reports);
 	}
 
 	private static FlowEnd walk(List<OrderEntry> order, FakeNodes nodes) {
-		return new Flow(RUN, nodes, new RecordedReports()).walk(order);
+		return walk(order, nodes, new RecordedReports());
+	}
+
+	private static FlowEnd walk(List<OrderEntry> order, FakeNodes nodes, RecordedReports reports) {
+		return new Flow(RUN, nodes, new FakeConditions(), reports, Thread.ofVirtual().factory()).walk(order);
 	}
 
 }

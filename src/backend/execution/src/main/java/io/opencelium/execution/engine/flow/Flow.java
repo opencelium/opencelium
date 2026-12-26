@@ -1,18 +1,32 @@
 package io.opencelium.execution.engine.flow;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ThreadFactory;
 
+import io.opencelium.common.transport.IfBranch;
 import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.NodeEndState;
 import io.opencelium.common.transport.ReportedError;
-import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.transport.RunReports;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.execution.engine.shared.InternalErrors;
+import io.opencelium.execution.engine.shared.Pauses;
 
 /**
- * The flow of 1 run: it walks through the order of the workflow and executes 1 entry after the other. It decides the state
- * of each node and the end state of the run.
+ * The flow of 1 run: it walks through the order of the workflow, and it decides the state of each node and the end state of
+ * the run. An object is for 1 walk.
+ * <ul>
+ * <li>The entries of a list execute in sequence, each one after the end of the entry before it.</li>
+ * <li>An IF calculates its condition, and then the entries of 1 of its 2 branches execute.</li>
+ * <li>A Parallel gives each of its branches a thread of its own, and the next entry waits for the end of all of them.</li>
+ * </ul>
+ * The first error stops the full run, also when it is in 1 branch of a Parallel: no new node starts in any branch. Nothing
+ * interrupts a node that is open then, because nobody knows if the external system already did the work of its request. The
+ * node gets its usual result, and the run ends after it.
+ * <p>
+ * An order can have very many entries that wait for nothing, for example each IF with a small condition. So each thread of
+ * the flow gives the threads of the other runs time between 2 entries, but not more often than each millisecond.
  */
 public final class Flow {
 
@@ -20,58 +34,137 @@ public final class Flow {
 
 	private final NodeExecution nodes;
 
+	private final ConditionCalculation conditions;
+
 	private final RunReports reports;
 
+	private final ThreadFactory threads;
+
+	private final StopSign stop = new StopSign();
+
 	/**
-	 * @param run     the run ID, for the reports and for the application log
-	 * @param nodes   executes each node of the run
-	 * @param reports gets the start and the end of each node
+	 * @param run        the run ID, for the reports and for the application log
+	 * @param nodes      executes each node of the run that sends a request
+	 * @param conditions calculates the condition of each IF of the run
+	 * @param reports    gets the start and the end of each node. The branches of a Parallel report at the same time.
+	 * @param threads    makes 1 thread for each branch of a Parallel
 	 */
-	public Flow(String run, NodeExecution nodes, RunReports reports) {
+	public Flow(String run, NodeExecution nodes, ConditionCalculation conditions, RunReports reports,
+			ThreadFactory threads) {
 		this.run = run;
 		this.nodes = nodes;
+		this.conditions = conditions;
 		this.reports = reports;
+		this.threads = threads;
 	}
 
 	/**
-	 * Executes the entries in sequence, each one after the end of the entry before it. After a node with an error, no later
-	 * node starts, and the run is failed with the errors of this node.
+	 * Executes the order and returns after the end of each node that started, also of the nodes on other threads. A run with
+	 * an error is failed. It has the first error, and also the errors of each node that was open at that moment, up to the
+	 * most errors of a run.
 	 * <p>
-	 * An exception or an error of a node is an internal error. The run is then failed with the code {@code internal-error}
-	 * at this node. The application log gets the error ID, the run ID, and the class and the lines of the exception. The
-	 * text of the exception can hold a value of the run, so neither the log nor the error has it.
+	 * An IF is done after its condition, and a Parallel immediately, so an error in one of their entries belongs only to the
+	 * node of this entry.
+	 * <p>
+	 * An exception or an error of the JVM is an internal error with the code {@code internal-error}. In the execution of a
+	 * node and in the calculation of a condition, it is the error of this node. In each other place, for example at the start
+	 * of the thread of a branch, it is an error of the full run. The application log gets the error ID, the run ID, and the
+	 * class and the lines of the exception. The text of the exception can hold a value of the run, so neither the log nor the
+	 * error has it. A script and a LOOP are such an internal error too, because the caller starts no run with them.
 	 *
 	 * @param order the order of the workflow
-	 * @return the end of the run, after the end of each node that started
-	 * @throws IllegalStateException when the order has an entry that is no step. The caller starts no such run.
+	 * @return the end of the run
 	 */
 	public FlowEnd walk(List<OrderEntry> order) {
-		for (OrderEntry entry : order) {
-			List<ReportedError> errors = switch (entry) {
-				case OrderEntry.Step(String alias) -> executeNode(alias);
-				case OrderEntry.Script _, OrderEntry.If _, OrderEntry.Loop _, OrderEntry.Parallel _ ->
-					throw new IllegalStateException("The flow executes only steps, and this entry is another one.");
-			};
-			if (!errors.isEmpty()) {
-				return new FlowEnd(RunEndState.FAILED, errors);
-			}
-		}
-		return new FlowEnd(RunEndState.COMPLETED, List.of());
+		walkOnThisThread(order);
+		return stop.end();
 	}
 
-	/** @return the errors of the node; empty for a node that is done */
-	private List<ReportedError> executeNode(String alias) {
+	/** The full work of 1 thread of the run: the order of the workflow, or 1 branch of a Parallel. */
+	private void walkOnThisThread(List<OrderEntry> entries) {
+		try {
+			execute(entries, new Pauses());
+		}
+		catch (RuntimeException | Error defect) {
+			stop.fail(List.of(InternalErrors.ofRun(run, defect)));
+		}
+	}
+
+	/** The recursion is as deep as the blocks of the order, and each branch of a Parallel starts with an empty stack. */
+	private void execute(List<OrderEntry> entries, Pauses pauses) {
+		for (OrderEntry entry : entries) {
+			if (stop.isSet()) {
+				return;
+			}
+			switch (entry) {
+				case OrderEntry.Step(String alias) -> executeNode(alias);
+				case OrderEntry.If decision -> executeIf(decision, pauses);
+				case OrderEntry.Parallel parallel -> executeParallel(parallel, pauses);
+				case OrderEntry.Script _, OrderEntry.Loop _ -> throw new IllegalStateException("The node " + entry.alias()
+						+ " is a script or a LOOP, and the flow executes none of them.");
+			}
+			pauses.letOtherRunsWork();
+		}
+	}
+
+	private void executeNode(String alias) {
 		reports.nodeStarted(run, alias);
-		return switch (outcomeOf(alias)) {
-			case NodeOutcome.Done(Integer statusCode) -> {
+		switch (outcomeOf(alias)) {
+			case NodeOutcome.Done(Integer statusCode) ->
 				reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.DONE, statusCode));
-				yield List.of();
+			case NodeOutcome.Failed(Integer statusCode, List<ReportedError> errors) -> fail(alias, statusCode, errors);
+		}
+	}
+
+	private void executeIf(OrderEntry.If decision, Pauses pauses) {
+		String alias = decision.alias();
+		reports.nodeStarted(run, alias);
+		switch (outcomeOf(decision)) {
+			case ConditionOutcome.Calculated(boolean value) -> {
+				reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.DONE, null,
+						value ? IfBranch.THEN : IfBranch.ELSE));
+				execute(value ? decision.then() : decision.otherwise(), pauses);
 			}
-			case NodeOutcome.Failed(Integer statusCode, List<ReportedError> errors) -> {
-				reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.FAILED, statusCode));
-				yield errors;
+			case ConditionOutcome.Failed(ReportedError error) -> fail(alias, null, List.of(error));
+		}
+	}
+
+	/**
+	 * Starts all branches and waits for the end of each branch that started, also when a later one gets no thread. Nothing
+	 * ends this wait before that, because the run must not end before its open requests.
+	 */
+	private void executeParallel(OrderEntry.Parallel parallel, Pauses pauses) {
+		reports.nodeStarted(run, parallel.alias());
+		reports.nodeEnded(new NodeEndReport(run, parallel.alias(), NodeEndState.DONE, null));
+		List<BranchThread> branches = new ArrayList<>(parallel.branches().size());
+		try {
+			for (List<OrderEntry> entries : parallel.branches()) {
+				BranchThread branch = new BranchThread(() -> walkOnThisThread(entries));
+				// Before the start, so that the wait knows each branch that executes.
+				branches.add(branch);
+				branch.start(threads);
+				pauses.letOtherRunsWork();
 			}
-		};
+		}
+		catch (RuntimeException | Error noThread) {
+			// Before the wait, so that the branches that started begin no new node.
+			stop.fail(List.of(InternalErrors.ofRun(run, noThread)));
+		}
+		finally {
+			// By the index, because an iterator needs memory. The next branch must get its wait in each case.
+			for (int i = 0; i < branches.size(); i++) {
+				branches.get(i).awaitTheEnd();
+			}
+		}
+		// A branch has an exception only when the JVM had no memory for the internal error of the branch.
+		branches.forEach(branch -> branch.failure()
+			.ifPresent(failure -> stop.fail(List.of(InternalErrors.ofRun(run, failure)))));
+	}
+
+	/** Sets the stop sign before the report, so that each look at the sign after the report of the failed node sees it. */
+	private void fail(String alias, Integer statusCode, List<ReportedError> errors) {
+		stop.fail(errors);
+		reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.FAILED, statusCode));
 	}
 
 	private NodeOutcome outcomeOf(String alias) {
@@ -80,6 +173,15 @@ public final class Flow {
 		}
 		catch (RuntimeException | Error defect) {
 			return new NodeOutcome.Failed(null, List.of(InternalErrors.ofNode(run, alias, defect)));
+		}
+	}
+
+	private ConditionOutcome outcomeOf(OrderEntry.If decision) {
+		try {
+			return conditions.calculate(decision);
+		}
+		catch (RuntimeException | Error defect) {
+			return new ConditionOutcome.Failed(InternalErrors.ofNode(run, decision.alias(), defect));
 		}
 	}
 

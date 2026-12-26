@@ -5,8 +5,6 @@ A feature has 8 tasks or less. The status line is the only status in this folder
 A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
-A run that needs a function of an open task stays `waiting`, and it sends nothing.
-
 ## Task 1: feat(execution): fail a run with a mistake before its first request
 - **Criteria:** WRN-01. **Status:** done
 
@@ -17,20 +15,13 @@ A run that needs a function of an open task stays `waiting`, and it sends nothin
 - **Criteria:** WRN-01 (the fields of an `operation` node, a secret global variable), WRN-02 (an `operation` node, a global variable), WRN-08 (no credential in a response or a log line), WRQ-07 of workflows-request (the global proxy). **Status:** done
 
 ## Task 4: feat(execution): run the branches of an if and a parallel node
-- **Criteria:** WRN-03, WRN-04, WRN-05 (an open request of another branch)
-- **Read:** plan: Approach, decision 4, Interfaces and contracts (the reports), Test strategy; architecture: 3.3, decisions 8, 61, 68, 71, 72; execution-engine-arch: sections 4, 7, 13
-- **Function:** A run follows the branch of an IF node, and it executes the branches of a Parallel node at the same time. An error in 1 branch starts the stop procedure for all branches.
-- **Tests:** FlowIfTest, FlowParallelTest, StopProcedureTest (unit, `execution.engine`); RunBranchesIntegrationTest (full application, `core.dispatch`)
-- **Hand test:** 1. Run an IF with a false condition; expect the branch `else` and `not-started` in `then`. 2. Run 2 parallel requests of 5 seconds; expect an end after approximately 5 seconds. 3. Let 1 of them get 404 at once; expect `done` for the other one and `failed` for the run.
-- **Size:** approximately 450 lines
-- **Depends on:** task 2
-- **Status:** open
+- **Criteria:** WRN-03, WRN-04, WRN-05 (an open request of another branch). **Status:** done
 
 ## Task 5: feat(core): stop a run
 - **Criteria:** WRN-06 (1 core instance), WRN-07
 - **Read:** plan: Modules and packages, decision 2, Interfaces and contracts (the endpoints, the transport SPI, the run record); architecture: 3.2, 3.4, 6.2, 6.7, decisions 4, 19, 23, 41, 56, 60, 70, 72, 73
 - **Function:** An OpenCelium user with `execute` stops a run. The run record shows the username of the sender and the end state.
-- **Tests:** RunStopTest (unit, `execution.engine`); NodeActionStopTest (unit, `execution.node`); RunStopIntegrationTest, RunStopAccessIntegrationTest (full application, `core.trigger`)
+- **Tests:** RunStopTest (unit, `execution.engine`); NodeActionStopTest (unit, `execution.node`), also for a stop before the first request of a node and during a calculation; RunStopIntegrationTest, RunStopAccessIntegrationTest (full application, `core.trigger`)
 - **Hand test:** 1. Run a node of 20 seconds with a node after it, and stop the run; expect 202. 2. Read the run after the 20 seconds; expect `stopped`, `done` and `not-started`. 3. Stop it again; expect 409. 4. Stop a run with only `view`; expect 403. 5. Stop a run during a list; expect no next page.
 - **Size:** approximately 600 lines
 - **Depends on:** tasks 3, 4

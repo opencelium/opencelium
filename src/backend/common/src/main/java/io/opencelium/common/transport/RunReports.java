@@ -2,7 +2,12 @@ package io.opencelium.common.transport;
 
 import java.util.List;
 
-/** Takes the reports of an engine about the runs. The application that keeps the run records gives the implementation. */
+/**
+ * Takes the reports of an engine about the runs. The application that keeps the run records gives the implementation.
+ * <p>
+ * The branches of a Parallel execute at the same time, so 2 reports on nodes of 1 run can come at the same time on
+ * different threads. The start and the end of a run never come at the same time as another report of this run.
+ */
 public interface RunReports {
 
 	/**
@@ -33,7 +38,7 @@ public interface RunReports {
 	void nodeStarted(String run, String alias);
 
 	/**
-	 * A node ended. The report comes before the start of the next node.
+	 * A node ended. The report comes before the start of the next node in its list of the order.
 	 *
 	 * @param end the end of a node that started
 	 */

@@ -32,6 +32,7 @@ import io.opencelium.execution.secrets.RunSecretCipher;
 import io.opencelium.execution.testsupport.fake.HeldThreads;
 import io.opencelium.execution.testsupport.fake.MovedClock;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
+import io.opencelium.execution.testsupport.fixture.CalculationFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
@@ -200,7 +201,9 @@ class RunConnectorsTest {
 		String ciphertext = itemOf("cmdb", "password", password);
 		RunIntake intake = new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS)),
-				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS), threads);
+				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
+						CalculationFixture.calculation()),
+				threads);
 
 		intake.start(core.seal(WorkflowFixture.withOrder(new Step("getTickets_1"), new Step("getCI_1"))
 			.withNode("getTickets_1", NodeFixture.operationOf("GET", "{url}/tickets", """

@@ -55,6 +55,19 @@ final class NodeInputs {
 		return pathLimits;
 	}
 
+	/** @return the limits of the run for each expression that the engine calculates */
+	CalculationLimits calculationLimits() {
+		return calculationLimits;
+	}
+
+	/**
+	 * @param variable the name of a global variable
+	 * @return {@code true} when the run has a secret global variable with the name
+	 */
+	boolean isSecret(String variable) {
+		return secretVariables.containsKey(variable);
+	}
+
 	/** @param node a {@code request} node or an {@code operation} node */
 	NodeInput of(WorkflowNode node) {
 		return node.type() == NodeType.OPERATION

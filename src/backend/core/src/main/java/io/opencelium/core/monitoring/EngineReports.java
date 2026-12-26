@@ -24,10 +24,10 @@ import io.opencelium.core.tenant.TenantRunner;
  * <ul>
  * <li>The engine cannot prove the run ID of a refused job message. So this report changes only a run of the current tenant,
  * which is the tenant of the start while the engine runs in the same process.</li>
- * <li>Each other report comes on the thread of the run, which has no current tenant. {@link OpenRuns} gives the tenant of
- * its start.</li>
+ * <li>Each other report comes on a thread of the run, which has no current tenant. {@link OpenRuns} gives the tenant of its
+ * start.</li>
  * </ul>
- * The thread of a run waits for no write. The start and the end of a run each start a write at once. The changes of the
+ * A thread of a run waits for no write. The start and the end of a run each start a write at once. The changes of the
  * nodes stay in memory until the end of the run, and its write has all of them. Nothing changes for a run that this process
  * does not know.
  */
@@ -102,7 +102,7 @@ final class EngineReports implements RunReports {
 			started.nodeEnded(end.alias(), switch (end.state()) {
 				case DONE -> NodeState.DONE;
 				case FAILED -> NodeState.FAILED;
-			}, end.statusCode(), now());
+			}, end.statusCode(), end.branch(), now());
 		}
 	}
 

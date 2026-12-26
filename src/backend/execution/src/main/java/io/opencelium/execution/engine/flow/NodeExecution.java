@@ -8,7 +8,8 @@ public interface NodeExecution {
 
 	/**
 	 * Executes 1 node and waits for its end. It also keeps the values of the node that later nodes read. The flow calls it 1
-	 * time for each node, on the thread of the node. An exception or an error is an internal error of the engine.
+	 * time or less for each node, on the thread of the node, and the nodes of 2 branches of a Parallel can execute at the
+	 * same time. An exception or an error is an internal error of the engine.
 	 *
 	 * @param alias the alias of the node in the order of the workflow
 	 * @return the result of the node

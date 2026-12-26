@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 
 import io.opencelium.execution.ocel.Calculation;
+import io.opencelium.execution.ocel.CalculationError;
 import io.opencelium.execution.ocel.CalculationLimits;
 import io.opencelium.execution.ocel.CalculationResult;
 import io.opencelium.execution.ocel.MissingReason;
@@ -127,17 +128,11 @@ final class RunFill {
 	}
 
 	private Outcome failed(CalculationResult.Failed<?> failure) {
-		NodeErrorCode code = switch (failure.error()) {
-			case MISSING_VALUE -> NodeErrorCode.MISSING_VALUE;
-			case WRONG_TYPE -> NodeErrorCode.WRONG_TYPE;
-			case INCORRECT_VALUE -> NodeErrorCode.INCORRECT_VALUE;
-			case SECRET_IN_REQUEST -> NodeErrorCode.SECRET_IN_REQUEST;
-			case ABOVE_LIMIT -> NodeErrorCode.ABOVE_LIMIT;
-			case SECRET_NOT_PERMITTED -> NodeErrorCode.SECRET_NOT_PERMITTED;
-			case WRONG_RESULT -> throw new IllegalStateException(
+		if (failure.error() == CalculationError.WRONG_RESULT) {
+			throw new IllegalStateException(
 					"The calculation of a value of the node " + alias + " gave the error of a condition or of a LOOP.");
-		};
-		return new Outcome.Failed(code, failure.reason().orElse(null), failure.position(), failure.message());
+		}
+		return Outcome.Failed.of(failure);
 	}
 
 	/** Refuses a secret at its source, so that no calculation and no field gets one without an examined address. */
@@ -187,6 +182,11 @@ final class RunFill {
 		 * @param cause    1 full sentence, which shows no value
 		 */
 		record Failed(NodeErrorCode code, MissingReason reason, int position, String cause) implements Outcome {
+
+			static Failed of(CalculationResult.Failed<?> failure) {
+				return new Failed(NodeErrorCode.of(failure.error()), failure.reason().orElse(null), failure.position(),
+						failure.message());
+			}
 
 		}
 
