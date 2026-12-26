@@ -27,9 +27,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The requests of the global variables for a full-application test with MockMvc: the make, the read, the list, the
  * change and the delete of a global variable, the read and the change of its ACL entries, the body of a make of a
- * global variable, of a secret global variable and of one with a workflow limit, which a test changes field by field,
- * the key of a make that core kept, the workflow limit in a response, the check of a response that refuses a request
- * because a workflow uses the global variable, and the value in a response with each digit of a number.
+ * global variable, of a secret global variable and of one with a workflow limit, which a test changes field by field, a
+ * long host for an address, the key of a make that core kept, the workflow limit in a response, the check of a response
+ * that refuses a request because a workflow uses the global variable, and the value in a response with each digit of a
+ * number.
  */
 public final class GlobalVariableRequests {
 
@@ -211,6 +212,17 @@ public final class GlobalVariableRequests {
 	/** A name that no other test uses, with upper case and lower case: a name is unique in the tenant. */
 	public static String aName() {
 		return "Team-" + HexFormat.of().toHexDigits(ThreadLocalRandom.current().nextLong());
+	}
+
+	/**
+	 * A host name in lower case for an address. Each label has 63 characters or less, so only its length can make it
+	 * incorrect.
+	 *
+	 * @param length the number of characters, from 193 to 255
+	 */
+	public static String aHost(int length) {
+		String threeLabels = ("a".repeat(63) + ".").repeat(3);
+		return threeLabels + "b".repeat(length - threeLabels.length());
 	}
 
 	/** The key in the body of a make that core kept: the status code is 201. */

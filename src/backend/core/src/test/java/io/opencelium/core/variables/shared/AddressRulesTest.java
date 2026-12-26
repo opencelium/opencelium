@@ -13,17 +13,19 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import io.opencelium.core.testsupport.GlobalVariableRequests;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * The rules of the addresses of a secret global variable: 1 to 20 texts, each with the scheme {@code http} or
- * {@code https} and a host. The text of an address is {@code scheme://host:port}, with the scheme and the host in
- * lower case and always with the port: without a port in the body, the default port of the scheme applies. A text with
- * another part, for example a path or a user part, is no address, because core does not remove a part silently. The
- * same address 2 times, also in 2 forms, is 1 address at its first place, but each text counts for the limit of 20. A
- * value that breaks a rule gives 1 error with the name of the field and the rule that it breaks, also when more than 1
- * address is incorrect.
+ * {@code https} and a host of 253 characters or less. The text of an address is {@code scheme://host:port}, with the
+ * scheme and the host in lower case and always with the port: without a port in the body, the default port of the
+ * scheme applies. A text with another part, for example a path or a user part, is no address, because core does not
+ * remove a part silently. The same address 2 times, also in 2 forms, is 1 address at its first place, but each text
+ * counts for the limit of 20. A value that breaks a rule gives 1 error with the name of the field and the rule that it
+ * breaks, also when more than 1 address is incorrect.
  */
 class AddressRulesTest {
 
@@ -47,6 +49,23 @@ class AddressRulesTest {
 				arguments("http://localhost:8080", "http://localhost:8080"),
 				arguments("https://192.0.2.10", "https://192.0.2.10:443"),
 				arguments("http://[2001:DB8::1]:8080", "http://[2001:db8::1]:8080"));
+	}
+
+	/** Only the characters of the host count: the scheme and the port come on top of the limit. */
+	@Test
+	void addressesGivesTheAddressWhenTheHostHas253Characters() {
+		String address = "https://" + GlobalVariableRequests.aHost(253) + ":65535";
+
+		assertThat(AddressRules.addresses(List.of(address), errors)).containsExactly(address);
+		assertThat(errors).isEmpty();
+	}
+
+	@Test
+	void addressesGivesOutsideLimitsWhenTheHostOfOneAddressHas254Characters() {
+		List<String> texts = List.of("https://chat.example.com", "https://" + GlobalVariableRequests.aHost(254));
+
+		assertThat(AddressRules.addresses(texts, errors)).isNull();
+		assertThat(errors).containsExactly(new FieldError("addresses", FieldProblem.OUTSIDE_LIMITS));
 	}
 
 	@Test
