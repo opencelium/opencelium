@@ -29,8 +29,9 @@ record RequestBody(String contentType, String text) {
 	/**
 	 * @param body      the shape of the body of a request
 	 * @param itemValue gives the text for the item name of a placeholder; it must not give {@code null}
-	 * @param size      counts the bytes of the request
+	 * @param size      counts the bytes of the request, also of the parts before the body
 	 * @return the body of the request; empty for a body without a media type and for a body with an incorrect one
+	 * @throws RequestSizeException     when the request is too large with the body
 	 * @throws IllegalArgumentException when a default value has an incorrect placeholder; the message holds no part of
 	 *                                  the text
 	 */
@@ -38,7 +39,7 @@ record RequestBody(String contentType, String text) {
 		if (body.contentType() == null) {
 			return Optional.empty();
 		}
-		return BodyKind.of(body.contentType()).map(kind -> writerOf(kind).write(body, itemValue));
+		return BodyKind.of(body.contentType()).map(kind -> writerOf(kind).write(body, itemValue, new BodyText(size)));
 	}
 
 	private static BodyWriter writerOf(BodyKind kind) {

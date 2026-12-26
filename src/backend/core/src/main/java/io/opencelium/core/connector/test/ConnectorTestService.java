@@ -13,6 +13,7 @@ import io.opencelium.common.connector.KeptValues;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.connector.session.ConnectorSessions;
+import io.opencelium.core.connector.shared.ConnectorTestSizes;
 import io.opencelium.core.connector.shared.TestReason;
 import io.opencelium.core.connector.shared.TestResult;
 import io.opencelium.core.connector.shared.TestStatus;
@@ -67,9 +68,9 @@ import io.opencelium.execution.request.RequestOutcome;
  * never goes to a proxy for an address that the owner did not accept. The accepted addresses never apply to the proxy
  * URL.
  * <p>
- * A value of the connector or of a response can have a character that a header cannot have, for example a line break, or be
- * above a limit. Core does not send that request, the test ends with the reason {@code incorrect-value}, and core keeps no
- * value of the authentication steps.
+ * A value of the connector or of a response can have a character that a header cannot have, for example a line break,
+ * or be above a limit, and the full request can be too large. Core does not send that request, the test ends with the
+ * reason {@code incorrect-value}, and core keeps no value of the authentication steps.
  * <p>
  * The status of the result follows from the last request of the run. No reason is {@code ok}. For the test
  * operation, the reason {@code status-code} with the status code 401 or 403 is {@code auth-failed}, and each other
@@ -153,7 +154,7 @@ final class ConnectorTestService {
 		RequestValues requestValues = RequestValues.of(
 				values.addressConfig(invoker.config(), connector.values().secretItems()), connector);
 		RequestLimits limits = new RequestLimits(Duration.ofSeconds(connector.timeoutSeconds()),
-				connector.tlsCertificateCheck(), RequestLimits.MAX_STEP_RESPONSE_BYTES);
+				connector.tlsCertificateCheck(), RequestLimits.MAX_STEP_RESPONSE_BYTES, ConnectorTestSizes.HELD);
 		ConnectorParts parts = new ConnectorParts(requestValues.publicValues(), connector.addresses(),
 				requestValues.protectedValues(), limits,
 				() -> proxies.effectiveProxyOf(connector.proxy().mode(), connector.proxy().url(),

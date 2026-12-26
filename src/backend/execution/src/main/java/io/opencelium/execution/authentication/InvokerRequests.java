@@ -15,6 +15,7 @@ import io.opencelium.execution.request.RequestHeaders;
 import io.opencelium.execution.request.RequestOutcome;
 import io.opencelium.execution.request.RequestPreparation;
 import io.opencelium.execution.request.RequestProxy;
+import io.opencelium.execution.request.RequestSizeException;
 import io.opencelium.execution.request.StepItemValues;
 
 /**
@@ -46,9 +47,14 @@ final class InvokerRequests {
 		return RequestAddress.of(operation.request().url(), connector.shared());
 	}
 
+	/** @return the most characters that the values of all step items have together */
+	long maxStepValueCharacters() {
+		return connector.limits().held().valueCharacters();
+	}
+
 	/**
-	 * Builds the request with the step values and sends it 1 time. A request with an incorrect header, or with an item
-	 * above a limit, does not go out, and the proxy is not read for it.
+	 * Builds the request with the step values and sends it 1 time. A request with an incorrect header, with an item above
+	 * a limit, or above its largest size does not go out, and the proxy is not read for it.
 	 *
 	 * @param operation     the authentication step or the operation, with its request and its responses
 	 * @param valuePaths    the paths that the response must have a value for
@@ -65,7 +71,7 @@ final class InvokerRequests {
 				RequestHeaders.check(prepared.request());
 			}
 		}
-		catch (ItemLimitException | IncorrectRequestException _) {
+		catch (ItemLimitException | RequestSizeException | IncorrectRequestException _) {
 			return new Attempt.Refused(new Refusal.IncorrectValue());
 		}
 		return switch (preparation) {

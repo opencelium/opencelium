@@ -13,16 +13,16 @@ import java.time.Duration;
 public record RequestLimits(Duration timeout, boolean tlsCertificateCheck, long maxResponseBodyBytes, HeldSizes held) {
 
 	/**
-	 * The most characters that the values of 1 request give in total: 10 MiB of characters. For a request of a connector,
-	 * these are the values of the placeholders and the copies of the path parameter values. For a node, these are the
-	 * parameters, the headers and the fields of a form. The values of its placeholders have the same limit in a count of
-	 * their own.
+	 * The most characters that the values of 1 request give in total: 10 MiB of characters. A connector test has a
+	 * smaller number ({@link HeldSizes#valueCharacters()}). For a request of a connector, these are the values of the
+	 * placeholders and the copies of the path parameter values. For a node, these are the parameters, the headers and
+	 * the fields of a form. The values of its placeholders have the same limit in a count of their own.
 	 */
 	public static final long MAX_CHARACTERS = 10_485_760;
 
 	/**
 	 * The largest response body of an authentication step in bytes: 10 MB. A connector test has the same limit for each of
-	 * its requests, so a step gives the same result in a test and in a run.
+	 * its requests. It has a smaller one for a body that it reads ({@link HeldSizes#readResponseBytes()}).
 	 */
 	public static final long MAX_STEP_RESPONSE_BYTES = 10L * 1024 * 1024;
 

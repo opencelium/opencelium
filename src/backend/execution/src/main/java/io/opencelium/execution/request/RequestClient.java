@@ -87,10 +87,12 @@ import io.opencelium.execution.path.ResponsePath;
  * timer closes the HTTP client of the request at the time limit, so that a blocked wait for the status, the headers or
  * the next byte of the body ends; the read timeout of each read of the socket is the time limit as well. The client
  * also checks the time limit after each read of the body, so that a body that comes in small parts ends at the time
- * limit too. The size limit counts the bytes of the body, with or without the header {@code Content-Length}; the
- * client reads 1 read buffer more than the limit at most. With {@link RequestLimits#tlsCertificateCheck()}
- * {@code false}, the TLS context of the HTTP client of the request accepts each certificate and the client does not
- * compare the certificate with the host name; no other HTTP client of the JVM is affected.
+ * limit too. The size limit counts the bytes of the body, with or without the header {@code Content-Length}; the client
+ * reads 1 read buffer more than the limit at most. A body that an error condition or a value path reads can have a
+ * smaller limit, {@link HeldSizes#readResponseBytes()}, because only such a body stays in the memory. With
+ * {@link RequestLimits#tlsCertificateCheck()} {@code false}, the TLS context of the HTTP client of the request accepts
+ * each certificate and the client does not compare the certificate with the host name; no other HTTP client of the JVM
+ * is affected.
  * <p>
  * The client never closes the body of a response that it stops to read, because Apache HttpClient reads the rest of a
  * body at its close, without a size limit. The close of the HTTP client at the end of the send drops the connection
@@ -106,19 +108,19 @@ import io.opencelium.execution.path.ResponsePath;
  * failure. The client gives the bytes of the body to the HTTP client as a stream with their number: a request with a body
  * has the header {@code Content-Length} and never a {@code Transfer-Encoding}.
  * <p>
- * A {@code send} keeps the body of a {@code 2XX} response, up to the size limit, only when an error condition of the
- * response of the operation that applies to the status code reads the body: it has a path {@code body.$} or a
- * {@code contains} without a path, or when a value path of the caller reads the body. The client decodes the kept body
- * with the charset of the header {@code Content-Type}, else with UTF-8. Without such an error condition and without
- * such a value path it keeps no byte of the body. An error condition or a value path that reads only the headers needs
- * no body.
+ * A {@code send} keeps the body of a {@code 2XX} response, up to the smaller of the 2 limits, only when an error
+ * condition of the response of the operation that applies to the status code reads the body: it has a path
+ * {@code body.$} or a {@code contains} without a path, or when a value path of the caller reads the body. The client
+ * decodes the kept body with the charset of the header {@code Content-Type}, else with UTF-8. Without such an error
+ * condition and without such a value path it keeps no byte of the body. An error condition or a value path that reads
+ * only the headers needs no body.
  * <p>
  * A caller can ask for the text of value paths, for example the paths of the step references of an authentication step.
  * The client reads them after the error conditions, only for a {@code 2XX} response with a complete body to which no
  * error condition applies, with the time limit of the request and the memory limit of a path. The text of a path is the
  * first value that it finds that is a text, a number, {@code true} or {@code false}, or the cookies of
  * {@code header.$.cookies}. A path that finds no such value gives {@link RequestOutcome.Reason#NO_VALUE}, and so do
- * texts with more than {@value ResponsePath#MAX_VALUE_CHARACTERS} characters together. The texts of the value paths are
+ * texts with more characters together than {@link HeldSizes#valueCharacters()}. The texts of the value paths are
  * the only parts of a response that the outcome holds.
  * A caller can also ask for optional paths, for example the path of the lifetime of a step item: the client reads them
  * with the same limits and the same rules for the text, but an optional path that finds no such value gives no reason
@@ -406,8 +408,7 @@ public final class RequestClient implements AutoCloseable {
 	private ResponseReader<RequestOutcome> readerOf(RequestLimits limits, List<Response> responses,
 			List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths) {
 		return new ResponseReader<>(reason -> new RequestOutcome(reason, null),
-				(response, deadline) -> outcomeOf(response, limits.maxResponseBodyBytes(), responses, valuePaths,
-						optionalPaths, deadline));
+				(response, deadline) -> outcomeOf(response, limits, responses, valuePaths, optionalPaths, deadline));
 	}
 
 	/**
@@ -620,7 +621,7 @@ public final class RequestClient implements AutoCloseable {
 	 * error conditions come next, for a body that was read in full, and the value paths come last, when no error
 	 * condition applies.
 	 */
-	private RequestOutcome outcomeOf(ClientHttpResponse response, long maxBodyBytes, List<Response> responses,
+	private RequestOutcome outcomeOf(ClientHttpResponse response, RequestLimits limits, List<Response> responses,
 			List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths, long deadline) throws IOException {
 		int statusCode = response.getStatusCode().value();
 		if (!isSuccess(statusCode)) {
@@ -630,6 +631,8 @@ public final class RequestClient implements AutoCloseable {
 				|| Stream.concat(valuePaths.stream(), optionalPaths.stream())
 					.anyMatch(path -> path.source() == PathSource.BODY);
 		Charset keptAs = readsBody ? charsetOf(response.getHeaders()) : null;
+		long maxBodyBytes = readsBody ? Math.min(limits.maxResponseBodyBytes(), limits.held().readResponseBytes())
+				: limits.maxResponseBodyBytes();
 		BodyRead read = read(response.getBody(), maxBodyBytes, deadline, keptAs);
 		if (read.failure() != null) {
 			return new RequestOutcome(read.failure(), statusCode);
@@ -640,7 +643,7 @@ public final class RequestClient implements AutoCloseable {
 				return new RequestOutcome(RequestOutcome.Reason.ERROR_CONDITION, statusCode);
 			}
 			Optional<Map<InvokerPath, String>> values = evaluationThreads.valueTexts(valuePaths, optionalPaths, received,
-					deadline);
+					limits.held().valueCharacters(), deadline);
 			return values.map(found -> new RequestOutcome(null, statusCode, found))
 				.orElseGet(() -> new RequestOutcome(RequestOutcome.Reason.NO_VALUE, statusCode));
 		}

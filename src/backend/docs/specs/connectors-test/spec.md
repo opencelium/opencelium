@@ -16,7 +16,8 @@ Each endpoint of this feature reads and writes only the connectors of the curren
 3. `timeoutSeconds` limits the time of the request, its full response and the evaluation of the error conditions.
 4. With `tlsCertificateCheck` set to `false`, core accepts each TLS certificate.
 5. Core follows no redirect and sends no page request.
-6. Core reads 10 MB or less of the response body. The limit is a fixed value (assumption).
+6. Core reads 10 MB or less of the response body. When an error condition or a step item reads the body, the limit is 2 MB. The limits are fixed values (assumption).
+7. The full request has 1 MB or less: the URL, the headers and the body, also with the fixed text of the invoker (assumption).
 
 The body kind of the test operation gives the body of the request:
 
@@ -40,14 +41,14 @@ The result is `ok` when the status code is in `2XX` and no error condition appli
 
 | Reason | Status | Cause |
 |---|---|---|
-| `incorrect-value` | `down` | A value has a character that a header cannot have, for example a line break, or is above a limit. The limits are 100 computed items in a sequence, and 10,485,760 characters for all values of 1 request. Core does not send the request. |
+| `incorrect-value` | `down` | A value has a character that a header cannot have, for example a line break, or a limit applies. The limits are 100 computed items in a sequence, 1,048,576 characters for all values of 1 request, and 1 MB for the full request. Core does not send the request. |
 | `proxy` | `down` | Core cannot connect to the proxy, or the proxy refuses the request (proxy spec). |
 | `no-connection` | `down` | Core cannot connect to the host, for example an unknown host name. |
 | `tls` | `down` | The TLS connection fails, for example the TLS certificate check refuses the certificate. |
 | `status-code` | `auth-failed` | The status code is 401 or 403. |
 | `status-code` | `down` | Another status code outside `2XX`, also a redirect. |
 | `timeout` | `down` | The full response, or the evaluation of the error conditions, does not end in `timeoutSeconds`. |
-| `too-large` | `down` | The response body is larger than 10 MB. |
+| `too-large` | `down` | The response body is larger than its limit. |
 | `error-condition` | `down` | An error condition of the test operation applies. |
 
 When the response gives a status code, the result holds it, also with the reason `timeout` or `too-large`.
@@ -115,8 +116,9 @@ A change of the connector name, of the description, of an ACL entry or of an ico
   2. An error condition of the test operation gives the reason `error-condition`.
 - **COT-04** Given no full response in `timeoutSeconds`, when a connector test runs, then the result must be `down` with `timeout`.
   1. An unknown host name gives `no-connection`.
-  2. A response body larger than 10 MB gives `too-large`.
+  2. A response body larger than 10 MB gives `too-large`. When an error condition reads the body, the limit is 2 MB.
   3. A value that a header cannot have gives `incorrect-value`, and core does not send that request.
+  4. A request larger than 1 MB also gives `incorrect-value`, and core does not send it.
 - **COT-05** Given a TLS certificate that the trust store refuses, when a connector test runs, then the reason must be `tls`.
   1. With `tlsCertificateCheck` as `false`, the same test gives `ok`.
 

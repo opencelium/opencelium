@@ -1,5 +1,6 @@
 package io.opencelium.execution.request;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -8,7 +9,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.opencelium.common.invoker.Body;
@@ -38,13 +38,18 @@ final class JsonBodyWriter implements BodyWriter {
 	private static final ObjectMapper JSON = new ObjectMapper();
 
 	@Override
-	public RequestBody write(Body body, Function<String, String> itemValue) {
+	public RequestBody write(Body body, Function<String, String> itemValue, BodyText text) {
 		Object document = FieldShape.isArray(body.type()) ? array(body.fields(), body.items(), itemValue)
 				: object(body.fields(), Boolean.TRUE.equals(body.graphql()), itemValue);
 		try {
-			return new RequestBody(body.contentType(), JSON.writeValueAsString(document));
+			JSON.writeValue(text, document);
+			return new RequestBody(body.contentType(), text.text());
 		}
-		catch (JsonProcessingException failure) {
+		catch (IOException failure) {
+			// The library puts an exception of the text into its own exception.
+			if (failure.getCause() instanceof RequestSizeException tooLarge) {
+				throw tooLarge;
+			}
 			// No cause: the text of the exception can hold a value of the body.
 			throw new IllegalStateException("The body of the request cannot be written as JSON.");
 		}

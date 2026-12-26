@@ -37,14 +37,13 @@ final class XmlBodyWriter implements BodyWriter {
 	private static final int REPLACEMENT = 0xFFFD;
 
 	@Override
-	public RequestBody write(Body body, Function<String, String> itemValue) {
+	public RequestBody write(Body body, Function<String, String> itemValue, BodyText text) {
 		Optional<Element> root = root(body.fields(), itemValue);
-		StringBuilder xml = new StringBuilder();
 		if (root.isPresent()) {
-			xml.append(DECLARATION);
-			append(root.get(), xml);
+			text.append(DECLARATION);
+			append(root.get(), text);
 		}
-		return new RequestBody(body.contentType(), xml.toString());
+		return new RequestBody(body.contentType(), text.text());
 	}
 
 	/** The first top-level field with a name is the root element; it is in the document also without a value. */
@@ -125,7 +124,7 @@ final class XmlBodyWriter implements BodyWriter {
 		return new Element(name, attributes, text, children);
 	}
 
-	private static void append(Element element, StringBuilder xml) {
+	private static void append(Element element, BodyText xml) {
 		xml.append('<').append(element.name());
 		for (Attribute attribute : element.attributes()) {
 			xml.append(' ').append(attribute.name()).append("=\"");
@@ -150,7 +149,7 @@ final class XmlBodyWriter implements BodyWriter {
 	 * Appends the text with the markup characters as entities. A carriage return, and in an attribute value a tab and a
 	 * line feed too, are character references, because a reader changes the plain characters to a space or a line feed.
 	 */
-	private static void appendEscaped(String text, boolean attribute, StringBuilder xml) {
+	private static void appendEscaped(String text, boolean attribute, BodyText xml) {
 		text.codePoints().forEach(character -> {
 			switch (character) {
 				case '&' -> xml.append("&amp;");

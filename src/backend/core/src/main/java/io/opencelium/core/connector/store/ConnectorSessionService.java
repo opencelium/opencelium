@@ -19,9 +19,9 @@ import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.connector.shared.ConnectorTestSizes;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredKept;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredSession;
-import io.opencelium.execution.path.ResponsePath;
 
 /**
  * The write, the read and the end of the connector session of a connector: the values that a test got from its
@@ -165,7 +165,7 @@ public final class ConnectorSessionService {
 	 * The connector session as a test reads it: the ends of the lifetimes, and a reader that decrypts the secrets of the
 	 * values that the caller names, each time that it is called, and zeroes the bytes of each secret after the text.
 	 * <p>
-	 * Tests that overlap can each keep values in the limit of 1 run, so the stored values can be above it together. The
+	 * Tests that overlap can each keep values in the limit of 1 test, so the stored values can be above it together. The
 	 * reader then gives no value, as for a connector session without a valid value, and the test sends the steps again.
 	 */
 	private KeptSession keptSessionOf(StoredSession session, TenantId tenant) {
@@ -181,7 +181,8 @@ public final class ConnectorSessionService {
 		return new KeptSession(session.invokerRevision(), ends, items -> {
 			Map<String, String> wanted = new LinkedHashMap<>(secretIdsByItem);
 			wanted.keySet().retainAll(items);
-			return SecretReads.textsUpTo(secrets, tenant, wanted, ResponsePath.MAX_VALUE_CHARACTERS).orElse(Map.of());
+			return SecretReads.textsUpTo(secrets, tenant, wanted, ConnectorTestSizes.HELD.valueCharacters())
+				.orElse(Map.of());
 		}, session);
 	}
 

@@ -12,8 +12,9 @@ public final class ItemLimitException extends IllegalArgumentException {
 	public enum Limit {
 
 		/**
-		 * {@value RequestLimits#MAX_CHARACTERS} characters for the values of all placeholders together, and the same for
-		 * the encoded path and query of the URL of a node.
+		 * {@value RequestLimits#MAX_CHARACTERS} characters for the values of all placeholders together, or the smaller
+		 * number of a connector test, and {@value RequestLimits#MAX_CHARACTERS} characters for the encoded path and query of
+		 * the URL of a node.
 		 */
 		CHARACTERS,
 
@@ -26,7 +27,7 @@ public final class ItemLimitException extends IllegalArgumentException {
 
 	ItemLimitException(Limit limit) {
 		super(switch (limit) {
-			case CHARACTERS -> "The values of a request have more than " + RequestLimits.MAX_CHARACTERS + " characters.";
+			case CHARACTERS -> "The values of a request have more characters than their limit.";
 			case SEQUENCE -> "A sequence of computed items, in which each item names the next one, has more than "
 					+ ItemValues.MAX_SEQUENCE_LENGTH + " items.";
 		});

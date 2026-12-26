@@ -46,9 +46,9 @@ final class SecretReads {
 	 * @return the text of each value, by item name; empty when the texts have more characters together
 	 */
 	static Optional<Map<String, String>> textsUpTo(SecretProvider secrets, TenantId tenant,
-			Map<String, String> secretIdsByItem, int maxCharacters) {
+			Map<String, String> secretIdsByItem, long maxCharacters) {
 		Map<String, String> texts = new LinkedHashMap<>();
-		int characters = 0;
+		long characters = 0;
 		for (Map.Entry<String, String> secret : secretIdsByItem.entrySet()) {
 			String text = text(secrets, tenant, secret.getValue());
 			if (text.length() > maxCharacters - characters) {

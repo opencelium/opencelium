@@ -50,6 +50,10 @@ import io.opencelium.common.invoker.Request;
  * prepared request but an {@link IllegalArgumentException}. The comparison of the address before the build reads the
  * public values alone and has its own count with the same limit ({@link RequestAddress#of}): a URL whose public values
  * are above it gives no address, before the builder reads a protected value.
+ * <p>
+ * A caller can give a smaller limit for these characters, and a largest size for the full request, also with the fixed text
+ * of the invoker ({@link HeldSizes}). The builder counts each part of the request before it keeps the part, so it never has
+ * the full text of a request above that size.
  */
 @Component(RequestBuilder.BEAN_NAME)
 public final class RequestBuilder {
@@ -124,8 +128,10 @@ public final class RequestBuilder {
 	 * @param stepValues      the values of the step items, by item name
 	 * @param held            the sizes that the request can have in the memory
 	 * @return the prepared request, no address, or the new address
-	 * @throws IllegalArgumentException as {@link #prepare(Request, List, Map, Set, Supplier)} does, and when the request
-	 *                                  is larger than {@link HeldSizes#requestBytes()}
+	 * @throws RequestSizeException     when the request is larger than {@link HeldSizes#requestBytes()}; the builder then
+	 *                                  never had its full text
+	 * @throws IllegalArgumentException as {@link #prepare(Request, List, Map, Set, Supplier)} does, with
+	 *                                  {@link HeldSizes#valueCharacters()} as the limit of the characters
 	 */
 	public RequestPreparation prepare(Request request, SharedConnector connector,
 			Supplier<Map<String, String>> protectedValues, StepItemValues stepValues, HeldSizes held) {
@@ -136,16 +142,21 @@ public final class RequestBuilder {
 		if (!connector.acceptedAddresses().contains(compared.get().text())) {
 			return new RequestPreparation.NewAddress(compared.get());
 		}
-		ItemValues values = new ItemValues(connector, protectedValues.get(), stepValues.values());
+		RequestBytes size = new RequestBytes(held.requestBytes());
+		ItemValues values = new ItemValues(connector, protectedValues.get(), stepValues.values(), held.valueCharacters());
 		Function<String, String> itemValue = values::valueOf;
-		Optional<URI> uri = uriOf(request, values);
+		Optional<URI> uri = uriOf(request, values, size);
 		if (uri.isEmpty() || !compared.equals(RequestAddress.of(uri.get().toString(), List.of(), Map.of()))) {
 			return new RequestPreparation.NoAddress();
 		}
 		Map<String, String> headers = headersOf(request, itemValue);
 		Optional<RequestBody> body = request.schema() == null ? Optional.empty()
-				: RequestBody.of(request.schema(), itemValue, new RequestBytes(held.requestBytes()));
+				: RequestBody.of(request.schema(), itemValue, size);
 		body.ifPresent(present -> headers.put(CONTENT_TYPE, present.contentType()));
+		headers.forEach((name, value) -> {
+			size.add(name);
+			size.add(value);
+		});
 		return new RequestPreparation.Prepared(
 				new PreparedRequest(request.method(), uri.get(), headers, body.map(RequestBody::text).orElse(null)));
 	}
@@ -153,9 +164,9 @@ public final class RequestBuilder {
 	/**
 	 * The URL with the values of the items, the path parameters and the query parameters; empty when it does not
 	 * parse. The path can name 1 path parameter many times, so each copy of its value goes through the count of
-	 * {@link ItemValues}.
+	 * {@link ItemValues}. The URL counts for the size of the request.
 	 */
-	private static Optional<URI> uriOf(Request request, ItemValues values) {
+	private static Optional<URI> uriOf(Request request, ItemValues values, RequestBytes size) {
 		Function<String, String> itemValue = values::valueOf;
 		List<Parameter> params = request.params() == null ? List.of() : request.params();
 		Map<String, String> pathValues = new HashMap<>();
@@ -163,10 +174,10 @@ public final class RequestBuilder {
 		for (Parameter parameter : params) {
 			Optional<String> text = DefaultValue.text(parameter.value(), itemValue);
 			if (text.isPresent() && PATH.equals(parameter.in())) {
-				pathValues.put(parameter.name(), encoded(text.get()));
+				pathValues.put(parameter.name(), encoded(size.examine(text.get())));
 			}
 			else if (text.isPresent() && QUERY.equals(parameter.in())) {
-				query.add(encoded(parameter.name()) + "=" + encoded(text.get()));
+				query.add(encoded(parameter.name()) + "=" + encoded(size.examine(text.get())));
 			}
 		}
 		String url = RequestUrl.fill(request.url(), text -> PlaceholderText.replacePlaceholders(text, itemValue),
@@ -174,6 +185,7 @@ public final class RequestBuilder {
 		if (!query.isEmpty()) {
 			url = url + (url.indexOf('?') < 0 ? "?" : "&") + String.join("&", query);
 		}
+		size.add(url);
 		try {
 			return Optional.of(new URI(url));
 		}

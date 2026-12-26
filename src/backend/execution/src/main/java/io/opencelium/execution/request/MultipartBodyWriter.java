@@ -22,18 +22,17 @@ final class MultipartBodyWriter implements BodyWriter {
 	private static final String BINARY = ValueFormat.BINARY.formatName();
 
 	@Override
-	public RequestBody write(Body body, Function<String, String> itemValue) {
+	public RequestBody write(Body body, Function<String, String> itemValue, BodyText text) {
 		String boundary = "----OpenCeliumBoundary" + UUID.randomUUID().toString().replace("-", "");
-		StringBuilder parts = new StringBuilder();
 		for (Field field : FieldShape.namedScalars(body.fields())) {
-			DefaultValue.text(field.value(), itemValue).ifPresent(text -> appendPart(field, text, boundary, parts));
+			DefaultValue.text(field.value(), itemValue).ifPresent(value -> appendPart(field, value, boundary, text));
 		}
-		parts.append("--").append(boundary).append("--").append(LINE_BREAK);
+		text.append("--").append(boundary).append("--").append(LINE_BREAK);
 		return new RequestBody(mediaTypeWithoutParameters(body.contentType()) + "; boundary=" + boundary,
-				parts.toString());
+				text.text());
 	}
 
-	private static void appendPart(Field field, String text, String boundary, StringBuilder parts) {
+	private static void appendPart(Field field, String value, String boundary, BodyText parts) {
 		String name = quoted(field.name());
 		parts.append("--").append(boundary).append(LINE_BREAK);
 		parts.append("Content-Disposition: form-data; name=\"").append(name).append('"');
@@ -41,7 +40,7 @@ final class MultipartBodyWriter implements BodyWriter {
 			parts.append("; filename=\"").append(name).append('"').append(LINE_BREAK);
 			parts.append("Content-Type: application/octet-stream");
 		}
-		parts.append(LINE_BREAK).append(LINE_BREAK).append(text).append(LINE_BREAK);
+		parts.append(LINE_BREAK).append(LINE_BREAK).append(value).append(LINE_BREAK);
 	}
 
 	/** @return the type and the subtype of the media type, without a parameter and without white space around them */

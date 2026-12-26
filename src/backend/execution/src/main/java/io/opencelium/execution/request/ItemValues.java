@@ -33,15 +33,15 @@ import io.opencelium.common.invoker.PlaceholderText;
  * {@value #MAX_SEQUENCE_LENGTH} computed items or less. The class counts the items on the way down, so it refuses a
  * longer sequence before it reaches the end, and it counts the items below an item that it made before, so the limit
  * does not depend on the order of the placeholders.</li>
- * <li>The characters that the class counts are {@value RequestLimits#MAX_CHARACTERS} or less in total. It counts each
- * value that a placeholder gets, each time that a placeholder gets it, in each place of the request and in the text of a
- * computed item, so the value of a computed item counts again for each placeholder that names it, and public and protected
- * values count too. It also counts each copy of the value of a path parameter that goes into the URL, as the copy
- * goes in ({@link #counted}). The class compares the count with the limit before a value or a copy goes into a text.
- * It refuses the text of a computed item above the limit before it encodes it. It counts nothing else: the 1 encoded
- * form of the value of a path or query parameter, which can be up to 9 times longer than its counted value, and the
- * address comparison before the build, which uses the public values alone and counts them itself against the same
- * limit ({@link RequestAddress#of}), are outside the count.</li>
+ * <li>The characters that the class counts are {@value RequestLimits#MAX_CHARACTERS} or less in total, or the limit of
+ * the caller. It counts each value that a placeholder gets, each time that a placeholder gets it, in each place of the
+ * request and in the text of a computed item, so the value of a computed item counts again for each placeholder that
+ * names it, and public and protected values count too. It also counts each copy of the value of a path parameter that
+ * goes into the URL, as the copy goes in ({@link #counted}). The class compares the count with the limit before a value
+ * or a copy goes into a text. It refuses the text of a computed item above the limit before it encodes it. It counts
+ * nothing else: the 1 encoded form of the value of a path or query parameter, which can be up to 9 times longer than
+ * its counted value, and the address comparison before the build, which uses the public values alone and counts them
+ * itself against the same limit ({@link RequestAddress#of}), are outside the count.</li>
  * </ul>
  * After an exception, the object can still give the value of another item. The characters stay counted, so above the limit
  * of the characters each later value that is not empty gives the exception again.
@@ -62,6 +62,8 @@ public final class ItemValues {
 	private final Map<String, String> protectedValues;
 
 	private final Map<String, String> stepValues;
+
+	private final long maxCharacters;
 
 	/** The private items that the class made, by item name. */
 	private final Map<String, MadeValue> made = new HashMap<>();
@@ -86,9 +88,21 @@ public final class ItemValues {
 	 * @param stepValues      the value of each step item, by item name; a step item that it lacks has an empty text
 	 */
 	public ItemValues(SharedConnector connector, Map<String, String> protectedValues, Map<String, String> stepValues) {
+		this(connector, protectedValues, stepValues, RequestLimits.MAX_CHARACTERS);
+	}
+
+	/**
+	 * The values with another limit of the characters. The other parameters are the ones of
+	 * {@link #ItemValues(SharedConnector, Map, Map)}.
+	 *
+	 * @param maxCharacters the most characters that the class counts
+	 */
+	ItemValues(SharedConnector connector, Map<String, String> protectedValues, Map<String, String> stepValues,
+			long maxCharacters) {
 		this.connector = connector;
 		this.protectedValues = protectedValues;
 		this.stepValues = stepValues;
+		this.maxCharacters = maxCharacters;
 	}
 
 	/**
@@ -114,7 +128,7 @@ public final class ItemValues {
 	 */
 	String counted(String text) {
 		characters += text.length();
-		if (characters > RequestLimits.MAX_CHARACTERS) {
+		if (characters > maxCharacters) {
 			throw new ItemLimitException(ItemLimitException.Limit.CHARACTERS);
 		}
 		return text;
@@ -166,7 +180,7 @@ public final class ItemValues {
 			String replaced = PlaceholderText.replacePlaceholders(text, this::valueOf);
 			// The placeholder that named the item counts its value next, and the encoded form is never shorter than the
 			// text, so a text above the limit is refused here, before the encoding makes a second copy of it.
-			if (characters + replaced.length() > RequestLimits.MAX_CHARACTERS) {
+			if (characters + replaced.length() > maxCharacters) {
 				throw new ItemLimitException(ItemLimitException.Limit.CHARACTERS);
 			}
 			return new MadeValue(encoded(replaced, item.encode()), sequenceBelow + 1);
