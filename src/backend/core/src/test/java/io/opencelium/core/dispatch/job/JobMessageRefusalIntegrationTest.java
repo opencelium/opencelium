@@ -35,6 +35,7 @@ import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.RunRequests;
+import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.StoredRuns;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
@@ -52,8 +53,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code job-message-refused}, which names no node. With the bytes of core without a change, the engine executes the run.
  * <p>
  * The changed bytes can name another run, because the run ID in them is readable. So a refusal changes only a run of the
- * tenant whose start gave the job message, and only while this run waits: a failed run keeps its error, also a run that
- * failed at its latest start time. A run of another tenant, and a run ID that no run has, change nothing.
+ * tenant whose start gave the job message, and only while this run waits: a failed run keeps its error. A run of another
+ * tenant, and a run ID that no run has, change nothing.
  * <p>
  * The clock of the application moves only when a test moves it. The default admin of the setup starts and reads each run,
  * and each request logs it in again, because a session JWT ends before the latest start time.
@@ -111,6 +112,7 @@ class JobMessageRefusalIntegrationTest {
 	@BeforeEach
 	void resetTheClockAndTheTransport() {
 		CLOCK.set(START);
+		mongo.getCollection("settings").deleteMany(new Document());
 		jobMessages.reset();
 	}
 
@@ -118,7 +120,7 @@ class JobMessageRefusalIntegrationTest {
 	void readGivesTheCompletedRunWhenTheEngineGetsTheBytesOfCore() {
 		String run = start(aWorkflow());
 
-		assertThat(jobMessages.all()).as("the job messages of 1 start").hasSize(1);
+		assertThat(jobMessages.all()).as("the job messages of 1 run").hasSize(1);
 		assertThat(RunRequests.awaitTheEnd(mvc, run)).as("the run record").containsEntry("state", "completed")
 			.containsEntry("errors", List.of());
 	}
@@ -177,23 +179,27 @@ class JobMessageRefusalIntegrationTest {
 
 		String run = start(workflow);
 
-		assertThat(jobMessages.all()).as("the job messages of the second start").hasSize(1);
+		assertThat(jobMessages.all()).as("the job messages of the second run").hasSize(1);
 		assertThat(storedRunOf(other)).as("the stored run of the other tenant").isEqualTo(waiting);
 		assertThat(read(run)).as("the run that started").containsEntry("state", "waiting");
 	}
 
-	/** The engine gets the job message at the latest start time. */
+	/**
+	 * The latest start time is 1 minute after the start here. The run had its turn before this time, so it no longer waits for
+	 * a turn, and only the engine tells why the run did not start.
+	 */
 	@Test
-	void readGivesStartTooLateWhenTheEngineRefusesTheJobMessageAtTheLatestStartTime() {
-		changeEachAt(LATEST_START_TIME, JobMessageChanges::changeTheSignature);
+	void readGivesJobMessageRefusedWhenTheEngineRefusesTheJobMessageAtTheLatestStartTime() {
+		SettingsRequests.set(mvc, "runs.max-wait-minutes", "1");
+		changeEachAt(Instant.parse("2030-01-02T02:01:00Z"), JobMessageChanges::changeTheSignature);
 
 		String run = start(aWorkflow());
 
-		assertThat(jobMessages.all()).as("the job messages of 1 start").hasSize(1);
-		assertFailed(read(run), "start-too-late", "2030-01-02T03:00:00Z");
+		assertThat(read(run)).as("the run record").containsEntry("startBefore", "2030-01-02T02:01:00Z");
+		assertFailed(read(run), "job-message-refused", "2030-01-02T02:01:00Z");
 	}
 
-	/** The start still gives the run record, and the run waits until its latest start time. */
+	/** The start still gives the run record, and the run waits. */
 	@Test
 	void startGivesTheRunWhenTheJobMessageNamesARunThatCoreDoesNotHave() {
 		String unknown = UUID.randomUUID().toString().replace("-", "");
@@ -201,8 +207,7 @@ class JobMessageRefusalIntegrationTest {
 
 		String run = start(aWorkflow());
 
-		assertThat(jobMessages.all()).as("the job messages of 1 start").hasSize(1);
-		assertThat(read(run)).containsEntry("state", "waiting");
+		assertThat(read(run)).as("the run that started").containsEntry("state", "waiting");
 	}
 
 	/** Changes each job message on its way to the engine, which gets it at the time. */
@@ -239,9 +244,15 @@ class JobMessageRefusalIntegrationTest {
 						""".formatted(external.url())).put("name", "Sync " + UUID.randomUUID()).toString()));
 	}
 
-	/** Starts the workflow, which must give a run record, and gives the run ID. */
+	/**
+	 * Starts the workflow, which must give a run record, and gives the run ID. The engine got the job message of the run then,
+	 * and it executes the run or refused it.
+	 */
 	private String start(String workflow) {
-		return RunRequests.runOf(RunRequests.start(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), workflow));
+		String run = RunRequests
+			.runOf(RunRequests.start(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), workflow));
+		jobMessages.awaitTheOneOf(run);
+		return run;
 	}
 
 	/** The fields of the run record, which core must find. */

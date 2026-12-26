@@ -3,7 +3,7 @@ package io.opencelium.core.monitoring;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
@@ -66,9 +66,17 @@ class RunServiceStopTest {
 	}
 
 	private static RunDocument stored(String state, Instant endedAt, StoredStop stop) {
-		return new RunDocument(RUN, "tenant-1", "w-1", "Sync tickets", 1, "manual", "alice", state,
-				Instant.parse("2030-01-02T02:00:00Z"), LATEST_START_TIME, Instant.parse("2030-01-02T02:59:59Z"),
-				Instant.parse("2030-01-02T02:59:59Z"), endedAt, stop, Map.of(), List.of());
+		Map<String, Object> fields = new HashMap<>(Map.of("_id", RUN, "tenantId", "tenant-1", "workflowKey", "w-1",
+				"workflowName", "Sync tickets", "workflowRevision", 1L, "startedByKind", "manual", "startedByUsername",
+				"alice", "state", state));
+		fields.put("requestedAt", Instant.parse("2030-01-02T02:00:00Z"));
+		fields.put("startBefore", LATEST_START_TIME);
+		fields.put("startedAt", Instant.parse("2030-01-02T02:59:59Z"));
+		fields.put("signOfLife", Instant.parse("2030-01-02T02:59:59Z"));
+		fields.put("endedAt", endedAt);
+		fields.put("stop", stop);
+		fields.put("nodes", Map.of());
+		return StoredRunFixture.storedRun(fields);
 	}
 
 }

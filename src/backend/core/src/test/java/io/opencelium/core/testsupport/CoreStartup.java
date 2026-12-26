@@ -18,6 +18,7 @@ import org.springframework.web.context.WebApplicationContext;
 import io.opencelium.core.CoreApplication;
 import io.opencelium.core.config.BootstrapProperties;
 import io.opencelium.core.config.OpenCeliumProperties;
+import io.opencelium.core.testsupport.fake.RecordedJobMessages;
 
 /**
  * Starts the real application in-process, as {@code java -jar} would, without a web server. The operating system's
@@ -49,10 +50,7 @@ public final class CoreStartup {
 	 */
 	public static ConfigurableApplicationContext runWithClock(Clock clock, Map<String, String> environmentVariables,
 			Path dataDir, String... moreArgs) {
-		SpringApplication application = application(environmentVariables);
-		application.addInitializers(context -> ((GenericApplicationContext) context).registerBean("testClock",
-				Clock.class, () -> clock, definition -> definition.setPrimary(true)));
-		return application.run(withDataDir(dataDir, moreArgs));
+		return applicationWithClock(clock, environmentVariables).run(withDataDir(dataDir, moreArgs));
 	}
 
 	/**
@@ -63,9 +61,19 @@ public final class CoreStartup {
 	 *                 test takes the database away from this instance only
 	 */
 	public static ConfigurableApplicationContext runAsAnInstance(Clock clock, Path dataDir, String mongoUri) {
-		return runWithClock(clock, Map.of(), dataDir, mongoUri(mongoUri),
-				arg("spring.main.web-application-type", "servlet"), arg("server.port", "0"),
-				arg("server.address", HttpCalls.SERVER_ADDRESS));
+		return applicationWithClock(clock, Map.of()).run(argsOfAnInstance(dataDir, mongoUri));
+	}
+
+	/**
+	 * Starts the application as {@link #runAsAnInstance(Clock, Path, String)} does, and puts the record between core and the
+	 * transport of this instance. So a test can hold the turns that this instance gives.
+	 */
+	public static ConfigurableApplicationContext runAsAnInstance(Clock clock, Path dataDir, String mongoUri,
+			RecordedJobMessages jobMessages) {
+		SpringApplication application = applicationWithClock(clock, Map.of());
+		application.addInitializers(context -> ((GenericApplicationContext) context).registerBean("recordedJobMessages",
+				RecordedJobMessages.class, () -> jobMessages));
+		return application.run(argsOfAnInstance(dataDir, mongoUri));
 	}
 
 	/**
@@ -79,6 +87,18 @@ public final class CoreStartup {
 			new SpringBootMockMvcBuilderCustomizer(web).customize(builder);
 			return builder.build();
 		});
+	}
+
+	private static SpringApplication applicationWithClock(Clock clock, Map<String, String> environmentVariables) {
+		SpringApplication application = application(environmentVariables);
+		application.addInitializers(context -> ((GenericApplicationContext) context).registerBean("testClock",
+				Clock.class, () -> clock, definition -> definition.setPrimary(true)));
+		return application;
+	}
+
+	private static String[] argsOfAnInstance(Path dataDir, String mongoUri) {
+		return withDataDir(dataDir, mongoUri(mongoUri), arg("spring.main.web-application-type", "servlet"),
+				arg("server.port", "0"), arg("server.address", HttpCalls.SERVER_ADDRESS));
 	}
 
 	private static SpringApplication application(Map<String, String> environmentVariables) {

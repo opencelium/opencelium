@@ -32,9 +32,9 @@ import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Core gives a job message to its own engine only while the setting {@code broker.host} has no value. With a value, a
- * run fails at its start with {@code transport-not-available}, and the engine of core gets nothing. A change of the
- * setting applies to later runs only, without a restart of core.
+ * Core gives a job message to its own engine only while the setting {@code broker.host} has no value. With a value at the
+ * turn of a run, the run fails with {@code transport-not-available}, and the engine of core gets nothing. A change of the
+ * setting applies to each later turn, also of a run that waits already, without a restart of core.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -76,14 +76,12 @@ class RunTransportIntegrationTest {
 		String workflow = makeAWorkflow();
 		SettingsRequests.set(mvc, BROKER_HOST, "\"rabbit.internal\"");
 
-		MvcTestResult start = start(workflow);
+		Map<String, Object> failed = startAndAwaitTheEnd(workflow);
 
-		RunAssertions.assertFailed(start, TRANSPORT_NOT_AVAILABLE);
-		assertThat((String) RunAssertions.errorsOfAFailed(start).getFirst().get("message")).as("the message")
+		RunAssertions.assertFailed(failed, TRANSPORT_NOT_AVAILABLE);
+		assertThat((String) RunAssertions.errorsOfAFailed(failed).getFirst().get("message")).as("the message")
 			.doesNotContain("rabbit.internal");
 		assertThat(jobMessages.all()).as("the job messages that the engine of core gets").isEmpty();
-		assertThat(read(RunRequests.runOf(start))).as("the run record of a later read")
-			.isEqualTo(WorkflowRequests.fieldsOf(start));
 	}
 
 	/** The port keeps its value: only the host decides if there is a broker connection. */
@@ -92,24 +90,39 @@ class RunTransportIntegrationTest {
 		String workflow = makeAWorkflow();
 		SettingsRequests.set(mvc, BROKER_HOST, "\"rabbit.internal\"");
 		SettingsRequests.set(mvc, "broker.port", "5673");
-		RunAssertions.assertFailed(start(workflow), TRANSPORT_NOT_AVAILABLE);
+		RunAssertions.assertFailed(startAndAwaitTheEnd(workflow), TRANSPORT_NOT_AVAILABLE);
 
 		SettingsRequests.set(mvc, BROKER_HOST, "null");
 
 		RunAssertions.assertWaiting(start(workflow));
-		assertThat(jobMessages.all()).as("the job messages that the engine of core gets").hasSize(1);
+		assertThat(jobMessages.single()).as("the job message that the engine of core gets").isNotEmpty();
 	}
 
 	@Test
-	void readGivesTheWaitingRunWhenAnAdminSetsTheBrokerHostAfterItsStart() throws JSONException {
+	void readGivesTheWaitingRunWhenAnAdminSetsTheBrokerHostAfterItsTurn() throws JSONException {
 		String workflow = makeAWorkflow();
 		MvcTestResult earlier = start(workflow);
 		RunAssertions.assertWaiting(earlier);
+		jobMessages.awaitTheOneOf(RunRequests.runOf(earlier));
 
 		SettingsRequests.set(mvc, BROKER_HOST, "\"rabbit.internal\"");
 
-		RunAssertions.assertFailed(start(workflow), TRANSPORT_NOT_AVAILABLE);
+		RunAssertions.assertFailed(startAndAwaitTheEnd(workflow), TRANSPORT_NOT_AVAILABLE);
 		assertThat(read(RunRequests.runOf(earlier))).as("the earlier run").containsEntry("state", "waiting");
+	}
+
+	/** The run waits without a turn while the admin sets the broker host. */
+	@Test
+	void readGivesTransportNotAvailableWhenAnAdminSetsTheBrokerHostDuringTheWait() throws JSONException {
+		String workflow = makeAWorkflow();
+		RunRequests.holdTheTurns(mvc, jobMessages);
+		String run = RunRequests.runOf(start(workflow));
+
+		SettingsRequests.set(mvc, BROKER_HOST, "\"rabbit.internal\"");
+		jobMessages.letGo();
+
+		RunAssertions.assertFailed(RunRequests.awaitTheEnd(mvc, run), TRANSPORT_NOT_AVAILABLE);
+		assertThat(jobMessages.numberOf(run)).as("the job messages of the run").isZero();
 	}
 
 	/** Makes a workflow with 1 raw request and with a workflow name of its own, and gives its key. */
@@ -120,6 +133,10 @@ class RunTransportIntegrationTest {
 
 	private MvcTestResult start(String workflow) {
 		return RunRequests.start(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), workflow);
+	}
+
+	private Map<String, Object> startAndAwaitTheEnd(String workflow) {
+		return RunRequests.startAndAwaitTheEnd(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), workflow);
 	}
 
 	/** The fields of the run record, which core must find. */

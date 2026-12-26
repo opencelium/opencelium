@@ -73,6 +73,8 @@ class EngineReportsIntegrationTest {
 
 	private static final MutableClock CLOCK = new MutableClock(START);
 
+	private static final SilentTransport TRANSPORT = new SilentTransport();
+
 	private static final Map<String, Object> NOT_STARTED = Map.of("state", "not-started");
 
 	@TempDir
@@ -95,7 +97,7 @@ class EngineReportsIntegrationTest {
 	JobMessageTransport jobMessageTransport;
 
 	static JobMessageTransport jobMessageTransport() {
-		return new SilentTransport();
+		return TRANSPORT;
 	}
 
 	@Autowired
@@ -255,12 +257,14 @@ class EngineReportsIntegrationTest {
 		return new EngineReports(runs, openRuns, tenantRunner, CLOCK, writeThreads);
 	}
 
-	/** Starts a new workflow of the default admin, and gives the run ID. */
+	/** Starts a new workflow of the default admin, and gives the run ID after the turn of the run. */
 	private String aWaitingRun() {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 		String key = WorkflowRequests.keyOf(WorkflowRequests.make(mvc, admin,
 				WorkflowFixture.withASequence().put("name", "Sync " + UUID.randomUUID()).toString()));
-		return RunRequests.runOf(RunRequests.start(mvc, admin, key));
+		String run = RunRequests.runOf(RunRequests.start(mvc, admin, key));
+		TRANSPORT.awaitTheJobMessageOf(run);
+		return run;
 	}
 
 	private static void reportADoneNode(EngineReports reports, String run, String alias, int statusCode) {

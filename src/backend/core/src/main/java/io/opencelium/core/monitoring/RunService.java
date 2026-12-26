@@ -131,6 +131,38 @@ public class RunService {
 				requestedAt.truncatedTo(ChronoUnit.MILLIS), errors);
 	}
 
+	/**
+	 * Gives a waiting run its turn. A run gets 1 turn, from 1 core instance. The turn is the first sign of life of this
+	 * process in the run record.
+	 *
+	 * @param run the run ID
+	 * @return the run; nothing when the run cannot get a turn: it had one, it ended before its turn, also at its latest start
+	 *         time, or no run record of the current tenant has the run ID
+	 */
+	public Optional<RunAtItsTurn> giveTurn(String run) {
+		throw new UnsupportedOperationException("giveTurn");
+	}
+
+	/**
+	 * Keeps the version of the workflow that a run uses: core reads the workflow at the turn of the run.
+	 *
+	 * @param run      the run ID of a run that got its turn
+	 * @param workflow the version of the workflow with its name
+	 */
+	public void keepWorkflow(String run, WorkflowRevision workflow) {
+		throw new UnsupportedOperationException("keepWorkflow");
+	}
+
+	/**
+	 * Keeps the end of a run that failed at its turn, before an engine got it.
+	 *
+	 * @param run    the run ID of a run that got its turn
+	 * @param errors the reasons, at least 1
+	 */
+	public void failAtTheTurn(String run, List<RunError> errors) {
+		throw new UnsupportedOperationException("failAtTheTurn");
+	}
+
 	private RunView keep(String id, WorkflowRevision workflow, StartedBy startedBy, Instant requestedAt,
 			Instant startBefore, RunState state, Instant endedAt, List<RunError> errors) {
 		RunDocument run = new RunDocument(id, currentTenant.get().value(), workflow.key(), workflow.name(),

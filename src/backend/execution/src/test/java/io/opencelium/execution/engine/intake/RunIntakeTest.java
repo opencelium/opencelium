@@ -6,13 +6,16 @@ import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Executors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -23,16 +26,21 @@ import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
+import io.opencelium.execution.engine.ProcessStopReason;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.script.RunScriptEngine;
+import io.opencelium.execution.script.ScriptOutcome;
 import io.opencelium.execution.script.ScriptPreparation;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.secrets.OpenedJobMessage;
 import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine;
 import io.opencelium.execution.testsupport.fake.HeldThreads;
+import io.opencelium.execution.testsupport.fake.MovedClock;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
+import io.opencelium.execution.testsupport.fake.TimeZoneWithAFullMemory;
 import io.opencelium.execution.testsupport.fixture.CalculationFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
+import io.opencelium.execution.testsupport.fixture.RunningCall;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
@@ -41,6 +49,7 @@ import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.RUN;
 import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.aJobMessage;
 import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.newRunKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * The run intake accepts a job message that the engine can open, before the latest start time of its run,
@@ -49,17 +58,33 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * <li>It reports each job message that the engine cannot open, with the run ID that the bytes name: a changed job message,
  * an unknown format number, and a signature of another key.</li>
  * <li>It reports nothing for bytes that name no run.</li>
- * <li>It does not accept a job message at the latest start time or later. This is no refused job message, because core
- * calculates the end of the wait itself.</li>
+ * <li>It does not accept a job message at the latest start time or later. This is no refused job message.</li>
  * </ul>
+ * Each job message that the engine can open gives 1 report of the end of its run, whatever ends the run. A run uses a place
+ * of the application until this report, so a run without it would keep the place for all time. This also applies to a run
+ * whose flow never starts:
+ * <ul>
+ * <li>Its latest start time comes: before the job message, during the wait of its thread, or during the wait of a script for
+ * the script engine. The run is failed with {@code start-too-late}, and no mistake of its workflow replaces this error.</li>
+ * <li>Its process stops it. The run is failed with {@code process-ended} or {@code database-lost}, 30 seconds after the stop
+ * at the latest.</li>
+ * <li>An OpenCelium user stops it. The run is stopped, also when its latest start time comes after the stop.</li>
+ * <li>The JVM has a fault, also before the examination of its workflow. The run is failed with {@code internal-error} and an
+ * error ID.</li>
+ * </ul>
+ * Such a report is the only one of the run, so it has the alias of each node.
+ * <p>
  * The start of an accepted job message gives the run its own thread, on which the engine examines the workflow. A workflow
  * with a mistake gives 1 report: the run is failed, with all errors and with the alias of each node. A script is such a
  * mistake, because the engine cannot run it. A run without a mistake executes on this thread, also with an IF and a
  * Parallel. A mistake after an IF or a Parallel fails the run before its first node.
  */
+@Timeout(60)
 class RunIntakeTest {
 
 	private static final String BEFORE_THE_LATEST_START_TIME = "2030-01-02T02:59:59.999Z";
+
+	private static final Instant LATEST_START_TIME = Instant.parse("2030-01-02T03:00:00Z");
 
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
 
@@ -250,28 +275,117 @@ class RunIntakeTest {
 		assertEquals(List.of(), reports.ended());
 	}
 
-	/** Core gives such a run its own error, so the errors of the workflow must not replace it. */
-	@Test
-	void startReportsNothingWhenTheLatestStartTimeIsThereAndTheWorkflowHasAMistake() throws Exception {
-		intakeAt("2030-01-02T03:00:00Z").start(core.seal(aWorkflowWith2Mistakes()));
+	/** The workflow has 2 mistakes, but a person cannot repair the late start in the workflow. */
+	@ParameterizedTest(name = "at {0}")
+	@ValueSource(strings = { "2030-01-02T03:00:00Z", "2030-01-02T03:00:00.001Z", "2030-02-01T00:00:00Z" })
+	void startReportsOnlyStartTooLateWithEachNodeWhenTheLatestStartTimeIsThereAndTheWorkflowHasMistakes(String now)
+			throws Exception {
+		intakeAt(now).start(core.seal(aWorkflowWith2Mistakes()));
 		threads.runToTheEnd();
 
-		assertEquals(List.of(), reports.refused());
-		assertEquals(List.of(), reports.ended());
+		assertOnlyTheFailedRunWith("start-too-late", "createCI_1", "getTickets_1", "loop_1", "sendReport_1");
 	}
 
-	/** The run got its thread in time. Core shows it as failed since its latest start time, so a report has no use. */
+	/** The run got its thread in time. */
 	@Test
-	void startReportsNothingWhenTheLatestStartTimeComesWhileAScriptWaitsForTheScriptEngine() throws Exception {
+	void startReportsStartTooLateWithEachNodeWhenTheLatestStartTimeComesWhileAScriptWaitsForTheScriptEngine()
+			throws Exception {
 		RunScriptEngine busy = FakeRunScriptEngine.thatGives(new ScriptPreparation.NoFreeThread());
 
 		intakeAt(BEFORE_THE_LATEST_START_TIME, Optional.of(busy))
 			.start(core.seal(aSequenceWith(new Script("prepare_1")).jobMessage()));
 		threads.runToTheEnd();
 
-		assertEquals(List.of(), reports.ended());
+		assertOnlyTheFailedRunWith("start-too-late", "getTickets_1", "prepare_1", "sendReport_1");
+	}
+
+	@Test
+	void startReportsStartTooLateWithEachNodeWhenTheLatestStartTimeComesBeforeTheThreadOfTheRun() throws Exception {
+		MovedClock clock = new MovedClock(Instant.parse(BEFORE_THE_LATEST_START_TIME));
+		intakeWith(clock, Optional.empty()).start(core.seal(aCorrectSequence()));
+		clock.moveTo(LATEST_START_TIME);
+
+		threads.runToTheEnd();
+
+		assertOnlyTheFailedRunWith("start-too-late", "createCI_1", "notify_1");
+	}
+
+	/** The engine reads the time zone of the scripts first. The JVM does not have the memory for the rules of this time zone. */
+	@Test
+	void startReportsInternalErrorWithAnErrorIdAndEachNodeWhenTheMemoryIsFullBeforeTheExaminationOfTheWorkflow()
+			throws Exception {
+		RunScriptEngine scriptEngine = FakeRunScriptEngine.thatRuns(new ScriptOutcome.Returned("null"));
+		WorkflowFixture workflow = aSequenceWith(new Script("prepare_1"))
+			.withTimeZone(TimeZoneWithAFullMemory.register());
+
+		intakeAt(BEFORE_THE_LATEST_START_TIME, Optional.of(scriptEngine)).start(core.seal(workflow.jobMessage()));
+		threads.runToTheEnd();
+
+		assertOnlyTheFailedRunWith("internal-error", "getTickets_1", "prepare_1", "sendReport_1");
+		String errorId = singleEnd().errors().getFirst().errorId();
+		assertFalse(errorId == null || errorId.isBlank(), "the report has an error ID");
+	}
+
+	/** The stop is the first reason, so it gives the end state. */
+	@Test
+	void stopGivesTheStoppedRunWithEachNodeWhenTheLatestStartTimeComesAfterTheStopOfAWaitingRun() throws Exception {
+		MovedClock clock = new MovedClock(Instant.parse(BEFORE_THE_LATEST_START_TIME));
+		RunIntake intake = intakeWith(clock, Optional.empty());
+		intake.start(core.seal(aCorrectSequence()));
+
+		intake.stop(RUN);
+		clock.moveTo(LATEST_START_TIME);
+		threads.runToTheEnd();
+
+		RunEndReport end = singleEnd();
+		assertEquals(RUN, end.run());
+		assertEquals(RunEndState.STOPPED, end.state());
+		assertEquals(List.of("createCI_1", "notify_1"), end.nodes().stream().sorted().toList());
 		assertEquals(List.of(), reports.steps(), "the reports of a start or of a node");
-		assertEquals(List.of(), reports.refused());
+	}
+
+	/** The thread of the run did no work before the stop, and it goes on after it. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource({ "PROCESS_ENDED, process-ended", "DATABASE_LOST, database-lost" })
+	void stopOpenRunsReportsTheFailedRunWithEachNodeWhenTheRunWaitsForItsThread(ProcessStopReason reason, String code)
+			throws Exception {
+		RunIntake intake = intakeAt(BEFORE_THE_LATEST_START_TIME);
+		intake.start(core.seal(aCorrectSequence()));
+
+		RunningCall<Object> stopping = RunningCall
+			.start(Executors.callable(() -> intake.stopOpenRuns(RUN::equals, reason)))
+			.untilItWaitsOrEnds();
+		threads.runToTheEnd();
+		stopping.result();
+
+		assertOnlyTheFailedRunWith(code, "createCI_1", "notify_1");
+	}
+
+	/** The process ends directly after the call, so the report cannot wait for the thread of the run. */
+	@Test
+	void stopOpenRunsReportsTheFailedRunBeforeItsReturnWhenTheRunHasNoThreadFor30Seconds() throws Exception {
+		MovedClock clock = new MovedClock(Instant.parse("2030-01-02T02:00:00Z"));
+		RunIntake intake = intakeWith(clock, Optional.empty());
+		intake.start(core.seal(aCorrectSequence()));
+
+		RunningCall<Object> stopping = RunningCall
+			.start(Executors.callable(() -> intake.stopOpenRuns(RUN::equals, ProcessStopReason.PROCESS_ENDED)))
+			.untilItWaitsOrEnds();
+		clock.moveTo(Instant.parse("2030-01-02T02:00:30Z"));
+		stopping.result();
+
+		assertOnlyTheFailedRunWith("process-ended", "createCI_1", "notify_1");
+		threads.runToTheEnd();
+		assertOnlyTheFailedRunWith("process-ended", "createCI_1", "notify_1");
+	}
+
+	/** 2 nodes in sequence without a mistake. No server listens at their address. */
+	private static JobMessage aCorrectSequence() {
+		String node = NodeFixture.getOf("http://127.0.0.1:1/tickets");
+		return WorkflowFixture.withOrder(new Step("createCI_1"), new Step("notify_1"))
+			.withNode("createCI_1", node)
+			.withNode("notify_1", node)
+			.jobMessage();
 	}
 
 	/** The method {@code TRACE}, which a save accepts, and a LOOP. */
@@ -283,6 +397,17 @@ class RunIntakeTest {
 	private void start(JobMessage message) throws InterruptedException {
 		intakeAt(BEFORE_THE_LATEST_START_TIME).start(core.seal(message));
 		threads.runToTheEnd();
+	}
+
+	/** The run has 1 report: it is failed with this error for the full run, and it names each node. */
+	private void assertOnlyTheFailedRunWith(String code, String... nodes) {
+		RunEndReport end = singleEnd();
+		assertEquals(RUN, end.run());
+		assertEquals(RunEndState.FAILED, end.state());
+		assertErrors(end.errors(), "null null " + code);
+		assertEquals(List.of(nodes), end.nodes().stream().sorted().toList());
+		assertEquals(List.of(), reports.steps(), "the reports of a start or of a node");
+		assertEquals(List.of(), reports.refused(), "the refused job messages");
 	}
 
 	private RunEndReport singleEnd() {
@@ -301,7 +426,11 @@ class RunIntakeTest {
 	}
 
 	private RunIntake intakeAt(String now, Optional<RunScriptEngine> scriptEngine) {
-		return new RunIntake(new JobMessageOpen(core.keys()), reports, Clock.fixed(Instant.parse(now), ZoneOffset.UTC),
+		return intakeWith(Clock.fixed(Instant.parse(now), ZoneOffset.UTC), scriptEngine);
+	}
+
+	private RunIntake intakeWith(Clock clock, Optional<RunScriptEngine> scriptEngine) {
+		return new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), scriptEngine),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
 						CalculationFixture.calculation()),

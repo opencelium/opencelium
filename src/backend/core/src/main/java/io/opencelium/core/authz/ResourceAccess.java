@@ -209,6 +209,19 @@ public final class ResourceAccess {
 	}
 
 	/**
+	 * Tells if the sender of a run is locked, for the checks at the turn of the run: a lock must also stop the runs that the
+	 * sender started before it. The login of the current request has no effect, because a turn has none. A sender that the
+	 * current tenant does not have any more counts as locked, also one with a delete mark. No role is an exception. In the
+	 * cloud mode, core knows no lock, so it reads nothing.
+	 *
+	 * @param senderId the user ID of the OpenCelium user who started the run
+	 * @return {@code true} when the runs of the sender must not start
+	 */
+	public boolean isSenderLocked(String senderId) {
+		throw new UnsupportedOperationException("isSenderLocked");
+	}
+
+	/**
 	 * The access rule as the condition of a query on the stored form of a resource, for a read of the resources that an
 	 * OpenCelium user can use. A conditional write uses {@link #accessCondition(String, AccessLevel)}. It matches the
 	 * resources for which {@link #levelOf} gives an access level: the condition {@link #listCondition}, and for the

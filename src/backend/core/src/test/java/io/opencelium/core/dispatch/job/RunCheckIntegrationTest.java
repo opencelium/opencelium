@@ -51,9 +51,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * Before a run, core examines each connector of the workflow for the owner of the workflow. A run with an error has the
- * state {@code failed}, it ends at the time of the request, and its run record has all errors together, 100 or less. The
- * start still gives the status code 201.
+ * At the turn of a run, core examines each connector of the workflow for the owner of the workflow. The start still gives
+ * the status code 201 and a waiting run. A later read of a run with an error shows the state {@code failed}, the time of the
+ * turn as its end, and all errors together, 100 or less.
  * <ul>
  * <li>{@code connector-not-usable}: the owner has no {@code execute} on the connector of a node, or no connector has the
  * key. The error has the alias of the node and the path of its connector. Each node has its own error, also in an IF, in a
@@ -65,7 +65,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <p>
  * In each test, the owner of the workflow does not own the connectors that give an error. The owner makes the workflow
  * while it has {@code execute} on them, and the owner of the connectors then changes something. The clock of the
- * application stands still during a start.
+ * application stands still until the end of a run.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -124,10 +124,10 @@ class RunCheckIntegrationTest {
 		String key = make(owner, WorkflowFixture.withEachNodeType(tickets, objects));
 		ConnectorRequests.shareEach(mvc, mongo, connectorOwner, owner, level, tickets, objects);
 
-		MvcTestResult start = RunRequests.start(mvc, owner.sessionJwt(), key);
+		Map<String, Object> run = RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), key);
 
-		RunAssertions.assertFailed(start, RunAssertions.NO_CONNECTOR_IS_USABLE);
-		assertThat(WorkflowRequests.fieldsOf(start))
+		RunAssertions.assertFailed(run, RunAssertions.NO_CONNECTOR_IS_USABLE);
+		assertThat(run)
 			.containsOnlyKeys("run", "workflow", "startedBy", "requestedAt", "startBefore", "state", "startedAt",
 					"endedAt", "stop", "nodes", "errors")
 			.containsEntry("startedAt", null)
@@ -136,7 +136,7 @@ class RunCheckIntegrationTest {
 			.containsEntry("requestedAt", "2030-01-02T02:00:00Z")
 			.containsEntry("startBefore", "2030-01-02T03:00:00Z")
 			.containsEntry("endedAt", "2030-01-02T02:00:00Z");
-		assertThat(LoginRequests.bodyOf(start)).as("the run record, without the names of the connectors")
+		assertThat(run.toString()).as("the run record, without the names of the connectors")
 			.doesNotContain("Desk Tickets")
 			.doesNotContain("Desk Objects");
 	}
@@ -154,9 +154,9 @@ class RunCheckIntegrationTest {
 		assertThat(ConnectorRequests.delete(mvc, connectorOwner.sessionJwt(), tickets)).as("the delete of the connector")
 			.hasStatus(HttpStatus.NO_CONTENT);
 
-		MvcTestResult start = RunRequests.start(mvc, owner.sessionJwt(), key);
+		Map<String, Object> run = RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), key);
 
-		RunAssertions.assertFailed(start, """
+		RunAssertions.assertFailed(run, """
 				[
 				  { "code": "connector-not-usable", "alias": "getTickets_1",
 				    "path": "/draft/nodes/getTickets_1/connector" },
@@ -184,15 +184,15 @@ class RunCheckIntegrationTest {
 				<item name="token" access="protected" required="true"/>
 				<item name="note" access="public"/>""");
 
-		MvcTestResult start = RunRequests.start(mvc, owner.sessionJwt(), key);
+		Map<String, Object> run = RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), key);
 
-		RunAssertions.assertFailed(start, """
+		RunAssertions.assertFailed(run, """
 				[
 				  { "code": "values-missing", "alias": "getStatus_1", "path": "/draft/nodes/getStatus_1/connector",
 				    "missing": ["region", "token"] }
 				]
 				""");
-		assertThat(LoginRequests.bodyOf(start)).as("the run record, without the name and the values of the connector")
+		assertThat(run.toString()).as("the run record, without the name and the values of the connector")
 			.doesNotContain("Status Prod")
 			.doesNotContain(apiKey)
 			.doesNotContain(STATUS_DESK_URL);
@@ -212,14 +212,14 @@ class RunCheckIntegrationTest {
 				<item name="region" access="public" required="true"/>""");
 		ConnectorRequests.shareEach(mvc, mongo, connectorOwner, owner, "none", status);
 
-		MvcTestResult start = RunRequests.start(mvc, owner.sessionJwt(), key);
+		Map<String, Object> run = RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), key);
 
-		RunAssertions.assertFailed(start, """
+		RunAssertions.assertFailed(run, """
 				[
 				  { "code": "connector-not-usable", "alias": "getStatus_1", "path": "/draft/nodes/getStatus_1/connector" }
 				]
 				""");
-		assertThat(LoginRequests.bodyOf(start)).as("the run record, without the item name").doesNotContain("region");
+		assertThat(run.toString()).as("the run record, without the item name").doesNotContain("region");
 	}
 
 	@Test
@@ -228,9 +228,9 @@ class RunCheckIntegrationTest {
 		LoggedInUser connectorOwner = aMember();
 		String key = makeAWorkflowWithEachError(owner, connectorOwner).key();
 
-		MvcTestResult start = RunRequests.start(mvc, owner.sessionJwt(), key);
+		Map<String, Object> run = RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), key);
 
-		RunAssertions.assertFailed(start, """
+		RunAssertions.assertFailed(run, """
 				[
 				  { "code": "values-missing", "alias": "getTickets_1", "path": "/draft/nodes/getTickets_1/connector",
 				    "missing": ["region"] },
@@ -256,7 +256,7 @@ class RunCheckIntegrationTest {
 		ConnectorRequests.shareEach(mvc, mongo, connectorOwner, owner, "none", connector);
 
 		List<Map<String, Object>> errors = RunAssertions
-			.errorsOfAFailed(RunRequests.start(mvc, owner.sessionJwt(), key));
+			.errorsOfAFailed(RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), key));
 
 		assertThat(errors).as("the errors of the run").hasSize(100)
 			.allSatisfy(error -> assertThat(error).containsEntry("code", "connector-not-usable"));
@@ -285,9 +285,9 @@ class RunCheckIntegrationTest {
 		String key = make(owner, WorkflowFixture.withNodes(nodes));
 		ConnectorRequests.shareEach(mvc, mongo, connectorOwner, owner, "none", objects);
 
-		MvcTestResult start = RunRequests.start(mvc, owner.sessionJwt(), key);
+		Map<String, Object> run = RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), key);
 
-		RunAssertions.assertFailed(start, """
+		RunAssertions.assertFailed(run, """
 				[
 				  { "code": "connector-not-usable", "alias": "getObjects_1",
 				    "path": "/draft/nodes/getObjects_1/connector" }
@@ -319,7 +319,7 @@ class RunCheckIntegrationTest {
 		replaceTheStatusDesk(connectorOwner, requiredItems(items));
 
 		List<Map<String, Object>> errors = RunAssertions
-			.errorsOfAFailed(RunRequests.start(mvc, owner.sessionJwt(), key));
+			.errorsOfAFailed(RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), key));
 
 		assertThat(errors).extracting(error -> error.get("alias")).as("the aliases of the errors")
 			.containsExactlyInAnyOrderElementsOf(nodes.keySet());
@@ -334,29 +334,26 @@ class RunCheckIntegrationTest {
 	}
 
 	/**
-	 * After the start, the owner gets {@code execute} again, and the latest start time of the run goes by. The default admin
-	 * reads, because the session JWT of the owner is no longer valid at that time.
+	 * After the end of the run, the owner gets {@code execute} again, and the latest start time of the run goes by. The
+	 * default admin reads then, because the session JWT of the owner is no longer valid at that time.
 	 */
 	@Test
-	void readGivesTheFieldsOfTheStartWhenTheRunFailedAtTheChecksAndItsLatestStartTimeIsOver() {
+	void readGivesTheSameFailedRunWhenTheOwnerGetsExecuteAgainAndTheLatestStartTimeIsOver() {
 		LoggedInUser owner = aMember();
 		LoggedInUser connectorOwner = aMember();
 		WorkflowWithEachError workflow = makeAWorkflowWithEachError(owner, connectorOwner);
-		MvcTestResult start = RunRequests.start(mvc, owner.sessionJwt(), workflow.key());
-		assertThat(RunAssertions.errorsOfAFailed(start)).as("the errors of the start").hasSize(3);
+		Map<String, Object> failed = RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), workflow.key());
+		assertThat(RunAssertions.errorsOfAFailed(failed)).as("the errors of the run").hasSize(3);
 		ConnectorRequests.shareEach(mvc, mongo, connectorOwner, owner, "execute", workflow.connectorWithoutExecute());
 
-		MvcTestResult readOfTheOwner = RunRequests.read(mvc, owner.sessionJwt(), RunRequests.runOf(start));
+		MvcTestResult readOfTheOwner = RunRequests.read(mvc, owner.sessionJwt(), (String) failed.get("run"));
 		CLOCK.advance(Duration.ofHours(2));
-		MvcTestResult laterRead = RunRequests.read(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
-				RunRequests.runOf(start));
+		Map<String, Object> laterRead = RunRequests.readAsTheDefaultAdmin(mvc, (String) failed.get("run"));
 
-		assertThat(readOfTheOwner).as("the read after the start").hasStatusOk();
-		assertThat(WorkflowRequests.fieldsOf(readOfTheOwner)).as("the read after the start")
-			.isEqualTo(WorkflowRequests.fieldsOf(start));
-		assertThat(laterRead).as("the read after the latest start time").hasStatusOk();
-		assertThat(WorkflowRequests.fieldsOf(laterRead)).as("the read after the latest start time")
-			.isEqualTo(WorkflowRequests.fieldsOf(start));
+		assertThat(readOfTheOwner).as("the read after the new access level").hasStatusOk();
+		assertThat(WorkflowRequests.fieldsOf(readOfTheOwner)).as("the read after the new access level")
+			.isEqualTo(failed);
+		assertThat(laterRead).as("the read after the latest start time").isEqualTo(failed);
 	}
 
 	/**

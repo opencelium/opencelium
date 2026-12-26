@@ -21,7 +21,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Start a correct workflow; expect 201, `waiting` and no revision number. 2. Read the run; expect `completed` and the revision number. 3. Take `execute` on a connector from an owner without the role `ADMIN`, and start again; expect 201. 4. Read that run; expect `failed` with `connector-not-usable`.
 - **Size:** approximately 650 lines. Above the target, because a start without a turn gives a run that never starts.
 - **Depends on:** tasks 4 to 7 of workflows-run
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(core): limit the open runs of a core process
 - **Criteria:** WRL-02, WRL-05

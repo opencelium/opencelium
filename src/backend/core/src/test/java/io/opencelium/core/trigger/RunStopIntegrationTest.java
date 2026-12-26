@@ -70,7 +70,7 @@ import static org.awaitility.Awaitility.await;
  * <li>An open request comes to its end, and the external system gets no request after it: not of the next node, and not for
  * the next page of a list. Then the run record shows {@code stopped}. It also shows an error that comes after the
  * stop.</li>
- * <li>A run that waits is stopped without a start.</li>
+ * <li>A run that waits after its turn is stopped without a start.</li>
  * <li>When the stop prevents nothing, the run record shows the usual end of the run and the stop.</li>
  * <li>A second stop gives the same response, and the first sender stays. A stop after the end of the run gives the status
  * code 409 and {@code run-ended}.</li>
@@ -431,9 +431,11 @@ class RunStopIntegrationTest {
 				ConnectorRequests.body("Tracker", invoker, Map.of("url", external.url())).toString()));
 	}
 
-	/** The owner starts the workflow. Gives the run ID. */
+	/** The owner starts the workflow. Gives the run ID after the engine got the job message of the run. */
 	private String start(String workflow) {
-		return RunRequests.runOf(RunRequests.start(mvc, owner.sessionJwt(), workflow));
+		String run = RunRequests.runOf(RunRequests.start(mvc, owner.sessionJwt(), workflow));
+		jobMessages.awaitTheOneOf(run);
+		return run;
 	}
 
 	/** Puts the record of the job messages and of the stops between core and the transport of the application. */
