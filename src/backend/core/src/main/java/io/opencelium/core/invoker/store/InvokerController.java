@@ -286,7 +286,8 @@ class InvokerController {
 	@Operation(summary = "List the invokers",
 			description = "A JSON array without pages, in the order of the invoker names: 1 item for each invoker that"
 					+ " the OpenCelium user owns, and for each invoker with an ACL entry for the user or for each"
-					+ " OpenCelium user. The query parameter all=true gives the list of each invoker of the tenant.")
+					+ " OpenCelium user. The query parameter all=true gives the list of each invoker of the tenant."
+					+ " The list shortens long descriptions and tags; the read of 1 invoker gives the full texts.")
 	@Parameter(name = "all", in = ParameterIn.QUERY, schema = @Schema(type = "string", allowableValues = "true"),
 			description = "With the value true: the list of each invoker of the tenant, in the same form. Only for the"
 					+ " permission rule tenant admin, and another OpenCelium user gets 403 with the error"
@@ -583,8 +584,10 @@ class InvokerController {
 			+ " with null.")
 	record ListItem(@Schema(description = "The invoker key.") String key,
 			@Schema(description = "The invoker name.") String name,
-			@Schema(description = "The description of the invoker, or null.") String description,
-			@Schema(description = "The tags of the invoker, or an empty array.") List<String> tags,
+			@Schema(description = "The description of the invoker, or null. Of a longer one: the first "
+					+ InvokerSummary.MAX_DESCRIPTION_LENGTH + " characters and then an ellipsis.") String description,
+			@Schema(description = "The first " + InvokerSummary.MAX_TAGS + " tags of the invoker, with the first "
+					+ InvokerSummary.MAX_TAG_LENGTH + " characters of each, or an empty array.") List<String> tags,
 			@Schema(description = "The number of operations of the invoker.") int operations,
 			@Schema(description = "The username of the owner.") String owner,
 			@Schema(description = "The access level of the OpenCelium user who lists: view, edit, delete or admin.")

@@ -11,8 +11,9 @@ import io.opencelium.common.acl.AccessLevel;
  *
  * @param key         the invoker key
  * @param name        the invoker name
- * @param description the description of the invoker, or {@code null} when the invoker has none
- * @param tags        the tags of the invoker; empty when the invoker has none
+ * @param description the description of the invoker, or {@code null} when the invoker has none; short, as in
+ *                    {@link InvokerSummary}
+ * @param tags        the tags of the invoker; empty when the invoker has none; short, as in {@link InvokerSummary}
  * @param operations  the number of operations of the invoker; the authentication steps are not operations
  * @param owner       the current username of the owner of the invoker, or {@code null} when no user of the current
  *                    tenant has the ID of the owner
