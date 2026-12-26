@@ -41,8 +41,9 @@ import static org.mockito.Mockito.when;
  * <li>Each node that was open is failed too, with an error of its own. Each other node stays as it is. A run has 100 errors
  * or less.</li>
  * <li>A run that ended keeps its state and its errors.</li>
- * <li>The process finds its open runs that are cut off from their run records: each one of a tenant whose database took no
- * write for 4 minutes, and each one whose run record has an end already. A run that waits is not one of them.</li>
+ * <li>The process finds its open runs that are cut off from their run records: each one whose run record took no write for
+ * 4 minutes, and each one whose run record has an end already. So a lost database cuts off each run of its tenant, and a
+ * run whose own writes fail cuts off only itself. A run that waits is not one of them.</li>
  * </ul>
  */
 class RunSignOfLifeTest {
@@ -86,6 +87,9 @@ class RunSignOfLifeTest {
 
 	/** The run ID of each run whose run record has an end, so it refuses each write. */
 	private final Set<String> ended = ConcurrentHashMap.newKeySet();
+
+	/** The runs whose writes fail, although the database takes each other write. */
+	private final Set<String> notWritable = ConcurrentHashMap.newKeySet();
 
 	private final RunRepository databases = mock(RunRepository.class, this::answerOfTheDatabase);
 
@@ -280,6 +284,30 @@ class RunSignOfLifeTest {
 		assertThat(records.findCutOffRuns()).as("the runs in the next round").containsExactly("acme-run");
 	}
 
+	/**
+	 * The database answers, but each write of 1 run fails. The other run of the same tenant started at the same time, and it
+	 * must not end because of it.
+	 */
+	@Test
+	void findCutOffRunsGivesOnlyTheRunWhoseOwnWritesFailWhenTheDatabaseTakesTheWritesOfTheOtherRun() {
+		startARun("acme-run", ACME);
+		startARun("other-run", ACME);
+		runARound();
+		notWritable.add("acme-run");
+
+		clock.set(Instant.parse("2030-01-02T02:03:59Z"));
+		runARound();
+		assertThat(records.findCutOffRuns()).as("the runs before the end of the 4 minutes").isEmpty();
+
+		clock.set(Instant.parse("2030-01-02T02:04:01Z"));
+		runARound();
+		assertThat(records.findCutOffRuns()).as("the runs after 4 minutes").containsExactly("acme-run");
+
+		notWritable.clear();
+		runARound();
+		assertThat(records.findCutOffRuns()).as("the runs after the next successful write").isEmpty();
+	}
+
 	/** Core writes nothing for a run that waits. So a wait of 5 minutes is no loss of the database, which answers each read. */
 	@Test
 	void findCutOffRunsGivesNothingWhenTheOnlyRunWaitsForItsStartFor5Minutes() {
@@ -328,14 +356,20 @@ class RunSignOfLifeTest {
 
 	/**
 	 * While the database of the tenant answers, no run has a stop, and each write of a run record without an end is
-	 * successful. The run ID is the first argument of each write.
+	 * successful, except for a run whose writes fail. The run ID is the first argument of each write.
 	 */
 	private Object answerOfTheDatabase(InvocationOnMock call) throws Throwable {
 		if (lost.contains(new CurrentTenant().get())) {
 			throw new DataAccessResourceFailureException("The database does not answer.");
 		}
-		return call.getMethod().getReturnType() == boolean.class ? !ended.contains(call.<String>getArgument(0))
-				: Mockito.RETURNS_DEFAULTS.answer(call);
+		if (call.getMethod().getReturnType() != boolean.class) {
+			return Mockito.RETURNS_DEFAULTS.answer(call);
+		}
+		String run = call.getArgument(0);
+		if (notWritable.contains(run)) {
+			throw new DataAccessResourceFailureException("The database does not take the write.");
+		}
+		return !ended.contains(run);
 	}
 
 	/** So each write that a report asks for ended when the report returns. */

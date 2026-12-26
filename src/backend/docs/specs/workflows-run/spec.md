@@ -51,7 +51,7 @@ The last 3 are the **end states**, which do not change.
 3. An open request can end, because nobody knows if the external system already did its work. After its last request, a node gets its usual result.
 4. The run gets its end state when no request is open.
 
-The first reason gives the end state (assumption). `errors` also holds each error that comes after it. If a stop prevents nothing, the run keeps the state of its usual end (assumption).
+The first reason gives the end state (assumption). `errors` also holds each error that comes after it. An end of the process or a lost database that is not the first reason adds no error for the full run (assumption). If a stop prevents nothing, the run keeps the state of its usual end (assumption).
 
 **The stop by an OpenCelium user.** The request has no body. The response has the status code 202 and the run record, which can still show `waiting` or `running`.
 
@@ -96,7 +96,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 - `startedAt` is `null` until the start of the flow.
 - An IF node shows `done` after its condition, and a Parallel node immediately (assumption). An error in an entry belongs to its own node.
 - `statusCode` comes from the last response of the node, without the authentication steps (assumption).
-- A read shows a change 2 seconds later or earlier (assumption). If the database does not answer, the run continues, and core writes the states later. After 4 minutes without an answer, the stop procedure fails the run with `database-lost` (assumption). Thus a `failed` run sends no new request.
+- A read shows a change 2 seconds later or earlier (assumption). If the database does not answer, the run continues, and core writes the states later. If core cannot write the run record for 4 minutes, the stop procedure fails the run with `database-lost` (assumption). Thus a `failed` run sends no new request.
 - `errors` has 100 errors or less (assumption), each with the form of the spec that gives it. It is empty until the end of the run (assumption).
 
 **The other errors of a run:**
@@ -105,9 +105,9 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 |---|---|
 | `internal-error` | The engine has a defect, or the memory is not sufficient. The application log has the cause, with the `errorId` of the error. |
 | `process-ended` | The process of the engine ended during the run. |
-| `database-lost` | The database did not answer. |
+| `database-lost` | Core did not write the run record for 4 minutes, because the write was not possible. |
 
-**The end of the process.** A planned stop of core starts the stop procedure. The engine waits 30 seconds or less for the open requests (assumption). Then the run gets `failed` with `process-ended`. After a crash, a run with the state `running` gets this state 5 to 6 minutes later, when a core instance is active (assumption). Each node with the state `running` gets `failed`, with 1 more error `process-ended` that has its alias. The message tells that the external system possibly got the request. A waiting run fails with `start-too-late` at its latest start time (workflows-run-start spec).
+**The end of the process.** A planned stop of core starts the stop procedure. The engine waits 30 seconds or less for the open requests (assumption). Then the run gets `failed` with `process-ended`. If the database does not answer, core waits 10 seconds or less for this last write (assumption). The run then gets its state as after a crash. After a crash, a run with the state `running` gets this state 5 to 6 minutes later, when a core instance is active (assumption). Each node with the state `running` gets `failed`, with 1 more error `process-ended` that has its alias. The message tells that the external system possibly got the request. After a crash, `endedAt` of the run and of these nodes is the last time at which core wrote the run record (assumption). A waiting run fails with `start-too-late` at its latest start time (workflows-run-start spec).
 
 **The protection.** No run record, response, error message or application log line holds a value of the run, a credential, a header or a body. The exceptions are the status code of a node and the branch of an IF node. At the end of a run, the engine deletes its execution data, the kept values of its authentication steps and the plaintext of its key. Core writes each state in the tenant of the run record.
 
@@ -120,6 +120,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 **Accepted risks.**
 
 - After a stop, each request that went out keeps its effect in the external system.
+- A request can be open for more than 30 seconds after a planned stop. The execution data and the kept values of its run then stay in memory until the process ends.
 - An OpenCelium user with `execute` can stop a run that another OpenCelium user started. The run record keeps the username after the delete of that OpenCelium user.
 - A stop or a crash of core, or a lost database, fails each run with the state `running`, because this feature keeps no working files. The external systems can keep incomplete data. The spec of the working files repairs this.
 - After the delete of a workflow, its run records give 404. Thus nobody can stop its open run.

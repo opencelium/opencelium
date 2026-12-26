@@ -26,7 +26,8 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param startedByKind     the kind of the sender
  * @param startedByUsername the username of the sender at the start
  * @param state             the text of the {@link RunState}. A run that waits keeps {@code waiting} also after its latest
- *                          start time: the time gives the state then, and not a write.
+ *                          start time, and a started run keeps {@code running} also after the loss of its process: the time
+ *                          gives the state then, and not a write.
  * @param requestedAt       the time of the request that started the run
  * @param startBefore       the latest start time of the run
  * @param startedAt         the time at which the engine started to execute the order of the workflow; {@code null} for a
@@ -61,6 +62,8 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	static final String START_BEFORE = "startBefore";
 
 	static final String STARTED_AT = "startedAt";
+
+	static final String SIGN_OF_LIFE = "signOfLife";
 
 	static final String ENDED_AT = "endedAt";
 

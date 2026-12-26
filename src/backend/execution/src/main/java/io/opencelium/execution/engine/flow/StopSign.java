@@ -2,6 +2,7 @@ package io.opencelium.execution.engine.flow;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
@@ -11,13 +12,14 @@ import io.opencelium.execution.engine.ProcessStopReason;
 
 /**
  * The stop sign of 1 run, which all threads of its flow share. The first reason sets it, and nothing takes it back: an error
- * of the run, or an OpenCelium user who stops the run. Each thread looks at it before it starts an entry of the order, so no
- * new node starts after the first reason. The sign also sets the {@link RunStop} of the run, so that an open node sends no
- * new request. A node that is open at this moment comes to its end, and it can add errors of its own.
+ * of the run, an OpenCelium user who stops the run, or the process of the run. Each thread looks at it before it starts an
+ * entry of the order, so no new node starts after the first reason. The sign also sets the {@link RunStop} of the run, so
+ * that an open node sends no new request. A node that is open at this moment comes to its end, and it can add errors of its
+ * own.
  * <p>
- * The first reason gives the end state of the run. But a stop by an OpenCelium user that prevents nothing changes no end
- * state: when the last nodes of the run are open at the stop and send no other request, the run ends as usual. So the sign
- * also remembers if it prevented something.
+ * The first reason gives the end state of the run. But a stop by an OpenCelium user or by the process that prevents nothing
+ * changes no end state: when the last nodes of the run are open at the stop and send no other request, the run ends as usual.
+ * So the sign also remembers if it prevented something.
  */
 public final class StopSign {
 
@@ -32,11 +34,17 @@ public final class StopSign {
 	/** Guarded by this object. */
 	private boolean failed;
 
-	/** An OpenCelium user stopped the run before its first error. Guarded by this object. */
+	/** An OpenCelium user stopped the run before each other reason. Guarded by this object. */
 	private boolean stoppedByUser;
+
+	/** The error of the process that stopped the run before each other reason, else {@code null}. Guarded by this object. */
+	private ReportedError stoppedByProcess;
 
 	/** An entry did not start, or an open node lost a request or its calculation. Guarded by this object. */
 	private boolean preventedWork;
+
+	/** The run has its end already, although a node is open. Guarded by this object. */
+	private boolean endedBeforeItsNodes;
 
 	/** Fails the run before its error is known. It needs no memory, so it also works when the memory is the fault. */
 	synchronized void set() {
@@ -60,7 +68,7 @@ public final class StopSign {
 	 * end. A run that failed or stopped already keeps its first reason.
 	 */
 	public synchronized void stopByUser() {
-		stoppedByUser = stoppedByUser || !failed;
+		stoppedByUser = stoppedByUser || !isSet();
 		requests.set();
 	}
 
@@ -71,13 +79,25 @@ public final class StopSign {
 	 *
 	 * @param reason why the application stops the run
 	 */
-	public void stopByProcess(ProcessStopReason reason) {
-		throw new UnsupportedOperationException();
+	public synchronized void stopByProcess(ProcessStopReason reason) {
+		if (!isSet()) {
+			stoppedByProcess = errorOf(reason);
+		}
+		requests.set();
+	}
+
+	private static ReportedError errorOf(ProcessStopReason reason) {
+		return switch (reason) {
+			case PROCESS_ENDED -> new ReportedError(null, null, "process-ended", null,
+					"The process of OpenCelium ended during the run.");
+			case DATABASE_LOST -> new ReportedError(null, null, "database-lost", null,
+					"OpenCelium could not write the run record for some minutes, so it stopped the run.");
+		};
 	}
 
 	/** @return {@code true} when no new node must start and no new request must go out */
 	public synchronized boolean isSet() {
-		return failed || stoppedByUser;
+		return failed || stoppedByUser || stoppedByProcess != null;
 	}
 
 	/**
@@ -105,8 +125,35 @@ public final class StopSign {
 
 	/** @return the end of the run, for a caller that waited for the end of each thread of the flow */
 	synchronized FlowEnd end() {
-		RunEndState usual = failed ? RunEndState.FAILED : RunEndState.COMPLETED;
-		return new FlowEnd(stoppedByUser && preventedWork ? RunEndState.STOPPED : usual, errors);
+		if (preventedWork && stoppedByUser) {
+			return new FlowEnd(RunEndState.STOPPED, errors);
+		}
+		if (preventedWork && stoppedByProcess != null) {
+			return new FlowEnd(RunEndState.FAILED,
+					Stream.concat(Stream.of(stoppedByProcess), errors.stream()).limit(RunEndReport.MAX_ERRORS).toList());
+		}
+		return new FlowEnd(failed ? RunEndState.FAILED : RunEndState.COMPLETED, errors);
+	}
+
+	/**
+	 * Gives the end of a run whose flow does not come to its end in time, because its process ends. A node that is open at
+	 * this moment loses its result, so the stop prevented something in each case. The first reason still decides the end
+	 * state.
+	 *
+	 * @return the end with the errors until now, up to the most errors of a run
+	 */
+	public synchronized FlowEnd endWithOpenNodes() {
+		preventedWork = true;
+		endedBeforeItsNodes = true;
+		return end();
+	}
+
+	/**
+	 * @return {@code true} after {@link #endWithOpenNodes}. The process then closes what an open node needs, so an exception
+	 *         of the node is no defect, and nobody gets its result.
+	 */
+	synchronized boolean hasEndedBeforeItsNodes() {
+		return endedBeforeItsNodes;
 	}
 
 	/**
@@ -122,7 +169,8 @@ public final class StopSign {
 	}
 
 	/**
-	 * Gives the end of a run whose flow never starts, because of a stop by an OpenCelium user or because of errors.
+	 * Gives the end of a run whose flow never starts, because of a stop by an OpenCelium user or because of errors. A run that
+	 * its process stopped before the start of its flow has no end, so nobody uses the result for it.
 	 *
 	 * @param reasons the errors that the engine found before the flow; empty for a run with only a stop
 	 * @return a stopped run when the OpenCelium user stopped it until now, else a failed run; with the errors in each case

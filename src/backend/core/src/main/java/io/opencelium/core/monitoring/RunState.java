@@ -6,7 +6,9 @@ import java.util.Optional;
 
 /**
  * The state of a run. It is also the only place with the permitted changes: each write of a state has the states of
- * {@link #before()} as its condition. A run with an end state never changes.
+ * {@link #before()} as its condition. A run with an end state never changes. This includes a run that is failed because of
+ * the time, although the database keeps an earlier state. So the condition also has the latest start time or
+ * {@link SignOfLife}.
  */
 public enum RunState {
 

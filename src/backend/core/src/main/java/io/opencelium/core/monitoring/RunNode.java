@@ -41,4 +41,14 @@ public record RunNode(NodeState state, Instant startedAt, Instant endedAt, Integ
 		return new RunNode(state, startedAt, endedAt, statusCode, branch);
 	}
 
+	/**
+	 * Gives this node after the end of its run, which has no open node. So a node without a result is failed then.
+	 *
+	 * @param endedAt the end of the run
+	 * @return this node when it is not open
+	 */
+	RunNode afterTheRun(Instant endedAt) {
+		return state == NodeState.RUNNING ? ended(NodeState.FAILED, endedAt, null, null) : this;
+	}
+
 }

@@ -28,6 +28,10 @@ import io.opencelium.core.workflow.WorkflowRevision;
  * the state is exact, and a restart of core during the wait does not change it. The database keeps the state
  * {@code waiting}, so a query for waiting runs needs the latest start time as a condition too.
  * <p>
+ * The process of a started run writes a sign of life into the run record. When the last sign is too old, the process is
+ * lost: the run is failed since that time, and with it each node that was open. This service calculates that state too, and
+ * the database keeps the state {@code running}. {@link SignOfLife} has the rule.
+ * <p>
  * A run that ended has its end state in the database, with its end and its errors. This is also a run that failed at its
  * start, or whose job message or workflow the engine refused. The clock does not change it, and core does not start it
  * again.
@@ -184,7 +188,8 @@ public class RunService {
 	 * @param run      the run ID
 	 * @param username the current username of the OpenCelium user who stops the run
 	 * @return the run record with the first stop. A run that ended directly after the write has its end state in it. Nothing
-	 *         when the run ended before the stop, also at its latest start time, and the run record is as it was.
+	 *         when the run ended before the stop, also at its latest start time or because its process is lost, and the run
+	 *         record is as it was.
 	 * @throws org.springframework.data.mapping.MappingException when the stored run record is damaged
 	 * @throws IllegalStateException                             when a stored value of the run record is unreadable
 	 */
@@ -206,27 +211,42 @@ public class RunService {
 	}
 
 	/**
-	 * The only place that calculates the state of a run. A run that started keeps its stored state, and so does a run that
-	 * ended. A run that waits is failed at the latest start time itself and after it.
+	 * The only place that calculates the state of a run. A run that ended keeps its stored state, and so does a started run
+	 * whose process writes signs of life. A run that waits is failed at the latest start time itself and after it.
 	 */
 	private RunView viewOf(RunDocument stored) {
 		RunState state = RunState.of(stored.state())
 			.orElseThrow(() -> new IllegalStateException("A stored run record has an unknown state."));
 		return switch (state) {
-			case RUNNING, COMPLETED, FAILED, STOPPED -> viewOf(stored, state, stored.endedAt(),
+			case RUNNING -> SignOfLife.isLost(stored, clock.instant()) ? viewOfALost(stored)
+					: viewOf(stored, state, null, nodesOf(stored.nodes()), List.of());
+			case COMPLETED, FAILED, STOPPED -> viewOf(stored, state, stored.endedAt(), nodesOf(stored.nodes()),
 					stored.errors().stream().map(StoredError::toError).toList());
 			case WAITING -> clock.instant().isBefore(stored.startBefore())
-					? viewOf(stored, RunState.WAITING, null, List.of())
-					: viewOf(stored, RunState.FAILED, stored.startBefore(), List.of(START_TOO_LATE));
+					? viewOf(stored, RunState.WAITING, null, nodesOf(stored.nodes()), List.of())
+					: viewOf(stored, RunState.FAILED, stored.startBefore(), nodesOf(stored.nodes()),
+							List.of(START_TOO_LATE));
 		};
 	}
 
-	private static RunView viewOf(RunDocument stored, RunState state, Instant endedAt, List<RunError> errors) {
+	/** The end is the last sign of life and not the time of the read, so each later read gives the same run record. */
+	private static RunView viewOfALost(RunDocument stored) {
+		Instant endedAt = SignOfLife.lastOf(stored);
+		Map<String, RunNode> nodes = nodesOf(stored.nodes());
+		List<RunError> errors = ProcessEnded.withEachOpenNode(List.of(ProcessEnded.OF_THE_FULL_RUN), nodes);
+		if (nodes != null) {
+			nodes.replaceAll((_, node) -> node.afterTheRun(endedAt));
+		}
+		return viewOf(stored, RunState.FAILED, endedAt, nodes, errors);
+	}
+
+	private static RunView viewOf(RunDocument stored, RunState state, Instant endedAt, Map<String, RunNode> nodes,
+			List<RunError> errors) {
 		return new RunView(stored.id(),
 				new WorkflowRevision(stored.workflowKey(), stored.workflowName(), stored.workflowRevision()),
 				new StartedBy(stored.startedByKind(), stored.startedByUsername()), stored.requestedAt(),
 				stored.startBefore(), state, stored.startedAt(), endedAt,
-				stored.stop() == null ? null : stored.stop().toStop(), nodesOf(stored.nodes()), errors);
+				stored.stop() == null ? null : stored.stop().toStop(), nodes, errors);
 	}
 
 	private static Map<String, RunNode> nodesOf(Map<String, StoredNode> stored) {

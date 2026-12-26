@@ -25,7 +25,7 @@ import io.opencelium.execution.engine.shared.Pauses;
  * The first error stops the full run, also when it is in 1 branch of a Parallel: no new node starts in any branch. Nothing
  * interrupts an open request, because nobody knows if the external system already did its work. A node that is open then gets
  * its usual result, and the run ends after it. But a node that has 1 more request to send, or that still calculates, is
- * stopped. An OpenCelium user can stop the run too, and the same applies then.
+ * stopped. An OpenCelium user and the process can stop the run too, and the same applies then.
  * <p>
  * An order can have very many entries that wait for nothing, for example each IF with a small condition. So each thread of
  * the flow gives the threads of the other runs time between 2 entries, but not more often than each millisecond.
@@ -76,7 +76,9 @@ public final class Flow {
 	 * Executes the order and returns after the end of each node that started, also of the nodes on other threads. A run with
 	 * an error is failed. It has the first error, and also the errors of each node that was open at that moment, up to the
 	 * most errors of a run. A run that an OpenCelium user stopped before its first error is stopped, and it has the errors of
-	 * the nodes that were open at the stop. But when the stop prevented nothing, the run is completed or failed as without it.
+	 * the nodes that were open at the stop. A run that its process stopped before its first error is failed with the error of
+	 * the process, and then it has the errors of these nodes. But when the stop prevented nothing, the run is completed or
+	 * failed as without it.
 	 * <p>
 	 * An IF is done after its condition, and a Parallel immediately, so an error in one of their entries belongs only to the
 	 * node of this entry.
@@ -222,6 +224,9 @@ public final class Flow {
 			return nodes.execute(alias);
 		}
 		catch (RuntimeException | Error defect) {
+			if (stop.hasEndedBeforeItsNodes()) {
+				return new NodeOutcome.Stopped(null);
+			}
 			return new NodeOutcome.Failed(null, List.of(InternalErrors.ofNode(run, alias, defect)));
 		}
 	}
@@ -231,6 +236,9 @@ public final class Flow {
 			return conditions.calculate(decision);
 		}
 		catch (RuntimeException | Error defect) {
+			if (stop.hasEndedBeforeItsNodes()) {
+				return new ConditionOutcome.Stopped();
+			}
 			return new ConditionOutcome.Failed(InternalErrors.ofNode(run, decision.alias(), defect));
 		}
 	}

@@ -55,7 +55,8 @@ class RunWatchTest {
 
 	private final List<Thread> threads = new CopyOnWriteArrayList<>();
 
-	private final RunWatch watch = new RunWatch(records, TenantRunnerFixture.inTheCloudMode(), transport, work -> {
+	private final RunWatch watch = new RunWatch(records, TenantRunnerFixture.inTheCloudMode(), transport, _ -> {
+	}, work -> {
 		Thread thread = Thread.ofVirtual().unstarted(work);
 		threads.add(thread);
 		return thread;

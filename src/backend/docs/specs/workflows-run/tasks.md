@@ -24,11 +24,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WRN-06 (a second core instance), WRN-08. **Status:** done
 
 ## Task 7: feat(core): fail a run after the loss of its process or its database
-- **Criteria:** WRN-09
-- **Read:** plan: decision 3, Interfaces and contracts (the stop of the open runs of a process, the run record, the planned stop), Risks; architecture: 3.4, 6.6, decisions 11, 72, 74, 75; execution-engine-arch: section 14
-- **Function:** After a planned stop, a crash or a lost database, the run record shows the reason. No open run stays `running` for all time.
-- **Tests:** OpenRunsStopTest (unit, `execution.engine`); RunSignOfLifeTest (unit, `core.monitoring`); RunShutdownIntegrationTest, RunCrashIntegrationTest, RunDatabaseLossTest (full application, `core.dispatch`)
-- **Hand test:** 1. Stop core with Ctrl+C during a request of 10 seconds. 2. Start core and read the run; expect `failed` with `process-ended`. 3. End core with `kill -9` during a request and start it again. 4. Read the run after 6 minutes; expect the same code, also at the open node.
-- **Size:** approximately 500 lines
-- **Depends on:** task 6
-- **Status:** in work
+- **Criteria:** WRN-09. **Status:** done

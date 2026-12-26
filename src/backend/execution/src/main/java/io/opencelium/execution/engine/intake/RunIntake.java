@@ -1,6 +1,9 @@
 package io.opencelium.execution.engine.intake;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -18,7 +21,6 @@ import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunReports;
 import io.opencelium.execution.engine.ProcessStopReason;
 import io.opencelium.execution.engine.flow.FlowEnd;
-import io.opencelium.execution.engine.flow.StopSign;
 import io.opencelium.execution.engine.shared.InternalErrors;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.secrets.OpenedJobMessage;
@@ -33,6 +35,12 @@ public final class RunIntake {
 
 	private static final Log LOG = LogFactory.getLog(RunIntake.class);
 
+	/**
+	 * The longest wait for the open requests at the end of the process. Most external systems give their response in this
+	 * time, and an operator does not wait too long for the end of the application.
+	 */
+	private static final Duration LONGEST_WAIT_AT_THE_END_OF_THE_PROCESS = Duration.ofSeconds(30);
+
 	private final JobMessageOpen jobMessages;
 
 	private final RunReports reports;
@@ -46,15 +54,15 @@ public final class RunIntake {
 	private final ThreadFactory threads;
 
 	/**
-	 * The stop sign of each run from the accept of its job message to the end of its thread, by run ID. The removal compares
-	 * the stop sign too, so it never removes the one of another job message with the same run ID.
+	 * Each run from the accept of its job message to the end of its thread, by run ID. The removal compares the open run too,
+	 * so it never removes the one of another job message with the same run ID.
 	 */
-	private final Map<String, StopSign> openRuns = new ConcurrentHashMap<>();
+	private final Map<String, OpenRun> openRuns = new ConcurrentHashMap<>();
 
 	/**
 	 * @param jobMessages opens the bytes with the keys of the engine
 	 * @param reports     gets each refused job message, and each change of a run
-	 * @param clock       the clock for the latest start time
+	 * @param clock       the clock for the latest start time, and for the wait at the end of the process
 	 * @param preparation finds the mistakes of a workflow before the first request of its run
 	 * @param execution   executes the workflow of a run without a mistake
 	 * @param threads     makes the thread of each run, and the thread of each branch of a Parallel
@@ -83,16 +91,17 @@ public final class RunIntake {
 	 * applies to a run whose scripts still wait for the script engine at this time: its thread ends then.
 	 * <p>
 	 * An exception or a fault of the JVM is an internal error, also in the examination. The run is then failed with
-	 * {@code internal-error}. The end of the thread closes the key of the run in each case.
+	 * {@code internal-error}. The end of the thread closes the key of the run in each case, and {@link #stopOpenRuns} can
+	 * close it earlier.
 	 * <p>
 	 * After the return of this call, {@link #stop} finds the run until its end.
 	 *
 	 * @param jobMessage the bytes as the transport got them, which can be changed or damaged
 	 */
 	public void start(byte[] jobMessage) {
-		// Before the key of the run is open, so that no missing memory for the stop sign leaves the key open.
-		StopSign stop = new StopSign();
-		accept(jobMessage).ifPresent(accepted -> startThread(accepted, stop));
+		// Before the key of the run is open, so that no missing memory for this object leaves the key open.
+		OpenRun open = new OpenRun(reports);
+		accept(jobMessage).ifPresent(accepted -> startThread(accepted, open));
 	}
 
 	/**
@@ -105,9 +114,9 @@ public final class RunIntake {
 	 * @param run the run ID
 	 */
 	public void stop(String run) {
-		StopSign stop = openRuns.get(run);
-		if (stop != null) {
-			stop.stopByUser();
+		OpenRun open = openRuns.get(run);
+		if (open != null) {
+			open.stopSign().stopByUser();
 		}
 	}
 
@@ -118,7 +127,7 @@ public final class RunIntake {
 	 * <ul>
 	 * <li>{@link ProcessStopReason#PROCESS_ENDED}: the call waits until no request of the runs is open, 30 seconds or less.
 	 * The end of each run is reported before the return of the call. A run whose request is still open after 30 seconds ends
-	 * then, and its request gives no report later.</li>
+	 * then. Its key is closed, and its request gives no report later.</li>
 	 * <li>{@link ProcessStopReason#DATABASE_LOST}: the call returns at once. Each run ends with its last request, also when
 	 * this takes longer than 30 seconds.</li>
 	 * </ul>
@@ -127,24 +136,50 @@ public final class RunIntake {
 	 * @param reason why the application stops the runs
 	 */
 	public void stopOpenRuns(Predicate<String> runs, ProcessStopReason reason) {
-		throw new UnsupportedOperationException();
+		Instant limit = clock.instant().plus(LONGEST_WAIT_AT_THE_END_OF_THE_PROCESS);
+		Map<String, OpenRun> withoutAnEnd = stopEach(runs, reason);
+		if (reason == ProcessStopReason.PROCESS_ENDED) {
+			// Again after the wait, because the intake can accept a run during it.
+			while (!withoutAnEnd.isEmpty()) {
+				withoutAnEnd.forEach((run, open) -> open.awaitTheEnd(run, clock, limit));
+				withoutAnEnd = stopEach(runs, reason);
+			}
+		}
+	}
+
+	/** @return each selected run whose end the application gets later */
+	private Map<String, OpenRun> stopEach(Predicate<String> runs, ProcessStopReason reason) {
+		Map<String, OpenRun> withoutAnEnd = new HashMap<>();
+		openRuns.forEach((run, open) -> {
+			if (runs.test(run) && open.stopByProcess(reason)) {
+				withoutAnEnd.put(run, open);
+			}
+		});
+		return withoutAnEnd;
 	}
 
 	/**
 	 * Closes the key and forgets the run also when the thread does not start, for example without memory: only the thread
 	 * does it later.
 	 */
-	private void startThread(OpenedJobMessage accepted, StopSign stop) {
+	private void startThread(OpenedJobMessage accepted, OpenRun open) {
 		String run = accepted.message().run();
 		try {
-			openRuns.put(run, stop);
-			threads.newThread(() -> run(accepted, stop)).start();
+			open.setKey(accepted.key());
+			openRuns.put(run, open);
+			threads.newThread(() -> run(accepted, open)).start();
 		}
 		catch (RuntimeException | Error failure) {
 			accepted.key().close();
-			openRuns.remove(run, stop);
+			forget(run, open);
 			throw failure;
 		}
+	}
+
+	/** Closes the run too, so that no wait for its end goes on without its thread. */
+	private void forget(String run, OpenRun open) {
+		open.close();
+		openRuns.remove(run, open);
 	}
 
 	/**
@@ -152,29 +187,29 @@ public final class RunIntake {
 	 * this report itself comes to the end of the method. The run then has no other report, and the application log has the
 	 * cause.
 	 */
-	private void run(OpenedJobMessage accepted, StopSign stop) {
+	private void run(OpenedJobMessage accepted, OpenRun open) {
 		JobMessage message = accepted.message();
 		try (RunKey _ = accepted.key()) {
 			// Without a result, the latest start time is over. Core knows this time itself, so the run gets no report.
-			errorsOf(message).ifPresent(errors -> executeOrFail(accepted, stop, errors));
+			errorsOf(message).ifPresent(errors -> executeOrFail(accepted, open, errors));
 		}
 		catch (RuntimeException | Error failure) {
 			InternalErrors.ofRun(message.run(), failure);
 		}
 		finally {
-			openRuns.remove(message.run(), stop);
+			forget(message.run(), open);
 		}
 	}
 
 	/** @param errors the errors that the engine found before the flow; empty for a run that can execute */
-	private void executeOrFail(OpenedJobMessage accepted, StopSign stop, List<ReportedError> errors) {
+	private void executeOrFail(OpenedJobMessage accepted, OpenRun open, List<ReportedError> errors) {
 		if (errors.isEmpty()) {
-			execution.execute(accepted, stop, clock, reports, threads);
+			execution.execute(accepted, open.stopSign(), clock, open, threads);
 			return;
 		}
 		JobMessage message = accepted.message();
-		FlowEnd end = stop.endBeforeTheFlow(errors);
-		reports.runEnded(
+		FlowEnd end = open.stopSign().endBeforeTheFlow(errors);
+		open.runEnded(
 				new RunEndReport(message.run(), end.state(), end.errors(), List.copyOf(message.nodes().keySet())));
 	}
 

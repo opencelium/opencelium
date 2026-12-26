@@ -9,8 +9,10 @@
  * job messages of all waiting runs together. For a stop, it asks the feature {@code monitoring} to keep the stop in
  * the run record, and then gives the stop to the transport. The watch asks the feature {@code monitoring} at a short
  * interval to write the states of the open runs of this process. It gives the transport each stop in their run records,
- * so a stop also works through another core instance. The feature makes the engine that runs in the process of core,
- * and the transport to it, which a start uses only while the settings have no broker host. It also declares the
+ * so a stop also works through another core instance. It stops each run that is cut off from its own run record, because
+ * a read shows such a run as failed now or soon. At the end of core, the feature lets the engine end the open runs,
+ * and then it writes their last states. The feature makes the engine that runs in the process of core, and the
+ * transport to it, which a start uses only while the settings have no broker host. It also declares the
  * installation settings with the limits of a run: the longest wait for the start, the 2 limits of the size of the
  * job messages, the limits of the execution data (the values that the nodes of a run read from the results of
  * earlier nodes), the limits of the calculation of an expression, the limits of a script, and the limit of the pages

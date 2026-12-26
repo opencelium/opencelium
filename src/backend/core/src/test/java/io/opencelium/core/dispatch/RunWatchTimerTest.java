@@ -44,7 +44,8 @@ class RunWatchTimerTest {
 	private final List<ManualThread> threads = new ArrayList<>();
 
 	private final RunWatchTimer timer = new RunWatchTimer(new RunWatch(records, TenantRunnerFixture.inTheCloudMode(),
-			new SilentTransport(), Thread.ofVirtual().factory()), () -> {
+			new SilentTransport(), _ -> {
+			}, Thread.ofVirtual().factory()), () -> {
 				ManualThread thread = new ManualThread();
 				threads.add(thread);
 				return thread.executor;

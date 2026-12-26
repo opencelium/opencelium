@@ -67,7 +67,7 @@ The engine reports each change of a run through the contract of `common.transpor
 
 **The transport SPI.** It gets a second operation: the stop of 1 run by an OpenCelium user, with its run ID. The username stays in core. A stop for an unknown run has no effect.
 
-**The stop of the open runs of a process.** The engine gets 1 operation for its host application. It stops the runs that its host names, or all open runs, with a reason of the process, and it waits for the open requests. The 2 reasons are a lost database and a planned stop. It is no message of the transport (decision 74).
+**The stop of the open runs of a process.** The engine gets 1 operation for its host application. It stops the runs that its host names, or all open runs, with a reason of the process. The 2 reasons are a lost database and a planned stop. Only at a planned stop, the call waits for the open requests. After the loss of the database, each run ends with its last request. The operation is no message of the transport (decision 74).
 
 **The reports of a run.** The contract gets 4 more reports: the run started, a node started, a node ended, and the run ended.
 
@@ -83,7 +83,7 @@ The engine reports each change of a run through the contract of `common.transpor
 
 **The action of a node.** Its send gets the stop sign and 1 more result: the node stopped between 2 requests. It has the status code of the last page.
 
-**The planned stop.** Core calls the engine in the shutdown phase after the web server, so no new start comes. The engine measures the 30 seconds of the spec with the injected clock. The planned stop then writes the last states itself, because the watch possibly does not run then.
+**The planned stop.** Core calls the engine in the shutdown phase after the web server, so no new start comes. The engine measures the 30 seconds of the spec with the injected clock. The planned stop then writes the last states itself, because the watch possibly does not run then. This write has a limit (WRN-09), because a database without an answer must not hold the end of core.
 
 **An internal error.** The application log gets the `errorId`, the run ID, and the class and the lines of the exception. The text of the exception can hold a value, so it does not go there.
 
@@ -112,7 +112,7 @@ The tests use the clock and the stored runs of `testsupport`. A new fixture give
 |---|---|
 | The workflows-scripts feature also adds the preparation, for `script-not-supported`. | The first feature makes the preparation, and the second one adds its mistake. |
 | The preparation of a large workflow holds a processor for a long time. | It lets other threads work between 2 nodes, as a calculation does. |
-| A database call that never ends blocks the watch. | It holds no write, no stop and no sign of life of another tenant. Another thread measures the age of the last write for each tenant. |
+| A database call that never ends blocks the watch. | It holds no write, no stop and no sign of life of another tenant. Another thread measures the age of the last write for each run. |
 | The clocks of 2 core instances are different. | 1 minute is between the stop of the engine and the calculated end (WRN-08, WRN-09). A larger difference can show an open run as `failed`. |
 | A run ends while the database does not answer. | The watch tries the write again. After the time of WRN-09, the run shows `process-ended`, also after a successful last node. |
 | A workflow has so many nodes that its run record is too large for the database. | The stored state of a node is smaller than the node in the workflow document, which has the same limit. A test uses the largest workflow with the smallest nodes. |

@@ -68,8 +68,8 @@ public final class RunExecution {
 	 * large workflow. At this time or later, the run sends nothing and gets no report: core knows the time itself, and it
 	 * shows the run as failed since then. The time is no limit for a run whose flow started.
 	 * <p>
-	 * A run that an OpenCelium user stopped before the start of its flow sends nothing and has no start. After the start of
-	 * the flow, the stop applies as {@link Flow} describes it.
+	 * A run that an OpenCelium user or its process stopped before the start of its flow sends nothing and has no start. After
+	 * the start of the flow, the stop applies as {@link Flow} describes it.
 	 * <p>
 	 * An exception or a fault of the JVM is an internal error, and the run is failed with it. But a run that an OpenCelium
 	 * user stopped before the error is stopped, with this error: before the start of the flow in each case, and after it only
@@ -78,9 +78,10 @@ public final class RunExecution {
 	 *
 	 * @param opened  the data of a run whose workflow has no mistake, with the key of the run, which the caller closes after
 	 *                the end of the run
-	 * @param stop    the stop sign of the run, which an OpenCelium user can set at each time
+	 * @param stop    the stop sign of the run, which an OpenCelium user and the process can set at each time
 	 * @param clock   the clock for the latest start time and for the lifetime of each kept value
-	 * @param reports gets each change of the run
+	 * @param reports gets each change of the run. It gives no report of a run that its process stopped before its flow to the
+	 *                application.
 	 * @param threads makes the thread of each branch of a Parallel
 	 */
 	void execute(OpenedJobMessage opened, StopSign stop, Clock clock, RunReports reports, ThreadFactory threads) {

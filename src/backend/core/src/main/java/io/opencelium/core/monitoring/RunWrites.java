@@ -1,6 +1,7 @@
 package io.opencelium.core.monitoring;
 
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -83,38 +84,51 @@ final class RunWrites {
 	/**
 	 * Writes on the thread of the caller, which can wait for the database for a long time. Nothing happens while another
 	 * write is open.
+	 *
+	 * @return {@code true} when the write was successful, or when there was nothing to write; {@code false} when it failed,
+	 *         and while another write is open: nobody knows its result yet
 	 */
-	void writeNow() {
+	boolean writeNow() {
 		synchronized (this) {
 			if (open) {
-				return;
+				return false;
 			}
 			open = true;
 		}
-		writeForTheTenant();
+		return writeForTheTenant();
 	}
 
-	private void writeForTheTenant() {
+	private boolean writeForTheTenant() {
+		AtomicBoolean successful = new AtomicBoolean();
 		try {
-			tenantRunner.run(tenant, this::writeUntilNoReportAsks);
+			tenantRunner.run(tenant, () -> successful.set(writeUntilNoReportAsks()));
 		}
 		catch (RuntimeException | Error failure) {
 			endBeforeTheWrite(failure);
 		}
+		return successful.get();
 	}
 
-	/** Logs a failure here, inside the task of the tenant, so that the log line names the tenant. */
-	private void writeUntilNoReportAsks() {
+	/**
+	 * Logs a failure here, inside the task of the tenant, so that the log line names the tenant.
+	 *
+	 * @return {@code true} when the last write did not fail
+	 */
+	private boolean writeUntilNoReportAsks() {
+		boolean successful;
 		do {
 			try {
 				write.run();
 				failing = false;
+				successful = true;
 			}
 			catch (RuntimeException | Error failure) {
 				logTheFirst(failure);
+				successful = false;
 			}
 		}
 		while (isRequestedAgain());
+		return successful;
 	}
 
 	/** Gives back the right to write when no report asked for a write in the meantime. The 2 steps are 1. */
