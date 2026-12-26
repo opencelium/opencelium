@@ -71,6 +71,12 @@ record GlobalVariableDocument(@Id String id, String tenantId, String owner, Stri
 		return name.toLowerCase(Locale.ROOT);
 	}
 
+	/** @return a copy without the value and the ACL entries, for a list that must hold no large value */
+	GlobalVariableDocument withoutValueAndAcl() {
+		return new GlobalVariableDocument(id, tenantId, owner, name, nameKey, null, secretId, addresses, description,
+				workflows, null, revision);
+	}
+
 	/** @return {@code true} for a secret global variable: its value is in the secret storage */
 	boolean hasSecret() {
 		return secretId != null;
