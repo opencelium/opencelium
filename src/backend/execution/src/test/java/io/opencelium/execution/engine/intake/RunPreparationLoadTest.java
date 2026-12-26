@@ -13,6 +13,7 @@ import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.transport.ConnectorData;
 import io.opencelium.common.transport.JobMessage;
+import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.path.EvaluationThreads;
@@ -25,6 +26,7 @@ import static io.opencelium.execution.testsupport.assertion.ReportedErrorAsserti
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.aConnector;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.step;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.MB;
+import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.AN_HOUR_BEFORE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
@@ -73,7 +75,7 @@ class RunPreparationLoadTest {
 		NodeConnectorFixture connector = aConnectorWithSteps("{url}/{large}").withPublicItem("large", "a".repeat(1_100_000));
 		JobMessage message = aRunWith(1, connector, TOKENS);
 
-		assertAllocatesLessThan(500 * MB, () -> assertErrors(preparation.errorsOf(message),
+		assertAllocatesLessThan(500 * MB, () -> assertErrors(errorsOf(message),
 				"getTickets_1 /draft/nodes/getTickets_1/connector no-address"));
 	}
 
@@ -92,7 +94,7 @@ class RunPreparationLoadTest {
 	}
 
 	private void assertPreparationAllocatesLessThan(long bytes, JobMessage message) {
-		assertAllocatesLessThan(bytes, () -> assertEquals(List.of(), preparation.errorsOf(message)));
+		assertAllocatesLessThan(bytes, () -> assertEquals(List.of(), errorsOf(message)));
 	}
 
 	/** @return the connector with 20,000 more public items, which no node needs */
@@ -114,6 +116,10 @@ class RunPreparationLoadTest {
 		aliases.forEach(alias -> workflow.withNode(alias, NodeFixture.operationOf("GET", "{url}/tickets",
 				"\"request\": { \"header\": { \"X-Team\": \"" + header + "\" } }")));
 		return workflow.jobMessage();
+	}
+
+	private List<ReportedError> errorsOf(JobMessage message) {
+		return preparation.errorsOf(message, AN_HOUR_BEFORE).orElseThrow();
 	}
 
 }

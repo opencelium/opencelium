@@ -27,8 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <li>A preparation has the time and the memory of its run. Above one of them, it gives
  * {@link ScriptPreparation.AboveLimit}.</li>
  * <li>All scripts and all checks at the same time have an eighth of the memory of the process or less. A script takes its
- * full limit at its start, and a check takes 32 MB. Without this memory, a script waits as long as necessary, and the wait
- * is no part of its time. A check waits too, and the wait counts for its request.</li>
+ * full limit at its start, and a check takes 32 MB. Without this memory, a script waits as long as its caller permits, and
+ * the wait is no part of its time. A check waits too, and the wait counts for its request.</li>
  * <li>The memory goes to the calls in their order, so small scripts cannot hold back a large one again and again.</li>
  * <li>A script with its memory also waits for a free thread, and this wait is no part of its time either.</li>
  * <li>When an eighth of the memory is smaller than the limit of the run, it is the limit of a script. But 1 script can
@@ -206,7 +206,7 @@ class QuickJsMemoryTest {
 		}
 	}
 
-	/** The wait of a script has no limit, so only the close can end it. */
+	/** The slow script needs 3 seconds and the caller can wait 30 seconds, so only the close can end the wait. */
 	@Test
 	void prepareThrowsCancellationExceptionWhenTheScriptEngineClosesWhileTheScriptWaitsForItsMemory() {
 		QuickJsScriptEngine engine = warmProcessWith(1024);
@@ -240,7 +240,7 @@ class QuickJsMemoryTest {
 	}
 
 	private static ScriptPreparation prepare(QuickJsScriptEngine engine, String code, int seconds, int memoryMb) {
-		return engine.prepare(code, List.of(), new ScriptLimits(seconds, memoryMb));
+		return engine.prepare(code, List.of(), new ScriptLimits(seconds, memoryMb), new WaitBudget(LONG_WAIT));
 	}
 
 	/** A variable name of 1 letter: a Chinese one, and then a Korean one. */

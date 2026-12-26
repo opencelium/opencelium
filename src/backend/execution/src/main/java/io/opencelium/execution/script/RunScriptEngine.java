@@ -16,16 +16,18 @@ public interface RunScriptEngine {
 	 * Examines and compiles a code before the first request of its run, and runs nothing. The code is the body of 1 function
 	 * in the strict mode of JavaScript, and each input is a parameter of this function.
 	 * <p>
-	 * The caller waits until the script engine has a free thread and the memory for the script. This wait has no limit, and
-	 * it does not count as the time of the script.
+	 * The caller waits until the script engine has the memory for the script and a free thread. This wait does not count as
+	 * the time of the script.
 	 *
 	 * @param code   the code as the workflow holds it
 	 * @param inputs the names of the inputs of the script, each 1 time
 	 * @param limits the limits of the run for each script
-	 * @return the prepared script, or the error of the code
+	 * @param wait   the time that the caller can still wait for the memory and for a free thread; the method takes only its
+	 *               waits from it, and not the time of the script
+	 * @return the prepared script, the error of the code, or the end of the wait
 	 * @throws CancellationException as {@link ScriptEngine#check} throws it
 	 * @throws IllegalStateException as {@link ScriptEngine#check} throws it
 	 */
-	ScriptPreparation prepare(String code, List<InputName> inputs, ScriptLimits limits);
+	ScriptPreparation prepare(String code, List<InputName> inputs, ScriptLimits limits, WaitBudget wait);
 
 }

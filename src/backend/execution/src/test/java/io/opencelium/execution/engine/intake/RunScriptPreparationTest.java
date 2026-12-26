@@ -1,5 +1,6 @@
 package io.opencelium.execution.engine.intake;
 
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -12,7 +13,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunLimits;
 import io.opencelium.common.workflow.OrderEntry;
@@ -25,6 +28,7 @@ import io.opencelium.execution.script.ScriptLimits;
 import io.opencelium.execution.script.ScriptPreparation;
 import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine;
 import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine.Preparation;
+import io.opencelium.execution.testsupport.fake.MovedClock;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
@@ -33,6 +37,8 @@ import static io.opencelium.execution.testsupport.assertion.ReportedErrorAsserti
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.aConnector;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.postWith;
+import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.AN_HOUR_BEFORE;
+import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.START_BEFORE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -51,6 +57,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * {@code script-not-supported} 1 time, also next to the mistakes of other scripts. This error is for the full run and has no
  * alias and no path. A script whose code nobody examined does not give it.</li>
  * <li>Without a script engine, each script gives this error, and the engine still examines the inputs.</li>
+ * <li>A script waits for the script engine only until the latest start time of its run. At this time, the examination ends
+ * without a result, and the script engine gets no more codes.</li>
  * </ul>
  * The scripts have the codes of a save, and the run gives their mistakes together with the ones of the other nodes. No
  * error shows a part of a code: the codes with a mistake have the text {@code hidden4711}, and each comparison looks for
@@ -316,6 +324,58 @@ class RunScriptPreparationTest {
 		assertEquals(100, scriptEngine.preparations().size(), "the codes that the script engine got");
 	}
 
+	/** The preparation of each code takes 25 minutes on the clock of the engine, so less time stays for each later wait. */
+	@Test
+	void errorsOfLetsEachScriptWaitOnlyUntilTheLatestStartTimeOfTheRun() {
+		MovedClock clock = new MovedClock(START_BEFORE.minus(Duration.ofHours(1)));
+		FakeRunScriptEngine scriptEngine = FakeRunScriptEngine.thatGives(_ -> {
+			clock.moveTo(clock.instant().plus(Duration.ofMinutes(25)));
+			return PREPARED;
+		});
+
+		Optional<List<ReportedError>> errors = preparationWith(Optional.of(scriptEngine)).errorsOf(aRunWith3Scripts(),
+				clock);
+
+		assertEquals(List.of(Duration.ofMinutes(60), Duration.ofMinutes(35), Duration.ofMinutes(10)),
+				scriptEngine.waits());
+		assertErrors(errors.orElseThrow(), SCRIPT_NOT_SUPPORTED);
+	}
+
+	/** Core shows such a run as failed with a reason of its own, so the mistake of the first script is not necessary. */
+	@Test
+	void errorsOfGivesNothingAndExaminesNoMoreCodesWhenTheWaitOfAScriptEndsAtTheLatestStartTime() {
+		FakeRunScriptEngine scriptEngine = FakeRunScriptEngine
+			.thatGives(code -> code.equals("return 1;") ? new ScriptPreparation.Incorrect(1)
+					: new ScriptPreparation.NoFreeThread());
+
+		Optional<List<ReportedError>> errors = preparationWith(Optional.of(scriptEngine)).errorsOf(aRunWith3Scripts(),
+				AN_HOUR_BEFORE);
+
+		assertEquals(Optional.empty(), errors);
+		assertEquals(List.of("return 1;", "return 2;"),
+				scriptEngine.preparations().stream().map(Preparation::code).toList());
+	}
+
+	/** The script engine is free, so no wait ends. The time comes while the script engine examines the second code. */
+	@ParameterizedTest(name = "{0} milliseconds after it")
+	@ValueSource(ints = { 0, 1 })
+	void errorsOfGivesNothingAndExaminesNoMoreCodesWhenTheLatestStartTimeComesDuringTheExaminationOfACode(int millis) {
+		MovedClock clock = new MovedClock(START_BEFORE.minusMillis(1));
+		FakeRunScriptEngine scriptEngine = FakeRunScriptEngine.thatGives(code -> {
+			if (code.equals("return 2;")) {
+				clock.moveTo(START_BEFORE.plusMillis(millis));
+			}
+			return PREPARED;
+		});
+
+		Optional<List<ReportedError>> errors = preparationWith(Optional.of(scriptEngine)).errorsOf(aRunWith3Scripts(),
+				clock);
+
+		assertEquals(Optional.empty(), errors);
+		assertEquals(List.of("return 1;", "return 2;"),
+				scriptEngine.preparations().stream().map(Preparation::code).toList());
+	}
+
 	/**
 	 * @param node   the JSON object of the node with the alias, with the word SCRIPT in place of the script
 	 * @param script the code and the inputs of the script, as JSON
@@ -340,8 +400,20 @@ class RunScriptPreparationTest {
 	}
 
 	private static List<ReportedError> errorsOf(WorkflowFixture workflow, Optional<RunScriptEngine> scriptEngine) {
-		return new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), scriptEngine)
-			.errorsOf(workflow.jobMessage());
+		return preparationWith(scriptEngine).errorsOf(workflow.jobMessage(), AN_HOUR_BEFORE).orElseThrow();
+	}
+
+	private static RunPreparation preparationWith(Optional<RunScriptEngine> scriptEngine) {
+		return new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), scriptEngine);
+	}
+
+	/** Each script has its number as its code. */
+	private static JobMessage aRunWith3Scripts() {
+		return WorkflowFixture.withOrder(new Script("script_1"), new Script("script_2"), new Script("script_3"))
+			.withNode("script_1", "{ \"type\": \"script\", \"code\": \"return 1;\" }")
+			.withNode("script_2", "{ \"type\": \"script\", \"code\": \"return 2;\" }")
+			.withNode("script_3", "{ \"type\": \"script\", \"code\": \"return 3;\" }")
+			.jobMessage();
 	}
 
 }

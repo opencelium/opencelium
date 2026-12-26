@@ -1,5 +1,6 @@
 package io.opencelium.execution.engine.intake;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 
@@ -59,16 +60,18 @@ public final class RunPreparation {
 	 * <p>
 	 * An error with a very long path names only its node. A large workflow needs much time, so the thread gives the other
 	 * runs time between 2 nodes, and between 2 texts of a node. The thread also waits when other scripts use the memory or
-	 * the threads of the script engine.
+	 * the threads of the script engine, but only until the latest start time of the run. At this time, the script engine gets
+	 * no more codes of the run, and the preparation ends without a result.
 	 *
 	 * @param message the data of the run, with a workflow that core examined at its save
-	 * @return the errors of all nodes together, 100 or less; empty for a correct workflow. No message shows a value of the
-	 *         workflow.
+	 * @param clock   the clock for the latest start time
+	 * @return the errors of all nodes together, 100 or less; an empty list for a correct workflow. No message shows a value
+	 *         of the workflow. Nothing when the latest start time came before the script engine examined each code.
 	 * @throws RuntimeException when a node has a part that no save accepts, for example an unknown node type, and when the
 	 *                          script engine fails or closes
 	 */
-	public List<ReportedError> errorsOf(JobMessage message) {
-		return WorkflowExamination.errorsOf(nodes, scriptEngine, message);
+	public Optional<List<ReportedError>> errorsOf(JobMessage message, Clock clock) {
+		return WorkflowExamination.errorsOf(nodes, scriptEngine, message, clock);
 	}
 
 }

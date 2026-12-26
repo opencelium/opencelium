@@ -26,4 +26,11 @@ public sealed interface ScriptPreparation {
 
 	}
 
+	/**
+	 * No thread or no memory was free in the time that the caller could wait, so the script engine did not examine the code.
+	 */
+	record NoFreeThread() implements ScriptPreparation {
+
+	}
+
 }

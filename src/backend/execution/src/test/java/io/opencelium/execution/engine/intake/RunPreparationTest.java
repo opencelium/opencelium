@@ -36,6 +36,7 @@ import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.l
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.getOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.postWith;
+import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.AN_HOUR_BEFORE;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -680,7 +681,7 @@ class RunPreparationTest {
 	}
 
 	private List<ReportedError> errorsOf(WorkflowFixture workflow) {
-		return preparation.errorsOf(workflow.jobMessage());
+		return preparation.errorsOf(workflow.jobMessage(), AN_HOUR_BEFORE).orElseThrow();
 	}
 
 }

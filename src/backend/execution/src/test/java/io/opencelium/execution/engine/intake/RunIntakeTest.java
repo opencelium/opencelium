@@ -24,8 +24,11 @@ import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.path.EvaluationThreads;
+import io.opencelium.execution.script.RunScriptEngine;
+import io.opencelium.execution.script.ScriptPreparation;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.secrets.OpenedJobMessage;
+import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine;
 import io.opencelium.execution.testsupport.fake.HeldThreads;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
 import io.opencelium.execution.testsupport.fixture.CalculationFixture;
@@ -257,6 +260,20 @@ class RunIntakeTest {
 		assertEquals(List.of(), reports.ended());
 	}
 
+	/** The run got its thread in time. Core shows it as failed since its latest start time, so a report has no use. */
+	@Test
+	void startReportsNothingWhenTheLatestStartTimeComesWhileAScriptWaitsForTheScriptEngine() throws Exception {
+		RunScriptEngine busy = FakeRunScriptEngine.thatGives(new ScriptPreparation.NoFreeThread());
+
+		intakeAt(BEFORE_THE_LATEST_START_TIME, Optional.of(busy))
+			.start(core.seal(aSequenceWith(new Script("prepare_1")).jobMessage()));
+		threads.runToTheEnd();
+
+		assertEquals(List.of(), reports.ended());
+		assertEquals(List.of(), reports.steps(), "the reports of a start or of a node");
+		assertEquals(List.of(), reports.refused());
+	}
+
 	/** The method {@code TRACE}, which a save accepts, and a LOOP. */
 	private static JobMessage aWorkflowWith2Mistakes() {
 		return WorkflowFixture.withALoop().withAnIncorrectMethod("getTickets_1").jobMessage();
@@ -280,8 +297,12 @@ class RunIntakeTest {
 	}
 
 	private RunIntake intakeAt(String now) {
+		return intakeAt(now, Optional.empty());
+	}
+
+	private RunIntake intakeAt(String now, Optional<RunScriptEngine> scriptEngine) {
 		return new RunIntake(new JobMessageOpen(core.keys()), reports, Clock.fixed(Instant.parse(now), ZoneOffset.UTC),
-				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), Optional.empty()),
+				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), scriptEngine),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
 						CalculationFixture.calculation()),
 				threads);

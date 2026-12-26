@@ -11,7 +11,10 @@ import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.SecureRandom;
 import java.security.Signature;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -59,6 +62,9 @@ public final class SealedJobMessages {
 
 	/** The latest start time of {@link #aJobMessage()}. */
 	public static final Instant START_BEFORE = Instant.parse("2030-01-02T03:00:00Z");
+
+	/** A clock that stands still 1 hour before {@link #START_BEFORE}, so that the run can start. */
+	public static final Clock AN_HOUR_BEFORE = Clock.fixed(START_BEFORE.minus(Duration.ofHours(1)), ZoneOffset.UTC);
 
 	private static final SecureRandom RANDOM = new SecureRandom();
 

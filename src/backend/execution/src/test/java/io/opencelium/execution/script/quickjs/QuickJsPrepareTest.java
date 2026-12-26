@@ -1,5 +1,6 @@
 package io.opencelium.execution.script.quickjs;
 
+import java.time.Duration;
 import java.util.AbstractList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
@@ -16,6 +17,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import io.opencelium.execution.script.InputName;
 import io.opencelium.execution.script.ScriptLimits;
 import io.opencelium.execution.script.ScriptPreparation;
+import io.opencelium.execution.script.WaitBudget;
 import io.opencelium.execution.testsupport.fixture.RunningCall;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -128,7 +130,7 @@ class QuickJsPrepareTest {
 		};
 
 		IllegalStateException failure = assertThrowsExactly(IllegalStateException.class,
-				() -> ENGINE.prepare(SMALL_CODE, failing, LIMITS));
+				() -> ENGINE.prepare(SMALL_CODE, failing, LIMITS, aLongWait()));
 
 		assertNull(failure.getCause(), "the cause, which can hold a part of the code");
 		assertTrue(failure.getMessage().contains("java.lang.UnsupportedOperationException"), failure.getMessage());
@@ -149,7 +151,7 @@ class QuickJsPrepareTest {
 			int processors, long memoryMb) throws Exception {
 		try (QuickJsScriptEngine engine = warmEngine(processors, memoryMb)) {
 			RunningCall<ScriptPreparation> slow = RunningCall
-				.start(() -> engine.prepare(QuickJsMemoryTest.SLOW_CODE, List.of(), new ScriptLimits(5, 64)))
+				.start(() -> engine.prepare(QuickJsMemoryTest.SLOW_CODE, List.of(), new ScriptLimits(5, 64), aLongWait()))
 				.untilItWaits();
 			RunningCall<Boolean> caller = RunningCall.start(() -> interruptFlagAfterTheStopOf(engine, SMALL_CODE))
 				.untilItWaits();
@@ -159,8 +161,33 @@ class QuickJsPrepareTest {
 			assertTrue(caller.result(), "the interrupt flag of the caller");
 			assertFalse(slow.hasEnded(), "the caller waited until the slow script ended");
 			assertEquals(new ScriptPreparation.AboveLimit(), slow.result());
-			assertEquals(PREPARED, engine.prepare(SMALL_CODE, List.of(), new ScriptLimits(30, 128)),
+			assertEquals(PREPARED, engine.prepare(SMALL_CODE, List.of(), new ScriptLimits(30, 128), aLongWait()),
 					"the preparation after the interrupt");
+		}
+	}
+
+	/**
+	 * The processes and the slow script are the ones of the interrupt during a wait. The last script takes the full eighth of
+	 * the memory, so the script that got no thread must give its memory back.
+	 */
+	@ParameterizedTest(name = "waits for {0}")
+	@CsvSource({ "the thread, 1, 1024", "the memory, 8, 512" })
+	void prepareGivesNoFreeThreadAtTheEndOfTheWaitWhenASlowScriptNeedsMoreTime(String part, int processors,
+			long memoryMb) throws Exception {
+		try (QuickJsScriptEngine engine = warmEngine(processors, memoryMb)) {
+			RunningCall<ScriptPreparation> slow = RunningCall
+				.start(() -> engine.prepare(QuickJsMemoryTest.SLOW_CODE, List.of(), new ScriptLimits(5, 64), aLongWait()))
+				.untilItWaits();
+			WaitBudget wait = new WaitBudget(Duration.ofMillis(100));
+
+			ScriptPreparation result = engine.prepare(SMALL_CODE, List.of(), LIMITS, wait);
+
+			assertFalse(slow.hasEnded(), "the caller waited until the slow script ended");
+			assertEquals(new ScriptPreparation.NoFreeThread(), result);
+			assertEquals(Duration.ZERO, wait.remaining(), "the time that the caller can still wait");
+			assertEquals(new ScriptPreparation.AboveLimit(), slow.result());
+			assertEquals(PREPARED, engine.prepare(SMALL_CODE, List.of(), new ScriptLimits(30, 128), aLongWait()),
+					"the preparation after the end of the wait");
 		}
 	}
 
@@ -176,7 +203,7 @@ class QuickJsPrepareTest {
 			caller.interrupt();
 
 			assertTrue(caller.result(), "the interrupt flag of the caller");
-			assertEquals(PREPARED, engine.prepare(SMALL_CODE, List.of(), LIMITS), "the preparation after the interrupt");
+			assertEquals(PREPARED, engine.prepare(SMALL_CODE, List.of(), LIMITS, aLongWait()), "the preparation after the interrupt");
 		}
 	}
 
@@ -191,19 +218,24 @@ class QuickJsPrepareTest {
 			});
 
 			assertTrue(caller.result(), "the interrupt flag of the caller");
-			assertEquals(PREPARED, engine.prepare(SMALL_CODE, List.of(), LIMITS), "the preparation after the interrupt");
+			assertEquals(PREPARED, engine.prepare(SMALL_CODE, List.of(), LIMITS, aLongWait()), "the preparation after the interrupt");
 		}
 	}
 
 	/** The first script of a process is slow, because the JVM loads the sandbox. So a small one comes before the test. */
 	private static QuickJsScriptEngine warmEngine(int processors, long memoryMb) {
 		QuickJsScriptEngine engine = new QuickJsScriptEngine(processors, memoryMb * MB);
-		assertEquals(PREPARED, engine.prepare(SMALL_CODE, List.of(), LIMITS));
+		assertEquals(PREPARED, engine.prepare(SMALL_CODE, List.of(), LIMITS, aLongWait()));
 		return engine;
 	}
 
+	/** A wait that no script here needs in full. */
+	private static WaitBudget aLongWait() {
+		return new WaitBudget(Duration.ofSeconds(30));
+	}
+
 	private static ScriptPreparation prepare(String code, String... inputs) {
-		return ENGINE.prepare(code, Stream.of(inputs).map(InputName::new).toList(), LIMITS);
+		return ENGINE.prepare(code, Stream.of(inputs).map(InputName::new).toList(), LIMITS, aLongWait());
 	}
 
 	/**
@@ -213,7 +245,7 @@ class QuickJsPrepareTest {
 	 */
 	private static boolean interruptFlagAfterTheStopOf(QuickJsScriptEngine engine, String code) {
 		CancellationException stopped = assertThrowsExactly(CancellationException.class,
-				() -> engine.prepare(code, List.of(), LIMITS));
+				() -> engine.prepare(code, List.of(), LIMITS, aLongWait()));
 		assertNull(stopped.getCause(), "the cause, which can hold a part of the code");
 		return Thread.currentThread().isInterrupted();
 	}
