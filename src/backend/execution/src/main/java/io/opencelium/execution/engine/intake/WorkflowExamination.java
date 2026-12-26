@@ -1,6 +1,8 @@
 package io.opencelium.execution.engine.intake;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -35,6 +37,10 @@ import io.opencelium.execution.script.WaitBudget;
  * <p>
  * In a node, the texts and the scripts come first, for each node type in the same way. The fields of a request come after
  * them, and an incorrect text or a script hides no error of them.
+ * <p>
+ * The script engine can have the codes of many other runs before the ones of this run. So the examination waits for it only
+ * until the latest start time of the run, and it then ends without a result: a run that cannot start any more must not keep
+ * the memory of its job message, and it must not use the script engine.
  */
 final class WorkflowExamination {
 
@@ -54,28 +60,41 @@ final class WorkflowExamination {
 
 	private final Pauses pauses = new Pauses();
 
+	private final Clock clock;
+
+	private final Instant startBefore;
+
+	/** {@code true} when the latest start time came before the script engine examined each code. */
+	private boolean isTooLate;
+
 	/** {@code true} after the error of all scripts together. */
 	private boolean scriptsAreRefused;
 
 	/** {@code true} after the first code above a limit of the run. */
 	private boolean aCodeWasAboveALimit;
 
-	private WorkflowExamination(NodeAction nodes, Optional<RunScriptEngine> scriptEngine, JobMessage message) {
+	private WorkflowExamination(NodeAction nodes, Optional<RunScriptEngine> scriptEngine, JobMessage message,
+			Clock clock) {
 		this.nodes = nodes;
 		this.scriptEngine = scriptEngine;
 		this.readerRule = ReaderRule.of(message.nodes().keySet(), message.order());
 		this.inputs = new NodeInputs(message);
+		this.clock = clock;
+		this.startBefore = message.startBefore();
 	}
 
 	/**
 	 * @param nodes        examines the fields of each request
 	 * @param scriptEngine examines the code of each script; empty when the host application has none
 	 * @param message      the data of the run
+	 * @param clock        the clock for the latest start time
 	 * @return the error of all scripts together, and then the errors in the order of the nodes in the workflow,
-	 *         {@value #MAX_ERRORS} or less together
+	 *         {@value #MAX_ERRORS} or less together; nothing when the latest start time came before the script engine
+	 *         examined each code
 	 */
-	static List<ReportedError> errorsOf(NodeAction nodes, Optional<RunScriptEngine> scriptEngine, JobMessage message) {
-		WorkflowExamination examination = new WorkflowExamination(nodes, scriptEngine, message);
+	static Optional<List<ReportedError>> errorsOf(NodeAction nodes, Optional<RunScriptEngine> scriptEngine,
+			JobMessage message, Clock clock) {
+		WorkflowExamination examination = new WorkflowExamination(nodes, scriptEngine, message, clock);
 		List<WorkflowNode> workflow = WorkflowNode.allIn(message);
 		if (scriptEngine.isEmpty()) {
 			examination.refuseTheScriptsOf(workflow);
@@ -87,7 +106,7 @@ final class WorkflowExamination {
 			examination.examineNode(node);
 			examination.pauses.letOtherRunsWork();
 		}
-		return examination.errors;
+		return examination.isTooLate ? Optional.empty() : Optional.of(examination.errors);
 	}
 
 	/**
@@ -151,9 +170,14 @@ final class WorkflowExamination {
 		if (scriptEngine.isEmpty() || aCodeWasAboveALimit || isComplete()) {
 			return;
 		}
+		Instant now = clock.instant();
+		if (!now.isBefore(startBefore)) {
+			isTooLate = true;
+			return;
+		}
+		WaitBudget untilTheLatestStart = new WaitBudget(Duration.between(now, startBefore));
 		switch (scriptEngine.get()
-			.prepare(script.code(), script.inputNames(), inputs.scriptLimits(),
-					new WaitBudget(Duration.ofNanos(Long.MAX_VALUE)))) {
+			.prepare(script.code(), script.inputNames(), inputs.scriptLimits(), untilTheLatestStart)) {
 			case ScriptPreparation.Prepared _ -> {
 				if (errors.size() == earlierErrors) {
 					refuseTheScripts();
@@ -165,7 +189,7 @@ final class WorkflowExamination {
 				add(PartErrors.ofCode(node.alias(), script.codePath(), MistakeCode.SCRIPT_OUTSIDE_LIMITS, null));
 				aCodeWasAboveALimit = true;
 			}
-			case ScriptPreparation.NoFreeThread _ -> throw new UnsupportedOperationException();
+			case ScriptPreparation.NoFreeThread _ -> isTooLate = true;
 		}
 	}
 
@@ -262,8 +286,9 @@ final class WorkflowExamination {
 		}
 	}
 
+	/** @return {@code true} when a further look at the workflow changes nothing in the result */
 	private boolean isComplete() {
-		return errors.size() == MAX_ERRORS;
+		return isTooLate || errors.size() == MAX_ERRORS;
 	}
 
 }

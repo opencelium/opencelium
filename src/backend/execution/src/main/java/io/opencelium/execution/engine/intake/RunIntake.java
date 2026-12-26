@@ -77,7 +77,8 @@ public final class RunIntake {
 	 * mistake executes on the same thread until its end, and each branch of a Parallel gets a thread of its own.
 	 * <p>
 	 * The examination of a large workflow needs time. So the thread compares the latest start time again directly before the
-	 * start of the flow. A run that comes to its flow at this time or later sends nothing and gets no report.
+	 * start of the flow. A run that comes to its flow at this time or later sends nothing and gets no report. The same
+	 * applies to a run whose scripts still wait for the script engine at this time: its thread ends then.
 	 * <p>
 	 * An exception or a fault of the JVM is an internal error, also in the examination. The run is then failed with
 	 * {@code internal-error}. The end of the thread closes the key of the run in each case.
@@ -133,15 +134,8 @@ public final class RunIntake {
 	private void run(OpenedJobMessage accepted, StopSign stop) {
 		JobMessage message = accepted.message();
 		try (RunKey _ = accepted.key()) {
-			List<ReportedError> errors = errorsOf(message);
-			if (errors.isEmpty()) {
-				execution.execute(accepted, stop, clock, reports, threads);
-			}
-			else {
-				FlowEnd end = stop.endBeforeTheFlow(errors);
-				reports.runEnded(new RunEndReport(message.run(), end.state(), end.errors(),
-						List.copyOf(message.nodes().keySet())));
-			}
+			// Without a result, the latest start time is over. Core knows this time itself, so the run gets no report.
+			errorsOf(message).ifPresent(errors -> executeOrFail(accepted, stop, errors));
 		}
 		catch (RuntimeException | Error failure) {
 			InternalErrors.ofRun(message.run(), failure);
@@ -151,13 +145,28 @@ public final class RunIntake {
 		}
 	}
 
-	/** @return the mistakes of the workflow, or the internal error of their examination; empty for a correct workflow */
-	private List<ReportedError> errorsOf(JobMessage message) {
+	/** @param errors the errors that the engine found before the flow; empty for a run that can execute */
+	private void executeOrFail(OpenedJobMessage accepted, StopSign stop, List<ReportedError> errors) {
+		if (errors.isEmpty()) {
+			execution.execute(accepted, stop, clock, reports, threads);
+			return;
+		}
+		JobMessage message = accepted.message();
+		FlowEnd end = stop.endBeforeTheFlow(errors);
+		reports.runEnded(
+				new RunEndReport(message.run(), end.state(), end.errors(), List.copyOf(message.nodes().keySet())));
+	}
+
+	/**
+	 * @return the mistakes of the workflow, or the internal error of their examination; an empty list for a correct
+	 *         workflow, and nothing when the latest start time came before the end of the examination
+	 */
+	private Optional<List<ReportedError>> errorsOf(JobMessage message) {
 		try {
-			return preparation.errorsOf(message, clock).orElseThrow();
+			return preparation.errorsOf(message, clock);
 		}
 		catch (RuntimeException | Error defect) {
-			return List.of(InternalErrors.ofRun(message.run(), defect));
+			return Optional.of(List.of(InternalErrors.ofRun(message.run(), defect)));
 		}
 	}
 

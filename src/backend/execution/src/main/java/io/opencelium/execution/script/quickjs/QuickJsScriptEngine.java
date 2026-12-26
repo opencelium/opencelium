@@ -59,8 +59,6 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 	/** The part of the memory of the process that all sandboxes together can use: an eighth. */
 	private static final int PART_OF_THE_MEMORY = 8;
 
-	private static final Duration WITHOUT_LIMIT = Duration.ofNanos(Long.MAX_VALUE);
-
 	/**
 	 * The stack of a thread. Code with many levels needs up to 24 MB before the sandbox ends the check at its own limit. A
 	 * smaller stack ends it earlier, at a depth that changes with the state of the JVM: the same code would be correct in
@@ -165,11 +163,11 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 	@Override
 	public ScriptPreparation prepare(String code, List<InputName> inputs, ScriptLimits limits, WaitBudget wait) {
 		long memoryOfTheScript = Math.min(limits.maxScriptMemoryBytes(), memoryBytes);
-		return switch (examine(code, inputs, new WaitBudget(WITHOUT_LIMIT), memoryOfTheScript, limits.maxScriptTime())) {
+		return switch (examine(code, inputs, wait, memoryOfTheScript, limits.maxScriptTime())) {
 			case ScriptCheck.Correct _ -> new ScriptPreparation.Prepared();
 			case ScriptCheck.Incorrect(_, Integer line) -> new ScriptPreparation.Incorrect(line);
 			case ScriptCheck.AboveLimit _ -> new ScriptPreparation.AboveLimit();
-			case ScriptCheck.NoFreeThread _ -> throw new IllegalStateException("A wait without a limit has ended.");
+			case ScriptCheck.NoFreeThread _ -> new ScriptPreparation.NoFreeThread();
 		};
 	}
 
