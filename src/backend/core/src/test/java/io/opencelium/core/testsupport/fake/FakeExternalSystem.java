@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.common.Notifier;
+import com.github.tomakehurst.wiremock.core.Options;
 import com.github.tomakehurst.wiremock.extension.Parameters;
 import com.github.tomakehurst.wiremock.extension.ServeEventListener;
 import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
@@ -39,8 +40,17 @@ public final class FakeExternalSystem implements AutoCloseable {
 
 	/** Starts the server on a free HTTP port and a free HTTPS port of the loopback address, without a hold. */
 	public FakeExternalSystem() {
+		this(Options.DEFAULT_CONTAINER_THREADS);
+	}
+
+	/**
+	 * Starts the server as {@link #FakeExternalSystem()} does.
+	 *
+	 * @param threads the threads of the server: each held answer needs 1, and the server needs some for itself
+	 */
+	public FakeExternalSystem(int threads) {
 		server = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort().dynamicHttpsPort()
-			.notifier(new Silent()).extensions(hold));
+			.containerThreads(threads).notifier(new Silent()).extensions(hold));
 		server.start();
 	}
 

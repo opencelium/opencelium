@@ -35,6 +35,14 @@ final class UserPlaces {
 		this(maxWaitingRequests, MAX_WAIT);
 	}
 
+	UserPlaces(LineLimits limits) {
+		this(limits.waitingRequestsOfAUser());
+	}
+
+	UserPlaces(LineLimits limits, Duration maxWait) {
+		this(limits.waitingRequestsOfAUser(), maxWait);
+	}
+
 	/** @param maxWait the longest wait of a request for the place of its user */
 	UserPlaces(int maxWaitingRequests, Duration maxWait) {
 		this.maxWaitingRequests = maxWaitingRequests;
