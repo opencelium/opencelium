@@ -125,7 +125,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 - An OpenCelium user with `execute` can stop a run that another OpenCelium user started. The run record keeps the username after the delete of that OpenCelium user.
 - A stop or a crash of core, or a lost database, fails each run with the state `running`, because this feature keeps no working files. The external systems can keep incomplete data. The spec of the working files repairs this.
 - After the delete of a workflow, its run records give 404. Thus nobody can stop its open run.
-- Nothing limits the number or the duration of the runs, and the choices `secondStart` and `maxDurationSeconds` have no effect. Thus many starts can use all memory of core. The spec of the limits repairs this.
+- Nothing limits the number of the runs, and the choice `secondStart` has no effect. Thus many starts can use all memory of core. The spec of the limits repairs this.
 - A workflow that moved to a new owner runs without a confirmation. Its nodes can send data of the new owner to an address of the deleted OpenCelium user. The spec of the confirmation repairs this.
 - In the cloud mode, a node can read from the network of the installation, and a later node can send that response to another address. The engine document has the open decision.
 

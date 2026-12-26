@@ -12,18 +12,25 @@ import io.opencelium.execution.engine.ProcessStopReason;
 
 /**
  * The stop sign of 1 run, which all threads of its flow share. The first reason sets it, and nothing takes it back: an error
- * of the run, an OpenCelium user who stops the run, or the process of the run. Each thread looks at it before it starts an
- * entry of the order, so no new node starts after the first reason. The sign also sets the {@link RunStop} of the run, so
- * that an open node sends no new request. A node that is open at this moment comes to its end, and it can add errors of its
- * own.
+ * of the run, an OpenCelium user who stops the run, the process of the run, or the end of the longest run time. Each thread
+ * looks at it before it starts an entry of the order, so no new node starts after the first reason. The sign also sets the
+ * {@link RunStop} of the run, so that an open node sends no new request. A node that is open at this moment comes to its end,
+ * and it can add errors of its own.
  * <p>
- * The first reason gives the end state of the run. But a stop by an OpenCelium user or by the process that prevents nothing
- * changes no end state: when the last nodes of the run are open at the stop and send no other request, the run ends as usual.
- * So the sign also remembers if it prevented something.
+ * The first reason gives the end state of the run. But a stop by an OpenCelium user, by the process or by the longest run
+ * time that prevents nothing changes no end state: when the last nodes of the run are open at the stop and send no other
+ * request, the run ends as usual. So the sign also remembers if it prevented something.
+ * <p>
+ * Nobody tells the sign that the longest run time is over. So the sign and its {@link RunStop} compare it with the clock at
+ * each look, and the sign also does it before it takes another reason. Thus a reason after the end of the time is never the
+ * first one, also when no thread looked at the sign between the 2.
  */
 public final class StopSign {
 
-	private final RunStop requests = new RunStop();
+	/** {@code null} before the flow. Volatile, because the {@link RunStop} reads it without the lock of this object. */
+	private volatile LongestRunTime longestRunTime;
+
+	private final RunStop requests = new RunStop(this::isAfterTheLongestRunTime);
 
 	/**
 	 * In the order in which the threads give them. The first one is the first error of the run, but the error of a fault can
@@ -37,8 +44,11 @@ public final class StopSign {
 	/** An OpenCelium user stopped the run before each other reason. Guarded by this object. */
 	private boolean stoppedByUser;
 
-	/** The error of the process that stopped the run before each other reason, else {@code null}. Guarded by this object. */
-	private ReportedError stoppedByProcess;
+	/**
+	 * The error of the process or of the longest run time, when it stopped the run before each other reason, else
+	 * {@code null}. Guarded by this object.
+	 */
+	private ReportedError stoppedWith;
 
 	/** An entry did not start, or an open node lost a request or its calculation. Guarded by this object. */
 	private boolean preventedWork;
@@ -46,8 +56,9 @@ public final class StopSign {
 	/** The run has its end already, although a node is open. Guarded by this object. */
 	private boolean endedBeforeItsNodes;
 
-	/** Fails the run before its error is known. It needs no memory, so it also works when the memory is the fault. */
+	/** Fails the run before its error is known. It also works when the JVM has no memory, which can be the fault. */
 	synchronized void set() {
+		lookAtTheClock();
 		failed = true;
 		requests.set();
 	}
@@ -81,9 +92,41 @@ public final class StopSign {
 	 */
 	public synchronized void stopByProcess(ProcessStopReason reason) {
 		if (!isSet()) {
-			stoppedByProcess = errorOf(reason);
+			stoppedWith = errorOf(reason);
 		}
 		requests.set();
+	}
+
+	/**
+	 * Stops the run at the end of its longest run time. A run that failed or stopped before this end keeps its first reason. A
+	 * run whose first reason this is fails with {@code run-too-long}, but only when the stop prevented something.
+	 *
+	 * @param time the longest run time of the run, which started with the flow
+	 */
+	public void stopAfter(LongestRunTime time) {
+		longestRunTime = time;
+	}
+
+	/**
+	 * Takes no lock of this object. The {@link RunStop} asks this while it holds its own lock, and this object sets the
+	 * {@link RunStop} while it holds its lock, so 2 threads could wait for each other for all time.
+	 */
+	private boolean isAfterTheLongestRunTime() {
+		LongestRunTime time = longestRunTime;
+		return time != null && time.isOver();
+	}
+
+	/** Makes the end of the longest run time the first reason, when the run has no other one. The caller holds the lock. */
+	private void lookAtTheClock() {
+		if (!hasAReason() && isAfterTheLongestRunTime()) {
+			stoppedWith = longestRunTime.error();
+			requests.set();
+		}
+	}
+
+	/** The caller holds the lock. */
+	private boolean hasAReason() {
+		return failed || stoppedByUser || stoppedWith != null;
 	}
 
 	private static ReportedError errorOf(ProcessStopReason reason) {
@@ -97,12 +140,13 @@ public final class StopSign {
 
 	/** @return {@code true} when no new node must start and no new request must go out */
 	public synchronized boolean isSet() {
-		return failed || stoppedByUser || stoppedByProcess != null;
+		lookAtTheClock();
+		return hasAReason();
 	}
 
 	/**
-	 * @return the stop of the requests of the run. The sign sets it together with itself, for each reason, and nothing else
-	 *         must set it.
+	 * @return the stop of the requests of the run. The sign sets it together with itself, for each reason. Only at the end of
+	 *         the longest run time, it can be set before the sign. Nothing else must set it.
 	 */
 	public RunStop ofTheRequests() {
 		return requests;
@@ -114,12 +158,18 @@ public final class StopSign {
 	 * @return {@code true} when the entry must not start
 	 */
 	synchronized boolean preventsTheNextEntry() {
-		preventedWork = preventedWork || isSet();
-		return isSet();
+		// Only 1 look: the longest run time can end between 2 looks, and they would then give different answers.
+		boolean prevented = isSet();
+		preventedWork = preventedWork || prevented;
+		return prevented;
 	}
 
-	/** Remembers a node that the {@link RunStop} ended before its result. */
+	/**
+	 * Remembers a node that the {@link RunStop} ended before its result. When the {@link RunStop} saw the end of the longest
+	 * run time, this can be the first call after it, and also the last one before the end of the run.
+	 */
 	synchronized void preventedTheResultOfANode() {
+		lookAtTheClock();
 		preventedWork = true;
 	}
 
@@ -128,9 +178,9 @@ public final class StopSign {
 		if (preventedWork && stoppedByUser) {
 			return new FlowEnd(RunEndState.STOPPED, errors);
 		}
-		if (preventedWork && stoppedByProcess != null) {
+		if (preventedWork && stoppedWith != null) {
 			return new FlowEnd(RunEndState.FAILED,
-					Stream.concat(Stream.of(stoppedByProcess), errors.stream()).limit(RunEndReport.MAX_ERRORS).toList());
+					Stream.concat(Stream.of(stoppedWith), errors.stream()).limit(RunEndReport.MAX_ERRORS).toList());
 		}
 		return new FlowEnd(failed ? RunEndState.FAILED : RunEndState.COMPLETED, errors);
 	}

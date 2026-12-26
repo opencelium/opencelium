@@ -63,7 +63,8 @@ public final class RunIntake {
 	/**
 	 * @param jobMessages opens the bytes with the keys of the engine
 	 * @param reports     gets each refused job message, and each change of a run
-	 * @param clock       the clock for the latest start time, and for the wait at the end of the process
+	 * @param clock       the clock for the latest start time, for the longest run time, and for the wait at the end of the
+	 *                    process
 	 * @param preparation finds the mistakes of a workflow before the first request of its run
 	 * @param execution   executes the workflow of a run without a mistake
 	 * @param threads     makes the thread of each run, and the thread of each branch of a Parallel

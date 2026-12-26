@@ -53,7 +53,7 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 - With `skip`, only 1 run of the workflow waits or is open. After a change to `skip`, the runs that already wait follow `wait` (assumption).
 - In `appliedSettings`, `secondStart` is 1 value, because the default is the same for each trigger.
 
-**The longest run time.** After the applied `maxDurationSeconds` (workflows-settings spec), the stop procedure fails the run with `run-too-long` (assumption). The time starts at `startedAt`, so the wait does not count. An open request can still end, and the `message` has the limit. An open run keeps the limit from its turn.
+**The longest run time.** After the applied `maxDurationSeconds` (workflows-settings spec), the stop procedure fails the run with `run-too-long` (assumption). The time starts at `startedAt`, so the wait does not count. An open request or calculation can still end, and the `message` has the limit. If the stop prevents nothing, the run keeps the state of its usual end (assumption). An open run keeps the limit from its turn.
 
 **The settings.** They are installation settings:
 

@@ -12,14 +12,7 @@ Before task 3, 1 mechanical PR moves the classes of `core.dispatch` into the pac
 - **Criteria:** WRL-06 (the default), WFS-09 of workflows-settings. **Status:** done
 
 ## Task 2: feat(execution): fail a run after its longest run time
-- **Criteria:** WRL-08
-- **Read:** plan: decision 6, Interfaces and contracts (the reports, the other specs); execution-engine-arch: sections 4, 13; architecture: decisions 72, 73
-- **Function:** A run that takes too long stops, and its run record tells the limit. The PR changes the workflows-run spec.
-- **Tests:** LongestRunTimeTest (unit, `execution.engine.flow`); LongestRunTimeIntegrationTest (full application, `core.dispatch`)
-- **Hand test:** 1. Give a workflow a longest run time of 5 seconds. 2. Run 2 nodes in sequence, each with a request of 10 seconds. 3. Read the run after 15 seconds; expect `run-too-long`, `done` for the first node and `not-started` for the second one.
-- **Size:** approximately 180 lines
-- **Depends on:** tasks 4 to 7 of workflows-run
-- **Status:** open
+- **Criteria:** WRL-08. **Status:** done
 
 ## Task 3: feat(core): examine a run at its turn and not at its start
 - **Criteria:** WRL-01, WRL-03, WRL-05 (a stop before the turn)

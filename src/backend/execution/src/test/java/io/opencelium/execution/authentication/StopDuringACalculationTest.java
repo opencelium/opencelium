@@ -2,6 +2,8 @@ package io.opencelium.execution.authentication;
 
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.AfterEach;
@@ -54,6 +56,28 @@ class StopDuringACalculationTest {
 
 		assertEquals(Optional.of("4711"), result);
 		assertFalse(Thread.currentThread().isInterrupted(), "the interrupt flag after the calculation");
+	}
+
+	/** Another thread of the run looks at the stop after the end of the run time, and this look ends the calculation. */
+	@Test
+	void isSetInterruptsTheOpenCalculationWhenTheRunTimeIsOver() throws Exception {
+		AtomicBoolean over = new AtomicBoolean();
+		RunStop timed = new RunStop(over::get);
+		CountDownLatch calculates = new CountDownLatch(1);
+		RunningCall<Optional<String>> calculation = RunningCall.start(() -> timed.resultBeforeTheStop(() -> {
+			calculates.countDown();
+			while (!Thread.currentThread().isInterrupted()) {
+				Thread.onSpinWait();
+			}
+			throw new CancellationException("The calculation ended at the interrupt.");
+		}));
+		calculates.await();
+		assertFalse(timed.isSet(), "the stop before the end of the run time");
+
+		over.set(true);
+
+		assertTrue(timed.isSet(), "the stop after the end of the run time");
+		assertEquals(Optional.empty(), calculation.result());
 	}
 
 	/** The thread can have an open request at this moment. */
