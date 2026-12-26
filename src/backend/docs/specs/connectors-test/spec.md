@@ -7,7 +7,7 @@ As an OpenCelium user, I want to test a connector, so that I know if its externa
 A wrong address or credential of a connector shows only when a workflow fails. Thus an OpenCelium user must test a connector before its use. Sections 3.3, 3.4, 6.4, 6.5 and 6.7 of the architecture document apply.
 
 ## Scope
-Each endpoint of this feature reads and writes only the connectors of the current tenant (decision 15). A session JWT is sufficient, without an RBAC role. The test needs the access level `execute` on the connector and no access level on the invoker (connectors-access spec). Core examines the access first, so 404 and 403 come before 409.
+Each endpoint of this feature reads and writes only the connectors of the current tenant (decision 15). A session JWT is sufficient, without an RBAC role. The test needs the access level `execute` on the connector and no access level on the invoker (connectors-access spec). Core examines the access before the connector, so 404 and 403 come before 409.
 
 **The test.** `POST /api/connectors/{key}/test` sends the test operation of the invoker. In the 2 deployment shapes, core sends it itself. The request follows the test operation of the invoker-format spec:
 
@@ -70,6 +70,10 @@ The error conditions come from the response of the test operation for the status
 No response to a test and no application log line holds a value of a `protected` item, a header or a body.
 
 A test result is not a change of the connector, so it keeps the revision number. The test has no header `If-Match`. When the connector, its invoker or the access of the sender changes during a test, core keeps no result of that test. The response still gives the result of that test.
+
+**The tests at the same time.** Each core instance does a maximum of 3 tests at the same time for each OpenCelium user. Another test of the same user waits. After 5 seconds it gets 503 with the code `tests-busy`. When 10 tests of the user wait, the next one gets this response immediately.
+
+For all OpenCelium users together, each core instance does a maximum of 20 tests at the same time. The next one gets the same response immediately. Core then sends no request and keeps the stored result. Core examines these limits before the access. Other requests of the user do not wait for a test.
 
 **A test without a request.** In these cases, core sends no request and keeps the stored result. The status code is 409, and the first row that applies gives the error code:
 
@@ -140,13 +144,22 @@ A change of the connector name, of the description, of an ACL entry or of an ico
   2. `execute` without access to the invoker gives 200.
   3. The tenant admin gets 200.
 
+### The tests at the same time
+
+- **COT-10** Given 3 tests of an OpenCelium user that run, when another test waits 5 seconds, then it must get 503.
+  1. The code is `tests-busy`. Core sends no request and keeps the stored result.
+  2. When 1 of the 3 tests ends in time, the other test starts.
+  3. A test of another OpenCelium user does not wait.
+  4. A change of a connector by the same user does not wait.
+  5. With 20 tests that run in a core instance, the next test of another OpenCelium user gets 503 immediately.
+
 ## Out of scope
 - The authentication steps and the values of the `private` items (connectors-authentication spec).
 - A limit for the addresses that a test request can reach, for example a private IP address in the cloud mode.
 - A test request from a worker in the distributed shape.
 - A test of more than 1 connector in 1 request, a test before the make, and a test of another operation.
 - A test at fixed times without an OpenCelium user, and a message for a new status.
-- A limit for the number of tests at the same time.
+- A limit for the tests of 1 tenant.
 - The execution quota. A connector test is not an execution of a workflow (assumption).
 - The screens of the frontend.
 

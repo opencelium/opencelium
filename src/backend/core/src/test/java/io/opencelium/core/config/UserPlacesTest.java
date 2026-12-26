@@ -18,8 +18,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * The places of 1 kind of request. Each OpenCelium user has 1 place, and only the given number of requests of the user
- * can wait for it. The places keep nothing for a user without a request.
+ * The places of 1 line of requests. Each OpenCelium user has 1 place or the given number of places, and only the given
+ * number of requests of the user can wait for them. A line can also have a limit for the requests of all OpenCelium users
+ * together. The places keep nothing for a user without a request.
  */
 @Timeout(30)
 class UserPlacesTest {
@@ -41,7 +42,7 @@ class UserPlacesTest {
 
 	@Test
 	void takeGivesFalseAfterTheWaitWhenTheUserHasThePlace() {
-		UserPlaces places = new UserPlaces(WAITING_REQUESTS, SHORT_WAIT);
+		UserPlaces places = new UserPlaces(LineLimits.oneRequestOfAUser(WAITING_REQUESTS), SHORT_WAIT);
 		assertThat(take(places, ANNA)).as("the first request").isTrue();
 
 		long begin = System.nanoTime();
@@ -53,7 +54,7 @@ class UserPlacesTest {
 
 	@Test
 	void takeGivesAPlaceToAnotherUserAndToTheSameIdInAnotherTenantWhenTheUserHasThePlace() {
-		UserPlaces places = new UserPlaces(WAITING_REQUESTS, SHORT_WAIT);
+		UserPlaces places = new UserPlaces(LineLimits.oneRequestOfAUser(WAITING_REQUESTS), SHORT_WAIT);
 		assertThat(take(places, ANNA)).as("the first request").isTrue();
 
 		assertThat(take(places, BEN)).as("the request of another user").isTrue();
@@ -63,7 +64,7 @@ class UserPlacesTest {
 
 	@Test
 	void takeGivesThePlaceWhenTheFirstRequestGivesItBackWithinTheWait() throws Exception {
-		UserPlaces places = new UserPlaces(WAITING_REQUESTS, LONG_WAIT);
+		UserPlaces places = new UserPlaces(LineLimits.oneRequestOfAUser(WAITING_REQUESTS), LONG_WAIT);
 		assertThat(take(places, ANNA)).as("the first request").isTrue();
 
 		try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -78,7 +79,7 @@ class UserPlacesTest {
 	/** A request that waits holds a thread of the server, so 1 user must not have any number of them. */
 	@Test
 	void takeGivesFalseAtOnceOnlyWhenTheGivenNumberOfRequestsOfTheUserWait() throws Exception {
-		UserPlaces places = new UserPlaces(WAITING_REQUESTS, LONG_WAIT);
+		UserPlaces places = new UserPlaces(LineLimits.oneRequestOfAUser(WAITING_REQUESTS), LONG_WAIT);
 		assertThat(take(places, ANNA)).as("the first request").isTrue();
 
 		try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -110,7 +111,7 @@ class UserPlacesTest {
 
 	@Test
 	void takeGivesFalseAndKeepsTheInterruptWhenTheThreadIsInterruptedDuringTheWait() {
-		UserPlaces places = new UserPlaces(WAITING_REQUESTS, LONG_WAIT);
+		UserPlaces places = new UserPlaces(LineLimits.oneRequestOfAUser(WAITING_REQUESTS), LONG_WAIT);
 		assertThat(take(places, ANNA)).as("the first request").isTrue();
 
 		Thread.currentThread().interrupt();
@@ -127,7 +128,7 @@ class UserPlacesTest {
 
 	@Test
 	void placesAreEmptyOnlyWhenEachRequestGaveItsPlaceBackAndNoRequestWaits() {
-		UserPlaces places = new UserPlaces(WAITING_REQUESTS, SHORT_WAIT);
+		UserPlaces places = new UserPlaces(LineLimits.oneRequestOfAUser(WAITING_REQUESTS), SHORT_WAIT);
 		assertThat(take(places, ANNA)).as("the first request").isTrue();
 		assertThat(take(places, ANNA)).as("a refused request").isFalse();
 
@@ -137,10 +138,67 @@ class UserPlacesTest {
 		assertThat(places.isEmpty()).as("empty after the first request").isTrue();
 	}
 
+	@Test
+	void takeGivesEachPlaceOfTheUserAndThenFalseWhenAUserHasMoreThanOnePlace() {
+		UserPlaces places = new UserPlaces(new LineLimits(2, WAITING_REQUESTS, 10), SHORT_WAIT);
+
+		assertThat(take(places, ANNA)).as("the first request").isTrue();
+		assertThat(take(places, ANNA)).as("the second request").isTrue();
+		assertThat(take(places, ANNA)).as("the third request").isFalse();
+
+		giveBack(places, ANNA);
+		assertThat(take(places, ANNA)).as("the request after the end of another one").isTrue();
+	}
+
+	/** Also a user with a place for each of its requests can have only the given number of waiting requests. */
+	@Test
+	void takeGivesFalseAtOnceWhenEachPlaceIsTakenAndNoRequestCanWait() {
+		UserPlaces places = new UserPlaces(new LineLimits(2, 0, 10), LONG_WAIT);
+		assertThat(take(places, ANNA)).as("the first request").isTrue();
+		assertThat(take(places, ANNA)).as("the second request").isTrue();
+
+		long begin = System.nanoTime();
+		assertThat(take(places, ANNA)).as("the third request").isFalse();
+
+		assertThat(Duration.ofNanos(System.nanoTime() - begin)).as("its wait").isLessThan(Duration.ofSeconds(2));
+	}
+
+	@Test
+	void takeGivesFalseAtOnceToAnotherUserWhenAllUsersTogetherHaveEachPlace() {
+		UserPlaces places = new UserPlaces(new LineLimits(1, WAITING_REQUESTS, 1), LONG_WAIT);
+		assertThat(take(places, ANNA)).as("the first request").isTrue();
+
+		long begin = System.nanoTime();
+		assertThat(take(places, BEN)).as("the request of another user").isFalse();
+		assertThat(take(places, BEN)).as("the next request of the other user").isFalse();
+		assertThat(Duration.ofNanos(System.nanoTime() - begin)).as("their wait").isLessThan(Duration.ofSeconds(2));
+
+		giveBack(places, ANNA);
+		assertThat(take(places, BEN)).as("the request of the other user after the end of the first one").isTrue();
+		giveBack(places, BEN);
+		assertThat(places.isEmpty()).as("the places keep nothing").isTrue();
+	}
+
+	@Test
+	void takeGivesAPlaceToAnotherUserWhenOnlyAWaitingRequestIsAboveTheLimitOfAllUsers() throws Exception {
+		UserPlaces places = new UserPlaces(new LineLimits(1, WAITING_REQUESTS, 2), LONG_WAIT);
+		assertThat(take(places, ANNA)).as("the first request").isTrue();
+
+		try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
+			Future<Boolean> waiting = threads.submit(() -> take(places, ANNA));
+			assertWaits(waiting);
+
+			assertThat(take(places, BEN)).as("the request of another user").isTrue();
+
+			giveBack(places, ANNA);
+			assertThat(waiting.get(LONG_WAIT.toMillis(), TimeUnit.MILLISECONDS)).as("the request that waited").isTrue();
+		}
+	}
+
 	/** The wait of the application. */
 	@Test
 	void takeGivesFalseAfter5SecondsWhenTheUserHasThePlaceOfTheApplication() {
-		UserPlaces places = new UserPlaces(WAITING_REQUESTS);
+		UserPlaces places = new UserPlaces(LineLimits.oneRequestOfAUser(WAITING_REQUESTS));
 		assertThat(take(places, ANNA)).as("the first request").isTrue();
 
 		long begin = System.nanoTime();

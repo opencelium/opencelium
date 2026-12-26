@@ -1,7 +1,7 @@
 /**
  * The bootstrap configuration: the properties of the yml file and of the env file, the data directory, the clock, the
- * MongoDB connection, the body formats and the body limits, the places that let core handle 1 request of a kind at a
- * time for each OpenCelium user, the header {@code If-Match} of a change, the script engine, and the API documentation.
+ * MongoDB connection, the body formats and the body limits, the places that let core handle only 1 or a few requests of
+ * a kind at the same time for each OpenCelium user, the header {@code If-Match} of a change, the script engine, and the API documentation.
  * <p>
  * <b>API for other features:</b> the types in this package, and the MongoDB connection in {@code mongo}. Each other
  * type is in a sub-package, which other features cannot use.

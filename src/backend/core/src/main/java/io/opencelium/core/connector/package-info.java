@@ -45,7 +45,8 @@
  * It also has the endpoints of the delete of 1 connector and of a list, and the body of the delete of a list.</li>
  * <li>{@code access}: the endpoints of the read of the owner and the ACL entries of a connector and of the change of 1
  * ACL entry. Each endpoint makes 1 call of the share service, which holds the rules of a share.</li>
- * <li>{@code test}: the endpoint of the test of a connector and the order of its checks: the connector with the
+ * <li>{@code test}: the endpoint of the test of a connector, the line that lets core do only a few tests at the same
+ * time for each OpenCelium user and for all of them together, and the order of the checks of a test: the connector with the
  * access level {@code execute}, the invoker with a test operation, the required items without a value, and the address
  * of each request that the test can send. It sends the authentication steps that the test operation needs and then the
  * test operation with the run of the authentication steps of the module {@code execution}, through the effective proxy

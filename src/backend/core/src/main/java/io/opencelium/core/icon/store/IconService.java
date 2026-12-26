@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.LimitedBody;
+import io.opencelium.core.config.LineLimits;
 import io.opencelium.core.config.UserPlaces;
 import io.opencelium.core.icon.IconAccess;
 import io.opencelium.core.icon.IconOperation;
@@ -46,7 +47,7 @@ final class IconService {
 	private final CurrentTenant tenant;
 
 	/** The place of each OpenCelium user for an upload. The body of an upload is in memory only with the place. */
-	private final UserPlaces uploads = new UserPlaces(MAX_WAITING_UPLOADS);
+	private final UserPlaces uploads = new UserPlaces(LineLimits.oneRequestOfAUser(MAX_WAITING_UPLOADS));
 
 	IconService(IconKinds kinds, IconImages images, IconRepository icons, CurrentTenant tenant) {
 		this.kinds = kinds;
