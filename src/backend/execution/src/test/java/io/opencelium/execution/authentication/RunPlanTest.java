@@ -30,9 +30,10 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
  * The plan of a run gives the authentication steps that the request of the operation needs, each after the steps that
  * its request needs, and the request of the operation last. A request needs a step when it names a step item of the
  * step in a header, a parameter or a body field, or through a chain of computed items, and when the request of a needed
- * step does. Steps that no step reference orders keep the order of the invoker list, a step reference to a step that the
- * list lacks gives no step, and a cycle of step references gives each step of it once. Each needed step has the paths
- * of the step items that a request names, and no other path.
+ * step does. Steps that no step reference orders keep the order of the invoker list. When a request needs steps that come
+ * later in this list, the steps of its step items go first, and then the steps of each of its computed items. A step
+ * reference to a step that the list lacks gives no step, and a cycle of step references gives each step of it once. Each
+ * needed step has the paths of the step items that a request names, and no other path.
  * <p>
  * A step item that the plan gets as kept needs no step and has no path: the plan has no step that only kept items need,
  * and it keeps a step that another item of the request needs. A step item with a lifetime gives the lifetime of the
@@ -123,6 +124,77 @@ class RunPlanTest {
 				() -> planOf(getWithHeader("{chain0}"), List.of(step("login", null)), config));
 
 		assertEquals(Arrays.asList("login", null), idsOf(plan));
+	}
+
+	/** The list has the steps in the wrong order, so only the shared item puts {@code login} and {@code session} first. */
+	@Test
+	void ofGivesEachStepOfASharedComputedItemBeforeAllStepsThatNameTheItem() {
+		List<ConfigItem> config = new ArrayList<>(CONFIG);
+		config.add(stepItem("refreshedToken", "{#refresh.body.$.token}"));
+		config.add(computed("shared", "{sessionId}{accessToken}"));
+
+		RunPlan plan = planOf(getWithHeader("{exchangedToken}{refreshedToken}"), List.of(step("refresh", "{shared}"),
+				step("exchange", "{shared}"), step("login", null), step("session", null)), config);
+
+		assertEquals(Arrays.asList("session", "login", "refresh", "exchange", null), idsOf(plan));
+	}
+
+	/** {@code exchange} and {@code session} name the shared item, and {@code exchange} also needs {@code session}. */
+	@Test
+	void ofGivesTheStepOfASharedComputedItemFirstWhenAStepThatNamesItNeedsAnotherOne() {
+		RunPlan plan = planOf(getWithHeader("{exchangedToken}"), List.of(step("exchange", "{bearer}{sessionId}"),
+				step("session", "{bearer}"), step("login", null)), CONFIG);
+
+		assertEquals(Arrays.asList("login", "session", "exchange", null), idsOf(plan));
+	}
+
+	/** The header names the computed item before the step item. */
+	@Test
+	void ofGivesTheStepOfAStepItemBeforeTheStepOfAComputedItemWhenARequestNamesBoth() {
+		RunPlan plan = planOf(getWithHeader("{exchangedToken}"),
+				List.of(step("exchange", "{bearer}{sessionId}"), step("login", null), step("session", null)), CONFIG);
+
+		assertEquals(Arrays.asList("session", "login", "exchange", null), idsOf(plan));
+	}
+
+	/**
+	 * The header names {@code outer} and then {@code other}. The step item of {@code other} is nearer to the header, but the
+	 * plan goes through all items of {@code outer} first.
+	 */
+	@Test
+	void ofGivesAllStepsOfAComputedItemBeforeTheStepsOfTheNextOne() {
+		List<ConfigItem> config = new ArrayList<>(CONFIG);
+		config.add(computed("other", "{sessionId}"));
+
+		RunPlan plan = planOf(getWithHeader("{exchangedToken}"),
+				List.of(step("exchange", "{outer}{other}"), step("session", null), step("login", null)), config);
+
+		assertEquals(Arrays.asList("login", "session", "exchange", null), idsOf(plan));
+	}
+
+	/**
+	 * {@code exchange} and the last request name the kept item through the same computed items, and {@code session} names
+	 * none.
+	 */
+	@Test
+	void ofNotesEachRequestThatNamesAKeptItemThroughASharedComputedItem() {
+		RunPlan plan = planOf(getWithHeader("{exchangedToken}{sessionId}{outer}"),
+				List.of(step("exchange", "{outer}"), step("session", null)), CONFIG, Set.of("accessToken"));
+
+		assertEquals(Arrays.asList("exchange", null),
+				plan.requests().stream().filter(RunPlan.Planned::namesKeptItem).map(RunPlan.Planned::stepId).toList());
+	}
+
+	/** The 2 needed steps name the kept item of {@code login} through 1 computed item. */
+	@Test
+	void keptStepsGivesTheStepOnceWhenManyRequestsNameItsKeptItemThroughASharedComputedItem() {
+		Operation operation = getWithHeader("{exchangedToken}{sessionId}");
+		List<Operation> steps = List.of(step("exchange", "{bearer}"), step("session", "{bearer}"), step("login", null));
+
+		List<RunPlan.Planned> kept = planOf(operation, steps, CONFIG, Set.of("accessToken"))
+			.keptSteps(planOf(operation, steps, CONFIG));
+
+		assertEquals(List.of("login"), kept.stream().map(RunPlan.Planned::stepId).toList());
 	}
 
 	/**
@@ -238,7 +310,7 @@ class RunPlanTest {
 				() -> RunPlan.of(names, connectorWith(List.of(step("login", null)), config), names));
 
 		assertAll(() -> assertEquals(Arrays.asList((String) null), idsOf(plan)),
-				() -> assertEquals(names, plan.last().keptItems()));
+				() -> assertEquals(names, plan.keptItems()));
 	}
 
 	@Test
