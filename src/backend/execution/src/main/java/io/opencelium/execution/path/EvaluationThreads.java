@@ -178,7 +178,7 @@ public final class EvaluationThreads implements AutoCloseable {
 	 */
 	public Optional<Map<InvokerPath, String>> valueTexts(List<InvokerPath> paths, ReceivedResponse response,
 			long deadlineNanos) {
-		return valueTexts(paths, List.of(), response, deadlineNanos);
+		return valueTexts(paths, List.of(), response, ResponsePath.MAX_VALUE_CHARACTERS, deadlineNanos);
 	}
 
 	/**
@@ -190,6 +190,7 @@ public final class EvaluationThreads implements AutoCloseable {
 	 * @param paths         the value paths that must find a value
 	 * @param optionalPaths the value paths whose text the caller uses when they find one
 	 * @param response      the received response
+	 * @param maxCharacters the most characters that the texts have together
 	 * @param deadlineNanos the end of the time limit as a value of {@link System#nanoTime()}, compared by the
 	 *                      difference
 	 * @return the text of each path of the first list and of each optional path that finds a value; empty when at least
@@ -197,12 +198,12 @@ public final class EvaluationThreads implements AutoCloseable {
 	 * @throws PathTimeLimitException as {@link #valueTexts(List, ReceivedResponse, long)} does
 	 */
 	public Optional<Map<InvokerPath, String>> valueTexts(List<InvokerPath> paths, List<InvokerPath> optionalPaths,
-			ReceivedResponse response, long deadlineNanos) {
+			ReceivedResponse response, long maxCharacters, long deadlineNanos) {
 		if (paths.isEmpty() && optionalPaths.isEmpty()) {
 			return Optional.of(Map.of());
 		}
 		return run(TimeLimit.until(deadlineNanos),
-				guard -> ResponsePath.valueTexts(paths, optionalPaths, response, guard));
+				guard -> ResponsePath.valueTexts(paths, optionalPaths, response, maxCharacters, guard));
 	}
 
 	/**

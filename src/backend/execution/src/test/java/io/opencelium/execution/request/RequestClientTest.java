@@ -330,6 +330,73 @@ class RequestClientTest {
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.TOO_LARGE, 200), outcome);
 	}
 
+	/** The body has 64 or 65 bytes, and the limit of a body that an error condition or a value path reads is 64 bytes. */
+	@ParameterizedTest(name = "{0}: {1} bytes")
+	@MethodSource("bodiesThatAreRead")
+	void sendGivesTooLargeOnlyWhenABodyThatAPathOrAConditionReadsIsLargerThanTheLimitOfAReadBody(String form, int bytes,
+			List<Response> responses, List<InvokerPath> valuePaths, RequestOutcome expected) {
+		String start = "{\"id\": \"7\", \"padding\": \"";
+		answerJson(200, start + "a".repeat(bytes - start.length() - 2) + "\"}");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), withHeldSizes(new HeldSizes(1_000, 64, 1_000)), responses,
+				valuePaths);
+
+		assertEquals(expected, outcome);
+	}
+
+	static Stream<Arguments> bodiesThatAreRead() {
+		List<Response> contains = List
+			.of(new Response("200", null, null, List.of(new ErrorCondition(null, null, null, "no such text"))));
+		List<InvokerPath> id = List.of(InvokerPath.parse("body.$.id"));
+		RequestOutcome tooLarge = new RequestOutcome(RequestOutcome.Reason.TOO_LARGE, 200);
+		RequestOutcome success = new RequestOutcome(null, 200);
+		return Stream.of(arguments("a condition with a path", 64, ERROR_EXISTS, List.of(), success),
+				arguments("a condition with a path", 65, ERROR_EXISTS, List.of(), tooLarge),
+				arguments("a condition without a path", 64, contains, List.of(), success),
+				arguments("a condition without a path", 65, contains, List.of(), tooLarge),
+				arguments("a value path", 64, List.of(), id, new RequestOutcome(null, 200, Map.of(id.getFirst(), "7"))),
+				arguments("a value path", 65, List.of(), id, tooLarge));
+	}
+
+	/** No part of the response reads the body, so only the size limit of the response applies. */
+	@Test
+	void sendGivesNoReasonWhenABodyThatNoPathReadsIsLargerThanTheLimitOfAReadBody() {
+		answerJson(200, "{\"padding\": \"" + "a".repeat(1_000) + "\"}");
+		InvokerPath mediaType = InvokerPath.parse("header.$.Content-Type");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), withHeldSizes(new HeldSizes(1_000, 64, 1_000)), List.of(),
+				List.of(mediaType));
+
+		assertEquals(new RequestOutcome(null, 200, Map.of(mediaType, "application/json")), outcome);
+	}
+
+	/** The 2 values have 10 characters together. */
+	@ParameterizedTest(name = "a limit of {0} characters")
+	@ValueSource(ints = { 9, 10 })
+	void sendGivesNoValueWhenTheTextsOfTheValuePathsHaveMoreCharactersThanTheLimitOfTheStepValues(int limit) {
+		answerJson(200, "{\"first\": \"12345\", \"second\": \"67890\"}");
+		InvokerPath first = InvokerPath.parse("body.$.first");
+		InvokerPath second = InvokerPath.parse("body.$.second");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), withHeldSizes(new HeldSizes(1_000, 1_000, limit)),
+				List.of(), List.of(first, second));
+
+		assertEquals(limit == 10 ? new RequestOutcome(null, 200, Map.of(first, "12345", second, "67890"))
+				: new RequestOutcome(RequestOutcome.Reason.NO_VALUE, 200), outcome);
+	}
+
+	/** A run gives no held sizes, so an error condition reads a body up to the size limit of the response. */
+	@Test
+	void sendReadsALargeBodyForAnErrorConditionWhenTheLimitsAreTheOnesOfARun() {
+		answerJson(200, "a".repeat(3 * 1024 * 1024) + "locked");
+		List<Response> locked = List
+			.of(new Response("200", null, null, List.of(new ErrorCondition(null, null, null, "locked"))));
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, locked);
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.ERROR_CONDITION, 200), outcome);
+	}
+
 	/**
 	 * The status and the header with the text of the condition come in time, but the slow body of 100 chunks of 1 byte
 	 * ends 10 seconds after the request, after the time limit of 2 seconds.
@@ -591,6 +658,11 @@ class RequestClientTest {
 			assertEquals(new RequestOutcome(null, 200, Map.of(path, token)), outcome);
 			assertEquals(1, proxy.requests().size(), "the requests to the proxy");
 		}
+	}
+
+	/** The limits of the tests, with other sizes in the memory. */
+	private static RequestLimits withHeldSizes(HeldSizes held) {
+		return new RequestLimits(LIMITS.timeout(), true, LIMITS.maxResponseBodyBytes(), held);
 	}
 
 	/** The external system answers each request with the status code and the JSON body. */

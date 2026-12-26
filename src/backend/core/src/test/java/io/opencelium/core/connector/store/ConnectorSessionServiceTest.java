@@ -269,17 +269,17 @@ class ConnectorSessionServiceTest {
 
 	/**
 	 * Tests that overlap can each keep a value in the limit, and the connector session then holds more than the limit.
-	 * The first value has 10,485,755 characters, so a second value of 5 characters is in the limit and 1 of 6 is not.
+	 * The first value has 1,048,571 characters, so a second value of 5 characters is in the limit and 1 of 6 is not.
 	 */
 	@ParameterizedTest(name = "a second value of {0} characters")
 	@ValueSource(ints = { 5, 6 })
-	void validValuesGivesTheKeptValuesOnlyWhenTheyHave10485760CharactersOrLessTogether(int length) {
+	void validValuesGivesTheKeptValuesOnlyWhenTheyHave1048576CharactersOrLessTogether(int length) {
 		aStoredConnectorWithExecute(
 				new StoredSession(INVOKER_REVISION,
 						List.of(new StoredKept("accessToken", "kept-token", NOW.plusSeconds(60)),
 								new StoredKept("sessionId", "kept-session", NOW.plusSeconds(60)))),
 				REVISION);
-		secrets.kept.put("kept-token", "k".repeat(10_485_755));
+		secrets.kept.put("kept-token", "k".repeat(1_048_571));
 		secrets.kept.put("kept-session", "s".repeat(length));
 
 		Map<String, String> values = service.readSession(SENDER, tested())
@@ -298,7 +298,7 @@ class ConnectorSessionServiceTest {
 								new StoredKept("sessionId", "kept-session", NOW.plusSeconds(60)),
 								new StoredKept("adminToken", "kept-admin", NOW.plusSeconds(60)))),
 				REVISION);
-		secrets.kept.put("kept-token", "k".repeat(10_485_760));
+		secrets.kept.put("kept-token", "k".repeat(1_048_576));
 		secrets.kept.put("kept-session", "s");
 		secrets.kept.put("kept-admin", "a");
 

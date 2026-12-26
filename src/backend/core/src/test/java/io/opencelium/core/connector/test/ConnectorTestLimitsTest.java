@@ -44,6 +44,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -52,7 +53,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * A connector test applies the limits of the connector and gives the status code 200 with the result. When the full
  * response does not come in {@code timeoutSeconds}, also when the status and the headers came in time, the result is
  * {@code down} with the reason {@code timeout}. A response body larger than 10 MB gives {@code down} with
- * {@code too-large}, and a body of 10 MB or less is read. An unknown host name gives {@code down} with
+ * {@code too-large}, and a body of 10 MB or less is read. When an error condition reads the body, the limit is 2 MB. A
+ * request of more than 1 MB gives {@code down} with {@code incorrect-value}, and core does not send it. An unknown host name gives {@code down} with
  * {@code no-connection}. A TLS certificate that the trust store refuses gives {@code down} with {@code tls}, and after
  * the owner sets {@code tlsCertificateCheck} to {@code false}, the same test gives {@code ok}. When the status line
  * came, the result has the status code of the response, also with {@code timeout} for a body that did not come in full
@@ -77,6 +79,13 @@ class ConnectorTestLimitsTest {
 
 	private static final String TEST_URL = "{url}" + STATUS_PATH;
 
+	/** The invoker of the tests. */
+	private static final String INVOKER = InvokerFiles.statusDesk(TEST_URL, true, "");
+
+	/** The invoker whose test operation has an error condition that reads the full body and never applies. */
+	private static final String WITH_AN_ERROR_CONDITION = INVOKER.replace("<response status=\"200\"/>",
+			"<response status=\"200\"><errorIf contains=\"no such text\"/></response>");
+
 	/** The revision number of a connector after its make, as the value of the header {@code If-Match}. */
 	private static final String FIRST_ETAG = "\"1\"";
 
@@ -93,6 +102,9 @@ class ConnectorTestLimitsTest {
 
 	/** A body of 10 MB or less, also when 1 MB is 1,000,000 bytes and when it is 1,048,576 bytes. */
 	private static final int AT_MOST_10_MB = 10_000_000;
+
+	/** The largest body that an error condition reads: 2 MB. */
+	private static final int LARGEST_READ_BODY = 2 * 1024 * 1024;
 
 	private static FakeExternalSystem externalSystem;
 
@@ -215,6 +227,68 @@ class ConnectorTestLimitsTest {
 	}
 
 	@Test
+	void connectorTestGivesOkWhenAnErrorConditionReadsABodyOf2Mb() {
+		Connector connector = aConnectorOfANewOwner(externalSystem.url(), WITH_AN_ERROR_CONDITION, _ -> {
+		});
+		answerWithABodyOf(LARGEST_READ_BODY);
+
+		assertThat(resultOf(test(connector))).as("the result of the test")
+			.containsEntry("status", "ok")
+			.containsEntry("reason", null)
+			.containsEntry("statusCode", 200);
+	}
+
+	@Test
+	void connectorTestGivesDownWithTooLargeWhenAnErrorConditionReadsABodyLargerThan2Mb() {
+		Connector connector = aConnectorOfANewOwner(externalSystem.url(), WITH_AN_ERROR_CONDITION, _ -> {
+		});
+		answerWithABodyOf(LARGEST_READ_BODY + 1);
+
+		assertThat(resultOf(test(connector))).as("the result of the test")
+			.containsEntry("status", "down")
+			.containsEntry("reason", "too-large")
+			.containsEntry("statusCode", 200);
+	}
+
+	/** The request has a little less than 1 MB with its URL and its headers. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("requestsBelow1Mb")
+	void connectorTestGivesOkAndSendsTheRequestWhenTheRequestHasLessThan1Mb(String form, String invoker, String value) {
+		Connector connector = aConnectorOfANewOwner(externalSystem.url(), invoker, body -> setTheText(body, value));
+		externalSystem.server().stubFor(post(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(200)));
+
+		assertThat(resultOf(test(connector))).as("the result of the test")
+			.containsEntry("status", "ok")
+			.containsEntry("reason", null);
+	}
+
+	static Stream<Arguments> requestsBelow1Mb() {
+		return Stream.of(arguments("values of the connector", withABody("{text}".repeat(5)), "v".repeat(209_000)),
+				arguments("a fixed text of the invoker", withABody("f".repeat(1_045_000)), "v"));
+	}
+
+	/** Each request has a little more than 1 MB. The values of the last one have less, and their escapes take the rest. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("requestsAbove1Mb")
+	void connectorTestGivesDownWithIncorrectValueAndSendsNoRequestWhenTheRequestHasMoreThan1Mb(String form,
+			String invoker, String value) {
+		Connector connector = aConnectorOfANewOwner(externalSystem.url(), invoker, body -> setTheText(body, value));
+
+		assertThat(resultOf(test(connector))).as("the result of the test")
+			.containsEntry("status", "down")
+			.containsEntry("reason", "incorrect-value")
+			.containsEntry("statusCode", null);
+		assertThat(externalSystem.server().findAll(anyRequestedFor(anyUrl()))).as("the requests of the test")
+			.isEmpty();
+	}
+
+	static Stream<Arguments> requestsAbove1Mb() {
+		return Stream.of(arguments("values of the connector", withABody("{text}".repeat(5)), "v".repeat(210_000)),
+				arguments("a fixed text of the invoker", withABody("f".repeat(1_049_000)), "v"),
+				arguments("values with escapes", withABody("{text}".repeat(5)), "\"".repeat(105_000)));
+	}
+
+	@Test
 	void connectorTestGivesDownWithTlsWithoutStatusCodeWhenTheTrustStoreRefusesTheCertificate() {
 		Connector connector = aConnectorOfANewOwner(externalSystem.httpsUrl());
 		answerWithABodyOf(0);
@@ -269,22 +343,40 @@ class ConnectorTestLimitsTest {
 		return JsonPath.read(LoginRequests.bodyOf(test), "$");
 	}
 
+	/** The invoker of the tests with a {@code POST} request that has the text in the field {@code note} of its body. */
+	private static String withABody(String text) {
+		return INVOKER.replace("<item name=\"apiKey\"", "<item name=\"text\" access=\"public\"/><item name=\"apiKey\"")
+			.replace("method=\"GET\"", "method=\"POST\"")
+			.replace("</headers>", "</headers><body contentType=\"application/json\" type=\"object\">"
+					+ "<field name=\"note\" type=\"string\">" + text + "</field></body>");
+	}
+
+	/** Gives the public item {@code text} its value; an invoker without this item gets no value. */
+	private static void setTheText(ObjectNode body, String value) {
+		((ObjectNode) body.get("values")).put("text", value);
+	}
+
 	/** {@link #aConnectorOfANewOwner(String, Consumer)} without more fields in the body of the make. */
 	private Connector aConnectorOfANewOwner(String url) {
 		return aConnectorOfANewOwner(url, body -> {
 		});
 	}
 
+	/** {@link #aConnectorOfANewOwner(String, String, Consumer)} with the invoker of the tests. */
+	private Connector aConnectorOfANewOwner(String url, Consumer<ObjectNode> moreFields) {
+		return aConnectorOfANewOwner(url, INVOKER, moreFields);
+	}
+
 	/**
 	 * A new OpenCelium user, logged in, its upload of the invoker, and its make of the connector {@code Status Prod}
 	 * with the URL as the value of {@code url} and a protected value that occurs in no other place as {@code apiKey}.
 	 *
+	 * @param invoker    the invoker file
 	 * @param moreFields adds more fields to the body of the make, for example {@code timeoutSeconds}
 	 */
-	private Connector aConnectorOfANewOwner(String url, Consumer<ObjectNode> moreFields) {
+	private Connector aConnectorOfANewOwner(String url, String invoker, Consumer<ObjectNode> moreFields) {
 		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
-		String invokerKey = InvokerChanges.upload(mvc, owner, STATUS_FILE_NAME,
-				InvokerFiles.statusDesk(TEST_URL, true, ""));
+		String invokerKey = InvokerChanges.upload(mvc, owner, STATUS_FILE_NAME, invoker);
 		String apiKey = "Key-" + UUID.randomUUID();
 		ObjectNode body = ConnectorRequests.body("Status Prod", invokerKey, Map.of("url", url, "apiKey", apiKey));
 		moreFields.accept(body);

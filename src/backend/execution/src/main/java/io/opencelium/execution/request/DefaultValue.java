@@ -3,10 +3,9 @@ package io.opencelium.execution.request;
 import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import io.opencelium.common.invoker.Field;
-import io.opencelium.common.invoker.PlaceholderText;
 import io.opencelium.common.invoker.TypedValue;
 import io.opencelium.common.invoker.ValueFormat;
 import io.opencelium.common.invoker.ValueType;
@@ -25,16 +24,17 @@ final class DefaultValue {
 
 	/**
 	 * @param value     the default value; {@code null} when the model has none
-	 * @param itemValue gives the text for the item name of a placeholder; it must not give {@code null}
+	 * @param fill      gives a text of the invoker with the value of each placeholder
 	 * @return the value as text, a decimal in its plain form; empty for a value that has no text form
 	 * @throws IllegalArgumentException when a text has an incorrect placeholder; the message holds no part of the text
 	 */
-	static Optional<String> text(Object value, Function<String, String> itemValue) {
+	static Optional<String> text(Object value, UnaryOperator<String> fill) {
 		if (value instanceof String text) {
-			return Optional.of(PlaceholderText.replacePlaceholders(text, itemValue));
+			return Optional.of(fill.apply(text));
 		}
 		if (value instanceof BigDecimal number) {
-			return Optional.of(number.toPlainString());
+			// The plain text can be much longer than the number in the invoker, so it goes through the fill too.
+			return Optional.of(fill.apply(number.toPlainString()));
 		}
 		if (value instanceof Boolean flag) {
 			return Optional.of(flag.toString());
@@ -44,19 +44,19 @@ final class DefaultValue {
 
 	/**
 	 * @param field     a field with a scalar type
-	 * @param itemValue gives the text for the item name of a placeholder; it must not give {@code null}
+	 * @param fill      gives a text of the invoker with the value of each placeholder
 	 * @return the default value in its JSON type: a decimal, a boolean or a text. A value of an integer, a number or a
 	 *         boolean that is 1 placeholder is the replaced text in that type when the text has the type, else the
 	 *         text. Empty when the field has no default value.
 	 * @throws IllegalArgumentException when a text has an incorrect placeholder; the message holds no part of the text
 	 */
-	static Optional<Object> typed(Field field, Function<String, String> itemValue) {
+	static Optional<Object> typed(Field field, UnaryOperator<String> fill) {
 		Object value = field.value();
 		if (value instanceof BigDecimal || value instanceof Boolean) {
 			return Optional.of(value);
 		}
 		if (value instanceof String text) {
-			return Optional.of(typedText(field, PlaceholderText.replacePlaceholders(text, itemValue)));
+			return Optional.of(typedText(field, fill.apply(text)));
 		}
 		return Optional.empty();
 	}

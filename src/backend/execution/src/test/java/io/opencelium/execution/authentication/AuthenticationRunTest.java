@@ -38,6 +38,7 @@ import io.opencelium.common.invoker.Response;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.request.ProxyAddress;
 import io.opencelium.execution.request.RequestAddress;
+import io.opencelium.execution.request.HeldSizes;
 import io.opencelium.execution.request.RequestBuilder;
 import io.opencelium.execution.request.RequestClient;
 import io.opencelium.execution.request.RequestLimits;
@@ -1227,6 +1228,49 @@ class AuthenticationRunTest {
 				listOf(outcome));
 	}
 
+	/**
+	 * The kept value has 95 characters, and the limit of the connector is 100 characters for all step values. The URL of
+	 * the operation has no placeholder, because its value would count for the limit of 1 request, which is the same number.
+	 */
+	@ParameterizedTest(name = "a new value of {0} characters")
+	@ValueSource(ints = { 5, 6 })
+	void runEndsAtTheStepWithNoValueWhenTheStepValuesHaveMoreCharactersThanTheLimitOfTheConnector(int length) {
+		answerJson(LOGIN_PATH, 200, "{\"session\": \"" + "s".repeat(length) + "\"}");
+		answerTheStatus();
+		List<Operation> steps = List.of(login(), session());
+		Operation operation = new Operation("getStatus", null, null,
+				new Request("GET", externalSystemUrl() + STATUS_PATH, List.of(), List.of(
+						new Header("X-Token", null, "{accessToken}"), new Header("X-Session", null, "{sessionId}")), null),
+				null, OK);
+
+		RunOutcome outcome = run.run(operation, steps, configWithLifetime(steps, 3600), connectorWith(new HeldSizes(1_000, 1_000, 100)),
+				new FakeKeptValues(Map.of("accessToken", "k".repeat(95))));
+
+		assertEquals(length == 5
+				? List.of(new Listed("login", true, null, null), new Listed("session", false, null, 200),
+						new Listed(null, false, null, 200))
+				: List.of(new Listed("login", true, null, null), new Listed("session", false, Reason.NO_VALUE, 200)),
+				listOf(outcome));
+	}
+
+	/**
+	 * The step has less than 500 bytes with its header. The token of 400 characters makes the request of the operation
+	 * larger than the limit of 700 bytes.
+	 */
+	@Test
+	void runListsTheOperationWithIncorrectValueAndDoesNotSendItWhenItIsLargerThanTheLimitOfTheConnector() {
+		answerJson(TOKEN_PATH, 200, tokenBody("\"" + "t".repeat(400) + "\""));
+
+		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"), List.of(login()),
+				connectorWith(new HeldSizes(700, 1_000, 1_000)));
+
+		assertAll(
+				() -> assertEquals(
+						List.of(new Requested("login", null, 200), new Requested(null, Reason.INCORRECT_VALUE, null)),
+						sentRequestsOf(outcome)),
+				() -> assertEquals(List.of("POST " + TOKEN_PATH), requestsAtTheExternalSystem()));
+	}
+
 	/** The run of the operation and the steps, with the config of {@link #configOf(List)}. */
 	private RunOutcome runOf(Operation operation, List<Operation> steps, ConnectorParts connector) {
 		return run.run(operation, steps, configOf(steps), connector);
@@ -1315,6 +1359,12 @@ class AuthenticationRunTest {
 	/** The connector with the URL of the external system, its accepted address and no proxy. */
 	private ConnectorParts connector() {
 		return new ConnectorParts(publicValues(), accepted(), protectedValues, LIMITS, Optional::empty);
+	}
+
+	/** The connector of {@link #connector()} with other sizes in the memory. */
+	private ConnectorParts connectorWith(HeldSizes held) {
+		return new ConnectorParts(publicValues(), accepted(), protectedValues,
+				new RequestLimits(LIMITS.timeout(), true, LIMITS.maxResponseBodyBytes(), held), Optional::empty);
 	}
 
 	private static Map<String, String> publicValues() {

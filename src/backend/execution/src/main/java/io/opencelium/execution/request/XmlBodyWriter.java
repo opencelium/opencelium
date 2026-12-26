@@ -3,7 +3,7 @@ package io.opencelium.execution.request;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import io.opencelium.common.invoker.Body;
 import io.opencelium.common.invoker.Field;
@@ -37,70 +37,69 @@ final class XmlBodyWriter implements BodyWriter {
 	private static final int REPLACEMENT = 0xFFFD;
 
 	@Override
-	public RequestBody write(Body body, Function<String, String> itemValue) {
-		Optional<Element> root = root(body.fields(), itemValue);
-		StringBuilder xml = new StringBuilder();
+	public RequestBody write(Body body, UnaryOperator<String> fill, RequestText text) {
+		Optional<Element> root = root(body.fields(), fill);
 		if (root.isPresent()) {
-			xml.append(DECLARATION);
-			append(root.get(), xml);
+			text.append(DECLARATION);
+			append(root.get(), text);
 		}
-		return new RequestBody(body.contentType(), xml.toString());
+		return new RequestBody(body.contentType(), text.text());
 	}
 
 	/** The first top-level field with a name is the root element; it is in the document also without a value. */
-	private static Optional<Element> root(List<Field> fields, Function<String, String> itemValue) {
+	private static Optional<Element> root(List<Field> fields, UnaryOperator<String> fill) {
 		if (fields == null) {
 			return Optional.empty();
 		}
 		for (Field field : fields) {
 			if (field.name() != null) {
 				Element empty = new Element(field.name(), List.of(), null, List.of());
-				return Optional.of(FieldShape.isObject(field.type()) ? object(field.name(), field.fields(), itemValue)
-						: elements(field, itemValue).stream().findFirst().orElse(empty));
+				return Optional.of(FieldShape.isObject(field.type()) ? object(field.name(), field.fields(), fill)
+						: elements(field, fill).stream().findFirst().orElse(empty));
 			}
 		}
 		return Optional.empty();
 	}
 
 	/** The elements that a field gives: none, 1, or for an array 1 for each indexed field and for its items. */
-	private static List<Element> elements(Field field, Function<String, String> itemValue) {
+	private static List<Element> elements(Field field, UnaryOperator<String> fill) {
 		if (field.name() == null) {
 			return List.of();
 		}
 		if (FieldShape.isArray(field.type())) {
 			List<Element> elements = new ArrayList<>();
 			for (Field indexed : FieldShape.indexed(field.fields())) {
-				elements.addAll(elements(indexed, itemValue));
+				elements.addAll(elements(indexed, fill));
 			}
-			elements.addAll(elements(field.name(), field.items(), itemValue));
+			elements.addAll(elements(field.name(), field.items(), fill));
 			return elements;
 		}
 		if (FieldShape.isObject(field.type())) {
-			Element element = object(field.name(), field.fields(), itemValue);
+			Element element = object(field.name(), field.fields(), fill);
 			return FieldShape.isRequired(field) || element.hasContent() ? List.of(element) : List.of();
 		}
-		return DefaultValue.text(field.value(), itemValue)
+		return DefaultValue.text(field.value(), fill)
 			.map(text -> List.of(new Element(field.name(), List.of(), text, List.of())))
 			.orElse(List.of());
 	}
 
 	/** The elements that the shape of the elements of an array gives, with the name of the array. */
-	private static List<Element> elements(String name, Items items, Function<String, String> itemValue) {
+	private static List<Element> elements(String name, Items items, UnaryOperator<String> fill) {
 		if (items == null) {
 			return List.of();
 		}
 		if (FieldShape.isObject(items.type())) {
-			Element element = object(name, items.fields(), itemValue);
+			Element element = object(name, items.fields(), fill);
 			return element.hasContent() ? List.of(element) : List.of();
 		}
 		if (FieldShape.isArray(items.type())) {
-			return elements(name, items.items(), itemValue);
+			return elements(name, items.items(), fill);
 		}
 		return List.of();
 	}
 
 	/** The element with the attributes, the text and the child elements of the child fields. */
-	private static Element object(String name, List<Field> fields, Function<String, String> itemValue) {
+	private static Element object(String name, List<Field> fields, UnaryOperator<String> fill) {
 		List<Attribute> attributes = new ArrayList<>();
 		List<Element> children = new ArrayList<>();
 		String text = null;
@@ -111,21 +110,21 @@ final class XmlBodyWriter implements BodyWriter {
 					continue;
 				}
 				if (TEXT_FIELD.equals(fieldName)) {
-					text = DefaultValue.text(field.value(), itemValue).orElse(text);
+					text = DefaultValue.text(field.value(), fill).orElse(text);
 				}
 				else if (fieldName.charAt(0) == ATTRIBUTE_MARK) {
-					DefaultValue.text(field.value(), itemValue)
+					DefaultValue.text(field.value(), fill)
 						.ifPresent(value -> attributes.add(new Attribute(fieldName.substring(1), value)));
 				}
 				else {
-					children.addAll(elements(field, itemValue));
+					children.addAll(elements(field, fill));
 				}
 			}
 		}
 		return new Element(name, attributes, text, children);
 	}
 
-	private static void append(Element element, StringBuilder xml) {
+	private static void append(Element element, RequestText xml) {
 		xml.append('<').append(element.name());
 		for (Attribute attribute : element.attributes()) {
 			xml.append(' ').append(attribute.name()).append("=\"");
@@ -150,7 +149,7 @@ final class XmlBodyWriter implements BodyWriter {
 	 * Appends the text with the markup characters as entities. A carriage return, and in an attribute value a tab and a
 	 * line feed too, are character references, because a reader changes the plain characters to a space or a line feed.
 	 */
-	private static void appendEscaped(String text, boolean attribute, StringBuilder xml) {
+	private static void appendEscaped(String text, boolean attribute, RequestText xml) {
 		text.codePoints().forEach(character -> {
 			switch (character) {
 				case '&' -> xml.append("&amp;");

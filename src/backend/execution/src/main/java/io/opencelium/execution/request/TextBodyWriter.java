@@ -1,6 +1,6 @@
 package io.opencelium.execution.request;
 
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import io.opencelium.common.invoker.Body;
 
@@ -11,7 +11,7 @@ import io.opencelium.common.invoker.Body;
 final class TextBodyWriter implements BodyWriter {
 
 	@Override
-	public RequestBody write(Body body, Function<String, String> itemValue) {
+	public RequestBody write(Body body, UnaryOperator<String> fill, RequestText text) {
 		return new RequestBody(body.contentType(), "");
 	}
 

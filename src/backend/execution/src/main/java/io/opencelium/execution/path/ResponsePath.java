@@ -158,15 +158,26 @@ public final class ResponsePath {
 	 */
 	static Optional<Map<InvokerPath, String>> valueTexts(List<InvokerPath> paths, List<InvokerPath> optionalPaths,
 			ReceivedResponse response, EvaluationGuard guard) {
+		return valueTexts(paths, optionalPaths, response, MAX_VALUE_CHARACTERS, guard);
+	}
+
+	/**
+	 * Reads the texts as {@link #valueTexts(List, List, ReceivedResponse, EvaluationGuard)} does, with another limit of
+	 * their characters.
+	 *
+	 * @param maxCharacters the most characters that the texts have together, in place of {@value #MAX_VALUE_CHARACTERS}
+	 */
+	static Optional<Map<InvokerPath, String>> valueTexts(List<InvokerPath> paths, List<InvokerPath> optionalPaths,
+			ReceivedResponse response, long maxCharacters, EvaluationGuard guard) {
 		ReadableResponse readable = new ReadableResponse(response, guard);
 		Map<InvokerPath, String> texts = new LinkedHashMap<>();
-		int characters = 0;
+		long characters = 0;
 		for (InvokerPath path : paths) {
 			if (texts.containsKey(path)) {
 				continue;
 			}
 			Optional<String> text = readable.firstScalarText(path);
-			if (text.isEmpty() || text.get().length() > MAX_VALUE_CHARACTERS - characters) {
+			if (text.isEmpty() || text.get().length() > maxCharacters - characters) {
 				return Optional.empty();
 			}
 			texts.put(path, text.get());
@@ -177,7 +188,7 @@ public final class ResponsePath {
 				continue;
 			}
 			Optional<String> text = readable.firstScalarText(path);
-			if (text.isPresent() && text.get().length() <= MAX_VALUE_CHARACTERS - characters) {
+			if (text.isPresent() && text.get().length() <= maxCharacters - characters) {
 				texts.put(path, text.get());
 				characters += text.get().length();
 			}

@@ -3,15 +3,14 @@ package io.opencelium.execution.request;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriUtils;
@@ -50,6 +49,10 @@ import io.opencelium.common.invoker.Request;
  * prepared request but an {@link IllegalArgumentException}. The comparison of the address before the build reads the
  * public values alone and has its own count with the same limit ({@link RequestAddress#of}): a URL whose public values
  * are above it gives no address, before the builder reads a protected value.
+ * <p>
+ * A caller can give a smaller limit for these characters, and a largest size for the full request, also with the fixed text
+ * of the invoker ({@link HeldSizes}). The builder counts each filled text when it makes the text, so all filled texts
+ * together never go above that size. It also counts the request as it is at the end, with each name, escape and header.
  */
 @Component(RequestBuilder.BEAN_NAME)
 public final class RequestBuilder {
@@ -92,7 +95,7 @@ public final class RequestBuilder {
 	}
 
 	/**
-	 * Builds the request as {@link #prepare(Request, SharedConnector, Supplier, StepItemValues)} does, for a caller with 1
+	 * Builds the request as {@link #prepare(Request, SharedConnector, Supplier, StepItemValues, HeldSizes)} does, for a caller with 1
 	 * request of the connector.
 	 *
 	 * @param request           the request of the operation or of the authentication step
@@ -106,7 +109,7 @@ public final class RequestBuilder {
 	public RequestPreparation prepare(Request request, List<ConfigItem> config, Map<String, String> publicValues,
 			Set<String> acceptedAddresses, Supplier<Map<String, String>> protectedValues, StepItemValues stepValues) {
 		return prepare(request, new SharedConnector(config, List.of(), publicValues, acceptedAddresses), protectedValues,
-				stepValues);
+				stepValues, HeldSizes.OF_A_RUN);
 	}
 
 	/**
@@ -122,11 +125,14 @@ public final class RequestBuilder {
 	 * @param protectedValues gives the text of each protected item of the connector, by item name; called 1 time,
 	 *                        and only when the address of the request is an accepted address
 	 * @param stepValues      the values of the step items, by item name
+	 * @param held            the sizes that the request can have in the memory
 	 * @return the prepared request, no address, or the new address
-	 * @throws IllegalArgumentException as {@link #prepare(Request, List, Map, Set, Supplier)} does
+	 * @throws RequestSizeException     when the request is larger than {@link HeldSizes#requestBytes()}
+	 * @throws IllegalArgumentException as {@link #prepare(Request, List, Map, Set, Supplier)} does, with
+	 *                                  {@link HeldSizes#valueCharacters()} as the limit of the characters
 	 */
 	public RequestPreparation prepare(Request request, SharedConnector connector,
-			Supplier<Map<String, String>> protectedValues, StepItemValues stepValues) {
+			Supplier<Map<String, String>> protectedValues, StepItemValues stepValues, HeldSizes held) {
 		Optional<RequestAddress> compared = RequestAddress.of(request.url(), connector);
 		if (compared.isEmpty()) {
 			return new RequestPreparation.NoAddress();
@@ -134,46 +140,67 @@ public final class RequestBuilder {
 		if (!connector.acceptedAddresses().contains(compared.get().text())) {
 			return new RequestPreparation.NewAddress(compared.get());
 		}
-		ItemValues values = new ItemValues(connector, protectedValues.get(), stepValues.values());
-		Function<String, String> itemValue = values::valueOf;
-		Optional<URI> uri = uriOf(request, values);
+		RequestBytes size = new RequestBytes(held.requestBytes());
+		ItemValues values = new ItemValues(connector, protectedValues.get(), stepValues.values(), held.valueCharacters());
+		UnaryOperator<String> fill = fillOf(values, held.requestBytes());
+		Optional<URI> uri = uriOf(request, values, fill, size);
 		if (uri.isEmpty() || !compared.equals(RequestAddress.of(uri.get().toString(), List.of(), Map.of()))) {
 			return new RequestPreparation.NoAddress();
 		}
-		Map<String, String> headers = headersOf(request, itemValue);
+		Map<String, String> headers = headersOf(request, fill, size);
 		Optional<RequestBody> body = request.schema() == null ? Optional.empty()
-				: RequestBody.of(request.schema(), itemValue);
-		body.ifPresent(present -> headers.put(CONTENT_TYPE, present.contentType()));
+				: RequestBody.of(request.schema(), fill, size);
+		body.ifPresent(present -> {
+			size.addHeader(CONTENT_TYPE, present.contentType());
+			headers.put(CONTENT_TYPE, present.contentType());
+		});
 		return new RequestPreparation.Prepared(
 				new PreparedRequest(request.method(), uri.get(), headers, body.map(RequestBody::text).orElse(null)));
 	}
 
 	/**
+	 * Gives a text of the invoker with the values of the items. The parts of a request need all their texts before the
+	 * request has its first byte, for example the tree of a JSON body. So the filled texts have a count of their own with
+	 * the largest size of the request. No text gets shorter in the request, except a number or a boolean of a JSON body,
+	 * for example with spaces around it.
+	 */
+	private static UnaryOperator<String> fillOf(ItemValues values, long maxBytes) {
+		RequestBytes texts = new RequestBytes(maxBytes);
+		return text -> {
+			String filled = PlaceholderText.replacePlaceholders(text, values::valueOf);
+			texts.add(filled);
+			return filled;
+		};
+	}
+
+	/**
 	 * The URL with the values of the items, the path parameters and the query parameters; empty when it does not
 	 * parse. The path can name 1 path parameter many times, so each copy of its value goes through the count of
-	 * {@link ItemValues}.
+	 * {@link ItemValues}. The URL counts for the size of the request.
 	 */
-	private static Optional<URI> uriOf(Request request, ItemValues values) {
-		Function<String, String> itemValue = values::valueOf;
+	private static Optional<URI> uriOf(Request request, ItemValues values, UnaryOperator<String> fill,
+			RequestBytes size) {
 		List<Parameter> params = request.params() == null ? List.of() : request.params();
 		Map<String, String> pathValues = new HashMap<>();
-		List<String> query = new ArrayList<>();
 		for (Parameter parameter : params) {
-			Optional<String> text = DefaultValue.text(parameter.value(), itemValue);
-			if (text.isPresent() && PATH.equals(parameter.in())) {
-				pathValues.put(parameter.name(), encoded(text.get()));
-			}
-			else if (text.isPresent() && QUERY.equals(parameter.in())) {
-				query.add(encoded(parameter.name()) + "=" + encoded(text.get()));
+			if (PATH.equals(parameter.in())) {
+				DefaultValue.text(parameter.value(), fill)
+					.ifPresent(text -> pathValues.put(parameter.name(), encoded(text)));
 			}
 		}
-		String url = RequestUrl.fill(request.url(), text -> PlaceholderText.replacePlaceholders(text, itemValue),
-				pathValues, values::counted);
-		if (!query.isEmpty()) {
-			url = url + (url.indexOf('?') < 0 ? "?" : "&") + String.join("&", query);
+		String filled = RequestUrl.fill(request.url(), fill, pathValues, values::counted);
+		RequestText url = new RequestText(size).append(filled);
+		char separator = filled.indexOf('?') < 0 ? '?' : '&';
+		for (Parameter parameter : params) {
+			Optional<String> text = QUERY.equals(parameter.in()) ? DefaultValue.text(parameter.value(), fill)
+					: Optional.empty();
+			if (text.isPresent()) {
+				url.append(separator).append(encoded(parameter.name())).append('=').append(encoded(text.get()));
+				separator = '&';
+			}
 		}
 		try {
-			return Optional.of(new URI(url));
+			return Optional.of(new URI(url.text()));
 		}
 		catch (URISyntaxException notAUri) {
 			return Optional.empty();
@@ -186,14 +213,16 @@ public final class RequestBuilder {
 	}
 
 	/** Each header with a value, but no header that the HTTP client sets itself. */
-	private static Map<String, String> headersOf(Request request, Function<String, String> itemValue) {
+	private static Map<String, String> headersOf(Request request, UnaryOperator<String> fill, RequestBytes size) {
 		Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 		if (request.headers() == null) {
 			return headers;
 		}
 		for (Header header : request.headers()) {
 			if (header.value() != null && !RequestHeaders.isWrittenByTheHttpClient(header.name())) {
-				headers.put(header.name(), PlaceholderText.replacePlaceholders(header.value(), itemValue));
+				String value = fill.apply(header.value());
+				size.addHeader(header.name(), value);
+				headers.put(header.name(), value);
 			}
 		}
 		return headers;

@@ -33,7 +33,7 @@ Each other case is an error.
 - In `url`, the engine encodes only the characters that a URL does not permit, and a `#` in the value of a placeholder or of a reference (assumption). Without this rule, the value `7#a` cuts off the rest of the URL. A username or a password in it is an error (assumption), because a URL is no safe place for a credential.
 - A header value with a control character or one outside ISO-8859-1 is an error (assumption).
 - A number has no exponent in its `text` form: `1e3` gives `1000`. More than 1,000 digits are an error (assumption). In a text with other characters, the code is `above-limit`, as in a calculation.
-- The parameters, the headers and a form body give 10,485,760 characters or less together (assumption). The limit of a request of a connector has the same number. The encoded path and query of `url` have this limit alone (assumption). The field that goes above a limit is incorrect, and the engine examines no field after it. Thus a small node cannot fill the memory with a value that it repeats.
+- The parameters, the headers and a form body give 10,485,760 characters or less together (assumption). In a run, the limit of a request of a connector has the same number. The encoded path and query of `url` have this limit alone (assumption). The field that goes above a limit is incorrect, and the engine examines no field after it. Thus a small node cannot fill the memory with a value that it repeats.
 - The engine reads no reference and replaces no placeholder in a value of the run or of an item.
 - A backslash before a placeholder of an existing item gives the text of the placeholder: `\{token}` gives `{token}` (assumption). In `url`, a `:name` in this text is a path parameter. In the other fields than `url`, each other backslash stays. The filled request for the later nodes has the text without the backslash, and a placeholder stays its text there (assumption). It has no start value of the invoker (assumption).
 
@@ -69,7 +69,7 @@ Each other format is an error. The body uses UTF-8 (assumption).
 - The engine follows no redirect.
 - The methods `CONNECT` and `TRACE` are errors (assumption). `CONNECT` opens a tunnel, and an answer to `TRACE` can repeat the credentials of the proxy.
 - A header that the HTTP client writes itself, for example `Host`, has no effect. A secret global variable there gives no error, also in an `operation` node, because the engine does not get its value (assumption).
-- The setting `runs.max-response-size-mb` (execution-data spec) limits the response body, for all pages together. A larger body gives `too-large`, but `status-code` comes first, as in a connector test: it tells more about the cause. An authentication step has the limit of a connector test (assumption).
+- The setting `runs.max-response-size-mb` (execution-data spec) limits the response body, for all pages together. A larger body gives `too-large`, but `status-code` comes first, as in a connector test: it tells more about the cause. An authentication step has the limit 10 MB (assumption).
 
 **The paging.** The invokers-pagination spec gives the paging kinds, the last page and the 1 response. An empty body gives the last page. The node gives the start value, or else the invoker (assumption). The installation setting `runs.max-pages` limits the pages of 1 node: `10000` by default, 1 to 100000.
 
