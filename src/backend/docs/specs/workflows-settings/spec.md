@@ -28,7 +28,7 @@ Each field is optional (assumption: the names). A field in `settings` is a **cho
 |---|---|---|---|
 | `timeZone` | The time zone of the schedules and of the date functions | A zone name | The time zone of the tenant |
 | `maxDurationSeconds` | The longest run time. A longer run fails. | A whole number from 1 to the admin limit | The admin limit |
-| `secondStart` | The result of a second start | `parallel`, `wait`, `skip` | See the second start |
+| `secondStart` | The result of a second start | `parallel`, `wait`, `skip` | `parallel` |
 | `fullLog.enabled` | The run log keeps the requests and the responses | `true`, `false` | `false` |
 | `fullLog.keepSuccessful` | The number of full logs of successful runs that core keeps | A whole number from 0 to the admin limit | `2` |
 | `fullLog.keepFailed` | The same number for failed runs | A whole number from 0 to the admin limit | `3` |
@@ -42,7 +42,7 @@ Each field is optional (assumption: the names). A field in `settings` is a **cho
 - `wait`: the new run starts after the open run.
 - `skip`: the new run does not start.
 
-A choice applies to each start that is not a test run: from a schedule, from a webhook and from an OpenCelium user. Without a choice, a start from a schedule uses `skip`, because the next start does the same work. The 2 other starts use `wait`, because a skipped start loses the data of a webhook.
+A choice applies to each start that is not a test run: from a schedule, from a webhook and from an OpenCelium user. Without a choice, each of these starts uses `parallel`, because a workflow with a run of 10 minutes can start each 2 minutes.
 
 **The admin settings.** An admin changes them through the settings API. The first is a tenant setting, because each tenant has its own schedules (proxy spec). The 3 others are installation settings (settings-and-secrets spec):
 
@@ -75,7 +75,7 @@ The names, the default `10` and the smallest values are assumptions (assumption)
 
 - A read of 1 workflow gives 2 fields, and the list gives none of them. `settings` has the choices as saved, and no default. Without a choice, it is `{}`.
 - `appliedSettings` has the **applied settings**: the choice, the admin limit or the default. The next run that is not a test run uses them. The make and `PUT` ignore this field, so a default does not become a choice.
-- In `appliedSettings`, `secondStart` always has 1 value for each of the 3 kinds of start. A choice gives the 3 the same value.
+- In `appliedSettings`, `secondStart` is 1 text, and it applies to the 3 kinds of start.
 - `PUT` replaces all choices. Thus a `PUT` without `settings` removes each choice.
 - `PATCH` also accepts the path `/settings` and the paths below it.
 - A changed choice changes the revision number (decision 40).
@@ -88,7 +88,7 @@ A read of a workflow with 1 choice:
   "appliedSettings": {
     "timeZone": "Europe/Berlin",
     "maxDurationSeconds": 600,
-    "secondStart": { "schedule": "skip", "webhook": "wait", "user": "wait" },
+    "secondStart": "parallel",
     "fullLog": { "enabled": false, "keepSuccessful": 2, "keepFailed": 3 }
   }
 }
@@ -117,7 +117,7 @@ A read of a workflow with 1 choice:
   3. A `maxDurationSeconds` of 0 gives an error.
 
 - **WFS-09** Given a workflow without a choice, when its owner reads it, then `appliedSettings` must give each default.
-  1. `timeZone` is the time zone of the tenant.
+  1. `timeZone` is the time zone of the tenant, and `secondStart` is `parallel`.
   2. A choice above a lowered limit gives the limit.
   3. A `PUT` with `appliedSettings` keeps no choice from it.
 

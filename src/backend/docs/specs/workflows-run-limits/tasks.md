@@ -9,14 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 Before task 3, 1 mechanical PR moves the classes of `core.dispatch` into the packages of the plan. It is not in this list.
 
 ## Task 1: feat(core): start a second run in parallel by default
-- **Criteria:** WRL-06 (the default), WFS-09 of workflows-settings
-- **Read:** plan: Interfaces and contracts (the endpoints, the other specs); architecture: 3.4 (workflow settings), decision 43
-- **Function:** The read of a workflow shows 1 value for the second start. The PR changes the workflows-settings spec.
-- **Tests:** AppliedSettingsTest (unit, `core.workflow.settings`); AppliedSettingsIntegrationTest (full application, `core.workflow.store`)
-- **Hand test:** 1. Make a workflow without settings and read it; expect `parallel` as 1 text in `appliedSettings`. 2. Save it with `skip`; expect `skip` as 1 text.
-- **Size:** approximately 120 lines
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** WRL-06 (the default), WFS-09 of workflows-settings. **Status:** done
 
 ## Task 2: feat(execution): fail a run after its longest run time
 - **Criteria:** WRL-08

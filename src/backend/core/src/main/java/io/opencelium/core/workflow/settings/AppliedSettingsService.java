@@ -5,7 +5,6 @@ import java.time.ZoneId;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.shared.AppliedSettings;
-import io.opencelium.core.workflow.shared.AppliedSettings.SecondStarts;
 import io.opencelium.core.workflow.shared.SecondStart;
 import io.opencelium.core.workflow.shared.WorkflowSettings;
 
@@ -16,11 +15,10 @@ import io.opencelium.core.workflow.shared.WorkflowSettings;
 public class AppliedSettingsService {
 
 	/**
-	 * The second start of a workflow without a choice. The next start from a schedule does the same work, so core can skip
-	 * one. A skipped start from a webhook or from an OpenCelium user would lose its data.
+	 * The second start of a workflow without a choice. The new run does not wait for the open run, so a workflow with a
+	 * run of 10 minutes can start each 2 minutes.
 	 */
-	private static final SecondStarts DEFAULT_SECOND_STARTS = new SecondStarts(SecondStart.SKIP, SecondStart.WAIT,
-			SecondStart.WAIT);
+	private static final SecondStart DEFAULT_SECOND_START = SecondStart.PARALLEL;
 
 	private static final int DEFAULT_KEEP_SUCCESSFUL = 2;
 
@@ -64,7 +62,7 @@ public class AppliedSettingsService {
 	public AppliedSettings applied(WorkflowSettings choices, AdminSettings admin) {
 		return new AppliedSettings(timeZone(choices.timeZone(), admin.timeZone()),
 				maxDurationSeconds(choices.maxDurationSeconds(), admin.maxDurationSeconds()),
-				secondStarts(choices.secondStart()), fullLog(choices.fullLog(), admin));
+				secondStart(choices.secondStart()), fullLog(choices.fullLog(), admin));
 	}
 
 	/**
@@ -83,8 +81,8 @@ public class AppliedSettingsService {
 		return choice == null ? limit : Math.min(choice, limit);
 	}
 
-	private static SecondStarts secondStarts(SecondStart choice) {
-		return choice == null ? DEFAULT_SECOND_STARTS : new SecondStarts(choice, choice, choice);
+	private static SecondStart secondStart(SecondStart choice) {
+		return choice == null ? DEFAULT_SECOND_START : choice;
 	}
 
 	/** A full log that is not permitted keeps its numbers: they apply again when an installation admin permits it. */

@@ -79,7 +79,6 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
   - `too-many-waiting` as an error of a run
   - `starts-busy` and `runs.max-waiting-size-mb`, which do not exist
 - workflows-run: `start-too-late` for a run that had its turn and did not start.
-- workflows-settings: the defaults of `secondStart`, and its 3 values in `appliedSettings`.
 
 **Accepted risks.**
 

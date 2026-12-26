@@ -7,21 +7,10 @@ package io.opencelium.core.workflow.shared;
  * @param timeZone           the time zone of the schedules and of the date functions: a zone name, or an offset when
  *                           the host of core has no zone name
  * @param maxDurationSeconds the longest run time in seconds; the largest admin limit needs 64 bits
- * @param secondStart        the result of a second start for each kind of start
+ * @param secondStart        the result of a second start, the same for each kind of start that is not a test run
  * @param fullLog            the settings of the full log
  */
-public record AppliedSettings(String timeZone, long maxDurationSeconds, SecondStarts secondStart, FullLog fullLog) {
-
-	/**
-	 * The result of a second start for each kind of start that is not a test run.
-	 *
-	 * @param schedule the result for a start from a schedule
-	 * @param webhook  the result for a start from a webhook
-	 * @param user     the result for a start from an OpenCelium user
-	 */
-	public record SecondStarts(SecondStart schedule, SecondStart webhook, SecondStart user) {
-
-	}
+public record AppliedSettings(String timeZone, long maxDurationSeconds, SecondStart secondStart, FullLog fullLog) {
 
 	/**
 	 * The settings of the full log, which has the requests and the responses of a run.
