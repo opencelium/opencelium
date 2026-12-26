@@ -1,4 +1,4 @@
-package io.opencelium.execution.script;
+package io.opencelium.execution.script.quickjs;
 
 import java.time.Duration;
 import java.util.List;
@@ -16,6 +16,11 @@ import java.util.function.LongSupplier;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+
+import io.opencelium.execution.script.InputName;
+import io.opencelium.execution.script.ScriptCheck;
+import io.opencelium.execution.script.ScriptEngine;
+import io.opencelium.execution.script.WaitBudget;
 
 /**
  * The script engine with QuickJS in a sandbox. It is no Spring component, because core makes it only in the self-host mode

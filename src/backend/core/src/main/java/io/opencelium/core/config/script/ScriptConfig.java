@@ -4,8 +4,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 
-import io.opencelium.execution.script.QuickJsScriptEngine;
 import io.opencelium.execution.script.ScriptEngine;
+import io.opencelium.execution.script.quickjs.QuickJsScriptEngine;
 
 /**
  * The script engine of the installation: QuickJS in the process of core, only in the self-host mode. In the cloud mode,

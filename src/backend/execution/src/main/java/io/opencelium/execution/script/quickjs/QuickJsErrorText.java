@@ -1,7 +1,9 @@
-package io.opencelium.execution.script;
+package io.opencelium.execution.script.quickjs;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import io.opencelium.execution.script.ScriptCheck;
 
 /**
  * The error output of QuickJS after a compile that failed. It is a text for a person, and a new version of QuickJS can

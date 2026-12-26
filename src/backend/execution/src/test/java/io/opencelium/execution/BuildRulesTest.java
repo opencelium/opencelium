@@ -27,7 +27,7 @@ import com.tngtech.archunit.lang.EvaluationResult;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.UrlResource;
 
-import io.opencelium.execution.script.QuickJsScriptEngine;
+import io.opencelium.execution.script.quickjs.QuickJsScriptEngine;
 
 import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;

@@ -79,7 +79,7 @@ import io.opencelium.core.authz.StoredSender;
 import io.opencelium.core.secrets.keys.DekAccess;
 import io.opencelium.core.secrets.keys.DekWrapper;
 import io.opencelium.core.secrets.keys.RootKey;
-import io.opencelium.execution.script.QuickJsScriptEngine;
+import io.opencelium.execution.script.quickjs.QuickJsScriptEngine;
 
 import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.base.DescribedPredicate.not;
