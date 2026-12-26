@@ -118,6 +118,11 @@ public final class TenantDocuments {
 		return found;
 	}
 
+	/** Each document of the current tenant that matches the condition, for the action. */
+	public <T extends TenantDocument> void forEach(Class<T> type, Criteria condition, Consumer<T> action) {
+		find(type, condition).forEach(action);
+	}
+
 	/**
 	 * The named fields of each document of the current tenant that matches the condition, in the order of the sort.
 	 * The database gives only the ID and these fields, so that a read of a few small fields of large documents does not
