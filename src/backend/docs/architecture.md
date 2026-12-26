@@ -350,6 +350,7 @@ The settings API gives the settings of the 2 owners. The rule "installation admi
 | Connector credentials | 2 | Secret |
 | Value of a secret global variable | 2 | Secret of the tenant (decision 64) |
 | Default LOOP parallelism | 3 | Runtime setting |
+| Limits of the start of a run: the longest wait, the size of 1 job message, and the size of the job messages of all waiting runs together | 3 | Runtime setting (installation setting, [workflows-run-start spec](specs/workflows-run-start/spec.md)) |
 | Limits of the execution data: the size of a body, and the time and the memory of the evaluation of a path | 3 | Runtime setting (installation setting, decision 69) |
 | Limits of the calculation of an expression: the memory of the values and the time of 1 calculation | 3 | Runtime setting (installation setting, decision 71) |
 | Limit of the pages of 1 node | 3 | Runtime setting (installation setting, decision 76) |

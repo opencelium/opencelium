@@ -119,7 +119,9 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " connector or of a global variable.")
 	record Reason(@Schema(description = "The code of the reason. For the full run: owner-locked (the owner of the workflow"
 			+ " is locked or does not exist), start-too-late (the run did not start before its latest start time),"
-			+ " job-message-too-large (the data of the run is above its limit), data-not-readable (core cannot read or"
+			+ " job-message-too-large (the job message of the run or its data is above its limit), too-many-waiting (the job"
+			+ " messages of all waiting runs together are above their limit), transport-not-available (the settings have a"
+			+ " broker connection, and core cannot give the run to the broker), data-not-readable (core cannot read or"
 			+ " decrypt a secret of the run) or job-message-refused (the engine cannot open the job message of the run)."
 			+ " For 1 node: connector-not-usable"
 			+ " (no connector has the connector key of the node, or the owner of the workflow does not have the access"

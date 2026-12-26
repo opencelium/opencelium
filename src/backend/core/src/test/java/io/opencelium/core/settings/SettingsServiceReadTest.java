@@ -35,8 +35,9 @@ import static org.mockito.Mockito.when;
  * <p>
  * A feature reads a truth value in the same way. It also reads a text, and a text setting without a value and without a
  * default has no text. The text of a tenant setting is that of the current tenant. The read of a text refuses a secret
- * setting, and an error of a stored value that is no text does not show that value. Each read goes to the database, so
- * the next read gives a value that another core instance changed.
+ * setting, and an error of a stored value that is no text does not show that value. The read of a host follows the same
+ * rules for a setting with a host name or an IP address, and it refuses a text setting. Each read goes to the database,
+ * so the next read gives a value that another core instance changed.
  * <p>
  * The templates of the settings API give 1 template for each list setting, in the order of the setting keys: the
  * maximum number of items of the list, and the fields of 1 item of the list in their order, each with its default and
@@ -356,6 +357,50 @@ class SettingsServiceReadTest {
 		when(repository.installationValues()).thenReturn(Optional.empty());
 
 		assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(() -> settings.text(key));
+	}
+
+	@Test
+	void hostGivesTheStoredHostWhenTheDatabaseHasAValue() {
+		storeBroker("host", "rabbit.internal");
+
+		assertThat(settings.host(BrokerSettings.HOST.key())).contains("rabbit.internal");
+	}
+
+	@Test
+	void hostGivesNothingWhenTheSettingHasNoValueAndNoDefault() {
+		storePort(5673);
+
+		assertThat(settings.host(BrokerSettings.HOST.key())).isEmpty();
+	}
+
+	@Test
+	void hostGivesNothingWhenTheDatabaseValueIsRemovedAfterARead() {
+		storeBroker("host", "rabbit.internal");
+		Optional<String> before = settings.host(BrokerSettings.HOST.key());
+
+		when(repository.installationValues()).thenReturn(Optional.empty());
+
+		assertThat(before).as("the read before the change").contains("rabbit.internal");
+		assertThat(settings.host(BrokerSettings.HOST.key())).as("the read after the change").isEmpty();
+	}
+
+	@Test
+	void hostThrowsIllegalStateExceptionWithTheKeyAndWithoutTheValueWhenTheStoredValueIsNotAText() {
+		storeBroker("host", 77_310);
+
+		assertThatExceptionOfType(IllegalStateException.class)
+			.isThrownBy(() -> settings.host(BrokerSettings.HOST.key()))
+			.withMessageContaining(BrokerSettings.HOST.key())
+			.withMessageNotContaining("77310");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "broker.port", "broker.username", "broker.password", "remote.verified", "remote.accounts",
+			"remote.unknown" })
+	void hostThrowsIllegalArgumentExceptionWhenNoHostSettingHasTheKey(String key) {
+		when(repository.installationValues()).thenReturn(Optional.empty());
+
+		assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(() -> settings.host(key));
 	}
 
 	/** A settings service with only the setting definitions of the case. */
