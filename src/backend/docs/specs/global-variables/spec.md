@@ -38,6 +38,8 @@ Then only its owner and the tenant admin can use the global variable, in each wo
 
 Each limit is a fixed value. The sender must have access to each new workflow key of `workflows`. The workflow limit gives no access level. A deleted workflow stays in the workflow limit, so its delete does not open the global variable to other workflows.
 
+**The number.** An OpenCelium user can make a global variable only while it owns fewer than 500. This also applies to the tenant admin. The next make gets 409 with the code `too-many-global-variables`. The global variables of other owners do not count. Makes at the same time can give a few more, and the delete of another OpenCelium user can also give more (users-delete spec). These stay usable.
+
 **A secret global variable.** Its value is a text with 1 character or more, but not `****`. Core keeps it in the secret storage of the tenant (decision 33). Each response shows `****`, and no application log line holds a value of a global variable. An address with `http` is permitted (assumption).
 
 **The read.** It gives each field of the make, `key`, `owner` (username) and `access` (the access level of the sender), with the header `ETag`. Core makes the key. The list has the same fields, in name order (not case-sensitive), without pages. It leaves out a `value` larger than 1,024 bytes of JSON (assumption). `all=true` follows the connectors-access spec.
@@ -89,6 +91,7 @@ Core keeps the workflow with a warning in these cases:
   1. The sender is the owner. Another OpenCelium user gets 404.
   2. A name in use in the tenant gets 409.
   3. A deleted sender gets 401.
+  4. An owner of 500 global variables gets 409, and core keeps nothing. After a delete, the make gets 201.
 - **GLV-02** Given a secret global variable, when an OpenCelium user reads it, then `value` must be `****`.
   1. No application log line holds the value.
   2. A new address without `value` gets 400, also from the owner.

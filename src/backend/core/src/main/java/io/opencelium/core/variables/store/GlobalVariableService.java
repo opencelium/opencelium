@@ -46,6 +46,12 @@ import io.opencelium.core.variables.use.WorkflowKeyAccess;
  * the database decides if the name is in use, so that of 2 makes with the same name at the same time only 1 keeps its
  * global variable.
  * <p>
+ * A make also counts the global variables of its owner, before it writes a secret: the list has no pages, so 1 owner must
+ * not fill it with any number of entries. The global variables of several owners in 1 list have no limit together. Makes
+ * at the same time can pass this count together, so an owner can get a few more. An owner also gets more through the
+ * delete of another OpenCelium user, which moves the global variables of that user and must not fail. All of them stay
+ * usable, and only the next make is refused.
+ * <p>
  * The value of a secret global variable is 1 secret of the tenant, and the document holds only its secret ID. No
  * operation decrypts a secret, and each read form shows the mask. A write keeps a new secret before the document that
  * names it. It deletes a new secret when the write of the document keeps nothing or fails, a replaced or removed secret
@@ -95,6 +101,9 @@ public class GlobalVariableService implements SharedResource {
 
 	/** The largest size of a value in a list, in bytes of its JSON text: 1 KB. */
 	static final int LISTED_VALUE_MAX_BYTES = 1_024;
+
+	/** The largest number of global variables of 1 owner that a make gives. */
+	static final int MAX_OF_AN_OWNER = 500;
 
 	private static final long FIRST_REVISION = 1;
 
@@ -155,6 +164,9 @@ public class GlobalVariableService implements SharedResource {
 		}
 		if (fields.workflows() != null && !workflowAccess.keysWithoutAccess(owner, fields.workflows()).isEmpty()) {
 			return new MakeResult.UnknownWorkflow();
+		}
+		if (variables.countOfOwner(owner.userId()) >= MAX_OF_AN_OWNER) {
+			return new MakeResult.TooMany();
 		}
 		String key = newKey();
 		String secretId = fields.secret() ? secrets.keep(owner.tenantId(), (String) fields.value()) : null;

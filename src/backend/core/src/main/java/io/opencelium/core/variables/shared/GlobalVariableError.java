@@ -51,6 +51,14 @@ public enum GlobalVariableError {
 			"A global variable with this name exists. The comparison is not case-sensitive."),
 
 	/**
+	 * The OpenCelium user owns the largest number of global variables that a make permits, or more. The global variables
+	 * of other owners do not count, so the response shows nothing about them.
+	 */
+	TOO_MANY(HttpStatus.CONFLICT, "too-many-global-variables",
+			"The OpenCelium user owns the largest permitted number of global variables, or more. Delete global variables"
+					+ " until the number is lower, then make a new one."),
+
+	/**
 	 * The request adds a workflow key to the workflow limit, and no workflow of the current tenant has the key, or the
 	 * OpenCelium user has no access to the workflow. The 2 cases give this same response, so that it does not show that
 	 * the workflow exists. The text does not name the key. The code is the one of the workflow endpoints.
