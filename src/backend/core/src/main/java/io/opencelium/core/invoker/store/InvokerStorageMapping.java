@@ -180,32 +180,68 @@ final class InvokerStorageMapping {
 	}
 
 	/**
-	 * The paths of the stored fields that {@link #toSummary} reads: the invoker name, the owner and the ACL entries of
-	 * the invoker document, and the description, the tags and the ID of each operation in the parts. The ID of an
-	 * operation is the only field of an operation that the read takes, so that the requests, the responses and the
-	 * bodies of the operations stay in the database. The operations are in their own list, and the authentication steps
-	 * are in another one, so the steps are never read and never counted.
+	 * The stored fields that {@link #toSummary} reads as they are: the invoker name, the owner and the ACL entries.
 	 *
-	 * @return the paths, for a read of a few fields of an invoker document
+	 * @return the names, for a read of a few fields of an invoker document
 	 */
 	static String[] summaryFields() {
-		String parts = InvokerDocument.INVOKER + ".";
-		return new String[] { InvokerDocument.NAME, InvokerDocument.OWNER, InvokerDocument.ACL, parts + DESCRIPTION,
-				parts + TAGS, parts + OPERATIONS + "." + ID };
+		return new String[] { InvokerDocument.NAME, InvokerDocument.OWNER, InvokerDocument.ACL };
 	}
 
 	/**
-	 * @param fields a document with the fields of {@link #summaryFields()} as the database gives them back, and the
-	 *               invoker key
-	 * @return the summary of the invoker: the number of operations is the size of the stored list of operations, and an
-	 *         invoker without a stored list has 0
+	 * The fields of a summary that the database calculates from the parts of the invoker, because an invoker can have a
+	 * very long description, very many tags and very many operations: the start of the description, the first tags with
+	 * the start of each, and the number of operations. An invoker without a description gets no such field. The
+	 * description has 1 character more than the summary shows, so that {@link #toSummary} knows that the database cut
+	 * it. The operations and the authentication steps are 2 lists, so the steps are never counted.
+	 *
+	 * @return the expression of the database for each field, by its path in the invoker document
+	 */
+	static Map<String, Document> calculatedSummaryFields() {
+		String parts = InvokerDocument.INVOKER + ".";
+		String description = "$" + parts + DESCRIPTION;
+		Document isText = new Document("$eq", List.of(new Document("$type", description), "string"));
+		Document firstTags = new Document("$slice", List.of(listOrEmpty(parts + TAGS), InvokerSummary.MAX_TAGS));
+		return Map.of(parts + DESCRIPTION,
+				new Document("$cond",
+						List.of(isText, firstCharacters(description, InvokerSummary.MAX_DESCRIPTION_LENGTH + 1),
+								"$$REMOVE")),
+				parts + TAGS,
+				new Document("$map",
+						new Document("input", firstTags).append("in",
+								firstCharacters("$$this", InvokerSummary.MAX_TAG_LENGTH))),
+				parts + OPERATIONS, new Document("$size", listOrEmpty(parts + OPERATIONS)));
+	}
+
+	/** The expression for the first characters of a text; it counts code points and never cuts 1 in 2 parts. */
+	private static Document firstCharacters(String text, int length) {
+		return new Document("$substrCP", List.of(text, 0, length));
+	}
+
+	/** The expression for the stored list at the path, or an empty list without one. */
+	private static Document listOrEmpty(String path) {
+		return new Document("$cond", List.of(new Document("$isArray", "$" + path), "$" + path, List.of()));
+	}
+
+	/**
+	 * @param fields a document with the fields of {@link #summaryFields()} and of {@link #calculatedSummaryFields()} as
+	 *               the database gives them back, and the invoker key
+	 * @return the summary of the invoker; a description that the database cut ends with {@code …}
 	 * @throws IllegalStateException when a stored ACL entry is unreadable, as {@link StoredAclMapping#toRule} says
 	 */
 	static InvokerSummary toSummary(Document fields) {
-		Stored parts = new Stored(fields.get(InvokerDocument.INVOKER) instanceof Map<?, ?> stored ? stored : Map.of());
+		Stored parts = new Stored((Map<?, ?>) fields.get(InvokerDocument.INVOKER));
 		return new InvokerSummary(fields.getString(InvokerDocument.ID), fields.getString(InvokerDocument.NAME),
-				StoredAclMapping.toRule(fields), parts.text(DESCRIPTION), parts.texts(TAGS),
-				parts.count(OPERATIONS));
+				StoredAclMapping.toRule(fields), shortDescription(parts.text(DESCRIPTION)), parts.texts(TAGS),
+				parts.integer(OPERATIONS));
+	}
+
+	private static String shortDescription(String description) {
+		int length = InvokerSummary.MAX_DESCRIPTION_LENGTH;
+		if (description == null || description.codePointCount(0, description.length()) <= length) {
+			return description;
+		}
+		return description.substring(0, description.offsetByCodePoints(0, length)) + "…";
 	}
 
 	/**
@@ -517,11 +553,6 @@ final class InvokerStorageMapping {
 		List<String> texts(String name) {
 			List<?> values = (List<?>) fields.get(name);
 			return values == null ? null : values.stream().map(String.class::cast).toList();
-		}
-
-		/** The number of items of a list; 0 for a list that the document does not have. */
-		int count(String name) {
-			return fields.get(name) instanceof List<?> values ? values.size() : 0;
 		}
 
 		<T> List<T> list(String name, Function<Stored, T> toPart) {

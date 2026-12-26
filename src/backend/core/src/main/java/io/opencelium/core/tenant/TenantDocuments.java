@@ -62,7 +62,8 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * fields, in the order of a sort that the database makes, so that a caller that needs a few small fields of large
  * documents never holds the large documents. When the named fields of all matching documents together can be too
  * large for the memory, a second form of this read gives the documents to an action, 1 after the other, and collects
- * none of them.
+ * none of them. When 1 field alone can be too large, a third form also gives fields that the database calculates, for
+ * example the start of a long text.
  * <p>
  * The templates of this class are not Spring beans: entity callbacks and mapping events of Spring Data do not run for
  * tenant documents. A feature that needs them, for example auditing, gives the templates the application context
@@ -157,11 +158,39 @@ public final class TenantDocuments {
 
 	/**
 	 * The named fields and the calculated fields of each document of the current tenant that matches the condition, in the
-	 * order of the sort.
+	 * order of the sort, for documents with a field that can be too large for the memory. The database calculates a
+	 * small value from such a field, for example the start of a text or the size of a list, and gives only that value.
+	 * <p>
+	 * The database calculates the fields before the sort, so that the sort holds only the small documents. A find with
+	 * the same expressions sorts first and holds each whole document. So the sort sees only the named and the calculated
+	 * fields, and its fields must be among them.
+	 *
+	 * @param sort       the order of the result; {@link Sort#unsorted()} gives no order
+	 * @param calculated the expression of the database for each calculated field, by the path of the field in the result.
+	 *                   The paths and the expressions use the names of the stored fields, and they must hold no value of
+	 *                   a request
+	 * @param fields     the names of the fields of the document type; at least 1, as in {@link #findFields}
+	 * @return each matching document with its field {@code _id}, the named fields that it has and the calculated fields,
+	 *         and no other field
+	 * @throws IllegalArgumentException when no field is named
 	 */
 	public List<Document> findCalculatedFields(Class<? extends TenantDocument> type, Criteria condition, Sort sort,
 			Map<String, Document> calculated, String... fields) {
-		throw new UnsupportedOperationException("not implemented");
+		Objects.requireNonNull(calculated, "calculated");
+		Query shape = shapeOf(sort, fields);
+		Scope scope = scope(type, condition);
+		Document projection = new Document(scope.store().mapFields(type, shape));
+		projection.putAll(calculated);
+		Document order = scope.store().mapSort(type, shape);
+		List<Document> stages = new ArrayList<>();
+		stages.add(new Document("$match", scope.filter()));
+		stages.add(new Document("$project", projection));
+		if (!order.isEmpty()) {
+			stages.add(new Document("$sort", order));
+		}
+		List<Document> found = new ArrayList<>();
+		scope.store().template().execute(type, collection -> collection.aggregate(stages).into(found));
+		return found;
 	}
 
 	/**
@@ -187,14 +216,8 @@ public final class TenantDocuments {
 	/** @param answerSize the most documents in 1 answer, or {@link #CHOSEN_BY_THE_DATABASE} */
 	private void readFields(Class<? extends TenantDocument> type, Criteria condition, Sort sort, int answerSize,
 			Consumer<Document> action, String... fields) {
-		Objects.requireNonNull(sort, "sort");
-		Objects.requireNonNull(fields, "fields");
-		if (fields.length == 0) {
-			throw new IllegalArgumentException("A read of fields names at least 1 field.");
-		}
+		Query shape = shapeOf(sort, fields);
 		Scope scope = scope(type, condition);
-		Query shape = new Query().with(sort);
-		shape.fields().include(fields);
 		Document projection = scope.store().mapFields(type, shape);
 		Document order = scope.store().mapSort(type, shape);
 		scope.store().template().execute(type, collection -> {
@@ -204,6 +227,18 @@ public final class TenantDocuments {
 			giveEach(order.isEmpty() ? read : read.sort(order), action);
 			return null;
 		});
+	}
+
+	/** @throws IllegalArgumentException when no field is named */
+	private static Query shapeOf(Sort sort, String... fields) {
+		Objects.requireNonNull(sort, "sort");
+		Objects.requireNonNull(fields, "fields");
+		if (fields.length == 0) {
+			throw new IllegalArgumentException("A read of fields names at least 1 field.");
+		}
+		Query shape = new Query().with(sort);
+		shape.fields().include(fields);
+		return shape;
 	}
 
 	/** An action that throws must not leave the cursor open in the database. */

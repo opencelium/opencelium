@@ -424,13 +424,14 @@ class InvokerRepository implements MovableResources {
 	}
 
 	/**
-	 * Reads only the fields of the summary: the invoker name, the owner, the ACL entries, the description, the tags and
-	 * the IDs of the operations. Of the operations the database gives only their IDs, so that the requests, the
-	 * responses and the bodies of the operations stay in the database.
+	 * Reads only the fields of the summary. The database shortens the description and the tags and counts the
+	 * operations: nothing limits these parts of 1 invoker except its full size, and the parts of many invokers together
+	 * would fill the memory of core for each tenant.
 	 */
 	private List<InvokerSummary> summariesMatching(Criteria condition) {
 		return documents
-			.findFields(InvokerDocument.class, condition, BY_NAME, withSortKey(InvokerStorageMapping.summaryFields()))
+			.findCalculatedFields(InvokerDocument.class, condition, BY_NAME,
+					InvokerStorageMapping.calculatedSummaryFields(), withSortKey(InvokerStorageMapping.summaryFields()))
 			.stream()
 			.map(InvokerStorageMapping::toSummary)
 			.toList();
