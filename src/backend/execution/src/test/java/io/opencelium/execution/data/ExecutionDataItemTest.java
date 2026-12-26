@@ -2,6 +2,8 @@ package io.opencelium.execution.data;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -21,6 +23,8 @@ import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.testsupport.fixture.RunFixture;
 import io.opencelium.execution.testsupport.fixture.RunStartFixture;
 
+import static io.opencelium.execution.testsupport.assertion.MemoryAssertions.assertKeepsLessThan;
+import static io.opencelium.execution.testsupport.fixture.ResponseFixture.MB;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.json;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -35,6 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * <li>Each other type of node has no connector, so each item gives no item.</li>
  * <li>A value of the run is only data: a text in it that looks like a placeholder stays that text, also when the node has
  * an item with that name.</li>
+ * <li>The nodes with 1 connector share its values, so many nodes with many items do not fill the memory.</li>
  * </ul>
  */
 class ExecutionDataItemTest {
@@ -134,6 +139,18 @@ class ExecutionDataItemTest {
 			.run(THREADS);
 
 		assertEquals(new Value(text, false), run.askItem("createCI_1", "note"));
+	}
+
+	/** With 1 copy for each node, the values need approximately 40 MB. */
+	@Test
+	void theRunKeepsTheValues1TimeWhenManyNodesHave1ConnectorWithManyItems() {
+		Map<String, String> values = IntStream.range(0, 5_000)
+			.boxed()
+			.collect(Collectors.toMap(i -> "item" + i, _ -> "blue"));
+		RunStartFixture start = RunStartFixture.aStart();
+		IntStream.rangeClosed(1, 200).forEach(i -> start.withPublicValues("getTicket_" + i, values));
+
+		assertKeepsLessThan(10 * MB, () -> new ExecutionData(THREADS, start.build()));
 	}
 
 	/** @return a run in which {@code createCI_1} and {@code updateCI_1} have 1 connector and {@code getTicket_1} another */

@@ -276,8 +276,8 @@ class OperationNodeSendTest {
 						"The response body of the request login is larger than the size limit. Examine the request in the"
 								+ " invoker."),
 				arguments("a failure of the connection", aResponse().withFault(Fault.EMPTY_RESPONSE), null,
-						NodeErrorCode.NO_CONNECTION, "The request login cannot connect to the host 127.0.0.1. Examine the"
-								+ " host name and the network."));
+						NodeErrorCode.NO_CONNECTION, "The request login cannot connect to its host. Examine the host name and"
+								+ " the network."));
 	}
 
 	@Test
@@ -289,8 +289,8 @@ class OperationNodeSendTest {
 				new FakeRunValues());
 
 		assertEquals(new NodeResult.FailedRequest(ALIAS, List.of(), NODE, "login", null, NodeErrorCode.TIMEOUT,
-				"The request login got no full response from the host 127.0.0.1 in 1 seconds. Examine the host and the time"
-						+ " limit of the connector.",
+				"The request login got no full response from its host in 1 seconds. Examine the host and the time limit of the"
+						+ " connector.",
 				null, withTheHeader("X-Value", "{token}")), result);
 	}
 

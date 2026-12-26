@@ -146,8 +146,9 @@ public final class NodeAction {
 	/**
 	 * Finds the errors that {@link #prepare} finds, also in a node that has a script, or a reference or an expression with an
 	 * incorrect form. Such a value gives no error here and hides none: the action treats its field as one that only
-	 * {@link #fill} can examine. The caller finds the references and the expressions with {@link PlacedText}, also the ones
-	 * in the inputs of a script, for each node type in the same way.
+	 * {@link #fill} can examine. A secret global variable in the same text keeps its error, but not in a script and not in an
+	 * expression that does not follow its language. The caller finds the references and the expressions with
+	 * {@link PlacedText}, also the ones in the inputs of a script, for each node type in the same way.
 	 *
 	 * @param input the data of the node that are the same for each execution
 	 * @return the errors of all fields together, as {@link #prepare} describes them; empty for none
@@ -300,16 +301,18 @@ public final class NodeAction {
 			throw new IllegalArgumentException("The operation node " + node.alias() + " has no kept values of the run.");
 		}
 		NodeConnector connector = node.connector();
-		ConnectorParts parts = new ConnectorParts(connector.publicValues(), connector.acceptedAddresses(),
-				secrets::protectedValues, connector.limits(), secrets::proxy);
+		ConnectorParts parts = new ConnectorParts(connector.shared(), secrets::protectedValues, connector.limits(),
+				secrets::proxy);
 		OperationNodeRequest request = new OperationNodeRequest(node, parts, client, evaluations);
 		KeptValues ofTheExecution = kept.forExecution(connector.limits().timeout());
 		PageStepValues ofThePages = new PageStepValues();
 		// Without a pagination, the first request gives the result.
 		for (int page = 1;; page++) {
-			RequestEnd end = endOf(run.run(request, connector.authentication(), connector.config(), parts,
-					ofTheExecution, ofThePages), node, page > 1);
+			RequestEnd end = endOf(run.run(request, parts, ofTheExecution, ofThePages), node, page > 1);
 			switch (end) {
+				case RequestEnd.Ended(NodeResult.FailedRequest failed) -> {
+					return failed.withLastStatusCode(request.lastStatusCode());
+				}
 				case RequestEnd.Ended(NodeResult result) -> {
 					return result;
 				}
@@ -333,7 +336,7 @@ public final class NodeAction {
 			case RunEnd.FailedStep<RequestEnd>(SentRequest step) ->
 				new RequestEnd.Ended(new NodeResult.FailedRequest(node.alias(), node.round(), node.path(), step.stepId(),
 						step.statusCode(), NodeErrorCode.of(step.reason()),
-						RequestMessages.of(step, (int) node.connector().limits().timeout().toSeconds()), null,
+						RequestMessages.ofStepOfANode(step, (int) node.connector().limits().timeout().toSeconds()), null,
 						node.filledRequest()));
 			case RunEnd.Refused<RequestEnd>(String stepId, Refusal reason, boolean afterAnotherOne) -> {
 				// Always a step: the address of the node itself is an accepted one since the fill.

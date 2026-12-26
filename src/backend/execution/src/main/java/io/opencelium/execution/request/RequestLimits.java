@@ -19,4 +19,10 @@ public record RequestLimits(Duration timeout, boolean tlsCertificateCheck, long 
 	 */
 	public static final long MAX_CHARACTERS = 10_485_760;
 
+	/**
+	 * The largest response body of an authentication step in bytes: 10 MB. A connector test has the same limit for each of
+	 * its requests, so a step gives the same result in a test and in a run.
+	 */
+	public static final long MAX_STEP_RESPONSE_BYTES = 10L * 1024 * 1024;
+
 }

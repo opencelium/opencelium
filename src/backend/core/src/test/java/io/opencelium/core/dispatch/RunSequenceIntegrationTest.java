@@ -37,6 +37,8 @@ import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.assertion.RunAssertions;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
+import io.opencelium.execution.testsupport.fake.TestProxy;
+import io.opencelium.execution.testsupport.fake.TestProxy.ProxyRequest;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
@@ -46,6 +48,8 @@ import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static io.opencelium.core.testsupport.assertion.RunAssertions.nodesOf;
+import static io.opencelium.core.testsupport.assertion.RunAssertions.singleErrorOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -61,7 +65,9 @@ import static org.awaitility.Awaitility.await;
  * of the exception with this ID, but not its text, which can hold a value.</li>
  * <li>The latest start time is a limit only for a run that did not start. After this time, the run record still shows
  * {@code running} for an open run, and then the end of the run with its own errors.</li>
- * <li>In a tenant with a global proxy, the run waits and sends nothing.</li>
+ * <li>In a tenant with a global proxy, each request goes through this proxy with its password, but not for a no-proxy
+ * host. An {@code https} request goes through a tunnel, and a TLS certificate that the trust store refuses gives
+ * {@code tls}.</li>
  * </ul>
  * The response to the start shows the run record from before the engine got the run, so each test reads the run record after
  * the end of the run. The external system gives the ticket 4711 and the object 9001. The clock of the application moves
@@ -86,7 +92,11 @@ class RunSequenceIntegrationTest {
 
 	private static final String MESSAGES = "/messages";
 
+	private static final String PROXY_USERNAME = "oc-proxy";
+
 	private static FakeExternalSystem external;
+
+	private static TestProxy globalProxy;
 
 	@TempDir
 	static Path dataDir;
@@ -110,18 +120,22 @@ class RunSequenceIntegrationTest {
 	MongoTemplate mongo;
 
 	@BeforeAll
-	static void startTheExternalSystem() {
+	static void startTheExternalSystemAndTheProxy() {
 		external = new FakeExternalSystem();
+		globalProxy = new TestProxy();
 	}
 
 	@AfterAll
-	static void stopTheExternalSystem() {
+	static void stopTheExternalSystemAndTheProxy() {
+		globalProxy.close();
 		external.close();
 	}
 
 	@BeforeEach
-	void resetTheClockAndTheExternalSystem() {
+	void resetTheClockTheGlobalProxyAndTheExternalSystem() {
 		CLOCK.set(START);
+		SettingsRequests.set(mvc, "proxy.servers", "[]");
+		globalProxy.reset();
 		external.release();
 		external.server().resetAll();
 		external.server().stubFor(get(urlPathEqualTo(TICKETS)).willReturn(okJson("""
@@ -299,28 +313,54 @@ class RunSequenceIntegrationTest {
 		external.server().verify(2, postRequestedFor(urlPathEqualTo(MESSAGES)));
 	}
 
-	/**
-	 * The engine cannot use the global proxy for a raw request yet, and a request past the proxy would be incorrect. The
-	 * second run starts after the delete of the proxy. Its end shows that the engine had the time for the first run.
-	 */
+	/** The proxy refuses a request without the password, so each of the 3 requests has it. */
 	@Test
-	void readGivesTheWaitingRunAndTheExternalSystemGetsNoRequestWhenTheTenantHasAGlobalProxy() {
-		String key = aWorkflow();
-		String first;
-		SettingsRequests.set(mvc, "proxy.servers", "[ { \"id\": \"main\", \"url\": \"http://127.0.0.1:9\" } ]");
-		try {
-			first = start(key);
-		}
-		finally {
-			SettingsRequests.set(mvc, "proxy.servers", "[]");
-		}
+	void theGlobalProxyGetsEachRequestWithItsPasswordWhenTheTenantHasAGlobalProxy() {
+		String password = "Pw-" + UUID.randomUUID();
+		globalProxy.requireCredentials(PROXY_USERNAME, password);
+		setTheGlobalProxy(password, "localhost");
 
-		assertThat(RunRequests.awaitTheEnd(mvc, start(key))).as("the run record of the run without a proxy")
-			.containsEntry("state", "completed");
+		Map<String, Object> completed = RunRequests.awaitTheEnd(mvc, start(aWorkflow()));
 
-		assertThat(RunRequests.readAsTheDefaultAdmin(mvc, first)).as("the run record of the run with a proxy")
-			.containsEntry("state", "waiting");
-		external.server().verify(1, anyRequestedFor(urlPathEqualTo(TICKETS)));
+		assertThat(completed).as("the run record").containsEntry("state", "completed");
+		String login = TestProxy.basicAuthorization(PROXY_USERNAME, password);
+		assertThat(globalProxy.requests()).as("the requests to the global proxy")
+			.contains(new ProxyRequest("GET", external.url() + TICKETS, login),
+					new ProxyRequest("POST", external.url() + OBJECTS, login),
+					new ProxyRequest("POST", external.url() + MESSAGES, login));
+		assertThat(external.server().getAllServeEvents()).as("the requests to the external system").hasSize(3)
+			.allSatisfy(event -> assertThat(event.getRequest().containsHeader("Proxy-Authorization"))
+				.as("the password of the proxy in a request to the external system")
+				.isFalse());
+	}
+
+	@Test
+	void theExternalSystemGetsEachRequestDirectlyWhenItsHostIsANoProxyHost() {
+		setTheGlobalProxy("Pw-" + UUID.randomUUID(), "127.0.0.1");
+
+		Map<String, Object> completed = RunRequests.awaitTheEnd(mvc, start(aWorkflow()));
+
+		assertThat(completed).as("the run record").containsEntry("state", "completed");
+		assertThat(globalProxy.requests()).as("the requests to the global proxy").isEmpty();
+		assertThat(external.server().getAllServeEvents()).as("the requests to the external system").hasSize(3);
+	}
+
+	/** The TLS certificate of the external system is self-signed. */
+	@Test
+	void readGivesTlsWhenTheTrustStoreRefusesTheCertificateBehindTheTunnelOfTheGlobalProxy() {
+		setTheGlobalProxy("Pw-" + UUID.randomUUID(), "localhost");
+
+		Map<String, Object> failed = RunRequests.awaitTheEnd(mvc, start(aWorkflow(external.httpsUrl())));
+
+		assertThat(failed).as("the run record").containsEntry("state", "failed");
+		assertThat(singleErrorOf(failed)).containsEntry("alias", "getTickets_1").containsEntry("code", "tls");
+		assertThat(nodesOf(failed)).as("the nodes").containsEntry("createCI_1", NOT_STARTED)
+			.containsEntry("notify_1", NOT_STARTED);
+		assertThat(globalProxy.requests()).as("the requests to the global proxy")
+			.isNotEmpty()
+			.allMatch(request -> request.method().equals("CONNECT")
+					&& request.target().equals("127.0.0.1:" + external.server().httpsPort()));
+		assertThat(external.server().getAllServeEvents()).as("the requests to the external system").isEmpty();
 	}
 
 	/** The fields of a node with a response in the run record: these 4 fields and no other one. */
@@ -351,16 +391,28 @@ class RunSequenceIntegrationTest {
 			.isEmpty();
 	}
 
-	/**
-	 * Makes the workflow with the sequence for the default admin, with a workflow name of its own, and gives its key. Each
-	 * request goes to the external system.
-	 */
+	private void setTheGlobalProxy(String password, String noProxyHost) {
+		SettingsRequests.set(mvc, "proxy.servers", """
+				[ { "id": "main", "url": "%s", "username": "%s", "password": "%s", "no-proxy-hosts": ["%s"] } ]
+				""".formatted(globalProxy.url(), PROXY_USERNAME, password, noProxyHost));
+	}
+
+	/** The workflow of {@link #aWorkflow(String)} with the HTTP address of the external system. */
 	private String aWorkflow() {
+		return aWorkflow(external.url());
+	}
+
+	/**
+	 * Makes the workflow with the sequence for the default admin, with a workflow name of its own, and gives its key.
+	 *
+	 * @param system the URL of the external system without a path, for each request
+	 */
+	private String aWorkflow(String system) {
 		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
 				WorkflowFixture.withASequence()
 					.put("name", "Sync " + UUID.randomUUID())
 					.toString()
-					.replace("https://api.example.com", external.url())));
+					.replace("https://api.example.com", system)));
 	}
 
 	/** Starts the workflow, whose run waits at first, and gives the run ID. */
@@ -368,21 +420,6 @@ class RunSequenceIntegrationTest {
 		MvcTestResult start = RunRequests.start(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), key);
 		RunAssertions.assertWaiting(start);
 		return RunRequests.runOf(start);
-	}
-
-	@SuppressWarnings("unchecked")
-	private static Map<String, Map<String, Object>> nodesOf(Map<String, Object> run) {
-		assertThat(run.get("nodes")).as("the nodes of the run").isInstanceOf(Map.class);
-		return (Map<String, Map<String, Object>>) run.get("nodes");
-	}
-
-	/** The only error of the run, which must have a message. */
-	@SuppressWarnings("unchecked")
-	private static Map<String, Object> singleErrorOf(Map<String, Object> run) {
-		assertThat((List<Object>) run.get("errors")).as("the errors of the run").hasSize(1);
-		Map<String, Object> error = ((List<Map<String, Object>>) run.get("errors")).getFirst();
-		assertThat((String) error.get("message")).as("the message of the error").isNotBlank();
-		return error;
 	}
 
 }

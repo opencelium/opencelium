@@ -101,7 +101,7 @@ public final class RunIntake {
 		try (RunKey _ = accepted.key()) {
 			List<ReportedError> errors = errorsOf(message);
 			if (errors.isEmpty()) {
-				execution.execute(message, clock, reports);
+				execution.execute(accepted, clock, reports);
 			}
 			else {
 				reports.runEnded(new RunEndReport(message.run(), RunEndState.FAILED, errors,

@@ -4,11 +4,9 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import io.opencelium.common.invoker.ConfigItem;
@@ -18,6 +16,7 @@ import io.opencelium.execution.path.ResponsePath;
 import io.opencelium.execution.path.StepReference;
 import io.opencelium.execution.request.RequestItemNames;
 import io.opencelium.execution.request.RequestOutcome;
+import io.opencelium.execution.request.SharedConnector;
 
 /**
  * Reads the facts of 1 request of the run, which a message about the request can name. It reads names and paths from the
@@ -39,31 +38,29 @@ public final class RequestFactsReader {
 	 * @param operation  the authentication step or the operation, with its request and its responses
 	 * @param valuePaths the paths that the run asked of the response
 	 * @param outcome    the outcome of the request; it gives the reason and the status code that select the paths
-	 * @param config     the items of the config of the invoker, with the access of each item
+	 * @param connector  the items of the invoker, with the access of each item
 	 * @param host       the host of the request from the public values alone; {@code null} when no host is known
 	 * @return the facts of the request
 	 */
 	static RequestFacts of(Operation operation, List<InvokerPath> valuePaths, RequestOutcome outcome,
-			List<ConfigItem> config, String host) {
-		Used used = usedBy(RequestItemNames.of(operation.request()), config);
+			SharedConnector connector, String host) {
+		Used used = usedBy(RequestItemNames.of(operation.request()), connector);
 		return new RequestFacts(host, used.items(), pathsOf(operation, valuePaths, outcome, used));
 	}
 
 	/**
 	 * A computed item is read where it is used, so the items of its text come at its place.
 	 *
-	 * @param names  the name of each item that a request names, in the order of first use
-	 * @param config the items of the config of the invoker, with the access of each item
+	 * @param names     the name of each item that a request names, in the order of first use
+	 * @param connector the items of the invoker, with the access of each item
 	 * @return the name of each public and protected item that the request needs, in the order of first use
 	 */
-	public static List<String> itemsOf(Set<String> names, List<ConfigItem> config) {
-		return usedBy(names, config).items();
+	public static List<String> itemsOf(Set<String> names, SharedConnector connector) {
+		return usedBy(names, connector).items();
 	}
 
 	/** Reads each item that the names need 1 time: the items and the step references, each in the order of first use. */
-	private static Used usedBy(Set<String> names, List<ConfigItem> config) {
-		Map<String, ConfigItem> byName = new HashMap<>();
-		config.forEach(item -> byName.putIfAbsent(item.name(), item));
+	private static Used usedBy(Set<String> names, SharedConnector connector) {
 		Set<String> items = new LinkedHashSet<>();
 		Set<String> stepPaths = new LinkedHashSet<>();
 		Set<String> read = new HashSet<>();
@@ -71,7 +68,7 @@ public final class RequestFactsReader {
 		pushInOrder(names, pending);
 		while (!pending.isEmpty()) {
 			String name = pending.pop();
-			ConfigItem item = byName.get(name);
+			ConfigItem item = connector.item(name);
 			if (item == null || !read.add(name)) {
 				continue;
 			}

@@ -16,7 +16,7 @@ import io.opencelium.core.settings.SettingType;
  * <p>
  * The limit of the wait and the 2 limits of the job messages apply to each new run. The job message of each new run holds
  * the other limits, and the engine applies them to this run, so a later change of a setting does not change a run that has
- * its job message. Only the limit of the pages has no effect yet, because the engine reads no list with pages.
+ * its job message.
  */
 @Configuration(proxyBeanMethods = false)
 class RunLimitSettings {

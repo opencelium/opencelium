@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The 2 results of a start that core kept: a run record that waits, and a run record that failed at the checks before
- * the run. The 2 results have the status code 201.
+ * the run. The 2 results have the status code 201. For the run record of a read, it also gives the nodes and the errors.
  */
 public final class RunAssertions {
 
@@ -73,7 +73,6 @@ public final class RunAssertions {
 	 * The errors of a start, which must give a run that is already failed: its end is a time that is not before the time of
 	 * the request.
 	 */
-	@SuppressWarnings("unchecked")
 	public static List<Map<String, Object>> errorsOfAFailed(MvcTestResult start) {
 		assertThat(start).as("the start of the workflow").hasStatus(HttpStatus.CREATED);
 		Map<String, Object> run = WorkflowRequests.fieldsOf(start);
@@ -81,8 +80,41 @@ public final class RunAssertions {
 		assertThat(run.get("endedAt")).as("the end of the run").isInstanceOf(String.class);
 		assertThat(Instant.parse((String) run.get("endedAt"))).as("the end of the run")
 			.isAfterOrEqualTo(Instant.parse((String) run.get("requestedAt")));
+		return errorsOf(run);
+	}
+
+	/**
+	 * The fields of each node of a run, by the alias of the node. The run must have nodes, thus its preparation ended.
+	 *
+	 * @param run the fields of the run record
+	 */
+	@SuppressWarnings("unchecked")
+	public static Map<String, Map<String, Object>> nodesOf(Map<String, Object> run) {
+		assertThat(run.get("nodes")).as("the nodes of the run").isInstanceOf(Map.class);
+		return (Map<String, Map<String, Object>>) run.get("nodes");
+	}
+
+	/**
+	 * The fields of each error of a run; empty for a run without an error.
+	 *
+	 * @param run the fields of the run record
+	 */
+	@SuppressWarnings("unchecked")
+	public static List<Map<String, Object>> errorsOf(Map<String, Object> run) {
 		assertThat(run.get("errors")).as("the errors of the run").isInstanceOf(List.class);
 		return (List<Map<String, Object>>) run.get("errors");
+	}
+
+	/**
+	 * The fields of the only error of a run, which must have a message.
+	 *
+	 * @param run the fields of the run record
+	 */
+	public static Map<String, Object> singleErrorOf(Map<String, Object> run) {
+		List<Map<String, Object>> errors = errorsOf(run);
+		assertThat(errors).as("the errors of the run").hasSize(1);
+		assertThat((String) errors.getFirst().get("message")).as("the message of the error").isNotBlank();
+		return errors.getFirst();
 	}
 
 }

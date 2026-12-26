@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
-import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.execution.path.InvokerPath;
 import io.opencelium.execution.request.IncorrectRequestException;
@@ -29,26 +28,22 @@ final class InvokerRequests {
 
 	private final RequestClient client;
 
-	private final List<ConfigItem> config;
-
 	private final ConnectorParts connector;
 
 	/**
 	 * @param builder   builds each request
 	 * @param client    sends each request
-	 * @param config    the items of the config of the invoker
-	 * @param connector the values, the accepted addresses, the limits and the proxy of the connector
+	 * @param connector the items, the values, the accepted addresses, the limits and the proxy of the connector
 	 */
-	InvokerRequests(RequestBuilder builder, RequestClient client, List<ConfigItem> config, ConnectorParts connector) {
+	InvokerRequests(RequestBuilder builder, RequestClient client, ConnectorParts connector) {
 		this.builder = builder;
 		this.client = client;
-		this.config = config;
 		this.connector = connector;
 	}
 
 	/** @return the address of the request from the public values alone; empty when it has none */
 	Optional<RequestAddress> addressOf(Operation operation) {
-		return RequestAddress.of(operation.request().url(), config, connector.publicValues());
+		return RequestAddress.of(operation.request().url(), connector.shared());
 	}
 
 	/**
@@ -64,8 +59,7 @@ final class InvokerRequests {
 			StepItemValues stepValues) {
 		RequestPreparation preparation;
 		try {
-			preparation = builder.prepare(operation.request(), config, connector.publicValues(),
-					connector.acceptedAddresses(), connector.protectedValues(), stepValues);
+			preparation = builder.prepare(operation.request(), connector.shared(), connector.protectedValues(), stepValues);
 			if (preparation instanceof RequestPreparation.Prepared prepared) {
 				RequestHeaders.check(prepared.request());
 			}
@@ -91,7 +85,7 @@ final class InvokerRequests {
 		RequestOutcome outcome = made.outcome();
 		String host = addressOf(operation).map(RequestAddress::host).orElse(null);
 		return new SentRequest(stepId, operation.id(), operation.name(), false, outcome.reason(), outcome.statusCode(),
-				made.durationMs(), RequestFactsReader.of(operation, valuePaths, outcome, config, host));
+				made.durationMs(), RequestFactsReader.of(operation, valuePaths, outcome, connector.shared(), host));
 	}
 
 	/**

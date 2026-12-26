@@ -189,4 +189,4 @@ The feature closes a part of 2 open decisions of the engine document:
 - "A workflow that moved to a new owner": the confirmation is necessary.
 
 ## Open questions
-None.
+- The message of a failed node names the path of an error condition or of a step reference of the invoker, with its filter. A filter can hold a text that only the readers of the invoker must see. Can an OpenCelium user with only `view` on the workflow read this filter in the run record? Until the answer, the message names the full path (assumption).

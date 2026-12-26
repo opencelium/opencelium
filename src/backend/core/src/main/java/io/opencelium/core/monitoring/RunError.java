@@ -13,18 +13,20 @@ import io.opencelium.common.transport.ReportedError;
  * @param alias      the alias of the node; {@code null} for a reason for the full run
  * @param path       the JSON Pointer (RFC 6901) of the part of the node in the body of the workflow; {@code null} for a
  *                   reason for the full run
- * @param position   the index of the incorrect character in the text of an expression, from 0; {@code null} for each
- *                   reason that is not about an expression itself
+ * @param position   the index of the incorrect character or of the start of the incorrect part in the text of an
+ *                   expression, from 0; {@code null} for each reason that is not in an expression, and for a reference in
+ *                   an expression that the engine cannot read
  * @param reason     why the run has no value for a field, for example {@code no-place}; {@code null} for each other reason
- * @param statusCode the status code of the response to a failed request; {@code null} for each other reason, and for a
- *                   request without a response
+ * @param step       the ID of the authentication step of the connector that failed; {@code null} for each other reason
+ * @param statusCode the status code of the response to a failed request, for a reason with a step the one of this step;
+ *                   {@code null} for each other reason, and for a request without a response
  * @param errorId    the ID of an internal error of the engine, which is in the application log too; {@code null} for each
  *                   other reason
  * @param missing    the names of required items without a value; empty for each reason that is not about items. The names
  *                   in all reasons of a run together have a limit, so the list can be shorter than these items, or empty.
  */
 public record RunError(String code, String message, String alias, String path, Integer position, String reason,
-		Integer statusCode, String errorId, List<String> missing) {
+		String step, Integer statusCode, String errorId, List<String> missing) {
 
 	public RunError {
 		Objects.requireNonNull(code, "code");
@@ -39,13 +41,13 @@ public record RunError(String code, String message, String alias, String path, I
 
 	/** A reason at a node that is not about an expression. The parameters are the ones of the record. */
 	public RunError(String code, String message, String alias, String path, List<String> missing) {
-		this(code, message, alias, path, null, null, null, null, missing);
+		this(code, message, alias, path, null, null, null, null, null, missing);
 	}
 
 	/** @return the reason that the engine reported */
 	static RunError of(ReportedError error) {
 		return new RunError(error.code(), error.message(), error.alias(), error.path(), error.position(), error.reason(),
-				error.statusCode(), error.errorId(), List.of());
+				error.step(), error.statusCode(), error.errorId(), List.of());
 	}
 
 }

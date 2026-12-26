@@ -21,7 +21,6 @@ The engine reports each change of a run through the contract of `common.transpor
 - The flow decides the end state of a run and the state of each node, and the reports carry them. The stored states need the database, so they are in `core`.
 - `execution.engine` gets 2 parts, each in its own sub-package: the intake with the preparation, and the flow. The intake uses the flow. The flow knows no HTTP and no job message.
 - The watch gives a stop to the transport, so it is in `core.dispatch`. It asks `core.monitoring` for each write. `core.monitoring` sends no stop, so the features and the beans have no cycle.
-- Until the engine sends a `request` node through the global proxy, a run with such a node and a global proxy stays `waiting`, and it sends nothing.
 - `core.workflow` gets 1 published operation: the examination of `execute` for a stop, with the stored sender.
 - The 2 deployment shapes use the same engine code. A worker makes no engine until the spec of the workers.
 

@@ -1,12 +1,16 @@
 package io.opencelium.execution.testsupport.fixture;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 
+import io.opencelium.common.invoker.Operation;
+import io.opencelium.common.transport.ConnectorData;
+import io.opencelium.common.transport.GlobalVariableData;
 import io.opencelium.common.transport.JobMessage;
-import io.opencelium.common.transport.ProxyData;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Loop;
@@ -24,7 +28,11 @@ public final class WorkflowFixture {
 
 	private final Map<String, Object> nodes = new LinkedHashMap<>();
 
-	private ProxyData globalProxy;
+	private final Map<String, ConnectorData> connectors = new HashMap<>();
+
+	private final Map<String, Operation> operations = new HashMap<>();
+
+	private final Map<String, GlobalVariableData> globalVariables = new HashMap<>();
 
 	private WorkflowFixture(List<OrderEntry> order) {
 		this.order = order;
@@ -128,9 +136,29 @@ public final class WorkflowFixture {
 		return withNode(alias, NodeFixture.postWith("\"request\": { \"body\": " + body + " }"));
 	}
 
-	/** Gives the run a global proxy without a login. No server listens at its address. */
-	public WorkflowFixture withAGlobalProxy() {
-		globalProxy = new ProxyData("http://127.0.0.1:1", null, null, List.of());
+	/**
+	 * Gives the run the data of a connector.
+	 *
+	 * @param key the connector key, for example {@code tickets} for the nodes of {@link NodeFixture#operationOf(String)}
+	 */
+	public WorkflowFixture withConnector(String key, ConnectorData connector) {
+		connectors.put(key, connector);
+		return this;
+	}
+
+	/** Gives the run the operation of the invoker that the {@code operation} node with the alias names. */
+	public WorkflowFixture withOperation(String alias, Operation operation) {
+		operations.put(alias, operation);
+		return this;
+	}
+
+	/**
+	 * Gives the run a secret global variable. Its ciphertext is no correct one, so the run can only examine its workflow.
+	 *
+	 * @param addresses each address that can get the secret, as {@code scheme://host:port}
+	 */
+	public WorkflowFixture withSecretVariable(String name, String... addresses) {
+		globalVariables.put(name, new GlobalVariableData(null, "no ciphertext", Set.of(addresses)));
 		return this;
 	}
 
@@ -138,8 +166,7 @@ public final class WorkflowFixture {
 	public JobMessage jobMessage() {
 		JobMessage other = SealedJobMessages.aJobMessage();
 		return new JobMessage(other.run(), other.tenant(), other.startedBy(), other.startBefore(), nodes, order,
-				other.connectors(), other.operations(), other.globalVariables(), globalProxy, other.settings(),
-				other.limits());
+				connectors, operations, globalVariables, null, other.settings(), other.limits());
 	}
 
 	private void addSmallNodes(List<OrderEntry> entries) {

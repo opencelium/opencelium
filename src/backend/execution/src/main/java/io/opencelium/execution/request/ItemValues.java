@@ -3,7 +3,6 @@ package io.opencelium.execution.request;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -58,9 +57,7 @@ public final class ItemValues {
 
 	private static final String BASE64 = "base64";
 
-	private final Map<String, ConfigItem> items = new HashMap<>();
-
-	private final Map<String, String> publicValues;
+	private final SharedConnector connector;
 
 	private final Map<String, String> protectedValues;
 
@@ -82,17 +79,14 @@ public final class ItemValues {
 	private int sequenceBelow;
 
 	/**
-	 * @param config          the items of the config of the invoker; the access of each item decides where its value
-	 *                        comes from, and the text and the encode of a private item give its value
-	 * @param publicValues    the text of each public item of the connector, by item name
-	 * @param protectedValues the text of each protected item of the connector, by item name; an item that the config
+	 * @param connector       the items and the public values of the connector; the access of each item decides where its
+	 *                        value comes from, and the text and the encode of a private item give its value
+	 * @param protectedValues the text of each protected item of the connector, by item name; an item that the connector
 	 *                        lacks takes its text from here
 	 * @param stepValues      the value of each step item, by item name; a step item that it lacks has an empty text
 	 */
-	public ItemValues(List<ConfigItem> config, Map<String, String> publicValues, Map<String, String> protectedValues,
-			Map<String, String> stepValues) {
-		config.forEach(item -> items.putIfAbsent(item.name(), item));
-		this.publicValues = publicValues;
+	public ItemValues(SharedConnector connector, Map<String, String> protectedValues, Map<String, String> stepValues) {
+		this.connector = connector;
 		this.protectedValues = protectedValues;
 		this.stepValues = stepValues;
 	}
@@ -127,11 +121,11 @@ public final class ItemValues {
 	}
 
 	private String textOf(String name) {
-		ConfigItem item = items.get(name);
+		ConfigItem item = connector.item(name);
 		if (item != null && PRIVATE.equals(item.access())) {
 			return privateValue(item);
 		}
-		String text = item != null && PUBLIC.equals(item.access()) ? publicValues.get(name)
+		String text = item != null && PUBLIC.equals(item.access()) ? connector.publicValues().get(name)
 				: protectedValues.get(name);
 		return text == null ? "" : text;
 	}

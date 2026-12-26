@@ -17,6 +17,8 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 
 	private static final String TYPE = "type";
 
+	private static final String CONNECTOR = "connector";
+
 	/** @return each node of the workflow, in the sequence of the workflow */
 	@SuppressWarnings("unchecked")
 	static List<WorkflowNode> allIn(JobMessage message) {
@@ -31,6 +33,11 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 	NodeType type() {
 		return NodeType.of((String) fields.get(TYPE))
 			.orElseThrow(() -> new IllegalStateException("The node " + alias + " has an unknown node type."));
+	}
+
+	/** @return the connector key of an {@code operation} node */
+	String connector() {
+		return (String) fields.get(CONNECTOR);
 	}
 
 	/** @return the JSON Pointer of the node in the body of the workflow */

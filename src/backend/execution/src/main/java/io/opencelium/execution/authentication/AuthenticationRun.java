@@ -18,6 +18,7 @@ import io.opencelium.execution.path.ResponsePath;
 import io.opencelium.execution.request.RequestBuilder;
 import io.opencelium.execution.request.RequestClient;
 import io.opencelium.execution.request.RequestOutcome;
+import io.opencelium.execution.request.SharedConnector;
 import io.opencelium.execution.request.StepItemValues;
 
 /**
@@ -143,10 +144,11 @@ public final class AuthenticationRun {
 	 */
 	public RunOutcome run(Operation operation, List<Operation> steps, List<ConfigItem> config,
 			ConnectorParts connector, KeptValues kept) {
-		InvokerRequests requests = new InvokerRequests(builder, client, config, connector);
+		ConnectorParts withTheInvoker = connector.with(config, steps);
+		InvokerRequests requests = new InvokerRequests(builder, client, withTheInvoker);
 		List<SentRequest> sent = new ArrayList<>();
-		for (Round<Attempt> round : rounds(new OperationRequest(operation, requests), requests, steps, config, connector,
-				kept, new PageStepValues())) {
+		for (Round<Attempt> round : rounds(new OperationRequest(operation, requests), requests, withTheInvoker, kept,
+				new PageStepValues())) {
 			sent.addAll(round.steps());
 			switch (round.end()) {
 				case RunEnd.FailedStep<Attempt> _ -> {
@@ -172,11 +174,8 @@ public final class AuthenticationRun {
 	 * Runs the authentication steps that the last request of a caller needs, and then this request.
 	 *
 	 * @param last      the last request; the run sends it 1 time, or 2 times after a repeat
-	 * @param steps     the authentication steps of the invoker, in the order of the invoker
-	 * @param config    the items of the config of the invoker, with the access of each item, the text of each private
-	 *                  item, and the lifetime of each step item that has one
-	 * @param connector the values, the accepted addresses, the limits and the proxy of the connector; the limits are the
-	 *                  ones of the steps
+	 * @param connector the connector with the items and the authentication steps of its invoker; the limits are the ones of
+	 *                  the steps
 	 * @param kept      the kept values of the connector
 	 * @param shared    the values without a lifetime of the runs before this one, for the pages of 1 list; a new object for
 	 *                  the first page and for each other request. The run adds its own values.
@@ -185,10 +184,9 @@ public final class AuthenticationRun {
 	 * @throws IllegalStateException when a request fails in another way than a failure of the connection, as the request
 	 *                               client says; the message holds no part of a value
 	 */
-	public <R> RunEnd<R> run(LastRequest<R> last, List<Operation> steps, List<ConfigItem> config,
-			ConnectorParts connector, KeptValues kept, PageStepValues shared) {
-		InvokerRequests requests = new InvokerRequests(builder, client, config, connector);
-		return rounds(last, requests, steps, config, connector, kept, shared).getLast().end();
+	public <R> RunEnd<R> run(LastRequest<R> last, ConnectorParts connector, KeptValues kept, PageStepValues shared) {
+		InvokerRequests requests = new InvokerRequests(builder, client, connector);
+		return rounds(last, requests, connector, kept, shared).getLast().end();
 	}
 
 	/**
@@ -206,12 +204,12 @@ public final class AuthenticationRun {
 	}
 
 	/** @return the 1 attempt of the run, or the 2 attempts of a run with a repeat */
-	private static <R> List<Round<R>> rounds(LastRequest<R> last, InvokerRequests requests, List<Operation> steps,
-			List<ConfigItem> config, ConnectorParts connector, KeptValues kept, PageStepValues shared) {
+	private static <R> List<Round<R>> rounds(LastRequest<R> last, InvokerRequests requests, ConnectorParts connector,
+			KeptValues kept, PageStepValues shared) {
 		Set<String> itemNames = last.itemNames();
-		Function<Set<String>, RunPlan> planWith = valid -> RunPlan.of(itemNames, steps, config, valid);
+		Function<Set<String>, RunPlan> planWith = valid -> RunPlan.of(itemNames, connector.shared(), valid);
 		RunPlan all = planWith.apply(Set.of());
-		Optional<RunEnd.Refused<R>> refused = refusedBeforeTheFirstSend(all, last, config, connector);
+		Optional<RunEnd.Refused<R>> refused = refusedBeforeTheFirstSend(all, last, connector.shared());
 		if (refused.isPresent()) {
 			return List.of(new Round<>(List.of(), refused.get(), false));
 		}
@@ -231,8 +229,8 @@ public final class AuthenticationRun {
 	 * @return the first request that does not have an accepted address; empty when each request has one
 	 */
 	private static <R> Optional<RunEnd.Refused<R>> refusedBeforeTheFirstSend(RunPlan plan, LastRequest<R> last,
-			List<ConfigItem> config, ConnectorParts connector) {
-		return StepAddresses.firstRefused(plan, config, connector.publicValues(), connector.acceptedAddresses())
+			SharedConnector connector) {
+		return StepAddresses.firstRefused(plan, connector)
 			.map(step -> new RunEnd.Refused<R>(step.stepId(), step.reason(), false))
 			.or(() -> StepAddresses.refusalOf(last.address(), connector.acceptedAddresses())
 				.map(reason -> new RunEnd.Refused<>(null, reason, false)));
@@ -338,35 +336,31 @@ public final class AuthenticationRun {
 		for (int i = 0; i < allSteps.size(); i++) {
 			positions.put(allSteps.get(i).stepId(), i);
 		}
-		List<SentRequest> listed = new ArrayList<>(sent);
-		for (RunPlan.Planned keptStep : keptSteps) {
-			SentRequest entry = new SentRequest(keptStep.stepId(), keptStep.stepId(), keptStep.step().name(), true,
-					null, null, null, RequestFacts.NONE);
-			int at = indexOfFirstAfter(listed, positions, positions.get(keptStep.stepId()));
-			if (at >= 0) {
-				listed.add(at, entry);
+		// The kept steps are in the order of their positions, so 1 walk through the 2 lists is sufficient.
+		List<SentRequest> listed = new ArrayList<>();
+		int nextKept = 0;
+		for (SentRequest step : sent) {
+			while (nextKept < keptSteps.size()
+					&& positions.get(keptSteps.get(nextKept).stepId()) < positions.get(step.stepId())) {
+				listed.add(keptRequestOf(keptSteps.get(nextKept)));
+				nextKept++;
 			}
-			else if (complete) {
-				listed.add(entry);
-			}
+			listed.add(step);
+		}
+		if (complete) {
+			keptSteps.subList(nextKept, keptSteps.size()).forEach(kept -> listed.add(keptRequestOf(kept)));
 		}
 		return listed;
+	}
+
+	private static SentRequest keptRequestOf(RunPlan.Planned step) {
+		return new SentRequest(step.stepId(), step.stepId(), step.step().name(), true, null, null, null,
+				RequestFacts.NONE);
 	}
 
 	/** @return {@code true} for a request that the run sent: no kept step and no request that a value makes incorrect */
 	private static boolean wentOut(SentRequest request) {
 		return !request.kept() && request.reason() != RequestOutcome.Reason.INCORRECT_VALUE;
-	}
-
-	/** @return the index of the first step in the list whose place in the plan is after the position; -1 for none */
-	private static int indexOfFirstAfter(List<SentRequest> listed, Map<String, Integer> positions, int position) {
-		for (int i = 0; i < listed.size(); i++) {
-			String stepId = listed.get(i).stepId();
-			if (stepId != null && positions.get(stepId) > position) {
-				return i;
-			}
-		}
-		return -1;
 	}
 
 	/**

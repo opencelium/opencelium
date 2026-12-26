@@ -15,6 +15,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -473,6 +474,31 @@ class NodePreparationTest {
 		assertEquals(List.of("/draft/nodes/request_1/request/body/key SECRET_PLACE",
 				"/draft/nodes/request_1/request/query/key SECRET_PLACE"),
 				action.errorsOf(node).stream().map(error -> error.path() + " " + error.code()).sorted().toList());
+	}
+
+	/**
+	 * The secret global variable has no address of the node, and it is in the same 2 expressions as the incorrect reference.
+	 * The position of its error counts in the text of the workflow, also after a very short incorrect reference.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource({ "{#getTickets_1.body.$.id}, 34", "{#}, 12" })
+	void errorsOfGivesTheErrorsOfTheSecretWhenItsExpressionAlsoHasAnIncorrectReference(String incorrect,
+			int position) {
+		String expression = "concat(" + incorrect + ", {#global.apiKey})";
+		NodeInput node = withSecretVariable(node("request_1", """
+				{ "type": "request", "method": "POST", "url": "https://api.example.com/tickets",
+				  "request": { "header": { "X-Key": { "$oc_expr": "EXPRESSION" } },
+				               "body": { "key": { "$oc_expr": "EXPRESSION" } } } }""".replace("EXPRESSION", expression)),
+				"apiKey", "https://mail.example.com:443");
+
+		assertEquals(
+				List.of("/draft/nodes/request_1/request/body/key/$oc_expr SECRET_PLACE " + position,
+						"/draft/nodes/request_1/url NEW_ADDRESS null"),
+				action.errorsOf(node)
+					.stream()
+					.map(error -> error.path() + " " + error.code() + " " + error.position())
+					.sorted()
+					.toList());
 	}
 
 }

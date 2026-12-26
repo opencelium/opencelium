@@ -14,6 +14,7 @@ import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Pagination;
 import io.opencelium.common.invoker.Request;
 import io.opencelium.common.invoker.Response;
+import io.opencelium.common.transport.ConnectorData;
 import io.opencelium.execution.node.NodeConnector;
 import io.opencelium.execution.request.RequestLimits;
 
@@ -179,9 +180,19 @@ public final class NodeConnectorFixture {
 
 	/** @return the connector as the preparation of the node gets it */
 	public NodeConnector build() {
-		Operation operation = new Operation("getPrivate", null, null, request, pagination, responses);
-		return new NodeConnector(List.copyOf(config), steps, hasOperation ? operation : null, Map.copyOf(publicValues),
+		return new NodeConnector(List.copyOf(config), steps, hasOperation ? operation() : null, Map.copyOf(publicValues),
 				acceptedAddresses, limits);
+	}
+
+	/** @return the operation {@code getPrivate} of the invoker, as the job message has it for a node that names it */
+	public Operation operation() {
+		return new Operation("getPrivate", null, null, request, pagination, responses);
+	}
+
+	/** @return the connector as the job message has it, without a proxy and without a value of a protected item */
+	public ConnectorData data() {
+		return new ConnectorData(config, steps, publicValues, acceptedAddresses, (int) limits.timeout().toSeconds(),
+				limits.tlsCertificateCheck(), null, Map.of());
 	}
 
 }

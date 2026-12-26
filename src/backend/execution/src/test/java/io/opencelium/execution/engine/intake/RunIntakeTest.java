@@ -51,8 +51,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * The start of an accepted job message gives the run its own thread, on which the engine examines the workflow. A workflow
  * with a mistake gives 1 report: the run is failed, with all errors and with the alias of each node. A script is such a
  * mistake, because the engine cannot run it. A run without a mistake that needs something that the engine does not support
- * yet gives no report, so it waits and no node starts, also no node before the part that needs it: an IF or a Parallel, a
- * connector, a global variable, or the global proxy of the tenant. Such a run fails too when its workflow has a mistake.
+ * yet gives no report, so it waits and no node starts, also no node before the part that needs it: an IF or a Parallel.
+ * Such a run fails too when its workflow has a mistake.
  */
 class RunIntakeTest {
 
@@ -150,46 +150,26 @@ class RunIntakeTest {
 				end.nodes().stream().sorted().toList());
 	}
 
-	@ParameterizedTest(name = "{0}")
-	@MethodSource("workflowsWithoutAMistake")
-	void startReportsNothingWhenAWorkflowWithoutAMistakeNeedsMoreThanTheEngineHas(WorkflowFixture workflow)
-			throws Exception {
-		start(workflow.jobMessage());
+	@Test
+	void startReportsNothingWhenAWorkflowWithoutAMistakeNeedsMoreThanTheEngineHas() throws Exception {
+		start(WorkflowFixture.withAnIfAndAParallel().jobMessage());
 
 		assertEquals(List.of(), reports.steps());
 		assertEquals(List.of(), reports.ended());
 		assertEquals(List.of(), reports.refused());
 	}
 
-	static Stream<Named<WorkflowFixture>> workflowsWithoutAMistake() {
-		return Stream.concat(Stream.of(Named.of("an IF and a Parallel", WorkflowFixture.withAnIfAndAParallel())),
-				workflowsThatNeedMore());
-	}
-
-	@ParameterizedTest(name = "{0}")
-	@MethodSource("workflowsThatNeedMore")
-	void startReportsTheFailedRunWhenAWorkflowThatNeedsMoreThanTheEngineHasAlsoHasAMistake(WorkflowFixture workflow)
-			throws Exception {
-		start(workflow.withAnIncorrectMethod("sendReport_1").jobMessage());
+	@Test
+	void startReportsTheFailedRunWhenAWorkflowThatNeedsMoreThanTheEngineHasAlsoHasAMistake() throws Exception {
+		start(WorkflowFixture.withAnIfAndAParallel().withAnIncorrectMethod("sendReport_1").jobMessage());
 
 		RunEndReport end = singleEnd();
 		assertEquals(RunEndState.FAILED, end.state());
 		assertErrors(end.errors(), "sendReport_1 /draft/nodes/sendReport_1/method incorrect-value");
-		assertEquals(List.of("getTickets_1", "prepare_1", "sendReport_1"), end.nodes().stream().sorted().toList());
-	}
-
-	/**
-	 * The engine does not use the data of a connector, a global variable or the global proxy yet. Each node needs the global
-	 * proxy. In the other cases, only the node {@code prepare_1} in the middle needs more. The workflow has no block, so an
-	 * engine that does not look for it starts the first node.
-	 */
-	static Stream<Named<WorkflowFixture>> workflowsThatNeedMore() {
-		return Stream.of(
-				Named.of("an operation node", aSequenceWith(new Step("prepare_1"))
-					.withNode("prepare_1", NodeFixture.operationOf("{url}/tickets"))),
-				Named.of("a global variable", aSequenceWith(new Step("prepare_1"))
-					.withRequestBody("prepare_1", "\"{#global.limit}\"")),
-				Named.of("a global proxy", aSequenceWith(new Step("prepare_1")).withAGlobalProxy()));
+		assertEquals(
+				List.of("closeTicket_1", "createCI_1", "getTickets_1", "if_1", "notify_1", "parallel_1", "sendReport_1",
+						"skipTicket_1"),
+				end.nodes().stream().sorted().toList());
 	}
 
 	/** The first node has no script, and it does not start either. */

@@ -59,7 +59,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The job message has the value of each global variable that a node of the workflow names, as it is at the start of the run.
  * It has a secret global variable only as a ciphertext, with the addresses of the secret. For a workflow with a raw
  * request node, it also has the global proxy of the tenant, with its password as a ciphertext. A run with a secret that core
- * cannot read or decrypt fails, and the engine gets no job message. A secret that the run does not need has no effect.
+ * cannot read or decrypt fails, and the engine gets no job message. A secret that the run does not need has no effect. The
+ * transport gets no usable bytes, so each other run waits and sends nothing.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -103,7 +104,7 @@ class JobMessageGlobalVariableIntegrationTest {
 	@BeforeEach
 	void removeTheGlobalProxyAndResetTheTransport() {
 		SettingsRequests.set(mvc, "proxy.servers", "[]");
-		jobMessages.reset();
+		resetTheTransport();
 		owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
 	}
 
@@ -240,7 +241,7 @@ class JobMessageGlobalVariableIntegrationTest {
 				WorkflowFixture.withEachNodeType(ConnectorRequests.makeWithANewInvoker(mvc, owner)));
 		start(owner, key);
 		assertThat(opened().message().globalProxy()).as("the global proxy before the tenant admin sets it").isNull();
-		jobMessages.reset();
+		resetTheTransport();
 		String password = aSecret();
 		setTheGlobalProxy(password);
 
@@ -337,6 +338,11 @@ class JobMessageGlobalVariableIntegrationTest {
 				[ { "code": "data-not-readable" } ]
 				""");
 		assertThat(jobMessages.all()).as("the job messages of the failed start").isEmpty();
+	}
+
+	private void resetTheTransport() {
+		jobMessages.reset();
+		jobMessages.changeEach(_ -> new byte[0]);
 	}
 
 	/** The only global variable of the job message has the text as its value. */

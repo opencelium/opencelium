@@ -55,6 +55,9 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 	/** The size limit of a response body is for all pages together. */
 	private long remainingBodyBytes;
 
+	/** The status code of the last response, also of a page and of a request that then goes out again; {@code null} for none. */
+	private Integer lastStatusCode;
+
 	/**
 	 * @param node        the filled node
 	 * @param connector   the values, the limits and the proxy of the connector in this execution
@@ -90,7 +93,18 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 		RequestLimits limits = new RequestLimits(connector.limits().timeout(), connector.limits().tlsCertificateCheck(),
 				remainingBodyBytes);
 		FullOutcome outcome = client.sendForFullResponse(request.get(), limits, connector.proxy().get());
+		if (outcome.statusCode() != null) {
+			lastStatusCode = outcome.statusCode();
+		}
 		return new Result<>(endOf(outcome, request.get().uri()), Answer.of(outcome.reason(), outcome.statusCode()));
+	}
+
+	/**
+	 * @return the status code of the last response to a request of the node, without the authentication steps; {@code null}
+	 *         when no such response came
+	 */
+	Integer lastStatusCode() {
+		return lastStatusCode;
 	}
 
 	/**
@@ -101,8 +115,7 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 	 * gives already has this address.
 	 */
 	private Optional<PreparedRequest> requestWith(StepItemValues stepValues, NodeErrors errors) {
-		ItemValues values = new ItemValues(node.connector().config(), connector.publicValues(),
-				connector.protectedValues().get(), stepValues.values());
+		ItemValues values = new ItemValues(connector.shared(), connector.protectedValues().get(), stepValues.values());
 		NodeFields fields = node.fields();
 		NodeTexts texts = NodeTexts.ofASend(fields.placeholders(), values, errors);
 		Optional<String> method = NodeRequestWriter.method(fields, errors);
@@ -205,7 +218,7 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 	/** @param paths the path of each error condition for the status code, for a message about them */
 	private RequestEnd failed(RequestOutcome.Reason reason, List<String> paths, Integer statusCode,
 			ReceivedResponse response) {
-		List<String> items = RequestFactsReader.itemsOf(node.itemNames(), node.connector().config());
+		List<String> items = RequestFactsReader.itemsOf(node.itemNames(), connector.shared());
 		String message = RequestMessages.ofOperationNode(node.alias(), reason, statusCode, items, paths,
 				(int) connector.limits().timeout().toSeconds());
 		return ended(statusCode, NodeErrorCode.of(reason), message, response);

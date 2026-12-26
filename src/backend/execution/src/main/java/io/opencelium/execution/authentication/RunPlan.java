@@ -18,6 +18,7 @@ import io.opencelium.common.invoker.Operation;
 import io.opencelium.execution.path.InvokerPath;
 import io.opencelium.execution.path.StepReference;
 import io.opencelium.execution.request.RequestItemNames;
+import io.opencelium.execution.request.SharedConnector;
 
 /**
  * The requests of 1 run of the authentication steps in the order that the run sends them: each authentication step that
@@ -36,7 +37,8 @@ import io.opencelium.execution.request.RequestItemNames;
  * value. A step item with a {@code lifetime} also gets its lifetime: a fixed number of seconds, or the path of the
  * number in the response of its step.
  * <p>
- * The invoker can have many items and steps, so the search is iterative and reads each text a constant number of times.
+ * The invoker can have many items and steps, so the search is iterative and reads each text a constant number of times. It
+ * finds an item and a step by its name, so it reads only the ones that the last request needs.
  *
  * @param requests each request of the run in the order to send it; the last one is the last request, which has no step
  */
@@ -47,16 +49,17 @@ record RunPlan(List<Planned> requests) {
 	}
 
 	/**
+	 * The work depends on the items and the steps that the last request needs, and not on the number of all of them.
+	 *
 	 * @param itemNames the name of each item that a placeholder of the last request names
-	 * @param steps     the authentication steps of the invoker, in the order of the invoker
-	 * @param config    the items of the config of the invoker
+	 * @param connector the items and the authentication steps of the invoker
 	 * @param kept      the names of the step items whose values the run already has: a request needs no step for them
 	 * @return the plan of the run without the steps that only the kept items need
 	 */
-	static RunPlan of(Set<String> itemNames, List<Operation> steps, List<ConfigItem> config, Set<String> kept) {
-		Discovery discovery = new Discovery(steps, config, kept);
+	static RunPlan of(Set<String> itemNames, SharedConnector connector, Set<String> kept) {
+		Discovery discovery = new Discovery(connector, kept);
 		discovery.exploreFrom(itemNames);
-		List<Planned> requests = new ArrayList<>(discovery.inOrder(steps));
+		List<Planned> requests = new ArrayList<>(discovery.inOrder());
 		requests.add(new Planned(null, null, Map.of(), Map.of(), discovery.keptNamedByTheLastRequest()));
 		return new RunPlan(requests);
 	}
@@ -88,9 +91,11 @@ record RunPlan(List<Planned> requests) {
 		}
 		Set<String> sent = new HashSet<>();
 		steps().forEach(planned -> sent.add(planned.stepId()));
+		// Not Collections.disjoint: it goes through all kept items for each step.
 		return withoutKept.steps()
 			.stream()
-			.filter(step -> !sent.contains(step.stepId()) && !Collections.disjoint(step.itemPaths().keySet(), keptItems))
+			.filter(step -> !sent.contains(step.stepId())
+					&& step.itemPaths().keySet().stream().anyMatch(keptItems::contains))
 			.toList();
 	}
 
@@ -151,9 +156,7 @@ record RunPlan(List<Planned> requests) {
 
 		private static final String PRIVATE = "private";
 
-		private final Map<String, ConfigItem> items = new HashMap<>();
-
-		private final Map<String, Operation> stepsById = new HashMap<>();
+		private final SharedConnector connector;
 
 		/** The step items whose values the run already has. */
 		private final Set<String> kept;
@@ -176,9 +179,8 @@ record RunPlan(List<Planned> requests) {
 		/** The needed steps whose requests the search has not read yet. */
 		private final Deque<String> unexplored = new ArrayDeque<>();
 
-		Discovery(List<Operation> steps, List<ConfigItem> config, Set<String> kept) {
-			config.forEach(item -> items.putIfAbsent(item.name(), item));
-			steps.forEach(step -> stepsById.putIfAbsent(step.id(), step));
+		Discovery(SharedConnector connector, Set<String> kept) {
+			this.connector = connector;
 			// A HashSet and no immutable set, for the same reason as the kept items of a request.
 			this.kept = Collections.unmodifiableSet(new HashSet<>(kept));
 		}
@@ -188,7 +190,7 @@ record RunPlan(List<Planned> requests) {
 			explore(itemNames, null);
 			while (!unexplored.isEmpty()) {
 				String id = unexplored.poll();
-				explore(RequestItemNames.of(stepsById.get(id).request()), id);
+				explore(RequestItemNames.of(connector.step(id).request()), id);
 			}
 		}
 
@@ -210,7 +212,7 @@ record RunPlan(List<Planned> requests) {
 					keptNamedBy(owner).add(name);
 					return;
 				}
-				Operation step = stepsById.get(reference.stepId());
+				Operation step = connector.step(reference.stepId());
 				if (step == null) {
 					return;
 				}
@@ -219,7 +221,7 @@ record RunPlan(List<Planned> requests) {
 					unexplored.add(step.id());
 				}
 				itemPaths.get(step.id()).put(name, reference.path());
-				ItemLifetime.of(items.get(name), step.id())
+				ItemLifetime.of(connector.item(name), step.id())
 					.ifPresent(lifetime -> lifetimes.computeIfAbsent(step.id(), id -> new LinkedHashMap<>())
 						.put(name, lifetime));
 				if (owner != null) {
@@ -244,7 +246,7 @@ record RunPlan(List<Planned> requests) {
 			Set<String> read = new HashSet<>();
 			while (!pending.isEmpty()) {
 				String name = pending.poll();
-				ConfigItem item = items.get(name);
+				ConfigItem item = connector.item(name);
 				if (!read.add(name) || item == null || !PRIVATE.equals(item.access()) || item.value() == null) {
 					continue;
 				}
@@ -260,14 +262,14 @@ record RunPlan(List<Planned> requests) {
 
 		/**
 		 * The needed steps with the paths of their step items, each step after the steps that its request needs. The
-		 * walk goes through the invoker list, so the steps that no order separates keep the order of the list.
+		 * walk follows the order of the invoker, so the steps that no order separates keep the order of the list.
 		 */
-		List<Planned> inOrder(List<Operation> steps) {
+		List<Planned> inOrder() {
 			List<Planned> ordered = new ArrayList<>();
 			Set<String> visited = new HashSet<>();
-			for (Operation step : steps) {
-				if (itemPaths.containsKey(step.id()) && visited.add(step.id())) {
-					visit(step.id(), visited, ordered);
+			for (String id : connector.inTheOrderOfTheInvoker(itemPaths.keySet())) {
+				if (visited.add(id)) {
+					visit(id, visited, ordered);
 				}
 			}
 			return ordered;
@@ -287,7 +289,7 @@ record RunPlan(List<Planned> requests) {
 				}
 				else {
 					stack.pop();
-					ordered.add(new Planned(frame.id(), stepsById.get(frame.id()), itemPaths.get(frame.id()),
+					ordered.add(new Planned(frame.id(), connector.step(frame.id()), itemPaths.get(frame.id()),
 							lifetimes.getOrDefault(frame.id(), Map.of()), keptOfSteps.getOrDefault(frame.id(), Set.of())));
 				}
 			}

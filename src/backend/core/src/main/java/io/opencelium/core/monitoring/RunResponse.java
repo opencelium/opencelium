@@ -111,7 +111,7 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			@Schema(description = "Only for a node that started: the end of the node in ISO 8601 and in UTC.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String endedAt,
 			@Schema(description = "Only for a node with a response: the status code of the last response of the external"
-					+ " system, for example 200.")
+					+ " system, for example 200. The response to an authentication step does not count.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) Integer statusCode) {
 
 		private static Map<String, Node> of(Map<String, RunNode> run) {
@@ -133,6 +133,7 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 	 * @param path       the JSON Pointer of the part of the node; not in the JSON form for a reason for the full run
 	 * @param position   the index in the text of an expression; not in the JSON form for each other reason
 	 * @param reason     why the run has no value for a field; not in the JSON form for each other reason
+	 * @param step       the ID of the authentication step that failed; not in the JSON form for each other reason
 	 * @param statusCode the status code of the response to a failed request; not in the JSON form for each other reason
 	 * @param errorId    the ID of an internal error; not in the JSON form for each other reason
 	 * @param missing    the names of required items without a value; not in the JSON form when there is no name
@@ -154,15 +155,24 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " owner of the workflow does not have the access level execute on it, or its workflow limit does not have the"
 			+ " workflow; the message has the name). For 1 node, from the examination of the engine before the first request:"
 			+ " loop-not-supported (the engine cannot execute a loop); incorrect-value, wrong-type, no-address or"
-			+ " unknown-format (a field of the request is incorrect); or the code that the check of a workflow gives for"
-			+ " an incorrect expression or reference: invalid-expression, expression-function, expression-pattern,"
+			+ " unknown-format (a field of the request, or an authentication step that the node needs, is incorrect);"
+			+ " new-address (the connector, or a secret global variable in a header, does not accept the address of the"
+			+ " request); secret-place (a secret global variable is outside a header of a raw request); or the code that the"
+			+ " check of a workflow gives for an incorrect expression or reference: invalid-expression, expression-function,"
+			+ " expression-pattern,"
 			+ " expression-outside-limits, invalid-reference, reference-unknown-node, reference-not-before,"
 			+ " reference-outside-loop or round-selector-count. For 1 node, during the run: status-code (the status code of"
 			+ " the response is outside 2XX), timeout (the full response did not come in the time limit), no-connection"
-			+ " (the engine cannot connect to the host), tls (the TLS connection failed) or too-large (the response is above"
-			+ " the size limit of the run); missing-value (a field reads a value that the run does not have) or above-limit"
-			+ " (a value is above a limit of the run); or incorrect-value, wrong-type, no-address or unknown-format, as in"
-			+ " the examination, for a field with a value of the run.") String code,
+			+ " (the engine cannot connect to the host), tls (the TLS connection failed), proxy (the engine cannot connect to"
+			+ " the proxy, or the proxy refuses the request) or too-large (the response is above the size limit of the run);"
+			+ " error-condition (an error condition of the invoker applies to the response) or no-value (the response to an"
+			+ " authentication step has no value for an item of the connector); too-many-pages (the list has more pages than"
+			+ " the limit of the run), repeated-page (the list gives a page again) or next-address (the next URL of the list"
+			+ " has another address than the first request); missing-value (a field reads a value that the run does not have)"
+			+ " or above-limit (a value is above a limit of the run); secret-in-request (a field reads the headers of a"
+			+ " request with a secret global variable) or secret-not-permitted (an expression uses a secret global variable in"
+			+ " an operation that does not copy it); or incorrect-value, wrong-type, no-address, new-address or"
+			+ " unknown-format, as in the examination, for a field with a value of the run or of the connector.") String code,
 			@Schema(description = "The reason as a text for a person. The HTTP client reads the code, not the text.")
 			String message,
 			@Schema(description = "Only for a reason at a node: the alias of the node.")
@@ -171,15 +181,21 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 					+ " body of the workflow, for example /draft/nodes/createCI_1/connector. For a part whose path is very"
 					+ " long, it is the path of the node.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String path,
-			@Schema(description = "Only for a reason at an incorrect expression: the index of the incorrect character in the"
-					+ " text of the expression, from 0. A character is 1 UTF-16 unit.")
+			@Schema(description = "Only for a reason in an expression: the index of the incorrect character, or of the start"
+					+ " of the incorrect part, in the text of the expression, from 0. A character is 1 UTF-16 unit. A reference"
+					+ " in an expression that the engine cannot read has no position.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) Integer position,
 			@Schema(description = "Only for the code missing-value: why the run has no value. no-place (the response has"
 					+ " nothing at the path of the reference), no-part (the request, the response or the start data does not"
 					+ " have the part), not-readable (the path reads a body that is no JSON) or no-item (an expression has a"
-					+ " placeholder, and the node has no connector).")
+					+ " placeholder, and the node has no connector, or its connector has no public item with this name and"
+					+ " with a value).")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String reason,
-			@Schema(description = "Only for a failed request with a response: the status code of the response.")
+			@Schema(description = "Only for a failed authentication step of the connector: the ID of this step in the"
+					+ " invoker.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) String step,
+			@Schema(description = "Only for a failed request with a response: the status code of the response. With the field"
+					+ " step, it is the one of the authentication step.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) Integer statusCode,
 			@Schema(description = "Only for the code internal-error: the error ID. The application log has the cause with"
 					+ " the same ID.")
@@ -192,7 +208,7 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 
 		static Reason of(RunError error) {
 			return new Reason(error.code(), error.message(), error.alias(), error.path(), error.position(),
-					error.reason(), error.statusCode(), error.errorId(), error.missing());
+					error.reason(), error.step(), error.statusCode(), error.errorId(), error.missing());
 		}
 
 	}
