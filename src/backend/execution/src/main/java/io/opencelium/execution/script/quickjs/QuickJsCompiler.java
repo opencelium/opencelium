@@ -25,37 +25,35 @@ import run.endive.wasm.types.MemoryLimits;
  * after the closing brace. The object with the method is the value of a variable, because QuickJS refuses some correct
  * code after a parenthesis.
  * <p>
- * Each compile has its own sandbox with {@link #MEMORY_LIMIT_BYTES} of memory, so no code finds a trace of another one.
+ * Each compile has its own sandbox, so no code finds a trace of another one. The 2 sandboxes of a code do not exist at the
+ * same time, so the memory limit of 1 sandbox is also the one of the examination.
  */
 final class QuickJsCompiler {
-
-	/** The largest memory of a sandbox. */
-	static final int MEMORY_LIMIT_BYTES = 32 * 1024 * 1024;
-
-	private static final int MEMORY_LIMIT_PAGES = MEMORY_LIMIT_BYTES / Memory.PAGE_SIZE;
 
 	private QuickJsCompiler() {
 	}
 
 	/**
+	 * @param memoryBytes the largest memory of a sandbox
 	 * @return {@link ScriptCheck.Correct}, {@link ScriptCheck.Incorrect} or {@link ScriptCheck.AboveLimit}, the last one for
 	 *         the memory and the depth
 	 */
-	static ScriptCheck examine(String code, List<InputName> inputs) {
+	static ScriptCheck examine(String code, List<InputName> inputs, long memoryBytes) {
 		String parameters = inputs.stream().map(InputName::text).collect(Collectors.joining(", "));
 		// The code starts in the second line of each form, and QuickJsErrorText counts with that.
 		String body = "script(" + parameters + ") {\n" + code + "\n}";
-		ScriptCheck asFunction = compile("function " + body, code);
-		return asFunction instanceof ScriptCheck.Correct ? compile("const script = { " + body + " };", code) : asFunction;
+		ScriptCheck asFunction = compile("function " + body, code, memoryBytes);
+		return asFunction instanceof ScriptCheck.Correct ? compile("const script = { " + body + " };", code, memoryBytes)
+				: asFunction;
 	}
 
-	private static ScriptCheck compile(String module, String code) {
+	private static ScriptCheck compile(String module, String code, long memoryBytes) {
 		ByteArrayOutputStream errors = new ByteArrayOutputStream();
 		try (Engine engine = Engine.builder()
 			.withJsonCodec(new NoValues())
 			.withLogger(new NoLog())
 			.withStderr(errors)
-			.withMemoryFactory(QuickJsCompiler::memory)
+			.withMemoryFactory(limits -> memory(limits, memoryBytes))
 			.build()) {
 			engine.compileRaw(module.getBytes(StandardCharsets.UTF_8));
 			return new ScriptCheck.Correct();
@@ -72,9 +70,9 @@ final class QuickJsCompiler {
 		}
 	}
 
-	private static Memory memory(MemoryLimits limits) {
-		return new ByteArrayMemory(
-				new MemoryLimits(limits.initialPages(), Math.min(limits.maximumPages(), MEMORY_LIMIT_PAGES)));
+	private static Memory memory(MemoryLimits limits, long memoryBytes) {
+		int pages = (int) Math.min(limits.maximumPages(), memoryBytes / Memory.PAGE_SIZE);
+		return new ByteArrayMemory(new MemoryLimits(limits.initialPages(), pages));
 	}
 
 	/**

@@ -15,6 +15,7 @@ import io.opencelium.execution.ocel.CalculationLimits;
 import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.request.RequestLimits;
 import io.opencelium.execution.request.SharedConnector;
+import io.opencelium.execution.script.ScriptLimits;
 
 /**
  * Gives the action of a node its data from the job message of 1 run: the limits of the run, the addresses of the secret
@@ -28,6 +29,8 @@ final class NodeInputs {
 
 	private final CalculationLimits calculationLimits;
 
+	private final ScriptLimits scriptLimits;
+
 	/** The addresses of each secret global variable, by its name. */
 	private final Map<String, Set<String>> secretVariables = new HashMap<>();
 
@@ -39,6 +42,7 @@ final class NodeInputs {
 		RunLimits limits = message.limits();
 		this.pathLimits = new PathLimits(limits.maxResponseSizeMb(), limits.maxPathSeconds(), limits.maxPathMemoryMb());
 		this.calculationLimits = new CalculationLimits(limits.maxExpressionMemoryMb(), limits.maxExpressionSeconds());
+		this.scriptLimits = new ScriptLimits(limits.maxScriptSeconds(), limits.maxScriptMemoryMb());
 		message.globalVariables().forEach((name, variable) -> {
 			if (variable.secret() != null) {
 				// The preparation keeps this set for each reference to the secret, and a set of Set.copyOf needs no other copy.
@@ -58,6 +62,11 @@ final class NodeInputs {
 	/** @return the limits of the run for each expression that the engine calculates */
 	CalculationLimits calculationLimits() {
 		return calculationLimits;
+	}
+
+	/** @return the limits of the run for each script */
+	ScriptLimits scriptLimits() {
+		return scriptLimits;
 	}
 
 	/**

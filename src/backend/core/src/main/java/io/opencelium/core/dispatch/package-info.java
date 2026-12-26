@@ -11,8 +11,8 @@
  * and the transport to it, which a start uses only while the settings have no broker host. It also declares the
  * installation settings with the limits of a run: the longest wait for the start, the 2 limits of the size of the
  * job messages, the limits of the execution data (the values that the nodes of a run read from the results of
- * earlier nodes), the limits of the calculation of an expression, and the limit of the pages of a list that 1 node
- * reads.
+ * earlier nodes), the limits of the calculation of an expression, the limits of a script, and the limit of the pages
+ * of a list that 1 node reads.
  * <p>
  * <b>API for other features:</b> {@code RunStartService}, the start of 1 workflow, for each trigger. A trigger must
  * handle its {@code StartsBusyException}, because such a start leaves no run record. {@code RunStopService} is the

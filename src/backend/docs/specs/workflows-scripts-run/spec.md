@@ -19,6 +19,7 @@ The engine runs each script node and each `$oc_script` object in the script engi
 
 - A global variable can become secret after the save. Thus the engine examines each input again.
 - The engine examines the code again, because an update of OpenCelium can change the script engine. This check has the limits of a run (assumption).
+- After the first code above a limit, the engine examines the code of no more scripts, as core does at a save (assumption). The reason: many slow scripts of 1 run must not hold the threads of all scripts.
 - The `message` of an error in the code is fixed, and the error keeps its `line`. The reason: the run record must not hold a word of the code.
 
 **The inputs.** An input follows the rules of a body value in the workflows-request spec, but a placeholder in it is only text.

@@ -3,10 +3,7 @@ package io.opencelium.execution.script.quickjs;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CancellationException;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Future;
-import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -17,6 +14,7 @@ import java.util.function.LongSupplier;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 
+import io.opencelium.execution.path.MemoryBudget;
 import io.opencelium.execution.script.InputName;
 import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.script.ScriptCheck;
@@ -26,20 +24,24 @@ import io.opencelium.execution.script.ScriptPreparation;
 import io.opencelium.execution.script.WaitBudget;
 
 /**
- * The script engine with QuickJS in a sandbox. It is no Spring component, because core makes it only in the self-host mode
- * and a worker makes none.
+ * The script engine with QuickJS in a sandbox, for the check of a code at a save and for the scripts of the runs. It is no
+ * Spring component, because core makes it only in the self-host mode and a worker makes none.
  * <p>
- * A check runs on 1 of a fixed number of platform threads, and its caller waits for the result. The caller can be 1 of very
- * many threads of requests, so it does not examine the code itself: the threads limit the processors and the memory that
- * all checks use at the same time. The time limit of a check is {@link #TIME_LIMIT}, and {@link QuickJsCompiler} has the
- * memory limit. The caller measures the time and interrupts the check at the limit, and QuickJS sees the interrupt. The
- * interrupt stays with its check: the thread starts the next check without it.
+ * A sandbox works on 1 of a fixed number of platform threads, and its caller waits for the result. The caller can be 1 of
+ * very many threads of requests and of runs, so it does not examine the code itself: the threads limit the processors that
+ * all sandboxes use at the same time. The caller measures the time and interrupts the sandbox at the limit, and QuickJS
+ * sees the interrupt. The interrupt stays with its sandbox: the thread starts the next one without it.
  * <p>
- * The first check of a process is slow, because the JVM loads the sandbox. So a thread compiles a small fixed code before
- * its check until this was successful 1 time. That time is a part of the wait for a thread and not of the check.
+ * All sandboxes at the same time have an eighth of the memory of the process or less. A caller first takes the full memory
+ * limit of its sandbox, {@value #MEMORY_OF_A_CHECK_MB} MB for a check and the limit of the run for a script, and then it
+ * waits for a free thread. The memory goes to the calls in their order, also when a later call needs less and its memory is
+ * free. So many small scripts cannot hold back a large one without an end.
  * <p>
- * The pool and the clock of the wait are collaborators that a constructor gets, so that a test controls them. The time
- * limit of a check does not use this clock: it stops a real calculation of QuickJS on a real thread, so only real time can
+ * The first sandbox of a process is slow, because the JVM loads its classes. So a thread compiles a small fixed code before
+ * its work until this was successful 1 time. That time is a part of the wait for a thread and not of the sandbox.
+ * <p>
+ * The pool and the clock of the waits are collaborators that a constructor gets, so that a test controls them. The time
+ * limit of a sandbox does not use this clock: it stops a real calculation of QuickJS on a real thread, so only real time can
  * measure it.
  */
 public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine, AutoCloseable {
@@ -47,10 +49,17 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 	private static final Log LOG = LogFactory.getLog(QuickJsScriptEngine.class);
 
 	/** The longest time for the check of 1 code. */
-	private static final Duration TIME_LIMIT = Duration.ofSeconds(1);
+	private static final Duration TIME_OF_A_CHECK = Duration.ofSeconds(1);
 
-	/** The part of the memory of the process that all checks together can use: an eighth. */
+	/** The memory for the check of 1 code. 1 script can always have it too, also in a process with little memory. */
+	private static final int MEMORY_OF_A_CHECK_MB = 32;
+
+	private static final long MEMORY_OF_A_CHECK_BYTES = MEMORY_OF_A_CHECK_MB * 1024L * 1024;
+
+	/** The part of the memory of the process that all sandboxes together can use: an eighth. */
 	private static final int PART_OF_THE_MEMORY = 8;
+
+	private static final Duration WITHOUT_LIMIT = Duration.ofNanos(Long.MAX_VALUE);
 
 	/**
 	 * The stack of a thread. Code with many levels needs up to 24 MB before the sandbox ends the check at its own limit. A
@@ -59,70 +68,81 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 	 */
 	private static final long STACK_BYTES = 64L * 1024 * 1024;
 
-	/** A thread without a check ends after this time, because its stack keeps the memory of the deepest code. */
+	/** A thread without work ends after this time, because its stack keeps the memory of the deepest code. */
 	private static final Duration IDLE_TIME = Duration.ofMinutes(1);
 
 	private static final String SMALL_CODE = "return 5;";
 
-	private static final String STOPPED = "The check of a script was stopped before its end.";
+	private static final String STOPPED = "The work on a script was stopped before its end.";
 
 	private final ThreadPoolExecutor threads;
 
 	private final LongSupplier nanoTime;
 
+	/** The memory of all sandboxes together, which is also the most that 1 of them can have. */
+	private final long memoryBytes;
+
+	private final MemoryBudget memory;
+
 	private volatile boolean sandboxIsLoaded;
 
-	/** Makes the script engine with the number of threads for this process. */
+	/** Makes the script engine for this process. */
 	public QuickJsScriptEngine() {
-		this(poolSize(Runtime.getRuntime().availableProcessors(), Runtime.getRuntime().maxMemory()));
+		this(Runtime.getRuntime().availableProcessors(), Runtime.getRuntime().maxMemory());
 	}
 
 	/**
 	 * Makes the script engine for a process with this size.
-	 * <p>
-	 * A script and a check take their memory first, and then they wait for a free thread. The memory goes to the calls in
-	 * their order, also when a later call needs less and its memory is free. So many small scripts cannot hold back a large
-	 * one without an end.
 	 *
 	 * @param processors   the number of processors of the process
 	 * @param maxHeapBytes the largest memory of the process. All scripts and all checks at the same time use an eighth of it
 	 *                     or less, also with higher limits, but 1 script can always use 32 MB.
 	 */
 	QuickJsScriptEngine(int processors, long maxHeapBytes) {
-		throw new UnsupportedOperationException();
+		this(fixedPool(poolSize(processors, maxHeapBytes)), System::nanoTime,
+				Math.max(maxHeapBytes / PART_OF_THE_MEMORY, MEMORY_OF_A_CHECK_BYTES));
 	}
 
-	/** @param threads the number of checks that run at the same time */
+	/** @param threads the number of checks that run at the same time; each of them has its memory */
 	QuickJsScriptEngine(int threads) {
 		this(fixedPool(threads), System::nanoTime);
 	}
 
 	/**
-	 * @param threads  the threads of all checks, a pool of {@link #fixedPool}. {@link #close()} closes it.
-	 * @param nanoTime the clock that measures how long a caller waits for a thread, which gives nanoseconds as
-	 *                 {@link System#nanoTime()} does. Each check reads it 2 times: at the start and at the end of its wait.
+	 * Makes a script engine that has the memory of 1 check for each thread.
+	 *
+	 * @param threads  the threads of all sandboxes, a pool of {@link #fixedPool}. {@link #close()} closes it.
+	 * @param nanoTime the clock that measures how long a caller waits, which gives nanoseconds as {@link System#nanoTime()}
+	 *                 does. Each check reads it 2 times for its wait for a thread: at the start and at the end. Only a check
+	 *                 whose memory is not free reads it 2 times more.
 	 */
 	QuickJsScriptEngine(ThreadPoolExecutor threads, LongSupplier nanoTime) {
+		this(threads, nanoTime, threads.getMaximumPoolSize() * MEMORY_OF_A_CHECK_BYTES);
+	}
+
+	private QuickJsScriptEngine(ThreadPoolExecutor threads, LongSupplier nanoTime, long memoryBytes) {
 		this.threads = threads;
 		this.nanoTime = nanoTime;
+		this.memoryBytes = memoryBytes;
+		this.memory = new MemoryBudget(memoryBytes);
 	}
 
 	/**
-	 * Makes a pool of daemon platform threads {@code script-check-N} with the stack that a check needs. The pool cancels a
-	 * check that comes after its close, so that the caller of this check does not wait.
+	 * Makes a pool of daemon platform threads {@code script-N} with the stack that a sandbox needs. The pool stops work that
+	 * comes after its close, so that the caller of this work does not wait.
 	 *
 	 * @param threads the largest number of threads at the same time
 	 */
 	static ThreadPoolExecutor fixedPool(int threads) {
 		// A thread keeps nothing of the request that starts it, for example its OpenCelium user.
 		ThreadFactory factory = Thread.ofPlatform()
-			.name("script-check-", 1)
+			.name("script-", 1)
 			.daemon()
 			.stackSize(STACK_BYTES)
 			.inheritInheritableThreadLocals(false)
 			.factory();
 		ThreadPoolExecutor pool = new ThreadPoolExecutor(threads, threads, IDLE_TIME.toSeconds(), TimeUnit.SECONDS,
-				new LinkedBlockingQueue<>(), factory, (check, _) -> cancel(check));
+				new LinkedBlockingQueue<>(), factory, (work, _) -> stop(work));
 		pool.allowCoreThreadTimeOut(true);
 		return pool;
 	}
@@ -130,32 +150,44 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 	/**
 	 * @param processors   the number of processors of the process
 	 * @param maxHeapBytes the largest memory of the process
-	 * @return the number of threads: the memory limits of all of them together are an eighth of the memory or less, with 1
-	 *         thread as the minimum and 1 thread for each processor as the maximum
+	 * @return the number of threads: as many as the checks that can have their memory at the same time, with 1 thread as
+	 *         the minimum and 1 thread for each processor as the maximum. No sandbox has less memory than a check.
 	 */
 	static int poolSize(int processors, long maxHeapBytes) {
-		return Math.clamp(maxHeapBytes / PART_OF_THE_MEMORY / QuickJsCompiler.MEMORY_LIMIT_BYTES, 1, processors);
+		return Math.clamp(maxHeapBytes / PART_OF_THE_MEMORY / MEMORY_OF_A_CHECK_BYTES, 1, processors);
 	}
 
 	@Override
 	public ScriptCheck check(String code, List<InputName> inputs, WaitBudget wait) {
-		// The end of the wait for a thread: the check starts, or it ends without a start.
-		CountDownLatch startOrEnd = new CountDownLatch(1);
-		FutureTask<ScriptCheck> check = new FutureTask<>(() -> {
-			loadSandbox();
-			startOrEnd.countDown();
-			return QuickJsCompiler.examine(code, inputs);
-		}) {
+		return examine(code, inputs, wait, MEMORY_OF_A_CHECK_BYTES, TIME_OF_A_CHECK);
+	}
 
-			@Override
-			protected void done() {
-				startOrEnd.countDown();
-			}
-
+	@Override
+	public ScriptPreparation prepare(String code, List<InputName> inputs, ScriptLimits limits) {
+		long memoryOfTheScript = Math.min(limits.maxScriptMemoryBytes(), memoryBytes);
+		return switch (examine(code, inputs, new WaitBudget(WITHOUT_LIMIT), memoryOfTheScript, limits.maxScriptTime())) {
+			case ScriptCheck.Correct _ -> new ScriptPreparation.Prepared();
+			case ScriptCheck.Incorrect(_, Integer line) -> new ScriptPreparation.Incorrect(line);
+			case ScriptCheck.AboveLimit _ -> new ScriptPreparation.AboveLimit();
+			case ScriptCheck.NoFreeThread _ -> throw new IllegalStateException("A wait without a limit has ended.");
 		};
-		threads.execute(check);
+	}
+
+	/**
+	 * Examines a code in a sandbox and waits for the result.
+	 *
+	 * @param wait         the time that the caller can wait for the memory and for a thread; the method takes both waits
+	 *                     from it
+	 * @param sandboxBytes the memory of the sandbox, {@link #memoryBytes} or less
+	 * @param timeLimit    the longest time of the sandbox
+	 */
+	private ScriptCheck examine(String code, List<InputName> inputs, WaitBudget wait, long sandboxBytes,
+			Duration timeLimit) {
+		// The work exists before its memory: a failure between the two would lose the memory for ever.
+		SandboxWork work = new SandboxWork(this::loadSandbox, () -> QuickJsCompiler.examine(code, inputs, sandboxBytes));
 		try {
-			ScriptCheck result = endsInTime(startOrEnd, wait) ? resultOf(check) : new ScriptCheck.NoFreeThread();
+			ScriptCheck result = startsInTime(work, sandboxBytes, wait) ? resultOf(work, timeLimit)
+					: new ScriptCheck.NoFreeThread();
 			if (Thread.interrupted()) {
 				throw new InterruptedException();
 			}
@@ -166,37 +198,48 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 			throw new CancellationException(STOPPED);
 		}
 		finally {
-			// A check that nobody waits for leaves its thread or the queue. This changes nothing for a check with a result.
-			check.cancel(true);
-			threads.remove(check);
+			// Work that nobody waits for leaves its thread or the queue. This changes nothing for work with a result.
+			work.stop();
+			threads.remove(work);
 		}
 	}
 
-	@Override
-	public ScriptPreparation prepare(String code, List<InputName> inputs, ScriptLimits limits) {
-		throw new UnsupportedOperationException();
-	}
-
-	/** Ends the threads. A caller that waits for a thread or for the end of its check does not wait any longer. */
+	/** Ends the threads. A caller that waits for its memory, for a thread or for a result does not wait any longer. */
 	@Override
 	public void close() {
-		threads.shutdownNow().forEach(QuickJsScriptEngine::cancel);
+		memory.close();
+		threads.shutdownNow().forEach(QuickJsScriptEngine::stop);
 	}
 
-	/** Waits for a thread, and takes the time from the budget. */
-	private boolean endsInTime(CountDownLatch waitForAThread, WaitBudget wait) throws InterruptedException {
+	/**
+	 * Waits for the memory, and then for a thread. So work that waits for a thread is always work that can start on it.
+	 *
+	 * @return {@code false} when the budget ended before the start; the work can then still have its memory
+	 */
+	private boolean startsInTime(SandboxWork work, long sandboxBytes, WaitBudget wait) throws InterruptedException {
+		// The memory is almost always free, and the first call takes it without a wait.
+		if (!work.getsMemory(memory, sandboxBytes, 0)
+				&& !endsInTime(nanos -> work.getsMemory(memory, sandboxBytes, nanos), wait)) {
+			return false;
+		}
+		threads.execute(work);
+		return endsInTime(work::startsOrEnds, wait);
+	}
+
+	/** Does 1 wait of a caller, and takes its time from the budget. */
+	private boolean endsInTime(Wait waiting, WaitBudget wait) throws InterruptedException {
 		long start = nanoTime.getAsLong();
 		try {
-			return waitForAThread.await(wait.remaining().toNanos(), TimeUnit.NANOSECONDS);
+			return waiting.endsIn(wait.remaining().toNanos());
 		}
 		finally {
 			wait.take(Duration.ofNanos(nanoTime.getAsLong() - start));
 		}
 	}
 
-	private ScriptCheck resultOf(Future<ScriptCheck> check) throws InterruptedException {
+	private ScriptCheck resultOf(SandboxWork work, Duration timeLimit) throws InterruptedException {
 		try {
-			return check.get(TIME_LIMIT.toNanos(), TimeUnit.NANOSECONDS);
+			return work.get(timeLimit.toNanos(), TimeUnit.NANOSECONDS);
 		}
 		catch (TimeoutException _) {
 			return new ScriptCheck.AboveLimit();
@@ -216,7 +259,7 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 	 */
 	private static IllegalStateException failure(Throwable failure) {
 		Throwable cause = failure.getCause();
-		String message = "The check of a script failed with an exception of the class " + failure.getClass().getName()
+		String message = "The script engine failed with an exception of the class " + failure.getClass().getName()
 				+ (cause == null ? "." : " and a cause of the class " + cause.getClass().getName() + ".");
 		LOG.error(message);
 		return new IllegalStateException(message);
@@ -224,14 +267,26 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 
 	private void loadSandbox() {
 		if (!sandboxIsLoaded) {
-			QuickJsCompiler.examine(SMALL_CODE, List.of());
+			QuickJsCompiler.examine(SMALL_CODE, List.of(), MEMORY_OF_A_CHECK_BYTES);
 			sandboxIsLoaded = true;
 		}
 	}
 
-	/** Ends the wait of the caller of a check that gets no thread any more. */
-	private static void cancel(Runnable check) {
-		((Future<?>) check).cancel(false);
+	/** Ends work that gets no thread any more, so that its caller does not wait and its memory comes back. */
+	private static void stop(Runnable work) {
+		((SandboxWork) work).stop();
+	}
+
+	/** 1 wait of a caller: for its memory or for a thread. */
+	@FunctionalInterface
+	private interface Wait {
+
+		/**
+		 * @param nanos the longest wait, in nanoseconds
+		 * @return {@code false} when the wait was not successful in this time
+		 */
+		boolean endsIn(long nanos) throws InterruptedException;
+
 	}
 
 }

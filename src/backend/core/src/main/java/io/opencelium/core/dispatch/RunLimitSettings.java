@@ -8,11 +8,11 @@ import io.opencelium.core.settings.SettingType;
 
 /**
  * The installation settings with the limits of a run: for its wait, for the size of the job messages, for the execution
- * data, for the calculation of an expression, and for the pages of a list. Many starts can use much memory for their job
- * messages. A path that a node reads can find a large body, or can need much time and memory, and so can an expression on
- * large values. A list of an external system can have pages without an end. The memory of each installation has another
- * size, so an installation admin can change each limit through the settings API. The definitions are the only place of the
- * defaults and of the bounds. 1 MB is 1,048,576 bytes.
+ * data, for the calculation of an expression, for a script, and for the pages of a list. Many starts can use much memory
+ * for their job messages. A path that a node reads can find a large body, or can need much time and memory, and so can an
+ * expression on large values. A script can work without an end. A list of an external system can have pages without an end.
+ * The memory of each installation has another size, so an installation admin can change each limit through the settings API.
+ * The definitions are the only place of the defaults and of the bounds. 1 MB is 1,048,576 bytes.
  * <p>
  * The limit of the wait and the 2 limits of the job messages apply to each new run. The job message of each new run holds
  * the other limits, and the engine applies them to this run, so a later change of a setting does not change a run that has
@@ -44,6 +44,12 @@ class RunLimitSettings {
 
 	/** The setting key of the longest time of a calculation. */
 	static final String MAX_EXPRESSION_SECONDS = "runs.max-expression-seconds";
+
+	/** The setting key of the longest time of a script. */
+	static final String MAX_SCRIPT_SECONDS = "runs.max-script-seconds";
+
+	/** The setting key of the most memory of a script. */
+	static final String MAX_SCRIPT_MEMORY_MB = "runs.max-script-memory-mb";
 
 	/** The setting key of the most pages of a list. */
 	static final String MAX_PAGES = "runs.max-pages";
@@ -94,6 +100,21 @@ class RunLimitSettings {
 	@Bean
 	SettingDefinition runMaxExpressionSecondsSetting() {
 		return new SettingDefinition(MAX_EXPRESSION_SECONDS, SettingType.INTEGER, 5, 1, 60);
+	}
+
+	/** The longest time of 1 script, in seconds. Its waits for memory and for a free thread do not count. */
+	@Bean
+	SettingDefinition runMaxScriptSecondsSetting() {
+		return new SettingDefinition(MAX_SCRIPT_SECONDS, SettingType.INTEGER, 5, 1, 60);
+	}
+
+	/**
+	 * The most memory of 1 script, in MB, with its inputs and its result. A process with less memory for all of its scripts
+	 * gives 1 script only that memory.
+	 */
+	@Bean
+	SettingDefinition runMaxScriptMemorySetting() {
+		return new SettingDefinition(MAX_SCRIPT_MEMORY_MB, SettingType.INTEGER, 128, 32, 1000);
 	}
 
 	/** The most pages of a list that 1 node reads in 1 execution. The repeat of a page does not count. */

@@ -16,11 +16,4 @@ package io.opencelium.common.transport;
 public record RunLimits(int maxResponseSizeMb, int maxPathSeconds, int maxPathMemoryMb, int maxExpressionMemoryMb,
 		int maxExpressionSeconds, int maxPages, int maxScriptSeconds, int maxScriptMemoryMb) {
 
-	/** The limits of a run that names no limit for its scripts: each script has 5 seconds and 128 MB. */
-	public RunLimits(int maxResponseSizeMb, int maxPathSeconds, int maxPathMemoryMb, int maxExpressionMemoryMb,
-			int maxExpressionSeconds, int maxPages) {
-		this(maxResponseSizeMb, maxPathSeconds, maxPathMemoryMb, maxExpressionMemoryMb, maxExpressionSeconds, maxPages, 5,
-				128);
-	}
-
 }
