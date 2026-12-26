@@ -13,6 +13,7 @@ import io.opencelium.execution.authentication.Refusal;
 import io.opencelium.execution.authentication.RequestMessages;
 import io.opencelium.execution.authentication.RunEnd;
 import io.opencelium.execution.authentication.RunKeptValues;
+import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.authentication.SentRequest;
 import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.ocel.RunValues;
@@ -283,6 +284,22 @@ public final class NodeAction {
 			};
 			case FilledOperationNode operationNode -> sendOperationNode(operationNode, kept, secrets);
 		};
+	}
+
+	/**
+	 * Sends the node as {@link #send(FilledNode, RunKeptValues, NodeSecrets)} does, but only until the stop of its run. After
+	 * the stop, the action sends no new request: not the first one, no request after an authentication step, no repeat, and
+	 * no request for the next page of a list. The stop also ends a calculation of the node and its wait for memory. A request
+	 * that is open at the stop comes to its end. When the node has no other request after it, the node gets its usual result.
+	 *
+	 * @param node    as for the other operation
+	 * @param kept    as for the other operation
+	 * @param secrets as for the other operation
+	 * @param stop    the stop of the run of the node
+	 * @return the result of the other operation, or {@link NodeResult.Stopped}
+	 */
+	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop) {
+		throw new UnsupportedOperationException("The stop of a node is not implemented yet.");
 	}
 
 	private NodeResult sendRequestNode(FilledRequestNode node, NodeSecrets secrets) {

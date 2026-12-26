@@ -899,6 +899,7 @@ class NodeRequestExampleTest {
 			case NodeResult.FailedRequest failed -> nameOf(failed.code()) + " " + failed.statusCode() + " "
 					+ (failed.response() == null ? "without a response" : failed.response().body()) + ": "
 					+ failed.message();
+			case NodeResult.Stopped _ -> throw new AssertionError("Nothing stops the run.");
 			case IncorrectNode incorrect -> "incorrect" + incorrect.errors().stream()
 				.map(error -> "\n    " + error.path() + " " + nameOf(error.code())
 						+ (error.reason() == null ? "" : " " + nameOf(error.reason())) + ": " + error.message()

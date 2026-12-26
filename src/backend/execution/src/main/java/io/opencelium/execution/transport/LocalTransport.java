@@ -23,4 +23,9 @@ public final class LocalTransport implements JobMessageTransport {
 		intake.start(jobMessage);
 	}
 
+	@Override
+	public void stop(String run) {
+		throw new UnsupportedOperationException("The stop of a run is not implemented yet.");
+	}
+
 }

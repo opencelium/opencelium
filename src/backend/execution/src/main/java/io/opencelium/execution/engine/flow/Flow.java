@@ -69,6 +69,16 @@ public final class Flow {
 	}
 
 	/**
+	 * The parameters are the ones of the other constructor, and the stop sign.
+	 *
+	 * @param stop the stop sign of the run, which the caller can set at each time
+	 */
+	public Flow(String run, NodeExecution nodes, ConditionCalculation conditions, RunReports reports,
+			ThreadFactory threads, StopSign stop) {
+		throw new UnsupportedOperationException("The stop of a run is not implemented yet.");
+	}
+
+	/**
 	 * Executes the order and returns after the end of each node that started, also of the nodes on other threads. A run with
 	 * an error is failed. It has the first error, and also the errors of each node that was open at that moment, up to the
 	 * most errors of a run.

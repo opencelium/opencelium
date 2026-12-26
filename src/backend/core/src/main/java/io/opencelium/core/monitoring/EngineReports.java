@@ -125,6 +125,8 @@ final class EngineReports implements RunReports {
 		RunState state = switch (end.state()) {
 			case COMPLETED -> RunState.COMPLETED;
 			case FAILED -> RunState.FAILED;
+			case STOPPED ->
+				throw new UnsupportedOperationException("The run record of a stopped run is not implemented yet.");
 		};
 		Map<String, RunNode> nodes = started.nodesAtTheEnd(endedAt);
 		started.writes().add(() -> runs.end(end.run(), state, started.startedAt(), endedAt, nodes, errors));

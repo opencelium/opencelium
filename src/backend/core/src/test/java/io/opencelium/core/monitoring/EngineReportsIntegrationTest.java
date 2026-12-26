@@ -41,6 +41,7 @@ import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.RunRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
+import io.opencelium.core.testsupport.fake.SilentTransport;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -87,8 +88,7 @@ class EngineReportsIntegrationTest {
 	JobMessageTransport jobMessageTransport;
 
 	static JobMessageTransport jobMessageTransport() {
-		return _ -> {
-		};
+		return new SilentTransport();
 	}
 
 	@Autowired

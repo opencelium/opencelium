@@ -12,7 +12,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Stands between core and each transport of the application. It records the bytes that core gives the transport, and then
- * the transport gets them: as they are, or with a change that a test sets. A test class declares it as a bean:
+ * the transport gets them: as they are, or with a change that a test sets. It also records each stop of a run after the
+ * transport got it. A test class declares it as a bean:
  * <pre>
  * &#64;TestConfiguration(proxyBeanMethods = false)
  * static class RecordTheJobMessages {
@@ -29,11 +30,14 @@ public final class RecordedJobMessages implements BeanPostProcessor {
 
 	private final List<byte[]> ofCore = new CopyOnWriteArrayList<>();
 
+	private final List<String> stops = new CopyOnWriteArrayList<>();
+
 	private volatile UnaryOperator<byte[]> change = UnaryOperator.identity();
 
-	/** Forgets each job message, and gives the next ones to the transport without a change. */
+	/** Forgets each job message and each stop, and gives the next job messages to the transport without a change. */
 	public void reset() {
 		ofCore.clear();
+		stops.clear();
 		change = UnaryOperator.identity();
 	}
 
@@ -53,15 +57,39 @@ public final class RecordedJobMessages implements BeanPostProcessor {
 		return ofCore.getFirst();
 	}
 
+	/** @return the run ID of each stop that the transport got, in the order of the calls */
+	public List<String> stops() {
+		return List.copyOf(stops);
+	}
+
 	@Override
 	public Object postProcessAfterInitialization(Object bean, String beanName) {
 		if (!(bean instanceof JobMessageTransport transport)) {
 			return bean;
 		}
-		return (JobMessageTransport) jobMessage -> {
+		return new RecordingTransport(transport);
+	}
+
+	private final class RecordingTransport implements JobMessageTransport {
+
+		private final JobMessageTransport transport;
+
+		RecordingTransport(JobMessageTransport transport) {
+			this.transport = transport;
+		}
+
+		@Override
+		public void send(byte[] jobMessage) {
 			ofCore.add(jobMessage.clone());
 			transport.send(change.apply(jobMessage.clone()));
-		};
+		}
+
+		@Override
+		public void stop(String run) {
+			transport.stop(run);
+			stops.add(run);
+		}
+
 	}
 
 }

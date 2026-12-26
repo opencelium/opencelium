@@ -25,7 +25,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Run a node of 20 seconds with a node after it, and stop the run; expect 202. 2. Read the run after the 20 seconds; expect `stopped`, `done` and `not-started`. 3. Stop it again; expect 409. 4. Stop a run with only `view`; expect 403. 5. Stop a run during a list; expect no next page.
 - **Size:** approximately 600 lines
 - **Depends on:** tasks 3, 4
-- **Status:** open
+- **Status:** in work
 
 ## Task 6: feat(core): show the state of each node during a run
 - **Criteria:** WRN-08, WRN-06 (a second core instance)

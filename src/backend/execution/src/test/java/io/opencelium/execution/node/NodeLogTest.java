@@ -374,6 +374,7 @@ class NodeLogTest {
 			assertEquals(codes, switch (result) {
 				case NodeResult.Done _ -> List.of();
 				case NodeResult.FailedRequest failed -> List.of(failed.code());
+				case NodeResult.Stopped _ -> throw new AssertionError("Nothing stops the run.");
 				case IncorrectNode incorrect -> incorrect.errors().stream().map(NodeError::code).toList();
 			}, description);
 			assertFalse(result.toString().contains(secret), "the value in the result for " + description);

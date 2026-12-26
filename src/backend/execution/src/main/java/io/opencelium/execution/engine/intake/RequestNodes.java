@@ -58,6 +58,8 @@ final class RequestNodes implements NodeExecution {
 				yield new NodeOutcome.Done(response.statusCode());
 			}
 			case NodeResult.FailedRequest failed -> outcomeOf(failed);
+			case NodeResult.Stopped _ ->
+				throw new UnsupportedOperationException("The stop of a node is not implemented yet.");
 			case IncorrectNode incorrect -> outcomeOf(incorrect);
 		};
 	}

@@ -42,6 +42,7 @@ import io.opencelium.core.testsupport.RunRequests;
 import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.StoredWorkflows;
 import io.opencelium.core.testsupport.WorkflowRequests;
+import io.opencelium.core.testsupport.fake.SilentTransport;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -92,8 +93,7 @@ class RunWaitIntegrationTest {
 	JobMessageTransport jobMessageTransport;
 
 	static JobMessageTransport jobMessageTransport() {
-		return _ -> {
-		};
+		return new SilentTransport();
 	}
 
 	@Autowired

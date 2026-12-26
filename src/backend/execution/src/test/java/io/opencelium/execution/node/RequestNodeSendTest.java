@@ -515,6 +515,7 @@ class RequestNodeSendTest {
 		String message = switch (result) {
 			case NodeResult.Done _ -> "";
 			case NodeResult.FailedRequest failed -> failed.message();
+			case NodeResult.Stopped _ -> throw new AssertionError("Nothing stops the run.");
 			case IncorrectNode incorrect -> incorrect.errors().toString();
 		};
 		assertAll(() -> assertEquals(1, externalSystem.findAll(anyRequestedFor(urlPathEqualTo("/" + hidden))).size()),
@@ -604,6 +605,7 @@ class RequestNodeSendTest {
 		FilledRequest filledRequest = switch (result) {
 			case NodeResult.Done done -> done.filledRequest();
 			case NodeResult.FailedRequest failed -> failed.filledRequest();
+			case NodeResult.Stopped _ -> throw new AssertionError("Nothing stops the run.");
 			case IncorrectNode incorrect -> throw new AssertionError("The node has errors: " + incorrect.errors());
 		};
 		assertEquals(Map.of("query", Map.of("state", "new"), "header", new FilledRequest.SecretPart(), "body",

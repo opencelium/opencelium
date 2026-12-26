@@ -12,7 +12,7 @@ import io.opencelium.common.transport.RunEndState;
  * thread looks at it before it starts a node, so no new node starts after the first error. A node that is open at this
  * moment comes to its end, and it can add errors of its own.
  */
-final class StopSign {
+public final class StopSign {
 
 	/**
 	 * In the order in which the threads give them. The first one is the reason of the stop, but the error of a fault can come
@@ -37,6 +37,14 @@ final class StopSign {
 	synchronized void fail(List<ReportedError> reasons) {
 		failed = true;
 		reasons.stream().limit(RunEndReport.MAX_ERRORS - errors.size()).forEach(errors::add);
+	}
+
+	/**
+	 * Stops the run for an OpenCelium user. Each thread can call it at each time, also before the flow starts and after its
+	 * end. A run that failed or stopped already keeps its first reason.
+	 */
+	public void stopByUser() {
+		throw new UnsupportedOperationException("The stop of a run is not implemented yet.");
 	}
 
 	/** @return {@code true} when no new node must start */

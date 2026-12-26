@@ -79,6 +79,18 @@ public final class RunIntake {
 		accept(jobMessage).ifPresent(this::startThread);
 	}
 
+	/**
+	 * Stops 1 run, because an OpenCelium user wants it. The call does not wait for the end of the run, which comes as a
+	 * report. A run whose flow did not start yet sends nothing, and the report of its end is its only one. Each other run
+	 * starts no new node and sends no new request, but an open request comes to its end. A stop of a run that the engine does
+	 * not have, or not any more, has no effect.
+	 *
+	 * @param run the run ID
+	 */
+	public void stop(String run) {
+		throw new UnsupportedOperationException("The stop of a run is not implemented yet.");
+	}
+
 	/** Closes the key also when the thread does not start, for example without memory: only the thread closes it later. */
 	private void startThread(OpenedJobMessage accepted) {
 		try {
