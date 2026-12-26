@@ -189,7 +189,7 @@ public final class NodeFixture {
 	 * @param values the values that the node reads
 	 */
 	public static NodeFillResult fill(NodeAction action, NodeInput node, List<Integer> round, RunValues values) {
-		return action.fill(preparedOperation(action, node), round, values);
+		return action.fill(preparedOperation(action, node), round, values, Optional.empty());
 	}
 
 	/**
@@ -238,7 +238,7 @@ public final class NodeFixture {
 	 */
 	public static NodeResult send(NodeAction action, PreparedNode node, List<Integer> round, RunValues values,
 			RunKeptValues kept, NodeSecrets secrets) {
-		return switch (action.fill(node, round, values)) {
+		return switch (action.fill(node, round, values, Optional.empty())) {
 			case FilledNode filled -> action.send(filled, kept, secrets, new RunStop());
 			case IncorrectNode incorrect -> incorrect;
 		};
@@ -271,7 +271,7 @@ public final class NodeFixture {
 	 */
 	public static NodeResult sendUntilTheStop(NodeAction action, PreparedNode node, RunValues values, RunKeptValues kept,
 			NodeSecrets secrets, RunStop stop) {
-		return switch (action.fill(node, List.of(), values)) {
+		return switch (action.fill(node, List.of(), values, Optional.empty())) {
 			case FilledNode filled -> action.send(filled, kept, secrets, stop);
 			case IncorrectNode incorrect -> throw new AssertionError("The node has errors: " + incorrect.errors());
 		};

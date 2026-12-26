@@ -86,6 +86,7 @@ The engine runs each script node and each `$oc_script` object in the script engi
 - With the default memory, a script can read an input of 20 MB, the largest default response of a run. 1 character such as `€` makes the text larger in the memory, and the limit is then approximately 13 MB. More than 400,000 objects, or a result of the same size, can need a higher setting.
 - In QuickJS, all scripts together use an eighth of the memory of the process or less, also with a higher setting (decision 81). If this part is smaller than the setting, it is the limit of 1 script, but 32 MB always stay possible (assumption).
 - The `message` of `above-limit` has the setting key and the limit. For the limit of the process, it names the process.
+- The result for a value in `request` or for `url` also has the limits of a calculation (workflows-expressions-calculation spec). Above them, the script gives `above-limit`, the `message` names the possible causes, and no other script of the node starts (assumption).
 - A script without a free place waits. A changed setting applies only to a new run.
 
 **The stop procedure.** After a stop, no script starts. An open script can end, as an open request does, and its node then sends no request. A script node gets its usual result. Another node shows `stopped` (assumption). A script node whose script waits at the stop shows `stopped` too, because it has no result.

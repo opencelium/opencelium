@@ -50,7 +50,7 @@ public enum NodeErrorCode {
 	/**
 	 * A value is above a limit of the run: the response that the error conditions or the pagination read, the value of a
 	 * reference, the calculation of an expression, or the text of a value in a text with other characters. Also: a script
-	 * needs more time or more memory than a limit permits.
+	 * needs more time or more memory than a limit permits, or its result is too large for a field.
 	 */
 	ABOVE_LIMIT,
 

@@ -582,7 +582,7 @@ class RequestNodeSendTest {
 				{ "type": "request", "method": "GET", "url": "{#global.system}/tickets",
 				  "request": { "header": { "Authorization": "Bearer {#global.token}" } } }"""), "token", systemUrl()));
 
-		FilledNode filled = assertInstanceOf(FilledNode.class, action.fill(prepared, List.of(37), values));
+		FilledNode filled = assertInstanceOf(FilledNode.class, action.fill(prepared, List.of(37), values, Optional.empty()));
 		List<String> questionsOfTheFill = values.questions();
 		NodeResult result = action.send(filled, null, FakeNodeSecrets.none(), new RunStop());
 

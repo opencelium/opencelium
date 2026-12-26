@@ -3,6 +3,7 @@ package io.opencelium.execution.node;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
@@ -465,9 +466,9 @@ class NodeValueTest {
 				"request": { "body": { "CI": "{#getTicket_1.rs.body.$.value}" } }""")));
 
 		FilledRequestNode first = assertInstanceOf(FilledRequestNode.class,
-				action.fill(prepared, List.of(37, 0), aValue("4711")));
+				action.fill(prepared, List.of(37, 0), aValue("4711"), Optional.empty()));
 		FilledRequestNode second = assertInstanceOf(FilledRequestNode.class,
-				action.fill(prepared, List.of(37, 1), aValue("\"new\"")));
+				action.fill(prepared, List.of(37, 1), aValue("\"new\""), Optional.empty()));
 
 		assertAll(() -> assertEquals(Map.of("CI", 4711), valueOf(first.request().body())),
 				() -> assertEquals(List.of(37, 0), first.round()),

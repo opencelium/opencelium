@@ -182,7 +182,7 @@ class NodeSecretHeaderTest {
 		PreparedNode prepared = preparedOperation(action, withSecretVariable(
 				node(ALIAS, withHeaders("https://" + VALUE + "/messages", "\"X-Key\": \"" + TOKEN + "\"")), "token", CHAT));
 
-		NodeFillResult result = action.fill(prepared, ROUND, values);
+		NodeFillResult result = action.fill(prepared, ROUND, values, Optional.empty());
 
 		assertOnlyError(NODE + "/url", code, result);
 		assertEquals(ROUND, errorsOf(result).getFirst().round());
@@ -195,7 +195,7 @@ class NodeSecretHeaderTest {
 		PreparedNode prepared = preparedOperation(action, withSecretVariable(
 				node(ALIAS, withHeaders("https://" + VALUE + "/messages", "\"X-Key\": \"" + TOKEN + "\"")), "token", CHAT));
 
-		assertInstanceOf(FilledNode.class, action.fill(prepared, ROUND, values));
+		assertInstanceOf(FilledNode.class, action.fill(prepared, ROUND, values, Optional.empty()));
 		assertNoQuestionForTheSecret(values);
 	}
 
@@ -209,7 +209,8 @@ class NodeSecretHeaderTest {
 				  "request": { "header": { "X-Key": "{#global.token}" },
 				               "body": { "id": "{#getTicket_1.rs.body.$.value}" } } }""")));
 
-		assertOnlyError(NODE + "/request/body/id", NodeErrorCode.MISSING_VALUE, action.fill(prepared, ROUND, values));
+		assertOnlyError(NODE + "/request/body/id", NodeErrorCode.MISSING_VALUE,
+				action.fill(prepared, ROUND, values, Optional.empty()));
 		assertNoQuestionForTheSecret(values);
 	}
 
@@ -288,7 +289,7 @@ class NodeSecretHeaderTest {
 			.formatted("x".repeat(10_485_000));
 		FilledNode filled = assertInstanceOf(FilledNode.class,
 				action.fill(preparedOperation(action, inTheRun(node(ALIAS, json))), ROUND,
-						new FakeRunValues().withSecret(TOKEN, HIDDEN + "x".repeat(1_000))));
+						new FakeRunValues().withSecret(TOKEN, HIDDEN + "x".repeat(1_000)), Optional.empty()));
 
 		assertOnlyError(NODE + "/request/header/X-Key", NodeErrorCode.INCORRECT_VALUE,
 				action.send(filled, null, FakeNodeSecrets.none(), new RunStop()));
@@ -341,7 +342,7 @@ class NodeSecretHeaderTest {
 				}), Map.of());
 		try (ExecutionData data = new ExecutionData(EVALUATION_THREADS, start)) {
 			FilledNode filled = assertInstanceOf(FilledNode.class,
-					action.fill(prepared, List.of(), data.viewOf(ALIAS, List.of())));
+					action.fill(prepared, List.of(), data.viewOf(ALIAS, List.of()), Optional.empty()));
 
 			IllegalStateException failure = assertThrowsExactly(IllegalStateException.class,
 					() -> action.send(filled, null, FakeNodeSecrets.none(), new RunStop()));
@@ -372,7 +373,8 @@ class NodeSecretHeaderTest {
 	/** Fills the node with these headers, which gives no error, and sends it in the round 37. */
 	private NodeResult sendFilled(String headers, FakeRunValues values) {
 		FilledNode filled = assertInstanceOf(FilledNode.class,
-				action.fill(preparedOperation(action, inTheRun(node(ALIAS, withHeaders(CLOSED, headers)))), ROUND, values));
+				action.fill(preparedOperation(action, inTheRun(node(ALIAS, withHeaders(CLOSED, headers)))), ROUND, values,
+						Optional.empty()));
 		return action.send(filled, null, FakeNodeSecrets.none(), new RunStop());
 	}
 

@@ -69,7 +69,7 @@ final class NodeFields {
 
 	private final Object url;
 
-	/** The URL; {@code null} when the field is no text. */
+	/** The URL; {@code null} when the field is no text and no script. */
 	private final NodeUrlText urlText;
 
 	private final boolean hasContentType;
@@ -111,11 +111,16 @@ final class NodeFields {
 		url = withoutAnExpression(node, URL, NodeField.URL, reader);
 		hasContentType = node.containsKey(CONTENT_TYPE);
 		contentType = withoutAnExpression(node, CONTENT_TYPE, NodeField.CONTENT_TYPE, reader);
+		if (contentType instanceof OpenValue.OfScript) {
+			throw refusal(CONTENT_TYPE);
+		}
 		Map<String, ?> request = objectAt(node, REQUEST, REQUEST);
 		partsOfTheWorkflow = Set.copyOf(request.keySet());
 		Map<String, ?> pathOfTheWorkflow = partOf(request, PATH);
-		urlText = !(node.get(URL) instanceof String text) ? null
-				: operation ? NodeUrlText.ofOperationNode(text, items) : NodeUrlText.ofRequestNode(text);
+		urlText = switch (node.get(URL)) {
+			case String text -> operation ? NodeUrlText.ofOperationNode(text, items) : NodeUrlText.ofRequestNode(text);
+			case null, default -> url instanceof OpenValue.OfScript ? NodeUrlText.ofAValueOfTheRun() : null;
+		};
 		if (urlText != null && !urlText.pathNames().equals(pathOfTheWorkflow.keySet())) {
 			throw refusal(fieldOf(PATH));
 		}
@@ -186,7 +191,7 @@ final class NodeFields {
 				: NodePagination.of(ofTheInvoker).orElseThrow(() -> refusal(OPERATION));
 	}
 
-	/** Reads a field that is a text of the workflow, so it cannot be an expression. */
+	/** Reads a field that is a text or a script of the workflow, so it cannot be an expression. */
 	private Object withoutAnExpression(Map<String, ?> node, String name, NodeField field, OpenValueReader reader) {
 		Object value = reader.read(node.get(name), field, () -> refusal(name));
 		if (value instanceof OpenValue.OfExpression) {
@@ -346,7 +351,7 @@ final class NodeFields {
 		return url;
 	}
 
-	/** @return the URL as a text of the node; empty when the field has another JSON type */
+	/** @return the URL as a text of the node or as the result of a script; empty when the field has another JSON type */
 	Optional<NodeUrlText> urlText() {
 		return Optional.ofNullable(urlText);
 	}

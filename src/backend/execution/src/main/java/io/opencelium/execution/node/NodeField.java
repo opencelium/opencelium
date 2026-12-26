@@ -3,6 +3,8 @@ package io.opencelium.execution.node;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import io.opencelium.execution.script.ScriptForm;
+
 /**
  * A field of a node that can be incorrect.
  *
@@ -57,14 +59,21 @@ record NodeField(String pointer, String name) {
 
 	/**
 	 * @param names the names from this field down to a value in it; an empty list gives this field itself
-	 * @return the place of the value. A message names the value itself only in a JSON body and in the inputs of a script,
-	 *         and the full field in each other case.
+	 * @return the place of the value. A message names the value itself only in a JSON body, in the inputs of a script and as
+	 *         a script, and the full field in each other case.
 	 */
 	NodeField partAt(List<String> names) {
 		return names.isEmpty() ? this : new NodeField(pointer + pointerOf(names), nameOfThePart(names));
 	}
 
 	private String nameOfThePart(List<String> names) {
+		int script = names.indexOf(ScriptForm.KEY);
+		if (script >= 0) {
+			String nameOfTheScript = "script in the " + partAt(names.subList(0, script)).name;
+			// An input comes after the 2 names of the script and of the object with its inputs.
+			return script + 1 == names.size() ? nameOfTheScript
+					: INPUTS.partAt(names.subList(script + 2, names.size())).name + " of the " + nameOfTheScript;
+		}
 		String part = String.join(".", names);
 		if (equals(INPUTS)) {
 			return "input " + part;

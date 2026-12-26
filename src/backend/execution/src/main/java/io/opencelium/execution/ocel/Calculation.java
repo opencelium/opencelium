@@ -16,6 +16,7 @@ import io.opencelium.execution.ocel.ReadingPlace.FunctionArgument;
  * stops at the first error, and asks for a value only when it must have that value. It has 1 operation for each kind of a
  * field, so each caller gets only a value that its field permits. One more operation gives the text of a value, for a node
  * that writes the value into a text. It has 2 forms: 1 for an expression, and 1 for a small value that the caller has.
+ * {@link #valueOfJson} reads a JSON text in the same limits.
  * <p>
  * A calculation runs on the thread of its caller, which is the virtual thread of the node. During a long calculation, the
  * threads of the other runs get the processor again and again.
@@ -37,6 +38,9 @@ public final class Calculation {
 
 	/** A value that a node writes into a text gets the errors of the function, but it is in no part of an expression. */
 	private static final FunctionArgument VALUE_IN_A_TEXT = new FunctionArgument(ExpressionFunction.TEXT.text(), 0);
+
+	/** A JSON text that a node reads gets the errors of the function, but it is in no part of an expression. */
+	private static final FunctionArgument JSON_TEXT = new FunctionArgument(ExpressionFunction.PARSE_JSON.text(), 0);
 
 	private final CalculationSteps steps;
 
@@ -160,6 +164,22 @@ public final class Calculation {
 			String text = present.value() == null ? null : ValueText.ofEachType(present.value(), VALUE_IN_A_TEXT, meter);
 			return new Calculated<>(text, present.secret());
 		});
+	}
+
+	/**
+	 * Reads a JSON text as the function {@code parseJson} does, for a node that gets its value as such a text, for example
+	 * from a script. The value can need many times the memory of the text, so it has the limits of a calculation. The text
+	 * itself is in memory before the call, and the share of the calculations does not count it.
+	 *
+	 * @param json   the text
+	 * @param limits the limits, which are the ones of a calculation
+	 * @return the JSON value, as {@link ValueAnswer.Value} describes it, without the secret mark. An error at the position 0
+	 *         for a text that is no JSON value, for a number with too many digits, for too many levels, and above a limit.
+	 * @throws java.util.concurrent.CancellationException when the thread of the node is interrupted, because the node is
+	 *                                                    cancelled. The thread keeps its interrupt flag.
+	 */
+	public CalculationResult<Object> valueOfJson(String json, CalculationLimits limits) {
+		return steps.resultOf(limits, meter -> new Calculated<>(ValueJson.valueOf(json, JSON_TEXT, meter), false));
 	}
 
 	private <T> CalculationResult<T> resultOf(PreparedExpression expression, RunValues values, CalculationLimits limits,

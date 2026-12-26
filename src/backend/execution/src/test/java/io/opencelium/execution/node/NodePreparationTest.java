@@ -117,7 +117,7 @@ class NodePreparationTest {
 	/** The run has no value for such a text, so the node cannot execute. */
 	@ParameterizedTest(name = "{0}: {1}")
 	@MethodSource("textsWithAnIncorrectForm")
-	void prepareThrowsIllegalArgumentExceptionWithTheFieldAndNoValueWhenAReferenceOrAnExpressionHasAnIncorrectForm(
+	void prepareThrowsIllegalArgumentExceptionWithTheFieldAndNoValueWhenAReferenceAnExpressionOrAScriptHasAnIncorrectForm(
 			String field, String value, String json) {
 		assertRefusal(field, node(ALIAS, json));
 	}
@@ -128,13 +128,17 @@ class NodePreparationTest {
 		List<String> expressions = List.of("{ \"$oc_expr\": \"concat(\" }", "{ \"$oc_expr\": \"concat('hidden4711'\" }",
 				"{ \"$oc_expr\": \"{#global} == 1\" }", "{ \"$oc_expr\": \"{#global} == 'hidden4711'\" }",
 				"{ \"$oc_expr\": 7 }", "{ \"$oc_expr\": \"1 == 1\", \"note\": \"hidden4711\" }");
+		List<String> scripts = List.of("{ \"$oc_script\": \"hidden4711\" }", "{ \"$oc_script\": { \"inputs\": {} } }",
+				"{ \"$oc_script\": { \"code\": \"return 5;\", \"inputs\": \"hidden4711\" } }",
+				"{ \"$oc_script\": { \"code\": \"return 5;\" }, \"note\": \"hidden4711\" }");
 		return Stream.concat(
 				references.stream()
 					.flatMap(text -> Stream.of(
 							arguments("url", text, getOf("https://tickets.example.com/" + text)),
 							arguments("contentType", text,
 									postWith("\"contentType\": " + jsonOf(text) + ", \"request\": { \"body\": 7 }")))),
-				Stream.concat(references.stream().map(text -> jsonOf(text)), expressions.stream())
+				Stream.of(references.stream().map(text -> jsonOf(text)), expressions.stream(), scripts.stream())
+					.flatMap(values -> values)
 					.flatMap(value -> Stream.of(
 							arguments("request.path", value, """
 									{

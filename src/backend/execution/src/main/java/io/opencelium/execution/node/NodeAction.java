@@ -60,15 +60,18 @@ public final class NodeAction {
 	 * <p>
 	 * {@code url}, {@code contentType} and each text value of {@code path}, {@code query}, {@code header} and {@code body}
 	 * can have references, at each depth. A value of these 4 parts can also be an expression: an object with only the key
-	 * {@code $oc_expr} and a text. A name in an object is no value, so a reference in it is a part of the name. The
-	 * preparation reads each reference and each expression 1 time for the run, and it examines each field without one.
-	 * {@link #fill} examines the other fields. When only {@link #fill} can give the format of the body, it examines the
-	 * format and the body, also a body with fixed values. <code>{##</code> gives the text <code>{#</code>.
+	 * {@code $oc_expr} and a text. Such a value and the full {@code url} can also be a script: an object with only the key
+	 * {@code $oc_script}, whose value has the text {@code code} and possibly the object {@code inputs}. A value in an input
+	 * can have references and expressions, but no script. A name in an object is no value, so a reference in it is a part of
+	 * the name. The preparation reads each reference, each expression and each script 1 time for the run, and it examines
+	 * each field without one. It runs no script, and it does not examine a code. {@link #fill} examines the other fields.
+	 * When only {@link #fill} can give the format of the body, it examines the format and the body, also a body with fixed
+	 * values. <code>{##</code> gives the text <code>{#</code>.
 	 * <p>
 	 * Only a header of a {@code request} node can name a secret global variable, also in a text with other characters and in
 	 * an expression. The preparation finds each reference to one, also a reference that a calculation does not read. At each
-	 * other place, the value gives an error. A header that the HTTP client writes itself has no effect, so its value is not
-	 * examined and gives the node no reference.
+	 * other place, the value gives an error, and an input of a script is such a place, also for a script in a header. A
+	 * header that the HTTP client writes itself has no effect, so its value is not examined and gives the node no reference.
 	 * <p>
 	 * An {@code operation} node can have placeholders: <code>{name}</code> with the name of an item of its connector, in
 	 * {@code url}, in {@code contentType} and in each text value of {@code path}, {@code query}, {@code header} and
@@ -128,11 +131,13 @@ public final class NodeAction {
 	 * @return the node for each of its executions, or its errors
 	 * @throws IllegalArgumentException when the node has a part that the action cannot examine, also when another field
 	 *                                  is incorrect. Such a part is another node type, an {@code operation} node without
-	 *                                  a connector, an operation of the invoker with an incomplete pagination, a reference
-	 *                                  or an expression with an incorrect form, an expression as {@code url} or
-	 *                                  {@code contentType}, another key that starts with {@code $oc_}, a {@code request},
-	 *                                  {@code path}, {@code query} or {@code header} that is no object, and a
-	 *                                  {@code :name} part of the URL that does not agree with {@code request.path}.
+	 *                                  a connector, an operation of the invoker with an incomplete pagination, a reference,
+	 *                                  an expression or a script with an incorrect form, an expression as {@code url} or
+	 *                                  {@code contentType}, a script as {@code contentType} or in an input of a script,
+	 *                                  another key that starts with {@code $oc_}, a {@code request}, {@code path},
+	 *                                  {@code query} or {@code header} that is no object, and a {@code :name} part of the
+	 *                                  URL that does not agree with {@code request.path}. A script as {@code url} has no
+	 *                                  such part.
 	 *                                  In an {@code operation} node, the form of a placeholder hides a {@code :name} in it,
 	 *                                  also without an item of this name. An escaped placeholder is a text, so it hides
 	 *                                  none. The message is "The engine cannot send the field request.path of the node
@@ -166,63 +171,48 @@ public final class NodeAction {
 	}
 
 	/**
-	 * Fills the references and the expressions of a prepared node with the values of 1 execution, and examines each field
-	 * that has one. It also examines the address of the URL. It sends nothing, and it asks for no secret: a header with a
-	 * secret global variable stays open until {@link #send}, with all its references. A value is only data, so the action
-	 * reads no reference, no placeholder and no {@code :name} in it.
+	 * Fills the references, the expressions and the scripts of a prepared node with the values of 1 execution, and examines
+	 * each field that has one. It also examines the address of the URL. It sends nothing, and it asks for no secret: a header
+	 * with a secret global variable stays open until {@link #send}, with all its references. A value is only data, so the
+	 * action reads no reference, no placeholder and no {@code :name} in it.
 	 * <p>
-	 * A value of a JSON body that is only 1 reference or 1 expression keeps its JSON type, also {@code null}. In each other
-	 * field, the value must be one that {@link #prepare} accepts there. A query parameter, a header or a field of a form
-	 * with the value {@code null} does not go out. A list gives 1 query parameter or 1 field of a form for each element.
+	 * A value of a JSON body that is only 1 reference, 1 expression or 1 script keeps its JSON type, also {@code null}. In
+	 * each other field, the value must be one that {@link #prepare} accepts there. A query parameter, a header or a field of a
+	 * form with the value {@code null} does not go out. A list gives 1 query parameter or 1 field of a form for each element.
 	 * For {@code null} as the start value of a list, the node gets the start value of the invoker. A reference in a text
 	 * with other characters gives the text of its value, and it gives an empty text for {@code null}. A reference must
 	 * permit a missing value with a question mark at its end. Without it, a missing value is an error, and so is
 	 * {@code null} in each place except a full value of a JSON body.
 	 * <p>
-	 * A field gets 1 error or none, as {@link #prepare} describes it, also when 2 of its references have no value. An
-	 * error in an expression has the path of the text of the expression and the position in this text. The names in a form
-	 * body that is only 1 reference or 1 expression are values too, so an error of its field has the path of the body.
-	 *
-	 * @param node   the prepared node, which does not change
-	 * @param round  the current rounds of the LOOPs around the node, from the outer LOOP to the inner LOOP; empty for a
-	 *               node outside a LOOP
-	 * @param values the values that the node reads in these rounds. The filled node keeps this object for a header with a
-	 *               secret global variable, so the reads of the node end only after {@link #send}.
-	 * @return the node for its send, or the errors of all its fields together, 1 for each field and 100 or less, each with
-	 *         the round
-	 * @throws CancellationException when the thread of the node is interrupted, because the node is cancelled
-	 * @throws IllegalStateException when a value has the secret mark, but the preparation did not know its global variable as
-	 *                               a secret one. This is an error of the engine, and the message shows no value.
-	 */
-	public NodeFillResult fill(PreparedNode node, List<Integer> round, RunValues values) {
-		return NodeFill.of(node, round, values, calculation);
-	}
-
-	/**
-	 * Fills a prepared node as {@link #fill(PreparedNode, List, RunValues)} does, also a node with scripts. A script can give
-	 * the full URL of the node, a path parameter, a query parameter, a header, the full body, or a value at each depth of the
-	 * body.
+	 * A script can give the full URL of the node, a path parameter, a query parameter, a header, the full body, or a value at
+	 * each depth of the body. Each script runs 1 time in this call. {@link #send} uses the same result for each page and for
+	 * a repeated request, and the filled request has the result at the place of the script. An input keeps the JSON type of
+	 * its value, and a placeholder in it is only text. A script does not start when an input is incorrect, or after another
+	 * script of the node or its result above a limit. The value of a result has the limits of a calculation, and above
+	 * them the script has the error.
 	 * <p>
-	 * Each script runs 1 time in this call. {@link #send} uses the same result for each page and for a repeated request. The
-	 * result follows the rules of a value that is only 1 expression, and the result of a script in {@code url} is the full
-	 * URL. A result is only data too: the action reads no reference, no placeholder and no {@code :name} in it. The filled
-	 * request has the result at the place of the script.
-	 * <p>
-	 * An input keeps the JSON type of its value, and a placeholder in it is only text. When an input is incorrect, the script
-	 * does not start, and each incorrect input gives 1 error with its full place. A script without a value gives 1 error at
-	 * the script, whose path ends with {@code /$oc_script}. After a script above a limit, no other script of the node starts,
-	 * and the action examines the other fields. A field that does not accept a result has the error of the field.
+	 * A field gets 1 error or none, as {@link #prepare} describes it, also when 2 of its references have no value. Only a
+	 * field with a script can have more: 1 for each incorrect input, with its full place. A script without a value gives 1
+	 * error at the script, whose path ends with {@code /$oc_script}. An error in an expression has the path of the text of the
+	 * expression and the position in this text. The names in a form body that is only 1 reference, 1 expression or 1 script
+	 * are values too, so an error of its field has the path of the body.
 	 *
 	 * @param node    the prepared node, which does not change
 	 * @param round   the current rounds of the LOOPs around the node, from the outer LOOP to the inner LOOP; empty for a
 	 *                node outside a LOOP
-	 * @param values  the values that the node and the inputs of its scripts read in these rounds
+	 * @param values  the values that the node and the inputs of its scripts read in these rounds. The filled node keeps this
+	 *                object for a header with a secret global variable, so the reads of the node end only after {@link #send}.
 	 * @param scripts runs the scripts of the run; empty when the engine has no script engine, and the node then has no
 	 *                script
-	 * @return the node for its send, or the errors of all its fields together, each with the round
+	 * @return the node for its send, or the errors of all its fields together, 100 or less, each with the round
+	 * @throws CancellationException when the thread of the node is interrupted, because the node is cancelled, also during a
+	 *                               script or its wait
+	 * @throws IllegalStateException when a value has the secret mark, but the preparation did not know its global variable as
+	 *                               a secret one, and for a node with a script when there is no script runner. This is an
+	 *                               error of the engine, and the message shows no value.
 	 */
 	public NodeFillResult fill(PreparedNode node, List<Integer> round, RunValues values, Optional<ScriptRunner> scripts) {
-		throw new UnsupportedOperationException();
+		return NodeFill.of(node, round, values, calculation, scripts);
 	}
 
 	/**

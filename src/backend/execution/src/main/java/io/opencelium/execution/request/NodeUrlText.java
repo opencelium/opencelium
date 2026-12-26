@@ -159,13 +159,26 @@ public final class NodeUrlText {
 		return of(url, PlaceholderText.positionsIn(url), items);
 	}
 
-	/** @return {@code true} when a reference of the URL has no value yet; the URL then gives no address and no request */
+	/** @return a full URL that only a run can give, for example as the result of a script. {@link #withValues} gets it. */
+	public static NodeUrlText ofAValueOfTheRun() {
+		StringBuilder readable = new StringBuilder();
+		List<Part> parts = new ArrayList<>();
+		addPart(new Part.OfReference(""), readable, parts);
+		String text = readable.toString();
+		return new NodeUrlText(text, text, parts);
+	}
+
+	/**
+	 * @return {@code true} when a reference of the URL, or the full URL, has no value yet; the URL then gives no address and
+	 *         no request
+	 */
 	public boolean isOpen() {
 		return parts.stream().anyMatch(Part.OfReference.class::isInstance);
 	}
 
 	/**
-	 * @param values the text of the value of each reference, in the order of the URL
+	 * @param values the text of the value of each reference, in the order of the URL; only the full URL for
+	 *               {@link #ofAValueOfTheRun}
 	 * @return the same URL with these texts. It is not open.
 	 */
 	public NodeUrlText withValues(List<String> values) {
@@ -289,7 +302,7 @@ public final class NodeUrlText {
 		}
 
 		/**
-		 * A reference without its value.
+		 * A reference without its value, or the full URL that only a run can give.
 		 *
 		 * @param before the backslashes directly before the reference
 		 */

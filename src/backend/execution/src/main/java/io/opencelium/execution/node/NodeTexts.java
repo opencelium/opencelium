@@ -1,5 +1,6 @@
 package io.opencelium.execution.node;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -104,30 +105,45 @@ final class NodeTexts {
 				: JsonCopy.of(value, part -> errors.areComplete() ? part : givenInJson(part));
 	}
 
-	/** @param field gives the field, whose name can be long, only for an error */
+	/**
+	 * @param field gives the field, whose name can be long, only for an error. The error of a script or of 1 of its inputs is
+	 *              at the place of this script.
+	 */
 	private Object given(OpenValue open, long maxCharacters, boolean acceptsNull, Supplier<NodeField> field) {
 		if (open.secretUse() instanceof SecretUse.AtAnotherPlace(Integer position)) {
 			errors.secretAtAnotherPlace(
 					open instanceof OpenValue.OfExpression ? textOfTheExpression(open) : field.get(), position);
 			return open;
 		}
-		if (run == null || open.secretUse() instanceof SecretUse.InAHeader header
+		if (run == null) {
+			examineSecretsInInputsOf(open);
+			return open;
+		}
+		if (errors.areComplete() || open.secretUse() instanceof SecretUse.InAHeader header
 				&& !run.canGive(header.addresses().keySet())) {
 			return open;
 		}
-		switch (run.outcomeOf(open, maxCharacters)) {
+		switch (run.outcomeOf(open, maxCharacters, errors)) {
 			case RunFill.Outcome.Given(Object value) when value != null || acceptsNull || open.canBeNull() -> {
 				return value;
 			}
 			case RunFill.Outcome.Given _, RunFill.Outcome.NullOfAReference _ ->
 				errors.nullOfAReference(field.get(), canPermitNull(open, acceptsNull, field.get()));
 			case RunFill.Outcome.TooManyCharacters _ -> errors.tooManyCharactersOfTheRun(field.get());
+			case RunFill.Outcome.IncorrectScript(List<NodeError> ofTheScript) -> errors.addAll(ofTheScript);
 			case RunFill.Outcome.Failed failure when open instanceof OpenValue.OfExpression ->
 				errors.incorrectExpression(textOfTheExpression(open), failure);
 			case RunFill.Outcome.Failed failure ->
 				errors.noValueOfTheRun(field.get(), failure, canPermitNull(open, acceptsNull, field.get()));
 		}
 		return open;
+	}
+
+	/** Before the run, only a secret global variable can make an open value incorrect, and so also an input of a script. */
+	private void examineSecretsInInputsOf(OpenValue open) {
+		if (open instanceof OpenValue.OfScript script) {
+			OpenValue.allIn(script.inputs()).forEach(this::givenInJson);
+		}
 	}
 
 	/** @return the field of the text of an expression, because the position of an error counts in this text */

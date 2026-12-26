@@ -791,7 +791,8 @@ class NodeRequestExampleTest {
 		try (ExecutionData data = new ExecutionData(EVALUATION_THREADS, start)) {
 			nodes.forEach((alias, prepared) -> {
 				externalSystem.resetRequests();
-				NodeResult result = switch (action.fill(prepared, List.of(), data.viewOf(alias, List.of()))) {
+				NodeResult result = switch (action.fill(prepared, List.of(), data.viewOf(alias, List.of()),
+						Optional.empty())) {
 					case FilledNode filled ->
 						action.send(filled, kept, FakeNodeSecrets.withProtectedValue("password", PASSWORD), new RunStop());
 					case IncorrectNode incorrect -> incorrect;

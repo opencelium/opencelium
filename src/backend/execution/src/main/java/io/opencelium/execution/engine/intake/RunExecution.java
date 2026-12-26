@@ -119,7 +119,8 @@ public final class RunExecution {
 							Duration.ofSeconds(message.settings().maxDurationSeconds())));
 					reports.runStarted(message.run(), aliases);
 					started = true;
-					NodeExecution requestNodes = new RequestNodes(nodes, ready, data, stop.ofTheRequests());
+					NodeExecution requestNodes = new RequestNodes(nodes, ready, scripts, data,
+							stop.ofTheRequests());
 					NodeExecution scriptNodes = new ScriptNodes(readyScripts, data);
 					end = new Flow(message.run(),
 							alias -> (readyScripts.containsKey(alias) ? scriptNodes : requestNodes).execute(alias),

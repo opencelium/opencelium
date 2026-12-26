@@ -8,6 +8,7 @@ import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.ocel.CalculationLimits;
 import io.opencelium.execution.ocel.RunValues;
 import io.opencelium.execution.request.PreparedRequest;
+import io.opencelium.execution.script.ScriptRunner;
 
 /**
  * Gives a prepared node the values of 1 execution, or finds each incorrect field. The fields take the same examination
@@ -30,25 +31,28 @@ final class NodeFill {
 
 	/** The fill before the send, which asks for no secret. */
 	private static NodeFill beforeTheSend(PreparedNode node, NodeFields fields, CalculationLimits limits,
-			List<Integer> round, RunValues values, Calculation calculation) {
-		return new NodeFill(node.alias(), node.path(), round, fields,
-				new RunFill(node.alias(), values, calculation, limits, Set.of()));
+			List<Integer> round, RunValues values, Calculation calculation, Optional<ScriptRunner> scripts) {
+		return new NodeFill(node.alias(), node.path(), round, fields, new RunFill(node.alias(), values, calculation,
+				limits, Set.of(), scripts.map(runner -> new FieldScripts(runner, calculation, limits))));
 	}
 
 	/**
+	 * @param scripts runs the scripts of the run; empty when the engine has no script engine
 	 * @return the node for its send, or its errors
 	 * @throws java.util.concurrent.CancellationException as {@link NodeAction#fill} describes it
 	 * @throws IllegalStateException                      as {@link NodeAction#fill} describes it
 	 */
-	static NodeFillResult of(PreparedNode node, List<Integer> round, RunValues values, Calculation calculation) {
+	static NodeFillResult of(PreparedNode node, List<Integer> round, RunValues values, Calculation calculation,
+			Optional<ScriptRunner> scripts) {
 		return switch (node) {
 			case PreparedRequestNode fixed -> new FilledRequestNode(fixed.alias(), fixed.path(), round, fixed.request(),
 					fixed.filledRequest(), fixed.limits());
 			case OpenRequestNode open ->
-				beforeTheSend(open, open.fields(), open.calculationLimits(), round, values, calculation)
+				beforeTheSend(open, open.fields(), open.calculationLimits(), round, values, calculation, scripts)
 					.requestNode(open, round, values);
 			case PreparedOperationNode operation ->
-				beforeTheSend(operation, operation.fields(), operation.calculationLimits(), round, values, calculation)
+				beforeTheSend(operation, operation.fields(), operation.calculationLimits(), round, values, calculation,
+						scripts)
 					.operationNode(operation, round);
 		};
 	}
