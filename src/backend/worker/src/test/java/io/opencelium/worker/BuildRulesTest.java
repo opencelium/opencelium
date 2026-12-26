@@ -34,9 +34,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The build rules of this module: no {@code @Value}; no key material, because only the packages core.secrets of core and
  * execution.secrets of the execution module hold key material; no HTTP client, because only the request client of the
- * execution module makes one; no library of the script engine, because only the package execution.script uses them; and no
- * script engine, because only the package core.config.script of core makes it. Each rule passes on the classes of the
- * module and fails on a sample class that breaks it; the report of a failure names the rule and the class.
+ * execution module makes one; no library of the script engine, because only the package execution.script.quickjs uses
+ * them; and no script engine, because only the package core.config.script of core makes it. Each rule passes on the
+ * classes of the module and fails on a sample class that breaks it; the report of a failure names the rule and the class.
  */
 class BuildRulesTest {
 
@@ -89,10 +89,10 @@ class BuildRulesTest {
 		.because("another client sends a request without the check of the accepted addresses, the proxy and the limits;"
 				+ " use the request client of execution.request");
 
-	static final ArchRule SCRIPT_LIBRARIES_ONLY_IN_SCRIPT = noClasses().should()
+	static final ArchRule SCRIPT_LIBRARIES_ONLY_IN_QUICKJS = noClasses().should()
 		.dependOnClassesThat()
 		.resideInAnyPackage("io.roastedroot.quickjs4j..", "run.endive..")
-		.as("QuickJS4J and Endive only in execution.script")
+		.as("QuickJS4J and Endive only in execution.script.quickjs")
 		.because("another class can start a sandbox without the limits of time and memory; use the script engine of"
 				+ " execution.script");
 
@@ -138,14 +138,14 @@ class BuildRulesTest {
 	}
 
 	@Test
-	void scriptLibrariesOnlyInScriptPassesWhenTheCodeOfTheModuleIsImported() {
-		SCRIPT_LIBRARIES_ONLY_IN_SCRIPT.check(MODULE);
+	void scriptLibrariesOnlyInQuickJsPassesWhenTheCodeOfTheModuleIsImported() {
+		SCRIPT_LIBRARIES_ONLY_IN_QUICKJS.check(MODULE);
 	}
 
 	/** The compiler of this module does not see the 2 libraries, so the sample is a class of QuickJS4J that uses Endive. */
 	@Test
-	void scriptLibrariesOnlyInScriptFailsWhenAClassUsesALibraryOfTheScriptEngine() {
-		assertFails(SCRIPT_LIBRARIES_ONLY_IN_SCRIPT, "io.roastedroot.quickjs4j.core.Engine");
+	void scriptLibrariesOnlyInQuickJsFailsWhenAClassUsesALibraryOfTheScriptEngine() {
+		assertFails(SCRIPT_LIBRARIES_ONLY_IN_QUICKJS, "io.roastedroot.quickjs4j.core.Engine");
 	}
 
 	@Test

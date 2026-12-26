@@ -441,10 +441,10 @@ class BuildRulesTest {
 		.because("another client sends a request without the check of the accepted addresses, the proxy and the limits;"
 				+ " use the request client of execution.request");
 
-	static final ArchRule SCRIPT_LIBRARIES_ONLY_IN_SCRIPT = noClasses().should()
+	static final ArchRule SCRIPT_LIBRARIES_ONLY_IN_QUICKJS = noClasses().should()
 		.dependOnClassesThat()
 		.resideInAnyPackage("io.roastedroot.quickjs4j..", "run.endive..")
-		.as("QuickJS4J and Endive only in execution.script")
+		.as("QuickJS4J and Endive only in execution.script.quickjs")
 		.because("another class can start a sandbox without the limits of time and memory; use the script engine of"
 				+ " execution.script");
 
@@ -868,14 +868,14 @@ class BuildRulesTest {
 	}
 
 	@Test
-	void scriptLibrariesOnlyInScriptPassesWhenTheCodeOfCoreIsImported() {
-		SCRIPT_LIBRARIES_ONLY_IN_SCRIPT.check(CORE);
+	void scriptLibrariesOnlyInQuickJsPassesWhenTheCodeOfCoreIsImported() {
+		SCRIPT_LIBRARIES_ONLY_IN_QUICKJS.check(CORE);
 	}
 
 	/** The compiler of core does not see the 2 libraries, so the sample is a class of QuickJS4J that uses Endive. */
 	@Test
-	void scriptLibrariesOnlyInScriptFailsWhenAClassUsesALibraryOfTheScriptEngine() {
-		assertFails(SCRIPT_LIBRARIES_ONLY_IN_SCRIPT, "io.roastedroot.quickjs4j.core.Engine");
+	void scriptLibrariesOnlyInQuickJsFailsWhenAClassUsesALibraryOfTheScriptEngine() {
+		assertFails(SCRIPT_LIBRARIES_ONLY_IN_QUICKJS, "io.roastedroot.quickjs4j.core.Engine");
 	}
 
 	@Test
