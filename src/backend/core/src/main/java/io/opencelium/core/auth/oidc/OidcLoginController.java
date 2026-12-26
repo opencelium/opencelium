@@ -31,8 +31,8 @@ import io.opencelium.core.settings.SettingReader;
 /**
  * The start of an OIDC login: the browser opens the login of an OIDC provider with the SHA-256 hash of the login
  * verifier of the HTTP client, and core redirects it to the login page of the IdP. Core keeps 1 login record for each
- * started login. An error redirects the browser to the login page of the frontend with an error code
- * ({@link OidcLoginError}) and keeps no login record.
+ * started login, up to a limit ({@link OidcStartedLogins}). An error redirects the browser to the login page of the
+ * frontend with an error code ({@link OidcLoginError}) and keeps no login record.
  * <p>
  * The redirect URI at the IdP is the callback path of the OIDC provider with the scheme, the host and the port of the
  * request, without the default port of the scheme. The request has those parts of the address that the servlet
@@ -69,12 +69,12 @@ final class OidcLoginController {
 
 	private final LoginPlaces places;
 
-	private final OidcLoginRepository logins;
+	private final OidcStartedLogins logins;
 
 	private final Clock clock;
 
 	OidcLoginController(OpenCeliumProperties properties, SettingReader settings, OidcDiscoveryCache discovery,
-			@Qualifier(OidcConfig.LOGIN_PLACES) LoginPlaces places, OidcLoginRepository logins, Clock clock) {
+			@Qualifier(OidcConfig.LOGIN_PLACES) LoginPlaces places, OidcStartedLogins logins, Clock clock) {
 		this.mode = properties.deploymentMode();
 		this.settings = settings;
 		this.discovery = discovery;
@@ -141,7 +141,7 @@ final class OidcLoginController {
 		}
 		OidcAuthorizationRequest authorization = OidcAuthorizationRequest.create(document, provider.get().clientId(),
 				redirectUri(request, providerId));
-		logins.insert(new OidcLoginRecord(null, TenantId.SELF_HOST.value(), providerId, authorization.state(),
+		logins.keep(new OidcLoginRecord(null, TenantId.SELF_HOST.value(), providerId, authorization.state(),
 				authorization.nonce(), authorization.codeVerifier(), loginVerifierHash,
 				clock.instant().plus(OidcLoginRecord.LIFE)));
 		return ResponseEntity.status(HttpStatus.FOUND).location(authorization.uri()).build();

@@ -22,10 +22,16 @@ class OidcLoginRepository {
 	}
 
 	/**
+	 * @return the ID that the database gave the login record
 	 * @throws IllegalArgumentException when the login record is not of the current tenant
 	 */
-	void insert(OidcLoginRecord login) {
-		documents.insert(login);
+	String insert(OidcLoginRecord login) {
+		return documents.insert(login).id();
+	}
+
+	/** Deletes the login record with the ID; a login that the IdP answered has no login record any more. */
+	void delete(String id) {
+		documents.delete(OidcLoginRecord.class, where(OidcLoginRecord.ID).is(id));
 	}
 
 	/**

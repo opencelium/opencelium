@@ -71,6 +71,12 @@ class OidcConfig {
 		return new LoginPlaces();
 	}
 
+	/** The login records of the started logins, with the limit of their number. */
+	@Bean
+	OidcStartedLogins oidcStartedLogins(OidcLoginRepository logins, Clock clock) {
+		return new OidcStartedLogins(logins, clock);
+	}
+
 	@Bean
 	SettingDefinition oidcProvidersSetting(OpenCeliumProperties properties, OidcDiscovery discovery) {
 		var rule = new OidcProvidersDiscoveryRule(new OidcProviders(properties.deploymentMode()), discovery);
