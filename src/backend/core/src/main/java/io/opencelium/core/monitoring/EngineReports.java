@@ -6,8 +6,11 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadFactory;
+import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -28,8 +31,9 @@ import io.opencelium.core.tenant.TenantRunner;
  * start.</li>
  * </ul>
  * A thread of a run waits for no write. The start and the end of a run each start a write at once. The changes of the
- * nodes stay in memory until the end of the run, and its write has all of them. Nothing changes for a run that this process
- * does not know.
+ * nodes stay in memory for a short time, until {@link OpenRunRecords} asks for their write. A change that the database did
+ * not accept stays too, also the one of the start or of the end. The memory forgets a run when its end is in the run record.
+ * Nothing changes for a run that this process does not know.
  */
 final class EngineReports implements RunReports {
 
@@ -51,6 +55,12 @@ final class EngineReports implements RunReports {
 	/** Each run between the report of its start and the report of its end, by its run ID. No time removes a run from it. */
 	private final Map<String, StartedRun> startedRuns = new ConcurrentHashMap<>();
 
+	/**
+	 * The writes of each run whose run record can need a later one, by its run ID: from the report of the start until the
+	 * end of the run is in the run record. A run that ends before its start has only the write of the end.
+	 */
+	private final Map<String, RunWrites> openWrites = new ConcurrentHashMap<>();
+
 	/** @param writeThreads makes a thread for each write of a run record that no thread of a run must wait for */
 	EngineReports(RunRepository runs, OpenRuns openRuns, TenantRunner tenantRunner, Clock clock,
 			ThreadFactory writeThreads) {
@@ -63,11 +73,14 @@ final class EngineReports implements RunReports {
 
 	/**
 	 * Fails the run at this moment. A run that does not wait any more keeps its state and its errors, also a run that
-	 * reached its latest start time. This report comes in the thread of the start, and it returns after the write.
+	 * reached its latest start time. This report comes in the thread of the start, and it returns after the write. Only a
+	 * successful write proves that the run is one of the current tenant, so the memory forgets no other run.
 	 */
 	@Override
 	public void jobMessageRefused(String run) {
-		runs.failWaiting(run, now(), List.of(JOB_MESSAGE_REFUSED));
+		if (runs.failWaiting(run, now(), List.of(JOB_MESSAGE_REFUSED))) {
+			openRuns.remove(run);
+		}
 	}
 
 	/**
@@ -76,15 +89,15 @@ final class EngineReports implements RunReports {
 	 */
 	@Override
 	public void runStarted(String run, List<String> nodes) {
-		Optional<TenantId> tenant = openRuns.remove(run);
+		Optional<TenantId> tenant = openRuns.start(run);
 		if (tenant.isEmpty()) {
 			log.warn("The engine started the run " + run + ", but this process does not know it, or not any more. Its run"
 					+ " record does not show the start and the end.");
 			return;
 		}
-		StartedRun started = new StartedRun(now(), nodes, writesOf(run, tenant.get()));
+		StartedRun started = new StartedRun(run, now(), nodes);
 		startedRuns.put(run, started);
-		started.writes().add(() -> runs.start(run, started.startedAt(), nodes));
+		addWrites(run, tenant.get(), () -> started.write(runs)).start();
 	}
 
 	@Override
@@ -122,18 +135,42 @@ final class EngineReports implements RunReports {
 			case STOPPED -> RunState.STOPPED;
 		};
 		StartedRun started = startedRuns.remove(end.run());
-		if (started == null) {
-			openRuns.remove(end.run())
-				.ifPresent(tenant -> writesOf(end.run(), tenant)
-					.add(() -> runs.endWaiting(end.run(), state, endedAt, errors, end.nodes())));
+		Optional<TenantId> tenant = openRuns.remove(end.run());
+		if (started != null) {
+			// Before the end: directly after it, the watch can write it, and then the memory has these writes no more.
+			RunWrites writes = openWrites.get(end.run());
+			started.end(state, endedAt, errors);
+			writes.start();
 			return;
 		}
-		Map<String, RunNode> nodes = started.nodesAtTheEnd(endedAt);
-		started.writes().add(() -> runs.end(end.run(), state, started.startedAt(), endedAt, nodes, errors));
+		tenant.ifPresent(known -> addWrites(end.run(), known, () -> {
+			runs.endWaiting(end.run(), state, endedAt, errors, end.nodes());
+			return true;
+		}).start());
 	}
 
-	private RunWrites writesOf(String run, TenantId tenant) {
-		return new RunWrites(run, tenant, tenantRunner, writeThreads);
+	/** @return a copy with the tenant of each run whose run record can need a later write */
+	Set<TenantId> tenantsWithOpenWrites() {
+		return openWrites.values().stream().map(RunWrites::tenant).collect(Collectors.toUnmodifiableSet());
+	}
+
+	/**
+	 * Writes the changes that are not in the run records of the tenant yet, 1 run after the other. The call can wait for the
+	 * database for a long time. It leaves out a run with an open write, and it throws no failure of a write.
+	 */
+	void writeChangesOf(TenantId tenant) {
+		openWrites.values().stream().filter(writes -> writes.tenant().equals(tenant)).forEach(RunWrites::writeNow);
+	}
+
+	/** @param write gives {@code true} when the run record needs no later write, so the memory forgets its writes */
+	private RunWrites addWrites(String run, TenantId tenant, BooleanSupplier write) {
+		RunWrites writes = new RunWrites(run, tenant, tenantRunner, writeThreads, () -> {
+			if (write.getAsBoolean()) {
+				openWrites.remove(run);
+			}
+		});
+		openWrites.put(run, writes);
+		return writes;
 	}
 
 	/** @return the time in the precision of the database */

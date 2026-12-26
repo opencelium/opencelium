@@ -7,7 +7,9 @@
  * the nodes that send a request without a connector, gets the sealed bytes from the feature {@code secrets}, and
  * gives them to the transport. It limits the starts at the same time, the size of 1 job message, and the size of the
  * job messages of all waiting runs together. For a stop, it asks the feature {@code monitoring} to keep the stop in
- * the run record, and then gives the stop to the transport. It makes the engine that runs in the process of core,
+ * the run record, and then gives the stop to the transport. The watch asks the feature {@code monitoring} at a short
+ * interval to write the states of the open runs of this process. It gives the transport each stop in their run records,
+ * so a stop also works through another core instance. The feature makes the engine that runs in the process of core,
  * and the transport to it, which a start uses only while the settings have no broker host. It also declares the
  * installation settings with the limits of a run: the longest wait for the start, the 2 limits of the size of the
  * job messages, the limits of the execution data (the values that the nodes of a run read from the results of

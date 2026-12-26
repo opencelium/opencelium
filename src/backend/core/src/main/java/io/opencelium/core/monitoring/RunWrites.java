@@ -1,7 +1,5 @@
 package io.opencelium.core.monitoring;
 
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.ThreadFactory;
 
 import org.apache.commons.logging.Log;
@@ -11,12 +9,13 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.tenant.TenantRunner;
 
 /**
- * Writes the changes of 1 run to its run record, outside the thread of the run. So a run never waits for the database, also
- * not for a database that does not answer. The writes keep their order: each one starts after the end of the write before
- * it, also when that write failed or never got its thread.
+ * Gives the writes of 1 run record their time and their thread. No 2 of them are open at the same time, so a write never
+ * brings back a state that is older than the one of the write before it. A thread of the run only asks for a write, so a run
+ * never waits for the database, also not for a database that does not answer.
  * <p>
- * No caller waits for a write, so a caller sees no failure of it. The application log has a line for each write that did
- * not change the run record because of a failure.
+ * No caller sees a failure of a write. The changes of a failed write stay in memory, and the watch of the open runs tries it
+ * again. The application log has a line for the first failure, and the next line only for a failure after a successful
+ * write. So a database that refuses for a long time does not fill the log.
  */
 final class RunWrites {
 
@@ -30,55 +29,121 @@ final class RunWrites {
 
 	private final ThreadFactory threads;
 
-	private CompletableFuture<Void> last = CompletableFuture.completedFuture(null);
+	private final Runnable write;
+
+	/** A thread has the right to write, from before its start until the end of its last write. */
+	private boolean open;
+
+	/** A report asked for a write while another one was open. */
+	private boolean requested;
+
+	/** The last write failed. Only the thread with the right to write uses this field. */
+	private boolean failing;
 
 	/**
 	 * @param run     the run ID, for the application log
 	 * @param tenant  the tenant of the run record
-	 * @param threads makes a thread for each write
+	 * @param threads makes a thread for each write that a report of the engine asks for
+	 * @param write   writes the changes that the run record does not have at this moment, or nothing without a change. It
+	 *                runs for the tenant of the run record.
 	 */
-	RunWrites(String run, TenantId tenant, TenantRunner tenantRunner, ThreadFactory threads) {
+	RunWrites(String run, TenantId tenant, TenantRunner tenantRunner, ThreadFactory threads, Runnable write) {
 		this.run = run;
 		this.tenant = tenant;
 		this.tenantRunner = tenantRunner;
 		this.threads = threads;
+		this.write = write;
+	}
+
+	TenantId tenant() {
+		return tenant;
 	}
 
 	/**
-	 * Adds a write and returns at once. It throws no failure of the write, also not when the write gets no thread.
-	 *
-	 * @param change changes the run record. It runs for the tenant of the run record.
+	 * Starts a write on a thread of its own and returns at once. While another write is open, its thread does this one
+	 * directly after it, also when the open one fails. The method throws no failure of the write, also not when the write gets
+	 * no thread.
 	 */
-	synchronized void add(Runnable change) {
-		last = last.<Void>handleAsync((_, _) -> {
-			tenantRunner.run(tenant, () -> write(change));
-			return null;
-		}, write -> threads.newThread(write).start()).exceptionally(this::logBeforeTheChange);
-	}
-
-	/** Logs a failure of the change here, inside the task of the tenant, so that the log line names the tenant. */
-	private void write(Runnable change) {
+	void start() {
+		synchronized (this) {
+			if (open) {
+				requested = true;
+				return;
+			}
+			open = true;
+		}
 		try {
-			change.run();
+			threads.newThread(this::writeForTheTenant).start();
 		}
 		catch (RuntimeException | Error failure) {
-			log(failure);
+			endBeforeTheWrite(failure);
 		}
 	}
 
 	/**
-	 * Logs a failure that comes before the change: the write gets no thread, or its thread does not get the tenant. The
-	 * future puts such a failure into an exception of its own.
+	 * Writes on the thread of the caller, which can wait for the database for a long time. Nothing happens while another
+	 * write is open.
 	 */
-	private Void logBeforeTheChange(Throwable failure) {
-		log(failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure);
-		return null;
+	void writeNow() {
+		synchronized (this) {
+			if (open) {
+				return;
+			}
+			open = true;
+		}
+		writeForTheTenant();
+	}
+
+	private void writeForTheTenant() {
+		try {
+			tenantRunner.run(tenant, this::writeUntilNoReportAsks);
+		}
+		catch (RuntimeException | Error failure) {
+			endBeforeTheWrite(failure);
+		}
+	}
+
+	/** Logs a failure here, inside the task of the tenant, so that the log line names the tenant. */
+	private void writeUntilNoReportAsks() {
+		do {
+			try {
+				write.run();
+				failing = false;
+			}
+			catch (RuntimeException | Error failure) {
+				logTheFirst(failure);
+			}
+		}
+		while (isRequestedAgain());
+	}
+
+	/** Gives back the right to write when no report asked for a write in the meantime. The 2 steps are 1. */
+	private synchronized boolean isRequestedAgain() {
+		open = requested;
+		requested = false;
+		return open;
+	}
+
+	/** The write got no thread, or its thread did not get the tenant. */
+	private void endBeforeTheWrite(Throwable failure) {
+		try {
+			logTheFirst(failure);
+		}
+		finally {
+			synchronized (this) {
+				open = false;
+			}
+		}
 	}
 
 	/** The log line holds only the class of the exception, because its text can hold a value of the database. */
-	private void log(Throwable failure) {
+	private void logTheFirst(Throwable failure) {
+		if (failing) {
+			return;
+		}
+		failing = true;
 		log.error("A write of the run record of the run " + run + " failed with an exception of the class "
-				+ failure.getClass().getName() + ".");
+				+ failure.getClass().getName() + ". Core tries it again until the database does it.");
 	}
 
 }

@@ -28,12 +28,14 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
+import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.NodeEndState;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunEndState;
+import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
@@ -46,6 +48,7 @@ import io.opencelium.core.testsupport.fake.SilentTransport;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 /**
  * The reports of the engine change the run record of a run with the nodes {@code getTickets_1}, {@code createCI_1} and
@@ -57,6 +60,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <li>An error in the code of a script has the line and the name of the error. Each other error has none of the 2
  * fields.</li>
  * <li>The start of a run that this process does not know gives a warning in the application log.</li>
+ * <li>A node gets its state also when its alias is the name of a field of a node in the database.</li>
  * </ul>
  * The engine of the application gets no job message, so each report comes from the test. The run starts at 02:00:00, and
  * the clock of the application moves only when a test moves it.
@@ -105,6 +109,9 @@ class EngineReportsIntegrationTest {
 
 	@Autowired
 	TenantRunner tenantRunner;
+
+	@Autowired
+	CurrentTenant currentTenant;
 
 	@BeforeEach
 	void resetTheClock() {
@@ -219,6 +226,29 @@ class EngineReportsIntegrationTest {
 			.asString()
 			.contains("WARN");
 		assertThat(writes.threads()).as("the threads of the writes").isZero();
+	}
+
+	/** Spring Data takes a path like {@code nodes.state} for the field of a node, and not for the node with this alias. */
+	@Test
+	void writeStatesGivesTheStateOfEachNodeWhenItsAliasIsTheNameOfAStoredField() {
+		EngineReports reports = reports(Thread.ofVirtual().factory());
+		OpenRunRecords records = new OpenRunRecords(reports, openRuns, runs, currentTenant);
+		String run = aWaitingRun();
+		reports.runStarted(run, List.of("state", "startedAt", "statusCode"));
+		await().untilAsserted(() -> assertThat(RunRequests.readAsTheDefaultAdmin(mvc, run))
+			.as("the run record after the start")
+			.containsEntry("state", "running"));
+
+		reportADoneNode(reports, run, "state", 200);
+		reports.nodeStarted(run, "startedAt");
+
+		// The first call writes nothing when the thread that wrote the start did not end yet.
+		await().untilAsserted(() -> {
+			tenantRunner.run(TenantId.SELF_HOST, records::writeStatesAndFindStops);
+			assertThat(RunRequests.readAsTheDefaultAdmin(mvc, run)).as("the run record").containsEntry("nodes",
+					Map.of("state", node("done", "2030-01-02T02:00:00Z", 200), "startedAt",
+							Map.of("state", "running", "startedAt", "2030-01-02T02:00:00Z"), "statusCode", NOT_STARTED));
+		});
 	}
 
 	private EngineReports reports(ThreadFactory writeThreads) {

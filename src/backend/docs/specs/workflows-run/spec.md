@@ -97,7 +97,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 - An IF node shows `done` after its condition, and a Parallel node immediately (assumption). An error in an entry belongs to its own node.
 - `statusCode` comes from the last response of the node, without the authentication steps (assumption).
 - A read shows a change 2 seconds later or earlier (assumption). If the database does not answer, the run continues, and core writes the states later. After 4 minutes without an answer, the stop procedure fails the run with `database-lost` (assumption). Thus a `failed` run sends no new request.
-- `errors` has 100 errors or less (assumption), each with the form of the spec that gives it.
+- `errors` has 100 errors or less (assumption), each with the form of the spec that gives it. It is empty until the end of the run (assumption).
 
 **The other errors of a run:**
 
