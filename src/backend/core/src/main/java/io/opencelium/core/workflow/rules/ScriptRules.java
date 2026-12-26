@@ -9,6 +9,7 @@ import io.opencelium.common.invoker.PlaceholderText;
 import io.opencelium.common.workflow.NodeType;
 import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.script.InputName;
+import io.opencelium.execution.script.ScriptForm;
 
 import static io.opencelium.core.workflow.rules.FieldTable.Field.necessary;
 import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
@@ -26,7 +27,7 @@ import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
 final class ScriptRules {
 
 	/** The key of a script that gives the value of a field. */
-	static final String SCRIPT = "$oc_script";
+	static final String SCRIPT = ScriptForm.KEY;
 
 	/** The field of a script with its code, the body of 1 JavaScript function. */
 	static final String CODE = "code";

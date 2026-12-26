@@ -6,12 +6,13 @@ import java.util.Map;
 import io.opencelium.execution.ocel.PreparationResult.Prepared;
 import io.opencelium.execution.ocel.PreparedExpression;
 import io.opencelium.execution.reference.WorkflowReference;
+import io.opencelium.execution.script.ScriptForm;
 
 /**
- * Makes a node that the preparation can read from a node that has a reference or an expression with an incorrect form. A
- * correct reference takes the place of each such value. Only a run gives the value of a reference, so the preparation does
- * not examine its field, and it finds the errors of the other fields. The result is only for an examination: it is not
- * the node of the workflow, so nobody executes it.
+ * Makes a node that the preparation can read from a node that has a script, or a reference or an expression with an
+ * incorrect form. A correct reference takes the place of each such value. Only a run gives the value of a reference, so
+ * the preparation does not examine its field, and it finds the errors of the other fields. The result is only for an
+ * examination: it is not the node of the workflow, so nobody executes it.
  */
 final class ReadableNode {
 
@@ -24,7 +25,7 @@ final class ReadableNode {
 	private ReadableNode() {
 	}
 
-	/** @return the same data with a node whose references and expressions all have a correct form */
+	/** @return the same data with a node without a script, whose references and expressions all have a correct form */
 	@SuppressWarnings("unchecked")
 	static NodeInput of(NodeInput input) {
 		Map<String, ?> node = (Map<String, ?>) JsonCopy.of(input.node(), ReadableNode::readable);
@@ -35,6 +36,7 @@ final class ReadableNode {
 	private static Object readable(Object value) {
 		return switch (value) {
 			case String text when text.contains(OpenValueReader.REFERENCE_START) -> readableText(text);
+			case Map<?, ?> object when ScriptForm.isScript(object) -> REFERENCE;
 			// The copy of a correct expression is a new object, so nobody reads its text as a text with references.
 			case Map<?, ?> object when object.get(OpenValueReader.EXPRESSION) instanceof String expression ->
 				PreparedExpression.prepare(expression) instanceof Prepared ? new LinkedHashMap<>(object) : REFERENCE;

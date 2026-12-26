@@ -144,9 +144,10 @@ public final class NodeAction {
 	}
 
 	/**
-	 * Finds the errors that {@link #prepare} finds, also in a node that has a reference or an expression with an incorrect
-	 * form. Such a value gives no error here and hides none: the action treats its field as one that only {@link #fill} can
-	 * examine. The caller finds these values with {@link PlacedText}, for each node type in the same way.
+	 * Finds the errors that {@link #prepare} finds, also in a node that has a script, or a reference or an expression with an
+	 * incorrect form. Such a value gives no error here and hides none: the action treats its field as one that only
+	 * {@link #fill} can examine. The caller finds the references and the expressions with {@link PlacedText}, also the ones
+	 * in the inputs of a script, for each node type in the same way.
 	 *
 	 * @param input the data of the node that are the same for each execution
 	 * @return the errors of all fields together, as {@link #prepare} describes them; empty for none

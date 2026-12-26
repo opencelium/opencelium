@@ -13,6 +13,10 @@ enum MistakeCode {
 	/** This version of the engine executes no LOOP. */
 	LOOP_NOT_SUPPORTED("loop-not-supported", "The engine cannot execute a loop. Remove the loop from the workflow."),
 
+	/** This version of the engine runs no script. */
+	SCRIPT_NOT_SUPPORTED("script-not-supported", "The engine cannot run a script. Remove each script from the workflow:"
+			+ " each script node, and each object with the key $oc_script."),
+
 	/** An expression is empty, or it does not follow the language of the expressions. */
 	INVALID_EXPRESSION("invalid-expression", "The expression is empty, or it does not follow the language of the"
 			+ " expressions. The field position gives the first incorrect character. Correct the expression in the"
