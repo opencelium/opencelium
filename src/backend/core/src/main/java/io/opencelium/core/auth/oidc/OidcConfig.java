@@ -72,6 +72,11 @@ class OidcConfig {
 	}
 
 	@Bean
+	OidcStartedLogins oidcStartedLogins(OidcLoginRepository logins, Clock clock) {
+		return new OidcStartedLogins(logins, clock);
+	}
+
+	@Bean
 	SettingDefinition oidcProvidersSetting(OpenCeliumProperties properties, OidcDiscovery discovery) {
 		var rule = new OidcProvidersDiscoveryRule(new OidcProviders(properties.deploymentMode()), discovery);
 		return new SettingDefinition(OidcProviders.KEY, SettingType.LIST, List.of(), 0, Integer.MAX_VALUE,
