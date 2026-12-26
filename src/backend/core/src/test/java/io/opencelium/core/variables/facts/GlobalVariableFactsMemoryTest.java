@@ -43,8 +43,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
 /**
- * The check of a workflow holds the value of 1 global variable at a time. A workflow can name thousands of global
- * variables with a large value, so all their values together would fill the memory of core.
+ * The check of a workflow holds the value and the stored addresses of 1 global variable at a time. A workflow can name
+ * thousands of global variables with a large value or with many long addresses, so all of them together would fill the
+ * memory of core.
  * <p>
  * The test takes the place of the read of the database: it gives the documents 1 after the other, and before each one it
  * examines if the value of the document before it can leave the memory.
@@ -54,6 +55,9 @@ import static org.mockito.Mockito.doAnswer;
 class GlobalVariableFactsMemoryTest {
 
 	private static final int VARIABLES = 5;
+
+	/** The only address in the question of the check. */
+	private static final String NODE_ADDRESS = "https://chat.example.com:443";
 
 	/** The most requests for a garbage collection before the test says that something holds the value. */
 	private static final int COLLECTIONS = 20;
@@ -110,6 +114,50 @@ class GlobalVariableFactsMemoryTest {
 			.isEqualTo(new VariableFacts(true, true, false, Set.of(path("$[1]")))));
 	}
 
+	/** The workflow asks for 1 of the 2 addresses. The facts give it, but they hold the text of the question. */
+	@Test
+	void factsOfHoldsNoStoredAddressOfAnEarlierSecretWhenItReadsTheNextOne() {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String key = GlobalVariableRequests.keyOf(GlobalVariableRequests.make(mvc, owner.sessionJwt(),
+				GlobalVariableRequests.secretBody(GlobalVariableRequests.aName(), "Key-1", "https://chat.example.com")
+					.toString()));
+		Document stored = new StoredGlobalVariables(mongo, tenantRunner, secrets).variable(key);
+		List<String> names = IntStream.range(0, VARIABLES).mapToObj(number -> "token-" + number).toList();
+		List<String> held = new ArrayList<>();
+		doAnswer(call -> {
+			Consumer<Document> action = call.getArgument(2);
+			for (String name : names) {
+				List<WeakReference<Object>> addresses = giveASecret(action, stored, name);
+				if (!addresses.stream().allMatch(GlobalVariableFactsMemoryTest::leavesTheMemory)) {
+					held.add(name);
+				}
+			}
+			return null;
+		}).when(documents).forEachFields(any(), any(), any(), any(String[].class));
+
+		Map<String, VariableFacts> given = factsOf(owner, names);
+
+		assertThat(held).as("the secrets with a stored address that stays in memory after their examination").isEmpty();
+		assertThat(given).as("the facts").containsOnlyKeys(names).allSatisfy(
+				(_, found) -> assertThat(found.addresses()).containsExactly(NODE_ADDRESS));
+	}
+
+	/**
+	 * Gives the action a secret global variable with 2 addresses: {@link #NODE_ADDRESS} and one that no node has. Each is
+	 * a text of its own, as a read of the database gives it. A method of its own, so that no variable of the test holds
+	 * the addresses.
+	 *
+	 * @return the addresses
+	 */
+	private static List<WeakReference<Object>> giveASecret(Consumer<Document> action, Document stored, String name) {
+		String ofTheNode = String.valueOf(NODE_ADDRESS.toCharArray());
+		String ofNoNode = "https://" + name + ".example.com:443";
+		action.accept(new Document(stored).append("_id", name)
+			.append("name", name)
+			.append("addresses", List.of(ofTheNode, ofNoNode)));
+		return List.of(new WeakReference<>(ofTheNode), new WeakReference<>(ofNoNode));
+	}
+
 	/**
 	 * Gives the action a global variable whose value is a list with 1 text. The stored form of the value and its JSON form
 	 * hold the same text, so the text stays in memory while one of them does. A method of its own, so that no variable
@@ -135,7 +183,8 @@ class GlobalVariableFactsMemoryTest {
 		UserPrincipal principal = new UserPrincipal(sender.userId(), TenantId.SELF_HOST, "session-1", Set.of());
 		Map<String, Set<ReferencePath>> pathsByName = names.stream()
 			.collect(Collectors.toMap(name -> name, _ -> Set.of(path("$[0]"), path("$[1]"))));
-		return TenantTasks.call(tenantRunner, TenantId.SELF_HOST, () -> facts.factsOf(principal, null, pathsByName));
+		return TenantTasks.call(tenantRunner, TenantId.SELF_HOST,
+				() -> facts.factsOf(principal, null, pathsByName, Set.of(NODE_ADDRESS)));
 	}
 
 	/** The path as the reader of a reference gives it to the check of a workflow. */

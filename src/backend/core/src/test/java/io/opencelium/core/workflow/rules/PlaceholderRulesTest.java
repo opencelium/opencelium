@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -409,8 +410,8 @@ class PlaceholderRulesTest {
 		ObjectNode workflow = WorkflowFixture.withNodes(nodes);
 		ArrayNode list = (ArrayNode) workflow.at("/draft/nodes/operation_1/request/body");
 		Collections.nCopies(200, "{password}").forEach(expression -> list.addObject().put("$oc_expr", expression));
-		Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> noneUsable = pathsByName -> pathsByName
-			.keySet()
+		BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> noneUsable = (pathsByName,
+				_) -> pathsByName.keySet()
 			.stream()
 			.collect(Collectors.toMap(Function.identity(), _ -> new VariableFacts(false, false, false, Set.of())));
 
@@ -445,7 +446,7 @@ class PlaceholderRulesTest {
 	}
 
 	private CheckResult examineChange(ObjectNode sent, ObjectNode stored, boolean sentByTheOwner,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+			BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> globalVariables) {
 		Map<?, ?> draft = (Map<?, ?>) bodyOf(stored.toString()).fields().get("draft");
 		Map<String, Object> storedNodes = new HashMap<>();
 		((Map<?, ?>) draft.get("nodes")).forEach((alias, node) -> storedNodes.put((String) alias, node));

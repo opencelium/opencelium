@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
@@ -484,9 +484,9 @@ public class WorkflowService implements SharedResource {
 	 *
 	 * @param workflowKey the key of the workflow, for the workflow limits; {@code null} for a new workflow
 	 */
-	private Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> factsFor(UserPrincipal user,
-			String workflowKey) {
-		return pathsByName -> globalVariables.factsOf(user, workflowKey, pathsByName);
+	private BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> factsFor(
+			UserPrincipal user, String workflowKey) {
+		return (pathsByName, addresses) -> globalVariables.factsOf(user, workflowKey, pathsByName, addresses);
 	}
 
 	/**

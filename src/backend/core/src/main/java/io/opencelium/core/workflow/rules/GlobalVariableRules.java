@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -99,11 +100,12 @@ final class GlobalVariableRules {
 
 	/**
 	 * @param texts           the texts of the nodes that name a global variable or read the headers of a request
-	 * @param globalVariables gives the facts of each name, from the names with the paths of their references; called 1
-	 *                        time with all names, and not without a name, because a call can be a query of the database
+	 * @param globalVariables gives the facts of each name, from the names with the paths of their references and from the
+	 *                        addresses that the rules ask for; called 1 time with all names, and not without a name, because a call can be a query of the database
 	 */
 	static void examine(List<GlobalVariableText> texts,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables, Findings findings) {
+			BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> globalVariables,
+			Findings findings) {
 		Map<String, Set<ReferencePath>> pathsByName = new HashMap<>();
 		texts.stream()
 			.flatMap(text -> text.references().stream())
@@ -112,7 +114,7 @@ final class GlobalVariableRules {
 		if (pathsByName.isEmpty()) {
 			return;
 		}
-		GlobalVariableRules rules = new GlobalVariableRules(globalVariables.apply(pathsByName), findings);
+		GlobalVariableRules rules = new GlobalVariableRules(globalVariables.apply(pathsByName, Set.of()), findings);
 		texts.forEach(rules::globalVariables);
 		// Only now the rules know each node with a secret: a reader can be before that node in the body.
 		texts.forEach(rules::readsOfHeaders);
@@ -122,7 +124,7 @@ final class GlobalVariableRules {
 	 * The facts for an examination without an OpenCelium user: each name is a usable global variable without a workflow
 	 * limit that is not secret, and each path finds a value.
 	 */
-	static Map<String, VariableFacts> eachUsable(Map<String, Set<ReferencePath>> pathsByName) {
+	static Map<String, VariableFacts> eachUsable(Map<String, Set<ReferencePath>> pathsByName, Set<String> addresses) {
 		return pathsByName.keySet()
 			.stream()
 			.collect(Collectors.toMap(Function.identity(), _ -> new VariableFacts(true, true, false, Set.of())));

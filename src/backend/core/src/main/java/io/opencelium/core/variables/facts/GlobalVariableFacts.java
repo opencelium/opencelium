@@ -46,11 +46,12 @@ public final class GlobalVariableFacts {
 	 * @param workflowKey the key of the workflow; {@code null} for the make of a workflow, which has no workflow key yet,
 	 *                    so each workflow limit refuses it
 	 * @param pathsByName the paths of the references to each name
+	 * @param addresses   the addresses that the caller asks for, each as {@code scheme://host:port}
 	 * @return the facts of each given name, also of a name that no global variable of the current tenant has
 	 * @throws IllegalStateException when a stored ACL entry or a stored value of a named global variable is unreadable
 	 */
 	public Map<String, VariableFacts> factsOf(UserPrincipal sender, String workflowKey,
-			Map<String, Set<ReferencePath>> pathsByName) {
+			Map<String, Set<ReferencePath>> pathsByName, Set<String> addresses) {
 		boolean withValues = pathsByName.values()
 			.stream()
 			.flatMap(Set::stream)
