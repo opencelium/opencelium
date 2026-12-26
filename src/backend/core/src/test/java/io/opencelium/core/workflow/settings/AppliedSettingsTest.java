@@ -250,6 +250,11 @@ class AppliedSettingsTest {
 			return Optional.ofNullable((String) values.get(key));
 		}
 
+		@Override
+		public Optional<String> host(String key) {
+			throw new IllegalArgumentException("No host setting in this test: " + key);
+		}
+
 	}
 
 }

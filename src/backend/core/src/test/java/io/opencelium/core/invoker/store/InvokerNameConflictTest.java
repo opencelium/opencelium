@@ -222,6 +222,11 @@ class InvokerNameConflictTest {
 			throw new IllegalArgumentException("No text setting in this test: " + key);
 		}
 
+		@Override
+		public Optional<String> host(String key) {
+			throw new IllegalArgumentException("No host setting in this test: " + key);
+		}
+
 	}
 
 	/**
