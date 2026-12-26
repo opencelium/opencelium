@@ -49,8 +49,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <li>A request can wait 5 seconds for a free thread of the script engine, for all its scripts together. After that, a
  * make, the 2 changes and the check endpoint give the status code 503 with the code {@code scripts-busy}. A request
  * without a new or changed script does not wait.</li>
- * <li>Only 1 request of an OpenCelium user at a time uses the script engine, and a second one waits for its end in the same
- * 5 seconds. A request of another OpenCelium user does not wait for it.</li>
+ * <li>Only 1 request of an OpenCelium user at a time uses the script engine, because core handles only 1 workflow request
+ * of the user at a time. A second one gets the status code 503 with the code {@code workflows-busy} after 5 seconds. A
+ * request of another OpenCelium user does not wait for it.</li>
  * <li>When the script engine fails, the same requests give the status code 500, and the response and the log hold no part
  * of the code.</li>
  * </ul>
@@ -163,13 +164,10 @@ class ScriptBusyIntegrationTest {
 			assertThat(slow.started().await(10, TimeUnit.SECONDS)).as("the check of the first request started").isTrue();
 
 			MvcTestResult ofAnotherUser = WorkflowRequests.make(mvc, other.sessionJwt(), workflow);
-			MvcTestResult withoutAScript = WorkflowRequests.check(mvc, owner.sessionJwt(),
-					workflow("getTickets_1", REQUEST));
 			MvcTestResult second = WorkflowRequests.make(mvc, owner.sessionJwt(), workflow);
 
 			WorkflowRequests.keyOf(ofAnotherUser);
-			assertThat(withoutAScript).as("a request of the same user without a script").hasStatusOk();
-			LoginRequests.assertProblem(second, HttpStatus.SERVICE_UNAVAILABLE, SCRIPTS_BUSY);
+			LoginRequests.assertProblem(second, HttpStatus.SERVICE_UNAVAILABLE, "workflows-busy");
 			assertThat(workflowsOf(owner)).as("the workflows of the owner").isZero();
 		}
 		finally {

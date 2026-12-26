@@ -50,6 +50,7 @@ import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 
+import static io.opencelium.core.testsupport.StoredGlobalVariables.everyoneEntry;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -305,12 +306,16 @@ class InvokerChangeIntegrationTest {
 
 	/**
 	 * The changes start together, each with its own description and the revision number 1. Exactly 1 of them is kept,
-	 * and each other one gets 412.
+	 * and each other one gets 412. Each change comes from another OpenCelium user, because core handles 1 invoker request
+	 * of a user at a time.
 	 */
 	@Test
 	void changeKeepsExactlyOneChangeWhenChangesWithTheSameRevisionArriveAtTheSameTime() throws Exception {
 		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
 		String key = InvokerChanges.uploadExample(mvc, owner);
+		mongo.getCollection("invokers")
+			.updateOne(new Document("_id", key),
+					new Document("$set", new Document("acl", List.of(everyoneEntry("edit")))));
 		InvokerChanges.Read read = InvokerChanges.read(mvc, owner, key);
 		CountDownLatch start = new CountDownLatch(1);
 		List<Future<MvcTestResult>> changes = new ArrayList<>();
@@ -318,9 +323,10 @@ class InvokerChangeIntegrationTest {
 		try (ExecutorService clients = Executors.newFixedThreadPool(PARALLEL_CHANGES)) {
 			for (int client = 1; client <= PARALLEL_CHANGES; client++) {
 				String body = InvokerChanges.withDescription(read.body(), "The change of client " + client + ".");
+				LoggedInUser editor = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
 				changes.add(clients.submit(() -> {
 					assertThat(start.await(30, TimeUnit.SECONDS)).as("the start of the changes").isTrue();
-					return InvokerRequests.change(mvc, owner.sessionJwt(), key, read.etag(), body);
+					return InvokerRequests.change(mvc, editor.sessionJwt(), key, read.etag(), body);
 				}));
 			}
 			start.countDown();

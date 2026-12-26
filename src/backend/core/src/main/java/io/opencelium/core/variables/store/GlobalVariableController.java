@@ -21,16 +21,15 @@ import org.apache.commons.logging.LogFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.opencelium.core.auth.InUserLine;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.MemberOnly;
 import io.opencelium.core.authz.TenantAdminOnly;
@@ -157,6 +156,7 @@ class GlobalVariableController {
 			.orElseGet(GlobalVariableError.NOT_FOUND::response);
 	}
 
+	@InUserLine
 	@GetMapping(PATH)
 	@Operation(summary = "List the global variables",
 			description = "A JSON array without pages, in the order of the names, not case-sensitive: 1 entry for each"
@@ -188,16 +188,11 @@ class GlobalVariableController {
 	 * with the value {@code true} selects this list; without it, the tenant admin gets {@link #list}.
 	 */
 	@TenantAdminOnly
+	@InUserLine
 	@GetMapping(path = PATH, params = ALL_VARIABLES)
 	@Hidden
 	List<ListItem> listAll(@AuthenticationPrincipal UserPrincipal principal) {
 		return variables.listAll(principal).stream().map(ListItem::of).toList();
-	}
-
-	/** The response of a list that {@link OneListForEachUser} refused before the call of an endpoint. */
-	@ExceptionHandler(ListBusyException.class)
-	ResponseEntity<ProblemDetail> listBusy() {
-		return GlobalVariableError.LIST_BUSY.response();
 	}
 
 	private static ResponseEntity<?> responseOf(MakeResult result) {

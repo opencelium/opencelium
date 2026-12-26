@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.opencelium.core.auth.InUserLine;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.invoker.json.InvokerJsonForm;
 import io.opencelium.core.invoker.model.CheckResult;
@@ -63,6 +64,7 @@ class InvokerCheckController {
 	 * @param contentLength the length of the body in bytes; {@code null} for a body in chunks
 	 * @param body          the body of the request, the invoker file
 	 */
+	@InUserLine
 	@PostMapping(PATH)
 	@Operation(summary = "Check an invoker file",
 			description = "The body is an invoker file. A file with errors, and an unsafe file, get the status code"
@@ -82,6 +84,7 @@ class InvokerCheckController {
 	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the media type is not application/xml or"
 			+ " text/xml.")
 	@ApiResponse(responseCode = "500", description = "check-failed: the check ended with an unexpected error.")
+	@ApiResponse(responseCode = "503", description = InvokerError.BUSY_TEXT)
 	public ResponseEntity<?> check(
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) String contentType,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_LENGTH, required = false) Long contentLength,

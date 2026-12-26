@@ -60,8 +60,9 @@
  * </ul>
  * <b>Shared by the parts:</b> {@code model} holds the element tree and the model of a file, the check result with its
  * error codes and its conversion warnings, the body of a request that is 1 JSON object, and the setting and the
- * limits. {@code shared} holds the error responses, the refusal of an upload and the body forms of the API
- * documentation. {@code shared} uses {@code model}. Neither of them uses a part, and this package uses no sub-package.
+ * limits. {@code shared} holds the error responses, the line of the requests of each OpenCelium user, the refusal of
+ * an upload and the body forms of the API documentation. {@code shared} uses {@code model}. Neither of them uses a part,
+ * and this package uses no sub-package.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

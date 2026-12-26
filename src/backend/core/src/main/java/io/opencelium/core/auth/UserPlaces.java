@@ -1,4 +1,4 @@
-package io.opencelium.core.variables.store;
+package io.opencelium.core.auth;
 
 import java.time.Duration;
 import java.util.concurrent.ConcurrentHashMap;
@@ -8,32 +8,36 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.opencelium.common.tenant.TenantId;
-import io.opencelium.core.auth.UserPrincipal;
 
 /**
- * The places for the lists of the global variables: each OpenCelium user has 1, so this process sends 1 list at a time to
+ * The places of 1 line of requests: each OpenCelium user has 1, so this process handles 1 request of the line at a time for
  * the user. Another request of the same user waits for the place. A request that waits holds its request thread, so the
  * wait is short, and only a few requests of a user can wait: 1 user must not hold each thread of the server.
  */
-final class ListPlaces {
+final class UserPlaces {
 
 	/** The longest wait of a request for the place of its user. */
 	private static final Duration MAX_WAIT = Duration.ofSeconds(5);
 
-	private static final int MAX_WAITING_REQUESTS = 4;
+	private final int maxWaitingRequests;
 
 	private final Duration maxWait;
 
 	/** Only the users with a request that has the place or waits for it, so that the map does not grow with each user. */
 	private final ConcurrentMap<User, Place> places = new ConcurrentHashMap<>();
 
-	/** The places of the application. */
-	ListPlaces() {
-		this(MAX_WAIT);
+	/**
+	 * The places of the application.
+	 *
+	 * @param maxWaitingRequests how many requests of 1 user can wait for its place at the same time
+	 */
+	UserPlaces(int maxWaitingRequests) {
+		this(maxWaitingRequests, MAX_WAIT);
 	}
 
 	/** @param maxWait the longest wait of a request for the place of its user */
-	ListPlaces(Duration maxWait) {
+	UserPlaces(int maxWaitingRequests, Duration maxWait) {
+		this.maxWaitingRequests = maxWaitingRequests;
 		this.maxWait = maxWait;
 	}
 
@@ -49,7 +53,7 @@ final class ListPlaces {
 		AtomicBoolean canWait = new AtomicBoolean();
 		Place place = places.compute(user, (_, current) -> {
 			Place used = current == null ? new Place() : current;
-			canWait.set(used.requests <= MAX_WAITING_REQUESTS);
+			canWait.set(used.requests <= maxWaitingRequests);
 			used.requests++;
 			return used;
 		});

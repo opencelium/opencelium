@@ -149,6 +149,7 @@ Core keeps the nodes and the order as built, and adds no default value.
 - The check endpoint takes the body of a make and gives `errors` and `warnings`. With a `key`, it compares the nodes and the settings with that workflow.
 - A workflow name in use gets 409. A workflow larger than 5 MB (assumption), or too large for the database, gets 413.
 - No application log line holds a value of a node.
+- Core handles 1 workflow request at a time for each OpenCelium user, until it sent the full response. This applies to the list, the read, the check, the make and the 2 changes. Another such request of the same user waits. After 5 seconds it gets 503 with the code `workflows-busy`, and core keeps nothing. When 10 requests of the user wait, the next one gets this response immediately.
 
 **The change.** A change follows decision 40 with the header `If-Match`.
 
@@ -200,6 +201,13 @@ Core keeps the nodes and the order as built, and adds no default value.
   1. An unknown workflow key gives the same response.
   2. The tenant admin has access.
   3. After the delete of its owner, the new owner has access.
+
+### The requests of 1 user
+
+- **WFL-10** Given a workflow request in progress, when the same OpenCelium user sends another one, then it must get 503.
+  1. The other request waits 5 seconds or less. When the first one ends before that, core handles the other one.
+  2. A request of another OpenCelium user does not wait.
+  3. A delete and a request to the access do not wait.
 
 ## Out of scope
 - The other node types, jumps, and a LOOP over an object.

@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.common.invoker.Invoker;
 import io.opencelium.common.invoker.Operation;
+import io.opencelium.core.auth.InUserLine;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.config.ApiDocs;
@@ -121,6 +122,7 @@ class InvokerEditController {
 	 * no value of the body, because the text of an exception can hold one: the log line holds only the class of the
 	 * exception.
 	 */
+	@InUserLine
 	@PutMapping(KEY_PATH)
 	@io.swagger.v3.oas.annotations.Operation(summary = "Change an invoker",
 			description = "Replaces the invoker with the JSON form of the body. The response is the JSON form of the"
@@ -157,6 +159,7 @@ class InvokerEditController {
 			+ " header is *.")
 	@ApiResponse(responseCode = "500", description = "change-failed: the change ended with an unexpected error. Read"
 			+ " the invoker again to see whether core kept the change.")
+	@ApiResponse(responseCode = "503", description = InvokerError.BUSY_TEXT)
 	ResponseEntity<?> change(@AuthenticationPrincipal UserPrincipal principal, 
 			@Parameter(description = "The invoker key.") @PathVariable String key,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
@@ -171,6 +174,7 @@ class InvokerEditController {
 	 * response body is the JSON form of the changed operation. The method follows the rules of
 	 * {@link #change(UserPrincipal, String, String, String, InputStream)}.
 	 */
+	@InUserLine
 	@PutMapping(OPERATION_PATH)
 	@io.swagger.v3.oas.annotations.Operation(summary = "Change an operation of an invoker",
 			description = "Replaces 1 operation of the invoker with the JSON form of the body. The operation ID stays."
@@ -207,6 +211,7 @@ class InvokerEditController {
 			+ " header is *.")
 	@ApiResponse(responseCode = "500", description = "change-failed: the change ended with an unexpected error. Read"
 			+ " the invoker again to see whether core kept the change.")
+	@ApiResponse(responseCode = "503", description = InvokerError.BUSY_TEXT)
 	ResponseEntity<?> changeOperation(@AuthenticationPrincipal UserPrincipal principal, 
 			@Parameter(description = "The invoker key.") @PathVariable String key,
 			@Parameter(description = "The operation ID.") @PathVariable("id") String operationId,
@@ -222,6 +227,7 @@ class InvokerEditController {
 	 * The change of some parts: the body is a JSON merge patch of the name, the description, the hint, the license text
 	 * and the tags. The method follows the rules of {@link #change(UserPrincipal, String, String, String, InputStream)}.
 	 */
+	@InUserLine
 	@PatchMapping(KEY_PATH)
 	@io.swagger.v3.oas.annotations.Operation(summary = "Change some parts of an invoker",
 			description = "A JSON merge patch of the name, the description, the hint, the license and the tags. A field"
@@ -262,6 +268,7 @@ class InvokerEditController {
 			+ " header is *.")
 	@ApiResponse(responseCode = "500", description = "change-failed: the change ended with an unexpected error. Read"
 			+ " the invoker again to see whether core kept the change.")
+	@ApiResponse(responseCode = "503", description = InvokerError.BUSY_TEXT)
 	ResponseEntity<?> patch(@AuthenticationPrincipal UserPrincipal principal, 
 			@Parameter(description = "The invoker key.") @PathVariable String key,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,

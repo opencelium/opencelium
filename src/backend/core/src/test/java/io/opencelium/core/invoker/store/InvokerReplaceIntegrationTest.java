@@ -1,5 +1,6 @@
 package io.opencelium.core.invoker.store;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -15,6 +16,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 
 import com.jayway.jsonpath.JsonPath;
 import org.bson.Document;
@@ -39,6 +41,9 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.authz.Roles;
+import io.opencelium.core.invoker.upload.InvokerFile;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.InvokerChanges;
@@ -104,6 +109,9 @@ class InvokerReplaceIntegrationTest {
 
 	@Autowired
 	MongoTemplate mongo;
+
+	@Autowired
+	InvokerService invokers;
 
 	@Autowired
 	TenantRunner tenantRunner;
@@ -357,38 +365,40 @@ class InvokerReplaceIntegrationTest {
 
 	/**
 	 * The 2 uploads start together at a barrier, and each has {@value #FILES_OF_A_RACE} files with 1 invoker name, so
-	 * the 2 threads try to keep the same names many times.
+	 * the 2 threads try to keep the same names many times. 1 core handles 1 invoker request of a user at a time, but 2
+	 * cores can handle 2 uploads of the user at the same time. So the test calls the service, which has no line.
 	 */
 	@Test
 	void uploadKeepsEachInvokerWithItsOwnNameWhenTwoUploadsOfOneNameRunAtTheSameTime() throws Exception {
 		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		UserPrincipal principal = new UserPrincipal(user.userId(), TenantId.SELF_HOST, "session-1",
+				Set.of(Roles.MEMBER));
 		String name = "Race Desk";
 		CyclicBarrier start = new CyclicBarrier(2);
-		Callable<MvcTestResult> race = () -> {
+		Callable<List<UploadResult>> race = () -> {
+			List<UploadResult> results = new ArrayList<>();
 			start.await(RACE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-			return upload(user, raceFiles(name));
+			tenantRunner.run(TenantId.SELF_HOST,
+					() -> results.addAll(invokers.upload(principal, raceFiles(name), false)));
+			return results;
 		};
-		List<MvcTestResult> uploads = new ArrayList<>();
+		List<UploadResult> results = new ArrayList<>();
 		ExecutorService threads = Executors.newFixedThreadPool(2);
 		try {
-			Future<MvcTestResult> first = threads.submit(race);
-			Future<MvcTestResult> second = threads.submit(race);
-			uploads.add(first.get(RACE_TIMEOUT_SECONDS, TimeUnit.SECONDS));
-			uploads.add(second.get(RACE_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+			Future<List<UploadResult>> first = threads.submit(race);
+			Future<List<UploadResult>> second = threads.submit(race);
+			results.addAll(first.get(RACE_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+			results.addAll(second.get(RACE_TIMEOUT_SECONDS, TimeUnit.SECONDS));
 		}
 		finally {
 			threads.shutdownNow();
 		}
 
-		List<Map<String, Object>> items = new ArrayList<>();
-		for (MvcTestResult upload : uploads) {
-			assertThat(upload).as("each upload of the race").hasStatusOk();
-			items.addAll(JsonPath.read(LoginRequests.bodyOf(upload), "$[*]"));
-		}
-		assertThat(items).as("the items of the 2 uploads").hasSize(2 * FILES_OF_A_RACE)
-			.allSatisfy(item -> assertThat(item.get("result")).as("the result").isEqualTo("created"));
-		List<String> names = items.stream().map(item -> (String) item.get("name")).toList();
-		assertThat(names.stream().map(item -> item.toLowerCase(Locale.ROOT)).toList()).as("the invoker names")
+		assertThat(results).as("the results of the 2 uploads").hasSize(2 * FILES_OF_A_RACE)
+			.allSatisfy(result -> assertThat(result).isInstanceOf(UploadResult.Created.class));
+		List<UploadResult.Created> created = results.stream().map(UploadResult.Created.class::cast).toList();
+		assertThat(created.stream().map(result -> result.name().toLowerCase(Locale.ROOT)).toList())
+			.as("the invoker names")
 			.doesNotHaveDuplicates();
 		Set<String> expected = new HashSet<>();
 		expected.add(name);
@@ -397,9 +407,9 @@ class InvokerReplaceIntegrationTest {
 		}
 		assertThat(storedNamesOf(user)).as("the stored invoker names of the owner")
 			.containsExactlyInAnyOrderElementsOf(expected);
-		assertThat(items).as("the items without a warning").filteredOn(item -> !item.containsKey("warnings"))
+		assertThat(created).as("the results without a warning").filteredOn(result -> result.warnings().isEmpty())
 			.singleElement()
-			.satisfies(item -> assertThat(item.get("name")).as("the name without a number").isEqualTo(name));
+			.satisfies(result -> assertThat(result.name()).as("the name without a number").isEqualTo(name));
 	}
 
 	/**
@@ -490,19 +500,21 @@ class InvokerReplaceIntegrationTest {
 		return ((Number) stored.get("revision")).longValue();
 	}
 
-	/** New parts for each upload of the race, each with the invoker name. */
-	private static MockPart[] raceFiles(String name) {
-		MockPart[] files = new MockPart[FILES_OF_A_RACE];
-		for (int i = 0; i < FILES_OF_A_RACE; i++) {
-			files[i] = file("race-" + (i + 1) + ".xml", name);
-		}
-		return files;
+	/** The files of 1 upload of the race, each with the invoker name. */
+	private static List<InvokerFile> raceFiles(String name) {
+		byte[] content = xmlNamed(name).getBytes(StandardCharsets.UTF_8);
+		return IntStream.rangeClosed(1, FILES_OF_A_RACE)
+			.mapToObj(number -> new InvokerFile("race-" + number + ".xml", content))
+			.toList();
 	}
 
 	/** An XML file of an upload: the example file with the invoker name. */
 	private static MockPart file(String fileName, String invokerName) {
-		return InvokerRequests.xmlFile(fileName, InvokerFiles.example()
-			.replace("<name>" + DESK + "</name>", "<name>" + invokerName + "</name>"));
+		return InvokerRequests.xmlFile(fileName, xmlNamed(invokerName));
+	}
+
+	private static String xmlNamed(String invokerName) {
+		return InvokerFiles.example().replace("<name>" + DESK + "</name>", "<name>" + invokerName + "</name>");
 	}
 
 	/** The example file of the paging, which has other parts than the example file, with the invoker name. */

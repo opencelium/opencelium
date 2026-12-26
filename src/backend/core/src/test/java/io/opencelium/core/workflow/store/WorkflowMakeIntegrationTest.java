@@ -1,11 +1,13 @@
 package io.opencelium.core.workflow.store;
 
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
@@ -13,6 +15,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -46,6 +49,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.Roles;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
@@ -58,6 +62,8 @@ import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 import io.opencelium.core.user.store.UserDocument;
+import io.opencelium.core.workflow.shared.BodyReader;
+import io.opencelium.core.workflow.shared.BodyResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -115,6 +121,9 @@ class WorkflowMakeIntegrationTest {
 
 	@Autowired
 	MongoTemplate mongo;
+
+	@Autowired
+	WorkflowService workflows;
 
 	@Autowired
 	TenantRunner tenantRunner;
@@ -365,26 +374,35 @@ class WorkflowMakeIntegrationTest {
 		assertThat(WorkflowRequests.fieldsOf(make)).containsEntry("name", "Sync Tickets");
 	}
 
+	/**
+	 * 1 core handles 1 workflow request of a user at a time, but 2 cores can handle 2 makes of the user at the same time.
+	 * So the test calls the service, which has no line.
+	 */
 	@Test
 	void makeKeepsOneWorkflowWhenTwoMakesWithTheSameNameRunAtTheSameTime() throws Exception {
 		LoggedInUser owner = aMember();
-		String body = named("Sync Race");
+		UserPrincipal principal = new UserPrincipal(owner.userId(), TenantId.SELF_HOST, "session-1",
+				Set.of(Roles.MEMBER));
+		byte[] body = named("Sync Race").getBytes(StandardCharsets.UTF_8);
 
-		List<MvcTestResult> results = new ArrayList<>();
+		List<Class<?>> results = new ArrayList<>();
 		try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
 			CyclicBarrier together = new CyclicBarrier(2);
-			Callable<MvcTestResult> make = () -> {
+			Callable<Class<?>> make = () -> {
+				BodyResult.Read read = (BodyResult.Read) BodyReader.readRequest(MediaType.APPLICATION_JSON_VALUE, null,
+						new ByteArrayInputStream(body));
+				AtomicReference<MakeResult> result = new AtomicReference<>();
 				together.await(30, TimeUnit.SECONDS);
-				return WorkflowRequests.make(mvc, owner.sessionJwt(), body);
+				tenantRunner.run(TenantId.SELF_HOST, () -> result.set(workflows.make(principal, read.body())));
+				return result.get().getClass();
 			};
-			for (Future<MvcTestResult> result : List.of(threads.submit(make), threads.submit(make))) {
+			for (Future<Class<?>> result : List.of(threads.submit(make), threads.submit(make))) {
 				results.add(result.get(60, TimeUnit.SECONDS));
 			}
 		}
 
-		assertThat(results).as("the status codes of the 2 makes")
-			.extracting(result -> result.getResponse().getStatus())
-			.containsExactlyInAnyOrder(HttpStatus.CREATED.value(), HttpStatus.CONFLICT.value());
+		assertThat(results).as("the results of the 2 makes")
+			.containsExactlyInAnyOrder(MakeResult.Made.class, MakeResult.NameInUse.class);
 		assertThat(workflowsOf(owner)).as("the workflows of the owner").isEqualTo(1);
 	}
 

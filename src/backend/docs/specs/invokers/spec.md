@@ -81,6 +81,8 @@ An attribute with its default value stays, for example `required="false"`. Equal
 - Core makes the ZIP file during the response and keeps no copy.
 - The files have the order of the invoker keys or of the list `GET /api/invokers`. A later file of 1 ZIP file with the same file name, not case-sensitive, gets the lowest available number: `a_b.xml`, `a_b-2.xml`.
 
+**The requests of 1 user.** Core handles 1 invoker request at a time for each OpenCelium user, until it sent the full response. This applies to the list, the read, the check, the upload, the make, each change and the download. Another such request of the same user waits. After 5 seconds it gets 503 with the code `invokers-busy`, and core keeps nothing. When 10 requests of the user wait, the next one gets this response immediately.
+
 ## Acceptance criteria
 
 ### The upload
@@ -127,6 +129,13 @@ An attribute with its default value stays, for example `required="false"`. Equal
   1. The response names the invoker key.
   2. An invoker without access gives the same response.
   3. `{"all": true}` without an invoker also gives the status code 404.
+
+### The requests of 1 user
+
+- **INV-10** Given an invoker request in progress, when the same OpenCelium user sends another one, then it must get 503.
+  1. The other request waits 5 seconds or less. When the first one ends before that, core handles the other one.
+  2. A request of another OpenCelium user does not wait.
+  3. A delete and a request to the access do not wait.
 
 ## Out of scope
 - The endpoints that change or delete an invoker.

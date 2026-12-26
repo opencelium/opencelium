@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.opencelium.core.auth.InUserLine;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.workflow.shared.BodyReader;
@@ -70,6 +71,7 @@ class WorkflowCheckController {
 	 * @param contentLength the length of the body in bytes; {@code null} for a body in chunks
 	 * @param body          the body of the request, the workflow
 	 */
+	@InUserLine
 	@PostMapping(PATH)
 	@Operation(summary = "Check a workflow",
 			description = "The body is a workflow, as an HTTP client sends it for a make. The response names each error"
@@ -124,8 +126,8 @@ class WorkflowCheckController {
 			+ " application/json.")
 	@ApiResponse(responseCode = "500", description = "check-failed: the check ended with an unexpected error.")
 	@ApiResponse(responseCode = "503", description = "scripts-busy: core examines the code of only a few scripts at the"
-			+ " same time, and the scripts of only 1 request of each OpenCelium user. The scripts of the body waited longer"
-			+ " than 5 seconds together. Try again later.")
+			+ " same time. The scripts of the body waited longer than 5 seconds together. Try again later. "
+			+ WorkflowError.BUSY_TEXT)
 	ResponseEntity<?> check(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) String contentType,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_LENGTH, required = false) Long contentLength,

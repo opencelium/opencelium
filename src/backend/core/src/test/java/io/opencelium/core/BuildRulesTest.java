@@ -73,6 +73,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 
+import io.opencelium.core.auth.InUserLine;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.StoredSender;
 import io.opencelium.core.secrets.keys.DekAccess;
@@ -88,6 +89,7 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPac
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.conditions.ArchConditions.haveNameMatching;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.all;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -458,6 +460,35 @@ class BuildRulesTest {
 		.as("Only core.config.script makes the script engine with QuickJS")
 		.because("the cloud mode must have no QuickJS, because a tenant must not get a path to the secrets of another tenant;"
 				+ " use the script engine of the installation");
+
+	/**
+	 * The endpoints of the workflows and of the invokers that wait in no line. They load no full workflow and no full
+	 * invoker, or another limit holds.
+	 */
+	private static final Set<String> OUTSIDE_THE_LINES = Set.of(
+			"io.opencelium.core.workflow.store.WorkflowController.delete",
+			"io.opencelium.core.workflow.access.WorkflowAccessController.read",
+			"io.opencelium.core.workflow.access.WorkflowAccessController.share",
+			"io.opencelium.core.invoker.edit.InvokerEditController.delete",
+			"io.opencelium.core.invoker.edit.InvokerEditController.deleteList",
+			"io.opencelium.core.invoker.access.InvokerAccessController.read",
+			"io.opencelium.core.invoker.access.InvokerAccessController.share",
+			// loads a workflow, but only a few starts run at the same time in the installation
+			"io.opencelium.core.trigger.RunStartController.start");
+
+	private static final DescribedPredicate<JavaMethod> WORKFLOW_OR_INVOKER_ENDPOINT = describe(
+			"are an endpoint of the workflows or of the invokers", BuildRulesTest::isWorkflowOrInvokerEndpoint);
+
+	/**
+	 * An open response keeps its workflow or its invoker in memory, which can be many megabytes. An endpoint without the
+	 * line lets 1 OpenCelium user fill the memory of core.
+	 */
+	static final ArchRule EACH_LARGE_RESOURCE_IN_A_LINE = methods().that(WORKFLOW_OR_INVOKER_ENDPOINT)
+		.should()
+		.beAnnotatedWith(InUserLine.class)
+		.as("Each endpoint of the workflows and of the invokers in a line")
+		.because("1 user with many open responses can fill the memory of core; put @InUserLine on the endpoint, or name it"
+				+ " in this test when it loads no full workflow and no full invoker");
 
 	@Test
 	void noValueAnnotationPassesWhenTheCodeOfCoreIsImported() {
@@ -857,6 +888,21 @@ class BuildRulesTest {
 		assertFails(SCRIPT_ENGINE_MADE_ONLY_IN_CONFIG, SAMPLES + "ScriptEngineSample");
 	}
 
+	@Test
+	void eachLargeResourceInALinePassesWhenTheCodeOfCoreIsImported() {
+		EACH_LARGE_RESOURCE_IN_A_LINE.check(CORE);
+	}
+
+	@Test
+	void eachLargeResourceInALineFailsWhenAnEndpointOfTheWorkflowsHasNoLine() {
+		assertFails(EACH_LARGE_RESOURCE_IN_A_LINE, SAMPLES + "WorkflowEndpointSample");
+	}
+
+	@Test
+	void eachLargeResourceInALineFailsWhenAnEndpointOfTheInvokersHasNoLine() {
+		assertFails(EACH_LARGE_RESOURCE_IN_A_LINE, SAMPLES + "InvokerEndpointSample");
+	}
+
 	/**
 	 * The type of a parameter with {@code @RequestHeader} decides, and not its name: Spring gives a map and
 	 * {@code HttpHeaders} all headers, also when the annotation has a name.
@@ -895,6 +941,18 @@ class BuildRulesTest {
 					.stream())
 			.map(expression -> expression.toLowerCase(Locale.ROOT))
 			.anyMatch(expression -> expression.contains("roles") || expression.contains("authorities"));
+	}
+
+	private static boolean isWorkflowOrInvokerEndpoint(JavaMethod method) {
+		boolean path = method.getAnnotations()
+			.stream()
+			.filter(annotation -> annotation.getRawType().isEquivalentTo(RequestMapping.class)
+					|| annotation.getRawType().isMetaAnnotatedWith(RequestMapping.class))
+			.flatMap(annotation -> Stream.of("value", "path").flatMap(name -> annotation.get(name).stream()))
+			.flatMap(paths -> Stream.of((Object[]) paths))
+			.map(String::valueOf)
+			.anyMatch(text -> text.matches("/api/(workflows|invokers)(/.*)?"));
+		return path && !OUTSIDE_THE_LINES.contains(method.getOwner().getName() + "." + method.getName());
 	}
 
 	/** The rule fails on the sample, and the report names the rule and the class. */

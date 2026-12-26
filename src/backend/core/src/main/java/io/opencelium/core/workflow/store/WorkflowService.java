@@ -40,6 +40,7 @@ import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowSettings;
 import io.opencelium.core.workflow.shared.WorkflowView;
 import io.opencelium.execution.reference.ReferencePath;
+import io.opencelium.execution.script.ScriptEngine;
 
 /**
  * The workflows of an OpenCelium user: the check of a workflow without a save, the make, the read, the replace and the
@@ -67,11 +68,10 @@ import io.opencelium.execution.reference.ReferencePath;
  * change: a replace, and a check of a body with a workflow key, compare each choice with the stored one, and such a choice
  * gives a warning.
  * <p>
- * The script engine of the installation examines the code of each script in a new or changed node, after all other rules
- * and before the write. Only a few codes get a check at the same time, and only 1 request of the sender at a time checks
- * its scripts ({@link ScriptPlaces}). When a request waits too long, the check, the make and the replace end with
- * {@link ScriptsBusyException}, and core keeps nothing. An installation without a script engine, as in the cloud mode,
- * refuses a new or changed script. A read examines no code.
+ * The script engine of the installation examines the code of each script in a new or changed node, after all other
+ * rules and before the write. Only a few codes get a check at the same time. When a request waits too long, the check,
+ * the make and the replace end with {@link ScriptsBusyException}, and core keeps nothing. An installation without a
+ * script engine, as in the cloud mode, refuses a new or changed script. A read examines no code.
  * <p>
  * A make and a replace keep only a workflow without an error. Core measures the draft in the form of the database before
  * the write, so a workflow that is too large for a document has its own result and is no error of the database. The
@@ -151,18 +151,18 @@ public class WorkflowService implements SharedResource {
 
 	private final AppliedSettingsService appliedSettings;
 
-	private final ScriptPlaces scriptPlaces;
+	private final Optional<ScriptEngine> scriptEngine;
 
 	WorkflowService(WorkflowRepository workflows, UsernameLookup users, ResourceAccess access,
 			UsableConnectors connectors, GlobalVariableFacts globalVariables, AppliedSettingsService appliedSettings,
-			ScriptPlaces scriptPlaces) {
+			Optional<ScriptEngine> scriptEngine) {
 		this.workflows = workflows;
 		this.users = users;
 		this.access = access;
 		this.connectors = connectors;
 		this.globalVariables = globalVariables;
 		this.appliedSettings = appliedSettings;
-		this.scriptPlaces = scriptPlaces;
+		this.scriptEngine = scriptEngine;
 	}
 
 	/**
@@ -455,18 +455,17 @@ public class WorkflowService implements SharedResource {
 
 	/** Examines a workflow that is not stored yet: each of its nodes is new, and it has no workflow key. */
 	private CheckResult examineNew(UserPrincipal sender, WorkflowBody body, AdminSettings adminSettings) {
-		return scriptPlaces.examine(sender, scriptEngine -> WorkflowRules.examineNew(body, adminSettings,
-				usableBy(sender), publicItemsFor(sender), factsFor(sender, null), scriptEngine));
+		return WorkflowRules.examineNew(body, adminSettings, usableBy(sender), publicItemsFor(sender),
+				factsFor(sender, null), scriptEngine);
 	}
 
 	/** Examines a workflow that takes the place of the stored one. */
 	private CheckResult examineChange(UserPrincipal sender, WorkflowBody body, WorkflowDocument stored,
 			AdminSettings adminSettings) {
 		StoredDraft draft = stored.draft();
-		return scriptPlaces.examine(sender,
-				scriptEngine -> WorkflowRules.examine(body, stored.settings().toSettings(), draft.toNodes(),
-						draft.toOrder(), isOwner(sender, stored.owner()), adminSettings, usableBy(sender),
-						publicItemsFor(sender), factsFor(sender, stored.id()), scriptEngine));
+		return WorkflowRules.examine(body, stored.settings().toSettings(), draft.toNodes(), draft.toOrder(),
+				isOwner(sender, stored.owner()), adminSettings, usableBy(sender), publicItemsFor(sender),
+				factsFor(sender, stored.id()), scriptEngine);
 	}
 
 	/** The question of the rules for the connectors that the OpenCelium user can use in a node. */
