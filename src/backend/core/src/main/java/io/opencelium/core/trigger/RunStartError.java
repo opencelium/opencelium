@@ -18,6 +18,14 @@ enum RunStartError {
 	WORKFLOW_NOT_FOUND(HttpStatus.NOT_FOUND, "workflow-not-found", "No workflow of the OpenCelium user has this key."),
 
 	/**
+	 * Core does only a few starts at the same time, and this start waited for a free place longer than the limit. Core
+	 * kept no run record, and the same request can succeed later.
+	 */
+	STARTS_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "starts-busy",
+			"Core is busy with other starts and did not start the workflow in time. Core kept no run record. Try again"
+					+ " later."),
+
+	/**
 	 * The start ended with an unexpected error. The text says nothing of the cause, because the text of an exception can
 	 * hold a value of the database.
 	 */

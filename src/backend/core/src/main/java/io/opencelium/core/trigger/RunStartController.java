@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.dispatch.RunStartService;
+import io.opencelium.core.dispatch.StartsBusyException;
 import io.opencelium.core.monitoring.RunResponse;
 
 /**
@@ -77,6 +78,9 @@ class RunStartController {
 			+ " has no access to it.")
 	@ApiResponse(responseCode = "500", description = "start-failed: the start ended with an unexpected error. Core can"
 			+ " have kept the run record, or not.")
+	@ApiResponse(responseCode = "503", description = "starts-busy: core does only a few starts at the same time, and no"
+			+ " place got free in some seconds. Core kept no run record. The response is the same for each workflow key,"
+			+ " because core did not read the workflow. The same request can succeed later.")
 	ResponseEntity<?> start(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The workflow key.") @PathVariable String key) {
 		try {
@@ -86,6 +90,9 @@ class RunStartController {
 		}
 		catch (AuthenticationException | AccessDeniedException refused) {
 			throw refused;
+		}
+		catch (StartsBusyException _) {
+			return RunStartError.STARTS_BUSY.response();
 		}
 		catch (RuntimeException failure) {
 			log.error("The start of a workflow failed with an exception of the class " + failure.getClass().getName()

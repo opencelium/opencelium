@@ -61,6 +61,8 @@ public class RunStartService {
 
 	private static final long BYTES_PER_MB = 1_048_576L;
 
+	private final StartPlaces places;
+
 	private final WorkflowLookup workflows;
 
 	private final RunChecks checks;
@@ -79,9 +81,10 @@ public class RunStartService {
 
 	private final Clock clock;
 
-	RunStartService(WorkflowLookup workflows, RunChecks checks, UsernameLookup users, SettingReader settings,
-			RunJobMessages jobMessages, WaitingRuns waitingRuns, RunService runs, JobMessageTransport transport,
-			Clock clock) {
+	RunStartService(StartPlaces places, WorkflowLookup workflows, RunChecks checks, UsernameLookup users,
+			SettingReader settings, RunJobMessages jobMessages, WaitingRuns waitingRuns, RunService runs,
+			JobMessageTransport transport, Clock clock) {
+		this.places = places;
 		this.workflows = workflows;
 		this.checks = checks;
 		this.users = users;
@@ -101,6 +104,9 @@ public class RunStartService {
 	 * gets always waits. The engine can refuse the job message or the workflow a moment later, and only a read of the run
 	 * record shows it. An engine behind a broker refuses them after the end of the start, so a start gives the same result
 	 * for each transport.
+	 * <p>
+	 * Core does only a few starts at the same time, and a start waits some seconds for a free place. It takes its place
+	 * before the read of the workflow, because each workflow in memory counts too.
 	 *
 	 * @param sender the OpenCelium user who starts the workflow
 	 * @param key    the workflow key
@@ -108,6 +114,8 @@ public class RunStartService {
 	 *         workflow of the current tenant has the key and when the sender has no access to it, so that the caller cannot
 	 *         tell the 2 cases apart. Core keeps no run record then. After an exception, it keeps one only when the
 	 *         transport failed.
+	 * @throws StartsBusyException                                       when no place got free in time; core read no
+	 *                                                                   workflow and kept no run record
 	 * @throws org.springframework.security.access.AccessDeniedException when the access level of the sender on the workflow
 	 *                                                                   is below {@link AccessLevel#EXECUTE}, and for a
 	 *                                                                   sender that lost the role {@code ADMIN} or is
@@ -124,7 +132,8 @@ public class RunStartService {
 	public Optional<RunView> start(UserPrincipal sender, String key) {
 		// The precision of a stored run record, so that the job message has the same latest start time.
 		Instant requestedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS);
-		return workflows.findForStart(sender, key).map(workflow -> keepRun(workflow, sender, requestedAt));
+		return places.inAPlace(
+				() -> workflows.findForStart(sender, key).map(workflow -> keepRun(workflow, sender, requestedAt)));
 	}
 
 	private RunView keepRun(WorkflowForStart workflow, UserPrincipal sender, Instant requestedAt) {
