@@ -13,7 +13,6 @@ import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
-import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.PlaceholderText;
 import io.opencelium.execution.reference.WorkflowReference;
 
@@ -212,17 +211,16 @@ public final class NodeUrlText {
 	 * value of another item in the user information can still change the host, so the caller compares the address of the
 	 * filled URL with this one before it sends a request.
 	 *
-	 * @param config       the items of the config of the invoker; only the access of each item counts
-	 * @param publicValues the text of each public item that has a value, by item name
+	 * @param connector gives the access of each item and the text of each public item that has a value
 	 * @return the address; empty when {@link #filledWith} gives no URL for the public values, when an item that is not
 	 *         public is in the scheme, the host or the port, and when the public values before the path have more than
 	 *         {@value RequestLimits#MAX_CHARACTERS} characters
 	 * @throws IllegalStateException when the URL {@link #isOpen}
 	 */
-	public Optional<RequestAddress> address(List<ConfigItem> config, Map<String, String> publicValues) {
+	public Optional<RequestAddress> address(SharedConnector connector) {
 		try {
 			return RequestNodeUrl
-				.addressOf(textBeforeThePath(textsOfTheParts(new RequestAddress.Replacement(config, publicValues))));
+				.addressOf(textBeforeThePath(textsOfTheParts(new RequestAddress.Replacement(connector))));
 		}
 		catch (IllegalArgumentException aboveTheLimit) {
 			return Optional.empty();

@@ -11,7 +11,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
 
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.PlaceholderText;
@@ -40,8 +39,6 @@ public record RequestAddress(String scheme, String host, int port) implements Co
 	private static final int HTTPS_PORT = 443;
 
 	private static final int MAX_PORT = 65535;
-
-	private static final String PUBLIC = "public";
 
 	private static final Comparator<RequestAddress> ORDER = Comparator.comparing(RequestAddress::scheme)
 		.thenComparing(RequestAddress::host)
@@ -93,9 +90,19 @@ public record RequestAddress(String scheme, String host, int port) implements Co
 	 */
 	public static Optional<RequestAddress> of(String url, List<ConfigItem> config, Map<String, String> texts) {
 		Objects.requireNonNull(url, "url");
-		Objects.requireNonNull(config, "config");
-		Objects.requireNonNull(texts, "texts");
-		return addressOf(url, new Replacement(config, texts));
+		return of(url, sharedOf(config, texts));
+	}
+
+	/**
+	 * Gives the address as {@link #of(String, List, Map)} does, for a caller that asks for many URLs of 1 connector. The
+	 * work depends only on the URL, and not on the number of the items.
+	 *
+	 * @param url       the URL of a request as the invoker gives it, with its placeholders and escapes
+	 * @param connector the items and the public values of the connector
+	 * @return the address; nothing in the same cases
+	 */
+	public static Optional<RequestAddress> of(String url, SharedConnector connector) {
+		return addressOf(url, new Replacement(connector));
 	}
 
 	/**
@@ -112,9 +119,7 @@ public record RequestAddress(String scheme, String host, int port) implements Co
 	 */
 	public static List<RequestAddress> allOf(List<String> urls, List<ConfigItem> config, Map<String, String> texts) {
 		Objects.requireNonNull(urls, "urls");
-		Objects.requireNonNull(config, "config");
-		Objects.requireNonNull(texts, "texts");
-		Replacement replacement = new Replacement(config, texts);
+		Replacement replacement = new Replacement(sharedOf(config, texts));
 		Set<RequestAddress> addresses = new LinkedHashSet<>();
 		for (String url : urls) {
 			if (replacement.isAboveTheLimit()) {
@@ -123,6 +128,12 @@ public record RequestAddress(String scheme, String host, int port) implements Co
 			addressOf(Objects.requireNonNull(url, "url"), replacement).ifPresent(addresses::add);
 		}
 		return List.copyOf(addresses);
+	}
+
+	private static SharedConnector sharedOf(List<ConfigItem> config, Map<String, String> texts) {
+		Objects.requireNonNull(config, "config");
+		Objects.requireNonNull(texts, "texts");
+		return new SharedConnector(config, List.of(), texts, Set.of());
 	}
 
 	/** Compares the schemes, then the hosts and then the ports. The result is 0 only for equal addresses. */
@@ -137,7 +148,7 @@ public record RequestAddress(String scheme, String host, int port) implements Co
 	}
 
 	/** The address of 1 URL, whose placeholders the replacement replaces and counts. */
-	private static Optional<RequestAddress> addressOf(String url, Replacement replacement) {
+	static Optional<RequestAddress> addressOf(String url, Replacement replacement) {
 		String replaced;
 		try {
 			replaced = PlaceholderText.replacePlaceholders(url, replacement);
@@ -188,23 +199,14 @@ public record RequestAddress(String scheme, String host, int port) implements Co
 	 */
 	static final class Replacement implements UnaryOperator<String> {
 
-		private final Set<String> publicItems;
-
-		private final Map<String, String> texts;
+		private final SharedConnector connector;
 
 		/** The characters of the texts of the public items that the replacement gave until now. */
 		private long characters;
 
-		/**
-		 * @param config the items of the config of the invoker; only the access of each item counts
-		 * @param texts  the text of each public item of the connector, by item name
-		 */
-		Replacement(List<ConfigItem> config, Map<String, String> texts) {
-			this.publicItems = config.stream()
-				.filter(item -> PUBLIC.equals(item.access()))
-				.map(ConfigItem::name)
-				.collect(Collectors.toSet());
-			this.texts = texts;
+		/** @param connector gives the access of each item and the text of each public item */
+		Replacement(SharedConnector connector) {
+			this.connector = connector;
 		}
 
 		/**
@@ -213,10 +215,10 @@ public record RequestAddress(String scheme, String host, int port) implements Co
 		 */
 		@Override
 		public String apply(String name) {
-			if (!publicItems.contains(name)) {
+			if (!connector.isPublic(name)) {
 				return HIDDEN_VALUE;
 			}
-			String text = texts.get(name);
+			String text = connector.publicValues().get(name);
 			if (text == null) {
 				return "";
 			}

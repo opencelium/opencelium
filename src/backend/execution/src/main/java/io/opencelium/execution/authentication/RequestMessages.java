@@ -8,8 +8,9 @@ import io.opencelium.execution.request.RequestOutcome;
 /**
  * The fixed message of each reason of a failed request of the run of the authentication steps, in English. A message
  * tells the OpenCelium user what to examine, and it names only the name of the request or its ID, the status code, the
- * time limit of the connector, the host of the request, the paths of the step references or of the error conditions,
- * and the names of the items that the request uses. It holds no value, no header and no body.
+ * time limit of the connector, the paths of the step references or of the error conditions, and the names of the items
+ * that the request uses. Only a message of a connector test also names the host of the request. A message holds no value,
+ * no header and no body.
  * <p>
  * The messages are here and not in core, because a worker has no core. Thus the same failed request has the same
  * message in each application.
@@ -58,8 +59,26 @@ public final class RequestMessages {
 		if (request.kept() || request.reason() == null) {
 			return null;
 		}
-		return cut(causeOf(request.reason(), nameOf(request), request.statusCode(), request.facts(), timeoutSeconds)
-				+ " " + adviceOf(request.reason(), examineValues(request.reason(), request.facts()), EXAMINE_THE_REQUEST));
+		return ofAFailed(request, request.facts(), timeoutSeconds);
+	}
+
+	/**
+	 * The message for a failed authentication step of an {@code operation} node. It is the one of {@link #of}, but it never
+	 * names the host: a value of the connector gives the host, and an OpenCelium user who reads the run possibly has no
+	 * access to the connector.
+	 *
+	 * @param step           the failed authentication step
+	 * @param timeoutSeconds the time limit of the connector in seconds
+	 * @return the message of the reason of the step
+	 */
+	public static String ofStepOfANode(SentRequest step, int timeoutSeconds) {
+		return ofAFailed(step, new RequestFacts(null, step.facts().items(), step.facts().paths()), timeoutSeconds);
+	}
+
+	/** @param facts the facts that the message can name */
+	private static String ofAFailed(SentRequest request, RequestFacts facts, int timeoutSeconds) {
+		return cut(causeOf(request.reason(), nameOf(request), request.statusCode(), facts, timeoutSeconds) + " "
+				+ adviceOf(request.reason(), examineValues(request.reason(), facts), EXAMINE_THE_REQUEST));
 	}
 
 	/**

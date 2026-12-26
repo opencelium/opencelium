@@ -20,9 +20,12 @@ import io.opencelium.execution.engine.flow.FlowEnd;
 import io.opencelium.execution.engine.shared.InternalErrors;
 import io.opencelium.execution.node.IncorrectNode;
 import io.opencelium.execution.node.NodeAction;
+import io.opencelium.execution.node.NodeSecrets;
 import io.opencelium.execution.node.PreparedNode;
 import io.opencelium.execution.path.EvaluationThreads;
+import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.reference.WorkflowReference;
+import io.opencelium.execution.secrets.OpenedJobMessage;
 
 /** Executes the workflow of 1 run after its examination, from the start of its flow to its end. */
 @Component
@@ -43,12 +46,11 @@ public final class RunExecution {
 
 	/**
 	 * Executes the run on the current thread and returns after its end. It reports the start of the run, the start and the
-	 * end of each node, and the end of the run. The execution data of the run ends before the report of the end, also after
-	 * an error.
+	 * end of each node, and the end of the run. The execution data of the run and the kept values of its authentication steps
+	 * end before the report of the end, also after an error.
 	 * <p>
-	 * This version of the engine executes only {@code request} nodes, and it uses no global variable and no global proxy. A
-	 * run that needs more, at any place of its workflow, sends nothing and gets no report, so it waits until its latest start
-	 * time. Without the rule for the global proxy, a request would go past the proxy that the tenant admin set.
+	 * This version of the engine executes only {@code request} nodes and {@code operation} nodes. A run that needs more, at
+	 * any place of its workflow, sends nothing and gets no report, so it waits until its latest start time.
 	 * <p>
 	 * The latest start time is examined directly before the start of the flow, because the work before it needs time in a
 	 * large workflow. At this time or later, the run sends nothing and gets no report: core knows the time itself, and it
@@ -57,33 +59,33 @@ public final class RunExecution {
 	 * An exception or a fault of the JVM outside a node is an internal error, and the run is failed with it. Before the
 	 * start of the flow, the report of the end is then the only one, so it has the alias of each node.
 	 *
-	 * @param message the data of a run whose workflow has no mistake
-	 * @param clock   the clock for the latest start time
+	 * @param opened  the data of a run whose workflow has no mistake, with the key of the run, which the caller closes after
+	 *                the end of the run
+	 * @param clock   the clock for the latest start time and for the lifetime of each kept value
 	 * @param reports gets each change of the run
 	 */
-	void execute(JobMessage message, Clock clock, RunReports reports) {
+	void execute(OpenedJobMessage opened, Clock clock, RunReports reports) {
+		JobMessage message = opened.message();
 		List<String> aliases = List.copyOf(message.nodes().keySet());
 		boolean started = false;
 		FlowEnd end;
 		try {
 			List<WorkflowNode> workflow = WorkflowNode.allIn(message);
-			if (message.globalProxy() != null || workflow.stream().anyMatch(node -> node.type() != NodeType.REQUEST)) {
+			if (!workflow.stream().allMatch(RunExecution::isExecutable)) {
 				return;
 			}
-			NodeInputs inputs = new NodeInputs(message.limits());
-			Map<String, PreparedNode> prepared = prepare(workflow, inputs);
-			Map<String, List<WorkflowReference>> references = referencesOf(prepared);
-			if (readsAGlobalVariable(references)) {
-				return;
-			}
-			try (ExecutionData data = new ExecutionData(evaluations, new RunStart(inputs.pathLimits(), message.order(),
-					references, Optional.empty(), Map.of(), Map.of(), Map.of()))) {
+			NodeInputs inputs = new NodeInputs(message);
+			JobMessageSecrets secrets = new JobMessageSecrets(message, opened.key());
+			Map<String, ReadyNode> ready = prepare(workflow, inputs, secrets.ofRequestNodes(),
+					new RunConnectors(message, opened.key(), clock));
+			try (ExecutionData data = new ExecutionData(evaluations,
+					startOf(message, inputs.pathLimits(), workflow, ready, secrets))) {
 				if (!clock.instant().isBefore(message.startBefore())) {
 					return;
 				}
 				reports.runStarted(message.run(), aliases);
 				started = true;
-				end = new Flow(message.run(), new RequestNodes(nodes, prepared, data), reports).walk(message.order());
+				end = new Flow(message.run(), new RequestNodes(nodes, ready, data), reports).walk(message.order());
 			}
 		}
 		catch (RuntimeException | Error defect) {
@@ -92,32 +94,57 @@ public final class RunExecution {
 		reports.runEnded(new RunEndReport(message.run(), end.state(), end.errors(), started ? List.of() : aliases));
 	}
 
-	/** Reads each text of each node 1 time for all of the run. A large workflow needs much time, so the work has pauses. */
-	private Map<String, PreparedNode> prepare(List<WorkflowNode> workflow, NodeInputs inputs) {
-		Map<String, PreparedNode> prepared = new HashMap<>();
+	private static boolean isExecutable(WorkflowNode node) {
+		return switch (node.type()) {
+			case OPERATION, REQUEST -> true;
+			case SCRIPT, IF, LOOP, PARALLEL -> false;
+		};
+	}
+
+	/**
+	 * Reads each text of each node 1 time for all of the run. A large workflow needs much time, so the work has pauses.
+	 *
+	 * @param ofRequestNodes the secrets of each {@code request} node
+	 * @param connectors     the secrets and the kept values of each {@code operation} node
+	 */
+	private Map<String, ReadyNode> prepare(List<WorkflowNode> workflow, NodeInputs inputs, NodeSecrets ofRequestNodes,
+			RunConnectors connectors) {
+		Map<String, ReadyNode> ready = new HashMap<>();
 		Pauses pauses = new Pauses();
 		for (WorkflowNode node : workflow) {
-			prepared.put(node.alias(), switch (nodes.prepare(inputs.ofRequest(node))) {
+			PreparedNode prepared = switch (nodes.prepare(inputs.of(node))) {
 				case PreparedNode correct -> correct;
 				case IncorrectNode _ -> throw new IllegalStateException(
 						"The node " + node.alias() + " has a mistake that the examination of the workflow did not find.");
-			});
+			};
+			ready.put(node.alias(), node.type() == NodeType.OPERATION
+					? new ReadyNode(prepared, connectors.keptValuesOf(node.connector()),
+							connectors.secretsOf(node.connector()))
+					: new ReadyNode(prepared, null, ofRequestNodes));
 			pauses.letOtherRunsWork();
 		}
-		return prepared;
+		return ready;
 	}
 
-	private static Map<String, List<WorkflowReference>> referencesOf(Map<String, PreparedNode> prepared) {
+	/** No webhook starts a run yet, so the run has no start data. */
+	private static RunStart startOf(JobMessage message, PathLimits limits, List<WorkflowNode> workflow,
+			Map<String, ReadyNode> ready, JobMessageSecrets secrets) {
 		Map<String, List<WorkflowReference>> references = new HashMap<>();
-		prepared.forEach((alias, node) -> references.put(alias, node.references()));
-		return references;
-	}
-
-	private static boolean readsAGlobalVariable(Map<String, List<WorkflowReference>> references) {
-		return references.values()
-			.stream()
-			.flatMap(List::stream)
-			.anyMatch(WorkflowReference.GlobalParam.class::isInstance);
+		ready.forEach((alias, node) -> references.put(alias, node.prepared().references()));
+		Map<String, Object> globalVariables = new HashMap<>();
+		message.globalVariables().forEach((name, variable) -> {
+			if (variable.secret() == null) {
+				globalVariables.put(name, variable.value());
+			}
+		});
+		Map<String, Map<String, String>> publicValues = new HashMap<>();
+		for (WorkflowNode node : workflow) {
+			if (node.type() == NodeType.OPERATION) {
+				publicValues.put(node.alias(), message.connectors().get(node.connector()).publicValues());
+			}
+		}
+		return new RunStart(limits, message.order(), references, Optional.empty(), globalVariables,
+				secrets.globalVariables(), publicValues);
 	}
 
 }

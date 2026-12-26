@@ -33,7 +33,8 @@ import io.opencelium.execution.reference.WorkflowReference;
  * @param publicValues    for each connector-operation node, by its alias, the text of each public item of its connector
  *                        that has a value, by item name. These are the values that also give the address of its request.
  *                        No protected or private item is in them. Each other node is not in the map, because it has no
- *                        connector.
+ *                        connector. The nodes with 1 connector have the same map object, so that the run copies it only 1
+ *                        time.
  */
 public record RunStart(PathLimits limits, List<OrderEntry> order, Map<String, List<WorkflowReference>> references,
 		Optional<WebhookRequest> webhook, Map<String, ?> globalVariables,

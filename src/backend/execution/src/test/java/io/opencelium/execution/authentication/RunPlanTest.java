@@ -18,6 +18,7 @@ import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Request;
 import io.opencelium.execution.path.InvokerPath;
 import io.opencelium.execution.request.RequestItemNames;
+import io.opencelium.execution.request.SharedConnector;
 import io.opencelium.execution.testsupport.fixture.HashCodes;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -234,7 +235,7 @@ class RunPlanTest {
 		List<ConfigItem> config = names.stream().map(name -> stepItem(name, "{#login.body.$.token}")).toList();
 
 		RunPlan plan = assertTimeoutPreemptively(Duration.ofSeconds(5),
-				() -> RunPlan.of(names, List.of(step("login", null)), config, names));
+				() -> RunPlan.of(names, connectorWith(List.of(step("login", null)), config), names));
 
 		assertAll(() -> assertEquals(Arrays.asList((String) null), idsOf(plan)),
 				() -> assertEquals(names, plan.last().keptItems()));
@@ -244,12 +245,34 @@ class RunPlanTest {
 	void valuePathsEndsInAShortTimeWhenManyPathsOfAStepHaveOneHashCode() {
 		Set<String> names = HashCodes.textsWithOneHashCode(131_072).collect(Collectors.toSet());
 		List<ConfigItem> config = names.stream().map(name -> stepItem(name, "{#login.body.$." + name + "}")).toList();
-		RunPlan plan = RunPlan.of(names, List.of(step("login", null)), config, Set.of());
+		RunPlan plan = RunPlan.of(names, connectorWith(List.of(step("login", null)), config), Set.of());
 
 		List<InvokerPath> paths = assertTimeoutPreemptively(Duration.ofSeconds(5),
 				() -> plan.steps().getFirst().valuePaths());
 
 		assertEquals(names.size(), paths.size());
+	}
+
+	/**
+	 * A list compares the 2 plans for each of its pages. A comparison of each step with each kept item needs some seconds
+	 * here, and 1 look-up for each step needs some milliseconds.
+	 */
+	@Test
+	void keptStepsEndsInAShortTimeWhenManyStepsHaveAKeptValue() {
+		List<Operation> steps = new ArrayList<>();
+		List<ConfigItem> config = new ArrayList<>();
+		for (int i = 0; i < 40_000; i++) {
+			steps.add(step("login" + i, null));
+			config.add(stepItem("token" + i, "{#login" + i + ".body.$.token}"));
+		}
+		Set<String> tokens = config.stream().map(ConfigItem::name).collect(Collectors.toSet());
+		SharedConnector connector = connectorWith(steps, config);
+		RunPlan withoutKept = RunPlan.of(tokens, connector, Set.of());
+		RunPlan plan = RunPlan.of(tokens, connector, tokens);
+
+		List<RunPlan.Planned> kept = assertTimeoutPreemptively(Duration.ofSeconds(1), () -> plan.keptSteps(withoutKept));
+
+		assertEquals(withoutKept.steps(), kept);
 	}
 
 	/** The plan of a run whose last request is the operation, without kept values. */
@@ -260,7 +283,12 @@ class RunPlanTest {
 	/** @param kept the names of the step items whose values the run already has */
 	private static RunPlan planOf(Operation operation, List<Operation> steps, List<ConfigItem> config,
 			Set<String> kept) {
-		return RunPlan.of(RequestItemNames.of(operation.request()), steps, config, kept);
+		return RunPlan.of(RequestItemNames.of(operation.request()), connectorWith(steps, config), kept);
+	}
+
+	/** A plan reads no value and no address of the connector. */
+	private static SharedConnector connectorWith(List<Operation> steps, List<ConfigItem> config) {
+		return new SharedConnector(config, steps, Map.of(), Set.of());
 	}
 
 	/** The step ID of each request of the plan in its order; {@code null} for the operation. */

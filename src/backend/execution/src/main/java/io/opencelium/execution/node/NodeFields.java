@@ -15,7 +15,6 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.workflow.NodeType;
 import io.opencelium.execution.reference.WorkflowReference;
@@ -170,7 +169,7 @@ final class NodeFields {
 		if (connector == null) {
 			throw refusal(CONNECTOR);
 		}
-		return setOf(connector.config().stream().map(ConfigItem::name));
+		return connector.shared().itemNames();
 	}
 
 	/**

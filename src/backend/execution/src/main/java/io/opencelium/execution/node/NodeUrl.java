@@ -65,11 +65,11 @@ final class NodeUrl {
 		if (url.isEmpty()) {
 			return Optional.empty();
 		}
-		Optional<RequestAddress> address = url.get().address(connector.config(), connector.publicValues());
+		Optional<RequestAddress> address = url.get().address(connector.shared());
 		if (address.isEmpty()) {
 			errors.urlWithoutAddress();
 		}
-		else if (!connector.acceptedAddresses().contains(address.get().text())) {
+		else if (!connector.shared().acceptedAddresses().contains(address.get().text())) {
 			errors.urlWithANewAddress();
 			return Optional.empty();
 		}

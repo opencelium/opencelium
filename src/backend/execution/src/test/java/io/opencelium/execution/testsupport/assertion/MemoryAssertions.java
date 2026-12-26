@@ -1,13 +1,21 @@
 package io.opencelium.execution.testsupport.assertion;
 
+import java.lang.management.ManagementFactory;
+import java.lang.ref.Reference;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+
+import com.sun.management.ThreadMXBean;
 
 import io.opencelium.execution.path.MemoryBudget;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Examines the memory that the evaluations of a test have. */
+/**
+ * Examines the memory that the evaluations of a test have, the memory that a value needs in the heap, and the memory that a
+ * work takes for its objects.
+ */
 public final class MemoryAssertions {
 
 	private static final long LONGEST_WAIT_NANOS = TimeUnit.SECONDS.toNanos(10);
@@ -37,6 +45,40 @@ public final class MemoryAssertions {
 		long usedBytes = budget.usedBytes();
 		assertTrue(usedBytes >= atLeast && usedBytes < lessThan, "the bytes in the budget are " + usedBytes
 				+ ", and not from " + atLeast + " to " + lessThan);
+	}
+
+	/**
+	 * Asserts that a value keeps less than this memory in the heap. The objects from before the call do not count.
+	 *
+	 * @param bytes much more than the value needs, because the other objects of the JVM change the measurement too
+	 * @param value makes the value, whose garbage does not count either
+	 */
+	public static void assertKeepsLessThan(long bytes, Supplier<?> value) {
+		long before = usedHeap();
+		Object kept = value.get();
+		long used = usedHeap() - before;
+		Reference.reachabilityFence(kept);
+		assertTrue(used < bytes, "the value keeps " + used + " bytes, and not less than " + bytes);
+	}
+
+	/**
+	 * Asserts that a work on the current thread makes objects of less than this size. So it shows that the work does not go
+	 * through a large list again and again and makes objects for it. The number does not depend on the speed of the computer.
+	 *
+	 * @param bytes more than the work needs
+	 */
+	public static void assertAllocatesLessThan(long bytes, Runnable work) {
+		ThreadMXBean jvm = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+		long before = jvm.getCurrentThreadAllocatedBytes();
+		work.run();
+		long allocated = jvm.getCurrentThreadAllocatedBytes() - before;
+		assertTrue(allocated < bytes, "the work allocates " + allocated + " bytes, and not less than " + bytes);
+	}
+
+	/** @return the bytes of the objects in the heap after a full garbage collection */
+	private static long usedHeap() {
+		System.gc();
+		return ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
 	}
 
 	private static void waitUntilLessIsUsed(MemoryBudget budget, long bytes) {

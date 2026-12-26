@@ -492,11 +492,6 @@ class RunPreparationTest {
 						NodeFixture.operationOf("GET", "{url}/reports", "\"request\": { \"header\": { \"X-Team\": SCRIPT } }")),
 				withALastNode("an element of a list in a query parameter",
 						postWith("\"request\": { \"query\": { \"tag\": [ \"a\", SCRIPT ] } }")),
-				// In a request node, a list in a path parameter and an object in a header are a mistake of their own.
-				withALastNode("an element of a list in a path parameter of an operation node", NodeFixture
-					.operationOf("GET", "{url}/reports/:id", "\"request\": { \"path\": { \"id\": [ SCRIPT ] } }")),
-				withALastNode("a value of an object in a header of an operation node", NodeFixture.operationOf("GET",
-						"{url}/reports", "\"request\": { \"header\": { \"X-Team\": { \"a\": SCRIPT } } }")),
 				arguments("the full condition", WorkflowFixture.withAnIfAndAParallel()
 					.withNode("if_1", "{ \"type\": \"if\", \"condition\": " + SCRIPT + " }")));
 	}
@@ -504,7 +499,26 @@ class RunPreparationTest {
 	/** @param node the JSON object of the last node of the workflow, with the word SCRIPT in place of the script */
 	private static Arguments withALastNode(String place, String node) {
 		return arguments(place,
-				WorkflowFixture.withAnIfAndAParallel().withNode("sendReport_1", node.replace("SCRIPT", SCRIPT)));
+				withTheConnector(aConnector(TICKETS)).withNode("sendReport_1", node.replace("SCRIPT", SCRIPT)));
+	}
+
+	/** A path parameter permits no list, and a header permits no object. This mistake does not hide the script in it. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("fieldsOfAnotherTypeWithAScript")
+	void errorsOfGivesWrongTypeAndScriptNotSupportedWhenAScriptIsInAValueThatItsFieldDoesNotPermit(String field,
+			String node) {
+		assertErrors(
+				errorsOf(withTheConnector(aConnector(TICKETS)).withNode("sendReport_1", node.replace("SCRIPT", SCRIPT))),
+				"sendReport_1 /draft/nodes/sendReport_1/request/" + field + " wrong-type", SCRIPT_NOT_SUPPORTED);
+	}
+
+	/** Each argument: the path of the field in the request, and the node, with the word SCRIPT in place of the script. */
+	static Stream<Arguments> fieldsOfAnotherTypeWithAScript() {
+		return Stream.of(
+				arguments("path/id",
+						operationOf("GET", "{url}/reports/:id", "\"request\": { \"path\": { \"id\": [ SCRIPT ] } }")),
+				arguments("header/X-Team", operationOf("GET", "{url}/reports",
+						"\"request\": { \"header\": { \"X-Team\": { \"a\": SCRIPT } } }")));
 	}
 
 	/** A run executes only 1 list of the IF, so it possibly does not reach the script. */

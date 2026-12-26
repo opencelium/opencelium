@@ -1,7 +1,5 @@
 package io.opencelium.execution.node;
 
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
@@ -26,10 +24,13 @@ final class Placeholders {
 	/** The name of each item. */
 	private final Set<String> items;
 
-	/** @param items the name of each item of the connector; empty for a node without a connector */
+	/**
+	 * @param items the name of each item of the connector, in a set that does not change; empty for a node without a
+	 *              connector. The object keeps the set itself: many nodes can have 1 connector with very many items, and a
+	 *              copy for each node could fill the memory.
+	 */
 	Placeholders(Set<String> items) {
-		// Not Set.copyOf: an OpenCelium user can choose many names with 1 hash code, and only a HashSet stays fast then.
-		this.items = Collections.unmodifiableSet(new HashSet<>(items));
+		this.items = items;
 	}
 
 	/**

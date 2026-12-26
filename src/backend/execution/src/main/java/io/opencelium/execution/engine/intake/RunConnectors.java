@@ -1,6 +1,8 @@
 package io.opencelium.execution.engine.intake;
 
 import java.time.InstantSource;
+import java.util.HashMap;
+import java.util.Map;
 
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.execution.authentication.RunKeptValues;
@@ -14,11 +16,10 @@ import io.opencelium.execution.secrets.RunKey;
  */
 final class RunConnectors {
 
-	private final JobMessage message;
+	private final JobMessageSecrets secrets;
 
-	private final RunKey key;
-
-	private final InstantSource clock;
+	/** By connector key. The map does not change after the constructor, so parallel nodes can read it. */
+	private final Map<String, RunKeptValues> keptValues = new HashMap<>();
 
 	/**
 	 * @param message the data of the run
@@ -26,9 +27,8 @@ final class RunConnectors {
 	 * @param clock   gives the time for the lifetime of a kept value
 	 */
 	RunConnectors(JobMessage message, RunKey key, InstantSource clock) {
-		this.message = message;
-		this.key = key;
-		this.clock = clock;
+		this.secrets = new JobMessageSecrets(message, key);
+		message.connectors().keySet().forEach(connector -> keptValues.put(connector, new RunKeptValues(clock)));
 	}
 
 	/**
@@ -38,7 +38,7 @@ final class RunConnectors {
 	 * @return the protected values of the connector, and its effective proxy with the proxy password
 	 */
 	NodeSecrets secretsOf(String connector) {
-		throw new UnsupportedOperationException();
+		return secrets.ofConnector(connector);
 	}
 
 	/**
@@ -47,7 +47,7 @@ final class RunConnectors {
 	 *         when it has the same invoker.
 	 */
 	RunKeptValues keptValuesOf(String connector) {
-		throw new UnsupportedOperationException();
+		return keptValues.get(connector);
 	}
 
 }

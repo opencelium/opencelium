@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
+import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import org.junit.jupiter.api.AfterAll;
@@ -221,6 +222,24 @@ class RunOperationIntegrationTest {
 
 		assertThat(run).as("the run record").containsEntry("state", "failed");
 		assertThat(singleErrorOf(run)).containsEntry("alias", "searchIssues_1").containsEntry("code", "too-many-pages");
+		assertThat(nodesOf(run).get("searchIssues_1")).as("the node").containsEntry("state", "failed")
+			.containsEntry("statusCode", 200);
+		assertThat(startValues()).containsExactly("0", "2");
+	}
+
+	/** The connection breaks at the second page. The node shows its last response, and the error has none. */
+	@Test
+	void readGivesTheStatusCodeOfTheFirstPageAtTheNodeWhenTheSecondPageGetsNoResponse() {
+		answerThePages();
+		external.server().stubFor(get(urlPathEqualTo(SEARCH)).withQueryParam("startAt", equalTo("2"))
+			.willReturn(aResponse().withFault(Fault.EMPTY_RESPONSE)));
+
+		Map<String, Object> run = run("searchIssues_1", searchIssues(makeAnIssueTracker()));
+
+		assertThat(run).as("the run record").containsEntry("state", "failed");
+		assertThat(singleErrorOf(run)).containsOnlyKeys("alias", "path", "code", "message")
+			.containsEntry("alias", "searchIssues_1")
+			.containsEntry("code", "no-connection");
 		assertThat(nodesOf(run).get("searchIssues_1")).as("the node").containsEntry("state", "failed")
 			.containsEntry("statusCode", 200);
 		assertThat(startValues()).containsExactly("0", "2");

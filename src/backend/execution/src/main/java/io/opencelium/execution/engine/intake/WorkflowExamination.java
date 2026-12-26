@@ -44,7 +44,7 @@ final class WorkflowExamination {
 	private WorkflowExamination(NodeAction nodes, JobMessage message) {
 		this.nodes = nodes;
 		this.readerRule = ReaderRule.of(message.nodes().keySet(), message.order());
-		this.inputs = new NodeInputs(message.limits());
+		this.inputs = new NodeInputs(message);
 	}
 
 	/**
@@ -92,10 +92,9 @@ final class WorkflowExamination {
 			pauses.letOtherRunsWork();
 		}
 		switch (type) {
-			case REQUEST -> nodes.errorsOf(inputs.ofRequest(node)).forEach(error -> add(PartErrors.of(error)));
+			case OPERATION, REQUEST -> nodes.errorsOf(inputs.of(node)).forEach(error -> add(PartErrors.of(error)));
 			case LOOP -> add(PartErrors.of(node.alias(), node.path(), MistakeCode.LOOP_NOT_SUPPORTED, null));
-			// The fixed fields of an operation need the data of its connector, which the engine does not use yet.
-			case OPERATION, SCRIPT, IF, PARALLEL -> {
+			case SCRIPT, IF, PARALLEL -> {
 			}
 		}
 	}

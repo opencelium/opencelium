@@ -93,9 +93,6 @@ import io.opencelium.execution.request.RequestOutcome;
 @Service
 final class ConnectorTestService {
 
-	/** The largest response body that a test reads: 10 MB. */
-	private static final long MAX_RESPONSE_BODY_BYTES = 10L * 1024 * 1024;
-
 	private static final int UNAUTHORIZED = 401;
 
 	private static final int FORBIDDEN = 403;
@@ -156,7 +153,7 @@ final class ConnectorTestService {
 		RequestValues requestValues = RequestValues.of(
 				values.addressConfig(invoker.config(), connector.values().secretItems()), connector);
 		RequestLimits limits = new RequestLimits(Duration.ofSeconds(connector.timeoutSeconds()),
-				connector.tlsCertificateCheck(), MAX_RESPONSE_BODY_BYTES);
+				connector.tlsCertificateCheck(), RequestLimits.MAX_STEP_RESPONSE_BYTES);
 		ConnectorParts parts = new ConnectorParts(requestValues.publicValues(), connector.addresses(),
 				requestValues.protectedValues(), limits,
 				() -> proxies.effectiveProxyOf(connector.proxy().mode(), connector.proxy().url(),

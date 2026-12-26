@@ -29,9 +29,7 @@ record OperationExamination(NodeFields fields, Set<String> itemNames, Optional<R
 		Optional<NodeFields> later = fields.pagination().flatMap(pagination -> pagination.ofALaterRequest(fields));
 		// The later request has each value of the first one, so it names each item that a request of the node needs.
 		Set<String> itemNames = later.orElse(fields).itemNames();
-		StepAddresses
-			.firstRefused(itemNames, connector.authentication(), connector.config(), connector.publicValues(),
-					connector.acceptedAddresses())
+		StepAddresses.firstRefused(itemNames, connector.shared())
 			.ifPresent(step -> errors.stepThatCannotGoOut(step.stepId(), step.reason()));
 		Optional<String> method = NodeRequestWriter.method(fields, errors);
 		NodeFields withTheUrl = NodeUrl.filled(fields, texts);

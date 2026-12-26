@@ -107,6 +107,8 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	 * @param path       the JSON Pointer of the part of the node; {@code null} for a reason for the full run
 	 * @param position   the index in the text of an expression, as in {@link RunError}; {@code null} for each other reason
 	 * @param reason     why the run has no value for a field, as in {@link RunError}; {@code null} for each other reason
+	 * @param step       the ID of the authentication step that failed, as in {@link RunError}; {@code null} for each other
+	 *                   reason
 	 * @param statusCode the status code of the response to a failed request, as in {@link RunError}; {@code null} for each
 	 *                   other reason
 	 * @param errorId    the ID of an internal error of the engine, as in {@link RunError}; {@code null} for each other
@@ -115,7 +117,7 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	 *                   such a name
 	 */
 	record StoredError(String code, String message, String alias, String path, Integer position, String reason,
-			Integer statusCode, String errorId, List<String> missing) {
+			String step, Integer statusCode, String errorId, List<String> missing) {
 
 		StoredError {
 			missing = missing == null ? List.of() : List.copyOf(missing);
@@ -123,11 +125,11 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 
 		static StoredError of(RunError error) {
 			return new StoredError(error.code(), error.message(), error.alias(), error.path(), error.position(),
-					error.reason(), error.statusCode(), error.errorId(), error.missing());
+					error.reason(), error.step(), error.statusCode(), error.errorId(), error.missing());
 		}
 
 		RunError toError() {
-			return new RunError(code, message, alias, path, position, reason, statusCode, errorId, missing);
+			return new RunError(code, message, alias, path, position, reason, step, statusCode, errorId, missing);
 		}
 
 	}

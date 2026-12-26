@@ -1206,16 +1206,9 @@ class NodePagingTest {
 		answerTheLoginsWith(token, secondToken);
 		acceptOnly(token, "0");
 		accept(secondToken, "2", "4");
-		AtomicInteger requests = new AtomicInteger();
-		FakeNodeSecrets untilTheFirstPage = FakeNodeSecrets.withProxy(() -> {
-			if (requests.incrementAndGet() == 2) {
-				now.set(START.plusSeconds(61));
-			}
-			return Optional.empty();
-		});
 
 		NodeResult result = send(action, prepared(FROM_0_WITH_THE_TOKEN, aConnector().withLifetime("token", 60),
-				RunFixture.DEFAULT_LIMITS, DEFAULT_MAX_PAGES), List.of(), kept, untilTheFirstPage);
+				RunFixture.DEFAULT_LIMITS, DEFAULT_MAX_PAGES), List.of(), kept, secretsUntilTheFirstPage());
 
 		assertAllItems(result);
 		assertEquals(List.of(LOGIN, FIRST, LOGIN, SECOND, THIRD), requestsAtTheExternalSystem());
@@ -1238,6 +1231,31 @@ class NodePagingTest {
 				() -> assertEquals(NodeErrorCode.STATUS_CODE, failed.code()),
 				() -> assertEquals(500, failed.statusCode()), () -> assertNull(failed.response(), "the response"),
 				() -> assertFalse(failed.message().contains(HIDDEN), "a value in " + failed.message()));
+	}
+
+	/**
+	 * The login fails after the first page. Before the second page, the lifetime of 60 seconds ends, and only the first page
+	 * then gave a response. Without this end, the second page gets the status code 401 for the first token, so this is the
+	 * last response of the node.
+	 */
+	@ParameterizedTest(name = "the lifetime ends: {0}")
+	@CsvSource({ "true, 200, POST /login;GET /items?startAt=0&maxResults=2;POST /login",
+			"false, 401, POST /login;GET /items?startAt=0&maxResults=2;GET /items?startAt=2&maxResults=2;POST /login" })
+	void sendGivesTheStatusCodeOfTheLastPageForTheNodeWhenALaterLoginFails(boolean lifetimeEnds, int lastStatusCode,
+			String requests) {
+		answerTheLoginsWith(token);
+		externalSystem.stubFor(post("/login").inScenario("login").whenScenarioStateIs(token).willReturn(json(500, "{}")));
+		acceptOnly(token, "0");
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
+				send(action, prepared(FROM_0_WITH_THE_TOKEN, aConnector().withLifetime("token", 60),
+						RunFixture.DEFAULT_LIMITS, DEFAULT_MAX_PAGES), List.of(), kept,
+						lifetimeEnds ? secretsUntilTheFirstPage() : secrets));
+
+		assertEquals(List.of(requests.split(";")), requestsAtTheExternalSystem());
+		assertAll(() -> assertEquals(lastStatusCode, failed.lastStatusCode(), "the status code of the node"),
+				() -> assertEquals("login", failed.step()),
+				() -> assertEquals(500, failed.statusCode(), "the status code of the step"));
 	}
 
 	/** A line break is not possible in a header, so the second page cannot go out again. */
@@ -1838,6 +1856,17 @@ class NodePagingTest {
 	private PreparedNode prepared(String fields, NodeConnectorFixture connector, PathLimits limits, int maxPages) {
 		return preparedOperation(action,
 				node(ALIAS, operationOf("GET", systemUrl() + "/items", fields), limits, maxPages, connector.build()));
+	}
+
+	/** The clock goes 61 seconds forward at the send of the first page, which is the second request, after the login. */
+	private FakeNodeSecrets secretsUntilTheFirstPage() {
+		AtomicInteger requests = new AtomicInteger();
+		return FakeNodeSecrets.withProxy(() -> {
+			if (requests.incrementAndGet() == 2) {
+				now.set(START.plusSeconds(61));
+			}
+			return Optional.empty();
+		});
 	}
 
 	private static NodeConnectorFixture aConnector() {

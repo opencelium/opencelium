@@ -3,6 +3,7 @@ package io.opencelium.execution.data;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -89,7 +90,10 @@ public final class ExecutionData implements AutoCloseable {
 
 	private final PathLimits limits;
 
-	/** The text of each public item, by the alias of the node with the connector and then by the name of the item. */
+	/**
+	 * The text of each public item, by the alias of the node with the connector and then by the name of the item. The nodes
+	 * with 1 connector share 1 map.
+	 */
 	private final Map<String, Map<String, String>> publicValues = new HashMap<>();
 
 	private final ReadPlan plan;
@@ -114,8 +118,12 @@ public final class ExecutionData implements AutoCloseable {
 	public ExecutionData(EvaluationThreads evaluations, RunStart start) {
 		this.evaluations = Objects.requireNonNull(evaluations, "evaluations");
 		this.limits = start.limits();
-		// An OpenCelium user can choose names with 1 hash code, and a map of Map.copyOf finds such a name in a long time.
-		start.publicValues().forEach((alias, texts) -> publicValues.put(alias, new HashMap<>(texts)));
+		// 1 copy for each map of the start and not for each node: many nodes can have 1 connector with very many items. An
+		// OpenCelium user can choose names with 1 hash code, and a map of Map.copyOf finds such a name in a long time.
+		Map<Map<String, String>, Map<String, String>> copies = new IdentityHashMap<>();
+		start.publicValues()
+			.forEach((alias, texts) -> publicValues.put(alias,
+					copies.computeIfAbsent(texts, ofTheConnector -> new HashMap<>(ofTheConnector))));
 		this.plan = new ReadPlan(start.order(), start.references());
 		this.results = new ResultReader(evaluations, limits);
 		this.values = new KeptValues(plan);
