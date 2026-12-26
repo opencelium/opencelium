@@ -3,8 +3,9 @@ package io.opencelium.execution.authentication;
 import java.util.List;
 
 /**
- * The parts of 1 request of the run of the authentication steps that a message about the request can name. They come
- * from the invoker and from the request URL: names, paths and a host. They hold no value, no header and no body.
+ * The parts of 1 failed request of the run of the authentication steps that the message about the request can name. They
+ * come from the invoker and from the request URL: names, paths and a host. They hold no value, no header and no body. A
+ * successful request and a kept step have no message, so they have {@link #NONE}.
  *
  * @param host  the host of the request URL from the public values alone, never from a protected value; {@code null}
  *              when no host is known

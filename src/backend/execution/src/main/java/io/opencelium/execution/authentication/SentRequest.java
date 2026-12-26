@@ -20,7 +20,8 @@ import io.opencelium.execution.request.RequestOutcome;
  *                    code outside {@code 2XX}; it holds the evaluation of the error conditions of the response;
  *                    {@code null} when no full response came, for a request that a value makes incorrect, and for a
  *                    kept step
- * @param facts       the parts of the request that a message about the request can name
+ * @param facts       the parts of a failed request that its message can name; {@link RequestFacts#NONE} for a
+ *                    successful request and for a kept step
  */
 public record SentRequest(String stepId, String operationId, String name, boolean kept, RequestOutcome.Reason reason,
 		Integer statusCode, Long durationMs, RequestFacts facts) {
