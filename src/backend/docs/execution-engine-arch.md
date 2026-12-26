@@ -1,6 +1,6 @@
 # The architecture of the execution engine
 
-This document tells how the execution engine executes 1 run of a workflow, from the start signal to the run log. It gives the target design. It does not tell the state of the code. The [architecture document](architecture.md) gives the design of the full backend, the decisions and the glossary. The spec of each feature gives the exact rules, the names and the values.
+This document tells how the execution engine executes 1 run of a workflow, from the trigger to the run log. It gives the target design. It does not tell the state of the code. The [architecture document](architecture.md) gives the design of the full backend, the decisions and the glossary. The spec of each feature gives the exact rules, the names and the values.
 
 ## Contents
 
@@ -26,9 +26,9 @@ This document tells how the execution engine executes 1 run of a workflow, from 
 
 ```mermaid
 flowchart LR
-    S["Start signal<br/>scheduler, webhook,<br/>OpenCelium user"] --> C1
+    S["Trigger<br/>schedule, webhook,<br/>OpenCelium user"] --> C1
     subgraph CORE["core"]
-        C1["1. Examine the access levels<br/>2. Gather the data of the run<br/>3. Make the job message<br/>4. Write the run record"]
+        C1["1. Keep the run in the run queue<br/>2. Examine the access levels<br/>3. Gather the data of the run<br/>4. Make the job message"]
         LC["Log collector<br/>the run record and the run log<br/>in the database of the tenant"]
     end
     subgraph ENGINE["engine, in core or in a worker"]
@@ -93,11 +93,11 @@ Core makes 1 job message with all data of a run and gives it to the engine 1 tim
 
 **Before a run**, core does these steps:
 
-1. It gets the start signal from the scheduler, from a webhook or from an OpenCelium user.
-2. It examines the lock state and the access levels of the owner of the workflow (decision 70). It also examines the required values of each connector and the workflow limit of each global variable (decisions 63, 64).
-3. It gathers the data of the run and selects the version of the workflow.
+1. It gets the trigger: a schedule, a webhook or an OpenCelium user. It writes the run record, and the run waits in the run queue until its turn.
+2. It examines the lock state of the sender ([workflows-run-limits spec](specs/workflows-run-limits/spec.md)). It also examines the lock state and the access levels of the owner of the workflow (decision 70). It also examines the required values of each connector and the workflow limit of each global variable (decisions 63, 64).
+3. It gathers the data of the run, with the last saved version of the workflow.
 4. It makes a new key for the run and encrypts the secrets of the run with it.
-5. It writes the run record and gives the job message to the transport.
+5. It gives the job message to the transport.
 
 If a step is not successful, core writes the run record with the state `failed` and each reason. The engine gets nothing.
 
@@ -107,11 +107,11 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
 
 | Part | Source |
 |---|---|
-| The nodes and the order of the workflow | A test run uses the last saved version. A run from the scheduler or from a webhook uses the released version. |
+| The nodes and the order of the workflow | The last saved version at the turn of the run |
 | For each connector of the workflow: the URL, the time limit, the TLS certificate check, the effective proxy, the accepted addresses, the public items, the authentication steps and the secrets | The connector and its invoker |
 | For each `operation` node: the pagination and the error conditions | The invoker operation that the node names (decisions 39, 62) |
 | For the `request` nodes: the global proxy and the hosts without a proxy | The proxy settings |
-| The global variables that the workflow reads, each with its value at the start. A secret global variable also has its addresses. | The global variables of the tenant (decisions 64, 65) |
+| The global variables that the workflow reads, each with its value at the turn of the run. A secret global variable also has its addresses. | The global variables of the tenant (decisions 64, 65) |
 | The start data | The request of the webhook: its query, its headers and its body |
 | The limits of the run | The installation settings |
 | The settings of the workflow, for example the time zone, the longest run time and the full log | The applied settings: the choice of the workflow, the admin limit or the default ([workflows-settings spec](specs/workflows-settings/spec.md)). Core calculates them, so the engine compares no choice with a limit. |
@@ -156,7 +156,7 @@ The example shows the data of a job message before the encryption. The bytes sta
 - **Compressed and encrypted.** Core compresses and encrypts the full job message, because the start data and the texts of a workflow are data of a customer. The secrets stay encrypted a second time, with the key of the run. The engine decrypts a secret only at the moment of a request.
 - **A size limit.** An installation setting limits the size of a job message, below the largest message of the broker. Above the limit, the run record shows `failed` with a clear reason. The limit also applies in the monolith, so a workflow runs in the 2 shapes or in none.
 - **A format number.** A worker that does not know the format number refuses the job message, and the run record shows `failed` with the reason. The workers get an upgrade before core. Decision 78 says when a change of the form gets a new format number.
-- **A run that waits.** A run that waits for a free place has the state `waiting`. In the monolith, it waits in the engine, and the engine keeps the job message in its folder. With workers, it waits in the queue of the broker. A worker takes a job message only when it has a free place.
+- **A run that waits.** A run that waits for its turn has the state `waiting`. It waits in the run queue, as its run record in the database of its tenant. Core makes its job message only when a process has a free place, or when the transport is not available (decision 82, [workflows-run-limits spec](specs/workflows-run-limits/spec.md)). A worker takes a job message only when it has a free place.
 - **The latest start time.** The job message holds the latest time of its start. After that time, core shows the run as `failed`, and no engine starts it.
 - **A second delivery.** A transport can deliver a message a second time, and it marks such a delivery. A `custom` transport must give the same mark. A job message with the mark does not start. The worker tells core. If core has the report "run accepted" for that run, core ignores this message. If not, the run record shows `failed`. Core does not send the job message of a run a second time.
 - **A stop.** Core sends "stop this run". In the monolith, a stop gets to the core instance with the run through the run record in the database. That core instance gives it to its engine through the `local` transport. The engine does not start a waiting run that has a stop. With workers, the report "run accepted" names the worker, and the stop goes to that worker through the broker.
@@ -174,11 +174,11 @@ The example shows the data of a job message before the encryption. The bytes sta
 | 4 | In a worker, it confirms the message to the broker. Then it writes the line "accepted" to the journal and reports "run accepted". |
 | 5 | It prepares the workflow. |
 | 6 | It makes the execution data, with the list of all readers and the values from the start. |
-| 7 | It waits for a free place. After the latest start time, it does not start the run. Before that time, it starts 1 virtual thread for the run and reports "run started". |
+| 7 | It examines the latest start time again. After that time, it does not start the run. Before that time, it starts 1 virtual thread for the run and reports "run started". |
 
 The run intake reports each refused job message to core, with the run ID and the reason. Core then shows the run as `failed`.
 
-A crash between step 3 and step 4 leaves a folder without the line "accepted". After a restart, the engine removes such a folder and does not continue that run. Core then shows the run as `failed`: after the second delivery of its job message, or at its latest start time.
+A crash between step 3 and step 4 leaves a folder without the line "accepted". After a restart, the engine removes such a folder and does not continue that run. Core then shows the run as `failed`. With workers, this occurs after the second delivery of its job message, or at its latest start time. In the monolith, it occurs when core finds that the process ended ([workflows-run-limits spec](specs/workflows-run-limits/spec.md)).
 
 **The preparation.** The engine reads each text of each node 1 time and divides it into its parts. Example, the node `updateTicket_1`:
 
@@ -224,7 +224,7 @@ The flow makes no graph. A save refuses a reference to a node that is not earlie
 
 | State | Meaning |
 |---|---|
-| `waiting` | The run waits for a free place. |
+| `waiting` | The run waits for its turn, or the engine did not start it. |
 | `running` | The flow walks through the order. |
 | `completed` | The flow came to the end of the order. The run record also holds the number of failed nodes and failed rounds. |
 | `failed` | The run stopped because of an error or a limit. The run record holds the reason. |
@@ -485,7 +485,7 @@ The engine makes 1 report for each step. A report is 1 line of JSON, and the rep
 
 | Report | Content |
 |---|---|
-| Run accepted, run started | The workflow, its version, the start signal |
+| Run accepted, run started | The workflow, its version, the trigger |
 | Node started | The node and its round. A LOOP gives its number of rounds. |
 | Node progress | For example "waits for a free place" or "page 57 loaded" |
 | Node ended | Done or failed, the duration, the request, the response, the error. An IF node gives the values that it read, and its branch. |
@@ -674,7 +674,7 @@ The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of 
 | The rounds of 1 LOOP at the same time (`concurrency`) | The OpenCelium user, in the LOOP | The next round waits. |
 | The requests to 1 external system at the same time | The OpenCelium user, in the connector | The node waits. |
 | The requests of 1 run at the same time | The installation admin | The node waits. |
-| The runs of 1 process at the same time | The installation admin, for core and for each worker | The run has the state `waiting`. |
+| The runs of 1 process at the same time | The installation admin, for core. For a worker: an [open decision](#17-open-decisions). | The run has the state `waiting`. |
 | The time limit of a request | The OpenCelium user, in the connector. A `request` node has its own time limit. | The request fails. |
 | The size of a response and the number of pages | The installation admin | The request fails. |
 | The time and the memory of 1 path evaluation, of 1 calculation and of 1 script | The installation admin | The node gets an error. |
@@ -726,7 +726,7 @@ A planned stop of the application waits for the open requests and writes the jou
 
 ## 15. The global variables in a run
 
-- The job message holds the value of each global variable that the workflow reads, at the start of the run. A later change of a global variable changes no answer of that run (decision 69).
+- The job message holds the value of each global variable that the workflow reads, at the turn of the run. A later change of a global variable changes no answer of that run (decision 69).
 - Core keeps each global variable. The engine has no storage for global variables, so the design is the same with 1 worker and with many workers.
 - A change of a global variable by a run travels as an event, and core writes it to the database ([architecture](architecture.md), section 6.2). The form of the change is an [open decision](#17-open-decisions).
 
@@ -739,7 +739,7 @@ A planned stop of the application waits for the open requests and writes the jou
 - Core takes the tenant of an event from the run record, not from the event.
 - The keys of a tenant do not leave core (decision 14).
 - In the cloud mode, core limits the runs of each tenant at the same time. Thus 1 tenant cannot take each free place of the workers.
-- A run uses the access levels of the owner of the workflow on its connectors and its global variables (decision 70). Core examines them before the run, and a run does not start for a locked owner. The engine examines the place and the address of each secret before a request (decision 64).
+- A run uses the access levels of the owner of the workflow on its connectors and its global variables (decision 70). Core examines them before the run, and a run does not start for a locked owner or for a locked sender. The engine examines the place and the address of each secret before a request (decision 64).
 
 ## 17. Open decisions
 
@@ -752,7 +752,7 @@ These decisions are open on purpose. The first feature that needs one closes it.
 - **The script service of the cloud mode** (decision 80): its program, for example Node.js or GraalVM, the setting with its address, and the isolation of 2 tenants in it. These points are open too: how a worker knows its script engine, how core and a worker prove their identity to the script service, and the place of its program outside the 4 modules. The build rules on an HTTP client and on key material ([6.9](architecture.md#69-build-checks)) apply to its client.
 - **Dates in an expression,** with the time zone of the workflow.
 - **The continuation of a failed run** from its failed node, with the same workflow.
-- **The stop of a waiting run with workers.** A run in the queue of the broker has no worker, so a stop has no address.
+- **The stop of a run in the queue of the broker.** A run in the run queue gets its stop through its run record. After its turn, its job message can be in the queue of the broker for a short time. It has no worker then, so a stop has no address.
 - **A workflow that moved to a new owner:** the new owner must confirm it before its first run after the move. The form of the confirmation is open.
 - **The signal of the live view** with more than 1 core instance.
 - **The worker key file.** The worker key file holds the private key of the workers and the public key of core (decision 77). The 2 keys use X25519 and Ed25519 (decision 79). Its generation and its change are open. A worker with open runs must encrypt their keys again after a change of the file. 1 worker key file opens the job messages of each tenant.
