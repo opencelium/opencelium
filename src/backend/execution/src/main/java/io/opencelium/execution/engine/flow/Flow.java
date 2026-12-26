@@ -2,6 +2,7 @@ package io.opencelium.execution.engine.flow;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
 
 import io.opencelium.common.transport.IfBranch;
@@ -27,8 +28,14 @@ import io.opencelium.execution.engine.shared.Pauses;
  * <p>
  * An order can have very many entries that wait for nothing, for example each IF with a small condition. So each thread of
  * the flow gives the threads of the other runs time between 2 entries, but not more often than each millisecond.
+ * <p>
+ * A Parallel can have very many branches, but all runs share the connections and the memory of the application. So only
+ * {@value #MAX_OPEN_NODES} nodes of the run are open at the same time, and the next one waits for the end of one of them.
  */
 public final class Flow {
+
+	/** Sufficient for the branches of a usual workflow, and only a small part of the connections of an application. */
+	private static final int MAX_OPEN_NODES = 20;
 
 	private final String run;
 
@@ -41,6 +48,9 @@ public final class Flow {
 	private final ThreadFactory threads;
 
 	private final StopSign stop = new StopSign();
+
+	/** Fair, so that no node waits until the end of all others. */
+	private final Semaphore openNodes = new Semaphore(MAX_OPEN_NODES, true);
 
 	/**
 	 * @param run        the run ID, for the reports and for the application log
@@ -86,7 +96,7 @@ public final class Flow {
 			execute(entries, new Pauses());
 		}
 		catch (RuntimeException | Error defect) {
-			stop.fail(List.of(InternalErrors.ofRun(run, defect)));
+			failTheRun(defect);
 		}
 	}
 
@@ -107,12 +117,31 @@ public final class Flow {
 		}
 	}
 
+	/**
+	 * Waits for a free place, and then executes the node. The wait is before the report of the start, so a node that waits
+	 * did not start, and it never starts when the run stops during its wait. Only a node takes a place: a Parallel that holds
+	 * one could wait for all time for the places of its own branches.
+	 */
 	private void executeNode(String alias) {
-		reports.nodeStarted(run, alias);
-		switch (outcomeOf(alias)) {
-			case NodeOutcome.Done(Integer statusCode) ->
-				reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.DONE, statusCode));
-			case NodeOutcome.Failed(Integer statusCode, List<ReportedError> errors) -> fail(alias, statusCode, errors);
+		openNodes.acquireUninterruptibly();
+		try {
+			if (stop.isSet()) {
+				return;
+			}
+			reports.nodeStarted(run, alias);
+			switch (outcomeOf(alias)) {
+				case NodeOutcome.Done(Integer statusCode) ->
+					reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.DONE, statusCode));
+				case NodeOutcome.Failed(Integer statusCode, List<ReportedError> errors) -> fail(alias, statusCode, errors);
+			}
+		}
+		catch (RuntimeException | Error defect) {
+			// Before the release, so that the next node that gets the place sees the sign. The caller makes the error.
+			stop.set();
+			throw defect;
+		}
+		finally {
+			openNodes.release();
 		}
 	}
 
@@ -148,7 +177,7 @@ public final class Flow {
 		}
 		catch (RuntimeException | Error noThread) {
 			// Before the wait, so that the branches that started begin no new node.
-			stop.fail(List.of(InternalErrors.ofRun(run, noThread)));
+			failTheRun(noThread);
 		}
 		finally {
 			// By the index, because an iterator needs memory. The next branch must get its wait in each case.
@@ -157,8 +186,16 @@ public final class Flow {
 			}
 		}
 		// A branch has an exception only when the JVM had no memory for the internal error of the branch.
-		branches.forEach(branch -> branch.failure()
-			.ifPresent(failure -> stop.fail(List.of(InternalErrors.ofRun(run, failure)))));
+		branches.forEach(branch -> branch.failure().ifPresent(this::failTheRun));
+	}
+
+	/**
+	 * Makes a fault outside the action of a node an error of the full run. The error needs memory and a line in the
+	 * application log, so the stop sign comes first.
+	 */
+	private void failTheRun(Throwable defect) {
+		stop.set();
+		stop.fail(List.of(InternalErrors.ofRun(run, defect)));
 	}
 
 	/** Sets the stop sign before the report, so that each look at the sign after the report of the failed node sees it. */

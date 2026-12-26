@@ -9,7 +9,7 @@ import io.opencelium.common.transport.RunEndState;
  * The end of the flow of 1 run.
  *
  * @param state  the end state of the run
- * @param errors the reasons of a failed run, the first one first; empty for a completed run
+ * @param errors the reasons of a failed run, in the order in which the flow got them; empty for a completed run
  */
 public record FlowEnd(RunEndState state, List<ReportedError> errors) {
 
