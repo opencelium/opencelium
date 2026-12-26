@@ -166,14 +166,17 @@ public record WorkflowForm(
 			@Schema(description = "Only in an operation node and in a request node: the values of the request.")
 			RequestForm request,
 			@Schema(description = "Necessary in a script node, and only there: the code, which is the body of 1 JavaScript"
-					+ " function in the strict mode. It has more than white space. The code reads each input as a"
+					+ " function in the strict mode. It has more than white space, and 50,000 characters or less. All"
+					+ " scripts of a workflow together have 500,000 characters or less, and a workflow has 500 scripts or"
+					+ " less. Core examines the code of a new or changed node and does not run it. A syntax error, also of"
+					+ " code that closes the function, refuses the workflow. The code reads each input as a"
 					+ " variable with the name of the input, and the statement return gives the result to later nodes. A run"
 					+ " replaces no reference and no placeholder in the code, so code with {#, the start of a reference,"
 					+ " gives a warning.") String code,
 			@Schema(description = "Only in a script node: the inputs of the code, by name, 50 or less. A name has 1 to 100"
 					+ " characters: first a letter, and then letters, digits and _. It is not a reserved word of the strict"
-					+ " mode of JavaScript, for example class or let, and it is not eval or arguments. Each value is a JSON"
-					+ " value, and an object with only the key $oc_expr and a text is an expression. A text can hold"
+					+ " mode of JavaScript, for example class or let, and it is not eval, arguments or await. Each value is"
+					+ " a JSON value, and an object with only the key $oc_expr and a text is an expression. A text can hold"
 					+ " references, by the rules of a text in a request. A script gets no secret, so no input can name a"
 					+ " secret global variable. A placeholder outside an expression is only a text, and an expression cannot"
 					+ " have a placeholder, because the node has no connector. No input can be or hold a script.")

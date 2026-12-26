@@ -9,6 +9,7 @@ import org.springframework.context.ApplicationContext;
 
 import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.execution.engine.RunIntake;
+import io.opencelium.execution.script.ScriptEngine;
 import io.opencelium.execution.secrets.JobMessageOpen;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,6 +29,12 @@ class WorkerApplicationTest {
 	@ValueSource(classes = { RunIntake.class, JobMessageOpen.class, JobMessageTransport.class })
 	void contextHasNoWayToAcceptAJobMessageWhenTheWorkerStarts(Class<?> type) {
 		assertThat(context.getBeanNamesForType(type)).isEmpty();
+	}
+
+	/** Only core examines the code of a script, at a save. A worker scans the package of the script engine too. */
+	@Test
+	void contextHasNoScriptEngineWhenTheWorkerStarts() {
+		assertThat(context.getBeanNamesForType(ScriptEngine.class)).isEmpty();
 	}
 
 }

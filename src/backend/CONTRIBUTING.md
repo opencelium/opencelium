@@ -248,6 +248,7 @@ Why the backend is shaped this way — modules, deployment shapes, recorded desi
   - only the package `execution.request` makes an HTTP client or opens a URL; the OIDC client of `core.auth.oidc` is outside the rule
   - in `execution`, only `execution.path` uses the library Jayway JsonPath
   - in `execution`, a static field holds each regular expression of the JDK; for the text of a user, use RE2/J or `indexOf`
+  - only `execution.script` uses the libraries QuickJS4J and Endive, and only `core.config.script` makes the script engine with QuickJS
 - The feature packages of `core` have boundaries (decision 36). The `package-info.java` of a feature lists each other feature that it can use. To use another feature, add it to the list. To open a type of a sub-package to other features, give it a name with `@NamedInterface`. A feature that uses a named type adds `<feature>::<name>` to its list. `FeatureBoundariesTest` fails `./gradlew build` in these cases:
   - a feature package has no list, or it is open
   - a feature uses a feature that its list does not name

@@ -473,7 +473,7 @@ The intended result: most product logic (the flow, IF, LOOP, data mapping) is in
 
 ### 6.9 Build checks
 
-ArchUnit rules make these rules build failures. Decisions 21, 22, 25, 29, 33, 34, 37, 49, 51, 68 and 73 give the limits of the rules.
+ArchUnit rules make these rules build failures. Decisions 21, 22, 25, 29, 33, 34, 37, 49, 51, 68, 73 and 80 give the limits of the rules.
 
 1. No class uses `@Value`.
 2. Only `core.secrets` and `execution.secrets` use key material for cryptography (decisions 21, 73). Only `core.secrets` calculates a TOTP code with a TOTP secret (decision 34).
@@ -485,8 +485,9 @@ ArchUnit rules make these rules build failures. Decisions 21, 22, 25, 29, 33, 34
 8. Only the package `execution.request` makes an HTTP client or opens a URL (decision 49). A different client sends a request without the check of the accepted addresses, the proxy and the limits (decisions 50, 52). The OIDC client of `core.auth.oidc` is outside the rule, because it calls the IdP of a setting.
 9. In `execution`, only `execution.path` uses the library Jayway JsonPath. Its filter `=~` runs a regular expression without a time limit, and `execution.path` refuses that filter (decision 37).
 10. In `execution`, a static field holds each regular expression of the JDK, and its text is fixed. No method and no function makes one from a text of a workflow or of an invoker, because it can run without an end. The patterns of OCEL use the library RE2/J (decision 68).
+11. Only `execution.script` uses the libraries QuickJS4J and Endive. A different class can start a sandbox without the limits of a script. Only `core.config.script` makes the script engine with QuickJS, because only the deployment mode tells if QuickJS is permitted (decision 80).
 
-Rules 1 and 2 apply to each module. Rules 3 to 5 apply to `core` only, because only `core` has a database. Rules 6 and 7 apply to `core` only, because only `core` has a REST API. Rule 8 applies to `core`, `execution` and `worker`. Rules 9 and 10 apply to `execution` only, because the engine reads the paths and calculates the expressions there.
+Rules 1 and 2 apply to each module. Rules 3 to 5 apply to `core` only, because only `core` has a database. Rules 6 and 7 apply to `core` only, because only `core` has a REST API. Rules 8 and 11 apply to `core`, `execution` and `worker`. Rules 9 and 10 apply to `execution` only, because the engine reads the paths and calculates the expressions there.
 
 The rule for the tenant documents does not apply to the data of the installation (decision 20). These building blocks are outside the rule:
 

@@ -17,6 +17,7 @@ import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.JavaStaticInitializer;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -25,6 +26,8 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.EvaluationResult;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.UrlResource;
+
+import io.opencelium.execution.script.QuickJsScriptEngine;
 
 import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
@@ -35,9 +38,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The build rules of this module: no {@code @Value}; key material only in the package execution.secrets, the second place
- * for it after core.secrets of core; 1 HTTP client; 1 user of Jayway JsonPath; and no regular expression of the JDK from
- * a text of a workflow or of an invoker. Each rule passes on the classes of the module and fails on a sample class that
- * breaks it; the report of a failure names the rule and the class.
+ * for it after core.secrets of core; 1 HTTP client; 1 user of Jayway JsonPath; no regular expression of the JDK from a
+ * text of a workflow or of an invoker; 1 user of the libraries of the script engine; and no class that makes the script
+ * engine, because only the package core.config.script of core makes it. Each rule passes on the classes of the module and
+ * fails on a sample class that breaks it; the report of a failure names the rule and the class.
  */
 class BuildRulesTest {
 
@@ -128,6 +132,29 @@ class BuildRulesTest {
 		.because("a regular expression from a workflow or an invoker can run without an end; keep a fixed one in a"
 				+ " static field, and use RE2/J or indexOf for the text of a user");
 
+	static final ArchRule SCRIPT_LIBRARIES_ONLY_IN_SCRIPT = noClasses().that()
+		.resideOutsideOfPackage("io.opencelium.execution.script..")
+		.should()
+		.dependOnClassesThat()
+		.resideInAnyPackage("io.roastedroot.quickjs4j..", "run.endive..")
+		.as("QuickJS4J and Endive only in execution.script")
+		.because("another class can start a sandbox without the limits of time and memory; use the script engine of"
+				+ " execution.script");
+
+	private static final DescribedPredicate<JavaAccess<?>> MAKE_OF_THE_SCRIPT_ENGINE = describe(
+			"the make of the script engine with QuickJS",
+			access -> access.getTargetOwner().isEquivalentTo(QuickJsScriptEngine.class)
+					&& JavaConstructor.CONSTRUCTOR_NAME.equals(access.getName()));
+
+	/** A constructor of the script engine can call another one of its constructors. */
+	static final ArchRule SCRIPT_ENGINE_MADE_ONLY_IN_CORE = noClasses().that()
+		.doNotHaveFullyQualifiedName(QuickJsScriptEngine.class.getName())
+		.should()
+		.accessTargetWhere(MAKE_OF_THE_SCRIPT_ENGINE)
+		.as("Only core.config.script makes the script engine with QuickJS")
+		.because("only core knows the deployment mode, and the cloud mode must have no QuickJS; the caller gives the script"
+				+ " engine");
+
 	@Test
 	void noValueAnnotationPassesWhenTheCodeOfTheModuleIsImported() {
 		NO_VALUE_ANNOTATION.check(MODULE);
@@ -216,6 +243,36 @@ class BuildRulesTest {
 	@Test
 	void fixedRegularExpressionsPassesWhenTheExpressionIsAStaticField() {
 		FIXED_REGULAR_EXPRESSIONS.check(sample("io.opencelium.buildrules.StaticPatternSample"));
+	}
+
+	@Test
+	void scriptLibrariesOnlyInScriptPassesWhenTheCodeOfTheModuleIsImported() {
+		SCRIPT_LIBRARIES_ONLY_IN_SCRIPT.check(MODULE);
+	}
+
+	@Test
+	void scriptLibrariesOnlyInScriptFailsWhenAClassOutsideUsesQuickJs4J() {
+		assertFails(SCRIPT_LIBRARIES_ONLY_IN_SCRIPT, "io.opencelium.buildrules.QuickJsSample");
+	}
+
+	@Test
+	void scriptLibrariesOnlyInScriptFailsWhenAClassOutsideUsesEndive() {
+		assertFails(SCRIPT_LIBRARIES_ONLY_IN_SCRIPT, "io.opencelium.buildrules.EndiveSample");
+	}
+
+	@Test
+	void scriptEngineMadeOnlyInCorePassesWhenTheCodeOfTheModuleIsImported() {
+		SCRIPT_ENGINE_MADE_ONLY_IN_CORE.check(MODULE);
+	}
+
+	@Test
+	void scriptEngineMadeOnlyInCoreFailsWhenAClassMakesTheScriptEngine() {
+		assertFails(SCRIPT_ENGINE_MADE_ONLY_IN_CORE, "io.opencelium.buildrules.ScriptEngineSample");
+	}
+
+	@Test
+	void scriptEngineMadeOnlyInCoreFailsWhenAClassHasTheConstructorAsAFunction() {
+		assertFails(SCRIPT_ENGINE_MADE_ONLY_IN_CORE, "io.opencelium.buildrules.ScriptEngineReferenceSample");
 	}
 
 	/** A scanner reads its separator and its search text as regular expressions. */

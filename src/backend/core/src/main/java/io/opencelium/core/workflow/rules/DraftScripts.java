@@ -45,8 +45,8 @@ record DraftScripts(List<JsonPart> nodes, List<JsonPart> inFields) {
 		return withTheirFields().map(script -> script.at(ScriptRules.INPUTS)).filter(JsonPart::isObject);
 	}
 
-	/** The part with the code and the inputs: a script node itself, and the value at the key of a script. */
-	private Stream<JsonPart> withTheirFields() {
+	/** @return for each script, the part with its code and its inputs: the script node, or the value at the key of a script */
+	Stream<JsonPart> withTheirFields() {
 		return Stream.concat(nodes.stream(), inFields.stream().map(script -> script.at(ScriptRules.SCRIPT)));
 	}
 

@@ -7,8 +7,9 @@ import io.opencelium.execution.ocel.PreparedPattern;
 
 /**
  * The codes of the check of a workflow, each with 1 fixed message. For {@link #ABOVE_ADMIN_LIMIT}, the rule adds the
- * setting key and the limit to the fixed message. An HTTP client compares the code and never the message, so a code does
- * not change. A message holds no value of the workflow, because a value of a node can be a credential.
+ * setting key and the limit to the fixed message. For {@link #SCRIPT_SYNTAX}, the cause of the script engine replaces the
+ * fixed message. An HTTP client compares the code and never the message, so a code does not change. A fixed message holds
+ * no value of the workflow, because a value of a node can be a credential.
  */
 public enum CheckCode {
 
@@ -50,10 +51,27 @@ public enum CheckCode {
 	/** The name of an input of a script does not have the form of an input name, or no variable can have it. */
 	INVALID_INPUT_NAME("invalid-input-name", "The name of an input of a script has 1 to " + Alias.MAX_LENGTH
 			+ " characters: first a letter, and then letters, digits and _. It is not a reserved word of the strict mode of"
-			+ " JavaScript, for example class or let, and it is not eval or arguments."),
+			+ " JavaScript, for example class or let, and it is not eval, arguments or await."),
 
-	/** A script has too many inputs. */
-	SCRIPT_OUTSIDE_LIMITS("script-outside-limits", "A script can have at most " + ScriptRules.MAX_INPUTS + " inputs."),
+	/**
+	 * A script has too many inputs or characters, or the scripts of the draft are too many or have too many characters
+	 * together. Or the check of the code was above its limit of time or memory, or the code is too deep for the script
+	 * engine.
+	 */
+	SCRIPT_OUTSIDE_LIMITS("script-outside-limits", "A script can have at most " + ScriptRules.MAX_INPUTS + " inputs, and"
+			+ " at most " + ScriptCodeRules.MAX_CHARACTERS + " characters of code. A workflow can have at most "
+			+ ScriptCodeRules.MAX_SCRIPTS + " scripts, with at most " + ScriptCodeRules.MAX_CHARACTERS_OF_A_DRAFT
+			+ " characters of code together. The check of a code must not need too much time or memory, and the code must"
+			+ " not have too many levels, for example of parentheses in each other. After a check above one of these limits,"
+			+ " core examines no more codes."),
+
+	/** The code of a script has a syntax error, or it closes its function, so the code after it is outside the script. */
+	SCRIPT_SYNTAX("script-syntax", "The code of the script has a syntax error, or it is not the body of only 1 JavaScript"
+			+ " function."),
+
+	/** The installation has no script engine, as in the cloud mode, and the script is in a new or changed node. */
+	SCRIPT_SERVICE_MISSING("script-service-missing", "This installation has no script service, so a new or changed node"
+			+ " cannot have a script."),
 
 	/**
 	 * A script is at a place that permits none: in place of all path parameters, all query parameters or all headers of a

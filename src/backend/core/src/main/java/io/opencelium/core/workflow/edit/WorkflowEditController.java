@@ -33,6 +33,7 @@ import io.opencelium.core.config.ApiProblem;
 import io.opencelium.core.config.IfMatch;
 import io.opencelium.core.workflow.shared.BodyReader;
 import io.opencelium.core.workflow.shared.CheckResponse;
+import io.opencelium.core.workflow.shared.ScriptsBusyException;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowError;
 import io.opencelium.core.workflow.shared.WorkflowForm;
@@ -99,6 +100,10 @@ class WorkflowEditController {
 	private static final String CHANGE_FAILED_TEXT = "change-failed: the change ended with an unexpected error. Read the"
 			+ " workflow again to see whether core kept the change.";
 
+	private static final String SCRIPTS_BUSY_TEXT = "scripts-busy: core examines the code of only a few scripts at the same"
+			+ " time, and the new and changed scripts of the workflow waited longer than 5 seconds together. Core keeps no"
+			+ " change. Try again later.";
+
 	private static final Log log = LogFactory.getLog(WorkflowEditController.class);
 
 	private final WorkflowChangeService changes;
@@ -109,7 +114,7 @@ class WorkflowEditController {
 
 	/**
 	 * The status codes come in this order: 404 and 403 of the access, 401 and 403 of the stored sender, 428 and 412 of the
-	 * revision number, 415, 413 and 400 of the body, and then 409 of the name.
+	 * revision number, 415, 413 and 400 of the body, 503 of its scripts, and then 409 of the name.
 	 *
 	 * @param ifMatch       the header {@code If-Match}; {@code null} for a request without it
 	 * @param contentType   the media type of the body; {@code null} for a request without it
@@ -130,7 +135,9 @@ class WorkflowEditController {
 					+ " the workflow limit of each of these global variables must have the workflow. A placeholder in an"
 					+ " expression of such a node names a public item of its connector. For a node without a change, a"
 					+ " missing access level, a workflow limit without the workflow or another placeholder gives only a"
-					+ " warning. But an"
+					+ " warning. A syntax error in the code of a script is an error of a new or changed node, and core does"
+					+ " not run the code. In an installation without a script service, as in the cloud mode, a script in"
+					+ " such a node is an error. The code in a node without a change gets no check. But an"
 					+ " OpenCelium user who is not the owner and who changes the order, or adds, changes or removes a node,"
 					+ " needs the access level execute on the connector and on the global variables of each node, also of a"
 					+ " node without a change. The response is the read form of the changed workflow, with the next revision"
@@ -158,6 +165,7 @@ class WorkflowEditController {
 			+ " application/json.")
 	@ApiResponse(responseCode = "428", description = REVISION_REQUIRED_TEXT)
 	@ApiResponse(responseCode = "500", description = CHANGE_FAILED_TEXT)
+	@ApiResponse(responseCode = "503", description = SCRIPTS_BUSY_TEXT)
 	ResponseEntity<?> change(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The workflow key.") @PathVariable String key,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
@@ -169,7 +177,7 @@ class WorkflowEditController {
 
 	/**
 	 * The status codes come in the order of {@link #change}. After the 400 of the body come the 400 and the 409 of the JSON
-	 * Patch, the 413 of the changed workflow, and then the 400 of its errors.
+	 * Patch, the 413 of the changed workflow, the 503 of its scripts, and then the 400 of its errors.
 	 *
 	 * @param ifMatch       the header {@code If-Match}; {@code null} for a request without it
 	 * @param contentType   the media type of the body; {@code null} for a request without it
@@ -220,6 +228,7 @@ class WorkflowEditController {
 			+ BodyReader.JSON_PATCH + ". The media type application/json is not permitted either.")
 	@ApiResponse(responseCode = "428", description = REVISION_REQUIRED_TEXT)
 	@ApiResponse(responseCode = "500", description = CHANGE_FAILED_TEXT)
+	@ApiResponse(responseCode = "503", description = SCRIPTS_BUSY_TEXT)
 	ResponseEntity<?> patch(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The workflow key.") @PathVariable String key,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
@@ -239,6 +248,9 @@ class WorkflowEditController {
 		}
 		catch (AuthenticationException | AccessDeniedException refused) {
 			throw refused;
+		}
+		catch (ScriptsBusyException _) {
+			return WorkflowError.SCRIPTS_BUSY.response();
 		}
 		catch (RuntimeException failure) {
 			log.error("The change of a workflow failed with an exception of the class " + failure.getClass().getName()

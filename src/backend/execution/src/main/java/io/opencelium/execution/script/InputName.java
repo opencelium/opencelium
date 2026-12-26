@@ -10,8 +10,8 @@ import io.opencelium.common.workflow.Alias;
  * the JavaScript text that the script engine reads. The constructor thus refuses each text that is no input name.
  * <p>
  * An input name has 1 to 100 characters: an ASCII letter first, and then ASCII letters, digits and {@code _}. It is not a
- * reserved word of the strict mode of JavaScript, and it is not {@code eval} or {@code arguments}. Capital letters and
- * small letters are different.
+ * reserved word of the strict mode of JavaScript, and it is not {@code eval}, {@code arguments} or {@code await}. Capital
+ * letters and small letters are different.
  *
  * @param text the name, as the code of the script has it
  */
@@ -21,15 +21,16 @@ public record InputName(String text) {
 	private static final char HYPHEN = '-';
 
 	/**
-	 * The words that are no variable in the strict mode: the reserved words, then the ones that only the strict mode
-	 * reserves, and then the 2 names that the strict mode refuses for a variable.
+	 * The words that are no variable in the code of a script: the reserved words, then the ones that only the strict mode
+	 * reserves, then the 2 names that the strict mode refuses for a variable, and then the word that a module reserves,
+	 * because the script engine reads each code as a part of a module.
 	 */
 	private static final Set<String> NO_VARIABLE = Set.of("break", "case", "catch", "class", "const", "continue",
 			"debugger", "default", "delete", "do", "else", "enum", "export", "extends", "false", "finally", "for",
 			"function", "if", "import", "in", "instanceof", "new", "null", "return", "super", "switch", "this", "throw",
 			"true", "try", "typeof", "var", "void", "while", "with",
 			"implements", "interface", "let", "package", "private", "protected", "public", "static", "yield",
-			"eval", "arguments");
+			"eval", "arguments", "await");
 
 	/** @throws IllegalArgumentException when the text is no input name; the message does not show the text */
 	public InputName {

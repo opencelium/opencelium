@@ -14,9 +14,12 @@ import io.opencelium.core.variables.facts.VariableFacts;
 import io.opencelium.core.workflow.ConnectorUse;
 import io.opencelium.core.workflow.GlobalVariableReference;
 import io.opencelium.core.workflow.shared.AdminSettings;
+import io.opencelium.core.workflow.shared.ScriptsBusyException;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowSettings;
 import io.opencelium.execution.reference.ReferencePath;
+import io.opencelium.execution.script.ScriptCheck;
+import io.opencelium.execution.script.ScriptEngine;
 
 import static io.opencelium.core.workflow.rules.FieldTable.Field.necessary;
 import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
@@ -36,6 +39,10 @@ import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
  * variables are stricter for a new or changed node than for a node without a change, and the rules of the admin limits
  * are stricter for a new or changed choice. The rules of the connector and of the global variables are also stricter for
  * another sender than for the owner.
+ * <p>
+ * The caller also gives the script engine of the installation, which examines the code of each script in a new or changed
+ * node. This needs far more time than the other rules, so it comes after all of them. The examination of an installation
+ * without a script engine refuses each new or changed script. The warnings of a stored workflow examine no code.
  */
 public final class WorkflowRules {
 
@@ -79,6 +86,10 @@ public final class WorkflowRules {
 	private static final AdminSettings LARGEST_LIMITS = new AdminSettings(null, Integer.MAX_VALUE, true,
 			Integer.MAX_VALUE);
 
+	/** Accepts the code of each script, for an examination without the script engine of the installation. */
+	private static final Optional<ScriptEngine> EACH_CODE_CORRECT = Optional
+		.of((_, _, _) -> new ScriptCheck.Correct());
+
 	private static final FieldTable DRAFT_FIELDS = FieldTable.of(
 			necessary(NODES, ValueRules.object(WorkflowRules::nodes)),
 			necessary(ORDER, ValueRules.list(OrderRules::examine)),
@@ -89,9 +100,9 @@ public final class WorkflowRules {
 
 	/**
 	 * Examines a new workflow without an OpenCelium user, so each connector key, each global variable and each placeholder
-	 * of a node with a connector passes. Only this package can call this method and the 6 next ones, so that no endpoint
-	 * skips a part of the examination by mistake. They examine the settings with the largest admin limits and without a
-	 * stored choice.
+	 * of a node with a connector passes. Only this package can call this method and the 8 next ones, so that no endpoint
+	 * skips a part of the examination by mistake. Without other arguments, they examine the settings with the largest admin
+	 * limits and without a stored choice, and they accept the code of each script.
 	 *
 	 * @param body the body of a workflow, which can break each rule
 	 * @return the errors and the warnings of the workflow; no error when the workflow keeps the rules
@@ -109,6 +120,18 @@ public final class WorkflowRules {
 	static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes,
 			UnaryOperator<Set<String>> usableConnectors) {
 		return examine(body, storedNodes, usableConnectors, GlobalVariableRules::eachUsable);
+	}
+
+	/**
+	 * Examines a workflow with stored nodes and with the script engine of the installation. Each connector, each global
+	 * variable and each placeholder of a node with a connector passes.
+	 *
+	 * @param scriptEngine the script engine that examines the code of each script in a new or changed node; empty for an
+	 *                     installation without one, which refuses such a script
+	 */
+	static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes, Optional<ScriptEngine> scriptEngine) {
+		return examine(body, WorkflowSettings.NO_CHOICE, storedNodes, List.of(), true, LARGEST_LIMITS,
+				UnaryOperator.identity(), UnaryOperator.identity(), GlobalVariableRules::eachUsable, scriptEngine);
 	}
 
 	/** Examines a workflow with stored nodes for its owner, for whom a change of the order has no effect on the rules. */
@@ -135,31 +158,43 @@ public final class WorkflowRules {
 				usableConnectors, publicItems, globalVariables);
 	}
 
+	/** Examines a change of a stored workflow with its settings and with the admin limits. */
+	static CheckResult examine(WorkflowBody body, WorkflowSettings storedSettings, Map<String, ?> storedNodes,
+			List<?> storedOrder, boolean sentByTheOwner, AdminSettings adminSettings,
+			UnaryOperator<Set<String>> usableConnectors, UnaryOperator<Map<String, Set<String>>> publicItems,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		return examine(body, storedSettings, storedNodes, storedOrder, sentByTheOwner, adminSettings, usableConnectors,
+				publicItems, globalVariables, EACH_CODE_CORRECT);
+	}
+
 	/** Examines a new workflow with the public items of the connectors for an OpenCelium user. */
 	static CheckResult examineNew(WorkflowBody body, UnaryOperator<Set<String>> usableConnectors,
 			UnaryOperator<Map<String, Set<String>>> publicItems,
 			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
-		return examineNew(body, LARGEST_LIMITS, usableConnectors, publicItems, globalVariables);
+		return examineNew(body, LARGEST_LIMITS, usableConnectors, publicItems, globalVariables, EACH_CODE_CORRECT);
 	}
 
 	/**
 	 * Examines a new workflow for the OpenCelium user who sends it and who becomes its owner. The rules are those of
 	 * {@link #examine(WorkflowBody, WorkflowSettings, Map, List, boolean, AdminSettings, UnaryOperator, UnaryOperator,
-	 * Function)}. Each node is a new node, and each choice of the settings is a new choice.
+	 * Function, Optional)}. Each node is a new node, and each choice of the settings is a new choice.
 	 *
 	 * @param body             the body of a workflow, which can break each rule
 	 * @param adminSettings    the admin limits, which no choice can exceed
 	 * @param usableConnectors gives the keys of a set of connector keys that the sender can use, called as for a change
 	 * @param publicItems      gives the public items of the connectors of the nodes for the sender, called as for a change
 	 * @param globalVariables  gives the facts of each name of a global variable for the sender, called as for a change
+	 * @param scriptEngine     the script engine of the installation, called as for a change; empty when it has none
 	 * @return the errors and the warnings of the workflow, and the names of its global variables; no error when the
 	 *         workflow keeps the rules
+	 * @throws ScriptsBusyException when no thread of the script engine was free in time
 	 */
 	public static CheckResult examineNew(WorkflowBody body, AdminSettings adminSettings,
 			UnaryOperator<Set<String>> usableConnectors, UnaryOperator<Map<String, Set<String>>> publicItems,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables,
+			Optional<ScriptEngine> scriptEngine) {
 		return examine(body, WorkflowSettings.NO_CHOICE, Map.of(), List.of(), true, adminSettings, usableConnectors,
-				publicItems, globalVariables);
+				publicItems, globalVariables, scriptEngine);
 	}
 
 	/**
@@ -191,6 +226,10 @@ public final class WorkflowRules {
 	 * variable, and a credential header with a global variable that is not secret, are a warning at each node. The same
 	 * applies to the start of a reference in the code of a script, and to a placeholder outside an expression in an input of
 	 * a script of a connector operation.
+	 * <p>
+	 * The script engine examines the code of each script in a new or changed node, after all other rules. A node without a
+	 * change gets no check of its code, so a new script engine does not stop each later save of the workflow. An
+	 * installation without a script engine refuses a script in a new or changed node.
 	 *
 	 * @param body             the body of a workflow, which can break each rule
 	 * @param storedSettings   the choices of the stored workflow
@@ -210,13 +249,17 @@ public final class WorkflowRules {
 	 *                         paths of their references. The examination calls it 1 time or less: never for a workflow
 	 *                         without a reference to a global variable, and never when the result has no space for 1 more
 	 *                         error.
+	 * @param scriptEngine     the script engine of the installation, called 1 time or less for each script and never when the
+	 *                         result has no space for 1 more error; empty when the installation has none
 	 * @return the errors and the warnings of the workflow, and the names of its global variables; no error when the
 	 *         workflow keeps the rules
+	 * @throws ScriptsBusyException when no thread of the script engine was free in time
 	 */
 	public static CheckResult examine(WorkflowBody body, WorkflowSettings storedSettings, Map<String, ?> storedNodes,
 			List<?> storedOrder, boolean sentByTheOwner, AdminSettings adminSettings,
 			UnaryOperator<Set<String>> usableConnectors, UnaryOperator<Map<String, Set<String>>> publicItems,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables,
+			Optional<ScriptEngine> scriptEngine) {
 		JsonPart workflow = JsonPart.of(body);
 		boolean needsEachNode = !sentByTheOwner
 				&& !NodeComparison.hasOnlyUnchangedNodesInTheSameOrder(workflow.at(DRAFT), storedNodes, storedOrder);
@@ -227,7 +270,7 @@ public final class WorkflowRules {
 			// The rules ask 1 time for the facts of all names in the nodes, so the question gives the names of the workflow.
 			names.addAll(pathsByName.keySet());
 			return globalVariables.apply(pathsByName);
-		}).examine(workflow, findings);
+		}, scriptEngine).examine(workflow, findings);
 		return findings.toResult(names.stream().sorted().toList());
 	}
 
@@ -367,14 +410,15 @@ public final class WorkflowRules {
 	 */
 	private static FieldTable bodyFields(WorkflowSettings storedSettings, AdminSettings adminSettings,
 			UnaryOperator<Set<String>> usableConnectors, UnaryOperator<Map<String, Set<String>>> publicItems,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables,
+			Optional<ScriptEngine> scriptEngine) {
 		return FieldTable.of(necessary(NAME, WorkflowRules::name), optional(DESCRIPTION, WorkflowRules::description),
 				optional(SETTINGS, ValueRules.object((settings, errors) -> {
 					SettingsRules.examine(settings, errors);
 					AdminLimitRules.examine(settings, storedSettings, adminSettings, errors);
 				})),
-				necessary(DRAFT, ValueRules
-					.object((draft, errors) -> draft(draft, usableConnectors, publicItems, globalVariables, errors))),
+				necessary(DRAFT, ValueRules.object((draft, errors) -> draft(draft, usableConnectors, publicItems,
+						globalVariables, scriptEngine, errors))),
 				optional(KEY, WorkflowRules::ignored), optional("owner", WorkflowRules::ignored),
 				optional("access", WorkflowRules::ignored), optional("appliedSettings", WorkflowRules::ignored),
 				optional("warnings", WorkflowRules::ignored));
@@ -406,11 +450,13 @@ public final class WorkflowRules {
 	 * a query of the database. The warnings of the placeholders, then of the codes of the scripts, of the media types, of
 	 * the placeholders in the inputs of the scripts and of the quoted texts, come last: a workflow can have more of them
 	 * than the result has space for, and they must not hide a warning of a connector or of a global variable. A script has
-	 * 1 warning for its code, so it comes before the others, of which 1 script or 1 request can have many.
+	 * 1 warning for its code, so it comes before the others, of which 1 script or 1 request can have many. The check of the
+	 * code of the scripts comes after all of them, because it needs the most time.
 	 */
 	private static void draft(JsonPart draft, UnaryOperator<Set<String>> usableConnectors,
 			UnaryOperator<Map<String, Set<String>>> publicItems,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables, Findings errors) {
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables,
+			Optional<ScriptEngine> scriptEngine, Findings errors) {
 		Optional<JsonPart> tooDeep = DraftLimits.firstPartBelowTheLastLevel(draft);
 		if (tooDeep.isPresent()) {
 			errors.add(tooDeep.get(), CheckCode.OUTSIDE_LIMITS);
@@ -435,6 +481,9 @@ public final class WorkflowRules {
 		ContentTypeRules.examine(draft, errors);
 		ScriptRules.placeholdersInInputs(scripts, errors);
 		ExpressionRules.quotedReferences(expressions, errors);
+		if (!errors.isFull()) {
+			ScriptCodeRules.examine(draft, scripts, scriptEngine, errors);
+		}
 	}
 
 	private static void connectors(JsonPart draft, UnaryOperator<Set<String>> usableConnectors, Findings findings) {
