@@ -13,6 +13,7 @@ import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.core.auth.session.AuthenticatedUser;
 import io.opencelium.core.auth.session.SessionService;
 import io.opencelium.core.auth.shared.LoginPlaces;
+import io.opencelium.core.auth.shared.LoginPlacesBusyException;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingReader;
@@ -37,8 +38,12 @@ import io.opencelium.core.user.UserLockedException;
  * which core reads and deletes in 1 operation, and the login must not have ended: else {@code login-expired}. A state of
  * another form causes no read of the database. A second answer finds no record. The record of another OIDC provider
  * stays.</li>
- * <li>The answer must have no error and must have a code: else {@code idp-error}. A discovery document, a token request
- * and a request of the public keys that fail also give {@code idp-error}.</li>
+ * <li>The answer must have no error and must have a code: else {@code idp-error}.</li>
+ * <li>A read of the discovery document must not have failed less than 10 seconds ago: else {@code idp-error}.</li>
+ * <li>The login must get a place, because only a limited number of logins waits for an IdP at the same time: else
+ * {@code idp-busy}. The login record is used up, so the person starts the login again.</li>
+ * <li>The read of the discovery document, the token request and the request of the public keys must succeed: else
+ * {@code idp-error}.</li>
  * <li>The ID token must pass its checks: else {@code invalid-id-token}.</li>
  * <li>The OpenCelium user of the ID token must not be locked: else {@code user-locked}. The user comes from the OIDC
  * link, or from the verified email when the OIDC provider has the email-link option.</li>
@@ -140,41 +145,26 @@ class OidcLoginCompletion {
 			return refuse(OidcLoginError.IDP_ERROR,
 					"the answer of the IdP of the OIDC provider " + providerId + " has no code.");
 		}
-		OidcDiscoveryDocument document;
+		Person person;
 		try {
-			document = discovery.discover(providerId, provider.issuerUrl());
+			// A kept failure ends the login here, before a wait for a place.
+			discovery.kept(providerId, provider.issuerUrl());
+			person = places.inAPlace(() -> personOf(provider, providerId, login.get(), code, redirectUri));
 		}
-		catch (NoDiscoveryDocumentException ex) {
-			return refuse(OidcLoginError.IDP_ERROR, ex.getMessage());
+		catch (LoginPlacesBusyException ex) {
+			return refuse(OidcLoginError.IDP_BUSY,
+					"other logins still wait for an IdP, so the answer for the OIDC provider " + providerId
+							+ " got no place.");
 		}
-		var request = new OidcTokenRequest(providerId, document, provider.clientId(), redirectUri,
-				login.get().codeVerifier(), login.get().nonce());
-		OidcIdentity identity;
-		MappedRoles roles = null;
-		byte[] clientSecret = secrets.read(provider.clientSecret());
-		try {
-			if (provider.hasRoleMapping()) {
-				CheckedIdToken checked = idTokens.exchange(request, code, clientSecret, provider.groupClaim());
-				identity = checked.identity();
-				roles = new MappedRoles(provider.roleMap().rolesOf(checked.groups(), String::equals),
-						checked.groups().isEmpty());
-			}
-			else {
-				identity = idTokens.exchange(request, code, clientSecret);
-			}
-		}
-		catch (IdpErrorException ex) {
+		catch (NoDiscoveryDocumentException | IdpErrorException ex) {
 			return refuse(OidcLoginError.IDP_ERROR, ex.getMessage());
 		}
 		catch (InvalidIdTokenException ex) {
 			return refuse(OidcLoginError.INVALID_ID_TOKEN, ex.getMessage());
 		}
-		finally {
-			Arrays.fill(clientSecret, (byte) 0);
-		}
 		UserAccount user;
 		try {
-			user = userOf(provider, providerId, identity, roles);
+			user = userOf(provider, providerId, person.identity(), person.roles());
 		}
 		catch (UserLockedException ex) {
 			return refuse(OidcLoginError.USER_LOCKED,
@@ -188,6 +178,33 @@ class OidcLoginCompletion {
 		var authenticated = new AuthenticatedUser(user.id(), user.tenantId(), user.roles());
 		return new OidcLoginOutcome.LoginCode(
 				sessions.startForLoginCode(authenticated, login.get().loginVerifierHash()));
+	}
+
+	/**
+	 * The person of the ID token that the IdP gives for the code. This part of the login has each request to the IdP: the
+	 * read of the discovery document, the token request and the request of the public keys.
+	 *
+	 * @throws NoDiscoveryDocumentException when the IdP gives no discovery document
+	 * @throws IdpErrorException            when the token request or the request of the public keys fails
+	 * @throws InvalidIdTokenException      when the ID token does not pass its checks
+	 */
+	private Person personOf(OidcProvider provider, String providerId, OidcLoginRecord login, String code,
+			String redirectUri) {
+		OidcDiscoveryDocument document = discovery.discover(providerId, provider.issuerUrl());
+		var request = new OidcTokenRequest(providerId, document, provider.clientId(), redirectUri,
+				login.codeVerifier(), login.nonce());
+		byte[] clientSecret = secrets.read(provider.clientSecret());
+		try {
+			if (!provider.hasRoleMapping()) {
+				return new Person(idTokens.exchange(request, code, clientSecret), null);
+			}
+			CheckedIdToken checked = idTokens.exchange(request, code, clientSecret, provider.groupClaim());
+			return new Person(checked.identity(), new MappedRoles(
+					provider.roleMap().rolesOf(checked.groups(), String::equals), checked.groups().isEmpty()));
+		}
+		finally {
+			Arrays.fill(clientSecret, (byte) 0);
+		}
 	}
 
 	/**
@@ -207,6 +224,15 @@ class OidcLoginCompletion {
 	private static OidcLoginOutcome refuse(OidcLoginError error, String reason) {
 		log.info("The answer of an OIDC login is refused with the code " + error.code() + ": " + reason);
 		return new OidcLoginOutcome.Refused(error);
+	}
+
+	/**
+	 * The person of a checked ID token.
+	 *
+	 * @param roles the roles of the groups of the person, or {@code null} for an OIDC provider without role mapping
+	 */
+	private record Person(OidcIdentity identity, MappedRoles roles) {
+
 	}
 
 }

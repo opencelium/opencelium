@@ -55,6 +55,13 @@ public enum AuthError {
 			"No LDAP server answered. Try the login again later."),
 
 	/**
+	 * An LDAP login that got no place, because other LDAP logins still wait for the LDAP servers. Core sent no request for
+	 * it, and the same login can succeed later.
+	 */
+	LDAP_BUSY("ldap-busy", HttpStatus.SERVICE_UNAVAILABLE,
+			"Core still handles other LDAP logins. Try the login again later."),
+
+	/**
 	 * A first LDAP login with the correct LDAP password, whose new OpenCelium user would get a username that another
 	 * OpenCelium user has as its username or its email. Core makes no user, so the login name stays with its owner. The
 	 * text names no username.

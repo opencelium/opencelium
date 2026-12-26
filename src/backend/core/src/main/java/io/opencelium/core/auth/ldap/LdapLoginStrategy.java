@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -18,6 +19,7 @@ import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.auth.rolemap.RoleMap;
 import io.opencelium.core.auth.shared.LoginPlaces;
+import io.opencelium.core.auth.shared.LoginPlacesBusyException;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.user.EmailTakenException;
 import io.opencelium.core.user.LdapIdentity;
@@ -76,9 +78,13 @@ import io.opencelium.core.user.UsernameTakenException;
  * <p>
  * 1 login waits for the LDAP servers at most a total wait, for the searches of all LDAP configurations, the bind and the
  * group search together: each search and the bind get only the rest of the total wait. When the total wait ends before the login
- * has its answer, the login gets {@link LdapUnavailableException}. The login endpoint needs no session, so the total
- * wait limits how long 1 request of any person holds a thread of core, whatever the number of LDAP configurations,
- * their server URLs and their timeout.
+ * has its answer, the login gets {@link LdapUnavailableException}. Thus the total wait limits the time of 1 login,
+ * whatever the number of LDAP configurations, their server URLs and their timeout.
+ * <p>
+ * Only a limited number of logins waits for the LDAP servers at the same time ({@link LoginPlaces}). The short wait for a
+ * place comes before the total wait. A login that gets no place gets {@link LdapBusyException} before the first request,
+ * whatever its name and password are. A login that sends no request needs no place, so an installation without an LDAP
+ * configuration never gives that refusal.
  * <p>
  * The bind password and the LDAP password exist as bytes only for the requests, and the strategy zeroes them after
  * use, also after an error. No refusal and no log line holds a value of the login, and only the warning holds a value
@@ -89,9 +95,8 @@ public final class LdapLoginStrategy {
 	private static final Log log = LogFactory.getLog(LdapLoginStrategy.class);
 
 	/**
-	 * The total wait of 1 LDAP login for the LDAP servers. It is a value of the code and not a setting: the login
-	 * endpoint is open, and the total wait is the limit of the time that 1 request of any person holds a thread of
-	 * core, so no change of a setting may make it longer.
+	 * The total wait of 1 LDAP login for the LDAP servers, after the login got its place. It is a value of the code and
+	 * not a setting, so that no change of a setting makes it longer.
 	 */
 	private static final Duration TOTAL_WAIT = Duration.ofSeconds(30);
 
@@ -169,6 +174,7 @@ public final class LdapLoginStrategy {
 	 * @return the LDAP OpenCelium user of the login
 	 * @throws BadCredentialsException    for a wrong name or LDAP password, without an LDAP configuration, and without
 	 *                                    the LDAP configuration of the directory ID of an LDAP link
+	 * @throws LdapBusyException          when the login got no place, before a request to an LDAP server
 	 * @throws LdapUnavailableException   when the login fails after an LDAP configuration without an answer, also at
 	 *                                    the end of the total wait
 	 * @throws LockedException            when the login with a name finds a locked OpenCelium user by its LDAP link
@@ -180,8 +186,27 @@ public final class LdapLoginStrategy {
 			throw wrongNameOrPassword();
 		}
 		List<Directory> directories = settings.items(LdapDirectories.KEY).stream().map(Directory::of).toList();
-		return attempt.getDetails() instanceof LdapLinkedUser linked ? logInLinkedUser(directories, linked, password)
-				: logInByName(directories, attempt.getName(), password);
+		if (attempt.getDetails() instanceof LdapLinkedUser linked) {
+			Directory directory = directories.stream()
+				.filter(candidate -> candidate.id().equals(linked.directoryId()))
+				.findFirst()
+				.orElseThrow(LdapLoginStrategy::wrongNameOrPassword);
+			return inAPlace(() -> logInLinkedUser(directory, linked, password));
+		}
+		if (directories.isEmpty()) {
+			throw wrongNameOrPassword();
+		}
+		return inAPlace(() -> logInByName(directories, attempt.getName(), password));
+	}
+
+	/** Does the part of the login that sends requests to the LDAP servers. The total wait starts in the place. */
+	private LdapUser inAPlace(Supplier<LdapUser> login) {
+		try {
+			return places.inAPlace(login);
+		}
+		catch (LoginPlacesBusyException ex) {
+			throw new LdapBusyException();
+		}
 	}
 
 	/**
@@ -189,12 +214,8 @@ public final class LdapLoginStrategy {
 	 * because the login searches nothing before it. With role mapping, the group search gets the rest of the total wait,
 	 * and the user feature sets the roles of the OpenCelium user of the link.
 	 */
-	private LdapUser logInLinkedUser(List<Directory> directories, LdapLinkedUser linked, String password) {
+	private LdapUser logInLinkedUser(Directory directory, LdapLinkedUser linked, String password) {
 		long start = System.nanoTime();
-		Directory directory = directories.stream()
-			.filter(candidate -> candidate.id().equals(linked.directoryId()))
-			.findFirst()
-			.orElseThrow(LdapLoginStrategy::wrongNameOrPassword);
 		switch (bind(directory, linked.dn(), password, totalWait)) {
 			case BindResult.Bound _ -> {
 			}
