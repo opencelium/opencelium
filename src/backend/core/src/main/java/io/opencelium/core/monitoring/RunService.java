@@ -42,13 +42,15 @@ import io.opencelium.core.workflow.WorkflowRevision;
  * with it each node that was open. This service calculates that state too, and the database keeps the earlier state for some
  * time. {@link SignOfLife} has the rule.
  * <p>
- * The 2 calculated ends come into the database with {@link #findWorkflowsWithAnOpenRun}, because a run without a stored end
- * would hold the next run of its workflow. The write has the result of the read, so no reader sees a difference. Only a run
- * whose run record is damaged gets no end. It holds the runs of its own workflow and no other run.
+ * The 2 calculated ends come into the database with {@link #findWorkflowsWithAnOpenRun} and, for 1 workflow, with
+ * {@link #hasWaitingOrOpenRun}, because a run without a stored end would hold the next run of its workflow. The write has the
+ * result of the read, so no reader sees a difference. Only a run whose run record is damaged gets no end. It holds the runs
+ * of its own workflow and no other run.
  * <p>
- * A run can reserve its workflow with its turn. A unique index of the database permits only 1 run with the reservation of a
- * workflow, so 2 core instances cannot open 2 such runs. The write of the turn is also the one of the reservation, and each
- * write of an end removes it. So no reservation stays without an open run after a crash between 2 writes.
+ * A run can reserve its workflow, from its start on or from its turn on. A unique index of the database permits only 1 run
+ * with the reservation of a workflow, so 2 core instances cannot keep or open 2 such runs. The write of the start or of the
+ * turn is also the one of the reservation, and each write of an end removes it. So no reservation stays without its run after
+ * a crash between 2 writes.
  * <p>
  * A run that ended has its end state in the database, with its end and its errors. This is also a run that failed at its
  * turn, or whose job message or workflow the engine refused. The clock does not change it, and core does not start it
@@ -111,16 +113,20 @@ public class RunService {
 	 * @param startedBy    who starts the run
 	 * @param requestedAt  the time of the request
 	 * @param startBefore  the latest start time, after the time of the request
-	 * @return the new run record, with a random run ID that no other run has
+	 * @param reserve      {@code true} when the run reserves its workflow until its end. The database then keeps only 1 of 2
+	 *                     such runs, also when 2 core instances write them at the same time. A run without a reservation does
+	 *                     not stop this write: the caller finds it with {@link #hasWaitingOrOpenRun}.
+	 * @return the new run record, with a random run ID that no other run has; nothing when another run has the reservation,
+	 *         and core keeps no run record then
 	 */
-	public RunView keepWaiting(String workflowKey, String workflowName, String senderId, StartedBy startedBy,
-			Instant requestedAt, Instant startBefore) {
+	public Optional<RunView> keepWaiting(String workflowKey, String workflowName, String senderId, StartedBy startedBy,
+			Instant requestedAt, Instant startBefore, boolean reserve) {
 		RunDocument run = new RunDocument(newRunId(), currentTenant.get().value(), workflowKey, workflowName, null,
 				startedBy.kind(), startedBy.username(), Objects.requireNonNull(senderId, "senderId"),
 				RunState.WAITING.text(), requestedAt.truncatedTo(ChronoUnit.MILLIS),
-				startBefore.truncatedTo(ChronoUnit.MILLIS), null, null, null, null, null, null, null, List.of());
-		runs.insert(run);
-		return viewOf(run);
+				startBefore.truncatedTo(ChronoUnit.MILLIS), null, reserve ? workflowKey : null, null, null, null, null,
+				null, List.of());
+		return runs.insert(run) ? Optional.of(viewOf(run)) : Optional.empty();
 	}
 
 	private static String newRunId() {
@@ -132,7 +138,8 @@ public class RunService {
 	/**
 	 * Finds the run that waits longest for its turn, of all runs that still can get one. A run that had its turn, that ended
 	 * or that came to its latest start time is not one of them. The run records are in the database, so a restart of core
-	 * does not change the sequence, and each core instance has the same one.
+	 * does not change the sequence, and each core instance has the same one. Only a run with the reservation of its workflow
+	 * comes before the older runs of the same workflow, because the database refuses their reservation until its end.
 	 *
 	 * @param without          the run IDs of the runs that the caller gives a turn at this moment, whose run records possibly
 	 *                         do not show it yet
@@ -147,7 +154,7 @@ public class RunService {
 
 	/**
 	 * Finds the workflows with an open run, of all core instances. A run is open from its turn to its end, whether or not it
-	 * reserved its workflow.
+	 * reserved its workflow. A run that reserved its workflow at its start and still waits for its turn is not open.
 	 * <p>
 	 * First, this call writes each end that only the time gives until now: of the runs whose process is lost, and of the runs
 	 * without a turn at their latest start time. So such a run holds no other run any more. A damaged run record gets no end,
@@ -159,7 +166,23 @@ public class RunService {
 	 */
 	public Set<String> findWorkflowsWithAnOpenRun() {
 		runs.findWithACalculatedEnd(now()).forEach(this::keepCalculatedEnd);
-		return runs.findWorkflowsWithAnOpenRun();
+		return runs.findWorkflowsWithAnOpenRun(now());
+	}
+
+	/**
+	 * Tells if a run of the workflow waits for its turn or is open, in any core instance, whether or not it reserved its
+	 * workflow.
+	 * <p>
+	 * First, this call writes the ends that only the time gives until now, as {@link #findWorkflowsWithAnOpenRun} does, but
+	 * only of the runs of this workflow. So a run that came to its latest start time without a turn does not count, and a run
+	 * whose process is lost does not count either. A damaged run record gets no end, so its run counts.
+	 *
+	 * @param workflowKey the workflow key
+	 * @throws org.springframework.dao.DataAccessException when the database does not answer
+	 */
+	public boolean hasWaitingOrOpenRun(String workflowKey) {
+		runs.findWithACalculatedEndOf(workflowKey, now()).forEach(this::keepCalculatedEnd);
+		return runs.hasRunWithoutAnEnd(workflowKey);
 	}
 
 	private void keepCalculatedEnd(String run) {
@@ -175,7 +198,7 @@ public class RunService {
 		catch (MappingException _) {
 			if (damaged.add(run)) {
 				log.error("The run record of the run " + run + " is damaged, so core cannot write its end. The run can hold the"
-						+ " next run of its workflow.");
+						+ " next run or each start of its workflow.");
 			}
 		}
 	}

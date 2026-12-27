@@ -6,10 +6,11 @@ import java.util.Set;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * The workflows of the current tenant at the turn of a run. The reads examine no access level: the start examined the
- * access level of the sender, and nobody is logged in at the turn. The checks at the turn then examine the sender and the
- * owner of the workflow. So these operations must serve no request of an OpenCelium user, and the name
- * {@code workflow::runs} opens only this interface to the feature that gives the turns.
+ * The workflows of the current tenant at the start and at the turn of a run. The reads examine no access level: a start
+ * examines the access level of the sender first, with {@link WorkflowLookup#findForStart}, and nobody is logged in at the
+ * turn. The checks at the turn then examine the sender and the owner of the workflow. So these operations must serve no other
+ * request of an OpenCelium user, and the name {@code workflow::runs} opens only this interface to the feature that starts the
+ * runs and gives the turns.
  */
 @NamedInterface(name = "runs", propagate = false)
 public interface WorkflowsForRuns {
@@ -35,5 +36,15 @@ public interface WorkflowsForRuns {
 	 *         {@link #findLastVersion} then shows the reason why they cannot start.
 	 */
 	Set<String> findWithOnlyOneOpenRun(Set<String> keys);
+
+	/**
+	 * Tells if the workflow permits only 1 run that waits or is open, from the second start in the settings of its last saved
+	 * version. A start of such a workflow gives no run during another one. The nodes stay in the database.
+	 *
+	 * @param key the workflow key
+	 * @return {@code false} also for a workflow that does not exist and for a workflow whose stored choice is unreadable, as in
+	 *         {@link #findWithOnlyOneOpenRun}
+	 */
+	boolean permitsOnlyOneRun(String key);
 
 }

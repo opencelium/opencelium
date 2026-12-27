@@ -1,10 +1,12 @@
 package io.opencelium.core.testsupport;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Phaser;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -56,6 +58,24 @@ public final class RunRequests {
 	public static MvcTestResult start(MockMvcTester mvc, String sessionJwt, String workflowKey) {
 		return mvc.post().uri(WorkflowRequests.PATH + "/{key}/runs", workflowKey)
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/**
+	 * Starts the workflow 1 time through each core instance, all at the same moment.
+	 *
+	 * @param instances each entry sends 1 start to its core instance; the same instance can be in the list 2 times
+	 * @return the response of each start, in the order of the list
+	 */
+	public static List<MvcTestResult> startAtTheSameMoment(List<MockMvcTester> instances, String sessionJwt,
+			String workflowKey) {
+		Phaser sameMoment = new Phaser(instances.size());
+		List<CompletableFuture<MvcTestResult>> starts = instances.stream()
+			.map(instance -> CompletableFuture.supplyAsync(() -> {
+				sameMoment.arriveAndAwaitAdvance();
+				return start(instance, sessionJwt, workflowKey);
+			}, Thread::startVirtualThread))
+			.toList();
+		return starts.stream().map(CompletableFuture::join).toList();
 	}
 
 	/** A read of the run record with the run ID, with the session JWT as the bearer token. */

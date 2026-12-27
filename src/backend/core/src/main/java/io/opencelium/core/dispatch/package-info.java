@@ -1,8 +1,9 @@
 /**
- * The start and the stop of the runs of the workflows. A start examines if the sender can start the workflow and if the run
- * queue has space, calculates the latest start time of the run, and asks the feature {@code monitoring} for the run record
- * of a run that waits. The run records are the queue, so the waiting runs stay after a restart, and each core instance can
- * give them a turn. The run that waits longest gets its turn first, when a core instance has a free place. A run uses this
+ * The start and the stop of the runs of the workflows. A start examines if the sender can start the workflow, if the settings
+ * of the workflow permit a run at this moment, and if the run queue has space. Then it calculates the latest start time of
+ * the run, and asks the feature {@code monitoring} for the run record of a run that waits. The run records are the queue, so
+ * the waiting runs stay after a restart, and each core instance can give them a turn. The run that waits longest gets its
+ * turn first, when a core instance has a free place. A run uses this
  * place until its end, because the open runs share the memory of the process. Only 2 turns are open at the same time in a
  * core instance, because a turn holds the full workflow and its job message in memory. When the settings of a workflow permit
  * only 1 open run, its next run waits for the end of the open one, in all core instances together. It uses no place, and the
@@ -37,7 +38,8 @@
  * <b>Parts:</b>
  * <ul>
  * <li>{@code queue}: implements the start, and gives the runs their turns with {@code RunQueue} and {@code RunTurn}. It has
- * the places of the open runs, {@code RunPlaces}, and the rule for the second start of a workflow, {@code SecondStartRule}.
+ * the places of the open runs, {@code RunPlaces}, and the rule for the second start of a workflow at the turns,
+ * {@code SecondStartRule}.
  * It also makes the engine of core and the transport to it. It uses
  * {@code job}.</li>
  * <li>{@code job}, {@code RunJobs}: examines a run at its turn, which also gives the data of its connectors and global

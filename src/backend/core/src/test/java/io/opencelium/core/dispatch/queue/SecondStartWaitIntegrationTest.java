@@ -75,7 +75,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * waits for an open run of the time before the change. After a change to {@code parallel}, the waiting run starts. After a
  * change to {@code skip}, the runs that already wait follow {@code wait}.</li>
  * <li>Many ended runs in the database do not make a start or a turn slow: core does not read them. The same applies to a turn
- * when many runs wait for their own workflow.</li>
+ * when many runs wait for their own workflow. A start with the choice {@code skip} does not read the ended runs either.</li>
  * </ul>
  * Without a choice, 50 runs of 1 workflow are open together in {@link FiftyOpenRunsTest}. The external system answers the
  * request of the open run when the test permits it. The clock of the application stands at 02:00:00 and moves only when a
@@ -399,6 +399,25 @@ class SecondStartWaitIntegrationTest {
 				.as("the run records that the database read for %s", operation.toJson())
 				.isLessThan(MOST_EXAMINED_RUNS));
 		assertWait(waiting.getFirst());
+	}
+
+	/** The first start gives a run. The second one is during this open run, so core skips it. */
+	@Test
+	void aStartReadsNoEndedRunsWhenTheWorkflowHasSkipAndThousandsOfThem() {
+		String workflow = make(aWorkflowWith("skip"));
+		String ended = start(workflow);
+		assertCompletes(ended);
+		StoredRuns.keepCopies(mongo, ended, ENDED_RUNS);
+
+		List<Document> operations = operationsOnTheRunRecordsDuring(() -> {
+			startARunWithAnOpenRequest(workflow);
+			RunAssertions.assertSkipped(RunRequests.start(mvc, owner.sessionJwt(), workflow));
+		});
+
+		assertThat(operations).as("the operations on the run records").isNotEmpty()
+			.allSatisfy(operation -> assertThat(examinedBy(operation))
+				.as("the run records that the database read for %s", operation.toJson())
+				.isLessThan(MOST_EXAMINED_RUNS));
 	}
 
 	/**

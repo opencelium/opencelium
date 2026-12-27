@@ -26,14 +26,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WRL-06. **Status:** done
 
 ## Task 7: feat(core): refuse a start with skip during an open run
-- **Criteria:** WRL-07
-- **Read:** plan: decisions 1, 5, Interfaces and contracts (the endpoints, the start), Risks (the second start); architecture: decisions 19, 43, 83
-- **Function:** With `skip`, a start gets an error while a run of the workflow waits or is open.
-- **Tests:** SecondStartSkipIntegrationTest (full application, `core.trigger`); SecondStartSkipInstancesTest (full application, `core.dispatch.queue`)
-- **Hand test:** 1. Save a workflow of 10 seconds with `skip` and start it. 2. Start it again; expect 409 with `run-skipped`. 3. Start it after the end of the first run; expect 201.
-- **Size:** approximately 150 lines
-- **Depends on:** task 6
-- **Status:** open
+- **Criteria:** WRL-07. **Status:** done
 
 ## Task 8: feat(core): limit the open runs of a cloud tenant
 - **Criteria:** WRL-09

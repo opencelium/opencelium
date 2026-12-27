@@ -29,6 +29,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.common.tenant.TenantId;
@@ -41,6 +42,7 @@ import io.opencelium.core.testsupport.RunRequests;
 import io.opencelium.core.testsupport.StoredRuns;
 import io.opencelium.core.testsupport.TenantTasks;
 import io.opencelium.core.testsupport.WorkflowRequests;
+import io.opencelium.core.testsupport.assertion.RunAssertions;
 import io.opencelium.core.testsupport.fake.RecordedJobMessages;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
@@ -55,6 +57,8 @@ import static org.awaitility.Awaitility.await;
  * type or an unknown state.</li>
  * <li>With the choice {@code wait}, the next run of the same workflow waits. The application log names the damaged run 1
  * time, so an operator can find the reason.</li>
+ * <li>With the choice {@code skip}, core skips each start of the same workflow, until an operator removes the damaged run
+ * record.</li>
  * <li>A reserved workflow counts as one with an open run, also when the state of its run is unknown. The database refuses
  * the turn of each other run of this workflow, so a search that finds these runs would use the turns of the other workflows
  * for nothing.</li>
@@ -152,6 +156,24 @@ class DamagedRunRecordIntegrationTest {
 				Named.of("texts in place of the times", StoredRuns::damageTheTimes));
 	}
 
+	/** The process of the run is lost since 02:06:00, so without the damage, the first start after it would give a run. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("damages")
+	void aLostRunWithADamagedRecordSkipsEachStartOfItsWorkflowUntilAnOperatorRemovesTheRecord(
+			BiConsumer<MongoTemplate, String> damage) {
+		String workflow = make("skip");
+		String lost = startAndLoseTheProcess(workflow);
+		damage.accept(mongo, lost);
+
+		CLOCK.set(Instant.parse("2030-01-02T02:06:00Z"));
+
+		assertGivesRunSkipped(workflow);
+		assertGivesRunSkipped(workflow);
+		assertCompletes(start(make("skip")));
+		StoredRuns.remove(mongo, lost);
+		assertCompletes(start(workflow));
+	}
+
 	@Test
 	void findWorkflowsWithAnOpenRunGivesAReservedWorkflowWhenTheStateOfItsRunIsUnknown() {
 		String workflow = make("wait");
@@ -238,6 +260,16 @@ class DamagedRunRecordIntegrationTest {
 
 	private static long linesWith(String run, CapturedOutput output) {
 		return output.getAll().lines().filter(line -> line.contains(run)).count();
+	}
+
+	/** Core skips the start of the workflow and keeps no run record of it. */
+	private void assertGivesRunSkipped(String workflow) {
+		long before = StoredRuns.count(mongo);
+
+		MvcTestResult start = RunRequests.start(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), workflow);
+
+		RunAssertions.assertSkipped(start);
+		assertThat(StoredRuns.count(mongo)).as("the stored run records after the skipped start").isEqualTo(before);
 	}
 
 	private void assertCompletes(String run) {

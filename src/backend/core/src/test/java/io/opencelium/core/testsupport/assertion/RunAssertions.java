@@ -15,14 +15,16 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.json.JsonMapper;
 
+import io.opencelium.core.testsupport.LoginRequests;
+import io.opencelium.core.testsupport.RunRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 /**
- * The run record of a start, which always waits, and the run record of a later read: of a run that failed at the checks, and
- * of a run whose process ended. It also gives the nodes and the errors of a run record.
+ * The run record of a start, which always waits, the response to a skipped start, and the run record of a later read: of a
+ * run that failed at the checks, and of a run whose process ended. It also gives the nodes and the errors of a run record.
  */
 public final class RunAssertions {
 
@@ -52,6 +54,26 @@ public final class RunAssertions {
 			.containsEntry("state", "waiting")
 			.containsEntry("errors", List.of())
 			.containsEntry("endedAt", null);
+	}
+
+	/** Asserts that core skipped the start, because another run of the workflow waits or is open. */
+	public static void assertSkipped(MvcTestResult start) {
+		LoginRequests.assertProblem(start, HttpStatus.CONFLICT, "run-skipped");
+		assertThat(start).bodyJson().extractingPath("$.detail").asString().as("the text of the error").isNotBlank();
+	}
+
+	/**
+	 * Asserts that 1 of 2 starts at the same time gave a run, and that core skipped the other one.
+	 *
+	 * @return the run ID of the run
+	 */
+	public static String runOfTheOnlyStart(List<MvcTestResult> starts) {
+		assertThat(starts).extracting(start -> start.getResponse().getStatus())
+			.as("the status codes of the 2 starts")
+			.containsExactlyInAnyOrder(201, 409);
+		boolean isTheFirst = starts.getFirst().getResponse().getStatus() == 201;
+		assertSkipped(isTheFirst ? starts.getLast() : starts.getFirst());
+		return RunRequests.runOf(isTheFirst ? starts.getFirst() : starts.getLast());
 	}
 
 	/**

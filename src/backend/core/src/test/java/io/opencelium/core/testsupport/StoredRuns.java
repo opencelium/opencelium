@@ -29,6 +29,17 @@ public final class StoredRuns {
 		return mongo.getCollection(COLLECTION).countDocuments();
 	}
 
+	/** The number of the stored run records of all tenants without an end: the runs that wait and the open runs. */
+	public static long countWithoutAnEnd(MongoTemplate mongo) {
+		return mongo.getCollection(COLLECTION)
+			.countDocuments(new Document("state", new Document("$in", List.of("waiting", "running"))));
+	}
+
+	/** Removes each stored run record of a run that waits for its turn, so that core starts none of them later. */
+	public static void removeEachWithoutATurn(MongoTemplate mongo) {
+		mongo.getCollection(COLLECTION).deleteMany(new Document("state", "waiting").append("turnAt", null));
+	}
+
 	/** Removes each stored run record. */
 	public static void removeEach(MongoTemplate mongo) {
 		mongo.getCollection(COLLECTION).deleteMany(new Document());

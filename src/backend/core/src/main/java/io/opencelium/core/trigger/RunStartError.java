@@ -18,6 +18,13 @@ enum RunStartError {
 	 */
 	WORKFLOW_NOT_FOUND(HttpStatus.NOT_FOUND, "workflow-not-found", "No workflow of the OpenCelium user has this key."),
 
+	/**
+	 * The workflow has the choice {@code skip}, and another run of it waits or is open. Only a sender who can start the
+	 * workflow gets this response, so it shows the other run to nobody without access to the workflow.
+	 */
+	RUN_SKIPPED(HttpStatus.CONFLICT, "run-skipped", "Another run of the workflow waits or is open, and the workflow has the"
+			+ " choice skip for its second start."),
+
 	/** The run queue has no space for a new run. {@link #responseWithLimit} adds the reached limit to the text. */
 	TOO_MANY_WAITING(HttpStatus.TOO_MANY_REQUESTS, "too-many-waiting", "The run queue is full."),
 

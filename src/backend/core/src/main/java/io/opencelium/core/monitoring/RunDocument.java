@@ -42,8 +42,9 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param requestedAt       the time of the request that started the run
  * @param startBefore       the latest start time of the run
  * @param turnAt            the time at which the run got its turn; {@code null} for a run without one. No response shows it.
- * @param reservedWorkflow  the workflow key while the run is the only one of its workflow that can be open: the turn writes
- *                          it, and the write of the end removes it; {@code null} for each other run. No response shows it.
+ * @param reservedWorkflow  the workflow key while the run is the only one of its workflow that can be open: the start or the
+ *                          turn writes it, and the write of the end removes it; {@code null} for each other run. No response
+ *                          shows it.
  * @param startedAt         the time at which the engine started to execute the order of the workflow; {@code null} for a
  *                          run that did not come to it
  * @param signOfLife        the last time at which the process with the run wrote that it has the run, at first the time of

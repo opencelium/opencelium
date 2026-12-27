@@ -3,6 +3,7 @@ package io.opencelium.core.dispatch.queue;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
@@ -19,12 +20,18 @@ import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.user.UsernameLookup;
 import io.opencelium.core.workflow.WorkflowLookup;
 import io.opencelium.core.workflow.WorkflowRevision;
+import io.opencelium.core.workflow.WorkflowsForRuns;
 
 /**
  * Starts a workflow: it keeps the run record of a run that waits, and wakes the {@link RunQueue}. The run record is the place
  * of the run in the queue, so a restart of core or a lost wake loses no run. The service calculates the latest start time
  * 1 time, from the time of the request and from the setting {@value RunLimitSettings#MAX_WAIT_MINUTES}, so a later change of
  * the setting does not change it.
+ * <p>
+ * With the choice {@code skip} for its second start, a workflow gets no run while another one waits or is open. 2 steps keep
+ * this rule. First, the service looks for such a run, which also finds a run that started before the workflow had the choice.
+ * Then the write of the new run reserves the workflow. So of 2 starts at the same time, also in 2 core instances, the
+ * database keeps only 1 run. The choice comes from the database 1 time for the 2 steps.
  * <p>
  * Before the write, the service compares the number of the waiting runs with the settings
  * {@value RunLimitSettings#MAX_WAITING} and {@value RunLimitSettings#MAX_WAITING_PER_WORKFLOW}. Each start reads them, so a
@@ -35,6 +42,8 @@ import io.opencelium.core.workflow.WorkflowRevision;
 final class StoredRunStartService implements RunStartService {
 
 	private final WorkflowLookup workflows;
+
+	private final WorkflowsForRuns secondStarts;
 
 	private final UsernameLookup users;
 
@@ -48,9 +57,14 @@ final class StoredRunStartService implements RunStartService {
 
 	private final Clock clock;
 
-	StoredRunStartService(WorkflowLookup workflows, UsernameLookup users, SettingReader settings, RunService runs,
-			RunQueue queue, CurrentTenant currentTenant, Clock clock) {
+	/**
+	 * @param workflows    examines the access of the sender, and finds the workflow
+	 * @param secondStarts gives the choice for the second start, only after this examination
+	 */
+	StoredRunStartService(WorkflowLookup workflows, WorkflowsForRuns secondStarts, UsernameLookup users,
+			SettingReader settings, RunService runs, RunQueue queue, CurrentTenant currentTenant, Clock clock) {
 		this.workflows = workflows;
+		this.secondStarts = secondStarts;
 		this.users = users;
 		this.settings = settings;
 		this.runs = runs;
@@ -68,10 +82,15 @@ final class StoredRunStartService implements RunStartService {
 	}
 
 	/**
-	 * Compares the runs of the tenant first. When the 2 limits are reached, the result thus names the limit that stops each
-	 * workflow, and nobody tries another workflow in vain.
+	 * Examines the choice for the second start before the limits of the run queue. Of the limits, the one of the tenant comes
+	 * first. When the 2 limits are reached, the result thus names the limit that stops each workflow, and nobody tries another
+	 * workflow in vain.
 	 */
 	private RunStartResult startOrRefuse(WorkflowRevision workflow, UserPrincipal sender, Instant requestedAt) {
+		boolean onlyOneRun = secondStarts.permitsOnlyOneRun(workflow.key());
+		if (onlyOneRun && runs.hasWaitingOrOpenRun(workflow.key())) {
+			return new RunStartResult.Skipped();
+		}
 		int mostOfTheTenant = settings.integer(RunLimitSettings.MAX_WAITING);
 		if (runs.countWaiting(mostOfTheTenant) >= mostOfTheTenant) {
 			return new RunStartResult.QueueFull(RunLimitSettings.MAX_WAITING, mostOfTheTenant);
@@ -80,18 +99,21 @@ final class StoredRunStartService implements RunStartService {
 		if (runs.countWaitingOf(workflow.key(), mostOfTheWorkflow) >= mostOfTheWorkflow) {
 			return new RunStartResult.QueueFull(RunLimitSettings.MAX_WAITING_PER_WORKFLOW, mostOfTheWorkflow);
 		}
-		return new RunStartResult.Started(keepRun(workflow, sender, requestedAt));
+		return keepRun(workflow, sender, requestedAt, onlyOneRun).<RunStartResult>map(RunStartResult.Started::new)
+			.orElseGet(RunStartResult.Skipped::new);
 	}
 
-	private RunView keepRun(WorkflowRevision workflow, UserPrincipal sender, Instant requestedAt) {
+	/** @return nothing when another start of a workflow with only 1 run was faster */
+	private Optional<RunView> keepRun(WorkflowRevision workflow, UserPrincipal sender, Instant requestedAt,
+			boolean onlyOneRun) {
 		String username = users.usernamesOf(Set.of(sender.userId())).get(sender.userId());
 		if (username == null) {
 			throw new IllegalStateException("The sender of the start is no user of the current tenant.");
 		}
 		Duration maxWait = Duration.ofMinutes(settings.integer(RunLimitSettings.MAX_WAIT_MINUTES));
-		RunView waiting = runs.keepWaiting(workflow.key(), workflow.name(), sender.userId(), StartedBy.user(username),
-				requestedAt, requestedAt.plus(maxWait));
-		queue.lookForTheRunsOf(currentTenant.get());
+		Optional<RunView> waiting = runs.keepWaiting(workflow.key(), workflow.name(), sender.userId(),
+				StartedBy.user(username), requestedAt, requestedAt.plus(maxWait), onlyOneRun);
+		waiting.ifPresent(_ -> queue.lookForTheRunsOf(currentTenant.get()));
 		return waiting;
 	}
 
