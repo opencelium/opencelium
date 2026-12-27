@@ -38,4 +38,4 @@ Before task 1, a refactoring PR moves the script engine with QuickJS into its ow
 - **Hand test:** 1. Build `oc-app.jar` and open the jar of `execution` in it. 2. Read the license file; expect 5 parts with their versions. 3. Compare the versions with the Gradle file; expect the same versions.
 - **Size:** approximately 20 lines, and the license texts
 - **Depends on:** the refactoring PR
-- **Status:** open
+- **Status:** in work
