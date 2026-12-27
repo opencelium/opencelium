@@ -16,9 +16,10 @@ class MonitoringConfig {
 	 * time.
 	 */
 	@Bean
-	EngineReports runReports(RunRepository runs, OpenRuns openRuns, TenantRunner tenantRunner, Clock clock) {
+	EngineReports runReports(RunRepository runs, OpenRuns openRuns, TenantRunner tenantRunner, Clock clock,
+			RunEndListener ends) {
 		return new EngineReports(runs, openRuns, tenantRunner, clock,
-				Thread.ofVirtual().name("run-record-", 0).factory());
+				Thread.ofVirtual().name("run-record-", 0).factory(), ends);
 	}
 
 }

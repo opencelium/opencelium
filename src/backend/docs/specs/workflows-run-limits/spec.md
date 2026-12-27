@@ -49,7 +49,7 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 
 **The second start.** The workflows-settings spec gives the meaning of `parallel`, `wait` and `skip`. The default is `parallel` for each trigger, because a run of 10 minutes can start each 2 minutes.
 
-- With `wait`, a run gets its turn when its workflow has no open run.
+- With `wait`, a run gets its turn when its workflow has no open run, also with a broker connection (assumption).
 - With `skip`, only 1 run of the workflow waits or is open. After a change to `skip`, the runs that already wait follow `wait` (assumption).
 - In `appliedSettings`, `secondStart` is 1 value, because the default is the same for each trigger.
 
@@ -80,6 +80,7 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 - A run with very many secrets can delay other turns for more than 1 minute.
 - Slow scripts can make the scripts of other runs wait (workflows-scripts-run spec). The limits only make this risk smaller.
 - After a crash of core, an open run counts in the limits and for the second start for 5 to 6 minutes more.
+- A damaged run record can hold the next run of its workflow with `wait` until an operator repairs the record. The application log names the run (assumption).
 - Clocks that differ by more than 1 minute, or a process that pauses for 5 minutes, can end an open run. The next run then starts too early, also with `wait`.
 - A sender who lost `execute` keeps its waiting runs.
 - After a long wait, also with `wait`, a run fails with `start-too-late`.

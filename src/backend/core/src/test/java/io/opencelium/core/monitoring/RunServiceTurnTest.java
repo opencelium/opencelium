@@ -23,12 +23,14 @@ import io.opencelium.core.tenant.TenantRunnerFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.mockito.Mockito.mock;
 
 /**
  * The memory of the open runs at the turn of a run. While a run is in this memory, core writes its signs of life.
  * <ul>
- * <li>A run is in the memory from its turn. A run that gets no turn never comes into it.</li>
+ * <li>A run is in the memory from its turn. A run that gets no turn never comes into it, and neither does a run whose run
+ * record is damaged, because no engine gets it.</li>
  * <li>A run that fails at its turn never comes to an engine, so no report of its end removes it from the memory. Core forgets
  * it with its failure, also when the database refuses the write of the error. Such a run gets no more signs of life, so it
  * does not stay open for all time: it is failed with {@code process-ended} 6 minutes after the last one.</li>
@@ -70,6 +72,16 @@ class RunServiceTurnTest {
 		waiting = Optional.empty();
 
 		assertThat(giveTurn()).as("the run at its turn").isEmpty();
+
+		assertThat(openRuns.byTenant()).as("the open runs").isEmpty();
+	}
+
+	/** Without a place in the memory, the run gets no more signs of life. So it counts as lost 6 minutes later. */
+	@Test
+	void giveTurnKeepsNoRunInTheMemoryWhenTheRunRecordHasNoSender() {
+		waiting = Optional.of(aWaitingRunWithout("startedByUsername"));
+
+		assertThatNullPointerException().isThrownBy(this::giveTurn).withMessage("username");
 
 		assertThat(openRuns.byTenant()).as("the open runs").isEmpty();
 	}
@@ -122,6 +134,16 @@ class RunServiceTurnTest {
 	 * revision number has no effect on the memory.
 	 */
 	private static RunDocument aWaitingRun() {
+		return StoredRunFixture.storedRun(fieldsOfAWaitingRun());
+	}
+
+	private static RunDocument aWaitingRunWithout(String field) {
+		Map<String, Object> fields = fieldsOfAWaitingRun();
+		fields.remove(field);
+		return StoredRunFixture.storedRun(fields);
+	}
+
+	private static Map<String, Object> fieldsOfAWaitingRun() {
 		Map<String, Object> fields = new HashMap<>();
 		for (RecordComponent component : RunDocument.class.getRecordComponents()) {
 			if (component.getType() == String.class) {
@@ -131,7 +153,7 @@ class RunServiceTurnTest {
 		fields.putAll(Map.of("_id", RUN, "tenantId", ACME.value(), "state", "waiting", "startedByKind", "user",
 				"workflowRevision", 1L, "requestedAt", CLOCK.instant(), "startBefore",
 				CLOCK.instant().plusSeconds(3600)));
-		return StoredRunFixture.storedRun(fields);
+		return fields;
 	}
 
 }

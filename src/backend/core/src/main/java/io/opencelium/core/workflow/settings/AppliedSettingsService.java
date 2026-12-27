@@ -81,7 +81,13 @@ public class AppliedSettingsService {
 		return choice == null ? limit : Math.min(choice, limit);
 	}
 
-	private static SecondStart secondStart(SecondStart choice) {
+	/**
+	 * Calculates the applied second start alone, for a caller that needs no other setting. No admin setting has an effect on
+	 * it.
+	 *
+	 * @param choice the choice of the workflow; {@code null} for a workflow without one
+	 */
+	public SecondStart secondStart(SecondStart choice) {
 		return choice == null ? DEFAULT_SECOND_START : choice;
 	}
 

@@ -8,6 +8,9 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
 import org.bson.Document;
@@ -34,6 +37,9 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.node.ObjectNode;
 
+import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.monitoring.TurnDecision;
+import io.opencelium.core.monitoring.WaitingRun;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.ConnectorRequests;
@@ -46,6 +52,7 @@ import io.opencelium.core.testsupport.RunRequests;
 import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.StoredRuns;
 import io.opencelium.core.testsupport.StoredWorkflows;
+import io.opencelium.core.testsupport.TenantTasks;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.assertion.RunAssertions;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
@@ -76,6 +83,10 @@ import static org.awaitility.Awaitility.await;
  * <li>An unexpected error at the turn fails the run with {@code internal-error}, and its cause is only in the application
  * log.</li>
  * <li>Core makes only 2 job messages at the same time.</li>
+ * <li>While core gives a run of a workflow with the choice {@code wait} its turn, the search for the next run already leaves
+ * out the other runs of this workflow. With the choice {@code parallel}, 2 runs of a workflow can be in their turn.</li>
+ * <li>2 core instances can both find that a workflow with the choice {@code wait} has no open run. Then the database
+ * refuses the second turn. This is no error, and its run waits as before.</li>
  * <li>After its turn, a run does not wait any more for a turn, so it cannot get {@code start-too-late} from the clock. While
  * its process is alive, it waits for the engine. When the process ends, it is failed with {@code process-ended}, 6 minutes
  * after the last sign of life. When the engine gets the job message too late, the engine reports the end, also when a later
@@ -137,6 +148,12 @@ class RunTurnIntegrationTest {
 
 	@Autowired
 	EngineKeys engineKeys;
+
+	@Autowired
+	SecondStartRule rule;
+
+	@Autowired
+	RunTurn turn;
 
 	private LoggedInUser owner;
 
@@ -348,6 +365,66 @@ class RunTurnIntegrationTest {
 		});
 	}
 
+	/** The first run is in its turn, and the database shows nothing of it. The queue gives no turn during the test. */
+	@Test
+	void findNextGivesTheLaterRunOfAnotherWorkflowWhenARunOfAWorkflowWithWaitIsInItsTurn() {
+		String workflow = make(aWorkflowWith("wait"));
+		String another = make(aRequestTo(ORDERS).put("name", "Sync orders"));
+		RunRequests.holdTheTurns(mvc, jobMessages);
+		WaitingRun inItsTurn = startALaterRun(workflow);
+		startALaterRun(workflow);
+		WaitingRun ofAnotherWorkflow = startALaterRun(another);
+
+		assertThat(findNextDuringTheTurnOf(inItsTurn)).as("the next run").contains(ofAnotherWorkflow);
+	}
+
+	@Test
+	void findNextGivesTheNextRunOfTheSameWorkflowWhenARunOfAWorkflowWithParallelIsInItsTurn() {
+		String workflow = make(aWorkflowWith("parallel"));
+		RunRequests.holdTheTurns(mvc, jobMessages);
+		WaitingRun inItsTurn = startALaterRun(workflow);
+		WaitingRun next = startALaterRun(workflow);
+		startALaterRun(workflow);
+
+		assertThat(findNextDuringTheTurnOf(inItsTurn)).as("the next run").contains(next);
+	}
+
+	private Optional<WaitingRun> findNextDuringTheTurnOf(WaitingRun inItsTurn) {
+		return TenantTasks.call(tenantRunner, TenantId.SELF_HOST, () -> rule.findNext(Set.of(inItsTurn)));
+	}
+
+	/** The start is 1 second after the last one, so the earlier runs come first in the run queue. */
+	private WaitingRun startALaterRun(String workflow) {
+		CLOCK.advance(Duration.ofSeconds(1));
+		return new WaitingRun(start(workflow), workflow);
+	}
+
+	/**
+	 * The queue gives no turn during the test, so the test gives the 2 turns itself. The first run gets only its turn, and no
+	 * engine gets it. The transport holds each job message, so a second turn that the database does not refuse gives no result.
+	 */
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void giveLeavesTheSecondRunWaitingWhenBothRunsOfAWorkflowWithWaitWereFoundBeforeTheFirstTurn(CapturedOutput output) {
+		String workflow = make(aWorkflowWith("wait"));
+		RunRequests.holdTheTurns(mvc, jobMessages);
+		WaitingRun first = new WaitingRun(start(workflow), workflow);
+		WaitingRun second = new WaitingRun(start(workflow), workflow);
+		Document waiting = StoredRuns.find(mongo, second.run());
+
+		assertThat(TenantTasks.call(tenantRunner, TenantId.SELF_HOST, () -> rule.giveTurn(first))).as("the first turn")
+			.isInstanceOf(TurnDecision.Given.class);
+		CompletableFuture<TurnResult> refused = CompletableFuture.supplyAsync(
+				() -> TenantTasks.call(tenantRunner, TenantId.SELF_HOST, () -> turn.give(second)),
+				Thread::startVirtualThread);
+
+		assertThat(refused).as("the result of the second turn").succeedsWithin(LONGEST_WAIT)
+			.isEqualTo(TurnResult.WORKFLOW_RESERVED);
+		assertThat(StoredRuns.find(mongo, second.run())).as("the stored second run after its refused turn").isEqualTo(waiting);
+		assertThat(jobMessages.numberOf(second.run())).as("the job messages of the second run").isZero();
+		assertThat(output.getAll()).as("the application log").doesNotContain(second.run());
+	}
+
 	/** The latest start time is 03:00:00. The later run shows that core gave the turns after this time. */
 	@Test
 	void startGivesTheEngineNoJobMessageWhenTheLatestStartTimeComesDuringTheWait() {
@@ -521,6 +598,12 @@ class RunTurnIntegrationTest {
 		return WorkflowFixture.withNode("request_1", """
 				{ "type": "operation", "connector": "%s", "method": "GET", "url": "{url}/tickets" }
 				""".formatted(connector)).put("name", "Sync tickets");
+	}
+
+	private static ObjectNode aWorkflowWith(String secondStart) {
+		ObjectNode workflow = aRequestTo(TICKETS);
+		workflow.putObject("settings").put("secondStart", secondStart);
+		return workflow;
 	}
 
 	private static ObjectNode aRequestTo(String path) {

@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import io.opencelium.common.transport.IfBranch;
@@ -18,6 +19,11 @@ import io.opencelium.core.tenant.TenantDocument;
  * the workflow version that the run uses, and the username of the sender as it was at the start. So it stays correct after
  * a change of the workflow and after a delete of the OpenCelium user. The same applies to the username of a stop. The
  * errors stay as they were too, with their messages.
+ * <p>
+ * The collection has 2 indexes. The unique one holds only the run records with a reservation of their workflow, so the
+ * database refuses a second reservation of the same workflow, whichever core instance writes it. The other one serves each
+ * query for the runs that wait or are open. It has the sequence of the waiting runs, and then the 2 fields that leave runs
+ * out. So the search for the next run reads neither the ended runs nor the runs that wait for their own workflow.
  *
  * @param id                the run ID: a random value that does not change and gives no access
  * @param workflowKey       the workflow key; the access level on this workflow decides who reads the run record
@@ -27,15 +33,17 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param startedByKind     the kind of the sender
  * @param startedByUsername the username of the sender at the start
  * @param senderId          the user ID of the sender, for the checks at the turn. The turn removes it, and so does a stop
- *                          before the turn. It stays in the run record of a run that passed its latest start time without a
- *                          turn, because no later write comes. {@code null} also in a run record of a version without a
- *                          turn. No response shows it.
- * @param state             the text of the {@link RunState}. A run without a turn keeps {@code waiting} also after its
- *                          latest start time, and a run keeps {@code waiting} or {@code running} also after the loss of its
- *                          process: the time gives the state then, and not a write.
+ *                          before the turn and the write of the end of a run that passed its latest start time without a
+ *                          turn. {@code null} also in a run record of a version without a turn. No response shows it.
+ * @param state             the text of the {@link RunState}. A run without a turn keeps {@code waiting} for some time after
+ *                          its latest start time, and a run keeps {@code waiting} or {@code running} for some time after
+ *                          the loss of its process: the time gives the state then, until
+ *                          {@link RunService#findWorkflowsWithAnOpenRun} writes it.
  * @param requestedAt       the time of the request that started the run
  * @param startBefore       the latest start time of the run
  * @param turnAt            the time at which the run got its turn; {@code null} for a run without one. No response shows it.
+ * @param reservedWorkflow  the workflow key while the run is the only one of its workflow that can be open: the turn writes
+ *                          it, and the write of the end removes it; {@code null} for each other run. No response shows it.
  * @param startedAt         the time at which the engine started to execute the order of the workflow; {@code null} for a
  *                          run that did not come to it
  * @param signOfLife        the last time at which the process with the run wrote that it has the run, at first the time of
@@ -55,10 +63,15 @@ import io.opencelium.core.tenant.TenantDocument;
  *                          field
  */
 @Document(RunDocument.COLLECTION)
+@CompoundIndex(name = "tenantId_reservedWorkflow_unique", def = "{ tenantId: 1, reservedWorkflow: 1 }", unique = true,
+		partialFilter = "{ reservedWorkflow: { $exists: true } }")
+@CompoundIndex(name = "tenantId_state_turnAt_requestedAt_id_workflowKey_startBefore",
+		def = "{ tenantId: 1, state: 1, turnAt: 1, requestedAt: 1, _id: 1, workflowKey: 1, startBefore: 1 }")
 record RunDocument(@Id String id, String tenantId, String workflowKey, String workflowName, Long workflowRevision,
 		String startedByKind, String startedByUsername, String senderId, String state, Instant requestedAt,
-		Instant startBefore, Instant turnAt, Instant startedAt, Instant signOfLife, Instant endedAt, StoredStop stop,
-		Map<String, StoredNode> nodes, List<StoredError> errors) implements TenantDocument {
+		Instant startBefore, Instant turnAt, String reservedWorkflow, Instant startedAt, Instant signOfLife,
+		Instant endedAt, StoredStop stop, Map<String, StoredNode> nodes, List<StoredError> errors)
+		implements TenantDocument {
 
 	static final String COLLECTION = "runs";
 
@@ -79,6 +92,8 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	static final String START_BEFORE = "startBefore";
 
 	static final String TURN_AT = "turnAt";
+
+	static final String RESERVED_WORKFLOW = "reservedWorkflow";
 
 	static final String STARTED_AT = "startedAt";
 

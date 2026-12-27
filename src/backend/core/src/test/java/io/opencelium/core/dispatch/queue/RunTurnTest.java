@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -28,9 +27,12 @@ import io.opencelium.core.monitoring.RunAtItsTurn;
 import io.opencelium.core.monitoring.RunError;
 import io.opencelium.core.monitoring.RunService;
 import io.opencelium.core.monitoring.StartedBy;
+import io.opencelium.core.monitoring.TurnDecision;
+import io.opencelium.core.monitoring.WaitingRun;
 import io.opencelium.core.workflow.WorkflowRevision;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -65,6 +67,8 @@ class RunTurnTest {
 	/** The text of each cause, which can hold a value of a workflow. */
 	private static final String TEXT = "text-" + UUID.randomUUID();
 
+	private final SecondStartRule rule = mock(SecondStartRule.class);
+
 	private final RunService runs = mock(RunService.class);
 
 	private final RunJobs jobs = mock(RunJobs.class);
@@ -74,11 +78,12 @@ class RunTurnTest {
 	/** The errors that the run record of each failed run gets. */
 	private final Map<String, List<RunError>> failed = new HashMap<>();
 
-	private final RunTurn turn = new RunTurn(runs, jobs, transport);
+	private final RunTurn turn = new RunTurn(rule, runs, jobs, transport);
 
 	@BeforeEach
 	void givePerDefaultEachRunItsTurnAndItsJobMessage() {
-		given(runs.giveTurn(anyString())).willAnswer(call -> Optional.of(aRun(call.getArgument(0))));
+		given(rule.giveTurn(any()))
+			.willAnswer(call -> new TurnDecision.Given(aRun(call.<WaitingRun>getArgument(0).run())));
 		willAnswer(call -> {
 			failed.put(call.getArgument(0), List.copyOf(call.<List<RunError>>getArgument(1)));
 			return null;
@@ -89,7 +94,7 @@ class RunTurnTest {
 
 	@Test
 	void giveGivesTheTransportTheJobMessageWhenTheRunHasNoError() {
-		turn.give(RUN);
+		turn.give(aWaiting(RUN));
 
 		assertThat(transport.jobMessages).containsExactly("job message of " + RUN);
 		assertThat(failed).as("the failed runs").isEmpty();
@@ -98,9 +103,9 @@ class RunTurnTest {
 	/** Another core instance gave the run its turn, or an OpenCelium user stopped it. */
 	@Test
 	void giveGivesTheTransportNothingWhenTheRunDoesNotGetItsTurn() {
-		given(runs.giveTurn(RUN)).willReturn(Optional.empty());
+		given(rule.giveTurn(aWaiting(RUN))).willReturn(new TurnDecision.NotWaiting());
 
-		turn.give(RUN);
+		turn.give(aWaiting(RUN));
 
 		assertThat(transport.jobMessages).as("the job messages").isEmpty();
 		assertThat(failed).as("the failed runs").isEmpty();
@@ -110,8 +115,8 @@ class RunTurnTest {
 	void giveFailsTheRunWithWorkflowNotFoundAndTheNextRunGoesOnWhenTheWorkflowDoesNotExist() {
 		given(jobs.make(aRun(RUN))).willReturn(new RunJob.WithoutAWorkflow());
 
-		turn.give(RUN);
-		turn.give(NEXT_RUN);
+		turn.give(aWaiting(RUN));
+		turn.give(aWaiting(NEXT_RUN));
 
 		assertThat(failed).as("the failed runs").containsOnlyKeys(RUN);
 		assertThat(failed.get(RUN)).as("the errors of the run").singleElement().satisfies(error -> {
@@ -126,10 +131,10 @@ class RunTurnTest {
 	/** The database gives no answer to the write of the turn. */
 	@Test
 	void giveGivesTheTransportNothingAndTheNextRunGoesOnWhenTheDatabaseFailsAtTheStartOfTheTurn(CapturedOutput output) {
-		given(runs.giveTurn(RUN)).willThrow(new DataAccessResourceFailureException(TEXT));
+		given(rule.giveTurn(aWaiting(RUN))).willThrow(new DataAccessResourceFailureException(TEXT));
 
-		turn.give(RUN);
-		turn.give(NEXT_RUN);
+		turn.give(aWaiting(RUN));
+		turn.give(aWaiting(NEXT_RUN));
 
 		assertThat(transport.jobMessages).as("the job messages").containsExactly("job message of " + NEXT_RUN);
 		assertThat(output.getAll()).as("the application log")
@@ -144,8 +149,8 @@ class RunTurnTest {
 		given(jobs.make(aRun(RUN))).willThrow(new IllegalStateException(TEXT));
 		willThrow(new DataAccessResourceFailureException(TEXT)).given(runs).failAtTheTurn(eq(RUN), anyList());
 
-		turn.give(RUN);
-		turn.give(NEXT_RUN);
+		turn.give(aWaiting(RUN));
+		turn.give(aWaiting(NEXT_RUN));
 
 		assertThat(transport.jobMessages).as("the job messages").containsExactly("job message of " + NEXT_RUN);
 		assertThat(output.getAll()).as("the application log")
@@ -161,8 +166,8 @@ class RunTurnTest {
 			throw fault.get();
 		});
 
-		turn.give(RUN);
-		turn.give(NEXT_RUN);
+		turn.give(aWaiting(RUN));
+		turn.give(aWaiting(NEXT_RUN));
 
 		assertOnlyAnInternalErrorOf(RUN, fault, output);
 		assertThat(transport.jobMessages).as("the job messages").containsExactly("job message of " + NEXT_RUN);
@@ -173,9 +178,9 @@ class RunTurnTest {
 	void giveFailsTheRunWithInternalErrorAndTheNextRunGoesOnWhenTheTransportHasAFault(Supplier<Throwable> fault,
 			CapturedOutput output) {
 		transport.fault = fault;
-		turn.give(RUN);
+		turn.give(aWaiting(RUN));
 		transport.fault = null;
-		turn.give(NEXT_RUN);
+		turn.give(aWaiting(NEXT_RUN));
 
 		assertOnlyAnInternalErrorOf(RUN, fault, output);
 		assertThat(transport.jobMessages).as("the job messages").containsExactly("job message of " + NEXT_RUN);
@@ -204,6 +209,10 @@ class RunTurnTest {
 		byte[] jobMessage = ("job message of " + run).getBytes(StandardCharsets.US_ASCII);
 		given(jobs.make(aRun(run)))
 			.willReturn(new RunJob.Ready(new WorkflowRevision("w-1", "Sync tickets", 2), jobMessage));
+	}
+
+	private static WaitingRun aWaiting(String run) {
+		return new WaitingRun(run, "w-1");
 	}
 
 	private static RunAtItsTurn aRun(String run) {

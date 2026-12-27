@@ -36,7 +36,8 @@ import io.opencelium.core.tenant.TenantRunner;
  * A thread of a run waits for no write. The start and the end of a run each start a write at once. The changes of the
  * nodes stay in memory for a short time, until {@link OpenRunRecords} asks for their write. The same call writes the signs
  * of life of the open runs. A change that the database did not accept stays too, also the one of the start or of the end.
- * The memory forgets a run when its end is in the run record. Nothing changes for a run that this process does not know.
+ * The memory forgets a run when its end is in the run record, and then the {@link RunEndListener} learns it. Nothing changes
+ * for a run that this process does not know.
  */
 final class EngineReports implements RunReports {
 
@@ -55,6 +56,8 @@ final class EngineReports implements RunReports {
 
 	private final ThreadFactory writeThreads;
 
+	private final RunEndListener ends;
+
 	/** Each run between the report of its start and the report of its end, by its run ID. No time removes a run from it. */
 	private final Map<String, StartedRun> startedRuns = new ConcurrentHashMap<>();
 
@@ -64,14 +67,18 @@ final class EngineReports implements RunReports {
 	 */
 	private final Map<String, RunWrites> openWrites = new ConcurrentHashMap<>();
 
-	/** @param writeThreads makes a thread for each write of a run record that no thread of a run must wait for */
+	/**
+	 * @param writeThreads makes a thread for each write of a run record that no thread of a run must wait for
+	 * @param ends         learns each end of a run after its write
+	 */
 	EngineReports(RunRepository runs, OpenRuns openRuns, TenantRunner tenantRunner, Clock clock,
-			ThreadFactory writeThreads) {
+			ThreadFactory writeThreads, RunEndListener ends) {
 		this.runs = runs;
 		this.openRuns = openRuns;
 		this.tenantRunner = tenantRunner;
 		this.clock = clock;
 		this.writeThreads = writeThreads;
+		this.ends = ends;
 	}
 
 	/**
@@ -205,6 +212,7 @@ final class EngineReports implements RunReports {
 		RunWrites writes = new RunWrites(run, tenant, tenantRunner, writeThreads, () -> {
 			if (write.getAsBoolean()) {
 				openWrites.remove(run);
+				ends.endIsStored();
 			}
 		});
 		openWrites.put(run, writes);

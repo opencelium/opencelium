@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
@@ -18,6 +19,8 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.convert.MongoConverter;
 import org.springframework.data.mongodb.core.convert.QueryMapper;
 import org.springframework.data.mongodb.core.convert.UpdateMapper;
+import org.springframework.data.mongodb.core.index.IndexDefinition;
+import org.springframework.data.mongodb.core.index.IndexResolver;
 import org.springframework.data.mongodb.core.mapping.MongoPersistentEntity;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -46,6 +49,11 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * <li>It refuses a new document of another tenant or of no tenant, and a change of the field
  * {@value TenantDocument#TENANT_ID}, so that a document never moves to another tenant.</li>
  * </ol>
+ * Before the first operation of the process on a collection in a database, this class makes the indexes that the document
+ * type declares with the index annotations of Spring Data. So a unique index protects the documents of each tenant, also in
+ * a database that appears after the start of core. While the database cannot make an index, each operation on the
+ * collection stops with that error. A document type without such an annotation gets no index here.
+ * <p>
  * No operation writes a value of its condition or of its change to the log. A read, a change and a delete map the
  * condition and the change with the mappers of the template and run on the collection itself, because the operations
  * of the template write each query and each change with its values at the level DEBUG, and a value of a tenant
@@ -321,7 +329,7 @@ public final class TenantDocuments {
 			throw new IllegalArgumentException("Cannot insert a " + type + " of the tenant '" + document.tenantId()
 					+ "': the current tenant is '" + tenant + "'.");
 		}
-		return storeOf(tenant).template().insert(document);
+		return storeOf(tenant, document.getClass()).template().insert(document);
 	}
 
 	/**
@@ -350,6 +358,8 @@ public final class TenantDocuments {
 	 * @throws IllegalArgumentException when the change sets, removes or renames the field
 	 *                                  {@value TenantDocument#TENANT_ID}, or renames another field to it, and when
 	 *                                  the change has array filters, which this access does not apply
+	 * @throws org.springframework.dao.DuplicateKeyException when a unique index refuses the change; the document is then as
+	 *                                                       it was
 	 */
 	public <T extends TenantDocument> Optional<T> findAndModify(Class<T> type, Criteria condition, Update change) {
 		Objects.requireNonNull(change, "change");
@@ -391,7 +401,7 @@ public final class TenantDocuments {
 		TenantId tenant = currentTenant.get();
 		// The condition stays a separate clause: a tenant ID in it can narrow the result, never widen it.
 		Query query = new Query(where(TenantDocument.TENANT_ID).is(tenant.value()).andOperator(condition));
-		Store store = storeOf(tenant);
+		Store store = storeOf(tenant, type);
 		return new Scope(store, store.mapQuery(type, query));
 	}
 
@@ -441,20 +451,42 @@ public final class TenantDocuments {
 				&& (name.equals(TenantDocument.TENANT_ID) || name.startsWith(TenantDocument.TENANT_ID + "."));
 	}
 
-	private Store storeOf(TenantId tenant) {
-		return stores.computeIfAbsent(connections.resolve(tenant), connection -> Store.of(new MongoTemplate(
+	/** The only way to a store, so no operation comes before the indexes of its collection. */
+	private Store storeOf(TenantId tenant, Class<? extends TenantDocument> type) {
+		Store store = stores.computeIfAbsent(connections.resolve(tenant), connection -> Store.of(new MongoTemplate(
 				MongoClientFactory.databaseFactory(clients.clientFor(connection), connection.databaseName()))));
+		store.makeTheIndexesOf(type);
+		return store;
 	}
 
 	/**
 	 * The template of 1 database with the mappers of its converter. The mappers give a condition and a change the same
 	 * form in the database that the operations of the template give them.
+	 *
+	 * @param indexes     reads the index annotations of a document type
+	 * @param withIndexes each document type whose collection has its indexes in this database
 	 */
-	private record Store(MongoTemplate template, QueryMapper queries, UpdateMapper changes) {
+	private record Store(MongoTemplate template, QueryMapper queries, UpdateMapper changes, IndexResolver indexes,
+			Set<Class<?>> withIndexes) {
 
 		static Store of(MongoTemplate template) {
 			MongoConverter converter = template.getConverter();
-			return new Store(template, new QueryMapper(converter), new UpdateMapper(converter));
+			return new Store(template, new QueryMapper(converter), new UpdateMapper(converter),
+					IndexResolver.create(converter.getMappingContext()), ConcurrentHashMap.newKeySet());
+		}
+
+		/**
+		 * Returns when the collection has each index. 2 first operations at the same time both ask the database, which makes
+		 * an index 1 time and lets the 2 of them wait for it. After a failure, the next operation asks again.
+		 */
+		void makeTheIndexesOf(Class<? extends TenantDocument> type) {
+			if (withIndexes.contains(type)) {
+				return;
+			}
+			for (IndexDefinition index : indexes.resolveIndexFor(type)) {
+				template.indexOps(type).createIndex(index);
+			}
+			withIndexes.add(type);
 		}
 
 		Document mapQuery(Class<?> type, Query query) {

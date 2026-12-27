@@ -23,14 +23,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WRL-04. **Status:** done
 
 ## Task 6: feat(core): start a run with wait after the open run
-- **Criteria:** WRL-06
-- **Read:** plan: decisions 1, 3, 5, Modules and packages, Interfaces and contracts (the run record), Risks; architecture: 3.4, 6.3, 6.6, 6.9, decisions 11, 15, 16, 25, 83; design guide: rule 3
-- **Function:** With `wait`, only 1 run of a workflow is open, also with 2 core instances and after a crash.
-- **Tests:** SecondStartWaitIntegrationTest, SecondStartWaitInstancesTest (full application, `core.dispatch.queue`); CalculatedEndIntegrationTest (full application, `core.monitoring`); TenantIndexesIntegrationTest (full application, `core.tenant`)
-- **Hand test:** 1. Save a workflow of 10 seconds with `wait` and start it 2 times; expect 1 run with `running`. 2. Start another workflow; expect that it runs immediately. 3. Start the first workflow 2 times and end core with `kill -9`. 4. Start core; after 6 minutes, expect `process-ended` and the start of the second run.
-- **Size:** approximately 400 lines
-- **Depends on:** tasks 1, 4
-- **Status:** in work
+- **Criteria:** WRL-06. **Status:** done
 
 ## Task 7: feat(core): refuse a start with skip during an open run
 - **Criteria:** WRL-07

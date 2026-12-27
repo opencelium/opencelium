@@ -31,8 +31,8 @@ public interface RunStopService {
 	 * @throws org.springframework.security.core.AuthenticationException when the sender has a sufficient access level and
 	 *                                                                   was deleted after its login
 	 * @throws org.springframework.data.mapping.MappingException         when the stored run record is damaged
-	 * @throws IllegalStateException                                     when a stored value of the run record or a stored
-	 *                                                                   ACL entry of the workflow is unreadable
+	 * @throws IllegalStateException                                     when a stored ACL entry of the workflow is
+	 *                                                                   unreadable
 	 */
 	RunStopResult stop(UserPrincipal sender, String run);
 

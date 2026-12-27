@@ -1,6 +1,7 @@
 package io.opencelium.core.workflow.store;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,7 @@ import io.opencelium.core.share.move.MovableResources;
 import io.opencelium.core.share.move.NameRevision;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.variables.use.UsingWorkflow;
+import io.opencelium.core.workflow.shared.SecondStart;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
@@ -30,13 +32,13 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * The workflows collection, limited to the workflows of the current tenant: each operation goes through the
  * tenant-document access, so a workflow of another tenant looks like a workflow that does not exist. The read of 1
  * workflow carries the access condition of the access control, so the nodes of a workflow without access for the
- * OpenCelium user never leave the database. The only exception is the read for the turn of a run, which serves no request
- * of an OpenCelium user.
+ * OpenCelium user never leave the database. The only exceptions are the 2 reads for the turn of a run, which serve no
+ * request of an OpenCelium user.
  * <p>
  * Only the 2 reads of 1 workflow give its draft. The lists, the reads of the ACL entries, the read for a run record, the
- * reads of the move and the reads for the global variables name the few fields that they need, and the 2 replaces and
- * the delete give no document. Thus a draft of some megabytes stays in the database, and a damaged draft stops none of
- * these operations.
+ * read of the second starts, the reads of the move and the reads for the global variables name the few fields that they
+ * need, and the 2 replaces and the delete give no document. Thus a draft of some megabytes stays in the database, and a
+ * damaged draft stops none of these operations.
  * <p>
  * The reads for the global variables carry the access condition for the access level {@code view}, the one of a read of a
  * workflow, or its opposite. So they give no key and no name of a workflow that the OpenCelium user cannot read, but only
@@ -103,6 +105,32 @@ class WorkflowRepository implements MovableResources {
 	 */
 	Optional<WorkflowDocument> findByKeyWithoutAccessLevel(String key) {
 		return documents.findOne(WorkflowDocument.class, where(WorkflowDocument.ID).is(key));
+	}
+
+	/**
+	 * Reads only the choice for the second start of some workflows, without an examination of an access level, as
+	 * {@link #findByKeyWithoutAccessLevel} does.
+	 *
+	 * @param keys the workflow keys
+	 * @return the choice by the workflow key, without the workflows that have none or an unknown one
+	 */
+	Map<String, SecondStart> findSecondStarts(Collection<String> keys) {
+		if (keys.isEmpty()) {
+			return Map.of();
+		}
+		Map<String, SecondStart> choices = new HashMap<>();
+		documents
+			.findFields(WorkflowDocument.class, where(WorkflowDocument.ID).in(keys), Sort.unsorted(),
+					WorkflowDocument.SETTINGS + "." + StoredSettings.SECOND_START)
+			.forEach(fields -> secondStartOf(fields)
+				.ifPresent(choice -> choices.put(fields.getString(WorkflowDocument.ID), choice)));
+		return choices;
+	}
+
+	private static Optional<SecondStart> secondStartOf(Document fields) {
+		return fields.get(WorkflowDocument.SETTINGS) instanceof Document settings
+				&& settings.get(StoredSettings.SECOND_START) instanceof String text ? SecondStart.of(text)
+						: Optional.empty();
 	}
 
 	/**
