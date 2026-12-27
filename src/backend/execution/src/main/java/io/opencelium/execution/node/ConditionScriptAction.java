@@ -59,6 +59,8 @@ public final class ConditionScriptAction {
 	 *                  IF outside a LOOP
 	 * @param values    the values that the IF reads
 	 * @return the truth value, or the errors of all incorrect inputs together, or the error of the script
+	 * @throws java.util.concurrent.CancellationException when an interrupt of the thread ends the fill, and as
+	 *                                                    {@link ScriptRunner#run} describes it
 	 */
 	public ConditionScriptResult execute(PreparedConditionScript condition, List<Integer> round, RunValues values) {
 		NodeErrors errors = new NodeErrors(condition.alias(), condition.path(), round);

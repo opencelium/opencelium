@@ -15,4 +15,9 @@ sealed interface RunResult {
 
 	}
 
+	/** The workflow run stopped before the start of the code, so the code did not run. */
+	record Stopped() implements RunResult {
+
+	}
+
 }

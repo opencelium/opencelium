@@ -12,6 +12,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongFunction;
 import java.util.function.LongSupplier;
 
@@ -187,17 +188,23 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 		};
 	}
 
-	/** The thread of the sandbox asks for the inputs, so a script that waits for its memory holds no text of them. */
+	/**
+	 * The thread of the sandbox asks for the inputs, so a script that waits for its memory holds no text of them. The same
+	 * thread reads the stop, so the memory and the thread go to the next script immediately.
+	 */
 	@Override
-	public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs) {
+	public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs,
+			BooleanSupplier stopped) {
 		if (!(script instanceof QuickJsScript(byte[] bytecode, ScriptLimits limits))) {
 			throw new IllegalArgumentException("This script engine did not prepare the script.");
 		}
 		long scriptBytes = memoryOfAScript(limits);
-		return switch (inASandbox(() -> QuickJsRun.of(bytecode, timeZone, inputs, scriptBytes), scriptBytes,
-				limits.maxScriptTime(), WaitBudget.withoutALimit())) {
+		return switch (inASandbox(() -> QuickJsRun.of(bytecode, timeZone, inputs, stopped, scriptBytes),
+				scriptBytes, limits.maxScriptTime(), WaitBudget.withoutALimit())) {
 			case WorkResult.Done(RunResult.Ended(ScriptOutcome outcome)) -> outcome;
 			case WorkResult.Done(RunResult.AboveMemory _) -> aboveTheMemory(limits);
+			case WorkResult.Done(RunResult.Stopped _) ->
+				throw new CancellationException("The workflow run stopped before the start of the script.");
 			case WorkResult.AboveTime() -> new ScriptOutcome.AboveLimit(Limit.TIME, limits.maxScriptSeconds());
 			case WorkResult.NotStarted() ->
 				throw new IllegalStateException("A script that can wait without a limit did not start.");

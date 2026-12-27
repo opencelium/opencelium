@@ -87,7 +87,7 @@ class QuickJsRunLimitsTest {
 		PreparedScript script = prepared(ENGINE, ENDLESS_CODE, 2, 64);
 		long start = System.nanoTime();
 
-		ScriptOutcome outcome = ENGINE.run(script, UTC, inputsOf("{}"));
+		ScriptOutcome outcome = ENGINE.run(script, UTC, inputsOf("{}"), () -> false);
 
 		Duration time = Duration.ofNanos(System.nanoTime() - start);
 		assertEquals(new ScriptOutcome.AboveLimit(Limit.TIME, 2), outcome);
@@ -121,7 +121,8 @@ class QuickJsRunLimitsTest {
 	void runGivesTheMemoryLimitWhenOnlyTheInputsFillTheMemory() {
 		PreparedScript script = prepared(ENGINE, "return tickets.length;", 30, 32, "tickets");
 
-		ScriptOutcome outcome = ENGINE.run(script, UTC, inputsOf("{\"tickets\":[" + "{},".repeat(2_000_000) + "{}]}"));
+		ScriptOutcome outcome = ENGINE.run(script, UTC, inputsOf("{\"tickets\":[" + "{},".repeat(2_000_000) + "{}]}"),
+				() -> false);
 
 		assertEquals(new ScriptOutcome.AboveLimit(Limit.MEMORY, 32), outcome);
 	}
@@ -139,8 +140,8 @@ class QuickJsRunLimitsTest {
 				return 5;""", 30, 32, "isTheEnd");
 
 		assertEquals(new ScriptOutcome.AboveLimit(Limit.MEMORY, 32),
-				ENGINE.run(script, UTC, inputsOf("{\"isTheEnd\":true}")));
-		assertEquals(FIVE, ENGINE.run(script, UTC, inputsOf("{\"isTheEnd\":false}")));
+				ENGINE.run(script, UTC, inputsOf("{\"isTheEnd\":true}"), () -> false));
+		assertEquals(FIVE, ENGINE.run(script, UTC, inputsOf("{\"isTheEnd\":false}"), () -> false));
 	}
 
 	/**
@@ -162,9 +163,11 @@ class QuickJsRunLimitsTest {
 	void runGivesTheResultOfAnotherScriptDuringTheWorkWithoutAnEndWhenBothHaveTheirMemory() throws Exception {
 		PreparedScript small = prepared(ENGINE, SMALL_CODE, 1, 128);
 		PreparedScript endless = prepared(ENGINE, ENDLESS_CODE, 3, 128);
-		RunningCall<ScriptOutcome> first = RunningCall.start(() -> ENGINE.run(endless, UTC, inputsOf("{}"))).untilItWaits();
+		RunningCall<ScriptOutcome> first = RunningCall
+			.start(() -> ENGINE.run(endless, UTC, inputsOf("{}"), () -> false))
+			.untilItWaits();
 
-		ScriptOutcome second = ENGINE.run(small, UTC, inputsOf("{}"));
+		ScriptOutcome second = ENGINE.run(small, UTC, inputsOf("{}"), () -> false);
 
 		assertFalse(first.hasEnded(), "the first script ended before the second one");
 		assertEquals(FIVE, second);
@@ -173,7 +176,7 @@ class QuickJsRunLimitsTest {
 
 	/** Prepares and runs a code without inputs. */
 	private static ScriptOutcome run(QuickJsScriptEngine engine, String code, int seconds, int memoryMb) {
-		return engine.run(prepared(engine, code, seconds, memoryMb), UTC, inputsOf("{}"));
+		return engine.run(prepared(engine, code, seconds, memoryMb), UTC, inputsOf("{}"), () -> false);
 	}
 
 	private static PreparedScript prepared(QuickJsScriptEngine engine, String code, int seconds, int memoryMb,

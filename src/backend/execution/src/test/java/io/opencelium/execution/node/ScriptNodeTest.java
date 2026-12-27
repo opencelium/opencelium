@@ -12,6 +12,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.ocel.RunValues;
 import io.opencelium.execution.script.ScriptLimits;
@@ -216,7 +217,7 @@ class ScriptNodeTest {
 
 	private static ScriptNodeAction actionWith(FakeRunScriptEngine engine) {
 		return new ScriptNodeAction(CalculationFixture.calculation(),
-				new ScriptRunner(engine, new ScriptLimits(5, 128), UTC));
+				new ScriptRunner(engine, new ScriptLimits(5, 128), UTC, new RunStop()));
 	}
 
 	private static ScriptNodeResult execute(FakeRunScriptEngine engine, String inputs, RunValues values) {

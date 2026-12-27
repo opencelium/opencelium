@@ -1,5 +1,7 @@
 package io.opencelium.execution.node;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import io.opencelium.execution.node.RunFill.Outcome;
@@ -26,6 +28,9 @@ final class FieldScripts {
 	/** {@code null} until a script or its result is above a limit. */
 	private Outcome.IncorrectScript aboveALimit;
 
+	/** The errors of the scripts that ran until now, in the order of their runs. */
+	private final List<NodeError> errorsOfTheScripts = new ArrayList<>();
+
 	/**
 	 * @param scripts     runs the scripts of the run
 	 * @param calculation reads the result of a script, because the value can need many times the memory of its text
@@ -43,8 +48,14 @@ final class FieldScripts {
 	 * @param script the script of a field
 	 * @param run    gives the values of its inputs
 	 * @param errors has no error yet, and gets the ones of this script
+	 * @throws java.util.concurrent.CancellationException when the script does not start because of the stop of the run, and
+	 *                                                    also as {@link ScriptRunner#run} describes it
 	 */
 	Outcome outcomeOf(OpenValue.OfScript script, RunFill run, NodeErrors errors) {
+		// After a script above a limit, this one does not start in each case, so the stop does not prevent it.
+		if (aboveALimit == null) {
+			scripts.refuseAfterTheStop();
+		}
 		Map<String, Object> inputs = ScriptInputs.filled(script.inputs(), run, errors);
 		if (!errors.isEmpty()) {
 			return new Outcome.IncorrectScript(errors.list());
@@ -52,7 +63,7 @@ final class FieldScripts {
 		if (aboveALimit != null) {
 			return aboveALimit;
 		}
-		return switch (scripts.run(script.code(), inputs)) {
+		Outcome outcome = switch (scripts.run(script.code(), inputs)) {
 			case ScriptOutcome.Returned(String json) -> valueOf(json, script, errors);
 			case ScriptOutcome.AboveLimit limit -> {
 				aboveALimit = withoutAValue(script, limit, errors);
@@ -60,6 +71,16 @@ final class FieldScripts {
 			}
 			case ScriptOutcome.NoValue reason -> withoutAValue(script, reason, errors);
 		};
+		errorsOfTheScripts.addAll(errors.list());
+		return outcome;
+	}
+
+	/**
+	 * @return the error of each script that ran and gave no value for its field, also of one whose field was not examined
+	 *         yet; empty when each of them gave a value
+	 */
+	List<NodeError> errors() {
+		return List.copyOf(errorsOfTheScripts);
 	}
 
 	private Outcome valueOf(String json, OpenValue.OfScript script, NodeErrors errors) {

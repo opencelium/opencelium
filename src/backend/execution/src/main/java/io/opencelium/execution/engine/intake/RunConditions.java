@@ -22,7 +22,8 @@ import io.opencelium.execution.path.Pauses;
  * Calculates the conditions of 1 run for its flow, with the values of the run: an expression with the calculation, and a
  * script with the script runner of the run. After a condition, it also tells the execution data which nodes do not execute,
  * so that the run deletes the values that only they read. An IF without a truth value ends the run, so the values then stay
- * until this end. The stop of the run ends an open condition, and no condition starts after it.
+ * until this end. The stop of the run ends an open calculation, and no condition starts after it. An open script comes to its
+ * end: its error is an error of the IF, but its truth value selects no branch.
  */
 final class RunConditions implements ConditionCalculation {
 
@@ -73,6 +74,7 @@ final class RunConditions implements ConditionCalculation {
 				};
 			case ReadyCondition.OfScript script ->
 				switch (script.action().execute(script.prepared(), RequestNodes.NO_ROUND, values)) {
+					case ConditionScriptResult.TruthValue _ when stop.isSet() -> new ConditionOutcome.Stopped();
 					case ConditionScriptResult.TruthValue(boolean value) -> withTheTruthValue(value, entry);
 					case IncorrectNode incorrect -> new ConditionOutcome.Failed(
 							incorrect.errors().stream().map(PartErrors::of).toList());

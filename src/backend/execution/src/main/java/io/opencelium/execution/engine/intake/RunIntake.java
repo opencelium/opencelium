@@ -37,8 +37,8 @@ public final class RunIntake {
 	private static final Log LOG = LogFactory.getLog(RunIntake.class);
 
 	/**
-	 * The longest wait for the open requests at the end of the process. Most external systems give their response in this
-	 * time, and an operator does not wait too long for the end of the application.
+	 * The longest wait for the open requests and scripts at the end of the process. Most external systems give their response
+	 * in this time, and an operator does not wait too long for the end of the application.
 	 */
 	private static final Duration LONGEST_WAIT_AT_THE_END_OF_THE_PROCESS = Duration.ofSeconds(30);
 
@@ -119,9 +119,9 @@ public final class RunIntake {
 	/**
 	 * Stops 1 run, because an OpenCelium user wants it. The call does not wait for the end of the run, which comes as a
 	 * report. A run whose flow did not start yet sends nothing, and the report of its end is its only one. When the
-	 * examination of its workflow finds mistakes, this report has them too. Each other run starts no new node and sends no new
-	 * request, but an open request comes to its end. A second stop changes nothing. A stop of a run that the engine does not
-	 * have, or not any more, has no effect.
+	 * examination of its workflow finds mistakes, this report has them too. Each other run starts no new node and no new
+	 * script, and it sends no new request, but an open request or script comes to its end. A second stop changes nothing. A
+	 * stop of a run that the engine does not have, or not any more, has no effect.
 	 *
 	 * @param run the run ID
 	 */
@@ -133,15 +133,16 @@ public final class RunIntake {
 	}
 
 	/**
-	 * Stops open runs for a reason of their process. No new node of these runs starts, and no new request goes out, but an
-	 * open request comes to its end. A run that waits for its start sends nothing. Each run gives the report of its end: with
-	 * this reason, or with an earlier one.
+	 * Stops open runs for a reason of their process. No new node and no new script of these runs starts, and no new request
+	 * goes out, but an open request or script comes to its end. A run that waits for its start sends nothing. Each run gives
+	 * the report of its end: with this reason, or with an earlier one.
 	 * <ul>
 	 * <li>{@link ProcessStopReason#PROCESS_ENDED}: the call waits until each of the runs ended, 30 seconds or less. The end of
-	 * each run is reported before the return of the call. A run whose request is still open after 30 seconds ends then, and
-	 * also a run whose thread did not work until then. Its key is closed, and it gives no report later.</li>
-	 * <li>{@link ProcessStopReason#DATABASE_LOST}: the call returns at once. Each run ends with its last request, also when
-	 * this takes longer than 30 seconds. A run that waits for its start ends with the next work of its thread.</li>
+	 * each run is reported before the return of the call. A run whose request or script is still open after 30 seconds ends
+	 * then, and also a run whose thread did not work until then. Its key is closed, and it gives no report later.</li>
+	 * <li>{@link ProcessStopReason#DATABASE_LOST}: the call returns at once. Each run ends with its last open request or
+	 * script, also when this takes longer than 30 seconds. A run that waits for its start ends with the next work of its
+	 * thread.</li>
 	 * </ul>
 	 *
 	 * @param runs   selects the runs by their run ID; each other run continues
@@ -220,7 +221,7 @@ public final class RunIntake {
 		// Without a result, the latest start time came during the examination.
 		Optional<List<ReportedError>> mistakes;
 		try {
-			scripts = preparation.scriptsOf(message);
+			scripts = preparation.scriptsOf(message, open.stopSign().ofTheRequests());
 			mistakes = preparation.errorsOf(message, scripts, clock);
 		}
 		catch (RuntimeException | Error defect) {

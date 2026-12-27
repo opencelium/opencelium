@@ -206,7 +206,7 @@ public final class NodeFixture {
 
 	/** @return the script runner of a run with the default limits of a script and with the time zone UTC */
 	public static Optional<ScriptRunner> scriptsIn(RunScriptEngine engine) {
-		return Optional.of(new ScriptRunner(engine, new ScriptLimits(5, 128), UTC));
+		return Optional.of(new ScriptRunner(engine, new ScriptLimits(5, 128), UTC, new RunStop()));
 	}
 
 	/** @return the node outside a LOOP after a preparation and a fill that find no error */

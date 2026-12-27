@@ -16,6 +16,7 @@ import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.Step;
+import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
@@ -119,7 +120,7 @@ class RunPreparationLoadTest {
 	}
 
 	private List<ReportedError> errorsOf(JobMessage message) {
-		return preparation.errorsOf(message, preparation.scriptsOf(message), AN_HOUR_BEFORE).orElseThrow();
+		return preparation.errorsOf(message, preparation.scriptsOf(message, new RunStop()), AN_HOUR_BEFORE).orElseThrow();
 	}
 
 }

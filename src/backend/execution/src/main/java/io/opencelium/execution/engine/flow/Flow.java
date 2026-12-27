@@ -24,10 +24,11 @@ import io.opencelium.execution.path.Pauses;
  * <li>A Parallel gives each of its branches a thread of its own, and the next entry waits for the end of all of them.</li>
  * </ul>
  * The first error stops the full run, also when it is in 1 branch of a Parallel: no new node starts in any branch. Nothing
- * interrupts an open request, because nobody knows if the external system already did its work. A node that is open then gets
- * its usual result, and the run ends after it. But a node that has 1 more request to send, or that still calculates, is
- * stopped. An OpenCelium user, the process and the end of the longest run time can stop the run too, and the same applies
- * then.
+ * interrupts an open request, because nobody knows if the external system already did its work, and nothing interrupts an
+ * open script. A node that is open then gets its usual result, and the run ends after it. But a node that has 1 more request
+ * to send, that still calculates or whose script did not start, is stopped. The same applies to an IF whose script gives a
+ * truth value after the error. An OpenCelium user, the process and the end of the longest run time can stop the run too, and
+ * the same applies then.
  * <p>
  * An order can have very many entries that wait for nothing, for example each IF with a small condition. So each thread of
  * the flow gives the threads of the other runs time between 2 entries, but not more often than each millisecond.
@@ -192,7 +193,7 @@ public final class Flow {
 
 	/**
 	 * Starts all branches and waits for the end of each branch that started, also when a later one gets no thread. Nothing
-	 * ends this wait before that, because the run must not end before its open requests.
+	 * ends this wait before that, because the run must not end before its open requests and scripts.
 	 */
 	private void executeParallel(OrderEntry.Parallel parallel, Pauses pauses) {
 		reports.nodeStarted(run, parallel.alias());

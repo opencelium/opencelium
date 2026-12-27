@@ -4,6 +4,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongFunction;
 
 /**
@@ -40,6 +41,10 @@ public interface RunScriptEngine {
 	 * <p>
 	 * The caller waits until the script engine has the memory for the script and a free thread. This wait does not count as
 	 * the time of the script.
+	 * <p>
+	 * No script of a stopped workflow run starts. The script engine reads the stop after the waits and after the question for
+	 * the inputs, directly before the start of the code. So a script that waits at the stop ends only at its turn. A script
+	 * that started comes to its end, also when the workflow run stops during it.
 	 *
 	 * @param script   a script that this script engine prepared
 	 * @param timeZone the time zone from the applied settings of the workflow: a time zone with a name, or only an offset
@@ -47,12 +52,16 @@ public interface RunScriptEngine {
 	 *                 script, so the script engine asks for it 1 time when the script has its memory, possibly on another
 	 *                 thread. It gives the most characters that the text can have. Nothing comes back for a longer text, and
 	 *                 the script is then above its memory limit without a start of the code.
+	 * @param stopped  gives {@code true} when no script of the workflow run must start any more. The script engine
+	 *                 possibly asks it on another thread.
 	 * @return the value that the code returns, as {@code JSON.stringify} writes it, or why the script gave none. The code can
 	 *         change the objects of JavaScript that write this text and its own error, so the text is possibly no JSON, the
 	 *         error name possibly no name of JavaScript, and the line possibly outside the code.
-	 * @throws CancellationException as {@link ScriptEngine#check} throws it
+	 * @throws CancellationException as {@link ScriptEngine#check} throws it. Also when the workflow run stopped before the
+	 *                               start of the code; the thread of the caller then has no interrupt flag.
 	 * @throws IllegalStateException as {@link ScriptEngine#check} throws it
 	 */
-	ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs);
+	ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs,
+			BooleanSupplier stopped);
 
 }

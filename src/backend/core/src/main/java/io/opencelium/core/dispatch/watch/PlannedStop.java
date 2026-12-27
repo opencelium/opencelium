@@ -7,8 +7,8 @@ import io.opencelium.execution.engine.ProcessStopReason;
 import io.opencelium.execution.engine.intake.RunIntake;
 
 /**
- * Ends the open runs of this process at the end of the Spring context: the engine lets the open requests end, and then the
- * run records get their last states. A process without an open run ends at once.
+ * Ends the open runs of this process at the end of the Spring context: the engine lets the open requests and scripts end, and
+ * then the run records get their last states. A process without an open run ends at once.
  */
 final class PlannedStop implements SmartLifecycle {
 

@@ -232,10 +232,10 @@ The flow makes no graph. A save refuses a reference to a node that is not earlie
 
 **The stop procedure.** 1 procedure applies to each reason: a failed node, an internal error, a stop by an OpenCelium user, and a limit of the run.
 
-1. No new node and no new round starts.
+1. No new node, no new round and no new script starts.
 2. The engine sends no new request. A request that waits for a free place does not go out. The same applies to the next page of a list and to the request after an authentication step.
 3. An open calculation and its wait for memory end.
-4. An open request can end. If the engine stops a `POST` request, nobody knows if the other system received it.
+4. An open request can end. If the engine stops a `POST` request, nobody knows if the other system received it. An open script can end too.
 5. The run gets the state `failed` or `stopped`. When the procedure prevents nothing, the run keeps the state of its usual end.
 
 A stop of the application is not the end of a run ([section 14](#14-the-working-files-a-restart-and-a-crash)).

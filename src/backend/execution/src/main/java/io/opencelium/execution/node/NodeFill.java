@@ -3,6 +3,8 @@ package io.opencelium.execution.node;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.function.Supplier;
 
 import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.ocel.CalculationLimits;
@@ -19,12 +21,15 @@ final class NodeFill {
 
 	private final NodeFields fields;
 
+	private final RunFill run;
+
 	private final NodeErrors errors;
 
 	private final NodeTexts texts;
 
 	private NodeFill(String alias, String path, List<Integer> round, NodeFields fields, RunFill run) {
 		this.fields = fields;
+		this.run = run;
 		this.errors = new NodeErrors(alias, path, round);
 		this.texts = NodeTexts.ofAFill(fields.placeholders(), run, errors);
 	}
@@ -39,22 +44,46 @@ final class NodeFill {
 	/**
 	 * @param scripts runs the scripts of the run; empty when the engine has no script engine
 	 * @return the node for its send, or its errors
-	 * @throws java.util.concurrent.CancellationException as {@link NodeAction#fill} describes it
-	 * @throws IllegalStateException                      as {@link NodeAction#fill} describes it
+	 * @throws CancellationException as {@link NodeAction#fill} describes it
+	 * @throws IllegalStateException as {@link NodeAction#fill} describes it
 	 */
 	static NodeFillResult of(PreparedNode node, List<Integer> round, RunValues values, Calculation calculation,
 			Optional<ScriptRunner> scripts) {
 		return switch (node) {
 			case PreparedRequestNode fixed -> new FilledRequestNode(fixed.alias(), fixed.path(), round, fixed.request(),
 					fixed.filledRequest(), fixed.limits());
-			case OpenRequestNode open ->
-				beforeTheSend(open, open.fields(), open.calculationLimits(), round, values, calculation, scripts)
-					.requestNode(open, round, values);
-			case PreparedOperationNode operation ->
-				beforeTheSend(operation, operation.fields(), operation.calculationLimits(), round, values, calculation,
-						scripts)
-					.operationNode(operation, round);
+			case OpenRequestNode open -> {
+				NodeFill fill = beforeTheSend(open, open.fields(), open.calculationLimits(), round, values, calculation,
+						scripts);
+				yield fill.withTheErrorsOfTheScripts(() -> fill.requestNode(open, round, values));
+			}
+			case PreparedOperationNode operation -> {
+				NodeFill fill = beforeTheSend(operation, operation.fields(), operation.calculationLimits(), round, values,
+						calculation, scripts);
+				yield fill.withTheErrorsOfTheScripts(() -> fill.operationNode(operation, round));
+			}
 		};
+	}
+
+	/**
+	 * Does the examination of all fields. When something ends it before the last field, for example the stop of the run, a
+	 * script of the node possibly has an error already. The node is then incorrect in each case, so this error must not get
+	 * lost.
+	 *
+	 * @throws CancellationException when something ends the examination, and no script of the node has an error
+	 */
+	private NodeFillResult withTheErrorsOfTheScripts(Supplier<NodeFillResult> examination) {
+		try {
+			return examination.get();
+		}
+		catch (CancellationException ended) {
+			List<NodeError> ofTheScripts = run.errorsOfTheScripts();
+			if (ofTheScripts.isEmpty()) {
+				throw ended;
+			}
+			errors.addAll(ofTheScripts);
+			return new IncorrectNode(errors.list());
+		}
 	}
 
 	/**
@@ -63,8 +92,8 @@ final class NodeFill {
 	 *
 	 * @param node a node that {@link #of} gave, so its URL has an address of each secret
 	 * @return the node with its request, or its errors
-	 * @throws java.util.concurrent.CancellationException as {@link NodeAction#send} describes it
-	 * @throws IllegalStateException                      as {@link NodeAction#send} describes it
+	 * @throws CancellationException as {@link NodeAction#send} describes it
+	 * @throws IllegalStateException as {@link NodeAction#send} describes it
 	 */
 	static NodeFillResult withTheSecrets(SecretRequestNode node, Calculation calculation) {
 		NodeFields fields = node.fields();

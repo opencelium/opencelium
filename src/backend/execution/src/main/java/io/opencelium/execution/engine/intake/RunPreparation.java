@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunLimits;
+import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.node.NodeAction;
 import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.script.ScriptLimits;
@@ -43,13 +44,14 @@ public final class RunPreparation {
 	 * reports it for each workflow with a script, so no script runs then.
 	 *
 	 * @param message the data of the run, with the limits of its scripts and their time zone
+	 * @param stop    the stop of the run, after which no script starts
 	 * @return the script runner, which has no script yet; empty when the host application has no script engine
 	 */
-	Optional<ScriptRunner> scriptsOf(JobMessage message) {
+	Optional<ScriptRunner> scriptsOf(JobMessage message, RunStop stop) {
 		RunLimits limits = message.limits();
 		ZoneId timeZone = RunTimeZone.of(message).orElse(ZoneOffset.UTC);
 		return scriptEngine.map(engine -> new ScriptRunner(engine,
-				new ScriptLimits(limits.maxScriptSeconds(), limits.maxScriptMemoryMb()), timeZone));
+				new ScriptLimits(limits.maxScriptSeconds(), limits.maxScriptMemoryMb()), timeZone, stop));
 	}
 
 	/**

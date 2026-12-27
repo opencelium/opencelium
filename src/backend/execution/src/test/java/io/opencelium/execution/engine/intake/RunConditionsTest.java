@@ -80,7 +80,7 @@ class RunConditionsTest {
 	void calculateEndsTheReadsOfTheIfAndOfTheOtherBranchWhenAScriptReturnsATruthValue(boolean value) {
 		ConditionScriptAction action = new ConditionScriptAction(CalculationFixture.calculation(),
 				new ScriptRunner(FakeRunScriptEngine.returning(String.valueOf(value)), new ScriptLimits(5, 128),
-						ZoneOffset.UTC));
+						ZoneOffset.UTC, new RunStop()));
 		NodeInput node = new NodeInput("if_1", "/draft/nodes/if_1",
 				Map.of("type", "if", "condition",
 						valueOf(scriptOf("return limit === 5;", "{ \"limit\": \"{#global.limit}\" }"))),

@@ -11,6 +11,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.script.ScriptLimits;
 import io.opencelium.execution.script.ScriptOutcome;
@@ -348,7 +349,7 @@ class QuickJsFailureTest {
 	}
 
 	private static ScriptOutcome run(String code) {
-		return new ScriptRunner(ENGINE, LIMITS, UTC).run(code, Map.of("title", HIDDEN));
+		return new ScriptRunner(ENGINE, LIMITS, UTC, new RunStop()).run(code, Map.of("title", HIDDEN));
 	}
 
 }

@@ -155,8 +155,8 @@ class QuickJsRunTest {
 	void runGivesTheResultOfEachCallWhenAPreparedScriptRunsWithOtherInputs() {
 		PreparedScript script = prepared("return count + 1;", LIMITS, "count");
 
-		assertResult("2", ENGINE.run(script, UTC, inputsOf("{ \"count\": 1 }")));
-		assertResult("8", ENGINE.run(script, UTC, inputsOf("{ \"count\": 7 }")));
+		assertResult("2", ENGINE.run(script, UTC, inputsOf("{ \"count\": 1 }"), () -> false));
+		assertResult("8", ENGINE.run(script, UTC, inputsOf("{ \"count\": 7 }"), () -> false));
 	}
 
 	/** The run keeps 5 MB of prepared scripts or less, so it must know the size of each one. */
@@ -187,7 +187,7 @@ class QuickJsRunTest {
 	/** @param inputs the JSON object with the value of each input */
 	private static ScriptOutcome run(String code, String inputs) {
 		String[] names = ((Map<?, ?>) valueOf(inputs)).keySet().toArray(String[]::new);
-		return ENGINE.run(prepared(code, LIMITS, names), UTC, inputsOf(inputs));
+		return ENGINE.run(prepared(code, LIMITS, names), UTC, inputsOf(inputs), () -> false);
 	}
 
 	private static PreparedScript prepared(String code, ScriptLimits limits, String... inputs) {

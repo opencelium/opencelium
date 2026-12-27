@@ -89,7 +89,7 @@ The engine runs each script node and each `$oc_script` object in the script engi
 - The result for a value in `request` or for `url` also has the limits of a calculation (workflows-expressions-calculation spec). Above them, the script gives `above-limit`, the `message` names the possible causes, and no other script of the node starts (assumption).
 - A script without a free place waits. A changed setting applies only to a new run.
 
-**The stop procedure.** After a stop, no script starts. An open script can end, as an open request does, and its node then sends no request. A script node gets its usual result. Another node shows `stopped` (assumption). A script node whose script waits at the stop shows `stopped` too, because it has no result.
+**The stop procedure.** After a stop, no script starts. An open script can end, as an open request does, and its node then sends no request. A script node gets its usual result. Another node whose script gives a result shows `stopped`, and the engine does not examine this result (assumption). If an open script ends with an error, its node shows `failed`, and `errors` holds the error (assumption). A node whose script waits at the stop shows `stopped`. This script ends when its turn comes, and the run gets its end state after that (assumption).
 
 **The printed text.** The text that the code prints with `console` has no effect on the run, also when it is very long.
 

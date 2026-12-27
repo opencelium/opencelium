@@ -26,6 +26,13 @@ public final class StopPoint implements Runnable {
 		await(mayGoOn, "the test lets the thread go on");
 	}
 
+	/** Stops the current thread, as {@link #run()} does, for work that an interrupt can end. */
+	public void runUntilAnInterrupt() throws InterruptedException {
+		stopped = Thread.currentThread();
+		reached.countDown();
+		assertTrue(mayGoOn.await(LONGEST_WAIT_SECONDS, TimeUnit.SECONDS), "the test lets the thread go on");
+	}
+
 	/** Returns when a thread stops here. */
 	public void awaitTheThread() {
 		await(reached, "a thread comes to the stop point");

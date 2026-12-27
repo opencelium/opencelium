@@ -47,10 +47,10 @@ The last 3 are the **end states**, which do not change.
 
 **The stop procedure.** 1 procedure applies to each reason that stops a run:
 
-1. No new node starts.
+1. No new node and no new script starts.
 2. The engine sends no new request, no next page of a list and no request after an authentication step.
-3. An open request can end, because nobody knows if the external system already did its work. After its last request, a node gets its usual result.
-4. The run gets its end state when no request is open.
+3. An open request can end, because nobody knows if the external system already did its work. After its last request, a node gets its usual result. An open script can end too (workflows-scripts-run spec).
+4. The run gets its end state when no request and no script is open.
 
 The first reason gives the end state (assumption). `errors` also holds each error that comes after it. An end of the process or a lost database that is not the first reason adds no error for the full run (assumption). If a stop prevents nothing, the run keeps the state of its usual end (assumption).
 
@@ -91,7 +91,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 | `running` | The node has no result yet. |
 | `done` | The node has its result. |
 | `failed` | The node has an error. `errors` holds it, with the alias. |
-| `stopped` | The stop procedure ended the node before its result, for example between 2 of its requests or during a condition (assumption). |
+| `stopped` | The stop procedure ended the node before its result, for example between 2 of its requests, during a condition, before a script, or between a script and the request (assumption). |
 
 - `nodes` has each node of the workflow version of the run. It is `null` until the end of the preparation (assumption).
 - `startedAt` is `null` until the start of the flow.
@@ -108,7 +108,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 | `process-ended` | The process of the engine ended between the turn and the end of the run. |
 | `database-lost` | Core did not write the run record for 4 minutes, because the write was not possible. |
 
-**The end of the process.** At a planned stop, core first waits 10 seconds or less for the runs in their turn (assumption). Then it starts the stop procedure. The engine waits 30 seconds or less for the open requests (assumption). Then the run gets `failed` with `process-ended`. If the database does not answer, core waits 10 seconds or less for this last write (assumption). The run then gets its state as after a crash. After a crash, a run that had its turn gets this state 5 to 6 minutes later, when a core instance is active (assumption). Each node with the state `running` gets `failed`, with 1 more error `process-ended` that has its alias. The message tells that the external system possibly got the request. After a crash, `endedAt` of the run and of these nodes is the last time at which core wrote the run record (assumption). A run without a turn fails with `start-too-late` at its latest start time (workflows-run-start spec).
+**The end of the process.** At a planned stop, core first waits 10 seconds or less for the runs in their turn (assumption). Then it starts the stop procedure. The engine waits 30 seconds or less for the open requests and scripts (assumption). Then the run gets `failed` with `process-ended`. If the database does not answer, core waits 10 seconds or less for this last write (assumption). The run then gets its state as after a crash. After a crash, a run that had its turn gets this state 5 to 6 minutes later, when a core instance is active (assumption). Each node with the state `running` gets `failed`, with 1 more error `process-ended` that has its alias. The message tells that the external system possibly got the request. After a crash, `endedAt` of the run and of these nodes is the last time at which core wrote the run record (assumption). A run without a turn fails with `start-too-late` at its latest start time (workflows-run-start spec).
 
 **The protection.** No run record, response, error message or application log line holds a value of the run, a credential, a header or a body. The exceptions are the status code of a node and the branch of an IF node. At the end of a run, the engine deletes its execution data, the kept values of its authentication steps and the plaintext of its key. Core writes each state in the tenant of the run record.
 

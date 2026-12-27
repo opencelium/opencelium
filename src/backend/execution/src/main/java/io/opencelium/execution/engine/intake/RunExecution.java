@@ -121,7 +121,7 @@ public final class RunExecution {
 					started = true;
 					NodeExecution requestNodes = new RequestNodes(nodes, ready, scripts, data,
 							stop.ofTheRequests());
-					NodeExecution scriptNodes = new ScriptNodes(readyScripts, data);
+					NodeExecution scriptNodes = new ScriptNodes(readyScripts, data, stop.ofTheRequests());
 					end = new Flow(message.run(),
 							alias -> (readyScripts.containsKey(alias) ? scriptNodes : requestNodes).execute(alias),
 							new RunConditions(calculation, inputs.calculationLimits(), conditions, data,

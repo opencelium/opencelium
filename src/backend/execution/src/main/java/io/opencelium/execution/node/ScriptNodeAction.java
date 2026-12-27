@@ -52,6 +52,8 @@ public final class ScriptNodeAction {
 	 *               outside a LOOP
 	 * @param values the values that the node reads
 	 * @return the value of the script, or the errors of all incorrect inputs together, or the error of the script
+	 * @throws java.util.concurrent.CancellationException when an interrupt of the thread ends the fill, and as
+	 *                                                    {@link ScriptRunner#run} describes it
 	 */
 	public ScriptNodeResult execute(PreparedScriptNode node, List<Integer> round, RunValues values) {
 		NodeErrors errors = new NodeErrors(node.alias(), node.path(), round);
