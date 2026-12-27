@@ -74,6 +74,11 @@ final class RunFill {
 		this.scripts = scripts;
 	}
 
+	/** @return the error of each script of the fields that ran and gave no value; empty without such a script */
+	List<NodeError> errorsOfTheScripts() {
+		return scripts.map(FieldScripts::errors).orElse(List.of());
+	}
+
 	/** @return {@code false} when only the send can give the values of all these secret global variables */
 	boolean canGive(Set<String> ofTheNode) {
 		return secretVariables.containsAll(ofTheNode);

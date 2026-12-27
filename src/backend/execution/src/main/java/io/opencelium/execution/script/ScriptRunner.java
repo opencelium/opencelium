@@ -6,16 +6,19 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
+import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.path.RunJson;
 import io.opencelium.execution.script.ScriptOutcome.Limit;
 
 /**
  * Prepares and runs the scripts of 1 run with the script engine. It keeps 5 MB of prepared scripts or less, and it prepares
- * each other script again before each use. All branches of the run use it at the same time.
+ * each other script again before each use. All branches of the run use it at the same time. After the stop of the run, it
+ * starts no script, and an open script comes to its end.
  */
 public final class ScriptRunner {
 
@@ -34,6 +37,8 @@ public final class ScriptRunner {
 
 	private final ZoneId timeZone;
 
+	private final RunStop stop;
+
 	/** Only {@link #prepare} changes it, and the run calls that method before its branches start. */
 	private final Map<ScriptKey, PreparedScript> kept = new HashMap<>();
 
@@ -46,11 +51,13 @@ public final class ScriptRunner {
 	 * @param engine   the script engine of the installation
 	 * @param limits   the limits of the run for each script
 	 * @param timeZone the local time zone of the dates in each script
+	 * @param stop     the stop of the run
 	 */
-	public ScriptRunner(RunScriptEngine engine, ScriptLimits limits, ZoneId timeZone) {
+	public ScriptRunner(RunScriptEngine engine, ScriptLimits limits, ZoneId timeZone, RunStop stop) {
 		this.engine = engine;
 		this.limits = limits;
 		this.timeZone = timeZone;
+		this.stop = stop;
 	}
 
 	/**
@@ -85,6 +92,9 @@ public final class ScriptRunner {
 	 * The caller waits until the script engine has the memory for the script and a free thread, without a limit of this wait.
 	 * This also applies to the second preparation of a script that the run does not keep. During the wait, only the values
 	 * of the inputs need memory: the script engine asks for their text when the script has its memory.
+	 * <p>
+	 * The stop of the run does not interrupt this call. A script that waits at the stop ends at its turn without a start, and
+	 * an open script gives its outcome also after the stop.
 	 *
 	 * @param code   the code as the workflow holds it
 	 * @param inputs the value of each input by its name: a {@link Map}, a {@link List}, a {@link String}, a {@link Number}
@@ -92,9 +102,17 @@ public final class ScriptRunner {
 	 * @return the value of the script as a correct JSON text, or why it gave none. A script is above its memory limit also
 	 *         for inputs whose text is too long for this memory, and for inputs with more levels than a value of a run can
 	 *         have. The error name of a failed script is a standard name of JavaScript, and its line is in the code.
+	 * @throws CancellationException when the run stopped before the start of the script. Also when something else than the stop
+	 *                               interrupts the thread, and when the script engine closes before the end of the script.
 	 * @throws IllegalStateException when the script engine refuses a code that it prepared before
 	 */
 	public ScriptOutcome run(String code, Map<String, ?> inputs) {
+		return stop.withoutInterrupt(() -> outcomeOf(code, inputs));
+	}
+
+	/** Looks at the stop before each wait, so that a stopped run does not wait for the script engine again. */
+	private ScriptOutcome outcomeOf(String code, Map<String, ?> inputs) {
+		refuseAfterTheStop();
 		List<InputName> names = inputs.keySet().stream().map(InputName::new).toList();
 		PreparedScript script = kept.get(ScriptKey.of(code, names));
 		if (script != null) {
@@ -102,7 +120,11 @@ public final class ScriptRunner {
 		}
 		scriptThatIsNotKept.lock();
 		try {
-			return switch (engine.prepare(code, names, limits, WaitBudget.withoutALimit())) {
+			// Without this look, each waiting branch of a stopped run would still hold the script engine for a preparation.
+			refuseAfterTheStop();
+			ScriptPreparation preparation = engine.prepare(code, names, limits, WaitBudget.withoutALimit());
+			refuseAfterTheStop();
+			return switch (preparation) {
 				case ScriptPreparation.Prepared(PreparedScript prepared) -> outcomeOf(prepared, code, inputs);
 				// The first preparation of the code had the same memory, so only the time can be the reason.
 				case ScriptPreparation.AboveLimit _ ->
@@ -117,11 +139,24 @@ public final class ScriptRunner {
 	}
 
 	/**
+	 * Refuses a script that the run would start next. A caller with other work before {@link #run}, for example the values of
+	 * the inputs, asks first, because the stop then prevents the script and not only this work.
+	 *
+	 * @throws CancellationException when the run stopped
+	 */
+	public void refuseAfterTheStop() {
+		if (stop.preventsTheNextScript()) {
+			throw new CancellationException("The run stopped before the start of the script.");
+		}
+	}
+
+	/**
 	 * The code can change the objects of JavaScript that write its result, and it can change its own error. So each value of
 	 * the script engine is examined.
 	 */
 	private ScriptOutcome outcomeOf(PreparedScript script, String code, Map<String, ?> inputs) {
-		return switch (engine.run(script, timeZone, mostCharacters -> InputsText.of(inputs, mostCharacters))) {
+		return switch (engine.run(script, timeZone, mostCharacters -> InputsText.of(inputs, mostCharacters),
+				stop::preventsTheNextScript)) {
 			case ScriptOutcome.Returned(String json) when !RunJson.isValue(json) -> new ScriptOutcome.WrongResult();
 			case ScriptOutcome.Failed(String error, Integer line) ->
 				new ScriptOutcome.Failed(standardNameOf(error), isIn(code, line) ? line : null);

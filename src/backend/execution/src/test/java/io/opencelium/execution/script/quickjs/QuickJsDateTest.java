@@ -348,7 +348,7 @@ class QuickJsDateTest {
 				return hour;""");
 
 		assertEquals(List.of(8, 2, 12, 8), Stream.of(BERLIN, "America/New_York", "Asia/Tashkent", BERLIN)
-			.map(timeZone -> resultOf(ENGINE.run(script, ZoneId.of(timeZone), inputsOf("{}"))))
+			.map(timeZone -> resultOf(ENGINE.run(script, ZoneId.of(timeZone), inputsOf("{}"), () -> false)))
 			.toList());
 	}
 
@@ -439,7 +439,7 @@ class QuickJsDateTest {
 	}
 
 	private static ScriptOutcome run(String timeZone, String code) {
-		return ENGINE.run(prepared(code), ZoneId.of(timeZone), inputsOf("{}"));
+		return ENGINE.run(prepared(code), ZoneId.of(timeZone), inputsOf("{}"), () -> false);
 	}
 
 	private static PreparedScript prepared(String code) {

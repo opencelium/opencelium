@@ -10,9 +10,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongFunction;
@@ -24,6 +26,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.script.ScriptOutcome.Limit;
 import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine;
 import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine.Preparation;
@@ -36,6 +39,7 @@ import static io.opencelium.execution.testsupport.fixture.JsonFixture.valueOf;
 import static java.time.ZoneOffset.UTC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -54,6 +58,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * other script again before each use. Such a preparation waits for the script engine without a practical limit, as the run
  * of a script does. When it is above its limit, the script is above its time limit.</li>
  * <li>The branches of a run use 1 script runner, and their scripts run at the same time.</li>
+ * <li>After the stop of the run, no script starts, and the script engine prepares none again.</li>
  * </ul>
  * A fake script engine records what it gets, and it reads no JavaScript.
  */
@@ -181,7 +186,8 @@ class ScriptRunnerTest {
 	@ParameterizedTest
 	@MethodSource("preparationsWithoutAScript")
 	void prepareGivesTheResultOfTheScriptEngineWhenTheCodeCannotRun(ScriptPreparation result) {
-		assertEquals(result, prepare(new ScriptRunner(FakeRunScriptEngine.thatGives(result), LIMITS, UTC), CODE));
+		assertEquals(result,
+				prepare(new ScriptRunner(FakeRunScriptEngine.thatGives(result), LIMITS, UTC, new RunStop()), CODE));
 	}
 
 	static List<ScriptPreparation> preparationsWithoutAScript() {
@@ -192,7 +198,7 @@ class ScriptRunnerTest {
 	@Test
 	void runUsesThePreparedScriptAgainWhenARunHasLessThan5MbOfThem() {
 		FakeRunScriptEngine engine = FakeRunScriptEngine.thatRuns(FIVE, 2 * MB);
-		ScriptRunner scripts = new ScriptRunner(engine, LIMITS, UTC);
+		ScriptRunner scripts = new ScriptRunner(engine, LIMITS, UTC, new RunStop());
 		prepare(scripts, "return 1;");
 		prepare(scripts, "return 2;");
 
@@ -205,7 +211,7 @@ class ScriptRunnerTest {
 	@Test
 	void runPreparesAScriptAgainBeforeEachUseWhenItNeedsMoreThan5Mb() {
 		FakeRunScriptEngine engine = FakeRunScriptEngine.thatRuns(FIVE, 6 * MB);
-		ScriptRunner scripts = new ScriptRunner(engine, LIMITS, UTC);
+		ScriptRunner scripts = new ScriptRunner(engine, LIMITS, UTC, new RunStop());
 		prepare(scripts, CODE);
 
 		scripts.run(CODE, inputs("{ \"id\": 5 }"));
@@ -222,7 +228,7 @@ class ScriptRunnerTest {
 	@Test
 	void runCanWaitForTheScriptEngineWithoutAPracticalLimitWhenItPreparesAScriptAgain() {
 		FakeRunScriptEngine engine = FakeRunScriptEngine.thatRuns(FIVE, 6 * MB);
-		ScriptRunner scripts = new ScriptRunner(engine, LIMITS, UTC);
+		ScriptRunner scripts = new ScriptRunner(engine, LIMITS, UTC, new RunStop());
 		scripts.prepare(CODE, List.of(new InputName("id")), new WaitBudget(Duration.ofSeconds(7)));
 
 		scripts.run(CODE, inputs("{ \"id\": 5 }"));
@@ -245,7 +251,7 @@ class ScriptRunnerTest {
 			.of(FakeRunScriptEngine.prepared(CODE, 6 * MB), new ScriptPreparation.AboveLimit())
 			.iterator();
 		FakeRunScriptEngine engine = FakeRunScriptEngine.thatGives(_ -> results.next());
-		ScriptRunner scripts = new ScriptRunner(engine, LIMITS, UTC);
+		ScriptRunner scripts = new ScriptRunner(engine, LIMITS, UTC, new RunStop());
 		prepare(scripts, CODE);
 
 		assertEquals(new ScriptOutcome.AboveLimit(Limit.TIME, 5), scripts.run(CODE, inputs("{ \"id\": 5 }")));
@@ -259,7 +265,7 @@ class ScriptRunnerTest {
 	void runGivesTheInputsOnlyWhenTheyHaveNoMoreCharactersThanTheScriptEngineAccepts(long most, int runs) {
 		FakeRunScriptEngine engine = FakeRunScriptEngine.thatRuns(FIVE).withTheMostCharacters(most);
 
-		ScriptOutcome outcome = new ScriptRunner(engine, LIMITS, UTC).run(CODE, inputs("{ \"id\": 5 }"));
+		ScriptOutcome outcome = new ScriptRunner(engine, LIMITS, UTC, new RunStop()).run(CODE, inputs("{ \"id\": 5 }"));
 
 		assertEquals(runs == 1 ? FIVE : FakeRunScriptEngine.TOO_LARGE_INPUTS, outcome);
 		assertEquals(runs, engine.runs().size(), "the runs of the script");
@@ -287,7 +293,7 @@ class ScriptRunnerTest {
 		FakeRunScriptEngine engine = FakeRunScriptEngine.thatRuns(FIVE).withTheMostCharacters(100_000);
 
 		assertEquals(FakeRunScriptEngine.TOO_LARGE_INPUTS,
-				new ScriptRunner(engine, LIMITS, UTC).run(CODE, Map.of("id", titles)));
+				new ScriptRunner(engine, LIMITS, UTC, new RunStop()).run(CODE, Map.of("id", titles)));
 
 		assertTrue(reads.get() < 1000, "the titles that the script runner read: " + reads.get());
 	}
@@ -295,7 +301,7 @@ class ScriptRunnerTest {
 	/** The script engine gives a result only when the 2 callers are in it at the same time. */
 	@Test
 	void runDoesNotWaitForTheScriptOfAnotherCallerWhen2BranchesUseTheScriptRunner() throws Exception {
-		ScriptRunner scripts = new ScriptRunner(new EngineFor2Callers(), LIMITS, UTC);
+		ScriptRunner scripts = new ScriptRunner(new EngineFor2Callers(), LIMITS, UTC, new RunStop());
 		prepare(scripts, CODE);
 
 		RunningCall<ScriptOutcome> first = RunningCall.start(() -> scripts.run(CODE, inputs("{ \"id\": 5 }")));
@@ -305,11 +311,45 @@ class ScriptRunnerTest {
 		assertEquals(FIVE, second.result());
 	}
 
+	/** The preparation needs memory and a thread of the script engine, which the scripts of other runs can use. */
+	@ParameterizedTest(name = "a script of {0} MB")
+	@ValueSource(longs = { 2, 6 })
+	void runStartsNothingAndPreparesNothingAgainWhenTheRunIsStopped(long sizeInMb) {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.thatRuns(FIVE, sizeInMb * MB);
+		RunStop stop = new RunStop();
+		ScriptRunner scripts = new ScriptRunner(engine, LIMITS, UTC, stop);
+		prepare(scripts, CODE);
+
+		stop.set();
+
+		assertThrows(CancellationException.class, () -> scripts.run(CODE, inputs("{ \"id\": 5 }")));
+		assertEquals(List.of(preparationOf(CODE)), engine.preparations());
+		assertEquals(List.of(), engine.runs());
+		assertTrue(stop.preventedAScript(), "the stop prevented a script");
+	}
+
+	/** The stop comes during the second preparation of a script that the run does not keep, so the script never starts. */
+	@Test
+	void runThrowsCancellationExceptionWhenTheStopComesDuringASecondPreparationAboveItsLimit() {
+		RunStop stop = new RunStop();
+		AtomicBoolean preparedBefore = new AtomicBoolean();
+		ScriptRunner scripts = new ScriptRunner(FakeRunScriptEngine.thatGives(code -> {
+			if (preparedBefore.compareAndSet(false, true)) {
+				return FakeRunScriptEngine.prepared(code, 6 * MB);
+			}
+			stop.set();
+			return new ScriptPreparation.AboveLimit();
+		}), LIMITS, UTC, stop);
+		prepare(scripts, CODE);
+
+		assertThrows(CancellationException.class, () -> scripts.run(CODE, inputs("{ \"id\": 5 }")));
+	}
+
 	/** Each script has 2 MB, so the run keeps 2 of the 3. */
 	@Test
 	void runPreparesOnly1ScriptAgainWhen3ScriptsNeedMoreThan5MbTogether() {
 		FakeRunScriptEngine engine = FakeRunScriptEngine.thatRuns(FIVE, 2 * MB);
-		ScriptRunner scripts = new ScriptRunner(engine, LIMITS, UTC);
+		ScriptRunner scripts = new ScriptRunner(engine, LIMITS, UTC, new RunStop());
 		List<String> codes = List.of("return 1;", "return 2;", "return 3;");
 		codes.forEach(code -> prepare(scripts, code));
 
@@ -322,21 +362,21 @@ class ScriptRunnerTest {
 	/** @return the JSON object that the script engine gets for the inputs */
 	private static Object inputsOfTheCode(Map<String, ?> inputs) {
 		FakeRunScriptEngine engine = FakeRunScriptEngine.thatRuns(FIVE);
-		new ScriptRunner(engine, LIMITS, UTC).run(CODE, inputs);
+		new ScriptRunner(engine, LIMITS, UTC, new RunStop()).run(CODE, inputs);
 		assertEquals(1, engine.runs().size(), "the runs of the script");
 		return valueOf(engine.runs().getFirst().inputs());
 	}
 
 	/** @return the outcome of a run in which the script engine gives this outcome */
 	private static ScriptOutcome runOf(ScriptOutcome ofTheScriptEngine) {
-		return new ScriptRunner(FakeRunScriptEngine.thatRuns(ofTheScriptEngine), LIMITS, UTC).run(CODE,
+		return new ScriptRunner(FakeRunScriptEngine.thatRuns(ofTheScriptEngine), LIMITS, UTC, new RunStop()).run(CODE,
 				inputs("{ \"id\": 5 }"));
 	}
 
 	/** @return the outcome of a code with 3 lines whose error has this name and this line in the script engine */
 	private static ScriptOutcome failureOf(String name, Integer line) {
 		FakeRunScriptEngine engine = FakeRunScriptEngine.thatRuns(new ScriptOutcome.Failed(name, line));
-		return new ScriptRunner(engine, LIMITS, UTC).run(CODE_OF_3_LINES, inputs("{ \"id\": 5 }"));
+		return new ScriptRunner(engine, LIMITS, UTC, new RunStop()).run(CODE_OF_3_LINES, inputs("{ \"id\": 5 }"));
 	}
 
 	private static ScriptPreparation prepare(ScriptRunner scripts, String code) {
@@ -364,8 +404,10 @@ class ScriptRunnerTest {
 			return FakeRunScriptEngine.prepared(code);
 		}
 
+		/** No test stops the run of these scripts. */
 		@Override
-		public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs) {
+		public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs,
+				BooleanSupplier stopped) {
 			try {
 				callers.await(5, TimeUnit.SECONDS);
 				return FIVE;
@@ -373,13 +415,6 @@ class ScriptRunnerTest {
 			catch (InterruptedException | BrokenBarrierException | TimeoutException ex) {
 				throw new IllegalStateException("The second caller did not come into the script engine.", ex);
 			}
-		}
-
-		/** No test stops the run of these scripts. */
-		@Override
-		public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs,
-				BooleanSupplier stopped) {
-			return run(script, timeZone, inputs);
 		}
 
 	}

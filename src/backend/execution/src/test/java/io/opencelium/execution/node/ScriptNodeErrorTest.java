@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.script.ScriptLimits;
 import io.opencelium.execution.script.ScriptOutcome;
 import io.opencelium.execution.script.ScriptOutcome.Limit;
@@ -106,7 +107,7 @@ class ScriptNodeErrorTest {
 	/** Executes the node 1 time in a round of a LOOP. The script engine gives this outcome. */
 	private static ScriptNodeResult execute(ScriptOutcome outcome) {
 		ScriptNodeAction action = new ScriptNodeAction(CalculationFixture.calculation(),
-				new ScriptRunner(FakeRunScriptEngine.thatRuns(outcome), new ScriptLimits(45, 256), UTC));
+				new ScriptRunner(FakeRunScriptEngine.thatRuns(outcome), new ScriptLimits(45, 256), UTC, new RunStop()));
 		return action.execute(action.prepare(node(ALIAS, SCRIPT_NODE)), ROUND, new FakeRunValues().withValue(TITLE, HIDDEN));
 	}
 

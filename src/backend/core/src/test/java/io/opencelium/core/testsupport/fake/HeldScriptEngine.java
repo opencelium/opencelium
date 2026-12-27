@@ -118,11 +118,6 @@ public final class HeldScriptEngine implements BeanPostProcessor {
 		}
 
 		@Override
-		public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs) {
-			return ofTheRuns.run(script, timeZone, inputs);
-		}
-
-		@Override
 		public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs,
 				BooleanSupplier stopped) {
 			return ofTheRuns.run(script, timeZone, inputs, stopped);

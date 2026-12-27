@@ -150,13 +150,10 @@ public final class FakeRunScriptEngine implements RunScriptEngine {
 		return resultOf.apply(code);
 	}
 
-	/** Reads no date, so the time zone has no effect on the outcome. */
-	@Override
-	public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs) {
-		return run(script, timeZone, inputs, () -> false);
-	}
-
-	/** Reads the stop after the wait of the script, directly before its start. */
+	/**
+	 * Reads the stop after the wait of the script, directly before its start. Reads no date, so the time zone has no effect on
+	 * the outcome.
+	 */
 	@Override
 	public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs,
 			BooleanSupplier stopped) {

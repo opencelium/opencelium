@@ -23,6 +23,7 @@ import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
+import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.script.ScriptLimits;
@@ -515,12 +516,12 @@ class RunScriptPreparationTest {
 	private static List<ReportedError> errorsOf(WorkflowFixture workflow, Optional<RunScriptEngine> scriptEngine) {
 		RunPreparation preparation = preparationWith(scriptEngine);
 		JobMessage message = workflow.jobMessage();
-		return preparation.errorsOf(message, preparation.scriptsOf(message), AN_HOUR_BEFORE).orElseThrow();
+		return preparation.errorsOf(message, preparation.scriptsOf(message, new RunStop()), AN_HOUR_BEFORE).orElseThrow();
 	}
 
 	private static Optional<List<ReportedError>> errorsOf(JobMessage message, RunScriptEngine scriptEngine, Clock clock) {
 		RunPreparation preparation = preparationWith(Optional.of(scriptEngine));
-		return preparation.errorsOf(message, preparation.scriptsOf(message), clock);
+		return preparation.errorsOf(message, preparation.scriptsOf(message, new RunStop()), clock);
 	}
 
 	private static RunPreparation preparationWith(Optional<RunScriptEngine> scriptEngine) {

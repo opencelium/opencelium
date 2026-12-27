@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
@@ -239,6 +240,77 @@ class RunScriptStopTest {
 		assertNodes("open_1 failed null");
 		assertEquals(RunEndState.FAILED, singleEnd().state());
 		assertErrors(singleEnd().errors(), "open_1 /draft/nodes/open_1/" + field + "/$oc_script script-failed");
+	}
+
+	/**
+	 * No entry comes after the node, so only its second script shows that the stop prevented something. This does not depend
+	 * on its inputs, although the calculation of an input comes before the script.
+	 */
+	@ParameterizedTest(name = "the second script has the inputs {0}")
+	@ValueSource(strings = { "{}", "{ \"isThere\": { \"$oc_expr\": \"{#global.limit} exists\" } }" })
+	void stopGivesStoppedWithTheErrorWhenItPreventsAnotherScriptOfTheLastEntry(String inputs) {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.thatRuns(new ScriptOutcome.Failed("TypeError", 1));
+		StopPoint open = engine.holdOpen(OPEN_CODE);
+		start(WorkflowFixture.withOrder(new Step("open_1"))
+			.withVariable("limit", 5)
+			.withNode("open_1", postWithTheBody("[ " + scriptOf(OPEN_CODE) + ", " + scriptOf(WAITING_CODE, inputs) + " ]")),
+				engine);
+		open.awaitTheThread();
+
+		intake.stop(RUN);
+		open.letItGoOn();
+		awaitTheEnd();
+
+		assertEquals(List.of(OPEN_CODE), codesOfTheStartedScripts(engine), "the scripts that started");
+		assertNodes("open_1 failed null");
+		assertEquals(RunEndState.STOPPED, singleEnd().state());
+		assertErrors(singleEnd().errors(), "open_1 /draft/nodes/open_1/request/body/0/$oc_script script-failed");
+	}
+
+	/** After an error above a limit, the second script does not start without a stop too. So the stop prevented nothing. */
+	@Test
+	void stopGivesFailedWithTheErrorWhenAScriptAboveALimitAlreadyPreventsTheOtherScriptOfTheLastEntry() {
+		FakeRunScriptEngine engine = FakeRunScriptEngine
+			.thatRuns(new ScriptOutcome.AboveLimit(ScriptOutcome.Limit.TIME, 5));
+		StopPoint open = engine.holdOpen(OPEN_CODE);
+		start(WorkflowFixture.withOrder(new Step("open_1"))
+			.withNode("open_1", nodeWith("2 values of a body", OPEN_CODE)), engine);
+		open.awaitTheThread();
+
+		intake.stop(RUN);
+		open.letItGoOn();
+		awaitTheEnd();
+
+		assertNodes("open_1 failed null");
+		assertEquals(RunEndState.FAILED, singleEnd().state());
+		assertErrors(singleEnd().errors(), "open_1 /draft/nodes/open_1/request/body/0/$oc_script above-limit");
+	}
+
+	/**
+	 * The engine reads this header before the query and the other headers, and the header gets its error only at its turn. The
+	 * stop ends the calculation of the query before this turn.
+	 */
+	@Test
+	void stopGivesTheErrorWhenTheOpenScriptOfTheHeaderContentTypeFails() {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.thatRuns(new ScriptOutcome.Failed("TypeError", 1));
+		StopPoint open = engine.holdOpen(OPEN_CODE);
+		start(WorkflowFixture.withOrder(new Step("open_1"), new Step("notify_1"))
+			.withVariable("limit", 5)
+			.withNode("open_1",
+					"{ \"type\": \"request\", \"method\": \"POST\", \"url\": " + TEXT_RESULT
+							+ ", \"request\": { \"query\": { \"isThere\": { \"$oc_expr\": \"{#global.limit} exists\" } }"
+							+ ", \"header\": { \"Content-Type\": " + scriptOf(OPEN_CODE) + " }, \"body\": \"5\" } }")
+			.withNode("notify_1", NODE), engine);
+		open.awaitTheThread();
+
+		intake.stop(RUN);
+		open.letItGoOn();
+		awaitTheEnd();
+
+		assertNodes("open_1 failed null");
+		assertEquals(RunEndState.STOPPED, singleEnd().state());
+		assertErrors(singleEnd().errors(),
+				"open_1 /draft/nodes/open_1/request/header/Content-Type/$oc_script script-failed");
 	}
 
 	@Test

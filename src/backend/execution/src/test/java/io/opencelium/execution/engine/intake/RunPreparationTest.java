@@ -25,6 +25,7 @@ import io.opencelium.common.workflow.OrderEntry.Loop;
 import io.opencelium.common.workflow.OrderEntry.Parallel;
 import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
+import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
@@ -683,7 +684,7 @@ class RunPreparationTest {
 
 	private List<ReportedError> errorsOf(WorkflowFixture workflow) {
 		JobMessage message = workflow.jobMessage();
-		return preparation.errorsOf(message, preparation.scriptsOf(message), AN_HOUR_BEFORE).orElseThrow();
+		return preparation.errorsOf(message, preparation.scriptsOf(message, new RunStop()), AN_HOUR_BEFORE).orElseThrow();
 	}
 
 }

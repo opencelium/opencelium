@@ -205,8 +205,10 @@ public final class NodeAction {
 	 * @param scripts runs the scripts of the run; empty when the engine has no script engine, and the node then has no
 	 *                script
 	 * @return the node for its send, or the errors of all its fields together, 100 or less, each with the round
-	 * @throws CancellationException when the thread of the node is interrupted, because the node is cancelled, also during a
-	 *                               script or its wait
+	 * @throws CancellationException when an interrupt of the thread ends a calculation of the node, and when a script of the
+	 *                               node does not start because of the stop of the run. The script runner lets an open script
+	 *                               come to its end. A node with a script that ended with an error gives this error, and not
+	 *                               the exception.
 	 * @throws IllegalStateException when a value has the secret mark, but the preparation did not know its global variable as
 	 *                               a secret one, and for a node with a script when there is no script runner. This is an
 	 *                               error of the engine, and the message shows no value.

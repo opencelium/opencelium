@@ -37,9 +37,9 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 		String startBefore,
 		@Schema(description = "The state of the run: waiting (the run did not start yet: it waits for its turn, or core"
 				+ " examines it and gives it to the engine), running (the engine executes the nodes, also after a stop until"
-				+ " the open requests end), completed (the run ended after its last node), failed (the run ended with an"
-				+ " error) or stopped (an OpenCelium user stopped the run). The states completed, failed and stopped do not"
-				+ " change, and core does not start such a run again.") String state,
+				+ " the open requests and scripts end), completed (the run ended after its last node), failed (the run ended"
+				+ " with an error) or stopped (an OpenCelium user stopped the run). The states completed, failed and stopped"
+				+ " do not change, and core does not start such a run again.") String state,
 		@Schema(description = "The time at which the engine started to execute the nodes in ISO 8601 and in UTC; null for a"
 				+ " run that did not come to this time.") String startedAt,
 		@Schema(description = "The end of the run in ISO 8601 and in UTC; null for a run that did not end. After a crash of"
@@ -131,8 +131,8 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			@Schema(description = "The state of the node: not-started (the run did not start the node), running (the node"
 					+ " started and has no result yet), done (the node has its result), failed (the node has an error, and after"
 					+ " the end of the run errors has it with the alias of the node) or stopped (the run stopped after the start"
-					+ " of the node and before its result, for example between 2 pages of a list or during the condition of an"
-					+ " if).")
+					+ " of the node and before its result, for example between 2 pages of a list, during the condition of an if,"
+					+ " before a script, or between a script and the request).")
 			String state,
 			@Schema(description = "Only for a node that started: the start of the node in ISO 8601 and in UTC.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String startedAt,

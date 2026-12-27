@@ -252,7 +252,7 @@ class QuickJsMemoryTest {
 					}
 					return [items.length, ids, letters];""", 30, 128, "items");
 
-			ScriptOutcome outcome = engine.run(script, UTC, inputsOf(inputs));
+			ScriptOutcome outcome = engine.run(script, UTC, inputsOf(inputs), () -> false);
 
 			assertEquals(valueOf("[150000, 11250075000, 17250000]"),
 					valueOf(assertInstanceOf(ScriptOutcome.Returned.class, outcome).json()));
@@ -267,7 +267,7 @@ class QuickJsMemoryTest {
 		try (QuickJsScriptEngine engine = warmProcessWith(1024)) {
 			PreparedScript script = prepared(engine, "return [items.length, price];", 30, 128, "items", "price");
 
-			ScriptOutcome outcome = engine.run(script, UTC, inputsOf(inputs));
+			ScriptOutcome outcome = engine.run(script, UTC, inputsOf(inputs), () -> false);
 
 			assertEquals(valueOf("[97500, \"5 \u20ac\"]"),
 					valueOf(assertInstanceOf(ScriptOutcome.Returned.class, outcome).json()));
@@ -299,7 +299,7 @@ class QuickJsMemoryTest {
 			RunningCall<ScriptOutcome> first = startARun(engine, endless, "{}").untilItWaits();
 			long start = System.nanoTime();
 
-			ScriptOutcome second = engine.run(small, UTC, inputsOf("{}"));
+			ScriptOutcome second = engine.run(small, UTC, inputsOf("{}"), () -> false);
 
 			assertBetween(A_WAIT, LONG_WAIT, Duration.ofNanos(System.nanoTime() - start), "the time of the second script");
 			assertEquals(new ScriptOutcome.Returned("5"), second);
@@ -319,7 +319,7 @@ class QuickJsMemoryTest {
 			RunningCall<ScriptOutcome> first = startARun(engine, endless, aTitleOf20Mb()).untilItWaits();
 			long start = System.nanoTime();
 
-			ScriptOutcome second = engine.run(small, UTC, inputsOf("{}"));
+			ScriptOutcome second = engine.run(small, UTC, inputsOf("{}"), () -> false);
 
 			assertBetween(A_WAIT, LONG_WAIT, Duration.ofNanos(System.nanoTime() - start), "the time of the second script");
 			assertEquals(new ScriptOutcome.Returned("5"), second);
@@ -339,7 +339,7 @@ class QuickJsMemoryTest {
 			RunningCall<ScriptOutcome> second = RunningCall.start(() -> engine.run(small, UTC, _ -> {
 				questions.incrementAndGet();
 				return Optional.of("{}");
-			})).untilItWaits();
+			}, () -> false)).untilItWaits();
 
 			assertEquals(0, questions.get(), "the questions for the inputs during the wait");
 			assertEquals(new ScriptOutcome.Returned("5"), second.result());
@@ -362,12 +362,12 @@ class QuickJsMemoryTest {
 			ScriptOutcome outcome = engine.run(prepared(engine, SMALL_CODE, 5, 128), UTC, characters -> {
 				most.set(characters);
 				return Optional.empty();
-			});
+			}, () -> false);
 
 			assertEquals(new ScriptOutcome.AboveLimit(limit, memoryMb), outcome);
 			assertEquals(mostCharacters, most.get(), "the most characters");
 			assertEquals(new ScriptOutcome.Returned("5"),
-					engine.run(prepared(engine, SMALL_CODE, 5, 128), UTC, inputsOf("{}")));
+					engine.run(prepared(engine, SMALL_CODE, 5, 128), UTC, inputsOf("{}"), () -> false));
 		}
 	}
 
@@ -383,11 +383,12 @@ class QuickJsMemoryTest {
 		try (QuickJsScriptEngine engine = warmProcessWith(1024)) {
 			PreparedScript large = prepared(engine, "return [" + "/\\p{L}/iu,".repeat(4_200) + "];", 30, 128, "title");
 
-			ScriptOutcome outcome = engine.run(large, UTC, inputsOf("{\"title\":\"" + text.repeat(times) + "\"}"));
+			ScriptOutcome outcome = engine.run(large, UTC, inputsOf("{\"title\":\"" + text.repeat(times) + "\"}"),
+					() -> false);
 
 			assertEquals(new ScriptOutcome.AboveLimit(Limit.MEMORY, 128), outcome);
 			assertEquals(new ScriptOutcome.Returned("5"),
-					engine.run(prepared(engine, SMALL_CODE, 5, 128), UTC, inputsOf("{}")));
+					engine.run(prepared(engine, SMALL_CODE, 5, 128), UTC, inputsOf("{}"), () -> false));
 		}
 	}
 
@@ -403,8 +404,9 @@ class QuickJsMemoryTest {
 			byte[] bytecode = ((QuickJsScript) script).bytecode();
 			String inputs = "{\"title\":\"\u20ac" + character.repeat(7_500_000) + "\"}";
 
-			assertAllocatesLessThan(MB, () -> QuickJsRun.of(bytecode, UTC, inputsOf(inputs), 32L * MB));
-			assertEquals(new ScriptOutcome.AboveLimit(Limit.MEMORY, 32), engine.run(script, UTC, inputsOf(inputs)));
+			assertAllocatesLessThan(MB, () -> QuickJsRun.of(bytecode, UTC, inputsOf(inputs), () -> false, 32L * MB));
+			assertEquals(new ScriptOutcome.AboveLimit(Limit.MEMORY, 32),
+					engine.run(script, UTC, inputsOf(inputs), () -> false));
 		}
 	}
 
@@ -416,7 +418,7 @@ class QuickJsMemoryTest {
 			RunningCall<ScriptPreparation> slow = startASlowScript(engine, 128);
 			long start = System.nanoTime();
 
-			ScriptOutcome outcome = engine.run(small, UTC, inputsOf("{}"));
+			ScriptOutcome outcome = engine.run(small, UTC, inputsOf("{}"), () -> false);
 
 			assertBetween(A_WAIT, LONG_WAIT, Duration.ofNanos(System.nanoTime() - start), "the time of the small script");
 			assertEquals(new ScriptOutcome.Returned("5"), outcome);
@@ -447,7 +449,7 @@ class QuickJsMemoryTest {
 		assertThrows(CancellationException.class, () -> engine.run(script, UTC, _ -> {
 			engine.close();
 			return Optional.empty();
-		}));
+		}, () -> false));
 	}
 
 	private static QuickJsScriptEngine processWith(int processors, long memoryMb) {
@@ -487,7 +489,7 @@ class QuickJsMemoryTest {
 
 	/** @param inputs the JSON object with the value of each input */
 	private static RunningCall<ScriptOutcome> startARun(QuickJsScriptEngine engine, PreparedScript script, String inputs) {
-		return RunningCall.start(() -> engine.run(script, UTC, inputsOf(inputs)));
+		return RunningCall.start(() -> engine.run(script, UTC, inputsOf(inputs), () -> false));
 	}
 
 	/** A variable name of 1 letter: a Chinese one, and then a Korean one. */

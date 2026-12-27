@@ -14,12 +14,13 @@ import io.opencelium.execution.engine.ProcessStopReason;
  * The stop sign of 1 run, which all threads of its flow share. The first reason sets it, and nothing takes it back: an error
  * of the run, an OpenCelium user who stops the run, the process of the run, or the end of the longest run time. Each thread
  * looks at it before it starts an entry of the order, so no new node starts after the first reason. The sign also sets the
- * {@link RunStop} of the run, so that an open node sends no new request. A node that is open at this moment comes to its end,
- * and it can add errors of its own.
+ * {@link RunStop} of the run, so that an open node sends no new request and starts no new script. A node that is open at this
+ * moment comes to its end, and it can add errors of its own.
  * <p>
  * The first reason gives the end state of the run. But a stop by an OpenCelium user, by the process or by the longest run
- * time that prevents nothing changes no end state: when the last nodes of the run are open at the stop and send no other
- * request, the run ends as usual. So the sign also remembers if it prevented something.
+ * time that prevents nothing changes no end state: when the last nodes of the run are open at the stop, and send no other
+ * request and start no other script, the run ends as usual. So the sign also remembers if it prevented something. The
+ * {@link RunStop} remembers this for a script, because a node with the error of 1 script can lose another script.
  * <p>
  * Nobody tells the sign that the longest run time is over. So the sign and its {@link RunStop} compare it with the clock at
  * each look, and the sign also does it before it takes another reason. Thus a reason after the end of the time is never the
@@ -50,7 +51,7 @@ public final class StopSign {
 	 */
 	private ReportedError stoppedWith;
 
-	/** An entry did not start, or an open node lost a request or its calculation. Guarded by this object. */
+	/** An entry did not start, or an open node lost a request, a script or its calculation. Guarded by this object. */
 	private boolean preventedWork;
 
 	/** The run has its end already, although a node is open. Guarded by this object. */
@@ -145,8 +146,8 @@ public final class StopSign {
 	}
 
 	/**
-	 * @return the stop of the requests of the run. The sign sets it together with itself, for each reason. Only at the end of
-	 *         the longest run time, it can be set before the sign. Nothing else must set it.
+	 * @return the stop of the requests and of the scripts of the run. The sign sets it together with itself, for each reason.
+	 *         Only at the end of the longest run time, it can be set before the sign. Nothing else must set it.
 	 */
 	public RunStop ofTheRequests() {
 		return requests;
@@ -175,10 +176,11 @@ public final class StopSign {
 
 	/** @return the end of the run, for a caller that waited for the end of each thread of the flow */
 	synchronized FlowEnd end() {
-		if (preventedWork && stoppedByUser) {
+		boolean prevented = preventedWork || requests.preventedAScript();
+		if (prevented && stoppedByUser) {
 			return new FlowEnd(RunEndState.STOPPED, errors);
 		}
-		if (preventedWork && stoppedWith != null) {
+		if (prevented && stoppedWith != null) {
 			return failedWithTheReasonAnd(errors);
 		}
 		return new FlowEnd(failed ? RunEndState.FAILED : RunEndState.COMPLETED, errors);

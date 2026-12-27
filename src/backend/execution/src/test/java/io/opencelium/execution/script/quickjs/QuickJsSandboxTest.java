@@ -126,18 +126,18 @@ class QuickJsSandboxTest {
 				return 5;""", "title");
 		PreparedScript second = prepared("""
 				return [ typeof kept, typeof title, typeof {}.kept, typeof console.kept, [1, 2].map(n => n + 1) ];""");
-		ENGINE.run(first, UTC, inputsOf("{ \"title\": \"Printer\" }"));
+		ENGINE.run(first, UTC, inputsOf("{ \"title\": \"Printer\" }"), () -> false);
 
 		assertEquals(valueOf("[ \"undefined\", \"undefined\", \"undefined\", \"undefined\", [2, 3] ]"),
-				resultOf(ENGINE.run(second, UTC, inputsOf("{}"))));
+				resultOf(ENGINE.run(second, UTC, inputsOf("{}"), () -> false)));
 	}
 
 	@Test
 	void runFindsNothingOfTheFirstCallWhenTheSamePreparedScriptRunsAgain() {
 		PreparedScript script = prepared("globalThis.calls = (globalThis.calls ?? 0) + 1;\nreturn globalThis.calls;");
 
-		assertEquals(1, resultOf(ENGINE.run(script, UTC, inputsOf("{}"))));
-		assertEquals(1, resultOf(ENGINE.run(script, UTC, inputsOf("{}"))));
+		assertEquals(1, resultOf(ENGINE.run(script, UTC, inputsOf("{}"), () -> false)));
+		assertEquals(1, resultOf(ENGINE.run(script, UTC, inputsOf("{}"), () -> false)));
 	}
 
 	/** The object with an error in its text form shows that the text has no effect on the run. */
@@ -168,7 +168,7 @@ class QuickJsSandboxTest {
 
 	/** @return the result of a code without inputs, as a value of Java */
 	private static Object resultOf(String code) {
-		return resultOf(ENGINE.run(prepared(code), UTC, inputsOf("{}")));
+		return resultOf(ENGINE.run(prepared(code), UTC, inputsOf("{}"), () -> false));
 	}
 
 	private static Object resultOf(ScriptOutcome outcome) {

@@ -28,14 +28,7 @@ Before task 1, a refactoring PR moves the script engine with QuickJS into its ow
 - **Criteria:** WSR-02 (`condition`). **Status:** done
 
 ## Task 7: feat(execution): stop a run with a script
-- **Criteria:** WRN-06 of workflows-run (a run with a script). The stop procedure of spec.md gives the rules.
-- **Read:** plan: Interfaces and contracts (the stop, the workflows-run spec), Test strategy (the stop procedure); architecture: 3.3, decisions 72, 81; execution-engine-arch: section 4
-- **Function:** After a stop, a script that waits does not start, and an open script ends without a request after it. The PR changes the stop procedure and the node state `stopped` in the workflows-run spec.
-- **Tests:** RunScriptStopTest (unit, `execution.engine`); QuickJsStopTest (unit, `execution.script.quickjs`); RunScriptStopIntegrationTest (full application, `core.trigger`)
-- **Hand test:** 1. Run a script node of 4 seconds with a request after it, and stop the run. 2. Read the run; expect `stopped`, `done` for the script node and `not-started` for the request. 3. Put the same script into a body and stop the run; expect `stopped` for the node and no request.
-- **Size:** approximately 200 lines
-- **Depends on:** task 5, and task 5 of workflows-run
-- **Status:** in work
+- **Criteria:** WRN-06 of workflows-run (a run with a script). **Status:** done
 
 ## Task 8: build(execution): deliver the license texts of the script engine
 - **Criteria:** no criterion of spec.md: decisions 3 and 4 of the plan

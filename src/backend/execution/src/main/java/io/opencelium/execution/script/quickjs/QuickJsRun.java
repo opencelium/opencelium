@@ -4,6 +4,7 @@ import java.time.ZoneId;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongFunction;
 
 import io.opencelium.execution.script.ScriptOutcome;
@@ -44,22 +45,30 @@ final class QuickJsRun {
 	}
 
 	/**
-	 * Asks for the inputs, and then runs the script. The text of the inputs stays in the memory of the process until the end
-	 * of the script. So it is a part of the memory of the script, and the sandbox gets the rest.
+	 * Asks for the inputs, and then runs the script when its workflow run is not stopped. The text of the inputs stays in the
+	 * memory of the process until the end of the script. So it is a part of the memory of the script, and the sandbox gets the
+	 * rest.
 	 *
 	 * @param bytecode    the script, as {@link QuickJsCompiler} gives it
 	 * @param timeZone    the local time zone of {@code Date}
 	 * @param inputs      gives the JSON object with the value of each input, or nothing when the text would have more
 	 *                    characters than the number that it gets
+	 * @param stopped     gives {@code true} when the workflow run is stopped, so that the script must not start
 	 * @param memoryBytes the memory of the script
-	 * @return the result or the error as the sandbox gives it, or that the memory is not sufficient
+	 * @return the result or the error as the sandbox gives it, that the memory is not sufficient, or that the script did not
+	 *         start
 	 * @throws CancellationException when the thread is interrupted before the start of the sandbox
 	 */
-	static RunResult of(byte[] bytecode, ZoneId timeZone, LongFunction<Optional<String>> inputs, long memoryBytes) {
+	static RunResult of(byte[] bytecode, ZoneId timeZone, LongFunction<Optional<String>> inputs, BooleanSupplier stopped,
+			long memoryBytes) {
 		Optional<String> written = inputs.apply(memoryBytes / COPIES_OF_THE_INPUTS);
 		if (Thread.currentThread().isInterrupted()) {
 			// The text is then possibly missing for this reason, and not because it is too long.
 			throw new CancellationException();
+		}
+		// Only now, because the write of large inputs needs time, and the stop can come during it.
+		if (stopped.getAsBoolean()) {
+			return new RunResult.Stopped();
 		}
 		return written.filter(text -> bytesDuringTheChangeIntoUtf8(text) <= memoryBytes)
 			.map(text -> inASandbox(bytecode, timeZone, text, memoryBytes - bytesOf(text)))
