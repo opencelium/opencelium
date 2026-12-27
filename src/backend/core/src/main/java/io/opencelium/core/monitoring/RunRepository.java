@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -145,6 +146,40 @@ class RunRepository {
 				|| exists(where(RunDocument.RESERVED_WORKFLOW).is(workflowKey));
 	}
 
+	/**
+	 * Tells if another run of the current tenant has the reservation of the workflow of a run.
+	 *
+	 * @param run the run, whose own reservation does not count
+	 */
+	boolean isReservedByAnotherRun(WaitingRun run) {
+		return exists(where(RunDocument.RESERVED_WORKFLOW).is(run.workflowKey()).and(RunDocument.ID).ne(run.run()));
+	}
+
+	/**
+	 * Finds the places of the current tenant that a run reserves, of all core instances. A run of a lost process counts until
+	 * {@link #keepCalculatedEnd} wrote its end.
+	 *
+	 * @return the numbers of the places
+	 */
+	Set<Integer> findReservedPlaces() {
+		return documents
+			.findFields(RunDocument.class, reservesAPlace(), Sort.unsorted(), RunDocument.RESERVED_PLACE)
+			.stream()
+			.map(found -> found.get(RunDocument.RESERVED_PLACE, Number.class).intValue())
+			.collect(Collectors.toUnmodifiableSet());
+	}
+
+	/**
+	 * Counts the places that {@link #findReservedPlaces} finds.
+	 *
+	 * @param without the run IDs of the runs whose places do not count
+	 * @param most    the number at which the database stops the count, 1 or more
+	 * @return the number of these places, or {@code most} when there are more of them
+	 */
+	long countReservedPlaces(Set<String> without, int most) {
+		return documents.countUpTo(RunDocument.class, reservesAPlace().and(RunDocument.ID).nin(without), most);
+	}
+
 	private boolean exists(Criteria run) {
 		return documents.countUpTo(RunDocument.class, run, 1) > 0;
 	}
@@ -189,14 +224,21 @@ class RunRepository {
 	}
 
 	/**
-	 * Gives a run its turn as {@link #giveTurn(String, Instant)} does, and reserves its workflow in the same operation. The
-	 * write of the end of the run removes the reservation.
+	 * Gives a run its turn as {@link #giveTurn(String, Instant)} does, and writes its reservations in the same operation. The
+	 * write of the end of the run removes them.
 	 *
-	 * @throws org.springframework.dao.DuplicateKeyException when another run of the current tenant has the reservation of the
-	 *                                                       workflow; the run waits as before then
+	 * @param ofTheWorkflow {@code true} when the run reserves its workflow
+	 * @param place         the number of the place of the tenant that the run reserves; empty for a run without one
+	 * @throws DuplicateKeyException when another run of the current tenant has 1 of these reservations; the run waits as
+	 *                               before then, without any of them
 	 */
-	Optional<RunDocument> giveTurnWithReservation(WaitingRun run, Instant at) {
-		return giveTurn(run.run(), at, new Update().set(RunDocument.RESERVED_WORKFLOW, run.workflowKey()));
+	Optional<RunDocument> giveTurnWithReservations(WaitingRun run, boolean ofTheWorkflow, OptionalInt place, Instant at) {
+		Update reservations = new Update();
+		if (ofTheWorkflow) {
+			reservations.set(RunDocument.RESERVED_WORKFLOW, run.workflowKey());
+		}
+		place.ifPresent(number -> reservations.set(RunDocument.RESERVED_PLACE, number));
+		return giveTurn(run.run(), at, reservations);
 	}
 
 	private Optional<RunDocument> giveTurn(String id, Instant at, Update change) {
@@ -360,13 +402,15 @@ class RunRepository {
 	 * latest start time, and each run after its turn whose process is lost. The database gives only the run IDs, because a run
 	 * record can have some megabytes.
 	 * <p>
-	 * The result also has each damaged run that can hold its workflow and that would never come to such an end: its latest
-	 * start time or its last sign of life is no time, or it has a reservation without the state of an open run.
+	 * The result also has each damaged run that can hold its workflow or a place of its tenant and that would never come to
+	 * such an end: its latest start time or its last sign of life is no time, or it has a reservation without the state of an
+	 * open run.
 	 *
 	 * @param at the time of the search, in milliseconds
 	 */
 	List<String> findWithACalculatedEnd(Instant at) {
-		return idsOf(endedAt(at), reservedWithoutAnOpenState());
+		return idsOf(endedAt(at), withoutAnOpenState(isText(RunDocument.RESERVED_WORKFLOW)),
+				withoutAnOpenState(reservesAPlace()));
 	}
 
 	/**
@@ -376,12 +420,12 @@ class RunRepository {
 	 */
 	List<String> findWithACalculatedEndOf(String workflowKey, Instant at) {
 		return idsOf(endedAt(at).and(RunDocument.WORKFLOW_KEY).is(workflowKey),
-				reservedWithoutAnOpenState().andOperator(where(RunDocument.RESERVED_WORKFLOW).is(workflowKey)));
+				withoutAnOpenState(where(RunDocument.RESERVED_WORKFLOW).is(workflowKey)));
 	}
 
-	/** 2 searches: in 1 search with both conditions, the database uses no index for the reservations. */
-	private List<String> idsOf(Criteria ended, Criteria reserved) {
-		return Stream.concat(valuesOf(RunDocument.ID, ended), valuesOf(RunDocument.ID, reserved)).toList();
+	/** 1 search for each condition: in 1 search with all of them, the database uses no index for the reservations. */
+	private List<String> idsOf(Criteria... conditions) {
+		return Stream.of(conditions).flatMap(condition -> valuesOf(RunDocument.ID, condition)).distinct().toList();
 	}
 
 	/**
@@ -395,17 +439,22 @@ class RunRepository {
 	}
 
 	/**
-	 * Core writes no such run record: the start or the turn of a run writes the reservation, and each write of an end removes
-	 * it.
+	 * Core writes no such run record: the start or the turn of a run writes a reservation, and each write of an end removes it.
+	 *
+	 * @param reserved the condition of a run with a reservation
 	 */
-	private static Criteria reservedWithoutAnOpenState() {
-		return isText(RunDocument.RESERVED_WORKFLOW).and(RunDocument.STATE)
-			.nin(RunState.WAITING.text(), RunState.RUNNING.text());
+	private static Criteria withoutAnOpenState(Criteria reserved) {
+		return reserved.and(RunDocument.STATE).nin(RunState.WAITING.text(), RunState.RUNNING.text());
 	}
 
 	/** A value of another type can come only from a damaged run record. */
 	private static Criteria isText(String field) {
 		return where(field).type(JsonSchemaObject.Type.stringType());
+	}
+
+	/** The numbers of the places start at 1. No value of another type matches this comparison. */
+	private static Criteria reservesAPlace() {
+		return where(RunDocument.RESERVED_PLACE).gte(1);
 	}
 
 	/** @return the text in the field of each run record that matches the condition, which must exclude another type */
@@ -430,7 +479,8 @@ class RunRepository {
 		documents.update(RunDocument.class,
 				where(RunDocument.ID).is(stored.id())
 					.and(RunDocument.STATE).is(stored.state())
-					.orOperator(endedAt(clock.instant()), reservedWithoutAnOpenState()),
+					.orOperator(endedAt(clock.instant()), withoutAnOpenState(isText(RunDocument.RESERVED_WORKFLOW)),
+							withoutAnOpenState(reservesAPlace())),
 				calculated.nodes() == null ? change : with(new ChangedNodes(calculated.nodes(), true), change));
 	}
 
@@ -470,11 +520,12 @@ class RunRepository {
 		return state == RunState.WAITING ? stored.and(RunDocument.TURN_AT).ne(null) : stored;
 	}
 
-	/** Each write of an end has this change, so the reservation of a run never stays after its end. */
+	/** Each write of an end has this change, so no reservation of a run stays after its end. */
 	private static Update ended(Update change, Instant endedAt, List<RunError> errors) {
 		return change.set(RunDocument.ENDED_AT, endedAt)
 			.set(RunDocument.ERRORS, errors.stream().map(StoredError::of).toList())
-			.unset(RunDocument.RESERVED_WORKFLOW);
+			.unset(RunDocument.RESERVED_WORKFLOW)
+			.unset(RunDocument.RESERVED_PLACE);
 	}
 
 	private static Map<String, StoredNode> notStarted(List<String> aliases) {

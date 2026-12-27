@@ -57,6 +57,8 @@ class RunStartController {
 					+ " and its global variables. The new run always waits for its turn, and this response does not wait for"
 					+ " it. The run that waits longest gets its turn first, as soon as a place is free. A run uses 1 place"
 					+ " from its turn to its end, and the setting runs.max-parallel gives the number of the places."
+					+ " In the cloud mode, the setting runs.max-parallel-per-tenant also limits the open runs of the tenant."
+					+ " A run above this limit waits, also while a place is free."
 					+ " With the choice skip in the settings of the workflow, a start gives no run while another run of the"
 					+ " workflow waits or is open."
 					+ " Only a limited number of runs can wait at the same time. The setting runs.max-waiting gives the"

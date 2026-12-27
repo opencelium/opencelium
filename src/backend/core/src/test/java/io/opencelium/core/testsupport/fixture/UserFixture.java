@@ -16,7 +16,7 @@ import io.opencelium.core.user.store.UserDocument;
 
 /**
  * An OpenCelium user of the self-host tenant for a test of the login: a username and a password, and as options an
- * email, roles, a lock or an OIDC link. {@link #storeIn} stores the user through the tenant runner and the
+ * email, roles, a lock, an OIDC link or another tenant. {@link #storeIn} stores the user through the tenant runner and the
  * tenant-document access, as core stores a user. The password hash has the format of core, so the local login strategy
  * compares the password with it. The user has no role, unless the test gives it roles. A user without a password has
  * no password hash, so no login of a test logs it in.
@@ -35,6 +35,8 @@ public final class UserFixture {
 	private boolean locked;
 
 	private Set<String> roles = Set.of();
+
+	private TenantId tenant = TenantId.SELF_HOST;
 
 	private final List<UserDocument.OidcLink> oidcLinks = new ArrayList<>();
 
@@ -68,6 +70,12 @@ public final class UserFixture {
 		return this;
 	}
 
+	/** A user of this tenant in place of the self-host tenant, for a test in the cloud mode. */
+	public UserFixture ofTenant(TenantId tenant) {
+		this.tenant = tenant;
+		return this;
+	}
+
 	/** A user that cannot start a session. */
 	public UserFixture locked() {
 		this.locked = true;
@@ -88,9 +96,8 @@ public final class UserFixture {
 	public UserDocument storeIn(TenantRunner tenantRunner, TenantDocuments documents) {
 		Instant now = Instant.now();
 		String passwordHash = password == null ? null : PASSWORD_ENCODER.encode(password);
-		var user = new UserDocument(null, TenantId.SELF_HOST.value(), username, email, passwordHash, roles, locked, now,
-				oidcLinks);
-		return TenantTasks.call(tenantRunner, TenantId.SELF_HOST, () -> documents.insert(user));
+		var user = new UserDocument(null, tenant.value(), username, email, passwordHash, roles, locked, now, oidcLinks);
+		return TenantTasks.call(tenantRunner, tenant, () -> documents.insert(user));
 	}
 
 }

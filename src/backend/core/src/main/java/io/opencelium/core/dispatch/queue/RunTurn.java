@@ -1,13 +1,15 @@
 package io.opencelium.core.dispatch.queue;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.stereotype.Component;
 
+import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.core.dispatch.job.RunJob;
 import io.opencelium.core.dispatch.job.RunJobs;
@@ -16,6 +18,7 @@ import io.opencelium.core.monitoring.RunError;
 import io.opencelium.core.monitoring.RunService;
 import io.opencelium.core.monitoring.TurnDecision;
 import io.opencelium.core.monitoring.WaitingRun;
+import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.execution.engine.shared.InternalErrors;
 
 /**
@@ -25,7 +28,7 @@ import io.opencelium.execution.engine.shared.InternalErrors;
  * <p>
  * The application log has the class and the stack lines of an unexpected error, and never its text, which can hold a value
  * of the workflow or a credential. The queue tries a turn again that the database did not take. So the log has a line for the
- * first failure of such a write, and the next line only for a failure after a successful one.
+ * first such failure of a tenant, and the next line only for a failure after a turn of this tenant without one.
  */
 @Component
 class RunTurn {
@@ -48,14 +51,18 @@ class RunTurn {
 
 	private final JobMessageTransport transport;
 
-	/** The database did not take the last turn. 2 runs can be in their turn at the same time. */
-	private final AtomicBoolean failing = new AtomicBoolean();
+	private final CurrentTenant currentTenant;
 
-	RunTurn(SecondStartRule rule, RunService runs, RunJobs jobs, JobMessageTransport transport) {
+	/** Each tenant whose database did not take its last turn. 2 runs can be in their turn at the same time. */
+	private final Set<TenantId> failing = ConcurrentHashMap.newKeySet();
+
+	RunTurn(SecondStartRule rule, RunService runs, RunJobs jobs, JobMessageTransport transport,
+			CurrentTenant currentTenant) {
 		this.rule = rule;
 		this.runs = runs;
 		this.jobs = jobs;
 		this.transport = transport;
+		this.currentTenant = currentTenant;
 	}
 
 	/**
@@ -65,13 +72,14 @@ class RunTurn {
 	 * @return who has the run after the call
 	 */
 	TurnResult give(WaitingRun run) {
+		TenantId tenant = currentTenant.get();
 		TurnDecision decision;
 		try {
 			decision = rule.giveTurn(run);
-			failing.set(false);
+			failing.remove(tenant);
 		}
 		catch (RuntimeException | Error failure) {
-			if (failing.compareAndSet(false, true)) {
+			if (failing.add(tenant)) {
 				log.error("The run " + run.run() + " got no turn. Core tries the oldest waiting run again at a short interval."
 						+ InternalErrors.linesOf(failure));
 			}
@@ -80,6 +88,7 @@ class RunTurn {
 		return switch (decision) {
 			case TurnDecision.Given given -> startOrFail(given.run());
 			case TurnDecision.WorkflowReserved _ -> TurnResult.WORKFLOW_RESERVED;
+			case TurnDecision.TenantAtItsLimit _ -> TurnResult.TENANT_AT_ITS_LIMIT;
 			case TurnDecision.NotWaiting _ -> TurnResult.WITHOUT_AN_ENGINE;
 		};
 	}

@@ -29,11 +29,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WRL-07. **Status:** done
 
 ## Task 8: feat(core): limit the open runs of a cloud tenant
-- **Criteria:** WRL-09
-- **Read:** plan: decisions 1, 2, 3, Interfaces and contracts (the collection `run_queues`), Risks, Definition of done; architecture: 6.3, 6.4, 6.9, decisions 11, 15, 20, 25, 83
-- **Function:** In the cloud mode, a tenant at its limit waits while another tenant runs. Each deployment mode finds its waiting runs through the collection `run_queues`.
-- **Tests:** TenantSequenceTest (unit), RunQueuesIntegrationTest, TenantLimitCloudTest, TenantLimitInstancesTest (full application), all in `core.dispatch.queue`; BuildRulesTest (unit, `core`)
-- **Hand test:** 1. In the self-host mode, set `runs.max-parallel` to 1 and start 2 runs. 2. Read `run_queues` with `mongosh`; expect 1 document for `self-host-tenant`. 3. Read it after the last run; expect no document. 4. Run TenantLimitCloudTest with Gradle; expect a green result.
-- **Size:** approximately 350 lines
-- **Depends on:** task 6
-- **Status:** open
+- **Criteria:** WRL-09. **Status:** done

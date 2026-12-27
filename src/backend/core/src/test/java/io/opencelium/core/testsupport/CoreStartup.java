@@ -2,7 +2,9 @@ package io.opencelium.core.testsupport;
 
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.boot.ApplicationRunner;
@@ -18,7 +20,9 @@ import org.springframework.web.context.WebApplicationContext;
 
 import io.opencelium.core.CoreApplication;
 import io.opencelium.core.config.BootstrapProperties;
+import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
+import io.opencelium.core.config.mongo.MongoConnectionResolver;
 import io.opencelium.core.testsupport.fake.RecordedJobMessages;
 
 /**
@@ -29,8 +33,8 @@ import io.opencelium.core.testsupport.fake.RecordedJobMessages;
  * {@link #run(Map, Path, String...)} adds the data directory argument that every start needs, so a generated master
  * key never lands in the working tree. {@link #mongoUri(String)} and {@link #arg(String, String)} build the others.
  * {@link #runWithClock} also gives the application the clock of a test. {@link #runAsAnInstance} starts it as 1 more core
- * instance of the installation of a test, and {@link #mvcOf} sends requests to it. {@link #failAtTheLastStepOfAnInstance}
- * lets such a start fail.
+ * instance of the installation of a test, {@link #runAsACloudInstance} does this in the cloud mode, and {@link #mvcOf} sends
+ * requests to it. {@link #failAtTheLastStepOfAnInstance} lets such a start fail.
  */
 public final class CoreStartup {
 
@@ -82,6 +86,26 @@ public final class CoreStartup {
 	}
 
 	/**
+	 * Starts the application in the cloud mode, and else as {@link #runAsAnInstance(Clock, Path, String, RecordedJobMessages)}
+	 * does. The first instance gets a new master key file in the data directory, and the next ones use the same file.
+	 *
+	 * @param mongoUri  the system database
+	 * @param databases gives the application the database of each tenant, for example {@link CloudTenant#databasesFor}
+	 */
+	public static ConfigurableApplicationContext runAsACloudInstance(Clock clock, Path dataDir, String mongoUri,
+			MongoConnectionResolver databases, RecordedJobMessages jobMessages) {
+		SpringApplication application = applicationWithClock(clock, Map.of());
+		application.addInitializers(context -> {
+			GenericApplicationContext beans = (GenericApplicationContext) context;
+			beans.registerBean("recordedJobMessages", RecordedJobMessages.class, () -> jobMessages);
+			beans.registerBean("databasesOfTheTenants", MongoConnectionResolver.class, () -> databases,
+					definition -> definition.setPrimary(true));
+		});
+		return application.run(argsOfAnInstance(CloudStart.withMasterKey(dataDir), mongoUri,
+				arg(OpenCeliumProperties.DEPLOYMENT_MODE, DeploymentMode.CLOUD.propertyValue())));
+	}
+
+	/**
 	 * Starts the application as {@link #runAsAnInstance(Clock, Path, String, RecordedJobMessages)} does, and the last step of
 	 * this start fails: the application context and its web server started, but the application is never ready. The start
 	 * throws.
@@ -122,9 +146,11 @@ public final class CoreStartup {
 		return application;
 	}
 
-	private static String[] argsOfAnInstance(Path dataDir, String mongoUri) {
-		return withDataDir(dataDir, mongoUri(mongoUri), arg("spring.main.web-application-type", "servlet"),
-				arg("server.port", "0"), arg("server.address", HttpCalls.SERVER_ADDRESS));
+	private static String[] argsOfAnInstance(Path dataDir, String mongoUri, String... moreArgs) {
+		List<String> args = new ArrayList<>(List.of(mongoUri(mongoUri), arg("spring.main.web-application-type", "servlet"),
+				arg("server.port", "0"), arg("server.address", HttpCalls.SERVER_ADDRESS)));
+		args.addAll(List.of(moreArgs));
+		return withDataDir(dataDir, args.toArray(String[]::new));
 	}
 
 	private static SpringApplication application(Map<String, String> environmentVariables) {
