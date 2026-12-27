@@ -106,6 +106,21 @@ public final class StoredRuns {
 	}
 
 	/**
+	 * Takes the run record away from its process, as a crash at this moment does: the run record stays as it is now, and no
+	 * write of the process gets to it. The run record gets another run ID for this, so the first one is unknown then. Only 1
+	 * run record exists at each time. So also a run record with a value that no second one can have stays possible.
+	 *
+	 * @return the run ID of the run without a process
+	 */
+	public static String loseTheProcessOf(MongoTemplate mongo, String run) {
+		String lost = UUID.randomUUID().toString().replace("-", "");
+		Document stored = mongo.getCollection(COLLECTION).findOneAndDelete(new Document("_id", run));
+		assertThat(stored).as("the stored run record %s", run).isNotNull();
+		mongo.getCollection(COLLECTION).insertOne(stored.append("_id", lost));
+		return lost;
+	}
+
+	/**
 	 * Keeps copies of the run record as it is now, each with a run ID of its own. No core instance started these runs.
 	 *
 	 * @param number the number of the copies, at least 1

@@ -30,7 +30,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Save a workflow of 10 seconds with `wait` and start it 2 times; expect 1 run with `running`. 2. Start another workflow; expect that it runs immediately. 3. Start the first workflow 2 times and end core with `kill -9`. 4. Start core; after 6 minutes, expect `process-ended` and the start of the second run.
 - **Size:** approximately 400 lines
 - **Depends on:** tasks 1, 4
-- **Status:** open
+- **Status:** in work
 
 ## Task 7: feat(core): refuse a start with skip during an open run
 - **Criteria:** WRL-07
