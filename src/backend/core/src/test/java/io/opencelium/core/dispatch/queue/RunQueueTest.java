@@ -40,6 +40,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -60,6 +61,8 @@ import static org.mockito.Mockito.verify;
  * usual time between 2 looks.</li>
  * <li>A look knows the runs of its own tenant that are in their turn, and no run of another tenant.</li>
  * <li>When the database of a tenant refuses a turn, the other tenant gets the free place.</li>
+ * <li>A place that gets free during a look goes to the tenant that waits longest, also when the look already left out this
+ * tenant.</li>
  * </ul>
  * The tenants ACME and GLOBEX have their runs in the cloud mode, so 1 look asks for the runs of both of them. Each of them
  * starts a run again and again, so none of them loses its entry in the run queues.
@@ -243,7 +246,8 @@ class RunQueueTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@CsvSource({ "GIVEN_TO_THE_ENGINE, 0", "WITHOUT_AN_ENGINE, 1", "WORKFLOW_RESERVED, 1", "NOT_WRITTEN, 1" })
+	@CsvSource({ "GIVEN_TO_THE_ENGINE, 0", "WITHOUT_AN_ENGINE, 1", "WORKFLOW_RESERVED, 1",
+			"TENANT_AT_ITS_LIMIT, 1", "NOT_WRITTEN, 1" })
 	void aTurnGivesThePlaceBackExceptWhenTheEngineHasTheRun(TurnResult result, int timesBack) {
 		givenARunWaitsWhoseTurnGives(result);
 
@@ -301,6 +305,21 @@ class RunQueueTest {
 		startWith2Tenants();
 
 		verify(turn, timeout(LONGEST_WAIT.toMillis())).give(RUN_OF_GLOBEX);
+	}
+
+	/** The only place gets free after the first look asked for a place for ACME, and before it asks for GLOBEX. */
+	@Test
+	void theTenantThatWaitsLongestGetsThePlaceWhenItGetsFreeDuringALook() {
+		given1Place();
+		givenARunWaitsWhoseTurnGives(TurnResult.GIVEN_TO_THE_ENGINE);
+		waitingOfGlobex = RUN_OF_GLOBEX;
+		given(places.isOneFree()).willReturn(false, true, false);
+
+		startWith2Tenants();
+		signal.give();
+
+		verify(turn, timeout(LONGEST_WAIT.toMillis())).give(WAITING_RUN);
+		verify(turn, never()).give(RUN_OF_GLOBEX);
 	}
 
 	/** Another core instance keeps the first waiting run of GLOBEX during the looks, and nothing wakes this queue. */

@@ -1,6 +1,8 @@
 package io.opencelium.core.dispatch.queue;
 
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -17,7 +19,6 @@ import org.springframework.context.SmartLifecycle;
 import org.springframework.context.event.EventListener;
 
 import io.opencelium.common.tenant.TenantId;
-import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.dispatch.job.RunJobs;
 import io.opencelium.core.dispatch.shared.RunLifecyclePhases;
 import io.opencelium.core.monitoring.WaitingRun;
@@ -30,6 +31,12 @@ import io.opencelium.execution.engine.shared.InternalErrors;
  * them a turn. The write of the turn decides which instance gets a run. A run that must wait for its own workflow uses no
  * place, and the {@link SecondStartRule} leaves it out, so it does not stop the runs after it.
  * <p>
+ * Each look gets the tenants with waiting runs from the {@link RunQueuesRepository}. So it also finds the runs that another
+ * core instance keeps and the runs from before the start of core. The tenants take turns: the one that waits longest for a
+ * turn gets the next free place, and then it is behind the others. A tenant that can get no turn, for example at its limit,
+ * is left out until the next look. When no run of a tenant waits, the look removes its entry, except when the tenant started
+ * a run in the meantime.
+ * <p>
  * 1 thread looks into the queue: after a start through this process, after the end of a run and after a turn. It also looks at
  * a short interval, because nothing tells it about a changed number of places and about the runs of another core instance.
  * Each turn has a thread of its own and lasts until the transport took the job message. Only {@value #TURNS} turns are open at
@@ -41,8 +48,13 @@ import io.opencelium.execution.engine.shared.InternalErrors;
  * The first look comes when the application is ready. A start of core that fails before, for example because its port is in
  * use, ends the process and each open run in it. So the waiting runs still wait after such a start.
  * <p>
- * Each look and each turn has the tenant of the runs and nobody logged in. The application log has a line for the first look
- * at a tenant that fails, and the next line only for a failure after a look without one.
+ * The look at the runs of a tenant and each turn have this tenant and nobody logged in. A tenant whose database refuses an
+ * operation at once does not hold the others. But a database without an answer holds them: each look at its tenant lasts
+ * until the database driver gives up, and only then the look comes to the next tenant.
+ * <p>
+ * When the database refuses the write of a turn, the tenant has a pause as long as the interval, and the others can use the
+ * place at once. The application log has a line for the first look at a tenant that fails, and the next line only for a
+ * failure after a look without one. The same applies to the read of the tenants.
  */
 final class RunQueue implements SmartLifecycle {
 
@@ -59,6 +71,8 @@ final class RunQueue implements SmartLifecycle {
 	/** The turn of a run needs far less time, except when the database does not answer. */
 	private static final Duration LONGEST_WAIT_AT_THE_END = Duration.ofSeconds(10);
 
+	private final RunQueuesRepository runQueues;
+
 	private final SecondStartRule rule;
 
 	private final RunJobs jobs;
@@ -73,9 +87,6 @@ final class RunQueue implements SmartLifecycle {
 
 	private final ThreadFactory threads;
 
-	/** The self-host tenant from the start on, and in the cloud mode each tenant with a start through this process. */
-	private final Set<TenantId> tenants = ConcurrentHashMap.newKeySet();
-
 	private final Semaphore freeTurns = new Semaphore(TURNS);
 
 	/** Each turn that did not end. The database can still show its run as one without a turn. */
@@ -85,28 +96,20 @@ final class RunQueue implements SmartLifecycle {
 	private volatile boolean running;
 
 	/**
-	 * The database did not take a turn. The queue then ends its look, because the run is still the oldest one, and each next
-	 * try would fail too, without a pause between them.
+	 * A tenant of this look found no free place. A place can come back during the look, but the tenants after this one must not
+	 * get it, because they wait for a shorter time. The next look begins at once then. Only the thread of the looks uses it.
 	 */
-	private volatile boolean pausing;
+	private boolean withoutAPlace;
 
-	/** Each tenant whose last look failed. */
-	private final Set<TenantId> failing = ConcurrentHashMap.newKeySet();
+	/**
+	 * Each tenant whose database did not take a turn, with the end of its pause as a time of {@link System#nanoTime()}. The run
+	 * is still the oldest one of the tenant, so without a pause, each look would try it again at once. The pause has a time of
+	 * its own, because the turns of the other tenants can wake the queue again and again.
+	 */
+	private final Map<TenantId, Long> pauses = new ConcurrentHashMap<>();
 
-	/** @param threads makes the thread of the looks and the thread of each turn; it must not keep the JVM alive */
-	RunQueue(SecondStartRule rule, RunJobs jobs, RunPlaces places, RunTurn turn, QueueSignal signal,
-			TenantRunner tenantRunner, DeploymentMode mode, ThreadFactory threads) {
-		this.rule = rule;
-		this.jobs = jobs;
-		this.places = places;
-		this.turn = turn;
-		this.signal = signal;
-		this.tenantRunner = tenantRunner;
-		this.threads = threads;
-		if (mode == DeploymentMode.SELF_HOST) {
-			tenants.add(TenantId.SELF_HOST);
-		}
-	}
+	/** The ID of each tenant whose last look failed, and {@code system} after a failed read of the tenants. */
+	private final Set<String> failing = ConcurrentHashMap.newKeySet();
 
 	/**
 	 * @param runQueues the tenants with waiting runs, of all core instances
@@ -114,18 +117,14 @@ final class RunQueue implements SmartLifecycle {
 	 */
 	RunQueue(RunQueuesRepository runQueues, SecondStartRule rule, RunJobs jobs, RunPlaces places, RunTurn turn,
 			QueueSignal signal, TenantRunner tenantRunner, ThreadFactory threads) {
-		throw new UnsupportedOperationException("not implemented");
-	}
-
-	/**
-	 * Looks into the queue at once, because a new run waits there. The call returns before the look. After the end of the
-	 * queue it has no effect: the run then waits for another core instance or for the next start of core.
-	 *
-	 * @param tenant the tenant of the new run
-	 */
-	void lookForTheRunsOf(TenantId tenant) {
-		tenants.add(tenant);
-		signal.give();
+		this.runQueues = runQueues;
+		this.rule = rule;
+		this.jobs = jobs;
+		this.places = places;
+		this.turn = turn;
+		this.signal = signal;
+		this.tenantRunner = tenantRunner;
+		this.threads = threads;
 	}
 
 	private void lookUntilTheEnd() {
@@ -146,21 +145,40 @@ final class RunQueue implements SmartLifecycle {
 			giveTurns();
 		}
 		catch (RuntimeException | Error _) {
-			// The failure of a tenant has its line in the log. Only the write of this line can fail here, without memory for it.
+			// Each failure has its line in the log. Only the write of this line can fail here, without memory for it.
 		}
 	}
 
-	/** 1 tenant after the other gets 1 turn, until no tenant can get one. */
+	/** 1 tenant after the other gets 1 turn, until no tenant can get one or until {@value #TURNS} turns are open. */
 	private void giveTurns() {
-		pausing = false;
-		boolean given;
-		do {
-			given = false;
-			for (TenantId tenant : tenants) {
-				given |= giveATurnTo(tenant);
+		pauses.values().removeIf(end -> System.nanoTime() - end >= 0);
+		withoutAPlace = false;
+		TenantSequence tenants = new TenantSequence(findTheTenants());
+		Optional<RunQueueDocument> next = tenants.next();
+		while (next.isPresent() && running && freeTurns.availablePermits() > 0) {
+			RunQueueDocument tenant = next.get();
+			if (giveATurnTo(tenant)) {
+				tenants.putLast(tenant);
 			}
+			else {
+				tenants.leaveOut(tenant);
+			}
+			next = tenants.next();
 		}
-		while (given);
+	}
+
+	/** @return the entry of each tenant with waiting runs; none when the read fails, and the next look then tries it again */
+	private List<RunQueueDocument> findTheTenants() {
+		String installation = TenantId.SYSTEM.value();
+		try {
+			List<RunQueueDocument> found = runQueues.findAll();
+			failing.remove(installation);
+			return found;
+		}
+		catch (RuntimeException | Error failure) {
+			logTheFirst(installation, failure);
+			return List.of();
+		}
 	}
 
 	/**
@@ -168,40 +186,50 @@ final class RunQueue implements SmartLifecycle {
 	 *
 	 * @return {@code true} when a run of the tenant is in its turn now, so another one possibly can get a turn too
 	 */
-	private boolean giveATurnTo(TenantId tenant) {
-		if (!running || pausing || freeTurns.availablePermits() == 0) {
-			return false;
-		}
+	private boolean giveATurnTo(RunQueueDocument entry) {
 		AtomicBoolean given = new AtomicBoolean();
 		try {
-			tenantRunner.run(tenant, () -> given.set(lookFor(tenant)));
+			TenantId tenant = TenantId.of(entry.tenantId());
+			if (!pauses.containsKey(tenant)) {
+				tenantRunner.run(tenant, () -> given.set(lookFor(tenant, entry)));
+			}
 		}
 		catch (RuntimeException | Error failure) {
-			logTheFirst(tenant, failure);
+			logTheFirst(entry.tenantId(), failure);
 		}
 		return given.get();
 	}
 
 	/** Logs a failure here, inside the task of the tenant, so that the log line names the tenant. */
-	private boolean lookFor(TenantId tenant) {
+	private boolean lookFor(TenantId tenant, RunQueueDocument entry) {
 		try {
-			boolean given = giveTheOldestItsTurn(tenant);
-			failing.remove(tenant);
+			boolean given = giveTheOldestItsTurn(tenant, entry);
+			failing.remove(entry.tenantId());
 			return given;
 		}
 		catch (RuntimeException | Error failure) {
-			logTheFirst(tenant, failure);
+			logTheFirst(entry.tenantId(), failure);
 			return false;
 		}
 	}
 
-	private boolean giveTheOldestItsTurn(TenantId tenant) {
+	/** @param entry the entry of the tenant from before this search, so its remove finds out about a start in the meantime */
+	private boolean giveTheOldestItsTurn(TenantId tenant, RunQueueDocument entry) {
 		boolean needsAPlace = jobs.reachesAnEngine();
-		if (needsAPlace && !places.isOneFree()) {
+		if (needsAPlace && (withoutAPlace || !places.isOneFree())) {
+			withoutAPlace = true;
 			return false;
 		}
 		Optional<WaitingRun> oldest = rule.findNext(inTheirTurn(tenant));
-		return oldest.isPresent() && startTheTurn(new Turn(tenant, oldest.get()), needsAPlace);
+		if (oldest.isEmpty()) {
+			if (!rule.hasAWaitingRun()) {
+				runQueues.remove(entry);
+			}
+			return false;
+		}
+		// Before the turn and on this thread, so that the next look already has the new sequence of the tenants.
+		runQueues.keepTurn(tenant);
+		return startTheTurn(new Turn(tenant, oldest.get()), needsAPlace);
 	}
 
 	/** Only the runs of this tenant, because a look at a tenant uses no data of another one. */
@@ -252,7 +280,7 @@ final class RunQueue implements SmartLifecycle {
 	 * The database can fail at each look for a long time, so only the first failure gets a line in the log. At the end of core,
 	 * a look can fail because the connections are closed. This is no error.
 	 */
-	private void logTheFirst(TenantId tenant, Throwable failure) {
+	private void logTheFirst(String tenant, Throwable failure) {
 		if (running && failing.add(tenant)) {
 			log.error("A look into the run queue failed, so no waiting run starts. Core tries it again at a short interval."
 					+ InternalErrors.linesOf(failure));
@@ -344,7 +372,8 @@ final class RunQueue implements SmartLifecycle {
 		private void end() {
 			boolean nextLookAtOnce = switch (result) {
 				case GIVEN_TO_THE_ENGINE -> true;
-				case WITHOUT_AN_ENGINE -> {
+				case WITHOUT_AN_ENGINE, TENANT_AT_ITS_LIMIT -> {
+					// The next look finds no run of a tenant at its limit, so it does not give such a turn again.
 					places.giveBack(run);
 					yield true;
 				}
@@ -355,9 +384,9 @@ final class RunQueue implements SmartLifecycle {
 				}
 				case NOT_WRITTEN -> {
 					// The pause comes first: a look at this moment must not find the run again.
-					pausing = true;
+					pauses.put(tenant, System.nanoTime() + LONGEST_TIME_BETWEEN_2_LOOKS.toNanos());
 					places.giveBack(run);
-					yield false;
+					yield true;
 				}
 			};
 			openTurns.remove(this);

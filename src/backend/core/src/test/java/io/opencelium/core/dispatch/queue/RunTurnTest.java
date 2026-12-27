@@ -20,6 +20,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
 
+import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.core.dispatch.job.RunJob;
 import io.opencelium.core.dispatch.job.RunJobs;
@@ -29,6 +30,7 @@ import io.opencelium.core.monitoring.RunService;
 import io.opencelium.core.monitoring.StartedBy;
 import io.opencelium.core.monitoring.TurnDecision;
 import io.opencelium.core.monitoring.WaitingRun;
+import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.workflow.WorkflowRevision;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,6 +56,9 @@ import static org.mockito.Mockito.mock;
  * <li>The database can fail at the start of the turn and at the write of the error. Such a failure does not come out of the
  * turn. The application log is then the only place that shows it, so the log has its class. After a failed write of the
  * error, the log also has the class of the first cause.</li>
+ * <li>The queue tries a turn again that the database did not take. The log has 1 line for the first such failure of a tenant,
+ * also when another tenant gets its turns in the meantime. The next line comes only for a failure after a turn without
+ * one.</li>
  * <li>After each of these, the next run gets its turn as usual.</li>
  * </ul>
  */
@@ -78,10 +83,13 @@ class RunTurnTest {
 	/** The errors that the run record of each failed run gets. */
 	private final Map<String, List<RunError>> failed = new HashMap<>();
 
-	private final RunTurn turn = new RunTurn(rule, runs, jobs, transport);
+	private final CurrentTenant currentTenant = mock(CurrentTenant.class);
+
+	private final RunTurn turn = new RunTurn(rule, runs, jobs, transport, currentTenant);
 
 	@BeforeEach
 	void givePerDefaultEachRunItsTurnAndItsJobMessage() {
+		given(currentTenant.get()).willReturn(TenantId.of("acme"));
 		given(rule.giveTurn(any()))
 			.willAnswer(call -> new TurnDecision.Given(aRun(call.<WaitingRun>getArgument(0).run())));
 		willAnswer(call -> {
@@ -158,6 +166,25 @@ class RunTurnTest {
 			.doesNotContain(TEXT);
 	}
 
+	/** RUN is a run of ACME, and NEXT_RUN is one of GLOBEX. The third turn of RUN has no failure. */
+	@Test
+	void giveWritesALineOnlyForTheFirstFailureOfTheTenantWhenAnotherTenantGetsATurnInTheMeantime(CapturedOutput output) {
+		var failure = new DataAccessResourceFailureException(TEXT);
+		given(rule.giveTurn(aWaiting(RUN))).willThrow(failure, failure)
+			.willReturn(new TurnDecision.Given(aRun(RUN)))
+			.willThrow(failure);
+
+		giveAs("acme", RUN);
+		giveAs("globex", NEXT_RUN);
+		giveAs("acme", RUN);
+		assertThat(linesOfATurnWithoutAResult(output)).as("the lines after 2 failures").isEqualTo(1);
+
+		giveAs("acme", RUN);
+		giveAs("acme", RUN);
+		assertThat(linesOfATurnWithoutAResult(output)).as("the lines after a turn without a failure and 1 more failure")
+			.isEqualTo(2);
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("faults")
 	void giveFailsTheRunWithInternalErrorAndTheNextRunGoesOnWhenTheExaminationHasAFault(Supplier<Throwable> fault,
@@ -203,6 +230,15 @@ class RunTurnTest {
 				.contains(error.errorId(), fault.get().getClass().getName())
 				.doesNotContain(TEXT);
 		});
+	}
+
+	private void giveAs(String tenant, String run) {
+		given(currentTenant.get()).willReturn(TenantId.of(tenant));
+		turn.give(aWaiting(run));
+	}
+
+	private static long linesOfATurnWithoutAResult(CapturedOutput output) {
+		return output.getAll().lines().filter(line -> line.contains("The run " + RUN + " got no turn.")).count();
 	}
 
 	private void givenAJobMessageOf(String run) {

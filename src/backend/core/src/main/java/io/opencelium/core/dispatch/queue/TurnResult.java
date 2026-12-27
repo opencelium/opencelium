@@ -19,8 +19,15 @@ enum TurnResult {
 	WORKFLOW_RESERVED,
 
 	/**
-	 * The database did not take the turn, so the run probably still waits. Each other run would have the same result now, so
-	 * the queue looks again only later.
+	 * The tenant of the run has as many open runs as it can have, because another turn was faster. The run got no turn and
+	 * waits as before. The run of another tenant can use the place at once.
+	 */
+	TENANT_AT_ITS_LIMIT,
+
+	/**
+	 * The database did not take the turn, so the run probably still waits. Each other run of its tenant would have the same
+	 * result now, so the queue asks for the runs of this tenant only later. The run of another tenant can use the place at
+	 * once.
 	 */
 	NOT_WRITTEN
 

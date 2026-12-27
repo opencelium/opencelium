@@ -16,15 +16,18 @@ import io.opencelium.core.settings.SettingType;
  * another size, so an installation admin can change each limit through the settings API. The definitions are the only place
  * of the defaults and of the bounds. 1 MB is 1,048,576 bytes.
  * <p>
- * The limit of the open runs applies to each run that waits for its turn. The limits of the waiting runs and the limit of the
- * wait apply at the start of a run, and the limit of the job message at its turn. The job message holds the other limits, and
- * the engine applies them to this run, so a later change of a setting does not change a run that has its job message.
+ * The 2 limits of the open runs apply to each run that waits for its turn. The limits of the waiting runs and the limit of
+ * the wait apply at the start of a run, and the limit of the job message at its turn. The job message holds the other limits,
+ * and the engine applies them to this run, so a later change of a setting does not change a run that has its job message.
  */
 @Configuration(proxyBeanMethods = false)
 public class RunLimitSettings {
 
 	/** The setting key of the most open runs of 1 process. */
 	public static final String MAX_PARALLEL = "runs.max-parallel";
+
+	/** The setting key of the most open runs of 1 tenant. */
+	public static final String MAX_PARALLEL_PER_TENANT = "runs.max-parallel-per-tenant";
 
 	/** The setting key of the most waiting runs of 1 tenant. */
 	public static final String MAX_WAITING = "runs.max-waiting";
@@ -69,6 +72,16 @@ public class RunLimitSettings {
 	@Bean
 	SettingDefinition runMaxParallelSetting() {
 		return new SettingDefinition(MAX_PARALLEL, SettingType.INTEGER, 20, 1, Integer.MAX_VALUE);
+	}
+
+	/**
+	 * The most runs of 1 tenant that are open at the same time, in all core instances together. It applies only in the cloud
+	 * mode, where the tenants share the places. It has no upper bound of its own: with a value above the number of all places,
+	 * only the places limit the open runs of a tenant.
+	 */
+	@Bean
+	SettingDefinition runMaxParallelPerTenantSetting() {
+		return new SettingDefinition(MAX_PARALLEL_PER_TENANT, SettingType.INTEGER, 5, 1, Integer.MAX_VALUE);
 	}
 
 	/**

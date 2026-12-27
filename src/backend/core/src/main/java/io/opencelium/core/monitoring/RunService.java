@@ -10,8 +10,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.IntStream;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -45,12 +47,16 @@ import io.opencelium.core.workflow.WorkflowRevision;
  * The 2 calculated ends come into the database with {@link #findWorkflowsWithAnOpenRun} and, for 1 workflow, with
  * {@link #hasWaitingOrOpenRun}, because a run without a stored end would hold the next run of its workflow. The write has the
  * result of the read, so no reader sees a difference. Only a run whose run record is damaged gets no end. It holds the runs
- * of its own workflow and no other run.
+ * of its own workflow and its place of the tenant, and no other run.
  * <p>
  * A run can reserve its workflow, from its start on or from its turn on. A unique index of the database permits only 1 run
  * with the reservation of a workflow, so 2 core instances cannot keep or open 2 such runs. The write of the start or of the
  * turn is also the one of the reservation, and each write of an end removes it. So no reservation stays without its run after
  * a crash between 2 writes.
+ * <p>
+ * The same applies to the limit for the open runs of a tenant. Each turn with this limit reserves 1 numbered place of the
+ * tenant, and a second unique index permits only 1 run with the same number. A count before the write alone would not be
+ * exact, because 2 core instances can count at the same moment.
  * <p>
  * A run that ended has its end state in the database, with its end and its errors. This is also a run that failed at its
  * turn, or whose job message or workflow the engine refused. The clock does not change it, and core does not start it
@@ -79,6 +85,9 @@ public class RunService {
 
 	private static final RunError START_TOO_LATE = new RunError("start-too-late",
 			"The run did not start before its latest start time.");
+
+	/** The most tries of 1 turn. Each further try needs another run that got its turn since the last one. */
+	private static final int MOST_TRIES = 10;
 
 	private final RunRepository runs;
 
@@ -125,7 +134,7 @@ public class RunService {
 				startedBy.kind(), startedBy.username(), Objects.requireNonNull(senderId, "senderId"),
 				RunState.WAITING.text(), requestedAt.truncatedTo(ChronoUnit.MILLIS),
 				startBefore.truncatedTo(ChronoUnit.MILLIS), null, reserve ? workflowKey : null, null, null, null, null,
-				null, List.of());
+				null, null, List.of());
 		return runs.insert(run) ? Optional.of(viewOf(run)) : Optional.empty();
 	}
 
@@ -145,7 +154,7 @@ public class RunService {
 	 *                         do not show it yet
 	 * @param withoutWorkflows the workflow keys of the workflows whose runs must wait longer. Such a run does not stop the
 	 *                         later runs of the other workflows.
-	 * @return the run for {@link #giveTurn} or {@link #giveTurnWithReservation}, which can still refuse the turn, for example
+	 * @return the run for {@link #giveTurn} or {@link #giveTurnWithReservations}, which can still refuse the turn, for example
 	 *         because another core instance was faster; nothing when no other run of the current tenant waits
 	 */
 	public Optional<WaitingRun> findNextWaiting(Set<String> without, Set<String> withoutWorkflows) {
@@ -198,7 +207,7 @@ public class RunService {
 		catch (MappingException _) {
 			if (damaged.add(run)) {
 				log.error("The run record of the run " + run + " is damaged, so core cannot write its end. The run can hold the"
-						+ " next run or each start of its workflow.");
+						+ " next run or each start of its workflow, and also a place of its tenant.");
 			}
 		}
 	}
@@ -242,24 +251,69 @@ public class RunService {
 	}
 
 	/**
-	 * Gives a waiting run its turn as {@link #giveTurn} does, and reserves its workflow until the end of the run. While
-	 * another run has this reservation, the run gets no turn and waits as before. The database decides this, so of 2 calls at
-	 * the same time, also in 2 core instances, only 1 opens its run.
+	 * Tells if the current tenant can have 1 more open run with a place, in all core instances together. The caller calls
+	 * {@link #findWorkflowsWithAnOpenRun} before, so that no run of a lost process holds a place.
+	 *
+	 * @param mostOpenRuns the most open runs of the tenant, 1 or more
+	 * @param inTheirTurn  the run IDs of the runs of the tenant that the caller gives a turn at this moment. Each of them uses
+	 *                     1 place, whether or not the database shows its turn yet.
+	 */
+	public boolean hasAFreePlace(int mostOpenRuns, Set<String> inTheirTurn) {
+		return inTheirTurn.size() + runs.countReservedPlaces(inTheirTurn, mostOpenRuns) < mostOpenRuns;
+	}
+
+	/**
+	 * Gives a waiting run its turn as {@link #giveTurn} does, and reserves its workflow, a place of its tenant, or both until
+	 * the end of the run. While another run has the reservation of the workflow, or while the tenant has no free place, the run
+	 * gets no turn and waits as before. The database decides this, so of 2 calls at the same time for the same reservation,
+	 * also in 2 core instances, only 1 opens its run.
+	 * <p>
+	 * When another run took the place in the meantime, the call tries the next free one. So the run does not wait while its
+	 * tenant has a place for it.
 	 * <p>
 	 * A run without a reservation does not stop this turn. The caller finds the workflow of such a run with
 	 * {@link #findWorkflowsWithAnOpenRun}.
 	 *
+	 * @param ofTheWorkflow {@code true} when the run reserves its workflow
+	 * @param mostOpenRuns  the most open runs of the tenant, 1 or more; empty for a run that needs no place of the tenant
 	 * @return the run at its turn, or the reason why it has none
+	 * @throws DuplicateKeyException when the database refuses each try and no other run explains this, for example because of
+	 *                               a damaged run record; the run waits as before
 	 */
-	public TurnDecision giveTurnWithReservation(WaitingRun run) {
-		Optional<RunDocument> stored;
-		try {
-			stored = runs.giveTurnWithReservation(run, now());
+	public TurnDecision giveTurnWithReservations(WaitingRun run, boolean ofTheWorkflow, OptionalInt mostOpenRuns) {
+		for (int tries = 1;; tries++) {
+			OptionalInt place = OptionalInt.empty();
+			if (mostOpenRuns.isPresent()) {
+				place = findFreePlace(mostOpenRuns.getAsInt());
+				if (place.isEmpty()) {
+					return new TurnDecision.TenantAtItsLimit();
+				}
+			}
+			try {
+				return TurnDecision.of(open(runs.giveTurnWithReservations(run, ofTheWorkflow, place, now())));
+			}
+			catch (DuplicateKeyException refused) {
+				if (ofTheWorkflow && runs.isReservedByAnotherRun(run)) {
+					return new TurnDecision.WorkflowReserved();
+				}
+				// The place has another run now, or the run with the workflow ended after the refusal.
+				if (tries == MOST_TRIES) {
+					throw refused;
+				}
+			}
 		}
-		catch (DuplicateKeyException _) {
-			return new TurnDecision.WorkflowReserved();
-		}
-		return TurnDecision.of(open(stored));
+	}
+
+	/**
+	 * Finds the lowest free number. An admin can make the limit lower while more runs are open, so a run can have a number
+	 * above the limit. Such a run also uses 1 of the places, so the count of all of them decides first. And because each core
+	 * instance takes the lowest number, 2 instances with 1 last place want the same number, and the database refuses 1 of
+	 * them.
+	 */
+	private OptionalInt findFreePlace(int mostOpenRuns) {
+		Set<Integer> reserved = runs.findReservedPlaces();
+		return reserved.size() >= mostOpenRuns ? OptionalInt.empty()
+				: IntStream.rangeClosed(1, mostOpenRuns).filter(number -> !reserved.contains(number)).findFirst();
 	}
 
 	private Optional<RunAtItsTurn> open(Optional<RunDocument> stored) {

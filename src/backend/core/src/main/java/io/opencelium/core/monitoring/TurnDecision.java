@@ -29,6 +29,11 @@ public sealed interface TurnDecision {
 
 	}
 
+	/** The tenant has as many open runs as it can have. The run waits as before, and it can get its turn later. */
+	record TenantAtItsLimit() implements TurnDecision {
+
+	}
+
 	/** The run waits for no turn any more: it had one, or it ended before its turn. */
 	record NotWaiting() implements TurnDecision {
 

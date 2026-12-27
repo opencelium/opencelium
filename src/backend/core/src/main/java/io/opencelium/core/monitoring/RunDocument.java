@@ -20,10 +20,11 @@ import io.opencelium.core.tenant.TenantDocument;
  * a change of the workflow and after a delete of the OpenCelium user. The same applies to the username of a stop. The
  * errors stay as they were too, with their messages.
  * <p>
- * The collection has 2 indexes. The unique one holds only the run records with a reservation of their workflow, so the
- * database refuses a second reservation of the same workflow, whichever core instance writes it. The other one serves each
- * query for the runs that wait or are open. It has the sequence of the waiting runs, and then the 2 fields that leave runs
- * out. So the search for the next run reads neither the ended runs nor the runs that wait for their own workflow.
+ * The collection has 3 indexes. 2 of them are unique and hold only the run records with a reservation: of their workflow, or
+ * of a numbered place of their tenant. So the database refuses a second reservation of the same workflow or of the same
+ * place, whichever core instance writes it. The other one serves each query for the runs that wait or are open. It has the
+ * sequence of the waiting runs, and then the 2 fields that leave runs out. So the search for the next run reads neither the
+ * ended runs nor the runs that wait for their own workflow.
  *
  * @param id                the run ID: a random value that does not change and gives no access
  * @param workflowKey       the workflow key; the access level on this workflow decides who reads the run record
@@ -45,6 +46,9 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param reservedWorkflow  the workflow key while the run is the only one of its workflow that can be open: the start or the
  *                          turn writes it, and the write of the end removes it; {@code null} for each other run. No response
  *                          shows it.
+ * @param reservedPlace     the number of the place that the run uses of the open runs that its tenant can have, from 1 on:
+ *                          the turn writes it, and the write of the end removes it; {@code null} for each other run, also
+ *                          for each run of a tenant without a limit. No response shows it.
  * @param startedAt         the time at which the engine started to execute the order of the workflow; {@code null} for a
  *                          run that did not come to it
  * @param signOfLife        the last time at which the process with the run wrote that it has the run, at first the time of
@@ -66,12 +70,14 @@ import io.opencelium.core.tenant.TenantDocument;
 @Document(RunDocument.COLLECTION)
 @CompoundIndex(name = "tenantId_reservedWorkflow_unique", def = "{ tenantId: 1, reservedWorkflow: 1 }", unique = true,
 		partialFilter = "{ reservedWorkflow: { $exists: true } }")
+@CompoundIndex(name = "tenantId_reservedPlace_unique", def = "{ tenantId: 1, reservedPlace: 1 }", unique = true,
+		partialFilter = "{ reservedPlace: { $exists: true } }")
 @CompoundIndex(name = "tenantId_state_turnAt_requestedAt_id_workflowKey_startBefore",
 		def = "{ tenantId: 1, state: 1, turnAt: 1, requestedAt: 1, _id: 1, workflowKey: 1, startBefore: 1 }")
 record RunDocument(@Id String id, String tenantId, String workflowKey, String workflowName, Long workflowRevision,
 		String startedByKind, String startedByUsername, String senderId, String state, Instant requestedAt,
-		Instant startBefore, Instant turnAt, String reservedWorkflow, Instant startedAt, Instant signOfLife,
-		Instant endedAt, StoredStop stop, Map<String, StoredNode> nodes, List<StoredError> errors)
+		Instant startBefore, Instant turnAt, String reservedWorkflow, Integer reservedPlace, Instant startedAt,
+		Instant signOfLife, Instant endedAt, StoredStop stop, Map<String, StoredNode> nodes, List<StoredError> errors)
 		implements TenantDocument {
 
 	static final String COLLECTION = "runs";
@@ -95,6 +101,8 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	static final String TURN_AT = "turnAt";
 
 	static final String RESERVED_WORKFLOW = "reservedWorkflow";
+
+	static final String RESERVED_PLACE = "reservedPlace";
 
 	static final String STARTED_AT = "startedAt";
 

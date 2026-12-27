@@ -61,8 +61,8 @@ import static org.mockito.BDDMockito.willAnswer;
  * <li>A start writes the document before the run record, so a crash between the 2 writes loses no run. Core removes a
  * document without a waiting run. This can come before the run record is there, so a start writes the document again after
  * it.</li>
- * <li>The tenant that waits longest for a turn comes first. Another start does not change its place, and a turn puts it
- * behind the other tenants.</li>
+ * <li>The tenant that waits longest for a turn comes first. Another start does not change its place while a run of it waits,
+ * and a turn puts it behind the other tenants.</li>
  * <li>A remove has no effect when the tenant started a run after the read of the document, also when the tenant has a new
  * document then.</li>
  * <li>The limit for the open runs of 1 tenant has no effect in the self-host mode.</li>

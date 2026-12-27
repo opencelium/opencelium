@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Phaser;
@@ -66,10 +68,13 @@ import static org.awaitility.Awaitility.await;
  * <li>With the default 5, the sixth run of a tenant waits until 1 of its open runs ends. A run of another tenant starts in
  * the meantime.</li>
  * <li>The database refuses the turn above the limit. So 2 turns at the same moment, for example of 2 core instances, cannot
- * use the last place of a tenant together.</li>
+ * use the last place of a tenant together. With another free place, the 2 of them start.</li>
  * <li>A change of the setting applies without a restart. A higher limit starts the next waiting runs. A lower one stops no
  * open run and removes no waiting run, and the next run starts only when fewer runs are open than the new limit permits.</li>
- * <li>When all places of core are in use, the next place goes to the tenant that waits longest for a turn.</li>
+ * <li>When all places of core are in use, the next place goes to the tenant that waits longest for a turn. The wait of a
+ * tenant begins with a start while no other run of it waits, and it begins again with each turn.</li>
+ * <li>A run in its turn uses 1 place of its tenant, also before the database shows the turn. So no younger run gets the last
+ * place before it.</li>
  * <li>A run whose process is lost counts until its last sign of life is 6 minutes old.</li>
  * <li>A run that waits for its own workflow counts for no limit, and it stops no other run of its tenant. The choices
  * {@code wait} and {@code skip} of a tenant have no effect on another tenant.</li>
@@ -159,6 +164,9 @@ class TenantLimitCloudTest {
 
 	@Autowired
 	RunTurn runTurn;
+
+	@Autowired
+	SecondStartRule rule;
 
 	private CloudTenant acme;
 
@@ -262,6 +270,28 @@ class TenantLimitCloudTest {
 		assertThat(read(globex, ofGlobex)).as("the run in the only place").containsEntry("state", "running");
 	}
 
+	/** As above, but ACME can have 2 open runs. The 2 turns first try the same place, and 1 of them needs the other place. */
+	@Test
+	void giveOpensBoth2RunsWhenBothGetTheirTurnAtTheSameMomentAndTheirTenantHas2FreePlaces() {
+		set(MAX_PARALLEL, 1);
+		setTheLimit(2);
+		external.holdAnswersTo(ORDERS);
+		start(globex, make(globex, aRequestTo(ORDERS)));
+		awaitTheRequestsTo(ORDERS, 1);
+		String workflow = make(acme, aRequestTo(TICKETS));
+		for (int pair = 0; pair < PAIRS; pair++) {
+			external.holdAnswersTo(TICKETS);
+			List<WaitingRun> runs = List.of(new WaitingRun(start(acme, workflow), workflow),
+					new WaitingRun(start(acme, workflow), workflow));
+
+			Map<WaitingRun, TurnResult> results = giveAtTheSameMoment(acme, runs);
+
+			assertThat(results.values()).as("the results of the 2 turns").containsOnly(TurnResult.GIVEN_TO_THE_ENGINE);
+			external.releaseAnswersTo(TICKETS);
+			assertThat(runs).allSatisfy(run -> assertCompletes(acme, run.run()));
+		}
+	}
+
 	@Test
 	void theNextRunStartsWithoutARestartWhenTheLimitOfTheTenantsIsHigher() {
 		setTheLimit(1);
@@ -334,6 +364,49 @@ class TenantLimitCloudTest {
 				.untilAsserted(() -> assertThat(jobMessages.runs()).as("the runs in the sequence of their turns")
 					.containsExactlyElementsOf(untilNow));
 		}
+	}
+
+	/**
+	 * Core has 1 place, and the first run of ACME uses it. No other run of ACME waits when GLOBEX starts its run. So GLOBEX
+	 * waits longer than ACME, although ACME had a turn before that.
+	 */
+	@Test
+	void theWaitOfATenantBeginsAgainWhenItStartsARunAndNoOtherRunOfItWaits() {
+		set(MAX_PARALLEL, 1);
+		external.holdAnswersTo(TICKETS);
+		String first = start(acme, make(acme, aRequestTo(TICKETS)));
+		awaitTheRequestsTo(TICKETS, 1);
+		String ofGlobex = start(globex, make(globex, aRequestTo(REPORTS)));
+		String second = start(acme, make(acme, aRequestTo(ORDERS)));
+
+		external.release();
+
+		assertCompletes(acme, second);
+		assertThat(jobMessages.runs()).as("the runs in the sequence of their turns")
+			.containsExactly(first, ofGlobex, second);
+	}
+
+	/**
+	 * GLOBEX uses the only place of core, so the queue gives no turn, and the test asks for the next run itself. The older run
+	 * is in its turn. Without its place, the younger run could take the last place of ACME before it.
+	 */
+	@Test
+	void findNextCountsARunInItsTurnAsOneOpenRunBeforeAndAfterTheWriteOfItsTurn() {
+		set(MAX_PARALLEL, 1);
+		external.holdAnswersTo(ORDERS);
+		start(globex, make(globex, aRequestTo(ORDERS)));
+		awaitTheRequestsTo(ORDERS, 1);
+		external.holdAnswersTo(TICKETS);
+		String workflow = make(acme, aRequestTo(TICKETS));
+		WaitingRun older = new WaitingRun(start(acme, workflow), workflow);
+		WaitingRun younger = new WaitingRun(start(acme, workflow), workflow);
+
+		setTheLimit(1);
+		assertThat(findNextDuringTheTurnOf(older)).as("the next run with the limit 1").isEmpty();
+		setTheLimit(2);
+		assertThat(findNextDuringTheTurnOf(older)).as("the next run with the limit 2").contains(younger);
+		assertThat(giveTheTurn(acme, older)).as("the turn").isEqualTo(TurnResult.GIVEN_TO_THE_ENGINE);
+		assertThat(findNextDuringTheTurnOf(older)).as("the next run after the write of the turn").contains(younger);
 	}
 
 	@Test
@@ -498,6 +571,11 @@ class TenantLimitCloudTest {
 
 	private TurnResult giveTheTurn(CloudTenant tenant, WaitingRun run) {
 		return TenantTasks.call(tenantRunner, tenant.id(), () -> runTurn.give(run));
+	}
+
+	/** The search of the queue for the next run of ACME, while this process gives a run of ACME its turn. */
+	private Optional<WaitingRun> findNextDuringTheTurnOf(WaitingRun run) {
+		return TenantTasks.call(tenantRunner, acme.id(), () -> rule.findNext(Set.of(run)));
 	}
 
 	private Map<String, Document> storedRunsOf(CloudTenant tenant, List<WaitingRun> runs) {

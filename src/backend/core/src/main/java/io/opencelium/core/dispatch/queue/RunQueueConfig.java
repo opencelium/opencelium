@@ -3,7 +3,6 @@ package io.opencelium.core.dispatch.queue;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.dispatch.job.RunJobs;
 import io.opencelium.core.tenant.TenantRunner;
 
@@ -16,9 +15,9 @@ class RunQueueConfig {
 	 * virtual thread does not keep the JVM alive, and it takes no value of the thread that starts it.
 	 */
 	@Bean
-	RunQueue runQueue(SecondStartRule rule, RunJobs jobs, RunPlaces places, RunTurn turn, QueueSignal signal,
-			TenantRunner tenantRunner, OpenCeliumProperties properties) {
-		return new RunQueue(rule, jobs, places, turn, signal, tenantRunner, properties.deploymentMode(),
+	RunQueue runQueue(RunQueuesRepository runQueues, SecondStartRule rule, RunJobs jobs, RunPlaces places, RunTurn turn,
+			QueueSignal signal, TenantRunner tenantRunner) {
+		return new RunQueue(runQueues, rule, jobs, places, turn, signal, tenantRunner,
 				Thread.ofVirtual().name("run-queue-", 0).inheritInheritableThreadLocals(false).factory());
 	}
 

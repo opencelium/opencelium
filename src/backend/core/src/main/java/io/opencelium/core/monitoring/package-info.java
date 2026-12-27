@@ -5,8 +5,9 @@
  * <b>API for other features:</b> {@code RunService} keeps the run record of a new run, which waits for its turn. It finds
  * the workflows with an open run and the run that waits longest, {@code WaitingRun}, it counts the waiting runs of the
  * tenant and of 1 workflow, and it gives a run its turn 1 time, with the result {@code RunAtItsTurn}. With its start or with
- * its turn, a run can reserve its workflow. Until the end of the run, the database then refuses each new run and each turn
- * with this reservation; {@code TurnDecision} tells a refused turn apart from a run that waits no more. The service also
+ * its turn, a run can reserve its workflow, and with its turn also 1 of the places that its tenant has for its open runs.
+ * Until the end of the run, the database then refuses each new run and each turn with the same reservation;
+ * {@code TurnDecision} tells a refused turn apart from a run that waits no more. The service also
  * tells if a run of 1 workflow waits or is open. It keeps the version of the workflow and a failure at the turn. It also
  * examines who can stop a run, and keeps the stop. {@code RunView} is a run record with
  * the state of the moment, with its values {@code WorkflowOfRun}, {@code StartedBy}, {@code RunState}, {@code StopRequest},
@@ -28,7 +29,7 @@
  * start yet. Each read calculates the state, and no later write changes it. The search for the workflows with an open run
  * writes the calculated end into the run record first, and also the one of a run without a turn at its latest start time. The
  * question for a run of 1 workflow does the same for this workflow. So such a run holds no other run. Only a damaged run
- * record gets no end, and its run holds the runs and the starts of its own workflow.
+ * record gets no end, and its run holds its place of the tenant and the runs and the starts of its own workflow.
  * <p>
  * <b>Endpoint:</b> {@code RunController}: the read of 1 run record. It needs the access level view on the workflow of the
  * run, which the workflow feature examines: a run record has no ACL entries of its own.

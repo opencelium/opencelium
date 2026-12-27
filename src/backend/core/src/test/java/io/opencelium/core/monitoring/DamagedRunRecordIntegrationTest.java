@@ -63,8 +63,8 @@ import static org.awaitility.Awaitility.await;
  * the turn of each other run of this workflow, so a search that finds these runs would use the turns of the other workflows
  * for nothing.</li>
  * <li>A damaged run that waits for its turn gets none.</li>
- * <li>2 kinds of damage do not stop the end of a run: a time that is stored as a text, and a reservation that is still there
- * after the end.</li>
+ * <li>2 kinds of damage do not stop the end of a run: a time that is stored as a text, and a reservation of the workflow or
+ * of a place of the tenant that is still there after the end.</li>
  * </ul>
  * A test takes the run record away from the process of the run, as a crash does, and then damages it. The clock of the
  * application stands at 02:00:00 and moves only when a test moves it.
@@ -230,6 +230,21 @@ class DamagedRunRecordIntegrationTest {
 		assertThat(StoredRuns.find(mongo, ended)).as("the stored first run")
 			.containsEntry("state", "completed")
 			.doesNotContainKey("reservedWorkflow");
+	}
+
+	/** Such a place would be lost for the tenant for all time, because no process ends this run again. */
+	@Test
+	void aRunThatEndedLosesItsPlaceOfTheTenantWhenThePlaceIsStillThere() {
+		String workflow = make("parallel");
+		String ended = startAndLoseTheProcess(workflow);
+		with("state", "completed").accept(mongo, ended);
+		with("reservedPlace", 3).accept(mongo, ended);
+
+		assertCompletes(startALaterRun(workflow));
+
+		assertThat(StoredRuns.find(mongo, ended)).as("the stored first run")
+			.containsEntry("state", "completed")
+			.doesNotContainKey("reservedPlace");
 	}
 
 	private static BiConsumer<MongoTemplate, String> without(String field) {
