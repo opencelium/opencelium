@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
+import java.util.function.Supplier;
 
 import io.opencelium.common.transport.IfBranch;
 import io.opencelium.common.transport.NodeEndReport;
@@ -33,12 +34,15 @@ import io.opencelium.execution.path.Pauses;
  * <p>
  * A Parallel can have very many branches, but all runs share the connections and the memory of the application. So only
  * {@value #MAX_OPEN_NODES} nodes of the run are open at the same time, and the next one waits for the end of one of them.
- * A script node counts too: while it waits for the script engine, it already holds the values of its inputs.
+ * A script node counts too, and also an IF whose condition is a script: while such a node waits for the script engine, it
+ * already holds the values of its inputs. The IF counts only until the end of its condition, and not during its branch.
  */
 public final class Flow {
 
 	/** Sufficient for the branches of a usual workflow, and only a small part of the connections of an application. */
 	private static final int MAX_OPEN_NODES = 20;
+
+	private static final List<OrderEntry> NO_BRANCH = List.of();
 
 	private final String run;
 
@@ -117,7 +121,7 @@ public final class Flow {
 			}
 			switch (entry) {
 				case OrderEntry.Step _, OrderEntry.Script _ -> executeNode(entry.alias());
-				case OrderEntry.If decision -> executeIf(decision, pauses);
+				case OrderEntry.If decision -> execute(branchOf(decision), pauses);
 				case OrderEntry.Parallel parallel -> executeParallel(parallel, pauses);
 				case OrderEntry.Loop _ -> throw new IllegalStateException(
 						"The node " + entry.alias() + " is a LOOP, and the flow executes none.");
@@ -126,17 +130,8 @@ public final class Flow {
 		}
 	}
 
-	/**
-	 * Waits for a free place, and then executes the node. The wait is before the report of the start, so a node that waits
-	 * did not start, and it never starts when the run stops during its wait. Only a node takes a place: a Parallel that holds
-	 * one could wait for all time for the places of its own branches.
-	 */
 	private void executeNode(String alias) {
-		openNodes.acquireUninterruptibly();
-		try {
-			if (stop.preventsTheNextEntry()) {
-				return;
-			}
+		inAPlace(() -> {
 			reports.nodeStarted(run, alias);
 			switch (outcomeOf(alias)) {
 				case NodeOutcome.Done(Integer statusCode) ->
@@ -144,6 +139,25 @@ public final class Flow {
 				case NodeOutcome.Failed(Integer statusCode, List<ReportedError> errors) -> fail(alias, statusCode, errors);
 				case NodeOutcome.Stopped(Integer statusCode) -> endWithoutAResult(alias, statusCode);
 			}
+			return NO_BRANCH;
+		});
+	}
+
+	/**
+	 * Waits for a free place, and then executes a node that sends a request or runs a script. The wait is before the report
+	 * of the start, so a node that waits did not start, and it never starts when the run stops during its wait.
+	 * <p>
+	 * The place is free again before the entries of a selected branch execute, and a Parallel takes none. An IF or a
+	 * Parallel that holds a place during its branches could wait for all time for the places of the nodes in them.
+	 *
+	 * @param node reports the start of the node, executes it, reports its end, and gives the selected branch
+	 * @return the entries of the branch that the node selected; empty for a node without a branch, and for one that did not
+	 *         start
+	 */
+	private List<OrderEntry> inAPlace(Supplier<List<OrderEntry>> node) {
+		openNodes.acquireUninterruptibly();
+		try {
+			return stop.preventsTheNextEntry() ? NO_BRANCH : node.get();
 		}
 		catch (RuntimeException | Error defect) {
 			// Before the release, so that the next node that gets the place sees the sign. The caller makes the error.
@@ -155,18 +169,25 @@ public final class Flow {
 		}
 	}
 
-	private void executeIf(OrderEntry.If decision, Pauses pauses) {
+	/** @return the entries of the branch that the condition selects; empty for an IF without a truth value */
+	private List<OrderEntry> branchOf(OrderEntry.If decision) {
+		return conditions.runsAScript(decision.alias()) ? inAPlace(() -> executeIf(decision)) : executeIf(decision);
+	}
+
+	/** Executes only the IF itself, and gives the branch that executes after it. */
+	private List<OrderEntry> executeIf(OrderEntry.If decision) {
 		String alias = decision.alias();
 		reports.nodeStarted(run, alias);
 		switch (outcomeOf(decision)) {
 			case ConditionOutcome.Calculated(boolean value) -> {
 				reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.DONE, null,
 						value ? IfBranch.THEN : IfBranch.ELSE));
-				execute(value ? decision.then() : decision.otherwise(), pauses);
+				return value ? decision.then() : decision.otherwise();
 			}
-			case ConditionOutcome.Failed(ReportedError error) -> fail(alias, null, List.of(error));
+			case ConditionOutcome.Failed(List<ReportedError> errors) -> fail(alias, null, errors);
 			case ConditionOutcome.Stopped() -> endWithoutAResult(alias, null);
 		}
+		return NO_BRANCH;
 	}
 
 	/**

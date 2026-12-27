@@ -41,11 +41,21 @@ class FlowPauseTest {
 		AtomicBoolean seenDuringTheWalk = new AtomicBoolean();
 		CountDownLatch walkStarted = new CountDownLatch(1);
 		long latestEnd = System.nanoTime() + Duration.ofSeconds(LONGEST_WAIT_SECONDS / 2).toNanos();
-		ConditionCalculation conditions = entry -> {
-			walkStarted.countDown();
-			seenDuringTheWalk.set(otherRunWorked.get());
-			return seenDuringTheWalk.get() || System.nanoTime() > latestEnd ? theEndOfTheWalk()
-					: new ConditionOutcome.Calculated(true);
+		ConditionCalculation conditions = new ConditionCalculation() {
+
+			@Override
+			public boolean runsAScript(String alias) {
+				return false;
+			}
+
+			@Override
+			public ConditionOutcome calculate(If entry) {
+				walkStarted.countDown();
+				seenDuringTheWalk.set(otherRunWorked.get());
+				return seenDuringTheWalk.get() || System.nanoTime() > latestEnd ? theEndOfTheWalk()
+						: new ConditionOutcome.Calculated(true);
+			}
+
 		};
 		try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
 			try {

@@ -25,14 +25,7 @@ Before task 1, a refactoring PR moves the script engine with QuickJS into its ow
 - **Criteria:** WSR-02 (a body, a parameter, a header, `url`), WSR-06 (no request after an error). **Status:** done
 
 ## Task 6: feat(execution): use a script as the condition of an if node
-- **Criteria:** WSR-02 (`condition`)
-- **Read:** plan: Modules and packages, Interfaces and contracts (the script runner); architecture: 3.3, decisions 71, 72, 80; execution-engine-arch: section 7
-- **Function:** The result of a script selects the branch of an IF node. A run executes a script at each permitted place, except in a LOOP node.
-- **Tests:** RunConditionScriptTest (unit, `execution.engine`); RunConditionScriptIntegrationTest (full application, `core.dispatch`)
-- **Hand test:** 1. Return `false` from the condition of an IF; expect the branch `else` in the run record. 2. Return the text `yes`; expect `wrong-result` at the condition. 3. Read the run of step 2; expect `not-started` in the 2 branches.
-- **Size:** approximately 200 lines
-- **Depends on:** task 3, and task 4 of workflows-run
-- **Status:** in work
+- **Criteria:** WSR-02 (`condition`). **Status:** done
 
 ## Task 7: feat(execution): stop a run with a script
 - **Criteria:** WRN-06 of workflows-run (a run with a script). The stop procedure of spec.md gives the rules.

@@ -45,6 +45,12 @@ public final class FakeConditions implements ConditionCalculation {
 		return open;
 	}
 
+	/** Each condition stands for an expression, so no IF needs a place of an open node. */
+	@Override
+	public boolean runsAScript(String alias) {
+		return false;
+	}
+
 	@Override
 	public ConditionOutcome calculate(OrderEntry.If entry) {
 		if (calculated.contains(entry.alias())) {

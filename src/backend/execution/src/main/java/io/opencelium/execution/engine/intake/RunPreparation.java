@@ -75,10 +75,9 @@ public final class RunPreparation {
 	 * <li>The Java of the engine does not know the time zone in the applied settings of a workflow with a script. This gives
 	 * {@code incorrect-value} with the path {@code /settings/timeZone} and without an alias. It is 1 error for all scripts of
 	 * the workflow, also after 100 other mistakes.</li>
-	 * <li>A script without a mistake that gives the condition of an IF or the items of a LOOP gives
-	 * {@code script-not-supported}, because the engine cannot run it there. Without a script engine, each script gives this
-	 * error, also after 100 other mistakes. It is 1 error for all scripts of the workflow, without an alias and without a
-	 * path, and it is the first one.</li>
+	 * <li>A script without a mistake that gives the items of a LOOP gives {@code script-not-supported}, because the engine
+	 * cannot run it there. Without a script engine, each script gives this error, also after 100 other mistakes. It is 1
+	 * error for all scripts of the workflow, without an alias and without a path, and it is the first one.</li>
 	 * </ul>
 	 * An expression or a reference that the engine cannot read hides no mistake of a field, also not in the same text. But
 	 * a secret global variable gives no error in 2 cases: in an expression that does not follow its language, because nobody

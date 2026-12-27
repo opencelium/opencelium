@@ -6,8 +6,9 @@ import java.util.function.Consumer;
 import io.opencelium.execution.ocel.CalculationResult;
 
 /**
- * Makes the errors of the condition of an IF. An IF sends no request, so it is no node of {@link NodeAction}. But the same
- * mistake in an expression has the same code and the same message in a condition and in a field of a request.
+ * Makes the errors of an expression that is the condition of an IF. An IF sends no request, so it is no node of
+ * {@link NodeAction}. But the same mistake in an expression has the same code and the same message in a condition and in a
+ * field of a request.
  */
 public final class ConditionErrors {
 

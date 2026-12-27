@@ -367,6 +367,15 @@ final class NodeErrors {
 		}
 	}
 
+	/**
+	 * The script of a condition returned another value than {@code true} or {@code false}, or it gave no value that JSON
+	 * can have.
+	 */
+	void scriptWithoutATruthValue(NodeField script) {
+		add(script, NodeErrorCode.WRONG_RESULT, "did not return true or false.",
+				"Return true or false in the code in the workflow. A text, a number or null is no such value.");
+	}
+
 	/** The script gave a value, but the value is above a limit of the run for each value that a node calculates. */
 	void scriptWithATooLargeValue(NodeField script) {
 		add(script, NodeErrorCode.ABOVE_LIMIT,

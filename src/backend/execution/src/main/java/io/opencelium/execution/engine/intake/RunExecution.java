@@ -15,17 +15,15 @@ import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunReports;
 import io.opencelium.common.workflow.NodeType;
-import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.data.RunStart;
-import io.opencelium.execution.engine.flow.ConditionCalculation;
-import io.opencelium.execution.engine.flow.ConditionOutcome;
 import io.opencelium.execution.engine.flow.Flow;
 import io.opencelium.execution.engine.flow.FlowEnd;
 import io.opencelium.execution.engine.flow.LongestRunTime;
 import io.opencelium.execution.engine.flow.NodeExecution;
 import io.opencelium.execution.engine.flow.StopSign;
 import io.opencelium.execution.engine.shared.InternalErrors;
+import io.opencelium.execution.node.ConditionScriptAction;
 import io.opencelium.execution.node.IncorrectNode;
 import io.opencelium.execution.node.NodeAction;
 import io.opencelium.execution.node.NodeInput;
@@ -55,7 +53,8 @@ public final class RunExecution {
 	/**
 	 * @param nodes       prepares, fills and sends each node that sends a request
 	 * @param evaluations evaluate the path of each reference to the result of an earlier node
-	 * @param calculation calculates the condition of each IF, and the expressions in the inputs of each script node
+	 * @param calculation calculates each condition of an IF that is an expression, and the expressions in the inputs of
+	 *                    each script
 	 */
 	public RunExecution(NodeAction nodes, EvaluationThreads evaluations, Calculation calculation) {
 		this.nodes = nodes;
@@ -106,7 +105,7 @@ public final class RunExecution {
 			Map<String, ReadyNode> ready = prepare(workflow, inputs, secrets.ofRequestNodes(),
 					new RunConnectors(message, opened.key(), clock));
 			Map<String, ReadyScript> readyScripts = scriptNodesOf(workflow, inputs, scripts);
-			Map<String, ReadyCondition> conditions = conditionsOf(workflow);
+			Map<String, ReadyCondition> conditions = conditionsOf(workflow, inputs, scripts);
 			try (ExecutionData data = new ExecutionData(evaluations, startOf(message, inputs.pathLimits(), workflow,
 					referencesOf(ready, readyScripts, conditions), secrets))) {
 				if (stop.isSet()) {
@@ -125,8 +124,8 @@ public final class RunExecution {
 					NodeExecution scriptNodes = new ScriptNodes(readyScripts, data);
 					end = new Flow(message.run(),
 							alias -> (readyScripts.containsKey(alias) ? scriptNodes : requestNodes).execute(alias),
-							untilTheStop(stop.ofTheRequests(),
-									new RunConditions(calculation, inputs.calculationLimits(), conditions, data)),
+							new RunConditions(calculation, inputs.calculationLimits(), conditions, data,
+									stop.ofTheRequests()),
 							reports, threads, stop)
 						.walk(message.order());
 				}
@@ -137,12 +136,6 @@ public final class RunExecution {
 			end = started ? stop.endWithADefect(error) : stop.endBeforeTheFlow(List.of(error));
 		}
 		reports.runEnded(new RunEndReport(message.run(), end.state(), end.errors(), started ? List.of() : aliases));
-	}
-
-	/** @return the same conditions, but the stop ends an open calculation, and no calculation starts after the stop */
-	private static ConditionCalculation untilTheStop(RunStop stop, ConditionCalculation conditions) {
-		return entry -> stop.resultBeforeTheStop(() -> conditions.calculate(entry))
-			.orElseGet(ConditionOutcome.Stopped::new);
 	}
 
 	/**
@@ -194,22 +187,29 @@ public final class RunExecution {
 	}
 
 	/** Reads the condition of each IF 1 time for all of the run, with pauses as for the other nodes. */
-	private static Map<String, ReadyCondition> conditionsOf(List<WorkflowNode> workflow) {
+	private Map<String, ReadyCondition> conditionsOf(List<WorkflowNode> workflow, NodeInputs inputs,
+			Optional<ScriptRunner> scripts) {
 		Map<String, ReadyCondition> conditions = new HashMap<>();
+		Optional<ConditionScriptAction> action = scripts.map(runner -> new ConditionScriptAction(calculation, runner));
 		Pauses pauses = new Pauses();
 		for (WorkflowNode node : workflow) {
 			if (node.type() == NodeType.IF) {
-				conditions.put(node.alias(), conditionOf(node));
+				conditions.put(node.alias(), conditionOf(node, inputs, action));
 			}
 			pauses.letOtherRunsWork();
 		}
 		return conditions;
 	}
 
-	private static ReadyCondition conditionOf(WorkflowNode node) {
-		return switch (PreparedExpression.prepare(node.condition())) {
+	private static ReadyCondition conditionOf(WorkflowNode node, NodeInputs inputs,
+			Optional<ConditionScriptAction> action) {
+		if (!(node.condition() instanceof String text)) {
+			ConditionScriptAction ofTheRun = action.orElseThrow(() -> notFoundInTheExamination(node.alias()));
+			return new ReadyCondition.OfScript(ofTheRun.prepare(inputs.of(node)), ofTheRun);
+		}
+		return switch (PreparedExpression.prepare(text)) {
 			case PreparationResult.Prepared(PreparedExpression expression) ->
-				new ReadyCondition(expression, node.pathOfTheCondition());
+				new ReadyCondition.OfExpression(expression, node.pathOfTheCondition());
 			case PreparationResult.IncorrectExpression _, PreparationResult.IncorrectReference _ ->
 				throw notFoundInTheExamination(node.alias());
 		};
@@ -226,7 +226,7 @@ public final class RunExecution {
 		Map<String, List<WorkflowReference>> references = new HashMap<>();
 		ready.forEach((alias, node) -> references.put(alias, node.prepared().references()));
 		scripts.forEach((alias, script) -> references.put(alias, script.prepared().references()));
-		conditions.forEach((alias, condition) -> references.put(alias, condition.expression().references()));
+		conditions.forEach((alias, condition) -> references.put(alias, condition.references()));
 		return references;
 	}
 
