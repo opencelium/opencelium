@@ -55,7 +55,7 @@ import io.opencelium.execution.request.RequestNodeAddress;
  * these rules read each URL and each name of a header 1 time, they compare the address of a node 1 time with the addresses
  * of each secret in its headers, and they compare no reference with each node.
  * <p>
- * For the start of a run, they only give the references with their places, and the caller examines the global variables.
+ * For the turn of a run, they only give the references with their places, and the caller examines the global variables.
  */
 final class GlobalVariableRules {
 

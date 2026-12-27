@@ -70,17 +70,19 @@ public final class RunExecution {
 	 * of the end, also after an error.
 	 * <p>
 	 * The latest start time is examined directly before the start of the flow, because the work before it needs time in a
-	 * large workflow. At this time or later, the run sends nothing and gets no report: core knows the time itself, and it
-	 * shows the run as failed since then. The time is no limit for a run whose flow started. The longest run time of the
-	 * workflow is: it starts with the flow and stops the run at its end.
+	 * large workflow. At this time or later, the run sends nothing and is failed with {@link LatestStart#TOO_LATE}. The time is
+	 * no limit for a run whose flow started. The longest run time of the workflow is: it starts with the flow and stops the
+	 * run at its end.
 	 * <p>
-	 * A run that an OpenCelium user or its process stopped before the start of its flow sends nothing and has no start. After
-	 * the start of the flow, the stop applies as {@link Flow} describes it.
+	 * A run that an OpenCelium user or its process stopped before the start of its flow sends nothing and has no start. The
+	 * stop is then its reason, also when its latest start time came after the stop. After the start of the flow, the stop
+	 * applies as {@link Flow} describes it.
 	 * <p>
 	 * An exception or a fault of the JVM is an internal error, and the run is failed with it. But a run that an OpenCelium
 	 * user stopped before the error is stopped, with this error: before the start of the flow in each case, and after it only
-	 * when the stop prevented something. Before the start of the flow, the report of the end is the only one, so it has the
-	 * alias of each node.
+	 * when the stop prevented something.
+	 * <p>
+	 * A run whose flow did not start has only the report of its end, so this report has the alias of each node.
 	 *
 	 * @param opened  the data of a run whose workflow has no mistake, with the key of the run, which the caller closes after
 	 *                the end of the run
@@ -88,8 +90,7 @@ public final class RunExecution {
 	 *                engine, and the workflow then has no script
 	 * @param stop    the stop sign of the run, which an OpenCelium user and the process can set at each time
 	 * @param clock   the clock for the latest start time, for the longest run time and for the lifetime of each kept value
-	 * @param reports gets each change of the run. It gives no report of a run that its process stopped before its flow to the
-	 *                application.
+	 * @param reports gets each change of the run
 	 * @param threads makes the thread of each branch of a Parallel
 	 */
 	void execute(OpenedJobMessage opened, Optional<ScriptRunner> scripts, StopSign stop, Clock clock, RunReports reports,
@@ -108,11 +109,11 @@ public final class RunExecution {
 			Map<String, ReadyCondition> conditions = conditionsOf(workflow);
 			try (ExecutionData data = new ExecutionData(evaluations, startOf(message, inputs.pathLimits(), workflow,
 					referencesOf(ready, readyScripts, conditions), secrets))) {
-				if (!clock.instant().isBefore(message.startBefore())) {
-					return;
-				}
 				if (stop.isSet()) {
 					end = stop.endBeforeTheFlow(List.of());
+				}
+				else if (LatestStart.isOver(message, clock)) {
+					end = stop.endBeforeTheFlow(List.of(LatestStart.TOO_LATE));
 				}
 				else {
 					stop.stopAfter(new LongestRunTime(clock,

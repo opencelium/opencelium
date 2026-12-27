@@ -14,7 +14,7 @@ import io.opencelium.core.workflow.ConnectorUse;
  * The rule of the connector of a connector operation: the OpenCelium user can use it. These rules only find the
  * connector keys of the nodes, and the caller knows which of them the OpenCelium user can use. An unknown connector key
  * and a connector without a sufficient access level are the same case here, so a finding does not show that a connector
- * exists. For the start of a run, they give the connector of each node with its place, and the caller examines it.
+ * exists. For the turn of a run, they give the connector of each node with its place, and the caller examines it.
  */
 final class ConnectorRules {
 

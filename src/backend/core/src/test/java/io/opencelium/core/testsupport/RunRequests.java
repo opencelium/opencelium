@@ -3,11 +3,16 @@ package io.opencelium.core.testsupport;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+import io.opencelium.core.testsupport.fake.RecordedJobMessages;
+import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -16,13 +21,28 @@ import static org.awaitility.Awaitility.await;
  * The requests of the runs for a full-application test with MockMvc: the start of a workflow, the read of a run record,
  * the stop of a run, the wait for the end of a run, and the run ID of a start that core kept.
  * {@link WorkflowRequests#fieldsOf(MvcTestResult)} gives the fields of a run record.
+ * <p>
+ * A start always gives a waiting run. {@link #startAndAwaitTheEnd} starts a workflow and gives the run record that shows the
+ * result of the checks. {@link #holdTheTurns} lets the runs of later starts wait without a turn.
  */
 public final class RunRequests {
 
 	public static final String PATH = "/api/runs";
 
-	/** The nodes of a test send their requests to a server in the same process, so a run ends in some milliseconds. */
-	private static final Duration LONGEST_RUN = Duration.ofSeconds(5);
+	/**
+	 * From the start to the end of a run, with its turn. The checks and the data of a workflow with some megabytes need most
+	 * of this time. The nodes of a test send their requests to a server in the same process, which needs some milliseconds.
+	 */
+	private static final Duration LONGEST_RUN = Duration.ofSeconds(15);
+
+	/** The response of a start waits for no turn and for no engine. */
+	private static final Duration LONGEST_START = Duration.ofSeconds(5);
+
+	/** Core makes only this number of job messages at the same time. */
+	private static final int TURNS_AT_THE_SAME_TIME = 2;
+
+	/** More than {@link #TURNS_AT_THE_SAME_TIME}, because another core instance can take some of the runs. */
+	private static final int MOST_STARTS_FOR_A_HOLD = 10;
 
 	private static final Set<Object> END_STATES = Set.of("completed", "failed", "stopped");
 
@@ -67,6 +87,63 @@ public final class RunRequests {
 	public static Map<String, Object> awaitTheEnd(MockMvcTester mvc, String run) {
 		return await().atMost(LONGEST_RUN)
 			.until(() -> readAsTheDefaultAdmin(mvc, run), fields -> END_STATES.contains(fields.get("state")));
+	}
+
+	/**
+	 * Starts the workflow, which must give a run, and waits until the run is completed, failed or stopped. Gives the fields
+	 * of its run record then: an error of the checks shows only in such a later read.
+	 *
+	 * @param sessionJwt the session JWT of the sender; the default admin of the setup reads the run record
+	 */
+	public static Map<String, Object> startAndAwaitTheEnd(MockMvcTester mvc, String sessionJwt, String workflowKey) {
+		return awaitTheEnd(mvc, runOf(start(mvc, sessionJwt, workflowKey)));
+	}
+
+	/**
+	 * Takes the 2 turns that core gives at the same time, with 2 runs whose job messages the transport holds. So the run of
+	 * each later start waits without a turn, until {@link RecordedJobMessages#letGo()} or
+	 * {@link RecordedJobMessages#reset()}. The 2 runs then go on to their end, and they send no request.
+	 *
+	 * @param mvc         sends its requests to the core instance whose turns this call takes
+	 * @param jobMessages the record of the same core instance
+	 */
+	public static void holdTheTurns(MockMvcTester mvc, RecordedJobMessages jobMessages) {
+		jobMessages.hold();
+		String sessionJwt = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		String workflow = WorkflowRequests.keyOf(WorkflowRequests.make(mvc, sessionJwt,
+				WorkflowFixture.withoutARequest().put("name", "Hold " + UUID.randomUUID()).toString()));
+		for (int starts = 0; jobMessages.held() < TURNS_AT_THE_SAME_TIME && starts < MOST_STARTS_FOR_A_HOLD; starts++) {
+			int before = jobMessages.held();
+			CompletableFuture<String> start = startOnAnotherThread(mvc, sessionJwt, workflow);
+			await().atMost(LONGEST_RUN)
+				.until(() -> jobMessages.held() > before
+						|| start.isDone() && END_STATES.contains(readAsTheDefaultAdmin(mvc, start.join()).get("state")));
+		}
+		assertThat(jobMessages.held()).as("the held job messages").isEqualTo(TURNS_AT_THE_SAME_TIME);
+	}
+
+	/**
+	 * Starts the workflow while the transport holds each job message, and gives the run ID. The start must give a run without
+	 * a wait for the transport. When it waits, this call lets the held job messages go on and fails.
+	 */
+	public static String startDuringAHold(MockMvcTester mvc, RecordedJobMessages jobMessages, String sessionJwt,
+			String workflow) {
+		CompletableFuture<String> start = startOnAnotherThread(mvc, sessionJwt, workflow);
+		try {
+			assertThat(start).as("the response of a start while the transport holds the job message")
+				.succeedsWithin(LONGEST_START);
+		}
+		catch (AssertionError waits) {
+			jobMessages.letGo();
+			throw waits;
+		}
+		return start.join();
+	}
+
+	private static CompletableFuture<String> startOnAnotherThread(MockMvcTester mvc, String sessionJwt,
+			String workflow) {
+		return CompletableFuture.supplyAsync(() -> runOf(start(mvc, sessionJwt, workflow)),
+				Thread::startVirtualThread);
 	}
 
 	/** The run ID in the run record of a start that core kept: the status code is 201. */

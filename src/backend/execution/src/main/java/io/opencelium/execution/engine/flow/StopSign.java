@@ -179,16 +179,21 @@ public final class StopSign {
 			return new FlowEnd(RunEndState.STOPPED, errors);
 		}
 		if (preventedWork && stoppedWith != null) {
-			return new FlowEnd(RunEndState.FAILED,
-					Stream.concat(Stream.of(stoppedWith), errors.stream()).limit(RunEndReport.MAX_ERRORS).toList());
+			return failedWithTheReasonAnd(errors);
 		}
 		return new FlowEnd(failed ? RunEndState.FAILED : RunEndState.COMPLETED, errors);
 	}
 
+	/** The reason that stopped the run comes first, and the later errors after it. The caller holds the lock. */
+	private FlowEnd failedWithTheReasonAnd(List<ReportedError> laterErrors) {
+		return new FlowEnd(RunEndState.FAILED,
+				Stream.concat(Stream.of(stoppedWith), laterErrors.stream()).limit(RunEndReport.MAX_ERRORS).toList());
+	}
+
 	/**
-	 * Gives the end of a run whose flow does not come to its end in time, because its process ends. A node that is open at
-	 * this moment loses its result, so the stop prevented something in each case. The first reason still decides the end
-	 * state.
+	 * Gives the end of a run that does not come to its end in time, because its process ends. A node that is open at this
+	 * moment loses its result, and a flow that did not start yet never starts, so the stop prevented something in each case.
+	 * The first reason still decides the end state.
 	 *
 	 * @return the end with the errors until now, up to the most errors of a run
 	 */
@@ -219,14 +224,17 @@ public final class StopSign {
 	}
 
 	/**
-	 * Gives the end of a run whose flow never starts, because of a stop by an OpenCelium user or because of errors. A run that
-	 * its process stopped before the start of its flow has no end, so nobody uses the result for it.
+	 * Gives the end of a run whose flow never starts, because of a stop or because of errors.
 	 *
 	 * @param reasons the errors that the engine found before the flow; empty for a run with only a stop
-	 * @return a stopped run when the OpenCelium user stopped it until now, else a failed run; with the errors in each case
+	 * @return a stopped run when an OpenCelium user stopped it before its process, else a failed run. The errors are the
+	 *         reasons, and for a run that its process stopped first, the error of this stop comes before them.
 	 */
 	public synchronized FlowEnd endBeforeTheFlow(List<ReportedError> reasons) {
-		return new FlowEnd(stoppedByUser ? RunEndState.STOPPED : RunEndState.FAILED, reasons);
+		if (stoppedByUser) {
+			return new FlowEnd(RunEndState.STOPPED, reasons);
+		}
+		return stoppedWith == null ? new FlowEnd(RunEndState.FAILED, reasons) : failedWithTheReasonAnd(reasons);
 	}
 
 }

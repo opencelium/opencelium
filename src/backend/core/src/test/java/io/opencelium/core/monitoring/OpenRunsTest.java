@@ -1,6 +1,5 @@
 package io.opencelium.core.monitoring;
 
-import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -8,33 +7,28 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import io.opencelium.common.tenant.TenantId;
-import io.opencelium.core.testsupport.MutableClock;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * The memory of the open runs gives the tenant of a run until the end of the run. It forgets a run that did not start at
- * its latest start time, when the next run starts. It also gives the waiting and the started runs of each tenant, so that
+ * The memory of the open runs has each run from its turn to its end, and it gives the tenant of the run. The engine reports
+ * the end of each run that it gets, also of one that it gets too late. Core itself forgets a run that fails at its turn,
+ * because no engine gets it. No time takes a run out of the memory: without its tenant, the report of its end could not
+ * change its run record. The memory also gives the runs of each tenant that wait for the engine or that started, so that
  * core asks only the database of a tenant with such a run for a stop.
  */
 class OpenRunsTest {
-
-	private static final Instant START = Instant.parse("2030-01-02T02:00:00Z");
-
-	private static final Instant LATEST_START_TIME = Instant.parse("2030-01-02T03:00:00Z");
 
 	private static final TenantId ACME = TenantId.of("acme");
 
 	private static final TenantId GLOBEX = TenantId.of("globex");
 
-	private final MutableClock clock = new MutableClock(START);
-
-	private final OpenRuns openRuns = new OpenRuns(clock);
+	private final OpenRuns openRuns = new OpenRuns();
 
 	@Test
 	void removeGivesTheTenantOfEachRunWhenTwoTenantsHaveAnOpenRun() {
-		openRuns.add("run1", ACME, LATEST_START_TIME);
-		openRuns.add("run2", GLOBEX, LATEST_START_TIME);
+		openRuns.add("run1", ACME);
+		openRuns.add("run2", GLOBEX);
 
 		assertEquals(Optional.of(ACME), openRuns.remove("run1"));
 		assertEquals(Optional.of(GLOBEX), openRuns.remove("run2"));
@@ -42,28 +36,31 @@ class OpenRunsTest {
 
 	@Test
 	void removeGivesNothingWhenTheRunEndedOrIsUnknown() {
-		openRuns.add("run1", ACME, LATEST_START_TIME);
+		openRuns.add("run1", ACME);
 		openRuns.remove("run1");
 
 		assertEquals(Optional.empty(), openRuns.remove("run1"));
 		assertEquals(Optional.empty(), openRuns.remove("run2"));
 	}
 
+	/** Only 1 of the 2 earlier runs started. */
 	@Test
-	void addForgetsOnlyTheRunWhoseLatestStartTimeIsThere() {
-		openRuns.add("run1", ACME, LATEST_START_TIME);
-		openRuns.add("run2", ACME, LATEST_START_TIME.plusMillis(1));
-		clock.set(LATEST_START_TIME);
+	void addKeepsEachEarlierRunUntilItsEnd() {
+		openRuns.add("started", ACME);
+		openRuns.add("waiting", GLOBEX);
+		openRuns.start("started");
 
-		openRuns.add("run3", ACME, LATEST_START_TIME.plusSeconds(3600));
+		openRuns.add("next", ACME);
 
-		assertEquals(Optional.empty(), openRuns.remove("run1"));
-		assertEquals(Optional.of(ACME), openRuns.remove("run2"));
+		assertEquals(Map.of(ACME, Set.of("started", "next"), GLOBEX, Set.of("waiting")), openRuns.byTenant());
+		assertEquals(Optional.of(GLOBEX), openRuns.remove("waiting"));
+		assertEquals(Optional.of(ACME), openRuns.remove("started"));
+		assertEquals(Map.of(ACME, Set.of("next")), openRuns.byTenant());
 	}
 
 	@Test
 	void startGivesTheTenantAndKeepsTheRunUntilItsEnd() {
-		openRuns.add("run1", ACME, LATEST_START_TIME);
+		openRuns.add("run1", ACME);
 
 		assertEquals(Optional.of(ACME), openRuns.start("run1"));
 
@@ -78,24 +75,11 @@ class OpenRunsTest {
 		assertEquals(Optional.empty(), openRuns.remove("run1"));
 	}
 
-	/** The latest start time of the 2 earlier runs is there when the third run starts. */
-	@Test
-	void addForgetsTheWaitingRunAndKeepsTheStartedOneWhenTheirLatestStartTimeIsThere() {
-		openRuns.add("started", ACME, LATEST_START_TIME);
-		openRuns.add("waiting", ACME, LATEST_START_TIME);
-		openRuns.start("started");
-		clock.set(LATEST_START_TIME);
-
-		openRuns.add("next", ACME, LATEST_START_TIME.plusSeconds(3600));
-
-		assertEquals(Map.of(ACME, Set.of("started", "next")), openRuns.byTenant());
-	}
-
 	@Test
 	void byTenantGivesTheWaitingAndTheStartedRunsWhenTwoTenantsHaveOpenRuns() {
-		openRuns.add("run1", ACME, LATEST_START_TIME);
-		openRuns.add("run2", GLOBEX, LATEST_START_TIME);
-		openRuns.add("run3", ACME, LATEST_START_TIME);
+		openRuns.add("run1", ACME);
+		openRuns.add("run2", GLOBEX);
+		openRuns.add("run3", ACME);
 		openRuns.start("run1");
 
 		assertEquals(Map.of(ACME, Set.of("run1", "run3"), GLOBEX, Set.of("run2")), openRuns.byTenant());
@@ -104,8 +88,8 @@ class OpenRunsTest {
 	/** So core sends no query to the database of a tenant without an open run. */
 	@Test
 	void byTenantLeavesOutTheTenantWhenItsLastRunEnds() {
-		openRuns.add("run1", ACME, LATEST_START_TIME);
-		openRuns.add("run2", GLOBEX, LATEST_START_TIME);
+		openRuns.add("run1", ACME);
+		openRuns.add("run2", GLOBEX);
 		openRuns.start("run1");
 		openRuns.remove("run1");
 

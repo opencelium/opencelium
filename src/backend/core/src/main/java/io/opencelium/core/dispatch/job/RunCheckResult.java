@@ -11,7 +11,7 @@ import io.opencelium.core.proxy.ProxyForRun;
 import io.opencelium.core.variables.runs.RunGlobalVariable;
 
 /**
- * The result of the checks before a run: the errors, or the data of the resources that the nodes use.
+ * The result of the checks at the turn of a run: the errors, or the data of the resources that the nodes use.
  *
  * @param errors          the reasons why the workflow cannot run now; empty when it can
  * @param connectors      each connector that a node uses, by connector key; empty with an error
@@ -19,11 +19,11 @@ import io.opencelium.core.variables.runs.RunGlobalVariable;
  * @param globalProxy     the global proxy for the raw request nodes; {@code null} with an error, for a workflow without a
  *                        raw request node, and for a tenant without a global proxy
  */
-public record RunCheckResult(List<RunError> errors, Map<String, RunConnector.Usable> connectors,
+record RunCheckResult(List<RunError> errors, Map<String, RunConnector.Usable> connectors,
 		Map<String, RunGlobalVariable.Usable> globalVariables, ProxyForRun globalProxy) {
 
 	/** The copies of the maps stay fast when many names have 1 hash code. */
-	public RunCheckResult {
+	RunCheckResult {
 		errors = List.copyOf(errors);
 		connectors = Collections.unmodifiableMap(new HashMap<>(connectors));
 		globalVariables = Collections.unmodifiableMap(new HashMap<>(globalVariables));

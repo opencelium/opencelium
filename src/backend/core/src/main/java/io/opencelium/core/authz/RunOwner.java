@@ -7,9 +7,9 @@ import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.acl.AccessRule;
 
 /**
- * The owner of a workflow at the start of a run. A run uses the access levels of the owner on each connector and each
- * global variable, whoever starts it, so the state of the owner comes from the database and never from the login of the
- * request. Only the access control makes this value, with {@link ResourceAccess#readRunOwner(String)}.
+ * The owner of a workflow at the turn of a run. A run uses the access levels of the owner on each connector and each
+ * global variable, whoever starts it, so the state of the owner comes from the database and never from a login. Only the
+ * access control makes this value, with {@link ResourceAccess#readRunOwner(String)}.
  */
 public final class RunOwner {
 

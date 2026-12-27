@@ -1,26 +1,29 @@
 /**
- * The start and the stop of the runs of the workflows. The feature examines if the sender can start the workflow,
- * and if the owner of the workflow can do the run: the owner is not locked, it can use the connector of each node
- * and each global variable that a node names, and each required item of these connectors has a value. It calculates
- * the latest start time of the run, and asks the feature {@code monitoring} for the run record, also for a run that
- * failed at these checks. For a run that waits, it gathers the data of the job message, also the global proxy for
- * the nodes that send a request without a connector, gets the sealed bytes from the feature {@code secrets}, and
- * gives them to the transport. It limits the starts at the same time, the size of 1 job message, and the size of the
- * job messages of all waiting runs together. For a stop, it asks the feature {@code monitoring} to keep the stop in
- * the run record, and then gives the stop to the transport. The watch asks the feature {@code monitoring} at a short
- * interval to write the states of the open runs of this process. It gives the transport each stop in their run records,
- * so a stop also works through another core instance. It stops each run that is cut off from its own run record, because
- * a read shows such a run as failed now or soon. At the end of core, the feature lets the engine end the open runs,
- * and then it writes their last states. The feature makes the engine that runs in the process of core, and the
- * transport to it, which a start uses only while the settings have no broker host. It also declares the
- * installation settings with the limits of a run: the longest wait for the start, the 2 limits of the size of the
- * job messages, the limits of the execution data (the values that the nodes of a run read from the results of
- * earlier nodes), the limits of the calculation of an expression, the limits of a script, and the limit of the pages
- * of a list that 1 node reads.
+ * The start and the stop of the runs of the workflows. A start examines if the sender can start the workflow, calculates
+ * the latest start time of the run, and asks the feature {@code monitoring} for the run record of a run that waits. Then the
+ * queue gives the run its turn. Only 2 turns are open at the same time in a core instance, because a turn holds the full
+ * workflow and its job message in memory.
  * <p>
- * <b>API for other features:</b> {@code RunStartService}, the start of 1 workflow, for each trigger. A trigger must
- * handle its {@code StartsBusyException}, because such a start leaves no run record. {@code RunStopService} is the
- * stop of 1 run, with its {@code RunStopResult}. The settings feature collects the setting definitions as beans, and
+ * At its turn, the feature reads the last saved version of the workflow, and examines if the sender is not locked and if the
+ * owner of the workflow can do the run: the owner is not locked, it can use the connector of each node and each global
+ * variable that a node names, and each required item of these connectors has a value. With an error, it asks the feature
+ * {@code monitoring} to fail the run. Without one, it gathers the data of the job message, also the global proxy for the
+ * nodes that send a request without a connector, gets the sealed bytes from the feature {@code secrets}, and gives them to
+ * the transport. It limits the size of 1 job message.
+ * <p>
+ * For a stop, it asks the feature {@code monitoring} to keep the stop in the run record, and then gives the stop to the
+ * transport. The watch asks the feature {@code monitoring} at a short interval to write the states and the signs of life of
+ * the open runs of this process. It gives the transport each stop in their run records, so a stop also works through
+ * another core instance. It stops each run that is cut off from its own run record, because a read shows such a run as
+ * failed now or soon. At the end of core, the queue gives no new turn, the feature lets the engine end the open runs, and
+ * then it writes their last states. The feature makes the engine that runs in the process of core, and the transport to it,
+ * which a turn uses only while the settings have no broker host. It also declares the installation settings with the limits
+ * of a run: the longest wait for the start, the limit of the size of a job message, the limits of the execution data (the
+ * values that the nodes of a run read from the results of earlier nodes), the limits of the calculation of an expression,
+ * the limits of a script, and the limit of the pages of a list that 1 node reads.
+ * <p>
+ * <b>API for other features:</b> {@code RunStartService}, the start of 1 workflow, for each trigger. {@code RunStopService}
+ * is the stop of 1 run, with its {@code RunStopResult}. The settings feature collects the setting definitions as beans, and
  * an installation admin reads and changes their values through the settings API. Each other type is in a sub-package,
  * which other features cannot use.
  * <p>
@@ -28,20 +31,21 @@
  * <p>
  * <b>Parts:</b>
  * <ul>
- * <li>{@code queue}: implements the start, and limits the starts at the same time and the job messages of the waiting
- * runs. It also makes the engine of core and the transport to it. It uses {@code job}.</li>
- * <li>{@code job}, {@code RunChecks} and {@code RunJobMessages}: does the checks before a run, which also give the data
- * of its connectors and global variables, and makes the job message from this data.</li>
+ * <li>{@code queue}: implements the start, and gives the runs their turns with {@code RunQueue} and {@code RunTurn}. It also
+ * makes the engine of core and the transport to it. It uses {@code job}.</li>
+ * <li>{@code job}, {@code RunJobs}: examines a run at its turn, which also gives the data of its connectors and global
+ * variables, and makes the job message from this data.</li>
  * <li>{@code watch}: implements the stop, and has the watch of the open runs and their planned stop at the end of core.
  * No other part uses it.</li>
  * </ul>
- * <b>Shared by the parts:</b> {@code shared} holds the setting definitions with the limits of a run. It uses no part, and
- * this package uses no sub-package.
+ * <b>Shared by the parts:</b> {@code shared} holds the setting definitions with the limits of a run, and the sequence in
+ * which the parts stop at the end of core. It uses no part, and this package uses no sub-package.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
 @ApplicationModule(allowedDependencies = { "auth", "authz", "connector::runs", "monitoring", "proxy::runs",
-		"secrets::job-message", "settings", "tenant", "user::username-lookup", "variables::runs", "workflow" })
+		"secrets::job-message", "settings", "tenant", "user::username-lookup", "variables::runs", "workflow",
+		"workflow::runs" })
 package io.opencelium.core.dispatch;
 
 import org.springframework.modulith.ApplicationModule;

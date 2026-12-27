@@ -36,7 +36,7 @@ import io.opencelium.core.workflow.WorkflowForStart;
  * applies only to later runs.
  */
 @Service
-public class RunJobMessages {
+class RunJobMessages {
 
 	private static final Log log = LogFactory.getLog(RunJobMessages.class);
 
@@ -54,10 +54,10 @@ public class RunJobMessages {
 
 	/**
 	 * @param run         the run ID
-	 * @param workflow    the workflow of the current tenant, which passed the checks before the run
+	 * @param workflow    the workflow of the current tenant, which passed the checks at the turn
 	 * @param checked     the result of these checks without an error: the connectors and the global variables of the nodes,
 	 *                    and the global proxy for the raw request nodes
-	 * @param startedBy   who starts the run; the job message has the kind only
+	 * @param startedBy   who started the run; the job message has the kind only
 	 * @param startBefore the latest start time, exactly as the run record has it
 	 * @return the bytes for the transport
 	 * @throws io.opencelium.core.secrets.run.JobMessageTooLargeException when the data of the run is above the limit
@@ -67,7 +67,7 @@ public class RunJobMessages {
 	 *                                                                    global proxy with the secret
 	 * @throws IllegalStateException                                      when the value of a setting is unreadable
 	 */
-	public byte[] make(String run, WorkflowForStart workflow, RunCheckResult checked, StartedBy startedBy,
+	byte[] make(String run, WorkflowForStart workflow, RunCheckResult checked, StartedBy startedBy,
 			Instant startBefore) {
 		return seal.seal(run, secrets -> {
 			Map<String, ConnectorData> connectors = new HashMap<>();
@@ -85,7 +85,7 @@ public class RunJobMessages {
 	/**
 	 * The data of the connector with the ciphertext of each secret. 2 connectors with 1 proxy get 2 ciphertexts.
 	 * <p>
-	 * The first secret that core cannot read ends the start, and the warning tells the operator where to give a value again.
+	 * The first secret that core cannot read ends the turn, and the warning tells the operator where to give a value again.
 	 * It names the proxy too, because the password can be the one of the global proxy.
 	 */
 	private static ConnectorData withCiphertexts(String run, String key, RunConnector.Usable connector,
@@ -155,7 +155,7 @@ public class RunJobMessages {
 
 	/** Tells the operator where to give a value again. The text of the exception holds no secret. */
 	private static void warn(String run, String secret, SecretNotReadableException notReadable) {
-		log.warn("The run " + run + " failed at its start: core cannot read " + secret + ". "
+		log.warn("The run " + run + " failed at its turn: core cannot read " + secret + ". "
 				+ notReadable.getMessage());
 	}
 

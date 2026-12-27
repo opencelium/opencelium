@@ -6,9 +6,10 @@ import io.opencelium.core.monitoring.RunView;
 public sealed interface RunStopResult {
 
 	/**
-	 * The run has a stop, from this request or from an earlier one, and the transport got it.
+	 * The run has a stop, from this request or from an earlier one. A run without a turn is stopped, and for each other run,
+	 * the transport got the stop.
 	 *
-	 * @param run the run record with the first stop. The run can still wait or be open.
+	 * @param run the run record with the first stop. A run that had its turn can still wait or be open.
 	 */
 	record Accepted(RunView run) implements RunStopResult {
 

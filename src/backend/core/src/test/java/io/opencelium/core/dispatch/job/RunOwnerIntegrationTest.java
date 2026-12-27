@@ -1,14 +1,18 @@
 package io.opencelium.core.dispatch.job;
 
 import java.nio.file.Path;
+import java.util.Map;
 
 import org.json.JSONException;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
@@ -34,6 +38,7 @@ import io.opencelium.core.testsupport.StoredWorkflows;
 import io.opencelium.core.testsupport.UserRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.assertion.RunAssertions;
+import io.opencelium.core.testsupport.fake.RecordedJobMessages;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 import io.opencelium.core.user.store.UserDocument;
 
@@ -86,6 +91,16 @@ class RunOwnerIntegrationTest {
 	@Autowired
 	TenantDocuments documents;
 
+	@Autowired
+	RecordedJobMessages jobMessages;
+
+	/** The engine cannot open these bytes, and they name no run. So a run without an error of the checks sends no request. */
+	@BeforeEach
+	void giveTheEngineNoUsableBytes() {
+		jobMessages.reset();
+		jobMessages.changeEach(_ -> new byte[0]);
+	}
+
 	/**
 	 * The owner has no access to the invoker of the 2 connectors. The first start shows that core examines the connectors:
 	 * it names only the connector without {@code execute}.
@@ -102,12 +117,11 @@ class RunOwnerIntegrationTest {
 		assertThat(InvokerRequests.read(mvc, owner.sessionJwt(), invoker)).as("the read of the invoker by the owner")
 			.hasStatus(HttpStatus.NOT_FOUND);
 		ConnectorRequests.shareEach(mvc, mongo, connectorOwner, owner, "none", second);
-		RunAssertions.assertFailed(RunRequests.start(mvc, owner.sessionJwt(), key), THE_SECOND_CONNECTOR_IS_NOT_USABLE);
+		RunAssertions.assertFailed(RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), key),
+				THE_SECOND_CONNECTOR_IS_NOT_USABLE);
 		ConnectorRequests.shareEach(mvc, mongo, connectorOwner, owner, "execute", second);
 
-		MvcTestResult start = RunRequests.start(mvc, owner.sessionJwt(), key);
-
-		RunAssertions.assertWaiting(start);
+		assertTheEngineGetsTheRunOf(owner, key);
 	}
 
 	/** The sender is a member, and the owner does not log in again, so only the database holds the role of the owner. */
@@ -117,11 +131,12 @@ class RunOwnerIntegrationTest {
 		LoggedInUser sender = aMember();
 		String key = makeAWorkflowWithoutExecuteOnItsConnectors(owner, aMember());
 		shareWorkflow(owner, key, sender);
-		RunAssertions.assertFailed(RunRequests.start(mvc, sender.sessionJwt(), key), RunAssertions.NO_CONNECTOR_IS_USABLE);
+		RunAssertions.assertFailed(RunRequests.startAndAwaitTheEnd(mvc, sender.sessionJwt(), key),
+				RunAssertions.NO_CONNECTOR_IS_USABLE);
 		change(owner, "{\"roles\": [\"ADMIN\", \"MEMBER\"]}");
 
-		RunAssertions.assertWaiting(RunRequests.start(mvc, sender.sessionJwt(), key));
-		RunAssertions.assertWaiting(RunRequests.start(mvc, owner.sessionJwt(), key));
+		assertTheEngineGetsTheRunOf(sender, key);
+		assertTheEngineGetsTheRunOf(owner, key);
 	}
 
 	/** The owner makes the workflow with its role {@code ADMIN}, and its session JWT keeps the role until it expires. */
@@ -135,9 +150,9 @@ class RunOwnerIntegrationTest {
 				ConnectorRequests.makeFromTheConnectorDesk(mvc, connectorOwner, invoker, "Desk Objects")));
 		change(owner, "{\"roles\": [\"MEMBER\"]}");
 
-		MvcTestResult start = RunRequests.start(mvc, owner.sessionJwt(), key);
+		Map<String, Object> run = RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), key);
 
-		RunAssertions.assertFailed(start, RunAssertions.NO_CONNECTOR_IS_USABLE);
+		RunAssertions.assertFailed(run, RunAssertions.NO_CONNECTOR_IS_USABLE);
 	}
 
 	/** The first sender owns the 2 connectors, and the second sender has admin on each resource of the tenant. */
@@ -148,11 +163,12 @@ class RunOwnerIntegrationTest {
 		String key = makeAWorkflowWithoutExecuteOnItsConnectors(owner, connectorOwner);
 		shareWorkflow(owner, key, connectorOwner);
 
-		MvcTestResult startOfTheConnectorOwner = RunRequests.start(mvc, connectorOwner.sessionJwt(), key);
-		MvcTestResult startOfTheTenantAdmin = RunRequests.start(mvc, anAdmin().sessionJwt(), key);
+		Map<String, Object> runOfTheConnectorOwner = RunRequests.startAndAwaitTheEnd(mvc, connectorOwner.sessionJwt(),
+				key);
+		Map<String, Object> runOfTheTenantAdmin = RunRequests.startAndAwaitTheEnd(mvc, anAdmin().sessionJwt(), key);
 
-		RunAssertions.assertFailed(startOfTheConnectorOwner, RunAssertions.NO_CONNECTOR_IS_USABLE);
-		RunAssertions.assertFailed(startOfTheTenantAdmin, RunAssertions.NO_CONNECTOR_IS_USABLE);
+		RunAssertions.assertFailed(runOfTheConnectorOwner, RunAssertions.NO_CONNECTOR_IS_USABLE);
+		RunAssertions.assertFailed(runOfTheTenantAdmin, RunAssertions.NO_CONNECTOR_IS_USABLE);
 	}
 
 	/** How a connector is unknown in the current tenant. */
@@ -181,9 +197,9 @@ class RunOwnerIntegrationTest {
 			case IN_ANOTHER_TENANT -> StoredConnectors.moveToAnotherTenant(mongo, second);
 		}
 
-		MvcTestResult start = RunRequests.start(mvc, owner.sessionJwt(), key);
+		Map<String, Object> run = RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), key);
 
-		RunAssertions.assertFailed(start, THE_SECOND_CONNECTOR_IS_NOT_USABLE);
+		RunAssertions.assertFailed(run, THE_SECOND_CONNECTOR_IS_NOT_USABLE);
 	}
 
 	/** The states of an owner whose workflows do not run. */
@@ -218,26 +234,27 @@ class RunOwnerIntegrationTest {
 			case MISSING -> StoredWorkflows.setMissingOwner(mongo, key);
 		}
 
-		MvcTestResult start = RunRequests.start(mvc, sender.sessionJwt(), key);
+		Map<String, Object> run = RunRequests.startAndAwaitTheEnd(mvc, sender.sessionJwt(), key);
 
-		RunAssertions.assertFailed(start, OWNER_LOCKED);
-		MvcTestResult read = RunRequests.read(mvc, sender.sessionJwt(), RunRequests.runOf(start));
-		assertThat(read).as("the read of the run").hasStatusOk();
-		assertThat(WorkflowRequests.fieldsOf(read)).as("the read of the run")
-			.isEqualTo(WorkflowRequests.fieldsOf(start));
+		RunAssertions.assertFailed(run, OWNER_LOCKED);
+		MvcTestResult read = RunRequests.read(mvc, sender.sessionJwt(), (String) run.get("run"));
+		assertThat(read).as("the read of the sender").hasStatusOk();
+		assertThat(WorkflowRequests.fieldsOf(read)).as("the read of the sender").isEqualTo(run);
 	}
 
-	/** The session JWT of the owner stays valid after the lock. */
 	@Test
-	void startFailsWithOwnerLockedOnlyUntilTheAdminRemovesTheLockWhenTheOwnerStartsItsWorkflow() throws JSONException {
+	void startFailsWithOwnerLockedOnlyUntilTheAdminRemovesTheLockWhenAnotherUserStartsTheWorkflow()
+			throws JSONException {
 		LoggedInUser owner = aMember();
+		LoggedInUser sender = aMember();
 		String key = make(owner, WorkflowFixture.withEachNodeType(ConnectorRequests.makeWithANewInvoker(mvc, owner)));
+		shareWorkflow(owner, key, sender);
 		change(owner, "{\"locked\": true}");
 
-		RunAssertions.assertFailed(RunRequests.start(mvc, owner.sessionJwt(), key), OWNER_LOCKED);
+		RunAssertions.assertFailed(RunRequests.startAndAwaitTheEnd(mvc, sender.sessionJwt(), key), OWNER_LOCKED);
 		change(owner, "{\"locked\": false}");
 
-		RunAssertions.assertWaiting(RunRequests.start(mvc, owner.sessionJwt(), key));
+		assertTheEngineGetsTheRunOf(sender, key);
 	}
 
 	@Test
@@ -252,14 +269,21 @@ class RunOwnerIntegrationTest {
 		ConnectorRequests.shareEach(mvc, mongo, connectorOwner, owner, "none", shared);
 		change(owner, "{\"locked\": true}");
 
-		MvcTestResult start = RunRequests.start(mvc, connectorOwner.sessionJwt(), key);
+		Map<String, Object> run = RunRequests.startAndAwaitTheEnd(mvc, connectorOwner.sessionJwt(), key);
 
-		RunAssertions.assertFailed(start, """
+		RunAssertions.assertFailed(run, """
 				[
 				  { "code": "owner-locked" },
 				  { "code": "connector-not-usable", "alias": "createCI_1", "path": "/draft/nodes/createCI_1/connector" }
 				]
 				""");
+	}
+
+	/** The start gives a waiting run. The engine gets its job message, so the checks at the turn of the run found no error. */
+	private void assertTheEngineGetsTheRunOf(LoggedInUser sender, String key) {
+		MvcTestResult start = RunRequests.start(mvc, sender.sessionJwt(), key);
+		RunAssertions.assertWaiting(start);
+		jobMessages.awaitTheOneOf(RunRequests.runOf(start));
 	}
 
 	/**
@@ -311,6 +335,17 @@ class RunOwnerIntegrationTest {
 	/** A new OpenCelium user with the role {@code ADMIN}, a tenant admin, logged in. */
 	private LoggedInUser anAdmin() {
 		return LoginRequests.logInANewUserWithRoles(mvc, tenantRunner, documents, Roles.ADMIN);
+	}
+
+	/** Puts the record of the job messages between core and the transport of the application. */
+	@TestConfiguration(proxyBeanMethods = false)
+	static class RecordTheJobMessages {
+
+		@Bean
+		static RecordedJobMessages recordedJobMessages() {
+			return new RecordedJobMessages();
+		}
+
 	}
 
 }

@@ -7,20 +7,24 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
 import com.jayway.jsonpath.JsonPath;
 import org.bson.Document;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Bean;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -31,7 +35,6 @@ import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
-import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.core.setup.steps.SetupContext;
 import io.opencelium.core.testsupport.CoreStartup;
 import io.opencelium.core.testsupport.LocalMongo;
@@ -40,26 +43,28 @@ import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.RunRequests;
 import io.opencelium.core.testsupport.SettingsRequests;
+import io.opencelium.core.testsupport.StoredRuns;
 import io.opencelium.core.testsupport.StoredWorkflows;
 import io.opencelium.core.testsupport.WorkflowRequests;
-import io.opencelium.core.testsupport.fake.SilentTransport;
+import io.opencelium.core.testsupport.fake.RecordedJobMessages;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 /**
- * The wait of a run for its start. A run starts to wait at 02:00, and the default of the setting
+ * The wait of a run for its turn. A run starts to wait at 02:00, and the default of the setting
  * {@code runs.max-wait-minutes} gives it the latest start time 03:00. 1 millisecond before that time, a read gives the
  * waiting run of the start. From that time on, a read gives the state {@code failed}, the latest start time as the end of
  * the run, and 1 error with the code {@code start-too-late}, which names no node.
  * <ul>
  * <li>A restart of core during the wait changes nothing of this. A second application context on the same database and
- * with the same data directory is the core after the restart.</li>
+ * with the same data directory is the core after the restart. It gives no turn at the latest start time or later.</li>
  * <li>A change of the setting applies only to later runs: an earlier run keeps its latest start time.</li>
  * </ul>
- * The engine gets no job message, so no run starts. The clock of the application moves only when a test moves it, so no
- * test waits. The default admin of the setup starts and reads each run. Each request logs it in again, because a session
- * JWT ends before the latest start time.
+ * 2 runs of another workflow have the turns of core during each test, so each run of a test waits without a turn. The clock
+ * of the application moves only when a test moves it, so no test waits. The default admin of the setup starts and reads each
+ * run. Each request logs it in again, because a session JWT ends before the latest start time.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -88,26 +93,31 @@ class RunWaitIntegrationTest {
 		return CLOCK;
 	}
 
-	/** The transport to an engine that never gets a job message, so each run waits. */
-	@TestBean
-	JobMessageTransport jobMessageTransport;
-
-	static JobMessageTransport jobMessageTransport() {
-		return new SilentTransport();
-	}
-
 	@Autowired
 	MockMvcTester mvc;
 
 	@Autowired
 	MongoTemplate mongo;
 
-	/** Each test makes a workflow with the same workflow name for the same owner, and starts with the default setting. */
+	@Autowired
+	RecordedJobMessages jobMessages;
+
+	/**
+	 * Each test makes a workflow with the same workflow name for the same owner, and starts with the default setting. A run
+	 * of another test would wait again at 02:00.
+	 */
 	@BeforeEach
-	void resetTheClockAndRemoveTheDataOfAnotherTest() {
+	void resetTheClockRemoveTheDataOfAnotherTestAndHoldTheTurns() {
 		CLOCK.set(START);
+		StoredRuns.removeEach(mongo);
 		mongo.getCollection(StoredWorkflows.COLLECTION).deleteMany(new Document());
 		mongo.getCollection("settings").deleteMany(new Document());
+		RunRequests.holdTheTurns(mvc, jobMessages);
+	}
+
+	@AfterEach
+	void letTheTurnsGo() {
+		jobMessages.reset();
 	}
 
 	@ParameterizedTest(name = "at {0}")
@@ -142,6 +152,18 @@ class RunWaitIntegrationTest {
 
 			CLOCK.set(Instant.parse("2030-01-02T03:00:00Z"));
 			assertStartedTooLate(read(again, started), started, "2030-01-02T03:00:00Z");
+		}
+	}
+
+	@Test
+	void readGivesTheFailedRunWithStartTooLateWhenCoreStartsAgainAtTheLatestStartTime() throws Exception {
+		Map<String, Object> started = start(makeAWorkflow());
+		CLOCK.set(Instant.parse("2030-01-02T03:00:00Z"));
+
+		try (ConfigurableApplicationContext again = startCoreAgain()) {
+			await().during(Duration.ofSeconds(1))
+				.atMost(Duration.ofSeconds(5))
+				.untilAsserted(() -> assertStartedTooLate(read(again, started), started, "2030-01-02T03:00:00Z"));
 		}
 	}
 
@@ -199,12 +221,10 @@ class RunWaitIntegrationTest {
 			});
 	}
 
-	/** Makes a workflow with 1 raw request for the default admin, and gives its key. */
+	/** Makes a workflow that sends no request for the default admin, and gives its key. */
 	private String makeAWorkflow() {
 		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
-				WorkflowFixture.withNode("request_1", """
-						{ "type": "request", "method": "GET", "url": "https://api.example.com/tickets" }
-						""").toString()));
+				WorkflowFixture.withoutARequest().toString()));
 	}
 
 	/** The fields of the run record of a start, which core must keep. */
@@ -249,6 +269,17 @@ class RunWaitIntegrationTest {
 
 	private static URI uri(ConfigurableApplicationContext instance, String path) {
 		return URI.create("http://localhost:" + instance.getEnvironment().getProperty("local.server.port") + path);
+	}
+
+	/** Puts the record of the job messages between core and the transport of the application. */
+	@TestConfiguration(proxyBeanMethods = false)
+	static class RecordTheJobMessages {
+
+		@Bean
+		static RecordedJobMessages recordedJobMessages() {
+			return new RecordedJobMessages();
+		}
+
 	}
 
 }

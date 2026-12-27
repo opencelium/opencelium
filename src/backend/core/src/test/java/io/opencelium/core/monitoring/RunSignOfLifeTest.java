@@ -1,6 +1,7 @@
 package io.opencelium.core.monitoring;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -80,7 +81,7 @@ class RunSignOfLifeTest {
 
 	private final TenantRunner tenantRunner = TenantRunnerFixture.inTheCloudMode();
 
-	private final OpenRuns openRuns = new OpenRuns(clock);
+	private final OpenRuns openRuns = new OpenRuns();
 
 	/** The tenants whose database does not answer. */
 	private final Set<TenantId> lost = ConcurrentHashMap.newKeySet();
@@ -308,10 +309,10 @@ class RunSignOfLifeTest {
 		assertThat(records.findCutOffRuns()).as("the runs after the next successful write").isEmpty();
 	}
 
-	/** Core writes nothing for a run that waits. So a wait of 5 minutes is no loss of the database, which answers each read. */
+	/** The run waits for the engine. Its wait of 5 minutes is no loss of the database, which answers each read. */
 	@Test
 	void findCutOffRunsGivesNothingWhenTheOnlyRunWaitsForItsStartFor5Minutes() {
-		openRuns.add("waiting-run", ACME, LAST_SIGN_OF_LIFE.plusSeconds(3600));
+		openRuns.add("waiting-run", ACME);
 
 		for (int minute = 1; minute <= 5; minute++) {
 			clock.set(LAST_SIGN_OF_LIFE.plusSeconds(60 * minute));
@@ -327,8 +328,17 @@ class RunSignOfLifeTest {
 
 	private void keep(String state, Instant signOfLife, Instant endedAt, Map<String, StoredNode> nodes,
 			List<StoredError> errors) {
-		when(stored.findById(RUN)).thenReturn(Optional.of(new RunDocument(RUN, ACME.value(), "w-1", "Sync tickets", 1,
-				"user", "alice", state, START, START.plusSeconds(3600), START, signOfLife, endedAt, null, nodes, errors)));
+		Map<String, Object> fields = new HashMap<>(Map.of("_id", RUN, "tenantId", ACME.value(), "workflowKey", "w-1",
+				"workflowName", "Sync tickets", "workflowRevision", 1L, "startedByKind", "user", "startedByUsername",
+				"alice", "state", state));
+		fields.put("requestedAt", START);
+		fields.put("startBefore", START.plusSeconds(3600));
+		fields.put("startedAt", START);
+		fields.put("signOfLife", signOfLife);
+		fields.put("endedAt", endedAt);
+		fields.put("nodes", nodes);
+		fields.put("errors", errors);
+		when(stored.findById(RUN)).thenReturn(Optional.of(StoredRunFixture.storedRun(fields)));
 		when(workflows.findForRead(READER, "w-1"))
 			.thenReturn(Optional.of(new WorkflowRevision("w-1", "Sync tickets", 1)));
 	}
@@ -338,7 +348,7 @@ class RunSignOfLifeTest {
 	}
 
 	private void startARun(String run, TenantId tenant) {
-		openRuns.add(run, tenant, clock.instant().plusSeconds(3600));
+		openRuns.add(run, tenant);
 		reports.runStarted(run, List.of("getTickets_1"));
 	}
 

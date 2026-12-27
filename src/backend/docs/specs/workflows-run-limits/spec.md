@@ -31,7 +31,7 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 **The turn.** Core does the checks and gathers the data of the workflows-run-start spec at the turn. Thus the run uses the last saved version of the workflow, and the access levels and the settings of that moment. Only a read of the run record shows an error.
 
 - A locked or deleted sender fails the run with `sender-locked`, because a lock must stop a stolen account. In the cloud mode, core knows no lock.
-- After the delete of a workflow, its waiting runs do not start.
+- After the delete of a workflow, its waiting runs do not start. At its turn, such a run fails with `workflow-not-found`, but a read gives 404 (assumption).
 - An unexpected error at the turn fails the run with `internal-error` (workflows-run spec), because the start has no response for it (assumption).
 - Each run gets 1 turn, from 1 core instance. If that process ends before the run starts, the run fails with `process-ended`, at the time of the workflows-run spec.
 - Each core instance makes only 2 job messages at the same time, because 1 can use much memory (assumption).
@@ -69,16 +69,6 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 - Who changes them in the cloud mode is an open decision of the architecture document. Later, the Service Portal can change the tenant limit.
 
 **A restart.** The waiting runs keep their sequence and their latest start time. During a planned stop, core gives no turn.
-
-**The other specs.** This spec has priority over these rules:
-
-- workflows-run-start:
-  - the checks and the data at the start
-  - the waiting run after a change of the access
-  - the accepted risk of a locked sender
-  - `too-many-waiting` as an error of a run
-  - `starts-busy` and `runs.max-waiting-size-mb`, which do not exist
-- workflows-run: `start-too-late` for a run that had its turn and did not start.
 
 **Accepted risks.**
 

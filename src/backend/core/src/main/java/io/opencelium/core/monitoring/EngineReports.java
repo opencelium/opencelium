@@ -29,9 +29,9 @@ import io.opencelium.core.tenant.TenantRunner;
  * tenant:
  * <ul>
  * <li>The engine cannot prove the run ID of a refused job message. So this report changes only a run of the current tenant,
- * which is the tenant of the start while the engine runs in the same process.</li>
- * <li>Each other report comes on a thread of the run, which has no current tenant. {@link OpenRuns} gives the tenant of its
- * start.</li>
+ * which is the tenant of the turn while the engine runs in the same process.</li>
+ * <li>Each other report can come on a thread of the run, which has no current tenant. {@link OpenRuns} gives the tenant of
+ * the run.</li>
  * </ul>
  * A thread of a run waits for no write. The start and the end of a run each start a write at once. The changes of the
  * nodes stay in memory for a short time, until {@link OpenRunRecords} asks for their write. The same call writes the signs
@@ -75,9 +75,9 @@ final class EngineReports implements RunReports {
 	}
 
 	/**
-	 * Fails the run at this moment. A run that does not wait any more keeps its state and its errors, also a run that
-	 * reached its latest start time. This report comes in the thread of the start, and it returns after the write. Only a
-	 * successful write proves that the run is one of the current tenant, so the memory forgets no other run.
+	 * Fails the run at this moment. A run that does not wait any more keeps its state and its errors. This report comes on the
+	 * thread of the turn, and it returns after the write. Only a successful write proves that the run is one of the current
+	 * tenant, so the memory forgets no other run.
 	 */
 	@Override
 	public void jobMessageRefused(String run) {
@@ -128,8 +128,7 @@ final class EngineReports implements RunReports {
 
 	/**
 	 * Ends the run at this moment. A run that never started is failed or stopped, with its errors and with each node as not
-	 * started. It stays as it is when it reached its latest start time, because it is failed since then. This time is no
-	 * limit for a run that started.
+	 * started. This is also a run whose latest start time came after its turn.
 	 */
 	@Override
 	public void runEnded(RunEndReport end) {

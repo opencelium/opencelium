@@ -27,14 +27,13 @@ class EngineConfig {
 	}
 
 	/**
-	 * Each run has a virtual thread of its own, so the start of a workflow does not wait for the examination or the run. Each
-	 * branch of a Parallel has one too. The reports go to the run records through {@link WaitingRunReports}, so that a run
-	 * gives back its space when it does not wait any more.
+	 * Each run has a virtual thread of its own, so the turn of a run does not wait for the examination by the engine or for
+	 * the run. Each branch of a Parallel has one too.
 	 */
 	@Bean
-	RunIntake runIntake(JobMessageOpen jobMessages, RunReports runRecords, WaitingRuns waitingRuns, Clock clock,
-			RunPreparation preparation, RunExecution execution) {
-		return new RunIntake(jobMessages, new WaitingRunReports(waitingRuns, runRecords), clock, preparation, execution,
+	RunIntake runIntake(JobMessageOpen jobMessages, RunReports runRecords, Clock clock, RunPreparation preparation,
+			RunExecution execution) {
+		return new RunIntake(jobMessages, runRecords, clock, preparation, execution,
 				Thread.ofVirtual().name("run-", 0).factory());
 	}
 

@@ -55,11 +55,11 @@ import io.opencelium.execution.secrets.OpenedJobMessage;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * An operator can set the root logger to TRACE. A start then uses each kind of secret of a connector: a value of the secret
+ * An operator can set the root logger to TRACE. A run then uses each kind of secret of a connector: a value of the secret
  * storage, a value that core keeps as a text from before the invoker protected its item, and a proxy password. For a raw
  * request node, it uses a secret global variable, a global variable that is not secret, and the password of the global
  * proxy. No log line and no response of the start and of the read of the run record holds one of these values, also when
- * the start fails because of a damaged secret. The transport gets no usable bytes, so the run waits and sends nothing. The
+ * the run fails because of a damaged secret. The transport gets no usable bytes, so the run waits and sends nothing. The
  * tests set only the root logger, so each logger with a level in the configuration of core keeps it.
  */
 @MongoIntegrationTest
@@ -134,16 +134,17 @@ class JobMessageSecretLogTest {
 		OpenedJobMessage opened = new JobMessageOpen(engineKeys).open(jobMessages.single()).orElseThrow();
 		StoredConnectors.damageSecret(mongo, StoredConnectors.proxySecretIdOf(mongo, connector));
 		MvcTestResult failed = RunRequests.start(mvc, owner.sessionJwt(), workflow);
+		RunRequests.awaitTheEnd(mvc, RunRequests.runOf(failed));
 		MvcTestResult readOfTheFailed = RunRequests.read(mvc, owner.sessionJwt(), RunRequests.runOf(failed));
 
 		assertShowNone(List.of(apiKey, keptAsText, proxyPassword), output,
 				List.of(waiting, readOfTheWaiting, failed, readOfTheFailed));
 		RunAssertions.assertWaiting(waiting);
-		assertThat(OpenedSecrets.ofItems(opened, connector)).as("the secrets that the first start used")
+		assertThat(OpenedSecrets.ofItems(opened, connector)).as("the secrets that the first run used")
 			.isEqualTo(Map.of("apiKey", apiKey, "team", keptAsText));
-		assertThat(OpenedSecrets.proxyPasswordOf(opened, connector)).as("the proxy password that the first start used")
+		assertThat(OpenedSecrets.proxyPasswordOf(opened, connector)).as("the proxy password that the first run used")
 			.isEqualTo(proxyPassword);
-		RunAssertions.assertFailed(failed, """
+		RunAssertions.assertFailed(WorkflowRequests.fieldsOf(readOfTheFailed), """
 				[ { "code": "data-not-readable" } ]
 				""");
 		assertThat(output.getAll().lines()).as("the warnings with the connector of the damaged secret, for the operator")
@@ -181,18 +182,19 @@ class JobMessageSecretLogTest {
 		StoredConnectors.damageSecret(mongo,
 				new StoredGlobalVariables(mongo, tenantRunner, secrets).secretIdOf(variable));
 		MvcTestResult failed = RunRequests.start(mvc, owner.sessionJwt(), workflow);
+		RunRequests.awaitTheEnd(mvc, RunRequests.runOf(failed));
 		MvcTestResult readOfTheFailed = RunRequests.read(mvc, owner.sessionJwt(), RunRequests.runOf(failed));
 
 		assertShowNone(List.of(token, team, proxyPassword), output,
 				List.of(waiting, readOfTheWaiting, failed, readOfTheFailed));
 		RunAssertions.assertWaiting(waiting);
-		assertThat(OpenedSecrets.ofGlobalVariable(opened, tokenName)).as("the secret that the first start used")
+		assertThat(OpenedSecrets.ofGlobalVariable(opened, tokenName)).as("the secret that the first run used")
 			.isEqualTo(token);
-		assertThat(opened.message().globalVariables().get(teamName).value()).as("the value that the first start used")
+		assertThat(opened.message().globalVariables().get(teamName).value()).as("the value that the first run used")
 			.isEqualTo(team);
-		assertThat(OpenedSecrets.ofTheGlobalProxy(opened)).as("the proxy password that the first start used")
+		assertThat(OpenedSecrets.ofTheGlobalProxy(opened)).as("the proxy password that the first run used")
 			.isEqualTo(proxyPassword);
-		RunAssertions.assertFailed(failed, """
+		RunAssertions.assertFailed(WorkflowRequests.fieldsOf(readOfTheFailed), """
 				[ { "code": "data-not-readable" } ]
 				""");
 		assertThat(output.getAll().lines()).as("the warnings with the name of the damaged secret, for the operator")

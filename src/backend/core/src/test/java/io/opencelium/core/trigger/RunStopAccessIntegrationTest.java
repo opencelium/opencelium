@@ -4,10 +4,10 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,6 +27,10 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import io.opencelium.common.transport.JobMessageTransport;
+import io.opencelium.common.transport.ReportedError;
+import io.opencelium.common.transport.RunEndReport;
+import io.opencelium.common.transport.RunEndState;
+import io.opencelium.common.transport.RunReports;
 import io.opencelium.core.authz.Roles;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
@@ -37,7 +41,6 @@ import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.RunRequests;
-import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.StoredRuns;
 import io.opencelium.core.testsupport.UserRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
@@ -66,16 +69,14 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * without the role.</li>
  * </ul>
  * After a refused stop, the run record has no stop, and the engine gets no stop. The OpenCelium users have the role
- * {@code MEMBER}, if a test does not say another role. The engine gets no message, so each run waits. The clock of the
- * application moves only when a test moves it.
+ * {@code MEMBER}, if a test does not say another role. Each run had its turn before its stop. The engine gets no message, so
+ * the run still waits. The clock of the application stands still.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
 class RunStopAccessIntegrationTest {
 
-	private static final Instant START = Instant.parse("2030-01-02T02:00:00Z");
-
-	private static final MutableClock CLOCK = new MutableClock(START);
+	private static final MutableClock CLOCK = new MutableClock(Instant.parse("2030-01-02T02:00:00Z"));
 
 	private static final SilentTransport TRANSPORT = new SilentTransport();
 
@@ -86,8 +87,6 @@ class RunStopAccessIntegrationTest {
 	private static final String LOCK = "{\"locked\": true}";
 
 	private static final String NO_ADMIN_ROLE = "{\"roles\": [\"MEMBER\"]}";
-
-	private static final String MAX_WAIT = "runs.max-wait-minutes";
 
 	/** A raw request with only its necessary fields. */
 	private static final String REQUEST = """
@@ -129,11 +128,9 @@ class RunStopAccessIntegrationTest {
 	@Autowired
 	TenantDocuments documents;
 
-	@BeforeEach
-	void resetTheClockAndTheLongestWait() {
-		CLOCK.set(START);
-		SettingsRequests.set(mvc, MAX_WAIT, "null");
-	}
+	/** The run records, as the engine reports to them. */
+	@Autowired
+	RunReports reports;
 
 	@ParameterizedTest(name = "for everyone: {0}, {1}")
 	@CsvSource({ "false, execute", "false, edit", "false, delete", "false, admin", "true, execute", "true, edit",
@@ -255,12 +252,10 @@ class RunStopAccessIntegrationTest {
 		assertThat(TRANSPORT.stops()).as("the stops that the engine gets").doesNotContain(run);
 	}
 
-	/** The run failed at its latest start time, 02:01:00. No write changed its run record. */
+	/** The test reports the end of the run as the engine does for a run whose latest start time came before its start. */
 	@ParameterizedTest(name = "the access level {0}")
 	@CsvSource({ "execute, 409, run-ended", "view, 403, access-denied", "none, 404, run-not-found" })
-	void stopGivesRunEndedOnlyToASenderWithExecuteWhenTheLatestStartTimeOfTheRunIsThere(String level, int statusCode,
-			String code) {
-		SettingsRequests.set(mvc, MAX_WAIT, "1");
+	void stopGivesRunEndedOnlyToASenderWithExecuteWhenTheRunIsFailed(String level, int statusCode, String code) {
 		LoggedInUser owner = aMember();
 		LoggedInUser sender = aMember();
 		String key = make(owner);
@@ -268,7 +263,10 @@ class RunStopAccessIntegrationTest {
 			share(owner, key, sender, level);
 		}
 		String run = start(owner, key);
-		CLOCK.set(Instant.parse("2030-01-02T02:01:00Z"));
+		reports.runEnded(new RunEndReport(run, RunEndState.FAILED,
+				List.of(new ReportedError(null, null, "start-too-late", null, "The run did not start in time.")),
+				List.of("request_1")));
+		RunRequests.awaitTheEnd(mvc, run);
 
 		MvcTestResult stop = stop(sender, run);
 
@@ -348,9 +346,11 @@ class RunStopAccessIntegrationTest {
 				WorkflowFixture.withNode("request_1", REQUEST).toString()));
 	}
 
-	/** Starts the workflow, whose run waits, and gives the run ID. */
+	/** Starts the workflow, whose run waits, and gives the run ID after the turn of the run. */
 	private String start(LoggedInUser owner, String key) {
-		return RunRequests.runOf(RunRequests.start(mvc, owner.sessionJwt(), key));
+		String run = RunRequests.runOf(RunRequests.start(mvc, owner.sessionJwt(), key));
+		TRANSPORT.awaitTheJobMessageOf(run);
+		return run;
 	}
 
 	/** The owner gives the access level to 1 OpenCelium user, or to each one when {@code user} is {@code null}. */

@@ -2,6 +2,7 @@ package io.opencelium.core.dispatch.watch;
 
 import org.springframework.context.SmartLifecycle;
 
+import io.opencelium.core.dispatch.shared.RunLifecyclePhases;
 import io.opencelium.execution.engine.ProcessStopReason;
 import io.opencelium.execution.engine.intake.RunIntake;
 
@@ -10,12 +11,6 @@ import io.opencelium.execution.engine.intake.RunIntake;
  * run records get their last states. A process without an open run ends at once.
  */
 final class PlannedStop implements SmartLifecycle {
-
-	/**
-	 * After the web server, so that no new start comes. Before the end of the timer of the watch, so that a run gets its
-	 * states and its signs of life also while the engine waits for its requests.
-	 */
-	private static final int PHASE = RunWatchTimer.PHASE + 1;
 
 	private final RunIntake engine;
 
@@ -63,7 +58,7 @@ final class PlannedStop implements SmartLifecycle {
 
 	@Override
 	public int getPhase() {
-		return PHASE;
+		return RunLifecyclePhases.ENGINE;
 	}
 
 }

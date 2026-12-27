@@ -50,15 +50,18 @@ class RunStopController {
 	@Operation(summary = "Stop a run",
 			description = "Stops a run that did not end, and gives its run record. The request has no body. The OpenCelium"
 					+ " user needs the access level execute on the workflow of the run and no role. It can stop a run that"
-					+ " another OpenCelium user started. The response does not wait for the end of the run. The engine starts"
+					+ " another OpenCelium user started. A run that waits for its turn is stopped at once. For each other"
+					+ " run, the response does not wait for the end of the run. The engine starts"
 					+ " no new node and sends no new request, also no request for the next page of a list. An open request"
 					+ " comes to its end, because nobody knows if the external system already did its work, and then the run"
-					+ " is stopped. A run that waits is stopped without a request. When the stop comes too late to prevent"
-					+ " something, the run ends as usual and its run record keeps the stop. A second stop gives the same"
-					+ " response, and the run record keeps the first sender. A sender that was deleted after its login gets"
-					+ " the answer to a request without a valid token.")
-	@ApiResponse(responseCode = "202", description = "The run record with the first stop. The run can still wait or be open."
-			+ " A read of the run shows its end.",
+					+ " is stopped. A run that had its turn and waits for the engine is stopped without a request. When the"
+					+ " stop comes too late to prevent something, the run ends as usual and its run record keeps the stop. A"
+					+ " second stop of a run that did not end gives the same response, and the run record keeps the first"
+					+ " sender. A sender that was deleted after its login gets the answer to a request without a valid"
+					+ " token.")
+	@ApiResponse(responseCode = "202", description = "The run record with the first stop. A run that waited for its turn"
+			+ " has the state stopped in it. Each other run can still wait or be open, and a read of the run shows its"
+			+ " end.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = RunResponse.class)))
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"

@@ -12,7 +12,7 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.workflow.OrderEntry;
 
 /**
- * The data that core gives the engine for 1 run, 1 time, at the start of the run. The engine asks core for nothing after
+ * The data that core gives the engine for 1 run, 1 time, at the turn of the run. The engine asks core for nothing after
  * it, so a later change of the workflow, of a connector, of a global variable or of a setting changes no open run.
  *
  * @param run             the run ID, the same as in the {@link JobMessageStart} of the bytes

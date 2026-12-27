@@ -144,7 +144,7 @@ import io.opencelium.core.user.UsernameLookup;
  * {@link #readTestSourceWithoutAccessLevel}, {@link #readForRunWithoutAccessLevel} and
  * {@link #readRevisionsWithoutAccessLevel}. These 5 examine no access
  * level on the invoker, because the read of a connector needs the items of its invoker for a reader who can have none,
- * the check of a workflow and the start of a run need parts of the invoker of each connector for a sender or an
+ * the check of a workflow and the turn of a run need parts of the invoker of each connector for a sender or an
  * owner of the workflow who can have none, a connector test needs the test operation of the invoker for a sender who
  * can have none, and the read and the list of connectors compare the revision number of each invoker with the one of
  * the last test for readers who can have none. The operations of {@link SharedResource} are public, because the part

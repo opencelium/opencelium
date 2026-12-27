@@ -8,6 +8,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import io.opencelium.common.transport.NodeEndReport;
+import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunReports;
 import io.opencelium.execution.engine.ProcessStopReason;
@@ -21,10 +22,11 @@ import io.opencelium.execution.secrets.RunKey;
  * gives the run 1 end at the most, also when 2 threads end the run at the same moment:
  * <ul>
  * <li>The usual end is the report from the thread of the run.</li>
- * <li>At the end of its process, a run cannot wait for an open request for all time. The thread that waits for the run then
- * ends it, and each later report from the threads of the run stops here.</li>
- * <li>A run that its process stops before the start of its flow has no end and gives no report.</li>
+ * <li>At the end of its process, a run cannot wait for an open request or for its thread for all time. The thread that waits
+ * for the run then ends it, and each later report from the threads of the run stops here.</li>
  * </ul>
+ * Each of them gives an end to the application, also for a run whose flow never starts: nothing else tells the application
+ * that such a run is over.
  */
 final class OpenRun implements RunReports {
 
@@ -41,13 +43,16 @@ final class OpenRun implements RunReports {
 	/** The key of the run. The intake sets it before another thread can find this object. */
 	private RunKey key;
 
-	/** Open until the application has the last report of the run, or until it is sure that no report comes. */
+	/** The alias of each node, for an end before the flow. The intake sets it before another thread can find this object. */
+	private List<String> nodes = List.of();
+
+	/** Open until the application has the last report of the run, or until the thread of the run is over. */
 	private final CountDownLatch lastReport = new CountDownLatch(1);
 
 	/** Guarded by this object. */
 	private boolean flowStarted;
 
-	/** 1 thread has the right to report the end, or the run has no end. No other report goes out. Guarded by this object. */
+	/** 1 thread has the right to report the end, and no other report goes out. Guarded by this object. */
 	private boolean ended;
 
 	/** @param reports gets each report of the run until its end */
@@ -63,21 +68,23 @@ final class OpenRun implements RunReports {
 		this.key = key;
 	}
 
+	/** Takes the alias of each node of the workflow, before the intake keeps the run. */
+	void setNodes(List<String> nodes) {
+		this.nodes = nodes;
+	}
+
 	/** @return the stop sign of the run, which an OpenCelium user can set at each time */
 	StopSign stopSign() {
 		return stop;
 	}
 
 	/**
-	 * Stops the run for a reason of its process. When this is the first reason, and the flow of the run did not start, the
-	 * run sends nothing and gives no report. A second call changes nothing.
+	 * Stops the run for a reason of its process. A run whose flow did not start sends nothing then. A second call changes
+	 * nothing.
 	 *
 	 * @return {@code true} when the application does not have the report of the end yet, and the run will give it
 	 */
-	synchronized boolean stopByProcess(ProcessStopReason reason) {
-		if (!flowStarted && !stop.isSet()) {
-			close();
-		}
+	boolean stopByProcess(ProcessStopReason reason) {
 		stop.stopByProcess(reason);
 		return !isOver();
 	}
@@ -122,25 +129,23 @@ final class OpenRun implements RunReports {
 	}
 
 	/**
-	 * Ends the run, except when its own thread already reports the end. A run that waits for its start gets no report: the
-	 * application knows its latest start time. A failure of the report must not hold the end of the other runs.
+	 * Ends the run, except when its own thread already reports the end. A run whose flow did not start gets the alias of each
+	 * node in the report, because it has no other one. A failure of the report must not hold the end of the other runs.
 	 * <p>
 	 * The end closes the key of the run in each case, because the thread of the run can wait for its request for a long time.
 	 * No later work of this thread needs a secret of the run.
 	 */
 	private void endNow(String run) {
-		boolean report;
+		List<String> nodesWithoutAStart;
 		synchronized (this) {
-			report = flowStarted;
+			nodesWithoutAStart = flowStarted ? List.of() : nodes;
 			if (!takeTheEnd()) {
 				return;
 			}
 		}
 		try {
-			if (report) {
-				FlowEnd end = stop.endWithOpenNodes();
-				reports.runEnded(new RunEndReport(run, end.state(), end.errors(), List.of()));
-			}
+			FlowEnd end = stop.endWithOpenNodes();
+			reports.runEnded(new RunEndReport(run, end.state(), end.errors(), nodesWithoutAStart));
 		}
 		catch (RuntimeException | Error failure) {
 			InternalErrors.ofRun(run, failure);
@@ -151,7 +156,22 @@ final class OpenRun implements RunReports {
 		}
 	}
 
-	/** The thread of the run ended or never started. A run without the report of an end gives no report after this call. */
+	/**
+	 * Ends a run whose flow never starts, on the thread of the run. This report of the end is the only one of the run, so it
+	 * has the alias of each node.
+	 *
+	 * @param run    the run ID
+	 * @param errors the errors that the engine found before the flow; empty for a run with only a stop
+	 */
+	void endBeforeTheFlow(String run, List<ReportedError> errors) {
+		FlowEnd end = stop.endBeforeTheFlow(errors);
+		runEnded(new RunEndReport(run, end.state(), end.errors(), nodes));
+	}
+
+	/**
+	 * The thread of the run ended or never started. Only a run whose report of the end failed, or whose thread never started,
+	 * is still open here, and it gives no report after this call.
+	 */
 	void close() {
 		if (takeTheEnd()) {
 			lastReport.countDown();
@@ -175,8 +195,8 @@ final class OpenRun implements RunReports {
 	}
 
 	/**
-	 * The flow starts with this report, and a stop by the process comes before or after both. This object keeps its lock
-	 * during the report, so that the end of the process never ends the run at the same time.
+	 * The flow starts with this report. This object keeps its lock during the report, so that the end of the process never
+	 * ends the run at the same time.
 	 */
 	@Override
 	public synchronized void runStarted(String run, List<String> nodes) {

@@ -17,10 +17,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -37,6 +39,7 @@ import io.opencelium.core.testsupport.RunRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
 import io.opencelium.core.testsupport.fake.MongoRelay;
+import io.opencelium.core.testsupport.fake.RecordedJobMessages;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -66,9 +69,10 @@ import static org.awaitility.Awaitility.await;
  * log names the run. The run is then failed 6 minutes after its last sign of life at the latest, as after a crash.</li>
  * </ul>
  * Each test starts a core instance of its own on the database of the test class, starts the run through it and closes it. A
- * relay stands between this instance and MongoDB. The application of the test class reads the run record. The workflow has
- * the 3 {@code request} nodes {@code getTickets_1}, {@code createCI_1} and {@code notify_1} in sequence. The clock of the 2
- * instances moves only when a test moves it.
+ * relay stands between this instance and MongoDB. The application of the test class reads the run record. 2 runs of another
+ * workflow have its turns, so only the instance of the test gives a turn. The workflow has the 3 {@code request} nodes
+ * {@code getTickets_1}, {@code createCI_1} and {@code notify_1} in sequence. The clock of the 2 instances moves only when a
+ * test moves it.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -122,12 +126,15 @@ class RunShutdownIntegrationTest {
 	private MockMvcTester throughTheInstance;
 
 	@BeforeAll
-	static void startTheExternalSystem() {
+	static void startTheExternalSystemAndHoldTheTurnsOfTheApplication(@Autowired MockMvcTester mvc,
+			@Autowired RecordedJobMessages jobMessages) {
 		external = new FakeExternalSystem();
+		RunRequests.holdTheTurns(mvc, jobMessages);
 	}
 
 	@AfterAll
-	static void stopTheExternalSystem() {
+	static void letTheTurnsGoAndStopTheExternalSystem(@Autowired RecordedJobMessages jobMessages) {
+		jobMessages.letGo();
 		external.close();
 	}
 
@@ -331,6 +338,17 @@ class RunShutdownIntegrationTest {
 					.toString()
 					.replace("https://api.example.com", external.url())));
 		return RunRequests.runOf(RunRequests.start(throughTheInstance, sessionJwt, workflow));
+	}
+
+	/** Puts the record of the job messages between core and the transport of the application of the test class. */
+	@TestConfiguration(proxyBeanMethods = false)
+	static class RecordTheJobMessages {
+
+		@Bean
+		static RecordedJobMessages recordedJobMessages() {
+			return new RecordedJobMessages();
+		}
+
 	}
 
 }

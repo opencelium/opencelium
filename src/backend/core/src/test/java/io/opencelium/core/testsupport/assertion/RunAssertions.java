@@ -21,9 +21,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 /**
- * The 2 results of a start that core kept: a run record that waits, and a run record that failed at the checks before
- * the run. The 2 results have the status code 201. For the run record of a read, it also gives the nodes and the errors,
- * and it examines a run whose process ended.
+ * The run record of a start, which always waits, and the run record of a later read: of a run that failed at the checks, and
+ * of a run whose process ended. It also gives the nodes and the errors of a run record.
  */
 public final class RunAssertions {
 
@@ -56,14 +55,15 @@ public final class RunAssertions {
 	}
 
 	/**
-	 * Asserts that the start gave a failed run, as {@link #errorsOfAFailed} examines it, with exactly the errors in any
-	 * order. Each error must also have a message, a text that is not blank and that the expected errors leave out.
+	 * Asserts that the run is failed, as {@link #errorsOfAFailed} examines it, with exactly the errors in any order. Each
+	 * error must also have a message, a text that is not blank and that the expected errors leave out.
 	 *
+	 * @param run            the fields of the run record
 	 * @param expectedErrors a JSON array with each field of each error except the field {@code message}
 	 */
-	public static void assertFailed(MvcTestResult start, String expectedErrors) throws JSONException {
+	public static void assertFailed(Map<String, Object> run, String expectedErrors) throws JSONException {
 		List<Map<String, Object>> errors = new ArrayList<>();
-		for (Map<String, Object> error : errorsOfAFailed(start)) {
+		for (Map<String, Object> error : errorsOfAFailed(run)) {
 			Map<String, Object> withoutMessage = new LinkedHashMap<>(error);
 			assertThat(withoutMessage.remove("message")).as("the message of the error %s", error)
 				.isInstanceOfSatisfying(String.class, message -> assertThat(message).isNotBlank());
@@ -74,13 +74,12 @@ public final class RunAssertions {
 	}
 
 	/**
-	 * The errors of a start, which must give a run that is already failed: its end is a time that is not before the time of
-	 * the request.
+	 * The errors of a run, which must be failed: its end is a time that is not before the time of the request.
+	 *
+	 * @param run the fields of the run record
 	 */
-	public static List<Map<String, Object>> errorsOfAFailed(MvcTestResult start) {
-		assertThat(start).as("the start of the workflow").hasStatus(HttpStatus.CREATED);
-		Map<String, Object> run = WorkflowRequests.fieldsOf(start);
-		assertThat(run).as("the run record of the start").containsEntry("state", "failed");
+	public static List<Map<String, Object>> errorsOfAFailed(Map<String, Object> run) {
+		assertThat(run).as("the run record").containsEntry("state", "failed");
 		assertThat(run.get("endedAt")).as("the end of the run").isInstanceOf(String.class);
 		assertThat(Instant.parse((String) run.get("endedAt"))).as("the end of the run")
 			.isAfterOrEqualTo(Instant.parse((String) run.get("requestedAt")));
