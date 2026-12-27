@@ -56,10 +56,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * because each further one could need the full time too. The inputs of the later scripts are still examined.</li>
  * <li>The script engine gets each code 1 time, with the names of its inputs and with the limits of the run.</li>
  * <li>A script node without a mistake gives no error, because the engine can run it. The same is true for a script that
- * gives a value of a request or the full URL.</li>
- * <li>This version of the engine cannot run a script that gives a condition or the items of a LOOP. So 1 or more of these
- * scripts without a mistake give the run {@code script-not-supported} 1 time, also next to the mistakes of other scripts.
- * This error is for the full run and has no alias and no path. A script whose code nobody examined does not give it.</li>
+ * gives a value of a request, the full URL or the condition of an IF.</li>
+ * <li>This version of the engine executes no LOOP, so it cannot run a script that gives the items of one. Such a script
+ * without a mistake gives the run {@code script-not-supported}, next to the error of the LOOP. This error is for the full
+ * run and has no alias and no path.</li>
  * <li>Without a script engine, each script gives this error, and the engine still examines the inputs.</li>
  * <li>A time zone that the Java of the engine does not know gives {@code incorrect-value} at the setting of the workflow, 1
  * time for all scripts and without an alias. Only a workflow with a script needs the time zone, for its dates.</li>
@@ -273,18 +273,13 @@ class RunScriptPreparationTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@MethodSource("placesOfAScriptInARequest")
-	void errorsOfGivesNoErrorWhenAScriptWithoutAMistakeGivesAValueOfARequestOrTheUrl(String place, String alias,
-			String field, String node) {
+	@MethodSource("placesOfAScript")
+	void errorsOfGivesNoErrorWhenAScriptWithoutAMistakeGivesAValueOfARequestTheUrlOrTheCondition(String place,
+			String alias, String field, String node) {
 		WorkflowFixture workflow = aWorkflowWith(alias, node, """
 				{ "inputs": { "id": "{#getTickets_1.rs.body.$.id}" }, "code": "return id;" }""");
 
 		assertErrors(errorsOf(workflow, FakeRunScriptEngine.thatGives(PREPARED)));
-	}
-
-	/** Each argument is the one of {@link #placesOfAScript()}, without the condition. */
-	static Stream<Arguments> placesOfAScriptInARequest() {
-		return placesOfAScript().filter(place -> !"/condition".equals(place.get()[2]));
 	}
 
 	@Test
@@ -298,9 +293,9 @@ class RunScriptPreparationTest {
 				"script_1 /draft/nodes/script_1/code script-syntax");
 	}
 
-	/** The script in the body has no mistake, and the engine can run it. */
+	/** The scripts of the condition and of the body have no mistake, and the engine can run them. */
 	@Test
-	void errorsOfGivesTheMistakeAndScriptNotSupportedWhenAScriptWithoutAMistakeGivesACondition() {
+	void errorsOfGivesOnlyTheMistakeWhenAScriptWithoutAMistakeGivesACondition() {
 		assertErrors(
 				errorsOf(
 						WorkflowFixture
@@ -312,7 +307,7 @@ class RunScriptPreparationTest {
 							.withRequestBody("sendReport_1", "{ \"id\": { \"$oc_script\": { \"code\": \"return 5;\" } } }"),
 						FakeRunScriptEngine
 							.thatGives(code -> code.contains("hidden4711") ? new ScriptPreparation.Incorrect(1) : PREPARED)),
-				"script_1 /draft/nodes/script_1/code script-syntax", SCRIPT_NOT_SUPPORTED);
+				"script_1 /draft/nodes/script_1/code script-syntax");
 	}
 
 	@Test
@@ -329,7 +324,7 @@ class RunScriptPreparationTest {
 
 	/**
 	 * The engine replaces nothing in a code, so the script engine gets each character of it, and a reference in it is only a
-	 * text. The scripts have no mistake, but this version of the engine cannot run the script of the condition.
+	 * text. The scripts have no mistake.
 	 */
 	@Test
 	void errorsOfGivesTheScriptEngineEachCodeOneTimeWithItsInputNamesAndTheLimitsOfTheRun() {
@@ -356,7 +351,7 @@ class RunScriptPreparationTest {
 				new Preparation("return 5;", List.of(), limits)),
 				Set.copyOf(scriptEngine.preparations()));
 		assertEquals(3, scriptEngine.preparations().size(), "the number of the calls");
-		assertErrors(errors, SCRIPT_NOT_SUPPORTED);
+		assertErrors(errors);
 	}
 
 	/** Each script has a mistake: the first one in an input and in its code, and the last one in its code. */

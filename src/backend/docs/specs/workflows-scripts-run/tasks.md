@@ -32,7 +32,7 @@ Before task 1, a refactoring PR moves the script engine with QuickJS into its ow
 - **Hand test:** 1. Return `false` from the condition of an IF; expect the branch `else` in the run record. 2. Return the text `yes`; expect `wrong-result` at the condition. 3. Read the run of step 2; expect `not-started` in the 2 branches.
 - **Size:** approximately 200 lines
 - **Depends on:** task 3, and task 4 of workflows-run
-- **Status:** open
+- **Status:** in work
 
 ## Task 7: feat(execution): stop a run with a script
 - **Criteria:** WRN-06 of workflows-run (a run with a script). The stop procedure of spec.md gives the rules.

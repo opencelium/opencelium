@@ -62,14 +62,16 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The run then fails before its first request, and the run record shows each mistake at its place: {@code secret-place} at an
  * input, {@code script-syntax} at a code, with the line, and {@code script-outside-limits} at a code that needs more memory
  * than the setting permits.</li>
- * <li>The engine cannot run a script that gives a condition or the items of a LOOP yet. Such a script without a mistake fails
- * the run before its first request too, with the code {@code script-not-supported}. This reason is for the full run, so it
- * has no alias and no path. After a change that removes the script, the next run of the same workflow is completed.</li>
+ * <li>The engine cannot run a script that gives the items of a LOOP yet. Such a script without a mistake fails the run
+ * before its first request too, with the code {@code script-not-supported} next to the error of the LOOP. This reason is for
+ * the full run, so it has no alias and no path.</li>
+ * <li>After a change that removes an incorrect script, the next run of the same workflow is completed.</li>
  * </ul>
  * The response to the start shows the run record from before the engine got the run, so each test reads the run record
  * after the end of the run. The clock of the application does not move. The default admin of the setup makes and starts
- * each workflow. {@link RunRequestScriptIntegrationTest} has the scripts that give a value of a request, and
- * {@link RunScriptLogTest} has the protection of the values.
+ * each workflow. {@link RunRequestScriptIntegrationTest} has the scripts that give a value of a request,
+ * {@link RunConditionScriptIntegrationTest} has the ones that give a condition, and {@link RunScriptLogTest} has the
+ * protection of the values.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -204,24 +206,21 @@ class RunScriptIntegrationTest {
 	}
 
 	@Test
-	void readGivesTheFailedRunWithoutAStartedNodeWhenTheConditionOfALaterIfIsAScript() {
-		Map<String, String> nodes = new LinkedHashMap<>();
-		nodes.put("getTickets_1", """
-				{ "type": "request", "method": "GET", "url": "https://api.example.com/tickets" }
-				""");
-		nodes.put("if_1", """
-				{ "type": "if", "condition": { "$oc_script": {
-				  "inputs": { "id": "{#getTickets_1.rs.body.$.id}" }, "code": "return id > 9000;" } } }
-				""");
+	void readGivesTheFailedRunWithoutAStartedNodeWhenTheItemsOfALoopAreAScript() {
+		ObjectNode workflow = WorkflowFixture.withEachBlock();
+		((ObjectNode) workflow.at("/draft/nodes/loop_1")).putObject("items")
+			.putObject("$oc_script")
+			.put("code", "return all;")
+			.putObject("inputs")
+			.put("all", "{#getTickets_1.rs.body.$.result}");
 
-		Map<String, Object> failed = RunRequests.awaitTheEnd(mvc, start(make(WorkflowFixture.withNodes(nodes))));
+		Map<String, Object> failed = RunRequests.awaitTheEnd(mvc, start(make(workflow)));
 
-		assertThat(failed).as("the run record").containsEntry("state", "failed")
-			.containsEntry("startedAt", null)
-			.containsEntry("nodes", Map.of("getTickets_1", NOT_STARTED, "if_1", NOT_STARTED));
+		assertThat(failed).as("the run record").containsEntry("state", "failed").containsEntry("startedAt", null);
+		assertThat(statesOf(failed).values()).as("the states of the nodes").containsOnly("not-started");
 		assertThat(errorsOf(failed)).as("the errors")
-			.singleElement()
-			.satisfies(RunScriptIntegrationTest::assertScriptNotSupported);
+			.satisfiesExactlyInAnyOrder(RunScriptIntegrationTest::assertScriptNotSupported,
+					error -> assertThat(error).containsEntry("code", "loop-not-supported").containsEntry("alias", "loop_1"));
 		assertNoRequest();
 	}
 
@@ -246,7 +245,10 @@ class RunScriptIntegrationTest {
 		assertNoRequest();
 	}
 
-	/** An expression takes the place of the script. The body of {@code notify_1} has the key of a script only as a text. */
+	/**
+	 * The script gives a text, which is no correct condition, and an expression then takes its place. The body of
+	 * {@code notify_1} has the key of a script only as a text.
+	 */
 	@Test
 	void readGivesTheCompletedRunWhenAChangeRemovedTheScriptOfTheConditionAfterAFailedRun() {
 		Map<String, String> nodes = new LinkedHashMap<>();
@@ -254,7 +256,7 @@ class RunScriptIntegrationTest {
 				{ "type": "request", "method": "GET", "url": "https://api.example.com/tickets" }
 				""");
 		nodes.put("if_1", """
-				{ "type": "if", "condition": { "$oc_script": { "code": "return true;" } } }
+				{ "type": "if", "condition": { "$oc_script": { "code": "return 'yes';" } } }
 				""");
 		nodes.put("notify_1", """
 				{ "type": "request", "method": "POST", "url": "https://api.example.com/messages",
@@ -264,8 +266,8 @@ class RunScriptIntegrationTest {
 		Map<String, Object> failed = RunRequests.awaitTheEnd(mvc, start(key));
 		assertThat(errorsOf(failed)).as("the errors of the run with the script")
 			.singleElement()
-			.satisfies(RunScriptIntegrationTest::assertScriptNotSupported);
-		assertNoRequest();
+			.satisfies(error -> assertThat(error).containsEntry("code", "wrong-result").containsEntry("alias", "if_1"));
+		assertNoMessage();
 		assertThat(WorkflowRequests.patch(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), key, "\"1\"", """
 				[ { "op": "replace", "path": "/draft/nodes/if_1/condition",
 				    "value": "{#getTickets_1.rs.body.$.id} > 9000" } ]
