@@ -23,6 +23,9 @@ record NodeField(String pointer, String name) {
 
 	static final NodeField BODY = new NodeField("/request/body", "body");
 
+	/** The condition of an IF, for a script in it. */
+	static final NodeField CONDITION = new NodeField("/condition", "condition");
+
 	/** The object with the inputs of a script node. */
 	static final NodeField INPUTS = new NodeField("/inputs", "inputs");
 

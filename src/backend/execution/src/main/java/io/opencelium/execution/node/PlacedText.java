@@ -16,7 +16,7 @@ import io.opencelium.execution.script.ScriptForm;
  */
 public final class PlacedText implements PlacedPart {
 
-	private static final String CONDITION = "condition";
+	static final String CONDITION = "condition";
 
 	private static final String ITEMS = "items";
 

@@ -7,7 +7,10 @@ import java.util.function.UnaryOperator;
 
 import io.opencelium.execution.path.Pauses;
 
-/** Fills the inputs of 1 script with the values of 1 execution, for a script node and for a script in a field. */
+/**
+ * Fills the inputs of 1 script with the values of 1 execution, for a script node, for a script in a field and for a script
+ * that is a condition.
+ */
 final class ScriptInputs {
 
 	/** A placeholder of an item is only a text in an input, also in an {@code operation} node. */

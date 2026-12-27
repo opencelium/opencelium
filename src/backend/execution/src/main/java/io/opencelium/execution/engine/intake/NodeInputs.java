@@ -68,7 +68,7 @@ final class NodeInputs {
 		return secretVariables.containsKey(variable);
 	}
 
-	/** @param node a {@code request} node, an {@code operation} node or a script node */
+	/** @param node a {@code request} node, an {@code operation} node, a script node or an IF */
 	NodeInput of(WorkflowNode node) {
 		return node.type() == NodeType.OPERATION
 				? new NodeInput(node.alias(), node.path(), node.fields(), pathLimits, calculationLimits,

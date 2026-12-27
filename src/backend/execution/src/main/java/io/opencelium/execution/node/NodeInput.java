@@ -27,8 +27,8 @@ public record NodeInput(String alias, String path, Map<String, ?> node, PathLimi
 		NodeConnector connector) {
 
 	/**
-	 * The data of a {@code request} node or of a script node, which has no connector. It has no paging, so it has 1 page.
-	 * The parameters are the ones of the record.
+	 * The data of a {@code request} node, of a script node or of an IF, which has no connector. It has no paging, so it has
+	 * 1 page. The parameters are the ones of the record.
 	 */
 	public NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits,
 			CalculationLimits calculationLimits, Map<String, Set<String>> secretVariables) {

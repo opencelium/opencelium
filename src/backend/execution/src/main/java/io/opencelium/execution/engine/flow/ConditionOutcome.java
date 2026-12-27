@@ -1,5 +1,7 @@
 package io.opencelium.execution.engine.flow;
 
+import java.util.List;
+
 import io.opencelium.common.transport.ReportedError;
 
 /**
@@ -20,9 +22,19 @@ public sealed interface ConditionOutcome {
 	/**
 	 * The condition has no truth value, and the flow starts no new node.
 	 *
-	 * @param error the error of the condition, with the alias of the IF
+	 * @param errors the errors of the condition, at least 1, each with the alias of the IF
 	 */
-	record Failed(ReportedError error) implements ConditionOutcome {
+	record Failed(List<ReportedError> errors) implements ConditionOutcome {
+
+		/** Copies the list, so that the outcome does not change after its constructor. */
+		public Failed {
+			errors = List.copyOf(errors);
+		}
+
+		/** A condition with 1 error, as each expression without a truth value has it. */
+		public Failed(ReportedError error) {
+			this(List.of(error));
+		}
 
 	}
 

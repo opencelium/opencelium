@@ -2,9 +2,9 @@ package io.opencelium.execution.testsupport.fake;
 
 import java.time.Duration;
 import java.time.ZoneId;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.function.LongFunction;
 
@@ -18,7 +18,8 @@ import io.opencelium.execution.script.WaitBudget;
 
 /**
  * A script engine of a run that reads no JavaScript: a test gives the result of the preparation of each code, or the
- * outcome of each run. It records each call. Only the thread of the test uses it.
+ * outcome of each run. It records each call. The branches of a run can use it at the same time, and a function of the test
+ * then gives the outcomes on their threads. So the function can hold a script open.
  */
 public final class FakeRunScriptEngine implements RunScriptEngine {
 
@@ -33,11 +34,11 @@ public final class FakeRunScriptEngine implements RunScriptEngine {
 
 	private long mostCharacters = 1_000_000;
 
-	private final List<Preparation> preparations = new ArrayList<>();
+	private final List<Preparation> preparations = new CopyOnWriteArrayList<>();
 
-	private final List<Duration> waits = new ArrayList<>();
+	private final List<Duration> waits = new CopyOnWriteArrayList<>();
 
-	private final List<Run> runs = new ArrayList<>();
+	private final List<Run> runs = new CopyOnWriteArrayList<>();
 
 	private FakeRunScriptEngine(Function<String, ScriptPreparation> resultOf, Function<String, ScriptOutcome> outcomeOf) {
 		this.resultOf = resultOf;

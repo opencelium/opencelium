@@ -64,9 +64,9 @@ class RunController {
 					+ " The same applies at the end of the longest run time, and the run is then failed with the code"
 					+ " run-too-long. The time starts with startedAt. A stop that prevents nothing, because the last request is"
 					+ " already open, does not change the state of the run."
-					+ " This version of the engine executes no loop and no script as the condition of an if. It runs a script"
-					+ " node and a script in a request only with a script engine in the installation. A run of a workflow with"
-					+ " a loop or with a script that the engine cannot run is failed before its first request."
+					+ " This version of the engine executes no loop, and it runs a script only with a script engine in the"
+					+ " installation. A run of a workflow with a loop or with a script that the engine cannot run is failed"
+					+ " before its first request."
 					+ " After the delete of the workflow, its run records do not exist for"
 					+ " any OpenCelium user.")
 	@ApiResponse(responseCode = "200", description = "The run record.",

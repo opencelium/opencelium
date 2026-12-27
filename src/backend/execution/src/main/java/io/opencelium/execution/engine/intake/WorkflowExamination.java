@@ -179,8 +179,8 @@ final class WorkflowExamination {
 	}
 
 	/**
-	 * Examines the inputs, and then the code. The engine cannot run the script of a condition or of the items of a LOOP, so
-	 * such a script without a mistake is refused.
+	 * Examines the inputs, and then the code. The engine cannot run the script of the items of a LOOP, so such a script
+	 * without a mistake is refused.
 	 */
 	private void examineScript(WorkflowNode node, PlacedScript script) {
 		int earlierErrors = errors.size();
@@ -212,8 +212,8 @@ final class WorkflowExamination {
 
 	private static boolean canRunTheScriptsOf(NodeType type) {
 		return switch (type) {
-			case SCRIPT, OPERATION, REQUEST -> true;
-			case IF, LOOP, PARALLEL -> false;
+			case SCRIPT, OPERATION, REQUEST, IF -> true;
+			case LOOP, PARALLEL -> false;
 		};
 	}
 
