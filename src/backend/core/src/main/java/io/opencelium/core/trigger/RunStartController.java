@@ -57,6 +57,8 @@ class RunStartController {
 					+ " and its global variables. The new run always waits for its turn, and this response does not wait for"
 					+ " it. The run that waits longest gets its turn first, as soon as a place is free. A run uses 1 place"
 					+ " from its turn to its end, and the setting runs.max-parallel gives the number of the places."
+					+ " With the choice skip in the settings of the workflow, a start gives no run while another run of the"
+					+ " workflow waits or is open."
 					+ " Only a limited number of runs can wait at the same time. The setting runs.max-waiting gives the"
 					+ " limit for all runs of the tenant, and runs.max-waiting-per-workflow the limit for the runs of 1"
 					+ " workflow. A run that got its turn, that ended or that passed its latest start time does not count."
@@ -78,6 +80,9 @@ class RunStartController {
 			+ " or lost the role ADMIN after its login.")
 	@ApiResponse(responseCode = "404", description = "workflow-not-found: no workflow has the key, or the OpenCelium user"
 			+ " has no access to it.")
+	@ApiResponse(responseCode = "409", description = "run-skipped: another run of the workflow waits or is open, and the"
+			+ " last saved version of the workflow has the choice skip for its second start. Core did not keep a run record."
+			+ " A later start can be successful, after the end of that run.")
 	@ApiResponse(responseCode = "429", description = "too-many-waiting: the most permitted runs of the tenant or of the"
 			+ " workflow wait for their turn. The text names the setting and its limit. When the 2 limits are reached, it"
 			+ " names the one of the tenant. Core did not keep a run record, and a later start can be successful.")
@@ -90,6 +95,7 @@ class RunStartController {
 				case RunStartResult.Started started ->
 					ResponseEntity.status(HttpStatus.CREATED).body(RunResponse.of(started.run()));
 				case RunStartResult.NotFound _ -> RunStartError.WORKFLOW_NOT_FOUND.response();
+				case RunStartResult.Skipped _ -> RunStartError.RUN_SKIPPED.response();
 				case RunStartResult.QueueFull full ->
 					RunStartError.TOO_MANY_WAITING.responseWithLimit(full.setting(), full.limit());
 			};

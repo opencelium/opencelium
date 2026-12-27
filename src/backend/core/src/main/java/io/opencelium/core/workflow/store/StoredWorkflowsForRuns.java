@@ -19,8 +19,8 @@ import io.opencelium.core.workflow.shared.SecondStart;
 /**
  * Reads the workflow of a run from the database at the turn of the run. It reads the whole workflow in 1 read, so its owner,
  * its revision number, its nodes and the choices of its settings always belong together. The applied settings come from
- * these choices and from the admin settings of the moment, the same as at a read of the workflow. The question for the
- * second start comes before the turn, so it is a read of its own, with only this choice.
+ * these choices and from the admin settings of the moment, the same as at a read of the workflow. The questions for the
+ * second start come at the start and before the turn, so each one is a read of its own, with only this choice.
  */
 @Component
 final class StoredWorkflowsForRuns implements WorkflowsForRuns {
@@ -49,6 +49,11 @@ final class StoredWorkflowsForRuns implements WorkflowsForRuns {
 		return keys.stream()
 			.filter(key -> appliedSettings.secondStart(choices.get(key)).permitsOnlyOneOpenRun())
 			.collect(Collectors.toUnmodifiableSet());
+	}
+
+	@Override
+	public boolean permitsOnlyOneRun(String key) {
+		return appliedSettings.secondStart(workflows.findSecondStarts(Set.of(key)).get(key)).permitsOnlyOneRun();
 	}
 
 	private WorkflowForStart forStart(WorkflowDocument stored) {

@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Update;
@@ -45,8 +46,26 @@ class RunRepository {
 		this.clock = clock;
 	}
 
-	void insert(RunDocument run) {
-		documents.insert(run);
+	/**
+	 * Stores a new run record. For a run that reserves its workflow, the database decides in the same operation if another
+	 * run has the reservation.
+	 *
+	 * @return {@code false} when another run of the current tenant has the reservation of the workflow; the database does not
+	 *         have the new run record then
+	 * @throws DuplicateKeyException when a run without a reservation has the run ID of another run
+	 */
+	boolean insert(RunDocument run) {
+		try {
+			documents.insert(run);
+			return true;
+		}
+		catch (DuplicateKeyException refused) {
+			// Only the run ID and the reservation are unique, and 2 equal random run IDs are not a practical case.
+			if (run.reservedWorkflow() == null) {
+				throw refused;
+			}
+			return false;
+		}
 	}
 
 	/**
@@ -67,6 +86,10 @@ class RunRepository {
 	 * <p>
 	 * The condition is the one of {@link #giveTurn}. With a wider one, a run that never gets a turn could stay the first one,
 	 * and no run after it would start.
+	 * <p>
+	 * When another waiting run has the reservation of the same workflow, the result is that run. Until its end, the database
+	 * refuses each other reservation of the workflow. So without this change of the sequence, the oldest run could stay the
+	 * first one without a turn, and no run after it would start.
 	 *
 	 * @param at               the time of the look, in milliseconds
 	 * @param without          the run IDs that the caller knows already; the method leaves them out
@@ -74,31 +97,56 @@ class RunRepository {
 	 * @return the run; nothing when no other run of the current tenant can get a turn
 	 */
 	Optional<WaitingRun> findOldestWaiting(Instant at, Set<String> without, Set<String> withoutWorkflows) {
+		return findOldestWaiting(at, without, where(RunDocument.WORKFLOW_KEY).nin(withoutWorkflows))
+			.map(oldest -> findOldestWaiting(at, without,
+					where(RunDocument.RESERVED_WORKFLOW).is(oldest.workflowKey())).orElse(oldest));
+	}
+
+	private Optional<WaitingRun> findOldestWaiting(Instant at, Set<String> without, Criteria ofTheWorkflows) {
 		return documents
 			.findFirstFields(RunDocument.class,
-					canGetItsTurn(at).and(RunDocument.ID)
-						.nin(without)
-						.andOperator(where(RunDocument.WORKFLOW_KEY).nin(withoutWorkflows)),
+					canGetItsTurn(at).and(RunDocument.ID).nin(without).andOperator(ofTheWorkflows),
 					Sort.by(RunDocument.REQUESTED_AT, RunDocument.ID), RunDocument.WORKFLOW_KEY)
 			.map(found -> new WaitingRun(found.getString(RunDocument.ID), found.getString(RunDocument.WORKFLOW_KEY)));
 	}
 
 	/**
-	 * Finds the workflows with a run that had its turn and whose end is not in the database. The time is no condition: a run
-	 * of a lost process counts until {@link #keepCalculatedEnd} wrote its end.
+	 * Finds the workflows with a run that had its turn and whose end is not in the database. A run of a lost process counts
+	 * until {@link #keepCalculatedEnd} wrote its end.
 	 * <p>
-	 * Each reserved workflow counts too, whatever the rest of the run record shows, because the database refuses the turn of
-	 * each other run of it. A run record with neither a workflow key nor a reservation belongs to no workflow.
+	 * Each other reserved workflow counts too, whatever the rest of the run record shows, because the database refuses the
+	 * turn of each other run of it. The 1 exception is the reservation of a run that can still get its turn: this run must not
+	 * hold itself. A run record with neither a workflow key nor a reservation belongs to no workflow.
 	 *
+	 * @param at the time of the search, in milliseconds, which decides if a run can still get its turn
 	 * @return the workflow keys
 	 */
-	Set<String> findWorkflowsWithAnOpenRun() {
+	Set<String> findWorkflowsWithAnOpenRun(Instant at) {
 		Criteria open = isText(RunDocument.WORKFLOW_KEY).orOperator(afterTheTurn(RunState.WAITING),
 				afterTheTurn(RunState.RUNNING));
 		return Stream
 			.concat(valuesOf(RunDocument.WORKFLOW_KEY, open),
-					valuesOf(RunDocument.RESERVED_WORKFLOW, isText(RunDocument.RESERVED_WORKFLOW)))
+					valuesOf(RunDocument.RESERVED_WORKFLOW,
+							isText(RunDocument.RESERVED_WORKFLOW).norOperator(canGetItsTurn(at))))
 			.collect(Collectors.toUnmodifiableSet());
+	}
+
+	/**
+	 * Tells if the workflow has a run that waits or is open, or a reservation, whatever the rest of the run record shows. The
+	 * time is no condition: a run counts until {@link #keepCalculatedEnd} wrote its end.
+	 *
+	 * @param workflowKey the workflow key
+	 */
+	boolean hasRunWithoutAnEnd(String workflowKey) {
+		// 2 searches: in 1 search with both conditions, the database uses no index for the reservations.
+		return exists(where(RunDocument.WORKFLOW_KEY).is(workflowKey)
+			.and(RunDocument.STATE)
+			.in(RunState.WAITING.text(), RunState.RUNNING.text()))
+				|| exists(where(RunDocument.RESERVED_WORKFLOW).is(workflowKey));
+	}
+
+	private boolean exists(Criteria run) {
+		return documents.countUpTo(RunDocument.class, run, 1) > 0;
 	}
 
 	/**
@@ -318,10 +366,22 @@ class RunRepository {
 	 * @param at the time of the search, in milliseconds
 	 */
 	List<String> findWithACalculatedEnd(Instant at) {
-		// 2 searches: in 1 search with both conditions, the database uses no index for the reservations.
-		return Stream
-			.concat(valuesOf(RunDocument.ID, endedAt(at)), valuesOf(RunDocument.ID, reservedWithoutAnOpenState()))
-			.toList();
+		return idsOf(endedAt(at), reservedWithoutAnOpenState());
+	}
+
+	/**
+	 * Finds the runs of 1 workflow that ended because of the time, as {@link #findWithACalculatedEnd} does for all workflows.
+	 *
+	 * @param workflowKey the workflow key
+	 */
+	List<String> findWithACalculatedEndOf(String workflowKey, Instant at) {
+		return idsOf(endedAt(at).and(RunDocument.WORKFLOW_KEY).is(workflowKey),
+				reservedWithoutAnOpenState().andOperator(where(RunDocument.RESERVED_WORKFLOW).is(workflowKey)));
+	}
+
+	/** 2 searches: in 1 search with both conditions, the database uses no index for the reservations. */
+	private List<String> idsOf(Criteria ended, Criteria reserved) {
+		return Stream.concat(valuesOf(RunDocument.ID, ended), valuesOf(RunDocument.ID, reserved)).toList();
 	}
 
 	/**
@@ -334,7 +394,10 @@ class RunRepository {
 				afterTheTurn(RunState.RUNNING).andOperator(SignOfLife.isLost(at)));
 	}
 
-	/** Core writes no such run record: the turn of a run writes the reservation, and each write of an end removes it. */
+	/**
+	 * Core writes no such run record: the start or the turn of a run writes the reservation, and each write of an end removes
+	 * it.
+	 */
 	private static Criteria reservedWithoutAnOpenState() {
 		return isText(RunDocument.RESERVED_WORKFLOW).and(RunDocument.STATE)
 			.nin(RunState.WAITING.text(), RunState.RUNNING.text());

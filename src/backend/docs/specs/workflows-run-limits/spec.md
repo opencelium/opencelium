@@ -80,7 +80,7 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 - A run with very many secrets can delay other turns for more than 1 minute.
 - Slow scripts can make the scripts of other runs wait (workflows-scripts-run spec). The limits only make this risk smaller.
 - After a crash of core, an open run counts in the limits and for the second start for 5 to 6 minutes more.
-- A damaged run record can hold the next run of its workflow with `wait` until an operator repairs the record. The application log names the run (assumption).
+- A damaged run record can hold its workflow until an operator repairs the record. With `wait`, the next run waits, and with `skip`, each start gets 409. The application log names the run (assumption).
 - Clocks that differ by more than 1 minute, or a process that pauses for 5 minutes, can end an open run. The next run then starts too early, also with `wait`.
 - A sender who lost `execute` keeps its waiting runs.
 - After a long wait, also with `wait`, a run fails with `start-too-late`.

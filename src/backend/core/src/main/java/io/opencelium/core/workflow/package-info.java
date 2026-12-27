@@ -10,11 +10,11 @@
  * workflow, stops a run or shows a run record finds the workflow with it, for an OpenCelium user with the necessary access
  * level. A start and a stop also need a sender that the database confirms. The name {@code workflow::runs} opens
  * {@code WorkflowsForRuns} to the feature that gives a run its turn, and only that feature can have the name in its list,
- * because its 2 reads examine no access level. The first one tells which workflows permit only 1 open run. The result of the
- * other one, {@code WorkflowForStart}, has the owner of the workflow, the
- * connector of each node ({@code ConnectorUse}) and the references to global variables ({@code GlobalVariableReference}),
- * which that feature examines for the owner. It also has the nodes, the order and the applied settings, which the engine
- * needs. Each other type is in a sub-package, which other features cannot use.
+ * because its 3 reads examine no access level. 2 of them tell which workflows permit only 1 open run, and if a workflow
+ * permits only 1 run that waits or is open. The result of the third one, {@code WorkflowForStart}, has the owner of the
+ * workflow, the connector of each node ({@code ConnectorUse}) and the references to global variables
+ * ({@code GlobalVariableReference}), which that feature examines for the owner. It also has the nodes, the order and the
+ * applied settings, which the engine needs. Each other type is in a sub-package, which other features cannot use.
  * <p>
  * <b>Endpoints:</b>
  * <ul>

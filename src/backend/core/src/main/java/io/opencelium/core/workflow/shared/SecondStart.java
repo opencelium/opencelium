@@ -47,6 +47,16 @@ public enum SecondStart {
 		};
 	}
 
+	/**
+	 * @return {@code true} when a start of the workflow gives no run while another one waits or is open
+	 */
+	public boolean permitsOnlyOneRun() {
+		return switch (this) {
+			case PARALLEL, WAIT -> false;
+			case SKIP -> true;
+		};
+	}
+
 	/** @return the text of the field: a fixed text, never the name of the constant */
 	public String text() {
 		return text;

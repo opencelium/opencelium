@@ -23,6 +23,14 @@ public sealed interface RunStartResult {
 	}
 
 	/**
+	 * The workflow has the choice {@code skip} for its second start, and another run of it waits or is open. Core keeps no run
+	 * record.
+	 */
+	record Skipped() implements RunStartResult {
+
+	}
+
+	/**
 	 * The run queue has no space for a run of the workflow. Core keeps no run record.
 	 *
 	 * @param setting the setting key of the limit that the waiting runs reached

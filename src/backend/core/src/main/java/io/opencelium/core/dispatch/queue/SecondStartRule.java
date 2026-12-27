@@ -21,6 +21,9 @@ import io.opencelium.core.workflow.WorkflowsForRuns;
  * its turn before the workflow had the choice. In this process, a run in its turn counts as an open one, although the
  * database does not show its turn yet. Then the turn reserves the workflow. So when 2 core instances find 2 runs of the same
  * workflow at the same time, the database refuses the second turn, and its run waits as before.
+ * <p>
+ * With the choice {@code skip}, a run has the reservation already from its start on. It keeps it at its turn, and it gets its
+ * turn before the older runs of the same workflow that wait since another choice.
  */
 @Component
 final class SecondStartRule {

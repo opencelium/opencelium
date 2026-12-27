@@ -9,6 +9,9 @@ import io.opencelium.core.workflow.WorkflowLookup;
  * last saved version of the workflow, examines if the sender and the owner of the workflow permit the run, and gives the run
  * to the engine. So a start needs little time and little memory, and only the run record shows an error of the run.
  * <p>
+ * With the choice {@code skip} for its second start, a workflow has only 1 run that waits or is open, in all core instances
+ * together. The last saved version of the workflow has the choice that applies.
+ * <p>
  * The run queue has space for a limited number of waiting runs: 1 limit is for all runs of the tenant, and 1 is for the runs
  * of 1 workflow. The limits apply to all core instances together, but they are not exact: starts at the same time can put a
  * few more runs into the run queue.
@@ -23,8 +26,8 @@ public interface RunStartService {
 	 * first, when a core process has a free place for an open run. A restart of core does not change this sequence. A run
 	 * without a turn is failed at its latest start time.
 	 * <p>
-	 * The start examines the access of the sender first. So a full run queue shows nothing about a workflow to a sender who
-	 * cannot start it.
+	 * The start examines the access of the sender first, then the choice {@code skip}, and then the space of the run queue. So
+	 * neither a skipped start nor a full run queue shows anything about a workflow to a sender who cannot start it.
 	 *
 	 * @param sender the OpenCelium user who starts the workflow
 	 * @param key    the workflow key
