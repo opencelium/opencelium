@@ -16,8 +16,9 @@ dependencies {
 	// largest size. The BOM of Spring Boot does not set its version.
 	implementation 'com.google.re2j:re2j:1.9'
 	// The script engine: QuickJS in the sandbox of Endive, without native code. The BOM of Spring Boot does not set its
-	// version. The public lists of vulnerabilities do not name the QuickJS in this jar, so read the releases of QuickJS4J
-	// before each release of OpenCelium.
+	// version. The QuickJS in this jar is QuickJS-NG 0.15.1. No scan finds it there, so read the published vulnerabilities
+	// of QuickJS-NG and the releases of QuickJS4J before each release of OpenCelium. An update of this library also needs
+	// an update of the license file META-INF/licenses/script-engine.txt, which has the version of each part.
 	implementation 'io.roastedroot:quickjs4j-core:0.2.0'
 
 	testImplementation 'org.junit.jupiter:junit-jupiter'

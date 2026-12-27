@@ -31,11 +31,4 @@ Before task 1, a refactoring PR moves the script engine with QuickJS into its ow
 - **Criteria:** WRN-06 of workflows-run (a run with a script). **Status:** done
 
 ## Task 8: build(execution): deliver the license texts of the script engine
-- **Criteria:** no criterion of spec.md: decisions 3 and 4 of the plan
-- **Read:** plan: decisions 3, 4, Definition of done; architecture: 6.9, decision 80
-- **Function:** The 2 jars hold 1 text file with each named part of the script engine, its version, its license text and its copyright lines. The Gradle file names the version of QuickJS-NG.
-- **Tests:** ScriptLicenseTest (unit, `execution.script.quickjs`)
-- **Hand test:** 1. Build `oc-app.jar` and open the jar of `execution` in it. 2. Read the license file; expect 5 parts with their versions. 3. Compare the versions with the Gradle file; expect the same versions.
-- **Size:** approximately 20 lines, and the license texts
-- **Depends on:** the refactoring PR
-- **Status:** open
+- **Criteria:** none, decisions 3 and 4 of the plan. **Status:** done

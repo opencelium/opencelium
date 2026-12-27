@@ -45,11 +45,11 @@ The **wrapper code** is our own JavaScript around each script. It gives `Date` t
    - (b) A Gradle plug-in that collects the licenses of all libraries.
 
    Recommended: (a), because a plug-in does not find the parts inside a library. The file has only the parts that the library names:
-   - Apache-2.0: QuickJS4J 0.2.0 and Endive 1.3.0, with the notice file of Endive
-   - Apache-2.0 with the LLVM exception: Javy 8.1.0
-   - MIT: rquickjs 0.12.2 and QuickJS-NG 0.15.1
+   - Apache-2.0: QuickJS4J and Endive, with the notice file of Endive
+   - Apache-2.0 with the LLVM exception: the 2 parts of Javy
+   - MIT: rquickjs, QuickJS-NG and the other Rust parts
 
-   Held by: test: it compares the versions in the file with the library. The library names Javy and rquickjs, and the version of rquickjs gives the version of QuickJS-NG.
+   Held by: test: it compares the versions in the file with the library. It fails when the file does not have a named Rust part.
 
 4. **The known vulnerabilities of QuickJS-NG 0.15.1.** 8 published vulnerabilities apply to this version, 4 of them high. Version 0.16.0 repairs them, but QuickJS4J 0.2.0 does not have it. Options:
    - (a) Use this version, and update the library when it has the repair.

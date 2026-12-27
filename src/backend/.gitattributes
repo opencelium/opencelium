@@ -3,3 +3,4 @@
 *.jar binary
 /common/src/main/resources/io/opencelium/common/invoker/invoker-format-1.xsd text eol=lf
 /common/src/main/resources/io/opencelium/common/invoker/invoker-format-1.schema.json text eol=lf
+/execution/src/main/resources/META-INF/licenses/script-engine.txt text eol=lf
