@@ -5,6 +5,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.bson.Document;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -102,6 +103,20 @@ public final class StoredRuns {
 		String copy = UUID.randomUUID().toString().replace("-", "");
 		mongo.getCollection(COLLECTION).insertOne(find(mongo, run).append("_id", copy));
 		return copy;
+	}
+
+	/**
+	 * Keeps copies of the run record as it is now, each with a run ID of its own. No core instance started these runs.
+	 *
+	 * @param number the number of the copies, at least 1
+	 */
+	public static void keepCopies(MongoTemplate mongo, String run, int number) {
+		Document stored = find(mongo, run);
+		List<Document> copies = Stream
+			.generate(() -> new Document(stored).append("_id", UUID.randomUUID().toString().replace("-", "")))
+			.limit(number)
+			.toList();
+		mongo.getCollection(COLLECTION).insertMany(copies);
 	}
 
 	/**

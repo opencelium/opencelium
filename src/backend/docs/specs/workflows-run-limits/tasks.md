@@ -27,7 +27,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Set `runs.max-parallel` to 1 and `runs.max-waiting-per-workflow` to 2. 2. Start a workflow of 30 seconds 4 times; expect 429 for the last start. 3. Start another workflow; expect 201.
 - **Size:** approximately 150 lines
 - **Depends on:** task 4
-- **Status:** open
+- **Status:** in work
 
 ## Task 6: feat(core): start a run with wait after the open run
 - **Criteria:** WRL-06
