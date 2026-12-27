@@ -78,6 +78,28 @@ class RunRepository {
 	}
 
 	/**
+	 * Counts the runs of the current tenant that wait for their turn. The condition is the one of {@link #findOldestWaiting}:
+	 * a run that never gets a turn uses no space of the run queue.
+	 *
+	 * @param at   the time of the count, in milliseconds
+	 * @param most the number at which the database stops the count, 1 or more
+	 * @return the number of these runs, or {@code most} when more of them wait
+	 */
+	long countWaiting(Instant at, int most) {
+		return documents.countUpTo(RunDocument.class, canGetItsTurn(at), most);
+	}
+
+	/**
+	 * Counts the runs of 1 workflow that wait for their turn, as {@link #countWaiting} does for all workflows.
+	 *
+	 * @param workflowKey the workflow key
+	 */
+	long countWaitingOf(String workflowKey, Instant at, int most) {
+		return documents.countUpTo(RunDocument.class, canGetItsTurn(at).and(RunDocument.WORKFLOW_KEY).is(workflowKey),
+				most);
+	}
+
+	/**
 	 * Gives a run its turn, in 1 operation of the database. So a run gets 1 turn, also when 2 core instances try it at the
 	 * same time, and a stop or the latest start time before the turn leaves none. The turn is the first sign of life of the
 	 * run. It removes the user ID of the sender, which no later step needs. A waiting run record without this ID comes from a

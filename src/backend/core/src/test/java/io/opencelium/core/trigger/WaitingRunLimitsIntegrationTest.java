@@ -215,6 +215,16 @@ class WaitingRunLimitsIntegrationTest {
 		assertGivesTooManyWaiting(owner, makeAWorkflowOf(owner), MAX_WAITING, 2);
 	}
 
+	/** The limit of the tenant stops each workflow, so the text must not send the sender to another workflow. */
+	@Test
+	void startNamesTheLimitOfTheTenantWhenTheRunsOfTheTenantAndOfTheWorkflowAreAtTheirLimits() {
+		SettingsRequests.set(mvc, MAX_WAITING, "1");
+		SettingsRequests.set(mvc, MAX_WAITING_PER_WORKFLOW, "1");
+		assertGivesARun(owner, workflow);
+
+		assertGivesTooManyWaiting(owner, workflow, MAX_WAITING, 1);
+	}
+
 	/** Core writes the state {@code running} of the open run a short time after its request, so the test waits for it. */
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { MAX_WAITING, MAX_WAITING_PER_WORKFLOW })

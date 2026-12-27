@@ -24,7 +24,7 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 | The run queue has space. | 429 with `too-many-waiting` |
 
 - Each other start gets 201 and the run record with `waiting`, without a wait for a place.
-- A skipped start keeps no run record, because the sender sees the response. The same applies to a start with 429 (assumption). The text of a 429 names the setting and the limit.
+- A skipped start keeps no run record, because the sender sees the response. The same applies to a start with 429 (assumption). The text of a 429 names the setting and the limit. When the 2 limits are reached, it names the setting of the tenant (assumption).
 - Only the run record waits, with the workflow, the sender and the time. It holds no job message, because 1,000 job messages are too large to keep.
 - During the wait, `workflow.revision` is `null`, and `workflow.name` is the name at the start (assumption). The run record shows no reason of the wait and no position (assumption).
 

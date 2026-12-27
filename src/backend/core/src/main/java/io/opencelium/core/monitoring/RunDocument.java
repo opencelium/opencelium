@@ -64,6 +64,8 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 
 	static final String ID = "_id";
 
+	static final String WORKFLOW_KEY = "workflowKey";
+
 	static final String WORKFLOW_NAME = "workflowName";
 
 	static final String WORKFLOW_REVISION = "workflowRevision";

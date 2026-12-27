@@ -22,8 +22,8 @@ import static org.awaitility.Awaitility.await;
  * the stop of a run, the wait for the end of a run, and the run ID of a start that core kept.
  * {@link WorkflowRequests#fieldsOf(MvcTestResult)} gives the fields of a run record.
  * <p>
- * A start always gives a waiting run. {@link #startAndAwaitTheEnd} starts a workflow and gives the run record that shows the
- * result of the checks. {@link #holdTheTurns} lets the runs of later starts wait without a turn.
+ * A successful start always gives a waiting run. {@link #startAndAwaitTheEnd} starts a workflow and gives the run record
+ * that shows the result of the checks. {@link #holdTheTurns} lets the runs of later starts wait without a turn.
  */
 public final class RunRequests {
 
