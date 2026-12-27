@@ -33,7 +33,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Save a workflow of 10 seconds with `skip` and start it. 2. Start it again; expect 409 with `run-skipped`. 3. Start it after the end of the first run; expect 201.
 - **Size:** approximately 150 lines
 - **Depends on:** task 6
-- **Status:** open
+- **Status:** in work
 
 ## Task 8: feat(core): limit the open runs of a cloud tenant
 - **Criteria:** WRL-09
