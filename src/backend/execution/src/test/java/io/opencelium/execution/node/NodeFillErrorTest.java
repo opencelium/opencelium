@@ -4,6 +4,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -655,7 +656,7 @@ class NodeFillErrorTest {
 		FakeRunValues values = new FakeRunValues().withSecret("{#global.token}", secret);
 
 		IllegalStateException failure = assertThrowsExactly(IllegalStateException.class,
-				() -> action.fill(prepared, List.of(), values));
+				() -> action.fill(prepared, List.of(), values, Optional.empty()));
 
 		assertFalse(withItsCauses(failure).contains(secret), "the value in the exception");
 	}

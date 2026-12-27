@@ -55,11 +55,11 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>A code above a limit gives {@code script-outside-limits} at the code. The script engine then gets no more codes,
  * because each further one could need the full time too. The inputs of the later scripts are still examined.</li>
  * <li>The script engine gets each code 1 time, with the names of its inputs and with the limits of the run.</li>
- * <li>A script node without a mistake gives no error, because the engine can run it.</li>
- * <li>This version of the engine cannot run a script that gives a value of a request or of a condition. So 1 or more of
- * these scripts without a mistake give the run {@code script-not-supported} 1 time, also next to the mistakes of other
- * scripts. This error is for the full run and has no alias and no path. A script whose code nobody examined does not give
- * it.</li>
+ * <li>A script node without a mistake gives no error, because the engine can run it. The same is true for a script that
+ * gives a value of a request or the full URL.</li>
+ * <li>This version of the engine cannot run a script that gives a condition or the items of a LOOP. So 1 or more of these
+ * scripts without a mistake give the run {@code script-not-supported} 1 time, also next to the mistakes of other scripts.
+ * This error is for the full run and has no alias and no path. A script whose code nobody examined does not give it.</li>
  * <li>Without a script engine, each script gives this error, and the engine still examines the inputs.</li>
  * <li>A time zone that the Java of the engine does not know gives {@code incorrect-value} at the setting of the workflow, 1
  * time for all scripts and without an alias. Only a workflow with a script needs the time zone, for its dates.</li>
@@ -184,6 +184,15 @@ class RunScriptPreparationTest {
 				"loop_1 /draft/nodes/loop_1/items/$oc_script/code script-syntax");
 	}
 
+	/** The script has no mistake. The error of the LOOP does not replace the one of its script. */
+	@Test
+	void errorsOfGivesScriptNotSupportedAndTheErrorOfTheLoopWhenAScriptWithoutAMistakeGivesTheItems() {
+		assertErrors(errorsOf(WorkflowFixture.withALoop().withNode("loop_1", """
+				{ "type": "loop", "items": { "$oc_script": { "code": "return [ 1, 2 ];" } } }"""),
+				FakeRunScriptEngine.thatGives(PREPARED)), "loop_1 /draft/nodes/loop_1 loop-not-supported",
+				SCRIPT_NOT_SUPPORTED);
+	}
+
 	/** The run fails also for its scripts then, because no script engine can run them. */
 	@Test
 	void errorsOfGivesSecretPlaceAndScriptNotSupportedWhenTheEngineHasNoScriptEngine() {
@@ -263,6 +272,21 @@ class RunScriptPreparationTest {
 		assertErrors(errorsOf(workflow, FakeRunScriptEngine.thatGives(PREPARED)));
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("placesOfAScriptInARequest")
+	void errorsOfGivesNoErrorWhenAScriptWithoutAMistakeGivesAValueOfARequestOrTheUrl(String place, String alias,
+			String field, String node) {
+		WorkflowFixture workflow = aWorkflowWith(alias, node, """
+				{ "inputs": { "id": "{#getTickets_1.rs.body.$.id}" }, "code": "return id;" }""");
+
+		assertErrors(errorsOf(workflow, FakeRunScriptEngine.thatGives(PREPARED)));
+	}
+
+	/** Each argument is the one of {@link #placesOfAScript()}, without the condition. */
+	static Stream<Arguments> placesOfAScriptInARequest() {
+		return placesOfAScript().filter(place -> !"/condition".equals(place.get()[2]));
+	}
+
 	@Test
 	void errorsOfGivesOnlyTheMistakeWhen1Of2ScriptNodesHasAMistake() {
 		assertErrors(
@@ -274,8 +298,25 @@ class RunScriptPreparationTest {
 				"script_1 /draft/nodes/script_1/code script-syntax");
 	}
 
+	/** The script in the body has no mistake, and the engine can run it. */
 	@Test
-	void errorsOfGivesTheMistakeAndScriptNotSupportedWhenAScriptWithoutAMistakeGivesAValueOfARequest() {
+	void errorsOfGivesTheMistakeAndScriptNotSupportedWhenAScriptWithoutAMistakeGivesACondition() {
+		assertErrors(
+				errorsOf(
+						WorkflowFixture
+							.withOrder(new Script("script_1"), new If("if_1", List.of(), List.of()),
+									new Step("sendReport_1"))
+							.withNode("script_1", "{ \"type\": \"script\", \"code\": \"return hidden4711 5;\" }")
+							.withNode("if_1",
+									"{ \"type\": \"if\", \"condition\": { \"$oc_script\": { \"code\": \"return true;\" } } }")
+							.withRequestBody("sendReport_1", "{ \"id\": { \"$oc_script\": { \"code\": \"return 5;\" } } }"),
+						FakeRunScriptEngine
+							.thatGives(code -> code.contains("hidden4711") ? new ScriptPreparation.Incorrect(1) : PREPARED)),
+				"script_1 /draft/nodes/script_1/code script-syntax", SCRIPT_NOT_SUPPORTED);
+	}
+
+	@Test
+	void errorsOfGivesOnlyTheMistakeWhenAScriptWithoutAMistakeGivesAValueOfARequest() {
 		assertErrors(
 				errorsOf(
 						WorkflowFixture.withOrder(new Script("script_1"), new Step("sendReport_1"))
@@ -283,12 +324,12 @@ class RunScriptPreparationTest {
 							.withRequestBody("sendReport_1", "{ \"id\": { \"$oc_script\": { \"code\": \"return 5;\" } } }"),
 						FakeRunScriptEngine
 							.thatGives(code -> code.contains("hidden4711") ? new ScriptPreparation.Incorrect(1) : PREPARED)),
-				"script_1 /draft/nodes/script_1/code script-syntax", SCRIPT_NOT_SUPPORTED);
+				"script_1 /draft/nodes/script_1/code script-syntax");
 	}
 
 	/**
 	 * The engine replaces nothing in a code, so the script engine gets each character of it, and a reference in it is only a
-	 * text. The scripts have no mistake, but this version of the engine cannot run the 2 scripts outside the script node.
+	 * text. The scripts have no mistake, but this version of the engine cannot run the script of the condition.
 	 */
 	@Test
 	void errorsOfGivesTheScriptEngineEachCodeOneTimeWithItsInputNamesAndTheLimitsOfTheRun() {
@@ -378,14 +419,13 @@ class RunScriptPreparationTest {
 		assertFalse(errors.getFirst().message().contains("Atlantis"), "the zone name in the message");
 	}
 
-	/** The engine runs no script in a body yet, so the workflow has this mistake too. */
 	@Test
 	void errorsOfGivesIncorrectValueAtTheTimeZoneWhenOnlyABodyHasAScriptAndTheTimeZoneIsUnknown() {
 		WorkflowFixture workflow = WorkflowFixture.withOrder(new Step("request_1"))
 			.withRequestBody("request_1", "{ \"day\": { \"$oc_script\": { \"code\": \"return 5;\" } } }")
 			.withTimeZone("Europe/Atlantis");
 
-		assertErrors(errorsOf(workflow, FakeRunScriptEngine.thatGives(PREPARED)), SCRIPT_NOT_SUPPORTED,
+		assertErrors(errorsOf(workflow, FakeRunScriptEngine.thatGives(PREPARED)),
 				"null /settings/timeZone incorrect-value");
 	}
 

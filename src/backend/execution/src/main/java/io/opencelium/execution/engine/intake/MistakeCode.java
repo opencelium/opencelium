@@ -16,13 +16,13 @@ enum MistakeCode {
 	LOOP_NOT_SUPPORTED("loop-not-supported", "The engine cannot execute a loop. Remove the loop from the workflow."),
 
 	/**
-	 * This version of the engine runs only the script of a script node, and only with a script engine. The error is for the
-	 * full run, so its message is correct in both cases.
+	 * This version of the engine runs no script as a condition or as the items of a LOOP, and it runs another script only
+	 * with a script engine. The error is for the full run, so its message is correct in both cases.
 	 */
-	SCRIPT_NOT_SUPPORTED("script-not-supported", "The engine cannot run a script of the workflow. It runs no script in a"
-			+ " field of a request or in a condition, which is an object with the key $oc_script. It runs a script node"
-			+ " only when the installation has a script engine. Remove each script that the engine cannot run from the"
-			+ " workflow."),
+	SCRIPT_NOT_SUPPORTED("script-not-supported", "The engine cannot run a script of the workflow. It runs no script as the"
+			+ " condition of an if or as the items of a loop, which is an object with the key $oc_script. It runs a script"
+			+ " node and a script in a request only when the installation has a script engine. Remove each script that the"
+			+ " engine cannot run from the workflow."),
 
 	/** An input of a script reads a secret global variable. The result of the script could show the secret at any place. */
 	SECRET_IN_SCRIPT(NodeErrorCode.SECRET_PLACE.text(), "An input of a script has a reference to a secret global variable."

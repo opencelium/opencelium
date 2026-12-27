@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import io.opencelium.execution.ocel.Calculation;
@@ -18,8 +19,8 @@ import io.opencelium.execution.ocel.ValueQuestion.ReferenceValue;
 import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
 
 /**
- * Gives the value of each {@link OpenValue} of 1 node in 1 execution. It asks for each value 1 time, also when 2
- * examinations need it, so each part of the request has the same value.
+ * Gives the value of each {@link OpenValue} of 1 node in 1 execution. It asks for each value 1 time and runs each script 1
+ * time, also when 2 examinations need the value, so each part of the request has the same value.
  * <p>
  * Before the send, it gives no value of a secret global variable. At the send, it gives only the ones that the headers
  * name, because the URL has an address of each of these.
@@ -36,7 +37,24 @@ final class RunFill {
 
 	private final Set<String> secretVariables;
 
+	private final Optional<FieldScripts> scripts;
+
 	private final Map<OpenValue, Outcome> outcomes = new IdentityHashMap<>();
+
+	/**
+	 * For values without a script: the inputs of a script, and the fields of a filled node, which have the results of their
+	 * scripts.
+	 *
+	 * @param alias           as in the constructor with the scripts
+	 * @param values          as in the constructor with the scripts
+	 * @param calculation     as in the constructor with the scripts
+	 * @param limits          as in the constructor with the scripts
+	 * @param secretVariables as in the constructor with the scripts
+	 */
+	RunFill(String alias, RunValues values, Calculation calculation, CalculationLimits limits,
+			Set<String> secretVariables) {
+		this(alias, values, calculation, limits, secretVariables, Optional.empty());
+	}
 
 	/**
 	 * @param alias           the alias of the node
@@ -44,14 +62,16 @@ final class RunFill {
 	 * @param calculation     calculates the expressions, and gives the text of a value in a text with other characters
 	 * @param limits          the limits of each calculation
 	 * @param secretVariables the name of each secret global variable whose value the object can give; empty before the send
+	 * @param scripts         runs the scripts of the fields; empty when the fields have none
 	 */
 	RunFill(String alias, RunValues values, Calculation calculation, CalculationLimits limits,
-			Set<String> secretVariables) {
+			Set<String> secretVariables, Optional<FieldScripts> scripts) {
 		this.alias = alias;
 		this.values = question -> examined(question, values.answer(question));
 		this.calculation = calculation;
 		this.limits = limits;
 		this.secretVariables = secretVariables;
+		this.scripts = scripts;
 	}
 
 	/** @return {@code false} when only the send can give the values of all these secret global variables */
@@ -62,12 +82,15 @@ final class RunFill {
 	/**
 	 * @param value         a value of the node
 	 * @param maxCharacters the most characters of all values of the run in 1 text together
+	 * @param errors        the errors of the node until now, which are not complete. The object only reads how many errors of
+	 *                      a script still have space.
 	 * @return the value of the run, or why there is none
 	 * @throws IllegalStateException when a reference of the value gives a secret that the object cannot give. The
 	 *                               preparation finds each reference to a secret global variable, so this is an error of the
-	 *                               engine.
+	 *                               engine. Also for a script when the engine has no script engine, because the examination
+	 *                               of the workflow refuses such a run.
 	 */
-	Outcome outcomeOf(OpenValue value, long maxCharacters) {
+	Outcome outcomeOf(OpenValue value, long maxCharacters, NodeErrors errors) {
 		Outcome known = outcomes.get(value);
 		if (known == null) {
 			known = switch (value) {
@@ -75,10 +98,22 @@ final class RunFill {
 				case OpenValue.OfExpression expression ->
 					outcomeOf(calculation.value(expression.expression(), values, limits));
 				case OpenValue.OfText text -> textOf(text, maxCharacters);
+				case OpenValue.OfScript script ->
+					scriptsOfTheFields().outcomeOf(script, ofTheInputs(), errors.ofAScript());
 			};
 			outcomes.put(value, known);
 		}
 		return known;
+	}
+
+	private FieldScripts scriptsOfTheFields() {
+		return scripts.orElseThrow(() -> new IllegalStateException(
+				"The node " + alias + " has a script in a field, but the engine has no script engine."));
+	}
+
+	/** The inputs of a script get their values from an object of their own, so the values stay only until its end. */
+	private RunFill ofTheInputs() {
+		return new RunFill(alias, values, calculation, limits, Set.of());
 	}
 
 	private Outcome valueOf(OpenValue.Reference reference) {
@@ -170,6 +205,20 @@ final class RunFill {
 
 		/** The values of the run in the text have too many characters together. */
 		record TooManyCharacters() implements Outcome {
+
+		}
+
+		/**
+		 * A script gave no value for the field.
+		 *
+		 * @param errors the error of each incorrect input, or the one of the script. For a script that did not start after
+		 *               another one above a limit, it is the error of the other script.
+		 */
+		record IncorrectScript(List<NodeError> errors) implements Outcome {
+
+			public IncorrectScript {
+				errors = List.copyOf(errors);
+			}
 
 		}
 

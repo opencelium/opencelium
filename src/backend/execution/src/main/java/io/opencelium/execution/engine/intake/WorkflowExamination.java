@@ -179,8 +179,8 @@ final class WorkflowExamination {
 	}
 
 	/**
-	 * Examines the inputs, and then the code. The engine runs only the script of a script node, so another script without a
-	 * mistake is refused.
+	 * Examines the inputs, and then the code. The engine cannot run the script of a condition or of the items of a LOOP, so
+	 * such a script without a mistake is refused.
 	 */
 	private void examineScript(WorkflowNode node, PlacedScript script) {
 		int earlierErrors = errors.size();
@@ -196,7 +196,7 @@ final class WorkflowExamination {
 		WaitBudget untilTheLatestStart = new WaitBudget(Duration.between(now, startBefore));
 		switch (scripts.get().prepare(script.code(), script.inputNames(), untilTheLatestStart)) {
 			case ScriptPreparation.Prepared _ -> {
-				if (node.type() != NodeType.SCRIPT && errors.size() == earlierErrors) {
+				if (!canRunTheScriptsOf(node.type()) && errors.size() == earlierErrors) {
 					refuseTheScripts();
 				}
 			}
@@ -208,6 +208,13 @@ final class WorkflowExamination {
 			}
 			case ScriptPreparation.NoFreeThread _ -> isTooLate = true;
 		}
+	}
+
+	private static boolean canRunTheScriptsOf(NodeType type) {
+		return switch (type) {
+			case SCRIPT, OPERATION, REQUEST -> true;
+			case IF, LOOP, PARALLEL -> false;
+		};
 	}
 
 	/**

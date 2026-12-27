@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -310,7 +311,7 @@ class NodeLogTest {
 					node("getPrivate_1", withHeader("Bearer {#global.token}"), aConnector().build()));
 
 			assertShowsNoValue(assertThrowsExactly(IllegalStateException.class,
-					() -> action.fill(prepared, List.of(), valuesOfTheRun())));
+					() -> action.fill(prepared, List.of(), valuesOfTheRun(), Optional.empty())));
 		}
 
 		private FakeRunValues valuesOfTheRun() {
@@ -333,7 +334,7 @@ class NodeLogTest {
 
 		private NodeResult result(PreparedNode prepared, FakeRunValues values) {
 			assertFalse(prepared.toString().contains(secret), "the value in the text of the prepared node");
-			return switch (action.fill(prepared, List.of(37), values)) {
+			return switch (action.fill(prepared, List.of(37), values, Optional.empty())) {
 				case FilledNode filled -> {
 					assertFalse(filled.toString().contains(secret), "the value in the text of the filled node");
 					yield action.send(filled, aRun(), FakeNodeSecrets.withProtectedValue("password", secret),

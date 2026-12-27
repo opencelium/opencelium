@@ -2,21 +2,22 @@ package io.opencelium.execution.node;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import io.opencelium.execution.ocel.PreparedExpression;
 import io.opencelium.execution.reference.WorkflowReference;
 
 /**
  * A value of a node that only a run can give. The preparation puts it in place of the JSON value of the workflow, so
- * each reference and each expression is read 1 time for the run. {@link RunFill} gives its value for 1 execution. No
- * text form shows a text of the node, because it can be a credential.
+ * each reference, each expression and each script is read 1 time for the run. {@link RunFill} gives its value for 1
+ * execution. No text form shows a text of the node, because it can be a credential.
  */
 sealed interface OpenValue {
 
 	/** @return the place of the value in the node */
 	JsonPlace place();
 
-	/** @return each reference of the value, in the order of its text */
+	/** @return each reference of the value, in the order of its text; for a script, the ones of its inputs */
 	List<WorkflowReference> references();
 
 	/** @return what the value does with the secret global variables of the run */
@@ -72,6 +73,38 @@ sealed interface OpenValue {
 		@Override
 		public boolean canBeNull() {
 			return true;
+		}
+
+	}
+
+	/**
+	 * An object that is a script. The field gets the result with its JSON type.
+	 *
+	 * @param code   the code as the workflow holds it
+	 * @param inputs the value of each input by its name, with an open value for each value of the run
+	 */
+	record OfScript(String code, Map<String, Object> inputs, JsonPlace place) implements OpenValue {
+
+		@Override
+		public List<WorkflowReference> references() {
+			return OpenValue.allIn(inputs).stream().flatMap(input -> input.references().stream()).toList();
+		}
+
+		/** The script itself reads no global variable, and each open value of the inputs has its own use of a secret. */
+		@Override
+		public SecretUse secretUse() {
+			return new SecretUse.None();
+		}
+
+		@Override
+		public boolean canBeNull() {
+			return true;
+		}
+
+		/** Without the code and the inputs, because they can hold data of an OpenCelium user. */
+		@Override
+		public String toString() {
+			return "OfScript[]";
 		}
 
 	}

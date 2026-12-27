@@ -18,12 +18,14 @@ import io.opencelium.execution.node.NodeAction;
 import io.opencelium.execution.node.NodeFillResult;
 import io.opencelium.execution.node.NodeResult;
 import io.opencelium.execution.path.ReceivedResponse;
+import io.opencelium.execution.script.ScriptRunner;
 
 /**
  * Executes the {@code request} nodes and the {@code operation} nodes of 1 run for its flow: it fills a node with the values
- * of the run and sends it. When the node is done, the execution data of the run gets the values that later nodes read. A
- * node with an error ends the run, so no later node reads its values and the execution data does not get them. The same
- * applies to a node that the stop of the run ends, in the fill or between 2 of its requests.
+ * of the run and with the results of its scripts, and sends it. When the node is done, the execution data of the run gets
+ * the values that later nodes read. A node with an error ends the run, so no later node reads its values and the execution
+ * data does not get them. The same applies to a node that the stop of the run ends, in the fill or between 2 of its
+ * requests.
  */
 final class RequestNodes implements NodeExecution {
 
@@ -34,18 +36,23 @@ final class RequestNodes implements NodeExecution {
 
 	private final Map<String, ReadyNode> nodes;
 
+	private final Optional<ScriptRunner> scripts;
+
 	private final ExecutionData data;
 
 	private final RunStop stop;
 
 	/**
-	 * @param nodes each node of the workflow after its preparation, by its alias
-	 * @param data  the values of the run, which the caller closes at the end of the run
-	 * @param stop  the stop of the run
+	 * @param nodes   each node of the workflow after its preparation, by its alias
+	 * @param scripts runs the scripts of the run; empty when the workflow has no script
+	 * @param data    the values of the run, which the caller closes at the end of the run
+	 * @param stop    the stop of the run
 	 */
-	RequestNodes(NodeAction action, Map<String, ReadyNode> nodes, ExecutionData data, RunStop stop) {
+	RequestNodes(NodeAction action, Map<String, ReadyNode> nodes, Optional<ScriptRunner> scripts, ExecutionData data,
+			RunStop stop) {
 		this.action = action;
 		this.nodes = nodes;
+		this.scripts = scripts;
 		this.data = data;
 		this.stop = stop;
 	}
@@ -54,7 +61,7 @@ final class RequestNodes implements NodeExecution {
 	public NodeOutcome execute(String alias) {
 		ReadyNode node = nodes.get(alias);
 		Optional<NodeFillResult> filled = stop
-			.resultBeforeTheStop(() -> action.fill(node.prepared(), NO_ROUND, data.viewOf(alias, NO_ROUND)));
+			.resultBeforeTheStop(() -> action.fill(node.prepared(), NO_ROUND, data.viewOf(alias, NO_ROUND), scripts));
 		if (filled.isEmpty()) {
 			return new NodeOutcome.Stopped(null);
 		}

@@ -35,6 +35,9 @@ final class NodeErrors {
 	/** {@code null} when no field has the cursor of a page. */
 	private final NodeField cursor;
 
+	/** {@value #MAX_ERRORS} for a node, and only the rest of them for 1 script of it. */
+	private final int maxErrors;
+
 	private final List<NodeError> errors = new ArrayList<>();
 
 	private boolean endedByTheSize;
@@ -56,15 +59,35 @@ final class NodeErrors {
 	 * @param cursor the field that has the cursor of a page in this request; {@code null} for none
 	 */
 	NodeErrors(String alias, String path, List<Integer> round, NodeField cursor) {
+		this(alias, path, round, cursor, MAX_ERRORS);
+	}
+
+	private NodeErrors(String alias, String path, List<Integer> round, NodeField cursor, int maxErrors) {
 		this.alias = alias;
 		this.path = path;
 		this.round = round;
 		this.cursor = cursor;
+		this.maxErrors = maxErrors;
 	}
 
 	/** @return no error yet, for another examination of the same node in the same round */
 	NodeErrors ofAnotherExamination() {
 		return new NodeErrors(alias, path, round, cursor);
+	}
+
+	/**
+	 * The path of an error can be long, and a node can have many scripts with many inputs. So a script collects only the
+	 * errors for which the node still has space.
+	 *
+	 * @return no error yet, for 1 script of the same node. {@link #addAll} then gives the node its errors.
+	 */
+	NodeErrors ofAScript() {
+		return new NodeErrors(alias, path, round, cursor, maxErrors - errors.size());
+	}
+
+	/** @param ofAScript the errors of 1 script of the node. The node possibly has them already, from another field. */
+	void addAll(List<NodeError> ofAScript) {
+		ofAScript.forEach(this::add);
 	}
 
 	boolean isEmpty() {
@@ -76,7 +99,7 @@ final class NodeErrors {
 	 *         gets no other error then, so the caller can stop.
 	 */
 	boolean areComplete() {
-		return endedByTheSize || errors.size() == MAX_ERRORS;
+		return endedByTheSize || errors.size() == maxErrors;
 	}
 
 	List<NodeError> list() {
@@ -344,6 +367,14 @@ final class NodeErrors {
 		}
 	}
 
+	/** The script gave a value, but the value is above a limit of the run for each value that a node calculates. */
+	void scriptWithATooLargeValue(NodeField script) {
+		add(script, NodeErrorCode.ABOVE_LIMIT,
+				"gave a value with too many levels of objects and lists or with a number of too many digits, or a value that"
+						+ " needs more memory or more time than a calculation of the run can have.",
+				"Return a smaller value in the code in the workflow.");
+	}
+
 	private void scriptAboveALimit(NodeField script, ScriptOutcome.Limit limit, int value) {
 		switch (limit) {
 			case TIME -> add(script, NodeErrorCode.ABOVE_LIMIT,
@@ -389,9 +420,12 @@ final class NodeErrors {
 	/** A field gets only its first error, because 2 examinations can find the same cause in it. */
 	private void add(NodeField field, NodeErrorCode code, MissingReason reason, Integer position, Integer line,
 			String error, String message) {
-		String place = path + field.pointer();
-		if (!areComplete() && errors.stream().noneMatch(earlier -> earlier.path().equals(place))) {
-			errors.add(new NodeError(alias, round, place, code, reason, position, line, error, message));
+		add(new NodeError(alias, round, path + field.pointer(), code, reason, position, line, error, message));
+	}
+
+	private void add(NodeError error) {
+		if (!areComplete() && errors.stream().noneMatch(earlier -> earlier.path().equals(error.path()))) {
+			errors.add(error);
 		}
 	}
 

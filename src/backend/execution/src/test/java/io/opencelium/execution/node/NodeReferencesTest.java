@@ -133,7 +133,7 @@ class NodeReferencesTest {
 					ResponseFixture.json("{ \"id\": 4711, \"state\": \"new\" }"));
 
 			FilledRequestNode filled = assertInstanceOf(FilledRequestNode.class,
-					action.fill(prepared, List.of(), data.viewOf(ALIAS, List.of())));
+					action.fill(prepared, List.of(), data.viewOf(ALIAS, List.of()), Optional.empty()));
 
 			assertEquals("https://tickets.example.com/tickets?state=new", filled.request().uri().toString());
 			assertEquals(valueOf("{ \"CI\": 4711, \"limit\": true }"), valueOf(filled.request().body()));
