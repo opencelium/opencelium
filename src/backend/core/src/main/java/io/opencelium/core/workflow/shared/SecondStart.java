@@ -36,6 +36,17 @@ public enum SecondStart {
 		return Optional.empty();
 	}
 
+	/**
+	 * @return {@code true} when no run of the workflow can start during another one. With {@link #SKIP}, the runs that waited
+	 *         already before this choice start one after the other.
+	 */
+	public boolean permitsOnlyOneOpenRun() {
+		return switch (this) {
+			case PARALLEL -> false;
+			case WAIT, SKIP -> true;
+		};
+	}
+
 	/** @return the text of the field: a fixed text, never the name of the constant */
 	public String text() {
 		return text;

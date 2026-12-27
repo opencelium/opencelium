@@ -2,6 +2,8 @@ package io.opencelium.core.workflow.store;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
@@ -12,11 +14,13 @@ import io.opencelium.core.workflow.WorkflowsForRuns;
 import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.core.workflow.settings.AppliedSettingsService;
 import io.opencelium.core.workflow.shared.AppliedSettings;
+import io.opencelium.core.workflow.shared.SecondStart;
 
 /**
  * Reads the workflow of a run from the database at the turn of the run. It reads the whole workflow in 1 read, so its owner,
  * its revision number, its nodes and the choices of its settings always belong together. The applied settings come from
- * these choices and from the admin settings of the moment, the same as at a read of the workflow.
+ * these choices and from the admin settings of the moment, the same as at a read of the workflow. The question for the
+ * second start comes before the turn, so it is a read of its own, with only this choice.
  */
 @Component
 final class StoredWorkflowsForRuns implements WorkflowsForRuns {
@@ -37,6 +41,14 @@ final class StoredWorkflowsForRuns implements WorkflowsForRuns {
 	@Override
 	public Optional<WorkflowForStart> findLastVersion(String key) {
 		return workflows.findByKeyWithoutAccessLevel(key).map(this::forStart);
+	}
+
+	@Override
+	public Set<String> findWithOnlyOneOpenRun(Set<String> keys) {
+		Map<String, SecondStart> choices = workflows.findSecondStarts(keys);
+		return keys.stream()
+			.filter(key -> appliedSettings.secondStart(choices.get(key)).permitsOnlyOneOpenRun())
+			.collect(Collectors.toUnmodifiableSet());
 	}
 
 	private WorkflowForStart forStart(WorkflowDocument stored) {

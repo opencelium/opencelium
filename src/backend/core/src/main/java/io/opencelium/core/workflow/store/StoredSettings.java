@@ -15,6 +15,9 @@ import io.opencelium.core.workflow.shared.WorkflowSettings.FullLog;
  */
 record StoredSettings(String timeZone, Long maxDurationSeconds, String secondStart, StoredFullLog fullLog) {
 
+	/** The stored field with the text of the result of a second start. */
+	static final String SECOND_START = "secondStart";
+
 	/** The settings of a workflow without a choice. */
 	static final StoredSettings NO_CHOICE = new StoredSettings(null, null, null, null);
 

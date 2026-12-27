@@ -92,7 +92,7 @@ After the turn, core does the checks and gives the job message to the transport.
 
 **The settings.** The 4 settings of the spec are runtime settings: core reaches a database without them, and they give access to nothing. The queue task reads them from the database each time, so the open decision on the change notifications stays open. The feature adds no bootstrap property and no dependency.
 
-**The run record.** The collection `runs` gets the user ID of the sender, the time of the turn and the reservations. No response shows them. The turn removes the user ID.
+**The run record.** The collection `runs` gets the user ID of the sender, the time of the turn and the reservations. No response shows them. The turn removes the user ID, and so does the write of a calculated end.
 
 - The turn writes the first sign of life, so the rule for a crash also applies before the start.
 - Core writes the name and the revision number when it reads the workflow at the turn.

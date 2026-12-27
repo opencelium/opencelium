@@ -11,7 +11,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.mapping.MappingException;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.acl.AccessLevel;
@@ -28,14 +33,22 @@ import io.opencelium.core.workflow.WorkflowRevision;
  * <p>
  * A new run waits for its turn. A run without a turn is failed from its latest start time on. No task changes the run
  * record at that time. This service calculates the state from the clock each time that it gives a run record, so the state
- * is exact, and a restart of core during the wait does not change it. The database keeps the state {@code waiting}, so a
- * query for runs without a turn needs the latest start time as a condition too.
+ * is exact, and a restart of core during the wait does not change it. The database keeps the state {@code waiting} for some
+ * time, so a query for runs without a turn needs the latest start time as a condition too.
  * <p>
  * From the turn of a run on, the engine compares the latest start time and reports the end of a run that comes too late. So
  * outside the engine, only 1 rule ends such a run, also while it still waits for the engine: its process writes a sign of
  * life into the run record. When the last sign is too old, the process is lost, and the run is failed since that time, and
- * with it each node that was open. This service calculates that state too, and the database keeps the earlier state.
- * {@link SignOfLife} has the rule.
+ * with it each node that was open. This service calculates that state too, and the database keeps the earlier state for some
+ * time. {@link SignOfLife} has the rule.
+ * <p>
+ * The 2 calculated ends come into the database with {@link #findWorkflowsWithAnOpenRun}, because a run without a stored end
+ * would hold the next run of its workflow. The write has the result of the read, so no reader sees a difference. Only a run
+ * whose run record is damaged gets no end. It holds the runs of its own workflow and no other run.
+ * <p>
+ * A run can reserve its workflow with its turn. A unique index of the database permits only 1 run with the reservation of a
+ * workflow, so 2 core instances cannot open 2 such runs. The write of the turn is also the one of the reservation, and each
+ * write of an end removes it. So no reservation stays without an open run after a crash between 2 writes.
  * <p>
  * A run that ended has its end state in the database, with its end and its errors. This is also a run that failed at its
  * turn, or whose job message or workflow the engine refused. The clock does not change it, and core does not start it
@@ -47,6 +60,8 @@ import io.opencelium.core.workflow.WorkflowRevision;
  */
 @Service
 public class RunService {
+
+	private static final Log log = LogFactory.getLog(RunService.class);
 
 	/** The number of random bytes of a run ID: 128 bits. */
 	private static final int ID_BYTES = 16;
@@ -72,6 +87,9 @@ public class RunService {
 	private final CurrentTenant currentTenant;
 
 	private final Clock clock;
+
+	/** The run ID of each damaged run record without its end, so the log has 1 line for each of them. */
+	private final Set<String> damaged = ConcurrentHashMap.newKeySet();
 
 	RunService(RunRepository runs, OpenRuns openRuns, WorkflowLookup workflows, CurrentTenant currentTenant,
 			Clock clock) {
@@ -100,7 +118,7 @@ public class RunService {
 		RunDocument run = new RunDocument(newRunId(), currentTenant.get().value(), workflowKey, workflowName, null,
 				startedBy.kind(), startedBy.username(), Objects.requireNonNull(senderId, "senderId"),
 				RunState.WAITING.text(), requestedAt.truncatedTo(ChronoUnit.MILLIS),
-				startBefore.truncatedTo(ChronoUnit.MILLIS), null, null, null, null, null, null, List.of());
+				startBefore.truncatedTo(ChronoUnit.MILLIS), null, null, null, null, null, null, null, List.of());
 		runs.insert(run);
 		return viewOf(run);
 	}
@@ -116,13 +134,50 @@ public class RunService {
 	 * or that came to its latest start time is not one of them. The run records are in the database, so a restart of core
 	 * does not change the sequence, and each core instance has the same one.
 	 *
-	 * @param without the run IDs of the runs that the caller gives a turn at this moment, whose run records possibly do not
-	 *                show it yet
-	 * @return the run ID for {@link #giveTurn}, which can still refuse the turn, for example because another core instance was
-	 *         faster; nothing when no other run of the current tenant waits
+	 * @param without          the run IDs of the runs that the caller gives a turn at this moment, whose run records possibly
+	 *                         do not show it yet
+	 * @param withoutWorkflows the workflow keys of the workflows whose runs must wait longer. Such a run does not stop the
+	 *                         later runs of the other workflows.
+	 * @return the run for {@link #giveTurn} or {@link #giveTurnWithReservation}, which can still refuse the turn, for example
+	 *         because another core instance was faster; nothing when no other run of the current tenant waits
 	 */
-	public Optional<String> findNextWaiting(Set<String> without) {
-		return runs.findOldestWaiting(now(), without);
+	public Optional<WaitingRun> findNextWaiting(Set<String> without, Set<String> withoutWorkflows) {
+		return runs.findOldestWaiting(now(), without, withoutWorkflows);
+	}
+
+	/**
+	 * Finds the workflows with an open run, of all core instances. A run is open from its turn to its end, whether or not it
+	 * reserved its workflow.
+	 * <p>
+	 * First, this call writes each end that only the time gives until now: of the runs whose process is lost, and of the runs
+	 * without a turn at their latest start time. So such a run holds no other run any more. A damaged run record gets no end,
+	 * so its workflow keeps an open run, and the application log names the run 1 time. The runs of the other workflows go
+	 * on.
+	 *
+	 * @return the workflow keys
+	 * @throws org.springframework.dao.DataAccessException when the database does not answer: the result would be incomplete
+	 */
+	public Set<String> findWorkflowsWithAnOpenRun() {
+		runs.findWithACalculatedEnd(now()).forEach(this::keepCalculatedEnd);
+		return runs.findWorkflowsWithAnOpenRun();
+	}
+
+	private void keepCalculatedEnd(String run) {
+		try {
+			runs.findById(run).ifPresent(stored -> {
+				RunView calculated = viewOf(stored);
+				// A sign of life can come after the search.
+				if (calculated.state().isEnd()) {
+					runs.keepCalculatedEnd(stored, calculated);
+				}
+			});
+		}
+		catch (MappingException _) {
+			if (damaged.add(run)) {
+				log.error("The run record of the run " + run + " is damaged, so core cannot write its end. The run can hold the"
+						+ " next run of its workflow.");
+			}
+		}
 	}
 
 	/**
@@ -160,9 +215,35 @@ public class RunService {
 	 *         time, or no run record of the current tenant has the run ID
 	 */
 	public Optional<RunAtItsTurn> giveTurn(String run) {
-		Optional<RunAtItsTurn> atItsTurn = runs.giveTurn(run, now()).map(RunService::atItsTurn);
-		atItsTurn.ifPresent(_ -> openRuns.add(run, currentTenant.get()));
-		return atItsTurn;
+		return open(runs.giveTurn(run, now()));
+	}
+
+	/**
+	 * Gives a waiting run its turn as {@link #giveTurn} does, and reserves its workflow until the end of the run. While
+	 * another run has this reservation, the run gets no turn and waits as before. The database decides this, so of 2 calls at
+	 * the same time, also in 2 core instances, only 1 opens its run.
+	 * <p>
+	 * A run without a reservation does not stop this turn. The caller finds the workflow of such a run with
+	 * {@link #findWorkflowsWithAnOpenRun}.
+	 *
+	 * @return the run at its turn, or the reason why it has none
+	 */
+	public TurnDecision giveTurnWithReservation(WaitingRun run) {
+		Optional<RunDocument> stored;
+		try {
+			stored = runs.giveTurnWithReservation(run, now());
+		}
+		catch (DuplicateKeyException _) {
+			return new TurnDecision.WorkflowReserved();
+		}
+		return TurnDecision.of(open(stored));
+	}
+
+	private Optional<RunAtItsTurn> open(Optional<RunDocument> stored) {
+		// A damaged run record fails here. No engine gets its run, so the run must not get signs of life for all time.
+		Optional<RunAtItsTurn> run = stored.map(RunService::atItsTurn);
+		run.ifPresent(open -> openRuns.add(open.run(), currentTenant.get()));
+		return run;
 	}
 
 	private static RunAtItsTurn atItsTurn(RunDocument stored) {
@@ -216,7 +297,7 @@ public class RunService {
 	 *         ID, when the reader has no access to the workflow and when the workflow does not exist any more, so that the
 	 *         caller cannot tell the 3 cases apart
 	 * @throws org.springframework.data.mapping.MappingException when the stored run record is damaged
-	 * @throws IllegalStateException when the stored state of the run or a stored ACL entry of the workflow is unreadable
+	 * @throws IllegalStateException                             when a stored ACL entry of the workflow is unreadable
 	 */
 	Optional<RunView> read(UserPrincipal reader, String run) {
 		return runs.findById(run)
@@ -257,7 +338,6 @@ public class RunService {
 	 *         end state in it. Nothing when the run ended before the stop, also at its latest start time or because its
 	 *         process is lost, and the run record is as it was.
 	 * @throws org.springframework.data.mapping.MappingException when the stored run record is damaged
-	 * @throws IllegalStateException                             when a stored value of the run record is unreadable
 	 */
 	public Optional<RunView> keepStop(String run, String username) {
 		StopRequest stop = new StopRequest(username, now());
@@ -281,10 +361,27 @@ public class RunService {
 	}
 
 	/**
+	 * Makes the run record with the state of this moment. Nothing but the values of the stored run record can stop this
+	 * step, so each exception of it means a damaged run record.
+	 *
+	 * @throws MappingException when a value is missing or has no meaning; it has no text and no cause of the first
+	 *                          exception, because they can quote a value
+	 */
+	private RunView viewOf(RunDocument stored) {
+		try {
+			return calculatedViewOf(stored);
+		}
+		catch (RuntimeException failure) {
+			throw new MappingException("A stored run record is damaged: it lacks a value, or a value has no meaning ("
+					+ failure.getClass().getSimpleName() + ").");
+		}
+	}
+
+	/**
 	 * The only place that calculates the state of a run. A run that ended keeps its stored state, and so does a run after its
 	 * turn whose process writes signs of life. A run without a turn is failed at the latest start time itself and after it.
 	 */
-	private RunView viewOf(RunDocument stored) {
+	private RunView calculatedViewOf(RunDocument stored) {
 		RunState state = RunState.of(stored.state())
 			.orElseThrow(() -> new IllegalStateException("A stored run record has an unknown state."));
 		return switch (state) {

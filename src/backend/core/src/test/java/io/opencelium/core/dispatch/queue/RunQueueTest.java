@@ -2,10 +2,13 @@ package io.opencelium.core.dispatch.queue;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -23,7 +26,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.dispatch.job.RunJobs;
-import io.opencelium.core.monitoring.RunService;
+import io.opencelium.core.monitoring.WaitingRun;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.tenant.TenantRunnerFixture;
@@ -50,6 +53,9 @@ import static org.mockito.Mockito.verify;
  * this look found no free place.</li>
  * <li>A run gives its place back, except when the engine has it. This also applies when the places fail after they kept the
  * run.</li>
+ * <li>A turn that ends because the workflow of its run is reserved is no reason for a look. The next one comes after the
+ * usual time between 2 looks.</li>
+ * <li>A look knows the runs of its own tenant that are in their turn, and no run of another tenant.</li>
  * </ul>
  * The tenants ACME and GLOBEX have their runs in the cloud mode, so 1 look asks for the runs of both of them.
  */
@@ -62,14 +68,19 @@ class RunQueueTest {
 
 	private static final String RUN = "00000000000000000000000000000001";
 
+	private static final WaitingRun WAITING_RUN = new WaitingRun(RUN, "workflow-1");
+
 	private static final String TEXT_OF_THE_FAILURE = "a value of the run";
 
 	/** Longer than the 4 seconds between 2 looks without a signal. */
 	private static final Duration LONGEST_WAIT = Duration.ofSeconds(10);
 
+	/** In this time, the queue would look again and again without a pause. */
+	private static final Duration TIME_OF_A_WRONG_LOOK = Duration.ofSeconds(1);
+
 	private final CurrentTenant currentTenant = new CurrentTenant();
 
-	private final RunService runs = mock(RunService.class);
+	private final SecondStartRule rule = mock(SecondStartRule.class);
 
 	private final RunJobs jobs = mock(RunJobs.class);
 
@@ -80,15 +91,18 @@ class RunQueueTest {
 	/** The tenant of each look, in the order of the looks. */
 	private final List<TenantId> looks = new CopyOnWriteArrayList<>();
 
+	/** The runs in their turn that the last look at each tenant got. */
+	private final Map<TenantId, Set<WaitingRun>> inTheirTurnAtTheLastLook = new ConcurrentHashMap<>();
+
 	/** Each tenant whose database does not answer. */
 	private final Set<TenantId> withoutADatabase = ConcurrentHashMap.newKeySet();
 
 	private final List<Thread> threads = new CopyOnWriteArrayList<>();
 
 	/** The run of ACME that has no turn yet; {@code null} without one. */
-	private volatile String waiting;
+	private volatile WaitingRun waiting;
 
-	private final RunQueue queue = new RunQueue(runs, jobs, places, turn, new QueueSignal(),
+	private final RunQueue queue = new RunQueue(rule, jobs, places, turn, new QueueSignal(),
 			TenantRunnerFixture.inTheCloudMode(), DeploymentMode.CLOUD, work -> {
 				Thread thread = Thread.ofVirtual().unstarted(work);
 				threads.add(thread);
@@ -105,11 +119,12 @@ class RunQueueTest {
 		});
 		given(places.isOneFree()).willReturn(true);
 		given(places.take(anyString())).willReturn(true);
-		given(runs.findNextWaiting(any())).willAnswer(call -> {
+		given(rule.findNext(any())).willAnswer(call -> {
 			if (withoutADatabase.contains(currentTenant.get())) {
 				throw new DataAccessResourceFailureException(TEXT_OF_THE_FAILURE);
 			}
-			Set<String> inTheirTurn = call.getArgument(0);
+			Set<WaitingRun> inTheirTurn = call.getArgument(0);
+			inTheirTurnAtTheLastLook.put(currentTenant.get(), inTheirTurn);
 			return Optional.ofNullable(waiting)
 				.filter(run -> currentTenant.get().equals(ACME) && !inTheirTurn.contains(run));
 		});
@@ -201,27 +216,62 @@ class RunQueueTest {
 		order.verify(places).take(RUN);
 		order.verify(places).giveBack(RUN);
 		order.verify(places).take(RUN);
-		order.verify(turn, timeout(LONGEST_WAIT.toMillis())).give(RUN);
+		order.verify(turn, timeout(LONGEST_WAIT.toMillis())).give(WAITING_RUN);
 		verify(places, times(1)).giveBack(RUN);
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@CsvSource({ "GIVEN_TO_THE_ENGINE, 0", "WITHOUT_AN_ENGINE, 1", "NOT_WRITTEN, 1" })
+	@CsvSource({ "GIVEN_TO_THE_ENGINE, 0", "WITHOUT_AN_ENGINE, 1", "WORKFLOW_RESERVED, 1", "NOT_WRITTEN, 1" })
 	void aTurnGivesThePlaceBackExceptWhenTheEngineHasTheRun(TurnResult result, int timesBack) {
 		givenARunWaitsWhoseTurnGives(result);
 
 		startWith2Tenants();
 		await().atMost(LONGEST_WAIT).until(() -> threads.size() == 2 && threads.getLast().join(LONGEST_WAIT));
 
-		verify(turn, times(1)).give(RUN);
+		verify(turn, times(1)).give(WAITING_RUN);
 		verify(places, times(timesBack)).giveBack(RUN);
+	}
+
+	/** The turn lasts until each look after the start is over. The next one then comes 4 seconds after the last look. */
+	@Test
+	void theNextLookComesOnlyAfterTheIntervalWhenTheWorkflowOfTheRunIsReserved() {
+		CountDownLatch endOfTheTurn = new CountDownLatch(1);
+		givenATurnThatLastsUntil(endOfTheTurn, TurnResult.WORKFLOW_RESERVED);
+		startWith2Tenants();
+		await().pollDelay(TIME_OF_A_WRONG_LOOK).until(() -> !threads.isEmpty());
+		int looksBeforeTheEnd = looks.size();
+
+		endOfTheTurn.countDown();
+
+		await().during(TIME_OF_A_WRONG_LOOK)
+			.atMost(LONGEST_WAIT)
+			.untilAsserted(() -> assertThat(looks).as("the looks directly after the turn").hasSize(looksBeforeTheEnd));
+		verify(places).giveBack(RUN);
+		await().atMost(LONGEST_WAIT)
+			.untilAsserted(() -> assertThat(looks).as("the looks after the interval").hasSizeGreaterThan(looksBeforeTheEnd));
+	}
+
+	@Test
+	void aLookGetsTheRunsInTheirTurnOfItsOwnTenantOnly() {
+		CountDownLatch endOfTheTurn = new CountDownLatch(1);
+		givenATurnThatLastsUntil(endOfTheTurn, TurnResult.GIVEN_TO_THE_ENGINE);
+
+		startWith2Tenants();
+		look();
+
+		assertThat(inTheirTurnAtTheLastLook).as("the runs in their turn during the turn of the run of ACME")
+			.isEqualTo(Map.of(ACME, Set.of(WAITING_RUN), GLOBEX, Set.of()));
+		endOfTheTurn.countDown();
+		await().atMost(LONGEST_WAIT)
+			.untilAsserted(() -> assertThat(inTheirTurnAtTheLastLook.get(ACME)).as("the runs in their turn after the turn")
+				.isEmpty());
 	}
 
 	/** The self-host mode knows its tenant without a start of a run, so the runs of an earlier process get their turns. */
 	@Test
 	void theFirstLookAsksForTheRunsOfTheSelfHostTenantWithoutAStart() {
 		TenantRunner anyTenant = mock(TenantRunner.class);
-		RunQueue selfHost = new RunQueue(runs, jobs, places, turn, new QueueSignal(), anyTenant,
+		RunQueue selfHost = new RunQueue(rule, jobs, places, turn, new QueueSignal(), anyTenant,
 				DeploymentMode.SELF_HOST, Thread.ofVirtual().factory());
 
 		selfHost.start();
@@ -258,8 +308,18 @@ class RunQueueTest {
 
 	/** 1 run of ACME. The database shows it until its turn. */
 	private void givenARunWaitsWhoseTurnGives(TurnResult result) {
-		waiting = RUN;
-		given(turn.give(RUN)).willAnswer(_ -> {
+		waiting = WAITING_RUN;
+		given(turn.give(WAITING_RUN)).willAnswer(_ -> {
+			waiting = null;
+			return result;
+		});
+	}
+
+	/** 1 run of ACME. The database shows it until the end of its turn. */
+	private void givenATurnThatLastsUntil(CountDownLatch end, TurnResult result) {
+		waiting = WAITING_RUN;
+		given(turn.give(WAITING_RUN)).willAnswer(_ -> {
+			assertThat(end.await(LONGEST_WAIT.toSeconds(), TimeUnit.SECONDS)).as("the end of the turn").isTrue();
 			waiting = null;
 			return result;
 		});

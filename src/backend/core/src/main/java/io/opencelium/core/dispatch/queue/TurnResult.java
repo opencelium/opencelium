@@ -6,8 +6,17 @@ enum TurnResult {
 	/** The transport took the job message. The engine reports the end of the run, possibly before the end of the turn. */
 	GIVEN_TO_THE_ENGINE,
 
-	/** No engine has the run and none gets it: the run got no turn, or it failed at its turn. */
+	/**
+	 * No engine has the run after this turn: the run failed at its turn, or it waited for no turn any more. So the next
+	 * waiting run can use the place at once.
+	 */
 	WITHOUT_AN_ENGINE,
+
+	/**
+	 * Another run has the reservation of the workflow, so the run got no turn and waits as before. The queue looks again at
+	 * the end of the open run, and after its usual interval when another core instance has this run.
+	 */
+	WORKFLOW_RESERVED,
 
 	/**
 	 * The database did not take the turn, so the run probably still waits. Each other run would have the same result now, so

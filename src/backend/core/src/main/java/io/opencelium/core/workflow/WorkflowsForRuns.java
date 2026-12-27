@@ -1,14 +1,15 @@
 package io.opencelium.core.workflow;
 
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.modulith.NamedInterface;
 
 /**
- * The workflows of the current tenant at the turn of a run. The read examines no access level: the start examined the
+ * The workflows of the current tenant at the turn of a run. The reads examine no access level: the start examined the
  * access level of the sender, and nobody is logged in at the turn. The checks at the turn then examine the sender and the
- * owner of the workflow. So this operation must serve no request of an OpenCelium user, and the name {@code workflow::runs}
- * opens only this interface to the feature that gives the turns.
+ * owner of the workflow. So these operations must serve no request of an OpenCelium user, and the name
+ * {@code workflow::runs} opens only this interface to the feature that gives the turns.
  */
 @NamedInterface(name = "runs", propagate = false)
 public interface WorkflowsForRuns {
@@ -23,5 +24,16 @@ public interface WorkflowsForRuns {
 	 * @throws IllegalStateException when a stored value of the workflow, or the value of an admin setting, is unreadable
 	 */
 	Optional<WorkflowForStart> findLastVersion(String key);
+
+	/**
+	 * Finds the workflows that permit only 1 open run at a time, from the second start in the settings of their last saved
+	 * version. The nodes stay in the database, so a caller can ask before each turn.
+	 *
+	 * @param keys the workflow keys to examine
+	 * @return the keys of these workflows; a part of the given ones. A workflow that does not exist and a workflow whose
+	 *         stored choice is unreadable count as workflows without a choice, so their runs get a turn, and
+	 *         {@link #findLastVersion} then shows the reason why they cannot start.
+	 */
+	Set<String> findWithOnlyOneOpenRun(Set<String> keys);
 
 }

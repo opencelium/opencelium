@@ -5,7 +5,6 @@ import org.springframework.context.annotation.Configuration;
 
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.dispatch.job.RunJobs;
-import io.opencelium.core.monitoring.RunService;
 import io.opencelium.core.tenant.TenantRunner;
 
 /** Makes the queue of the waiting runs with its threads. */
@@ -17,9 +16,9 @@ class RunQueueConfig {
 	 * virtual thread does not keep the JVM alive, and it takes no value of the thread that starts it.
 	 */
 	@Bean
-	RunQueue runQueue(RunService runs, RunJobs jobs, RunPlaces places, RunTurn turn, QueueSignal signal,
+	RunQueue runQueue(SecondStartRule rule, RunJobs jobs, RunPlaces places, RunTurn turn, QueueSignal signal,
 			TenantRunner tenantRunner, OpenCeliumProperties properties) {
-		return new RunQueue(runs, jobs, places, turn, signal, tenantRunner, properties.deploymentMode(),
+		return new RunQueue(rule, jobs, places, turn, signal, tenantRunner, properties.deploymentMode(),
 				Thread.ofVirtual().name("run-queue-", 0).inheritInheritableThreadLocals(false).factory());
 	}
 

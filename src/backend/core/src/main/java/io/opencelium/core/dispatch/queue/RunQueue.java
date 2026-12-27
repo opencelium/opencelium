@@ -8,6 +8,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -19,14 +20,15 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.dispatch.job.RunJobs;
 import io.opencelium.core.dispatch.shared.RunLifecyclePhases;
-import io.opencelium.core.monitoring.RunService;
+import io.opencelium.core.monitoring.WaitingRun;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.execution.engine.shared.InternalErrors;
 
 /**
  * Gives the waiting runs their turns while this process has a free place, and the run that waits longest comes first. The
  * run records in the database are the queue. So the waiting runs stay after the end of core, and each core instance can give
- * them a turn. The write of the turn decides which instance gets a run.
+ * them a turn. The write of the turn decides which instance gets a run. A run that must wait for its own workflow uses no
+ * place, and the {@link SecondStartRule} leaves it out, so it does not stop the runs after it.
  * <p>
  * 1 thread looks into the queue: after a start through this process, after the end of a run and after a turn. It also looks at
  * a short interval, because nothing tells it about a changed number of places and about the runs of another core instance.
@@ -57,7 +59,7 @@ final class RunQueue implements SmartLifecycle {
 	/** The turn of a run needs far less time, except when the database does not answer. */
 	private static final Duration LONGEST_WAIT_AT_THE_END = Duration.ofSeconds(10);
 
-	private final RunService runs;
+	private final SecondStartRule rule;
 
 	private final RunJobs jobs;
 
@@ -76,8 +78,8 @@ final class RunQueue implements SmartLifecycle {
 
 	private final Semaphore freeTurns = new Semaphore(TURNS);
 
-	/** The run ID of each run in its turn. The database can still show such a run as one without a turn. */
-	private final Set<String> inTheirTurn = ConcurrentHashMap.newKeySet();
+	/** Each turn that did not end. The database can still show its run as one without a turn. */
+	private final Set<Turn> openTurns = ConcurrentHashMap.newKeySet();
 
 	/** From the start of the Spring context to its stop. No run gets a turn before the application is ready. */
 	private volatile boolean running;
@@ -92,9 +94,9 @@ final class RunQueue implements SmartLifecycle {
 	private final Set<TenantId> failing = ConcurrentHashMap.newKeySet();
 
 	/** @param threads makes the thread of the looks and the thread of each turn; it must not keep the JVM alive */
-	RunQueue(RunService runs, RunJobs jobs, RunPlaces places, RunTurn turn, QueueSignal signal, TenantRunner tenantRunner,
-			DeploymentMode mode, ThreadFactory threads) {
-		this.runs = runs;
+	RunQueue(SecondStartRule rule, RunJobs jobs, RunPlaces places, RunTurn turn, QueueSignal signal,
+			TenantRunner tenantRunner, DeploymentMode mode, ThreadFactory threads) {
+		this.rule = rule;
 		this.jobs = jobs;
 		this.places = places;
 		this.turn = turn;
@@ -189,8 +191,16 @@ final class RunQueue implements SmartLifecycle {
 		if (needsAPlace && !places.isOneFree()) {
 			return false;
 		}
-		Optional<String> oldest = runs.findNextWaiting(Set.copyOf(inTheirTurn));
+		Optional<WaitingRun> oldest = rule.findNext(inTheirTurn(tenant));
 		return oldest.isPresent() && startTheTurn(new Turn(tenant, oldest.get()), needsAPlace);
+	}
+
+	/** Only the runs of this tenant, because a look at a tenant uses no data of another one. */
+	private Set<WaitingRun> inTheirTurn(TenantId tenant) {
+		return openTurns.stream()
+			.filter(open -> open.tenant.equals(tenant))
+			.map(open -> open.waiting)
+			.collect(Collectors.toUnmodifiableSet());
 	}
 
 	/**
@@ -208,7 +218,7 @@ final class RunQueue implements SmartLifecycle {
 			return false;
 		}
 		try {
-			inTheirTurn.add(next.run);
+			openTurns.add(next);
 			threads.newThread(next).start();
 			return true;
 		}
@@ -294,21 +304,24 @@ final class RunQueue implements SmartLifecycle {
 
 		private final TenantId tenant;
 
+		private final WaitingRun waiting;
+
 		private final String run;
 
 		/** The value for a thread that ends without a result. */
 		private TurnResult result = TurnResult.NOT_WRITTEN;
 
-		Turn(TenantId tenant, String run) {
+		Turn(TenantId tenant, WaitingRun waiting) {
 			this.tenant = tenant;
-			this.run = run;
+			this.waiting = waiting;
+			this.run = waiting.run();
 		}
 
 		/** Catches each failure, because the thread would write the text of an exception, which can hold a value of the run. */
 		@Override
 		public void run() {
 			try {
-				tenantRunner.run(tenant, () -> result = turn.give(run));
+				tenantRunner.run(tenant, () -> result = turn.give(waiting));
 			}
 			catch (RuntimeException | Error failure) {
 				log.error("The turn of the run " + run + " failed." + InternalErrors.linesOf(failure));
@@ -326,6 +339,11 @@ final class RunQueue implements SmartLifecycle {
 					places.giveBack(run);
 					yield true;
 				}
+				case WORKFLOW_RESERVED -> {
+					// A refused turn gives no signal, so no 2 refused turns can follow each other without a pause.
+					places.giveBack(run);
+					yield false;
+				}
 				case NOT_WRITTEN -> {
 					// The pause comes first: a look at this moment must not find the run again.
 					pausing = true;
@@ -333,7 +351,7 @@ final class RunQueue implements SmartLifecycle {
 					yield false;
 				}
 			};
-			inTheirTurn.remove(run);
+			openTurns.remove(this);
 			freeTurns.release();
 			if (nextLookAtOnce) {
 				signal.give();

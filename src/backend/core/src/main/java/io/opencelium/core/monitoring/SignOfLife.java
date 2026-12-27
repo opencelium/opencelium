@@ -12,7 +12,7 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * run writes a sign of life into the run record again and again, also while the run waits for the engine. A run with an old
  * sign is failed, and it stays failed. This class is the only place with the rule: a read calculates the state with it, and
  * each change of a run record after the turn has it as a condition. So no change comes after an end that a read shows
- * already.
+ * already. Only the write of this end itself has the opposite condition.
  * <p>
  * The process of a started run also stops the run when its run record takes no write any more. This stop comes more than 1
  * minute before a read shows the run as failed, as the times of the worst case show, each one after the last sign of life:
@@ -63,6 +63,17 @@ final class SignOfLife {
 		Instant limit = now.minus(LIMIT);
 		return new Criteria().orOperator(where(RunDocument.SIGN_OF_LIFE).gt(limit),
 				where(RunDocument.SIGN_OF_LIFE).is(null).and(RunDocument.STARTED_AT).gt(limit));
+	}
+
+	/**
+	 * Gives {@link #isLost(RunDocument, Instant)} as the condition of a search. It is the exact opposite of
+	 * {@link #isNotLost}, so it also matches a run record whose times are missing or have a wrong type. No comparison with a
+	 * time matches such a value.
+	 *
+	 * @return the condition that the run record of a run that had its turn and did not end must match
+	 */
+	static Criteria isLost(Instant now) {
+		return new Criteria().norOperator(isNotLost(now));
 	}
 
 }

@@ -10,7 +10,8 @@
  * workflow, stops a run or shows a run record finds the workflow with it, for an OpenCelium user with the necessary access
  * level. A start and a stop also need a sender that the database confirms. The name {@code workflow::runs} opens
  * {@code WorkflowsForRuns} to the feature that gives a run its turn, and only that feature can have the name in its list,
- * because this read examines no access level. Its result {@code WorkflowForStart} has the owner of the workflow, the
+ * because its 2 reads examine no access level. The first one tells which workflows permit only 1 open run. The result of the
+ * other one, {@code WorkflowForStart}, has the owner of the workflow, the
  * connector of each node ({@code ConnectorUse}) and the references to global variables ({@code GlobalVariableReference}),
  * which that feature examines for the owner. It also has the nodes, the order and the applied settings, which the engine
  * needs. Each other type is in a sub-package, which other features cannot use.
@@ -39,7 +40,7 @@
  * {@code variables::in-use}: it gives the workflows that use a global variable, and the workflow keys without access for
  * an OpenCelium user. For the 2 contracts, the access level view is sufficient. {@code StoredWorkflowLookup} implements
  * {@code WorkflowLookup} for the features of a run, and it reads no draft. {@code StoredWorkflowsForRuns} implements
- * {@code WorkflowsForRuns}: it reads the draft and calculates the applied settings. {@code WorkflowMove}
+ * {@code WorkflowsForRuns}: it reads the draft at a turn, and it calculates the applied settings. {@code WorkflowMove}
  * implements the contract of the name {@code user::owned-resources} with the steps of the name {@code share::move}: it
  * gives the workflows of a deleted OpenCelium user to a new owner.</li>
  * <li>{@code edit}: no entry class for other parts. It gives the order of the checks of a change, from the access to the

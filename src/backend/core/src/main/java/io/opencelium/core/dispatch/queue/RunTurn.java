@@ -1,7 +1,6 @@
 package io.opencelium.core.dispatch.queue;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -15,6 +14,8 @@ import io.opencelium.core.dispatch.job.RunJobs;
 import io.opencelium.core.monitoring.RunAtItsTurn;
 import io.opencelium.core.monitoring.RunError;
 import io.opencelium.core.monitoring.RunService;
+import io.opencelium.core.monitoring.TurnDecision;
+import io.opencelium.core.monitoring.WaitingRun;
 import io.opencelium.execution.engine.shared.InternalErrors;
 
 /**
@@ -39,6 +40,8 @@ class RunTurn {
 	private static final String INTERNAL_ERROR_MESSAGE = "Core has a defect, or its memory is not sufficient. Give the error"
 			+ " ID to the operator of OpenCelium: the application log has the cause with this ID.";
 
+	private final SecondStartRule rule;
+
 	private final RunService runs;
 
 	private final RunJobs jobs;
@@ -48,7 +51,8 @@ class RunTurn {
 	/** The database did not take the last turn. 2 runs can be in their turn at the same time. */
 	private final AtomicBoolean failing = new AtomicBoolean();
 
-	RunTurn(RunService runs, RunJobs jobs, JobMessageTransport transport) {
+	RunTurn(SecondStartRule rule, RunService runs, RunJobs jobs, JobMessageTransport transport) {
+		this.rule = rule;
 		this.runs = runs;
 		this.jobs = jobs;
 		this.transport = transport;
@@ -57,23 +61,27 @@ class RunTurn {
 	/**
 	 * Gives the run its turn. The call does nothing when the run cannot get a turn. No failure comes out of the call.
 	 *
-	 * @param run the run ID of a run of the current tenant
+	 * @param run a run of the current tenant
 	 * @return who has the run after the call
 	 */
-	TurnResult give(String run) {
-		Optional<RunAtItsTurn> atItsTurn;
+	TurnResult give(WaitingRun run) {
+		TurnDecision decision;
 		try {
-			atItsTurn = runs.giveTurn(run);
+			decision = rule.giveTurn(run);
 			failing.set(false);
 		}
 		catch (RuntimeException | Error failure) {
 			if (failing.compareAndSet(false, true)) {
-				log.error("The run " + run + " got no turn. Core tries the oldest waiting run again at a short interval."
+				log.error("The run " + run.run() + " got no turn. Core tries the oldest waiting run again at a short interval."
 						+ InternalErrors.linesOf(failure));
 			}
 			return TurnResult.NOT_WRITTEN;
 		}
-		return atItsTurn.map(this::startOrFail).orElse(TurnResult.WITHOUT_AN_ENGINE);
+		return switch (decision) {
+			case TurnDecision.Given given -> startOrFail(given.run());
+			case TurnDecision.WorkflowReserved _ -> TurnResult.WORKFLOW_RESERVED;
+			case TurnDecision.NotWaiting _ -> TurnResult.WITHOUT_AN_ENGINE;
+		};
 	}
 
 	private TurnResult startOrFail(RunAtItsTurn atItsTurn) {

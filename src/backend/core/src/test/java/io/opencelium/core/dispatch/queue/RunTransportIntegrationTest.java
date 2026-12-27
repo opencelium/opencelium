@@ -18,6 +18,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
@@ -35,6 +36,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Core gives a job message to its own engine only while the setting {@code broker.host} has no value. With a value at the
  * turn of a run, the run fails with {@code transport-not-available}, and the engine of core gets nothing. A change of the
  * setting applies to each later turn, also of a run that waits already, without a restart of core.
+ * <p>
+ * The broker host does not change the choice for the second start: with {@code wait}, a run waits for the open run of its
+ * workflow also then.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -123,6 +127,28 @@ class RunTransportIntegrationTest {
 
 		RunAssertions.assertFailed(RunRequests.awaitTheEnd(mvc, run), TRANSPORT_NOT_AVAILABLE);
 		assertThat(jobMessages.numberOf(run)).as("the job messages of the run").isZero();
+	}
+
+	/** The failed run of another workflow is the later one, so core looked at the waiting run before it. */
+	@Test
+	void readGivesTheWaitingRunWhenAnAdminSetsTheBrokerHostDuringTheOpenRunOfAWorkflowWithWait() throws JSONException {
+		String workflow = makeAWorkflowWithWait();
+		String open = RunRequests.runOf(start(workflow));
+		jobMessages.awaitTheOneOf(open);
+
+		SettingsRequests.set(mvc, BROKER_HOST, "\"rabbit.internal\"");
+		String next = RunRequests.runOf(start(workflow));
+
+		RunAssertions.assertFailed(startAndAwaitTheEnd(makeAWorkflow()), TRANSPORT_NOT_AVAILABLE);
+		assertThat(read(next)).as("the next run of the workflow with the open run").containsEntry("state", "waiting");
+		assertThat(jobMessages.runs()).as("the runs with a job message").containsExactly(open);
+	}
+
+	private String makeAWorkflowWithWait() {
+		ObjectNode workflow = WorkflowFixture.withoutARequest().put("name", "Count " + UUID.randomUUID());
+		workflow.putObject("settings").put("secondStart", "wait");
+		return WorkflowRequests.keyOf(
+				WorkflowRequests.make(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), workflow.toString()));
 	}
 
 	/** Makes a workflow with 1 raw request and with a workflow name of its own, and gives its key. */

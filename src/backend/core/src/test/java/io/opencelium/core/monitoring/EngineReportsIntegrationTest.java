@@ -254,7 +254,8 @@ class EngineReportsIntegrationTest {
 	}
 
 	private EngineReports reports(ThreadFactory writeThreads) {
-		return new EngineReports(runs, openRuns, tenantRunner, CLOCK, writeThreads);
+		return new EngineReports(runs, openRuns, tenantRunner, CLOCK, writeThreads, () -> {
+		});
 	}
 
 	/** Starts a new workflow of the default admin, and gives the run ID after the turn of the run. */
