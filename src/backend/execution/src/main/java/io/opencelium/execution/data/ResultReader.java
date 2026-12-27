@@ -54,7 +54,7 @@ final class ResultReader {
 
 	private static final JsonText EMPTY_TEXT = new JsonText("\"\"");
 
-	/** The message of a node without a response and of a run without a webhook; no path reads it. */
+	/** The message of a node without a readable response and of a run without a webhook; no path reads it. */
 	private static final ReceivedResponse NO_MESSAGE = ReceivedResponse.withoutStatusCode(Map.of(), "");
 
 	/** The result of a script is always JSON, so it is read as a body with this media type. */
@@ -83,13 +83,16 @@ final class ResultReader {
 
 	/**
 	 * @param reads    1 reference for each value that the run keeps
-	 * @param response the response that the node got; empty when it got none
+	 * @param response the response of the node that a later node can read; empty when there is none
+	 * @param failed   {@code true} when the request of the node failed
 	 * @return the result for each reference, by the key of the kept value
 	 */
-	Map<DataKey, KeptResult> read(Collection<NodeData> reads, NodeRequest request, Optional<ReceivedResponse> response) {
+	Map<DataKey, KeptResult> read(Collection<NodeData> reads, NodeRequest request, Optional<ReceivedResponse> response,
+			boolean failed) {
 		Map<DataKey, KeptResult> results = new HashMap<>();
 		try (KeptBody body = evaluations.keep(response.orElse(NO_MESSAGE))) {
-			reads.forEach(data -> results.put(DataKey.ofKeptValue(data), read(data, request, response, body)));
+			reads.forEach(
+					data -> results.put(DataKey.ofKeptValue(data), read(data, request, response, body, failed)));
 		}
 		return results;
 	}
@@ -126,7 +129,8 @@ final class ResultReader {
 	}
 
 	/** @param body the body of the response, for all references of the node */
-	private KeptResult read(NodeData data, NodeRequest request, Optional<ReceivedResponse> response, KeptBody body) {
+	private KeptResult read(NodeData data, NodeRequest request, Optional<ReceivedResponse> response, KeptBody body,
+			boolean failed) {
 		ReferencePath path = data.path();
 		return switch (data.part()) {
 			case REQUEST_PATH -> partOf(request.path(), PathSource.BODY, path);
@@ -136,6 +140,7 @@ final class ResultReader {
 			case RESPONSE_STATUS -> response.map(ResultReader::statusOf).orElse(NOT_EXECUTED);
 			case RESPONSE_HEADER -> response.map(received -> headerOf(received, path)).orElse(NOT_EXECUTED);
 			case RESPONSE_BODY -> response.map(received -> bodyOf(received, body, path)).orElse(NOT_EXECUTED);
+			case FAILED -> new Single(new JsonText(Boolean.toString(failed)));
 		};
 	}
 

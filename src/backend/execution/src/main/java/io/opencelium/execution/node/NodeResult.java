@@ -1,6 +1,7 @@
 package io.opencelium.execution.node;
 
 import java.util.List;
+import java.util.Optional;
 
 import io.opencelium.execution.path.ReceivedResponse;
 
@@ -34,16 +35,18 @@ public sealed interface NodeResult permits NodeResult.Done, NodeResult.FailedReq
 	 *                       come, and for a request that did not go out
 	 * @param code           the reason
 	 * @param message        the cause and the repair, for the OpenCelium user
-	 * @param response       the full response; {@code null} when no full response came, and for an authentication step,
-	 *                       whose response can hold a credential
+	 * @param response       the full response; {@code null} when no full response came. Also {@code null} for an authentication
+	 *                       step and for an error response that a proxy with proxy credentials can have written, because
+	 *                       such a response can hold a credential
 	 * @param filledRequest  the field {@code request} of the node with its values, for the execution data
 	 * @param lastStatusCode the status code of the last response to a request of the node itself, also of an earlier one, for
 	 *                       example for the page of a list before the failed request; {@code null} for a node without a
 	 *                       response of its own. The response to an authentication step does not count.
+	 * @param afterAPage     {@code true} when the node read a page of a list before the failed request
 	 */
 	record FailedRequest(String alias, List<Integer> round, String path, String step, Integer statusCode,
 			NodeErrorCode code, String message, ReceivedResponse response, FilledRequest filledRequest,
-			Integer lastStatusCode) implements NodeResult {
+			Integer lastStatusCode, boolean afterAPage) implements NodeResult {
 
 		/** Copies the rounds, so that the result does not change after its constructor. */
 		public FailedRequest {
@@ -54,19 +57,38 @@ public sealed interface NodeResult permits NodeResult.Done, NodeResult.FailedReq
 		public FailedRequest(String alias, List<Integer> round, String path, String step, Integer statusCode,
 				NodeErrorCode code, String message, ReceivedResponse response, FilledRequest filledRequest) {
 			this(alias, round, path, step, statusCode, code, message, response, filledRequest,
-					step == null ? statusCode : null);
+					step == null ? statusCode : null, false);
 		}
 
-		/** @return the same result with this status code of the last response of the node */
-		FailedRequest withLastStatusCode(Integer ofTheNode) {
-			return new FailedRequest(alias, round, path, step, statusCode, code, message, response, filledRequest, ofTheNode);
+		/**
+		 * @param ofTheNode the status code of the last response of the node
+		 * @param aPageCame {@code true} when the node read a page of a list before the failed request
+		 * @return the same result with what the node got before the failed request
+		 */
+		FailedRequest withTheEarlierRequests(Integer ofTheNode, boolean aPageCame) {
+			return new FailedRequest(alias, round, path, step, statusCode, code, message, response, filledRequest, ofTheNode,
+					aPageCame);
+		}
+
+		/**
+		 * Gives the response that a later node of the run can read. Only a response that itself shows the failure is one: a
+		 * status code outside {@code 2XX}, or an error condition that applies. With each other reason, the response can look
+		 * like a correct one, for example the last page before the limit of the pages. A response to a later page of a list
+		 * is none either, because a later node could take a part of the list for the full list.
+		 *
+		 * @return the full response; empty when no later node can read it, and when no full response came
+		 */
+		public Optional<ReceivedResponse> readableResponse() {
+			boolean showsTheFailure = code == NodeErrorCode.STATUS_CODE || code == NodeErrorCode.ERROR_CONDITION;
+			return showsTheFailure && !afterAPage ? Optional.ofNullable(response) : Optional.empty();
 		}
 
 		/** Without the message and the response: a log line shows a record, and the message can name a value of a filter. */
 		@Override
 		public String toString() {
 			return "FailedRequest[alias=" + alias + ", round=" + round + ", path=" + path + ", step=" + step
-					+ ", statusCode=" + statusCode + ", code=" + code + ", lastStatusCode=" + lastStatusCode + "]";
+					+ ", statusCode=" + statusCode + ", code=" + code + ", lastStatusCode=" + lastStatusCode
+					+ ", afterAPage=" + afterAPage + "]";
 		}
 
 	}

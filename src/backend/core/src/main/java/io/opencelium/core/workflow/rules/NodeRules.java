@@ -10,6 +10,7 @@ import java.util.stream.Stream;
 
 import io.opencelium.common.invoker.PlaceholderText;
 import io.opencelium.common.workflow.NodeType;
+import io.opencelium.common.workflow.OnError;
 import io.opencelium.core.workflow.rules.FieldTable.Field;
 
 import static io.opencelium.core.workflow.rules.FieldTable.Field.necessary;
@@ -256,7 +257,8 @@ final class NodeRules {
 	private static FieldTable withRequestFields(FieldTable each, Field url) {
 		return each.with(necessary("method", ValueRules::anyText), url,
 				optional("protocol", ValueRules.textWith(HTTP::equals)), optional(CONTENT_TYPE, ValueRules::anyText),
-				optional(REQUEST_VALUES, ValueRules.object(REQUEST::examine)));
+				optional(REQUEST_VALUES, ValueRules.object(REQUEST::examine)),
+				optional("onError", ValueRules.textWith(text -> OnError.of(text).isPresent())));
 	}
 
 	/** A placeholder gives the value of an item of the connector, and only an operation node has a connector. */

@@ -43,9 +43,11 @@ final class ReferenceForm {
 
 	private static final String RESULT = "result";
 
-	/** The parts that a reference can name without a path: the status code, which never has one, and a full body. */
-	private static final List<NodePart> PARTS_WITHOUT_A_PATH = List.of(NodePart.RESPONSE_STATUS, NodePart.REQUEST_BODY,
-			NodePart.RESPONSE_BODY);
+	/** The parts that are 1 number or 1 truth value, so a reference to them never has a path. */
+	private static final List<NodePart> SINGLE_VALUES = List.of(NodePart.RESPONSE_STATUS, NodePart.FAILED);
+
+	/** The parts that a reference can name with a path or without one, and then it reads the full body. */
+	private static final List<NodePart> BODIES = List.of(NodePart.REQUEST_BODY, NodePart.RESPONSE_BODY);
 
 	private ReferenceForm() {
 	}
@@ -118,8 +120,8 @@ final class ReferenceForm {
 	}
 
 	/**
-	 * A result without a path is the full result, and a body without a path is the full body. A status code is 1 number, so
-	 * it never has a path.
+	 * A result without a path is the full result, and a body without a path is the full body. A status code and
+	 * {@code failed} are 1 value, so they never have a path.
 	 */
 	private static Optional<WorkflowReference> nodeData(String alias, List<RoundSelector> rounds, String data,
 			boolean optional) {
@@ -129,12 +131,15 @@ final class ReferenceForm {
 		if (startsWithWord(data, RESULT)) {
 			return pathAfter(RESULT, data).map(path -> new ScriptResult(alias, rounds, path, optional));
 		}
-		Optional<NodePart> partInFull = PARTS_WITHOUT_A_PATH.stream().filter(part -> data.equals(part.text())).findFirst();
+		Optional<NodePart> partInFull = Arrays.stream(NodePart.values())
+			.filter(part -> SINGLE_VALUES.contains(part) || BODIES.contains(part))
+			.filter(part -> data.equals(part.text()))
+			.findFirst();
 		if (partInFull.isPresent()) {
 			return partInFull.map(part -> new NodeData(alias, rounds, part, ReferencePath.FULL_VALUE, optional));
 		}
 		return Arrays.stream(NodePart.values())
-			.filter(part -> part != NodePart.RESPONSE_STATUS && startsWithWord(data, part.text()))
+			.filter(part -> !SINGLE_VALUES.contains(part) && startsWithWord(data, part.text()))
 			.findFirst()
 			.flatMap(part -> pathAfter(part.text(), data)
 				.map(path -> new NodeData(alias, rounds, part, path, optional)));

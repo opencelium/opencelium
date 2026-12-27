@@ -44,6 +44,7 @@ import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
+import io.opencelium.execution.testsupport.fake.TestProxy;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
@@ -70,7 +71,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * errors of the nodes that continued come after it.</li>
  * <li>A later node reads with <code>{#createCI_1.failed}</code> if the request failed. It reads the error response after a
  * status code and after an error condition. It gets no part of a response after a timeout, after a failed authentication
- * step, after a list that did not come to its end, and after an error response that is larger than the size limit.</li>
+ * step, after a list that did not come to its end, after an error response that is larger than the size limit, and after
+ * an error response through a proxy with a proxy password.</li>
  * <li>Core keeps a node without the field as it is. A stored value that no save accepts stops the run before its first
  * request.</li>
  * </ul>
@@ -143,6 +145,7 @@ class RunOnErrorIntegrationTest {
 	void resetTheSettingsAndTheExternalSystem() {
 		SettingsRequests.set(mvc, "runs.max-pages", "null");
 		SettingsRequests.set(mvc, "runs.max-response-size-mb", "null");
+		SettingsRequests.set(mvc, "proxy.servers", "[]");
 		external.release();
 		external.server().resetAll();
 		external.server().stubFor(post(urlPathEqualTo(OBJECTS)).willReturn(aResponse().withStatus(201)));
@@ -269,6 +272,31 @@ class RunOnErrorIntegrationTest {
 			.containsEntry("statusCode", 404);
 		assertTheMessage("""
 				{ "failed": true, "status": null }""");
+	}
+
+	/** The proxy can write this response itself, and such a page can repeat the proxy password. */
+	@Test
+	void theLaterNodeGetsNoPartOfTheResponseWhenThe404ComesThroughAProxyWithAProxyPassword() {
+		external.server().stubFor(post(urlPathEqualTo(OBJECTS)).willReturn(okJson("{}").withStatus(404)));
+
+		try (TestProxy proxy = new TestProxy()) {
+			proxy.requireCredentials("oc-proxy", credential);
+			SettingsRequests.set(mvc, "proxy.servers", """
+					[ { "id": "main", "url": "%s", "username": "oc-proxy", "password": "%s" } ]
+					""".formatted(proxy.url(), credential));
+
+			Map<String, Object> run = run("createCI_1", createCI(CONTINUE), "notify_1", notifyWith("""
+					{ "failed": "{#createCI_1.failed}", "status": "{#createCI_1.rs.status?}",
+					  "body": "{#createCI_1.rs.body?}" }"""));
+
+			assertThat(run).as("the run record").containsEntry("state", "completed");
+			assertThat(singleErrorOf(run)).containsEntry("alias", "createCI_1")
+				.containsEntry("code", "status-code")
+				.containsEntry("statusCode", 404);
+			assertThat(proxy.requests()).as("the requests to the proxy").hasSize(2);
+		}
+		assertTheMessage("""
+				{ "failed": true, "status": null, "body": null }""");
 	}
 
 	/**

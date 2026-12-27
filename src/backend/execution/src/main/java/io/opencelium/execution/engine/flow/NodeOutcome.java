@@ -33,7 +33,7 @@ public sealed interface NodeOutcome {
 
 	/**
 	 * The request of the node failed, and the OpenCelium user accepts this failure. So the node is failed, and the flow
-	 * continues.
+	 * continues, except when the run already stops for another reason.
 	 *
 	 * @param statusCode the status code of the last response of the node; {@code null} for a node without a response
 	 * @param error      the error of the request, with the alias of the node

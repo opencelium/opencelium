@@ -15,6 +15,7 @@ The **execution data** holds the values of 1 run: the data from its start, and t
 |---|---|
 | `{#createCI_1.rs.status}`, `{#createCI_1.rs.header.$.Location}`, `{#createCI_1.rs.body.$.id}` | The status code as a number, a header as a text, a value of the response body |
 | `{#createCI_1.rq.body.$.Title}` | A part of the `request` of the node, with the value of each reference and expression |
+| `{#createCI_1.failed}` | `true` after a failed request, `false` after a correct one (workflows-run-errors spec) |
 | `{#loop_1.item.$.id}`, `{#loop_1.index}` | The element and the number of the current round. The first round is 0. |
 | `{#createCI_1[*].rs.body.$.id}` | A list with 1 value for each round |
 | `{#webhook.body.$.id}` | A value of the start data: `query`, `header` or `body` |
@@ -43,7 +44,7 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 
 | Reason | Case |
 |---|---|
-| `not-executed` | The node or its LOOP did not execute, for example in the other branch of an IF. Or it got no response. |
+| `not-executed` | The node or its LOOP did not execute, for example in the other branch of an IF. Or it has no response for the later nodes, for example after a timeout (workflows-run-errors spec). |
 | `no-round` | The LOOP does not have that round. |
 | `no-part` | The request, the response or the start data does not have that part. |
 | `no-variable` | The run has no global variable with that name (case-sensitive). |

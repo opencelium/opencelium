@@ -2,9 +2,11 @@ package io.opencelium.execution.engine.intake;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.workflow.NodeType;
+import io.opencelium.common.workflow.OnError;
 import io.opencelium.execution.engine.shared.NodePath;
 
 /**
@@ -20,6 +22,8 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 	private static final String CONNECTOR = "connector";
 
 	private static final String CONDITION = "condition";
+
+	private static final String ON_ERROR = "onError";
 
 	/** @return each node of the workflow, in the sequence of the workflow */
 	@SuppressWarnings("unchecked")
@@ -40,6 +44,23 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 	/** @return the connector key of an {@code operation} node */
 	String connector() {
 		return (String) fields.get(CONNECTOR);
+	}
+
+	/**
+	 * @return what a failed request of the node does to the run; {@link OnError#STOP} for a node without the field
+	 * @throws IllegalStateException when the field has a value that no save accepts, or when the node sends no request. The
+	 *                               message has only the alias.
+	 */
+	OnError onError() {
+		if (!fields.containsKey(ON_ERROR)) {
+			return OnError.STOP;
+		}
+		Optional<OnError> onError = switch (type()) {
+			case OPERATION, REQUEST -> fields.get(ON_ERROR) instanceof String text ? OnError.of(text) : Optional.empty();
+			case SCRIPT, IF, LOOP, PARALLEL -> Optional.empty();
+		};
+		return onError.orElseThrow(
+				() -> new IllegalStateException("The node " + alias + " has an onError that no save accepts."));
 	}
 
 	/** @return the condition of an IF node: a text with an expression, or the object of a script */

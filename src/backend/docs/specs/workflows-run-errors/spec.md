@@ -42,6 +42,7 @@ After a failure in the second page or a later page of a list, a later node gets 
 - A later node can read a response part only after the reasons `status-code` and `error-condition`, and only from a full response.
 - In each other case, the response part is a missing value with the reason `not-executed`. Examples are a timeout and `too-many-pages`.
 - A failed authentication step also gives no response part, because the response to that step can hold a credential.
+- An `http` request through a proxy with a proxy username also gives no response part after `status-code`. The proxy can write that response, and it can repeat the proxy password there.
 - A later node that reads a missing value without `?` is an incorrect node, and it stops the run. Thus an IF node must read `failed` before that node.
 
 **The run record.**
@@ -58,6 +59,7 @@ After a failure in the second page or a later page of a list, a later node gets 
 - `completed` does not tell that each node is correct. A reader of the run record must also examine `errors`.
 - An error response can have a value at the place that a later node reads. Without an IF node, the run then uses that value.
 - An error response can repeat a credential of its request, and it has no secret mark (execution-data spec). A later node can then send that credential to another address.
+- A proxy can write a `2XX` response, or a response in an `https` tunnel that it opens. If that response repeats the proxy password, a later node can read it.
 - After a failed authentication step, each later node of that connector sends the step again. An external system can lock an account after many failed authentication steps.
 
 ## Acceptance criteria

@@ -353,7 +353,7 @@ public final class NodeAction {
 			RequestEnd end = endOf(run.run(request, parts, ofTheExecution, ofThePages, stop), request, node, page > 1);
 			switch (end) {
 				case RequestEnd.Ended(NodeResult.FailedRequest failed) -> {
-					return failed.withLastStatusCode(request.lastStatusCode());
+					return failed.withTheEarlierRequests(request.lastStatusCode(), page > 1);
 				}
 				case RequestEnd.Ended(NodeResult result) -> {
 					return result;
@@ -362,7 +362,7 @@ public final class NodeAction {
 					if (page >= node.maxPages()) {
 						return new NodeResult.FailedRequest(node.alias(), node.round(), node.path(), null, last.statusCode(),
 								NodeErrorCode.TOO_MANY_PAGES, RequestMessages.ofTooManyPages(node.alias(), node.maxPages()),
-								last, node.filledRequest());
+								last, node.filledRequest(), last.statusCode(), true);
 					}
 				}
 			}

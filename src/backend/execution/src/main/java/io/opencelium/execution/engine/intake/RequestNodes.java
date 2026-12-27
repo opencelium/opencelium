@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import io.opencelium.common.transport.ReportedError;
+import io.opencelium.common.workflow.OnError;
 import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.data.NodeRequest;
@@ -23,9 +24,9 @@ import io.opencelium.execution.script.ScriptRunner;
 /**
  * Executes the {@code request} nodes and the {@code operation} nodes of 1 run for its flow: it fills a node with the values
  * of the run and with the results of its scripts, and sends it. When the node is done, the execution data of the run gets
- * the values that later nodes read. A node with an error ends the run, so no later node reads its values and the execution
- * data does not get them. The same applies to a node that the stop of the run ends, in the fill or between 2 of its
- * requests.
+ * the values that later nodes read. It also gets them when the request of the node fails and the run continues after it.
+ * Each other error of a node ends the run, so no later node reads its values and the execution data does not get them. The
+ * same applies to a node that the stop of the run ends, in the fill or between 2 of its requests.
  */
 final class RequestNodes implements NodeExecution {
 
@@ -77,17 +78,30 @@ final class RequestNodes implements NodeExecution {
 				data.nodeEnded(filled.alias(), NO_ROUND, requestOf(request), response);
 				yield new NodeOutcome.Done(response.statusCode());
 			}
-			case NodeResult.FailedRequest failed -> outcomeOf(failed);
+			case NodeResult.FailedRequest failed -> outcomeOf(failed, node.onError());
 			case NodeResult.Stopped(Integer lastStatusCode) -> new NodeOutcome.Stopped(lastStatusCode);
 			case IncorrectNode incorrect -> outcomeOf(incorrect);
 		};
 	}
 
 	/** The node and its error can have 2 status codes, for example when an authentication step fails after a page of a list. */
-	private static NodeOutcome outcomeOf(NodeResult.FailedRequest failed) {
-		return new NodeOutcome.Failed(failed.lastStatusCode(),
-				List.of(new ReportedError(failed.alias(), failed.path(), failed.code().text(), null, null, failed.step(),
-						failed.statusCode(), null, failed.message())));
+	private NodeOutcome outcomeOf(NodeResult.FailedRequest failed, OnError onError) {
+		ReportedError error = new ReportedError(failed.alias(), failed.path(), failed.code().text(), null, null,
+				failed.step(), failed.statusCode(), null, failed.message());
+		return switch (onError) {
+			case STOP -> new NodeOutcome.Failed(failed.lastStatusCode(), List.of(error));
+			case CONTINUE -> {
+				keepForTheLaterNodes(failed);
+				yield new NodeOutcome.FailedAndContinues(failed.lastStatusCode(), error);
+			}
+		};
+	}
+
+	private void keepForTheLaterNodes(NodeResult.FailedRequest failed) {
+		NodeRequest request = requestOf(failed.filledRequest());
+		failed.readableResponse()
+			.ifPresentOrElse(response -> data.nodeFailedWithResponse(failed.alias(), NO_ROUND, request, response),
+					() -> data.nodeEndedWithoutResponse(failed.alias(), NO_ROUND, request));
 	}
 
 	/** The engine sent no request, so the node has no status code. A script node never sends one. */

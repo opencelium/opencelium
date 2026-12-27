@@ -29,6 +29,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.testsupport.CoreStartup;
 import io.opencelium.core.testsupport.LocalMongo;
@@ -54,6 +55,7 @@ import static io.opencelium.core.testsupport.assertion.RunAssertions.errorsOf;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.nodesOf;
 import static org.assertj.core.api.Assertions.as;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 import static org.awaitility.Awaitility.await;
 
@@ -181,6 +183,33 @@ class RunShutdownIntegrationTest {
 		await().during(Duration.ofSeconds(1)).atMost(LONGEST_WAIT).untilAsserted(() -> assertNoRequestTo(MESSAGES));
 		assertThat(RunRequests.readAsTheDefaultAdmin(mvc, run)).as("the run record after the late response")
 			.isEqualTo(failed);
+	}
+
+	/**
+	 * {@code getTickets_1} gets the status code 404 and has the {@code onError} {@code continue}. The engine does not know the
+	 * error of the open {@code createCI_1}, but this error still comes before the one of {@code getTickets_1}.
+	 */
+	@Test
+	void closeLeavesTheErrorOfTheNodeThatContinuedAfterTheOneOfTheOpenRequest() {
+		external.server().stubFor(get(urlPathEqualTo(TICKETS)).willReturn(aResponse().withStatus(404)));
+		external.holdAnswersTo(OBJECTS);
+		ObjectNode workflow = WorkflowFixture.withASequence();
+		workflow.withObject("/draft/nodes/getTickets_1").put("onError", "continue");
+		// Its body reads the response of getTickets_1, which has no body now.
+		workflow.withObject("/draft/nodes/createCI_1").remove("request");
+		String run = startThroughTheInstance(workflow);
+		awaitTheRequestTo(OBJECTS);
+
+		CompletableFuture<Void> close = closeTheInstance();
+		assertStaysOpenFor29Seconds(close);
+		moveTheClockUntilTheEndOf(close);
+
+		Map<String, Object> failed = RunRequests.readAsTheDefaultAdmin(mvc, run);
+		assertThat(failed).as("the run record").containsEntry("state", "failed");
+		assertThat(errorsOf(failed)).as("the errors of the run")
+			.extracting(error -> error.get("code"), error -> error.get("alias"))
+			.containsExactly(tuple("process-ended", null), tuple("process-ended", "createCI_1"),
+					tuple("status-code", "getTickets_1"));
 	}
 
 	/** The clock moves only 29 seconds, so only the end of the request ends the wait of the instance. */
@@ -331,10 +360,13 @@ class RunShutdownIntegrationTest {
 	 * Makes the workflow with a workflow name of its own, and starts it through the instance of the test. Gives the run ID.
 	 */
 	private String startThroughTheInstance() {
+		return startThroughTheInstance(WorkflowFixture.withASequence());
+	}
+
+	private String startThroughTheInstance(ObjectNode body) {
 		String sessionJwt = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 		String workflow = WorkflowRequests.keyOf(WorkflowRequests.make(mvc, sessionJwt,
-				WorkflowFixture.withASequence()
-					.put("name", "Sync " + UUID.randomUUID())
+				body.put("name", "Sync " + UUID.randomUUID())
 					.toString()
 					.replace("https://api.example.com", external.url())));
 		return RunRequests.runOf(RunRequests.start(throughTheInstance, sessionJwt, workflow));

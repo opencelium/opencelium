@@ -6,7 +6,8 @@ import java.util.Objects;
 import io.opencelium.common.transport.ReportedError;
 
 /**
- * A reason why a run failed: a reason for the full run, or a reason at 1 node of the workflow.
+ * An error of a run, for the full run or at 1 node of the workflow: a reason why the run failed, an error after its stop, or
+ * the error of a node whose failure did not stop the run.
  *
  * @param code       the code of the reason, which does not change, for example {@code start-too-late}
  * @param message    the reason as a text for a person; it holds no secret and no value of a workflow

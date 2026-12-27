@@ -10,7 +10,8 @@ import io.opencelium.common.transport.RunEndState;
  *
  * @param state  the end state of the run
  * @param errors the reasons of a failed run, or the errors of a stopped run after its stop, in the order in which the flow
- *               got them; empty for a completed run
+ *               got them. After them, for each end state, the errors of the nodes whose failure did not stop the run, in the
+ *               order in which these nodes ended.
  */
 public record FlowEnd(RunEndState state, List<ReportedError> errors) {
 

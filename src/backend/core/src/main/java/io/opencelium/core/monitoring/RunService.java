@@ -484,7 +484,7 @@ public class RunService {
 	private static RunView viewOfALost(RunDocument stored) {
 		Instant endedAt = SignOfLife.lastOf(stored);
 		Map<String, RunNode> nodes = nodesOf(stored.nodes());
-		List<RunError> errors = ProcessEnded.withEachOpenNode(List.of(ProcessEnded.OF_THE_FULL_RUN), nodes);
+		List<RunError> errors = ProcessEnded.withEachOpenNode(List.of(ProcessEnded.OF_THE_FULL_RUN), nodes, Set.of());
 		if (nodes != null) {
 			nodes.replaceAll((_, node) -> node.afterTheRun(endedAt));
 		}

@@ -23,12 +23,14 @@ import io.opencelium.execution.path.Pauses;
  * <li>An IF calculates its condition, and then the entries of 1 of its 2 branches execute.</li>
  * <li>A Parallel gives each of its branches a thread of its own, and the next entry waits for the end of all of them.</li>
  * </ul>
- * The first error stops the full run, also when it is in 1 branch of a Parallel: no new node starts in any branch. Nothing
- * interrupts an open request, because nobody knows if the external system already did its work, and nothing interrupts an
- * open script. A node that is open then gets its usual result, and the run ends after it. But a node that has 1 more request
- * to send, that still calculates or whose script did not start, is stopped. The same applies to an IF whose script gives a
- * truth value after the error. An OpenCelium user, the process and the end of the longest run time can stop the run too, and
- * the same applies then.
+ * After a failed request that the OpenCelium user accepts, the node is failed, and the flow continues with the next entry.
+ * <p>
+ * The first other error stops the full run, also when it is in 1 branch of a Parallel: no new node starts in any branch.
+ * Nothing interrupts an open request, because nobody knows if the external system already did its work, and nothing
+ * interrupts an open script. A node that is open then gets its usual result, and the run ends after it. But a node that has
+ * 1 more request to send, that still calculates or whose script did not start, is stopped. The same applies to an IF whose
+ * script gives a truth value after the error. An OpenCelium user, the process and the end of the longest run time can stop
+ * the run too, and the same applies then.
  * <p>
  * An order can have very many entries that wait for nothing, for example each IF with a small condition. So each thread of
  * the flow gives the threads of the other runs time between 2 entries, but not more often than each millisecond.
@@ -67,7 +69,8 @@ public final class Flow {
 	 * @param reports    gets the start and the end of each node. The branches of a Parallel report at the same time.
 	 * @param threads    makes 1 thread for each branch of a Parallel
 	 * @param stop       the stop sign of the run, which the caller can set at each time, also before the walk. The flow sets it
-	 *                   at the first error. The nodes and the conditions use its {@link StopSign#ofTheRequests()}.
+	 *                   at the first error that stops the run. The nodes and the conditions use its
+	 *                   {@link StopSign#ofTheRequests()}.
 	 */
 	public Flow(String run, NodeExecution nodes, ConditionCalculation conditions, RunReports reports,
 			ThreadFactory threads, StopSign stop) {
@@ -81,11 +84,14 @@ public final class Flow {
 
 	/**
 	 * Executes the order and returns after the end of each node that started, also of the nodes on other threads. A run with
-	 * an error is failed. It has the first error, and also the errors of each node that was open at that moment, up to the
-	 * most errors of a run. A run that an OpenCelium user stopped before its first error is stopped, and it has the errors of
-	 * the nodes that were open at the stop. A run that its process or its longest run time stopped before its first error is
-	 * failed with the error of this stop, and then it has the errors of these nodes. But when the stop prevented nothing, the
-	 * run is completed or failed as without it.
+	 * an error that stops it is failed. It has this error, and also the errors of each node that was open at that moment, up
+	 * to the most errors of a run. A run that an OpenCelium user stopped before such an error is stopped, and it has the
+	 * errors of the nodes that were open at the stop. A run that its process or its longest run time stopped before such an
+	 * error is failed with the error of this stop, and then it has the errors of these nodes. But when the stop prevented
+	 * nothing, the run is completed or failed as without it.
+	 * <p>
+	 * A failed request that the OpenCelium user accepts does not change the end state. Its error comes after all others, also
+	 * in a completed run.
 	 * <p>
 	 * An IF is done after its condition, and a Parallel immediately, so an error in one of their entries belongs only to the
 	 * node of this entry.
@@ -138,8 +144,8 @@ public final class Flow {
 				case NodeOutcome.Done(Integer statusCode) ->
 					reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.DONE, statusCode));
 				case NodeOutcome.Failed(Integer statusCode, List<ReportedError> errors) -> fail(alias, statusCode, errors);
-				case NodeOutcome.FailedAndContinues _ ->
-					throw new UnsupportedOperationException("The flow cannot continue after a failed node yet.");
+				case NodeOutcome.FailedAndContinues(Integer statusCode, ReportedError error) ->
+					failAndContinue(alias, statusCode, error);
 				case NodeOutcome.Stopped(Integer statusCode) -> endWithoutAResult(alias, statusCode);
 			}
 			return NO_BRANCH;
@@ -184,7 +190,7 @@ public final class Flow {
 		switch (outcomeOf(decision)) {
 			case ConditionOutcome.Calculated(boolean value) -> {
 				reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.DONE, null,
-						value ? IfBranch.THEN : IfBranch.ELSE));
+						value ? IfBranch.THEN : IfBranch.ELSE, false));
 				return value ? decision.then() : decision.otherwise();
 			}
 			case ConditionOutcome.Failed(List<ReportedError> errors) -> fail(alias, null, errors);
@@ -237,6 +243,12 @@ public final class Flow {
 	private void fail(String alias, Integer statusCode, List<ReportedError> errors) {
 		stop.fail(errors);
 		reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.FAILED, statusCode));
+	}
+
+	/** Sets no stop sign, so the next entry starts, except when the run already stops for another reason. */
+	private void failAndContinue(String alias, Integer statusCode, ReportedError error) {
+		stop.addAcceptedError(error);
+		reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.FAILED, statusCode, null, true));
 	}
 
 	/** Ends a node that started, and that the stop of the run ended before its result. */

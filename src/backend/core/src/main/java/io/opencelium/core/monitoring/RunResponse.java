@@ -22,7 +22,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param endedAt     the end of the run, or {@code null}
  * @param stop        the first stop by an OpenCelium user, or {@code null}
  * @param nodes       each node by its alias, or {@code null}
- * @param errors      the reasons of a failed run, or the errors of a stopped run
+ * @param errors      the reasons of a failed run, or the errors of a stopped run, and the errors of the nodes whose failure
+ *                    did not stop the run
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(name = "Run", description = "The run record of a run. Each field is in the body, also a field with null.")
@@ -37,8 +38,9 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 		String startBefore,
 		@Schema(description = "The state of the run: waiting (the run did not start yet: it waits for its turn, or core"
 				+ " examines it and gives it to the engine), running (the engine executes the nodes, also after a stop until"
-				+ " the open requests and scripts end), completed (the run ended after its last node), failed (the run ended"
-				+ " with an error) or stopped (an OpenCelium user stopped the run). The states completed, failed and stopped"
+				+ " the open requests and scripts end), completed (the run ended after its last node;"
+				+ " errors can still have the errors of nodes with the onError continue), failed (an error stopped the run) or"
+				+ " stopped (an OpenCelium user stopped the run). The states completed, failed and stopped"
 				+ " do not change, and core does not start such a run again.") String state,
 		@Schema(description = "The time at which the engine started to execute the nodes in ISO 8601 and in UTC; null for a"
 				+ " run that did not come to this time.") String startedAt,
@@ -51,8 +53,10 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 				+ " reports the result of its examination of the workflow. During the run, the change of a node shows 2 seconds"
 				+ " later or earlier, and later than this only when the database does not accept the write.")
 		Map<String, Node> nodes,
-		@Schema(description = "The reasons of a failed run, or the errors of a stopped run after its stop, 100 or less;"
-				+ " empty for each other run.")
+		@Schema(description = "The reasons of a failed run, or the errors of a stopped run after its stop. After them,"
+				+ " also for a completed run, the errors of the nodes that failed with the onError continue, in the order in"
+				+ " which these nodes ended. All together are 100 or less, and the last errors above it are not here. Empty"
+				+ " for a run that did not end.")
 		List<Reason> errors) {
 
 	public static RunResponse of(RunView run) {
@@ -172,9 +176,9 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 	 * @param errorId    the ID of an internal error; not in the JSON form for each other reason
 	 * @param missing    the names of required items without a value; not in the JSON form when there is no name
 	 */
-	@Schema(name = "RunError", description = "An error of a run: a reason why the run failed, or an error of a node that was"
-			+ " open at the stop of the run. It never holds a value of the workflow, of the"
-			+ " run, of a connector or of a global variable.")
+	@Schema(name = "RunError", description = "An error of a run: a reason why the run failed, an error of a node that was"
+			+ " open at the stop of the run, or the error of a node with the onError continue. It never holds a value of the"
+			+ " workflow, of the run, of a connector or of a global variable.")
 	record Reason(@Schema(description = "The code of the reason. For the full run: sender-locked (the OpenCelium user who"
 			+ " started the run is locked or does not exist), owner-locked (the owner of the workflow"
 			+ " is locked or does not exist), workflow-not-found (somebody deleted the workflow before the turn of the"

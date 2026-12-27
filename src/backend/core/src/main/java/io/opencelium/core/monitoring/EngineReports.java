@@ -125,6 +125,10 @@ final class EngineReports implements RunReports {
 	public void nodeEnded(NodeEndReport end) {
 		StartedRun started = startedRuns.get(end.run());
 		if (started != null) {
+			if (end.acceptedFailure()) {
+				// Before the end of the node, so that an end of the run between the 2 calls never sees only the end.
+				started.failureIsAccepted(end.alias());
+			}
 			started.nodeEnded(end.alias(), switch (end.state()) {
 				case DONE -> NodeState.DONE;
 				case FAILED -> NodeState.FAILED;

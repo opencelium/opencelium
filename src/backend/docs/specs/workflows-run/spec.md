@@ -39,7 +39,7 @@ A run starts immediately after the engine accepts its job message, also when the
 |---|---|
 | `waiting` | The run did not start. |
 | `running` | The engine executes the run, also during the stop procedure. |
-| `completed` | The flow came to the end of `order`. |
+| `completed` | The flow came to the end of `order`. `errors` can hold the errors of nodes that continued after a failed request (workflows-run-errors spec). |
 | `failed` | An error stopped the run. `errors` holds the reasons. |
 | `stopped` | An OpenCelium user stopped the run. |
 
@@ -98,7 +98,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 - An IF node shows `done` after its condition, and a Parallel node immediately (assumption). An error in an entry belongs to its own node.
 - `statusCode` comes from the last response of the node, without the authentication steps (assumption).
 - A read shows a change 2 seconds later or earlier (assumption). If the database does not answer, the run continues, and core writes the states later. If core cannot write the run record for 4 minutes, the stop procedure fails the run with `database-lost` (assumption). Thus a `failed` run sends no new request.
-- `errors` has 100 errors or less (assumption), each with the form of the spec that gives it. It is empty until the end of the run (assumption).
+- `errors` has 100 errors or less (assumption), each with the form of the spec that gives it. It is empty until the end of the run (assumption). The errors of the nodes that continued come last.
 
 **The other errors of a run:**
 
@@ -152,7 +152,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 
 ### The stop procedure
 
-- **WRN-05** Given a node with the status code 404, when the run executes, then no later node must start.
+- **WRN-05** Given the status code 404 of a node without `continue`, when the run executes, then no later node must start.
   1. The run shows `failed`, and its error names the node.
   2. An open request of another branch ends, and its node shows `done`.
 - **WRN-06** Given an open request, when an OpenCelium user stops the run, then the engine must send no new request.
@@ -175,7 +175,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 
 ## Out of scope
 - The LOOP node.
-- `onError`, `retry` and the time limit of a node.
+- The effect of `onError` (workflows-run-errors spec), `retry` and the time limit of a node.
 - The limits of the runs and of their duration, the setting for the limit of the open nodes, and the second start.
 - The working files, and a run that continues after a restart.
 - The run log, the masking, the live view and the list of the runs.

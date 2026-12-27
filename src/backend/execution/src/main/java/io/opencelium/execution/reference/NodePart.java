@@ -1,6 +1,6 @@
 package io.opencelium.execution.reference;
 
-/** The part of the request or of the response of a node that a reference reads. */
+/** What a reference reads from a node with a request: a part of the request or of the response, or if the request failed. */
 public enum NodePart {
 
 	/** {@code rq.path}: the path parameters of the request. */
@@ -22,7 +22,10 @@ public enum NodePart {
 	RESPONSE_HEADER("rs.header"),
 
 	/** {@code rs.body}: the body of the response. */
-	RESPONSE_BODY("rs.body");
+	RESPONSE_BODY("rs.body"),
+
+	/** {@code failed}: {@code true} after a failed request of the node, and {@code false} after a correct one. */
+	FAILED("failed");
 
 	private final String text;
 

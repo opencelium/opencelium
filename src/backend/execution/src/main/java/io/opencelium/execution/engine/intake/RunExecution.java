@@ -152,8 +152,9 @@ public final class RunExecution {
 		for (WorkflowNode node : workflow) {
 			switch (node.type()) {
 				case OPERATION -> ready.put(node.alias(), new ReadyNode(preparedOf(inputs.of(node)),
-						connectors.keptValuesOf(node.connector()), connectors.secretsOf(node.connector())));
-				case REQUEST -> ready.put(node.alias(), new ReadyNode(preparedOf(inputs.of(node)), null, ofRequestNodes));
+						connectors.keptValuesOf(node.connector()), connectors.secretsOf(node.connector()), node.onError()));
+				case REQUEST -> ready.put(node.alias(),
+						new ReadyNode(preparedOf(inputs.of(node)), null, ofRequestNodes, node.onError()));
 				case SCRIPT, IF, PARALLEL -> {
 				}
 				case LOOP -> throw notFoundInTheExamination(node.alias());
