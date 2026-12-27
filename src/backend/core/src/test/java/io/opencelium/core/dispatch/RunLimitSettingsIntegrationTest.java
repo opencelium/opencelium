@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * An installation admin reads and changes the limits of a run through the settings API: 3 limits of the execution data,
  * 2 limits of the calculation of an expression, 2 limits of 1 script, the limit of the wait of a run, the limit of the
- * pages of 1 list, and the limit of the size of 1 job message. Each limit is a whole number:
+ * pages of 1 list, the limit of the size of 1 job message, and the limit of the open runs. Each limit is a whole number:
  * <ul>
  * <li>{@code runs.max-response-size-mb}, the largest body that a path reads: 1 to 100, with the default 20.</li>
  * <li>{@code runs.max-path-seconds}, the time of the evaluations of 1 answer: 1 to 60, with the default 5.</li>
@@ -43,6 +43,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <li>{@code runs.max-wait-minutes}, the longest wait of a run for its start: 1 to 10080, with the default 60.</li>
  * <li>{@code runs.max-pages}, the pages that 1 node reads: 1 to 100000, with the default 10000.</li>
  * <li>{@code runs.max-job-message-size-mb}, the size of 1 job message: 1 to 100, with the default 15.</li>
+ * <li>{@code runs.max-parallel}, the places for the open runs of each core process: 1 or more, with the default 20. The
+ * largest whole number of a setting is 2147483647.</li>
  * </ul>
  * A value outside its bounds changes nothing, and the value {@code null} resets a limit to its default. Each limit is a
  * setting of the installation: core keeps it in the installation settings, and a feature reads it without a current
@@ -83,7 +85,7 @@ class RunLimitSettingsIntegrationTest {
 	@CsvSource({ "runs.max-response-size-mb, 20", "runs.max-path-seconds, 5", "runs.max-path-memory-mb, 1000",
 			"runs.max-expression-memory-mb, 500", "runs.max-expression-seconds, 5", "runs.max-wait-minutes, 60",
 			"runs.max-pages, 10000", "runs.max-job-message-size-mb, 15",
-			"runs.max-script-seconds, 5", "runs.max-script-memory-mb, 128" })
+			"runs.max-script-seconds, 5", "runs.max-script-memory-mb, 128", "runs.max-parallel, 20" })
 	void getGivesTheDefaultOfTheLimitWhenTheDatabaseHasNoValue(String key, int defaultValue) {
 		MvcTestResult read = SettingsRequests.read(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
 
@@ -99,7 +101,8 @@ class RunLimitSettingsIntegrationTest {
 			"runs.max-wait-minutes, 10080", "runs.max-pages, 1", "runs.max-pages, 100000",
 			"runs.max-job-message-size-mb, 1", "runs.max-job-message-size-mb, 100",
 			"runs.max-script-seconds, 1", "runs.max-script-seconds, 60",
-			"runs.max-script-memory-mb, 32", "runs.max-script-memory-mb, 1000" })
+			"runs.max-script-memory-mb, 32", "runs.max-script-memory-mb, 1000", "runs.max-parallel, 1",
+			"runs.max-parallel, 2147483647" })
 	void patchGivesTheNewLimitWhenTheValueIsTheLowestOrTheHighestValidValue(String key, int value) {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 
@@ -119,7 +122,8 @@ class RunLimitSettingsIntegrationTest {
 			"runs.max-wait-minutes, 10081", "runs.max-pages, 0", "runs.max-pages, 100001",
 			"runs.max-job-message-size-mb, 0", "runs.max-job-message-size-mb, 101",
 			"runs.max-script-seconds, 0", "runs.max-script-seconds, 61",
-			"runs.max-script-memory-mb, 31", "runs.max-script-memory-mb, 1001" })
+			"runs.max-script-memory-mb, 31", "runs.max-script-memory-mb, 1001", "runs.max-parallel, 0",
+			"runs.max-parallel, -1" })
 	void patchGivesInvalidSettingsAndChangesNothingWhenTheValueIsOutsideTheBoundsOfTheLimit(String key, int value) {
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
 				changeBody(key, String.valueOf(value)));
@@ -136,7 +140,7 @@ class RunLimitSettingsIntegrationTest {
 			"runs.max-path-memory-mb, 512, 1000", "runs.max-expression-memory-mb, 50, 500",
 			"runs.max-expression-seconds, 30, 5", "runs.max-wait-minutes, 1, 60", "runs.max-pages, 500, 10000",
 			"runs.max-job-message-size-mb, 30, 15", "runs.max-script-seconds, 30, 5",
-			"runs.max-script-memory-mb, 256, 128" })
+			"runs.max-script-memory-mb, 256, 128", "runs.max-parallel, 50, 20" })
 	void patchGivesTheDefaultOfTheLimitWhenTheValueIsNull(String key, int changed, int defaultValue) {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 		assertThat(SettingsRequests.change(mvc, admin, changeBody(key, String.valueOf(changed))))
@@ -157,7 +161,7 @@ class RunLimitSettingsIntegrationTest {
 			"runs.max-expression-seconds, max-expression-seconds, 30", "runs.max-wait-minutes, max-wait-minutes, 1",
 			"runs.max-pages, max-pages, 500", "runs.max-job-message-size-mb, max-job-message-size-mb, 30",
 			"runs.max-script-seconds, max-script-seconds, 30",
-			"runs.max-script-memory-mb, max-script-memory-mb, 256" })
+			"runs.max-script-memory-mb, max-script-memory-mb, 256", "runs.max-parallel, max-parallel, 50" })
 	void patchKeepsTheLimitInTheInstallationSettingsWhenAnInstallationAdminChangesIt(String key, String name,
 			int value) {
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
@@ -178,7 +182,7 @@ class RunLimitSettingsIntegrationTest {
 			"runs.max-path-memory-mb, 1000, 512", "runs.max-expression-memory-mb, 500, 50",
 			"runs.max-expression-seconds, 5, 30", "runs.max-wait-minutes, 60, 1", "runs.max-pages, 10000, 500",
 			"runs.max-job-message-size-mb, 15, 30", "runs.max-script-seconds, 5, 30",
-			"runs.max-script-memory-mb, 128, 256" })
+			"runs.max-script-memory-mb, 128, 256", "runs.max-parallel, 20, 50" })
 	void integerGivesTheChangedLimitWithoutACurrentTenantWhenAnInstallationAdminChangedIt(String key,
 			int defaultValue, int changed) {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);

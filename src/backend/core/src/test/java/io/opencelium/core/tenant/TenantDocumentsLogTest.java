@@ -100,6 +100,15 @@ class TenantDocumentsLogTest {
 	}
 
 	@Test
+	void findFirstFieldsWritesNoValueOfTheConditionToTheLogWhenTheDataAccessLogIsAtDebug(CapturedOutput output) {
+		Optional<Document> found = atDebug(() -> documents.findFirstFields(TestDocument.class, marked(),
+				Sort.by(TestDocument.NAME), TestDocument.NAME));
+
+		assertThat(found).as("the found document").isPresent();
+		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(MARKER);
+	}
+
+	@Test
 	void findCalculatedFieldsWritesNoValueOfTheConditionToTheLogWhenTheDataAccessLogIsAtDebug(CapturedOutput output) {
 		List<Document> found = atDebug(() -> documents.findCalculatedFields(TestDocument.class, marked(),
 				Sort.by(TestDocument.NUMBER),

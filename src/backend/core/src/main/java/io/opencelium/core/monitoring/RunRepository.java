@@ -60,6 +60,24 @@ class RunRepository {
 	}
 
 	/**
+	 * Finds the run that waits longest for its turn. The time of the request gives the sequence, and for equal times the run
+	 * ID, so each core instance finds the same run. The database gives only this 1 run ID, because many runs can wait.
+	 * <p>
+	 * The condition is the one of {@link #giveTurn}. With a wider one, a run that never gets a turn could stay the first one,
+	 * and no run after it would start.
+	 *
+	 * @param at      the time of the look, in milliseconds
+	 * @param without the run IDs that the caller knows already; the method leaves them out
+	 * @return the run ID; nothing when no other run of the current tenant can get a turn
+	 */
+	Optional<String> findOldestWaiting(Instant at, Set<String> without) {
+		return documents
+			.findFirstFields(RunDocument.class, canGetItsTurn(at).and(RunDocument.ID).nin(without),
+					Sort.by(RunDocument.REQUESTED_AT, RunDocument.ID), RunDocument.ID)
+			.map(found -> found.getString(RunDocument.ID));
+	}
+
+	/**
 	 * Gives a run its turn, in 1 operation of the database. So a run gets 1 turn, also when 2 core instances try it at the
 	 * same time, and a stop or the latest start time before the turn leaves none. The turn is the first sign of life of the
 	 * run. It removes the user ID of the sender, which no later step needs. A waiting run record without this ID comes from a
@@ -73,7 +91,7 @@ class RunRepository {
 	 *                                                           then
 	 */
 	Optional<RunDocument> giveTurn(String id, Instant at) {
-		return documents.findAndModify(RunDocument.class, waitsForItsTurn(id, at).and(RunDocument.SENDER_ID).ne(null),
+		return documents.findAndModify(RunDocument.class, canGetItsTurn(at).and(RunDocument.ID).is(id),
 				new Update().set(RunDocument.TURN_AT, at)
 					.set(RunDocument.SIGN_OF_LIFE, at)
 					.unset(RunDocument.SENDER_ID));
@@ -143,7 +161,8 @@ class RunRepository {
 	 * @return {@code false} when nothing changed, because the run of the current tenant had its turn, ended or does not exist
 	 */
 	boolean stopBeforeTheTurn(String id, StopRequest stop) {
-		return documents.update(RunDocument.class, waitsForItsTurn(id, stop.requestedAt()).and(RunDocument.STOP).is(null),
+		return documents.update(RunDocument.class,
+				waitsForItsTurn(stop.requestedAt()).and(RunDocument.ID).is(id).and(RunDocument.STOP).is(null),
 				ended(new Update(), stop.requestedAt(), List.of()).set(RunDocument.STOP, StoredStop.of(stop))
 					.set(RunDocument.STATE, RunState.STOPPED.text())
 					.unset(RunDocument.SENDER_ID)) > 0;
@@ -153,11 +172,15 @@ class RunRepository {
 	 * The condition of a run without a turn at a time. It examines the latest start time, because the database keeps the
 	 * state of a run that did not get its turn before it.
 	 */
-	private static Criteria waitsForItsTurn(String id, Instant at) {
-		return where(RunDocument.ID).is(id)
-			.and(RunDocument.STATE).is(RunState.WAITING.text())
+	private static Criteria waitsForItsTurn(Instant at) {
+		return where(RunDocument.STATE).is(RunState.WAITING.text())
 			.and(RunDocument.TURN_AT).is(null)
 			.and(RunDocument.START_BEFORE).gt(at);
+	}
+
+	/** The condition of a run that can get its turn at a time: without the user ID of the sender, it gets none. */
+	private static Criteria canGetItsTurn(Instant at) {
+		return waitsForItsTurn(at).and(RunDocument.SENDER_ID).ne(null);
 	}
 
 	/**

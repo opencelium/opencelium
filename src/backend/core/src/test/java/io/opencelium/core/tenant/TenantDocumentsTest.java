@@ -48,8 +48,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * the documents of 2 tenant IDs: the test writes them with the plain template, then reads, changes and deletes them
  * through the access for the self-host tenant, also with the read and delete in 1 operation. A document of the other
  * tenant stays as it is. The read of named fields gives each matching document of the current tenant with its ID and
- * the named fields only, in the order of the sort, and it refuses a read without a field name before a query. The read
- * with calculated fields does the same, and it also gives each field that the database calculates. The read
+ * the named fields only, in the order of the sort, and it refuses a read without a field name before a query. The read of
+ * the first document does the same for only 1 document. The read with calculated fields gives each matching document, and
+ * also each field that the database calculates. The read
  * of named fields with an action gives each document to the action before it reads the documents after it, and it asks
  * the database for a small number of documents at a time, because the documents of 1 answer are in memory together. The
  * read of whole documents with an action does the same. The change of 1 document in 1 operation gives the document as it
@@ -169,6 +170,33 @@ class TenantDocumentsTest {
 		assertThat(found).extracting(document -> String.valueOf(document.get(ID)))
 			.containsExactly(first.id(), second.id());
 		assertThat(found).extracting(document -> document.getString(TestDocument.NAME)).containsExactly("a", "b");
+	}
+
+	/** The first document of all tenants is the one of the other tenant. 2 documents of the current tenant have 1 name. */
+	@Test
+	void findFirstFieldsGivesOnlyTheFirstDocumentOfTheCurrentTenantInTheOrderOfTheSort() {
+		mongo.insert(new TestDocument(null, OWN, "b", 1));
+		mongo.insert(new TestDocument(null, OWN, "a", 3));
+		TestDocument first = mongo.insert(new TestDocument(null, OWN, "a", 2));
+		mongo.insert(new TestDocument(null, OTHER, "a", 1));
+
+		Optional<Document> found = asSelfHost(() -> documents.findFirstFields(TestDocument.class, new Criteria(),
+				Sort.by(TestDocument.NAME, TestDocument.NUMBER), TestDocument.NAME));
+
+		assertThat(found).as("the found document").hasValueSatisfying(document -> {
+			assertThat(document.keySet()).as("the fields").containsExactlyInAnyOrder(ID, TestDocument.NAME);
+			assertThat(String.valueOf(document.get(ID))).isEqualTo(first.id());
+		});
+	}
+
+	@Test
+	void findFirstFieldsGivesNothingWhenOnlyAnotherTenantHasAMatchingDocument() {
+		store(OTHER, "x");
+
+		Optional<Document> found = asSelfHost(() -> documents.findFirstFields(TestDocument.class, named("x"),
+				Sort.by(TestDocument.NAME), TestDocument.NAME));
+
+		assertThat(found).as("the found document").isEmpty();
 	}
 
 	/** The first 2 characters of the name are calculated by the database, in the place of the name. */
@@ -558,6 +586,19 @@ class TenantDocumentsTest {
 
 		assertThatIllegalArgumentException().isThrownBy(() -> asSelfHost(
 				() -> documents.findFields(TestDocument.class, refusedByTheServer, Sort.by(TestDocument.NAME))));
+	}
+
+	@Test
+	void findFirstFieldsStopsBeforeAQueryWhenNoTenantIsBoundOrWhenItNamesNoField() {
+		// MongoDB refuses this condition, so a read that sends the query ends with the error of the server.
+		Criteria refusedByTheServer = where(TestDocument.NAME).is(new Document("$noSuchOperator", 1));
+		assertThatExceptionOfType(DataAccessException.class)
+				.isThrownBy(() -> mongo.find(new Query(refusedByTheServer), TestDocument.class));
+
+		assertThatExceptionOfType(NoCurrentTenantException.class).isThrownBy(() -> documents
+			.findFirstFields(TestDocument.class, refusedByTheServer, Sort.by(TestDocument.NAME), TestDocument.NAME));
+		assertThatIllegalArgumentException().isThrownBy(() -> asSelfHost(
+				() -> documents.findFirstFields(TestDocument.class, refusedByTheServer, Sort.by(TestDocument.NAME))));
 	}
 
 	@Test

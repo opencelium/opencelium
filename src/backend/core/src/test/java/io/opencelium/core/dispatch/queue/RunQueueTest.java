@@ -2,94 +2,286 @@ package io.opencelium.core.dispatch.queue;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.CountDownLatch;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.AppenderBase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InOrder;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.config.DeploymentMode;
+import io.opencelium.core.dispatch.job.RunJobs;
+import io.opencelium.core.monitoring.RunService;
+import io.opencelium.core.tenant.CurrentTenant;
+import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.tenant.TenantRunnerFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /**
- * The end of core during the turns of 2 runs. No engine has these runs yet, and the next step of the end of core stops the
- * runs of the engine. So the queue waits for the 2 turns first, and each of the runs comes to an end. A third run waits for
- * its turn, and it gets none.
+ * The looks into the run queue and what they do after a failure.
+ * <ul>
+ * <li>The first look comes when the application is ready, and none comes after the stop of the queue.</li>
+ * <li>A look can fail for 1 tenant only. The application log has a line for the first failure of each tenant, with this
+ * tenant and without the text of the exception. The next line comes only for a failure after a look without one, also when
+ * this look found no free place.</li>
+ * <li>A run gives its place back, except when the engine has it. This also applies when the places fail after they kept the
+ * run.</li>
+ * </ul>
+ * The tenants ACME and GLOBEX have their runs in the cloud mode, so 1 look asks for the runs of both of them.
  */
 @Timeout(30)
 class RunQueueTest {
 
 	private static final TenantId ACME = TenantId.of("acme");
 
-	/** Far longer than each correct step. */
+	private static final TenantId GLOBEX = TenantId.of("globex");
+
+	private static final String RUN = "00000000000000000000000000000001";
+
+	private static final String TEXT_OF_THE_FAILURE = "a value of the run";
+
+	/** Longer than the 4 seconds between 2 looks without a signal. */
 	private static final Duration LONGEST_WAIT = Duration.ofSeconds(10);
 
-	/** A stop that does not wait ends in this time. */
-	private static final Duration LOOK_AT_AN_OPEN_CALL = Duration.ofSeconds(1);
+	private final CurrentTenant currentTenant = new CurrentTenant();
+
+	private final RunService runs = mock(RunService.class);
+
+	private final RunJobs jobs = mock(RunJobs.class);
+
+	private final RunPlaces places = mock(RunPlaces.class);
 
 	private final RunTurn turn = mock(RunTurn.class);
 
-	private final RunQueue queue = new RunQueue(turn, TenantRunnerFixture.inTheCloudMode());
+	/** The tenant of each look, in the order of the looks. */
+	private final List<TenantId> looks = new CopyOnWriteArrayList<>();
 
-	private final List<String> begun = new CopyOnWriteArrayList<>();
+	/** Each tenant whose database does not answer. */
+	private final Set<TenantId> withoutADatabase = ConcurrentHashMap.newKeySet();
 
-	private final List<String> ended = new CopyOnWriteArrayList<>();
+	private final List<Thread> threads = new CopyOnWriteArrayList<>();
 
-	private final CountDownLatch endOfTheTurns = new CountDownLatch(1);
+	/** The run of ACME that has no turn yet; {@code null} without one. */
+	private volatile String waiting;
+
+	private final RunQueue queue = new RunQueue(runs, jobs, places, turn, new QueueSignal(),
+			TenantRunnerFixture.inTheCloudMode(), DeploymentMode.CLOUD, work -> {
+				Thread thread = Thread.ofVirtual().unstarted(work);
+				threads.add(thread);
+				return thread;
+			});
+
+	private final LinesOfTheQueue log = new LinesOfTheQueue();
 
 	@BeforeEach
-	void holdEachTurn() {
-		willAnswer(call -> {
-			begun.add(call.getArgument(0));
-			endOfTheTurns.await();
-			ended.add(call.getArgument(0));
-			return null;
-		}).given(turn).give(anyString());
-		queue.start();
+	void eachLookAsksForTheRunsOfItsTenant() {
+		given(jobs.reachesAnEngine()).willAnswer(_ -> {
+			looks.add(currentTenant.get());
+			return true;
+		});
+		given(places.isOneFree()).willReturn(true);
+		given(places.take(anyString())).willReturn(true);
+		given(runs.findNextWaiting(any())).willAnswer(call -> {
+			if (withoutADatabase.contains(currentTenant.get())) {
+				throw new DataAccessResourceFailureException(TEXT_OF_THE_FAILURE);
+			}
+			Set<String> inTheirTurn = call.getArgument(0);
+			return Optional.ofNullable(waiting)
+				.filter(run -> currentTenant.get().equals(ACME) && !inTheirTurn.contains(run));
+		});
+		log.start();
+		loggerOfTheQueue().addAppender(log);
 	}
 
 	@AfterEach
-	void noTurnStaysOpen() {
-		endOfTheTurns.countDown();
+	void endTheQueue() {
+		if (queue.isRunning()) {
+			queue.stop();
+		}
+		loggerOfTheQueue().detachAppender(log);
+	}
+
+	@Test
+	void startGivesNoTurnUntilTheApplicationIsReady() {
+		queue.start();
+		queue.lookForTheRunsOf(ACME);
+		assertThat(threads).as("the threads before the application is ready").isEmpty();
+
+		queue.giveTheTurnsOfAReadyApplication();
+
+		await().atMost(LONGEST_WAIT).untilAsserted(() -> assertThat(looks).as("the looks").contains(ACME));
+	}
+
+	/** The start of core fails after the start of the queue. */
+	@Test
+	void stopEndsTheQueueAndALaterReadyApplicationGetsNoTurnWhenTheApplicationWasNotReady() {
+		queue.start();
+		assertThat(queue.isRunning()).as("the queue between its start and its stop").isTrue();
+
 		queue.stop();
+		queue.giveTheTurnsOfAReadyApplication();
+
+		assertThat(queue.isRunning()).as("the queue after its stop").isFalse();
+		assertThat(threads).as("the threads").isEmpty();
 	}
 
 	@Test
-	void stopWaitsForTheRunsInTheirTurnAndGivesNoOtherRunATurnWhenARunWaits() {
-		queue.add(ACME, "run-1");
-		queue.add(ACME, "run-2");
-		queue.add(ACME, "run-3");
-		await().atMost(LONGEST_WAIT).until(() -> begun.size() == 2);
+	void aFailedLookGivesALineForTheFirstFailureOfEachTenant() {
+		withoutADatabase.addAll(Set.of(ACME, GLOBEX));
+		startWith2Tenants();
+		look();
+		look();
+		assertThat(log.tenants).as("the tenant of each line after some failures").containsExactlyInAnyOrder("acme", "globex");
 
-		CompletableFuture<Void> stop = CompletableFuture.runAsync(queue::stop);
-		await().during(LOOK_AT_AN_OPEN_CALL).atMost(LONGEST_WAIT).until(() -> !stop.isDone());
-		endOfTheTurns.countDown();
+		withoutADatabase.remove(ACME);
+		look();
+		withoutADatabase.add(ACME);
+		look();
+		look();
 
-		assertThat(stop).as("the stop after the end of the 2 turns").succeedsWithin(LONGEST_WAIT);
-		assertThat(ended).as("the runs whose turn ended before the end of the stop")
-			.containsExactlyInAnyOrder("run-1", "run-2");
-		assertThat(begun).as("the runs that got a turn").containsExactlyInAnyOrder("run-1", "run-2");
+		assertThat(log.tenants).as("the tenant of each line after a correct look and some failures of ACME")
+			.containsExactlyInAnyOrder("acme", "globex", "acme");
+		assertThat(log.texts).as("the lines")
+			.allSatisfy(text -> assertThat(text).contains(DataAccessResourceFailureException.class.getName())
+				.doesNotContain(TEXT_OF_THE_FAILURE));
 	}
 
-	/** The turn waits for all time, as with a database that does not answer. The limit of the stop is 10 seconds. */
 	@Test
-	void stopEndsAfter10SecondsWhenATurnDoesNotEnd() {
-		queue.add(ACME, "run-1");
-		await().atMost(LONGEST_WAIT).until(() -> begun.size() == 1);
+	void aFailedLookGivesALineAgainWhenALookWithoutAFreePlaceCameBefore() {
+		withoutADatabase.add(ACME);
+		startWith2Tenants();
+		look();
+		assertThat(log.tenants).as("the tenant of each line after the first failures").containsExactly("acme");
 
-		CompletableFuture<Void> stop = CompletableFuture.runAsync(queue::stop);
+		given(places.isOneFree()).willReturn(false);
+		look();
+		given(places.isOneFree()).willReturn(true);
+		look();
+		look();
 
-		await().atLeast(Duration.ofSeconds(9)).atMost(Duration.ofSeconds(14)).until(stop::isDone);
-		assertThat(ended).as("the runs whose turn ended").isEmpty();
+		assertThat(log.tenants).as("the tenant of each line after a look without a free place")
+			.containsExactly("acme", "acme");
+	}
+
+	/** Without memory, the places can keep the run and then fail. The next look gives the run its turn. */
+	@Test
+	void aRunGivesItsPlaceBackWhenThePlacesFailAtItsTurn() {
+		givenARunWaitsWhoseTurnGives(TurnResult.GIVEN_TO_THE_ENGINE);
+		given(places.take(RUN)).willThrow(new OutOfMemoryError("No memory for a place.")).willReturn(true);
+
+		startWith2Tenants();
+		look();
+		look();
+
+		InOrder order = inOrder(places, turn);
+		order.verify(places).take(RUN);
+		order.verify(places).giveBack(RUN);
+		order.verify(places).take(RUN);
+		order.verify(turn, timeout(LONGEST_WAIT.toMillis())).give(RUN);
+		verify(places, times(1)).giveBack(RUN);
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource({ "GIVEN_TO_THE_ENGINE, 0", "WITHOUT_AN_ENGINE, 1", "NOT_WRITTEN, 1" })
+	void aTurnGivesThePlaceBackExceptWhenTheEngineHasTheRun(TurnResult result, int timesBack) {
+		givenARunWaitsWhoseTurnGives(result);
+
+		startWith2Tenants();
+		await().atMost(LONGEST_WAIT).until(() -> threads.size() == 2 && threads.getLast().join(LONGEST_WAIT));
+
+		verify(turn, times(1)).give(RUN);
+		verify(places, times(timesBack)).giveBack(RUN);
+	}
+
+	/** The self-host mode knows its tenant without a start of a run, so the runs of an earlier process get their turns. */
+	@Test
+	void theFirstLookAsksForTheRunsOfTheSelfHostTenantWithoutAStart() {
+		TenantRunner anyTenant = mock(TenantRunner.class);
+		RunQueue selfHost = new RunQueue(runs, jobs, places, turn, new QueueSignal(), anyTenant,
+				DeploymentMode.SELF_HOST, Thread.ofVirtual().factory());
+
+		selfHost.start();
+		selfHost.giveTheTurnsOfAReadyApplication();
+
+		verify(anyTenant, timeout(LONGEST_WAIT.toMillis()).atLeastOnce())
+			.run(eq(TenantId.SELF_HOST), any());
+		selfHost.stop();
+		verify(anyTenant, never()).run(eq(ACME), any());
+	}
+
+	/** Returns after the first look at both tenants. */
+	private void startWith2Tenants() {
+		queue.lookForTheRunsOf(ACME);
+		queue.lookForTheRunsOf(GLOBEX);
+		queue.start();
+		queue.giveTheTurnsOfAReadyApplication();
+		await().atMost(LONGEST_WAIT).until(() -> looks.containsAll(Set.of(ACME, GLOBEX)));
+	}
+
+	/** Returns after a full look at both tenants that begins after this call. */
+	private void look() {
+		for (int number = 0; number < 2; number++) {
+			long ofAcme = looksAt(ACME);
+			long ofGlobex = looksAt(GLOBEX);
+			queue.lookForTheRunsOf(ACME);
+			await().atMost(LONGEST_WAIT).until(() -> looksAt(ACME) > ofAcme && looksAt(GLOBEX) > ofGlobex);
+		}
+	}
+
+	private long looksAt(TenantId tenant) {
+		return looks.stream().filter(tenant::equals).count();
+	}
+
+	/** 1 run of ACME. The database shows it until its turn. */
+	private void givenARunWaitsWhoseTurnGives(TurnResult result) {
+		waiting = RUN;
+		given(turn.give(RUN)).willAnswer(_ -> {
+			waiting = null;
+			return result;
+		});
+	}
+
+	private static Logger loggerOfTheQueue() {
+		return (Logger) LoggerFactory.getLogger(RunQueue.class);
+	}
+
+	/** The lines of the queue. It reads the tenant on the thread of the line, as the log pattern of the application does. */
+	private static final class LinesOfTheQueue extends AppenderBase<ILoggingEvent> {
+
+		private final List<String> tenants = new CopyOnWriteArrayList<>();
+
+		private final List<String> texts = new CopyOnWriteArrayList<>();
+
+		@Override
+		protected void append(ILoggingEvent line) {
+			tenants.add(String.valueOf(line.getMDCPropertyMap().get(TenantRunner.MDC_KEY)));
+			texts.add(line.getFormattedMessage());
+		}
+
 	}
 
 }

@@ -18,8 +18,9 @@ public interface RunStartService {
 	 * Starts a workflow of the current tenant for an OpenCelium user with the access level {@link AccessLevel#EXECUTE} or a
 	 * higher one on it. The sender needs no role and no access level on the resources that the nodes use.
 	 * <p>
-	 * The start does not wait for the turn of the run, so the result is always a run that waits. Core gives only a few turns
-	 * at the same time, in the sequence of the starts. A run without a turn is failed at its latest start time.
+	 * The start does not wait for the turn of the run, so the result is always a run that waits. The run that waits longest
+	 * gets its turn first, when a core process has a free place for an open run. A restart of core does not change this
+	 * sequence. A run without a turn is failed at its latest start time.
 	 *
 	 * @param sender the OpenCelium user who starts the workflow
 	 * @param key    the workflow key

@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
+import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.transport.RunReports;
 import io.opencelium.execution.engine.ProcessStopReason;
 import io.opencelium.execution.engine.flow.FlowEnd;
@@ -19,14 +20,16 @@ import io.opencelium.execution.secrets.RunKey;
 
 /**
  * 1 run that the intake accepted, until its end. All reports of the run go through this object to the application, so it
- * gives the run 1 end at the most, also when 2 threads end the run at the same moment:
+ * gives the run exactly 1 end, also when 2 threads end the run at the same moment:
  * <ul>
  * <li>The usual end is the report from the thread of the run.</li>
+ * <li>The JVM possibly has no memory for this report. So a report of a failed run exists before the thread starts, and the
+ * application gets it when the thread ends without another one.</li>
  * <li>At the end of its process, a run cannot wait for an open request or for its thread for all time. The thread that waits
  * for the run then ends it, and each later report from the threads of the run stops here.</li>
  * </ul>
  * Each of them gives an end to the application, also for a run whose flow never starts: nothing else tells the application
- * that such a run is over.
+ * that such a run is over. Only a run whose thread cannot start has no end here, because the caller of the intake ends it.
  */
 final class OpenRun implements RunReports {
 
@@ -40,13 +43,19 @@ final class OpenRun implements RunReports {
 
 	private final RunReports reports;
 
+	/** The error of a run whose end the engine cannot make. */
+	private final ReportedError internalError = InternalErrors.inAdvance();
+
 	/** The key of the run. The intake sets it before another thread can find this object. */
 	private RunKey key;
 
 	/** The alias of each node, for an end before the flow. The intake sets it before another thread can find this object. */
 	private List<String> nodes = List.of();
 
-	/** Open until the application has the last report of the run, or until the thread of the run is over. */
+	/** The end of the run when the engine cannot make another one. Guarded by this object. */
+	private RunEndReport endInAdvance;
+
+	/** Open until the application has the last report of the run, or until its thread did not start. */
 	private final CountDownLatch lastReport = new CountDownLatch(1);
 
 	/** Guarded by this object. */
@@ -68,9 +77,18 @@ final class OpenRun implements RunReports {
 		this.key = key;
 	}
 
-	/** Takes the alias of each node of the workflow, before the intake keeps the run. */
-	void setNodes(List<String> nodes) {
+	/**
+	 * Takes the alias of each node of the workflow, before the intake keeps the run.
+	 *
+	 * @param run the run ID
+	 */
+	synchronized void setNodes(String run, List<String> nodes) {
 		this.nodes = nodes;
+		endInAdvance = failedWithTheInternalError(run, nodes);
+	}
+
+	private RunEndReport failedWithTheInternalError(String run, List<String> nodesWithoutAStart) {
+		return new RunEndReport(run, RunEndState.FAILED, List.of(internalError), nodesWithoutAStart);
 	}
 
 	/** @return the stop sign of the run, which an OpenCelium user can set at each time */
@@ -130,30 +148,32 @@ final class OpenRun implements RunReports {
 
 	/**
 	 * Ends the run, except when its own thread already reports the end. A run whose flow did not start gets the alias of each
-	 * node in the report, because it has no other one. A failure of the report must not hold the end of the other runs.
+	 * node in the report, because it has no other one. A failure of the report must not hold the end of the other runs, so
+	 * nothing comes out of this call.
 	 * <p>
 	 * The end closes the key of the run in each case, because the thread of the run can wait for its request for a long time.
 	 * No later work of this thread needs a secret of the run.
 	 */
 	private void endNow(String run) {
+		RunEndReport end;
 		List<String> nodesWithoutAStart;
 		synchronized (this) {
+			end = endInAdvance;
 			nodesWithoutAStart = flowStarted ? List.of() : nodes;
 			if (!takeTheEnd()) {
 				return;
 			}
 		}
 		try {
-			FlowEnd end = stop.endWithOpenNodes();
-			reports.runEnded(new RunEndReport(run, end.state(), end.errors(), nodesWithoutAStart));
+			FlowEnd withOpenNodes = stop.endWithOpenNodes();
+			end = new RunEndReport(run, withOpenNodes.state(), withOpenNodes.errors(), nodesWithoutAStart);
 		}
 		catch (RuntimeException | Error failure) {
-			InternalErrors.ofRun(run, failure);
+			logTheFailure(run, failure);
 		}
-		finally {
-			key.close();
-			lastReport.countDown();
-		}
+		// Before the end, so that nobody who waits for the last report finds an open key.
+		key.close();
+		giveTheEnd(run, end);
 	}
 
 	/**
@@ -169,11 +189,49 @@ final class OpenRun implements RunReports {
 	}
 
 	/**
-	 * The thread of the run ended or never started. Only a run whose report of the end failed, or whose thread never started,
-	 * is still open here, and it gives no report after this call.
+	 * The thread of the run is at its end. A run without an end is failed now with an internal error, because no later work
+	 * ends it. This needs no new memory in the engine, and nothing comes out of the call.
+	 *
+	 * @param run the run ID
 	 */
-	void close() {
+	void endWithItsThread(String run) {
+		RunEndReport end;
+		synchronized (this) {
+			end = endInAdvance;
+			if (!takeTheEnd()) {
+				return;
+			}
+		}
+		giveTheEnd(run, end);
+	}
+
+	/** The thread of the run cannot start. The run gives no report after this call, because the caller of the intake ends it. */
+	void endWithoutAThread() {
 		if (takeTheEnd()) {
+			lastReport.countDown();
+		}
+	}
+
+	/**
+	 * Writes the cause of the internal error to the application log, for a run that its thread or this object cannot end as
+	 * usual. Nothing comes out of the call.
+	 */
+	void logTheFailure(String run, Throwable failure) {
+		InternalErrors.tryToLog(run, internalError, failure);
+	}
+
+	/**
+	 * Gives the application the end, for the only caller of {@link #takeTheEnd} that can do it. The application gets no second
+	 * report when it fails to take this one: nobody knows what it did before its failure.
+	 */
+	private void giveTheEnd(String run, RunEndReport end) {
+		try {
+			reports.runEnded(end);
+		}
+		catch (RuntimeException | Error failure) {
+			logTheFailure(run, failure);
+		}
+		finally {
 			lastReport.countDown();
 		}
 	}
@@ -196,13 +254,15 @@ final class OpenRun implements RunReports {
 
 	/**
 	 * The flow starts with this report. This object keeps its lock during the report, so that the end of the process never
-	 * ends the run at the same time.
+	 * ends the run at the same time. After this report, the end in advance names no node.
 	 */
 	@Override
 	public synchronized void runStarted(String run, List<String> nodes) {
 		if (!ended) {
+			RunEndReport afterTheStart = failedWithTheInternalError(run, List.of());
 			flowStarted = true;
 			reports.runStarted(run, nodes);
+			endInAdvance = afterTheStart;
 		}
 	}
 

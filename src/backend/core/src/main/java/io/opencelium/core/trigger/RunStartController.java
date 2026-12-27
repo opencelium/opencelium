@@ -53,8 +53,9 @@ class RunStartController {
 	@Operation(summary = "Start a workflow",
 			description = "Makes a new run of the workflow and gives its run record. The request has no body. The OpenCelium"
 					+ " user needs the access level execute on the workflow, no role, and no access level on its connectors"
-					+ " and its global variables. The new run always waits for its turn: core gives the runs their turns in"
-					+ " the sequence of the starts, only a few at the same time, and this response does not wait for them."
+					+ " and its global variables. The new run always waits for its turn, and this response does not wait for"
+					+ " it. The run that waits longest gets its turn first, as soon as a place is free. A run uses 1 place"
+					+ " from its turn to its end, and the setting runs.max-parallel gives the number of the places."
 					+ " At its turn, the run uses the last saved version of the workflow, and the access levels of the"
 					+ " owner of the workflow, whoever starts it. Core examines the sender, the owner, the connector of"
 					+ " each node and the global variables then, and gives the run to the engine. So only a later read of"

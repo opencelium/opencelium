@@ -28,12 +28,12 @@ class EngineConfig {
 
 	/**
 	 * Each run has a virtual thread of its own, so the turn of a run does not wait for the examination by the engine or for
-	 * the run. Each branch of a Parallel has one too.
+	 * the run. Each branch of a Parallel has one too. The reports of the engine also give the places of the runs back.
 	 */
 	@Bean
-	RunIntake runIntake(JobMessageOpen jobMessages, RunReports runRecords, Clock clock, RunPreparation preparation,
-			RunExecution execution) {
-		return new RunIntake(jobMessages, runRecords, clock, preparation, execution,
+	RunIntake runIntake(JobMessageOpen jobMessages, RunReports runRecords, RunPlaces places, QueueSignal signal,
+			Clock clock, RunPreparation preparation, RunExecution execution) {
+		return new RunIntake(jobMessages, new ReportsWithPlaces(runRecords, places, signal), clock, preparation, execution,
 				Thread.ofVirtual().name("run-", 0).factory());
 	}
 

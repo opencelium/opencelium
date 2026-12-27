@@ -46,7 +46,7 @@ class RunController {
 	@Operation(summary = "Read a run",
 			description = "Gives the run record to each OpenCelium user with the access level view or higher on the workflow"
 					+ " of the run. The start of a run gives no access to its run record. The username of the sender is that"
-					+ " of the start. A new run waits for its turn, and core does only a few turns at the same time. At the"
+					+ " of the start. A new run waits for its turn until a place for an open run is free. At the"
 					+ " turn, core reads the last saved version of the workflow, and the run record then shows the workflow"
 					+ " name and the revision number of this version. Core also examines the sender, the owner of the"
 					+ " workflow, the connector of each node and the global variables. With an error, the run is failed with"

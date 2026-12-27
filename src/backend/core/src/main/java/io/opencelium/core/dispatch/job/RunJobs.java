@@ -66,6 +66,16 @@ public class RunJobs {
 	}
 
 	/**
+	 * Tells if a job message can get to an engine now. While the settings have a broker host, {@link #make} refuses each run,
+	 * so the caller needs no place for a run then.
+	 *
+	 * @throws IllegalStateException when the stored value of the setting is unreadable
+	 */
+	public boolean reachesAnEngine() {
+		return settings.host(BROKER_HOST).isEmpty();
+	}
+
+	/**
 	 * @param run a run of the current tenant that got its turn
 	 * @return the job message, or why the run does not start
 	 * @throws IllegalStateException when a stored value of the workflow, a stored ACL entry of a connector or of a global
@@ -85,7 +95,7 @@ public class RunJobs {
 			return new RunJob.Refused(workflow.workflow(), errors);
 		}
 		// Before the job message, because no engine would get it.
-		if (settings.host(BROKER_HOST).isPresent()) {
+		if (!reachesAnEngine()) {
 			return refused(workflow, TRANSPORT_NOT_AVAILABLE);
 		}
 		byte[] jobMessage;

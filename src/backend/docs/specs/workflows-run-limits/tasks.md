@@ -17,14 +17,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WRL-01, WRL-03, WRL-05 (a stop before the turn). **Status:** done
 
 ## Task 4: feat(core): limit the open runs of a core process
-- **Criteria:** WRL-02, WRL-05
-- **Read:** plan: decisions 4, 7, Interfaces and contracts (the settings), Test strategy (the memory), Risks; architecture: 6.4, 6.8, decisions 13, 20, 24, 82
-- **Function:** A run without a free place waits, also after a restart, and an admin changes the number of places at runtime.
-- **Tests:** RunPlacesTest (unit), RunQueueIntegrationTest, RunQueueInstancesTest, FiftyOpenRunsTest (full application), all in `core.dispatch.queue`; RunLimitSettingsIntegrationTest (full application, `core.dispatch`)
-- **Hand test:** 1. Set `runs.max-parallel` to 1 and start 3 runs of 10 seconds; expect 1 run with `running`. 2. Set it to 2; expect 2 runs with `running`. 3. Stop core and start it; expect that the waiting run starts. 4. Run 20 and then 50 runs with a response of 1 MB; write the memory into the PR text.
-- **Size:** approximately 300 lines
-- **Depends on:** task 3
-- **Status:** open
+- **Criteria:** WRL-02, WRL-05. **Status:** done
 
 ## Task 5: feat(core): limit the waiting runs of a tenant and a workflow
 - **Criteria:** WRL-04
