@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.webmvc.test.autoconfigure.SpringBootMockMvcBuilderCustomizer;
@@ -28,9 +29,13 @@ import io.opencelium.core.testsupport.fake.RecordedJobMessages;
  * {@link #run(Map, Path, String...)} adds the data directory argument that every start needs, so a generated master
  * key never lands in the working tree. {@link #mongoUri(String)} and {@link #arg(String, String)} build the others.
  * {@link #runWithClock} also gives the application the clock of a test. {@link #runAsAnInstance} starts it as 1 more core
- * instance of the installation of a test, and {@link #mvcOf} sends requests to it.
+ * instance of the installation of a test, and {@link #mvcOf} sends requests to it. {@link #failAtTheLastStepOfAnInstance}
+ * lets such a start fail.
  */
 public final class CoreStartup {
+
+	/** The text of the exception of {@link #failAtTheLastStepOfAnInstance}. */
+	public static final String FAILURE_OF_THE_LAST_STEP = "The last step of the start failed.";
 
 	private CoreStartup() {
 	}
@@ -74,6 +79,27 @@ public final class CoreStartup {
 		application.addInitializers(context -> ((GenericApplicationContext) context).registerBean("recordedJobMessages",
 				RecordedJobMessages.class, () -> jobMessages));
 		return application.run(argsOfAnInstance(dataDir, mongoUri));
+	}
+
+	/**
+	 * Starts the application as {@link #runAsAnInstance(Clock, Path, String, RecordedJobMessages)} does, and the last step of
+	 * this start fails: the application context and its web server started, but the application is never ready. The start
+	 * throws.
+	 *
+	 * @param beforeTheFailure what the last step does before it fails, for example a wait
+	 */
+	public static void failAtTheLastStepOfAnInstance(Clock clock, Path dataDir, String mongoUri,
+			RecordedJobMessages jobMessages, Runnable beforeTheFailure) {
+		SpringApplication application = applicationWithClock(clock, Map.of());
+		application.addInitializers(context -> {
+			GenericApplicationContext beans = (GenericApplicationContext) context;
+			beans.registerBean("recordedJobMessages", RecordedJobMessages.class, () -> jobMessages);
+			beans.registerBean("failingLastStep", ApplicationRunner.class, () -> _ -> {
+				beforeTheFailure.run();
+				throw new IllegalStateException(FAILURE_OF_THE_LAST_STEP);
+			});
+		});
+		application.run(argsOfAnInstance(dataDir, mongoUri)).close();
 	}
 
 	/**

@@ -1,8 +1,10 @@
 /**
  * The start and the stop of the runs of the workflows. A start examines if the sender can start the workflow, calculates
- * the latest start time of the run, and asks the feature {@code monitoring} for the run record of a run that waits. Then the
- * queue gives the run its turn. Only 2 turns are open at the same time in a core instance, because a turn holds the full
- * workflow and its job message in memory.
+ * the latest start time of the run, and asks the feature {@code monitoring} for the run record of a run that waits. The run
+ * records are the queue, so the waiting runs stay after a restart, and each core instance can give them a turn. The run that
+ * waits longest gets its turn first, when a core instance has a free place. A run uses this place until its end, because the
+ * open runs share the memory of the process. Only 2 turns are open at the same time in a core instance, because a turn holds
+ * the full workflow and its job message in memory.
  * <p>
  * At its turn, the feature reads the last saved version of the workflow, and examines if the sender is not locked and if the
  * owner of the workflow can do the run: the owner is not locked, it can use the connector of each node and each global
@@ -18,9 +20,9 @@
  * failed now or soon. At the end of core, the queue gives no new turn, the feature lets the engine end the open runs, and
  * then it writes their last states. The feature makes the engine that runs in the process of core, and the transport to it,
  * which a turn uses only while the settings have no broker host. It also declares the installation settings with the limits
- * of a run: the longest wait for the start, the limit of the size of a job message, the limits of the execution data (the
- * values that the nodes of a run read from the results of earlier nodes), the limits of the calculation of an expression,
- * the limits of a script, and the limit of the pages of a list that 1 node reads.
+ * of the runs: the most open runs of a process, the longest wait for the start, the limit of the size of a job message, the
+ * limits of the execution data (the values that the nodes of a run read from the results of earlier nodes), the limits of
+ * the calculation of an expression, the limits of a script, and the limit of the pages of a list that 1 node reads.
  * <p>
  * <b>API for other features:</b> {@code RunStartService}, the start of 1 workflow, for each trigger. {@code RunStopService}
  * is the stop of 1 run, with its {@code RunStopResult}. The settings feature collects the setting definitions as beans, and
@@ -31,8 +33,9 @@
  * <p>
  * <b>Parts:</b>
  * <ul>
- * <li>{@code queue}: implements the start, and gives the runs their turns with {@code RunQueue} and {@code RunTurn}. It also
- * makes the engine of core and the transport to it. It uses {@code job}.</li>
+ * <li>{@code queue}: implements the start, and gives the runs their turns with {@code RunQueue} and {@code RunTurn}. It has
+ * the places of the open runs, {@code RunPlaces}. It also makes the engine of core and the transport to it. It uses
+ * {@code job}.</li>
  * <li>{@code job}, {@code RunJobs}: examines a run at its turn, which also gives the data of its connectors and global
  * variables, and makes the job message from this data.</li>
  * <li>{@code watch}: implements the stop, and has the watch of the open runs and their planned stop at the end of core.
@@ -43,7 +46,7 @@
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
-@ApplicationModule(allowedDependencies = { "auth", "authz", "connector::runs", "monitoring", "proxy::runs",
+@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "connector::runs", "monitoring", "proxy::runs",
 		"secrets::job-message", "settings", "tenant", "user::username-lookup", "variables::runs", "workflow",
 		"workflow::runs" })
 package io.opencelium.core.dispatch;

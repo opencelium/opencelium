@@ -21,10 +21,10 @@ import io.opencelium.core.workflow.WorkflowLookup;
 import io.opencelium.core.workflow.WorkflowRevision;
 
 /**
- * Starts a workflow: it keeps the run record of a run that waits, and adds the run to the {@link RunQueue}. The run record
- * comes first, so a run without a run record gets no turn. The service calculates the latest start time 1 time, from the
- * time of the request and from the setting {@value RunLimitSettings#MAX_WAIT_MINUTES}, so a later change of the setting
- * does not change it.
+ * Starts a workflow: it keeps the run record of a run that waits, and wakes the {@link RunQueue}. The run record is the place
+ * of the run in the queue, so a restart of core or a lost wake loses no run. The service calculates the latest start time
+ * 1 time, from the time of the request and from the setting {@value RunLimitSettings#MAX_WAIT_MINUTES}, so a later change of
+ * the setting does not change it.
  */
 @Service
 final class StoredRunStartService implements RunStartService {
@@ -68,7 +68,7 @@ final class StoredRunStartService implements RunStartService {
 		Duration maxWait = Duration.ofMinutes(settings.integer(RunLimitSettings.MAX_WAIT_MINUTES));
 		RunView waiting = runs.keepWaiting(workflow.key(), workflow.name(), sender.userId(), StartedBy.user(username),
 				requestedAt, requestedAt.plus(maxWait));
-		queue.add(currentTenant.get(), waiting.run());
+		queue.lookForTheRunsOf(currentTenant.get());
 		return waiting;
 	}
 

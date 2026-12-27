@@ -54,9 +54,44 @@ public final class InternalErrors {
 		return log("The node " + alias + " of the run " + run, alias, NodePath.of(alias), defect);
 	}
 
+	/**
+	 * Makes the error of a full run before the run has a defect, because the JVM possibly has no memory for {@link #ofRun}
+	 * then. The application log gets the error ID only with {@link #tryToLog}.
+	 *
+	 * @return the error of the full run, with a new error ID
+	 */
+	public static ReportedError inAdvance() {
+		return errorWith(UUID.randomUUID().toString(), null, null);
+	}
+
+	/**
+	 * Writes the cause to the application log, for an error of {@link #inAdvance}. No failure comes out of the call: without
+	 * the memory for the line, the log does not have it, and the caller can still end its run.
+	 *
+	 * @param run    the run ID
+	 * @param error  the error of the run
+	 * @param defect the exception or the fault that ended the run
+	 */
+	public static void tryToLog(String run, ReportedError error, Throwable defect) {
+		try {
+			LOG.error(lineOf("The run " + run, error.errorId(), defect));
+		}
+		catch (RuntimeException | Error _) {
+			// Nothing is left to do: a line about this failure needs the same memory.
+		}
+	}
+
 	private static ReportedError log(String place, String alias, String path, Throwable defect) {
 		String errorId = UUID.randomUUID().toString();
-		LOG.error(place + " failed with the internal error " + errorId + "." + linesOf(defect));
+		LOG.error(lineOf(place, errorId, defect));
+		return errorWith(errorId, alias, path);
+	}
+
+	private static String lineOf(String place, String errorId, Throwable defect) {
+		return place + " failed with the internal error " + errorId + "." + linesOf(defect);
+	}
+
+	private static ReportedError errorWith(String errorId, String alias, String path) {
 		return new ReportedError(alias, path, CODE, null, null, null, errorId, MESSAGE);
 	}
 

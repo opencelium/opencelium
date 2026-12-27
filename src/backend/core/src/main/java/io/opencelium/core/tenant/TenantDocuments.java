@@ -63,7 +63,7 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * documents never holds the large documents. When the named fields of all matching documents together can be too
  * large for the memory, a second form of this read gives the documents to an action, 1 after the other, and collects
  * none of them. When 1 field alone can be too large, a third form also gives fields that the database calculates, for
- * example the start of a long text.
+ * example the start of a long text. A fourth form gives only the first document in the order of the sort.
  * <p>
  * The templates of this class are not Spring beans: entity callbacks and mapping events of Spring Data do not run for
  * tenant documents. A feature that needs them, for example auditing, gives the templates the application context
@@ -154,6 +154,32 @@ public final class TenantDocuments {
 		List<Document> found = new ArrayList<>();
 		readFields(type, condition, sort, CHOSEN_BY_THE_DATABASE, found::add, fields);
 		return found;
+	}
+
+	/**
+	 * The named fields of the first document of the current tenant that matches the condition, in the order of the sort. The
+	 * database gives only this 1 document, so the number of matching documents has no effect on the memory of core.
+	 *
+	 * @param sort   the order that decides which document is the first one. Fields that 2 documents can have in common need
+	 *               a last field without equal values, else the database chooses 1 of these documents.
+	 * @param fields the names of the fields of the document type; at least 1, as in {@link #findFields}
+	 * @return the document with its field {@code _id} and the named fields that it has, and no other field; nothing when no
+	 *         document of the current tenant matches the condition
+	 * @throws IllegalArgumentException when no field is named
+	 */
+	public Optional<Document> findFirstFields(Class<? extends TenantDocument> type, Criteria condition, Sort sort,
+			String... fields) {
+		Query shape = shapeOf(sort, fields);
+		Scope scope = scope(type, condition);
+		Document projection = scope.store().mapFields(type, shape);
+		Document order = scope.store().mapSort(type, shape);
+		return Optional.ofNullable(scope.store()
+			.template()
+			.execute(type, collection -> collection.find(scope.filter())
+				.projection(projection)
+				.sort(order)
+				.limit(1)
+				.first()));
 	}
 
 	/**

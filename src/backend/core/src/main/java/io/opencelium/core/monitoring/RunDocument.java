@@ -72,6 +72,8 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 
 	static final String STATE = "state";
 
+	static final String REQUESTED_AT = "requestedAt";
+
 	static final String START_BEFORE = "startBefore";
 
 	static final String TURN_AT = "turnAt";

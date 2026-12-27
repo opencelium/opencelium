@@ -99,8 +99,9 @@ public final class RunIntake {
 	 * this first reason.
 	 * <p>
 	 * An exception or a fault of the JVM is an internal error, also in the examination and before it. The run is then failed
-	 * with {@code internal-error}. The end of the thread closes the key of the run in each case, and {@link #stopOpenRuns}
-	 * can close it earlier.
+	 * with {@code internal-error}. This also applies when the JVM has no memory for the report of the end: the call makes a
+	 * report for this case before it starts the thread. The end of the thread closes the key of the run in each case, and
+	 * {@link #stopOpenRuns} can close it earlier.
 	 * <p>
 	 * After the return of this call, {@link #stop} finds the run until its end.
 	 *
@@ -171,33 +172,28 @@ public final class RunIntake {
 
 	/**
 	 * Closes the key and forgets the run also when the thread does not start, for example without memory: only the thread
-	 * does it later.
+	 * does it later. The run gets no report then, because the caller of the intake gets the failure and ends the run.
 	 */
 	private void startThread(OpenedJobMessage accepted, OpenRun open) {
 		String run = accepted.message().run();
 		try {
 			open.setKey(accepted.key());
-			open.setNodes(List.copyOf(accepted.message().nodes().keySet()));
+			open.setNodes(run, List.copyOf(accepted.message().nodes().keySet()));
 			openRuns.put(run, open);
 			threads.newThread(() -> run(accepted, open)).start();
 		}
 		catch (RuntimeException | Error failure) {
 			accepted.key().close();
-			forget(run, open);
+			open.endWithoutAThread();
+			openRuns.remove(run, open);
 			throw failure;
 		}
 	}
 
-	/** Closes the run too, so that no wait for its end goes on without its thread. */
-	private void forget(String run, OpenRun open) {
-		open.close();
-		openRuns.remove(run, open);
-	}
-
 	/**
-	 * The work of the thread of 1 run. Each step gives its own internal error to the report of the end, so only a failure of
-	 * this report itself comes to the end of the method. The run then has no other report, and the application log has the
-	 * cause.
+	 * The work of the thread of 1 run. Each step gives its own internal error to the report of the end. Without memory, this
+	 * work can fail too, and only such a failure comes to the end of the method. The run then gets the end that exists since
+	 * its start, and the application log has the cause with the error ID of this end.
 	 */
 	private void run(OpenedJobMessage accepted, OpenRun open) {
 		String run = accepted.message().run();
@@ -205,10 +201,11 @@ public final class RunIntake {
 			executeOrEnd(accepted, open);
 		}
 		catch (RuntimeException | Error failure) {
-			InternalErrors.ofRun(run, failure);
+			open.logTheFailure(run, failure);
 		}
 		finally {
-			forget(run, open);
+			open.endWithItsThread(run);
+			openRuns.remove(run, open);
 		}
 	}
 

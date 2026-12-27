@@ -7,19 +7,23 @@ import io.opencelium.core.settings.SettingDefinition;
 import io.opencelium.core.settings.SettingType;
 
 /**
- * The installation settings with the limits of a run: for its wait, for the size of the job messages, for the execution
- * data, for the calculation of an expression, for a script, and for the pages of a list. A job message can need much memory
- * and much time of a broker. A path that a node reads can find a large body, or can need much time and memory, and so can an
- * expression on large values. A script can work without an end. A list of an external system can have pages without an end.
- * The memory of each installation has another size, so an installation admin can change each limit through the settings API.
- * The definitions are the only place of the defaults and of the bounds. 1 MB is 1,048,576 bytes.
+ * The installation settings with the limits of the runs: for the open runs, for the wait of a run, for the size of the job
+ * messages, for the execution data, for the calculation of an expression, for a script, and for the pages of a list. Many
+ * open runs together can need all memory of a process. A job message can need much memory and much time of a broker. A path
+ * that a node reads can find a large body, or can need much time and memory, and so can an expression on large values. A
+ * script can work without an end. A list of an external system can have pages without an end. The memory of each
+ * installation has another size, so an installation admin can change each limit through the settings API. The definitions
+ * are the only place of the defaults and of the bounds. 1 MB is 1,048,576 bytes.
  * <p>
- * The limit of the wait applies at the start of a run, and the limit of the job message at its turn. The job message holds
- * the other limits, and the engine applies them to this run, so a later change of a setting does not change a run that has
- * its job message.
+ * The limit of the open runs applies to each run that waits for its turn. The limit of the wait applies at the start of a
+ * run, and the limit of the job message at its turn. The job message holds the other limits, and the engine applies them to
+ * this run, so a later change of a setting does not change a run that has its job message.
  */
 @Configuration(proxyBeanMethods = false)
 public class RunLimitSettings {
+
+	/** The setting key of the most open runs of 1 process. */
+	public static final String MAX_PARALLEL = "runs.max-parallel";
 
 	/** The setting key of the longest wait of a run for its start. */
 	public static final String MAX_WAIT_MINUTES = "runs.max-wait-minutes";
@@ -50,6 +54,15 @@ public class RunLimitSettings {
 
 	/** The setting key of the most pages of a list. */
 	public static final String MAX_PAGES = "runs.max-pages";
+
+	/**
+	 * The places of each core process: the most runs that are open there at the same time. It has no upper bound of its own,
+	 * because only the operator knows the memory of the process and the size of the workflows.
+	 */
+	@Bean
+	SettingDefinition runMaxParallelSetting() {
+		return new SettingDefinition(MAX_PARALLEL, SettingType.INTEGER, 20, 1, Integer.MAX_VALUE);
+	}
 
 	/** The longest time between the request of a start and the latest start time of the run, in minutes. */
 	@Bean

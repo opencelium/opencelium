@@ -3,6 +3,7 @@ package io.opencelium.core.dispatch.queue;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -22,7 +23,8 @@ import io.opencelium.execution.engine.shared.InternalErrors;
  * has its response, and nobody else could show the error.
  * <p>
  * The application log has the class and the stack lines of an unexpected error, and never its text, which can hold a value
- * of the workflow or a credential.
+ * of the workflow or a credential. The queue tries a turn again that the database did not take. So the log has a line for the
+ * first failure of such a write, and the next line only for a failure after a successful one.
  */
 @Component
 class RunTurn {
@@ -43,6 +45,9 @@ class RunTurn {
 
 	private final JobMessageTransport transport;
 
+	/** The database did not take the last turn. 2 runs can be in their turn at the same time. */
+	private final AtomicBoolean failing = new AtomicBoolean();
+
 	RunTurn(RunService runs, RunJobs jobs, JobMessageTransport transport) {
 		this.runs = runs;
 		this.jobs = jobs;
@@ -53,20 +58,25 @@ class RunTurn {
 	 * Gives the run its turn. The call does nothing when the run cannot get a turn. No failure comes out of the call.
 	 *
 	 * @param run the run ID of a run of the current tenant
+	 * @return who has the run after the call
 	 */
-	void give(String run) {
+	TurnResult give(String run) {
 		Optional<RunAtItsTurn> atItsTurn;
 		try {
 			atItsTurn = runs.giveTurn(run);
+			failing.set(false);
 		}
 		catch (RuntimeException | Error failure) {
-			log.error("The run " + run + " got no turn." + InternalErrors.linesOf(failure));
-			return;
+			if (failing.compareAndSet(false, true)) {
+				log.error("The run " + run + " got no turn. Core tries the oldest waiting run again at a short interval."
+						+ InternalErrors.linesOf(failure));
+			}
+			return TurnResult.NOT_WRITTEN;
 		}
-		atItsTurn.ifPresent(this::startOrFail);
+		return atItsTurn.map(this::startOrFail).orElse(TurnResult.WITHOUT_AN_ENGINE);
 	}
 
-	private void startOrFail(RunAtItsTurn atItsTurn) {
+	private TurnResult startOrFail(RunAtItsTurn atItsTurn) {
 		String run = atItsTurn.run();
 		try {
 			switch (jobs.make(atItsTurn)) {
@@ -74,6 +84,7 @@ class RunTurn {
 					// Before the transport, because the engine can report the end of the run at once.
 					runs.keepWorkflow(run, ready.workflow());
 					transport.send(ready.jobMessage());
+					return TurnResult.GIVEN_TO_THE_ENGINE;
 				}
 				case RunJob.Refused refused -> {
 					runs.keepWorkflow(run, refused.workflow());
@@ -85,6 +96,7 @@ class RunTurn {
 		catch (RuntimeException | Error failure) {
 			failWithAnInternalError(run, failure);
 		}
+		return TurnResult.WITHOUT_AN_ENGINE;
 	}
 
 	private void failWithAnInternalError(String run, Throwable cause) {
