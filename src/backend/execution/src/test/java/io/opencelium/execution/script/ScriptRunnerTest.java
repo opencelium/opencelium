@@ -14,6 +14,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongFunction;
 
 import org.junit.jupiter.api.Test;
@@ -372,6 +373,13 @@ class ScriptRunnerTest {
 			catch (InterruptedException | BrokenBarrierException | TimeoutException ex) {
 				throw new IllegalStateException("The second caller did not come into the script engine.", ex);
 			}
+		}
+
+		/** No test stops the run of these scripts. */
+		@Override
+		public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs,
+				BooleanSupplier stopped) {
+			return run(script, timeZone, inputs);
 		}
 
 	}

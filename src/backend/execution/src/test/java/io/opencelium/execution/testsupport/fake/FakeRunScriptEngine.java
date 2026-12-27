@@ -3,8 +3,12 @@ package io.opencelium.execution.testsupport.fake;
 import java.time.Duration;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.LongFunction;
 
@@ -15,11 +19,15 @@ import io.opencelium.execution.script.ScriptLimits;
 import io.opencelium.execution.script.ScriptOutcome;
 import io.opencelium.execution.script.ScriptPreparation;
 import io.opencelium.execution.script.WaitBudget;
+import io.opencelium.execution.testsupport.fixture.StopPoint;
 
 /**
  * A script engine of a run that reads no JavaScript: a test gives the result of the preparation of each code, or the
  * outcome of each run. It records each call. The branches of a run can use it at the same time, and a function of the test
  * then gives the outcomes on their threads. So the function can hold a script open.
+ * <p>
+ * A test can also hold a script with {@link #holdBeforeTheStart} and {@link #holdOpen}. As in each script engine, an
+ * interrupt of the caller ends this hold with a {@link CancellationException}.
  */
 public final class FakeRunScriptEngine implements RunScriptEngine {
 
@@ -39,6 +47,12 @@ public final class FakeRunScriptEngine implements RunScriptEngine {
 	private final List<Duration> waits = new CopyOnWriteArrayList<>();
 
 	private final List<Run> runs = new CopyOnWriteArrayList<>();
+
+	/** The point of each script that waits for its start, by its code. */
+	private final Map<String, StopPoint> beforeTheStart = new ConcurrentHashMap<>();
+
+	/** The point of each script that stays open, by its code. */
+	private final Map<String, StopPoint> open = new ConcurrentHashMap<>();
 
 	private FakeRunScriptEngine(Function<String, ScriptPreparation> resultOf, Function<String, ScriptOutcome> outcomeOf) {
 		this.resultOf = resultOf;
@@ -85,6 +99,25 @@ public final class FakeRunScriptEngine implements RunScriptEngine {
 		return this;
 	}
 
+	/**
+	 * Lets each run of the code wait before its start, as when other scripts have the memory or the threads of the script
+	 * engine. The run of the script is in {@link #runs()} only after this wait.
+	 *
+	 * @return the point where the script waits until the test lets it go on
+	 */
+	public StopPoint holdBeforeTheStart(String code) {
+		return beforeTheStart.computeIfAbsent(code, _ -> new StopPoint());
+	}
+
+	/**
+	 * Holds each run of the code open after its start.
+	 *
+	 * @return the point where the script stays until the test lets it go on to its outcome
+	 */
+	public StopPoint holdOpen(String code) {
+		return open.computeIfAbsent(code, _ -> new StopPoint());
+	}
+
 	/** @return the result of the preparation of a correct code */
 	public static ScriptPreparation prepared(String code) {
 		return prepared(code, SMALL_SIZE);
@@ -105,7 +138,7 @@ public final class FakeRunScriptEngine implements RunScriptEngine {
 		return List.copyOf(waits);
 	}
 
-	/** @return each run of a script, in the order of the calls */
+	/** @return each run of a script that started, in the order of the starts */
 	public List<Run> runs() {
 		return List.copyOf(runs);
 	}
@@ -120,13 +153,39 @@ public final class FakeRunScriptEngine implements RunScriptEngine {
 	/** Reads no date, so the time zone has no effect on the outcome. */
 	@Override
 	public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs) {
+		return run(script, timeZone, inputs, () -> false);
+	}
+
+	/** Reads the stop after the wait of the script, directly before its start. */
+	@Override
+	public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs,
+			BooleanSupplier stopped) {
+		String code = ((Script) script).code();
+		stayAt(beforeTheStart.get(code));
+		if (stopped.getAsBoolean()) {
+			throw new CancellationException("The run stopped before the start of the script.");
+		}
 		Optional<String> text = inputs.apply(mostCharacters);
 		if (text.isEmpty()) {
 			return TOO_LARGE_INPUTS;
 		}
-		String code = ((Script) script).code();
 		runs.add(new Run(code, text.get()));
+		stayAt(open.get(code));
 		return outcomeOf.apply(code);
+	}
+
+	/** @param held {@code null} for a script that the test does not hold here */
+	private static void stayAt(StopPoint held) {
+		if (held == null) {
+			return;
+		}
+		try {
+			held.runUntilAnInterrupt();
+		}
+		catch (InterruptedException _) {
+			Thread.currentThread().interrupt();
+			throw new CancellationException("The caller of the script was interrupted.");
+		}
 	}
 
 	/**

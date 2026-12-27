@@ -35,7 +35,7 @@ Before task 1, a refactoring PR moves the script engine with QuickJS into its ow
 - **Hand test:** 1. Run a script node of 4 seconds with a request after it, and stop the run. 2. Read the run; expect `stopped`, `done` for the script node and `not-started` for the request. 3. Put the same script into a body and stop the run; expect `stopped` for the node and no request.
 - **Size:** approximately 200 lines
 - **Depends on:** task 5, and task 5 of workflows-run
-- **Status:** open
+- **Status:** in work
 
 ## Task 8: build(execution): deliver the license texts of the script engine
 - **Criteria:** no criterion of spec.md: decisions 3 and 4 of the plan

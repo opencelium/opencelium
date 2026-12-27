@@ -4,6 +4,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongFunction;
 
 /**
@@ -54,5 +55,18 @@ public interface RunScriptEngine {
 	 * @throws IllegalStateException as {@link ScriptEngine#check} throws it
 	 */
 	ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs);
+
+	/**
+	 * Runs a prepared script 1 time, as {@link #run(PreparedScript, ZoneId, LongFunction)} does, but only when its workflow
+	 * run is not stopped. The script engine reads the stop after the waits for the memory and for a free thread, directly
+	 * before the start of the script. A script that started comes to its end, also when the workflow run stops during it.
+	 *
+	 * @param stopped gives {@code true} when no script of the workflow run must start any more. The script engine possibly
+	 *                asks it on another thread.
+	 * @throws CancellationException also when the workflow run stopped before the start of the script. The thread of the
+	 *                               caller then has no interrupt flag.
+	 */
+	ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs,
+			BooleanSupplier stopped);
 
 }

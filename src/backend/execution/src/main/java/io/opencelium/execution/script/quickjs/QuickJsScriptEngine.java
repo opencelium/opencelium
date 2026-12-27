@@ -12,6 +12,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongFunction;
 import java.util.function.LongSupplier;
 
@@ -202,6 +203,12 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 			case WorkResult.NotStarted() ->
 				throw new IllegalStateException("A script that can wait without a limit did not start.");
 		};
+	}
+
+	@Override
+	public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs,
+			BooleanSupplier stopped) {
+		throw new UnsupportedOperationException();
 	}
 
 	/** Names the limit that a higher value helps: with little memory in the process, a higher setting changes nothing. */

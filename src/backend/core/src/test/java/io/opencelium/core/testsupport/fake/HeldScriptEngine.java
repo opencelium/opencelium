@@ -9,6 +9,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongFunction;
 
 import org.springframework.beans.factory.config.BeanPostProcessor;
@@ -119,6 +120,12 @@ public final class HeldScriptEngine implements BeanPostProcessor {
 		@Override
 		public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs) {
 			return ofTheRuns.run(script, timeZone, inputs);
+		}
+
+		@Override
+		public ScriptOutcome run(PreparedScript script, ZoneId timeZone, LongFunction<Optional<String>> inputs,
+				BooleanSupplier stopped) {
+			return ofTheRuns.run(script, timeZone, inputs, stopped);
 		}
 
 		@Override
