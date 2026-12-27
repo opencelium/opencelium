@@ -41,7 +41,8 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * a login, the access rule is the owner and the ACL entries only. The condition {@link #listCondition} leaves the rule
  * out, for the list of the resources that an OpenCelium user owns or that are shared with the user. For a run, the
  * login of the request has no effect: the run uses the access levels of the owner of the workflow, and
- * {@link #readRunOwner} takes the role of the owner from the database.
+ * {@link #readRunOwner} takes the role of the owner from the database. {@link #isSenderLocked} takes the lock state of the
+ * sender from there too.
  * <p>
  * Only an operation on the ACL entries needs the access level admin, and an ACL entry stays after the session JWT of its
  * sender expires. Thus, for an operation that needs admin, the rule "tenant admin" also reads the stored sender
@@ -191,10 +192,10 @@ public final class ResourceAccess {
 	}
 
 	/**
-	 * Reads the owner of a workflow for the checks before a run. The run uses the access levels of the owner, and another
-	 * OpenCelium user can start it, so the login of the current request has no effect on the result, also when it is the
-	 * login of the owner: the lock state and the roles come from the database of the current tenant. In the cloud mode,
-	 * core knows no lock and no role gives an access level, so it reads nothing.
+	 * Reads the owner of a workflow for the checks at the turn of a run. The run uses the access levels of the owner, and
+	 * another OpenCelium user can start it, so a login has no effect on the result, also when it is the login of the owner:
+	 * the lock state and the roles come from the database of the current tenant. In the cloud mode, core knows no lock and no
+	 * role gives an access level, so it reads nothing.
 	 *
 	 * @param ownerId the user ID of the owner of the workflow
 	 * @return the owner with its lock state and its access levels, also when the current tenant has no such OpenCelium user
@@ -206,6 +207,19 @@ public final class ResourceAccess {
 		return senders.find(ownerId)
 			.map(stored -> new RunOwner(ownerId, stored.locked(), stored.roles().contains(Roles.ADMIN)))
 			.orElseGet(() -> new RunOwner(ownerId, true, false));
+	}
+
+	/**
+	 * Tells if the sender of a run is locked, for the checks at the turn of the run: a lock must also stop the runs that the
+	 * sender started before it. The login of the current request has no effect, because a turn has none. A sender that the
+	 * current tenant does not have any more counts as locked, also one with a delete mark. No role is an exception. In the
+	 * cloud mode, core knows no lock, so it reads nothing.
+	 *
+	 * @param senderId the user ID of the OpenCelium user who started the run
+	 * @return {@code true} when the runs of the sender must not start
+	 */
+	public boolean isSenderLocked(String senderId) {
+		return deploymentMode == DeploymentMode.SELF_HOST && senders.find(senderId).map(StoredSender::locked).orElse(true);
 	}
 
 	/**

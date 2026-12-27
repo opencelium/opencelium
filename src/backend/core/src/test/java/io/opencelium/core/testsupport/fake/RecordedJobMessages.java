@@ -1,14 +1,20 @@
 package io.opencelium.core.testsupport.fake;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
 
 import org.springframework.beans.factory.config.BeanPostProcessor;
 
+import io.opencelium.common.transport.JobMessageStart;
 import io.opencelium.common.transport.JobMessageTransport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 /**
  * Stands between core and each transport of the application. It records the bytes that core gives the transport, and then
@@ -25,20 +31,43 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * }
  * </pre>
+ * Core makes the job message of a run after the response of its start. So {@link #single} and {@link #awaitTheOneOf} wait
+ * for it, and the other methods give the state of the moment.
+ * <p>
+ * A test can also hold each job message. The thread of core that gives it then waits, and with it the turn of the run.
  */
 public final class RecordedJobMessages implements BeanPostProcessor {
 
+	/** The checks and the job message of a workflow with some megabytes need a part of this time. */
+	private static final Duration LONGEST_TURN = Duration.ofSeconds(10);
+
+	/** Longer than each test class that holds a job message, and it ends, so that a failed test does not hang. */
+	private static final Duration LONGEST_HOLD = Duration.ofMinutes(5);
+
 	private final List<byte[]> ofCore = new CopyOnWriteArrayList<>();
+
+	/** The run ID of each job message that the transport took completely. */
+	private final List<String> taken = new CopyOnWriteArrayList<>();
 
 	private final List<String> stops = new CopyOnWriteArrayList<>();
 
+	private final AtomicInteger held = new AtomicInteger();
+
 	private volatile UnaryOperator<byte[]> change = UnaryOperator.identity();
 
-	/** Forgets each job message and each stop, and gives the next job messages to the transport without a change. */
+	/** Closed while a test holds the job messages. */
+	private volatile CountDownLatch gate = new CountDownLatch(0);
+
+	/**
+	 * Forgets each job message and each stop, lets each held job message go on, and gives the next ones to the transport
+	 * without a change.
+	 */
 	public void reset() {
 		ofCore.clear();
+		taken.clear();
 		stops.clear();
 		change = UnaryOperator.identity();
+		letGo();
 	}
 
 	/** @param change makes the bytes that the transport gets from the bytes of core */
@@ -46,15 +75,50 @@ public final class RecordedJobMessages implements BeanPostProcessor {
 		this.change = change;
 	}
 
-	/** @return the bytes that core made, in the order of the starts, without the change */
+	/** Holds each job message from now on, until {@link #letGo} or {@link #reset}. */
+	public void hold() {
+		gate = new CountDownLatch(1);
+	}
+
+	/** Lets each held job message go on to the transport, and holds no later one. Returns when no job message waits. */
+	public void letGo() {
+		gate.countDown();
+		await().atMost(LONGEST_TURN).until(() -> held.get() == 0);
+	}
+
+	/** @return the number of the job messages that wait for {@link #letGo} now */
+	public int held() {
+		return held.get();
+	}
+
+	/** @return the bytes that core made until now, in the order of the turns, without the change */
 	public List<byte[]> all() {
 		return List.copyOf(ofCore);
 	}
 
-	/** @return the bytes of the only start since the last reset */
+	/** @return the bytes of the only job message since the last reset, after the transport took it */
 	public byte[] single() {
+		await().atMost(LONGEST_TURN)
+			.untilAsserted(() -> assertThat(taken).as("the runs whose job message the transport took").isNotEmpty());
 		assertThat(ofCore).as("the job messages that core gave the transport").hasSize(1);
 		return ofCore.getFirst();
+	}
+
+	/**
+	 * Waits until the transport took the job message of the run. Core did its work for the turn of the run then: the checks
+	 * found no error, and the engine or the change of the test did what it does with the job message.
+	 *
+	 * @return the bytes that core made
+	 */
+	public byte[] awaitTheOneOf(String run) {
+		await().atMost(LONGEST_TURN)
+			.untilAsserted(() -> assertThat(taken).as("the runs whose job message the transport took").contains(run));
+		return ofCore.stream().filter(jobMessage -> run.equals(runOf(jobMessage))).findFirst().orElseThrow();
+	}
+
+	/** @return the number of the job messages of the run until now, also of the held ones */
+	public long numberOf(String run) {
+		return ofCore.stream().filter(jobMessage -> run.equals(runOf(jobMessage))).count();
 	}
 
 	/** @return the run ID of each stop that the transport got, in the order of the calls */
@@ -70,6 +134,24 @@ public final class RecordedJobMessages implements BeanPostProcessor {
 		return new RecordingTransport(transport);
 	}
 
+	/** The bytes of core always name their run. */
+	private static String runOf(byte[] jobMessage) {
+		return JobMessageStart.readFrom(jobMessage).orElseThrow().run();
+	}
+
+	private void awaitTheGate() {
+		held.incrementAndGet();
+		try {
+			assertThat(gate.await(LONGEST_HOLD.toSeconds(), TimeUnit.SECONDS)).as("the end of the hold").isTrue();
+		}
+		catch (InterruptedException interrupted) {
+			throw new IllegalStateException("The held job message was interrupted.", interrupted);
+		}
+		finally {
+			held.decrementAndGet();
+		}
+	}
+
 	private final class RecordingTransport implements JobMessageTransport {
 
 		private final JobMessageTransport transport;
@@ -81,7 +163,9 @@ public final class RecordedJobMessages implements BeanPostProcessor {
 		@Override
 		public void send(byte[] jobMessage) {
 			ofCore.add(jobMessage.clone());
+			awaitTheGate();
 			transport.send(change.apply(jobMessage.clone()));
+			taken.add(runOf(jobMessage));
 		}
 
 		@Override

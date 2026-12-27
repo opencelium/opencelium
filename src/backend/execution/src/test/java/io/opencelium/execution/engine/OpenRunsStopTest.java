@@ -61,7 +61,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * a run that is still open.</li>
  * <li>After the loss of the database, the call does not wait. The run ends with its last request, also later than 30
  * seconds.</li>
- * <li>A run that waits for its start sends nothing and gets no report, so it fails later at its latest start time.</li>
+ * <li>A run that waits for its start sends nothing, and it is failed with the reason too. Its application knows only from
+ * this report that the run is over.</li>
  * <li>The call stops only the runs that the application selects.</li>
  * </ul>
  * In the tests of the flow, a fake executes the nodes. In the tests of the run intake, the report of the start of a node
@@ -286,7 +287,7 @@ class OpenRunsStopTest {
 
 	/** The engine accepted the job message, and the thread of the run did no work yet. */
 	@Test
-	void stopOpenRunsSendsNothingAndReportsNothingWhenTheRunWaitsForItsStart() throws Exception {
+	void stopOpenRunsSendsNothingAndReportsTheFailedRunWhenTheRunWaitsForItsStart() throws Exception {
 		RunIntake intake = intake();
 		intake.start(core.seal(aSequence()));
 
@@ -295,7 +296,9 @@ class OpenRunsStopTest {
 		stopping.result();
 
 		assertEquals(List.of(), reports.steps(), "the reports of a start or of a node");
-		assertEquals(List.of(), reports.ended(), "the reports of an end");
+		RunEndReport end = singleEndOf(RUN);
+		assertEquals(RunEndState.FAILED, end.state());
+		assertErrors(end.errors(), "null null process-ended");
 	}
 
 	@Test

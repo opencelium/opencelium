@@ -66,7 +66,7 @@ import static org.assertj.core.api.Assertions.tuple;
 /**
  * The job message has the data of each connector of the workflow with its effective proxy, and for each node the parts of
  * its invoker operation that the engine uses. It has each secret of a connector only as a ciphertext: a value that core
- * keeps as a secret, a text whose item is protected at the start of the run, and the password of the effective proxy. A
+ * keeps as a secret, a text whose item is protected at the turn of the run, and the password of the effective proxy. A
  * run with a secret that core cannot read or decrypt fails, and the engine gets no job message. The transport gets no
  * usable bytes, so each other run waits and sends nothing.
  */
@@ -258,15 +258,15 @@ class JobMessageConnectorIntegrationTest {
 		String key = make(owner, WorkflowFixture.withNode("getStatus_1", operation(connector)));
 		damage.accept(mongo, connector);
 
-		MvcTestResult failed = start(owner, key);
+		Map<String, Object> failed = RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), key);
 
 		RunAssertions.assertFailed(failed, """
 				[ { "code": "data-not-readable" } ]
 				""");
-		assertThat(jobMessages.all()).as("the job messages of the failed start").isEmpty();
-		MvcTestResult read = RunRequests.read(mvc, owner.sessionJwt(), RunRequests.runOf(failed));
-		assertThat(read).as("the read of the run record").hasStatusOk();
-		assertThat(WorkflowRequests.fieldsOf(read)).as("the run record").isEqualTo(WorkflowRequests.fieldsOf(failed));
+		assertThat(jobMessages.all()).as("the job messages of the failed run").isEmpty();
+		MvcTestResult read = RunRequests.read(mvc, owner.sessionJwt(), (String) failed.get("run"));
+		assertThat(read).as("the read of the owner").hasStatusOk();
+		assertThat(WorkflowRequests.fieldsOf(read)).as("the read of the owner").isEqualTo(failed);
 	}
 
 	static Stream<Named<BiConsumer<MongoTemplate, String>>> secretsThatCoreCannotRead() {
@@ -359,20 +359,21 @@ class JobMessageConnectorIntegrationTest {
 					"<response status=\"200\"><errorIf contains=\"" + text + "\"/></response>"), Map.of());
 		String node = operation(connector).replace("getStatus", "listProjects");
 		RunAssertions.assertWaiting(start(owner, make(owner, WorkflowFixture.withNode("getProjects_1", node))));
+		assertThat(jobMessages.single()).as("the job message with 1 node").isNotEmpty();
 		jobMessages.reset();
 		Map<String, String> nodes = new LinkedHashMap<>();
 		IntStream.rangeClosed(1, 110).forEach(number -> nodes.put("getProjects_" + number, node));
 
 		ObjectNode workflow = WorkflowFixture.withNodes(nodes).put("name", "Sync many projects");
 
-		MvcTestResult failed = start(owner, make(owner, workflow));
+		Map<String, Object> failed = RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), make(owner, workflow));
 
 		RunAssertions.assertFailed(failed, """
 				[ { "code": "job-message-too-large" } ]
 				""");
 		assertThat((String) RunAssertions.errorsOfAFailed(failed).getFirst().get("message")).as("the message")
 			.contains("100 MB");
-		assertThat(jobMessages.all()).as("the job messages of the failed start").isEmpty();
+		assertThat(jobMessages.all()).as("the job messages of the failed run").isEmpty();
 	}
 
 	/** The invoker {@code Status Desk} with 1 more item, {@code team}. */

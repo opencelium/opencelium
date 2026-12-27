@@ -8,13 +8,13 @@ import io.opencelium.core.settings.SettingType;
 
 /**
  * The installation settings with the limits of a run: for its wait, for the size of the job messages, for the execution
- * data, for the calculation of an expression, for a script, and for the pages of a list. Many starts can use much memory
- * for their job messages. A path that a node reads can find a large body, or can need much time and memory, and so can an
+ * data, for the calculation of an expression, for a script, and for the pages of a list. A job message can need much memory
+ * and much time of a broker. A path that a node reads can find a large body, or can need much time and memory, and so can an
  * expression on large values. A script can work without an end. A list of an external system can have pages without an end.
  * The memory of each installation has another size, so an installation admin can change each limit through the settings API.
  * The definitions are the only place of the defaults and of the bounds. 1 MB is 1,048,576 bytes.
  * <p>
- * The limit of the wait and the 2 limits of the job messages apply to each new run. The job message of each new run holds
+ * The limit of the wait applies at the start of a run, and the limit of the job message at its turn. The job message holds
  * the other limits, and the engine applies them to this run, so a later change of a setting does not change a run that has
  * its job message.
  */
@@ -26,9 +26,6 @@ public class RunLimitSettings {
 
 	/** The setting key of the largest job message of 1 run. */
 	public static final String MAX_JOB_MESSAGE_SIZE_MB = "runs.max-job-message-size-mb";
-
-	/** The setting key of the largest size of the job messages of all waiting runs together. */
-	public static final String MAX_WAITING_SIZE_MB = "runs.max-waiting-size-mb";
 
 	/** The setting key of the largest body that a path reads. */
 	public static final String MAX_RESPONSE_SIZE_MB = "runs.max-response-size-mb";
@@ -64,12 +61,6 @@ public class RunLimitSettings {
 	@Bean
 	SettingDefinition runMaxJobMessageSizeSetting() {
 		return new SettingDefinition(MAX_JOB_MESSAGE_SIZE_MB, SettingType.INTEGER, 15, 1, 100);
-	}
-
-	/** The largest size of the job messages of all waiting runs of 1 core instance together, in MB. */
-	@Bean
-	SettingDefinition runMaxWaitingSizeSetting() {
-		return new SettingDefinition(MAX_WAITING_SIZE_MB, SettingType.INTEGER, 200, 10, 10_000);
 	}
 
 	/** The largest size of a body that a path reads, in MB. */

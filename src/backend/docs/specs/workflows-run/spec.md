@@ -104,11 +104,11 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 
 | Code | Case |
 |---|---|
-| `internal-error` | The engine has a defect, or the memory is not sufficient. The application log has the cause, with the `errorId` of the error. |
-| `process-ended` | The process of the engine ended during the run. |
+| `internal-error` | The engine has a defect, core has a defect at the turn of the run, or the memory is not sufficient. The application log has the cause, with the `errorId` of the error. |
+| `process-ended` | The process of the engine ended between the turn and the end of the run. |
 | `database-lost` | Core did not write the run record for 4 minutes, because the write was not possible. |
 
-**The end of the process.** A planned stop of core starts the stop procedure. The engine waits 30 seconds or less for the open requests (assumption). Then the run gets `failed` with `process-ended`. If the database does not answer, core waits 10 seconds or less for this last write (assumption). The run then gets its state as after a crash. After a crash, a run with the state `running` gets this state 5 to 6 minutes later, when a core instance is active (assumption). Each node with the state `running` gets `failed`, with 1 more error `process-ended` that has its alias. The message tells that the external system possibly got the request. After a crash, `endedAt` of the run and of these nodes is the last time at which core wrote the run record (assumption). A waiting run fails with `start-too-late` at its latest start time (workflows-run-start spec).
+**The end of the process.** At a planned stop, core first waits 10 seconds or less for the runs in their turn (assumption). Then it starts the stop procedure. The engine waits 30 seconds or less for the open requests (assumption). Then the run gets `failed` with `process-ended`. If the database does not answer, core waits 10 seconds or less for this last write (assumption). The run then gets its state as after a crash. After a crash, a run that had its turn gets this state 5 to 6 minutes later, when a core instance is active (assumption). Each node with the state `running` gets `failed`, with 1 more error `process-ended` that has its alias. The message tells that the external system possibly got the request. After a crash, `endedAt` of the run and of these nodes is the last time at which core wrote the run record (assumption). A run without a turn fails with `start-too-late` at its latest start time (workflows-run-start spec).
 
 **The protection.** No run record, response, error message or application log line holds a value of the run, a credential, a header or a body. The exceptions are the status code of a node and the branch of an IF node. At the end of a run, the engine deletes its execution data, the kept values of its authentication steps and the plaintext of its key. Core writes each state in the tenant of the run record.
 
@@ -123,7 +123,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 - After a stop, each request that went out keeps its effect in the external system.
 - A request can be open for more than 30 seconds after a planned stop. The execution data and the kept values of its run then stay in memory until the process ends.
 - An OpenCelium user with `execute` can stop a run that another OpenCelium user started. The run record keeps the username after the delete of that OpenCelium user.
-- A stop or a crash of core, or a lost database, fails each run with the state `running`, because this feature keeps no working files. The external systems can keep incomplete data. The spec of the working files repairs this.
+- A stop or a crash of core, or a lost database, fails each open run, because this feature keeps no working files. The external systems can keep incomplete data. The spec of the working files repairs this.
 - After the delete of a workflow, its run records give 404. Thus nobody can stop its open run.
 - Nothing limits the number of the runs, and the choice `secondStart` has no effect. Thus many starts can use all memory of core. The spec of the limits repairs this.
 - A workflow that moved to a new owner runs without a confirmation. Its nodes can send data of the new owner to an address of the deleted OpenCelium user. The spec of the confirmation repairs this.

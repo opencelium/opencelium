@@ -29,7 +29,7 @@ import io.opencelium.core.proxy.EffectiveProxyService;
 import io.opencelium.core.proxy.ProxyForRun;
 
 /**
- * The connectors of the nodes of a workflow at the start of a run, and the global proxy for the nodes that send a request
+ * The connectors of the nodes of a workflow at the turn of a run, and the global proxy for the nodes that send a request
  * without a connector. A run uses the access levels of the owner of the
  * workflow, whoever starts it, so the access level of the sender has no effect here. This class decrypts no secret: it
  * decides which secrets the data has, and gives their secret references. The name {@code connector::runs} opens only this
@@ -67,7 +67,7 @@ public final class RunConnectors {
 	 * the data of a connector come from the same read. A connector that is deleted before this read is not usable. After the
 	 * limit of the data, the method still examines each connector, but it keeps no more data.
 	 *
-	 * @param run               the state of this start, the same for each call
+	 * @param run               the state of this turn, the same for each call
 	 * @param connectorKeys     the connector keys of some nodes, some hundreds or less; no key makes no query
 	 * @param maxNameCharacters the most characters that the names of the missing items of 1 connector can have together
 	 * @return the result of each connector key of the list, by connector key
@@ -95,9 +95,9 @@ public final class RunConnectors {
 
 	/**
 	 * The global proxy for the raw request nodes, which have no connector. It comes from the same read as the one of each
-	 * connector of this start that inherits it, so a change of the setting during the start never gives 1 run 2 versions.
+	 * connector of this turn that inherits it, so a change of the setting during the turn never gives 1 run 2 versions.
 	 *
-	 * @param run the state of this start, the same as for its connectors
+	 * @param run the state of this turn, the same as for its connectors
 	 * @return the global proxy of the current tenant with the secret reference of its password; empty when the tenant has
 	 *         none
 	 */

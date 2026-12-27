@@ -12,8 +12,8 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * The bodies of a workflow for a test: a workflow with each node type except a script, a workflow with a raw request at
  * each place of an order, a workflow with 3 raw requests in sequence, a workflow with an IF and a Parallel, a workflow with
- * each setting, and a workflow with the nodes that a test gives. A body is a JSON tree, so that a test adds, changes or
- * removes a part before it sends the body with {@code toString()}.
+ * each setting, a workflow without a request, and a workflow with the nodes that a test gives. A body is a JSON tree, so
+ * that a test adds, changes or removes a part before it sends the body with {@code toString()}.
  */
 public final class WorkflowFixture {
 
@@ -260,6 +260,14 @@ public final class WorkflowFixture {
 				""");
 		workflow.set("settings", JSON.readTree(settings));
 		return workflow;
+	}
+
+	/**
+	 * A correct workflow with 1 node, the IF {@code if_1} without a node in its branches. A run of it is completed without a
+	 * request.
+	 */
+	public static ObjectNode withoutARequest() {
+		return withNode("if_1", "{ \"type\": \"if\", \"condition\": \"1 == 1\" }");
 	}
 
 	/**

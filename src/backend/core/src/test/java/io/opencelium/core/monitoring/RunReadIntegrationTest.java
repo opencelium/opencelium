@@ -3,6 +3,7 @@ package io.opencelium.core.monitoring;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -43,21 +44,24 @@ import static org.assertj.core.api.Assertions.assertThat;
  * An OpenCelium user reads a run record with {@code GET /api/runs/{run}}.
  * <ul>
  * <li>With the access level {@code view} or a higher one on the workflow of the run, the reader gets the status code 200
- * and the same fields as the response of the start, also after a change of the workflow and after the delete of the
- * sender.</li>
+ * and the same fields as the response of the start, also after the delete of the sender. The run record also has the
+ * revision number of the workflow at the turn of the run. A later change of the workflow does not change it.</li>
  * <li>Without access to the workflow, the reader gets the status code 404 and {@code run-not-found}, the same response as
  * for a run ID that no run has. The sender of the start has no access of its own. After the delete of the workflow, its
  * run records do not exist, also for the tenant admin. A run record of another tenant does not exist.</li>
  * <li>A stored run record that core cannot read gives the status code 500 and {@code read-failed}.</li>
  * </ul>
- * The engine gets no job message, so each run waits, and only the fields of its start are in its run record. The clock of
- * the application stands still, at a time with 9 digits after the second: the database keeps only 3 of them.
+ * Each run had its turn before the read. The engine gets no job message, so the run still waits, and its run record has
+ * only the fields of its start and the revision number. The clock of the application stands still, at a time with 9 digits
+ * after the second: the database keeps only 3 of them.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
 class RunReadIntegrationTest {
 
 	private static final MutableClock CLOCK = new MutableClock(Instant.parse("2030-01-02T02:00:00.123456789Z"));
+
+	private static final SilentTransport TRANSPORT = new SilentTransport();
 
 	private static final String NOT_FOUND = "run-not-found";
 
@@ -86,7 +90,7 @@ class RunReadIntegrationTest {
 	JobMessageTransport jobMessageTransport;
 
 	static JobMessageTransport jobMessageTransport() {
-		return new SilentTransport();
+		return TRANSPORT;
 	}
 
 	@Autowired
@@ -104,12 +108,13 @@ class RunReadIntegrationTest {
 	@Test
 	void readGivesTheFieldsOfTheStartWhenTheOwnerReadsItsRun() {
 		LoggedInUser owner = aMember();
-		MvcTestResult start = start(owner, make(owner));
+		String key = make(owner);
+		MvcTestResult start = start(owner, key);
 
 		MvcTestResult read = RunRequests.read(mvc, owner.sessionJwt(), RunRequests.runOf(start));
 
 		assertThat(read).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
-		assertThat(WorkflowRequests.fieldsOf(read)).isEqualTo(WorkflowRequests.fieldsOf(start));
+		assertThat(WorkflowRequests.fieldsOf(read)).isEqualTo(fieldsAfterTheTurnOf(start, key));
 	}
 
 	@ParameterizedTest(name = "for everyone: {0}, {1}")
@@ -125,20 +130,21 @@ class RunReadIntegrationTest {
 		MvcTestResult read = RunRequests.read(mvc, reader.sessionJwt(), RunRequests.runOf(start));
 
 		assertThat(read).hasStatusOk();
-		assertThat(WorkflowRequests.fieldsOf(read)).isEqualTo(WorkflowRequests.fieldsOf(start));
+		assertThat(WorkflowRequests.fieldsOf(read)).isEqualTo(fieldsAfterTheTurnOf(start, key));
 	}
 
 	/** The workflow has no ACL entry, so only the role {@code ADMIN} gives the reader the access. */
 	@Test
 	void readGivesTheFieldsOfTheStartWhenTheTenantAdminReadsTheRunOfAnotherOwner() {
 		LoggedInUser owner = aMember();
-		MvcTestResult start = start(owner, make(owner));
+		String key = make(owner);
+		MvcTestResult start = start(owner, key);
 
 		MvcTestResult read = RunRequests.read(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
 				RunRequests.runOf(start));
 
 		assertThat(read).hasStatusOk();
-		assertThat(WorkflowRequests.fieldsOf(read)).isEqualTo(WorkflowRequests.fieldsOf(start));
+		assertThat(WorkflowRequests.fieldsOf(read)).isEqualTo(fieldsAfterTheTurnOf(start, key));
 	}
 
 	/** The test removes the run record after the first read, so the 2 responses for 1 run ID can be equal. */
@@ -205,7 +211,7 @@ class RunReadIntegrationTest {
 	}
 
 	@Test
-	void readGivesTheNameAndTheRevisionOfTheStartWhenTheWorkflowChangesAfterTheStart() {
+	void readGivesTheNameAndTheRevisionOfTheTurnWhenTheWorkflowChangesAfterTheTurn() {
 		LoggedInUser owner = aMember();
 		String key = make(owner);
 		String run = RunRequests.runOf(start(owner, key));
@@ -254,8 +260,18 @@ class RunReadIntegrationTest {
 		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(), aWorkflow().toString()));
 	}
 
+	/** Starts the workflow, which must give a run, and gives the response after the turn of the run. */
 	private MvcTestResult start(LoggedInUser sender, String key) {
-		return RunRequests.start(mvc, sender.sessionJwt(), key);
+		MvcTestResult start = RunRequests.start(mvc, sender.sessionJwt(), key);
+		TRANSPORT.awaitTheJobMessageOf(RunRequests.runOf(start));
+		return start;
+	}
+
+	/** The fields of the start, with the revision number that the turn gives the run record. */
+	private static Map<String, Object> fieldsAfterTheTurnOf(MvcTestResult start, String key) {
+		Map<String, Object> run = new HashMap<>(WorkflowRequests.fieldsOf(start));
+		run.put("workflow", Map.of("key", key, "name", "Sync tickets", "revision", 1));
+		return run;
 	}
 
 	/** The owner gives the access level to 1 OpenCelium user, or to each one when {@code user} is {@code null}. */

@@ -150,13 +150,13 @@ import io.opencelium.core.user.UsernameLookup;
  * number that the test read. It keeps the revision number, and a change that the connector got in the meantime makes it
  * match nothing, so that core keeps no result of that test.
  * <p>
- * The start of a run uses the access levels of the owner of the workflow, and never those of the sender of the request,
+ * The turn of a run uses the access levels of the owner of the workflow, and never those of the sender of the start,
  * so its 2 reads carry no access condition, which is for the sender. The first read decides which connectors the run
  * can use: it gives those on which the owner has the access level {@code execute}, each only with its invoker key. The
  * second read gives the data of these connectors, 1 connector at a time, because the values of 1 connector can have
  * some megabytes and a workflow can have very many connectors. So the access level and the data come from 2 reads
- * that are some milliseconds apart. A change of the access between them has no effect on this start, the same as a
- * change after the start, which does not stop a run. The 2 reads decrypt no secret. The second one gives the secret
+ * that are some milliseconds apart. A change of the access between them has no effect on this run, the same as a
+ * change after the turn, which does not stop a run. The 2 reads decrypt no secret. The second one gives the secret
  * references, because the secrets feature reads each secret at the moment of its encryption for the run.
  * <p>
  * The connector session is the field {@code session} of the connector: the revision number of the invoker when core kept

@@ -190,16 +190,16 @@ class JobMessageGlobalVariableIntegrationTest {
 		String name = aName();
 		String variable = make(owner, GlobalVariableRequests.body(name, "\"before\""));
 		String key = makeWorkflow(requestWithTheHeader(name));
-		start(owner, key);
+		byte[] earlier = start(owner, key);
 		assertThat(GlobalVariableRequests.change(mvc, owner.sessionJwt(), variable, "\"1\"", "{ \"value\": \"after\" }"))
 			.as("the change of the global variable").hasStatusOk();
 
-		start(owner, key);
+		byte[] later = start(owner, key);
 
-		assertThat(jobMessages.all()).as("the job messages of 2 starts").hasSize(2);
-		assertThat(open(jobMessages.all().getFirst()).message().globalVariables()).as("the values of the earlier run")
+		assertThat(jobMessages.all()).as("the job messages of 2 runs").hasSize(2);
+		assertThat(open(earlier).message().globalVariables()).as("the values of the earlier run")
 			.isEqualTo(Map.of(name, new GlobalVariableData("before", null, Set.of())));
-		assertThat(open(jobMessages.all().getLast()).message().globalVariables()).as("the values of the later run")
+		assertThat(open(later).message().globalVariables()).as("the values of the later run")
 			.isEqualTo(Map.of(name, new GlobalVariableData("after", null, Set.of())));
 	}
 
@@ -279,13 +279,12 @@ class JobMessageGlobalVariableIntegrationTest {
 		String connector = makeAConnectorWithoutAProxy();
 		setTheGlobalProxy(aSecret());
 
-		start(owner, makeWorkflow(withoutARawRequest(connector)));
-		start(owner, makeWorkflow(WorkflowFixture.withEachNodeType(connector)));
+		byte[] withoutARawRequest = start(owner, makeWorkflow(withoutARawRequest(connector)));
+		byte[] withARawRequest = start(owner, makeWorkflow(WorkflowFixture.withEachNodeType(connector)));
 
-		assertThat(jobMessages.all()).as("the job messages of 2 starts").hasSize(2);
-		assertThat(open(jobMessages.all().getFirst()).message().globalProxy())
-			.as("the global proxy without a raw request").isNull();
-		assertThat(open(jobMessages.all().getLast()).message().globalProxy())
+		assertThat(open(withoutARawRequest).message().globalProxy()).as("the global proxy without a raw request")
+			.isNull();
+		assertThat(open(withARawRequest).message().globalProxy())
 			.as("the global proxy with a raw request in a block").isNotNull();
 	}
 
@@ -297,13 +296,13 @@ class JobMessageGlobalVariableIntegrationTest {
 		StoredConnectors.damageSecret(mongo, setTheGlobalProxy(aSecret()));
 
 		start(owner, makeWorkflow(withoutARawRequest(connector)));
-		MvcTestResult failed = RunRequests.start(mvc, owner.sessionJwt(),
+		Map<String, Object> failed = RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(),
 				makeWorkflow(WorkflowFixture.withEachNodeType(connector)));
 
 		RunAssertions.assertFailed(failed, """
 				[ { "code": "data-not-readable" } ]
 				""");
-		assertThat(jobMessages.all()).as("the job messages, only of the first start").hasSize(1);
+		assertThat(jobMessages.all()).as("the job messages, only of the first run").hasSize(1);
 	}
 
 	/** The secrets of a run of a raw request node that core cannot read. */
@@ -332,12 +331,12 @@ class JobMessageGlobalVariableIntegrationTest {
 			case DAMAGED_PASSWORD_OF_THE_GLOBAL_PROXY -> StoredConnectors.damageSecret(mongo, proxyPassword);
 		}
 
-		MvcTestResult failed = RunRequests.start(mvc, owner.sessionJwt(), key);
+		Map<String, Object> failed = RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), key);
 
 		RunAssertions.assertFailed(failed, """
 				[ { "code": "data-not-readable" } ]
 				""");
-		assertThat(jobMessages.all()).as("the job messages of the failed start").isEmpty();
+		assertThat(jobMessages.all()).as("the job messages of the failed run").isEmpty();
 	}
 
 	private void resetTheTransport() {
@@ -429,9 +428,14 @@ class JobMessageGlobalVariableIntegrationTest {
 			.as("the share of the workflow").hasStatusOk();
 	}
 
-	/** Starts the workflow, and the run must wait. */
-	private void start(LoggedInUser sender, String key) {
-		RunAssertions.assertWaiting(RunRequests.start(mvc, sender.sessionJwt(), key));
+	/**
+	 * Starts the workflow, and the run must wait. Then waits for the job message of the run and gives it, so a later change of
+	 * the test has no effect on it.
+	 */
+	private byte[] start(LoggedInUser sender, String key) {
+		MvcTestResult start = RunRequests.start(mvc, sender.sessionJwt(), key);
+		RunAssertions.assertWaiting(start);
+		return jobMessages.awaitTheOneOf(RunRequests.runOf(start));
 	}
 
 	/** The only job message since the last reset, as the engine opens it. */

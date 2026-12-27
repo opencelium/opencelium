@@ -16,7 +16,7 @@ import io.opencelium.core.variables.store.GlobalVariableService;
 import io.opencelium.execution.secrets.RunSecretCipher;
 
 /**
- * The global variables that the nodes of a workflow name, at the start of a run. A run uses the access levels of the owner
+ * The global variables that the nodes of a workflow name, at the turn of a run. A run uses the access levels of the owner
  * of the workflow, whoever starts it. This class decrypts no secret: it gives the secret reference of a secret global
  * variable. The name {@code variables::runs} opens only this class and its result {@link RunGlobalVariable} to the
  * dispatcher.

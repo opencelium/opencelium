@@ -69,8 +69,9 @@ import static org.awaitility.Awaitility.await;
  * during it, and the external system gets no later request in both cases.</li>
  * </ul>
  * The second instance is the real application with a web server on a random port, with the data directory and the clock of
- * the first one. The workflow has the 3 {@code request} nodes {@code getTickets_1}, {@code createCI_1} and {@code notify_1}
- * in sequence. The owner starts the run at 02:00:00, and the stop comes at 02:00:03.
+ * the first one. 2 runs of another workflow have its turns, so only the first instance gives a turn. The workflow has the 3
+ * {@code request} nodes {@code getTickets_1}, {@code createCI_1} and {@code notify_1} in sequence. The owner starts the run
+ * at 02:00:00, and the stop comes at 02:00:03.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -101,6 +102,9 @@ class RunStopInstancesTest {
 	private static final String OBJECTS = "/objects";
 
 	private static final String MESSAGES = "/messages";
+
+	/** The job messages of the second instance, which its transport holds. */
+	private static final RecordedJobMessages HELD_JOB_MESSAGES = new RecordedJobMessages();
 
 	private static FakeExternalSystem external;
 
@@ -146,11 +150,14 @@ class RunStopInstancesTest {
 	@BeforeAll
 	static void startTheExternalSystemAndTheSecondInstance(@Autowired ApplicationContext firstInstance) {
 		external = new FakeExternalSystem();
-		secondInstance = CoreStartup.runAsAnInstance(CLOCK, dataDir, LocalMongo.uriFor(RunStopInstancesTest.class));
+		secondInstance = CoreStartup.runAsAnInstance(CLOCK, dataDir, LocalMongo.uriFor(RunStopInstancesTest.class),
+				HELD_JOB_MESSAGES);
+		RunRequests.holdTheTurns(CoreStartup.mvcOf(secondInstance), HELD_JOB_MESSAGES);
 	}
 
 	@AfterAll
 	static void stopTheSecondInstanceAndTheExternalSystem() {
+		HELD_JOB_MESSAGES.letGo();
 		if (secondInstance != null) {
 			secondInstance.close();
 		}
@@ -214,8 +221,8 @@ class RunStopInstancesTest {
 	}
 
 	/**
-	 * The start of the first instance keeps the run record, and then the job message needs time on its way to the engine. The
-	 * stop comes in this time, so the engine does not know the run when it gets the stop for the first time.
+	 * The first instance gives the run its turn, and then the job message needs time on its way to the engine. The stop comes
+	 * in this time, so the engine does not know the run when it gets the stop for the first time.
 	 * <p>
 	 * After the job message, the stop and the first request come in no fixed order. The run sends nothing when the engine gets
 	 * the stop again before the first request. In the other order, the first request is open when the stop comes. So the test
@@ -234,6 +241,7 @@ class RunStopInstancesTest {
 		String run;
 		try {
 			run = awaitTheRunRecordOf(workflow);
+			awaitTheJobMessageOnItsWay(run);
 
 			assertThat(stopThroughTheSecondInstance(run)).as("the run record of the stop")
 				.containsEntry("state", "waiting")
@@ -316,6 +324,11 @@ class RunStopInstancesTest {
 			.until(() -> mongo.getCollection(StoredRuns.COLLECTION).find(new Document("workflowKey", workflow)).first(),
 					stored -> stored != null)
 			.getString("_id");
+	}
+
+	private void awaitTheJobMessageOnItsWay(String run) {
+		await().atMost(LONGEST_WAIT)
+			.untilAsserted(() -> assertThat(jobMessages.numberOf(run)).as("the job messages of the run").isEqualTo(1L));
 	}
 
 	private static void awaitTheEndOfTheWay(CountDownLatch way) {

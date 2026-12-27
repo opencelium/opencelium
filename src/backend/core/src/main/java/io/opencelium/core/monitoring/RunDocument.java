@@ -15,30 +15,37 @@ import io.opencelium.core.tenant.TenantDocument;
 
 /**
  * The run record of 1 run, a tenant document of the tenant of its workflow. It holds the name and the revision number of
- * the workflow and the username of the sender as they were at the start, so it stays correct after a change of the
- * workflow and after a delete of the OpenCelium user. The same applies to the username of a stop. The errors stay as they
- * were too, with their messages.
+ * the workflow version that the run uses, and the username of the sender as it was at the start. So it stays correct after
+ * a change of the workflow and after a delete of the OpenCelium user. The same applies to the username of a stop. The
+ * errors stay as they were too, with their messages.
  *
  * @param id                the run ID: a random value that does not change and gives no access
  * @param workflowKey       the workflow key; the access level on this workflow decides who reads the run record
- * @param workflowName      the workflow name at the start
- * @param workflowRevision  the revision number of the workflow at the start
+ * @param workflowName      the workflow name at the start, and from the turn on, the one of the version that the run uses
+ * @param workflowRevision  the revision number of the version that the run uses; {@code null} until core reads the
+ *                          workflow at the turn of the run
  * @param startedByKind     the kind of the sender
  * @param startedByUsername the username of the sender at the start
- * @param state             the text of the {@link RunState}. A run that waits keeps {@code waiting} also after its latest
- *                          start time, and a started run keeps {@code running} also after the loss of its process: the time
- *                          gives the state then, and not a write.
+ * @param senderId          the user ID of the sender, for the checks at the turn. The turn removes it, and so does a stop
+ *                          before the turn. It stays in the run record of a run that passed its latest start time without a
+ *                          turn, because no later write comes. {@code null} also in a run record of a version without a
+ *                          turn. No response shows it.
+ * @param state             the text of the {@link RunState}. A run without a turn keeps {@code waiting} also after its
+ *                          latest start time, and a run keeps {@code waiting} or {@code running} also after the loss of its
+ *                          process: the time gives the state then, and not a write.
  * @param requestedAt       the time of the request that started the run
  * @param startBefore       the latest start time of the run
+ * @param turnAt            the time at which the run got its turn; {@code null} for a run without one. No response shows it.
  * @param startedAt         the time at which the engine started to execute the order of the workflow; {@code null} for a
  *                          run that did not come to it
- * @param signOfLife        the last time at which the process with the run wrote that it has the run; {@code null} for a run
- *                          that did not start, and for a started run of a version without signs of life
- * @param endedAt           the end of a run with an end state: the time of the request for a run that failed at the checks,
- *                          and the time of the report of the engine for each other run; {@code null} for a run without an
- *                          end
- * @param stop              the first stop by an OpenCelium user; {@code null} for a run without one. It is no state: the
- *                          engine decides later if the run ends because of it.
+ * @param signOfLife        the last time at which the process with the run wrote that it has the run, at first the time of
+ *                          the turn; {@code null} for a run without a turn, and for a started run of a version without signs
+ *                          of life
+ * @param endedAt           the end of a run with an end state: the time of the failure for a run that failed at its turn, the
+ *                          time of the stop for a run that was stopped before its turn, and the time of the report of the
+ *                          engine for each other run; {@code null} for a run without an end
+ * @param stop              the first stop by an OpenCelium user; {@code null} for a run without one. After the turn, it is
+ *                          no state: the engine decides later if the run ends because of it.
  * @param nodes             each node by its alias, in the sequence of its workflow; {@code null} until the engine reports
  *                          the result of its examination of the workflow. A run with the state {@code running} has the
  *                          states of the last write, which comes a short time after a change. An alias has only letters,
@@ -48,18 +55,26 @@ import io.opencelium.core.tenant.TenantDocument;
  *                          field
  */
 @Document(RunDocument.COLLECTION)
-record RunDocument(@Id String id, String tenantId, String workflowKey, String workflowName, long workflowRevision,
-		String startedByKind, String startedByUsername, String state, Instant requestedAt, Instant startBefore,
-		Instant startedAt, Instant signOfLife, Instant endedAt, StoredStop stop, Map<String, StoredNode> nodes,
-		List<StoredError> errors) implements TenantDocument {
+record RunDocument(@Id String id, String tenantId, String workflowKey, String workflowName, Long workflowRevision,
+		String startedByKind, String startedByUsername, String senderId, String state, Instant requestedAt,
+		Instant startBefore, Instant turnAt, Instant startedAt, Instant signOfLife, Instant endedAt, StoredStop stop,
+		Map<String, StoredNode> nodes, List<StoredError> errors) implements TenantDocument {
 
 	static final String COLLECTION = "runs";
 
 	static final String ID = "_id";
 
+	static final String WORKFLOW_NAME = "workflowName";
+
+	static final String WORKFLOW_REVISION = "workflowRevision";
+
+	static final String SENDER_ID = "senderId";
+
 	static final String STATE = "state";
 
 	static final String START_BEFORE = "startBefore";
+
+	static final String TURN_AT = "turnAt";
 
 	static final String STARTED_AT = "startedAt";
 
@@ -79,7 +94,7 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 		errors = errors == null ? List.of() : List.copyOf(errors);
 	}
 
-	/** Without the workflow name, the 2 usernames and the errors: a log line can show the text of a record. */
+	/** Without the workflow name, the 2 usernames, the user ID and the errors: a log line can show the text of a record. */
 	@Override
 	public String toString() {
 		return "RunDocument[id=" + id + ", tenantId=" + tenantId + ", workflowKey=" + workflowKey

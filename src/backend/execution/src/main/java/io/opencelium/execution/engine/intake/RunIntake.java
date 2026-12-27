@@ -18,9 +18,9 @@ import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.JobMessageStart;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
+import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.transport.RunReports;
 import io.opencelium.execution.engine.ProcessStopReason;
-import io.opencelium.execution.engine.flow.FlowEnd;
 import io.opencelium.execution.engine.shared.InternalErrors;
 import io.opencelium.execution.script.ScriptRunner;
 import io.opencelium.execution.secrets.JobMessageOpen;
@@ -82,23 +82,32 @@ public final class RunIntake {
 	/**
 	 * Accepts the job message of a run that can start now, and gives the run its own thread. The call does not wait for this
 	 * thread. A job message that the engine cannot open gives only the report of the refusal, when its bytes still name a
-	 * run. A job message that comes at the latest start time or later gives no report, because core knows this time itself.
+	 * run. Each other job message gives 1 report of the end of its run, whatever ends the run, because core keeps the run
+	 * open until this report. The only exception is a failure of this call: the engine then does not have the run.
+	 * <p>
+	 * A job message that comes at the latest start time or later gives the report in this call: the run is failed with
+	 * {@link LatestStart#TOO_LATE} and with the alias of each node, and it gets no thread.
 	 * <p>
 	 * The thread examines the full workflow before the first request of the run. With 1 mistake or more, the run is failed:
 	 * the intake reports its end with all errors and with the alias of each node, and the run sends nothing. A run without a
 	 * mistake executes on the same thread until its end, and each branch of a Parallel gets a thread of its own.
 	 * <p>
-	 * The examination of a large workflow needs time. So the thread compares the latest start time again directly before the
-	 * start of the flow. A run that comes to its flow at this time or later sends nothing and gets no report. The same
-	 * applies to a run whose scripts still wait for the script engine at this time: its thread ends then.
+	 * The wait for the thread and the examination of a large workflow need time. So the thread compares the latest start time
+	 * again after the examination and directly before the start of the flow. A run that comes to its flow at this time or
+	 * later sends nothing and is failed with {@link LatestStart#TOO_LATE}, also when its workflow has mistakes. The same
+	 * applies to a run whose scripts still wait for the script engine at this time. A run that something stopped before keeps
+	 * this first reason.
 	 * <p>
-	 * An exception or a fault of the JVM is an internal error, also in the examination. The run is then failed with
-	 * {@code internal-error}. The end of the thread closes the key of the run in each case, and {@link #stopOpenRuns} can
-	 * close it earlier.
+	 * An exception or a fault of the JVM is an internal error, also in the examination and before it. The run is then failed
+	 * with {@code internal-error}. The end of the thread closes the key of the run in each case, and {@link #stopOpenRuns}
+	 * can close it earlier.
 	 * <p>
 	 * After the return of this call, {@link #stop} finds the run until its end.
 	 *
 	 * @param jobMessage the bytes as the transport got them, which can be changed or damaged
+	 * @throws RuntimeException when the thread of the run does not start, or when the report of a late run fails. An
+	 *                          {@link Error} of the JVM, for example of a full memory, comes out in the same way. The caller
+	 *                          then ends the run.
 	 */
 	public void start(byte[] jobMessage) {
 		// Before the key of the run is open, so that no missing memory for this object leaves the key open.
@@ -124,14 +133,14 @@ public final class RunIntake {
 
 	/**
 	 * Stops open runs for a reason of their process. No new node of these runs starts, and no new request goes out, but an
-	 * open request comes to its end. A run that waits for its start sends nothing and gets no report, because core knows its
-	 * latest start time itself.
+	 * open request comes to its end. A run that waits for its start sends nothing. Each run gives the report of its end: with
+	 * this reason, or with an earlier one.
 	 * <ul>
-	 * <li>{@link ProcessStopReason#PROCESS_ENDED}: the call waits until no request of the runs is open, 30 seconds or less.
-	 * The end of each run is reported before the return of the call. A run whose request is still open after 30 seconds ends
-	 * then. Its key is closed, and its request gives no report later.</li>
+	 * <li>{@link ProcessStopReason#PROCESS_ENDED}: the call waits until each of the runs ended, 30 seconds or less. The end of
+	 * each run is reported before the return of the call. A run whose request is still open after 30 seconds ends then, and
+	 * also a run whose thread did not work until then. Its key is closed, and it gives no report later.</li>
 	 * <li>{@link ProcessStopReason#DATABASE_LOST}: the call returns at once. Each run ends with its last request, also when
-	 * this takes longer than 30 seconds.</li>
+	 * this takes longer than 30 seconds. A run that waits for its start ends with the next work of its thread.</li>
 	 * </ul>
 	 *
 	 * @param runs   selects the runs by their run ID; each other run continues
@@ -168,6 +177,7 @@ public final class RunIntake {
 		String run = accepted.message().run();
 		try {
 			open.setKey(accepted.key());
+			open.setNodes(List.copyOf(accepted.message().nodes().keySet()));
 			openRuns.put(run, open);
 			threads.newThread(() -> run(accepted, open)).start();
 		}
@@ -190,56 +200,54 @@ public final class RunIntake {
 	 * cause.
 	 */
 	private void run(OpenedJobMessage accepted, OpenRun open) {
-		JobMessage message = accepted.message();
+		String run = accepted.message().run();
 		try (RunKey _ = accepted.key()) {
-			// 1 object for the 2 steps, because the execution runs the scripts that the preparation compiled. Its
-			// creation reads only the limits and the time zone of the run, and an unknown time zone gives a mistake
-			// only in the examination. So the creation has no failure that needs a report.
-			Optional<ScriptRunner> scripts = preparation.scriptsOf(message);
-			// Without a result, the latest start time is over. Core knows this time itself, so the run gets no report.
-			errorsOf(message, scripts).ifPresent(errors -> executeOrFail(accepted, scripts, open, errors));
+			executeOrEnd(accepted, open);
 		}
 		catch (RuntimeException | Error failure) {
-			InternalErrors.ofRun(message.run(), failure);
+			InternalErrors.ofRun(run, failure);
 		}
 		finally {
-			forget(message.run(), open);
+			forget(run, open);
 		}
 	}
 
 	/**
-	 * @param scripts the prepared scripts of the run; empty without a script engine
-	 * @param errors  the errors that the engine found before the flow; empty for a run that can execute
+	 * Examines the workflow and executes the run. A run that must not execute ends here: the first reason decides its end, so
+	 * a stop comes before the latest start time, and this time comes before the mistakes of the workflow.
 	 */
-	private void executeOrFail(OpenedJobMessage accepted, Optional<ScriptRunner> scripts, OpenRun open,
-			List<ReportedError> errors) {
-		if (errors.isEmpty()) {
-			execution.execute(accepted, scripts, open.stopSign(), clock, open, threads);
-			return;
-		}
+	private void executeOrEnd(OpenedJobMessage accepted, OpenRun open) {
 		JobMessage message = accepted.message();
-		FlowEnd end = open.stopSign().endBeforeTheFlow(errors);
-		open.runEnded(
-				new RunEndReport(message.run(), end.state(), end.errors(), List.copyOf(message.nodes().keySet())));
-	}
-
-	/**
-	 * @return the mistakes of the workflow, or the internal error of their examination; an empty list for a correct
-	 *         workflow, and nothing when the latest start time came before the end of the examination
-	 */
-	private Optional<List<ReportedError>> errorsOf(JobMessage message, Optional<ScriptRunner> scripts) {
+		// 1 object for the 2 steps, because the execution runs the scripts that the preparation compiled.
+		Optional<ScriptRunner> scripts;
+		// Without a result, the latest start time came during the examination.
+		Optional<List<ReportedError>> mistakes;
 		try {
-			return preparation.errorsOf(message, scripts, clock);
+			scripts = preparation.scriptsOf(message);
+			mistakes = preparation.errorsOf(message, scripts, clock);
 		}
 		catch (RuntimeException | Error defect) {
-			return Optional.of(List.of(InternalErrors.ofRun(message.run(), defect)));
+			open.endBeforeTheFlow(message.run(), List.of(InternalErrors.ofRun(message.run(), defect)));
+			return;
+		}
+		if (open.stopSign().isSet()) {
+			open.endBeforeTheFlow(message.run(), mistakes.orElse(List.of()));
+		}
+		else if (mistakes.isEmpty() || LatestStart.isOver(message, clock)) {
+			open.endBeforeTheFlow(message.run(), List.of(LatestStart.TOO_LATE));
+		}
+		else if (mistakes.get().isEmpty()) {
+			execution.execute(accepted, scripts, open.stopSign(), clock, open, threads);
+		}
+		else {
+			open.endBeforeTheFlow(message.run(), mistakes.get());
 		}
 	}
 
 	/**
 	 * Opens the job message and examines the latest start time for the first time. It reports a job message that it cannot
-	 * open, when the bytes still name a run. It does not report a job message that comes too late, because core knows the
-	 * latest start time itself. It closes the key of such a run.
+	 * open, when the bytes still name a run. A job message that comes too late is no refused one: the call closes the key of
+	 * its run and then reports the failed run.
 	 *
 	 * @param jobMessage the bytes as the transport got them, which can be changed or damaged
 	 * @return the opened job message of a run that is before its latest start time, whose key the caller closes at the end
@@ -251,10 +259,13 @@ public final class RunIntake {
 			refuse(jobMessage);
 			return Optional.empty();
 		}
-		if (clock.instant().isBefore(opened.get().message().startBefore())) {
+		JobMessage message = opened.get().message();
+		if (!LatestStart.isOver(message, clock)) {
 			return opened;
 		}
 		opened.get().key().close();
+		reports.runEnded(new RunEndReport(message.run(), RunEndState.FAILED, List.of(LatestStart.TOO_LATE),
+				List.copyOf(message.nodes().keySet())));
 		return Optional.empty();
 	}
 

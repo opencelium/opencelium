@@ -63,7 +63,7 @@ public final class RunSecrets {
 
 	/**
 	 * Only the exceptions of a missing or damaged secret and of its data key are a reason of the run. A database that does
-	 * not answer keeps its own exception, because the next start can be successful.
+	 * not answer keeps its own exception, because the next run can be successful.
 	 */
 	private byte[] read(SecretReference secret) {
 		try {

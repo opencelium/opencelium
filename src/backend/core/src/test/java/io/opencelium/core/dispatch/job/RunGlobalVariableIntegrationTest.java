@@ -41,7 +41,7 @@ import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Before a run, core examines each global variable that a node names for the owner of the workflow. The error
+ * At the turn of a run, core examines each global variable that a node names for the owner of the workflow. The error
  * {@code global-variable-not-usable} has 1 meaning for the run and 3 causes: no global variable of the tenant has the name,
  * the owner has no {@code execute} on it, or its workflow limit does not have the workflow. It has the alias of the node
  * and the JSON Pointer of the text with the reference, and it comes together with the errors of the connectors, 100 errors
@@ -114,9 +114,9 @@ class RunGlobalVariableIntegrationTest {
 		ConnectorRequests.shareEach(mvc, mongo, variableOwner, owner, "none", tickets, objects);
 		share("none");
 
-		MvcTestResult start = start(owner, key);
+		Map<String, Object> run = startAndAwaitTheEnd(owner, key);
 
-		RunAssertions.assertFailed(start, """
+		RunAssertions.assertFailed(run, """
 				[
 				  { "code": "connector-not-usable", "alias": "getTickets_1",
 				    "path": "/draft/nodes/getTickets_1/connector" },
@@ -127,9 +127,9 @@ class RunGlobalVariableIntegrationTest {
 				    "path": "/draft/nodes/request_1/request/header/X-Team" }
 				]
 				""");
-		MvcTestResult read = RunRequests.read(mvc, owner.sessionJwt(), RunRequests.runOf(start));
-		assertThat(read).as("the read of the run record").hasStatusOk();
-		assertThat(WorkflowRequests.fieldsOf(read)).as("the run record").isEqualTo(WorkflowRequests.fieldsOf(start));
+		MvcTestResult read = RunRequests.read(mvc, owner.sessionJwt(), (String) run.get("run"));
+		assertThat(read).as("the read of the owner").hasStatusOk();
+		assertThat(WorkflowRequests.fieldsOf(read)).as("the read of the owner").isEqualTo(run);
 	}
 
 	/** The states of a global variable that the workflow cannot use. */
@@ -168,21 +168,21 @@ class RunGlobalVariableIntegrationTest {
 			case OUTSIDE_THE_WORKFLOW_LIMIT -> stored.setField(variable, "workflows", List.of("another-workflow"));
 		}
 
-		MvcTestResult start = start(owner, key);
+		Map<String, Object> run = startAndAwaitTheEnd(owner, key);
 
-		RunAssertions.assertFailed(start, """
+		RunAssertions.assertFailed(run, """
 				[
 				  { "code": "global-variable-not-usable", "alias": "request_1",
 				    "path": "/draft/nodes/request_1/request/header/X-Team" }
 				]
 				""");
-		assertThat(LoginRequests.bodyOf(start)).as("the run record, without the value").doesNotContain(value);
-		assertThat(messagesOf(start)).as("the message with the name").singleElement().asString().contains(name);
+		assertThat(run.toString()).as("the run record, without the value").doesNotContain(value);
+		assertThat(messagesOf(run)).as("the message with the name").singleElement().asString().contains(name);
 		if (state != NotUsable.UNKNOWN) {
 			StoredGlobalVariables.remove(mongo, variable);
 		}
-		assertThat(messagesOf(start)).as("the message, which is the one of a name that no global variable has")
-			.isEqualTo(messagesOf(start(owner, key)));
+		assertThat(messagesOf(run)).as("the message, which is the one of a name that no global variable has")
+			.isEqualTo(messagesOf(startAndAwaitTheEnd(owner, key)));
 	}
 
 	/** The 2 errors have 1 place, so only the name in the message tells them apart. */
@@ -197,9 +197,9 @@ class RunGlobalVariableIntegrationTest {
 		share("none");
 		GlobalVariableRequests.shareWith(mvc, mongo, variableOwner, owner, "none", other);
 
-		MvcTestResult start = start(owner, key);
+		Map<String, Object> run = startAndAwaitTheEnd(owner, key);
 
-		RunAssertions.assertFailed(start, """
+		RunAssertions.assertFailed(run, """
 				[
 				  { "code": "global-variable-not-usable", "alias": "request_1",
 				    "path": "/draft/nodes/request_1/request/header/X-Team" },
@@ -207,9 +207,9 @@ class RunGlobalVariableIntegrationTest {
 				    "path": "/draft/nodes/request_1/request/header/X-Team" }
 				]
 				""");
-		assertThat(messagesOf(start)).as("the message for the first name").filteredOn(text -> text.contains(name))
+		assertThat(messagesOf(run)).as("the message for the first name").filteredOn(text -> text.contains(name))
 			.singleElement().asString().doesNotContain(otherName);
-		assertThat(messagesOf(start)).as("the message for the second name")
+		assertThat(messagesOf(run)).as("the message for the second name")
 			.filteredOn(text -> text.contains(otherName)).hasSize(1);
 	}
 
@@ -222,9 +222,9 @@ class RunGlobalVariableIntegrationTest {
 			.as("the share of the workflow").hasStatusOk();
 		share("none");
 
-		MvcTestResult start = start(variableOwner, key);
+		Map<String, Object> run = startAndAwaitTheEnd(variableOwner, key);
 
-		RunAssertions.assertFailed(start, """
+		RunAssertions.assertFailed(run, """
 				[
 				  { "code": "global-variable-not-usable", "alias": "request_1",
 				    "path": "/draft/nodes/request_1/request/header/X-Team" }
@@ -261,9 +261,9 @@ class RunGlobalVariableIntegrationTest {
 		String key = make(WorkflowFixture.withNodes(nodes));
 		share("none");
 
-		MvcTestResult start = start(owner, key);
+		Map<String, Object> run = startAndAwaitTheEnd(owner, key);
 
-		RunAssertions.assertFailed(start, """
+		RunAssertions.assertFailed(run, """
 				[
 				  { "code": "global-variable-not-usable", "alias": "request_1", "path": "/draft/nodes/request_1/url" },
 				  { "code": "global-variable-not-usable", "alias": "request_1",
@@ -306,7 +306,7 @@ class RunGlobalVariableIntegrationTest {
 		ConnectorRequests.shareEach(mvc, mongo, variableOwner, owner, "none", connector);
 		share("none");
 
-		List<Map<String, Object>> errors = RunAssertions.errorsOfAFailed(start(owner, key));
+		List<Map<String, Object>> errors = RunAssertions.errorsOfAFailed(startAndAwaitTheEnd(owner, key));
 
 		assertThat(errors).as("the errors of the run").hasSize(100);
 		assertThat(errors).extracting(error -> error.get("code") + " " + error.get("alias")).as("the errors of the run")
@@ -315,9 +315,9 @@ class RunGlobalVariableIntegrationTest {
 			.containsOnly("connector-not-usable", "global-variable-not-usable");
 	}
 
-	/** The message of each error of the start, which must give a failed run. */
-	private static List<String> messagesOf(MvcTestResult start) {
-		return RunAssertions.errorsOfAFailed(start).stream().map(error -> (String) error.get("message")).toList();
+	/** The message of each error of the run, which must be failed. */
+	private static List<String> messagesOf(Map<String, Object> run) {
+		return RunAssertions.errorsOfAFailed(run).stream().map(error -> (String) error.get("message")).toList();
 	}
 
 	private String reference() {
@@ -341,8 +341,8 @@ class RunGlobalVariableIntegrationTest {
 		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(), workflow.toString()));
 	}
 
-	private MvcTestResult start(LoggedInUser sender, String key) {
-		return RunRequests.start(mvc, sender.sessionJwt(), key);
+	private Map<String, Object> startAndAwaitTheEnd(LoggedInUser sender, String key) {
+		return RunRequests.startAndAwaitTheEnd(mvc, sender.sessionJwt(), key);
 	}
 
 	private LoggedInUser aMember() {

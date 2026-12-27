@@ -14,14 +14,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WRL-08. **Status:** done
 
 ## Task 3: feat(core): examine a run at its turn and not at its start
-- **Criteria:** WRL-01, WRL-03, WRL-05 (a stop before the turn)
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts, Risks; architecture: 3.4, 6.2, 6.3, decisions 4, 15, 16, 19, 22, 56, 60, 70, 73, 82; workflows-run-start spec: Scope
-- **Function:** Each start gives a waiting run at once, and a later read shows the result of the checks. A locked sender fails its waiting run. The PR changes the specs workflows-run-start and workflows-run. `core.dispatch.job` gets 1 entry class for the queue (design guide, rule 12).
-- **Tests:** RunTurnTest (unit, `core.dispatch.queue`); RunTurnIntegrationTest, RunTurnStopIntegrationTest (full application, `core.dispatch.queue`); RunSenderIntegrationTest (full application, `core.dispatch.job`); RunIntakeTest (unit, `execution.engine.intake`)
-- **Hand test:** 1. Start a correct workflow; expect 201, `waiting` and no revision number. 2. Read the run; expect `completed` and the revision number. 3. Take `execute` on a connector from an owner without the role `ADMIN`, and start again; expect 201. 4. Read that run; expect `failed` with `connector-not-usable`.
-- **Size:** approximately 650 lines. Above the target, because a start without a turn gives a run that never starts.
-- **Depends on:** tasks 4 to 7 of workflows-run
-- **Status:** open
+- **Criteria:** WRL-01, WRL-03, WRL-05 (a stop before the turn). **Status:** done
 
 ## Task 4: feat(core): limit the open runs of a core process
 - **Criteria:** WRL-02, WRL-05

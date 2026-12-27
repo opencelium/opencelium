@@ -3,6 +3,7 @@ package io.opencelium.core.trigger;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -53,8 +54,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * An OpenCelium user starts a workflow with {@code POST /api/workflows/{key}/runs}, a request without a body.
  * <ul>
  * <li>With the access level {@code execute} or a higher one, the sender gets the status code 201 and the run record: the
- * run ID, the workflow with its last saved revision, the username of the sender, the time of the request, the latest
- * start time 60 minutes later, and the state {@code waiting}. The start of the flow and the states of the nodes are
+ * run ID, the workflow with its name of the last save, the username of the sender, the time of the request, the latest
+ * start time 60 minutes later, and the state {@code waiting}. The revision number of the workflow is {@code null}, because
+ * core reads the version that the run uses at the turn of the run. The start of the flow and the states of the nodes are
  * {@code null}, because the engine did not examine the workflow yet. The stop is {@code null} too. The sender needs no role
  * and no access to the connectors of the workflow.</li>
  * <li>With only {@code view}, the sender gets the status code 403 and {@code access-denied}.</li>
@@ -65,8 +67,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>A sender who is not the owner and whose session JWT has the role {@code ADMIN} gets the status code 403 and
  * {@code access-denied} when the stored sender is locked or lost that role, also with an ACL entry. The owner starts its
  * workflow without the role.</li>
- * <li>When the database cannot keep the run record, and when core cannot read the stored workflow, the sender gets the
- * status code 500 and {@code start-failed}.</li>
+ * <li>When the database cannot keep the run record, the sender gets the status code 500 and {@code start-failed}.</li>
  * </ul>
  * A refused start keeps no run record. The OpenCelium users have the role {@code MEMBER}, if a test does not say another
  * role. The engine gets no job message, so each run waits. The clock of the application stands still.
@@ -76,6 +77,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 class RunStartIntegrationTest {
 
 	private static final MutableClock CLOCK = new MutableClock(Instant.parse("2030-01-02T02:00:00Z"));
+
+	private static final SilentTransport TRANSPORT = new SilentTransport();
 
 	private static final String NOT_FOUND = "workflow-not-found";
 
@@ -108,7 +111,7 @@ class RunStartIntegrationTest {
 	JobMessageTransport jobMessageTransport;
 
 	static JobMessageTransport jobMessageTransport() {
-		return new SilentTransport();
+		return TRANSPORT;
 	}
 
 	@Autowired
@@ -141,7 +144,7 @@ class RunStartIntegrationTest {
 		assertThat(WorkflowRequests.fieldsOf(start))
 			.containsOnlyKeys("run", "workflow", "startedBy", "requestedAt", "startBefore", "state", "startedAt",
 					"endedAt", "stop", "nodes", "errors")
-			.containsEntry("workflow", Map.of("key", key, "name", "Sync tickets to CMDB", "revision", 1))
+			.containsEntry("workflow", workflowWithoutARevision(key, "Sync tickets to CMDB"))
 			.containsEntry("startedBy", startedBy(owner))
 			.containsEntry("requestedAt", "2030-01-02T02:00:00Z")
 			.containsEntry("startBefore", "2030-01-02T03:00:00Z")
@@ -186,10 +189,13 @@ class RunStartIntegrationTest {
 		MvcTestResult start = RunRequests.start(mvc, sender.sessionJwt(), key);
 
 		assertWaitingRunOf(start, sender, key);
+		TRANSPORT.awaitTheJobMessageOf(RunRequests.runOf(start));
 		MvcTestResult read = RunRequests.read(mvc, sender.sessionJwt(), RunRequests.runOf(start));
-		assertThat(read).as("the read of the run").hasStatusOk();
-		assertThat(WorkflowRequests.fieldsOf(read)).as("the read of the run")
-			.isEqualTo(WorkflowRequests.fieldsOf(start));
+		assertThat(read).as("the read of the run after the checks").hasStatusOk();
+		assertThat(WorkflowRequests.fieldsOf(read)).as("the read of the run after the checks")
+			.containsEntry("startedBy", startedBy(sender))
+			.containsEntry("state", "waiting")
+			.containsEntry("errors", List.of());
 	}
 
 	/** The workflow has no ACL entry, so only the role {@code ADMIN} gives the sender the access. */
@@ -217,8 +223,9 @@ class RunStartIntegrationTest {
 			.as("the read of the run").hasStatusOk();
 	}
 
+	/** The run waits also after its turn, because the engine never gets its job message. */
 	@Test
-	void startGivesTheNameAndTheRevisionOfTheLastSaveWhenTheWorkflowHasAChange() {
+	void startGivesTheNameOfTheLastSaveAndALaterReadItsRevisionWhenTheWorkflowHasAChange() {
 		LoggedInUser owner = aMember();
 		String key = make(owner, aWorkflow());
 		assertThat(WorkflowRequests.change(mvc, owner.sessionJwt(), key, "\"1\"",
@@ -228,7 +235,11 @@ class RunStartIntegrationTest {
 		MvcTestResult start = RunRequests.start(mvc, owner.sessionJwt(), key);
 
 		assertThat(start).hasStatus(HttpStatus.CREATED);
-		assertThat(WorkflowRequests.fieldsOf(start))
+		assertThat(WorkflowRequests.fieldsOf(start)).as("the run record of the start")
+			.containsEntry("workflow", workflowWithoutARevision(key, "Sync orders"));
+		TRANSPORT.awaitTheJobMessageOf(RunRequests.runOf(start));
+		assertThat(RunRequests.readAsTheDefaultAdmin(mvc, RunRequests.runOf(start))).as("the run record after the turn")
+			.containsEntry("state", "waiting")
 			.containsEntry("workflow", Map.of("key", key, "name", "Sync orders", "revision", 2));
 	}
 
@@ -352,7 +363,7 @@ class RunStartIntegrationTest {
 	void startGivesStartFailedAndKeepsNoRunWhenTheDatabaseRefusesTheRunRecord() {
 		LoggedInUser owner = aMember();
 		String key = make(owner, aWorkflow());
-		RunRequests.runOf(RunRequests.start(mvc, owner.sessionJwt(), key));
+		TRANSPORT.awaitTheJobMessageOf(RunRequests.runOf(RunRequests.start(mvc, owner.sessionJwt(), key)));
 
 		MvcTestResult start;
 		StoredRuns.refuseEachWrite(mongo, true);
@@ -367,19 +378,6 @@ class RunStartIntegrationTest {
 		assertThat(StoredRuns.count(mongo)).as("the stored run records").isEqualTo(1L);
 	}
 
-	/** An engine that got such a workflow would skip the node, because the order cannot hold an entry of an unknown type. */
-	@Test
-	void startGivesStartFailedAndKeepsNoRunWhenTheStoredTypeOfANodeIsUnknown() {
-		LoggedInUser owner = aMember();
-		String key = make(owner, aWorkflow());
-		StoredWorkflows.setField(mongo, key, "nodes.request_1.type", "webhook");
-
-		MvcTestResult start = RunRequests.start(mvc, owner.sessionJwt(), key);
-
-		LoginRequests.assertProblem(start, HttpStatus.INTERNAL_SERVER_ERROR, "start-failed");
-		assertThat(StoredRuns.count(mongo)).as("the stored run records").isZero();
-	}
-
 	/** The start has the status code 201 and a waiting run of the workflow, and it names the sender. */
 	private void assertWaitingRunOf(MvcTestResult start, LoggedInUser sender, String key) {
 		assertThat(start).as("the start").hasStatus(HttpStatus.CREATED);
@@ -389,6 +387,13 @@ class RunStartIntegrationTest {
 			.containsEntry("endedAt", null)
 			.containsEntry("errors", List.of());
 		assertThat(start).bodyJson().extractingPath("$.workflow.key").isEqualTo(key);
+	}
+
+	/** The workflow in the run record of a run without a turn: the revision number is there, and it has no value. */
+	private static Map<String, Object> workflowWithoutARevision(String key, String name) {
+		Map<String, Object> workflow = new HashMap<>(Map.of("key", key, "name", name));
+		workflow.put("revision", null);
+		return workflow;
 	}
 
 	private Map<String, Object> startedBy(LoggedInUser sender) {

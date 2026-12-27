@@ -72,7 +72,7 @@
  * needs a value. The part decrypts no secret. It gets the access and the invokers of the connectors through
  * {@code store} without a value, then the parts of the invoker without an access level on it through the name
  * {@code invoker::connectors}, for 1 invoker at a time, and the connectors through {@code store}, 1 at a time. The
- * feature {@code proxy} gives the effective proxy, with 1 read of the global proxy for each start. The part also gives
+ * feature {@code proxy} gives the effective proxy, with 1 read of the global proxy for each run. The part also gives
  * the caller the global proxy of this read, for the nodes without a connector. The data has a limit, which the caller
  * gives, and the part tells the caller how much of it is still free. A reason holds no value and no name of a
  * connector, and only as many names of items as the caller permits. The name {@code connector::runs} opens only its

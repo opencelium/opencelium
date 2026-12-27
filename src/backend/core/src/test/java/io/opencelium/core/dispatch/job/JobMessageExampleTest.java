@@ -71,17 +71,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 /**
- * Shows the job message of a start, because a person cannot read an encrypted one. A test starts a workflow and prints the
+ * Shows the job message of a run, because a person cannot read an encrypted one. A test starts a workflow and prints the
  * bytes that core gives the transport, and then the data that the engine finds in them:
  * {@code ./gradlew :core:test --tests "*JobMessageExampleTest" --info}. To see another job message, change the workflow
  * or a setting. The test prints only a hash of the key of a run, so that 2 keys can be compared.
  * <p>
- * Each start gives the transport 1 job message. Before the open, only the format number and the run ID are readable. After
- * it, the job message has each node and the order of the last saved workflow, the applied settings, and the limits of the
- * run, which are the installation settings at the time of the start. It also has the data of each connector, with each
- * secret as a ciphertext, and the invoker operation that a node names. It has the value of each global variable that a node
- * names, and the global proxy for the raw request nodes. A test prints the ciphertext of a secret before and after the
- * decryption; the secret is a new random value of the test. A start that fails at the checks gives the transport nothing.
+ * Each run gives the transport 1 job message, at its turn after the start. Before the open, only the format number and
+ * the run ID are readable. After it, the job message has each node and the order of the last saved workflow, the
+ * applied settings, and the limits of the run, which are the installation settings at the turn of the run. It also has
+ * the data of each connector, with each secret as a ciphertext, and the invoker operation that a node names. It has the
+ * value of each global variable that a node names, and the global proxy for the raw request nodes. A test prints the
+ * ciphertext of a secret before and after the decryption; the secret is a new random value of the test. A run that
+ * fails at the checks gives the transport nothing.
  * <p>
  * The engine gets no bytes, if a test does not say it, so no run sends a request to the addresses in its workflow.
  */
@@ -269,12 +270,10 @@ class JobMessageExampleTest {
 		LoggedInUser owner = aMember();
 		String key = make(owner, WorkflowFixture.withEachSetting());
 
-		start(owner, key);
-		start(owner, key);
+		byte[] first = startAndAwaitTheJobMessage(owner, key);
+		byte[] second = startAndAwaitTheJobMessage(owner, key);
 
-		assertThat(jobMessages.all()).as("the job messages of 2 starts").hasSize(2);
-		byte[] first = jobMessages.all().getFirst();
-		byte[] second = jobMessages.all().getLast();
+		assertThat(jobMessages.all()).as("the job messages of 2 runs").hasSize(2);
 		assertThat(first).as("the bytes of the first run").isNotEqualTo(second);
 		assertThat(keyOf(openAndPrint(first))).as("the key of the first run").isNotEqualTo(keyOf(openAndPrint(second)));
 	}
@@ -311,7 +310,7 @@ class JobMessageExampleTest {
 	void startGivesTheEngineTheNewLimitsWhenAnAdminChangedTheSettings() {
 		LoggedInUser owner = aMember();
 		String key = make(owner, WorkflowFixture.withEachSetting());
-		start(owner, key);
+		byte[] earlier = startAndAwaitTheJobMessage(owner, key);
 		SettingsRequests.set(mvc, "runs.max-response-size-mb", "50");
 		SettingsRequests.set(mvc, "runs.max-path-seconds", "30");
 		SettingsRequests.set(mvc, "runs.max-path-memory-mb", "512");
@@ -321,30 +320,30 @@ class JobMessageExampleTest {
 		SettingsRequests.set(mvc, "runs.max-script-seconds", "45");
 		SettingsRequests.set(mvc, "runs.max-script-memory-mb", "256");
 
-		start(owner, key);
+		byte[] later = startAndAwaitTheJobMessage(owner, key);
 
-		assertThat(jobMessages.all()).as("the job messages of 2 starts").hasSize(2);
-		assertThat(open(jobMessages.all().getFirst()).message().limits()).as("the limits of the earlier run")
+		assertThat(jobMessages.all()).as("the job messages of 2 runs").hasSize(2);
+		assertThat(open(earlier).message().limits()).as("the limits of the earlier run")
 			.isEqualTo(DEFAULT_LIMITS);
-		assertThat(open(jobMessages.all().getLast()).message().limits()).as("the limits of the later run")
+		assertThat(open(later).message().limits()).as("the limits of the later run")
 			.isEqualTo(new RunLimits(50, 30, 512, 64, 40, 700, 45, 256));
 	}
 
-	/** The first start shows that the workflow gives a job message while the owner can use its connector. */
+	/** The first run shows that the workflow gives a job message while the owner can use its connector. */
 	@Test
 	void startGivesTheTransportNothingWhenTheRunFailsAtTheChecks() {
 		LoggedInUser owner = aMember();
 		String connector = ConnectorRequests.makeWithANewInvoker(mvc, owner);
 		String key = make(owner, WorkflowFixture.withEachNodeType(connector));
-		start(owner, key);
-		assertThat(jobMessages.all()).as("the job messages before the delete of the connector").hasSize(1);
+		assertThat(startAndAwaitTheJobMessage(owner, key)).as("the job message before the delete of the connector")
+			.isNotEmpty();
 		assertThat(ConnectorRequests.delete(mvc, owner.sessionJwt(), connector)).as("the delete of the connector")
 			.hasStatus(HttpStatus.NO_CONTENT);
 
-		MvcTestResult failed = RunRequests.start(mvc, owner.sessionJwt(), key);
+		Map<String, Object> failed = RunRequests.startAndAwaitTheEnd(mvc, owner.sessionJwt(), key);
 
 		assertThat(RunAssertions.errorsOfAFailed(failed)).as("the errors of the checks").isNotEmpty();
-		assertThat(jobMessages.all()).as("the job messages after the failed start").hasSize(1);
+		assertThat(jobMessages.all()).as("the job messages after the failed run").hasSize(1);
 	}
 
 	/** Prints the run record of a job message that a person changed: another value of 1 encrypted byte. */
@@ -355,6 +354,7 @@ class JobMessageExampleTest {
 		jobMessages.changeEach(JobMessageChanges::changeTheEncryptedPart);
 
 		String run = (String) start(owner, key).get("run");
+		jobMessages.awaitTheOneOf(run);
 
 		MvcTestResult read = RunRequests.read(mvc, owner.sessionJwt(), run);
 		System.out.println("The run record after a change of 1 byte:\n" + LoginRequests.bodyOf(read) + "\n");
@@ -416,6 +416,11 @@ class JobMessageExampleTest {
 
 	private void makeVariable(LoggedInUser owner, ObjectNode body) {
 		GlobalVariableRequests.keyOf(GlobalVariableRequests.make(mvc, owner.sessionJwt(), body.toString()));
+	}
+
+	/** Starts the workflow, which must give a run, and gives the job message that core makes after the response. */
+	private byte[] startAndAwaitTheJobMessage(LoggedInUser owner, String key) {
+		return jobMessages.awaitTheOneOf((String) start(owner, key).get("run"));
 	}
 
 	/** The fields of the run record of a start, which core must keep. */

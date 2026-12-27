@@ -5,8 +5,9 @@ import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.workflow.WorkflowLookup;
 
 /**
- * The stop of a run. The engine decides what the stop prevents, and its report gives the end state. A stop also works for
- * a run that the engine of another core instance has.
+ * The stop of a run. A run that waits for its turn is stopped at once, and it never gets to an engine. For each other run,
+ * the engine decides what the stop prevents, and its report gives the end state. A stop also works for a run that the
+ * engine of another core instance has.
  */
 public interface RunStopService {
 

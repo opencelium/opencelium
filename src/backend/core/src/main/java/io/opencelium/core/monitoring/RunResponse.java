@@ -8,8 +8,6 @@ import java.util.Map;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-import io.opencelium.core.workflow.WorkflowRevision;
-
 /**
  * The JSON form of a run record, as the body of a response. The start of a workflow, the stop of a run and the read of a run
  * record give the same form. Each field is in the body, also a field with {@code null}. Each time is in ISO 8601 and in UTC.
@@ -29,18 +27,19 @@ import io.opencelium.core.workflow.WorkflowRevision;
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(name = "Run", description = "The run record of a run. Each field is in the body, also a field with null.")
 public record RunResponse(@Schema(description = "The run ID.") String run,
-		@Schema(description = "The workflow of the run, as it was at the start.") Workflow workflow,
+		@Schema(description = "The workflow of the run.") Workflow workflow,
 		@Schema(description = "Who started the run.") Sender startedBy,
 		@Schema(description = "The time of the request that started the run in ISO 8601 and in UTC, for example"
 				+ " 2030-01-02T02:00:00Z.") String requestedAt,
-		@Schema(description = "The latest start time in ISO 8601 and in UTC. A run that waits at this time is failed. It is"
-				+ " no limit for a run that started. The setting runs.max-wait-minutes at the time of the start gives"
-				+ " the length of the wait.")
+		@Schema(description = "The latest start time in ISO 8601 and in UTC. A run that did not start before this time is"
+				+ " failed. It is no limit for a run that started. The setting runs.max-wait-minutes at the time of the"
+				+ " start gives the length of the wait.")
 		String startBefore,
-		@Schema(description = "The state of the run: waiting (the run did not start yet), running (the engine executes"
-				+ " the nodes, also after a stop until the open requests end), completed (the run ended after its last"
-				+ " node), failed (the run ended with an error) or stopped (an OpenCelium user stopped the run). The states"
-				+ " completed, failed and stopped do not change, and core does not start such a run again.") String state,
+		@Schema(description = "The state of the run: waiting (the run did not start yet: it waits for its turn, or core"
+				+ " examines it and gives it to the engine), running (the engine executes the nodes, also after a stop until"
+				+ " the open requests end), completed (the run ended after its last node), failed (the run ended with an"
+				+ " error) or stopped (an OpenCelium user stopped the run). The states completed, failed and stopped do not"
+				+ " change, and core does not start such a run again.") String state,
 		@Schema(description = "The time at which the engine started to execute the nodes in ISO 8601 and in UTC; null for a"
 				+ " run that did not come to this time.") String startedAt,
 		@Schema(description = "The end of the run in ISO 8601 and in UTC; null for a run that did not end. After a crash of"
@@ -75,17 +74,19 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 
 	/**
 	 * @param key      the workflow key
-	 * @param name     the workflow name at the start
-	 * @param revision the revision number of the workflow at the start
+	 * @param name     the workflow name at the start, and from the turn of the run on, the one of the version of the run
+	 * @param revision the revision number of the version of the run, or {@code null}
 	 */
-	@Schema(name = "RunWorkflow", description = "The workflow of a run. A later change of the workflow does not change"
-			+ " these fields.")
+	@Schema(name = "RunWorkflow", description = "The workflow of a run. A run uses the last saved version at its turn. A"
+			+ " later change of the workflow does not change these fields.")
 	record Workflow(@Schema(description = "The workflow key.") String key,
-			@Schema(description = "The workflow name at the start of the run.") String name,
-			@Schema(description = "The revision number of the last saved version at the start, which the run uses.")
-			long revision) {
+			@Schema(description = "The workflow name at the start of the run. From the turn of the run on, it is the name"
+					+ " of the version that the run uses.") String name,
+			@Schema(description = "The revision number of the version that the run uses; null until core reads the"
+					+ " workflow at the turn of the run.")
+			Long revision) {
 
-		static Workflow of(WorkflowRevision workflow) {
+		static Workflow of(WorkflowOfRun workflow) {
 			return new Workflow(workflow.key(), workflow.name(), workflow.revision());
 		}
 
@@ -174,20 +175,24 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 	@Schema(name = "RunError", description = "An error of a run: a reason why the run failed, or an error of a node that was"
 			+ " open at the stop of the run. It never holds a value of the workflow, of the"
 			+ " run, of a connector or of a global variable.")
-	record Reason(@Schema(description = "The code of the reason. For the full run: owner-locked (the owner of the workflow"
-			+ " is locked or does not exist), start-too-late (the run did not start before its latest start time),"
-			+ " job-message-too-large (the job message of the run or its data is above its limit), too-many-waiting (the job"
-			+ " messages of all waiting runs together are above their limit), transport-not-available (the settings have a"
+	record Reason(@Schema(description = "The code of the reason. For the full run: sender-locked (the OpenCelium user who"
+			+ " started the run is locked or does not exist), owner-locked (the owner of the workflow"
+			+ " is locked or does not exist), workflow-not-found (somebody deleted the workflow before the turn of the"
+			+ " run), start-too-late (the run did not start before its latest start time),"
+			+ " job-message-too-large (the job message of the run or its data is above its limit),"
+			+ " transport-not-available (the settings have a"
 			+ " broker connection, and core cannot give the run to the broker), data-not-readable (core cannot read or"
 			+ " decrypt a secret of the run), job-message-refused (the engine cannot open the job message of the run),"
 			+ " script-not-supported (the workflow has a script in a field of a request or in a condition, which the engine"
 			+ " cannot run, or it has a script and the installation has no script engine), database-lost (core could not write"
-			+ " the run record for 4 minutes, so core stopped the run), process-ended (the process of core ended during the run;"
+			+ " the run record for 4 minutes, so core stopped the run), process-ended (the process of core ended between"
+			+ " the turn and the end of the run;"
 			+ " this code is also for each node that was open, and the external system possibly got a request of it),"
 			+ " run-too-long (the run did not end in its longest run time; the message has the limit), incorrect-value (the"
 			+ " Java of the engine does not know the time zone of a workflow with a script; the reason has the path of this"
 			+ " setting) or internal-error"
-			+ " (the engine has a defect, or its memory is not sufficient; this code can also be for 1 node)."
+			+ " (core has a defect at the turn of the run, the engine has a defect, or the memory is not sufficient; this"
+			+ " code can also be for 1 node)."
 			+ " For 1 node: connector-not-usable"
 			+ " (no connector has the connector key of the node, or the owner of the workflow does not have the access"
 			+ " level execute on the connector), values-missing (a required item of the"

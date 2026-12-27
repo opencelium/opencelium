@@ -93,6 +93,18 @@ public final class StoredRuns {
 	}
 
 	/**
+	 * Keeps a copy of the run record as it is now, for a run that no core instance has. This is the run record that the
+	 * process of the run leaves when it ends at this moment.
+	 *
+	 * @return the run ID of the copy
+	 */
+	public static String keepACopy(MongoTemplate mongo, String run) {
+		String copy = UUID.randomUUID().toString().replace("-", "");
+		mongo.getCollection(COLLECTION).insertOne(find(mongo, run).append("_id", copy));
+		return copy;
+	}
+
+	/**
 	 * MongoDB refuses each write of a run record while the rule is on, as when the database cannot keep it. The
 	 * collection must exist.
 	 */
@@ -101,7 +113,8 @@ public final class StoredRuns {
 		mongo.getDb().runCommand(new Document("collMod", COLLECTION).append("validator", rule));
 	}
 
-	private static Document find(MongoTemplate mongo, String run) {
+	/** The stored run record, which must exist: a test reads it when no response shows the run. */
+	public static Document find(MongoTemplate mongo, String run) {
 		Document stored = mongo.getCollection(COLLECTION).find(new Document("_id", run)).first();
 		assertThat(stored).as("the stored run record %s", run).isNotNull();
 		return stored;

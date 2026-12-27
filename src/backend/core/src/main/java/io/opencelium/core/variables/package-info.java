@@ -42,7 +42,7 @@
  * {@code GlobalVariableUse} gives the workflows that use a global variable, and {@code WorkflowKeyAccess} gives the
  * workflow keys without access for an OpenCelium user. The workflow feature implements them. The name
  * {@code variables::in-use} opens only the types of this part, to the workflow feature only.</li>
- * <li>{@code runs}, {@code RunGlobalVariables}: the global variables that the nodes of a workflow name, at the start of a
+ * <li>{@code runs}, {@code RunGlobalVariables}: the global variables that the nodes of a workflow name, at the turn of a
  * run, for the owner of the workflow. It gives the value, or the secret reference and the addresses of a secret one, up to
  * a limit of the data that the caller gives. It decrypts nothing. It counts a ciphertext with the length that the module
  * {@code execution} tells. The name {@code variables::runs} opens only its 2 types, to the feature that starts the runs

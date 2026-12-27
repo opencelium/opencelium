@@ -11,9 +11,9 @@ import io.opencelium.common.workflow.NodeType;
 import io.opencelium.common.workflow.OrderEntry;
 
 /**
- * The last saved version of a workflow for its start: what the run record shows of it, what the checks before the run
- * examine, and what the engine needs of it. Each part comes from the same read of the workflow, so a later change of the
- * workflow does not change it.
+ * The last saved version of a workflow at the turn of a run: what the run record shows of it, what the checks examine, and
+ * what the engine needs of it. Each part comes from the same read of the workflow, so a later change of the workflow does
+ * not change it.
  *
  * @param workflow        the key, the name and the revision number of the workflow
  * @param ownerId         the user ID of the owner; the run uses the access levels of this OpenCelium user, whoever
@@ -25,7 +25,7 @@ import io.opencelium.common.workflow.OrderEntry;
  * @param nodes           the JSON object of each node by its alias, in the order of the last save
  * @param order           the order of the workflow
  * @param settings        the settings that the run uses, calculated from the choices of the workflow at the time of the
- *                        start
+ *                        turn
  */
 public record WorkflowForStart(WorkflowRevision workflow, String ownerId, List<ConnectorUse> connectors,
 		List<GlobalVariableReference> globalVariables, Map<String, Object> nodes, List<OrderEntry> order,

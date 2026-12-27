@@ -9,6 +9,8 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.context.SmartLifecycle;
 
+import io.opencelium.core.dispatch.shared.RunLifecyclePhases;
+
 /** Starts the rounds of the {@link RunWatch} at a fixed interval, from the start of the Spring context to its end. */
 final class RunWatchTimer implements SmartLifecycle {
 
@@ -19,9 +21,6 @@ final class RunWatchTimer implements SmartLifecycle {
 	 * change has the largest part of this time.
 	 */
 	private static final Duration INTERVAL = Duration.ofMillis(500);
-
-	/** Before the web server starts, and after it stopped: so the watch runs during each request. */
-	static final int PHASE = 0;
 
 	private final RunWatch watch;
 
@@ -66,7 +65,7 @@ final class RunWatchTimer implements SmartLifecycle {
 
 	@Override
 	public int getPhase() {
-		return PHASE;
+		return RunLifecyclePhases.WATCH;
 	}
 
 	/** Catches each failure, because the timer starts no round after a round with an exception. */
