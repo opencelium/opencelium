@@ -169,6 +169,18 @@ public final class RunFixture {
 		return this;
 	}
 
+	/** The request of the node failed, and the node got this full response to it. */
+	public RunFixture nodeFailsWithResponse(String alias, ReceivedResponse response) {
+		return nodeFailsWithResponse(alias, List.of(), REQUEST_WITHOUT_A_PART, response);
+	}
+
+	/** The request of the node failed in its current rounds, and the node got this full response to it. */
+	public RunFixture nodeFailsWithResponse(String alias, List<Integer> rounds, NodeRequest request,
+			ReceivedResponse response) {
+		data.nodeFailedWithResponse(alias, rounds, request, response);
+		return this;
+	}
+
 	/** The node ends, and it got no response to its request. */
 	public RunFixture nodeEndsWithoutResponse(String alias) {
 		return nodeEndsWithoutResponse(alias, List.of());

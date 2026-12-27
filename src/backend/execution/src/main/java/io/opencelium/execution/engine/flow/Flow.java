@@ -138,6 +138,8 @@ public final class Flow {
 				case NodeOutcome.Done(Integer statusCode) ->
 					reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.DONE, statusCode));
 				case NodeOutcome.Failed(Integer statusCode, List<ReportedError> errors) -> fail(alias, statusCode, errors);
+				case NodeOutcome.FailedAndContinues _ ->
+					throw new UnsupportedOperationException("The flow cannot continue after a failed node yet.");
 				case NodeOutcome.Stopped(Integer statusCode) -> endWithoutAResult(alias, statusCode);
 			}
 			return NO_BRANCH;

@@ -13,4 +13,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Run a node with `continue` that gets 404, and then a second node; expect `completed` and 1 error. 2. Stop the server of the first node; expect the same state with another error code. 3. Add an IF node with `{#createCI_1.failed}`; expect the branch `then`. 4. Remove `onError`; expect `failed` and `not-started` for the second node. 5. Save a script node with `onError`; expect an error.
 - **Size:** approximately 400 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work

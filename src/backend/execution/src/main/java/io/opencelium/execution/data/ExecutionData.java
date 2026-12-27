@@ -232,6 +232,24 @@ public final class ExecutionData implements AutoCloseable {
 	}
 
 	/**
+	 * Ends the reads of a node whose request failed in its current rounds, although it got a full response, for example with
+	 * the status code 404. Keeps the values of its request and of the response that other nodes can still read.
+	 *
+	 * @param alias    the alias of the node
+	 * @param rounds   the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
+	 *                 empty when no LOOP is around it
+	 * @param request  the request that the node sent
+	 * @param response the full response that the node got
+	 * @throws IllegalStateException                      when the node has ended in these rounds, or when the round has
+	 *                                                    ended. The first result stays.
+	 * @throws java.util.concurrent.CancellationException as {@link #nodeEnded} throws it
+	 */
+	public void nodeFailedWithResponse(String alias, List<Integer> rounds, NodeRequest request,
+			ReceivedResponse response) {
+		throw new UnsupportedOperationException("A later node cannot read the response of a failed node yet.");
+	}
+
+	/**
 	 * A script node ended with a result. The reads of the node have ended too. The later nodes read the result as a JSON
 	 * body, with the limits of a body.
 	 *
