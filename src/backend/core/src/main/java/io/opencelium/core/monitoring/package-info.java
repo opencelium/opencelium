@@ -3,10 +3,11 @@
  * state of the run with the reasons of a failure.
  * <p>
  * <b>API for other features:</b> {@code RunService} keeps the run record of a new run, which waits for its turn. It finds
- * the run that waits longest, and it gives a run its turn 1 time, with the result {@code RunAtItsTurn}. It keeps the version
- * of the workflow and a failure at the turn. It also examines who can stop a run, and keeps the stop. {@code RunView} is a
- * run record with the state of the moment, with its values {@code WorkflowOfRun}, {@code StartedBy}, {@code RunState},
- * {@code StopRequest}, {@code RunNode}, {@code NodeState} and {@code RunError}.
+ * the run that waits longest, it counts the waiting runs of the tenant and of 1 workflow, and it gives a run its turn 1
+ * time, with the result {@code RunAtItsTurn}. It keeps the version of the workflow and a failure at
+ * the turn. It also examines who can stop a run, and keeps the stop. {@code RunView} is a run record with the state of the
+ * moment, with its values {@code WorkflowOfRun}, {@code StartedBy}, {@code RunState}, {@code StopRequest},
+ * {@code RunNode}, {@code NodeState} and {@code RunError}.
  * {@code RunResponse} is its JSON form, for each endpoint that answers with a run record. {@code OpenRunRecords} writes
  * the changes and the signs of life of the runs of this process to their run records, and finds the stops of these runs,
  * also the ones through another core instance. It also finds each run that must stop, because its own run record took no

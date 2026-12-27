@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 
 import com.mongodb.client.FindIterable;
 import com.mongodb.client.MongoCursor;
+import com.mongodb.client.model.CountOptions;
 import org.bson.Document;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mapping.MappingException;
@@ -276,8 +277,29 @@ public final class TenantDocuments {
 
 	/** The number of documents of the current tenant that match the condition. */
 	public long count(Class<? extends TenantDocument> type, Criteria condition) {
+		return count(type, condition, new CountOptions());
+	}
+
+	/**
+	 * The number of documents of the current tenant that match the condition, up to a limit, for a caller that only compares
+	 * the number with this limit. The database stops at the limit. With fewer matching documents, it examines as many
+	 * documents as {@link #count(Class, Criteria)} does.
+	 *
+	 * @param most the largest number that the caller needs, 1 or more
+	 * @return the number of matching documents, or {@code most} when more documents match
+	 * @throws IllegalArgumentException when {@code most} is below 1: the database client takes such a value as no limit
+	 */
+	public long countUpTo(Class<? extends TenantDocument> type, Criteria condition, int most) {
+		if (most < 1) {
+			throw new IllegalArgumentException("A count with a limit needs a limit of 1 or more.");
+		}
+		return count(type, condition, new CountOptions().limit(most));
+	}
+
+	private long count(Class<? extends TenantDocument> type, Criteria condition, CountOptions options) {
 		Scope scope = scope(type, condition);
-		Long count = scope.store().template().execute(type, collection -> collection.countDocuments(scope.filter()));
+		Long count = scope.store().template()
+			.execute(type, collection -> collection.countDocuments(scope.filter(), options));
 		return Objects.requireNonNull(count, "count");
 	}
 

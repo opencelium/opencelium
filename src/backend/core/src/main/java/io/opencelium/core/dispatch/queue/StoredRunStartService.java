@@ -3,12 +3,12 @@ package io.opencelium.core.dispatch.queue;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
 
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.dispatch.RunStartResult;
 import io.opencelium.core.dispatch.RunStartService;
 import io.opencelium.core.dispatch.shared.RunLimitSettings;
 import io.opencelium.core.monitoring.RunService;
@@ -25,6 +25,11 @@ import io.opencelium.core.workflow.WorkflowRevision;
  * of the run in the queue, so a restart of core or a lost wake loses no run. The service calculates the latest start time
  * 1 time, from the time of the request and from the setting {@value RunLimitSettings#MAX_WAIT_MINUTES}, so a later change of
  * the setting does not change it.
+ * <p>
+ * Before the write, the service compares the number of the waiting runs with the settings
+ * {@value RunLimitSettings#MAX_WAITING} and {@value RunLimitSettings#MAX_WAITING_PER_WORKFLOW}. Each start reads them, so a
+ * change applies without a restart. The comparison and the write are 2 steps without a lock: the limits only protect the run
+ * queue from a very large number of runs, and a few more runs do no harm.
  */
 @Service
 final class StoredRunStartService implements RunStartService {
@@ -55,9 +60,27 @@ final class StoredRunStartService implements RunStartService {
 	}
 
 	@Override
-	public Optional<RunView> start(UserPrincipal sender, String key) {
+	public RunStartResult start(UserPrincipal sender, String key) {
 		Instant requestedAt = clock.instant();
-		return workflows.findForStart(sender, key).map(workflow -> keepRun(workflow, sender, requestedAt));
+		return workflows.findForStart(sender, key)
+			.map(workflow -> startOrRefuse(workflow, sender, requestedAt))
+			.orElseGet(RunStartResult.NotFound::new);
+	}
+
+	/**
+	 * Compares the runs of the tenant first. When the 2 limits are reached, the result thus names the limit that stops each
+	 * workflow, and nobody tries another workflow in vain.
+	 */
+	private RunStartResult startOrRefuse(WorkflowRevision workflow, UserPrincipal sender, Instant requestedAt) {
+		int mostOfTheTenant = settings.integer(RunLimitSettings.MAX_WAITING);
+		if (runs.countWaiting(mostOfTheTenant) >= mostOfTheTenant) {
+			return new RunStartResult.QueueFull(RunLimitSettings.MAX_WAITING, mostOfTheTenant);
+		}
+		int mostOfTheWorkflow = settings.integer(RunLimitSettings.MAX_WAITING_PER_WORKFLOW);
+		if (runs.countWaitingOf(workflow.key(), mostOfTheWorkflow) >= mostOfTheWorkflow) {
+			return new RunStartResult.QueueFull(RunLimitSettings.MAX_WAITING_PER_WORKFLOW, mostOfTheWorkflow);
+		}
+		return new RunStartResult.Started(keepRun(workflow, sender, requestedAt));
 	}
 
 	private RunView keepRun(WorkflowRevision workflow, UserPrincipal sender, Instant requestedAt) {

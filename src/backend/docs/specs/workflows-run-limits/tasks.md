@@ -20,14 +20,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WRL-02, WRL-05. **Status:** done
 
 ## Task 5: feat(core): limit the waiting runs of a tenant and a workflow
-- **Criteria:** WRL-04
-- **Read:** plan: Interfaces and contracts (the endpoints, the start, the settings); architecture: 6.4, decisions 13, 19, 20, 24, 43
-- **Function:** A start into a full run queue gets an error that names the setting, and core keeps no run record.
-- **Tests:** WaitingRunLimitsIntegrationTest (full application, `core.trigger`); RunLimitSettingsIntegrationTest (full application, `core.dispatch`)
-- **Hand test:** 1. Set `runs.max-parallel` to 1 and `runs.max-waiting-per-workflow` to 2. 2. Start a workflow of 30 seconds 4 times; expect 429 for the last start. 3. Start another workflow; expect 201.
-- **Size:** approximately 150 lines
-- **Depends on:** task 4
-- **Status:** open
+- **Criteria:** WRL-04. **Status:** done
 
 ## Task 6: feat(core): start a run with wait after the open run
 - **Criteria:** WRL-06

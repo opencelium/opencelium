@@ -323,6 +323,27 @@ class TenantDocumentsTest {
 	}
 
 	@Test
+	void countUpToGivesTheLimitWhenMoreDocumentsOfTheCurrentTenantMatch() {
+		store(OWN, "x");
+		store(OWN, "x");
+		store(OWN, "x");
+		store(OTHER, "x");
+		store(OTHER, "x");
+
+		assertThat(asSelfHost(() -> documents.countUpTo(TestDocument.class, named("x"), 2))).as("the limit 2")
+			.isEqualTo(2);
+		assertThat(asSelfHost(() -> documents.countUpTo(TestDocument.class, named("x"), 4))).as("the limit 4")
+			.isEqualTo(3);
+	}
+
+	/** The database client takes the limit 0 as no limit, so such a count would read each matching document. */
+	@Test
+	void countUpToThrowsIllegalArgumentExceptionWhenTheLimitIsBelow1() {
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> asSelfHost(() -> documents.countUpTo(TestDocument.class, named("x"), 0)));
+	}
+
+	@Test
 	void updateChangesNoDocumentOfAnotherTenantWhenTheConditionMatchesIt() {
 		store(OWN, "x");
 		store(OTHER, "x");

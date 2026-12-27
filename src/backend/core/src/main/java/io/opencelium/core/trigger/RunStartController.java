@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiPath;
+import io.opencelium.core.dispatch.RunStartResult;
 import io.opencelium.core.dispatch.RunStartService;
 import io.opencelium.core.monitoring.RunResponse;
 
@@ -35,8 +36,8 @@ import io.opencelium.core.monitoring.RunResponse;
  * the database.
  */
 @RestController
-@Tag(name = "Run start", description = "The start of a workflow by an OpenCelium user. Each start makes 1 run with its own"
-		+ " run record.")
+@Tag(name = "Run start", description = "The start of a workflow by an OpenCelium user. Each successful start makes 1 run"
+		+ " with its own run record.")
 class RunStartController {
 
 	private static final String START_PATH = ApiPath.PREFIX + "/workflows/{key}/runs";
@@ -56,6 +57,9 @@ class RunStartController {
 					+ " and its global variables. The new run always waits for its turn, and this response does not wait for"
 					+ " it. The run that waits longest gets its turn first, as soon as a place is free. A run uses 1 place"
 					+ " from its turn to its end, and the setting runs.max-parallel gives the number of the places."
+					+ " Only a limited number of runs can wait at the same time. The setting runs.max-waiting gives the"
+					+ " limit for all runs of the tenant, and runs.max-waiting-per-workflow the limit for the runs of 1"
+					+ " workflow. A run that got its turn, that ended or that passed its latest start time does not count."
 					+ " At its turn, the run uses the last saved version of the workflow, and the access levels of the"
 					+ " owner of the workflow, whoever starts it. Core examines the sender, the owner, the connector of"
 					+ " each node and the global variables then, and gives the run to the engine. So only a later read of"
@@ -74,14 +78,21 @@ class RunStartController {
 			+ " or lost the role ADMIN after its login.")
 	@ApiResponse(responseCode = "404", description = "workflow-not-found: no workflow has the key, or the OpenCelium user"
 			+ " has no access to it.")
+	@ApiResponse(responseCode = "429", description = "too-many-waiting: the most permitted runs of the tenant or of the"
+			+ " workflow wait for their turn. The text names the setting and its limit. When the 2 limits are reached, it"
+			+ " names the one of the tenant. Core did not keep a run record, and a later start can be successful.")
 	@ApiResponse(responseCode = "500", description = "start-failed: the start ended with an unexpected error. Core can"
 			+ " have kept the run record, or not.")
 	ResponseEntity<?> start(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The workflow key.") @PathVariable String key) {
 		try {
-			return starts.start(principal, key)
-				.<ResponseEntity<?>>map(run -> ResponseEntity.status(HttpStatus.CREATED).body(RunResponse.of(run)))
-				.orElseGet(RunStartError.WORKFLOW_NOT_FOUND::response);
+			return switch (starts.start(principal, key)) {
+				case RunStartResult.Started started ->
+					ResponseEntity.status(HttpStatus.CREATED).body(RunResponse.of(started.run()));
+				case RunStartResult.NotFound _ -> RunStartError.WORKFLOW_NOT_FOUND.response();
+				case RunStartResult.QueueFull full ->
+					RunStartError.TOO_MANY_WAITING.responseWithLimit(full.setting(), full.limit());
+			};
 		}
 		catch (AuthenticationException | AccessDeniedException refused) {
 			throw refused;

@@ -24,7 +24,7 @@ import io.opencelium.core.workflow.WorkflowRevision;
 
 /**
  * The run records of the current tenant: the write at a start, at a turn and at a stop, the read, the search for the next
- * waiting run, and the state of a run.
+ * waiting run, the number of the waiting runs, and the state of a run.
  * <p>
  * A new run waits for its turn. A run without a turn is failed from its latest start time on. No task changes the run
  * record at that time. This service calculates the state from the clock each time that it gives a run record, so the state
@@ -123,6 +123,31 @@ public class RunService {
 	 */
 	public Optional<String> findNextWaiting(Set<String> without) {
 		return runs.findOldestWaiting(now(), without);
+	}
+
+	/**
+	 * Counts the runs of the current tenant that wait for their turn, of all core instances. The runs are the ones that
+	 * {@link #findNextWaiting} can give. So a run that had its turn, that ended or that came to its latest start time does not
+	 * count.
+	 *
+	 * @param most the largest number that the caller needs, 1 or more. The count stops there, so it stays short when very many
+	 *             runs wait.
+	 * @return the number of these runs, or {@code most} when more of them wait
+	 */
+	public long countWaiting(int most) {
+		return runs.countWaiting(now(), most);
+	}
+
+	/**
+	 * Counts the runs of 1 workflow that wait for their turn, as {@link #countWaiting} does for all workflows of the current
+	 * tenant.
+	 *
+	 * @param workflowKey the workflow key
+	 * @param most        the largest number that the caller needs, 1 or more
+	 * @return the number of these runs, or {@code most} when more of them wait
+	 */
+	public long countWaitingOf(String workflowKey, int most) {
+		return runs.countWaitingOf(workflowKey, now(), most);
 	}
 
 	/**
