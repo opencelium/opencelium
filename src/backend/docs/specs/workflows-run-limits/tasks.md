@@ -36,4 +36,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. In the self-host mode, set `runs.max-parallel` to 1 and start 2 runs. 2. Read `run_queues` with `mongosh`; expect 1 document for `self-host-tenant`. 3. Read it after the last run; expect no document. 4. Run TenantLimitCloudTest with Gradle; expect a green result.
 - **Size:** approximately 350 lines
 - **Depends on:** task 6
-- **Status:** open
+- **Status:** in work

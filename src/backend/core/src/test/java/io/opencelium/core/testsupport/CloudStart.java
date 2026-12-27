@@ -37,7 +37,8 @@ public final class CloudStart {
 		registry.add(OpenCeliumProperties.DEPLOYMENT_MODE, DeploymentMode.CLOUD::propertyValue);
 	}
 
-	private static Path withMasterKey(Path dataDir) {
+	/** Writes a new master key file into the data directory, unless it has one already, and gives the directory back. */
+	static Path withMasterKey(Path dataDir) {
 		Path keyFile = dataDir.resolve(RootKeyResolver.DATA_DIR_FILE_NAME);
 		if (Files.notExists(keyFile)) {
 			byte[] key = new byte[32];

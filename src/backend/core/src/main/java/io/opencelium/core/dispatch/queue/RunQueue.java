@@ -109,6 +109,15 @@ final class RunQueue implements SmartLifecycle {
 	}
 
 	/**
+	 * @param runQueues the tenants with waiting runs, of all core instances
+	 * @param threads   makes the thread of the looks and the thread of each turn; it must not keep the JVM alive
+	 */
+	RunQueue(RunQueuesRepository runQueues, SecondStartRule rule, RunJobs jobs, RunPlaces places, RunTurn turn,
+			QueueSignal signal, TenantRunner tenantRunner, ThreadFactory threads) {
+		throw new UnsupportedOperationException("not implemented");
+	}
+
+	/**
 	 * Looks into the queue at once, because a new run waits there. The call returns before the look. After the end of the
 	 * queue it has no effect: the run then waits for another core instance or for the next start of core.
 	 *

@@ -235,6 +235,9 @@ class BuildRulesTest {
 		.haveFullyQualifiedName(SETTINGS + "TenantSettingsRepository")
 		.as("The settings collections only through the settings service");
 
+	/** The repository of the tenants with waiting runs, which are data of the installation. */
+	private static final String RUN_QUEUES = "io.opencelium.core.dispatch.queue.RunQueuesRepository";
+
 	/**
 	 * The classes outside the rule for the tenant documents: the tenant-document access itself, the MongoDB connection,
 	 * which reads no document, the classes of the data of the installation, which belongs to no tenant, and the 3
@@ -250,6 +253,7 @@ class BuildRulesTest {
 			// the data of the installation
 			"io.opencelium.core.settings.SettingsRepository", "io.opencelium.core.secrets.MongoSecretStorage",
 			"io.opencelium.core.secrets.keys.DekAccess", "io.opencelium.core.secrets.keys.JobMessageKeysLoader",
+			RUN_QUEUES,
 			// the start checks of the root key and the signing-key loader
 			"io.opencelium.core.secrets.keys.WrappedDekRepository", "io.opencelium.core.secrets.keys.SigningKeyLoader",
 			// the setup wizard with its own MongoDB client, and the admin marker of the completion runner
@@ -640,6 +644,16 @@ class BuildRulesTest {
 			assertThat(NAMED.test(CORE.get(installationPart))).as("%s named outside the rule", installationPart)
 				.isTrue();
 		}
+	}
+
+	@Test
+	void tenantDocumentsOnlyThroughTheAccessNamesOnlyTheRepositoryOfTheRunQueuesWhenTheCodeOfTheQueueIsImported() {
+		assertThat(CORE.contain(RUN_QUEUES)).as("the repository in the code of core").isTrue();
+		assertThat(CORE).filteredOn(type -> type.getPackageName().equals("io.opencelium.core.dispatch.queue"))
+			.filteredOn(NAMED)
+			.extracting(JavaClass::getName)
+			.as("the classes of the queue outside the rule")
+			.containsExactly(RUN_QUEUES);
 	}
 
 	@Test

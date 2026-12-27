@@ -48,7 +48,18 @@ public final class SessionJwtFixture {
 	 * @return a valid session JWT of a new session, issued now
 	 */
 	public static String sessionJwt(TokenSignature signature, TenantId tenant, String userId, Set<String> roles) {
-		Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+		return sessionJwt(signature, tenant, userId, roles, Instant.now());
+	}
+
+	/**
+	 * A session JWT as {@link #sessionJwt(TokenSignature, TenantId, String, Set)} gives it, for an application with the clock
+	 * of a test: core compares the end of a session JWT with its own clock.
+	 *
+	 * @param issuedAt the time of the issue; the session JWT is valid for 15 minutes from then on
+	 */
+	public static String sessionJwt(TokenSignature signature, TenantId tenant, String userId, Set<String> roles,
+			Instant issuedAt) {
+		Instant now = issuedAt.truncatedTo(ChronoUnit.SECONDS);
 		JwtClaimsSet claims = JwtClaimsSet.builder().issuer("opencelium").subject(userId)
 				.claim("tid", tenant.value()).claim("sid", "session-of-" + tenant.value())
 				.claim("roles", List.copyOf(new TreeSet<>(roles))).issuedAt(now).expiresAt(now.plus(LIFETIME)).build();
