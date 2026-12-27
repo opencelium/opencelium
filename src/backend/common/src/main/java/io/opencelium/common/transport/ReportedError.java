@@ -1,7 +1,8 @@
 package io.opencelium.common.transport;
 
 /**
- * 1 reason of a failed run, as the engine reports it. It holds no value of the workflow and no value of the run.
+ * 1 error of a run, as the engine reports it: a reason of a failed run, an error after the stop of a run, or the error of a
+ * node whose failure does not stop the run. It holds no value of the workflow and no value of the run.
  *
  * @param alias      the alias of the node with the error; {@code null} for an error of the full run
  * @param path       the JSON Pointer (RFC 6901) of the part with the error in the body of the workflow, for example

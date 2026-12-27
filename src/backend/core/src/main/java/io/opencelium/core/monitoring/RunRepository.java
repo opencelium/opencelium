@@ -387,7 +387,8 @@ class RunRepository {
 	 * @param startedAt the start of the run, in milliseconds
 	 * @param endedAt   the end of the run, in milliseconds
 	 * @param nodes     each node of the run, or the nodes that changed since the last successful write of the run
-	 * @param errors    the reasons of a failed run, or the errors of a stopped run after its stop; empty for a completed run
+	 * @param errors    the reasons of a failed run, or the errors of a stopped run after its stop, and then for each end state
+	 *                  the errors of the nodes whose failure did not stop the run
 	 * @return {@code false} when nothing changed, because the run of the current tenant ended already or does not exist. A
 	 *         run whose last sign of life is too old ended too.
 	 */

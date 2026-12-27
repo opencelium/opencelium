@@ -2,6 +2,9 @@ package io.opencelium.core.monitoring;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import io.opencelium.common.transport.RunEndReport;
@@ -23,12 +26,15 @@ final class ProcessEnded {
 	/**
 	 * Adds the error of each node that is open at the end of the process.
 	 *
-	 * @param errors the errors of the run until now
-	 * @param nodes  each node of the run by its alias, with the state directly before the end; {@code null} for a run without
-	 *               nodes
-	 * @return the errors until now and then the new ones, up to the most errors of a run
+	 * @param errors           the errors of the run until now
+	 * @param nodes            each node of the run by its alias, with the state directly before the end; {@code null} for a
+	 *                         run without nodes
+	 * @param acceptedFailures the alias of each node whose failure does not stop the run
+	 * @return the errors until now, then the new ones, and last the errors of the accepted failures, up to the most errors of
+	 *         a run
 	 */
-	static List<RunError> withEachOpenNode(List<RunError> errors, Map<String, RunNode> nodes) {
+	static List<RunError> withEachOpenNode(List<RunError> errors, Map<String, RunNode> nodes,
+			Set<String> acceptedFailures) {
 		if (nodes == null) {
 			return errors;
 		}
@@ -36,7 +42,12 @@ final class ProcessEnded {
 			.stream()
 			.filter(node -> node.getValue().state() == NodeState.RUNNING)
 			.map(node -> ofTheNode(node.getKey()));
-		return Stream.concat(errors.stream(), ofTheNodes).limit(RunEndReport.MAX_ERRORS).toList();
+		Predicate<RunError> isAccepted = error -> error.alias() != null && acceptedFailures.contains(error.alias());
+		return Stream
+			.of(errors.stream().filter(isAccepted.negate()), ofTheNodes, errors.stream().filter(isAccepted))
+			.flatMap(Function.identity())
+			.limit(RunEndReport.MAX_ERRORS)
+			.toList();
 	}
 
 	/**

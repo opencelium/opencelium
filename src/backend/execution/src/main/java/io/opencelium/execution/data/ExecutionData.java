@@ -53,6 +53,9 @@ import io.opencelium.execution.reference.WorkflowReference;
  * global variable that is not secret 1 time, at its start. So a later change of these data changes no answer, and a
  * question does not read a large body of the start data again.
  * <p>
+ * The request of a node can fail in a run that continues. A later node then still reads the values of the request, and the
+ * ones of the response when the engine permits it. It can also read if the request failed.
+ * <p>
  * While the memory of the evaluations has space, 1 parse is sufficient for all paths to the large body of a response when
  * its node ends, for all paths to the large body of the start data at the start, and for all rounds that read 1 large kept
  * value. The last reader of the value gives this memory back.
@@ -190,8 +193,8 @@ public final class ExecutionData implements AutoCloseable {
 	}
 
 	/**
-	 * Ends the reads of a node that got a response in its current rounds, and keeps the values of its request and of the
-	 * response that other nodes can still read.
+	 * Ends the reads of a node whose request was correct in its current rounds, and keeps the values of its request and of
+	 * the response that other nodes can still read.
 	 *
 	 * @param alias    the alias of the node
 	 * @param rounds   the number of the current round of each LOOP around the node, from the outer LOOP to the inner
@@ -208,12 +211,13 @@ public final class ExecutionData implements AutoCloseable {
 	 */
 	public void nodeEnded(String alias, List<Integer> rounds, NodeRequest request, ReceivedResponse response) {
 		Objects.requireNonNull(response, "response");
-		endNode(alias, rounds, request, Optional.of(response));
+		endNode(alias, rounds, request, Optional.of(response), false);
 	}
 
 	/**
-	 * Ends the reads of a node that sent its request in its current rounds and got no response, for example at a time
-	 * limit, and keeps the values of the request that other nodes can still read.
+	 * Ends the reads of a node whose request failed in its current rounds without a response that another node can read, for
+	 * example at a time limit or in the second page of a list. Keeps the values of the request that other nodes can still
+	 * read. Each part of the response is then a missing value, as for a node that did not execute.
 	 *
 	 * @param alias   the alias of the node
 	 * @param rounds  the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
@@ -228,7 +232,26 @@ public final class ExecutionData implements AutoCloseable {
 	 *                                                    ended.
 	 */
 	public void nodeEndedWithoutResponse(String alias, List<Integer> rounds, NodeRequest request) {
-		endNode(alias, rounds, request, Optional.empty());
+		endNode(alias, rounds, request, Optional.empty(), true);
+	}
+
+	/**
+	 * Ends the reads of a node whose request failed in its current rounds, although it got a full response, for example with
+	 * the status code 404. Keeps the values of its request and of the response that other nodes can still read.
+	 *
+	 * @param alias    the alias of the node
+	 * @param rounds   the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
+	 *                 empty when no LOOP is around it
+	 * @param request  the request that the node sent
+	 * @param response the full response that the node got
+	 * @throws IllegalStateException                      when the node has ended in these rounds, or when the round has
+	 *                                                    ended. The first result stays.
+	 * @throws java.util.concurrent.CancellationException as {@link #nodeEnded} throws it
+	 */
+	public void nodeFailedWithResponse(String alias, List<Integer> rounds, NodeRequest request,
+			ReceivedResponse response) {
+		Objects.requireNonNull(response, "response");
+		endNode(alias, rounds, request, Optional.of(response), true);
 	}
 
 	/**
@@ -250,10 +273,10 @@ public final class ExecutionData implements AutoCloseable {
 	}
 
 	private void endNode(String alias, List<Integer> rounds, NodeRequest request,
-			Optional<ReceivedResponse> response) {
+			Optional<ReceivedResponse> response, boolean failed) {
 		Objects.requireNonNull(request, "request");
 		values.endReads(alias, rounds);
-		values.keep(alias, rounds, results.read(values.readsOf(alias, rounds), request, response));
+		values.keep(alias, rounds, results.read(values.readsOf(alias, rounds), request, response, failed));
 	}
 
 	/**

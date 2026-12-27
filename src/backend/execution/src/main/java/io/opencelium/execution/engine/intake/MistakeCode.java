@@ -70,9 +70,9 @@ enum MistakeCode {
 			+ " start of this part. Use a smaller expression in the workflow."),
 
 	/** A reference has a wrong form, or it reads data that its node does not have. */
-	INVALID_REFERENCE("invalid-reference", "A reference in the text has a wrong form, or it reads the request or the"
-			+ " response of a script, an if, a loop or a parallel, or it reads the result of a node that is no script."
-			+ " Correct the reference in the workflow."),
+	INVALID_REFERENCE("invalid-reference", "A reference in the text has a wrong form, or it reads the request, the"
+			+ " response or failed of a script, an if, a loop or a parallel, or it reads the result of a node that is no"
+			+ " script. Correct the reference in the workflow."),
 
 	/** The workflow has no node with the alias of a reference. */
 	REFERENCE_UNKNOWN_NODE("reference-unknown-node", "A reference in the text names an alias that no node of the workflow"

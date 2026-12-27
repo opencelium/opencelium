@@ -79,14 +79,14 @@ A **save** is a make or a change. The make and `PUT` have this body:
 
 | `type` | Fields | Fields in `order` |
 |---|---|---|
-| `operation` | `connector` (its key), the fields of `request`, optional `operation` (the ID of an operation of the invoker) | None |
-| `request` | `method`, `url` (`http`, `https` or a reference at the start, or a script), optional `protocol` (only `http`), `contentType` and `request` | None |
+| `operation` | `connector` (its key), the fields of `request`, optional `operation` (the ID of an operation of the invoker) and `onError` | None |
+| `request` | `method`, `url` (`http`, `https` or a reference at the start, or a script), optional `protocol` (only `http`), `contentType`, `request` and `onError` | None |
 | `if` | `condition` | `then`, `else` |
 | `loop` | `items`, optional `concurrency` (1 to 50, assumption) | `body` |
 | `parallel` | None | `branches`, 2 or more |
 | `script` | `code`, optional `inputs` (workflows-scripts spec) | None |
 
-A node can have a `name` of 100 characters or less. `request` can have `path`, `query`, `header` and `body`. Its values are JSON. A text in these values, `url` and `contentType` can hold references. `method` and the name of a header or of a `body` field hold no reference and no placeholder. The engine sends such a text without a change. In an `operation` node, a **placeholder** `{name}` gives the value of that item of the connector at an execution, also at the start of `url`. Without that item, the engine sends it as text.
+A node can have a `name` of 100 characters or less. The workflows-run-errors spec gives the values of `onError`. `request` can have `path`, `query`, `header` and `body`. Its values are JSON. A text in these values, `url` and `contentType` can hold references. `method` and the name of a header or of a `body` field hold no reference and no placeholder. The engine sends such a text without a change. In an `operation` node, a **placeholder** `{name}` gives the value of that item of the connector at an execution, also at the start of `url`. Without that item, the engine sends it as text.
 
 **The format of the body.** `contentType`, the header `Content-Type` and `application/json` can give the format of `request.body`. The first one with a format counts. The body kinds of the invokers-format spec are the formats. A media type with a reference or a placeholder has no format.
 
@@ -104,6 +104,7 @@ A **script** is JavaScript code with its inputs, in a `script` node or in an obj
 |---|---|---|
 | `{#createCI_1.rs.body.$.id}` | A response part: `status`, `header` or `body` | After that node |
 | `{#createCI_1.rq.body.$.Title}` | A part of the `request` of the node: `path`, `query`, `header` or `body` | After that node |
+| `{#createCI_1.failed}` | `true` or `false`: the request of an `operation` or a `request` node failed (workflows-run-errors spec) | After that node |
 | `{#loop_1.item.$.id}`, `{#loop_1.index}` | The element and the number of the round | In that LOOP |
 | `{#createCI_1[*].rs.body.$.id}` | The value of each round | After the LOOP of that node |
 | `{#script_1.result.$.open}` | The result of a script node, or a part of it (workflows-scripts spec) | After that node |
@@ -212,7 +213,8 @@ Core keeps the nodes and the order as built, and adds no default value.
 ## Out of scope
 - The other node types, jumps, and a LOOP over an object.
 - The form and the errors of a script (workflows-scripts spec).
-- The time limit, the retry, the error handling and the paging of a node.
+- The time limit, the retry and the paging of a node.
+- The effect of `onError` on a run (workflows-run-errors spec).
 - The share, the release, the history, the autosave and the execution of a workflow.
 - A change of `layout` without a new revision number.
 - The delete of a connector in use.

@@ -12,10 +12,10 @@ import io.opencelium.execution.engine.ProcessStopReason;
 
 /**
  * The stop sign of 1 run, which all threads of its flow share. The first reason sets it, and nothing takes it back: an error
- * of the run, an OpenCelium user who stops the run, the process of the run, or the end of the longest run time. Each thread
- * looks at it before it starts an entry of the order, so no new node starts after the first reason. The sign also sets the
- * {@link RunStop} of the run, so that an open node sends no new request and starts no new script. A node that is open at this
- * moment comes to its end, and it can add errors of its own.
+ * that stops the run, an OpenCelium user who stops the run, the process of the run, or the end of the longest run time. Each
+ * thread looks at it before it starts an entry of the order, so no new node starts after the first reason. The sign also
+ * sets the {@link RunStop} of the run, so that an open node sends no new request and starts no new script. A node that is
+ * open at this moment comes to its end, and it can add errors of its own.
  * <p>
  * The first reason gives the end state of the run. But a stop by an OpenCelium user, by the process or by the longest run
  * time that prevents nothing changes no end state: when the last nodes of the run are open at the stop, and send no other
@@ -38,6 +38,12 @@ public final class StopSign {
 	 * come after the error of a node that ended at the same moment. Guarded by this object.
 	 */
 	private final List<ReportedError> errors = new ArrayList<>();
+
+	/**
+	 * The errors of the nodes whose failure does not stop the run, in the order in which these nodes ended. Guarded by this
+	 * object.
+	 */
+	private final List<ReportedError> acceptedErrors = new ArrayList<>();
 
 	/** Guarded by this object. */
 	private boolean failed;
@@ -73,6 +79,18 @@ public final class StopSign {
 	synchronized void fail(List<ReportedError> reasons) {
 		set();
 		reasons.stream().limit(RunEndReport.MAX_ERRORS - errors.size()).forEach(errors::add);
+	}
+
+	/**
+	 * Keeps the error of a node whose failure does not stop the run, up to the most errors that the report of its end can
+	 * have. It sets no sign, and it is no reason for the end state.
+	 *
+	 * @param error the error of the failed request of the node
+	 */
+	synchronized void addAcceptedError(ReportedError error) {
+		if (acceptedErrors.size() < RunEndReport.MAX_ERRORS) {
+			acceptedErrors.add(error);
+		}
 	}
 
 	/**
@@ -178,18 +196,23 @@ public final class StopSign {
 	synchronized FlowEnd end() {
 		boolean prevented = preventedWork || requests.preventedAScript();
 		if (prevented && stoppedByUser) {
-			return new FlowEnd(RunEndState.STOPPED, errors);
+			return endWith(RunEndState.STOPPED, errors);
 		}
 		if (prevented && stoppedWith != null) {
 			return failedWithTheReasonAnd(errors);
 		}
-		return new FlowEnd(failed ? RunEndState.FAILED : RunEndState.COMPLETED, errors);
+		return endWith(failed ? RunEndState.FAILED : RunEndState.COMPLETED, errors);
 	}
 
 	/** The reason that stopped the run comes first, and the later errors after it. The caller holds the lock. */
 	private FlowEnd failedWithTheReasonAnd(List<ReportedError> laterErrors) {
-		return new FlowEnd(RunEndState.FAILED,
-				Stream.concat(Stream.of(stoppedWith), laterErrors.stream()).limit(RunEndReport.MAX_ERRORS).toList());
+		return endWith(RunEndState.FAILED, Stream.concat(Stream.of(stoppedWith), laterErrors.stream()).toList());
+	}
+
+	/** The accepted errors come last, so that the most errors of a run never hide its reason. The caller holds the lock. */
+	private FlowEnd endWith(RunEndState state, List<ReportedError> otherErrors) {
+		return new FlowEnd(state,
+				Stream.concat(otherErrors.stream(), acceptedErrors.stream()).limit(RunEndReport.MAX_ERRORS).toList());
 	}
 
 	/**

@@ -128,6 +128,7 @@ public record WorkflowForm(
 	 * @param protocol    the protocol
 	 * @param contentType the media type of the body of the request
 	 * @param request     the values of the request
+	 * @param onError     what a failed request does to the run
 	 * @param code        the JavaScript code of a script node
 	 * @param inputs      the value of each input of a script node by its name
 	 * @param condition   the expression or the script of an IF node
@@ -165,6 +166,11 @@ public record WorkflowForm(
 			String contentType,
 			@Schema(description = "Only in an operation node and in a request node: the values of the request.")
 			RequestForm request,
+			@Schema(description = "Only in an operation node and in a request node: what a failed request does. With stop,"
+					+ " the run fails. With continue, the node is failed, and the next entry starts. An incorrect node, for"
+					+ " example with a missing value, stops the run in each case. A later node can read the reference"
+					+ " {#createCI_1.failed}, which gives true or false.", allowableValues = { "stop", "continue" },
+					defaultValue = "stop") String onError,
 			@Schema(description = "Necessary in a script node, and only there: the code, which is the body of 1 JavaScript"
 					+ " function in the strict mode. It has more than white space, and 50,000 characters or less. All"
 					+ " scripts of a workflow together have 500,000 characters or less, and a workflow has 500 scripts or"

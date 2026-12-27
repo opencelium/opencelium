@@ -159,11 +159,12 @@ public enum CheckCode {
 			+ " in this list are below the last one."),
 
 	/**
-	 * A reference has a wrong form, it reads the request or the response of a node that sends no request, or it reads the
-	 * result of a node that is no script.
+	 * A reference has a wrong form, it reads the request, the response or {@code failed} of a node that sends no request, or
+	 * it reads the result of a node that is no script.
 	 */
-	INVALID_REFERENCE("invalid-reference", "A reference in the text has a wrong form, or it reads the request or the"
-			+ " response of a script, an if, a loop or a parallel, or it reads the result of a node that is no script."),
+	INVALID_REFERENCE("invalid-reference", "A reference in the text has a wrong form, or it reads the request, the"
+			+ " response or failed of a script, an if, a loop or a parallel, or it reads the result of a node that is no"
+			+ " script."),
 
 	/** The workflow has no node with the alias in a reference. Capital letters and small letters are different. */
 	REFERENCE_UNKNOWN_NODE("reference-unknown-node", "A reference in the text names an alias that no node of the"

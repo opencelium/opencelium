@@ -48,9 +48,11 @@ import static org.junit.jupiter.api.Assertions.assertTimeout;
  * The request client gives the full response of the last request of a node: the status code, each header and the body,
  * for each status code. A response that does not come in full gives only its reason and its status code. A status code
  * outside {@code 2XX} gives {@code STATUS_CODE} before {@code TIMEOUT} and {@code TOO_LARGE}, as for a connector test.
- * An answer of the proxy is no response.
+ * An answer of the proxy is no response. Nobody can tell who wrote a status code outside {@code 2XX} to an {@code http}
+ * request through a proxy, and a page of the proxy can repeat the proxy credentials. So with a proxy username, such a
+ * response also gives only its reason and its status code.
  * <p>
- * The external system is a WireMock server on the loopback address with a free port.
+ * The external system is a WireMock server on the loopback address with free ports. Its TLS certificate is self-signed.
  */
 class FullResponseTest {
 
@@ -66,7 +68,7 @@ class FullResponseTest {
 
 	@BeforeAll
 	static void startTheExternalSystem() {
-		externalSystem = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort());
+		externalSystem = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort().dynamicHttpsPort());
 		externalSystem.start();
 	}
 
@@ -206,7 +208,7 @@ class FullResponseTest {
 
 	@Test
 	void sendForFullResponseGivesTheResponseAndZeroesTheProxyPasswordWhenTheRequestGoesThroughAProxy() {
-		answer(aResponse().withStatus(404).withBody("no such ticket"));
+		answer(aResponse().withStatus(200).withBody("the ticket"));
 		String password = "Proxy-" + UUID.randomUUID();
 		byte[] passwordBytes = password.getBytes(StandardCharsets.UTF_8);
 
@@ -215,10 +217,68 @@ class FullResponseTest {
 			FullOutcome outcome = client.sendForFullResponse(aGet(), LIMITS,
 					Optional.of(new RequestProxy(addressOf(proxy), "oc-proxy", passwordBytes, List.of())));
 
-			assertEquals("no such ticket", outcome.response().body());
+			assertEquals("the ticket", outcome.response().body());
 			assertEquals(1, proxy.requests().size(), "the requests to the proxy");
 		}
 		assertArrayEquals(new byte[passwordBytes.length], passwordBytes, "the bytes of the proxy password");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(ints = { 302, 403, 404, 502 })
+	void sendForFullResponseGivesStatusCodeAndNoResponseWhenAnHttpRequestWithProxyCredentialsGetsAStatusCodeOutside2xx(
+			int statusCode) {
+		answer(aResponse().withStatus(statusCode).withBody("The request had these headers:"));
+
+		try (TestProxy proxy = new TestProxy()) {
+			FullOutcome outcome = client.sendForFullResponse(aGet(), LIMITS,
+					Optional.of(withProxyCredentials(proxy, List.of())));
+
+			assertEquals(new FullOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode, null), outcome);
+			assertEquals(1, proxy.requests().size(), "the requests to the proxy");
+		}
+	}
+
+	/** Without a proxy username, the request has no proxy credentials that a page of the proxy can repeat. */
+	@Test
+	void sendForFullResponseGivesTheResponseOfA404WhenTheProxyHasNoProxyUsername() {
+		answer(aResponse().withStatus(404).withBody("no such ticket"));
+
+		try (TestProxy proxy = new TestProxy()) {
+			FullOutcome outcome = client.sendForFullResponse(aGet(), LIMITS,
+					Optional.of(new RequestProxy(addressOf(proxy), null, null, List.of())));
+
+			assertEquals("no such ticket", outcome.response().body());
+			assertEquals(1, proxy.requests().size(), "the requests to the proxy");
+		}
+	}
+
+	/** The request in the tunnel has no proxy credentials: the proxy got them before, with the request for the tunnel. */
+	@Test
+	void sendForFullResponseGivesTheResponseOfA404WhenAnHttpsRequestGoesThroughATunnelWithProxyCredentials() {
+		answer(aResponse().withStatus(404).withBody("no such ticket"));
+		RequestLimits withoutTheCertificateCheck = new RequestLimits(Duration.ofSeconds(10), false, SIZE_LIMIT);
+
+		try (TestProxy proxy = new TestProxy()) {
+			FullOutcome outcome = client.sendForFullResponse(
+					aGetOf("https://127.0.0.1:" + externalSystem.httpsPort() + "/tickets"), withoutTheCertificateCheck,
+					Optional.of(withProxyCredentials(proxy, List.of())));
+
+			assertEquals("no such ticket", outcome.response().body());
+			assertEquals(1, proxy.requests().size(), "the requests to the proxy");
+		}
+	}
+
+	@Test
+	void sendForFullResponseGivesTheResponseOfA404WhenTheHostIsANoProxyHost() {
+		answer(aResponse().withStatus(404).withBody("no such ticket"));
+
+		try (TestProxy proxy = new TestProxy()) {
+			FullOutcome outcome = client.sendForFullResponse(aGet(), LIMITS,
+					Optional.of(withProxyCredentials(proxy, List.of("127.0.0.1"))));
+
+			assertEquals("no such ticket", outcome.response().body());
+			assertEquals(List.of(), proxy.requests(), "the requests to the proxy");
+		}
 	}
 
 	@Test
@@ -279,8 +339,17 @@ class FullResponseTest {
 	}
 
 	private static PreparedRequest aGet() {
-		return new PreparedRequest("GET", URI.create("http://127.0.0.1:" + externalSystem.port() + "/tickets"), Map.of(),
-				null);
+		return aGetOf("http://127.0.0.1:" + externalSystem.port() + "/tickets");
+	}
+
+	private static PreparedRequest aGetOf(String url) {
+		return new PreparedRequest("GET", URI.create(url), Map.of(), null);
+	}
+
+	/** The test proxy with a proxy username and a new random proxy password. */
+	private static RequestProxy withProxyCredentials(TestProxy proxy, List<String> noProxyHosts) {
+		return new RequestProxy(addressOf(proxy), "oc-proxy",
+				("Proxy-" + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8), noProxyHosts);
 	}
 
 	private static ProxyAddress addressOf(TestProxy proxy) {

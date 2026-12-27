@@ -70,13 +70,13 @@ public sealed interface WorkflowReference {
 	}
 
 	/**
-	 * A part of the request or of the response of a node.
+	 * A part of the request or of the response of a node, or if its request failed.
 	 *
 	 * @param alias    the alias of the node
 	 * @param rounds   the round selectors, from the outer LOOP to the inner LOOP
-	 * @param part     the part of the request or of the response
-	 * @param path     the place in the part; {@code $} for {@link NodePart#RESPONSE_STATUS}, and for a body when the
-	 *                 reference has no path
+	 * @param part     the part of the request or of the response, or {@link NodePart#FAILED}
+	 * @param path     the place in the part; {@code $} for {@link NodePart#RESPONSE_STATUS} and {@link NodePart#FAILED},
+	 *                 and for a body when the reference has no path
 	 * @param optional {@code true} when a missing value is permitted
 	 */
 	record NodeData(String alias, List<RoundSelector> rounds, NodePart part, ReferencePath path,

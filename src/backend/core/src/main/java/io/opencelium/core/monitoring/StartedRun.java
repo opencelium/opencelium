@@ -44,6 +44,9 @@ final class StartedRun {
 	/** The alias of each node with a change that no write has. */
 	private Set<String> changed = new HashSet<>();
 
+	/** The alias of each node whose failure does not stop the run. */
+	private final Set<String> acceptedFailures = new HashSet<>();
+
 	/** {@code null} until the end of the run. */
 	private End end;
 
@@ -97,6 +100,11 @@ final class StartedRun {
 		}
 	}
 
+	/** Remembers a node whose failure does not stop the run, so that its error comes after all other errors of the run. */
+	synchronized void failureIsAccepted(String alias) {
+		acceptedFailures.add(alias);
+	}
+
 	/**
 	 * Ends the run. An ended run has no open node. So a node without an end is failed at the end of the run. This has 2
 	 * reasons: a defect of the engine ended the run before the report of the node, and then the run has the error of the
@@ -106,7 +114,8 @@ final class StartedRun {
 	 * This node is failed without an error of its own, because the run record does not know which of the 2 reasons ended it.
 	 */
 	synchronized void end(RunState state, Instant endedAt, List<RunError> errors) {
-		List<RunError> allErrors = hasADefect(errors) ? errors : ProcessEnded.withEachOpenNode(errors, nodes);
+		List<RunError> allErrors = hasADefect(errors) ? errors
+				: ProcessEnded.withEachOpenNode(errors, nodes, acceptedFailures);
 		nodes.replaceAll((alias, node) -> {
 			RunNode ended = node.afterTheRun(endedAt);
 			if (ended != node) {
@@ -235,7 +244,8 @@ final class StartedRun {
 	}
 
 	/**
-	 * @param errors the reasons of a failed run, or the errors of a stopped run after its stop
+	 * @param errors the reasons of a failed run, or the errors of a stopped run after its stop, and then the errors of the
+	 *               nodes whose failure did not stop the run
 	 */
 	private record End(RunState state, Instant endedAt, List<RunError> errors) {
 

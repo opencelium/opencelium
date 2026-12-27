@@ -24,8 +24,9 @@ import java.util.Objects;
  *                    still wait or be open, and it can end as without the stop.
  * @param nodes       each node by its alias, in the sequence of its workflow; {@code null} until the engine reports the
  *                    result of its examination of the workflow
- * @param errors      the reasons of a failed run, at least 1, or the errors of a stopped run after its stop; empty for each
- *                    other run
+ * @param errors      the reasons of a failed run, at least 1, or the errors of a stopped run after its stop. After them, also
+ *                    for a completed run, the errors of the nodes whose failure did not stop the run. Empty for a run that
+ *                    did not end.
  */
 public record RunView(String run, WorkflowOfRun workflow, StartedBy startedBy, Instant requestedAt,
 		Instant startBefore, RunState state, Instant startedAt, Instant endedAt, StopRequest stop,

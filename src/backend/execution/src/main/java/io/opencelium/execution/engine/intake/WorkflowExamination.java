@@ -147,6 +147,8 @@ final class WorkflowExamination {
 
 	private void examineNode(WorkflowNode node) {
 		NodeType type = node.type();
+		// An onError that no save accepts is a defect. This read then fails the run, for a node of each type.
+		node.onError();
 		examineParts(node, PlacedText.allIn(type, node.path(), node.fields()), false);
 		if (isComplete()) {
 			return;

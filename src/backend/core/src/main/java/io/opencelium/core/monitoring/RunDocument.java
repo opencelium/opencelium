@@ -64,8 +64,9 @@ import io.opencelium.core.tenant.TenantDocument;
  *                          states of the last write, which comes a short time after a change. An alias has only letters,
  *                          digits, {@code _} and {@code -}, so it is a correct field name of the database.
  * @param errors            the reasons of a run with the state {@code failed}, and the errors after the stop of a run with
- *                          the state {@code stopped}; empty for each other run, and for a stored run record without this
- *                          field
+ *                          the state {@code stopped}. After them, for each end state, the errors of the nodes whose failure
+ *                          did not stop the run. Empty for a run without an end, and for a stored run record without this
+ *                          field.
  */
 @Document(RunDocument.COLLECTION)
 @CompoundIndex(name = "tenantId_reservedWorkflow_unique", def = "{ tenantId: 1, reservedWorkflow: 1 }", unique = true,

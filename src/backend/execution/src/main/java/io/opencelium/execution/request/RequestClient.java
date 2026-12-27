@@ -129,9 +129,10 @@ import io.opencelium.execution.path.ResponsePath;
  * The reason follows the first row of the order of {@link RequestOutcome.Reason} that applies. Thus the status code of
  * a response outside {@code 2XX} gives {@link RequestOutcome.Reason#STATUS_CODE} before a slow body and before a large
  * body. A {@code send} reads no body of such a response, and {@link #sendForFullResponse} reads it and gives the response
- * when the body came in full. A body that does not come in full in the time limit or is
- * too large gives its reason before the error conditions, which the client examines only for a complete body. An
- * evaluation of the error conditions that does not end in the time limit gives {@link RequestOutcome.Reason#TIMEOUT}.
+ * when the body came in full, but not when a proxy with proxy credentials can be its author. A body that does not come in
+ * full in the time limit or is too large gives its reason before the error conditions, which the client examines only for a
+ * complete body. An evaluation of the error conditions that does not end in the time limit gives
+ * {@link RequestOutcome.Reason#TIMEOUT}.
  * When the status line came, the outcome has the status code also with {@link RequestOutcome.Reason#TIMEOUT} and with
  * {@link RequestOutcome.Reason#TOO_LARGE}.
  * <p>
@@ -392,14 +393,16 @@ public final class RequestClient implements AutoCloseable {
 	 * @return the full response, or the reason of the failed request. A status code outside {@code 2XX} gives the reason
 	 *         {@link RequestOutcome.Reason#STATUS_CODE} also when its body does not come in full, for any reason: the
 	 *         time limit, the size limit or a connection that breaks. The response is there only with a body that came
-	 *         in full.
+	 *         in full. It is also not there for a status code outside {@code 2XX} to an {@code http} request with proxy
+	 *         credentials, because the proxy can write such a response itself and repeat the credentials in it.
 	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
 	 *                               message has no part of the request
 	 */
 	public FullOutcome sendForFullResponse(PreparedRequest request, RequestLimits limits,
 			Optional<RequestProxy> proxy) {
 		ResponseReader<FullOutcome> reader = new ResponseReader<>(reason -> new FullOutcome(reason, null, null),
-				(response, deadline) -> fullOutcomeOf(response, limits.maxResponseBodyBytes(), deadline));
+				(response, deadline, proxyGotCredentials) -> fullOutcomeOf(response, limits.maxResponseBodyBytes(), deadline,
+						proxyGotCredentials));
 		return proxy.isPresent() ? executeWith(proxy.get(), request, limits, reader)
 				: execute(request, limits, null, reader);
 	}
@@ -408,7 +411,7 @@ public final class RequestClient implements AutoCloseable {
 	private ResponseReader<RequestOutcome> readerOf(RequestLimits limits, List<Response> responses,
 			List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths) {
 		return new ResponseReader<>(reason -> new RequestOutcome(reason, null),
-				(response, deadline) -> outcomeOf(response, limits, responses, valuePaths, optionalPaths, deadline));
+				(response, deadline, _) -> outcomeOf(response, limits, responses, valuePaths, optionalPaths, deadline));
 	}
 
 	/**
@@ -457,7 +460,7 @@ public final class RequestClient implements AutoCloseable {
 			factory.setReadTimeout(limits.timeout());
 			factory.setHttpContextFactory((method, uri) -> context);
 			return exchange(RestClient.builder().requestFactory(factory).build(), request, reader, deadline,
-					proxy != null, context);
+					proxy, context);
 		}
 		catch (RestClientException failure) {
 			return reader.withoutResponse()
@@ -580,12 +583,12 @@ public final class RequestClient implements AutoCloseable {
 	 * when it cannot read the header. It does not read the header for a body that writes itself. It does not count the
 	 * bytes of such a body either, so the request gets their number here.
 	 *
-	 * @param reader       reads each response of the external system, and never an answer of the proxy
-	 * @param throughProxy {@code true} when the request goes to a proxy
-	 * @param context      the context of the request, which the HTTP client of the request uses
+	 * @param reader  reads each response of the external system, and never an answer that surely comes from the proxy
+	 * @param proxy   the proxy of the request; {@code null} for a request without a proxy
+	 * @param context the context of the request, which the HTTP client of the request uses
 	 */
 	private static <T> T exchange(RestClient client, PreparedRequest request, ResponseReader<T> reader, long deadline,
-			boolean throughProxy, HttpClientContext context) {
+			ProxyRoute proxy, HttpClientContext context) {
 		RestClient.RequestBodySpec spec = client.method(HttpMethod.valueOf(request.method()))
 			.uri(request.uri())
 			.headers(headers -> request.headers().forEach(headers::set));
@@ -595,10 +598,11 @@ public final class RequestClient implements AutoCloseable {
 		}
 		boolean tunnel = "https".equalsIgnoreCase(request.uri().getScheme());
 		return spec.exchange((clientRequest, response) -> {
-			if (throughProxy && answeredByTheProxy(response.getStatusCode().value(), tunnel, context)) {
+			if (proxy != null && answeredByTheProxy(response.getStatusCode().value(), tunnel, context)) {
 				return reader.withoutResponse().apply(RequestOutcome.Reason.PROXY);
 			}
-			return reader.ofResponse().read(response, deadline);
+			boolean proxyGotCredentials = proxy != null && proxy.authenticates() && !tunnel;
+			return reader.ofResponse().read(response, deadline, proxyGotCredentials);
 		}, false);
 	}
 
@@ -653,12 +657,19 @@ public final class RequestClient implements AutoCloseable {
 	}
 
 	/**
-	 * The outcome with the full response: the body is read for each status code. A status code outside {@code 2XX} is the
-	 * reason also when its body does not come in full.
+	 * The outcome with the full response: the body is read for each status code, with the 1 exception below. A status code
+	 * outside {@code 2XX} is the reason also when its body does not come in full.
+	 * <p>
+	 * Nobody can tell who wrote a status code outside {@code 2XX} to an {@code http} request through a proxy. A page of the
+	 * proxy can repeat the headers of the request, also the one with the proxy credentials. So with such credentials, the
+	 * client reads no part of the response.
 	 */
-	private static FullOutcome fullOutcomeOf(ClientHttpResponse response, long maxBodyBytes, long deadline)
-			throws IOException {
+	private static FullOutcome fullOutcomeOf(ClientHttpResponse response, long maxBodyBytes, long deadline,
+			boolean proxyGotCredentials) throws IOException {
 		int statusCode = response.getStatusCode().value();
+		if (proxyGotCredentials && !isSuccess(statusCode)) {
+			return new FullOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode, null);
+		}
 		BodyRead read = read(response.getBody(), maxBodyBytes, deadline, charsetOf(response.getHeaders()));
 		RequestOutcome.Reason reason = isSuccess(statusCode) ? read.failure() : RequestOutcome.Reason.STATUS_CODE;
 		if (read.failure() != null) {
@@ -853,8 +864,13 @@ public final class RequestClient implements AutoCloseable {
 	@FunctionalInterface
 	private interface ResponseRead<T> {
 
-		/** @param deadline the end of the time limit as a value of {@link System#nanoTime()} */
-		T read(ClientHttpResponse response, long deadline) throws IOException;
+		/**
+		 * @param deadline            the end of the time limit as a value of {@link System#nanoTime()}
+		 * @param proxyGotCredentials {@code true} when a proxy got its credentials in the headers of this request, so that a
+		 *                            page of the proxy can repeat them. {@code false} for a request in a tunnel, which has
+		 *                            no such header.
+		 */
+		T read(ClientHttpResponse response, long deadline, boolean proxyGotCredentials) throws IOException;
 
 	}
 
