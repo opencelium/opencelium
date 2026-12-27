@@ -8,6 +8,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import com.mongodb.client.model.UpdateOptions;
+import org.bson.Document;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -70,7 +73,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * </ul>
  * After a refused stop, the run record has no stop, and the engine gets no stop. The OpenCelium users have the role
  * {@code MEMBER}, if a test does not say another role. Each run had its turn before its stop. The engine gets no message, so
- * the run still waits. The clock of the application stands still.
+ * the run still waits, and it keeps its place until the end of the class. The installation has a place for each of these runs.
+ * The clock of the application stands still.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -131,6 +135,14 @@ class RunStopAccessIntegrationTest {
 	/** The run records, as the engine reports to them. */
 	@Autowired
 	RunReports reports;
+
+	/** The class starts more runs than the default number of places. */
+	@BeforeEach
+	void giveEachRunAPlace() {
+		mongo.getCollection("settings")
+			.updateOne(new Document("_id", "installation"),
+					new Document("$set", new Document("runs.max-parallel", 100)), new UpdateOptions().upsert(true));
+	}
 
 	@ParameterizedTest(name = "for everyone: {0}, {1}")
 	@CsvSource({ "false, execute", "false, edit", "false, delete", "false, admin", "true, execute", "true, edit",

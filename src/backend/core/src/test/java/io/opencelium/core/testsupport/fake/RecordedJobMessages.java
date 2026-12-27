@@ -116,6 +116,11 @@ public final class RecordedJobMessages implements BeanPostProcessor {
 		return ofCore.stream().filter(jobMessage -> run.equals(runOf(jobMessage))).findFirst().orElseThrow();
 	}
 
+	/** @return the run ID of each job message until now, also of the held ones, in the order of the turns */
+	public List<String> runs() {
+		return ofCore.stream().map(RecordedJobMessages::runOf).toList();
+	}
+
 	/** @return the number of the job messages of the run until now, also of the held ones */
 	public long numberOf(String run) {
 		return ofCore.stream().filter(jobMessage -> run.equals(runOf(jobMessage))).count();

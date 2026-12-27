@@ -58,8 +58,9 @@ import static org.awaitility.Awaitility.await;
  * waiting run of the start. From that time on, a read gives the state {@code failed}, the latest start time as the end of
  * the run, and 1 error with the code {@code start-too-late}, which names no node.
  * <ul>
- * <li>A restart of core during the wait changes nothing of this. A second application context on the same database and
- * with the same data directory is the core after the restart. It gives no turn at the latest start time or later.</li>
+ * <li>After a restart of core during the wait, the run starts, and it keeps the times of its start. A second application
+ * context on the same database and with the same data directory is the core after the restart. It gives no turn at the latest
+ * start time or later.</li>
  * <li>A change of the setting applies only to later runs: an earlier run keeps its latest start time.</li>
  * </ul>
  * 2 runs of another workflow have the turns of core during each test, so each run of a test waits without a turn. The clock
@@ -141,17 +142,17 @@ class RunWaitIntegrationTest {
 	}
 
 	@Test
-	void readGivesTheFailedRunWithStartTooLateWhenCoreStartsAgainDuringTheWait() throws Exception {
+	void readGivesTheCompletedRunWithTheTimesOfItsStartWhenCoreStartsAgainDuringTheWait() throws Exception {
 		Map<String, Object> started = start(makeAWorkflow());
-		CLOCK.set(Instant.parse("2030-01-02T02:30:00Z"));
+		CLOCK.set(Instant.parse("2030-01-02T02:59:59.999Z"));
 
 		try (ConfigurableApplicationContext again = startCoreAgain()) {
-			CLOCK.set(Instant.parse("2030-01-02T02:59:59.999Z"));
-			assertThat(read(again, started)).as("the read after the restart, before the latest start time")
-				.isEqualTo(started);
-
-			CLOCK.set(Instant.parse("2030-01-02T03:00:00Z"));
-			assertStartedTooLate(read(again, started), started, "2030-01-02T03:00:00Z");
+			await().atMost(Duration.ofSeconds(10))
+				.untilAsserted(() -> assertThat(read(again, started)).as("the read after the restart")
+					.containsEntry("state", "completed")
+					.containsEntry("startedAt", "2030-01-02T02:59:59.999Z")
+					.containsEntry("requestedAt", started.get("requestedAt"))
+					.containsEntry("startBefore", "2030-01-02T03:00:00Z"));
 		}
 	}
 

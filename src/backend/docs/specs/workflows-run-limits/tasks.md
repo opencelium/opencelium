@@ -24,7 +24,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Set `runs.max-parallel` to 1 and start 3 runs of 10 seconds; expect 1 run with `running`. 2. Set it to 2; expect 2 runs with `running`. 3. Stop core and start it; expect that the waiting run starts. 4. Run 20 and then 50 runs with a response of 1 MB; write the memory into the PR text.
 - **Size:** approximately 300 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(core): limit the waiting runs of a tenant and a workflow
 - **Criteria:** WRL-04
