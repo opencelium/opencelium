@@ -73,10 +73,10 @@ The execution-data spec gives the values that a node reads in its round, and the
 
 The names are assumptions (assumption). The run record has no entry for each round, because its size must not depend on the length of a list.
 
-- `rounds` of a LOOP node holds the number of its rounds and the number of the rounds that came to the end of `body`. It is `null` until the engine knows the number of rounds (assumption).
-- `executions` of a node in a LOOP holds the number of its executions in each state. A node that waits for a free place, or that does not start, adds no execution.
+- `rounds` of a LOOP node holds the number of its rounds and the number of the rounds that came to the end of `body`. The node does not have it until the engine knows the number of rounds (assumption).
+- `executions` of a node in a LOOP holds the number of its executions in each state. A node that waits for a free place, or that does not start, adds no execution. A node without an execution does not have the field (assumption).
 - A LOOP in a LOOP has the 2 fields. Each of its executions has a state of the column "LOOP node", and `rounds` holds the sum of all executions (assumption).
-- `startedAt` of a node in a LOOP is the start of its first execution. `endedAt` is the end of its last one, and `null` while a LOOP around it is open (assumption).
+- `startedAt` of a node in a LOOP is the start of its first execution. `endedAt` is the end of its last one. The node does not have it while a LOOP around it is open (assumption).
 - A node in a LOOP has no `statusCode` and no `branch`, because each round can have another value. The error of a failed request holds its status code.
 
 | `state` | LOOP node | Node in a LOOP (assumption) |
@@ -100,6 +100,7 @@ The names are assumptions (assumption). The run record has no entry for each rou
 - 2 open rounds can write the same object of an external system. Nobody then knows the order of the 2 writes.
 - A response without `result` gives an empty list for `result[*]`. The run then completes without a round and without an error.
 - The number of rounds has no limit. A long list, or its values for a later node, can use all memory of core, in the cloud mode for all tenants.
+- LOOPs in each other multiply their threads. 3 LOOPs with `concurrency` 50 can have 125,000 threads that wait, also in the cloud mode.
 - A script in a LOOP runs in each round. 1 run can thus hold the script threads of all runs.
 - Each request opens its own HTTP connection, also in a LOOP with 10,000 rounds. The engine document has the open decision.
 

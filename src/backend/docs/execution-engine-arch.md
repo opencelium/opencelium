@@ -477,7 +477,9 @@ The engine makes 1 report for each step. A report is 1 line of JSON, and the rep
 | Report | Content |
 |---|---|
 | Run accepted, run started | The workflow, its version, the trigger |
-| Node started | The node and its round. A LOOP gives its number of rounds. |
+| Node started | The node and its round |
+| Rounds of a LOOP | The number of the rounds, after the list is ready |
+| Round ended | The LOOP and the round that came to the end of `body` |
 | Node progress | For example "waits for a free place" or "page 57 loaded" |
 | Node ended | Done or failed, the duration, the request, the response, the error. An IF node gives the values that it read, and its branch. |
 | Run stops | The reason |
