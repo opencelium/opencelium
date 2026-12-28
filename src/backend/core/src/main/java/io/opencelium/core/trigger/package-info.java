@@ -5,9 +5,15 @@
  * <p>
  * <b>API for other features:</b> none.
  * <p>
- * <b>Endpoints:</b> {@code RunStartController}: the start of 1 workflow. {@code RunStopController}: the stop of 1 run. The 2
- * endpoints answer with the run record in the JSON form of the feature {@code monitoring}, the same as the read of a run
- * record.
+ * <b>Endpoints:</b> {@code request.RunStartController}: the start of 1 workflow. {@code request.RunStopController}: the
+ * stop of 1 run. The 2 endpoints answer with the run record in the JSON form of the feature {@code monitoring}, the same as
+ * the read of a run record.
+ * <p>
+ * <b>Parts:</b>
+ * <ul>
+ * <li>{@code request}: the start and the stop of a run by a request of an OpenCelium user.</li>
+ * </ul>
+ * This package uses no sub-package.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

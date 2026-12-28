@@ -1,4 +1,4 @@
-package io.opencelium.core.trigger;
+package io.opencelium.core.trigger.request;
 
 import java.nio.file.Path;
 import java.time.Duration;
