@@ -2,7 +2,7 @@
 
 ## Approach
 1 paragraph with 150 words or less: the shape of the solution.
-The mechanism goes into the code and its Javadoc, not into the plan.
+The mechanism goes into the code, not into the plan.
 
 ## Modules and packages
 Which module gets which package, and why a lower module is not possible.

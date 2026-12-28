@@ -78,7 +78,7 @@ A small feature is easy to review and to keep true. Each artifact of an active f
 
 The 1,800 words apply until the spec is on `next`. After that, a decision of the reviewer adds its words, and the limit of 9 criteria stays. A rule or an accepted risk never leaves a spec because of a budget. Divide the feature, or ask the reviewer.
 
-A feature that is larger than its budget is 2 features. The plan does not describe the mechanism: the order of the steps, the fields and the algorithms are in the code and in its Javadoc.
+A feature that is larger than its budget is 2 features. The plan does not describe the mechanism: the order of the steps, the fields and the algorithms are in the code.
 
 ## A new detail after the approval
 
