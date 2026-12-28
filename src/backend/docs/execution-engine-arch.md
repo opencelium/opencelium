@@ -226,7 +226,7 @@ The flow makes no graph. A save refuses a reference to a node that is not earlie
 |---|---|
 | `waiting` | The run waits for its turn, or the engine did not start it. |
 | `running` | The flow walks through the order. |
-| `completed` | The flow came to the end of the order. The run record also holds the number of failed nodes and failed rounds. |
+| `completed` | The flow came to the end of the order. The run record also holds the errors of the nodes that continued after a failed request. |
 | `failed` | The run stopped because of an error or a limit. The run record holds the reason. |
 | `stopped` | An OpenCelium user stopped the run. |
 
@@ -379,7 +379,7 @@ After the condition:
 The engine calculates the list of a LOOP 1 time. Each element gets 1 round, and the key of each value holds the number of its round. A node in the LOOP reads the values of its own round. A node after the LOOP reads 1 round or all rounds.
 
 1. The engine calculates `items`, an expression or a script, and gets a list. `null` or an empty list gives 0 rounds. A missing value is an error of the run.
-2. It starts as many rounds as `concurrency` permits. Without a value, the default of the installation applies.
+2. It starts as many rounds as `concurrency` permits. Without a value, only 1 round is open.
 3. In 1 round, the nodes run in their order.
 4. When a round ends, the next round starts immediately. The LOOP has no fixed groups, because 1 slow round then stops a full group.
 5. The entry after the LOOP starts after the last round.
@@ -433,17 +433,11 @@ report_1   POST /report         body { "all":  "{#op_1[*].rs.body.$.id}",
 - **The list.** The engine keeps the list as 1 small JSON text for each element. It makes the JSON value of an element only when its round starts.
 - **A restart.** The journal names each node with its round. The engine does not calculate `items` again, and it skips the rounds that are done.
 
-**A failed round.** A LOOP has its own `onError`, with the values `stop` and `continue`. The default is `stop`.
+**An error in a round.** A LOOP has no `onError`, because each error in a round belongs to a node. The [spec of a LOOP in a run](specs/workflows-run-loop/spec.md) gives the rules.
 
-| | `stop` | `continue` |
-|---|---|---|
-| A round fails | The LOOP fails, and the stop procedure applies. | The round ends as failed. Its other nodes do not execute. The next rounds run. |
-| `[*]` after the LOOP | | `null` for each node that did not execute in that round |
-| The end of the run | `failed` | `completed`, with the number of failed rounds. The reports name each failed round and its error. |
-
-- With `continue`, a mistake in the workflow also fails only its round, for example a missing value of 1 element. No node continues with an incorrect value. An internal error stops the run in each case.
-- A LOOP with `continue` stops when too many rounds fail one after the other. The number is a field of the LOOP, with a default. Thus a system that is down does not get 10,000 requests.
-- With parallel rounds, the engine counts the failed rounds in the order in which they end. A round that ends as done sets the count to 0.
+- A failed request follows `onError` of its node ([section 9](#9-the-errors)). With `continue`, the round goes to its next entry, and the other rounds run.
+- A mistake in the workflow stops the run, also when only 1 element is incorrect. An example is a missing value of 1 element.
+- After the LOOP, `[*]` gives `null` for each round in which the node has no value.
 
 ## 9. The errors
 
@@ -452,7 +446,7 @@ There are 3 kinds of errors:
 | Kind | Examples | What occurs |
 |---|---|---|
 | A failed request | The status code `404` or `500`, a timeout, no HTTP connection, a response that is too large, an error condition | `onError` of the node decides: `stop` or `continue`. |
-| A mistake in the workflow | A missing value without `?`, a comparison of a truth value with a number, an error in a script | The run stops. In a LOOP with `continue`, only the round fails. |
+| A mistake in the workflow | A missing value without `?`, a comparison of a truth value with a number, an error in a script | The run stops. |
 | An internal error | A defect of the engine, or not sufficient memory | The run stops. The OpenCelium user sees an error ID, and the application log has the details. |
 
 **The form of an error.** An OpenCelium user and a developer of the frontend must see where the error is and why. A message holds no value of the run and no secret.
@@ -557,7 +551,7 @@ The debugger **replays** a run. It does not stop it. The run goes at its usual s
 
 ```
 The state of a run, with 1 count for each node:
-  {"run":"r-81f2","state":"running","lastNo":1250,"nodes":{"loop_1":{"rounds":10000,"done":4120,"failed":2}}}
+  {"run":"r-81f2","state":"running","lastNo":1250,"nodes":{"loop_1":{"rounds":{"total":10000,"ended":4120}},"createCI_1":{"executions":{"running":1,"done":4118,"failed":2}}}}
 
 The browser then asks for the part that it shows:
   GET /api/runs/r-81f2/reports?after=1200&limit=200         the facts of 200 reports
