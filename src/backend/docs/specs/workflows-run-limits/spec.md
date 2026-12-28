@@ -137,7 +137,7 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 
 ## Out of scope
 - The schedules, the webhooks and their data, the workers and the broker.
-- The history entry of a skipped or refused start by a schedule or a webhook. Many equal entries in sequence are 1 entry with a count (assumption).
+- The count of the skipped starts of a schedule (workflows-schedules spec), and a refused start by a webhook.
 - The execution quota, the list of the runs, and the life of a run record.
 - The limits of the requests, and the second start of a test run.
 - The migration. A converted workflow gets `wait`, because OpenCelium 5 executes 1 run of a schedule at a time (assumption).
