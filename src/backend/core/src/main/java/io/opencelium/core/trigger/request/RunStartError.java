@@ -1,4 +1,4 @@
-package io.opencelium.core.trigger;
+package io.opencelium.core.trigger.request;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;

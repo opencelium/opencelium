@@ -1,4 +1,4 @@
-package io.opencelium.core.trigger;
+package io.opencelium.core.trigger.request;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;

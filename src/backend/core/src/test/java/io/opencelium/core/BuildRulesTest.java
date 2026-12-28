@@ -478,7 +478,7 @@ class BuildRulesTest {
 			"io.opencelium.core.invoker.access.InvokerAccessController.read",
 			"io.opencelium.core.invoker.access.InvokerAccessController.share",
 			// loads a workflow, but only a few starts run at the same time in the installation
-			"io.opencelium.core.trigger.RunStartController.start");
+			"io.opencelium.core.trigger.request.RunStartController.start");
 
 	private static final DescribedPredicate<JavaMethod> WORKFLOW_OR_INVOKER_ENDPOINT = describe(
 			"are an endpoint of the workflows or of the invokers", BuildRulesTest::isWorkflowOrInvokerEndpoint);
