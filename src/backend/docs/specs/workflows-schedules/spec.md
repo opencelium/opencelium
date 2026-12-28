@@ -30,7 +30,7 @@ The names are assumptions (assumption). The body of a make:
 - `name` has 1 to 100 characters and no control character. 2 schedules can have the same name (assumption).
 - `cron` is the cron rule. Only `enabled` is optional, with the default `true` (assumption).
 
-`PATCH` changes only the fields in its body. A schedule has no revision number, because it has no ACL (decision 40). Thus the last change applies. An incorrect or unknown field gets the status code 400, and `errors` names it.
+`PATCH` changes only the fields in its body. A schedule has no revision number, because it has no ACL (decision 40). Thus the last change applies. An incorrect or unknown field gets the status code 400, and `errors` names it. A body larger than 64 KB gets 413 (assumption).
 
 **The cron rule.** It has 6 fields: second, minute, hour, day of the month, month and day of the week.
 
@@ -38,7 +38,7 @@ The names are assumptions (assumption). The body of a make:
 - For the day of the week, `1` is Monday, and `0` and `7` are Sunday. `MON` to `SUN` are also correct.
 - With a day of the month and a day of the week, both must agree. Thus `0 0 8 13 * FRI` is each Friday the 13th.
 - 5 or 7 fields and a short form such as `@daily` are incorrect (assumption). The same applies to a rule without a time in the next 10 years, for example February 30.
-- The time zone is the applied `timeZone` of the workflow (workflows-settings spec). A changed time zone applies from the next time.
+- The time zone is the applied `timeZone` of the workflow (workflows-settings spec). After a changed time zone, `nextRunAt` stays, and the times after it follow the changed time zone. A changed `cron` and a switch calculate `nextRunAt` again.
 
 **The preview.** The body has `workflow` and `cron`. The response has the time zone and the next 5 times, and core keeps nothing. Thus an OpenCelium user sees a wrong rule before the save. A rule with fewer times in the next 10 years gives fewer (assumption).
 
@@ -62,7 +62,7 @@ The names are assumptions (assumption). The body of a make:
 
 - `nextRunAt` is `null` when the schedule is off.
 - `lastRun` is its newest run, or `null`.
-- `failedInSequence` is the number of its failed runs after its last completed run (assumption).
+- `failedInSequence` is the number of its failed runs after its last completed run (assumption). Core examines only the newest 100 runs, so 100 means 100 or more (assumption).
 - `access` is the access level of the sender on the workflow.
 
 The list gives this form, without pages. `workflow=4d1e90` gives the schedules of 1 workflow, and `all=true` works as for the workflows. The order is by workflow name, schedule name and schedule key (assumption).
@@ -108,6 +108,8 @@ The list gives this form, without pages. `workflow=4d1e90` gives the schedules o
 - A schedule continues after its OpenCelium user loses `edit` or gets a lock, because it belongs to the workflow.
 - After a move, an OpenCelium user with `edit` can switch a schedule on or make one before the new owner examines the workflow. A run that waits during the move also starts for the new owner. The confirmation of a moved workflow repairs the 2 cases.
 - After a downtime, many late runs start together, and a night run can start during the day. Some can fail with `start-too-late`.
+- When some hundred schedules have the same time, some of their runs start later than 2 seconds after it.
+- After a changed time zone, 1 run still starts at the time of the old one. A monthly schedule can do this 1 month later.
 - A rule with `*/2` as its hour has 1 distance of 3 hours in the autumn night.
 - Core instances with different clocks can start a run some seconds too early or too late.
 
