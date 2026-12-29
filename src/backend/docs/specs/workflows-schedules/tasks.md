@@ -29,7 +29,7 @@ When a task is done, its PR replaces the task with its done stub.
   4. The first read shows the schedule off. A read after the delete of the workflow gives 404.
 - **Size:** approximately 200 lines
 - **Depends on:** task 4
-- **Status:** open
+- **Status:** in work
 
 ## Task 6: feat(core): start a run at the time of a schedule
 - **Criteria:** SCH-06, SCH-08, SCH-09, and SCH-04 for the runs. The tests of `lastRun` and `failedInSequence` are in task 8, and the tests of a cloud tenant are in task 7.
