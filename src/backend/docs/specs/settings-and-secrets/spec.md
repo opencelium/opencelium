@@ -59,6 +59,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
   4. For a secret setting, core deletes the ciphertext of the replaced secret.
   5. A change has the form of a read. It gives only the setting groups and the settings that change. A setting that the change does not give keeps its value.
   6. When another change of the same list setting is saved during this change, core changes nothing. The response has the status code 409 with the error code `settings-changed`. A reset and a change to the default do not get this error.
+  7. If the database gives an error when core saves a change, core keeps the new secrets of the change. The reason is that the database can save a change and give an error. Thus the saved setting names a secret that exists. Core writes 1 warning with the references of the new secrets. The ciphertext of a new secret or of a replaced secret can then stay without a setting that names it.
 - **SS-03** Given an unknown setting key or an incorrect value, when an admin changes settings, then core must change no setting. The response has the status code 400 and names each incorrect setting key. A request with 1 incorrect value changes no setting of that request. These rules apply to the body of a change:
   1. A field of the body that is not a setting group gives the problem `unknown-key`, for example `broker.port`.
   2. A setting group whose value is not a JSON object gives the problem `invalid-value`. This includes the value `null`. Thus a change cannot reset a full setting group.
