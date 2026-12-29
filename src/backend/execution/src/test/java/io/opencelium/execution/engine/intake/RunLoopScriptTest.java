@@ -243,6 +243,17 @@ class RunLoopScriptTest {
 		assertNoRoundAndNoWaitingScriptStarted(engine);
 	}
 
+	@Test
+	void stopGivesStoppedWithWrongResultWhenTheOpenScriptOfTheItemsGivesNoValueAfterTheStop() {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.thatRuns(new ScriptOutcome.WrongResult());
+
+		stopDuringAnOpenAndAWaitingScript(engine, "node-ended loop_1 failed null");
+
+		assertEquals(RunEndState.STOPPED, singleEnd().state());
+		assertErrors(singleEnd().errors(), "loop_1 /draft/nodes/loop_1/items/$oc_script wrong-result");
+		assertNoRoundAndNoWaitingScriptStarted(engine);
+	}
+
 	private void stopDuringAnOpenAndAWaitingScript(FakeRunScriptEngine engine, String endOfTheLoopWithTheOpenScript) {
 		StopPoint open = engine.holdOpen(ITEMS_CODE);
 		StopPoint waiting = engine.holdBeforeTheStart(OTHER_ITEMS_CODE);
