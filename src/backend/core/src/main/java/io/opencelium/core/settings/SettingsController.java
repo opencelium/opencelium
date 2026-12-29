@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -142,6 +143,9 @@ class SettingsController {
 			+ " change has installation settings and tenant settings. Nothing changes.",
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, SettingErrors.class })))
+	@ApiResponse(responseCode = "409", description = "settings-changed: another change of the same list setting was"
+			+ " saved during this change. Nothing changes. Read the settings again and send the change again.",
+			content = @Content(mediaType = ApiDocs.PROBLEM_JSON, schema = @Schema(implementation = ApiProblem.class)))
 	public ResponseEntity<Map<String, Map<String, Object>>> change(@Parameter(hidden = true) InputStream body,
 			@Parameter(hidden = true) Authentication sender) throws IOException {
 		return ResponseEntity.ok(groupsOf(settings.change(changesOf(body), () -> ownersOf(sender))));
@@ -174,6 +178,11 @@ class SettingsController {
 	@ExceptionHandler(MixedOwnersException.class)
 	ResponseEntity<ProblemDetail> mixedOwners() {
 		return ResponseEntity.badRequest().body(SettingsError.MIXED_OWNERS.problem());
+	}
+
+	@ExceptionHandler(SettingsChangedException.class)
+	ResponseEntity<ProblemDetail> settingsChanged() {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(SettingsError.SETTINGS_CHANGED.problem());
 	}
 
 	private Map<String, Object> changesOf(InputStream body) throws IOException {
