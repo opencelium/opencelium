@@ -1,34 +1,44 @@
 package io.opencelium.execution.engine.intake;
 
 import java.time.Instant;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.workflow.OrderEntry.If;
+import io.opencelium.common.workflow.OrderEntry.Loop;
 import io.opencelium.common.workflow.OrderEntry.Parallel;
+import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.path.EvaluationThreads;
+import io.opencelium.execution.script.RunScriptEngine;
+import io.opencelium.execution.script.ScriptOutcome;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.testsupport.assertion.NodeAssertions;
+import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine;
 import io.opencelium.execution.testsupport.fake.HeldThreads;
 import io.opencelium.execution.testsupport.fake.MovedClock;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
 import io.opencelium.execution.testsupport.fixture.CalculationFixture;
+import io.opencelium.execution.testsupport.fixture.JsonFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
 import static io.opencelium.execution.testsupport.assertion.ReportedErrorAssertions.assertErrors;
+import static io.opencelium.execution.testsupport.fixture.JsonFixture.valueOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -50,10 +60,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <li>A run that gets its thread at its latest start time or later sends nothing. It is failed with
  * {@code start-too-late}, and this report is the only one.</li>
  * </ul>
- * A run without a webhook has no start data, so a reference to the body of the webhook has no value. No request goes out,
- * and no server listens at the address of the nodes.
+ * A run without a webhook has no start data, so a reference to the body of the webhook has no value. No server listens at
+ * the address of the nodes, so a request gives the error {@code no-connection}.
  */
 class RunExecutionTest {
+
+	private static final RunEndReport COMPLETED = new RunEndReport(SealedJobMessages.RUN, RunEndState.COMPLETED, List.of(),
+			List.of());
 
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
 
@@ -260,6 +273,203 @@ class RunExecutionTest {
 		assertEquals(new RunEndReport(SealedJobMessages.RUN, RunEndState.COMPLETED, List.of(), List.of()), singleEnd());
 	}
 
+	@Test
+	void startGivesEachRoundItsElementAndItsNumberAndALaterScriptAllResultsWhenTheWorkflowHasALoop() throws Exception {
+		FakeRunScriptEngine engine = returningInTurn("\"CI 7\"", "\"CI 8\"", "\"CI 9\"", "null");
+
+		start(WorkflowFixture.withOrder(new Loop("loop_1", List.of(new Script("script_1"))), new Script("script_2"))
+			.withVariable("tickets", valueOf("[ { \"id\": 7 }, { \"id\": 8 }, { \"id\": 9 } ]"))
+			.withNode("loop_1", aLoop("{#global.tickets}"))
+			.withNode("script_1", aScript("{ \"ticket\": \"{#loop_1.item.$.id}\", \"round\": \"{#loop_1.index}\" }"))
+			.withNode("script_2", aScript("{ \"cis\": \"{#script_1[*].result}\" }")), engine);
+
+		assertEquals(COMPLETED, singleEnd());
+		assertInputs(engine, "{\"ticket\":7,\"round\":0}", "{\"ticket\":8,\"round\":1}", "{\"ticket\":9,\"round\":2}",
+				"{\"cis\":[\"CI 7\",\"CI 8\",\"CI 9\"]}");
+		assertEquals(List.of("run-started loop_1 script_1 script_2", "node-started loop_1", "loop-has-rounds loop_1 3",
+				"node-started script_1 loop_1[0]", "node-ended script_1 done null loop_1[0]",
+				"round-ended loop_1 loop_1[0]", "node-started script_1 loop_1[1]",
+				"node-ended script_1 done null loop_1[1]", "round-ended loop_1 loop_1[1]",
+				"node-started script_1 loop_1[2]", "node-ended script_1 done null loop_1[2]",
+				"round-ended loop_1 loop_1[2]", "node-ended loop_1 done null", "node-started script_2",
+				"node-ended script_2 done null"), reports.steps());
+	}
+
+	@Test
+	void startGivesEachInnerRoundItsTwoElementsWhenALoopIsInALoop() throws Exception {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.returning("null");
+
+		start(WorkflowFixture.withOrder(new Loop("loop_1", List.of(new Loop("loop_2", List.of(new Script("script_1"))))))
+			.withVariable("cis", valueOf("""
+					[ { "name": "srv1", "ports": [ "eth0", "eth1" ] }, { "name": "srv2", "ports": [ "eth2" ] } ]"""))
+			.withNode("loop_1", aLoop("{#global.cis}"))
+			.withNode("loop_2", aLoop("{#loop_1.item.$.ports}"))
+			.withNode("script_1", aScript("""
+					{ "ci": "{#loop_1.item.$.name}", "port": "{#loop_2.item.$}",
+					  "place": "{#loop_1.index}/{#loop_2.index}" }""")), engine);
+
+		assertEquals(COMPLETED, singleEnd());
+		assertInputs(engine, "{\"ci\":\"srv1\",\"port\":\"eth0\",\"place\":\"0/0\"}",
+				"{\"ci\":\"srv1\",\"port\":\"eth1\",\"place\":\"0/1\"}",
+				"{\"ci\":\"srv2\",\"port\":\"eth2\",\"place\":\"1/0\"}");
+	}
+
+	@Test
+	void startSelectsTheBranchOfEachRoundWhenAnIfWithAnExpressionIsInALoop() throws Exception {
+		start(aLoopWithAnIf(anIf("{#loop_1.item.$} == 'open'")), FakeRunScriptEngine.returning("null"));
+
+		assertEquals(COMPLETED, singleEnd());
+		assertTheBranchOfEachRound();
+	}
+
+	@Test
+	void startSelectsTheBranchOfEachRoundWhenAnIfWithAScriptIsInALoop() throws Exception {
+		FakeRunScriptEngine engine = returningInTurn("true", "null", "false", "null");
+
+		start(aLoopWithAnIf("""
+				{ "type": "if", "condition": { "$oc_script": {
+				  "inputs": { "state": "{#loop_1.item.$}" }, "code": "return state === 'open';" } } }"""), engine);
+
+		assertEquals(COMPLETED, singleEnd());
+		assertInputs(engine, "{\"state\":\"open\"}", "{}", "{\"state\":\"closed\"}", "{}");
+		assertTheBranchOfEachRound();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "[]", "null" })
+	void startExecutesTheNextEntryWithoutARoundWhenTheListIsEmptyOrNull(String tickets) throws Exception {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.returning("null");
+
+		start(WorkflowFixture.withOrder(new Loop("loop_1", List.of(new Script("script_1"))), new Script("script_2"))
+			.withVariable("tickets", valueOf(tickets))
+			.withNode("loop_1", aLoop("{#global.tickets}"))
+			.withNode("script_2", aScript("{ \"cis\": \"{#script_1[*].result}\" }")), engine);
+
+		assertEquals(COMPLETED, singleEnd());
+		assertInputs(engine, "{\"cis\":[]}");
+		assertEquals(List.of("run-started loop_1 script_1 script_2", "node-started loop_1", "loop-has-rounds loop_1 0",
+				"node-ended loop_1 done null", "node-started script_2", "node-ended script_2 done null"),
+				reports.steps());
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource(quoteCharacter = '"', nullValues = "null", value = {
+			"{#webhook.body.$.tickets}, missing-value, no-part", "'hidden4711', wrong-result, null" })
+	void startFailsTheLoopWithTheErrorOfItsListBeforeTheFirstRoundWhenTheItemsHaveNoList(String items, String code,
+			String reason) throws Exception {
+		start(WorkflowFixture.withOrder(new Loop("loop_1", List.of(new Script("script_1"))), new Script("script_2"))
+			.withNode("loop_1", aLoop(items)), FakeRunScriptEngine.returning("null"));
+
+		RunEndReport end = singleEnd();
+		assertEquals(RunEndState.FAILED, end.state());
+		assertErrors(end.errors(), "loop_1 /draft/nodes/loop_1/items " + code);
+		assertEquals(0, end.errors().getFirst().position());
+		assertEquals(reason, end.errors().getFirst().reason());
+		assertEquals(List.of("run-started loop_1 script_1 script_2", "node-started loop_1",
+				"node-ended loop_1 failed null"), reports.steps());
+	}
+
+	@Test
+	void startStartsNoNewRoundWhenTheElementOfTheSecondRoundHasNotTheFieldThatANodeReads() throws Exception {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.returning("null");
+
+		start(WorkflowFixture.withOrder(new Loop("loop_1", List.of(new Script("script_1"))), new Script("script_2"))
+			.withVariable("tickets", valueOf("[ { \"id\": 7 }, { \"name\": \"hidden4711\" }, { \"id\": 9 } ]"))
+			.withNode("loop_1", aLoop("{#global.tickets}"))
+			.withNode("script_1", aScript("{ \"ticket\": \"{#loop_1.item.$.id}\" }")), engine);
+
+		RunEndReport end = singleEnd();
+		assertEquals(RunEndState.FAILED, end.state());
+		assertErrors(end.errors(), "script_1 /draft/nodes/script_1/inputs/ticket missing-value");
+		assertInputs(engine, "{\"ticket\":7}");
+		assertEquals(List.of("run-started loop_1 script_1 script_2", "node-started loop_1", "loop-has-rounds loop_1 3",
+				"node-started script_1 loop_1[0]", "node-ended script_1 done null loop_1[0]",
+				"round-ended loop_1 loop_1[0]", "node-started script_1 loop_1[1]",
+				"node-ended script_1 failed null loop_1[1]", "node-ended loop_1 stopped null"), reports.steps());
+	}
+
+	@Test
+	void startExecutesTheNextEntryAndEachOtherRoundWhenTheFailedRequestsInALoopHaveContinue() throws Exception {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.returning("null");
+
+		start(WorkflowFixture
+			.withOrder(new Loop("loop_1", List.of(new Step("createCI_1"), new Script("script_1"))), new Script("script_2"))
+			.withVariable("titles", valueOf("[ \"Printer\", \"Screen\" ]"))
+			.withNode("loop_1", aLoop("{#global.titles}"))
+			.withNode("createCI_1", """
+					{ "type": "request", "method": "POST", "url": "http://127.0.0.1:1/objects", "onError": "continue",
+					  "request": { "body": { "title": "{#loop_1.item.$}" } } }""")
+			.withNode("script_1", aScript("{ \"title\": \"{#loop_1.item.$}\", \"failed\": \"{#createCI_1.failed}\" }"))
+			.withNode("script_2", aScript("{ \"titles\": \"{#createCI_1[*].rq.body.$.title}\" }")), engine);
+
+		RunEndReport end = singleEnd();
+		assertErrors(end.errors(), "createCI_1 /draft/nodes/createCI_1 no-connection",
+				"createCI_1 /draft/nodes/createCI_1 no-connection");
+		assertEquals(RunEndState.COMPLETED, end.state());
+		assertInputs(engine, "{\"title\":\"Printer\",\"failed\":true}", "{\"title\":\"Screen\",\"failed\":true}",
+				"{\"titles\":[\"Printer\",\"Screen\"]}");
+	}
+
+	/** Each script reads the global variable, so a missing or a second end of the reads of a LOOP is an internal error. */
+	@Test
+	void startCompletesTheRunWhenALoopIsInABranchThatDoesNotExecuteAlsoInARoundOfAnotherLoop() throws Exception {
+		String readsTheLimit = aScript("{ \"limit\": \"{#global.limit}\" }");
+		FakeRunScriptEngine engine = FakeRunScriptEngine.returning("null");
+
+		start(WorkflowFixture
+			.withOrder(new If("if_1", List.of(), List.of(new Loop("loop_1", List.of(new Script("script_1"))))),
+					new Loop("loop_2",
+							List.of(new If("if_2", List.of(), List.of(new Loop("loop_3", List.of(new Script("script_2"))))))),
+					new Script("script_3"))
+			.withVariable("limit", 5)
+			.withNode("if_1", anIf("{#global.limit} == 5"))
+			.withNode("loop_1", aLoop("[{#global.limit}]"))
+			.withNode("script_1", readsTheLimit)
+			.withNode("loop_2", aLoop("[5, 6, 5]"))
+			.withNode("if_2", anIf("{#loop_2.item.$} == {#global.limit}"))
+			.withNode("loop_3", aLoop("[{#global.limit}, {#loop_2.item.$}]"))
+			.withNode("script_2", aScript("{ \"item\": \"{#loop_3.item.$}\", \"limit\": \"{#global.limit}\" }"))
+			.withNode("script_3", readsTheLimit), engine);
+
+		assertEquals(COMPLETED, singleEnd());
+		assertInputs(engine, "{\"item\":5,\"limit\":5}", "{\"item\":6,\"limit\":5}", "{\"limit\":5}");
+	}
+
+	private static WorkflowFixture aLoopWithAnIf(String decision) {
+		return WorkflowFixture
+			.withOrder(new Loop("loop_1",
+					List.of(new If("if_1", List.of(new Script("script_1")), List.of(new Script("script_2"))))))
+			.withNode("loop_1", aLoop("['open', 'closed']"))
+			.withNode("if_1", decision);
+	}
+
+	private void assertTheBranchOfEachRound() {
+		assertEquals(List.of("run-started loop_1 if_1 script_1 script_2", "node-started loop_1",
+				"loop-has-rounds loop_1 2", "node-started if_1 loop_1[0]", "node-ended if_1 done null then loop_1[0]",
+				"node-started script_1 loop_1[0]", "node-ended script_1 done null loop_1[0]",
+				"round-ended loop_1 loop_1[0]", "node-started if_1 loop_1[1]", "node-ended if_1 done null else loop_1[1]",
+				"node-started script_2 loop_1[1]", "node-ended script_2 done null loop_1[1]",
+				"round-ended loop_1 loop_1[1]", "node-ended loop_1 done null"), reports.steps());
+	}
+
+	private static void assertInputs(FakeRunScriptEngine engine, String... expected) {
+		assertEquals(Stream.of(expected).map(JsonFixture::valueOf).toList(),
+				engine.runs().stream().map(run -> valueOf(run.inputs())).toList());
+	}
+
+	private static FakeRunScriptEngine returningInTurn(String... results) {
+		Iterator<String> next = List.of(results).iterator();
+		return FakeRunScriptEngine.thatRuns(_ -> new ScriptOutcome.Returned(next.next()));
+	}
+
+	private static String aLoop(String items) {
+		return "{ \"type\": \"loop\", \"items\": \"" + items + "\" }";
+	}
+
+	private static String aScript(String inputs) {
+		return "{ \"type\": \"script\", \"code\": \"return 5;\", \"inputs\": " + inputs + " }";
+	}
+
 	/** 2 nodes in sequence. The first one reads 2 fields of the body of a webhook, which did not start the run. */
 	private static JobMessage aRunWithoutItsStartData() {
 		return WorkflowFixture.withOrder(new Step("createCI_1"), new Step("notify_1"))
@@ -284,6 +494,11 @@ class RunExecutionTest {
 	/** Starts the run before its latest start time, and waits for the end of its threads. */
 	private void start(WorkflowFixture workflow) throws InterruptedException {
 		intake().start(core.seal(workflow.jobMessage()));
+		threads.runToTheEnd();
+	}
+
+	private void start(WorkflowFixture workflow, FakeRunScriptEngine engine) throws InterruptedException {
+		intake(Optional.of(engine)).start(core.seal(workflow.jobMessage()));
 		threads.runToTheEnd();
 	}
 
@@ -313,8 +528,12 @@ class RunExecutionTest {
 	}
 
 	private RunIntake intake() {
+		return intake(Optional.empty());
+	}
+
+	private RunIntake intake(Optional<RunScriptEngine> engine) {
 		return new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
-				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), Optional.empty()), execution, threads);
+				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), engine), execution, threads);
 	}
 
 }

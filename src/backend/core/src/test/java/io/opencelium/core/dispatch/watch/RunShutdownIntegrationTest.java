@@ -49,6 +49,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.assertProcessEnded;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.assertStoppedBeforeTheProcessEnded;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.errorsOf;
@@ -72,9 +73,9 @@ import static org.awaitility.Awaitility.await;
  * </ul>
  * Each test starts a core instance of its own on the database of the test class, starts the run through it and closes it. A
  * relay stands between this instance and MongoDB. The application of the test class reads the run record. 2 runs of another
- * workflow have its turns, so only the instance of the test gives a turn. The workflow has the 3 {@code request} nodes
- * {@code getTickets_1}, {@code createCI_1} and {@code notify_1} in sequence. The clock of the 2 instances moves only when a
- * test moves it.
+ * workflow have its turns, so only the instance of the test gives a turn. If a test does not say another workflow, it has
+ * the 3 {@code request} nodes {@code getTickets_1}, {@code createCI_1} and {@code notify_1} in sequence. The clock of the 2
+ * instances moves only when a test moves it.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -183,6 +184,39 @@ class RunShutdownIntegrationTest {
 		await().during(Duration.ofSeconds(1)).atMost(LONGEST_WAIT).untilAsserted(() -> assertNoRequestTo(MESSAGES));
 		assertThat(RunRequests.readAsTheDefaultAdmin(mvc, run)).as("the run record after the late response")
 			.isEqualTo(failed);
+	}
+
+	@Test
+	void closeLeavesAFailedLoopWithItsRoundsAndExecutionsWhenTheOpenRequestInARoundDoesNotEnd() {
+		external.server().stubFor(get(urlPathEqualTo(TICKETS)).willReturn(okJson("""
+				{ "result": [ { "id": 1, "title": "Printer" }, { "id": 2, "title": "Screen" }, { "id": 3, "title": "Mouse" } ] }
+				""")));
+		external.server().stubFor(post(urlPathMatching("/objects/.*")).willReturn(okJson("{ \"id\": 9001 }")));
+		external.holdAnswersTo("/objects/2");
+		String run = startThroughTheInstance(WorkflowFixture.withALoop());
+		awaitTheRequestTo("/objects/2");
+
+		CompletableFuture<Void> close = closeTheInstance();
+		assertStaysOpenFor29Seconds(close);
+		moveTheClockUntilTheEndOf(close);
+
+		Map<String, Object> failed = RunRequests.readAsTheDefaultAdmin(mvc, run);
+		assertThat(failed).as("the run record").containsEntry("state", "failed");
+		assertThat(errorsOf(failed)).as("the errors of the run")
+			.allSatisfy(error -> assertThat(error).doesNotContainKey("round"))
+			.extracting(error -> error.get("code"), error -> error.get("alias"))
+			.containsExactlyInAnyOrder(tuple("process-ended", null), tuple("process-ended", "loop_1"),
+					tuple("process-ended", "createCI_1"));
+		assertThat(nodesOf(failed).get("loop_1")).as("the LOOP")
+			.containsEntry("state", "failed")
+			.containsEntry("rounds", Map.of("total", 3, "ended", 1));
+		assertThat(nodesOf(failed).get("createCI_1")).as("the node with the open request")
+			.containsEntry("state", "failed")
+			.containsEntry("executions", Map.of("running", 0, "done", 1, "failed", 1, "stopped", 0));
+		assertThat(nodesOf(failed).get("notify_1")).as("the node whose only execution ended")
+			.containsEntry("state", "done")
+			.containsEntry("executions", Map.of("running", 0, "done", 1, "failed", 0, "stopped", 0));
+		assertThat(nodesOf(failed)).as("the nodes").containsEntry("sendReport_1", NOT_STARTED);
 	}
 
 	/**

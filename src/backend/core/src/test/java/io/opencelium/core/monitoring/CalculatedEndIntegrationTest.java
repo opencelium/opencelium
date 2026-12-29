@@ -43,11 +43,14 @@ import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.noContent;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.assertProcessEnded;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.nodesOf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 
 /**
@@ -218,6 +221,46 @@ class CalculatedEndIntegrationTest {
 		assertThat(jobMessages.numberOf(late)).as("the job messages of the late run").isZero();
 	}
 
+	/** {@code notify_1} ends 30 seconds before the last sign of life, so its end is not the end of the run. */
+	@Test
+	void theDatabaseGetsTheFailedLoopWithItsRoundsAndExecutionsWhenTheProcessIsLostDuringARound() {
+		external.server().stubFor(get(urlPathEqualTo(TICKETS)).willReturn(okJson("""
+				{ "result": [ { "id": 1, "title": "Printer" }, { "id": 2, "title": "Screen" }, { "id": 3, "title": "Mouse" } ] }
+				""")));
+		external.holdAnswersTo("/objects/2");
+		String started = start(make(WorkflowFixture.withALoop()));
+		await().atMost(LONGEST_WAIT)
+			.untilAsserted(() -> assertThat(nodesOf(read(started)).get("createCI_1")).as("the node with the open request")
+				.containsEntry("executions", Map.of("running", 1, "done", 1, "failed", 0, "stopped", 0)));
+		String lastSign = "2030-01-02T02:00:30Z";
+		CLOCK.set(Instant.parse(lastSign));
+		await().atMost(LONGEST_WAIT)
+			.untilAsserted(() -> assertThat(StoredRuns.signOfLifeOf(mongo, started)).as("the last sign of life")
+				.isEqualTo(Instant.parse(lastSign)));
+		String lost = StoredRuns.loseTheProcessOf(mongo, started);
+		external.release();
+
+		Map<String, Object> calculated = readBeforeTheWriteAt("2030-01-02T02:06:30Z", lost);
+
+		assertThat(calculated).as("the calculated end").containsEntry("state", "failed")
+			.containsEntry("endedAt", lastSign);
+		assertThat(RunAssertions.errorsOf(calculated)).as("the calculated errors")
+			.extracting(error -> error.get("code"), error -> error.get("alias"))
+			.containsExactlyInAnyOrder(tuple("process-ended", null), tuple("process-ended", "loop_1"),
+					tuple("process-ended", "createCI_1"));
+		assertThat(nodesOf(calculated)).as("the nodes")
+			.containsEntry("loop_1", Map.of("state", "failed", "startedAt", START, "endedAt", lastSign, "rounds",
+					Map.of("total", 3, "ended", 1)))
+			.containsEntry("createCI_1", Map.of("state", "failed", "startedAt", START, "endedAt", lastSign, "executions",
+					Map.of("running", 0, "done", 1, "failed", 1, "stopped", 0)))
+			.containsEntry("notify_1", Map.of("state", "done", "startedAt", START, "endedAt", START, "executions",
+					Map.of("running", 0, "done", 1, "failed", 0, "stopped", 0)))
+			.containsEntry("sendReport_1", Map.of("state", "not-started"));
+		awaitALookIntoTheRunQueue();
+		awaitTheStoredEnd(lost, lastSign);
+		assertThat(read(lost)).as("the run record after the write").isEqualTo(calculated);
+	}
+
 	/** Moves the clock to the time and reads the run record, while the database refuses each write of a run record. */
 	private Map<String, Object> readBeforeTheWriteAt(String time, String run) {
 		StoredRuns.refuseEachWrite(mongo, true);
@@ -292,7 +335,9 @@ class CalculatedEndIntegrationTest {
 	/** Makes the workflow of the default admin, which core must keep, and gives its key. */
 	private String make(ObjectNode workflow) {
 		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
-				workflow.put("name", "Sync " + UUID.randomUUID()).toString()));
+				workflow.put("name", "Sync " + UUID.randomUUID())
+					.toString()
+					.replace("https://api.example.com", external.url())));
 	}
 
 	private static ObjectNode aRequestToTheTickets() {

@@ -8,11 +8,11 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunReports;
 import io.opencelium.execution.secrets.RunKey;
 import io.opencelium.execution.testsupport.fake.MovedClock;
+import io.opencelium.execution.testsupport.fake.NoReports;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
 
@@ -80,29 +80,7 @@ class OpenRunTest {
 	}
 
 	/** An application without sufficient memory for the end of a run. */
-	private static final class FailingEnd implements RunReports {
-
-		private final RecordedReports others = new RecordedReports();
-
-		@Override
-		public void jobMessageRefused(String run) {
-			others.jobMessageRefused(run);
-		}
-
-		@Override
-		public void runStarted(String run, List<String> nodes) {
-			others.runStarted(run, nodes);
-		}
-
-		@Override
-		public void nodeStarted(String run, String alias) {
-			others.nodeStarted(run, alias);
-		}
-
-		@Override
-		public void nodeEnded(NodeEndReport end) {
-			others.nodeEnded(end);
-		}
+	private static final class FailingEnd extends NoReports {
 
 		@Override
 		public void runEnded(RunEndReport end) {

@@ -8,6 +8,7 @@ import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -88,11 +89,17 @@ class RunSizeIntegrationTest {
 		external.close();
 	}
 
-	@Test
-	void readGivesTheStateOfEachNodeWhenTheLargestWorkflowHasTheSmallestNodes() {
+	@BeforeEach
+	void holdTheAnswerOfTheExternalSystem() {
+		external.release();
+		external.server().resetAll();
 		external.server().stubFor(post(urlPathEqualTo(MESSAGES)).willReturn(aResponse().withStatus(204)));
 		external.holdAnswersTo(MESSAGES);
-		int parallels = mostParallels();
+	}
+
+	@Test
+	void readGivesTheStateOfEachNodeWhenTheLargestWorkflowHasTheSmallestNodes() {
+		int parallels = mostParallels(workflowWith(0));
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 		String key = WorkflowRequests.keyOf(WorkflowRequests.make(mvc, admin, workflowWith(parallels)));
 
@@ -104,6 +111,21 @@ class RunSizeIntegrationTest {
 		awaitTheRunWith(run, "running", Map.of("done", (long) parallels, "running", 1L));
 		external.release();
 		awaitTheRunWith(run, "completed", Map.of("done", parallels + 1L));
+	}
+
+	/** The LOOP is open during the first read, because the node with the request is in it too. */
+	@Test
+	void readGivesTheStateOfEachNodeWhenEachNodeOfTheLargestWorkflowIsInALoop() {
+		int parallels = mostParallels(workflowWithALoopAround(0));
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		String key = WorkflowRequests.keyOf(WorkflowRequests.make(mvc, admin, workflowWithALoopAround(parallels)));
+
+		String run = RunRequests.runOf(RunRequests.start(mvc, admin, key));
+
+		assertThat(parallels).as("the number of the smallest nodes").isGreaterThan(80_000);
+		awaitTheRunWith(run, "running", Map.of("running", parallels + 2L));
+		external.release();
+		awaitTheRunWith(run, "completed", Map.of("done", parallels + 2L));
 	}
 
 	/** Compares only the number of the nodes in each state, so that a failure does not print the full run record. */
@@ -121,10 +143,17 @@ class RunSizeIntegrationTest {
 		});
 	}
 
-	/** The most Parallels that the largest body has space for. Each character of the body is 1 byte. */
-	private static int mostParallels() {
+	/** The most Parallels that the largest body has space for next to this workflow. Each character of it is 1 byte. */
+	private static int mostParallels(String withoutAParallel) {
 		int bytesOfAParallel = (SMALLEST_NODE.formatted("AAA") + ITS_ENTRY.formatted("AAA")).length();
-		return (LARGEST_BODY_BYTES - workflowWith(0).length()) / bytesOfAParallel;
+		return (LARGEST_BODY_BYTES - withoutAParallel.length()) / bytesOfAParallel;
+	}
+
+	private static String workflowWithALoopAround(int parallels) {
+		return workflowWith(parallels).replace("\"Many nodes\"", "\"Many nodes in a LOOP\"")
+			.replace("\"notify_1\":{", "\"loop_1\":{\"type\":\"loop\",\"items\":\"[1]\"},\"notify_1\":{")
+			.replace("\"order\":[", "\"order\":[{\"alias\":\"loop_1\",\"body\":[")
+			.replace("{\"alias\":\"notify_1\"}]", "{\"alias\":\"notify_1\"}]}]");
 	}
 
 	private static String workflowWith(int parallels) {

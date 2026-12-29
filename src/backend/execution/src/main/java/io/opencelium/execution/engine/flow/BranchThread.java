@@ -3,19 +3,23 @@ package io.opencelium.execution.engine.flow;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadFactory;
+import java.util.function.BooleanSupplier;
 
 final class BranchThread implements Runnable {
 
-	private final Runnable work;
+	private final BooleanSupplier work;
 
 	/** Never ends with an exception, because the JVM needs memory to keep one in it. */
 	private final CompletableFuture<Void> end = new CompletableFuture<>();
 
 	private volatile Throwable failure;
 
+	private volatile boolean complete;
+
 	private boolean begun;
 
-	BranchThread(Runnable work) {
+	/** {@code work} tells if each entry of the branch had its usual result. */
+	BranchThread(BooleanSupplier work) {
 		this.work = work;
 	}
 
@@ -39,7 +43,7 @@ final class BranchThread implements Runnable {
 			return;
 		}
 		try {
-			work.run();
+			complete = work.getAsBoolean();
 		}
 		catch (RuntimeException | Error thrown) {
 			failure = thrown;
@@ -70,6 +74,11 @@ final class BranchThread implements Runnable {
 				// The JVM had no memory for the wait, and the branch did not end.
 			}
 		}
+	}
+
+	/** {@code false} also for a branch without a thread and for one that ended with an exception. */
+	boolean isComplete() {
+		return complete;
 	}
 
 	Optional<Throwable> failure() {

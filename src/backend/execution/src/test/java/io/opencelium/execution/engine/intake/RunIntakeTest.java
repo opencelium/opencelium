@@ -153,7 +153,7 @@ class RunIntakeTest {
 		assertEquals(List.of(), reports.refused());
 	}
 
-	/** The nodes in the LOOP and after it have no mistake, and the report names them too. */
+	/** The LOOP and the node in it have no mistake, and the report names them too. */
 	@Test
 	void startReportsTheFailedRunWithBothErrorsAndEachNodeWhenTheWorkflowHas2Mistakes() throws Exception {
 		start(aWorkflowWith2Mistakes());
@@ -161,8 +161,8 @@ class RunIntakeTest {
 		RunEndReport end = singleEnd();
 		assertEquals(RUN, end.run());
 		assertEquals(RunEndState.FAILED, end.state());
-		assertErrors(end.errors(), "loop_1 /draft/nodes/loop_1 loop-not-supported",
-				"getTickets_1 /draft/nodes/getTickets_1/method incorrect-value");
+		assertErrors(end.errors(), "getTickets_1 /draft/nodes/getTickets_1/method incorrect-value",
+				"sendReport_1 /draft/nodes/sendReport_1/method incorrect-value");
 		assertEquals(List.of("createCI_1", "getTickets_1", "loop_1", "sendReport_1"),
 				end.nodes().stream().sorted().toList());
 		assertEquals(List.of(), reports.refused());
@@ -180,8 +180,8 @@ class RunIntakeTest {
 
 		RunEndReport end = singleEnd();
 		assertEquals(RunEndState.STOPPED, end.state());
-		assertErrors(end.errors(), "loop_1 /draft/nodes/loop_1 loop-not-supported",
-				"getTickets_1 /draft/nodes/getTickets_1/method incorrect-value");
+		assertErrors(end.errors(), "getTickets_1 /draft/nodes/getTickets_1/method incorrect-value",
+				"sendReport_1 /draft/nodes/sendReport_1/method incorrect-value");
 		assertEquals(List.of("createCI_1", "getTickets_1", "loop_1", "sendReport_1"),
 				end.nodes().stream().sorted().toList());
 	}
@@ -388,9 +388,12 @@ class RunIntakeTest {
 			.jobMessage();
 	}
 
-	/** The method {@code TRACE}, which a save accepts, and a LOOP. */
+	/** The method {@code TRACE}, which a save accepts, in 2 nodes. */
 	private static JobMessage aWorkflowWith2Mistakes() {
-		return WorkflowFixture.withALoop().withAnIncorrectMethod("getTickets_1").jobMessage();
+		return WorkflowFixture.withALoop()
+			.withAnIncorrectMethod("getTickets_1")
+			.withAnIncorrectMethod("sendReport_1")
+			.jobMessage();
 	}
 
 	/** Starts the run before its latest start time, and waits for the end of its thread. */

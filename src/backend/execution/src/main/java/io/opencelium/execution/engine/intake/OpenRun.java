@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import io.opencelium.common.transport.CurrentRounds;
 import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
@@ -193,9 +194,23 @@ final class OpenRun implements RunReports {
 	}
 
 	@Override
-	public void nodeStarted(String run, String alias) {
+	public void nodeStarted(String run, String alias, CurrentRounds rounds) {
 		if (!hasEnded()) {
-			reports.nodeStarted(run, alias);
+			reports.nodeStarted(run, alias, rounds);
+		}
+	}
+
+	@Override
+	public void loopHasRounds(String run, String loop, CurrentRounds rounds, int number) {
+		if (!hasEnded()) {
+			reports.loopHasRounds(run, loop, rounds, number);
+		}
+	}
+
+	@Override
+	public void roundEnded(String run, String loop, CurrentRounds rounds) {
+		if (!hasEnded()) {
+			reports.roundEnded(run, loop, rounds);
 		}
 	}
 

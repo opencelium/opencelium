@@ -6,19 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(execution): run a loop 1 round after the other
-- **Criteria:** WLO-01, WLO-03, WLO-04, WLO-05, WLO-06, WLO-07, WLO-08. The tests of `round` in an error are in task 2, and the test of an open request in another round is in task 3.
-- **Read:** plan: Interfaces and contracts, Test strategy, Risks, decisions 1, 2; engine document: 4, 6, 8, 10; architecture: 3.3, 3.4, decisions 69, 71, 72, 75
-- **Function:** A run executes a LOOP with an expression as `items`, also in another LOOP, and the run record shows its rounds and its executions. A script as `items` still gives `script-not-supported`. The PR changes WRN-01 of the workflows-run spec, and the sentences on a LOOP in that spec and in the workflows-run-errors spec.
-- **Tests:** `FlowLoopTest`, `RunLoopsTest`, `RunExecutionTest`, `RunPreparationTest`, `StartedRunTest` (unit); `RunLoopIntegrationTest`, `RunValueLogTest`, `CalculatedEndIntegrationTest`, `RunSizeIntegrationTest` (full application)
-- **Hand test:**
-  1. Start core, and a test server that gives a list with 3 tickets.
-  2. Save a workflow with a LOOP over this list and 1 `POST` request in the LOOP.
-  3. Start the workflow and read its run record during the run.
-  4. Give an empty list and start the workflow again.
-  5. The first run shows 3 rounds and 3 executions of the node, and the second run shows 0 rounds.
-- **Size:** approximately 950 lines. Above 700 lines, the reviewer decides. The reason: a run record without the counts shows a wrong state for each node in a LOOP.
-- **Depends on:** nothing
-- **Status:** open
+- **Criteria:** WLO-01, WLO-03, WLO-04, WLO-05, WLO-06, WLO-07, WLO-08. **Status:** done
 
 ## Task 2: feat(execution): name the round of an error in a loop
 - **Criteria:** WLO-03, WLO-06, WLO-07, for `round` in an error

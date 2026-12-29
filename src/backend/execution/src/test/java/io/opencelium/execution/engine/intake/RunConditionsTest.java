@@ -108,7 +108,7 @@ class RunConditionsTest {
 			RunConditions conditions = new RunConditions(CalculationFixture.calculation(),
 					CalculationFixture.DEFAULT_LIMITS, Map.of("if_1", condition), data, new RunStop());
 
-			assertEquals(new ConditionOutcome.Calculated(value), conditions.calculate(DECISION));
+			assertEquals(new ConditionOutcome.Calculated(value), conditions.calculate(DECISION, List.of()));
 
 			aliases(ended).forEach(alias -> assertThrows(IllegalStateException.class,
 					() -> data.readsEnded(alias, List.of()), "a second end of the reads of " + alias));

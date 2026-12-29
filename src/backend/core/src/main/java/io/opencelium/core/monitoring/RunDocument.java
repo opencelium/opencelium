@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -104,11 +105,29 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 
 	}
 
-	record StoredNode(String state, Instant startedAt, Instant endedAt, Integer statusCode, String branch) {
+	/**
+	 * A count of 0 is not stored, because a run record can have more than 80,000 nodes. Only {@code rounds} is stored
+	 * also with 0: a LOOP without it has no list yet.
+	 */
+	record StoredNode(String state, Instant startedAt, Instant endedAt, Integer statusCode, String branch,
+			@Nullable Long running, @Nullable Long done, @Nullable Long failed, @Nullable Long stopped,
+			@Nullable Long rounds, @Nullable Long endedRounds) {
 
 		static StoredNode of(RunNode node) {
+			NodeExecutions executions = node.executions() == null ? NodeExecutions.NONE : node.executions();
+			LoopRounds rounds = node.rounds();
 			return new StoredNode(node.state().text(), node.startedAt(), node.endedAt(), node.statusCode(),
-					node.branch() == null ? null : node.branch().text());
+					node.branch() == null ? null : node.branch().text(), storedOf(executions.running()),
+					storedOf(executions.done()), storedOf(executions.failed()), storedOf(executions.stopped()),
+					rounds == null ? null : rounds.total(), rounds == null ? null : storedOf(rounds.ended()));
+		}
+
+		private static @Nullable Long storedOf(long count) {
+			return count == 0 ? null : count;
+		}
+
+		private static long countOf(@Nullable Long stored) {
+			return stored == null ? 0 : stored;
 		}
 
 		/** The names must be the ones of the components, because a read of the run record uses those. */
@@ -118,12 +137,31 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 			action.accept("endedAt", endedAt);
 			action.accept("statusCode", statusCode);
 			action.accept("branch", branch);
+			// Only for a node with these fields: each named field of a write needs time of the processor. A node never
+			// loses its executions or its rounds, so no old value stays.
+			if (hasExecutions()) {
+				action.accept("running", running);
+				action.accept("done", done);
+				action.accept("failed", failed);
+				action.accept("stopped", stopped);
+			}
+			if (rounds != null) {
+				action.accept("rounds", rounds);
+				action.accept("endedRounds", endedRounds);
+			}
+		}
+
+		private boolean hasExecutions() {
+			return running != null || done != null || failed != null || stopped != null;
 		}
 
 		RunNode toNode() {
 			return new RunNode(NodeState.of(state)
 				.orElseThrow(() -> new IllegalStateException("A stored run record has a node with an unknown state.")),
-					startedAt, endedAt, statusCode, branch == null ? null : branchOf(branch));
+					startedAt, endedAt, statusCode, branch == null ? null : branchOf(branch),
+					hasExecutions()
+							? new NodeExecutions(countOf(running), countOf(done), countOf(failed), countOf(stopped)) : null,
+					rounds == null ? null : new LoopRounds(rounds, countOf(endedRounds)));
 		}
 
 		private static IfBranch branchOf(String text) {

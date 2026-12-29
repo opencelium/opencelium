@@ -8,7 +8,7 @@ import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.engine.flow.ConditionCalculation;
 import io.opencelium.execution.engine.flow.ConditionOutcome;
-import io.opencelium.execution.node.ConditionErrors;
+import io.opencelium.execution.node.BlockErrors;
 import io.opencelium.execution.node.ConditionScriptResult;
 import io.opencelium.execution.node.IncorrectNode;
 import io.opencelium.execution.ocel.Calculation;
@@ -45,45 +45,46 @@ final class RunConditions implements ConditionCalculation {
 	}
 
 	@Override
-	public ConditionOutcome calculate(OrderEntry.If entry) {
-		return stop.resultBeforeTheStop(() -> outcomeOf(entry)).orElseGet(ConditionOutcome.Stopped::new);
+	public ConditionOutcome calculate(OrderEntry.If entry, List<Integer> rounds) {
+		return stop.resultBeforeTheStop(() -> outcomeOf(entry, rounds)).orElseGet(ConditionOutcome.Stopped::new);
 	}
 
-	private ConditionOutcome outcomeOf(OrderEntry.If entry) {
+	private ConditionOutcome outcomeOf(OrderEntry.If entry, List<Integer> rounds) {
 		String alias = entry.alias();
-		RunValues values = data.viewOf(alias, RequestNodes.NO_ROUND);
+		RunValues values = data.viewOf(alias, rounds);
 		return switch (conditions.get(alias)) {
 			case ReadyCondition.OfExpression(PreparedExpression expression, String path) ->
 				switch (calculation.condition(expression, values, limits)) {
-					case CalculationResult.Calculated<Boolean>(Boolean value, _) -> withTheTruthValue(value, entry);
+					case CalculationResult.Calculated<Boolean>(Boolean value, _) -> withTheTruthValue(value, entry, rounds);
 					case CalculationResult.Failed<Boolean> failed -> new ConditionOutcome.Failed(
-							PartErrors.of(ConditionErrors.withoutResult(alias, path, failed)));
+							PartErrors.of(BlockErrors.conditionWithoutResult(alias, path, failed)));
 				};
 			case ReadyCondition.OfScript script ->
-				switch (script.action().execute(script.prepared(), RequestNodes.NO_ROUND, values)) {
+				switch (script.action().execute(script.prepared(), rounds, values)) {
 					case ConditionScriptResult.TruthValue _ when stop.isSet() -> new ConditionOutcome.Stopped();
-					case ConditionScriptResult.TruthValue(boolean value) -> withTheTruthValue(value, entry);
+					case ConditionScriptResult.TruthValue(boolean value) -> withTheTruthValue(value, entry, rounds);
 					case IncorrectNode incorrect -> new ConditionOutcome.Failed(
 							incorrect.errors().stream().map(PartErrors::of).toList());
 				};
 		};
 	}
 
-	private ConditionOutcome withTheTruthValue(boolean value, OrderEntry.If entry) {
-		data.readsEnded(entry.alias(), RequestNodes.NO_ROUND);
-		endReadsOf(value ? entry.otherwise() : entry.then(), new Pauses());
+	private ConditionOutcome withTheTruthValue(boolean value, OrderEntry.If entry, List<Integer> rounds) {
+		data.readsEnded(entry.alias(), rounds);
+		endReadsOf(value ? entry.otherwise() : entry.then(), rounds, new Pauses());
 		return new ConditionOutcome.Calculated(value);
 	}
 
-	private void endReadsOf(List<OrderEntry> notExecuted, Pauses pauses) {
+	private void endReadsOf(List<OrderEntry> notExecuted, List<Integer> rounds, Pauses pauses) {
 		for (OrderEntry entry : notExecuted) {
-			data.readsEnded(entry.alias(), RequestNodes.NO_ROUND);
+			data.readsEnded(entry.alias(), rounds);
 			switch (entry) {
 				case OrderEntry.If decision -> {
-					endReadsOf(decision.then(), pauses);
-					endReadsOf(decision.otherwise(), pauses);
+					endReadsOf(decision.then(), rounds, pauses);
+					endReadsOf(decision.otherwise(), rounds, pauses);
 				}
-				case OrderEntry.Parallel parallel -> parallel.branches().forEach(branch -> endReadsOf(branch, pauses));
+				case OrderEntry.Parallel parallel ->
+					parallel.branches().forEach(branch -> endReadsOf(branch, rounds, pauses));
 				case OrderEntry.Step _, OrderEntry.Script _, OrderEntry.Loop _ -> {
 					// The execution data ends the reads of the nodes in a LOOP together with the ones of the LOOP.
 				}

@@ -63,8 +63,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * input, {@code script-syntax} at a code, with the line, and {@code script-outside-limits} at a code that needs more memory
  * than the setting permits.</li>
  * <li>The engine cannot run a script that gives the items of a LOOP yet. Such a script without a mistake fails the run
- * before its first request too, with the code {@code script-not-supported} next to the error of the LOOP. This reason is for
- * the full run, so it has no alias and no path.</li>
+ * before its first request too, with the code {@code script-not-supported}. This reason is for the full run, so it has no
+ * alias and no path.</li>
  * <li>After a change that removes an incorrect script, the next run of the same workflow is completed.</li>
  * </ul>
  * The response to the start shows the run record from before the engine got the run, so each test reads the run record
@@ -219,30 +219,26 @@ class RunScriptIntegrationTest {
 		assertThat(failed).as("the run record").containsEntry("state", "failed").containsEntry("startedAt", null);
 		assertThat(statesOf(failed).values()).as("the states of the nodes").containsOnly("not-started");
 		assertThat(errorsOf(failed)).as("the errors")
-			.satisfiesExactlyInAnyOrder(RunScriptIntegrationTest::assertScriptNotSupported,
-					error -> assertThat(error).containsEntry("code", "loop-not-supported").containsEntry("alias", "loop_1"));
+			.singleElement()
+			.satisfies(RunScriptIntegrationTest::assertScriptNotSupported);
 		assertNoRequest();
 	}
 
-	/**
-	 * The script gives a value in the body of {@code notify_1}, a node in a branch of a Parallel in the LOOP. The engine can
-	 * run this script, but not the LOOP around it.
-	 */
 	@Test
-	void readGivesOnlyTheErrorOfTheLoopWhenAFieldOfANodeInTheLoopIsAScript() {
-		ObjectNode workflow = WorkflowFixture.withEachBlock();
+	void readGivesTheCompletedRunAndTheScriptReadsTheElementOfEachRoundWhenAFieldOfANodeInALoopIsAScript() {
+		answerWithTheTickets("""
+				{ "result": [ { "id": 1, "title": "Printer" }, { "id": 2, "title": "Screen" } ] }""");
+		ObjectNode workflow = WorkflowFixture.withALoop();
 		WorkflowFixture.setRequestBody(workflow, "notify_1", """
-				{ "text": { "$oc_script": { "code": "return 'CI';" } } }
+				{ "text": { "$oc_script": { "inputs": { "title": "{#loop_1.item.$.title}" },
+				                            "code": "return title.toUpperCase();" } } }
 				""");
 
-		Map<String, Object> failed = RunRequests.awaitTheEnd(mvc, start(make(workflow)));
+		Map<String, Object> completed = RunRequests.awaitTheEnd(mvc, start(make(workflow)));
 
-		assertThat(failed).as("the run record").containsEntry("state", "failed").containsEntry("startedAt", null);
-		assertThat(errorsOf(failed)).as("the errors")
-			.singleElement()
-			.satisfies(error -> assertThat(error).containsEntry("code", "loop-not-supported")
-				.containsEntry("alias", "loop_1"));
-		assertNoRequest();
+		assertThat(completed).as("the run record").containsEntry("state", "completed").containsEntry("errors", List.of());
+		assertTheMessage("{ \"text\": \"PRINTER\" }");
+		assertTheMessage("{ \"text\": \"SCREEN\" }");
 	}
 
 	/**

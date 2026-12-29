@@ -26,7 +26,7 @@ final class ProcessEnded {
 		}
 		Stream<RunError> ofTheNodes = nodes.entrySet()
 			.stream()
-			.filter(node -> node.getValue().state() == NodeState.RUNNING)
+			.filter(node -> node.getValue().isOpen())
 			.map(node -> ofTheNode(node.getKey()));
 		Predicate<RunError> isAccepted = error -> error.alias() != null && acceptedFailures.contains(error.alias());
 		return Stream

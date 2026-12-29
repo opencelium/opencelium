@@ -56,9 +56,9 @@ import static org.awaitility.Awaitility.await;
  * <li>The run record and the application log hold no value of the workflow.</li>
  * </ul>
  * The response to the start shows the run record from before the engine got the run, so each test reads the run record. A
- * save refuses most mistakes, so the tests use an XML body and a LOOP, which a save accepts, or they change the stored
- * workflow. The clock of the application moves only when a test moves it. The default admin of the setup starts and reads
- * each run, if a test does not say another OpenCelium user.
+ * save refuses most mistakes, so the tests use an XML body and the method TRACE, which a save accepts, or they change the
+ * stored workflow. The clock of the application moves only when a test moves it. The default admin of the setup starts and
+ * reads each run, if a test does not say another OpenCelium user.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -121,11 +121,12 @@ class RunPreparationIntegrationTest {
 		external.server().resetRequests();
 	}
 
-	/** The run possibly does not reach {@code createCI_1}, the node with the XML body: it is in an IF in the LOOP. */
+	/** The run possibly does not reach {@code createCI_1}, because this node is in an IF in the LOOP. */
 	@Test
 	void readGivesTheFailedRunWithBothErrorsAndNoStartedNodeWhenTheWorkflowHas2Mistakes() {
 		ObjectNode workflow = WorkflowFixture.withEachBlock();
 		giveAnXmlBody(workflow, "createCI_1", "<ci/>");
+		giveAnXmlBody(workflow, "sendReport_1", "<report/>");
 
 		Map<String, Object> run = readTheFailed(start(make(workflow)));
 
@@ -138,24 +139,26 @@ class RunPreparationIntegrationTest {
 		assertThat(errorsOf(run)).as("the errors")
 			.extracting(error -> error.get("alias"), error -> error.get("path"), error -> error.get("code"))
 			.containsExactlyInAnyOrder(tuple("createCI_1", "/draft/nodes/createCI_1/contentType", "unknown-format"),
-					tuple("loop_1", "/draft/nodes/loop_1", "loop-not-supported"));
+					tuple("sendReport_1", "/draft/nodes/sendReport_1/contentType", "unknown-format"));
 		assertThat(errorsOf(run)).as("the errors")
 			.allSatisfy(error -> assertThat(error).containsOnlyKeys("alias", "path", "code", "message"));
 		assertThat(external.server().getAllServeEvents()).as("the requests to the external system").isEmpty();
 	}
 
-	/** The workflow has 3 nodes with a connector. Its only mistake is the LOOP. */
 	@Test
-	void readGivesTheFailedRunWhenTheWorkflowHasOperationNodesAndALoop() {
+	void readGivesOnlyTheErrorOfTheRequestWhenTheWorkflowHasOperationNodesAndALoopToo() {
 		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
-		String key = WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(),
-				WorkflowFixture.withEachNodeType(ConnectorRequests.makeWithANewInvoker(mvc, owner)).toString()));
+		ObjectNode workflow = WorkflowFixture.withEachNodeType(ConnectorRequests.makeWithANewInvoker(mvc, owner));
+		((ObjectNode) workflow.at("/draft/nodes/request_1")).put("contentType", "application/xml")
+			.withObject("/request")
+			.put("body", "<message/>");
+		String key = WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(), workflow.toString()));
 
 		Map<String, Object> run = readTheFailed(start(key));
 
 		assertThat(errorsOf(run)).as("the errors")
 			.extracting(error -> error.get("alias"), error -> error.get("path"), error -> error.get("code"))
-			.containsExactly(tuple("loop_1", "/draft/nodes/loop_1", "loop-not-supported"));
+			.containsExactly(tuple("request_1", "/draft/nodes/request_1/contentType", "unknown-format"));
 		assertThat(run).as("the run record")
 			.containsEntry("nodes",
 					Map.of("getTickets_1", NOT_STARTED, "loop_1", NOT_STARTED, "if_1", NOT_STARTED, "createCI_1",
@@ -166,7 +169,9 @@ class RunPreparationIntegrationTest {
 	/** A run that did not fail before this time gets the error {@code start-too-late}. */
 	@Test
 	void readKeepsTheFailedRunWhenItsLatestStartTimeIsOver() {
-		String run = start(make(WorkflowFixture.withEachBlock()));
+		ObjectNode workflow = WorkflowFixture.withASequence();
+		giveAnXmlBody(workflow, "createCI_1", "<ci/>");
+		String run = start(make(workflow));
 		Map<String, Object> failed = readTheFailed(run);
 
 		CLOCK.set(LATEST_START_TIME);
@@ -196,16 +201,20 @@ class RunPreparationIntegrationTest {
 
 	@Test
 	void readGives100ErrorsAndEachNodeWhenTheWorkflowHas101Mistakes() {
-		Map<String, String> loops = IntStream.range(0, 101)
+		String incorrect = """
+				{ "type": "request", "method": "TRACE", "url": "https://api.example.com/tickets" }
+				""";
+		Map<String, String> requests = IntStream.range(0, 101)
 			.boxed()
-			.collect(Collectors.toMap(i -> "loop_" + i, _ -> "{ \"type\": \"loop\", \"items\": \"[1, 2]\" }"));
+			.collect(Collectors.toMap(i -> "request_" + i, _ -> incorrect));
 
-		Map<String, Object> run = readTheFailed(start(make(WorkflowFixture.withNodes(loops))));
+		Map<String, Object> run = readTheFailed(start(make(WorkflowFixture.withNodes(requests))));
 
 		assertThat(errorsOf(run)).as("the errors")
 			.hasSize(100)
-			.allSatisfy(error -> assertThat(error).containsEntry("path", "/draft/nodes/" + error.get("alias"))
-				.containsEntry("code", "loop-not-supported"));
+			.allSatisfy(error -> assertThat(error)
+				.containsEntry("path", "/draft/nodes/" + error.get("alias") + "/method")
+				.containsEntry("code", "incorrect-value"));
 		assertThat((Map<?, ?>) run.get("nodes")).as("the nodes").hasSize(101).allSatisfy((_, node) -> assertThat(node)
 			.isEqualTo(NOT_STARTED));
 	}

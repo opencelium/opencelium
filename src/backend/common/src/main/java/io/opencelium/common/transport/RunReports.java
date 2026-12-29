@@ -17,7 +17,13 @@ public interface RunReports {
 
 	void runStarted(String run, List<String> nodes);
 
-	void nodeStarted(String run, String alias);
+	void nodeStarted(String run, String alias, CurrentRounds rounds);
+
+	/** Comes after the list of the LOOP is ready. {@code rounds} has only the LOOPs around it. */
+	void loopHasRounds(String run, String loop, CurrentRounds rounds, int number);
+
+	/** The last number of {@code rounds} is the round that ended. Only for a round that came to the end of its body. */
+	void roundEnded(String run, String loop, CurrentRounds rounds);
 
 	void nodeEnded(NodeEndReport end);
 

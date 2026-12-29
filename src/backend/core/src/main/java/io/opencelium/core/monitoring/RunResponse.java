@@ -7,6 +7,7 @@ import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(name = "Run", description = "The run record of a run. Each field is in the body, also a field with null.")
@@ -99,27 +100,72 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 					+ " started and has no result yet), done (the node has its result), failed (the node has an error, and after"
 					+ " the end of the run errors has it with the alias of the node) or stopped (the run stopped after the start"
 					+ " of the node and before its result, for example between 2 pages of a list, during the condition of an if,"
-					+ " before a script, or between a script and the request).")
+					+ " before a script, or between a script and the request). A loop is done when each of its rounds came to the"
+					+ " end of its body, and stopped when the run stopped before that. A node in a loop is running from its first"
+					+ " execution to the end of each loop around it. Then it is failed when 1 of its executions or more failed,"
+					+ " else stopped when 1 or more stopped, else done.")
 			String state,
-			@Schema(description = "Only for a node that started: the start of the node in ISO 8601 and in UTC.")
+			@Schema(description = "Only for a node that started: the start of the node in ISO 8601 and in UTC. For a node in"
+					+ " a loop, it is the start of its first execution.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String startedAt,
-			@Schema(description = "Only for a node that ended: the end of the node in ISO 8601 and in UTC.")
+			@Schema(description = "Only for a node that ended: the end of the node in ISO 8601 and in UTC. For a node in a"
+					+ " loop, it is the end of its last execution, and the node does not have it while a loop around it is open.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String endedAt,
-			@Schema(description = "Only for a node that ended with a response: the status code of the last response of the"
-					+ " external system, for example 200. The response to an authentication step does not count.")
+			@Schema(description = "Only for a node outside each loop that ended with a response: the status code of the last"
+					+ " response of the external system, for example 200. The response to an authentication step does not count.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) Integer statusCode,
-			@Schema(description = "Only for an if whose condition gave a truth value: the branch that the condition selected,"
-					+ " then for true or else for false.")
-			@JsonInclude(JsonInclude.Include.NON_NULL) String branch) {
+			@Schema(description = "Only for an if outside each loop whose condition gave a truth value: the branch that the"
+					+ " condition selected, then for true or else for false.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) String branch,
+			@Schema(description = "Only for a node in a loop with 1 execution or more: the number of its executions in each"
+					+ " state. A node that did not start in a round, for example in the other branch of an if, has no execution"
+					+ " there.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Executions executions,
+			@Schema(description = "Only for a loop, from the time at which the engine knows its list: the number of its"
+					+ " rounds.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Rounds rounds) {
 
 		private static Map<String, Node> of(Map<String, RunNode> run) {
 			if (run == null) {
 				return null;
 			}
 			Map<String, Node> nodes = new LinkedHashMap<>();
-			run.forEach((alias, node) -> nodes.put(alias, new Node(node.state().text(), textOf(node.startedAt()),
-					textOf(node.endedAt()), node.statusCode(), node.branch() == null ? null : node.branch().text())));
+			run.forEach((alias, node) -> nodes.put(alias, of(node)));
 			return nodes;
+		}
+
+		private static Node of(RunNode node) {
+			return new Node(node.state().text(), textOf(node.startedAt()),
+					node.state() == NodeState.RUNNING ? null : textOf(node.endedAt()), node.statusCode(),
+					node.branch() == null ? null : node.branch().text(), Executions.of(node.executions()),
+					Rounds.of(node.rounds()));
+		}
+
+	}
+
+	@Schema(name = "RunNodeExecutions", description = "The executions of a node in a loop. Each round executes the node 1"
+			+ " time or not at all.")
+	record Executions(@Schema(description = "The number of the open executions.") long running,
+			@Schema(description = "The number of the executions with a result.") long done,
+			@Schema(description = "The number of the executions with an error, also with the onError continue. It also counts"
+					+ " each error that is not in the errors of the run, because these are 100 or less.") long failed,
+			@Schema(description = "The number of the executions that ended without a result, because the run stopped.")
+			long stopped) {
+
+		private static @Nullable Executions of(@Nullable NodeExecutions executions) {
+			return executions == null ? null
+					: new Executions(executions.running(), executions.done(), executions.failed(), executions.stopped());
+		}
+
+	}
+
+	@Schema(name = "RunNodeRounds", description = "The rounds of a loop. For a loop in another loop, each number is the sum"
+			+ " of all its executions.")
+	record Rounds(@Schema(description = "The number of the elements in the list, thus 0 for an empty list.") long total,
+			@Schema(description = "The number of the rounds that came to the end of the body of the loop.") long ended) {
+
+		private static @Nullable Rounds of(@Nullable LoopRounds rounds) {
+			return rounds == null ? null : new Rounds(rounds.total(), rounds.ended());
 		}
 
 	}
@@ -151,7 +197,7 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " connector has no value) or global-variable-not-usable (no global variable has a name that the node uses, the"
 			+ " owner of the workflow does not have the access level execute on it, or its workflow limit does not have the"
 			+ " workflow; the message has the name). For 1 node, from the examination of the engine before the first request:"
-			+ " loop-not-supported (the engine cannot execute a loop); incorrect-value, wrong-type, no-address or"
+			+ " incorrect-value, wrong-type, no-address or"
 			+ " unknown-format (a field of the request, or an authentication step that the node needs, is incorrect, or an"
 			+ " input of a script has a number with more than 1,000 digits, which gives incorrect-value);"
 			+ " new-address (the connector, or a secret global variable in a header, does not accept the address of the"
@@ -172,7 +218,8 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " or above-limit (a value is above a limit of the run, or a script needs more time or more memory than a limit"
 			+ " permits; for a script, the message has the setting key and the limit, or it names the process; for a result that is"
 			+ " too large, it names the possible causes); wrong-result"
-			+ " (the condition of an if gives another value than true or false, or a script gives no value that JSON can have,"
+			+ " (the condition of an if gives another value than true or false, the items of a loop give another value than a"
+			+ " list or null, or a script gives no value that JSON can have,"
 			+ " for example because its code has no return); script-failed (the code of a script stopped with an error);"
 			+ " secret-in-request (a field reads the headers of a"
 			+ " request with a secret global variable) or secret-not-permitted (an expression uses a secret global variable in"
@@ -201,7 +248,8 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			@Schema(description = "Only for the code missing-value: why the run has no value. no-place (the response has"
 					+ " nothing at the path of the reference), no-part (the request, the response or the start data does not"
 					+ " have the part), not-executed (the run did not execute the node of the reference, for example in the"
-					+ " other branch of an if), not-readable (the path reads a body that is no JSON) or no-item (an expression"
+					+ " other branch of an if), no-round (the loop of the reference does not have the round, for example the last"
+					+ " round of an empty list), not-readable (the path reads a body that is no JSON) or no-item (an expression"
 					+ " has a placeholder, and the node has no connector, or its connector has no public item with this name and"
 					+ " with a value).")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String reason,

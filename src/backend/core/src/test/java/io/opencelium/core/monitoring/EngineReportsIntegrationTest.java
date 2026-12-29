@@ -29,6 +29,7 @@ import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.common.transport.CurrentRounds;
 import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.NodeEndState;
@@ -185,7 +186,7 @@ class EngineReportsIntegrationTest {
 		reports.runStarted(run, List.of("getTickets_1", "createCI_1", "notify_1"));
 		reportADoneNode(reports, run, "getTickets_1", 200);
 		CLOCK.set(Instant.parse("2030-01-02T02:00:02Z"));
-		reports.nodeStarted(run, "createCI_1");
+		reports.nodeStarted(run, "createCI_1", CurrentRounds.NONE);
 		CLOCK.set(Instant.parse("2030-01-02T02:00:05Z"));
 		reports.runEnded(new RunEndReport(run, RunEndState.FAILED, List.of(anInternalError()), List.of()));
 
@@ -236,20 +237,26 @@ class EngineReportsIntegrationTest {
 		EngineReports reports = reports(Thread.ofVirtual().factory());
 		OpenRunRecords records = new OpenRunRecords(reports, openRuns, runs, currentTenant);
 		String run = aWaitingRun();
-		reports.runStarted(run, List.of("state", "startedAt", "statusCode"));
+		reports.runStarted(run, List.of("state", "startedAt", "statusCode", "rounds", "running"));
 		await().untilAsserted(() -> assertThat(RunRequests.readAsTheDefaultAdmin(mvc, run))
 			.as("the run record after the start")
 			.containsEntry("state", "running"));
 
 		reportADoneNode(reports, run, "state", 200);
-		reports.nodeStarted(run, "startedAt");
+		reports.nodeStarted(run, "startedAt", CurrentRounds.NONE);
+		reports.nodeStarted(run, "rounds", CurrentRounds.NONE);
+		reports.loopHasRounds(run, "rounds", CurrentRounds.NONE, 3);
+		reports.nodeStarted(run, "running", new CurrentRounds("rounds", List.of(0)));
 
 		// The first call writes nothing when the thread that wrote the start did not end yet.
 		await().untilAsserted(() -> {
 			tenantRunner.run(TenantId.SELF_HOST, records::writeStatesAndFindStops);
 			assertThat(RunRequests.readAsTheDefaultAdmin(mvc, run)).as("the run record").containsEntry("nodes",
 					Map.of("state", node("done", "2030-01-02T02:00:00Z", 200), "startedAt",
-							Map.of("state", "running", "startedAt", "2030-01-02T02:00:00Z"), "statusCode", NOT_STARTED));
+							Map.of("state", "running", "startedAt", "2030-01-02T02:00:00Z"), "statusCode", NOT_STARTED, "rounds",
+							Map.of("state", "running", "startedAt", "2030-01-02T02:00:00Z", "rounds", Map.of("total", 3, "ended", 0)),
+							"running", Map.of("state", "running", "startedAt", "2030-01-02T02:00:00Z", "executions",
+									Map.of("running", 1, "done", 0, "failed", 0, "stopped", 0))));
 		});
 	}
 
@@ -269,8 +276,9 @@ class EngineReportsIntegrationTest {
 	}
 
 	private static void reportADoneNode(EngineReports reports, String run, String alias, int statusCode) {
-		reports.nodeStarted(run, alias);
-		reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.DONE, statusCode));
+		reports.nodeStarted(run, alias, CurrentRounds.NONE);
+		reports
+			.nodeEnded(new NodeEndReport(run, alias, NodeEndState.DONE, statusCode, null, false, CurrentRounds.NONE));
 	}
 
 	private static ReportedError anInternalError() {

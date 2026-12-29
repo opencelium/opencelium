@@ -23,9 +23,6 @@ import io.opencelium.execution.script.ScriptRunner;
 
 final class RequestNodes implements NodeExecution {
 
-	/** Correct only while the flow executes no LOOP: a node in a LOOP needs the numbers of its current rounds. */
-	static final List<Integer> NO_ROUND = List.of();
-
 	private final NodeAction action;
 
 	private final Map<String, ReadyNode> nodes;
@@ -46,26 +43,26 @@ final class RequestNodes implements NodeExecution {
 	}
 
 	@Override
-	public NodeOutcome execute(String alias) {
+	public NodeOutcome execute(String alias, List<Integer> rounds) {
 		ReadyNode node = nodes.get(alias);
 		Optional<NodeFillResult> filled = stop
-			.resultBeforeTheStop(() -> action.fill(node.prepared(), NO_ROUND, data.viewOf(alias, NO_ROUND), scripts));
+			.resultBeforeTheStop(() -> action.fill(node.prepared(), rounds, data.viewOf(alias, rounds), scripts));
 		if (filled.isEmpty()) {
 			return new NodeOutcome.Stopped(null);
 		}
 		return switch (filled.get()) {
-			case FilledNode complete -> send(complete, node);
+			case FilledNode complete -> send(complete, node, rounds);
 			case IncorrectNode incorrect -> outcomeOf(incorrect);
 		};
 	}
 
-	private NodeOutcome send(FilledNode filled, ReadyNode node) {
+	private NodeOutcome send(FilledNode filled, ReadyNode node, List<Integer> rounds) {
 		return switch (action.send(filled, node.keptValues(), node.secrets(), stop)) {
 			case NodeResult.Done(ReceivedResponse response, FilledRequest request) -> {
-				data.nodeEnded(filled.alias(), NO_ROUND, requestOf(request), response);
+				data.nodeEnded(filled.alias(), rounds, requestOf(request), response);
 				yield new NodeOutcome.Done(response.statusCode());
 			}
-			case NodeResult.FailedRequest failed -> outcomeOf(failed, node.onError());
+			case NodeResult.FailedRequest failed -> outcomeOf(failed, node.onError(), rounds);
 			case NodeResult.Stopped(Integer lastStatusCode) -> new NodeOutcome.Stopped(lastStatusCode);
 			case IncorrectNode incorrect -> outcomeOf(incorrect);
 		};
@@ -75,23 +72,23 @@ final class RequestNodes implements NodeExecution {
 	 * The node and its error can have 2 status codes, for example when an authentication step fails after a page of a
 	 * list.
 	 */
-	private NodeOutcome outcomeOf(NodeResult.FailedRequest failed, OnError onError) {
+	private NodeOutcome outcomeOf(NodeResult.FailedRequest failed, OnError onError, List<Integer> rounds) {
 		ReportedError error = new ReportedError(failed.alias(), failed.path(), failed.code().text(), null, null,
 				failed.step(), failed.statusCode(), null, failed.message());
 		return switch (onError) {
 			case STOP -> new NodeOutcome.Failed(failed.lastStatusCode(), List.of(error));
 			case CONTINUE -> {
-				keepForTheLaterNodes(failed);
+				keepForTheLaterNodes(failed, rounds);
 				yield new NodeOutcome.FailedAndContinues(failed.lastStatusCode(), error);
 			}
 		};
 	}
 
-	private void keepForTheLaterNodes(NodeResult.FailedRequest failed) {
+	private void keepForTheLaterNodes(NodeResult.FailedRequest failed, List<Integer> rounds) {
 		NodeRequest request = requestOf(failed.filledRequest());
 		failed.readableResponse()
-			.ifPresentOrElse(response -> data.nodeFailedWithResponse(failed.alias(), NO_ROUND, request, response),
-					() -> data.nodeEndedWithoutResponse(failed.alias(), NO_ROUND, request));
+			.ifPresentOrElse(response -> data.nodeFailedWithResponse(failed.alias(), rounds, request, response),
+					() -> data.nodeEndedWithoutResponse(failed.alias(), rounds, request));
 	}
 
 	static NodeOutcome outcomeOf(IncorrectNode incorrect) {

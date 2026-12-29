@@ -20,6 +20,7 @@ import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.testsupport.assertion.NodeAssertions;
 import io.opencelium.execution.testsupport.fake.FakeConditions;
+import io.opencelium.execution.testsupport.fake.FakeLoops;
 import io.opencelium.execution.testsupport.fake.FakeNodes;
 import io.opencelium.execution.testsupport.fake.RecordedLog;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
@@ -201,7 +202,8 @@ class FlowTest {
 	}
 
 	private static FlowEnd walk(List<OrderEntry> order, FakeNodes nodes, RecordedReports reports) {
-		return new Flow(RUN, nodes, new FakeConditions(), reports, Thread.ofVirtual().factory(), new StopSign())
+		return new Flow(RUN, nodes, new FakeConditions(), new FakeLoops(), reports, Thread.ofVirtual().factory(),
+				new StopSign())
 			.walk(order);
 	}
 

@@ -4,15 +4,21 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.dao.DataAccessResourceFailureException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
@@ -37,9 +43,14 @@ class StartedRunTest {
 
 	private static final RunNode DONE = new RunNode(NodeState.DONE, START, LATER, 200, null);
 
+	private static final Instant END = Instant.parse("2030-01-02T02:00:09Z");
+
 	private final RunRepository runs = Mockito.mock(RunRepository.class);
 
 	private final StartedRun run = new StartedRun(RUN, START, List.of("getTickets_1", "createCI_1", "notify_1"));
+
+	private final StartedRun withALoop = new StartedRun(RUN, START,
+			List.of("loop_1", "createCI_1", "notify_1", "sendReport_1"));
 
 	@BeforeEach
 	void theDatabaseAcceptsEachWrite() {
@@ -127,6 +138,178 @@ class StartedRunTest {
 		assertThat(run.write(runs)).as("the ended run is complete").isTrue();
 		verify(runs, times(1)).keepRunning(any(), any(), any());
 		verifyNoMoreInteractions(runs);
+	}
+
+	@Test
+	void writeHasTheRoundsOfTheLoopAndTheExecutionsOfItsNodeWhenTheSecondRoundIsOpen() {
+		withALoop.nodeStarted("loop_1", START);
+		withALoop.loopHasRounds("loop_1", 3);
+		execute("createCI_1", NodeState.DONE);
+		withALoop.roundEnded("loop_1");
+		withALoop.executionStarted("createCI_1", "loop_1", LATER);
+		withALoop.write(runs);
+
+		RunNode loop = nodeOf("loop_1");
+		assertThat(loop.state()).as("the state of the LOOP").isEqualTo(NodeState.RUNNING);
+		assertThat(loop.startedAt()).as("the start of the LOOP").isEqualTo(START);
+		assertThat(loop.rounds()).as("the rounds of the LOOP").isEqualTo(new LoopRounds(3, 1));
+		assertThat(loop.executions()).as("the executions of the outermost LOOP").isNull();
+		RunNode node = nodeOf("createCI_1");
+		assertThat(node.state()).as("the state of the node").isEqualTo(NodeState.RUNNING);
+		assertThat(node.startedAt()).as("the start of its first execution").isEqualTo(START);
+		assertThat(node.executions()).as("its executions").isEqualTo(new NodeExecutions(1, 1, 0, 0));
+		assertThat(node.rounds()).as("the rounds of a node that is no LOOP").isNull();
+	}
+
+	/** The next round can execute the node again. */
+	@Test
+	void writeShowsANodeAsRunningWhenItsExecutionsEndedAndItsLoopIsOpen() {
+		withALoop.nodeStarted("loop_1", START);
+		withALoop.loopHasRounds("loop_1", 3);
+		execute("createCI_1", NodeState.FAILED);
+		withALoop.write(runs);
+
+		assertThat(nodeOf("createCI_1").state()).as("the state of the node").isEqualTo(NodeState.RUNNING);
+		assertThat(nodeOf("createCI_1").executions()).as("its executions").isEqualTo(new NodeExecutions(0, 0, 1, 0));
+		assertThat(nodeOf("notify_1")).as("a node without an execution").isEqualTo(RunNode.NOT_STARTED);
+	}
+
+	@ParameterizedTest(name = "{0} gives {1}")
+	@MethodSource("statesOfTheExecutions")
+	void writeGivesTheLastStateOfANodeFromItsExecutionsWhenTheOutermostLoopEnded(List<NodeState> executions,
+			NodeState expected, NodeExecutions counts) {
+		withALoop.nodeStarted("loop_1", START);
+		withALoop.loopHasRounds("loop_1", 3);
+		executions.forEach(state -> execute("createCI_1", state));
+		withALoop.write(runs);
+		withALoop.nodeEnded("loop_1", NodeState.STOPPED, null, null, END);
+		withALoop.write(runs);
+
+		assertThat(lastNodes().byAlias()).as("the nodes that changed at the end of the LOOP")
+			.containsOnlyKeys("loop_1", "createCI_1")
+			.containsEntry("loop_1", new RunNode(NodeState.STOPPED, START, END, null, null, null, new LoopRounds(3, 0)))
+			.containsEntry("createCI_1", new RunNode(expected, START, LATER, null, null, counts, null));
+	}
+
+	static Stream<Arguments> statesOfTheExecutions() {
+		return Stream.of(
+				arguments(List.of(NodeState.DONE, NodeState.DONE), NodeState.DONE, new NodeExecutions(0, 2, 0, 0)),
+				arguments(List.of(NodeState.DONE, NodeState.FAILED, NodeState.DONE), NodeState.FAILED,
+						new NodeExecutions(0, 2, 1, 0)),
+				arguments(List.of(NodeState.DONE, NodeState.STOPPED), NodeState.STOPPED, new NodeExecutions(0, 1, 0, 1)),
+				arguments(List.of(NodeState.FAILED, NodeState.STOPPED), NodeState.FAILED,
+						new NodeExecutions(0, 0, 1, 1)));
+	}
+
+	@Test
+	void writeHasTheExecutionsAndTheSumOfTheRoundsWhenALoopIsInALoop() {
+		StartedRun nested = new StartedRun(RUN, START, List.of("loop_1", "loop_2", "createPort_1"));
+		nested.nodeStarted("loop_1", START);
+		nested.loopHasRounds("loop_1", 2);
+		for (int rounds : new int[] { 2, 1 }) {
+			nested.executionStarted("loop_2", "loop_1", START);
+			nested.loopHasRounds("loop_2", rounds);
+			for (int round = 0; round < rounds; round++) {
+				nested.executionStarted("createPort_1", "loop_1", START);
+				nested.executionEnded("createPort_1", "loop_1", NodeState.DONE, LATER);
+				nested.roundEnded("loop_2");
+			}
+			nested.executionEnded("loop_2", "loop_1", NodeState.DONE, LATER);
+			nested.roundEnded("loop_1");
+		}
+		nested.write(runs);
+
+		assertThat(nodeOf("loop_2").state()).as("the state of the inner LOOP").isEqualTo(NodeState.RUNNING);
+		assertThat(nodeOf("createPort_1").state()).as("the state of its node").isEqualTo(NodeState.RUNNING);
+
+		nested.nodeEnded("loop_1", NodeState.DONE, null, null, END);
+		nested.write(runs);
+
+		assertThat(lastNodes().byAlias()).as("the nodes after the end of the outer LOOP")
+			.containsEntry("loop_1", new RunNode(NodeState.DONE, START, END, null, null, null, new LoopRounds(2, 2)))
+			.containsEntry("loop_2",
+					new RunNode(NodeState.DONE, START, LATER, null, null, new NodeExecutions(0, 2, 0, 0), new LoopRounds(3, 3)))
+			.containsEntry("createPort_1",
+					new RunNode(NodeState.DONE, START, LATER, null, null, new NodeExecutions(0, 3, 0, 0), null));
+	}
+
+	@Test
+	void writeHas0RoundsAndNoStartedNodeInTheLoopWhenTheListIsEmpty() {
+		withALoop.nodeStarted("loop_1", START);
+		withALoop.loopHasRounds("loop_1", 0);
+		withALoop.nodeEnded("loop_1", NodeState.DONE, null, null, END);
+		withALoop.write(runs);
+
+		assertThat(nodeOf("loop_1"))
+			.isEqualTo(new RunNode(NodeState.DONE, START, END, null, null, null, new LoopRounds(0, 0)));
+		assertThat(nodeOf("createCI_1")).isEqualTo(RunNode.NOT_STARTED);
+	}
+
+	@Test
+	void endFailsTheOpenLoopAndTheNodeWithARunningExecutionWhenTheProcessEnds() {
+		endDuringTheSecondRound();
+		withALoop.write(runs);
+
+		assertThat(nodesAtTheEnd().byAlias())
+			.containsEntry("loop_1", new RunNode(NodeState.FAILED, START, END, null, null, null, new LoopRounds(3, 1)))
+			.containsEntry("createCI_1",
+					new RunNode(NodeState.FAILED, START, END, null, null, new NodeExecutions(0, 1, 1, 0), null))
+			.containsEntry("notify_1",
+					new RunNode(NodeState.DONE, START, LATER, null, null, new NodeExecutions(0, 1, 0, 0), null))
+			.containsEntry("sendReport_1", RunNode.NOT_STARTED);
+		assertThat(errorsAtTheEnd()).extracting(RunError::code, RunError::alias)
+			.containsExactlyInAnyOrder(tuple("process-ended", null), tuple("process-ended", "loop_1"),
+					tuple("process-ended", "createCI_1"));
+	}
+
+	/** At the end of its process, a node can report later than its run. */
+	@Test
+	void writeKeepsTheStatesOfTheEndWhenALoopReportsLaterThanItsRun() {
+		endDuringTheSecondRound();
+
+		withALoop.executionEnded("createCI_1", "loop_1", NodeState.DONE, END);
+		execute("notify_1", NodeState.DONE);
+		withALoop.roundEnded("loop_1");
+		withALoop.nodeEnded("loop_1", NodeState.DONE, null, null, END);
+		withALoop.write(runs);
+
+		assertThat(nodesAtTheEnd().byAlias())
+			.containsEntry("loop_1", new RunNode(NodeState.FAILED, START, END, null, null, null, new LoopRounds(3, 1)))
+			.containsEntry("createCI_1",
+					new RunNode(NodeState.FAILED, START, END, null, null, new NodeExecutions(0, 1, 1, 0), null))
+			.containsEntry("notify_1",
+					new RunNode(NodeState.DONE, START, LATER, null, null, new NodeExecutions(0, 1, 0, 0), null));
+	}
+
+	private void endDuringTheSecondRound() {
+		withALoop.nodeStarted("loop_1", START);
+		withALoop.loopHasRounds("loop_1", 3);
+		execute("createCI_1", NodeState.DONE);
+		execute("notify_1", NodeState.DONE);
+		withALoop.roundEnded("loop_1");
+		withALoop.executionStarted("createCI_1", "loop_1", LATER);
+		withALoop.end(RunState.FAILED, END, List.of(ProcessEnded.OF_THE_FULL_RUN));
+	}
+
+	private void execute(String alias, NodeState state) {
+		withALoop.executionStarted(alias, "loop_1", START);
+		withALoop.executionEnded(alias, "loop_1", state, LATER);
+	}
+
+	private RunNode nodeOf(String alias) {
+		return lastNodes().byAlias().get(alias);
+	}
+
+	private ChangedNodes nodesAtTheEnd() {
+		ArgumentCaptor<ChangedNodes> nodes = ArgumentCaptor.forClass(ChangedNodes.class);
+		verify(runs).end(eq(RUN), eq(RunState.FAILED), eq(START), eq(END), nodes.capture(), any());
+		return nodes.getValue();
+	}
+
+	private List<RunError> errorsAtTheEnd() {
+		ArgumentCaptor<List<RunError>> errors = ArgumentCaptor.captor();
+		verify(runs).end(eq(RUN), eq(RunState.FAILED), eq(START), eq(END), any(), errors.capture());
+		return errors.getValue();
 	}
 
 	private ChangedNodes lastNodes() {

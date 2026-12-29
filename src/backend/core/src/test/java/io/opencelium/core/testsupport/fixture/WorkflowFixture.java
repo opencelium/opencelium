@@ -11,9 +11,10 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The bodies of a workflow for a test: a workflow with each node type except a script, a workflow with a raw request at
- * each place of an order, a workflow with 3 raw requests in sequence, a workflow with an IF and a Parallel, a workflow with
- * each setting, a workflow without a request, and a workflow with the nodes that a test gives. A body is a JSON tree, so
- * that a test adds, changes or removes a part before it sends the body with {@code toString()}.
+ * each place of an order, a workflow with 3 raw requests in sequence, a workflow with an IF and a Parallel, 2 workflows
+ * with a LOOP, a workflow with each setting, a workflow without a request, and a workflow with the nodes that a test
+ * gives. A body is a JSON tree, so that a test adds, changes or removes a part before it sends the body with
+ * {@code toString()}.
  */
 public final class WorkflowFixture {
 
@@ -152,6 +153,49 @@ public final class WorkflowFixture {
 			}
 			""";
 
+	private static final String A_LOOP = """
+			{
+			  "name": "Sync tickets",
+			  "draft": {
+			    "nodes": {
+			      "getTickets_1": { "type": "request", "method": "GET", "url": "https://api.example.com/tickets" },
+			      "loop_1": { "type": "loop", "items": "{#getTickets_1.rs.body.$.result[*]}" },
+			      "createCI_1": { "type": "request", "method": "POST", "url": "https://api.example.com/objects/:ticket",
+			        "request": { "path": { "ticket": "{#loop_1.item.$.id}" },
+			                     "body": { "title": "{#loop_1.item.$.title}", "round": "{#loop_1.index}" } } },
+			      "notify_1": { "type": "request", "method": "POST", "url": "https://api.example.com/messages",
+			        "request": { "body": { "ticket": "{#loop_1.item.$.id}" } } },
+			      "sendReport_1": { "type": "request", "method": "POST", "url": "https://api.example.com/reports",
+			        "request": { "body": { "cis": "{#createCI_1[*].rs.body.$.id}" } } }
+			    },
+			    "order": [
+			      { "alias": "getTickets_1" },
+			      { "alias": "loop_1", "body": [ { "alias": "createCI_1" }, { "alias": "notify_1" } ] },
+			      { "alias": "sendReport_1" }
+			    ]
+			  }
+			}
+			""";
+
+	private static final String A_LOOP_IN_A_LOOP = """
+			{
+			  "name": "Sync ports",
+			  "draft": {
+			    "nodes": {
+			      "getCIs_1": { "type": "request", "method": "GET", "url": "https://api.example.com/cis" },
+			      "loop_1": { "type": "loop", "items": "{#getCIs_1.rs.body.$.result[*]}" },
+			      "loop_2": { "type": "loop", "items": "{#loop_1.item.$.ports}" },
+			      "createPort_1": { "type": "request", "method": "POST", "url": "https://api.example.com/ports",
+			        "request": { "body": { "ci": "{#loop_1.item.$.name}", "port": "{#loop_2.item.$}" } } }
+			    },
+			    "order": [
+			      { "alias": "getCIs_1" },
+			      { "alias": "loop_1", "body": [ { "alias": "loop_2", "body": [ { "alias": "createPort_1" } ] } ] }
+			    ]
+			  }
+			}
+			""";
+
 	private static final String EACH_SETTING = """
 			{
 			  "timeZone": "Europe/Berlin",
@@ -238,6 +282,15 @@ public final class WorkflowFixture {
 	 */
 	public static ObjectNode withAnIfAndAParallel() {
 		return (ObjectNode) JSON.readTree(AN_IF_AND_A_PARALLEL);
+	}
+
+	/** {@code notify_1} reads no response of {@code createCI_1}, so it has no missing value after a failure with continue. */
+	public static ObjectNode withALoop() {
+		return (ObjectNode) JSON.readTree(A_LOOP);
+	}
+
+	public static ObjectNode withALoopInALoop() {
+		return (ObjectNode) JSON.readTree(A_LOOP_IN_A_LOOP);
 	}
 
 	/**
