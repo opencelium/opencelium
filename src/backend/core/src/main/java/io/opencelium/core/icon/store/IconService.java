@@ -95,7 +95,10 @@ final class IconService {
 				.map(subjectId -> IconDocument.idOf(access.kind(), subjectId)));
 	}
 
-	/** A read that fails for another reason, for example a closed connection, has no client left to read the answer. */
+	/**
+	 * Only the size limit needs an answer here: after each failed read of the body, Tomcat itself marks the response as
+	 * an error.
+	 */
 	private static Optional<byte[]> readBody(IconUpload upload) {
 		try {
 			return Optional.of(LimitedBody.of(upload.body(), MAX_UPLOAD_BYTES).readAllBytes());

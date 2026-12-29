@@ -8,6 +8,10 @@ import java.lang.annotation.Target;
 
 import org.springframework.security.access.prepost.PreAuthorize;
 
+/**
+ * Reads only the session JWT, so a locked admin passes until the JWT expires: a change that stays needs
+ * {@link StoredTenantAdminOnly}.
+ */
 @Target({ ElementType.METHOD, ElementType.TYPE })
 @Retention(RetentionPolicy.RUNTIME)
 @Documented

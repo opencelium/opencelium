@@ -56,8 +56,8 @@ public final class ResourceAccess {
 	}
 
 	/**
-	 * A session JWT stays valid after the delete of its OpenCelium user. Ask before the lookup of a key, so that a
-	 * deleted sender gets the same answer for each key.
+	 * A session JWT stays valid after the delete of its OpenCelium user. A share asks before the lookup of the key, so
+	 * that a deleted sender gets the same answer for each key.
 	 */
 	public void requireStoredSender(String userId) {
 		if (deploymentMode == DeploymentMode.SELF_HOST && senders.find(userId).isEmpty()) {
@@ -66,8 +66,9 @@ public final class ResourceAccess {
 	}
 
 	/**
-	 * For the start of a workflow and for a change that later runs use with the access levels of the owner. Ask again
-	 * directly before the write, because the body of a request can arrive slowly.
+	 * Examines no access level: ask {@link #require} first. For the start and the stop of a run, and for a change that
+	 * later runs use with the access levels of the owner. Ask again directly before the write, because the body of a
+	 * request can arrive slowly.
 	 */
 	public void requireConfirmedSender(String userId, AccessRule rule) {
 		if (rule.owner().equals(userId)) {
@@ -91,10 +92,7 @@ public final class ResourceAccess {
 		return passesTenantAdmin(userId) ? Optional.of(AccessLevel.ADMIN) : rule.levelOf(userId);
 	}
 
-	/**
-	 * A login must not count here: another OpenCelium user can start the run. In the self-host mode, a missing owner
-	 * counts as locked.
-	 */
+	/** A login must not count here: another OpenCelium user can start the run. */
 	public RunOwner readRunOwner(String ownerId) {
 		if (deploymentMode != DeploymentMode.SELF_HOST) {
 			return new RunOwner(ownerId, false, false);
@@ -104,15 +102,15 @@ public final class ResourceAccess {
 			.orElseGet(() -> new RunOwner(ownerId, true, false));
 	}
 
-	/**
-	 * A lock must also stop the runs that the sender started before it. In the self-host mode, a deleted sender counts
-	 * as locked.
-	 */
+	/** A lock must also stop the runs that the sender started before it. */
 	public boolean isSenderLocked(String senderId) {
 		return deploymentMode == DeploymentMode.SELF_HOST && senders.find(senderId).map(StoredSender::locked).orElse(true);
 	}
 
-	/** Without a tenant clause: the tenant-document access of the query adds it. */
+	/**
+	 * Each access level matches, also {@code view}, so only for a read: a write needs the condition with the level.
+	 * Without a tenant clause: the tenant-document access of the query adds it.
+	 */
 	public Criteria accessCondition(String userId) {
 		Objects.requireNonNull(userId, "userId");
 		return passesTenantAdmin(userId) ? new Criteria() : listCondition(userId);
@@ -120,7 +118,7 @@ public final class ResourceAccess {
 
 	/**
 	 * The database examines the access level in the operation itself, so an ACL entry that another write lowers makes a
-	 * write match nothing. Without a tenant clause: the tenant-document access of the query adds it.
+	 * write match nothing.
 	 */
 	public Criteria accessCondition(String userId, AccessLevel needed) {
 		Objects.requireNonNull(userId, "userId");
@@ -140,10 +138,7 @@ public final class ResourceAccess {
 					.and(StoredAclForm.LEVEL).in(containing)));
 	}
 
-	/**
-	 * The rule "tenant admin" does not apply here, on purpose. Without a tenant clause: the tenant-document access of
-	 * the query adds it.
-	 */
+	/** The rule "tenant admin" does not apply here, on purpose. */
 	public Criteria listCondition(String userId) {
 		Objects.requireNonNull(userId, "userId");
 		return new Criteria().orOperator(where(StoredAclForm.OWNER).is(userId),

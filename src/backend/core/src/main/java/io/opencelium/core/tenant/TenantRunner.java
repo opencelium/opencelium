@@ -30,7 +30,6 @@ public final class TenantRunner {
 			throw new IllegalStateException("Cannot run a task for the tenant '" + tenant + "' inside the task of the"
 					+ " tenant '" + CurrentTenant.BOUND.get() + "'.");
 		}
-		// A task of the same tenant can run inside this one: the outer task gets its MDC value back afterwards.
 		String outerValue = MDC.get(MDC_KEY);
 		MDC.put(MDC_KEY, tenant.value());
 		try {

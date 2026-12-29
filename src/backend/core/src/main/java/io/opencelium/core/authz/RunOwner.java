@@ -20,7 +20,6 @@ public final class RunOwner {
 		this.tenantAdmin = tenantAdmin;
 	}
 
-	/** Also {@code true} for a deleted owner. Always {@code false} in the cloud mode, where core knows no lock. */
 	public boolean locked() {
 		return locked;
 	}

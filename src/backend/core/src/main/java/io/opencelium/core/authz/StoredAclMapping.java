@@ -39,11 +39,11 @@ public final class StoredAclMapping {
 		return new AccessRule(owner, entries.stream().map(StoredAclMapping::toEntry).toList());
 	}
 
+	/** Exactly as stored: a conditional replace compares this list with the stored one. */
 	public static List<Document> storedEntries(Document fields) {
 		return fields.getList(ACL, Document.class, List.of());
 	}
 
-	/** Each other entry stays exactly as stored, because a conditional replace compares the lists. */
 	public static List<Document> withEntry(List<Document> stored, AclSubject subject, AccessLevel level) {
 		Predicate<Document> ofSubject = ofSubject(subject);
 		Document entry = storedEntry(subject, level);

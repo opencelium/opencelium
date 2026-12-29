@@ -96,8 +96,8 @@ record ImageHeader(Format format, long width, long height, int components, int s
 	}
 
 	/**
-	 * Must read the file as the decoder of the JDK does, byte by byte: a walk by the lengths of the segments would miss
-	 * frame headers and scans that the decoder finds, and a file could hide scans there.
+	 * Must find each marker as the decoder of the JDK does, byte by byte after each segment: a walk by the lengths
+	 * alone would miss frame headers and scans, and a file could hide scans there.
 	 */
 	private static Optional<ImageHeader> jpeg(byte[] file) {
 		boolean frame = false;

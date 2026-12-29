@@ -49,10 +49,6 @@ class IconRepository {
 		return fingerprints;
 	}
 
-	/**
-	 * When another set inserts the icon after the first update, the insert is refused and the update runs again. A
-	 * delete between the 2 updates wins.
-	 */
 	void save(String id, byte[] png, String fingerprint) {
 		if (replace(id, png, fingerprint) == 0) {
 			try {

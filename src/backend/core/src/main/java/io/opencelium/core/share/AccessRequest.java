@@ -17,7 +17,6 @@ import io.opencelium.common.acl.AccessLevel;
 
 record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level) {
 
-	/** The limit keeps a body of any length from filling the memory. */
 	static final int MAX_BODY_BYTES = 16 * 1024;
 
 	/** With {@code admin}, each OpenCelium user of the tenant could change the ACL entries. */

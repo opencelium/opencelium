@@ -15,7 +15,7 @@ import io.opencelium.core.settings.SettingReader;
 import io.opencelium.execution.request.ProxyAddress;
 import io.opencelium.execution.request.RequestProxy;
 
-/** Keeps nothing, so that a change of the global proxy applies to the next request. */
+/** Keeps nothing, so that a change of the global proxy applies to the next connector test and to the next run. */
 @Service
 public final class EffectiveProxyService {
 
@@ -49,6 +49,10 @@ public final class EffectiveProxyService {
 					(SecretReference) item.get(ProxyConfig.PASSWORD), noProxyHostsOf(item)));
 	}
 
+	/**
+	 * The caller gives the global proxy: a read here could give 2 connectors of 1 run different proxies. The result
+	 * goes into the job message, so it must never hold the proxy password as text.
+	 */
 	public Optional<ProxyForRun> effectiveProxyForRun(ProxyMode mode, String ownUrl, String ownUsername,
 			SecretReference ownPassword, Supplier<Optional<ProxyForRun>> global) {
 		return switch (mode) {

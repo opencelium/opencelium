@@ -18,7 +18,7 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 
-/** Must come right after the security filter chain, because it needs the login of the request. */
+/** Must come right after the security filter chain: in the cloud mode, it needs the login of the request. */
 @Component
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 final class TenantRequestFilter extends OncePerRequestFilter implements Ordered {
@@ -52,7 +52,6 @@ final class TenantRequestFilter extends OncePerRequestFilter implements Ordered 
 			chain.doFilter(request, response);
 			return;
 		}
-		// The tenant runner takes a task without checked exceptions; those of the chain leave the filter unchanged.
 		var checked = new AtomicReference<Exception>();
 		tenantRunner.run(tenant.get(), () -> {
 			try {

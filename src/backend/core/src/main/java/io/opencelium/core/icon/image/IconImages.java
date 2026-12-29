@@ -43,8 +43,8 @@ public final class IconImages {
 	static final int ICON_PIXELS = 256;
 
 	/**
-	 * A full raster of 4096 × 4096 pixels needs 48 MB or more. With this limit, the decoded long side is at least 512
-	 * pixels, so the fit still shrinks it by a factor of 2 or more.
+	 * A full raster of 4096 × 4096 pixels needs 48 MB or more. The decoded long side of an image above this limit is at
+	 * least 512 pixels, so the fit still shrinks it by a factor of 2 or more.
 	 */
 	static final int MAX_DECODED_PIXELS = 1023;
 
@@ -73,7 +73,7 @@ public final class IconImages {
 		this.decodeWait = decodeWait;
 	}
 
-	/** The checks of the header come before the wait for a place, so that a refusal never waits. */
+	/** The checks of the header come before the wait for a place, so that a refusal by the header never waits. */
 	public CleanCopy cleanCopy(byte[] upload, String mediaType) {
 		if (!isPngOrJpeg(mediaType)) {
 			return new CleanCopy.NotSupported();
@@ -220,7 +220,6 @@ public final class IconImages {
 		return file.toByteArray();
 	}
 
-	/** No proof of anything: it only tells a changed icon from an unchanged one. */
 	private static String fingerprintOf(byte[] png) {
 		try {
 			byte[] hash = MessageDigest.getInstance("SHA-256").digest(png);

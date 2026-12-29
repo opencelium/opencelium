@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * No operation asks the access control: only the delete of an OpenCelium user may call them, and its sender has
+ * No operation asks the access control: only the delete of an OpenCelium user may move resources, and its sender has
  * {@code admin} on each resource of the tenant.
  */
 public interface MovableResources {

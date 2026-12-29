@@ -3,7 +3,7 @@ package io.opencelium.core.proxy;
 import java.util.Arrays;
 import java.util.Optional;
 
-/** The stored connectors hold these texts. */
+/** The API and the stored connectors hold these texts. */
 public enum ProxyMode {
 
 	INHERIT("inherit"),
