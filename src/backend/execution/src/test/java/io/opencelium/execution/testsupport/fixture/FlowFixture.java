@@ -144,8 +144,12 @@ public final class FlowFixture {
 
 	/** @return the error of a request of the node that got the status code 404 */
 	public static ReportedError statusCode404(String alias) {
-		return new ReportedError(alias, "/draft/nodes/" + alias, "status-code", null, null, 404, null,
-				"The external system gave the status code 404.");
+		return statusCode404(alias, List.of());
+	}
+
+	public static ReportedError statusCode404(String alias, List<Integer> rounds) {
+		return new ReportedError(alias, "/draft/nodes/" + alias, "status-code", null, null, null, null, null, 404, null,
+				"The external system gave the status code 404.", rounds);
 	}
 
 }

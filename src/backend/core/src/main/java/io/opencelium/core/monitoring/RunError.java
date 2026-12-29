@@ -11,7 +11,8 @@ import io.opencelium.common.transport.ReportedError;
  * code must not change.
  */
 public record RunError(String code, String message, String alias, String path, Integer position, Integer line,
-		String error, String reason, String step, Integer statusCode, String errorId, List<String> missing) {
+		String error, String reason, String step, Integer statusCode, String errorId, List<String> missing,
+		List<Integer> rounds) {
 
 	public RunError {
 		Objects.requireNonNull(code, "code");
@@ -25,6 +26,11 @@ public record RunError(String code, String message, String alias, String path, I
 
 	public RunError(String code, String message, String alias, String path, List<String> missing) {
 		this(code, message, alias, path, null, null, null, null, null, null, null, missing);
+	}
+
+	public RunError(String code, String message, String alias, String path, Integer position, Integer line,
+			String error, String reason, String step, Integer statusCode, String errorId, List<String> missing) {
+		this(code, message, alias, path, position, line, error, reason, step, statusCode, errorId, missing, List.of());
 	}
 
 	static RunError of(ReportedError error) {

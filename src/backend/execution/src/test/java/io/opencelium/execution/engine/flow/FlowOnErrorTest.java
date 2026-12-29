@@ -1,6 +1,5 @@
 package io.opencelium.execution.engine.flow;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -31,8 +30,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>Without another reason, the run is completed, and it has the error of each such node.</li>
  * <li>A run that stops for another reason has its usual end state. A node that fails after the stop is failed, and its next
  * entry does not start.</li>
- * <li>The errors of these nodes come after all other errors, in the order in which the nodes ended. So the limit of 100
- * errors never hides the reason of a failed run.</li>
+ * <li>The errors of these nodes have a list of their own, in the order in which the nodes ended. The limit of 100 errors
+ * applies to both lists together and cuts this list first, so it never hides the reason of a failed run.</li>
  * </ul>
  * A fake executes the nodes, and it holds a node open until the test lets it end.
  */
@@ -66,7 +65,7 @@ class FlowOnErrorTest {
 
 		FlowEnd end = flow.walk(List.of(new Step("createCI_1"), new Step("notify_1")));
 
-		assertEquals(new FlowEnd(RunEndState.COMPLETED, List.of(error)), end);
+		assertEquals(new FlowEnd(RunEndState.COMPLETED, List.of(), List.of(error)), end);
 		assertEquals(List.of("node-started createCI_1", "node-ended createCI_1 failed " + statusCode,
 				"node-started notify_1", "node-ended notify_1 done 200"), flow.steps());
 	}
@@ -83,7 +82,7 @@ class FlowOnErrorTest {
 
 		FlowEnd end = flow.walk(SEQUENCE);
 
-		assertEquals(new FlowEnd(RunEndState.COMPLETED,
+		assertEquals(new FlowEnd(RunEndState.COMPLETED, List.of(),
 				List.of(statusCode404("createCI_1"), statusCode404("notify_1"), statusCode404("archive_1"))), end);
 		assertEquals(List.of("node-started createCI_1", "node-ended createCI_1 failed 404", "node-started notify_1",
 				"node-ended notify_1 failed 404", "node-started archive_1", "node-ended archive_1 failed 404"),
@@ -104,7 +103,7 @@ class FlowOnErrorTest {
 				flow.stepsAfterTheOpenPoints(), "the steps of the branch of the failed node");
 		other.letItGoOn();
 
-		assertEquals(new FlowEnd(RunEndState.COMPLETED, List.of(statusCode404("notify_1"))), flow.end());
+		assertEquals(new FlowEnd(RunEndState.COMPLETED, List.of(), List.of(statusCode404("notify_1"))), flow.end());
 		assertEquals(
 				List.of("node-ended closeTicket_1 done 200", "node-started countTicket_1",
 						"node-ended countTicket_1 done 200", "node-started sendReport_1", "node-ended sendReport_1 done 200"),
@@ -123,19 +122,20 @@ class FlowOnErrorTest {
 		last.letItGoOn();
 
 		assertEquals(
-				new FlowEnd(RunEndState.COMPLETED, List.of(statusCode404("closeTicket_1"), statusCode404("notify_1"))),
+				new FlowEnd(RunEndState.COMPLETED, List.of(),
+						List.of(statusCode404("closeTicket_1"), statusCode404("notify_1"))),
 				flow.end());
 	}
 
 	@Test
-	void walkFailsTheRunWithTheErrorOfTheStopFirstWhenALaterNodeDoesNotContinue() throws Exception {
+	void walkFailsTheRunWithOnlyTheErrorOfTheLaterNodeAsTheReasonWhenItDoesNotContinue() throws Exception {
 		continueAfter404("createCI_1");
 		flow.nodes().with("notify_1", () -> new NodeOutcome.Failed(404, List.of(statusCode404("notify_1"))));
 
 		FlowEnd end = flow.walk(SEQUENCE);
 
-		assertEquals(new FlowEnd(RunEndState.FAILED, List.of(statusCode404("notify_1"), statusCode404("createCI_1"))),
-				end);
+		assertEquals(new FlowEnd(RunEndState.FAILED, List.of(statusCode404("notify_1")),
+				List.of(statusCode404("createCI_1"))), end);
 		assertEquals(List.of("node-started createCI_1", "node-ended createCI_1 failed 404", "node-started notify_1",
 				"node-ended notify_1 failed 404"), flow.steps());
 	}
@@ -152,7 +152,8 @@ class FlowOnErrorTest {
 		continuing.letItGoOn();
 
 		assertEquals(
-				new FlowEnd(RunEndState.FAILED, List.of(statusCode404("closeTicket_1"), statusCode404("notify_1"))),
+				new FlowEnd(RunEndState.FAILED, List.of(statusCode404("closeTicket_1")),
+						List.of(statusCode404("notify_1"))),
 				flow.end());
 		assertEquals(List.of("node-ended closeTicket_1 failed 404", "node-ended notify_1 failed 404"),
 				flow.stepsAfterTheOpenPoints());
@@ -160,7 +161,7 @@ class FlowOnErrorTest {
 
 	/** The accepted failure comes first here, and the error that stops the run comes after it. */
 	@Test
-	void walkGivesTheErrorOfTheStopFirstWhenAnotherBranchFailsAfterTheNode() throws Exception {
+	void walkGivesOnlyTheErrorOfTheStopAsTheReasonWhenAnotherBranchFailsAfterTheNode() throws Exception {
 		StopPoint continuing = holdBefore404("notify_1");
 		StopPoint stopping = flow.nodes()
 			.hold("closeTicket_1", () -> new NodeOutcome.Failed(404, List.of(statusCode404("closeTicket_1"))));
@@ -171,7 +172,8 @@ class FlowOnErrorTest {
 		stopping.letItGoOn();
 
 		assertEquals(
-				new FlowEnd(RunEndState.FAILED, List.of(statusCode404("closeTicket_1"), statusCode404("notify_1"))),
+				new FlowEnd(RunEndState.FAILED, List.of(statusCode404("closeTicket_1")),
+						List.of(statusCode404("notify_1"))),
 				flow.end());
 	}
 
@@ -184,7 +186,7 @@ class FlowOnErrorTest {
 		stop.stopByUser();
 		open.letItGoOn();
 
-		assertEquals(new FlowEnd(RunEndState.STOPPED, List.of(statusCode404("createCI_1"))), flow.end());
+		assertEquals(new FlowEnd(RunEndState.STOPPED, List.of(), List.of(statusCode404("createCI_1"))), flow.end());
 		assertEquals(List.of("node-ended createCI_1 failed 404"), flow.stepsAfterTheOpenPoints());
 	}
 
@@ -198,11 +200,11 @@ class FlowOnErrorTest {
 		stop.stopByUser();
 		last.letItGoOn();
 
-		assertEquals(new FlowEnd(RunEndState.COMPLETED, List.of(statusCode404("createCI_1"))), flow.end());
+		assertEquals(new FlowEnd(RunEndState.COMPLETED, List.of(), List.of(statusCode404("createCI_1"))), flow.end());
 	}
 
 	@Test
-	void walkGivesTheReasonOfTheProcessFirstWhenTheProcessStopsTheRunAfterTheNode() throws Exception {
+	void walkGivesOnlyTheProcessAsTheReasonWhenTheProcessStopsTheRunAfterTheNode() throws Exception {
 		continueAfter404("createCI_1");
 		StopPoint open = flow.nodes().hold("notify_1");
 
@@ -211,12 +213,12 @@ class FlowOnErrorTest {
 		stop.stopByProcess(ProcessStopReason.PROCESS_ENDED);
 		open.letItGoOn();
 
-		assertFailedWith(flow.end(), "process-ended", "status-code");
+		assertFailedWith("process-ended", flow.end());
 		assertEquals(List.of("node-ended notify_1 done 200"), flow.stepsAfterTheOpenPoints());
 	}
 
 	@Test
-	void endWithOpenNodesGivesTheReasonOfTheProcessFirstWhenANodeContinuedAndAnotherOneIsOpen() throws Exception {
+	void endWithOpenNodesGivesOnlyTheProcessAsTheReasonWhenANodeContinuedAndAnotherOneIsOpen() throws Exception {
 		continueAfter404("createCI_1");
 		StopPoint open = flow.nodes().hold("notify_1");
 
@@ -226,11 +228,11 @@ class FlowOnErrorTest {
 		FlowEnd end = stop.endWithOpenNodes();
 		open.letItGoOn();
 
-		assertFailedWith(end, "process-ended", "status-code");
+		assertFailedWith("process-ended", end);
 	}
 
 	@Test
-	void walkGivesTheInternalErrorFirstWhenALaterNodeHasADefect() throws Exception {
+	void walkGivesOnlyTheInternalErrorAsTheReasonWhenALaterNodeHasADefect() throws Exception {
 		continueAfter404("createCI_1");
 		flow.nodes().with("notify_1", () -> {
 			throw new IllegalStateException("A defect of the test.");
@@ -238,19 +240,19 @@ class FlowOnErrorTest {
 
 		FlowEnd end = flow.walk(SEQUENCE);
 
-		assertFailedWith(end, "internal-error", "status-code");
+		assertFailedWith("internal-error", end);
 		assertEquals("notify_1", end.errors().getFirst().alias());
 	}
 
 	/** An internal error after the last node, for example in the report of the end. */
 	@Test
-	void endWithADefectGivesTheDefectFirstWhenANodeContinued() throws Exception {
+	void endWithADefectGivesOnlyTheDefectAsTheReasonWhenANodeContinued() throws Exception {
 		continueAfter404("createCI_1");
 		flow.walk(SEQUENCE);
 
 		FlowEnd end = stop.endWithADefect(new ReportedError(null, null, "internal-error", null, "A defect of the test."));
 
-		assertFailedWith(end, "internal-error", "status-code");
+		assertFailedWith("internal-error", end);
 	}
 
 	@Test
@@ -261,9 +263,8 @@ class FlowOnErrorTest {
 
 		FlowEnd end = flow.walk(sequenceOf(continued, "notify_1"));
 
-		List<ReportedError> expected = new ArrayList<>(List.of(statusCode404("notify_1")));
-		continued.subList(0, 99).forEach(alias -> expected.add(statusCode404(alias)));
-		assertEquals(new FlowEnd(RunEndState.FAILED, expected), end);
+		assertEquals(new FlowEnd(RunEndState.FAILED, List.of(statusCode404("notify_1")),
+				continued.subList(0, 99).stream().map(FlowFixture::statusCode404).toList()), end);
 	}
 
 	@Test
@@ -273,7 +274,7 @@ class FlowOnErrorTest {
 
 		FlowEnd end = flow.walk(sequenceOf(continued, "notify_1"));
 
-		assertEquals(new FlowEnd(RunEndState.COMPLETED,
+		assertEquals(new FlowEnd(RunEndState.COMPLETED, List.of(),
 				continued.subList(0, 100).stream().map(FlowFixture::statusCode404).toList()), end);
 		assertEquals(continued.stream().map(alias -> "node-ended " + alias + " failed 404").toList(),
 				flow.steps().stream().filter(step -> step.endsWith(" failed 404")).toList());
@@ -288,9 +289,10 @@ class FlowOnErrorTest {
 		return flow.nodes().hold(alias, () -> new NodeOutcome.FailedAndContinues(404, statusCode404(alias)));
 	}
 
-	private static void assertFailedWith(FlowEnd end, String... codes) {
+	private static void assertFailedWith(String reason, FlowEnd end) {
 		assertEquals(RunEndState.FAILED, end.state());
-		assertEquals(List.of(codes), end.errors().stream().map(ReportedError::code).toList());
+		assertEquals(List.of(reason), end.errors().stream().map(ReportedError::code).toList());
+		assertEquals(List.of(statusCode404("createCI_1")), end.acceptedErrors());
 	}
 
 	private static List<String> aliases(int count) {

@@ -20,7 +20,7 @@ When a task is done, its PR replaces the task with its done stub.
   4. The 2 runs show an error with `"round": [1]`. The first run is `completed`, and the second run is `failed`.
 - **Size:** approximately 350 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(execution): open more than 1 round of a loop at a time
 - **Criteria:** WLO-02, and WLO-06 for an open request in another round

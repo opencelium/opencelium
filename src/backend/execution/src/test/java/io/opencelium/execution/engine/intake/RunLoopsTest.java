@@ -17,10 +17,16 @@ import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.data.ExecutionData;
+import io.opencelium.execution.engine.flow.Flow;
+import io.opencelium.execution.engine.flow.FlowEnd;
 import io.opencelium.execution.engine.flow.LoopStart;
+import io.opencelium.execution.engine.flow.StopSign;
 import io.opencelium.execution.ocel.ValueAnswer;
 import io.opencelium.execution.ocel.ValueQuestion.ReferenceValue;
 import io.opencelium.execution.path.EvaluationThreads;
+import io.opencelium.execution.testsupport.fake.FakeConditions;
+import io.opencelium.execution.testsupport.fake.FakeNodes;
+import io.opencelium.execution.testsupport.fake.RecordedReports;
 import io.opencelium.execution.testsupport.fixture.CalculationFixture;
 import io.opencelium.execution.testsupport.fixture.RunFixture;
 import io.opencelium.execution.testsupport.fixture.RunStartFixture;
@@ -132,6 +138,25 @@ class RunLoopsTest {
 			assertEquals(new LoopStart.Rounds(rounds), loops.start("loop_2", List.of(outer)));
 
 			assertValue(secondPort, ask(data, "createPort_1", List.of(outer, 1), port));
+		}
+	}
+
+	/// The list is complete before the first round of the inner LOOP, so its error has no number for this LOOP.
+	@Test
+	void aWalkGivesOnlyTheOuterRoundInTheErrorWhenTheListOfAnInnerLoopHasNoValue() {
+		List<OrderEntry> order = List.of(new Loop("loop_1", List.of(new Loop("loop_2", List.of(new Step("createPort_1"))))));
+		String ports = "{#loop_1.item.$.ports}";
+		try (ExecutionData data = dataOf(order, Map.of("loop_1", List.of(TICKETS), "loop_2", List.of(ports)),
+				"[ { \"ports\": [ \"eth0\", \"eth1\" ] }, { \"name\": \"srv2\" } ]")) {
+			RecordedReports reports = new RecordedReports();
+			RunLoops loops = loopsWith(Map.of("loop_1", TICKETS, "loop_2", ports), data);
+
+			FlowEnd end = new Flow("r-81f2", new FakeNodes(reports), new FakeConditions(), loops, reports,
+					Thread.ofVirtual().factory(), new StopSign())
+				.walk(order);
+
+			assertErrors(end.errors(), "loop_2 /draft/nodes/loop_2/items missing-value");
+			assertEquals(List.of(1), end.errors().getFirst().rounds());
 		}
 	}
 

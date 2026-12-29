@@ -9,12 +9,14 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
@@ -43,6 +46,7 @@ import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.RunRequests;
+import io.opencelium.core.testsupport.StoredRuns;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.assertion.RunAssertions;
 import io.opencelium.core.testsupport.fake.SilentTransport;
@@ -60,6 +64,8 @@ import static org.awaitility.Awaitility.await;
  * <li>A node that started and has no report of its end is failed at the end of the run.</li>
  * <li>An error in the code of a script has the line and the name of the error. Each other error has none of the 2
  * fields.</li>
+ * <li>The reasons of a failed run come first, then the errors of the open nodes, then the errors of the nodes that
+ * continued. Only an error in a LOOP has the numbers of its rounds.</li>
  * <li>The start of a run that this process does not know gives a warning in the application log.</li>
  * <li>A node gets its state also when its alias is the name of a field of a node in the database.</li>
  * </ul>
@@ -77,6 +83,9 @@ class EngineReportsIntegrationTest {
 	private static final SilentTransport TRANSPORT = new SilentTransport();
 
 	private static final Map<String, Object> NOT_STARTED = Map.of("state", "not-started");
+
+	private static final Set<String> STORED_BEFORE_THE_ROUNDS = Set.of("code", "message", "alias", "path", "position",
+			"line", "error", "reason", "step", "statusCode", "errorId", "missing");
 
 	@TempDir
 	static Path dataDir;
@@ -115,6 +124,9 @@ class EngineReportsIntegrationTest {
 
 	@Autowired
 	CurrentTenant currentTenant;
+
+	@Autowired
+	MongoTemplate mongo;
 
 	@BeforeEach
 	void resetTheClock() {
@@ -217,6 +229,40 @@ class EngineReportsIntegrationTest {
 	}
 
 	@Test
+	void endGivesTheMistakeThenTheOpenNodeThenTheAcceptedErrorWhen1NodeHasBothKindsOfErrorsInItsRounds() {
+		String run = aRunWithAMistakeAfterAnAcceptedErrorAndAnOpenNode();
+
+		List<Map<String, Object>> errors = RunAssertions.errorsOf(RunRequests.awaitTheEnd(mvc, run));
+		assertThat(errors).as("the errors of the run").hasSize(3);
+		assertThat(errors.get(0)).as("the mistake")
+			.isEqualTo(Map.of("alias", "createCI_1", "path", "/draft/nodes/createCI_1/request/body/title", "code",
+					"missing-value", "reason", "no-place", "message", "The field has no value.", "round", List.of(2)));
+		assertThat(errors.get(1)).as("the error of the open node")
+			.containsOnlyKeys("code", "message", "alias", "path")
+			.containsEntry("code", "process-ended")
+			.containsEntry("alias", "notify_1");
+		assertThat(errors.get(2)).as("the accepted error")
+			.isEqualTo(Map.of("alias", "createCI_1", "path", "/draft/nodes/createCI_1", "code", "status-code",
+					"statusCode", 404, "message", "The external system gave the status code 404.", "round", List.of(1)));
+	}
+
+	@Test
+	void readGivesNoRoundForAnErrorWhenAnOlderVersionOfCoreStoredIt() {
+		String run = aRunWithAMistakeAfterAnAcceptedErrorAndAnOpenNode();
+		RunRequests.awaitTheEnd(mvc, run);
+		Document stored = StoredRuns.find(mongo, run);
+		stored.getList("errors", Document.class).getLast().keySet().retainAll(STORED_BEFORE_THE_ROUNDS);
+		mongo.getCollection(StoredRuns.COLLECTION).replaceOne(new Document("_id", run), stored);
+
+		List<Map<String, Object>> errors = RunAssertions.errorsOf(RunRequests.readAsTheDefaultAdmin(mvc, run));
+
+		assertThat(errors.getFirst()).as("the error of this version").containsEntry("round", List.of(2));
+		assertThat(errors.getLast()).as("the error of the older version")
+			.containsEntry("code", "status-code")
+			.doesNotContainKey("round");
+	}
+
+	@Test
 	@ExtendWith(OutputCaptureExtension.class)
 	void startGivesAWarningAndWritesNothingWhenThisProcessDoesNotKnowTheRun(CapturedOutput output) {
 		HeldFirstWrite writes = new HeldFirstWrite();
@@ -278,7 +324,34 @@ class EngineReportsIntegrationTest {
 	private static void reportADoneNode(EngineReports reports, String run, String alias, int statusCode) {
 		reports.nodeStarted(run, alias, CurrentRounds.NONE);
 		reports
-			.nodeEnded(new NodeEndReport(run, alias, NodeEndState.DONE, statusCode, null, false, CurrentRounds.NONE));
+			.nodeEnded(new NodeEndReport(run, alias, NodeEndState.DONE, statusCode, null, CurrentRounds.NONE));
+	}
+
+	/** The process of the run ends while a node of another branch is open. */
+	private String aRunWithAMistakeAfterAnAcceptedErrorAndAnOpenNode() {
+		EngineReports reports = reports(Thread.ofVirtual().factory());
+		String run = aWaitingRun();
+		reports.runStarted(run, List.of("loop_1", "createCI_1", "notify_1"));
+		reports.nodeStarted(run, "notify_1", CurrentRounds.NONE);
+		reports.nodeStarted(run, "loop_1", CurrentRounds.NONE);
+		reports.loopHasRounds(run, "loop_1", CurrentRounds.NONE, 4);
+		reportAnExecution(reports, run, 0, NodeEndState.DONE, 201);
+		reportAnExecution(reports, run, 1, NodeEndState.FAILED, 404);
+		reportAnExecution(reports, run, 2, NodeEndState.FAILED, null);
+		reports.nodeEnded(new NodeEndReport(run, "loop_1", NodeEndState.STOPPED, null, null, CurrentRounds.NONE));
+		ReportedError mistake = new ReportedError("createCI_1", "/draft/nodes/createCI_1/request/body/title",
+				"missing-value", null, null, null, "no-place", null, null, null, "The field has no value.", List.of(2));
+		ReportedError accepted = new ReportedError("createCI_1", "/draft/nodes/createCI_1", "status-code", null, null, null,
+				null, null, 404, null, "The external system gave the status code 404.", List.of(1));
+		reports.runEnded(new RunEndReport(run, RunEndState.FAILED, List.of(mistake), List.of(accepted), List.of()));
+		return run;
+	}
+
+	private static void reportAnExecution(EngineReports reports, String run, int round, NodeEndState state,
+			Integer statusCode) {
+		CurrentRounds rounds = new CurrentRounds("loop_1", List.of(round));
+		reports.nodeStarted(run, "createCI_1", rounds);
+		reports.nodeEnded(new NodeEndReport(run, "createCI_1", state, statusCode, null, rounds));
 	}
 
 	private static ReportedError anInternalError() {

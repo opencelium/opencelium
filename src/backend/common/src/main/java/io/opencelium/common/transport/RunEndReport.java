@@ -7,7 +7,8 @@ import java.util.Objects;
  * {@code nodes} has the alias of each node for a run whose flow never started, because this is its only report. Else it
  * is empty, because {@link RunReports#runStarted} named them.
  */
-public record RunEndReport(String run, RunEndState state, List<ReportedError> errors, List<String> nodes) {
+public record RunEndReport(String run, RunEndState state, List<ReportedError> errors,
+		List<ReportedError> acceptedErrors, List<String> nodes) {
 
 	public static final int MAX_ERRORS = 100;
 
@@ -16,6 +17,10 @@ public record RunEndReport(String run, RunEndState state, List<ReportedError> er
 		Objects.requireNonNull(state, "state");
 		errors = List.copyOf(errors);
 		nodes = List.copyOf(nodes);
+	}
+
+	public RunEndReport(String run, RunEndState state, List<ReportedError> errors, List<String> nodes) {
+		this(run, state, errors, List.of(), nodes);
 	}
 
 }

@@ -125,6 +125,10 @@ final class StartedRun {
 		end = new End(state, endedAt, allErrors);
 	}
 
+	synchronized void end(RunState state, Instant endedAt, List<RunError> errors, List<RunError> acceptedErrors) {
+		throw new UnsupportedOperationException();
+	}
+
 	/** An internal error with an alias is only the error of its node, and this node has an end. */
 	private static boolean hasADefect(List<RunError> errors) {
 		return errors.stream().anyMatch(error -> error.alias() == null && INTERNAL_ERROR.equals(error.code()));

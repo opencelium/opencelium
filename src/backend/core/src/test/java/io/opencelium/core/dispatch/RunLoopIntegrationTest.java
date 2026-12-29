@@ -40,9 +40,11 @@ import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static io.opencelium.core.testsupport.assertion.RunAssertions.errorsOf;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.nodesOf;
 import static io.opencelium.core.testsupport.assertion.RunAssertions.singleErrorOf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 
 @MongoIntegrationTest
@@ -146,6 +148,28 @@ class RunLoopIntegrationTest {
 		assertARequestTo("/ports", "{ \"ci\": \"srv2\", \"port\": \"eth2\" }");
 	}
 
+	/// The second CI has no list of ports, so its error has only the number of the outer round.
+	@Test
+	void readGivesTheErrorOfTheInnerListAndThenTheAcceptedErrorOfTheInnerRoundWhenALoopIsInALoop() {
+		external.server().stubFor(get(urlPathEqualTo("/cis")).willReturn(okJson("""
+				{ "result": [ { "name": "srv1", "ports": [ "eth0", "eth1" ] }, { "name": "srv2" } ] }
+				""")));
+		external.server().stubFor(post(urlPathEqualTo("/ports")).willReturn(okJson("{}")));
+		external.server().stubFor(post(urlPathEqualTo("/ports"))
+			.withRequestBody(equalToJson("{ \"ci\": \"srv1\", \"port\": \"eth1\" }"))
+			.willReturn(okJson("{ \"error\": \"not-found\" }").withStatus(404)));
+		ObjectNode workflow = WorkflowFixture.withALoopInALoop();
+		((ObjectNode) workflow.at("/draft/nodes/createPort_1")).put("onError", "continue");
+
+		Map<String, Object> failed = RunRequests.awaitTheEnd(mvc, start(workflow));
+
+		assertThat(failed).as("the run record").containsEntry("state", "failed");
+		assertThat(errorsOf(failed)).as("the errors of the run")
+			.extracting(error -> error.get("alias"), error -> error.get("code"), error -> error.get("round"))
+			.containsExactly(tuple("loop_2", "missing-value", List.of(1)),
+					tuple("createPort_1", "status-code", List.of(0, 1)));
+	}
+
 	@Test
 	void readGives0RoundsAndNoStartedNodeInTheLoopWhenTheListIsEmpty() {
 		answerWith("{ \"result\": [] }");
@@ -186,7 +210,8 @@ class RunLoopIntegrationTest {
 		assertThat(failed).as("the run record").containsEntry("state", "failed");
 		assertThat(singleErrorOf(failed)).containsEntry("alias", "createCI_1")
 			.containsEntry("code", "status-code")
-			.containsEntry("statusCode", 404);
+			.containsEntry("statusCode", 404)
+			.containsEntry("round", List.of(1));
 		assertNodes(failed, Map.of("getTickets_1", DONE_REQUEST, "loop_1", aLoop("stopped", 3, 1), "createCI_1",
 				inTheLoop("failed", 1, 1), "notify_1", inTheLoop("done", 1, 0), "sendReport_1", NOT_STARTED));
 		assertNumberOfRequests(objectOf(2), 1);
@@ -203,7 +228,9 @@ class RunLoopIntegrationTest {
 		Map<String, Object> completed = RunRequests.awaitTheEnd(mvc, start(workflow));
 
 		assertThat(completed).as("the run record").containsEntry("state", "completed");
-		assertThat(singleErrorOf(completed)).containsEntry("alias", "createCI_1").containsEntry("code", "status-code");
+		assertThat(singleErrorOf(completed)).containsEntry("alias", "createCI_1")
+			.containsEntry("code", "status-code")
+			.containsEntry("round", List.of(1));
 		assertNodes(completed, Map.of("getTickets_1", DONE_REQUEST, "loop_1", aLoop("done", 3, 3), "createCI_1",
 				inTheLoop("failed", 2, 1), "notify_1", inTheLoop("done", 3, 0), "sendReport_1", DONE_REQUEST));
 		assertARequestTo(MESSAGES, "{ \"ticket\": 2 }");
