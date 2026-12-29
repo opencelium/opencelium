@@ -15,7 +15,7 @@ public interface PlannedAction {
 
 	/**
 	 * Runs also after a {@link #run()} that failed half-way, and while the files of the plan are still in place. The
-	 * result says what the user must remove by hand.
+	 * result says what stays, and if the user must remove it or keep it.
 	 */
 	Optional<String> undo();
 

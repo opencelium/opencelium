@@ -10,11 +10,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.config.TerminalText;
+import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.secrets.keys.RootKeyGenerator;
 import io.opencelium.core.secrets.keys.RootKeyResolver;
 import io.opencelium.core.setup.exit.SetupFailedException;
@@ -300,7 +302,9 @@ public final class MasterKeyStep implements SetupStep {
 	}
 
 	private void generate(Path dataDirKey, SetupContext context, Prompter prompter) {
-		context.filePlan().add(new NewMasterKey(dataDirKey, context.values().batch(), prompter, standardError));
+		MongoConnection connection = context.mongoConnection();
+		context.filePlan().add(new NewMasterKey(dataDirKey, () -> guard.canHoldDataKeys(connection),
+				context.values().batch(), prompter, standardError));
 		context.setMasterKey("a new master key in " + dataDirKey, Optional.empty());
 	}
 
@@ -343,6 +347,8 @@ public final class MasterKeyStep implements SetupStep {
 
 		private final Path path;
 
+		private final BooleanSupplier canBeInUse;
+
 		private final boolean batch;
 
 		private final Prompter prompter;
@@ -353,8 +359,10 @@ public final class MasterKeyStep implements SetupStep {
 
 		private boolean made;
 
-		NewMasterKey(Path path, boolean batch, Prompter prompter, Consumer<String> standardError) {
+		NewMasterKey(Path path, BooleanSupplier canBeInUse, boolean batch, Prompter prompter,
+				Consumer<String> standardError) {
 			this.path = path;
+			this.canBeInUse = canBeInUse;
 			this.batch = batch;
 			this.prompter = prompter;
 			this.standardError = standardError;
@@ -406,6 +414,13 @@ public final class MasterKeyStep implements SetupStep {
 
 		@Override
 		public Optional<String> undo() {
+			// A service that restarts by itself can start with the new key while the setup asks the backup question.
+			if (made && canBeInUse.getAsBoolean()) {
+				return Optional.of("The new master key stays at " + path + ", because the database holds encrypted"
+						+ " data keys or the setup cannot read the database. Do not delete it, and keep a backup of it:"
+						+ " without this key, OpenCelium cannot decrypt the stored credentials. Run the setup again"
+						+ " with the data directory " + path.getParent() + ": the setup keeps this key.");
+			}
 			if (made) {
 				try {
 					Files.deleteIfExists(path);

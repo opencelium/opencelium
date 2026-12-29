@@ -78,9 +78,10 @@ public final class FilePlanWriter {
 			throw run.rollBack(ex.getMessage(), ex, undo(started));
 		}
 		catch (SetupCancelledException ex) {
-			undo(started).forEach(warnings);
+			List<String> left = undo(started);
+			left.forEach(warnings);
 			run.undoFiles();
-			throw ex;
+			throw left.isEmpty() ? ex : new SetupCancelledException("Setup cancelled.");
 		}
 		// Also an Error, because the console throws an IOError when it cannot read an answer.
 		catch (RuntimeException | Error ex) {

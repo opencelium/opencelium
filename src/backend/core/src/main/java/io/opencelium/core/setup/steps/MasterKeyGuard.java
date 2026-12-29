@@ -62,6 +62,16 @@ public final class MasterKeyGuard {
 		return dataKeys;
 	}
 
+	/** True also when the database cannot be read: an unused key can stay, but a used key must not be lost. */
+	boolean canHoldDataKeys(MongoConnection connection) {
+		try {
+			return wrappedDeksExist.test(connection);
+		}
+		catch (RuntimeException ex) {
+			return true;
+		}
+	}
+
 	private static Optional<RootKeySource> probe(Path dataDir, EnvironmentSnapshot environment) {
 		Optional<Path> keyFile = environment.value(OpenCeliumProperties.MASTER_KEY_FILE)
 				.map(value -> Path.of(value.text()));
