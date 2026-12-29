@@ -6,15 +6,6 @@ import java.util.Map;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * The JSON form of the read form of 1 connector, as the body of a response. Each field is in the body, also a field
- * without a value: {@code description} is {@code null} then, and {@code missing} and {@code addresses} are an empty
- * array. The revision number is not in the body: the header {@code ETag} gives it.
- *
- * @param description         the description, or {@code null}
- * @param owner               the username of the owner, or {@code null} when the owner does not exist any more
- * @param missing             the name of each required item without a value
- */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(name = "Connector", description = "The read form of a connector. Each field is in the body, also a field"
 		+ " with null.")

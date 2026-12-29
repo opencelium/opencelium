@@ -5,16 +5,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import io.opencelium.core.connector.shared.TestResultResponse;
 
-/**
- * The JSON form of 1 request of a connector test: an entry of the list {@code steps} of the response to a test. Each
- * field is in the body, also a field without a value: it is {@code null} then.
- *
- * @param name       the name, or {@code null}
- * @param statusCode the status code, or {@code null}
- * @param durationMs the time until the full response in milliseconds, or {@code null}
- * @param reason     the reason of a failed request, or {@code null}
- * @param message    the message of the reason, or {@code null}
- */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(name = "ConnectorTestStep", description = "1 request of a connector test: an authentication step or the test"
 		+ " request. Each field is in the body, also a field with null. The entry holds no value of an item, no header"
@@ -43,7 +33,7 @@ record TestStepResponse(
 				step.message());
 	}
 
-	/** Without the name and the message: the response to a test shows each entry in its own text. */
+	/** Without the message: it can name a path, and the filter of a path can hold a credential. */
 	@Override
 	public String toString() {
 		return "TestStepResponse[kind=" + kind + ", id=" + id + ", outcome=" + outcome

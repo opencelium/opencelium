@@ -4,12 +4,6 @@ import java.math.BigInteger;
 import java.util.List;
 import java.util.OptionalLong;
 
-/**
- * The rules of the fields {@code name}, {@code description} and {@code timeoutSeconds} of a connector, applied to a
- * value as the JSON form of a body gives it. The make and the change of the fields examine these 3 fields with these
- * rules only, so that a connector never has a value that 1 of the 2 operations refuses. Each method adds 1 error to
- * the list when the value breaks a rule, and then gives {@code null}.
- */
 public final class FieldRules {
 
 	public static final String NAME = "name";
@@ -33,13 +27,6 @@ public final class FieldRules {
 	private FieldRules() {
 	}
 
-	/**
-	 * A text of 1 to 100 characters without a control character; a character is a Unicode code point. A JSON
-	 * {@code null} is a missing name, because a connector always has one.
-	 *
-	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
-	 * @return the connector name; {@code null} when it breaks a rule
-	 */
 	public static String name(Object value, List<FieldError> errors) {
 		if (value == null) {
 			return refuse(errors, NAME, FieldProblem.MISSING_FIELD);
@@ -57,12 +44,7 @@ public final class FieldRules {
 		return text;
 	}
 
-	/**
-	 * A text of at most 1,000 characters; a character is a Unicode code point. A JSON {@code null} is no description.
-	 *
-	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
-	 * @return the description; {@code null} when there is none or when the value breaks a rule
-	 */
+	/** {@code null} for no description and for a value that breaks a rule: only {@code errors} tells them apart. */
 	public static String description(Object value, List<FieldError> errors) {
 		if (value == null) {
 			return null;
@@ -76,13 +58,6 @@ public final class FieldRules {
 		return text;
 	}
 
-	/**
-	 * A whole number from 1 to 300; a JSON number with a fraction or an exponent is no whole number. A JSON
-	 * {@code null} gives the default of 30 seconds.
-	 *
-	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
-	 * @return the time limit in seconds; {@code null} when the value breaks a rule
-	 */
 	public static Integer timeoutSeconds(Object value, List<FieldError> errors) {
 		if (value == null) {
 			return DEFAULT_TIMEOUT_SECONDS;
@@ -105,7 +80,6 @@ public final class FieldRules {
 		};
 	}
 
-	/** @return {@code null}, the result of a field that breaks a rule */
 	private static <T> T refuse(List<FieldError> errors, String field, FieldProblem problem) {
 		errors.add(new FieldError(field, problem));
 		return null;

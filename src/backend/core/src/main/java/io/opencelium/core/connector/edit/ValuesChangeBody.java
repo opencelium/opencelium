@@ -16,14 +16,6 @@ import io.opencelium.core.connector.shared.FieldError;
 import io.opencelium.core.connector.shared.FieldProblem;
 import io.opencelium.core.connector.shared.ProxyChange;
 
-/**
- * The body of a change of the values of a connector, each field as the JSON form gives it: a {@link String} for a JSON
- * text, a {@link Number} for a JSON number, a {@link Boolean}, {@code null}, a {@link Map} for a JSON object and a
- * {@link List} for a JSON array. Nothing in it is examined yet. Its text shows no value, because Spring writes the text
- * of a request body to the log, and a value of the body can be a credential.
- *
- * @param fields each field of the body, by field name; a JSON {@code null} stays a {@code null} value
- */
 record ValuesChangeBody(Map<String, ?> fields) {
 
 	static final String VALUES = "values";
@@ -35,23 +27,12 @@ record ValuesChangeBody(Map<String, ?> fields) {
 	private static final Set<String> CHANGEABLE = Set.of(VALUES, TLS_CERTIFICATE_CHECK, ACCEPT_ADDRESSES,
 			ConnectorProxyRules.PROXY);
 
-	/** The JSON object of the request is the map: the delegating creator reads no field named {@code fields}. */
 	@JsonCreator(mode = JsonCreator.Mode.DELEGATING)
 	ValuesChangeBody {
 		Objects.requireNonNull(fields, "fields");
 		fields = Collections.unmodifiableMap(new LinkedHashMap<>(fields));
 	}
 
-	/**
-	 * Examines the fields of the body against the body table of a change of the values. The rules of the items need the
-	 * invoker, and the service of the store applies them. The field {@code values} must be a JSON object, and without
-	 * it no item changes. The field {@code tlsCertificateCheck} must be a boolean: a JSON {@code null} gives the
-	 * default {@code true}, and without it the stored check stays. The field {@code acceptAddresses} must be a boolean
-	 * too: {@code true} sets the accepted addresses again, and a JSON {@code null}, {@code false} and no field keep the
-	 * stored ones. The field {@code proxy} is the full connector proxy after the change, by the rules of
-	 * {@link ConnectorProxyRules} against the stored connector proxy of the read form, and without it the stored proxy
-	 * stays.
-	 */
 	Examined examine(ConnectorView current) {
 		List<FieldError> errors = new ArrayList<>();
 		Map<String, ?> values = fields.containsKey(VALUES) ? values(fields.get(VALUES), errors) : Map.of();
@@ -69,7 +50,6 @@ record ValuesChangeBody(Map<String, ?> fields) {
 				: new Examined.Refused(errors);
 	}
 
-	/** A JSON object, whose item names are texts by the form of JSON. */
 	@SuppressWarnings("unchecked")
 	private static Map<String, ?> values(Object value, List<FieldError> errors) {
 		if (!(value instanceof Map<?, ?> map) || !map.keySet().stream().allMatch(String.class::isInstance)) {
@@ -90,7 +70,6 @@ record ValuesChangeBody(Map<String, ?> fields) {
 		return check;
 	}
 
-	/** A boolean, or {@code null}, which is no acceptance, as a field that the body does not have. */
 	private static boolean acceptAddresses(Object value, List<FieldError> errors) {
 		if (value == null) {
 			return false;
@@ -102,22 +81,14 @@ record ValuesChangeBody(Map<String, ?> fields) {
 		return accept;
 	}
 
-	/** Only the number of fields: no name and no value. */
 	@Override
 	public String toString() {
+		// Only the number of fields: Spring writes the text of a request body to the log.
 		return "ValuesChangeBody[fields=" + fields.size() + "]";
 	}
 
-	/** The result of the examination of the body of a change of the values. */
 	sealed interface Examined {
 
-		/**
-		 * Each field of the body obeys its rule.
-		 *
-		 * @param values              the field {@code values} as the body gives it; empty when the body has none
-		 * @param proxy               the connector proxy after the change; {@code null} when the body has no field
-		 *                            {@code proxy} and the stored proxy stays
-		 */
 		record Accepted(Map<String, ?> values, boolean tlsCertificateCheck, boolean acceptAddresses, ProxyChange proxy)
 				implements Examined {
 
@@ -125,16 +96,15 @@ record ValuesChangeBody(Map<String, ?> fields) {
 				values = Collections.unmodifiableMap(new LinkedHashMap<>(values));
 			}
 
-			/** Only the number of values and whether the proxy changes: a value of the body can be a credential. */
 			@Override
 			public String toString() {
+				// Only the number of values: a log line can show this text, and a value can be a credential.
 				return "Accepted[values=" + values.size() + ", tlsCertificateCheck=" + tlsCertificateCheck
 						+ ", acceptAddresses=" + acceptAddresses + ", proxyChanges=" + (proxy != null) + "]";
 			}
 
 		}
 
-		/** At least 1 field of the body breaks a rule. */
 		record Refused(List<FieldError> errors) implements Examined {
 
 			public Refused {

@@ -9,21 +9,16 @@ import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.connector.shared.ConnectorProxy;
 import io.opencelium.core.connector.values.StoredValues;
 
-/**
- * A connector as a run needs it. It holds no value of the secret storage, only the secret references.
- *
- * @param proxyPassword       the secret reference of the stored proxy password; {@code null} for none
- */
 public record ConnectorForRun(String key, int timeoutSeconds, boolean tlsCertificateCheck, StoredValues values,
 		List<String> addresses, ConnectorProxy proxy, Map<String, SecretReference> secrets,
 		SecretReference proxyPassword) {
 
-	/** The copy is a {@link HashMap}, because a person can choose many item names with 1 hash code. */
 	public ConnectorForRun {
+		// Not Map.copyOf: it is very slow with many names of 1 hash code, which an OpenCelium user can choose.
 		secrets = Collections.unmodifiableMap(new HashMap<>(secrets));
 	}
 
-	/** Without the values, the addresses and the proxy: a log line can show the text of a record. */
+	/** Without the values, the addresses and the proxy: a log line can show this text. */
 	@Override
 	public String toString() {
 		return "ConnectorForRun[key=" + key + "]";

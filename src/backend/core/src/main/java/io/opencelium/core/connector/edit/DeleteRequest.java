@@ -12,23 +12,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.core.connector.shared.ConnectorBodyLimitAdvice;
 
-/**
- * The body of the delete of a list of connectors: 1 JSON object with the only field {@code keys}, a list with 1 to
- * {@value ConnectorBodyLimitAdvice#MAX_DELETE_KEYS} texts, the connector keys. Any other body is no delete request: a
- * body that is not JSON or is empty, that has more or other fields, that repeats a field, or that has text after the
- * JSON value, a list that is empty or has more than {@value ConnectorBodyLimitAdvice#MAX_DELETE_KEYS} keys, or that
- * has a value that is not a text. The constructor refuses a list with no connector key and a list with more than
- * {@value ConnectorBodyLimitAdvice#MAX_DELETE_KEYS} connector keys with an {@link IllegalArgumentException}, so that
- * code that makes a request has the same limits as the reader.
- * <p>
- * The reader takes the bytes that the endpoint read under the body limit of the connector endpoints, so it adds no
- * limit of its own on the length of the body.
- */
 record DeleteRequest(List<String> keys) {
 
 	private static final String KEYS = "keys";
 
-	/** Refuses a field that stands twice in an object, and each text after the first JSON value of the body. */
 	private static final JsonMapper JSON = JsonMapper.builder()
 		.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
 		.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -42,7 +29,6 @@ record DeleteRequest(List<String> keys) {
 		}
 	}
 
-	/** @return the delete request; nothing when the body is no delete request */
 	static Optional<DeleteRequest> read(byte[] body) {
 		try {
 			return of(JSON.readTree(body));

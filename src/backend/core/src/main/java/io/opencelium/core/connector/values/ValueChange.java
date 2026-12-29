@@ -7,23 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** The result of the rules of a change of the values of a connector. */
 public sealed interface ValueChange {
 
-	/**
-	 * The values after the change obey the value rules.
-	 *
-	 * @param newSecrets   each value that goes to the secret storage as a new secret, by item name: a new text of a
-	 *                     protected item, and the stored text of an item that is protected now and that the body does
-	 *                     not name
-	 * @param addresses    the accepted addresses of the connector after the change, each as
-	 *                     {@code scheme://host:port}: the stored ones, or the ones that the invoker and the public
-	 *                     values give now when the change accepts them. The merge of the body into the stored values
-	 *                     leaves the list empty, and {@link ConnectorValues#change} sets it.
-	 * @param givesEachKeptCredential {@code true} when the body gives each kept credential of the connector again, as a
-	 *                     text or as {@code null}, also when the connector has none; such a change ends the move mark
-	 *                     of the connector
-	 */
 	record Accepted(Map<String, String> publicValues, Map<String, String> newSecrets, Set<String> keptSecrets,
 			List<String> addresses, boolean givesEachKeptCredential) implements ValueChange {
 
@@ -38,10 +23,7 @@ public sealed interface ValueChange {
 			return new Accepted(publicValues, newSecrets, keptSecrets, newAddresses, givesEachKeptCredential);
 		}
 
-		/**
-		 * Only the counts of the values: a new secret is a credential, a public value can be an address, and a log line
-		 * can show it.
-		 */
+		/** Only the counts: a log line can show this text, and a new secret is a credential. */
 		@Override
 		public String toString() {
 			return "Accepted[publicValues=" + publicValues.size() + ", newSecrets=" + newSecrets.size()
@@ -51,7 +33,6 @@ public sealed interface ValueChange {
 
 	}
 
-	/** At least 1 item breaks a value rule, or the change does not give a kept credential again. */
 	record Refused(List<ValueError> errors) implements ValueChange {
 
 		public Refused {

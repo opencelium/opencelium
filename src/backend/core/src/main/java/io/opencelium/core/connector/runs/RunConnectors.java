@@ -28,13 +28,6 @@ import io.opencelium.core.invoker.items.ItemAccess;
 import io.opencelium.core.proxy.EffectiveProxyService;
 import io.opencelium.core.proxy.ProxyForRun;
 
-/**
- * The connectors of the nodes of a workflow at the turn of a run, and the global proxy for the nodes that send a request
- * without a connector. A run uses the access levels of the owner of the
- * workflow, whoever starts it, so the access level of the sender has no effect here. This class decrypts no secret: it
- * decides which secrets the data has, and gives their secret references. The name {@code connector::runs} opens only this
- * class, {@link RunGathering} and {@link RunConnector} with its results to the dispatcher.
- */
 @NamedInterface(name = "runs", propagate = false)
 @Service
 public final class RunConnectors {
@@ -56,24 +49,13 @@ public final class RunConnectors {
 	}
 
 	/**
-	 * Finds the data of the connectors for a run, or the reason why the run cannot use one. The owner needs the access
-	 * level {@code execute} or a higher one on a connector, and no access level on its invoker, the same as for a test of
-	 * the connector. A required item without a value follows the rule of the read of a connector, from the items that the
-	 * invoker has now. An invoker that is gone gives no item, so its connectors miss no value and have none.
-	 * <p>
-	 * An invoker and the values of a connector can each have some megabytes. So 1 query gives only the access rules and
-	 * the invoker keys of all connectors, and decides which of them the owner can use. Then the method reads 1 invoker at a
-	 * time, and for each invoker 1 query gives its connectors, 1 connector at a time. The check of the required items and
-	 * the data of a connector come from the same read. A connector that is deleted before this read is not usable. After the
-	 * limit of the data, the method still examines each connector, but it keeps no more data.
-	 *
-	 * @param maxNameCharacters the most characters that the names of the missing items of 1 connector can have together
+	 * Reads 1 invoker and 1 connector at a time, because each can have some megabytes. Above the limit of the data, it
+	 * still examines each connector: a reason of a connector goes into the run record in place of the limit.
 	 */
 	public Map<String, RunConnector> findForRun(RunGathering run, Collection<String> connectorKeys,
 			int maxNameCharacters) {
 		Map<String, RunConnector> results = new HashMap<>();
 		connectorKeys.forEach(key -> results.put(key, new RunConnector.NotUsable()));
-		// Several connectors can have 1 invoker, and this gives 1 read for each invoker.
 		Map<String, List<String>> usableByInvoker = new HashMap<>();
 		connectors.invokerKeysForRun(run.owner(), connectorKeys)
 			.forEach((key, invokerKey) -> usableByInvoker.computeIfAbsent(invokerKey, _ -> new ArrayList<>()).add(key));
@@ -88,13 +70,6 @@ public final class RunConnectors {
 		return results;
 	}
 
-	/**
-	 * The global proxy for the raw request nodes, which have no connector. It comes from the same read as the one of each
-	 * connector of this turn that inherits it, so a change of the setting during the turn never gives 1 run 2 versions.
-	 *
-	 * @return the global proxy of the current tenant with the secret reference of its password; empty when the tenant has
-	 *         none
-	 */
 	public Optional<ProxyForRun> globalProxyForRun(RunGathering run) {
 		return run.globalProxy(proxies::readGlobalProxy);
 	}
@@ -110,12 +85,6 @@ public final class RunConnectors {
 		return run.takes(usable) ? usable : new RunConnector.AboveLimit();
 	}
 
-	/**
-	 * The data has the config of a connector test, so an item whose value is in the secret storage is protected, also when
-	 * the invoker has it as a public item now. A stored text goes into the data only when its item is public in this
-	 * config: the invoker can protect an item after the connector got its text, and the text is then a secret. A stored
-	 * value whose item the invoker no longer has is not for the run.
-	 */
 	private RunConnector.Usable usableOf(RunGathering run, InvokerRunParts invoker, ConnectorForRun connector) {
 		Map<String, Operation> operations = new HashMap<>(invoker.operations());
 		operations.keySet().retainAll(run.operationIdsOf(connector.key()));
@@ -133,6 +102,8 @@ public final class RunConnectors {
 				publicValues.put(name, texts.get(name));
 			}
 			else if (texts.containsKey(name) && ItemAccess.PROTECTED.text().equals(item.access())) {
+				// The item was public when the connector got the text. It must not go into the job message as plaintext
+				// now.
 				secretTexts.put(name, texts.get(name));
 			}
 		}

@@ -8,16 +8,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.opencelium.core.connector.shared.TestResult;
 import io.opencelium.core.connector.shared.TestResultResponse;
 
-/**
- * The JSON form of the response to a test of a connector: the fields of the result that the read keeps, and the list of
- * the requests of the test. Each field is in the body, also a field without a value: it is {@code null} then. The time
- * is in ISO 8601 and in UTC.
- *
- * @param reason     the reason, or {@code null}
- * @param statusCode the status code of the response of the external system, or {@code null}
- * @param step       the ID of the authentication step that failed, or {@code null}
- * @param message    the fixed message of the reason, or {@code null}
- */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(name = "ConnectorTestResponse", description = "The response to a test of a connector: the result of the test"
 		+ " and the list of its requests. Each field is in the body, also a field with null. The response holds no value"
@@ -40,10 +30,7 @@ record ConnectorTestResponse(@Schema(description = TestResultResponse.STATUS_DES
 				shared.step(), shared.message(), steps.stream().map(TestStepResponse::of).toList());
 	}
 
-	/**
-	 * Without the message: it can name the path of an error condition, which can hold a credential in a filter, and
-	 * Spring writes the body of a response to the log.
-	 */
+	/** Without the message: it can name a path, and the filter of a path can hold a credential. */
 	@Override
 	public String toString() {
 		return "ConnectorTestResponse[status=" + status + ", testedAt=" + testedAt + ", reason=" + reason

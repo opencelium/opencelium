@@ -11,13 +11,6 @@ import io.opencelium.core.connector.shared.FieldProblem;
 import io.opencelium.core.connector.shared.FieldRules;
 import io.opencelium.core.connector.shared.ProxyChange;
 
-/**
- * The rules of the body table of the make of a connector: the fields, their types and their limits. It examines each
- * field and names each field that breaks a rule, so that 1 response gives all errors of the body table. The rules of
- * the name, the description and the time limit are those of {@link FieldRules}, which the change of the fields uses
- * too, and those of the field {@code proxy} are those of {@link ConnectorProxyRules}, which the change of the values
- * uses too. The value rules for the items are not here: they need the invoker.
- */
 final class BodyTable {
 
 	static final String INVOKER = "invoker";
@@ -32,21 +25,11 @@ final class BodyTable {
 	private BodyTable() {
 	}
 
-	/**
-	 * The result of the examination of a body. A field that breaks a rule has a {@code null} component, and the
-	 * component {@code errors} names it. A field that the body does not give, or gives as a JSON {@code null}, and that
-	 * is optional has its default or no value, so it breaks no rule.
-	 *
-	 * @param description         the description; {@code null} when the body gives none
-	 * @param timeoutSeconds      the time limit in seconds, 30 when the body gives none
-	 * @param tlsCertificateCheck the TLS certificate check, {@code true} when the body gives none
-	 * @param proxy               the connector proxy of the new connector, {@code inherit} when the body gives none
-	 * @param values              the field {@code values} as the body gives it, empty when the body gives none
-	 */
+	/** The component of a field that breaks a rule is {@code null}, and {@code errors} names the field. */
 	record Examined(List<FieldError> errors, String name, String description, String invoker, Integer timeoutSeconds,
 			Boolean tlsCertificateCheck, ProxyChange proxy, Map<String, ?> values) {
 
-		/** Only the number of errors: the components hold the values of the body, which can be credentials. */
+		/** Only the number of errors: a log line can show this text, and a value of the body can be a credential. */
 		@Override
 		public String toString() {
 			return "Examined[errors=" + errors.size() + "]";
@@ -73,7 +56,6 @@ final class BodyTable {
 				values);
 	}
 
-	/** Any text: the invoker key decides whether an invoker has it. */
 	private static String invoker(Object value, List<FieldError> errors) {
 		if (value == null) {
 			return refuse(errors, INVOKER, FieldProblem.MISSING_FIELD);
@@ -94,7 +76,6 @@ final class BodyTable {
 		return check;
 	}
 
-	/** A JSON object, whose item names are texts by the form of JSON. */
 	@SuppressWarnings("unchecked")
 	private static Map<String, ?> values(Object value, List<FieldError> errors) {
 		if (value == null) {
@@ -106,7 +87,6 @@ final class BodyTable {
 		return (Map<String, ?>) map;
 	}
 
-	/** @return {@code null}, the component of a field that breaks a rule */
 	private static <T> T refuse(List<FieldError> errors, String field, FieldProblem problem) {
 		errors.add(new FieldError(field, problem));
 		return null;

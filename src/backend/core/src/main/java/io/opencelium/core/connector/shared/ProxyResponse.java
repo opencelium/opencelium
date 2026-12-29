@@ -5,13 +5,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import io.opencelium.core.connector.values.ConnectorValues;
 
-/**
- * The JSON form of the proxy of a connector in the read form: the mode, and for the mode {@code own} the proxy URL, the
- * proxy username when there is one, and {@code ****} in place of a kept proxy password. A field without a value is not
- * in the body.
- *
- * @param mode     the mode: {@code inherit}, {@code own} or {@code none}
- */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @Schema(name = "ConnectorProxy", description = "The proxy of a connector in the read form. A field without a value is"
 		+ " not in the body.")

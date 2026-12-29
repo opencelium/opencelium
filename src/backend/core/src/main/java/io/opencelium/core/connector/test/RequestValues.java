@@ -10,27 +10,15 @@ import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.core.connector.store.ConnectorForTest;
 import io.opencelium.core.invoker.items.ItemAccess;
 
-/**
- * The values that the Request Builder gets for the test request of a connector, by the items that the invoker has now:
- * the config with the access of each item, the text of each public item, and a supplier of the text of each other item.
- * The config is the one that gave the accepted addresses of the connector, so that an item whose value is in the secret
- * storage counts as protected here too and no secret takes part in an address. The stored text of an item that the
- * config marks as protected belongs to the protected values. An item that the config marks as private has no stored
- * value: the Request Builder makes its value from the text that the config gives it.
- *
- * @param protectedValues gives the text of each protected item, by item name, and decrypts the secrets of the connector
- *                        only when it is called
- */
 record RequestValues(List<ConfigItem> config, Map<String, String> publicValues,
 		Supplier<Map<String, String>> protectedValues) {
 
 	public RequestValues {
 		config = List.copyOf(config);
-		// Not Map.copyOf: an OpenCelium user can choose many names with 1 hash code, and only a HashMap stays fast then.
+		// Not Map.copyOf: it is very slow with many names of 1 hash code, which an OpenCelium user can choose.
 		publicValues = Collections.unmodifiableMap(new HashMap<>(publicValues));
 	}
 
-	/** @return the values for the Request Builder; it decrypts no secret */
 	static RequestValues of(List<ConfigItem> config, ConnectorForTest connector) {
 		Map<String, String> texts = connector.values().texts();
 		Map<String, String> publicValues = new HashMap<>();
@@ -54,7 +42,7 @@ record RequestValues(List<ConfigItem> config, Map<String, String> publicValues,
 		});
 	}
 
-	/** Only the counts: a value can be an address or a credential of an external system. */
+	/** Only the counts: a log line can show this text, and a value can be an address of an external system. */
 	@Override
 	public String toString() {
 		return "RequestValues[items=" + config.size() + ", publicValues=" + publicValues.size() + "]";

@@ -14,15 +14,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * Answers a request body of a connector endpoint that core cannot read: a body above the limit of
- * {@link ConnectorBodyLimitAdvice}, a body that the JSON parser refuses, and a body that is not JSON. The text of the
- * parser can quote a value of the body, for example a credential without quotes, and the default handler of Spring
- * writes it to the log. So the response and the log line hold a fixed text only.
- * <p>
- * A body above the limit and a body that fails to read are both a {@link HttpMessageNotReadableException}. The
- * limit gives an {@link IOException}, which stays in the chain of the causes, and the JSON parser gives no
- * {@link IOException} for a text that it refuses. It has the first order, so no other advice handles these exceptions
- * before it.
+ * The text of the JSON parser can quote a value of the body, for example a credential, and the default handler of
+ * Spring writes it to the log. So the response and the log line here have a fixed text only.
  */
 @RestControllerAdvice(basePackages = "io.opencelium.core.connector")
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -40,6 +33,7 @@ final class ConnectorBodyRefusalAdvice {
 		return refuse(ConnectorError.UNSUPPORTED_MEDIA_TYPE);
 	}
 
+	/** The size limit gives an {@link IOException}, and the JSON parser gives none for a text that it refuses. */
 	private static boolean readFailed(Throwable refusal) {
 		for (Throwable cause = refusal.getCause(); cause != null; cause = cause.getCause()) {
 			if (cause instanceof IOException) {

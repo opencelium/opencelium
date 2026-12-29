@@ -25,28 +25,6 @@ import io.opencelium.core.connector.shared.ConnectorBodyLimitAdvice;
 import io.opencelium.core.connector.shared.ConnectorError;
 import io.opencelium.core.connector.store.ConnectorService;
 
-/**
- * The endpoints that delete a connector of an OpenCelium user: the delete of 1 connector and the delete of a list of
- * connectors. Each endpoint makes 1 call of {@link ConnectorService}, which holds the rules, and changes the result
- * into a response. A session JWT is sufficient. A delete needs the access level {@code delete} on the connector, which
- * the owner and the tenant admin have, and it takes no header {@code If-Match}. The response has the status code 204
- * and no body. A delete also ends the connector session of a connector: it deletes the secrets of its kept values with
- * the secrets of its protected values.
- * <p>
- * An OpenCelium user without an access level on a connector gets the same response as for a key that no connector has:
- * the status code 404 and the error {@code connector-not-found}. An access level that is too low is a refusal of the
- * access control, which the endpoint does not catch, so that the access-denied handler of the security chain answers it
- * with the status code 403 and the error {@code access-denied}. For a list, the field {@code keys} of the 404 names each
- * unknown connector key and the field {@code keys} of the 403 names each connector with an access level that is too
- * low. A list deletes nothing when it has 1 such key.
- * <p>
- * The delete of a list reads its body itself, as bytes: a body larger than 256 KB gets its response from
- * {@code shared.ConnectorBodyRefusalAdvice} before the endpoint reads it, and each other body that is no delete request
- * gets the error {@code invalid-delete-request}, whatever its media type is. Only a header {@code Content-Type} that
- * is no media type at all, for example {@code json}, gets the error {@code unsupported-media-type} from that advice,
- * because Spring cannot choose a reader for the body. The status codes of a list come in this order: 400 of the body
- * form, which core needs to know the keys, then 404, and then 403.
- */
 @RestController
 @Tag(name = "Connector deletes", description = "The delete of 1 connector or of a list of connectors. A delete needs the"
 		+ " access level delete on each connector, and core deletes the secrets of a deleted connector from the secret"
@@ -83,10 +61,6 @@ class ConnectorDeleteController {
 				: ConnectorError.CONNECTOR_NOT_FOUND.response();
 	}
 
-	/**
-	 * A body that is missing or empty is no delete request, as a body of another form. Spring gives no bytes in this
-	 * case, because the parameter of the body is not required.
-	 */
 	@PostMapping(DELETE_PATH)
 	@Operation(summary = "Delete a list of connectors",
 			description = "Deletes each connector of the list with its secrets, also the secrets of the kept values of"
@@ -125,10 +99,6 @@ class ConnectorDeleteController {
 				: ConnectorError.CONNECTOR_NOT_FOUND.response(unknown);
 	}
 
-	/**
-	 * The form of the body of a delete of a list in the OpenAPI document; the endpoint reads the body as a
-	 * {@link DeleteRequest}.
-	 */
 	@Schema(name = "ConnectorDelete", description = "The connectors of a delete.")
 	record DeleteForm(@ArraySchema(minItems = 1, maxItems = ConnectorBodyLimitAdvice.MAX_DELETE_KEYS,
 			arraySchema = @Schema(description = "The connector keys.")) List<String> keys) {

@@ -33,30 +33,6 @@ import io.opencelium.core.connector.shared.ConnectorResponse;
 import io.opencelium.core.connector.shared.FieldRules;
 import io.opencelium.core.connector.shared.ProxyForm;
 
-/**
- * The endpoints that change a connector of an OpenCelium user: the change of its name, its description and its time
- * limit, and the change of its values, its TLS certificate check and its proxy, each with the revision number that the
- * HTTP client read. Each endpoint makes 1 call of {@link ConnectorChangeService}, which holds the rules, and changes
- * the result into a response. A session JWT is sufficient. A change needs the access level {@code edit} on the connector,
- * which the owner and the tenant admin have. An OpenCelium user without an access level on a connector gets the same
- * response as for a key that no connector has. An access level that is too low is a refusal of the access control, which
- * the endpoint does not catch, so that the access-denied handler of the security chain answers it with the status code
- * 403 and the error {@code access-denied}.
- * <p>
- * Each change takes the header {@code If-Match} with the revision number that the HTTP client read, for example
- * {@code "3"}, and the body of the fields that change, with the media type {@code application/merge-patch+json} or
- * {@code application/json}. A body that core cannot read, a body above 256 KB and a body that no JSON converter reads
- * get their response from {@code shared.ConnectorBodyRefusalAdvice}, before core reads the connector. The JSON
- * converter reads each media type with the suffix {@code +json}, so the endpoint itself refuses a body with a media type
- * other than the 2, with the error {@code unsupported-media-type}, before it calls the service. The response has the
- * status code 200, the read form of the changed connector, and the next revision number in the header {@code ETag}. A
- * change that removes the result of the last test of the connector, which is each change of the values and a change of
- * the time limit, also ends the connector session of the connector and deletes the secrets of its kept values.
- * <p>
- * The change of the values also needs the access level {@code view} on the invoker of the connector. Without it, the
- * response is the error {@code invoker-not-found} with the invoker key, before the revision number and the body are
- * examined.
- */
 @RestController
 @Tag(name = "Connector changes", description = "The change of the fields and of the values of a connector. A change"
 		+ " needs the access level edit on the connector and the revision number that the HTTP client read. The change"
@@ -65,10 +41,9 @@ class ConnectorEditController {
 
 	private static final String KEY_PATH = ApiPath.PREFIX + "/connectors/{key}";
 
-	/** The media type of a JSON merge patch, which the change of the fields accepts besides JSON. */
 	private static final String MERGE_PATCH_JSON = "application/merge-patch+json";
 
-	/** The only media types of the body of a change; the JSON converter of Spring also reads each other +json type. */
+	/** The JSON converter of Spring also reads each media type {@code application/*+json}. */
 	private static final List<MediaType> BODY_TYPES = List.of(MediaType.parseMediaType(MERGE_PATCH_JSON),
 			MediaType.APPLICATION_JSON);
 
@@ -78,11 +53,6 @@ class ConnectorEditController {
 		this.changes = changes;
 	}
 
-	/**
-	 * The change of the fields: the body is a JSON merge patch of the name, the description and the time limit, and the
-	 * header {@code If-Match} gives the revision number that the HTTP client read. The status codes come in this order:
-	 * 404 of the connector, 403, 428 and 412 of the revision number, and then 400 of the body.
-	 */
 	@PatchMapping(KEY_PATH)
 	@Operation(summary = "Change the fields of a connector",
 			description = "A JSON merge patch of the connector name, the description and the time limit. A field that"
@@ -138,12 +108,6 @@ class ConnectorEditController {
 		return respond(changes.changeFields(principal, key, IfMatch.of(ifMatch), body));
 	}
 
-	/**
-	 * The change of the values: the body is a JSON merge patch of the values of the items, of the TLS certificate check
-	 * and of the proxy, and the header {@code If-Match} gives the revision number that the HTTP client read. The status
-	 * codes come in this order: 404 of the connector, 403, 404 of the invoker, 428 and 412 of the revision number, and
-	 * then 400 of the body and of the values.
-	 */
 	@PatchMapping(KEY_PATH + "/values")
 	@Operation(summary = "Change the values of a connector",
 			description = "A JSON merge patch of the values of the items, of the TLS certificate check, of the"
@@ -240,10 +204,6 @@ class ConnectorEditController {
 		};
 	}
 
-	/**
-	 * A media type with a parameter, for example a character set, has the same type and subtype. A media type that is
-	 * not valid has none of the accepted ones.
-	 */
 	private static boolean hasBodyType(String contentType) {
 		try {
 			MediaType type = contentType == null ? null : MediaType.parseMediaType(contentType);
@@ -254,15 +214,10 @@ class ConnectorEditController {
 		}
 	}
 
-	/** Spring keeps a value that starts and ends with a quote as it is, so the header gets exactly this text. */
 	private static String strongEntityTag(long revision) {
 		return "\"" + revision + "\"";
 	}
 
-	/**
-	 * The form of the body of a change of the fields in the OpenAPI document; the endpoint reads the body as a
-	 * {@link FieldsChangeBody}.
-	 */
 	@Schema(name = "ConnectorFieldsChange", description = "The fields of a connector that change. A field that is not"
 			+ " in the body stays as it is. The body has no other field.")
 	record FieldsForm(@Schema(description = "The new connector name: " + FieldRules.NAME_MAX_LENGTH + " characters or"
@@ -277,12 +232,6 @@ class ConnectorEditController {
 
 	}
 
-	/**
-	 * The form of the body of a change of the values in the OpenAPI document; the endpoint reads the body as a
-	 * {@link ValuesChangeBody}.
-	 *
-	 * @param values              1 text or null for each item name
-	 */
 	@Schema(name = "ConnectorValuesChange", description = "The values, the TLS certificate check, the acceptance of"
 			+ " the addresses and the proxy of a connector that change. A field that is not in the body stays as it"
 			+ " is. The body has no other field.")
