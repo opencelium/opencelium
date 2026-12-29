@@ -50,7 +50,8 @@ class SettingsServiceFailureTest {
 
 	@Test
 	void changeDeletesTheNewSecretWhenTheUpdateFails() {
-		when(repository.change(anyMap(), anyCollection())).thenThrow(new IllegalStateException("the database is down"));
+		when(repository.change(anyMap(), anyCollection(), anyMap()))
+			.thenThrow(new IllegalStateException("the database is down"));
 
 		assertThatThrownBy(() -> settings.change(Map.of("broker", Map.of("password", "Pass-1"))))
 				.hasMessage("the database is down");
@@ -64,7 +65,8 @@ class SettingsServiceFailureTest {
 		var listSettings = new SettingsService(new SettingRegistry(List.of(ACCOUNTS)), repository, tenantRepository,
 				secrets);
 		when(repository.installationValues()).thenReturn(Optional.empty());
-		when(repository.change(anyMap(), anyCollection())).thenThrow(new IllegalStateException("the database is down"));
+		when(repository.change(anyMap(), anyCollection(), anyMap()))
+			.thenThrow(new IllegalStateException("the database is down"));
 		Map<String, Object> account = new LinkedHashMap<>();
 		account.put("id", "a");
 		account.put("address", "https://a.example.com");
@@ -80,7 +82,8 @@ class SettingsServiceFailureTest {
 
 	@Test
 	void changeKeepsTheCauseWhenTheDeleteOfTheNewSecretAlsoFails() {
-		when(repository.change(anyMap(), anyCollection())).thenThrow(new IllegalStateException("the database is down"));
+		when(repository.change(anyMap(), anyCollection(), anyMap()))
+			.thenThrow(new IllegalStateException("the database is down"));
 		secrets.failDeletes = true;
 
 		assertThatThrownBy(() -> settings.change(Map.of("broker", Map.of("password", "Pass-1"))))
@@ -93,7 +96,7 @@ class SettingsServiceFailureTest {
 	void changeGivesTheNewValuesWhenTheReplacedSecretDoesNotDelete() {
 		Document before = new Document("broker",
 				new Document("password", new Document("owner", "system").append("id", "old-secret")));
-		when(repository.change(anyMap(), anyCollection())).thenReturn(Optional.of(before));
+		when(repository.change(anyMap(), anyCollection(), anyMap())).thenReturn(Optional.of(before));
 		when(repository.installationValues()).thenReturn(Optional.of(new Document("broker",
 				new Document("password", new Document("owner", "system").append("id", "new-secret")))));
 		secrets.failDeletes = true;

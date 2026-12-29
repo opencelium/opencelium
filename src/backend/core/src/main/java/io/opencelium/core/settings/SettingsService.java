@@ -20,6 +20,7 @@ import java.util.stream.Stream;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.bson.Document;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.AccessDeniedException;
 
 import io.opencelium.common.secret.SecretProvider;
@@ -186,9 +187,9 @@ final class SettingsService implements SettingReader {
 			}
 			else if (definition.get().type() == SettingType.LIST) {
 				List<Map<String, Object>> items = itemsOf(value);
-				List<Map<String, ?>> storedItems = documentsIn(storedValue(definition.get(), stored));
-				definition.get().list().keptSecrets(storedItems, items).ifPresentOrElse(
-						kept -> listChanges.put(key, new ListChange(items, kept)),
+				Object storedList = storedValue(definition.get(), stored);
+				definition.get().list().keptSecrets(documentsIn(storedList), items).ifPresentOrElse(
+						kept -> listChanges.put(key, new ListChange(items, kept, storedList)),
 						() -> errors.add(new SettingError(key, Problem.INVALID_VALUE)));
 			}
 			else {
@@ -272,6 +273,9 @@ final class SettingsService implements SettingReader {
 	private Document changeWithSecrets(SettingOwner owner, Map<String, Object> values, Map<String, String> newSecrets,
 			Map<String, ListChange> listChanges, List<String> resets) {
 		List<SecretReference> created = new ArrayList<>();
+		// A parallel change can have deleted a kept secret of the list: the update must not bring back its reference.
+		Map<String, @Nullable Object> expected = new LinkedHashMap<>();
+		listChanges.forEach((key, change) -> expected.put(key, change.stored()));
 		try {
 			newSecrets.forEach((key, secret) -> {
 				SecretReference reference = keep(owner, secret);
@@ -280,7 +284,7 @@ final class SettingsService implements SettingReader {
 			});
 			listChanges.forEach((key, change) -> values.put(key,
 					databaseItems(owner, registry.definition(key).orElseThrow().list(), change, created)));
-			return write(owner, values, resets).orElse(null);
+			return write(owner, values, resets, expected).orElse(null);
 		}
 		catch (RuntimeException ex) {
 			for (SecretReference reference : created) {
@@ -410,10 +414,11 @@ final class SettingsService implements SettingReader {
 		};
 	}
 
-	private Optional<Document> write(SettingOwner owner, Map<String, Object> values, Collection<String> resets) {
+	private Optional<Document> write(SettingOwner owner, Map<String, Object> values, Collection<String> resets,
+			Map<String, @Nullable Object> expected) {
 		return switch (owner) {
-			case INSTALLATION -> repository.change(values, resets);
-			case TENANT -> tenantRepository.change(currentTenant.get(), values, resets);
+			case INSTALLATION -> repository.change(values, resets, expected);
+			case TENANT -> tenantRepository.change(currentTenant.get(), values, resets, expected);
 		};
 	}
 
@@ -446,7 +451,8 @@ final class SettingsService implements SettingReader {
 		return new SettingValue(definition.key(), shown, false);
 	}
 
-	private record ListChange(List<Map<String, Object>> items, Map<String, SecretReference> kept) {
+	private record ListChange(List<Map<String, Object>> items, Map<String, SecretReference> kept,
+			@Nullable Object stored) {
 
 	}
 

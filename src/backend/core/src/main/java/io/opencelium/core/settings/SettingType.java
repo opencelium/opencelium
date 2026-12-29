@@ -3,6 +3,7 @@ package io.opencelium.core.settings;
 import java.util.List;
 
 import io.opencelium.core.config.TerminalText;
+import io.opencelium.core.tenant.json.StoredJson;
 import io.opencelium.execution.request.ProxyAddress;
 
 public enum SettingType {
@@ -31,10 +32,13 @@ public enum SettingType {
 		};
 	}
 
-	/** A line feed or a bidi control could forge a line of a log or of a terminal that shows the value. */
+	/**
+	 * A line feed or a bidi control could forge a line of a log or of a terminal that shows the value. A text that the
+	 * database changes would never again be equal to the value that a change expects.
+	 */
 	private static boolean isText(Object value, int min, int max) {
 		return value instanceof String text && inside(text.length(), min, max)
-				&& TerminalText.firstControl(text).isEmpty();
+				&& TerminalText.firstControl(text).isEmpty() && StoredJson.keepsText(text);
 	}
 
 	private static boolean inside(long value, int min, int max) {
