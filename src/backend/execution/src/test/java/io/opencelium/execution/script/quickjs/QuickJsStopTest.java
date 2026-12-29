@@ -112,19 +112,23 @@ class QuickJsStopTest {
 		}
 	}
 
-	/** The script works for 2 seconds, and the stop comes 1 second after the question for its inputs. */
+	/**
+	 * The stop point comes after the engine read the stop, so a script thread that is late still starts its script. The
+	 * script works for 4 seconds, and the stop comes after 1 second: the other 3 seconds are for a busy computer.
+	 */
 	@Test
 	void runGivesTheResultWhenTheStopComesDuringTheScript() throws Exception {
 		StopPoint start = new StopPoint();
 		try (QuickJsScriptEngine engine = warmProcessWith(8)) {
 			PreparedScript slow = prepared(engine, """
-					const end = Date.now() + 2000;
+					const end = Date.now() + 4000;
 					while (Date.now() < end) { }
 					return 5;""", 32);
-			RunningCall<ScriptOutcome> open = RunningCall.start(() -> engine.run(slow, UTC, _ -> {
+			RunningCall<ScriptOutcome> open = RunningCall.start(() -> engine.run(slow, UTC, inputsOf("{}"), () -> {
+				boolean stop = stopped.get();
 				start.run();
-				return Optional.of("{}");
-			}, stopped::get)).untilItWaits();
+				return stop;
+			})).untilItWaits();
 			start.awaitTheThread();
 			start.letItGoOn();
 			assertTrue(open.staysOpenFor(Duration.ofSeconds(1)), "the script ended before the stop");

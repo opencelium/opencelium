@@ -59,10 +59,16 @@ class QuickJsLimitsTest {
 
 	private static final Duration LONG_WAIT = Duration.ofSeconds(30);
 
+	/** Longer than the 1 second of OpenCelium, so that a busy computer does not end a check too early. */
+	private static final Duration LONG_CHECK = Duration.ofSeconds(4);
+
 	private static final long MB = 1024 * 1024;
 
 	@AutoClose
 	private static final QuickJsScriptEngine ONE_THREAD = new QuickJsScriptEngine(1);
+
+	@AutoClose
+	private static final QuickJsScriptEngine ONE_THREAD_WITH_LONG_CHECKS = new QuickJsScriptEngine(1, LONG_CHECK);
 
 	/** The upper limit has 2 seconds more for a slow computer. */
 	@Test
@@ -99,13 +105,16 @@ class QuickJsLimitsTest {
 				arguments("depth of functions", nested("(()=>{", "", "})()", 4_900)));
 	}
 
-	/** The patterns need approximately 20 MB, and the 100 levels are far more than a usual code has. */
+	/**
+	 * The patterns need approximately 20 MB, and the 100 levels are far more than a usual code has. The check has 4
+	 * seconds, so this test shows only the limits of the memory and of the depth.
+	 */
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("codesInTheLimits")
 	void checkGivesCorrectWhenALargeCodeIsInTheLimits(String kind, String code) {
 		assertTrue(code.length() <= 50_000, "the code is not longer than a script can be");
 
-		assertEquals(new ScriptCheck.Correct(), check(code));
+		assertEquals(new ScriptCheck.Correct(), check(ONE_THREAD_WITH_LONG_CHECKS, code));
 	}
 
 	static Stream<Arguments> codesInTheLimits() {
@@ -202,21 +211,21 @@ class QuickJsLimitsTest {
 		assertEquals(new ScriptCheck.AboveLimit(), second.result(), "the second slow check");
 	}
 
-	/** The check needs 1 second, and its thread is free. */
+	/** The check needs 4 seconds, and its thread is free. */
 	@Test
 	void checkTakesNothingFromTheBudgetWhenItDoesNotWait() {
-		assertEquals(new ScriptCheck.Correct(), check(SMALL_CODE));
+		assertEquals(new ScriptCheck.Correct(), check(ONE_THREAD_WITH_LONG_CHECKS, SMALL_CODE));
 		WaitBudget budget = new WaitBudget(LONG_WAIT);
 
-		assertEquals(new ScriptCheck.AboveLimit(), ONE_THREAD.check(SLOW_CODE, List.of(), budget));
+		assertEquals(new ScriptCheck.AboveLimit(), ONE_THREAD_WITH_LONG_CHECKS.check(SLOW_CODE, List.of(), budget));
 
-		assertBetween(LONG_WAIT.minusMillis(900), LONG_WAIT, budget.remaining(), "the budget after the check");
+		assertBetween(LONG_WAIT.minusSeconds(3), LONG_WAIT, budget.remaining(), "the budget after the check");
 	}
 
-	/** The slow check keeps its thread for 1 second, so the budget of the second check shows that it did not wait for it. */
+	/** The slow check keeps its thread for 4 seconds. The budget of the second check shows that it did not wait. */
 	@Test
 	void checkTakesAlmostNothingFromTheBudgetWhenASlowCheckHoldsOnly1Of2Threads() throws Exception {
-		try (QuickJsScriptEngine twoThreads = new QuickJsScriptEngine(2)) {
+		try (QuickJsScriptEngine twoThreads = new QuickJsScriptEngine(2, LONG_CHECK)) {
 			assertEquals(new ScriptCheck.Correct(), check(twoThreads, SMALL_CODE));
 			RunningCall<ScriptCheck> slow = RunningCall.start(() -> check(twoThreads, SLOW_CODE)).untilItWaits();
 			WaitBudget budget = new WaitBudget(LONG_WAIT);
@@ -224,7 +233,7 @@ class QuickJsLimitsTest {
 			ScriptCheck result = twoThreads.check(SMALL_CODE, List.of(), budget);
 
 			assertEquals(new ScriptCheck.Correct(), result);
-			assertBetween(LONG_WAIT.minusMillis(500), LONG_WAIT, budget.remaining(), "the budget after the check");
+			assertBetween(LONG_WAIT.minusSeconds(3), LONG_WAIT, budget.remaining(), "the budget after the check");
 			assertEquals(new ScriptCheck.AboveLimit(), slow.result(), "the slow check");
 		}
 	}

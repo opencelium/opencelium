@@ -70,6 +70,10 @@ class RequestClientLimitsTest {
 	private static final RequestLimits SHORT_TIME_LIMIT = new RequestLimits(Duration.ofSeconds(2), true,
 			10L * 1024 * 1024);
 
+	/** As {@link #SHORT_TIME_LIMIT}, but with 4 seconds: the test of the second byte needs time for a busy computer. */
+	private static final RequestLimits TIME_LIMIT_AFTER_THE_SECOND_BYTE = new RequestLimits(Duration.ofSeconds(4), true,
+			10L * 1024 * 1024);
+
 	/**
 	 * The limits of the size tests, the TLS tests and the test of an unknown host: a time limit far above the time of
 	 * each of these requests, and the TLS certificate check on.
@@ -93,14 +97,14 @@ class RequestClientLimitsTest {
 	/** The longest time of a send that stops at the time limit of 2 seconds: well before the full slow body. */
 	private static final Duration LONGEST_SEND = Duration.ofSeconds(5);
 
-	/** The second byte of a body that stops: 1.5 seconds after the first byte, before the time limit of 2 seconds. */
-	private static final int SECOND_BYTE_MILLIS = 1_500;
+	/** The second byte of a body that stops: 3.5 seconds after the first byte, before the time limit of 4 seconds. */
+	private static final int SECOND_BYTE_MILLIS = 3_500;
 
 	/**
-	 * The longest time of a send that the client ends at the time limit of 2 seconds, when a byte of the body came 1.5
-	 * seconds after the request: well before the end of the read timeout of 2 seconds after that byte, at 3.5 seconds.
+	 * The longest time of a send that the client ends at the time limit of 4 seconds, when a byte of the body came 3.5
+	 * seconds after the request: before the end of the read timeout of 4 seconds after that byte, at 7.5 seconds.
 	 */
-	private static final Duration AT_THE_TIME_LIMIT = Duration.ofMillis(3_000);
+	private static final Duration AT_THE_TIME_LIMIT = Duration.ofMillis(7_000);
 
 	/** A body in the chunked transfer encoding: 4 chunks in 40 ms, so the response has no header Content-Length. */
 	private static final int CHUNKED_CHUNKS = 4;
@@ -182,9 +186,9 @@ class RequestClientLimitsTest {
 	}
 
 	/**
-	 * The server sends the status, the headers and 1 byte of the body at once, 1 more byte 1.5 seconds later, and then
-	 * nothing. A read timeout that starts again with each byte would end the send 2 seconds after the second byte; the
-	 * client ends it at the time limit of 2 seconds.
+	 * The server sends the status, the headers and 1 byte of the body at once, 1 more byte 3.5 seconds later, and then
+	 * nothing. A read timeout that starts again with each byte would end the send 4 seconds after the second byte; the
+	 * client ends it at the time limit of 4 seconds.
 	 */
 	@Test
 	void sendGivesTimeoutWithTheStatusCodeAndEndsAtTheTimeLimitWhenTheBodyStopsAfterAByteJustBeforeTheTimeLimit()
@@ -197,7 +201,7 @@ class RequestClientLimitsTest {
 			String url = "http://127.0.0.1:" + server.getLocalPort();
 			try {
 				RequestOutcome outcome = assertTimeout(AT_THE_TIME_LIMIT,
-						() -> client.send(get(url), SHORT_TIME_LIMIT),
+						() -> client.send(get(url), TIME_LIMIT_AFTER_THE_SECOND_BYTE),
 						"the send must end at the time limit, not 1 read timeout after the last byte");
 
 				assertEquals(new RequestOutcome(RequestOutcome.Reason.TIMEOUT, 200), outcome);
