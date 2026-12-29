@@ -66,7 +66,8 @@ import static org.mockito.BDDMockito.willThrow;
  * <p>
  * Core keeps the value as exactly 1 encrypted secret of the tenant. No document holds the value as a text, and the
  * document of the global variable names only the secret ID. No log line and no error response holds the value. A
- * refused or a failed make leaves no global variable and no secret.
+ * refused make leaves no global variable and no secret. An error of the database at the write of the global variable
+ * leaves the secret, because the database can have written the global variable that names it.
  * <p>
  * The value of a secret is a text of 1 character or more, but not {@code ****}. A secret without an address, and an
  * address without {@code secret}, get the status code 400 and the error {@code invalid-global-variable}, whose field
@@ -423,7 +424,7 @@ class SecretGlobalVariableTest {
 
 	/** The database refuses the description of the test with a rule of the collection. */
 	@Test
-	void makeGivesMakeFailedAndLeavesNoSecretWhenTheDatabaseRefusesTheVariable(CapturedOutput output) {
+	void makeGivesMakeFailedAndKeepsTheSecretWhenTheWriteOfTheVariableStopsWithAnError(CapturedOutput output) {
 		LoggedInUser sender = logInAMember();
 		makeASecret(sender, marker());
 		long variablesBefore = variablesOf(sender);
@@ -443,7 +444,9 @@ class SecretGlobalVariableTest {
 
 		LoginRequests.assertProblem(make, HttpStatus.INTERNAL_SERVER_ERROR, "make-failed");
 		assertThat(variablesOf(sender)).as("the global variables of the sender").isEqualTo(variablesBefore);
-		assertThat(storage.secretIds()).as("the secrets of the tenant").isEqualTo(secretsBefore);
+		assertThat(storage.secretIds()).as("the secrets of the tenant")
+			.containsAll(secretsBefore)
+			.hasSize(secretsBefore.size() + 1);
 		assertThat(output.getAll()).as("the log").doesNotContain(value);
 	}
 

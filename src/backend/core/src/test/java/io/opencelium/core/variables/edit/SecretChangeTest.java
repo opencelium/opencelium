@@ -73,9 +73,11 @@ import static org.mockito.BDDMockito.willThrow;
  * any more has no address and no secret, and its value is in its document. A global variable that becomes secret needs
  * a value and an address, so core never moves the value of before into the secret storage.
  * <p>
- * A change that core refuses, or that fails, changes nothing: the global variable names the same secret, the secret
- * storage has the same secrets, and the secret has the same value. This also applies when another request changes or
- * deletes the global variable, or lowers the access level, while the body arrives. A delete removes the secret too.
+ * A change that core refuses, and a change whose new secret does not store, change nothing: the global variable names
+ * the same secret, the secret storage has the same secrets, and the secret has the same value. This also applies when
+ * another request changes or deletes the global variable, or lowers the access level, while the body arrives. A delete
+ * removes the secret too. An error of the database at the update leaves the new secret, because the database can have
+ * applied the update.
  * <p>
  * Core deletes a secret only when no global variable names it. A secret delete that fails leaves the change or the
  * delete complete, and core writes 1 warning with the global variable key. No log line and no error response holds a
@@ -557,7 +559,7 @@ class SecretChangeTest {
 
 	/** The database refuses the description of the test with a rule of the collection. */
 	@Test
-	void changeGivesChangeFailedAndKeepsTheSecretWhenTheDatabaseRefusesTheChange(CapturedOutput output) {
+	void changeGivesChangeFailedAndKeepsBothSecretsWhenTheUpdateStopsWithAnError(CapturedOutput output) {
 		LoggedInUser owner = logInAMember();
 		SecretVariable variable = makeASecret(owner, ADDRESS);
 		Snapshot before = snapshotOf(variable);
@@ -574,7 +576,10 @@ class SecretChangeTest {
 		}
 
 		LoginRequests.assertProblem(change, HttpStatus.INTERNAL_SERVER_ERROR, "change-failed");
-		assertUnchanged(variable, before);
+		assertThat(storage.variable(variable.key())).as("the stored global variable").isEqualTo(before.variable());
+		assertThat(storage.secretIds()).as("the secrets of the tenant")
+			.containsAll(before.secretIds())
+			.hasSize(before.secretIds().size() + 1);
 		assertThat(output.getAll()).as("the log").doesNotContain(newValue, variable.value());
 	}
 

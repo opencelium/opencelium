@@ -70,10 +70,9 @@ import static org.mockito.Mockito.never;
  * The make of a connector from its body as the JSON form gives it, not examined yet.
  * <p>
  * The secrets of a make. Core keeps each protected value as 1 secret of the tenant of the owner, before it inserts the
- * connector, and it zeroes the bytes of each value after its write, also after a write that fails. A make that stops
- * after a secret write keeps no secret: when the second secret write fails, core deletes the first secret and inserts
- * no connector, and when the insert meets a connector name of the owner, core deletes the new secrets and gives the
- * result of a name in use.
+ * connector, and it zeroes the bytes of each value after its write, also after a write that fails. When the
+ * second secret write fails, core deletes the first secret and inserts no connector. When the insert meets a connector
+ * name of the owner, core deletes the new secrets and gives the result of a name in use.
  * <p>
  * Core examines the body against the body table itself, and a make with a field that breaks a rule of the body table
  * writes no secret. A JSON {@code null} in an optional field means that the body does not give the field, and in a

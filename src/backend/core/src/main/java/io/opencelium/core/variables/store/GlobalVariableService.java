@@ -54,10 +54,10 @@ import io.opencelium.core.variables.use.WorkflowKeyAccess;
  * <p>
  * The value of a secret global variable is 1 secret of the tenant, and the document holds only its secret ID. No
  * operation decrypts a secret, and each read form shows the mask. A write keeps a new secret before the document that
- * names it. It deletes a new secret when the write of the document keeps nothing or fails, a replaced or removed secret
- * after the change, and the secret of a deleted global variable after the delete. When core stops between 2 of these
- * steps, or the delete of a secret fails, a secret without a global variable stays in the secret storage, and nothing
- * reads it.
+ * names it. It deletes a new secret when the write of the document is refused, a replaced or removed secret after the
+ * change, and the secret of a deleted global variable after the delete. When core stops between 2 of these steps, when
+ * the write of the document stops with an error, or when the delete of a secret fails, a secret without a global
+ * variable can stay in the secret storage, and nothing reads it.
  * <p>
  * A read finds the global variable with the access condition of the access control, and then asks the access control
  * for the access level, which the read form shows. A key that no global variable of the current tenant has and a global
@@ -145,7 +145,7 @@ public class GlobalVariableService implements SharedResource {
 
 	/**
 	 * Makes a new global variable without an ACL entry. For a secret one, the value goes into the secret storage before
-	 * the document that names it, and it is deleted again when the write of the document keeps nothing.
+	 * the document that names it, and it is deleted again when the name is in use.
 	 *
 	 * @param body  the body of the make, not examined yet
 	 * @return what the make did; core keeps nothing for each result other than {@link MakeResult.Made}
@@ -172,18 +172,13 @@ public class GlobalVariableService implements SharedResource {
 				fields.name(), GlobalVariableDocument.nameKeyOf(fields.name()),
 				fields.secret() ? null : fields.value(), secretId, fields.addresses(), fields.description(),
 				fields.workflows(), List.of(), FIRST_REVISION);
-		boolean kept = false;
 		try {
 			variables.insert(variable);
-			kept = true;
 		}
 		catch (DuplicateKeyException inUse) {
+			// Only here: after another error the database can have applied the write that names the new secret.
+			secrets.delete(owner.tenantId(), key, secretId);
 			return new MakeResult.NameInUse();
-		}
-		finally {
-			if (!kept) {
-				secrets.delete(owner.tenantId(), key, secretId);
-			}
 		}
 		AccessLevel level = access.levelOf(owner.userId(), ruleOf(variable)).orElseThrow();
 		return new MakeResult.Made(viewOf(variable, username, level));
@@ -216,7 +211,7 @@ public class GlobalVariableService implements SharedResource {
 	 * revision number. When the update matches nothing, the service reads the global variable again, so that the result
 	 * tells a global variable that is gone or no longer open to the sender from one with another revision number.
 	 * <p>
-	 * A new secret goes into the secret storage before the update, and it is deleted again when the update keeps nothing.
+	 * A new secret goes into the secret storage before the update, and it is deleted again when the update is refused.
 	 * After the update, the service deletes the secret that the global variable does not name any more.
 	 *
 	 * @param fields   the fields after the change, which the caller examined against the global variable with the revision
@@ -229,19 +224,17 @@ public class GlobalVariableService implements SharedResource {
 	public UpdateResult update(UserPrincipal sender, String key, long revision, GlobalVariableFields fields) {
 		boolean hasNewSecret = fields.secret() && !fields.keepsSecret();
 		String newSecretId = hasNewSecret ? secrets.keep(sender.tenantId(), (String) fields.value()) : null;
-		Optional<GlobalVariableDocument> before = Optional.empty();
+		Optional<GlobalVariableDocument> before;
 		try {
 			before = variables.updateWithAccessByKey(sender.userId(), key, revision, fields, newSecretId);
 		}
 		catch (DuplicateKeyException inUse) {
+			// Only here: after another error the database can have applied the write that names the new secret.
+			secrets.delete(sender.tenantId(), key, newSecretId);
 			return new UpdateResult.NameInUse();
 		}
-		finally {
-			if (before.isEmpty()) {
-				secrets.delete(sender.tenantId(), key, newSecretId);
-			}
-		}
 		if (before.isEmpty()) {
+			secrets.delete(sender.tenantId(), key, newSecretId);
 			// Throws when the access level of the sender dropped below edit after the read.
 			return readForChange(sender, key).isPresent() ? new UpdateResult.RevisionMismatch()
 					: new UpdateResult.NotFound();

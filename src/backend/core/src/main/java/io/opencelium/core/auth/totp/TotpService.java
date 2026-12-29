@@ -325,23 +325,16 @@ final class TotpService {
 
 	/**
 	 * Makes a new TOTP secret and puts its reference into the user document in place of the unconfirmed one. The
-	 * new secret stays only when the update changed the user, and the replaced secret is deleted after that update.
+	 * new secret is deleted when the update did not change the user, and the replaced one after an update that did. An
+	 * update that stops with an error can have changed the user, so the 2 secrets stay then.
 	 *
 	 * @return the new TOTP secret, or nothing when the user changed since the read
 	 */
 	private Optional<NewTotpSecret> replaceSetupSecret(UserPrincipal principal, UserAccount user) {
 		SecretReference replaced = user.totp() == null ? null : user.totp().secret();
 		NewTotpSecret created = totpSecrets.create(principal.tenantId(), user.username());
-		boolean started = false;
-		try {
-			started = userTotp.startTotpSetup(user.id(), replaced, created.reference());
-		}
-		finally {
-			if (!started) {
-				deleteQuietly(created.reference(), "The TOTP secret " + created.reference());
-			}
-		}
-		if (!started) {
+		if (!userTotp.startTotpSetup(user.id(), replaced, created.reference())) {
+			deleteQuietly(created.reference(), "The TOTP secret " + created.reference());
 			return Optional.empty();
 		}
 		if (replaced != null) {

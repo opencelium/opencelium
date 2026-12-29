@@ -15,6 +15,7 @@ import org.bson.Document;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
@@ -177,16 +178,30 @@ class ConnectorSessionServiceTest {
 	}
 
 	@Test
-	void keepDeletesItsNewSecretsAndThrowsWhenTheUpdateFails() {
+	void keepKeepsItsNewSecretsAndThrowsWhenTheUpdateStopsWithAnError() {
 		aStoredConnector(null);
-		willThrow(new IllegalStateException("the database is down")).given(connectors)
+		willThrow(new DataAccessResourceFailureException("the connection broke")).given(connectors)
 			.updateSession(any(), any(), anyLong(), any(), any());
 
 		assertThatThrownBy(() -> service.keep(SENDER, tested(), INVOKER_REVISION,
 				Map.of("accessToken", new KeptValue("Token-1", NOW.plusSeconds(60)))))
+			.isExactlyInstanceOf(DataAccessResourceFailureException.class);
+
+		assertThat(secrets.kept).as("the secrets that the storage keeps").containsValue("Token-1");
+	}
+
+	@Test
+	void keepDeletesTheFirstNewSecretAndMakesNoUpdateWhenTheSecondSecretWriteFails() {
+		aStoredConnector(null);
+		secrets.failingStore = 2;
+		Instant end = NOW.plusSeconds(60);
+
+		assertThatThrownBy(() -> service.keep(SENDER, tested(), INVOKER_REVISION,
+				Map.of("accessToken", new KeptValue("Token-1", end), "sessionId", new KeptValue("Session-1", end))))
 			.isExactlyInstanceOf(IllegalStateException.class);
 
-		assertThat(secrets.kept).as("the secrets that the storage keeps").isEmpty();
+		assertThat(secrets.writes).as("the writes in their order").containsExactly("store:secret-1", "delete:secret-1");
+		verify(connectors, never()).updateSession(any(), any(), anyLong(), any(), any());
 	}
 
 	@Test
@@ -381,9 +396,15 @@ class ConnectorSessionServiceTest {
 		/** The ID of a secret whose delete fails. */
 		private String failingDelete;
 
+		/** The number of the store that fails, from 1; 0 for no failure. */
+		private int failingStore;
+
 		@Override
 		public SecretReference store(TenantId owner, byte[] plaintext) {
 			plaintexts.add(plaintext);
+			if (plaintexts.size() == failingStore) {
+				throw new IllegalStateException("The secret storage refuses the secret.");
+			}
 			String id = "secret-" + (plaintexts.size());
 			kept.put(id, new String(plaintext, StandardCharsets.UTF_8));
 			writes.add("store:" + id);

@@ -70,12 +70,11 @@ import io.opencelium.core.user.UsernameLookup;
  * values, which the read and the responses show. The writes go in 1 order: each protected value and the proxy password
  * of the field {@code proxy}, when the body gives one, becomes 1 secret of the tenant of the owner, and then the
  * connector document is inserted with its proxy. A read thus never finds a connector without its credentials. The bytes
- * of each value are zeroed after its write, also after a write that fails. A make that stops after a secret write
- * deletes the secrets that it wrote: when a secret write fails, it deletes the earlier secrets and inserts nothing, and
- * when the insert meets a connector name of the owner, which the unique index of the database refuses also for 2 makes
- * at the same time, it deletes all new secrets. A make that core stops between the last secret write and the insert,
- * for example by a crash, leaves ciphertexts that no connector refers to. They give no access, and no operation reads
- * them.
+ * of each value are zeroed after its write, also after a write that fails. When a secret write fails, the make deletes
+ * the earlier secrets and inserts nothing. When the insert meets a connector name of the owner, which the unique index
+ * of the database refuses also for 2 makes at the same time, the make deletes all new secrets. An insert that stops
+ * with another error, and a crash of core before the insert, can leave ciphertexts that no connector refers to. They
+ * give no access, and no operation reads them.
  * <p>
  * A make with {@code tlsCertificateCheck} set to {@code false} writes 1 warning after the insert. A refused make
  * writes none. The warning has the connector key, the connector name in quotes and the username of the owner. The
@@ -824,10 +823,9 @@ public final class ConnectorService implements SharedResource {
 		}
 		Map<String, String> secretIdsByItem = secretIdsByItem(stored.values());
 		List<SecretReference> written = new ArrayList<>();
+		List<StoredValue> changed = new ArrayList<>();
 		StoredProxy changedProxy = null;
-		Optional<ConnectorDocument> before;
 		try {
-			List<StoredValue> changed = new ArrayList<>();
 			accepted.publicValues().forEach((item, text) -> changed.add(new StoredValue(item, text, null)));
 			accepted.keptSecrets().forEach(item -> changed.add(new StoredValue(item, null, secretIdsByItem.get(item))));
 			accepted.newSecrets().forEach((item, value) -> {
@@ -838,9 +836,6 @@ public final class ConnectorService implements SharedResource {
 			if (proxy != null) {
 				changedProxy = storedProxyOf(proxy, storedProxySecretId(stored), sender.tenantId(), written);
 			}
-			before = connectors.updateValues(sender.userId(), stored.id(), stored.revision(), changed,
-					tlsCertificateCheck, accepted.addresses(), changedProxy, stored.owner(),
-					accepted.givesEachKeptCredential());
 		}
 		catch (RuntimeException failure) {
 			try {
@@ -851,6 +846,10 @@ public final class ConnectorService implements SharedResource {
 			}
 			throw failure;
 		}
+		// Not in the try above: after an error the database can have applied the write that names the new secrets.
+		Optional<ConnectorDocument> before = connectors.updateValues(sender.userId(), stored.id(), stored.revision(),
+				changed, tlsCertificateCheck, accepted.addresses(), changedProxy, stored.owner(),
+				accepted.givesEachKeptCredential());
 		if (before.isEmpty()) {
 			deleteSecrets(written);
 			// Throws when the access level of the sender dropped below edit after the read.
@@ -930,10 +929,9 @@ public final class ConnectorService implements SharedResource {
 		}
 		String key = newKey();
 		List<SecretReference> written = new ArrayList<>();
+		List<StoredValue> stored = new ArrayList<>();
 		StoredProxy proxy;
-		boolean inserted;
 		try {
-			List<StoredValue> stored = new ArrayList<>();
 			accepted.publicValues().forEach((item, text) -> stored.add(new StoredValue(item, text, null)));
 			accepted.protectedValues().forEach((item, value) -> {
 				SecretReference reference = storeSecret(owner.tenantId(), value);
@@ -941,10 +939,6 @@ public final class ConnectorService implements SharedResource {
 				stored.add(new StoredValue(item, null, reference.id()));
 			});
 			proxy = storedProxyOf(table.proxy(), null, owner.tenantId(), written);
-			inserted = insert(new ConnectorDocument(key, owner.tenantId().value(), owner.userId(), table.name(),
-					ConnectorDocument.nameKeyOf(table.name()), table.description(), table.invoker(),
-					table.timeoutSeconds(), table.tlsCertificateCheck(), proxy, stored, addresses, null, List.of(),
-					FIRST_REVISION));
 		}
 		catch (RuntimeException failure) {
 			try {
@@ -955,6 +949,11 @@ public final class ConnectorService implements SharedResource {
 			}
 			throw failure;
 		}
+		// Not in the try above: after an error the database can have applied the write that names the new secrets.
+		boolean inserted = insert(new ConnectorDocument(key, owner.tenantId().value(), owner.userId(), table.name(),
+				ConnectorDocument.nameKeyOf(table.name()), table.description(), table.invoker(),
+				table.timeoutSeconds(), table.tlsCertificateCheck(), proxy, stored, addresses, null, List.of(),
+				FIRST_REVISION));
 		if (!inserted) {
 			deleteSecrets(written);
 			return new MakeResult.NameInUse();
@@ -970,8 +969,8 @@ public final class ConnectorService implements SharedResource {
 
 	/**
 	 * The stored proxy of a connector after a make or a change. A new proxy password is written as 1 secret of the
-	 * tenant, which the list of written secrets gets, so that the caller deletes it when the connector write is not
-	 * successful. A change that keeps the proxy password gets the secret ID of the stored one.
+	 * tenant, which the list of written secrets gets, so that the caller deletes it when the connector write is
+	 * refused. A change that keeps the proxy password gets the secret ID of the stored one.
 	 *
 	 * @param storedSecretId the secret ID of the stored proxy password; {@code null} for a make and for a connector
 	 *                       without one
