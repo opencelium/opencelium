@@ -1,5 +1,6 @@
 package io.opencelium.core.trigger.cron;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -35,6 +36,32 @@ public final class CronRule {
 		return CronForm.read(text)
 			.map(form -> new CronRule(form, zone))
 			.filter(rule -> !rule.nextTimes(now, 1).isEmpty());
+	}
+
+	/// For a rule that passed [#parse] before. It can have no more time now, for example each February 29 that is a
+	/// Sunday.
+	public static CronRule ofASchedule(String text, ZoneId zone) {
+		return CronForm.read(text)
+			.map(form -> new CronRule(form, zone))
+			.orElseThrow(() -> new IllegalStateException("The cron rule of a schedule has an incorrect form."));
+	}
+
+	/// `first` when the rule has no later time up to the moment. Each step halves the time between the 2, because a rule
+	/// for each second can have millions of times in it.
+	public Instant lastTime(Instant first, Instant until) {
+		Instant last = first;
+		Instant end = until;
+		while (last.isBefore(end)) {
+			Instant middle = last.plusSeconds(Duration.between(last, end).toSeconds() / 2);
+			List<Instant> next = nextTimes(middle, 1);
+			if (next.isEmpty() || next.getFirst().isAfter(until)) {
+				end = middle;
+			}
+			else {
+				last = next.getFirst();
+			}
+		}
+		return last;
 	}
 
 	/// Only the times after the moment and at most 10 years after it, so the list can have fewer times than `most`.

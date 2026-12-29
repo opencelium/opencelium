@@ -27,15 +27,19 @@ import io.opencelium.core.tenant.TenantDocument;
 		partialFilter = "{ reservedWorkflow: { $exists: true } }")
 @CompoundIndex(name = "tenantId_reservedPlace_unique", def = "{ tenantId: 1, reservedPlace: 1 }", unique = true,
 		partialFilter = "{ reservedPlace: { $exists: true } }")
+// Core tries a start again after a crash, and 2 core instances try it at the same time.
+@CompoundIndex(name = "tenantId_startedBySchedule_unique",
+		def = "{ tenantId: 1, 'startedBySchedule.schedule': 1, 'startedBySchedule.dueAt': 1 }", unique = true,
+		partialFilter = "{ 'startedBySchedule.schedule': { $exists: true } }")
 // The fields of the sort come before the last 2 fields, which only leave runs out: the search for the next run must
 // read neither the ended runs nor the runs that wait for their own workflow.
 @CompoundIndex(name = "tenantId_state_turnAt_requestedAt_id_workflowKey_startBefore",
 		def = "{ tenantId: 1, state: 1, turnAt: 1, requestedAt: 1, _id: 1, workflowKey: 1, startBefore: 1 }")
 record RunDocument(@Id String id, String tenantId, String workflowKey, String workflowName, Long workflowRevision,
-		String startedByKind, String startedByUsername, String senderId, String state, Instant requestedAt,
-		Instant startBefore, Instant turnAt, String reservedWorkflow, Integer reservedPlace, Instant startedAt,
-		Instant signOfLife, Instant endedAt, StoredStop stop, Map<String, StoredNode> nodes, List<StoredError> errors)
-		implements TenantDocument {
+		String startedByKind, @Nullable String startedByUsername, @Nullable StoredSchedule startedBySchedule,
+		@Nullable String senderId, String state, Instant requestedAt, Instant startBefore, Instant turnAt,
+		String reservedWorkflow, Integer reservedPlace, Instant startedAt, Instant signOfLife, Instant endedAt,
+		StoredStop stop, Map<String, StoredNode> nodes, List<StoredError> errors) implements TenantDocument {
 
 	static final String COLLECTION = "runs";
 
@@ -46,6 +50,12 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	static final String WORKFLOW_NAME = "workflowName";
 
 	static final String WORKFLOW_REVISION = "workflowRevision";
+
+	static final String STARTED_BY_KIND = "startedByKind";
+
+	static final String SCHEDULE = "startedBySchedule.schedule";
+
+	static final String DUE_AT = "startedBySchedule.dueAt";
 
 	static final String SENDER_ID = "senderId";
 
@@ -79,12 +89,46 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 		errors = errors == null ? List.of() : List.copyOf(errors);
 	}
 
+	static @Nullable String usernameOf(StartedBy startedBy) {
+		return switch (startedBy) {
+			case StartedBy.User user -> user.username();
+			case StartedBy.Schedule _ -> null;
+		};
+	}
+
+	/** Each other kind counts as a user, because only a run of a schedule can get its turn without a sender. */
+	StartedBy toStartedBy() {
+		return StartedBy.Schedule.KIND.equals(startedByKind) ? startedBySchedule.toStartedBy()
+				: StartedBy.user(startedByUsername);
+	}
+
 	/** Without a name, a user ID or an error: a log line can show the text of a record. */
 	@Override
 	public String toString() {
 		return "RunDocument[id=" + id + ", tenantId=" + tenantId + ", workflowKey=" + workflowKey
 				+ ", workflowRevision=" + workflowRevision + ", state=" + state + ", requestedAt=" + requestedAt
 				+ ", startBefore=" + startBefore + "]";
+	}
+
+	record StoredSchedule(String schedule, String name, Instant dueAt) {
+
+		static @Nullable StoredSchedule of(StartedBy startedBy) {
+			return switch (startedBy) {
+				case StartedBy.User _ -> null;
+				case StartedBy.Schedule by -> new StoredSchedule(by.schedule(), by.name(), by.dueAt());
+			};
+		}
+
+		StartedBy toStartedBy() {
+			return StartedBy.schedule(schedule, name, dueAt);
+		}
+
+		/** Without the name: a log line can show the text of a record. */
+		@Override
+		public String toString() {
+			return "StoredSchedule[schedule=" + schedule + ", dueAt=" + dueAt + "]";
+		}
+
 	}
 
 	record StoredStop(String username, Instant requestedAt) {

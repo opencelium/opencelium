@@ -4,6 +4,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 
+import io.opencelium.core.config.SelfHostMode;
 import io.opencelium.execution.script.quickjs.QuickJsScriptEngine;
 
 /**

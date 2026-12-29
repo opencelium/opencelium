@@ -13,9 +13,10 @@ import org.jspecify.annotations.Nullable;
 @Schema(name = "Run", description = "The run record of a run. Each field is in the body, also a field with null.")
 public record RunResponse(@Schema(description = "The run ID.") String run,
 		@Schema(description = "The workflow of the run.") Workflow workflow,
-		@Schema(description = "Who started the run.") Sender startedBy,
-		@Schema(description = "The time of the request that started the run in ISO 8601 and in UTC, for example"
-				+ " 2030-01-02T02:00:00Z.") String requestedAt,
+		@Schema(description = "The OpenCelium user or the schedule that started the run.") Starter startedBy,
+		@Schema(description = "The time of the start in ISO 8601 and in UTC, for example 2030-01-02T02:00:00Z. For an"
+				+ " OpenCelium user, it is the time of the request. For a schedule, it can be later than dueAt.")
+		String requestedAt,
 		@Schema(description = "The latest start time in ISO 8601 and in UTC. A run that did not start before this time is"
 				+ " failed. It is no limit for a run that started. The setting runs.max-wait-minutes at the time of the"
 				+ " start gives the length of the wait.")
@@ -44,10 +45,10 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 		List<Reason> errors) {
 
 	public static RunResponse of(RunView run) {
-		return new RunResponse(run.run(), Workflow.of(run.workflow()),
-				new Sender(run.startedBy().kind(), run.startedBy().username()), run.requestedAt().toString(),
-				run.startBefore().toString(), run.state().text(), textOf(run.startedAt()), textOf(run.endedAt()),
-				Stop.of(run.stop()), Node.of(run.nodes()), run.errors().stream().map(Reason::of).toList());
+		return new RunResponse(run.run(), Workflow.of(run.workflow()), Starter.of(run.startedBy()),
+				run.requestedAt().toString(), run.startBefore().toString(), run.state().text(), textOf(run.startedAt()),
+				textOf(run.endedAt()), Stop.of(run.stop()), Node.of(run.nodes()),
+				run.errors().stream().map(Reason::of).toList());
 	}
 
 	private static String textOf(Instant time) {
@@ -75,10 +76,35 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 
 	}
 
-	@Schema(name = "RunSender", description = "Who started a run.")
-	record Sender(@Schema(description = "The kind of the sender: user, for an OpenCelium user.") String kind,
+	@Schema(name = "RunStarter", description = "The start of a run by an OpenCelium user or by a schedule. The field kind"
+			+ " names the form.", oneOf = { Sender.class, StartingSchedule.class })
+	sealed interface Starter {
+
+		private static Starter of(StartedBy startedBy) {
+			return switch (startedBy) {
+				case StartedBy.User user -> new Sender(user.kind(), user.username());
+				case StartedBy.Schedule schedule -> new StartingSchedule(schedule.kind(), schedule.schedule(),
+						schedule.name(), schedule.dueAt().toString());
+			};
+		}
+
+	}
+
+	@Schema(name = "RunSender", description = "The OpenCelium user who started a run.")
+	record Sender(@Schema(description = "The kind: user, for an OpenCelium user.") String kind,
 			@Schema(description = "The username of the OpenCelium user at the start of the run. It stays after a delete of"
-					+ " the OpenCelium user.") String username) {
+					+ " the OpenCelium user.") String username) implements Starter {
+
+	}
+
+	@Schema(name = "RunSchedule", description = "The schedule that started a run.")
+	record StartingSchedule(@Schema(description = "The kind: schedule, for a schedule.") String kind,
+			@Schema(description = "The schedule key. It stays after a delete of the schedule.") String schedule,
+			@Schema(description = "The schedule name at the start of the run.") String name,
+			@Schema(description = "The time of the cron rule for this run in ISO 8601 and in UTC, for example"
+					+ " 2030-01-02T01:30:00Z. A schedule starts only 1 run for each time. After a downtime of core, only 1"
+					+ " run starts, and dueAt is then the last time of the schedule up to the start of this run.")
+			String dueAt) implements Starter {
 
 	}
 

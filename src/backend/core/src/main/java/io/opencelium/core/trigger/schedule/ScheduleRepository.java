@@ -1,11 +1,13 @@
 package io.opencelium.core.trigger.schedule;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
@@ -71,6 +73,24 @@ class ScheduleRepository {
 					.and(ScheduleDocument.CRON).is(read.cron())
 					.and(ScheduleDocument.ENABLED).is(read.enabled()),
 				change) > 0;
+	}
+
+	/// Each schedule that is on, with a next time that is not after the moment. Without an access condition, the same as
+	/// [#findByKey].
+	List<ScheduleDocument> findDue(Instant at) {
+		return documents.find(ScheduleDocument.class,
+				where(ScheduleDocument.ENABLED).is(true).and(ScheduleDocument.NEXT_RUN_AT).lte(at));
+	}
+
+	/// The condition has all that gave the new time: a change, a switch or another core instance can write in between, and
+	/// this write must not undo it.
+	void keepNextTime(DueSchedule read, @Nullable Instant nextRunAt) {
+		documents.update(ScheduleDocument.class,
+				where(ScheduleDocument.ID).is(read.key())
+					.and(ScheduleDocument.CRON).is(read.cron())
+					.and(ScheduleDocument.ENABLED).is(true)
+					.and(ScheduleDocument.NEXT_RUN_AT).is(read.nextRunAt()),
+				new Update().set(ScheduleDocument.NEXT_RUN_AT, nextRunAt));
 	}
 
 	/// False when the schedule is gone or off already.

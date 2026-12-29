@@ -3,27 +3,74 @@ package io.opencelium.core.monitoring;
 import java.time.Instant;
 import java.util.Objects;
 
-public record StartedBy(String kind, String username) {
+public sealed interface StartedBy {
 
-	private static final String USER = "user";
+	/** The database, the REST API and the job message have this text. */
+	String kind();
 
-	public StartedBy {
-		Objects.requireNonNull(kind, "kind");
-		Objects.requireNonNull(username, "username");
+	/** Only with {@code true}, a run needs a sender for its turn, and core then examines the lock of this sender. */
+	boolean hasSender();
+
+	static StartedBy user(String username) {
+		return new User(username);
 	}
 
-	public static StartedBy user(String username) {
-		return new StartedBy(USER, username);
+	static StartedBy schedule(String schedule, String name, Instant dueAt) {
+		return new Schedule(schedule, name, dueAt);
 	}
 
-	public static StartedBy schedule(String schedule, String name, Instant dueAt) {
-		throw new UnsupportedOperationException();
+	record User(String username) implements StartedBy {
+
+		static final String KIND = "user";
+
+		public User {
+			Objects.requireNonNull(username, "username");
+		}
+
+		@Override
+		public String kind() {
+			return KIND;
+		}
+
+		@Override
+		public boolean hasSender() {
+			return true;
+		}
+
+		/** Without the username: a log line can show the text of a record. */
+		@Override
+		public String toString() {
+			return "User[]";
+		}
+
 	}
 
-	/** Without the username: a log line can show the text of a record. */
-	@Override
-	public String toString() {
-		return "StartedBy[kind=" + kind + "]";
+	record Schedule(String schedule, String name, Instant dueAt) implements StartedBy {
+
+		static final String KIND = "schedule";
+
+		public Schedule {
+			Objects.requireNonNull(schedule, "schedule");
+			Objects.requireNonNull(name, "name");
+			Objects.requireNonNull(dueAt, "dueAt");
+		}
+
+		@Override
+		public String kind() {
+			return KIND;
+		}
+
+		@Override
+		public boolean hasSender() {
+			return false;
+		}
+
+		/** Without the name, the same as for the username. */
+		@Override
+		public String toString() {
+			return "Schedule[schedule=" + schedule + ", dueAt=" + dueAt + "]";
+		}
+
 	}
 
 }

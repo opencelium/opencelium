@@ -39,14 +39,16 @@ class RunRepository {
 		this.clock = clock;
 	}
 
+	/** {@code false} when the reservation of the workflow or the run of the schedule for the same time refuses the run. */
 	boolean insert(RunDocument run) {
 		try {
 			documents.insert(run);
 			return true;
 		}
 		catch (DuplicateKeyException refused) {
-			// Only the run ID and the reservation are unique here, and 2 equal random run IDs are no practical case.
-			if (run.reservedWorkflow() == null) {
+			// Only the run ID, the reservation and the time of a schedule are unique here, and 2 equal random run IDs are
+			// no practical case.
+			if (run.reservedWorkflow() == null && run.startedBySchedule() == null) {
 				throw refused;
 			}
 			return false;
@@ -97,6 +99,10 @@ class RunRepository {
 			.and(RunDocument.STATE)
 			.in(RunState.WAITING.text(), RunState.RUNNING.text()))
 				|| exists(where(RunDocument.RESERVED_WORKFLOW).is(workflowKey));
+	}
+
+	boolean hasRunOf(String schedule, Instant dueAt) {
+		return exists(where(RunDocument.SCHEDULE).is(schedule).and(RunDocument.DUE_AT).is(dueAt));
 	}
 
 	boolean isReservedByAnotherRun(WaitingRun run) {
@@ -202,14 +208,14 @@ class RunRepository {
 
 	/**
 	 * The search for the next run, the counts and the turn must use the same condition: with a wider search, a run that
-	 * never gets a turn could stay the first one and hold each run after it. The turn needs the user ID of the sender
-	 * and the workflow key.
+	 * never gets a turn could stay the first one and hold each run after it. The turn needs the workflow key, and also
+	 * the user ID of the sender: only a run of a schedule has none.
 	 */
 	private static Criteria canGetItsTurn(Instant at) {
-		return waitsForItsTurn(at).and(RunDocument.SENDER_ID)
-			.ne(null)
-			.and(RunDocument.WORKFLOW_KEY)
-			.type(JsonSchemaObject.Type.stringType());
+		return waitsForItsTurn(at).and(RunDocument.WORKFLOW_KEY)
+			.type(JsonSchemaObject.Type.stringType())
+			.orOperator(where(RunDocument.SENDER_ID).ne(null),
+					where(RunDocument.STARTED_BY_KIND).is(StartedBy.Schedule.KIND));
 	}
 
 	/** The state does not change: the engine decides what the stop prevents. */

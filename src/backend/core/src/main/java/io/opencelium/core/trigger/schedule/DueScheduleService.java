@@ -1,6 +1,7 @@
 package io.opencelium.core.trigger.schedule;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 
 import org.jspecify.annotations.Nullable;
@@ -16,18 +17,24 @@ public class DueScheduleService {
 		this.schedules = schedules;
 	}
 
+	/// The schedule that waits longest comes first.
 	public List<DueSchedule> findDue(Instant at) {
-		throw new UnsupportedOperationException();
+		return schedules.findDue(at)
+			.stream()
+			.map(stored -> new DueSchedule(stored.id(), stored.workflowKey(), stored.name(), stored.cron(),
+					stored.nextRunAt()))
+			.sorted(Comparator.comparing(DueSchedule::nextRunAt))
+			.toList();
 	}
 
 	/// Changes nothing when another write changed the cron rule, the switch or the next time after the read. The next
 	/// time is null when the rule has no more time in the next 10 years.
 	public void keepNextTime(DueSchedule read, @Nullable Instant nextRunAt) {
-		throw new UnsupportedOperationException();
+		schedules.keepNextTime(read, nextRunAt);
 	}
 
 	public void delete(String key) {
-		throw new UnsupportedOperationException();
+		schedules.delete(key);
 	}
 
 }

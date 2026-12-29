@@ -70,7 +70,7 @@ public class RunJobs {
 
 	private RunJob examine(RunAtItsTurn run, WorkflowForStart workflow) {
 		RunCheckResult checked = checks.check(workflow);
-		List<RunError> errors = errorsOf(run.senderId(), checked);
+		List<RunError> errors = errorsOf(run, checked);
 		if (!errors.isEmpty()) {
 			return new RunJob.Refused(workflow.workflow(), errors);
 		}
@@ -93,8 +93,8 @@ public class RunJobs {
 				: new RunJob.Ready(workflow.workflow(), jobMessage);
 	}
 
-	private List<RunError> errorsOf(String senderId, RunCheckResult checked) {
-		if (!access.isSenderLocked(senderId)) {
+	private List<RunError> errorsOf(RunAtItsTurn run, RunCheckResult checked) {
+		if (!run.startedBy().hasSender() || !access.isSenderLocked(run.senderId())) {
 			return checked.errors();
 		}
 		return Stream

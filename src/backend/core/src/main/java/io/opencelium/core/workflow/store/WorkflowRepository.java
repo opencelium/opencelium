@@ -5,11 +5,13 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.bson.Document;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Update;
@@ -24,6 +26,7 @@ import io.opencelium.core.share.move.MovableResources;
 import io.opencelium.core.share.move.NameRevision;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.variables.use.UsingWorkflow;
+import io.opencelium.core.workflow.WorkflowRevision;
 import io.opencelium.core.workflow.shared.SecondStart;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -91,8 +94,17 @@ class WorkflowRepository implements MovableResources {
 	}
 
 	Optional<WorkflowForRun> findForRunWithAccessByKey(String userId, String key) {
+		return findForRun(withAccess(userId, key));
+	}
+
+	/** Without an access condition: only for a start by a trigger, as {@code WorkflowsForRuns} says. */
+	Optional<WorkflowRevision> findRevisionWithoutAccessLevel(String key) {
+		return findForRun(where(WorkflowDocument.ID).is(key)).map(WorkflowForRun::workflow);
+	}
+
+	private Optional<WorkflowForRun> findForRun(Criteria condition) {
 		return documents
-			.findFields(WorkflowDocument.class, withAccess(userId, key), Sort.unsorted(), WorkflowForRun.fields())
+			.findFields(WorkflowDocument.class, condition, Sort.unsorted(), WorkflowForRun.fields())
 			.stream()
 			.findFirst()
 			.map(WorkflowForRun::of);
@@ -105,6 +117,22 @@ class WorkflowRepository implements MovableResources {
 	List<WorkflowTriggerFacts> findTriggerFactsWithAccessByKeys(String userId, Collection<String> keys) {
 		return triggerFactsMatching(
 				new Criteria().andOperator(where(WorkflowDocument.ID).in(keys), access.accessCondition(userId)));
+	}
+
+	/** Without an access condition: only for the timer of the schedules. Null is for a workflow without a choice. */
+	Map<String, @Nullable String> findTimeZoneChoices(Collection<String> keys) {
+		Map<String, @Nullable String> choices = new HashMap<>();
+		documents
+			.findFields(WorkflowDocument.class, where(WorkflowDocument.ID).in(keys), Sort.unsorted(),
+					WorkflowDocument.SETTINGS + "." + StoredSettings.TIME_ZONE)
+			.forEach(fields -> choices.put(fields.getString(WorkflowDocument.ID), timeZoneOf(fields)));
+		return choices;
+	}
+
+	/** No exception for a damaged choice: it would stop the schedules of all workflows of the tenant. */
+	private static @Nullable String timeZoneOf(Document fields) {
+		return fields.get(WorkflowDocument.SETTINGS) instanceof Document settings
+				? Objects.toString(settings.get(StoredSettings.TIME_ZONE), null) : null;
 	}
 
 	List<WorkflowTriggerFacts> findListedTriggerFacts(String userId) {

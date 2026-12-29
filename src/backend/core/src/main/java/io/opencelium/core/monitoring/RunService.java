@@ -17,6 +17,7 @@ import java.util.stream.IntStream;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mapping.MappingException;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,7 @@ import org.springframework.stereotype.Service;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.monitoring.RunDocument.StoredError;
 import io.opencelium.core.monitoring.RunDocument.StoredNode;
+import io.opencelium.core.monitoring.RunDocument.StoredSchedule;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.workflow.WorkflowLookup;
 import io.opencelium.core.workflow.WorkflowRevision;
@@ -69,16 +71,24 @@ public class RunService {
 	/**
 	 * The caller must examine the access of the sender first. With {@code reserve}, the database keeps only 1 of 2 such
 	 * runs at the same time. A run without a reservation does not stop this write: the caller must look for it with
-	 * {@link #hasWaitingOrOpenRun}.
+	 * {@link #hasWaitingOrOpenRun}. The result is also empty when {@link #hasRunOf} is true.
 	 */
-	public Optional<RunView> keepWaiting(String workflowKey, String workflowName, String senderId, StartedBy startedBy,
-			Instant requestedAt, Instant startBefore, boolean reserve) {
+	public Optional<RunView> keepWaiting(String workflowKey, String workflowName, @Nullable String senderId,
+			StartedBy startedBy, Instant requestedAt, Instant startBefore, boolean reserve) {
+		if (startedBy.hasSender()) {
+			Objects.requireNonNull(senderId, "senderId");
+		}
 		RunDocument run = new RunDocument(newRunId(), currentTenant.get().value(), workflowKey, workflowName, null,
-				startedBy.kind(), startedBy.username(), Objects.requireNonNull(senderId, "senderId"),
+				startedBy.kind(), RunDocument.usernameOf(startedBy), StoredSchedule.of(startedBy), senderId,
 				RunState.WAITING.text(), requestedAt.truncatedTo(ChronoUnit.MILLIS),
 				startBefore.truncatedTo(ChronoUnit.MILLIS), null, reserve ? workflowKey : null, null, null, null, null,
 				null, null, List.of());
 		return runs.insert(run) ? Optional.of(viewOf(run)) : Optional.empty();
+	}
+
+	/** Also for a run that ended: a schedule gets only 1 run for each of its times. */
+	public boolean hasRunOf(String schedule, Instant dueAt) {
+		return runs.hasRunOf(schedule, dueAt);
 	}
 
 	private static String newRunId() {
@@ -194,8 +204,8 @@ public class RunService {
 	}
 
 	private static RunAtItsTurn atItsTurn(RunDocument stored) {
-		return new RunAtItsTurn(stored.id(), stored.workflowKey(), stored.senderId(),
-				new StartedBy(stored.startedByKind(), stored.startedByUsername()), stored.startBefore());
+		return new RunAtItsTurn(stored.id(), stored.workflowKey(), stored.senderId(), stored.toStartedBy(),
+				stored.startBefore());
 	}
 
 	public void keepWorkflow(String run, WorkflowRevision workflow) {
@@ -305,8 +315,7 @@ public class RunService {
 			List<RunError> errors) {
 		return new RunView(stored.id(),
 				new WorkflowOfRun(stored.workflowKey(), stored.workflowName(), stored.workflowRevision()),
-				new StartedBy(stored.startedByKind(), stored.startedByUsername()), stored.requestedAt(),
-				stored.startBefore(), state, stored.startedAt(), endedAt,
+				stored.toStartedBy(), stored.requestedAt(), stored.startBefore(), state, stored.startedAt(), endedAt,
 				stored.stop() == null ? null : stored.stop().toStop(), nodes, errors);
 	}
 
