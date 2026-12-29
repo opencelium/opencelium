@@ -43,7 +43,7 @@ final class RunLoops implements LoopExecution {
 		return switch (calculation.items(ofTheLoop.expression(), data.viewOf(loop, rounds), limits)) {
 			case CalculationResult.Calculated<List<?>>(List<?> list, _) -> {
 				data.loopStarted(loop, rounds, list);
-				yield new LoopStart.Rounds(list.size());
+				yield new LoopStart.Rounds(list.size(), 1);
 			}
 			case CalculationResult.Failed<List<?>> failed -> new LoopStart.Failed(
 					List.of(PartErrors.of(BlockErrors.itemsWithoutResult(loop, ofTheLoop.path(), failed))));

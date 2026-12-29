@@ -6,7 +6,7 @@ import io.opencelium.common.transport.ReportedError;
 
 public sealed interface LoopStart {
 
-	record Rounds(int number) implements LoopStart {
+	record Rounds(int number, int concurrency) implements LoopStart {
 
 	}
 

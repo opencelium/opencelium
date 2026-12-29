@@ -4,11 +4,13 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -88,6 +90,8 @@ class RunLoopIntegrationTest {
 	@Autowired
 	MockMvcTester mvc;
 
+	private final List<String> runs = new ArrayList<>();
+
 	@BeforeAll
 	static void startTheExternalSystem() {
 		external = new FakeExternalSystem();
@@ -105,12 +109,19 @@ class RunLoopIntegrationTest {
 		answerWith("""
 				{ "result": [ { "id": 1, "title": "Printer" }, { "id": 2, "title": "Screen" }, { "id": 3, "title": "Mouse" } ] }
 				""");
-		for (int ticket = 1; ticket <= 3; ticket++) {
+		for (int ticket = 1; ticket <= 5; ticket++) {
 			external.server().stubFor(post(urlPathEqualTo(objectOf(ticket)))
 				.willReturn(okJson("{ \"id\": %d }".formatted(9000 + ticket))));
 		}
 		external.server().stubFor(post(urlPathEqualTo(MESSAGES)).willReturn(okJson("{}")));
 		external.server().stubFor(post(urlPathEqualTo(REPORTS)).willReturn(okJson("{}")));
+	}
+
+	/// The run of a failed test can still be open, and the next test must not count its requests.
+	@AfterEach
+	void awaitTheEndOfEachRun() {
+		external.release();
+		runs.forEach(run -> RunRequests.awaitTheEnd(mvc, run));
 	}
 
 	@Test
@@ -278,6 +289,77 @@ class RunLoopIntegrationTest {
 			.containsEntry("state", "completed");
 	}
 
+	@Test
+	void readGives3RunningRequestsAndTheReportHasTheOrderOfTheListWhenTheConcurrencyIs3() {
+		answerWith("""
+				{ "result": [ { "id": 1, "title": "Printer" }, { "id": 2, "title": "Screen" }, { "id": 3, "title": "Mouse" },
+				              { "id": 4, "title": "Phone" }, { "id": 5, "title": "Cable" } ] }
+				""");
+		for (int ticket = 1; ticket <= 5; ticket++) {
+			external.holdAnswersTo(objectOf(ticket));
+		}
+		String run = start(aLoopWithTheConcurrency(3));
+
+		for (int ticket = 1; ticket <= 3; ticket++) {
+			awaitTheRequestTo(objectOf(ticket));
+		}
+		awaitTheExecutions(run, executions(3, 0, 0, 0));
+		assertNumberOfRequests(objectOf(4), 0);
+		external.releaseAnswersTo(objectOf(2));
+		awaitTheRequestTo(objectOf(4));
+		awaitTheExecutions(run, executions(3, 1, 0, 0));
+		assertNumberOfRequests(objectOf(5), 0);
+		external.releaseAnswersTo(objectOf(4));
+		awaitTheRequestTo(objectOf(5));
+		external.release();
+		Map<String, Object> completed = RunRequests.awaitTheEnd(mvc, run);
+
+		assertThat(completed).as("the run record").containsEntry("state", "completed").containsEntry("errors", List.of());
+		assertNodes(completed, Map.of("getTickets_1", DONE_REQUEST, "loop_1", aLoop("done", 5, 5), "createCI_1",
+				inTheLoop("done", 5, 0), "notify_1", inTheLoop("done", 5, 0), "sendReport_1", DONE_REQUEST));
+		assertTheObject(4, "{ \"title\": \"Phone\", \"round\": 3 }");
+		assertTheObject(5, "{ \"title\": \"Cable\", \"round\": 4 }");
+		assertARequestTo(REPORTS, "{ \"cis\": [ 9001, 9002, 9003, 9004, 9005 ] }");
+	}
+
+	/// The open request of the first ticket ends, but `notify_1` does not start, so no round came to its end.
+	@Test
+	void readGivesTheEndOfTheOpenRequestAndTheThirdTicketGetsNoRequestWhenTheRequestOfAnotherOpenRoundFails() {
+		refuse(2);
+		external.holdAnswersTo(objectOf(1));
+		external.holdAnswersTo(objectOf(2));
+		String run = start(aLoopWithTheConcurrency(2));
+		awaitTheRequestTo(objectOf(1));
+		awaitTheRequestTo(objectOf(2));
+
+		external.releaseAnswersTo(objectOf(2));
+		awaitTheExecutions(run, executions(1, 0, 1, 0));
+		external.release();
+		Map<String, Object> failed = RunRequests.awaitTheEnd(mvc, run);
+
+		assertThat(failed).as("the run record").containsEntry("state", "failed");
+		assertThat(singleErrorOf(failed)).containsEntry("alias", "createCI_1")
+			.containsEntry("code", "status-code")
+			.containsEntry("round", List.of(1));
+		assertNodes(failed, Map.of("getTickets_1", DONE_REQUEST, "loop_1", aLoop("stopped", 3, 0), "createCI_1",
+				inTheLoop("failed", 1, 1), "notify_1", NOT_STARTED, "sendReport_1", NOT_STARTED));
+		assertNumberOfRequests(objectOf(3), 0);
+		assertNumberOfRequests(MESSAGES, 0);
+	}
+
+	private static ObjectNode aLoopWithTheConcurrency(int concurrency) {
+		ObjectNode workflow = WorkflowFixture.withALoop();
+		((ObjectNode) workflow.at("/draft/nodes/loop_1")).put("concurrency", concurrency);
+		return workflow;
+	}
+
+	private void awaitTheExecutions(String run, Map<String, Object> ofCreateCi) {
+		await().atMost(LONGEST_WAIT)
+			.untilAsserted(() -> assertThat(nodesOf(RunRequests.readAsTheDefaultAdmin(mvc, run)).get("createCI_1"))
+				.as("the executions of createCI_1")
+				.containsEntry("executions", ofCreateCi));
+	}
+
 	private static Map<String, Object> aLoop(String state, int total, int ended) {
 		return Map.of("state", state, "startedAt", START, "endedAt", START, "rounds",
 				Map.of("total", total, "ended", ended));
@@ -334,7 +416,9 @@ class RunLoopIntegrationTest {
 					.replace("https://api.example.com", external.url())));
 		MvcTestResult start = RunRequests.start(mvc, sessionJwt, key);
 		RunAssertions.assertWaiting(start);
-		return RunRequests.runOf(start);
+		String run = RunRequests.runOf(start);
+		runs.add(run);
+		return run;
 	}
 
 }

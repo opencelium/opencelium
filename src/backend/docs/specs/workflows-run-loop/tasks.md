@@ -23,7 +23,7 @@ When a task is done, its PR replaces the task with its done stub.
   4. The first run needs approximately 18 seconds, and the second run needs approximately 6 seconds.
 - **Size:** approximately 250 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(execution): use a script as the items of a loop
 - **Criteria:** WLO-04 and WLO-05, for a script as `items`

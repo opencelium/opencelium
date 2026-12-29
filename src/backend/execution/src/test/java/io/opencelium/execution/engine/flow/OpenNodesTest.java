@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -19,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.workflow.OrderEntry;
+import io.opencelium.common.workflow.OrderEntry.Loop;
 import io.opencelium.common.workflow.OrderEntry.Parallel;
 import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
@@ -48,9 +48,6 @@ class OpenNodesTest {
 
 	private final FlowFixture flow = new FlowFixture();
 
-	/** The thread of each branch, in the order of the branches. */
-	private final List<Thread> threads = new CopyOnWriteArrayList<>();
-
 	/** The point of each node, which holds it open. */
 	private final Map<String, StopPoint> points = new ConcurrentHashMap<>();
 
@@ -64,7 +61,7 @@ class OpenNodesTest {
 
 		points.get(open.iterator().next()).letItGoOn();
 		awaitStarted(21);
-		awaitTheWaitOfEachOpenBranch();
+		flow.awaitTheRest();
 		assertEquals(21, started().size(), "the nodes with a report of their start after the end of 1 node");
 
 		points.values().forEach(StopPoint::letItGoOn);
@@ -83,7 +80,7 @@ class OpenNodesTest {
 		failing.add(failed);
 
 		points.get(failed).letItGoOn();
-		awaitTheStep("node-ended " + failed + " failed 404");
+		flow.awaitTheStep("node-ended " + failed + " failed 404");
 		points.values().forEach(StopPoint::letItGoOn);
 
 		assertEquals(new FlowEnd(RunEndState.FAILED, List.of(statusCode404(failed))), flow.end());
@@ -177,6 +174,84 @@ class OpenNodesTest {
 		assertEquals(50, flow.steps().stream().filter(step -> step.endsWith(" done 200")).count(), "the done nodes");
 	}
 
+	@Test
+	void walkStartsTheNodeOfAnotherOpenRoundOnlyAfterTheEndOfAnOpenOneWhenALoopHas50OpenRounds() throws Exception {
+		startWithOpenRounds(50, _ -> new NodeOutcome.Done(200));
+
+		Set<String> open = openNodes();
+		assertEquals(20, open.size(), "the open nodes");
+		assertEquals(20, startedInTheLoop().size(), "the nodes with a report of their start");
+
+		points.get(open.iterator().next()).letItGoOn();
+		until(() -> startedInTheLoop().size() >= 21, "21 nodes started");
+		flow.awaitTheRest();
+		assertEquals(21, startedInTheLoop().size(), "the nodes with a report of their start after the end of 1 node");
+
+		points.values().forEach(StopPoint::letItGoOn);
+		assertEquals(COMPLETED, flow.end());
+		assertEquals(50, startedInTheLoop().size(), "the nodes with a report of their start at the end");
+	}
+
+	@Test
+	void walkStartsNoWaitingNodeOfAnOpenRoundAndStopsTheLoopWhenTheNodeOfAnotherRoundFails() throws Exception {
+		Set<String> failing = ConcurrentHashMap.newKeySet();
+		startWithOpenRounds(25, node -> failing.contains(node)
+				? new NodeOutcome.Failed(404, List.of(statusCode404("notify_1"))) : new NodeOutcome.Done(200));
+		Set<String> open = openNodes();
+		assertEquals(20, open.size(), "the open nodes");
+		String failed = open.iterator().next();
+		failing.add(failed);
+
+		points.get(failed).letItGoOn();
+		flow.awaitTheStep("node-ended notify_1 failed 404 loop_1" + failed);
+		points.values().forEach(StopPoint::letItGoOn);
+
+		FlowEnd end = flow.end();
+		assertEquals(RunEndState.FAILED, end.state());
+		assertEquals(List.of(failed), end.errors().stream().map(error -> error.rounds().toString()).toList());
+		assertEquals(open, startedInTheLoop(), "the nodes that started");
+		assertEquals("node-ended loop_1 stopped null", flow.steps().getLast());
+	}
+
+	/** Open rounds or inner LOOPs that keep a place would wait here for all time. */
+	@Test
+	void walkCompletesWhen25OpenRoundsHaveAnOpenLoopBeforeTheFirstNodeStarts() throws Exception {
+		CountDownLatch open = new CountDownLatch(25);
+		StopPoint lists = new StopPoint();
+		flow.loops().with("loop_1", 25, 25).with("loop_2", () -> {
+			open.countDown();
+			lists.run();
+			return new LoopStart.Rounds(1, 1);
+		});
+
+		flow.start(List.of(new Loop("loop_1", List.of(new Loop("loop_2", List.of(new Step("notify_1")))))));
+		await(open);
+		lists.letItGoOn();
+
+		assertEquals(COMPLETED, flow.end());
+		assertEquals(25, startedInTheLoop().size(), "the nodes that started");
+	}
+
+	private void startWithOpenRounds(int rounds, Function<String, NodeOutcome> outcome) {
+		flow.loops().with("loop_1", rounds, rounds);
+		for (int number = 0; number < rounds; number++) {
+			List<Integer> round = List.of(number);
+			points.put(round.toString(),
+					flow.nodes().hold("notify_1", round, () -> outcome.apply(round.toString())));
+		}
+		flow.start(List.of(new Loop("loop_1", List.of(new Step("notify_1")))));
+		until(() -> openNodes().size() >= 20, "20 nodes are open");
+		flow.awaitTheRest();
+	}
+
+	private Set<String> startedInTheLoop() {
+		return flow.steps()
+			.stream()
+			.filter(step -> step.startsWith("node-started notify_1 "))
+			.map(step -> step.substring(step.indexOf('[')))
+			.collect(Collectors.toSet());
+	}
+
 	/** Starts a Parallel with 1 node in each branch, and returns when each branch waits: in its node, or before it. */
 	private void startWithOpenNodes(int branches, Function<String, NodeOutcome> outcome) {
 		startWithOpenNodes(parallelOf(aliases(branches)), outcome);
@@ -184,24 +259,10 @@ class OpenNodesTest {
 
 	/** @param parallel has 1 node in each branch, with the alias of {@link #aliases} */
 	private void startWithOpenNodes(Parallel parallel, Function<String, NodeOutcome> outcome) {
-		int branches = parallel.branches().size();
-		aliases(branches).forEach(alias -> points.put(alias, flow.nodes().hold(alias, () -> outcome.apply(alias))));
-		flow.withThreadsOfTheBranches(work -> {
-			Thread thread = Thread.ofPlatform().daemon().unstarted(work);
-			threads.add(thread);
-			return thread;
-		});
+		aliases(parallel.branches().size())
+			.forEach(alias -> points.put(alias, flow.nodes().hold(alias, () -> outcome.apply(alias))));
 		flow.start(List.of(parallel));
-		until(() -> threads.size() == branches, "each branch has its thread");
-		awaitTheWaitOfEachOpenBranch();
-	}
-
-	private void awaitTheWaitOfEachOpenBranch() {
-		until(() -> threads.stream()
-			.map(Thread::getState)
-			.allMatch(state -> state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING
-					|| state == Thread.State.TERMINATED),
-				"each branch waits or is at its end");
+		flow.awaitTheRest();
 	}
 
 	private Set<String> openNodes() {
@@ -225,10 +286,6 @@ class OpenNodesTest {
 		until(() -> started().size() >= number, number + " nodes started");
 	}
 
-	private void awaitTheStep(String step) {
-		until(() -> flow.steps().contains(step), step);
-	}
-
 	private static List<String> aliases(int number) {
 		return IntStream.range(0, number).mapToObj(i -> "notify_" + i).toList();
 	}
@@ -247,7 +304,7 @@ class OpenNodesTest {
 
 	private static void await(CountDownLatch latch) {
 		try {
-			assertTrue(latch.await(LONGEST_WAIT_SECONDS, TimeUnit.SECONDS), "20 nodes are open together");
+			assertTrue(latch.await(LONGEST_WAIT_SECONDS, TimeUnit.SECONDS), "each node or inner LOOP is open");
 		}
 		catch (InterruptedException ex) {
 			throw new IllegalStateException(ex);

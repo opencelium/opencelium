@@ -198,7 +198,7 @@ public final class Flow {
 		String alias = loop.alias();
 		reports.nodeStarted(run, alias, around);
 		switch (startOf(alias, around)) {
-			case LoopStart.Rounds(int number) -> {
+			case LoopStart.Rounds(int number, int _) -> {
 				reports.loopHasRounds(run, alias, around, number);
 				boolean complete = executeRounds(loop, number, around, pauses);
 				loops.ended(alias, around.numbers());

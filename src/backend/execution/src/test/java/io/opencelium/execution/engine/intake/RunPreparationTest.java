@@ -42,6 +42,7 @@ import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.AN_H
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -422,6 +423,26 @@ class RunPreparationTest {
 		assertEquals(List.of(), errorsOf(WorkflowFixture.withOrder(
 				new Loop("loop_1", List.of(new Step("getTickets_1"), new Loop("loop_2", List.of(new Step("getCI_1"))))),
 				new If("if_1", List.of(), List.of(new Loop("loop_3", List.of(new Step("getCI_2"))))))));
+	}
+
+	@Test
+	void errorsOfAcceptsOnly1To50WhenALoopHasAConcurrency() {
+		assertEquals(List.of(), errorsOf(aLoopWithTheConcurrency("1")));
+		assertEquals(List.of(), errorsOf(aLoopWithTheConcurrency("50")));
+		assertThrows(IllegalStateException.class, () -> errorsOf(aLoopWithTheConcurrency("0")));
+		assertThrows(IllegalStateException.class, () -> errorsOf(aLoopWithTheConcurrency("51")));
+	}
+
+	/** A save accepts none of them. The lowest 32 bits of the large number are 2. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "-1", "4294967298", "2.5", "\"3\"", "true", "null" })
+	void errorsOfThrowsWhenTheConcurrencyOfALoopIsNoWholeNumberOrOutsideItsLimits(String concurrency) {
+		assertThrows(IllegalStateException.class, () -> errorsOf(aLoopWithTheConcurrency(concurrency)));
+	}
+
+	private static WorkflowFixture aLoopWithTheConcurrency(String concurrency) {
+		return WorkflowFixture.withALoop()
+			.withNode("loop_1", "{ \"type\": \"loop\", \"items\": \"[1, 2]\", \"concurrency\": " + concurrency + " }");
 	}
 
 	/** The number of the rounds would show a part of the secret. */

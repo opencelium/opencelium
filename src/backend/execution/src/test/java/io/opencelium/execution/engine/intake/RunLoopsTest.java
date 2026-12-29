@@ -2,7 +2,11 @@ package io.opencelium.execution.engine.intake;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -11,6 +15,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.transport.ReportedError;
+import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.Loop;
 import io.opencelium.common.workflow.OrderEntry.Script;
@@ -20,6 +25,7 @@ import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.engine.flow.Flow;
 import io.opencelium.execution.engine.flow.FlowEnd;
 import io.opencelium.execution.engine.flow.LoopStart;
+import io.opencelium.execution.engine.flow.NodeOutcome;
 import io.opencelium.execution.engine.flow.StopSign;
 import io.opencelium.execution.ocel.ValueAnswer;
 import io.opencelium.execution.ocel.ValueQuestion.ReferenceValue;
@@ -30,6 +36,7 @@ import io.opencelium.execution.testsupport.fake.RecordedReports;
 import io.opencelium.execution.testsupport.fixture.CalculationFixture;
 import io.opencelium.execution.testsupport.fixture.RunFixture;
 import io.opencelium.execution.testsupport.fixture.RunStartFixture;
+import io.opencelium.execution.testsupport.fixture.StopPoint;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.assertValue;
 import static io.opencelium.execution.testsupport.assertion.ReportedErrorAssertions.assertErrors;
@@ -60,7 +67,7 @@ class RunLoopsTest {
 	@Test
 	void startGives1RoundForEachElementWithItsElementAndItsNumberWhenTheItemsAreAList() {
 		try (ExecutionData data = dataOf("[ { \"id\": 7 }, null, \"Printer\" ]", TICKETS)) {
-			assertEquals(new LoopStart.Rounds(3), loopsWith(TICKETS, data).start("loop_1", NO_ROUND));
+			assertEquals(new LoopStart.Rounds(3, 1), loopsWith(TICKETS, data).start("loop_1", NO_ROUND));
 
 			assertValue("{\"id\":7}", ask(data, "createCI_1", List.of(0), ELEMENT));
 			assertValue("0", ask(data, "createCI_1", List.of(0), NUMBER));
@@ -71,11 +78,24 @@ class RunLoopsTest {
 		}
 	}
 
+	@Test
+	void startGivesTheConcurrencyOfEachLoopWhenTheWorkflowHas2Loops() {
+		List<OrderEntry> order = List.of(new Loop("loop_1", List.of(new Loop("loop_2", List.of(new Step("createPort_1"))))));
+		try (ExecutionData data = dataOf(order, Map.of("loop_1", List.of(TICKETS), "loop_2", List.of(TICKETS)),
+				"[ 7, 8 ]")) {
+			RunLoops loops = loopsOf(Map.of("loop_1", readyItems("loop_1", TICKETS, 3), "loop_2",
+					readyItems("loop_2", TICKETS, 50)), data);
+
+			assertEquals(new LoopStart.Rounds(2, 3), loops.start("loop_1", NO_ROUND));
+			assertEquals(new LoopStart.Rounds(2, 50), loops.start("loop_2", List.of(1)));
+		}
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "[]", "null" })
 	void startGives0RoundsWhenTheItemsAreAnEmptyListOrNull(String tickets) {
 		try (ExecutionData data = dataOf(tickets, TICKETS)) {
-			assertEquals(new LoopStart.Rounds(0), loopsWith(TICKETS, data).start("loop_1", NO_ROUND));
+			assertEquals(new LoopStart.Rounds(0, 1), loopsWith(TICKETS, data).start("loop_1", NO_ROUND));
 		}
 	}
 
@@ -135,7 +155,7 @@ class RunLoopsTest {
 			RunLoops loops = loopsWith(Map.of("loop_1", TICKETS, "loop_2", ports), data);
 			loops.start("loop_1", NO_ROUND);
 
-			assertEquals(new LoopStart.Rounds(rounds), loops.start("loop_2", List.of(outer)));
+			assertEquals(new LoopStart.Rounds(rounds, 1), loops.start("loop_2", List.of(outer)));
 
 			assertValue(secondPort, ask(data, "createPort_1", List.of(outer, 1), port));
 		}
@@ -157,6 +177,43 @@ class RunLoopsTest {
 
 			assertErrors(end.errors(), "loop_2 /draft/nodes/loop_2/items missing-value");
 			assertEquals(List.of(1), end.errors().getFirst().rounds());
+		}
+	}
+
+	@Test
+	void aWalkGivesALaterNodeTheResultsInTheOrderOfTheListWhenThe3OpenRoundsEndInTheOtherOrder() throws Exception {
+		List<OrderEntry> order = List.of(new Loop("loop_1", List.of(new Script("script_1"))), new Step("sendReport_1"));
+		String results = "{#script_1[*].result}";
+		try (ExecutionData data = dataOf(order,
+				Map.of("loop_1", List.of(TICKETS), "script_1", List.of(ELEMENT), "sendReport_1", List.of(results)),
+				"[ 7, 8, 9 ]")) {
+			RecordedReports reports = new RecordedReports();
+			AtomicReference<ValueAnswer> report = new AtomicReference<>();
+			FakeNodes nodes = new FakeNodes(reports).with("sendReport_1", () -> {
+				report.set(ask(data, "sendReport_1", NO_ROUND, results));
+				return new NodeOutcome.Done(200);
+			});
+			List<StopPoint> open = IntStream.range(0, 3)
+				.mapToObj(round -> nodes.hold("script_1", List.of(round), () -> {
+					ValueAnswer.Value element = assertInstanceOf(ValueAnswer.Value.class,
+							ask(data, "script_1", List.of(round), ELEMENT));
+					data.scriptEnded("script_1", List.of(round), "\"CI " + element.value() + "\"");
+					return new NodeOutcome.Done(null);
+				}))
+				.toList();
+			FutureTask<FlowEnd> walk = new FutureTask<>(() -> new Flow("r-81f2", nodes, new FakeConditions(),
+					loopsOf(Map.of("loop_1", readyItems("loop_1", TICKETS, 3)), data), reports,
+					Thread.ofPlatform().daemon().factory(), new StopSign())
+				.walk(order));
+
+			Thread.ofVirtual().start(walk);
+			open.forEach(StopPoint::awaitTheThread);
+			for (StopPoint round : open.reversed()) {
+				round.letItGoOnToItsEnd();
+			}
+
+			assertEquals(new FlowEnd(RunEndState.COMPLETED, List.of()), walk.get(10, TimeUnit.SECONDS));
+			assertValue("[\"CI 7\",\"CI 8\",\"CI 9\"]", report.get());
 		}
 	}
 
@@ -214,12 +271,17 @@ class RunLoopsTest {
 	}
 
 	private RunLoops loopsWith(Map<String, String> items, ExecutionData data) {
-		Map<String, ReadyItems> ready = items.entrySet()
+		return loopsOf(items.entrySet()
 			.stream()
-			.collect(Collectors.toMap(Map.Entry::getKey,
-					loop -> new ReadyItems(CalculationFixture.prepared(loop.getValue()),
-							"/draft/nodes/" + loop.getKey() + "/items")));
-		return new RunLoops(CalculationFixture.calculation(), CalculationFixture.DEFAULT_LIMITS, ready, data, stop);
+			.collect(Collectors.toMap(Map.Entry::getKey, loop -> readyItems(loop.getKey(), loop.getValue(), 1))), data);
+	}
+
+	private RunLoops loopsOf(Map<String, ReadyItems> items, ExecutionData data) {
+		return new RunLoops(CalculationFixture.calculation(), CalculationFixture.DEFAULT_LIMITS, items, data, stop);
+	}
+
+	private static ReadyItems readyItems(String loop, String items, int concurrency) {
+		return new ReadyItems(CalculationFixture.prepared(items), "/draft/nodes/" + loop + "/items", concurrency);
 	}
 
 	private static ValueAnswer ask(ExecutionData data, String reader, List<Integer> rounds, String reference) {
