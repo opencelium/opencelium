@@ -14,6 +14,10 @@ import java.util.function.Function;
 
 import io.opencelium.common.secret.SecretReference;
 
+/**
+ * An item keeps its secret while {@code addressField} gets no new text. So this field must hold the whole address that
+ * the secret goes to: with the port in another field, a change could send a kept secret to a new address.
+ */
 public record SettingList(List<ItemField> fields, String idField, String secretField, String addressField,
 		String secretNeeds) {
 
@@ -114,7 +118,7 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		return shown;
 	}
 
-	/** Empty, and not an empty map, when an item must give its secret again: the change is then not valid. */
+	/** Empty, and not an empty map, when an item without a secret must give one: the change is then not valid. */
 	Optional<Map<String, SecretReference>> keptSecrets(List<? extends Map<String, ?>> stored,
 			List<? extends Map<String, ?>> change) {
 		Map<String, SecretReference> kept = new LinkedHashMap<>();
@@ -155,10 +159,7 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		return stored == null ? Optional.empty() : SettingsService.referenceOf(stored.get(secretField));
 	}
 
-	/**
-	 * A kept secret goes only to an address that it was given for. So a change can take a text out of a list of
-	 * addresses, but a new text needs the secret again.
-	 */
+	/** A list of addresses can lose a text, but with a new text the item must give its secret again. */
 	private static boolean hasSameAddress(Object stored, Object address) {
 		if (address instanceof List<?> texts) {
 			return stored instanceof List<?> storedTexts && new HashSet<>(storedTexts).containsAll(texts);

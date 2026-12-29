@@ -3,7 +3,7 @@ package io.opencelium.core.settings;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 
-/** The texts are fixed: a response must not repeat a value of the request, which can be a credential. */
+/** The texts are fixed: an error response must not repeat a value of the request, which can be a credential. */
 enum SettingsError {
 
 	INVALID_SETTINGS("invalid-settings",

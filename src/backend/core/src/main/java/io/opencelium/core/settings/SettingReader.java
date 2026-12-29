@@ -12,7 +12,7 @@ public interface SettingReader {
 
 	/**
 	 * The secret field of an item holds its {@link io.opencelium.common.secret.SecretReference}, and is missing when
-	 * the item has no secret.
+	 * the item has no secret or when the stored reference is not valid.
 	 */
 	List<Map<String, Object>> items(String key);
 

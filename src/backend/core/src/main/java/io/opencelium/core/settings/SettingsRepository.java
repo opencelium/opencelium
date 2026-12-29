@@ -11,7 +11,6 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 
-/** Not behind the tenant-document access, because the settings of the installation belong to no tenant. */
 final class SettingsRepository {
 
 	static final String COLLECTION = "settings";
