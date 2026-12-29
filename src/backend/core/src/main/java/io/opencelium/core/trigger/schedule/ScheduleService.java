@@ -6,13 +6,16 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -27,12 +30,13 @@ import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.config.TerminalText;
 import io.opencelium.core.trigger.cron.CronRule;
 import io.opencelium.core.user.UsernameLookup;
+import io.opencelium.core.workflow.SchedulesOfWorkflows;
 import io.opencelium.core.workflow.WorkflowForTrigger;
 import io.opencelium.core.workflow.WorkflowsByKey;
 import io.opencelium.core.workflow.WorkflowsForTriggers;
 
 @Service
-class ScheduleService {
+class ScheduleService implements SchedulesOfWorkflows {
 
 	static final int PREVIEWED_TIMES = 5;
 
@@ -128,8 +132,8 @@ class ScheduleService {
 		return find(reader, key, AccessLevel.VIEW);
 	}
 
-	/// A write asks 2 times: before the errors of the fields, and again directly before the write, because the access
-	/// can change after the first examination.
+	/// A write asks before the errors of the fields, and again directly before each try of the write, because the
+	/// access can change after the first examination.
 	private Optional<ScheduleView> find(UserPrincipal user, String key, AccessLevel needed) {
 		return schedules.findByKey(key)
 			.flatMap(stored -> workflows.find(user, stored.workflowKey(), needed)
@@ -149,7 +153,7 @@ class ScheduleService {
 			return new ChangeResult.Invalid(errors);
 		}
 		String username = printableUsernameOf(sender);
-		Optional<ScheduleView> changed = find(sender, key, AccessLevel.EDIT).flatMap(found -> write(found, fields));
+		Optional<ScheduleView> changed = write(() -> find(sender, key, AccessLevel.EDIT), key, fields);
 		if (changed.isEmpty()) {
 			return new ChangeResult.NotFound();
 		}
@@ -173,7 +177,13 @@ class ScheduleService {
 		ScheduleKeys fields = ScheduleKeys.examineSwitch(body);
 		ChangeFields change = ChangeFields.ofASwitch(fields.enabled());
 		String done = Boolean.TRUE.equals(fields.enabled()) ? "switched on" : "switched off";
-		return writeList(sender, fields, done, schedule -> write(schedule, change).isPresent());
+		return writeList(sender, fields, done,
+				schedule -> write(() -> findOfAList(sender, schedule.key()), schedule.key(), change).isPresent());
+	}
+
+	/// The same as [#find] with `edit`, but the refusal of an access level that is too low names the schedule key.
+	private Optional<ScheduleView> findOfAList(UserPrincipal sender, String key) {
+		return examine(sender, List.of(key)).schedules().stream().findFirst();
 	}
 
 	ListWriteResult deleteList(UserPrincipal sender, Map<String, @Nullable Object> body) {
@@ -181,8 +191,8 @@ class ScheduleService {
 				schedule -> schedules.delete(schedule.key()));
 	}
 
-	/// `write` gives false when another request deleted the schedule in between, and the log line must not name such a
-	/// one. When all of them are gone, this request wrote nothing, so it gets the answer for unknown keys.
+	/// `write` gives false when the schedule or the access to its workflow is gone in between, and the log line must not
+	/// name such a schedule. When this request wrote nothing, it gets the answer for unknown keys.
 	private ListWriteResult writeList(UserPrincipal sender, ScheduleKeys fields, String done,
 			Predicate<ScheduleView> write) {
 		if (fields.keys().isEmpty()) {
@@ -216,6 +226,30 @@ class ScheduleService {
 			}
 		}
 		return written.isEmpty() ? new ListWriteResult.NotFound(fields.keys()) : new ListWriteResult.Written();
+	}
+
+	@Override
+	public void switchOff(Collection<String> workflowKeys) {
+		Map<String, String> switchedOff = new LinkedHashMap<>();
+		try {
+			schedules.findSwitchedOn(workflowKeys).forEach((key, workflowKey) -> {
+				if (schedules.switchOff(key)) {
+					switchedOff.put(key, workflowKey);
+				}
+			});
+		}
+		finally {
+			// Also after an error in a later write: the next try does not find the written schedules any more.
+			if (!switchedOff.isEmpty()) {
+				logWrite("The move to a new owner switched off", switchedOff.keySet().stream(),
+						switchedOff.values().stream());
+			}
+		}
+	}
+
+	@Override
+	public void deleteOf(String workflowKey) {
+		schedules.deleteByWorkflowKey(workflowKey);
 	}
 
 	private Examined examine(UserPrincipal sender, List<String> keys) {
@@ -256,22 +290,22 @@ class ScheduleService {
 			.toList();
 	}
 
-	/// Empty when another request deleted the schedule. After another write of the rule or of the switch, the next time
-	/// is not correct any more, so core calculates it again.
-	private Optional<ScheduleView> write(ScheduleView examined, ChangeFields change) {
-		Optional<ScheduleView> stored = Optional.of(examined);
-		for (int tries = 1; stored.isPresent(); tries++) {
+	/// Empty when the schedule or the access to its workflow is gone. Each try examines the sender again: the other
+	/// write can be the switch-off of a move to a new owner, and the old owner must not undo it.
+	private Optional<ScheduleView> write(Supplier<Optional<ScheduleView>> examination, String key,
+			ChangeFields change) {
+		for (int tries = 1; tries <= MAX_WRITE_TRIES; tries++) {
+			Optional<ScheduleView> stored = examination.get();
+			if (stored.isEmpty()) {
+				return Optional.empty();
+			}
 			ScheduleView changed = changed(stored.get(), change);
 			if (schedules.update(stored.get(), changed)) {
 				return Optional.of(changed);
 			}
-			if (tries == MAX_WRITE_TRIES) {
-				throw new IllegalStateException("The schedule " + examined.key() + " changed in each of "
-						+ MAX_WRITE_TRIES + " tries.");
-			}
-			stored = schedules.findByKey(examined.key()).map(found -> ScheduleView.of(found, examined.workflow()));
 		}
-		return Optional.empty();
+		throw new IllegalStateException(
+				"The schedule " + key + " changed in each of " + MAX_WRITE_TRIES + " tries.");
 	}
 
 	private ScheduleView changed(ScheduleView stored, ChangeFields change) {
@@ -296,9 +330,12 @@ class ScheduleService {
 	}
 
 	private static void logWrite(String username, String done, List<ScheduleView> written) {
-		log.info("The OpenCelium user " + username + " " + done + " "
-				+ named("schedule", written.stream().map(ScheduleView::key)) + " of "
-				+ named("workflow", written.stream().map(schedule -> schedule.workflow().key())) + ".");
+		logWrite("The OpenCelium user " + username + " " + done, written.stream().map(ScheduleView::key),
+				written.stream().map(schedule -> schedule.workflow().key()));
+	}
+
+	private static void logWrite(String done, Stream<String> keys, Stream<String> workflowKeys) {
+		log.info(done + " " + named("schedule", keys) + " of " + named("workflow", workflowKeys) + ".");
 	}
 
 	private static String named(String noun, Stream<String> keys) {

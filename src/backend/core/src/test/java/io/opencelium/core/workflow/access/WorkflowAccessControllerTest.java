@@ -48,6 +48,7 @@ import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.user.UsernameLookup;
 import io.opencelium.core.variables.facts.GlobalVariableFacts;
+import io.opencelium.core.workflow.SchedulesOfWorkflows;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -65,8 +66,9 @@ import static org.mockito.BDDMockito.given;
  * refusal.
  * <p>
  * The slice has the endpoints and each component of the workflows, with an OpenCelium user in the security context.
- * The share service, the usernames, the access control, the connectors, the global variables, the settings and the
- * database are mocks: no case of the slice reads or keeps an ACL entry. It has no security filter chain and no tenant.
+ * The share service, the usernames, the access control, the connectors, the global variables, the schedules, the
+ * settings and the database are mocks: no case of the slice reads or keeps an ACL entry. It has no security filter
+ * chain and no tenant.
  */
 @WebMvcTest(controllers = WorkflowAccessController.class,
 		// The application has no Spring Security user with a generated password, and the slice has none too.
@@ -122,6 +124,9 @@ class WorkflowAccessControllerTest {
 
 	@MockitoBean
 	GlobalVariableFacts globalVariables;
+
+	@MockitoBean
+	SchedulesOfWorkflows schedules;
 
 	/** The slice loads each bean of the workflows, also a bean that creates an index at the start. */
 	@MockitoBean(answers = Answers.RETURNS_DEEP_STUBS)

@@ -206,16 +206,19 @@ class ScheduleController {
 	@Operation(summary = "Switch a list of schedules on or off",
 			description = "Switches each schedule of the list on or off, or none: an unknown key or a refusal of 1 schedule"
 					+ " changes no schedule. The OpenCelium user needs the access level edit on the workflow of each"
-					+ " schedule and no role. A schedule that is on again gets its next time after now, in the applied time"
-					+ " zone of its workflow, and it starts no run for the times in between. A schedule that has the switch"
-					+ " already keeps its next time. A run that waits or is open continues. A sender that was deleted after"
-					+ " its login gets the answer to a request without a valid token.",
+					+ " schedule and no role. Core examines the access again directly before each write. When it changes"
+					+ " during the request, the schedules that core wrote before keep the new switch. A schedule that is on"
+					+ " again gets its next time after now, in the applied time zone of its workflow, and it starts no run"
+					+ " for the times in between. A schedule that has the switch already keeps its next time. A run that"
+					+ " waits or is open continues. A sender that was deleted after its login gets the answer to a request"
+					+ " without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The schedule keys and the switch, at most " + BodyReader.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = SwitchForm.class))))
 	@ApiResponse(responseCode = "204", description = "Each schedule of the list has the switch. A schedule that another"
-			+ " request deletes during this request stays deleted.")
+			+ " request deletes during this request stays deleted. A schedule whose workflow the OpenCelium user can no"
+			+ " longer access during this request does not change.")
 	@ApiResponse(responseCode = "400", description = FIELD_ERROR_TEXT + INVALID_BODY_TEXT,
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, ScheduleErrors.class })))

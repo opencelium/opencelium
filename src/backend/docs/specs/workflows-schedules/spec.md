@@ -90,6 +90,7 @@ The list gives this form, without pages. `workflow=4d1e90` gives the schedules o
 
 - Each accepts 1 to 100 schedule keys. A schedule key that the body names 2 times counts 1 time.
 - An unknown schedule key gives 404. If all are known, 1 without `edit` gives 403. The response names these schedule keys, and core changes nothing.
+- A switch examines the access again before each write (assumption). If the access level is then too low, the response is 403 with the schedule key, and the earlier writes stay. A schedule without access counts as deleted by another request: core skips it. The status code is 204, or 404 when core wrote no schedule.
 - A schedule that is on again starts at its next time, without a late run.
 - A change, a switch or a delete has no effect on a run that waits or is open.
 
@@ -100,7 +101,7 @@ The list gives this form, without pages. `workflow=4d1e90` gives the schedules o
 - For each request that needs `edit`, core reads the sender from the database (workflows-access spec). It examines the access level again directly before the write. A locked sender gets 403 for such a request, because a run of a schedule has no sender and thus continues after the lock.
 - Each such successful request writes 1 application log line with the schedule keys, the workflow keys and the username of the sender (assumption). A list request that fails after some writes also writes this line, for the written schedules (assumption). Thus an admin finds the schedules of a stolen account.
 
-**The workflow of a schedule.** The delete of a workflow deletes its schedules. The move of a workflow to a new owner (decision 60) first switches its schedules off, with an application log line (assumption). The reason: the new owner can be an admin with access to each connector. Thus a schedule starts no run for the new owner until an OpenCelium user with `edit` switches it on.
+**The workflow of a schedule.** The delete of a workflow deletes its schedules. The move of a workflow to a new owner (decision 60) first switches its schedules off. An application log line gives the schedule keys and the workflow keys (assumption). The reason: the new owner can be an admin with access to each connector. Thus a schedule starts no run for the new owner until an OpenCelium user with `edit` switches it on.
 
 **Accepted risks.**
 
@@ -108,7 +109,7 @@ The list gives this form, without pages. `workflow=4d1e90` gives the schedules o
 - A schedule that always fails continues, and OpenCelium sends no message.
 - No shortest distance between 2 times and no largest number of schedules exist. Many short schedules can fill the run queue of the tenant and the database.
 - A schedule continues after its OpenCelium user loses `edit` or gets a lock, because it belongs to the workflow.
-- After a move, an OpenCelium user with `edit` can switch a schedule on or make one before the new owner examines the workflow. A run that waits during the move also starts for the new owner. The confirmation of a moved workflow repairs the 2 cases.
+- After a move, an OpenCelium user with `edit` can switch a schedule on or make one before the new owner examines the workflow. A run that waits during the move also starts for the new owner. The same applies to a switch-on or a make of the deleted OpenCelium user, when its delete starts directly before the write (assumption). The confirmation of a moved workflow repairs the 3 cases.
 - After a downtime, many late runs start together, and a night run can start during the day. Some can fail with `start-too-late`.
 - When some hundred schedules have the same time, some of their runs start later than 2 seconds after it.
 - After a changed time zone, 1 run still starts at the time of the old one. A monthly schedule can do this 1 month later.
