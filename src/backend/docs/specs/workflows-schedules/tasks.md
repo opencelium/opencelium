@@ -20,7 +20,7 @@ When a task is done, its PR replaces the task with its done stub.
   4. The reads give 200 with the next time, and then 404. The make gives 403.
 - **Size:** approximately 600 lines. The stored schedule has no caller without the 2 endpoints.
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): list the schedules of the workflows
 - **Criteria:** SCH-01 for the list, SCH-02 for the list
