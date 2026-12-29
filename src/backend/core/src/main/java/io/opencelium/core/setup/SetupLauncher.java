@@ -35,41 +35,7 @@ import io.opencelium.core.setup.values.ValueSource;
 
 import io.opencelium.core.setup.LaunchDecision.Kind;
 
-/**
- * The first thing {@code main()} does: decide whether the setup wizard runs or Spring Boot starts normally. The
- * rules, first match wins:
- * <ol>
- * <li>{@code --help}: the usage text.</li>
- * <li>A bare word other than {@code setup}, or {@code --file} or {@code --template} without {@code setup}: a usage
- * error, exit code 2. Both flags only mean something to the setup; without it the file would be dropped
- * silently.</li>
- * <li>{@code setup --template}: the template of the setup file, also without a terminal, so it can be piped into a
- * file.</li>
- * <li>{@code setup}: the wizard, on demand. Without a terminal or with {@code --batch} it asks nothing:
- * the values come from {@code --file <path>}, and a missing one stops the setup with exit code 1.</li>
- * <li>{@code --batch}: the normal start.</li>
- * <li>No interactive terminal (Docker, systemd, a pipe): the normal start.</li>
- * <li>A {@code spring.config.*} location in the arguments, the system properties or the environment: the normal
- * start; Boot loads what the operator named.</li>
- * <li>A bootstrap property ({@code opencelium.*}, {@code spring.mongodb.*}, {@code server.port}) in the arguments,
- * the system properties or the environment: the normal start. {@code docker run -it} has a terminal, but an
- * operator who configures through the environment does not want questions.</li>
- * <li>A configuration file at one of the {@link ConfigLocations}: the normal start.</li>
- * <li>Otherwise: the wizard.</li>
- * </ol>
- * With {@code setup}, also with {@code --template}, a bootstrap property of rule 8 or {@code OC_MONGO_URI} in the
- * arguments or the system properties is a usage error: the setup takes a bootstrap value from an environment variable
- * only, so the setup and each later start read 1 value from 1 place. The wizard gets the environment variables as an
- * {@link EnvironmentSnapshot}, made 1 time before the first question.
- * Each normal start without a {@code spring.config.*} location runs the search of rule 9, also when an earlier rule
- * decided, and hands a file in the system directory to Boot as an additional location. Thus a service that starts
- * without a terminal finds its application.yml and the env file next to it.
- * The terminal, the environment, the system properties, the file locations, the console and the output are all
- * given to the constructor, so the decision and the wizard are testable without a real terminal and without the
- * developer's own environment. Nothing here logs: before Spring starts the log system is not configured, so the
- * console is the only output. On Ctrl+C before the files are written a shutdown hook says that nothing was written;
- * the JVM exits with 130. After the write the application is starting, and its own shutdown runs.
- */
+/** Never logs: before Spring starts, the log system is not configured. The console is the only output. */
 public final class SetupLauncher {
 
 	private static final List<String> CONFIG_LOCATION_PROPERTIES = List.of("spring.config.location",
@@ -79,7 +45,6 @@ public final class SetupLauncher {
 	private static final List<String> CONFIG_LOCATION_VARIABLES = List.of("SPRING_CONFIG_LOCATION",
 			"SPRING_CONFIG_ADDITIONALLOCATION", "SPRING_CONFIG_ADDITIONAL_LOCATION", "SPRING_CONFIG_IMPORT");
 
-	/** The values the wizard would otherwise ask for: name prefixes, with the dot, and one exact name. */
 	private static final List<String> BOOTSTRAP_PROPERTY_PREFIXES = List.of("opencelium.", "spring.mongodb.");
 
 	private static final String SERVER_PORT_PROPERTY = "server.port";
@@ -88,7 +53,6 @@ public final class SetupLauncher {
 
 	private static final String SERVER_PORT_VARIABLE = "SERVER_PORT";
 
-	/** The variable that holds the MongoDB URI; with setup it is a bootstrap value like the properties. */
 	private static final String MONGO_URI_VARIABLE = YmlRenderer.MONGO_URI_VARIABLE;
 
 	private static final String DRIVER_LOGGER = "org.mongodb.driver";
@@ -138,7 +102,6 @@ public final class SetupLauncher {
 		this.err = err;
 	}
 
-	/** The real terminal, environment, system properties, file system and console of this process. */
 	public static SetupLauncher forThisHost() {
 		ConfigLocations locations = ConfigLocations.forThisHost();
 		return new SetupLauncher(SetupLauncher::hasInteractiveTerminal, System.getenv(), System.getProperties(),
@@ -146,11 +109,6 @@ public final class SetupLauncher {
 				new PrintWriter(System.out, true), new PrintWriter(System.err, true));
 	}
 
-	/**
-	 * Decides, then prints the usage, runs the wizard, or starts Spring Boot through {@code boot}.
-	 *
-	 * @return the exit code when the process must end without the application; empty when the application started
-	 */
 	public OptionalInt launch(String[] args, Consumer<String[]> boot) {
 		LaunchDecision decision;
 		try {
@@ -217,6 +175,7 @@ public final class SetupLauncher {
 			return boot(location.get() + " is set", springArguments);
 		}
 		Optional<String> bootstrap = bootstrapSetting(springArguments);
+		// "docker run -it" has a terminal, but an operator who configures through the environment wants no questions.
 		if (bootstrap.isPresent()) {
 			return boot(bootstrap.get() + " is set", withSearchResult(springArguments));
 		}
@@ -227,12 +186,6 @@ public final class SetupLauncher {
 		return new LaunchDecision(Kind.WIZARD, "no configuration was found", false, Optional.empty(), springArguments);
 	}
 
-	/**
-	 * Runs the wizard on the console, with the setup file when one was given; after the write the wizard starts
-	 * the application through {@code boot}. A failure that ends the setup goes to standard error, like a usage
-	 * error, so a script finds every failure in one place. The shutdown hook for Ctrl+C says that nothing was
-	 * written, as long as that is true.
-	 */
 	private OptionalInt runWizard(LaunchDecision decision, Consumer<String[]> boot) {
 		if (decision.batch() && decision.setupFile().isEmpty()) {
 			err.println("The setup wizard needs an interactive terminal, or a setup file: setup --file <path>.");
@@ -277,9 +230,8 @@ public final class SetupLauncher {
 	}
 
 	/**
-	 * Prints a failure on standard error, one line for each line of the failure: the line breaks are those of the
-	 * wizard, and each control character in a line shows as {@code ?}, a line feed too, because a line can quote a
-	 * value of the setup file, an argument or the error of a server.
+	 * A line can quote a value of the setup file, an argument or the error of a server: its control characters must not
+	 * reach the terminal.
 	 */
 	private void printFailure(SetupFailedException failure) {
 		for (String line : failure.lines()) {
@@ -288,9 +240,8 @@ public final class SetupLauncher {
 	}
 
 	/**
-	 * The arguments of the start after the wizard: the entries of the env file follow the arguments of the user, in
-	 * order. As arguments they win over a variable of the same name that the shell of this process still has from an
-	 * earlier installation. A later start reads the env file next to application.yml by itself.
+	 * As arguments, the entries win over a variable of the same name that the shell still has from an earlier
+	 * installation.
 	 */
 	private static String[] withEntries(List<String> springArguments, SequencedMap<String, String> entries) {
 		List<String> arguments = new ArrayList<>(springArguments);
@@ -298,10 +249,7 @@ public final class SetupLauncher {
 		return arguments.toArray(String[]::new);
 	}
 
-	/**
-	 * Before Spring configures the logs, the MongoDB driver logs each connection on the console, over the dialogue.
-	 * Only the driver is quieted: the other loggers keep their level. Spring sets the levels again when it starts.
-	 */
+	/** Before Spring configures the logs, the MongoDB driver logs each connection on the console, over the dialogue. */
 	private static void quietDriverLogs() {
 		LoggingSystem.get(SetupLauncher.class.getClassLoader()).setLogLevel(DRIVER_LOGGER, LogLevel.WARN);
 	}
@@ -310,17 +258,14 @@ public final class SetupLauncher {
 		return new LaunchDecision(Kind.BOOT, reason, false, Optional.empty(), springArguments);
 	}
 
-	/** The first {@code spring.config.*} location that is set, by its property or variable name. */
 	private Optional<String> configLocationSetting(List<String> springArguments) {
 		return firstSet(springArguments, CONFIG_LOCATION_PROPERTIES::contains, CONFIG_LOCATION_VARIABLES::contains);
 	}
 
-	/** The first bootstrap value that is set, by its property or variable name. */
 	private Optional<String> bootstrapSetting(List<String> springArguments) {
 		return firstSet(springArguments, SetupLauncher::isBootstrapProperty, SetupLauncher::isBootstrapVariable);
 	}
 
-	/** Arguments first, then system properties, then the environment, each in a fixed order, so the reason is stable. */
 	private Optional<String> firstSet(List<String> springArguments, Predicate<String> property,
 			Predicate<String> variable) {
 		for (String argument : springArguments) {
@@ -346,9 +291,8 @@ public final class SetupLauncher {
 	}
 
 	/**
-	 * With setup, a bootstrap value comes from an environment variable only. An argument or a system property would
-	 * apply at the start of this process over an answer of the setup, and a later start would not have it. The
-	 * message names the variable to use in its place.
+	 * An argument or a system property would apply at this start over an answer of the setup, and a later start would
+	 * not have it.
 	 */
 	private void rejectBootstrapProperties(List<String> springArguments) {
 		for (String argument : springArguments) {
@@ -367,7 +311,6 @@ public final class SetupLauncher {
 		}
 	}
 
-	/** A bootstrap property of the launch decision, or the variable of the MongoDB URI that application.yml names. */
 	private static boolean isSetupBootstrapProperty(String name) {
 		return isBootstrapProperty(name.toLowerCase(Locale.ROOT)) || name.equalsIgnoreCase(MONGO_URI_VARIABLE);
 	}
@@ -377,10 +320,7 @@ public final class SetupLauncher {
 				+ " value comes from an environment variable only.");
 	}
 
-	/**
-	 * The environment variable for a property in the form that Spring Boot reads: upper case, {@code _} for a dot and
-	 * for the brackets of an index, without dashes. {@code opencelium.data-dir} gives {@code OPENCELIUM_DATADIR}.
-	 */
+	/** Spring Boot reads the name of the variable without the dashes. */
 	private static String variableName(String property) {
 		return property.toUpperCase(Locale.ROOT).replace("-", "").replace('.', '_').replace('[', '_')
 				.replace(']', '_');
@@ -394,11 +334,6 @@ public final class SetupLauncher {
 		return name.equals(SERVER_PORT_VARIABLE) || BOOTSTRAP_VARIABLE_PREFIXES.stream().anyMatch(name::startsWith);
 	}
 
-	/**
-	 * The arguments with the result of the search, for a normal start that the search did not decide: a service
-	 * starts without a terminal, and it must still find application.yml and the env file in the system directory.
-	 * A {@code spring.config.*} location means the operator named the configuration, so nothing is added.
-	 */
 	private List<String> withSearchResult(List<String> springArguments) {
 		if (configLocationSetting(springArguments).isPresent()) {
 			return springArguments;

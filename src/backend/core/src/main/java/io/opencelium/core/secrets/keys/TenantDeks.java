@@ -15,18 +15,6 @@ import io.opencelium.core.tenant.TenantDocuments;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
-/**
- * The part of the DEK access that keeps the wrapped DEK of the current tenant. The wrapped DEK is a tenant document of
- * the {@code keys} collection of the database of its tenant, and this class reads and writes it only through the
- * tenant-document access. It gives the wrapped DEK; {@link DekAccess} unwraps it for the operation.
- * <p>
- * The tenant gets its first DEK at its first use. When the insert of a DEK is refused as a duplicate, another core
- * instance stored the first DEK first, and this class reads that DEK. Only the unique index on the tenant ID and the
- * DEK version refuses a duplicate, and the loader of the signing key makes that index only in the database that the
- * yml file names. Thus 2 core instances that make the first DEK of a tenant at the same time end with 1 DEK only where
- * the {@code keys} collection of the tenant is in that database, as in the self-host mode. In another database the 2
- * inserts can both succeed.
- */
 final class TenantDeks {
 
 	static final int FIRST_VERSION = 1;
@@ -52,13 +40,11 @@ final class TenantDeks {
 		this.clock = clock;
 	}
 
-	/** The wrapped DEK of the newest version of the owner. The owner gets its first DEK here when it has none. */
 	WrappedDek newestOrMade(TenantId owner) {
 		requireCurrentTenant(owner);
 		return newest().orElseGet(() -> made(owner));
 	}
 
-	/** The wrapped DEK of the owner in the given version. It makes no DEK. */
 	WrappedDek ofVersion(TenantId owner, int version) {
 		requireCurrentTenant(owner);
 		return documents.findOne(WrappedDek.class, where(WrappedDek.DEK_VERSION).is(version))
@@ -66,14 +52,17 @@ final class TenantDeks {
 					"No data key of version " + version + " exists for the owner " + owner.value() + "."));
 	}
 
-	/** The tenant-document access has no sort, and a tenant has few DEK versions. */
 	private Optional<WrappedDek> newest() {
 		return documents.find(WrappedDek.class, new Criteria())
 			.stream()
 			.max(Comparator.comparingInt(WrappedDek::dekVersion));
 	}
 
-	/** The plaintext of the new DEK stays in this method and is zeroed before it ends. */
+	/**
+	 * Only the unique index refuses a second first DEK, also for 2 requests in 1 core app, and it is only in the
+	 * database that the yml file names. In another database both inserts can be successful, and a later read can take
+	 * the wrong DEK.
+	 */
 	private WrappedDek made(TenantId tenant) {
 		byte[] dek = new byte[DekWrapper.DEK_LENGTH];
 		random.nextBytes(dek);

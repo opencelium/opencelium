@@ -22,31 +22,10 @@ import io.opencelium.core.user.AdminAlreadyExistsException;
 import io.opencelium.core.user.CreateAdminCommand;
 import io.opencelium.core.user.UserService;
 
-/**
- * The second half of the setup, after Spring starts: it makes the first admin of the self-host tenant with the fixed
- * first admin password and no forced change.
- * <ul>
- * <li>With the admin marker of the wizard, it makes the admin that the marker names, then deletes the marker. The
- * delete comes last, so a start that stops before the admin exists keeps the marker, and the next start makes the
- * admin; a start that stops between the 2 writes leaves the admin and the marker, and the next start only deletes the
- * marker.</li>
- * <li>Without a marker, it makes the default admin when the tenant has no user at all. A start without the wizard,
- * for example in a container without a terminal, then still has an admin. A tenant with users and no admin gets none,
- * so a deleted admin does not come back with the fixed password; the admin step of the setup makes one.</li>
- * </ul>
- * It runs in each process that starts the application, so 2 processes can race for the same admin: the user service
- * refuses the second one, and the start continues when the admin exists. A refusal without an admin means that the
- * username belongs to a user that is not an admin; then the start stops and keeps the marker. It runs last, after
- * every other runner. The password goes to the user service only; nothing here logs it, and the wizard process prints
- * the login box. The work runs through the tenant runner for the self-host tenant. In the cloud mode the Service
- * Portal owns the users and the database of the configuration is the system database, so the runner does nothing
- * there.
- */
 @Component
 @Order(Ordered.LOWEST_PRECEDENCE)
 class SetupCompletionRunner implements ApplicationRunner {
 
-	/** The wizard installs the self-host mode only, with its 1 tenant. */
 	private static final TenantId TENANT = TenantId.SELF_HOST;
 
 	private static final Log log = LogFactory.getLog(SetupCompletionRunner.class);
@@ -69,12 +48,17 @@ class SetupCompletionRunner implements ApplicationRunner {
 
 	@Override
 	public void run(ApplicationArguments args) {
+		// In the cloud mode, the Service Portal owns the users.
 		if (mode != DeploymentMode.SELF_HOST) {
 			return;
 		}
 		tenants.run(TENANT, this::makeTheFirstAdmin);
 	}
 
+	/**
+	 * A tenant with users and no admin gets no default admin: an admin that a person deleted must not come back with
+	 * the fixed admin password.
+	 */
 	private void makeTheFirstAdmin() {
 		Optional<AdminMarkerDocument> marker = markers.findById(TENANT.value());
 		if (marker.isPresent()) {
@@ -96,6 +80,7 @@ class SetupCompletionRunner implements ApplicationRunner {
 				log.info("Made the admin '" + username + "' from the admin marker of the setup");
 			}
 		}
+		// Last: a start that stops before the admin exists keeps the marker, and the next start makes the admin.
 		markers.deleteById(TENANT.value());
 	}
 

@@ -19,12 +19,6 @@ import org.springframework.data.mongodb.core.index.Index;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.mongo.StoredDocuments;
 
-/**
- * Puts the 2 key pairs of the job messages into memory at the start, after the signing key. It generates and stores
- * each key pair that does not exist; at each later start, and in each other core instance, it reads the same key pairs.
- * A unique index accepts 1 document for each purpose and version, so when 2 core instances start on an empty database
- * at the same time, the one whose insert fails reads the stored document.
- */
 final class JobMessageKeysLoader implements SmartInitializingSingleton, AutoCloseable {
 
 	private static final int INITIAL_VERSION = 1;
@@ -54,18 +48,15 @@ final class JobMessageKeysLoader implements SmartInitializingSingleton, AutoClos
 		this.clock = clock;
 	}
 
-	/** The signing-key loader first: on a new installation it makes the system data key that encrypts the key pairs. */
 	@Override
 	public void afterSingletonsInstantiated() {
+		// First, because on a new installation it makes the system data key that encrypts the key pairs.
 		signingKeyLoader.ensureLoaded();
 		keyPairs = load();
 		log.info("Key pairs of the job messages loaded: " + keyPairs.values());
 	}
 
-	/**
-	 * The key pair that the start loaded. The loader owns it and zeroes its private key when core stops: a caller never
-	 * closes it.
-	 */
+	/** The loader owns the key pair and closes it when core stops: a caller must not close it. */
 	JobMessageKeyPair keyPair(JobMessageKeyPurpose purpose) {
 		JobMessageKeyPair keyPair = keyPairs.get(purpose);
 		if (keyPair == null) {
@@ -74,11 +65,6 @@ final class JobMessageKeysLoader implements SmartInitializingSingleton, AutoClos
 		return keyPair;
 	}
 
-	/**
-	 * Reads the newest key pair of each purpose, and generates and stores each one that does not exist.
-	 *
-	 * @return a new in-memory copy of each stored key pair; the caller closes them
-	 */
 	Map<JobMessageKeyPurpose, JobMessageKeyPair> load() {
 		mongo.indexOps(EncryptedJobMessageKey.class)
 				.createIndex(new Index().on(EncryptedJobMessageKey.PURPOSE, Sort.Direction.ASC)
@@ -86,16 +72,15 @@ final class JobMessageKeysLoader implements SmartInitializingSingleton, AutoClos
 		return dekAccess.use(TenantId.SYSTEM, (dekVersion, systemDek) -> load(systemDek));
 	}
 
-	/** Zeroes the private keys when core stops. */
 	@Override
 	public void close() {
 		keyPairs.values().forEach(JobMessageKeyPair::close);
 	}
 
-	/** The stored key pairs first: one that does not decrypt stops the start before core stores a new one. */
 	private Map<JobMessageKeyPurpose, JobMessageKeyPair> load(byte[] systemDek) {
 		Map<JobMessageKeyPurpose, JobMessageKeyPair> loaded = new EnumMap<>(JobMessageKeyPurpose.class);
 		try {
+			// The stored key pairs first: one that does not decrypt must stop the start before core stores a new one.
 			newestStored().forEach((purpose, stored) -> loaded.put(purpose, decrypt(systemDek, stored)));
 			addMissing(systemDek, loaded);
 			return loaded;
@@ -136,8 +121,8 @@ final class JobMessageKeysLoader implements SmartInitializingSingleton, AutoClos
 	}
 
 	/**
-	 * The newest stored document of each purpose. It examines each document of the collection: a query by the purpose
-	 * does not find a document whose purpose is damaged, and core would replace that key pair without a message.
+	 * Reads each document: a query by the purpose does not find one with a damaged purpose, and core would then replace
+	 * that key pair without an error.
 	 */
 	private Map<JobMessageKeyPurpose, EncryptedJobMessageKey> newestStored() {
 		Map<JobMessageKeyPurpose, EncryptedJobMessageKey> newest = new EnumMap<>(JobMessageKeyPurpose.class);

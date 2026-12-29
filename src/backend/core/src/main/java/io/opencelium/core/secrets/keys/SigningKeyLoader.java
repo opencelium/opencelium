@@ -18,13 +18,6 @@ import org.springframework.data.mongodb.core.query.Query;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.mongo.StoredDocuments;
 
-/**
- * Puts the signing key of the installation into memory at the start, after the key canary. On a new installation it
- * generates the system data key and the signing key and stores them in the database that the yml file names; at each
- * later start, and in each other core instance, it reads the same keys. Unique indexes accept 1 document for each
- * version, so when 2 core instances start on an empty database at the same time, the one whose insert fails reads the
- * stored document.
- */
 final class SigningKeyLoader implements SmartInitializingSingleton, AutoCloseable {
 
 	static final int INITIAL_VERSION = 1;
@@ -73,23 +66,16 @@ final class SigningKeyLoader implements SmartInitializingSingleton, AutoCloseabl
 		ensureLoaded();
 	}
 
-	/**
-	 * Loads the signing key, 1 time: a later call does nothing. The loader of the key pairs of the job messages calls
-	 * it before it uses the system data key, so the order of the 2 start callbacks does not matter. The canary first:
-	 * a wrong root key must stop the start before it wraps a new system data key.
-	 */
 	synchronized void ensureLoaded() {
 		if (signingKey == null) {
+			// First: a wrong root key must stop the start before it wraps a new system data key.
 			canary.check();
 			signingKey = load();
 			log.info("Signing key loaded (version " + signingKey.version() + ")");
 		}
 	}
 
-	/**
-	 * The signing key that the start loaded. The loader owns it and zeroes it when core stops: a caller never closes
-	 * it.
-	 */
+	/** The loader owns the key and closes it when core stops: a caller must not close it. */
 	SigningKey signingKey() {
 		SigningKey key = signingKey;
 		if (key == null) {
@@ -98,11 +84,6 @@ final class SigningKeyLoader implements SmartInitializingSingleton, AutoCloseabl
 		return key;
 	}
 
-	/**
-	 * Reads the system data key and the newest signing key, and generates and stores each one that does not exist.
-	 *
-	 * @return a new in-memory copy of the stored signing key; the caller closes it
-	 */
 	SigningKey load() {
 		createIndexes();
 		readOrInsert(dekAccess::newestSystemWrapped, this::newSystemDek);
@@ -122,7 +103,6 @@ final class SigningKeyLoader implements SmartInitializingSingleton, AutoCloseabl
 		}
 	}
 
-	/** Zeroes the signing key when core stops. */
 	@Override
 	public void close() {
 		SigningKey key = signingKey;
@@ -138,10 +118,7 @@ final class SigningKeyLoader implements SmartInitializingSingleton, AutoCloseabl
 				new Index().on(EncryptedSigningKey.VERSION, Sort.Direction.ASC).unique().named(SIGNING_KEY_INDEX));
 	}
 
-	/**
-	 * The stored document; else the new one, after its insert. An insert that the unique index refuses means that
-	 * another core instance stored its document first, so the stored one is read again.
-	 */
+	/** A unique index refuses the insert when another core instance stored its document first. */
 	private static <T> T readOrInsert(Supplier<T> stored, Supplier<T> insertNew) {
 		T found = stored.get();
 		if (found != null) {
@@ -188,7 +165,7 @@ final class SigningKeyLoader implements SmartInitializingSingleton, AutoCloseabl
 		}
 	}
 
-	/** Core generates no new signing key on its own: a new key would end each session without a message. */
+	/** Core generates no new signing key on its own: a new key would end each session without an error. */
 	private byte[] decrypt(byte[] systemDek, EncryptedSigningKey stored) {
 		try {
 			return cipher.decrypt(systemDek, stored);

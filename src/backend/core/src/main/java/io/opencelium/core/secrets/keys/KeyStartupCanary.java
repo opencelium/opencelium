@@ -11,9 +11,8 @@ import org.springframework.data.mapping.MappingException;
 import org.springframework.data.mapping.model.MappingInstantiationException;
 
 /**
- * Unwraps the oldest stored data key once, after all beans exist, so a wrong master key stops startup instead of
- * failing at the first secret a workflow needs. Runs after {@code MongoStartupPing}: the repository needs the pinged
- * client.
+ * Unwraps the oldest data key, so that a wrong master key stops the start and not the first operation that needs a
+ * secret.
  */
 final class KeyStartupCanary implements SmartInitializingSingleton {
 
@@ -38,10 +37,6 @@ final class KeyStartupCanary implements SmartInitializingSingleton {
 		check();
 	}
 
-	/**
-	 * The canary unwrap, 1 time: a later call does nothing. The signing-key loader calls it before it stores a new
-	 * system data key, so the order of the 2 start callbacks does not matter.
-	 */
 	synchronized void check() {
 		if (!passed) {
 			unwrapOldest();

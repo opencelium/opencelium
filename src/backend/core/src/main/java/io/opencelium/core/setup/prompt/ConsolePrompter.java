@@ -11,30 +11,16 @@ import java.util.function.Function;
 import io.opencelium.core.config.TerminalText;
 import io.opencelium.core.setup.exit.SetupCancelledException;
 
-/**
- * Asks on a console. Bad input is explained and the question is asked again, so a typo never ends the wizard;
- * only {@code q} and the end of the input do. A secret is read without an echo, and each text is its answer, so
- * there only the end of the input ends the wizard. The layout uses plain characters only, so it looks the same on
- * every terminal: a step starts after an empty line with its numbered title over a rule; a question is its label
- * padded to one column, the default in brackets, and a colon; a problem starts with {@code !}, a result with
- * {@code OK}, a start with {@code ->}; help and continuation lines are indented under the question or the status.
- * On a terminal that shows colors, the line of a result is green and the line of a problem red, so a passed check
- * stands out. The marks stay, so the lines say the same without color, in a log file and to a color-blind user.
- * Each text shows its control characters as {@code ?} before the colors go on, so a message from a server or a value
- * from a file cannot move the cursor, clear the screen or change the colors; only a help text keeps its line breaks.
- */
 public final class ConsolePrompter implements Prompter {
 
 	static final String CANCEL = "q";
 
 	static final String HELP = "?";
 
-	/** In the place of the default of a question: the terminal does not show the answer. */
 	private static final String HIDDEN = "(hidden)";
 
 	private static final String MARGIN = Screen.MARGIN;
 
-	/** Under the text of a status line, which starts after a mark of 2 and a space. */
 	private static final String INDENT = MARGIN + MARGIN;
 
 	private static final String PROBLEM = "! ";
@@ -47,7 +33,6 @@ public final class ConsolePrompter implements Prompter {
 
 	private static final String RED = "\u001B[31m";
 
-	/** Back to the default color of the terminal. */
 	private static final String RESET = "\u001B[0m";
 
 	private final ConsoleIo console;
@@ -209,29 +194,25 @@ public final class ConsolePrompter implements Prompter {
 		write(TerminalText.printable(line));
 	}
 
-	/** Prints a line as it is: a line that holds only printable text and the escape codes of the colors. */
+	/** Keeps the escape codes of the colors, so a text from outside must go through {@link TerminalText} before. */
 	private void write(String line) {
 		PrintWriter out = console.writer();
 		out.println(line);
 		out.flush();
 	}
 
-	/** The line of a problem in the margin: the mark and the message, red on a terminal that shows colors. */
 	private void problem(String message) {
 		write(MARGIN + colored(RED, TerminalText.printable(PROBLEM + message)));
 	}
 
-	/** The text in the color, then the default color again; the text alone when the console shows no colors. */
 	private String colored(String color, String text) {
 		return console.showsColors() ? color + text + RESET : text;
 	}
 
-	/** {@code   Label           [default]: }: the label padded to the label column. */
 	private static String questionLine(String question, String brackets) {
 		return MARGIN + Screen.padded(question) + brackets + ": ";
 	}
 
-	/** Prints the prompt on the same line and reads the answer, stripped of surrounding whitespace. */
 	private String ask(String prompt) {
 		PrintWriter out = console.writer();
 		out.print(TerminalText.printable(prompt));
@@ -248,7 +229,6 @@ public final class ConsolePrompter implements Prompter {
 		return input;
 	}
 
-	/** Prints each line of {@code text} indented under the question, so a help text with line breaks stays aligned. */
 	private void printIndented(String text) {
 		for (String line : text.split("\n")) {
 			print(INDENT + line);

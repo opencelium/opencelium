@@ -15,13 +15,6 @@ import io.opencelium.core.setup.values.Question;
 import io.opencelium.core.setup.values.ValueKey;
 import io.opencelium.core.user.store.AdminLookup;
 
-/**
- * The first admin: the step asks the admin username and plans the admin marker, which the start turns into the admin
- * with the fixed first admin password. The step asks no admin password. When the database of the MongoDB step holds
- * an admin already, the step does not apply: the setup makes no second admin, and the admin keeps the admin
- * password it has. With a connection from the environment, the step and the marker use the database of that
- * connection, which the first start uses too.
- */
 public final class AdminStep implements SetupStep {
 
 	private static final String HELP = "The username of the first admin. The admin password is "
@@ -30,7 +23,6 @@ public final class AdminStep implements SetupStep {
 
 	private final Predicate<MongoConnection> adminExists;
 
-	/** Asks the database of the MongoDB step for an admin of the self-host tenant. */
 	public AdminStep() {
 		this(connection -> AdminLookup.exists(connection, TenantId.SELF_HOST));
 	}
@@ -74,10 +66,7 @@ public final class AdminStep implements SetupStep {
 		context.filePlan().add(new AdminMarker(context.mongoConnection(), username));
 	}
 
-	/**
-	 * The problem with {@code value} as the admin username, or empty when it is one. A control character is refused
-	 * too: the username shows in the summary, the login box and the log, where it could steer the terminal.
-	 */
+	/** The log of the start shows the username as it is, and a control character could steer the terminal. */
 	static Optional<String> check(String value) {
 		return value.codePoints().anyMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c))
 				? Optional.of("An admin username has no spaces and no control characters.") : Optional.empty();

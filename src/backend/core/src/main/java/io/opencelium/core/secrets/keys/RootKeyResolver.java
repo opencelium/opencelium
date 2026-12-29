@@ -21,14 +21,6 @@ import io.opencelium.core.config.BootstrapPropertyException;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 
-/**
- * Finds the root key at startup, in a fixed order where the first hit wins: the {@code OC_MASTER_KEY} environment
- * variable, the file named by {@code opencelium.master-key-file}, {@code <data-dir>/master.key}. When none has a key,
- * a new one is generated into {@code <data-dir>/master.key}, but only in self-host mode and only on a fresh install.
- * Cloud nodes must all start with the one key the operator supplies, so a cloud start without a key stops; and if the
- * database already holds wrapped data keys, a new key could not read them, so startup stops there too. Setting both
- * the variable and the property is an error, not a question of order. Logs the source, never the key.
- */
 @NamedInterface(name = "root-key", propagate = false)
 public final class RootKeyResolver {
 
@@ -37,16 +29,15 @@ public final class RootKeyResolver {
 	public static final String DATA_DIR_FILE_NAME = "master.key";
 
 	/**
-	 * A path that looks like a master key or a long part of one: only characters of base64, with a capital letter and
-	 * a digit or a sign, or with 4 capital letters. A path seldom has both. The backslash is the {@code /} of a key on
-	 * Windows.
+	 * A master key or a long part of one: only characters of base64, with a capital letter and a digit or a sign, or
+	 * with 4 capital letters. A path seldom has both. The backslash is the {@code /} of a key on Windows.
 	 */
 	private static final Pattern LOOKS_LIKE_KEY = Pattern
 			.compile("(?=.*[A-Z])(?=.*[0-9+=]|(?:[^A-Z]*[A-Z]){4})[A-Za-z0-9+/\\\\=]{20,}");
 
 	/**
-	 * What can come with a key: the line break of a copy, the quotes that {@code docker run --env-file} keeps, the
-	 * prefix {@code file:} of the setup file, and the drive that Windows puts before a key that starts with {@code /}.
+	 * The line break of a copy, the quotes that {@code docker run --env-file} keeps, the prefix {@code file:} of the
+	 * setup file, and the drive that Windows puts before a key that starts with {@code /}.
 	 */
 	private static final Pattern NOT_OF_THE_KEY = Pattern.compile("^[\\s\"']*(?:file|[A-Za-z]):|[\\s\"']");
 
@@ -65,7 +56,6 @@ public final class RootKeyResolver {
 
 	private final RootKeyGenerator generator;
 
-	/** @param mode          the deployment mode; only {@link DeploymentMode#SELF_HOST} may generate a key */
 	public RootKeyResolver(DeploymentMode mode, Function<String, String> environment, Optional<Path> masterKeyFile,
 			Path dataDir, RootKeyGenerator generator) {
 		this.mode = mode;
@@ -75,7 +65,6 @@ public final class RootKeyResolver {
 		this.generator = generator;
 	}
 
-	/** @throws BootstrapPropertyException when both sources are set, or a key is missing or malformed */
 	RootKey resolve(BooleanSupplier wrappedDeksExist) {
 		Optional<RootKey> found = load();
 		if (found.isPresent()) {
@@ -100,12 +89,6 @@ public final class RootKeyResolver {
 		return key;
 	}
 
-	/**
-	 * Where the master key comes from, as {@link #resolve(BooleanSupplier)} would find it, without a generation and
-	 * without a write: the setup wizard asks this before it offers to generate a key.
-	 *
-	 * @return empty when no source has a key
-	 */
 	public Optional<RootKeySource> probe() {
 		return load().map(key -> {
 			try (key) {
@@ -114,11 +97,7 @@ public final class RootKeyResolver {
 		});
 	}
 
-	/**
-	 * Why {@code value} is not a master key in the text form, without a quote of the value.
-	 *
-	 * @return empty when the value is the base64 of exactly 32 bytes
-	 */
+	/** The result never quotes {@code value}: it can be a master key. */
 	public static Optional<String> textProblem(String value, String what) {
 		byte[] text = value.getBytes(StandardCharsets.US_ASCII);
 		try {
@@ -133,11 +112,6 @@ public final class RootKeyResolver {
 		}
 	}
 
-	/**
-	 * Why {@code file} does not hold a master key that this user can read, without a quote of its content.
-	 *
-	 * @return empty when the file is a regular file with the base64 of exactly 32 bytes
-	 */
 	public static Optional<String> fileProblem(Path file) {
 		try {
 			fromFile(file, RootKeySource.FILE, OpenCeliumProperties.MASTER_KEY_FILE, null).close();
@@ -218,19 +192,13 @@ public final class RootKeyResolver {
 		}
 	}
 
-	/** Whether the operator gave a master key as {@code file}; the start makes an absolute path of the value. */
 	private static boolean looksLikeKey(Path file) {
+		// The start makes an absolute path of the value.
 		Path workingDirectory = Path.of("").toAbsolutePath();
 		Path asWritten = file.startsWith(workingDirectory) ? workingDirectory.relativize(file) : file;
 		return LOOKS_LIKE_KEY.matcher(NOT_OF_THE_KEY.matcher(asWritten.toString()).replaceAll("")).matches();
 	}
 
-	/**
-	 * Decodes the text form: standard base64 of exactly 32 bytes, as {@code openssl rand -base64 32} prints it,
-	 * ignoring surrounding whitespace such as a trailing newline in a file. Errors never quote the input.
-	 *
-	 * @throws IllegalArgumentException when the input is empty, not base64, or not 32 bytes long
-	 */
 	private static byte[] decode(byte[] text, String what) {
 		byte[] trimmed = strip(text);
 		try {
@@ -287,7 +255,6 @@ public final class RootKeyResolver {
 		};
 	}
 
-	/** The path goes above the box: a long one would make the box wider than the terminal. */
 	private static String backupWarning(Path file) {
 		List<String> lines = List.of(
 				"BACK UP THIS FILE NOW, and keep the copy off this server.",

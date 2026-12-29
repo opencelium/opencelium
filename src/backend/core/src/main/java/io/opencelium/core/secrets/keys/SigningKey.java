@@ -4,14 +4,8 @@ import java.util.Arrays;
 
 import javax.crypto.spec.SecretKeySpec;
 
-/**
- * The key that signs and checks the tokens of core: 32 random bytes for HMAC-SHA256, the same in each core instance
- * of an installation. Lives in memory only; {@link #close()} zeroes it. {@link #toString()} shows the version, never
- * the key.
- */
 final class SigningKey implements AutoCloseable {
 
-	/** Length in bytes: the output length of HMAC-SHA256. */
 	static final int LENGTH = 32;
 
 	private static final String ALGORITHM = "HmacSHA256";
@@ -36,8 +30,7 @@ final class SigningKey implements AutoCloseable {
 	}
 
 	/**
-	 * A new HMAC-SHA256 key spec for one signature or one check. Synchronized with {@link #close()}, so a check that
-	 * runs while core stops never gets a key that is partly zeroes.
+	 * Synchronized with {@link #close()}: a check that runs while core stops must not get a key that is partly zeroes.
 	 */
 	synchronized SecretKeySpec secretKey() {
 		if (closed) {

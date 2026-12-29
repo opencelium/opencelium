@@ -14,11 +14,6 @@ import io.opencelium.core.secrets.keys.WrongKeyException;
 import io.opencelium.execution.secrets.RunKey;
 import io.opencelium.execution.secrets.RunSecretCipher;
 
-/**
- * Encrypts the secrets of 1 run with the key of that run, while {@link JobMessageSeal} makes its job message. A caller
- * gives a secret reference and gets a ciphertext, so no plaintext of the secret storage leaves this feature. After the
- * seal, the key of the run is closed, and the object encrypts nothing any more.
- */
 @NamedInterface(name = "job-message", propagate = false)
 public final class RunSecrets {
 
@@ -37,7 +32,6 @@ public final class RunSecrets {
 		this.freeCharacters = maxCharacters;
 	}
 
-	/** Reads the secret from the secret storage and encrypts it. */
 	public String encrypt(SecretReference secret, CiphertextPlace place) {
 		return encryptAndZero(read(secret), place);
 	}
@@ -48,8 +42,8 @@ public final class RunSecrets {
 	}
 
 	/**
-	 * Only the exceptions of a missing or damaged secret and of its data key are a reason of the run. A database that does
-	 * not answer keeps its own exception, because the next run can be successful.
+	 * Not for each exception: a database that does not answer keeps its own exception, because the next run can be
+	 * successful.
 	 */
 	private byte[] read(SecretReference secret) {
 		try {

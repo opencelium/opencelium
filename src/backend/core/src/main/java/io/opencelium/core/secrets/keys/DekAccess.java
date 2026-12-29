@@ -12,16 +12,6 @@ import io.opencelium.core.config.mongo.StoredDocuments;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
-/**
- * Gives the data key (DEK) of an owner for 1 operation: it reads the wrapped DEK, unwraps it with the root key, runs
- * the operation, and zeroes the DEK, also when the operation fails. No caller keeps a DEK.
- * <p>
- * The owner selects where the wrapped DEK is. The installation, the reserved tenant {@code system}, keeps its wrapped
- * DEK in the {@code keys} collection of the database that the yml file names, and this class reads it with its own
- * template, because it belongs to no tenant. The wrapped DEK of a tenant is a tenant document; {@link TenantDeks}
- * reads it through the tenant-document access, and makes it at the first use of the tenant. An owner other than the
- * installation and the current tenant stops the operation.
- */
 public final class DekAccess {
 
 	private static final String TENANT_ID = "tenantId";
@@ -41,10 +31,6 @@ public final class DekAccess {
 		this.rootKey = rootKey;
 	}
 
-	/**
-	 * Runs the operation with the newest DEK of the owner. A tenant that has no DEK gets its first DEK here; the
-	 * installation has its DEK from the first start.
-	 */
 	public <T> T use(TenantId owner, DekUse<T> operation) {
 		if (!TenantId.SYSTEM.equals(owner)) {
 			return use(tenantDeks.newestOrMade(owner), operation);
@@ -56,7 +42,6 @@ public final class DekAccess {
 		return use(wrapped, operation);
 	}
 
-	/** Runs the operation with the DEK of the owner in the given version. It makes no DEK. */
 	public <T> T use(TenantId owner, int version, DekUse<T> operation) {
 		if (!TenantId.SYSTEM.equals(owner)) {
 			return use(tenantDeks.ofVersion(owner, version), operation);
@@ -70,17 +55,13 @@ public final class DekAccess {
 		return use(wrapped, operation);
 	}
 
-	/**
-	 * The newest wrapped system DEK, or {@code null} when the installation has none. It reads only the DEK of the
-	 * installation: the wrapped DEK of a tenant is read through the tenant-document access.
-	 */
 	WrappedDek newestSystemWrapped() {
 		return storedWrapped(Query.query(where(TENANT_ID).is(TenantId.SYSTEM.value()))
 			.with(Sort.by(Sort.Direction.DESC, WrappedDek.DEK_VERSION))
 			.limit(1));
 	}
 
-	/** The first wrapped DEK of the query, or {@code null} when no document matches. */
+	/** For the system data key only: this read has no tenant limit, and a tenant can have its own database. */
 	private WrappedDek storedWrapped(Query query) {
 		Document stored = mongo.findOne(query, Document.class, WrappedDek.COLLECTION);
 		return stored == null ? null : StoredDocuments.read(mongo.getConverter(), WrappedDek.class, stored);
@@ -96,7 +77,7 @@ public final class DekAccess {
 		}
 	}
 
-	/** An operation with a DEK. The DEK is zeroed after the operation: the operation does not keep it. */
+	/** The DEK is zeroed after the operation, so the operation must not keep it. */
 	@FunctionalInterface
 	public interface DekUse<T> {
 

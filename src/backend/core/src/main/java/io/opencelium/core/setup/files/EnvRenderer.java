@@ -2,22 +2,13 @@ package io.opencelium.core.setup.files;
 
 import java.util.SequencedMap;
 
-/**
- * The text of the env file: a fixed header line, then one {@code KEY=value} line for each entry, in order. A value
- * with whitespace or a character that the shell reads as syntax ({@code " ' \ # $ ` ; & | < > ( ) * ? [ ] { } ~ !})
- * is double-quoted, and inside the quotes {@code \ " $} and the backtick are escaped. POSIX sh, systemd's
- * {@code EnvironmentFile} and the start of the application read this form the same way, so each of them gives the
- * application the value that was written.
- */
 public final class EnvRenderer {
 
 	static final String HEADER = "# Written by OpenCelium setup. One KEY=value for each line; application.yml refers"
 			+ " to these names.";
 
-	/** The characters, besides whitespace, that the shell would read as syntax in a value without quotes. */
 	private static final String NEEDS_QUOTES = "\"'\\#$`;&|<>()*?[]{}~!";
 
-	/** The characters that keep a meaning inside double quotes, for the shell and for systemd alike. */
 	private static final String ESCAPED = "\\\"$`";
 
 	private EnvRenderer() {
@@ -29,6 +20,10 @@ public final class EnvRenderer {
 		return text.toString();
 	}
 
+	/**
+	 * POSIX sh, {@code EnvironmentFile} of systemd and the start of the application must all read the same value from
+	 * this form.
+	 */
 	private static String quoted(String value) {
 		boolean plain = value.chars().noneMatch(c -> Character.isWhitespace(c) || NEEDS_QUOTES.indexOf(c) >= 0);
 		if (plain) {

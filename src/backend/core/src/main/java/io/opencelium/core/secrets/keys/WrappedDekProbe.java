@@ -8,11 +8,6 @@ import org.springframework.modulith.NamedInterface;
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.MongoStartupPing;
 
-/**
- * Whether a database holds a wrapped data key, read with the plain driver and a client of its own: the setup wizard
- * asks this before Spring starts, so it has no repository. A database that holds one must keep its root key, so the
- * wizard never offers to generate a new one there.
- */
 @NamedInterface(name = "root-key", propagate = false)
 public final class WrappedDekProbe {
 

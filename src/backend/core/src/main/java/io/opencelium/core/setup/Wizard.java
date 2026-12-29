@@ -32,24 +32,10 @@ import io.opencelium.core.setup.steps.SetupStep;
 import io.opencelium.core.setup.steps.SummaryStep;
 import io.opencelium.core.setup.values.ValueSource;
 
-/**
- * The setup: the banner with the names of the environment variables that give a value, then the steps in order, each
- * one under a title line with its number, the step count and its name, and skipped when it does not apply; then the
- * write of the files and the actions that the steps planned, for example the backup question of a new master key;
- * then the start of the application, and the login box when the application answers on its port. The steps take
- * their values from the value source: the environment, else the setup file, else the prompter. A cancel at any
- * question ends the run with "nothing written" and exit code 0. A missing or bad value in batch mode, a bad value from
- * the environment, a deployment mode other than self-host in the environment, and a write failure, end it with a
- * {@link SetupFailedException} that the launcher prints on standard error, and start nothing. The dialogue goes
- * through the prompter, never through a logger: before Spring starts the log system is not configured, and a password
- * must never reach a log.
- */
 public final class Wizard {
 
-	/** After the name of a step that does not apply: its title line stays, so the numbers have no gap. */
 	private static final String SKIPPED = " (skipped)";
 
-	/** The host in the URL of the login box: the application starts on this host. */
 	private static final String HOST = "localhost";
 
 	private static final Duration PROBE_TIMEOUT = Duration.ofMillis(500);
@@ -68,11 +54,6 @@ public final class Wizard {
 
 	private volatile boolean written;
 
-	/**
-	 * @param start   starts the application once the files are written, with the entries of the env file: this
-	 *                process does not have them in its environment
-	 * @param version the product version for the banner; empty when unknown
-	 */
 	public Wizard(Prompter prompter, ValueSource values, List<SetupStep> steps,
 			Consumer<SequencedMap<String, String>> start, Optional<String> version) {
 		this(prompter, values, steps, start, version, Wizard::portListensOnThisHost);
@@ -88,24 +69,15 @@ public final class Wizard {
 		this.portListens = Objects.requireNonNull(portListens, "portListens");
 	}
 
-	/** The steps of a full setup, in the order the user sees them; the summary writes to {@code locations}. */
 	public static List<SetupStep> standardSteps(ConfigLocations locations) {
 		return List.of(new DataDirStep(), new PortStep(), new MongoStep(), new MasterKeyStep(), new AdminStep(),
 				new SummaryStep(locations));
 	}
 
-	/** The version from the jar manifest; empty when the classes run unpacked, for example from the build tool. */
 	public static Optional<String> versionFromManifest() {
 		return Optional.ofNullable(Wizard.class.getPackage().getImplementationVersion());
 	}
 
-	/**
-	 * @return the exit code when the process must end: 0 after a cancel, and when no step planned a file. Empty when
-	 * the application started.
-	 * @throws SetupFailedException with exit code 1 after a missing or bad value in batch mode, a bad value or a
-	 *                              deployment mode other than self-host in the environment, and after a write
-	 *                              failure; the message names the file, the key or the variable
-	 */
 	public OptionalInt run(String reason) {
 		written = false;
 		printBanner(reason);
@@ -149,25 +121,17 @@ public final class Wizard {
 		prompter.success("Configuration written to " + plan.files().getFirst().path().getParent());
 		prompter.progress("Starting OpenCelium...");
 		prompter.print("");
+		// This process does not have the entries of the new env file in its environment.
 		start.accept(context.environment());
 		printLogin(context);
 		return OptionalInt.empty();
 	}
 
-	/**
-	 * Whether the current or last run wrote its files. From then on a Ctrl+C ends the application that is starting,
-	 * not the setup, so "nothing was written" would be wrong.
-	 */
 	public boolean hasWritten() {
 		return written;
 	}
 
-	/**
-	 * The login box, after the start and only when the application answers on its port: the URL of the admin login
-	 * page, and the admin username and the admin password of the admin that the start made. After a skipped admin
-	 * step the box shows the URL and says that an admin exists in the database, with no username and no admin
-	 * password, because that admin can have another admin password. The box goes to the console, never to a logger.
-	 */
+	/** Through the prompter only, never through a logger: the box shows the first admin password. */
 	private void printLogin(SetupContext context) {
 		OptionalInt port = context.port();
 		if (port.isEmpty() || !portListens.test(port.getAsInt())) {
@@ -187,7 +151,6 @@ public final class Wizard {
 		prompter.box("Log in to OpenCelium", rows);
 	}
 
-	/** Whether a server on this host accepts a TCP connection on the port within half a second. */
 	private static boolean portListensOnThisHost(int port) {
 		try (var socket = new Socket()) {
 			socket.connect(new InetSocketAddress(HOST, port), (int) PROBE_TIMEOUT.toMillis());
@@ -198,10 +161,6 @@ public final class Wizard {
 		}
 	}
 
-	/**
-	 * The Enter, ? and q hint only when a question can come: the log of a batch run must not suggest a
-	 * wait. No empty line at the end: the title line of the first step brings its own.
-	 */
 	private void printBanner(String reason) {
 		prompter.print("");
 		prompter.title("OpenCelium setup" + version.map(v -> " (" + v + ")").orElse(""));
@@ -214,7 +173,6 @@ public final class Wizard {
 		}
 	}
 
-	/** The names of the variables that give a value, so the user sees at once what the setup does not ask. */
 	private void printVariables() {
 		List<String> names = values.environment().names();
 		if (!names.isEmpty()) {
@@ -223,11 +181,6 @@ public final class Wizard {
 		}
 	}
 
-	/**
-	 * The setup installs the self-host mode only. A variable with another deployment mode would apply at each start,
-	 * so the setup stops before the first step instead of writing files for a mode that the start does not use. The
-	 * mode is read as the start reads it: the case and {@code _} versus {@code -} do not count.
-	 */
 	private void requireSelfHost() {
 		values.environment().value(OpenCeliumProperties.DEPLOYMENT_MODE).ifPresent(mode -> {
 			if (DeploymentMode.parse(mode.text()).filter(SetupContext.DEPLOYMENT_MODE::equals).isEmpty()) {

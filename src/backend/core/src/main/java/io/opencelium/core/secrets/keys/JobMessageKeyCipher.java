@@ -14,11 +14,6 @@ import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-/**
- * Encrypts and decrypts the private key of a key pair of the job messages with the system data key, with AES-256-GCM
- * and a new random 12-byte IV for each encryption. The purpose, the version and the public key are authenticated as
- * associated data, so a document with a changed purpose, version or public key does not decrypt.
- */
 final class JobMessageKeyCipher {
 
 	private static final int IV_LENGTH = 12;
@@ -27,14 +22,12 @@ final class JobMessageKeyCipher {
 
 	private static final int CIPHERTEXT_LENGTH = JobMessageKeyPair.PRIVATE_KEY_LENGTH + TAG_BITS / 8;
 
-	/** The X.509 form of a public key of X25519 or Ed25519: 12 bytes that name the algorithm, and the 32-byte key. */
 	private static final int PUBLIC_KEY_LENGTH = 44;
 
 	private static final String TRANSFORMATION = "AES/GCM/NoPadding";
 
 	private final SecureRandom random = new SecureRandom();
 
-	/** @param systemDek the 32-byte system data key; the caller zeroes it after use */
 	EncryptedJobMessageKey encrypt(byte[] systemDek, JobMessageKeyPair keyPair, Instant createdAt) {
 		byte[] iv = new byte[IV_LENGTH];
 		random.nextBytes(iv);
@@ -49,7 +42,6 @@ final class JobMessageKeyCipher {
 		}
 	}
 
-	/** @return the key pair; the caller closes it */
 	JobMessageKeyPair decrypt(byte[] systemDek, EncryptedJobMessageKey stored) {
 		requireComplete(stored);
 		byte[] privateKey = decryptPrivateKey(systemDek, stored);
@@ -62,7 +54,6 @@ final class JobMessageKeyCipher {
 		}
 	}
 
-	/** Examines the form of the document, without a key. */
 	void requireComplete(EncryptedJobMessageKey stored) {
 		if (stored.purpose() == null) {
 			throw damaged(stored, "it has no purpose");
@@ -111,6 +102,8 @@ final class JobMessageKeyCipher {
 			byte[] publicKey) throws GeneralSecurityException {
 		Cipher cipher = Cipher.getInstance(TRANSFORMATION);
 		cipher.init(mode, new SecretKeySpec(systemDek, "AES"), new GCMParameterSpec(TAG_BITS, iv));
+		// A change of this text makes each stored private key unreadable. It binds the ciphertext to its purpose, its
+		// version and its public key, so a copy in another document does not decrypt.
 		cipher.updateAAD(("opencelium-job-message-key:" + purpose.name() + ":" + version + ":")
 				.getBytes(StandardCharsets.UTF_8));
 		cipher.updateAAD(publicKey);

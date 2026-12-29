@@ -2,13 +2,8 @@ package io.opencelium.core.setup.files;
 
 import java.util.Optional;
 
-/**
- * A side effect that the plan runs after its files are in place, for example the installation of the service. An
- * action prints its own progress, through the prompter of the step that planned it.
- */
 public interface PlannedAction {
 
-	/** One line for the summary, for example {@code Install the service opencelium}. */
 	String description();
 
 	/**
@@ -18,10 +13,8 @@ public interface PlannedAction {
 	void run();
 
 	/**
-	 * Undoes what {@link #run()} made, also after a run that failed half-way. It runs while the files of the plan are
-	 * still in place.
-	 *
-	 * @return what is left for the user to remove by hand; empty when nothing is left
+	 * Runs also after a {@link #run()} that failed half-way, and while the files of the plan are still in place. The
+	 * result says what the user must remove by hand.
 	 */
 	Optional<String> undo();
 

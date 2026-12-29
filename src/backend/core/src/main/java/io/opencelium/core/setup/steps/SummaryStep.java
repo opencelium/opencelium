@@ -21,22 +21,6 @@ import io.opencelium.core.setup.files.PlannedFile;
 import io.opencelium.core.setup.files.YmlRenderer;
 import io.opencelium.core.setup.prompt.Prompter;
 
-/**
- * The last screen: the answers in a box, the MongoDB URI without its password, the list of the files that will be
- * written, what comes after the write, and the confirmation. After the write come the actions that earlier steps
- * planned, then the start of the application. The confirmation names only the write, because an action can ask a
- * question of its own, for example the backup question of a new master key, and that question comes before the
- * start. Yes plans application.yml and the env file with the entries that the steps added; the wizard writes the
- * files, runs the actions and starts the application after this step. No cancels the setup, and the wizard drops
- * the plan. A file that exists is marked, because the write replaces it. In batch mode the confirmation is not
- * asked: the setup file is the decision.
- * <p>
- * A value that an environment variable gives shows the name of the variable, and the summary tells to keep each such
- * variable for each later start. Neither file holds such a value, so the environment stays its only source: a
- * MongoDB connection of {@code SPRING_MONGODB_} variables gets no line in application.yml, and one of
- * {@code OC_MONGO_URI} keeps only the placeholder, without an entry in the env file. The env file is written also
- * without an entry, because the service needs the file that it names, and the new file replaces an old entry.
- */
 public final class SummaryStep implements SetupStep {
 
 	static final String CONFIRM_QUESTION = "Write the files?";
@@ -44,7 +28,6 @@ public final class SummaryStep implements SetupStep {
 	private static final String CONFIRM_HELP = "y writes the files, then does what is listed under 'After the write',"
 			+ " in that order.\nn ends the setup; nothing is written.";
 
-	/** The last item after the write: the wizard starts the application when the actions are done. */
 	private static final String START = "Start OpenCelium";
 
 	private final ConfigLocations locations;
@@ -99,17 +82,14 @@ public final class SummaryStep implements SetupStep {
 		if (!context.values().yesNo(CONFIRM_QUESTION, CONFIRM_HELP, true, prompter)) {
 			throw new SetupCancelledException();
 		}
-		// The env file holds the whole URI that the user chose, and the start in this process gets it as an argument.
-		// A connection of the environment reaches each start through the environment only.
+		// Empty for a connection of the environment: each start reads it from there, and no file gets a copy.
 		mongoUri.ifPresent(uri -> context.putEnvironment(YmlRenderer.MONGO_URI_VARIABLE, uri));
 		context.filePlan().add(PlannedFile.groupReadable(locations.ymlFile(), YmlRenderer.render(values)));
+		// Also without an entry: an entry of an old file would apply at a later start without the variable.
 		context.filePlan().add(PlannedFile.ownerOnly(locations.envFile(), EnvRenderer.render(context.environment())));
 	}
 
-	/**
-	 * The bootstrap properties that application.yml leaves out. A connection of {@code SPRING_MONGODB_} variables
-	 * leaves out the MongoDB line; one of {@code OC_MONGO_URI} keeps it, because the line refers to that variable.
-	 */
+	/** {@code OC_MONGO_URI} keeps the MongoDB line, because the line refers to that variable. */
 	private static Set<String> leftOut(SequencedMap<String, String> fromEnvironment, List<String> mongoVariables) {
 		Set<String> leftOut = new LinkedHashSet<>(fromEnvironment.sequencedKeySet());
 		if (!mongoVariables.isEmpty() && !mongoVariables.equals(List.of(YmlRenderer.MONGO_URI_VARIABLE))) {
@@ -118,10 +98,6 @@ public final class SummaryStep implements SetupStep {
 		return leftOut;
 	}
 
-	/**
-	 * What a later start without a variable does. No file holds these values, so it falls back to the default; only
-	 * {@code OC_MONGO_URI} has none, because application.yml refers to it, and a start without it stops.
-	 */
 	private static List<String> laterStart(List<String> keep) {
 		List<String> lines = new ArrayList<>(List.of("Set them in the shell or in the environment of the service."
 				+ " A later start"));
@@ -136,7 +112,6 @@ public final class SummaryStep implements SetupStep {
 		return lines;
 	}
 
-	/** After a value that a variable gives: the name of the variable; nothing for an answer of the setup. */
 	private static String source(SequencedMap<String, String> fromEnvironment, String property) {
 		String variable = fromEnvironment.get(property);
 		return variable == null ? "" : "   (from " + variable + ")";

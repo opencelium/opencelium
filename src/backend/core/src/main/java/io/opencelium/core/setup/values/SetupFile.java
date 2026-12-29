@@ -21,27 +21,13 @@ import org.yaml.snakeyaml.resolver.Resolver;
 
 import io.opencelium.core.setup.exit.SetupFailedException;
 
-/**
- * Reads the setup file: YAML with one {@code key: value} line for each question, for example
- * {@code data-dir: ./data} and {@code port: 9090}. Each value is kept as the text that is written, stripped, so it
- * means what the same text typed at the prompt means: YAML's type guessing is off, because it would read {@code ~}
- * as no value, {@code 010} as 8, and {@code yes} as true. A key without a value or with a blank value is the same
- * as an absent key. An unknown key is an error, so a typo cannot silently turn into a question; a duplicated key and
- * a value that is a list or a map are errors too. The same reader, used as a writer, renders a {@code key: value}
- * line for the template, so a default that needs quoting loads back unchanged.
- */
 public final class SetupFile {
 
-	/** The second line of a message about a key, so the first failure also shows the way to a complete file. */
 	static final String TEMPLATE_HINT = "A template with every key: java -jar oc-app.jar setup --template";
 
 	private SetupFile() {
 	}
 
-	/**
-	 * @throws SetupFailedException with exit code 1 when the file is missing, unreadable or broken, holds an unknown
-	 *                              or duplicated key, or holds a value that is not one value
-	 */
 	public static SetupValues load(Path file) {
 		if (Files.isDirectory(file)) {
 			throw SetupFailedException.failure("The setup file " + file + " is a directory, not a file.");
@@ -84,15 +70,14 @@ public final class SetupFile {
 		return new SetupValues(values);
 	}
 
-	/**
-	 * A safe YAML reader that resolves every plain scalar as a string and rejects a duplicated key, which it would
-	 * otherwise resolve silently to the last value.
-	 */
-	/** {@code key: value} and a line break, quoted when YAML needs it, as the template writes it. */
 	static String line(ValueKey key, String value) {
 		return textOnlyYaml().dump(Map.of(key.word(), value));
 	}
 
+	/**
+	 * YAML would read {@code ~} as no value, {@code 010} as 8 and {@code yes} as true. Of a duplicate key, it would
+	 * keep only the last value.
+	 */
 	private static Yaml textOnlyYaml() {
 		var options = new LoaderOptions();
 		options.setAllowDuplicateKeys(false);
@@ -108,7 +93,6 @@ public final class SetupFile {
 				noTypeGuessing);
 	}
 
-	/** One line: the parser's problem with its line number when it has one, else the first line of the message. */
 	private static String reason(Exception ex) {
 		if (ex instanceof MarkedYAMLException marked && marked.getProblemMark() != null) {
 			String problem = marked.getProblem() != null ? marked.getProblem() : marked.getContext();

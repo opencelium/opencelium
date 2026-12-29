@@ -27,24 +27,6 @@ import io.opencelium.core.setup.values.Question;
 import io.opencelium.core.setup.values.ValueKey;
 import io.opencelium.core.setup.values.ValueSource;
 
-/**
- * Where the master key comes from. The master key is the root of the encryption of the stored credentials, so the
- * step first says why it matters, then offers to generate a new key into the data directory or to read a key file;
- * its help tells how to give the key in {@code OC_MASTER_KEY} instead. A key that the data directory holds already
- * is kept, never replaced: a new key could not read what the old one encrypted. Before the menu the guard makes sure
- * that the database holds no encrypted data keys without their key; when it holds some, the step generates no key.
- * <p>
- * When {@code OC_MASTER_KEY} or {@code OPENCELIUM_MASTERKEYFILE} is set in the environment of the setup, the step
- * takes it without a menu: each start reads the variable first, so another answer would not be the key that the start
- * uses. The start does not accept both, and a variable in a bad form stops the setup; neither is asked again. A
- * setup file must agree: {@code env} with {@code OC_MASTER_KEY}, and {@code file:<path>} with the same file as
- * {@code OPENCELIUM_MASTERKEYFILE}. No file names the key file of the variable, so the variable stays its only source.
- * <p>
- * The step writes nothing. A generated key is an action of the plan: it makes the key file after the other files are
- * written, never in the place of a file that exists, and then asks whether the user backed it up, because the file
- * must exist before it can be copied. A key file is named in
- * application.yml by its absolute path, because the service starts in another working directory.
- */
 public final class MasterKeyStep implements SetupStep {
 
 	static final String QUESTION = "How do you give OpenCelium its master key?";
@@ -61,7 +43,6 @@ public final class MasterKeyStep implements SetupStep {
 
 	private static final String VARIABLE = RootKeyResolver.ENV_VARIABLE;
 
-	/** Why the master key matters, before the menu; each phrase that a reader looks for stays on one line. */
 	private static final List<String> PURPOSE = List.of(
 			"OpenCelium encrypts the credentials that it keeps, for example the API passwords and tokens",
 			"of your connectors. The master key is the root key of this encryption.",
@@ -81,7 +62,6 @@ public final class MasterKeyStep implements SetupStep {
 			+ " other account. Do not put it under /tmp: the service does not see /tmp, and a reboot can delete it."
 			+ " Make a key file that only you can read with: (umask 077; openssl rand -base64 32 > master.key)";
 
-	/** How to give the master key in the variable, which the menu does not offer: the setup takes it without one. */
 	private static final String VARIABLE_HELP = "To give the master key in " + RootKeyResolver.ENV_VARIABLE
 			+ " instead, for example from a secret store: end the setup with q, set the variable, for example with"
 			+ " export " + RootKeyResolver.ENV_VARIABLE + "=\"$(openssl rand -base64 32)\", and run the setup again."
@@ -90,7 +70,6 @@ public final class MasterKeyStep implements SetupStep {
 	private static final String NO_GENERATE_WITH_DATA_KEYS = "the database holds encrypted data keys, so the setup"
 			+ " generates no master key; use " + ENV + " or " + FILE_PREFIX + "<path>.";
 
-	/** The options of the menu; the first one depends on the data directory and the database. */
 	private enum Source { GENERATE, KEEP, KEY_FILE }
 
 	private final MasterKeyGuard guard;
@@ -166,11 +145,6 @@ public final class MasterKeyStep implements SetupStep {
 		fromMenu(menu(dataKeys, keep), dataDirKey, context, prompter);
 	}
 
-	/**
-	 * The variables of the master key as the start would read them: not both, and each with a master key. The setup
-	 * stops before the guard, so the message names the variables, and it asks nothing, because each start reads them.
-	 * A master key in the key file variable by mistake is named, so the user knows which variable takes it.
-	 */
 	private static void checkVariables(Optional<String> keyVariable, Optional<EnvironmentSnapshot.Value> fileVariable,
 			EnvironmentSnapshot environment) {
 		if (keyVariable.isPresent() && fileVariable.isPresent()) {
@@ -201,11 +175,6 @@ public final class MasterKeyStep implements SetupStep {
 		});
 	}
 
-	/**
-	 * With the key file variable, the setup file must name the same file, compared as absolute paths. Another word of
-	 * the step stops the setup without a quote of either path; a word that the step does not know stops it later, as a
-	 * bad value of the setup file.
-	 */
 	private void agreeWithKeyFileVariable(ValueSource values, EnvironmentSnapshot.Value variable) {
 		Optional<String> word = values.fromFile(ValueKey.MASTER_KEY)
 				.filter(text -> text.equals(GENERATE) || text.equals(ENV) || text.startsWith(FILE_PREFIX));
@@ -228,9 +197,8 @@ public final class MasterKeyStep implements SetupStep {
 	}
 
 	/**
-	 * Keep or generate first, when one applies; then the key file. With data keys the guard has found their key
-	 * before the menu, so no new key is offered; the check stays here so that a change of that order cannot offer
-	 * one.
+	 * The guard stops the setup before the menu when the master key of the stored data keys is missing. The check for
+	 * data keys stays here, so that a change of that order cannot offer a new key.
 	 */
 	private static List<Source> menu(boolean dataKeys, boolean keep) {
 		List<Source> sources = new ArrayList<>();
@@ -265,10 +233,6 @@ public final class MasterKeyStep implements SetupStep {
 		}
 	}
 
-	/**
-	 * The setup file's word, which {@link #wordProblem} accepted. With the key file variable the word names the same
-	 * file, and the variable stays its only source.
-	 */
 	private void fromWord(String word, boolean keep, Path dataDirKey, Optional<EnvironmentSnapshot.Value> fileVariable,
 			SetupContext context, Prompter prompter) {
 		if (word.equals(GENERATE)) {
@@ -291,9 +255,9 @@ public final class MasterKeyStep implements SetupStep {
 	}
 
 	/**
-	 * The problem with a word of the setup file; the message never quotes it, because it can be a key. Generate with
-	 * data keys is refused even though the guard and the variable rule leave no way to it now, for the same reason as
-	 * in {@link #menu}.
+	 * A message can quote the path of a key file, but no other word: it can be a master key. The refusal of
+	 * {@code generate} cannot occur while the guard runs first. It stays for the same reason as the check in
+	 * {@link #menu}.
 	 */
 	private Optional<String> wordProblem(String word, boolean dataKeys, boolean keep, Optional<String> keyVariable) {
 		if (keyVariable.isPresent() && !word.equals(ENV)) {
@@ -313,7 +277,6 @@ public final class MasterKeyStep implements SetupStep {
 		return Optional.of("The value is not one of: " + GENERATE + ", " + ENV + ", " + FILE_PREFIX + "<path>.");
 	}
 
-	/** The problem with a typed key file path; a master key typed by mistake is named, not quoted. */
 	private Optional<String> keyFileProblem(String value) {
 		if (value.isEmpty()) {
 			return Optional.of("Please type the path of the key file.");
@@ -329,7 +292,7 @@ public final class MasterKeyStep implements SetupStep {
 		}
 	}
 
-	/** Absolute, with {@code ~} for the home directory. */
+	/** Absolute, because the service can start in another working directory. */
 	private Path keyFilePath(String value) {
 		String expanded = value.equals(HOME) ? home.toString()
 				: value.startsWith(HOME + "/") ? home.resolve(value.substring(2)).toString() : value;
@@ -351,7 +314,6 @@ public final class MasterKeyStep implements SetupStep {
 		context.setMasterKeyFromVariable("the variable " + VARIABLE, VARIABLE);
 	}
 
-	/** The key file of the variable, which no file names: the start reads the variable at each start. */
 	private static void keyFileVariable(EnvironmentSnapshot.Value variable, SetupContext context, Prompter prompter) {
 		prompter.answered("Key file", variable.text(), "from the environment: " + variable.variable());
 		prompter.info("OpenCelium reads the master key from this file, and the setup writes the path nowhere.",
@@ -372,19 +334,11 @@ public final class MasterKeyStep implements SetupStep {
 			case KEEP -> new Choice("Keep", "the master key in " + dataDirKey, dataDirKey + " holds the master key of"
 					+ " this installation. The setup keeps it and writes no new one: a new master key could not decrypt"
 					+ " what this one encrypted.");
-			// The last option: the way through the variable, which is no option, follows its help.
 			case KEY_FILE -> new Choice("Key file", "a master key that you have, in a file", KEY_FILE_HELP + "\n"
 					+ VARIABLE_HELP);
 		};
 	}
 
-	/**
-	 * The new key file and the question whether the user backed it up, after the other files are written. The key is
-	 * made at this moment, with owner-only permissions from its creation, and never in the place of a file that exists:
-	 * a key that appeared after the summary stays, and the plan rolls back. On a terminal the question comes again
-	 * until the answer is yes; {@code q} cancels the setup, and the plan rolls back. In batch mode nobody can answer,
-	 * so the warning goes to standard error and the setup goes on.
-	 */
 	private static final class NewMasterKey implements PlannedAction {
 
 		private final Path path;
@@ -395,7 +349,6 @@ public final class MasterKeyStep implements SetupStep {
 
 		private final Consumer<String> standardError;
 
-		/** Top down, so the undo removes them bottom up. */
 		private final List<Path> madeDirectories = new ArrayList<>();
 
 		private boolean made;
@@ -416,7 +369,6 @@ public final class MasterKeyStep implements SetupStep {
 		public void run() {
 			make();
 			if (batch) {
-				// The path comes from the setup file, so a control character in it shows as ? on standard error too.
 				for (String line : List.of("Back up the master key now: " + path, PURPOSE.get(3), PURPOSE.get(4))) {
 					standardError.accept(TerminalText.printable(line));
 				}
@@ -452,7 +404,6 @@ public final class MasterKeyStep implements SetupStep {
 			}
 		}
 
-		/** Removes the key that this action made and the directories it made for it, the last one first. */
 		@Override
 		public Optional<String> undo() {
 			if (made) {

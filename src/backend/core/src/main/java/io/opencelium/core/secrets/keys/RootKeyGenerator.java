@@ -13,11 +13,6 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.modulith.NamedInterface;
 
-/**
- * Generates a root key with {@link SecureRandom} and writes it, base64, to a new file that only its owner can read
- * and write ({@code rw-------}). Never overwrites: an existing file is an error, so a key is never replaced by
- * accident.
- */
 @NamedInterface(name = "root-key", propagate = false)
 public final class RootKeyGenerator {
 
@@ -33,10 +28,6 @@ public final class RootKeyGenerator {
 		this.random = random;
 	}
 
-	/**
-	 * Writes a new root key to {@code file} and zeroes it in memory, for a caller that needs the file and not the key,
-	 * for example the setup wizard: such a caller never holds key material, which stays in this package.
-	 */
 	public void write(Path file) throws IOException {
 		generate(file).close();
 	}
@@ -65,7 +56,10 @@ public final class RootKeyGenerator {
 		return new RootKey(RootKey.INITIAL_ID, RootKeySource.GENERATED, material);
 	}
 
-	/** Sets the permissions while creating, so the file is never readable by others, not even briefly. */
+	/**
+	 * The permissions come with the creation, so that no other user can read the file, not even for a moment. A file
+	 * that exists is an error: a master key must never be replaced.
+	 */
 	private static void createOwnerOnly(Path file) throws IOException {
 		try {
 			Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
