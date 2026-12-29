@@ -32,7 +32,7 @@ When a task is done, its PR replaces the task with its done stub.
   4. Approximately 6 runs start in the first minute, 1 late run starts after the restart, and none after the switch.
 - **Size:** approximately 700 lines. If it is above 700 lines, the reviewer decides. The reason: a start without the timer has no visible result.
 - **Depends on:** task 5
-- **Status:** open
+- **Status:** in work
 
 ## Task 7: feat(core): start the schedules of each cloud tenant
 - **Criteria:** SCH-06 for more than 1 tenant

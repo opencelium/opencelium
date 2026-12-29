@@ -1,5 +1,6 @@
 package io.opencelium.core.monitoring;
 
+import java.time.Instant;
 import java.util.Objects;
 
 public record StartedBy(String kind, String username) {
@@ -13,6 +14,10 @@ public record StartedBy(String kind, String username) {
 
 	public static StartedBy user(String username) {
 		return new StartedBy(USER, username);
+	}
+
+	public static StartedBy schedule(String schedule, String name, Instant dueAt) {
+		throw new UnsupportedOperationException();
 	}
 
 	/** Without the username: a log line can show the text of a record. */
