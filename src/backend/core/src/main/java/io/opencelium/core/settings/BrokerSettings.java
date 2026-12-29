@@ -4,9 +4,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * The settings of the connection of core to an AMQP broker. Core cannot send a run to a broker yet, so each run fails at
- * its start while the broker host has a value. The other settings have no effect yet: the feature that sends runs to a
- * broker reads them, and then owns these definitions.
+ * {@code core.dispatch} reads {@code broker.host} by its key: each run fails at its start while the setting has a
+ * value, because core cannot send a run to a broker yet.
  */
 @Configuration(proxyBeanMethods = false)
 class BrokerSettings {
