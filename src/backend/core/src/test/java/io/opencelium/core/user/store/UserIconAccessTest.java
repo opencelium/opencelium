@@ -46,9 +46,9 @@ import static org.mockito.Mockito.when;
  * <p>
  * A sender that is no OpenCelium user of the tenant, for example a deleted user with a valid session JWT, gets no
  * subject for a read. In the self-host mode the change of an icon by such a sender gets an authentication error, which
- * the security filter chain answers with 401 as a request without a valid token. This is the only effect of the stored
- * sender: a sender that was locked or lost its roles after its login still changes its icon. In the cloud mode the
- * change reads no stored sender and gets no subject.
+ * the security filter chain answers with 401 as a request without a valid token. A sender that was locked after its
+ * login gets the access-denied exception, but a sender that only lost its roles still changes its icon. In the cloud
+ * mode the change reads no stored sender and gets no subject.
  * <p>
  * The user lookup is a stub with 2 OpenCelium users of the tenant; a user of another tenant is unknown to it, as the
  * tenant-document access makes it. The stored senders are a fake of the contract with the same 2 OpenCelium users. The
@@ -173,9 +173,29 @@ class UserIconAccessTest {
 			.isInstanceOf(AuthenticationException.class);
 	}
 
-	@Test
-	void subjectOfGivesTheSenderWhenTheSenderOfAChangeWasLockedAndLostItsRolesAfterTheLogin() {
+	@ParameterizedTest
+	@ValueSource(strings = { ME, ANNA })
+	void subjectOfThrowsAccessDeniedOnlyForAChangeWhenTheSenderWasLockedAfterTheLogin(String id) {
 		storedSenders.put(ANNA, new StoredSender(true, Set.of()));
+		logIn(ANNA, MEMBER_AUTHORITY);
+
+		assertThatThrownBy(() -> access.subjectOf(ANNA, id, IconOperation.CHANGE))
+			.isExactlyInstanceOf(ResourceAccessDeniedException.class);
+		assertThat(access.subjectOf(ANNA, id, IconOperation.READ)).as("the subject of a read").contains(ANNA);
+	}
+
+	/** An unknown user ID gives a locked sender the same answer as for a read. */
+	@Test
+	void subjectOfGivesNothingWhenALockedSenderChangesTheIconOfAnUnknownUser() {
+		storedSenders.put(ANNA, new StoredSender(true, Set.of()));
+		logIn(ANNA, MEMBER_AUTHORITY);
+
+		assertThat(access.subjectOf(ANNA, UNKNOWN, IconOperation.CHANGE)).isEmpty();
+	}
+
+	@Test
+	void subjectOfGivesTheSenderWhenTheSenderOfAChangeLostItsRolesAfterTheLogin() {
+		storedSenders.put(ANNA, new StoredSender(false, Set.of()));
 		logIn(ANNA, MEMBER_AUTHORITY);
 
 		assertThat(access.subjectOf(ANNA, ME, IconOperation.CHANGE)).contains(ANNA);

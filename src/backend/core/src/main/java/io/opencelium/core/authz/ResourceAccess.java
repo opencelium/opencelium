@@ -1,6 +1,7 @@
 package io.opencelium.core.authz;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -86,6 +87,10 @@ public final class ResourceAccess {
 	public void requireActiveSender(String userId, AccessRule rule) {
 		requireConfirmedSender(userId, rule);
 		requireUnlockedSender(userId);
+	}
+
+	public void requireActiveSenderForOwners(String userId, Collection<String> owners) {
+		throw new UnsupportedOperationException();
 	}
 
 	/**

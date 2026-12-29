@@ -23,6 +23,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import io.opencelium.core.authz.Roles;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.ConnectorRequests;
@@ -32,6 +33,7 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.UserRequests;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.user.store.UserDocument;
@@ -50,6 +52,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * level gets 404 with {@code connector-not-found}, the same response as for an unknown connector key. Core examines the
  * access first: the 2 refusals come before the 409 of an invoker without a test operation, and a refused test sends no
  * request and keeps the stored result.
+ * <p>
+ * A test sends the stored credentials, so core reads the sender from the database. A locked sender gets 403 with
+ * {@code access-denied}, also as the owner, and a deleted sender gets 401.
  * <p>
  * A test gives each ACL entry through the share endpoint of the connector. The OpenCelium users of the tests have no
  * role, and the default admin of the setup is the tenant admin. The external system is a WireMock server on
@@ -200,6 +205,78 @@ class ConnectorTestAccessTest {
 		MvcTestResult test = ConnectorRequests.test(mvc, ben.sessionJwt(), connector.key());
 
 		LoginRequests.assertProblem(test, HttpStatus.NOT_FOUND, NOT_FOUND_CODE);
+	}
+
+	@ParameterizedTest(name = "the sender is the owner: {0}")
+	@ValueSource(booleans = { true, false })
+	void connectorTestGivesAccessDeniedAndSendsNoRequestAndKeepsTheResultWhenTheSenderIsLocked(boolean byTheOwner) {
+		Connector connector = aConnectorTestedByItsOwner();
+		LoggedInUser sender = byTheOwner ? connector.owner() : logInANewUser();
+		if (!byTheOwner) {
+			assertShared(connector, sender, "execute");
+		}
+		Map<String, Object> before = testFieldOf(connector);
+		changeAsTheDefaultAdmin(sender, "{\"locked\": true}");
+
+		MvcTestResult test = ConnectorRequests.test(mvc, sender.sessionJwt(), connector.key());
+
+		LoginRequests.assertProblem(test, HttpStatus.FORBIDDEN, ACCESS_DENIED_CODE);
+		assertNoRequest();
+		assertThat(testFieldOf(connector)).as("the field test after the refused test").isEqualTo(before);
+		changeAsTheDefaultAdmin(sender, "{\"locked\": false}");
+		assertThat(ConnectorRequests.test(mvc, sender.sessionJwt(), connector.key())).as("the test after the unlock")
+			.hasStatusOk();
+	}
+
+	@Test
+	void connectorTestGivesAccessDeniedBeforeNoTestOperationWhenTheOwnerIsLockedAndTheInvokerHasNoTestOperation() {
+		Connector connector = aConnectorOfANewOwner(false);
+		changeAsTheDefaultAdmin(connector.owner(), "{\"locked\": true}");
+
+		MvcTestResult test = ConnectorRequests.test(mvc, connector.owner().sessionJwt(), connector.key());
+
+		LoginRequests.assertProblem(test, HttpStatus.FORBIDDEN, ACCESS_DENIED_CODE);
+	}
+
+	/** A 403 would show the locked sender that the connector exists. */
+	@Test
+	void connectorTestGivesConnectorNotFoundWhenTheLockedSenderHasNoAccessLevel() {
+		Connector connector = aConnectorOfANewOwner(true);
+		LoggedInUser ben = logInANewUser();
+		changeAsTheDefaultAdmin(ben, "{\"locked\": true}");
+
+		LoginRequests.assertProblem(ConnectorRequests.test(mvc, ben.sessionJwt(), connector.key()),
+				HttpStatus.NOT_FOUND, NOT_FOUND_CODE);
+	}
+
+	/** The session JWT of the sender keeps the role {@code ADMIN}, and the sender has no ACL entry. */
+	@Test
+	void connectorTestGivesAccessDeniedAndSendsNoRequestWhenTheTenantAdminLostTheRoleAfterItsLogin() {
+		Connector connector = aConnectorOfANewOwner(true);
+		LoggedInUser admin = LoginRequests.logInANewUserWithRoles(mvc, tenantRunner, documents, Roles.ADMIN);
+		changeAsTheDefaultAdmin(admin, "{\"roles\": [\"MEMBER\"]}");
+
+		LoginRequests.assertProblem(ConnectorRequests.test(mvc, admin.sessionJwt(), connector.key()),
+				HttpStatus.FORBIDDEN, ACCESS_DENIED_CODE);
+		assertNoRequest();
+	}
+
+	@Test
+	void connectorTestGivesStatus401WithoutABodyAndSendsNoRequestWhenTheTenantAdminWasDeletedAfterItsLogin() {
+		Connector connector = aConnectorOfANewOwner(true);
+		LoggedInUser admin = LoginRequests.logInANewUserWithRoles(mvc, tenantRunner, documents, Roles.ADMIN);
+		assertThat(UserRequests.delete(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), admin.userId()))
+			.as("the delete of the tenant admin").hasStatus(HttpStatus.NO_CONTENT);
+
+		MvcTestResult test = ConnectorRequests.test(mvc, admin.sessionJwt(), connector.key());
+
+		assertThat(test).hasStatus(HttpStatus.UNAUTHORIZED).bodyText().isEmpty();
+		assertNoRequest();
+	}
+
+	private void changeAsTheDefaultAdmin(LoggedInUser user, String change) {
+		assertThat(UserRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), user.userId(), change))
+			.as("the change of the OpenCelium user").hasStatusOk();
 	}
 
 	/** The external system got no request. */

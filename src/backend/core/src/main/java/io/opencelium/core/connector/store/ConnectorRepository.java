@@ -238,6 +238,10 @@ class ConnectorRepository implements MovableResources {
 				new Update().set(ConnectorDocument.ACL, entries)) > 0;
 	}
 
+	Optional<String> findOwnerForDelete(String userId, String key) {
+		throw new UnsupportedOperationException();
+	}
+
 	/**
 	 * 1 operation, so that the caller deletes the secrets of exactly the connector that went away, also when a change
 	 * or another delete of it runs at the same time.
