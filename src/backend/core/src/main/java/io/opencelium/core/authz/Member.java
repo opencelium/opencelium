@@ -5,8 +5,8 @@ import org.springframework.security.core.Authentication;
 import io.opencelium.core.config.DeploymentMode;
 
 /**
- * A session JWT stays valid after the delete of its OpenCelium user, and a new resource would then have an owner that
- * does not exist. So a deleted sender is refused; a lock and a changed role apply at the next refresh.
+ * A delete of the sender can come while its request runs, and a new resource would then have an owner that does not
+ * exist. So a deleted sender is refused here too; a changed role applies at the next refresh.
  */
 final class Member {
 

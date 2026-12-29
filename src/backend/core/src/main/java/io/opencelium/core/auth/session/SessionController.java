@@ -118,7 +118,8 @@ final class SessionController {
 	@ApiResponse(responseCode = "200", description = "The current OpenCelium user.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = CurrentUser.class)))
-	@ApiResponse(responseCode = "401", description = "session-ended: the OpenCelium user does not exist any more.")
+	@ApiResponse(responseCode = "401", description = "session-ended: core does not find the OpenCelium user, for"
+			+ " example because somebody deleted it during the request.")
 	ResponseEntity<?> me(@AuthenticationPrincipal UserPrincipal principal) {
 		Optional<UserAccount> found = users.findById(principal.userId());
 		if (found.isEmpty()) {

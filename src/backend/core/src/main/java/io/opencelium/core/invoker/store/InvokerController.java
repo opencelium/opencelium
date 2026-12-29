@@ -154,9 +154,9 @@ class InvokerController {
 			+ " with the JSONPath of its part in the JSON form of the invoker.",
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, InvokerApiDocs.CheckErrors.class })))
-	@ApiResponse(responseCode = "403", description = "access-denied: the upload has replace=true, and the"
-			+ " OpenCelium user is locked. When the lock comes during the upload, the invokers of the files before it are"
-			+ " kept.")
+	@ApiResponse(responseCode = "403", description = "access-denied: the upload has replace=true, somebody locked"
+			+ " the OpenCelium user during the upload, and a later file replaces an invoker. The invokers of the files"
+			+ " before that file are kept.")
 	@ApiResponse(responseCode = "409", description = "invoker-name-conflict: with replace=true, other requests"
 			+ " changed the invoker that a file replaces at the same time, and the upload stopped at 1 file. The"
 			+ " invokers of the files before it are kept."

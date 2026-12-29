@@ -67,8 +67,8 @@ class RunStartController {
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = RunResponse.class)))
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
-			+ " execute on the workflow. Also for a tenant admin who is not the owner of the workflow, and who is locked"
-			+ " or lost the role ADMIN after its login.")
+			+ " execute on the workflow. Also for a tenant admin who is not the owner of the workflow, and who lost"
+			+ " the role ADMIN after its login.")
 	@ApiResponse(responseCode = "404", description = "workflow-not-found: no workflow has the key, or the OpenCelium user"
 			+ " has no access to it.")
 	@ApiResponse(responseCode = "409", description = "run-skipped: another run of the workflow waits or is open, and the"

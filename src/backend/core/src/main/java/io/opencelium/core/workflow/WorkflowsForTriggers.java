@@ -21,8 +21,8 @@ public interface WorkflowsForTriggers {
 	/// a deleted and a locked sender. Ask again directly before a write.
 	WorkflowsByKey findByKeys(UserPrincipal sender, Collection<String> keys, AccessLevel needed);
 
-	/// Only for a read: each access level counts, also `VIEW`, and nothing examines if the sender still exists. The rule
-	/// "tenant admin" adds no workflow here, the same as in the list of the workflows.
+	/// Only for a read: each access level counts, also `VIEW`, and nothing examines the sender again. The rule "tenant
+	/// admin" adds no workflow here, the same as in the list of the workflows.
 	List<WorkflowForTrigger> findListed(UserPrincipal reader);
 
 	/// Only for a read, the same as [#findListed]. For the tenant admin, each workflow of the tenant.

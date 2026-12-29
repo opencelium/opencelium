@@ -260,8 +260,7 @@ class ScheduleService implements SchedulesOfWorkflows {
 			.stream()
 			.map(ScheduleDocument::workflowKey)
 			.collect(Collectors.toSet());
-		// The 404 of an unknown key comes before the refusal of a locked sender. `VIEW` does not examine the sender,
-		// and with an unknown key, no write follows.
+		// With an unknown key, no write follows, so `VIEW` is sufficient: it does not examine the sender again.
 		AccessLevel needed = stored.size() == keys.size() ? AccessLevel.EDIT : AccessLevel.VIEW;
 		return switch (workflows.findByKeys(sender, workflowKeys, needed)) {
 			case WorkflowsByKey.Permitted permitted -> new Examined(notFound(keys, stored, Set.of()),

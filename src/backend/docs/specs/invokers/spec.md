@@ -24,7 +24,7 @@ Each endpoint of this feature reads and writes only the invokers of the current 
 Each invoker file gets the check of the invoker-format spec. Core converts an old invoker file before the check, by the rules of the invokers-legacy-format spec. The **upload result** has 1 item for each invoker file, in the order of the upload. An item has the file name, the result, and the invoker name and the invoker key when core knows them. In a ZIP file, the file name is the path, for example `jira/jira.xml`. The results:
 
 1. `created`: core keeps a new invoker.
-2. `replaced`: core replaces the invoker of the owner with the same invoker name. Only the query parameter `replace=true` permits it. A locked OpenCelium user gets the status code 403 for an upload with `replace=true`, and core keeps no invoker. When the lock comes during the upload, core keeps the invokers of the files before it.
+2. `replaced`: core replaces the invoker of the owner with the same invoker name. Only the query parameter `replace=true` permits it. After a lock during such an upload, the next file that replaces an invoker stops the upload with the status code 403. Core keeps the invokers of the files before that file.
 3. `invalid`: the item lists the errors in the form of the check result. A file larger than the limit `invokers.max-size-mb` (invokers-edit spec) gives 1 error without a line number or an element path.
 
 **A name in use.** When an invoker of the owner has the same name, core adds `_` and the lowest available number: `GitHub_2`, then `GitHub_3`. The result is `created`, with the **warning** `name-in-use` and a fixed message. A later file of the upload with the same invoker name always gets a number. Core cuts a long invoker name to 100 characters with the number.

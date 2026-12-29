@@ -91,7 +91,7 @@ final class StoredWorkflowsForTriggers implements WorkflowsForTriggers {
 		return new WorkflowForTrigger(stored.key(), stored.name(), timeZones.apply(stored.timeZoneChoice()), level);
 	}
 
-	/// Only a read trusts the session JWT alone: it stays valid after the lock or the delete of the sender.
+	/// Only a read trusts the roles of the session JWT alone: they stay in it after an admin removed them.
 	private Optional<AccessLevel> require(UserPrincipal sender, AccessRule rule, AccessLevel needed) {
 		Optional<AccessLevel> level = access.require(sender.userId(), rule, needed);
 		if (level.isPresent() && needed != AccessLevel.VIEW) {

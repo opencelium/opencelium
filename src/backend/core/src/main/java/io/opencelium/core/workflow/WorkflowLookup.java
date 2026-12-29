@@ -12,7 +12,7 @@ public interface WorkflowLookup {
 	Optional<WorkflowRevision> findForStop(UserPrincipal sender, String key);
 
 	/**
-	 * The session JWT is sufficient here, also after the delete of the sender, so a start or a stop must not use it.
+	 * The roles of the session JWT are sufficient here, also after their removal, so a start or a stop must not use it.
 	 */
 	Optional<WorkflowRevision> findForRead(UserPrincipal reader, String key);
 
