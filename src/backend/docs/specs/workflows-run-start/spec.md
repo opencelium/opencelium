@@ -66,7 +66,7 @@ The names are assumptions (assumption). The workflows-run spec gives the other v
 | `start-too-late` | The run did not start before its latest start time. |
 | `transport-not-available` | The settings hold a broker connection, and core cannot give the job message to the broker. Core does not use its own engine then. |
 | `job-message-refused` | The engine cannot open the job message, its signature is incorrect, or its format number is unknown. |
-| `data-not-readable` | Core cannot read or decrypt a secret of the run. |
+| `data-not-readable` | Core cannot read or decrypt a secret or the start data of the run. |
 | `script-not-supported` | The workflow has a script, and the engine cannot run it (workflows-scripts spec). |
 
 Similar texts compress well. Thus a small job message can open to more data than core has memory, and the limit of 100 MB is a fixed value. An address, a public value and a secret count 100 bytes more, because they need more memory than their text. The same applies to the value of a global variable, and to each value in its lists and objects.
