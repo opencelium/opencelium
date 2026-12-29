@@ -18,7 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The first run shows 3 rounds and 3 executions of the node, and the second run shows 0 rounds.
 - **Size:** approximately 950 lines. Above 700 lines, the reviewer decides. The reason: a run record without the counts shows a wrong state for each node in a LOOP.
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(execution): name the round of an error in a loop
 - **Criteria:** WLO-03, WLO-06, WLO-07, for `round` in an error

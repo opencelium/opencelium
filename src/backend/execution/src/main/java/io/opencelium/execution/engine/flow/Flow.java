@@ -54,6 +54,11 @@ public final class Flow {
 		this.stop = stop;
 	}
 
+	public Flow(String run, NodeExecution nodes, ConditionCalculation conditions, LoopExecution loops,
+			RunReports reports, ThreadFactory threads, StopSign stop) {
+		this(run, nodes, conditions, reports, threads, stop);
+	}
+
 	public FlowEnd walk(List<OrderEntry> order) {
 		walkOnThisThread(order);
 		return stop.end();

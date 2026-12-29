@@ -12,11 +12,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.Test;
 
-import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.ReportedError;
-import io.opencelium.common.transport.RunEndReport;
-import io.opencelium.common.transport.RunReports;
 import io.opencelium.common.workflow.OrderEntry.If;
+import io.opencelium.execution.testsupport.fake.FakeLoops;
+import io.opencelium.execution.testsupport.fake.FakeNodes;
+import io.opencelium.execution.testsupport.fake.NoReports;
+import io.opencelium.execution.testsupport.fake.RecordedReports;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -48,8 +49,12 @@ class FlowPauseTest {
 				return false;
 			}
 
-			@Override
 			public ConditionOutcome calculate(If entry) {
+				return calculate(entry, List.of());
+			}
+
+			@Override
+			public ConditionOutcome calculate(If entry, List<Integer> rounds) {
 				walkStarted.countDown();
 				seenDuringTheWalk.set(otherRunWorked.get());
 				return seenDuringTheWalk.get() || System.nanoTime() > latestEnd ? theEndOfTheWalk()
@@ -60,8 +65,8 @@ class FlowPauseTest {
 		try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
 			try {
 				keepAllCarriersButOneBusy(threads, released);
-				Future<FlowEnd> walk = threads.submit(() -> new Flow("r-81f2", alias -> new NodeOutcome.Done(200),
-						conditions, new NoReports(), Thread.ofVirtual().factory(), new StopSign())
+				Future<FlowEnd> walk = threads.submit(() -> new Flow("r-81f2", new FakeNodes(new RecordedReports()),
+						conditions, new FakeLoops(), new NoReports(), Thread.ofVirtual().factory(), new StopSign())
 					.walk(Collections.nCopies(Integer.MAX_VALUE, new If("if_1", List.of(), List.of()))));
 				assertTrue(walkStarted.await(LONGEST_WAIT_SECONDS, TimeUnit.SECONDS), "the walk started");
 				threads.execute(() -> otherRunWorked.set(true));
@@ -96,31 +101,6 @@ class FlowPauseTest {
 			});
 		}
 		assertTrue(busyCarriers.await(LONGEST_WAIT_SECONDS, TimeUnit.SECONDS), "the other carriers are busy");
-	}
-
-	/** Keeps nothing, because the order has very many entries. */
-	private static final class NoReports implements RunReports {
-
-		@Override
-		public void jobMessageRefused(String run) {
-		}
-
-		@Override
-		public void runStarted(String run, List<String> nodes) {
-		}
-
-		@Override
-		public void nodeStarted(String run, String alias) {
-		}
-
-		@Override
-		public void nodeEnded(NodeEndReport end) {
-		}
-
-		@Override
-		public void runEnded(RunEndReport end) {
-		}
-
 	}
 
 }

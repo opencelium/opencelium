@@ -58,9 +58,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>The script engine gets each code 1 time, with the names of its inputs and with the limits of the run.</li>
  * <li>A script node without a mistake gives no error, because the engine can run it. The same is true for a script that
  * gives a value of a request, the full URL or the condition of an IF.</li>
- * <li>This version of the engine executes no LOOP, so it cannot run a script that gives the items of one. Such a script
- * without a mistake gives the run {@code script-not-supported}, next to the error of the LOOP. This error is for the full
- * run and has no alias and no path.</li>
+ * <li>This version of the engine runs no script that gives the items of a LOOP. Such a script without a mistake gives the
+ * run {@code script-not-supported}. This error is for the full run and has no alias and no path.</li>
  * <li>Without a script engine, each script gives this error, and the engine still examines the inputs.</li>
  * <li>A time zone that the Java of the engine does not know gives {@code incorrect-value} at the setting of the workflow, 1
  * time for all scripts and without an alias. Only a workflow with a script needs the time zone, for its dates.</li>
@@ -175,23 +174,20 @@ class RunScriptPreparationTest {
 	}
 
 	@Test
-	void errorsOfGivesTheMistakesOfTheScriptAndTheErrorOfTheLoopWhenAScriptGivesTheItems() {
+	void errorsOfGivesOnlyTheMistakesOfTheScriptWhenAScriptGivesTheItems() {
 		assertErrors(errorsOf(WorkflowFixture.withALoop().withSecretVariable("token", MAIL).withNode("loop_1", """
 				{ "type": "loop", "items": { "$oc_script": {
 				  "inputs": { "key": "{#global.token}" }, "code": "return [ hidden4711 key ];" } } }"""),
 				FakeRunScriptEngine.thatGives(new ScriptPreparation.Incorrect(1))),
-				"loop_1 /draft/nodes/loop_1 loop-not-supported",
 				"loop_1 /draft/nodes/loop_1/items/$oc_script/inputs/key secret-place",
 				"loop_1 /draft/nodes/loop_1/items/$oc_script/code script-syntax");
 	}
 
-	/** The script has no mistake. The error of the LOOP does not replace the one of its script. */
 	@Test
-	void errorsOfGivesScriptNotSupportedAndTheErrorOfTheLoopWhenAScriptWithoutAMistakeGivesTheItems() {
+	void errorsOfGivesOnlyScriptNotSupportedWhenAScriptWithoutAMistakeGivesTheItems() {
 		assertErrors(errorsOf(WorkflowFixture.withALoop().withNode("loop_1", """
 				{ "type": "loop", "items": { "$oc_script": { "code": "return [ 1, 2 ];" } } }"""),
-				FakeRunScriptEngine.thatGives(PREPARED)), "loop_1 /draft/nodes/loop_1 loop-not-supported",
-				SCRIPT_NOT_SUPPORTED);
+				FakeRunScriptEngine.thatGives(PREPARED)), SCRIPT_NOT_SUPPORTED);
 	}
 
 	/** The run fails also for its scripts then, because no script engine can run them. */

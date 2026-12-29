@@ -51,10 +51,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * of an {@code operation} node is examined with the public values, the accepted addresses, the authentication steps and the
  * pagination of its connector.</li>
  * <li>a secret global variable outside a header of a {@code request} node, with {@code secret-place}: in another field of
- * a node, and in the condition of an IF. In a header of a node with another address, the code is {@code new-address}.</li>
+ * a node, in the condition of an IF and in the items of a LOOP. In a header of a node with another address, the code is
+ * {@code new-address}.</li>
  * <li>an expression or a reference that the engine cannot read, with the code of the same mistake at the save of a
  * workflow</li>
- * <li>each LOOP node, with {@code loop-not-supported} and the path of the node</li>
  * <li>a script, with {@code script-not-supported}: a script node, or an object with only the key {@code $oc_script} at
  * a place that permits one. The run has this error 1 time for all its scripts, so it has no alias and no path. The engine
  * of these tests has no script engine; {@link RunScriptPreparationTest} has the tests with one.</li>
@@ -373,10 +373,16 @@ class RunPreparationTest {
 	static Stream<Arguments> mistakesNextToAnOperationNode() {
 		String operation = operationOf("{url}/tickets");
 		return Stream.of(
-				arguments("a LOOP after it", WorkflowFixture.withALoop().withNode("getTickets_1", operation),
-						"loop_1 /draft/nodes/loop_1 loop-not-supported"),
-				arguments("a LOOP around it", WorkflowFixture.withALoop().withNode("createCI_1", operation),
-						"loop_1 /draft/nodes/loop_1 loop-not-supported"),
+				arguments("an incorrect request in a LOOP after it",
+						WorkflowFixture.withALoop()
+							.withNode("getTickets_1", operation)
+							.withAnIncorrectMethod("createCI_1"),
+						"createCI_1 /draft/nodes/createCI_1/method incorrect-value"),
+				arguments("an incorrect request after the LOOP around it",
+						WorkflowFixture.withALoop()
+							.withNode("createCI_1", operation)
+							.withAnIncorrectMethod("sendReport_1"),
+						"sendReport_1 /draft/nodes/sendReport_1/method incorrect-value"),
 				arguments("an incorrect request after it",
 						WorkflowFixture.withAnIfAndAParallel()
 							.withNode("getTickets_1", operation)
@@ -406,21 +412,28 @@ class RunPreparationTest {
 				"if_1 /draft/nodes/if_1/condition reference-not-before");
 	}
 
-	/** The nodes in the LOOP and after it are correct, so the LOOP is the only mistake. */
 	@Test
-	void errorsOfGivesOnlyLoopNotSupportedWhenTheOtherNodesReadTheLoopCorrectly() {
-		assertErrors(errorsOf(WorkflowFixture.withALoop()), "loop_1 /draft/nodes/loop_1 loop-not-supported");
+	void errorsOfGivesNoErrorWhenTheOtherNodesReadTheLoopCorrectly() {
+		assertEquals(List.of(), errorsOf(WorkflowFixture.withALoop()));
 	}
 
 	@Test
-	void errorsOfGivesLoopNotSupportedForEachLoopWhenOneIsInAnotherAndOneInABranch() {
-		assertErrors(
-				errorsOf(WorkflowFixture.withOrder(
-						new Loop("loop_1", List.of(new Step("getTickets_1"), new Loop("loop_2", List.of(new Step("getCI_1"))))),
-						new If("if_1", List.of(), List.of(new Loop("loop_3", List.of(new Step("getCI_2"))))))),
-				"loop_1 /draft/nodes/loop_1 loop-not-supported",
-				"loop_2 /draft/nodes/loop_2 loop-not-supported",
-				"loop_3 /draft/nodes/loop_3 loop-not-supported");
+	void errorsOfGivesNoErrorWhenALoopIsInAnotherAndOneInABranch() {
+		assertEquals(List.of(), errorsOf(WorkflowFixture.withOrder(
+				new Loop("loop_1", List.of(new Step("getTickets_1"), new Loop("loop_2", List.of(new Step("getCI_1"))))),
+				new If("if_1", List.of(), List.of(new Loop("loop_3", List.of(new Step("getCI_2"))))))));
+	}
+
+	/** The number of the rounds would show a part of the secret. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', value = { "{#global.token} | 0", "[1, {#global.token}] | 4" })
+	void errorsOfGivesSecretPlaceWhenASecretGlobalVariableIsInTheItemsOfALoop(String items, int position) {
+		List<ReportedError> errors = errorsOf(WorkflowFixture.withALoop()
+			.withSecretVariable("token", MAIL)
+			.withNode("loop_1", "{ \"type\": \"loop\", \"items\": \"" + items + "\" }"));
+
+		assertErrors(errors, "loop_1 /draft/nodes/loop_1/items secret-place");
+		assertEquals(position, errors.getFirst().position());
 	}
 
 	@ParameterizedTest(name = "{0} reads {1}")
@@ -429,17 +442,17 @@ class RunPreparationTest {
 			sendReport_1 | {#createCI_1.rs.body.$.hidden4711}      | round-selector-count
 			createCI_1   | {#hidden4711.item.$.id}                 | reference-unknown-node
 			""")
-	void errorsOfGivesTheErrorOfTheReferenceAndOfTheLoopWhenAReferenceToALoopIsIncorrect(String reader,
-			String reference, String code) {
+	void errorsOfGivesOnlyTheErrorOfTheReferenceWhenAReferenceToALoopIsIncorrect(String reader, String reference,
+			String code) {
 		assertErrors(errorsOf(WorkflowFixture.withALoop().withRequestBody(reader, jsonOf(reference))),
-				"loop_1 /draft/nodes/loop_1 loop-not-supported", reader + " /draft/nodes/" + reader + "/request/body " + code);
+				reader + " /draft/nodes/" + reader + "/request/body " + code);
 	}
 
 	@Test
-	void errorsOfGivesTheErrorOfTheItemsAndOfTheLoopWhenTheItemsAreAnIncorrectExpression() {
+	void errorsOfGivesOnlyTheErrorOfTheItemsWhenTheItemsAreAnIncorrectExpression() {
 		assertErrors(errorsOf(WorkflowFixture.withALoop().withNode("loop_1", """
 				{ "type": "loop", "items": "['hidden4711'" }""")),
-				"loop_1 /draft/nodes/loop_1 loop-not-supported", "loop_1 /draft/nodes/loop_1/items invalid-expression");
+				"loop_1 /draft/nodes/loop_1/items invalid-expression");
 	}
 
 	/** A run executes only 1 list of an IF, and a LOOP with an empty list executes no node. */
@@ -454,8 +467,8 @@ class RunPreparationTest {
 		requests.forEach(workflow::withAnIncorrectMethod);
 
 		assertErrors(errorsOf(workflow),
-				Stream.concat(Stream.of("loop_1 /draft/nodes/loop_1 loop-not-supported"),
-						requests.stream().map(alias -> alias + " /draft/nodes/" + alias + "/method incorrect-value"))
+				requests.stream()
+					.map(alias -> alias + " /draft/nodes/" + alias + "/method incorrect-value")
 					.toArray(String[]::new));
 	}
 
@@ -553,13 +566,11 @@ class RunPreparationTest {
 	}
 
 	@Test
-	void errorsOfGivesTheErrorOfTheLoopTooWhenAScriptIsInTheLoopOrGivesItsItems() {
-		String loop = "loop_1 /draft/nodes/loop_1 loop-not-supported";
-
-		assertErrors(errorsOf(WorkflowFixture.withALoop().withRequestBody("createCI_1", SCRIPT)), loop,
+	void errorsOfGivesOnlyScriptNotSupportedWhenAScriptIsInTheLoopOrGivesItsItems() {
+		assertErrors(errorsOf(WorkflowFixture.withALoop().withRequestBody("createCI_1", SCRIPT)),
 				SCRIPT_NOT_SUPPORTED);
 		assertErrors(errorsOf(WorkflowFixture.withALoop()
-			.withNode("loop_1", "{ \"type\": \"loop\", \"items\": " + SCRIPT + " }")), loop, SCRIPT_NOT_SUPPORTED);
+			.withNode("loop_1", "{ \"type\": \"loop\", \"items\": " + SCRIPT + " }")), SCRIPT_NOT_SUPPORTED);
 	}
 
 	@Test

@@ -83,7 +83,7 @@ public final class WorkflowFixture {
 	}
 
 	/**
-	 * A workflow whose only mistake is its LOOP.
+	 * A correct workflow with a LOOP. The node after it reads the answers of all rounds.
 	 * <pre>
 	 * getTickets_1
 	 * loop_1

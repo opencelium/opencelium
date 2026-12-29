@@ -11,6 +11,7 @@ import io.opencelium.execution.engine.flow.Flow;
 import io.opencelium.execution.engine.flow.FlowEnd;
 import io.opencelium.execution.engine.flow.StopSign;
 import io.opencelium.execution.testsupport.fake.FakeConditions;
+import io.opencelium.execution.testsupport.fake.FakeLoops;
 import io.opencelium.execution.testsupport.fake.FakeNodes;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
 
@@ -18,9 +19,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The flow of 1 run with fake nodes and fake conditions, on a virtual thread of its own. So a test sees what the flow does
- * while nodes are open, and a flow that never ends fails the test and does not stop the build. A test uses an object for 1
- * run.
+ * The flow of 1 run with fake nodes, conditions and LOOPs, on a virtual thread of its own. So a test sees what the flow
+ * does while nodes are open, and a flow that never ends fails the test and does not stop the build. A test uses an object
+ * for 1 run.
  * <p>
  * The branches get platform threads, so that {@link #awaitTheWait()} is sure. A virtual thread stops to show its wait in
  * the same step that wakes it, and the end of a platform thread wakes each thread that waits for it before
@@ -37,6 +38,8 @@ public final class FlowFixture {
 	private final FakeNodes nodes = new FakeNodes(reports);
 
 	private final FakeConditions conditions = new FakeConditions();
+
+	private final FakeLoops loops = new FakeLoops();
 
 	private ThreadFactory branches = Thread.ofPlatform().daemon().factory();
 
@@ -67,6 +70,10 @@ public final class FlowFixture {
 		return conditions;
 	}
 
+	public FakeLoops loops() {
+		return loops;
+	}
+
 	public RecordedReports reports() {
 		return reports;
 	}
@@ -93,7 +100,7 @@ public final class FlowFixture {
 
 	/** Starts the walk through the order, and does not wait for its end. */
 	public void start(List<OrderEntry> order) {
-		end = new FutureTask<>(() -> new Flow(RUN, nodes, conditions, reports, branches, stop).walk(order));
+		end = new FutureTask<>(() -> new Flow(RUN, nodes, conditions, loops, reports, branches, stop).walk(order));
 		run = Thread.ofVirtual().start(end);
 	}
 

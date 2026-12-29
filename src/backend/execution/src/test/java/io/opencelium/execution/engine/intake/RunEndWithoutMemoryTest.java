@@ -15,7 +15,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.transport.JobMessage;
-import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunEndState;
@@ -29,6 +28,7 @@ import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine;
 import io.opencelium.execution.testsupport.fake.HeldThreads;
+import io.opencelium.execution.testsupport.fake.NoReports;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
 import io.opencelium.execution.testsupport.fixture.CalculationFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
@@ -196,22 +196,12 @@ class RunEndWithoutMemoryTest {
 	}
 
 	/** An application without sufficient memory for the end of a run. It takes each other report. */
-	private record FailingEnd(AtomicInteger ends) implements RunReports {
+	private static final class FailingEnd extends NoReports {
 
-		@Override
-		public void jobMessageRefused(String run) {
-		}
+		private final AtomicInteger ends;
 
-		@Override
-		public void runStarted(String run, List<String> nodes) {
-		}
-
-		@Override
-		public void nodeStarted(String run, String alias) {
-		}
-
-		@Override
-		public void nodeEnded(NodeEndReport end) {
+		FailingEnd(AtomicInteger ends) {
+			this.ends = ends;
 		}
 
 		@Override

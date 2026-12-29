@@ -52,12 +52,34 @@ public final class FakeNodes implements NodeExecution {
 		return open;
 	}
 
-	@Override
+	public FakeNodes with(String alias, List<Integer> rounds, Supplier<NodeOutcome> outcome) {
+		return with(keyOf(alias, rounds), outcome);
+	}
+
+	public StopPoint hold(String alias, List<Integer> rounds) {
+		return hold(keyOf(alias, rounds));
+	}
+
+	public StopPoint hold(String alias, List<Integer> rounds, Supplier<NodeOutcome> outcome) {
+		return hold(keyOf(alias, rounds), outcome);
+	}
+
 	public NodeOutcome execute(String alias) {
-		if (stepsBefore.put(alias, reports.steps()) != null) {
-			throw new AssertionError("The flow executed the node " + alias + " 2 times.");
+		return execute(alias, List.of());
+	}
+
+	@Override
+	public NodeOutcome execute(String alias, List<Integer> rounds) {
+		String key = keyOf(alias, rounds);
+		if (stepsBefore.put(key, reports.steps()) != null) {
+			throw new AssertionError("The flow executed the node " + key + " 2 times.");
 		}
-		return outcomes.getOrDefault(alias, () -> new NodeOutcome.Done(200)).get();
+		Supplier<NodeOutcome> ofEachRound = outcomes.getOrDefault(alias, () -> new NodeOutcome.Done(200));
+		return outcomes.getOrDefault(key, ofEachRound).get();
+	}
+
+	private static String keyOf(String alias, List<Integer> rounds) {
+		return rounds.isEmpty() ? alias : alias + rounds;
 	}
 
 	/** @return the lines of {@link RecordedReports#steps()} at the start of the execution of the node, which executed */

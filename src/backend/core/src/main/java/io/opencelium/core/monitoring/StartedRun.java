@@ -73,6 +73,22 @@ final class StartedRun {
 		}
 	}
 
+	synchronized void executionStarted(String alias, String outermostLoop, Instant at) {
+		throw new UnsupportedOperationException();
+	}
+
+	synchronized void executionEnded(String alias, String outermostLoop, NodeState state, Instant at) {
+		throw new UnsupportedOperationException();
+	}
+
+	synchronized void loopHasRounds(String loop, int number) {
+		throw new UnsupportedOperationException();
+	}
+
+	synchronized void roundEnded(String loop) {
+		throw new UnsupportedOperationException();
+	}
+
 	synchronized void failureIsAccepted(String alias) {
 		acceptedFailures.add(alias);
 	}

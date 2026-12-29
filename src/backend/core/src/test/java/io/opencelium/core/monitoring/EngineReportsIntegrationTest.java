@@ -29,6 +29,7 @@ import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.common.transport.CurrentRounds;
 import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.NodeEndState;
@@ -185,7 +186,7 @@ class EngineReportsIntegrationTest {
 		reports.runStarted(run, List.of("getTickets_1", "createCI_1", "notify_1"));
 		reportADoneNode(reports, run, "getTickets_1", 200);
 		CLOCK.set(Instant.parse("2030-01-02T02:00:02Z"));
-		reports.nodeStarted(run, "createCI_1");
+		reports.nodeStarted(run, "createCI_1", CurrentRounds.NONE);
 		CLOCK.set(Instant.parse("2030-01-02T02:00:05Z"));
 		reports.runEnded(new RunEndReport(run, RunEndState.FAILED, List.of(anInternalError()), List.of()));
 
@@ -242,7 +243,7 @@ class EngineReportsIntegrationTest {
 			.containsEntry("state", "running"));
 
 		reportADoneNode(reports, run, "state", 200);
-		reports.nodeStarted(run, "startedAt");
+		reports.nodeStarted(run, "startedAt", CurrentRounds.NONE);
 
 		// The first call writes nothing when the thread that wrote the start did not end yet.
 		await().untilAsserted(() -> {
@@ -269,7 +270,7 @@ class EngineReportsIntegrationTest {
 	}
 
 	private static void reportADoneNode(EngineReports reports, String run, String alias, int statusCode) {
-		reports.nodeStarted(run, alias);
+		reports.nodeStarted(run, alias, CurrentRounds.NONE);
 		reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.DONE, statusCode));
 	}
 

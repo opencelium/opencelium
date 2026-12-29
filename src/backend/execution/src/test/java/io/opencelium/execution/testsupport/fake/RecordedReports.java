@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import io.opencelium.common.transport.CurrentRounds;
 import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunReports;
@@ -57,18 +58,37 @@ public final class RecordedReports implements RunReports {
 		addStep(run, "run-started " + String.join(" ", nodes));
 	}
 
-	@Override
 	public void nodeStarted(String run, String alias) {
+		nodeStarted(run, alias, CurrentRounds.NONE);
+	}
+
+	@Override
+	public void nodeStarted(String run, String alias, CurrentRounds rounds) {
 		atTheStartOfNodes.getOrDefault(alias, () -> {
 		}).run();
-		addStep(run, "node-started " + alias);
+		addStep(run, "node-started " + alias + placeOf(rounds));
+	}
+
+	@Override
+	public void loopHasRounds(String run, String loop, CurrentRounds rounds, int number) {
+		addStep(run, "loop-has-rounds " + loop + " " + number + placeOf(rounds));
+	}
+
+	@Override
+	public void roundEnded(String run, String loop, CurrentRounds rounds) {
+		addStep(run, "round-ended " + loop + placeOf(rounds));
 	}
 
 	@Override
 	public void nodeEnded(NodeEndReport end) {
 		addStep(end.run(), "node-ended " + end.alias() + " " + end.state().name().toLowerCase(Locale.ROOT) + " "
 				+ end.statusCode()
-				+ (end.branch() == null ? "" : " " + end.branch().name().toLowerCase(Locale.ROOT)));
+				+ (end.branch() == null ? "" : " " + end.branch().name().toLowerCase(Locale.ROOT))
+				+ placeOf(end.rounds()));
+	}
+
+	private static String placeOf(CurrentRounds rounds) {
+		return rounds.equals(CurrentRounds.NONE) ? "" : " " + rounds.outermostLoop() + rounds.numbers();
 	}
 
 	@Override
@@ -87,10 +107,8 @@ public final class RecordedReports implements RunReports {
 	}
 
 	/**
-	 * @return 1 line for each start of a run, start of a node and end of a node until now, in the order of the reports: for
-	 *         example {@code run-started getTickets_1 createCI_1}, {@code node-started getTickets_1} and
-	 *         {@code node-ended getTickets_1 done 200}. A node without a status code has the text {@code null} there. The end
-	 *         of an IF also has the branch: {@code node-ended if_1 done null then}.
+	 * For example {@code node-started getTickets_1} and {@code node-ended if_1 done null then}. In a LOOP, the outermost
+	 * LOOP and the current rounds come last: {@code node-ended createCI_1 done 200 loop_1[2, 0]}.
 	 */
 	public List<String> steps() {
 		return List.copyOf(steps);
