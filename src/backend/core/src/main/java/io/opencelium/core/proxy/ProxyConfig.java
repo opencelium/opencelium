@@ -13,10 +13,8 @@ import io.opencelium.core.settings.SettingOwner;
 import io.opencelium.core.settings.SettingType;
 
 /**
- * The global proxy of a tenant, as the tenant setting {@code proxy.servers}: a list with at most 1 item and no item by
- * default. An item has its ID, the proxy URL, the optional proxy username, the proxy password that needs the proxy
- * username, and the hosts that core reaches without the proxy, none by default. The proxy password is the secret field
- * and belongs to the proxy URL: a change with a new proxy URL must give it again.
+ * The global proxy of a tenant, as a list with at most 1 item. The proxy password belongs to the proxy URL: a change
+ * with a new proxy URL must give it again.
  */
 @Configuration(proxyBeanMethods = false)
 class ProxyConfig {

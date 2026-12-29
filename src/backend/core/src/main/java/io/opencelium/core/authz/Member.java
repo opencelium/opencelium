@@ -23,17 +23,12 @@ final class Member {
 
 	private final StoredSenders senders;
 
-	/**
-	 * @param deploymentMode the deployment mode of the installation
-	 * @param senders        the stored senders of the current tenant, which hold no deleted OpenCelium user
-	 */
 	Member(DeploymentMode deploymentMode, StoredSenders senders) {
 		this.deploymentMode = deploymentMode;
 		this.senders = senders;
 	}
 
 	/**
-	 * @return {@code true} when the login of the request passes the rule
 	 * @throws UnknownSenderException when the mode is self-host, the login is authenticated, and the current tenant has
 	 *                                no OpenCelium user with its user ID, whatever roles the session JWT holds
 	 */

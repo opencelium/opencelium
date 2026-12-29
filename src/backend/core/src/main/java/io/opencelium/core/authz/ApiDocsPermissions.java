@@ -15,11 +15,9 @@ import org.springframework.web.method.HandlerMethod;
 import io.opencelium.core.config.ApiDocs;
 
 /**
- * Names the permission rule of an endpoint in the OpenAPI document, from the annotation that the endpoint has for it:
- * the rule is the scope of the session JWT, a line of the description, and the status code 403 with the error
- * {@code access-denied}. An endpoint that needs 1 of 2 rules has a security requirement for each rule, which the
- * OpenAPI document reads as "1 of them", and a line of the description for each rule. An endpoint without a permission
- * rule stays as it is.
+ * Names the permission rule of an endpoint in the OpenAPI document, from the annotation that the endpoint has for it.
+ * An endpoint that needs 1 of 2 rules has a security requirement for each rule, which the OpenAPI document reads as "1
+ * of them".
  */
 final class ApiDocsPermissions implements OperationCustomizer {
 
@@ -49,7 +47,6 @@ final class ApiDocsPermissions implements OperationCustomizer {
 		return operation;
 	}
 
-	/** The permission rules of the endpoint, in the order that the OpenAPI document names them. */
 	private static List<String> rulesOf(HandlerMethod handlerMethod) {
 		if (has(handlerMethod, InstallationOrTenantAdminOnly.class)) {
 			return List.of(INSTALLATION_ADMIN, STORED_TENANT_ADMIN);

@@ -7,10 +7,8 @@ package io.opencelium.core.tenant;
  */
 public interface TenantDocument {
 
-	/** The field of the tenant ID in each collection of tenant documents. */
 	String TENANT_ID = "tenantId";
 
-	/** The ID of the tenant that owns this document. */
 	String tenantId();
 
 }

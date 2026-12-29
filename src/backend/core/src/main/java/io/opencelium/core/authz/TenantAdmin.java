@@ -18,7 +18,6 @@ public final class TenantAdmin {
 		this.deploymentMode = deploymentMode;
 	}
 
-	/** @return {@code true} when the login of the request passes the rule */
 	public boolean check(Authentication authentication) {
 		return deploymentMode == DeploymentMode.SELF_HOST && Roles.hasRole(authentication, Roles.ADMIN);
 	}

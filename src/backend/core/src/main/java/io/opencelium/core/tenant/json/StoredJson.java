@@ -45,11 +45,10 @@ public final class StoredJson {
 	}
 
 	/**
-	 * Tells if the database keeps the number as it is, with each digit. A number with {@value #MAX_DIGITS} digits or less
-	 * can also have an exponent that the database does not have. For some of these exponents the decimal type adds or
-	 * removes zeros at the end, for example for {@code 1E+6144}, and this method refuses such a number too.
+	 * A number with {@value #MAX_DIGITS} digits or less can also have an exponent that the database does not have. For
+	 * some of these exponents the decimal type adds or removes zeros at the end, for example for {@code 1E+6144}, and
+	 * this method refuses such a number too.
 	 *
-	 * @param number the number of a JSON value
 	 * @return {@code true} when a read gives the same digits and the same exponent
 	 */
 	public static boolean keepsNumber(Number number) {
@@ -57,19 +56,14 @@ public final class StoredJson {
 	}
 
 	/**
-	 * Tells if the database keeps the text as it is. It keeps a text in UTF-8, which has no form for half of a surrogate
-	 * pair, so it puts U+FFFD in place of each half. 2 keys of 1 object can then be the same key.
-	 *
-	 * @param text a text or a key of a JSON value
-	 * @return {@code true} when the text has no half of a surrogate pair
+	 * The database keeps a text in UTF-8, which has no form for half of a surrogate pair, so it puts U+FFFD in place of
+	 * each half. 2 keys of 1 object can then be the same key.
 	 */
 	public static boolean keepsText(String text) {
 		return text.codePoints().noneMatch(codePoint -> Character.getType(codePoint) == Character.SURROGATE);
 	}
 
 	/**
-	 * @param value a JSON value that the database can keep; {@code null} for a JSON {@code null}
-	 * @return the value for a field of a tenant document
 	 * @throws IllegalArgumentException when a part of the value is no JSON value, is a number that {@link #keepsNumber}
 	 *                                  refuses, or is a text or a key that {@link #keepsText} refuses
 	 */
@@ -93,8 +87,6 @@ public final class StoredJson {
 	}
 
 	/**
-	 * @param stored the value of a field of a tenant document, in the form of {@link #toStored}
-	 * @return the JSON value; {@code null} for a JSON {@code null}
 	 * @throws IllegalStateException when a part of the value has a type that no JSON value has in the stored form
 	 */
 	public static Object fromStored(Object stored) {
@@ -135,8 +127,6 @@ public final class StoredJson {
 	 * The conversion refuses only some of the numbers that the decimal type does not have, and it changes the digits of
 	 * the others, so the way back must give an equal number. The check of the digits comes first, so that a number with
 	 * very many digits costs no conversion.
-	 *
-	 * @return the number in the decimal type of the database; nothing when that type does not keep the number as it is
 	 */
 	private static Optional<Decimal128> toDecimal(Number number) {
 		try {

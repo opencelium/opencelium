@@ -13,7 +13,6 @@ import io.opencelium.common.tenant.TenantId;
 @Component
 public final class CurrentTenant {
 
-	/** Bound by the tenant runner only. */
 	static final ScopedValue<TenantId> BOUND = ScopedValue.newInstance();
 
 	/**

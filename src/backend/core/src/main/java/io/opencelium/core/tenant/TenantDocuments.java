@@ -65,15 +65,6 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * no stored value. A change and a delete that give the document are already in the database at that moment: only the
  * result is missing.
  * <p>
- * The read of whole documents gives each matching document as its type, in a list or 1 after the other to an action.
- * The change of 1 document in 1 operation also gives the document as it was before the change, like the delete of 1
- * document gives the deleted document. The read of named fields gives raw documents with only the ID and the named
- * fields, in the order of a sort that the database makes, so that a caller that needs a few small fields of large
- * documents never holds the large documents. When the named fields of all matching documents together can be too
- * large for the memory, a second form of this read gives the documents to an action, 1 after the other, and collects
- * none of them. When 1 field alone can be too large, a third form also gives fields that the database calculates, for
- * example the start of a long text. A fourth form gives only the first document in the order of the sort.
- * <p>
  * The templates of this class are not Spring beans: entity callbacks and mapping events of Spring Data do not run for
  * tenant documents. A feature that needs them, for example auditing, gives the templates the application context
  * here.
@@ -90,7 +81,6 @@ public final class TenantDocuments {
 	 */
 	private static final int DOCUMENTS_IN_AN_ANSWER = 10;
 
-	/** The database chooses the number of documents in 1 answer. */
 	private static final int CHOSEN_BY_THE_DATABASE = 0;
 
 	private final CurrentTenant currentTenant;
@@ -108,7 +98,6 @@ public final class TenantDocuments {
 		this.clients = clients;
 	}
 
-	/** The first document of the current tenant that matches the condition. */
 	public <T extends TenantDocument> Optional<T> findOne(Class<T> type, Criteria condition) {
 		Scope scope = scope(type, condition);
 		Document found = scope.store().template()
@@ -116,7 +105,6 @@ public final class TenantDocuments {
 		return Optional.ofNullable(found).map(document -> scope.store().read(type, document));
 	}
 
-	/** Each document of the current tenant that matches the condition. */
 	public <T extends TenantDocument> List<T> find(Class<T> type, Criteria condition) {
 		Scope scope = scope(type, condition);
 		List<T> found = new ArrayList<>();
@@ -130,11 +118,8 @@ public final class TenantDocuments {
 	}
 
 	/**
-	 * Gives each document of the current tenant that matches the condition to the action, 1 document after the other and
-	 * in no order, for documents that together can be too large for the memory. The answers of the database and the rules
-	 * for the action are those of {@link #forEachFields}.
-	 *
-	 * @param action gets each matching document
+	 * Gives the documents 1 after the other and in no order, for documents that together can be too large for the
+	 * memory. The answers of the database and the rules for the action are those of {@link #forEachFields}.
 	 */
 	public <T extends TenantDocument> void forEach(Class<T> type, Criteria condition, Consumer<T> action) {
 		Objects.requireNonNull(action, "action");
@@ -147,14 +132,12 @@ public final class TenantDocuments {
 	}
 
 	/**
-	 * The named fields of each document of the current tenant that matches the condition, in the order of the sort.
-	 * The database gives only the ID and these fields, so that a read of a few small fields of large documents does not
-	 * bring the whole documents into memory. The database makes the sort, and without a collation it compares strings
-	 * by their code points.
+	 * The database gives only the ID and the named fields, so that a read of a few small fields of large documents does
+	 * not bring the whole documents into memory. The database makes the sort, and without a collation it compares
+	 * strings by their code points.
 	 *
-	 * @param sort   the order of the result; {@link Sort#unsorted()} gives no order
-	 * @param fields the names of the fields of the document type; at least 1, because a read without a field name has no
-	 *               projection, and the database would give each whole document
+	 * @param fields at least 1, because a read without a field name has no projection, and the database would give each
+	 *               whole document
 	 * @return each matching document with its field {@code _id} and the named fields that it has, and no other field
 	 * @throws IllegalArgumentException when no field is named
 	 */
@@ -166,14 +149,13 @@ public final class TenantDocuments {
 	}
 
 	/**
-	 * The named fields of the first document of the current tenant that matches the condition, in the order of the sort. The
-	 * database gives only this 1 document, so the number of matching documents has no effect on the memory of core.
+	 * The database gives only the first document in the order of the sort, so the number of matching documents has no
+	 * effect on the memory of core.
 	 *
-	 * @param sort   the order that decides which document is the first one. Fields that 2 documents can have in common need
-	 *               a last field without equal values, else the database chooses 1 of these documents.
-	 * @param fields the names of the fields of the document type; at least 1, as in {@link #findFields}
-	 * @return the document with its field {@code _id} and the named fields that it has, and no other field; nothing when no
-	 *         document of the current tenant matches the condition
+	 * @param sort   fields that 2 documents can have in common need a last field without equal values, else the
+	 *               database chooses 1 of these documents
+	 * @param fields at least 1, as in {@link #findFields}
+	 * @return the document with its field {@code _id} and the named fields that it has, and no other field
 	 * @throws IllegalArgumentException when no field is named
 	 */
 	public Optional<Document> findFirstFields(Class<? extends TenantDocument> type, Criteria condition, Sort sort,
@@ -192,21 +174,17 @@ public final class TenantDocuments {
 	}
 
 	/**
-	 * The named fields and the calculated fields of each document of the current tenant that matches the condition, in the
-	 * order of the sort, for documents with a field that can be too large for the memory. The database calculates a
-	 * small value from such a field, for example the start of a text or the size of a list, and gives only that value.
+	 * For documents with a field that can be too large for the memory: the database calculates a small value from it,
+	 * for example the start of a text or the size of a list, and gives only that value.
 	 * <p>
 	 * The database calculates the fields before the sort, so that the sort holds only the small documents. A find with
-	 * the same expressions sorts first and holds each whole document. So the sort sees only the named and the calculated
-	 * fields, and its fields must be among them.
+	 * the same expressions sorts first and holds each whole document. So the sort sees only the named and the
+	 * calculated fields, and its fields must be among them.
 	 *
-	 * @param sort       the order of the result; {@link Sort#unsorted()} gives no order
-	 * @param calculated the expression of the database for each calculated field, by the path of the field in the result.
-	 *                   The paths and the expressions use the names of the stored fields, and they must hold no value of
-	 *                   a request
-	 * @param fields     the names of the fields of the document type; at least 1, as in {@link #findFields}
-	 * @return each matching document with its field {@code _id}, the named fields that it has and the calculated fields,
-	 *         and no other field
+	 * @param calculated the expression of the database for each calculated field, by the path of the field in the
+	 *                   result. The paths and the expressions use the names of the stored fields, and they must hold no
+	 *                   value of a request
+	 * @param fields     at least 1, as in {@link #findFields}
 	 * @throws IllegalArgumentException when no field is named
 	 */
 	public List<Document> findCalculatedFields(Class<? extends TenantDocument> type, Criteria condition, Sort sort,
@@ -229,17 +207,14 @@ public final class TenantDocuments {
 	}
 
 	/**
-	 * Gives the named fields of each document of the current tenant that matches the condition to the action, 1 document
-	 * after the other and in no order. The database gives the documents in several answers, each with
+	 * Gives the documents 1 after the other and in no order. The database gives them in several answers, each with
 	 * {@value #DOCUMENTS_IN_AN_ANSWER} documents or less. The read asks for the next answer only after the action got
 	 * each document of the last one, and it collects no document, so that the memory holds 1 answer at a time and never
-	 * all matching documents. The read stays open while the action runs, so the action must be short. An exception of the
-	 * action ends the read.
+	 * all matching documents. The read stays open while the action runs, so the action must be short. An exception of
+	 * the action ends the read.
 	 *
-	 * @param action gets each matching document with its field {@code _id} and the named fields that it has, and no other
-	 *               field
-	 * @param fields the names of the fields of the document type; at least 1, because a read without a field name has no
-	 *               projection, and the database would give each whole document
+	 * @param action gets each document with its field {@code _id} and the named fields that it has, and no other field
+	 * @param fields at least 1, as in {@link #findFields}
 	 * @throws IllegalArgumentException when no field is named
 	 */
 	public void forEachFields(Class<? extends TenantDocument> type, Criteria condition, Consumer<Document> action,
@@ -264,7 +239,6 @@ public final class TenantDocuments {
 		});
 	}
 
-	/** @throws IllegalArgumentException when no field is named */
 	private static Query shapeOf(Sort sort, String... fields) {
 		Objects.requireNonNull(sort, "sort");
 		Objects.requireNonNull(fields, "fields");
@@ -283,17 +257,14 @@ public final class TenantDocuments {
 		}
 	}
 
-	/** The number of documents of the current tenant that match the condition. */
 	public long count(Class<? extends TenantDocument> type, Criteria condition) {
 		return count(type, condition, new CountOptions());
 	}
 
 	/**
-	 * The number of documents of the current tenant that match the condition, up to a limit, for a caller that only compares
-	 * the number with this limit. The database stops at the limit. With fewer matching documents, it examines as many
-	 * documents as {@link #count(Class, Criteria)} does.
+	 * For a caller that only compares the number with the limit: the database stops at the limit. With fewer matching
+	 * documents, it examines as many documents as {@link #count(Class, Criteria)} does.
 	 *
-	 * @param most the largest number that the caller needs, 1 or more
 	 * @return the number of matching documents, or {@code most} when more documents match
 	 * @throws IllegalArgumentException when {@code most} is below 1: the database client takes such a value as no limit
 	 */
@@ -312,8 +283,6 @@ public final class TenantDocuments {
 	}
 
 	/**
-	 * Stores a new document of the current tenant.
-	 *
 	 * @return the stored document, with the ID that the database gave it
 	 * @throws IllegalArgumentException when the document holds no tenant, or a tenant other than the current one
 	 */
@@ -395,7 +364,6 @@ public final class TenantDocuments {
 		return Objects.requireNonNull(deleted, "deleted");
 	}
 
-	/** The store of the database of the current tenant and the condition limited to that tenant, mapped. */
 	private Scope scope(Class<? extends TenantDocument> type, Criteria condition) {
 		Objects.requireNonNull(condition, "condition");
 		TenantId tenant = currentTenant.get();
@@ -405,12 +373,6 @@ public final class TenantDocuments {
 		return new Scope(store, store.mapQuery(type, query));
 	}
 
-	/**
-	 * The change as the database gets it, after the checks that keep a document with its tenant.
-	 *
-	 * @throws IllegalArgumentException when the change names the field {@value TenantDocument#TENANT_ID} or has array
-	 *                                  filters
-	 */
 	private static Document mappedChangeOf(Scope scope, Class<? extends TenantDocument> type, Update change) {
 		if (changesTenantId(change)) {
 			throw new IllegalArgumentException("Cannot change the field " + TenantDocument.TENANT_ID + " of a "
@@ -460,10 +422,9 @@ public final class TenantDocuments {
 	}
 
 	/**
-	 * The template of 1 database with the mappers of its converter. The mappers give a condition and a change the same
-	 * form in the database that the operations of the template give them.
+	 * The mappers give a condition and a change the same form in the database that the operations of the template give
+	 * them.
 	 *
-	 * @param indexes     reads the index annotations of a document type
 	 * @param withIndexes each document type whose collection has its indexes in this database
 	 */
 	private record Store(MongoTemplate template, QueryMapper queries, UpdateMapper changes, IndexResolver indexes,
@@ -505,7 +466,6 @@ public final class TenantDocuments {
 			return queries.getMappedSort(query.getSortObject(), entityOf(type));
 		}
 
-		/** @throws MappingException when the document lacks fields or has fields of the wrong type */
 		<T> T read(Class<T> type, Document document) {
 			return StoredDocuments.read(template.getConverter(), type, document);
 		}
@@ -516,7 +476,6 @@ public final class TenantDocuments {
 
 	}
 
-	/** The store of the database of the current tenant and the mapped condition with the tenant clause. */
 	private record Scope(Store store, Document filter) {
 	}
 

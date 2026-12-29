@@ -16,35 +16,21 @@ import tools.jackson.databind.json.JsonMapper;
 import io.opencelium.common.acl.AccessLevel;
 
 /**
- * The body of a change of 1 ACL entry of a resource: 1 JSON object with the field {@code level}, the text of 1 access
- * level that the resource accepts or {@code none}, and 1 of 2 fields that name the subject of the entry. The field
- * {@code user} is a text with the username or the email of 1 OpenCelium user. The field {@code everyone} with the value
- * {@code true} names each OpenCelium user of the tenant, and its access level is {@code delete} or lower, so that
- * {@code admin} stays with named OpenCelium users. Any other body is no access request: a body that is not JSON, that
- * has more or other fields, that repeats a field, or that has text after the JSON value, a field {@code user} that is
- * not a text or that is empty, a field {@code everyone} that is not {@code true}, a field {@code level} with another
- * value, also an access level that the resource does not accept or an access level in upper case, a body with the 2
- * fields {@code user} and {@code everyone}, and {@code everyone} with {@code admin}.
- * <p>
- * The text of the request shows no username and no email, because a log line can show it.
+ * The body of a change of 1 ACL entry: 1 JSON object with exactly 2 fields, {@code level} and 1 of {@code user} and
+ * {@code everyone}. Any other body is no access request, also a body with a repeated field, with text after the JSON
+ * value, or with an access level that is in upper case or that the resource does not accept.
  *
- * @param user     the username or the email of 1 OpenCelium user, as the body gives it; {@code null} for a request for
- *                 each OpenCelium user of the tenant
- * @param everyone {@code true} for a request for each OpenCelium user of the tenant
- * @param level    the new access level of the ACL entry; empty for {@code none}, which removes the ACL entry
+ * @param user  the username or the email; {@code null} for a request for each OpenCelium user of the tenant
+ * @param level empty for {@code none}, which removes the ACL entry
  */
 record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level) {
 
 	/**
-	 * The largest body that the reader reads. A body with a username or an email is far smaller, and the limit keeps a
-	 * body of any length from filling the memory.
+	 * The limit keeps a body of any length from filling the memory. A body with a username or an email is far smaller.
 	 */
 	static final int MAX_BODY_BYTES = 16 * 1024;
 
-	/**
-	 * The highest access level of the ACL entry for each OpenCelium user of the tenant. A higher access level stays
-	 * with named OpenCelium users, so that an entry for each OpenCelium user never gives the access to the ACL entries.
-	 */
+	/** So an entry for each OpenCelium user never gives the access to the ACL entries, which needs {@code admin}. */
 	static final AccessLevel HIGHEST_EVERYONE_LEVEL = AccessLevel.DELETE;
 
 	private static final String USER = "user";
@@ -58,9 +44,6 @@ record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level)
 		.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
 		.build();
 
-	/**
-	 * The texts of the field {@code level}, each with the access level that it gives. The texts are in lower case only.
-	 */
 	private enum LevelText {
 
 		VIEW("view", Optional.of(AccessLevel.VIEW)), EXECUTE("execute", Optional.of(AccessLevel.EXECUTE)),
@@ -76,7 +59,6 @@ record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level)
 			this.level = level;
 		}
 
-		/** @return the text of the field with the access level; nothing for a level that the resource does not accept */
 		static Optional<LevelText> of(String text, Set<AccessLevel> accepted) {
 			for (LevelText each : values()) {
 				if (each.text.equals(text) && each.level.map(accepted::contains).orElse(true)) {
@@ -91,8 +73,7 @@ record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level)
 	/**
 	 * @throws IllegalArgumentException when the request names both a user and each OpenCelium user, or neither of them,
 	 *                                  when the user is empty, or when the access level for each OpenCelium user is
-	 *                                  above {@code delete}, so that code that makes a request has the same limit as the
-	 *                                  reader
+	 *                                  above {@code delete}; the reader refuses the same requests
 	 */
 	AccessRequest {
 		Objects.requireNonNull(level, "level");
@@ -109,13 +90,7 @@ record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level)
 		}
 	}
 
-	/**
-	 * @param body     the body of the request
-	 * @param accepted the access levels that an ACL entry of the resource can have
-	 * @return the access request; nothing when the body is no access request, also when it is longer than
-	 *         {@value #MAX_BODY_BYTES} bytes
-	 * @throws IOException when the stream cannot be read
-	 */
+	/** @return empty when the body is no access request, also when it is longer than {@value #MAX_BODY_BYTES} bytes */
 	static Optional<AccessRequest> read(InputStream body, Set<AccessLevel> accepted) throws IOException {
 		byte[] json = body.readNBytes(MAX_BODY_BYTES + 1);
 		if (json.length > MAX_BODY_BYTES) {
@@ -155,18 +130,11 @@ record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level)
 				? Optional.of(ofEveryone(level)) : Optional.empty();
 	}
 
-	/** The reader and the factory share 1 rule. */
 	private static boolean permittedForEveryone(Optional<AccessLevel> level) {
 		return level.isEmpty() || HIGHEST_EVERYONE_LEVEL.contains(level.get());
 	}
 
-	/**
-	 * @param level the new access level of the ACL entry for each OpenCelium user of the tenant; empty for
-	 *              {@code none}, which removes that ACL entry
-	 * @return the request for the ACL entry for each OpenCelium user of the tenant
-	 * @throws IllegalArgumentException when the level is {@code admin}, so that code that makes a request has the same
-	 *                                  limit as the reader
-	 */
+	/** @throws IllegalArgumentException when the level is {@code admin} */
 	static AccessRequest ofEveryone(Optional<AccessLevel> level) {
 		return new AccessRequest(null, true, level);
 	}

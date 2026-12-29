@@ -14,63 +14,37 @@ import org.springframework.dao.DuplicateKeyException;
  */
 public interface MovableResources {
 
-	/**
-	 * @param ownerId the user ID of the owner
-	 * @return the fields of each resource of the owner, in the order of the name keys; empty when the owner has none
-	 */
+	/** @return in the order of the name keys */
 	List<NameRevision> findNameRevisionsOfOwner(String ownerId);
 
-	/**
-	 * @param ownerId the user ID of the owner
-	 * @param key     the key of the resource
-	 * @return the fields of the resource; nothing when no resource of the current tenant has the key or another
-	 *         OpenCelium user owns it
-	 */
+	/** @return empty also when another OpenCelium user owns the resource */
 	Optional<NameRevision> findNameRevisionOfOwnerByKey(String ownerId, String key);
 
-	/**
-	 * @param ownerId the user ID of the owner
-	 * @param nameKey the name key of a name
-	 * @return {@code true} when a resource of the owner has the name key
-	 */
 	boolean nameKeyInUse(String ownerId, String nameKey);
 
 	/**
-	 * Gives the resource to the new owner with its name and its revision number, in 1 conditional update: only while the
-	 * old owner owns it. The update also removes the ACL entry for the new owner.
+	 * Moves the resource in 1 conditional update, only while the old owner owns it. Its name and its revision number
+	 * stay. The update also removes the ACL entry for the new owner.
 	 *
-	 * @param key        the key of the resource
-	 * @param ownerId    the user ID of the old owner
-	 * @param newOwnerId the user ID of the new owner
-	 * @return {@code true} when the resource moved; {@code false} when no resource of the current tenant has the key or
-	 *         the old owner does not own it any more
+	 * @return {@code false} when the update matched nothing
 	 * @throws DuplicateKeyException when the new owner has a resource with its name key; nothing changes
 	 */
 	boolean moveToOwner(String key, String ownerId, String newOwnerId);
 
 	/**
-	 * Gives the resource to the new owner with a new name, in 1 conditional update: only while the old owner owns it and
-	 * its stored revision number is the one that the caller read. The update also adds 1 to the revision number and
-	 * removes the ACL entry for the new owner.
+	 * Moves the resource with a new name in 1 conditional update, only while the old owner owns it and its stored
+	 * revision number is the one that the caller read. The update also adds 1 to the revision number and removes the
+	 * ACL entry for the new owner.
 	 *
-	 * @param key        the key of the resource
-	 * @param ownerId    the user ID of the old owner
-	 * @param revision   the revision number that the caller read; the resource gets the next one
-	 * @param newOwnerId the user ID of the new owner
-	 * @param name       the new name
-	 * @param nameKey    the name key of the new name
-	 * @return {@code true} when the resource moved; {@code false} when no resource of the current tenant has the key,
-	 *         the old owner does not own it any more, or its stored revision number is not the one that the caller read
+	 * @return {@code false} when the update matched nothing
 	 * @throws DuplicateKeyException when the new owner has a resource with the new name key; nothing changes
 	 */
 	boolean moveToOwnerWithName(String key, String ownerId, long revision, String newOwnerId, String name,
 			String nameKey);
 
 	/**
-	 * Removes the ACL entry for the OpenCelium user from each resource of the current tenant that has one, of each
-	 * owner. Each other entry and each revision number stay.
-	 *
-	 * @param userId the user ID of the OpenCelium user
+	 * Removes the ACL entry for the OpenCelium user from each resource of the current tenant, of each owner. Each other
+	 * entry and each revision number stay.
 	 */
 	void removeUserEntries(String userId);
 

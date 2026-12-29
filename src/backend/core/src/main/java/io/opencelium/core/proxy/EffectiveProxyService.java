@@ -16,11 +16,8 @@ import io.opencelium.execution.request.ProxyAddress;
 import io.opencelium.execution.request.RequestProxy;
 
 /**
- * Gives the proxy of the requests of a connector: the effective proxy. The most specific level wins. With
- * {@link ProxyMode#NONE}, the connector has no proxy. With {@link ProxyMode#OWN}, it has the proxy of the connector
- * without no-proxy hosts, because the no-proxy hosts belong to the global proxy. With {@link ProxyMode#INHERIT}, it
- * has the global proxy of the tenant with the no-proxy hosts of the global proxy, and no proxy when the tenant has no
- * global proxy.
+ * Gives the effective proxy of a connector: the most specific level wins. The own proxy of a connector has no no-proxy
+ * hosts, because the no-proxy hosts belong to the global proxy.
  * <p>
  * The service reads the global proxy from the settings at each call and keeps nothing, so a change of the global proxy
  * applies to the next request without a restart. It reads a proxy password only at the moment of use: it gives the
@@ -40,17 +37,14 @@ public final class EffectiveProxyService {
 	}
 
 	/**
-	 * The effective proxy of a connector. The value of an own proxy is read only for {@link ProxyMode#OWN}, and the
-	 * proxy password only for a proxy with a proxy username.
+	 * The own values are used only for {@link ProxyMode#OWN}, and a proxy password is read only for a proxy with a
+	 * proxy username.
 	 *
-	 * @param mode        the proxy mode of the connector
-	 * @param ownUrl      the proxy URL of the connector; used only for the mode {@code own}
-	 * @param ownUsername the proxy username of the connector; {@code null} when the proxy has none; used only for the
-	 *                    mode {@code own}
+	 * @param ownUsername {@code null} when the proxy has none
 	 * @param ownPassword reads the proxy password of the connector as UTF-8 bytes at each call, or gives {@code null}
-	 *                    when the connector has none; used only for the mode {@code own}
-	 * @return the proxy that the request of the connector goes through, with its proxy password as bytes that the
-	 *         caller or the request client zeroes; empty when the request goes without a proxy
+	 *                    when the connector has none
+	 * @return the proxy, with its proxy password as bytes that the caller or the request client zeroes; empty when the
+	 *         request goes without a proxy
 	 * @throws IllegalStateException when a stored proxy URL does not have the form of a proxy URL; the message holds no
 	 *                               part of the value
 	 */
@@ -64,10 +58,7 @@ public final class EffectiveProxyService {
 	}
 
 	/**
-	 * The global proxy for the job message of a run, from 1 read of the settings. It gives the secret reference of the
-	 * proxy password and does not read the secret.
-	 *
-	 * @return the proxy; empty when the tenant has no global proxy
+	 * For the job message of a run: it gives the secret reference of the proxy password and does not read the secret.
 	 */
 	public Optional<ProxyForRun> readGlobalProxy() {
 		return settings.items(ProxyConfig.KEY)
@@ -78,16 +69,12 @@ public final class EffectiveProxyService {
 	}
 
 	/**
-	 * The effective proxy of a connector for the job message of a run, by the same levels as {@link #effectiveProxyOf}. It
-	 * reads no proxy password and no setting, so that each connector of a run can get the same global proxy.
+	 * For the job message of a run, by the same levels as {@link #effectiveProxyOf}. It reads no proxy password and no
+	 * setting, so that each connector of a run can get the same global proxy.
 	 *
-	 * @param mode        the proxy mode of the connector
-	 * @param ownUrl      the proxy URL of the connector; used only for the mode {@code own}
-	 * @param ownUsername the proxy username, {@code null} for none; used only for the mode {@code own}
-	 * @param ownPassword the secret reference of the proxy password, {@code null} for none; used only for the mode
-	 *                    {@code own}
-	 * @param global      gives what {@link #readGlobalProxy} gave for this run; used only for the mode {@code inherit}
-	 * @return the proxy; empty when the requests go without a proxy
+	 * @param ownUsername {@code null} for none
+	 * @param ownPassword {@code null} for none
+	 * @param global      gives what {@link #readGlobalProxy} gave for this run
 	 */
 	public Optional<ProxyForRun> effectiveProxyForRun(ProxyMode mode, String ownUrl, String ownUsername,
 			SecretReference ownPassword, Supplier<Optional<ProxyForRun>> global) {
@@ -98,7 +85,7 @@ public final class EffectiveProxyService {
 		};
 	}
 
-	/** The first item of the setting {@code proxy.servers}, which holds at most 1 item. */
+	/** The setting holds at most 1 item. */
 	private Optional<RequestProxy> globalProxy() {
 		List<Map<String, Object>> items = settings.items(ProxyConfig.KEY);
 		if (items.isEmpty()) {
@@ -121,10 +108,7 @@ public final class EffectiveProxyService {
 				? hosts.stream().map(String.class::cast).toList() : List.of();
 	}
 
-	/**
-	 * The proxy with its proxy password. The password is read only with a proxy username, and its bytes are zeroed when
-	 * the proxy is not made.
-	 */
+	/** The password is read only with a proxy username, and its bytes are zeroed when the proxy is not made. */
 	private static RequestProxy proxyOf(String url, String username, Supplier<byte[]> password,
 			List<String> noProxyHosts) {
 		ProxyAddress address = Optional.ofNullable(url)
