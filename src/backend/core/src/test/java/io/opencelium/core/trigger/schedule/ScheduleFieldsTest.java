@@ -67,6 +67,14 @@ class ScheduleFieldsTest {
 		assertThat(fields.errors()).extracting(FieldError::field).containsExactly("name");
 	}
 
+	/// The database keeps another character in place of half a character, so a read would show another name.
+	@Test
+	void examineNamesTheNameWhenItHasHalfOfACharacter() {
+		ScheduleFields fields = ScheduleFields.examine(with("name", "Each \uD83C night"));
+
+		assertThat(fields.errors()).containsExactly(new FieldError("name", FieldProblem.WRONG_FORM));
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "workflow", "name", "cron" })
 	void examineNamesANecessaryFieldWhenTheBodyDoesNotHaveIt(String field) {

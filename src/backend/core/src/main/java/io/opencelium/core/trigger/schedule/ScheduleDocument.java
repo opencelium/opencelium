@@ -1,0 +1,31 @@
+package io.opencelium.core.trigger.schedule;
+
+import java.time.Instant;
+
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.mapping.Document;
+
+import io.opencelium.core.tenant.TenantDocument;
+
+/// `nextRunAt` is null when the schedule is off.
+@Document(ScheduleDocument.COLLECTION)
+// The indexes are declared here, so that core makes them in the database of each tenant.
+@CompoundIndex(name = "tenantId_workflowKey", def = "{ tenantId: 1, workflowKey: 1 }")
+@CompoundIndex(name = "tenantId_enabled_nextRunAt", def = "{ tenantId: 1, enabled: 1, nextRunAt: 1 }")
+record ScheduleDocument(@Id String id, String tenantId, String workflowKey, String name, String cron, boolean enabled,
+		@Nullable Instant nextRunAt) implements TenantDocument {
+
+	static final String COLLECTION = "schedules";
+
+	static final String ID = "_id";
+
+	/// Without the name: a log line can show the text of a record.
+	@Override
+	public String toString() {
+		return "ScheduleDocument[id=" + id + ", tenantId=" + tenantId + ", workflowKey=" + workflowKey + ", enabled="
+				+ enabled + ", nextRunAt=" + nextRunAt + "]";
+	}
+
+}

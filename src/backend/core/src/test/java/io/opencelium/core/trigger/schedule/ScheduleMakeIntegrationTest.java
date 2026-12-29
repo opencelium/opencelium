@@ -38,8 +38,12 @@ import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.ScheduleRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
+import io.opencelium.core.user.store.UserDocument;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.data.mongodb.core.query.Criteria.where;
+import static org.springframework.data.mongodb.core.query.Query.query;
+import static org.springframework.data.mongodb.core.query.Update.update;
 
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -244,6 +248,21 @@ class ScheduleMakeIntegrationTest {
 			.singleElement()
 			.asString()
 			.contains(" INFO ", workflow, LoginRequests.usernameOf(mongo, editor));
+	}
+
+	/// Core refuses such a username, but an IdP or a directory can also give one.
+	@Test
+	void makeKeepsTheLogLineAs1LineWhenTheUsernameHasALineFeed(CapturedOutput output) {
+		LoggedInUser owner = aMember();
+		String workflow = aWorkflowInBerlinOf(owner);
+		mongo.updateFirst(query(where("id").is(owner.userId())), update("username", "eve\nforged"), UserDocument.class);
+
+		String key = ScheduleRequests.keyOf(make(owner, workflow, EACH_NIGHT, true));
+
+		assertThat(output.getAll().lines().filter(line -> line.contains(key))).as("the log lines with the schedule key")
+			.singleElement()
+			.asString()
+			.contains("eve", "forged");
 	}
 
 	private MvcTestResult make(LoggedInUser sender, String workflow, String cron, boolean enabled) {

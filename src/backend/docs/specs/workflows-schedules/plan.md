@@ -17,7 +17,7 @@ All code is in `core`, because a worker has no database. `common` and `execution
 
 `trigger.schedule` must tell the list of the tenants each earlier next time. Thus it declares the contract for this, and `trigger.due` implements it (design guide rule 6).
 
-The dependencies stay `trigger` → `dispatch` → `monitoring` → `workflow`. The feature declaration of `trigger` also gets `tenant`, `workflow`, `workflow::triggers`, `dispatch::triggers` and `user::username-lookup`.
+The dependencies stay `trigger` → `dispatch` → `monitoring` → `workflow`. The feature declaration of `trigger` also gets `tenant`, `tenant::json`, `workflow`, `workflow::triggers`, `dispatch::triggers` and `user::username-lookup`.
 
 ## Decisions
 
