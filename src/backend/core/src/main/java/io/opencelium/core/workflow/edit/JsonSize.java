@@ -7,23 +7,17 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The size of a JSON value as a JSON text in UTF-8 without spaces. The class counts the bytes and does not write the
- * text, because no rule has examined a patched workflow yet: a JSON writer uses recursion, so a value with very many
- * levels overflows its stack, and it refuses a text with half of a surrogate pair. The count uses no recursion.
+ * Counts the bytes and does not write the text, because no rule has examined a patched workflow yet: a JSON writer uses
+ * recursion, so very many levels overflow its stack, and it refuses half of a surrogate pair. The count must not use
+ * recursion.
  */
 final class JsonSize {
 
-	/** The bytes around an object, a list or a text: 2 brackets, 2 braces or 2 quotes. */
 	private static final int ENDS = 2;
 
 	private JsonSize() {
 	}
 
-	/**
-	 * @param maxBytes the limit
-	 * @param value    a JSON value, but not {@code null}
-	 * @return {@code true} when the JSON text of the value has more bytes than the limit; the count stops there
-	 */
 	static boolean isLargerThan(long maxBytes, Object value) {
 		long bytes = 0;
 		Deque<Iterator<?>> open = new ArrayDeque<>();
@@ -54,7 +48,6 @@ final class JsonSize {
 		return Math.max(0, parts - 1);
 	}
 
-	/** Each key with the colon after it. */
 	private static long bytesOfTheKeys(Map<?, ?> object) {
 		return object.keySet().stream().mapToLong(key -> bytesOf((String) key) + 1).sum();
 	}

@@ -8,9 +8,8 @@ import io.opencelium.core.auth.UserLine;
 import io.opencelium.core.config.ApiPath;
 
 /**
- * Lets core handle only 1 workflow request at a time for each OpenCelium user: a list, a read, a check, a make or a change.
- * A workflow with many small values needs approximately 30 times the memory of its JSON text, so a few open responses of 1
- * user could fill the memory of core.
+ * The objects of a workflow with many small values need many times the memory of its JSON text: 4 open reads of 1
+ * workflow filled a heap of 512 MB. An endpoint is in this line only with the annotation {@code InUserLine}.
  */
 @Component
 class WorkflowLine implements WebMvcConfigurer {

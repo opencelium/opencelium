@@ -12,25 +12,16 @@ import io.opencelium.core.settings.SettingType;
 import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.shared.ZoneName;
 
-/**
- * The 4 admin settings of the workflows, and the service that uses their values. The time zone belongs to the tenant,
- * because each tenant has its own schedules. The 3 admin limits belong to the installation, because a long run holds a
- * place of the engine and a full log uses the database. The definitions are the only place of the defaults and of the
- * limits of a value.
- */
 @Configuration(proxyBeanMethods = false)
 class WorkflowSettingsConfig {
 
-	/** The setting key of the time zone of the tenant. */
 	static final String TIME_ZONE = "workflows.time-zone";
 
-	/** Longer than each zone name. The rule of the setting refuses each other text. */
 	private static final int TIME_ZONE_MAX_LENGTH = 255;
 
 	/**
-	 * The setting has no default, because core does not keep a value that is the default. With the time zone of the host as
-	 * the default, a tenant admin could set that zone name, and the tenant would still get another time zone after a change
-	 * of the host.
+	 * Without a default: core does not store a value that is equal to the default. With the time zone of the host as
+	 * the default, a tenant that chose this zone name would get another time zone after a change of the host.
 	 */
 	@Bean
 	SettingDefinition workflowTimeZoneSetting() {
@@ -38,7 +29,7 @@ class WorkflowSettingsConfig {
 				value -> value instanceof String text && ZoneName.isZoneName(text), SettingOwner.TENANT);
 	}
 
-	/** An installation admin can set each limit as high as the number type of a setting permits. */
+	/** The owner of the 3 admin limits must stay the installation: in the cloud mode, they protect other tenants. */
 	@Bean
 	SettingDefinition runMaxDurationSetting() {
 		return new SettingDefinition(AdminSettings.MAX_DURATION_HOURS, SettingType.INTEGER, 24, 1, Integer.MAX_VALUE);
@@ -54,7 +45,6 @@ class WorkflowSettingsConfig {
 		return new SettingDefinition(AdminSettings.MAX_FULL_LOGS, SettingType.INTEGER, 10, 1, Integer.MAX_VALUE);
 	}
 
-	/** Reads the time zone of the host at the start of core. */
 	@Bean
 	AppliedSettingsService appliedSettingsService(SettingReader settings) {
 		return new AppliedSettingsService(settings, ZoneId.systemDefault());

@@ -28,23 +28,6 @@ import io.opencelium.core.share.ShareService;
 import io.opencelium.core.workflow.shared.WorkflowError;
 import io.opencelium.core.workflow.store.WorkflowService;
 
-/**
- * The endpoints of the access of a workflow: the read of the owner and the ACL entries, and the change of 1 ACL entry.
- * Each makes 1 call of the share service, which holds the rules, with the service of the workflows as the shared
- * resource, and changes the result into a response. A session JWT is sufficient, and the access level {@code admin} on
- * the workflow is necessary.
- * <p>
- * The 2 endpoints have the same response, with the field {@code owner} with the username of the owner, and the field
- * {@code entries} with 1 item for each ACL entry. The response shows no user ID, and no name and no node of the workflow.
- * A key that no workflow has, and the key of a workflow that the OpenCelium user has no access to, give the same
- * response, the error {@code workflow-not-found}. The methods catch no exception: an access level that is too low leaves
- * them as the refusal of the access control, and the access-denied handler of the security chain answers it with the
- * status code 403.
- * <p>
- * The change takes no header {@code If-Match}, because an ACL entry is no content of the workflow. The method hands on
- * the stream of the body, whatever its media type is, and the service reads it only after it examined the access, so a
- * body error does not show to an OpenCelium user without access.
- */
 @RestController
 @Tag(name = "Workflow access", description = "The ACL of a workflow: the access levels of other OpenCelium users on it."
 		+ " The access levels are view, execute, edit, delete and admin, each with the rights of the levels before it."
@@ -111,6 +94,7 @@ class WorkflowAccessController {
 			+ " user has no access level on it.")
 	ResponseEntity<?> share(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The workflow key.") @PathVariable String key,
+			// The stream itself: a message converter would read the body before the check of the access.
 			@Parameter(hidden = true) InputStream body) throws IOException {
 		return switch (shares.share(workflows, principal, key, body)) {
 			case ShareResult.Shared shared -> ResponseEntity.ok(AccessResponse.of(shared.view()));
@@ -119,12 +103,6 @@ class WorkflowAccessController {
 		};
 	}
 
-	/**
-	 * The body of the response. Each field is in the body, also {@code owner} when it is {@code null}.
-	 *
-	 * @param owner   the username of the owner
-	 * @param entries the ACL entries
-	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "WorkflowAccess", description = "The access of a workflow.")
 	record AccessResponse(@Schema(description = "The username of the owner, or null when the owner does not exist any"
@@ -135,7 +113,7 @@ class WorkflowAccessController {
 			return new AccessResponse(view.owner(), view.entries().stream().map(EntryResponse::of).toList());
 		}
 
-		/** Without the username: Spring writes the body of a response to the log. */
+		/** Without the usernames: Spring writes the body of a response to the log. */
 		@Override
 		public String toString() {
 			return "AccessResponse[entries=" + entries.size() + "]";
@@ -143,14 +121,6 @@ class WorkflowAccessController {
 
 	}
 
-	/**
-	 * An ACL entry in the JSON form: {@code user} is only in the item of an entry for 1 OpenCelium user, and
-	 * {@code everyone} is only in the item of an entry for each OpenCelium user of the tenant.
-	 *
-	 * @param user     the username of the OpenCelium user
-	 * @param everyone {@code true} for an entry for each OpenCelium user of the tenant
-	 * @param level    the access level in lower case
-	 */
 	@Schema(name = "WorkflowAccessEntry", description = "An ACL entry: only the field user or only the field everyone,"
 			+ " and the field level.")
 	record EntryResponse(
@@ -172,13 +142,7 @@ class WorkflowAccessController {
 
 	}
 
-	/**
-	 * The form of the body of a change of 1 ACL entry in the OpenAPI document; the share service reads the body.
-	 *
-	 * @param user     the username or the email of 1 OpenCelium user
-	 * @param everyone {@code true} for each OpenCelium user of the tenant
-	 * @param level    the access level
-	 */
+	/** Only for the OpenAPI document: the share service reads the body. */
 	@Schema(name = "WorkflowAccessChange", description = "The change of 1 ACL entry.")
 	record AccessForm(
 			@Schema(description = "The username or the email of 1 OpenCelium user of the tenant.") String user,

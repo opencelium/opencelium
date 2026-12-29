@@ -40,21 +40,6 @@ import io.opencelium.core.workflow.shared.WorkflowError;
 import io.opencelium.core.workflow.shared.WorkflowForm;
 import io.opencelium.core.workflow.shared.WorkflowResponse;
 
-/**
- * The endpoints of the change of a workflow: the change of the full workflow, and the change of some parts with a JSON
- * Patch. Each makes 1 call of {@link WorkflowChangeService}, which holds the order of the checks, and changes the result
- * into a response. A session JWT is sufficient, without a role, and the OpenCelium user needs the access level
- * {@code edit} on the workflow. The request has the header {@code If-Match} with the revision number that the HTTP client
- * read.
- * <p>
- * An OpenCelium user without access to the workflow gets the same response as for a key that no workflow has. The
- * security filter chain answers an access level that is too low, a sender that was deleted after its login, and a sender
- * who is not the owner and whose role {@code ADMIN} the database does not confirm.
- * <p>
- * An unexpected error of the change gets the error {@code change-failed}. The log line and the response name no value of
- * the workflow, because the text of an exception can hold one: the log line holds only the class of the exception. A
- * connection that fails during the read of the body is no error of the change, so the servlet container handles it.
- */
 @RestController
 @Tag(name = "Workflow changes", description = "The change of a workflow. It needs the access level edit on the workflow"
 		+ " and the revision number that the HTTP client read.")
@@ -113,17 +98,6 @@ class WorkflowEditController {
 		this.changes = changes;
 	}
 
-	/**
-	 * The status codes come in this order: 503 of the line of the sender, 404 and 403 of the access, 401 and 403 of the
-	 * stored sender, 428 and 412 of the revision number, 415, 413 and 400 of the body, 503 of its scripts, and then 409
-	 * of the name.
-	 *
-	 * @param ifMatch       the header {@code If-Match}; {@code null} for a request without it
-	 * @param contentType   the media type of the body; {@code null} for a request without it
-	 * @param contentLength the length of the body in bytes; {@code null} for a body in chunks
-	 * @param body          the body of the request, which the service reads only after the access and the revision number
-	 * @throws IOException when the connection to the HTTP client fails during the read of the body
-	 */
 	@InUserLine
 	@PutMapping(KEY_PATH)
 	@Operation(summary = "Change a workflow",
@@ -178,16 +152,6 @@ class WorkflowEditController {
 		return answer(() -> changes.change(principal, key, IfMatch.of(ifMatch), contentType, contentLength, body));
 	}
 
-	/**
-	 * The status codes come in the order of {@link #change}. After the 400 of the body come the 400 and the 409 of the JSON
-	 * Patch, the 413 of the changed workflow, the 503 of its scripts, and then the 400 of its errors.
-	 *
-	 * @param ifMatch       the header {@code If-Match}; {@code null} for a request without it
-	 * @param contentType   the media type of the body; {@code null} for a request without it
-	 * @param contentLength the length of the body in bytes; {@code null} for a body in chunks
-	 * @param body          the body of the request, which the service reads only after the access and the revision number
-	 * @throws IOException when the connection to the HTTP client fails during the read of the body
-	 */
 	@InUserLine
 	@PatchMapping(KEY_PATH)
 	@Operation(summary = "Change some parts of a workflow",
@@ -242,10 +206,6 @@ class WorkflowEditController {
 		return answer(() -> changes.patch(principal, key, IfMatch.of(ifMatch), contentType, contentLength, body));
 	}
 
-	/**
-	 * Runs the change and gives its response, also the one of an unexpected error. Only a refusal of the access control
-	 * leaves this method as an exception: the security filter chain writes its response.
-	 */
 	private static ResponseEntity<?> answer(ChangeCall change) throws IOException {
 		try {
 			return responseOf(change.run());
@@ -257,6 +217,7 @@ class WorkflowEditController {
 			return WorkflowError.SCRIPTS_BUSY.response();
 		}
 		catch (RuntimeException failure) {
+			// Only the class of an exception goes to the log: its text can hold a value of the workflow.
 			log.error("The change of a workflow failed with an exception of the class " + failure.getClass().getName()
 					+ ".");
 			return WorkflowError.CHANGE_FAILED.response();
@@ -273,7 +234,6 @@ class WorkflowEditController {
 		};
 	}
 
-	/** The call of 1 change of the service, with the checked exception of the read of its body. */
 	@FunctionalInterface
 	private interface ChangeCall {
 
@@ -282,13 +242,8 @@ class WorkflowEditController {
 	}
 
 	/**
-	 * The form of 1 operation of a JSON Patch in the OpenAPI document. The endpoint reads the operation as a map, so that
-	 * core can name an incorrect one, and tell a {@code null} from a missing value.
-	 *
-	 * @param op    the operation
-	 * @param path  the JSON Pointer of the part that changes
-	 * @param from  the JSON Pointer of the part that moves
-	 * @param value the JSON value of the operation
+	 * Only for the OpenAPI document: the endpoint reads each operation as a map, so that it can name an incorrect one
+	 * and tell a {@code null} from a missing value.
 	 */
 	@Schema(name = "WorkflowPatchOperation", description = "1 operation of a JSON Patch (RFC 6902). Core ignores each other"
 			+ " field.")
@@ -307,11 +262,6 @@ class WorkflowEditController {
 
 	}
 
-	/**
-	 * The more field of the errors {@code invalid-patch} and {@code patch-failed} in the OpenAPI document.
-	 *
-	 * @param operation the index of the operation
-	 */
 	@Schema(name = "WorkflowPatchProblem", description = "The more field of the errors invalid-patch and patch-failed.")
 	record OperationProblem(@Schema(description = "Only in the errors invalid-patch and patch-failed: the index of the"
 			+ " first operation with the error, from 0. For a JSON Patch with too many operations, the index of the first"
