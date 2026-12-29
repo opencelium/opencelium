@@ -9,38 +9,27 @@ import org.springframework.dao.DuplicateKeyException;
 
 /**
  * Gives the resources of a deleted OpenCelium user to a new owner, and removes the ACL entries for the deleted
- * OpenCelium user from the resources of the current tenant. Each feature makes its own instance with
- * its {@link MovableResources} and its rule for a numbered name.
+ * OpenCelium user from the resources of the current tenant.
  * <p>
  * Each resource moves with 1 conditional update on its key and its old owner, so a resource that moved does not match
- * again, and a second call with the same 2 user IDs moves only the resources that a stopped call left. The move keeps
- * the revision number.
+ * again, and a second call with the same 2 user IDs moves only the resources that a stopped call left.
  * <p>
- * The names of 1 owner are unique, not case-sensitive. When the new owner has a resource with the name key of a moved
- * resource, the moved resource gets the name with {@code _} and the lowest free number. A new name is a change of the
- * content, so it adds 1 to the revision number. That update also has the condition on the revision number that the
- * move read, so that the numbered form of an old name never replaces a name that a change wrote in between. The unique
- * index of the owner refuses a name that another write took after the lookup; the move then reads the resource again
- * and tries again, up to {@value #MAX_TRIES} tries.
+ * The names of 1 owner are unique, not case-sensitive, so a moved resource whose name the new owner uses already gets a
+ * numbered name. A new name is a change of the content, so it adds 1 to the revision number. That update also has the
+ * condition on the revision number that the move read, so that the numbered form of an old name never replaces a name
+ * that a change wrote in between. The unique index of the owner refuses a name that another write took after the
+ * lookup; the move then reads the resource again and tries again.
  * <p>
- * Before the first write, the move puts the resources into 2 groups: the resources whose name key the new owner does
- * not have at the start of the call, and the others. The first group moves first, so that each of its resources keeps
- * its name and its revision number, also when a resource of the second group would get a numbered name that is the
- * same as its name. For example, when the new owner has {@code GitHub}, the moved resource {@code GitHub_2} keeps its
- * name, and the moved resource {@code GitHub} gets {@code GitHub_3}. In each group the resources move in the order of
- * their name keys. Each try examines the name of its resource again, so a resource of the first group whose name
- * another write took in the meantime still gets a numbered name.
+ * The resources whose name the new owner does not use move first, so that each of them keeps its name and its revision
+ * number, also when another moved resource would get a numbered name that is the same as its name. For example, when
+ * the new owner has {@code GitHub}, the moved resource {@code GitHub_2} keeps its name, and the moved resource
+ * {@code GitHub} gets {@code GitHub_3}.
  * <p>
- * The removal of the ACL entries for the deleted OpenCelium user comes after the moves, in 1 update for the whole
- * tenant, so that it also reaches the moved resources and an entry that another request wrote while the resources
- * moved. It can run again without an effect, so the whole call can run again in this order.
+ * The removal of the ACL entries comes after the moves, so that it also reaches the moved resources and an entry that
+ * another request wrote while the resources moved.
  */
 public final class OwnerMove {
 
-	/**
-	 * The tries for 1 resource: each update that matches nothing, because another write changed or moved the resource,
-	 * and each update that meets a name that another write took, counts.
-	 */
 	private static final int MAX_TRIES = 10;
 
 	private final String noun;
@@ -50,10 +39,7 @@ public final class OwnerMove {
 	private final NumberedNames names;
 
 	/**
-	 * @param noun      the word for a resource of the feature in the message of a failed move, in lower case, for example
-	 *                  {@code invoker}
-	 * @param resources the resources of the feature
-	 * @param names     the rule of the feature for a name that the new owner uses already
+	 * @param noun the word for a resource of the feature in the message of a failed move, for example {@code invoker}
 	 */
 	public OwnerMove(String noun, MovableResources resources, NumberedNames names) {
 		this.noun = noun;
@@ -62,10 +48,8 @@ public final class OwnerMove {
 	}
 
 	/**
-	 * @param userId     the user ID of the OpenCelium user whose resources move
-	 * @param newOwnerId the user ID of the new owner
-	 * @throws IllegalArgumentException when the 2 user IDs are the same: a move to the old owner would give each resource
-	 *                                  a numbered name, because the old owner has each name
+	 * @throws IllegalArgumentException when the 2 user IDs are the same: a move to the old owner would give each
+	 *                                  resource a numbered name, because the old owner has each name
 	 * @throws IllegalStateException    when other writes stop the move of 1 resource in {@value #MAX_TRIES} tries; the
 	 *                                  resources that moved before it stay with the new owner, and a second call
 	 *                                  continues the move
@@ -87,8 +71,8 @@ public final class OwnerMove {
 	}
 
 	/**
-	 * Moves 1 resource, and reads it again after each try that did not move it. A resource that the old owner does not
-	 * own any more, because a parallel call moved it or a delete removed it, needs no further try.
+	 * A resource that the old owner does not own any more needs no further try: a parallel call moved it, or a delete
+	 * removed it.
 	 */
 	private void moveOne(NameRevision listed, String userId, String newOwnerId) {
 		NameRevision resource = listed;
@@ -106,10 +90,6 @@ public final class OwnerMove {
 				+ " other writes changed it or took its name in each of " + MAX_TRIES + " tries.");
 	}
 
-	/**
-	 * @return {@code true} when the resource moved; {@code false} when the update matched nothing or met a name that
-	 *         another write took
-	 */
 	private boolean tryMove(NameRevision resource, String userId, String newOwnerId) {
 		try {
 			if (!resources.nameKeyInUse(newOwnerId, resource.nameKey())) {

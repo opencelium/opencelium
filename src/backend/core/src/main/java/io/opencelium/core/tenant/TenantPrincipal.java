@@ -14,14 +14,12 @@ import io.opencelium.common.tenant.TenantId;
  */
 public interface TenantPrincipal {
 
-	/** The 1 tenant of the user of this login. */
 	TenantId tenantId();
 
 	/**
-	 * The tenant of the login of a request or of a WebSocket session. Both give the authentication of Spring Security
-	 * as their user principal; a session keeps the one of the request of its handshake.
+	 * A WebSocket session keeps the user principal of the request of its handshake.
 	 *
-	 * @param userPrincipal the user principal of the request or the session; {@code null} when nobody is logged in
+	 * @param userPrincipal {@code null} when nobody is logged in
 	 * @return empty when nobody is logged in, when the authentication is not complete, or when its principal names no
 	 *         tenant
 	 */

@@ -9,10 +9,8 @@ import java.lang.annotation.Target;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
- * An endpoint method with this annotation, or each endpoint method of a controller class with it, needs the
- * permission rule {@link TenantAdmin}. The method security of Spring Security examines the rule before the method
- * runs; a request that does not pass gets the status code 403. A feature names the rule with this annotation and does
- * not read a role itself.
+ * The endpoint needs the permission rule {@link TenantAdmin}. On a controller class, the annotation applies to each
+ * endpoint method.
  */
 @Target({ ElementType.METHOD, ElementType.TYPE })
 @Retention(RetentionPolicy.RUNTIME)

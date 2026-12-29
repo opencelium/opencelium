@@ -19,15 +19,12 @@ import static io.opencelium.core.authz.StoredAclForm.OWNER;
 import static io.opencelium.core.authz.StoredAclForm.USER_ID;
 
 /**
- * The mapping between the stored form of the owner and the ACL entries of a resource, with the names of
- * {@link StoredAclForm}, and the access rule. Each resource with an ACL has this 1 stored form, so each feature reads
- * and builds its stored list with this class.
+ * The mapping between the stored form of {@link StoredAclForm} and the access rule, the same for each resource with an
+ * ACL.
  * <p>
- * The read gives the owner and the entries in their stored order. An entry that the class cannot read is an error and
- * never an entry that gives nothing: an ignored entry would change who has access. The build of a new list for the set
- * or the removal of the entry of 1 subject keeps each other entry exactly as stored, so that the list is equal to the
- * stored list in each field and in its order until another write changes it, and a conditional replace can compare the
- * 2 lists.
+ * An entry that the class cannot read is an error and never an entry that gives nothing: an ignored entry would change
+ * who has access. A new list keeps each other entry exactly as stored, in each field and in the order, because a
+ * conditional replace compares the stored lists.
  */
 public final class StoredAclMapping {
 
@@ -37,17 +34,13 @@ public final class StoredAclMapping {
 	private StoredAclMapping() {
 	}
 
-	/**
-	 * @return the names of the stored fields that {@link #toRule(Document)} and {@link #storedEntries} read, for a read
-	 *         that leaves the other fields of the resource in the database
-	 */
+	/** For a read that leaves the other fields of the resource in the database. */
 	public static String[] fields() {
 		return new String[] { OWNER, ACL };
 	}
 
 	/**
-	 * @param fields a document with the fields of {@link #fields()} as the database gives them back
-	 * @return the owner and the ACL entries in their stored order; a resource without a stored list has no entry
+	 * @param fields has the fields of {@link #fields()}; a resource without a stored list has no entry
 	 * @throws IllegalStateException when a stored entry is unreadable, as {@link #toRule(String, List)} says
 	 */
 	public static AccessRule toRule(Document fields) {
@@ -55,9 +48,6 @@ public final class StoredAclMapping {
 	}
 
 	/**
-	 * @param owner   the ID of the owner
-	 * @param entries the stored entries, in their stored order
-	 * @return the owner and the ACL entries in the order of the list
 	 * @throws IllegalStateException when a stored entry has no known subject kind, no user ID for a user entry, or no
 	 *                               known access level; the text names no stored value
 	 */
@@ -65,23 +55,14 @@ public final class StoredAclMapping {
 		return new AccessRule(owner, entries.stream().map(StoredAclMapping::toEntry).toList());
 	}
 
-	/**
-	 * @param fields a document with the fields of {@link #fields()} as the database gives them back
-	 * @return the stored entries as the database gave them, in their stored order; empty when the document has no list
-	 */
+	/** @return the entries in their stored order; empty when the document has no list */
 	public static List<Document> storedEntries(Document fields) {
 		return fields.getList(ACL, Document.class, List.of());
 	}
 
 	/**
-	 * The stored list with the entry of the subject: the entry of the subject keeps its place and gets the access
-	 * level, and a subject without an entry gets it at the end. A second stored entry of the same subject is left out,
-	 * so that the list has 1 entry or less for the subject. Each other entry stays as it is.
-	 *
-	 * @param stored  the stored entries as a read gave them
-	 * @param subject 1 OpenCelium user, or each OpenCelium user of the tenant
-	 * @param level   the new access level of the entry
-	 * @return a new list; the stored list does not change
+	 * The entry of the subject keeps its place, and a subject without an entry gets it at the end. A second stored
+	 * entry of the same subject is left out.
 	 */
 	public static List<Document> withEntry(List<Document> stored, AclSubject subject, AccessLevel level) {
 		Predicate<Document> ofSubject = ofSubject(subject);
@@ -103,12 +84,7 @@ public final class StoredAclMapping {
 		return entries;
 	}
 
-	/**
-	 * @param stored  the stored entries as a read gave them
-	 * @param subject 1 OpenCelium user, or each OpenCelium user of the tenant
-	 * @return a new list without the entry of the subject; each other entry stays as it is, also the entries of single
-	 *         OpenCelium users when the subject is each OpenCelium user
-	 */
+	/** The entries of single OpenCelium users stay when the subject is each OpenCelium user. */
 	public static List<Document> withoutEntry(List<Document> stored, AclSubject subject) {
 		return stored.stream().filter(ofSubject(subject).negate()).toList();
 	}
@@ -148,7 +124,7 @@ public final class StoredAclMapping {
 		return userId;
 	}
 
-	/** @return the text of the field; {@code null} when the entry has no such field or the field is no text */
+	/** @return {@code null} when the entry has no such field or the field is no text */
 	private static String text(Document entry, String field) {
 		return entry.get(field) instanceof String text ? text : null;
 	}

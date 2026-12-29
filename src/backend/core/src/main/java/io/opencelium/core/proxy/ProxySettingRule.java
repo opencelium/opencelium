@@ -7,10 +7,8 @@ import io.opencelium.core.settings.SettingRule;
 import io.opencelium.execution.request.ProxyAddress;
 
 /**
- * The rule of the global proxy for a change of the tenant setting {@code proxy.servers}. The proxy URL has the form of
- * {@link ProxyAddress#parse}, the same as the proxy URL of a connector. Each no-proxy host has the form of
- * {@link ProxyAddress#isNoProxyHost}: a host name, an IP address, or {@code *.} and a host name. The request client
- * that applies the proxy uses the same reader, so the rule accepts exactly what the request client can match.
+ * The request client that applies the proxy reads the proxy URL and the no-proxy hosts with the same
+ * {@link ProxyAddress}, so the rule accepts exactly what the request client can match.
  */
 final class ProxySettingRule implements SettingRule {
 
@@ -18,10 +16,6 @@ final class ProxySettingRule implements SettingRule {
 
 	static final String NO_PROXY_HOSTS = "no-proxy-hosts";
 
-	/**
-	 * @param value the items of a change, whose form the list of the setting accepts
-	 * @return {@code true} when the proxy URL and each no-proxy host of each item have their form
-	 */
 	@Override
 	public boolean validate(Object value) {
 		if (!(value instanceof List<?> items)) {

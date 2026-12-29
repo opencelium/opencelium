@@ -17,16 +17,11 @@ public final class InstallationAdmin {
 
 	private final StoredAdmin admin;
 
-	/**
-	 * @param deploymentMode the deployment mode of the installation
-	 * @param senders        the stored lock state and roles of the sender of a request
-	 */
 	InstallationAdmin(DeploymentMode deploymentMode, StoredSenders senders) {
 		this.admin = new StoredAdmin(deploymentMode, senders);
 	}
 
 	/**
-	 * @return {@code true} when the login of the request passes the rule
 	 * @throws UnknownSenderException when the mode is self-host, the login is authenticated, and the current tenant has
 	 *                                no OpenCelium user with its user ID, whatever roles the session JWT holds
 	 */
