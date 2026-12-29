@@ -1,11 +1,5 @@
 package io.opencelium.core.user;
 
-/**
- * The form of the email of an OpenCelium user: 1 character {@code @} with at least 1 character before it and 1 after
- * it, and no whitespace and no control character. A no-break space counts as whitespace. The rule does not examine
- * more: only a message to the address shows that it exists. The admin who makes or changes an OpenCelium user and the
- * OpenCelium user who changes its own email follow this 1 rule.
- */
 public final class EmailForm {
 
 	private EmailForm() {
@@ -17,7 +11,7 @@ public final class EmailForm {
 			.noneMatch(codePoint -> isWhitespace(codePoint) || Character.isISOControl(codePoint));
 	}
 
-	/** Whether the code point is whitespace: each space separator counts, also the no-break spaces. */
+	/** {@code Character.isWhitespace} is {@code false} for a no-break space. */
 	private static boolean isWhitespace(int codePoint) {
 		return Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint);
 	}

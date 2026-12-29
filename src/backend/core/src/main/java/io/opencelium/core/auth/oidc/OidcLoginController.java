@@ -28,21 +28,6 @@ import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingReader;
 
-/**
- * The start of an OIDC login: the browser opens the login of an OIDC provider with the SHA-256 hash of the login
- * verifier of the HTTP client, and core redirects it to the login page of the IdP. Core keeps 1 login record for each
- * started login, up to a limit ({@link OidcStartedLogins}). An error redirects the browser to the login page of the
- * frontend with an error code ({@link OidcLoginError}) and keeps no login record.
- * <p>
- * The redirect URI at the IdP is the callback path of the OIDC provider with the scheme, the host and the port of the
- * request, without the default port of the scheme. The request has those parts of the address that the servlet
- * container gives: a proxy changes them only when the Spring property of the forwarded headers permits it.
- * <p>
- * The cloud mode has no OIDC login strategy, so each start is an unknown OIDC provider there. Core then reads no
- * setting, no tenant document and makes no request to an IdP. Each refused start writes 1 line to the log with the
- * reason. The line names the provider ID only after the check of its form, so a request cannot put free text into the
- * log, and it never has the hash, the state, the nonce, the PKCE verifier or a part of an answer of the IdP.
- */
 @RestController
 @Tag(name = OidcApiDocs.TAG)
 final class OidcLoginController {
@@ -51,12 +36,10 @@ final class OidcLoginController {
 
 	static final String PATH = BASE + "/login";
 
-	/** The path of the redirect URI of an OIDC provider, at which the IdP answers. */
 	static final String CALLBACK_PATH = BASE + "/callback";
 
 	static final String LOGIN_VERIFIER_HASH = "login-verifier-hash";
 
-	/** SHA-256 in the base64url form without padding: 32 bytes are 43 characters. */
 	private static final Pattern HASH_FORM = Pattern.compile("[A-Za-z0-9_-]{43}");
 
 	private static final Log log = LogFactory.getLog(OidcLoginController.class);
@@ -109,11 +92,6 @@ final class OidcLoginController {
 		};
 	}
 
-	/**
-	 * Checks the form of the provider ID and of the hash before any read of a setting, finds the OIDC provider, reads
-	 * its discovery document, keeps the login record and redirects the browser to the IdP. The login record is the
-	 * last step before the redirect, so a refused start keeps none.
-	 */
 	private ResponseEntity<Void> start(String providerId, String loginVerifierHash, HttpServletRequest request) {
 		if (!OidcProviders.isProviderId(providerId)) {
 			return refuse(OidcLoginError.UNKNOWN_PROVIDER, "the provider ID has no valid form.");
@@ -147,15 +125,15 @@ final class OidcLoginController {
 		return ResponseEntity.status(HttpStatus.FOUND).location(authorization.uri()).build();
 	}
 
-	/** The discovery document of the issuer URL. The start needs a place only when core must ask the IdP for it. */
 	private OidcDiscoveryDocument documentOf(String providerId, String issuerUrl) {
 		return discovery.kept(providerId, issuerUrl)
 			.orElseGet(() -> places.inAPlace(() -> discovery.discover(providerId, issuerUrl)));
 	}
 
 	/**
-	 * The scheme, the host and the port of the request, without the default port, then the callback path. The answer of
-	 * the IdP uses the same method, so the token request has the redirect URI of the authorization request.
+	 * The answer of the IdP uses the same method, because the token request must have the redirect URI of the
+	 * authorization request. Behind a proxy, the address is correct only with the Spring property of the forwarded
+	 * headers.
 	 */
 	static String redirectUri(HttpServletRequest request, String providerId) {
 		return ServletUriComponentsBuilder.fromContextPath(request)
@@ -164,11 +142,6 @@ final class OidcLoginController {
 			.toUriString();
 	}
 
-	/**
-	 * The redirect of the browser to the frontend with the error code, and the line of the log. The reason is a fixed
-	 * text. It names the provider ID only when the caller checked the form of the ID, and it holds no other value of
-	 * the request.
-	 */
 	private static ResponseEntity<Void> refuse(OidcLoginError error, String reason) {
 		log.info("The start of an OIDC login is refused with the code " + error.code() + ": " + reason);
 		return ResponseEntity.status(HttpStatus.FOUND).location(error.target()).build();

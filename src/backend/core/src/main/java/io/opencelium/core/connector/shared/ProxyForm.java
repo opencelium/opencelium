@@ -2,11 +2,6 @@ package io.opencelium.core.connector.shared;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * The form of the field {@code proxy} of the body of a make and of a change of the values in the OpenAPI document. The
- * endpoints read the field as part of their body, and {@link ConnectorProxyRules} examines it. The text of the value
- * shows only the mode, because the proxy password is a secret.
- */
 @Schema(name = "ConnectorProxyChange", description = "The proxy of a connector in the body of a make or of a change of"
 		+ " the values. A change gives the full proxy. The body has no other field.")
 public record ProxyForm(

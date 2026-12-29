@@ -9,18 +9,13 @@ import org.springframework.stereotype.Component;
 import io.opencelium.core.authz.StoredAclForm;
 import io.opencelium.core.tenant.TenantDocument;
 
-/**
- * Creates the indexes of the connectors collection at startup; Spring Data's automatic index creation is off. The
- * connector names of 1 owner are unique in a tenant, not case-sensitive: the first index holds the tenant, the owner
- * and the name key, so the database refuses a second connector with the name key of a connector of the owner, also
- * when 2 makes of the same name run at the same time. The second index holds the tenant and the user IDs of the ACL
- * entries and is not unique, so that the list finds the connectors with an entry for 1 OpenCelium user. The third index
- * holds the tenant and the invoker key and is not unique, so that the search for the invoker keys in use by the delete
- * of an invoker reads no other connector.
- */
 @Component
 class ConnectorIndexes implements InitializingBean {
 
+	/**
+	 * A make and a change of the name have no other check that the name is free, because 2 of them can run at the same
+	 * time.
+	 */
 	static final String TENANT_OWNER_NAME_KEY = "tenantId_owner_nameKey_unique";
 
 	static final String TENANT_ACL_USER_ID = "tenantId_acl_userId";

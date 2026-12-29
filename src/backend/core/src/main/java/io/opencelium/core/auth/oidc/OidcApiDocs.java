@@ -1,6 +1,5 @@
 package io.opencelium.core.auth.oidc;
 
-/** The endpoint group of the OIDC login in the API documentation, which its 3 controllers share. */
 final class OidcApiDocs {
 
 	static final String TAG = "OIDC login";

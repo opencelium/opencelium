@@ -62,42 +62,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-/**
- * The endpoints of the invokers of an OpenCelium user. Each endpoint makes 1 call of {@link InvokerService}, which holds
- * the rules, and changes the result into a response. A session JWT is sufficient, except for the upload and the make:
- * they need the permission rule "member", which an OpenCelium user with the role {@code MEMBER} or the role
- * {@code ADMIN} passes. An OpenCelium user without a role gets the status code 403 and the error
- * {@code access-denied}, and a sender that was deleted after its login gets the answer to a request without a valid
- * token, the status code 401. In both cases core keeps no invoker. This includes an upload with the query parameter
- * {@code replace}, which can make an invoker.
- * <p>
- * The upload takes a multipart request with XML files or with 1 ZIP file of invoker files. Its response has 1 item for
- * each invoker file, in the order of the request or of the entries of the ZIP file, and the file name of an item of a
- * ZIP file is the path of its entry. The item of an old invoker file tells that core converted the file, and it gives
- * the conversion warnings. An upload that breaks a limit gets its error response and keeps no invoker. The
- * query parameter {@value #REPLACE_PARAMETER} with the only value {@value #REPLACE_VALUE} permits a file to replace
- * the invoker of the owner with its invoker name; any other value, and no parameter, permit no replace. The list gives
- * the OpenCelium user a JSON array without pages: 1 item for each invoker that the user owns and for each invoker with
- * an ACL entry for the user or for each OpenCelium user, in the order of the invoker names, with the fields
- * {@code key}, {@code name}, {@code description}, {@code tags}, {@code operations}, {@code owner}, {@code access} and
- * {@code icon}. The field {@code owner} is the username of the owner, the field {@code access} is the access level of
- * the OpenCelium user who lists, and the field {@code icon} is the fingerprint of the icon of the invoker, or
- * {@code null}. The query parameter {@code all} with the only value {@code true} gives the tenant admin the same list
- * for each invoker of the tenant, and another OpenCelium user gets the status code 403. The read gives the JSON form
- * of 1 invoker and the field {@code icon} to an OpenCelium user with the access level {@code view} or higher, and the
- * revision number of the invoker in the header {@code ETag}, for example {@code "8"}. The download takes the body
- * {@code {"keys": ["<invoker key>", ...]}} or the body {@code {"all": true}} and gives the OpenCelium user the XML file
- * of 1 invoker, or the ZIP file {@value #ZIP_FILE_NAME} with the XML file of each of 2 or more invokers; the body
- * {@code {"all": true}} names the invokers of the list. A body of another form gets the error
- * {@code invalid-download-request}, and a download that fails to read an invoker gets the error
- * {@code download-failed}.
- * <p>
- * A request on the path of the upload with the media type {@code application/json} is a make: it makes 1 invoker from
- * the JSON form in the body, with the OpenCelium user as its owner. Its response has the status code 201, the JSON form
- * of the new invoker with the field {@code key} before its other fields, the path of the new invoker in the header
- * {@code Location}, and the revision number in the header {@code ETag}. A JSON form that breaks the check gets the
- * error {@code invalid-invoker} with the JSONPath of each error, and an unexpected error gets {@code make-failed}.
- */
 @RestController
 @Tag(name = "Invokers", description = "The invokers that an OpenCelium user owns or that are shared with the user: the"
 		+ " upload of invoker files, the make of an invoker from its JSON form, the list, the read and the download.")
@@ -109,33 +73,26 @@ class InvokerController {
 
 	static final String DOWNLOAD_PATH = PATH + "/download";
 
-	/** The file name of the download of 2 or more invokers. */
 	private static final String ZIP_FILE_NAME = "invokers.zip";
 
 	private static final MediaType ZIP = new MediaType("application", "zip");
 
 	/**
-	 * The text form of the body of the download. Spring writes the text form of a response body to the log, at the level
-	 * TRACE without a cut, so the body is not a bare array of bytes: the text form of an array is its bytes as numbers,
-	 * and the file can hold credentials. The text form of an {@link InputStreamResource} is its description. It is no
-	 * {@code ByteArrayResource}, because Spring adds the header {@code Accept-Ranges} to a response with that type and
-	 * answers a request with the header {@code Range} with a part of the file. Spring cannot find the length of an
-	 * {@code InputStreamResource}, so the response gives the length of the file itself.
+	 * Spring writes the text form of a body to the log, at the level TRACE without a cut, and an array shows its bytes:
+	 * the body is a stream with this text. A {@code ByteArrayResource} is no solution: Spring answers the header
+	 * {@code Range} with a part of it.
 	 */
 	private static final String FILE_DESCRIPTION = "invoker file";
 
-	/**
-	 * The text of the error that ends a response after its status code, when a read fails. It names no value of a file.
-	 */
 	private static final String DOWNLOAD_STOPPED = "The download of the invoker files stopped.";
 
 	private static final String REPLACE_PARAMETER = "replace";
 
 	private static final String REPLACE_VALUE = "true";
 
-	/** The query parameter of the list of each invoker of the tenant, with its only value. */
 	private static final String ALL_INVOKERS = "all=true";
 
+	/** Only the class of an exception goes to the log: its text can hold a value of a file. */
 	private static final Log log = LogFactory.getLog(InvokerController.class);
 
 	private static final String CREATED = "created";
@@ -153,15 +110,6 @@ class InvokerController {
 		this.invokers = invokers;
 	}
 
-	/**
-	 * A refused upload gets the error response of its limit. An unexpected error of the upload gets the error response
-	 * {@code upload-failed}. The log line and the response name no value of a file, because the text of an exception
-	 * can hold one: the log line holds only the class of the exception. The invokers of the files before the error stay.
-	 * <p>
-	 * A request with the media type JSON goes to {@link #make} instead, and each other request comes here. The OpenAPI
-	 * document has 1 operation for a method and a path, so this operation describes the make too, and its permission
-	 * rule is the rule of both methods.
-	 */
 	@MemberOnly
 	@InUserLine
 	@PostMapping(PATH)
@@ -235,11 +183,8 @@ class InvokerController {
 	}
 
 	/**
-	 * The make of a new invoker from the JSON form in the body. Spring gives this method only a request with the media
-	 * type JSON, also with a parameter such as the character set; the operation of {@link #upload} describes it in the
-	 * OpenAPI document. An unexpected error, also of the form of the response after core kept the invoker, gets the
-	 * error response {@code make-failed}. The log line and the response name no value of the body, because the text of
-	 * an exception can hold one: the log line holds only the class of the exception.
+	 * Hidden, because the OpenAPI document has 1 operation for a method and a path: {@link #upload} describes the make
+	 * too.
 	 */
 	@MemberOnly
 	@InUserLine
@@ -263,15 +208,13 @@ class InvokerController {
 		}
 	}
 
-	/** The path of the new invoker; the invoker key is base64url, so it needs no escape in a path. */
 	private static URI locationOf(String key) {
 		return UriComponentsBuilder.fromPath(KEY_PATH).buildAndExpand(key).toUri();
 	}
 
 	/**
-	 * Reads the query string, not the parameters of the request: a read of a parameter of a multipart request makes the
-	 * servlet container read the parts at once, before the upload reader reads them, and the reader could then no longer
-	 * answer a limit of the container with its own error response.
+	 * Reads the query string: before the upload reader, {@code getParameter} would make the servlet container read the
+	 * parts, and the reader could then not answer a limit of the container with its own error.
 	 */
 	private static boolean permitsReplace(HttpServletRequest request) {
 		List<String> values = UriComponentsBuilder.newInstance()
@@ -282,10 +225,6 @@ class InvokerController {
 		return List.of(REPLACE_VALUE).equals(values);
 	}
 
-	/**
-	 * The list is a JSON array without pages, with 1 item for each invoker that the OpenCelium user owns and for each
-	 * invoker that is shared with the user.
-	 */
 	@InUserLine
 	@GetMapping(PATH)
 	@Operation(summary = "List the invokers",
@@ -305,11 +244,6 @@ class InvokerController {
 		return invokers.list(principal).stream().map(ListItem::of).toList();
 	}
 
-	/**
-	 * The list of each invoker of the current tenant, in the form of {@link #list}, for the tenant admin only: the
-	 * method security refuses another OpenCelium user with the status code 403. Only the query parameter
-	 * {@code all} with the value {@code true} selects this list; without it, the tenant admin gets {@link #list}.
-	 */
 	@TenantAdminOnly
 	@InUserLine
 	@GetMapping(path = PATH, params = ALL_INVOKERS)
@@ -318,13 +252,6 @@ class InvokerController {
 		return invokers.listAll(principal).stream().map(ListItem::of).toList();
 	}
 
-	/**
-	 * The response gives the revision number of the invoker in the header {@code ETag}, as a strong entity tag: the
-	 * number in quotes, without the prefix {@code W/}. An unknown key and the key of an invoker without an access level
-	 * for the OpenCelium user give the same response. The body is the JSON form of the invoker and the field
-	 * {@code icon}, which is the fingerprint of the icon of the invoker, or {@code null} without an icon. The responses
-	 * to a change have no such field.
-	 */
 	@InUserLine
 	@GetMapping(KEY_PATH)
 	@Operation(summary = "Read an invoker",
@@ -347,31 +274,10 @@ class InvokerController {
 			.orElseGet(InvokerError.INVOKER_NOT_FOUND::response);
 	}
 
-	/** Spring keeps a value that starts and ends with a quote as it is, so the header gets exactly this text. */
 	private static String strongEntityTag(long revision) {
 		return "\"" + revision + "\"";
 	}
 
-	/**
-	 * The download of 1 invoker is its XML file, and the download of 2 or more invokers is the ZIP file
-	 * {@value #ZIP_FILE_NAME} with 1 XML file for each invoker. Each file has the file name that the service gives it.
-	 * The media type of the body is not examined: a body that is not a download request gets the error response,
-	 * whatever its media type is. Unknown invoker keys, and the keys of invokers without an access level for the
-	 * OpenCelium user, give 1 response: the error {@code invoker-not-found} with these keys in the field {@code keys},
-	 * and no file. A request of all invokers with an empty list gets the error {@code no-invokers}. The service finds
-	 * each invoker before this method writes the first byte, so the status code is known when the first byte goes out.
-	 * <p>
-	 * The ZIP file goes straight to the response in the request thread, which is the only thread with the current
-	 * tenant, so the method returns no response entity for it. The service gives the files as a sequence that reads
-	 * each invoker when the ZIP file reaches it, so only 1 invoker model is in memory at a time.
-	 * <p>
-	 * A failure to read or to convert an invoker, before the response has a status code, gives the error response
-	 * {@code download-failed} and no part of a file. After that point the response cannot change, so the method gives
-	 * the container an error, which ends the response by closing the connection, and no client gets a ZIP file that
-	 * looks complete. The log line holds only the class of the exception, because its text can hold a value of a file.
-	 * An {@link IOException} of the response stream, for example a client that closed the connection, holds no value of
-	 * a file and goes to the container as it is.
-	 */
 	@InUserLine
 	@PostMapping(DOWNLOAD_PATH)
 	@Operation(summary = "Download invoker files",
@@ -434,15 +340,8 @@ class InvokerController {
 	}
 
 	/**
-	 * Writes the ZIP file to the response, with 1 entry for each file in the order of the files. The ZIP stream is
-	 * closed only when the ZIP file is complete: after a failure, closing it would write the list of the entries so
-	 * far, and the ZIP file would look complete. The stream then only gives up its native memory.
-	 * <p>
-	 * The ZIP stream writes to the response through {@link UnflushedStream}. The writer of an XML file flushes its
-	 * output at the end of each file, and a flush that reaches the response commits it: its status code and its headers
-	 * go out with the first file, and a later read that fails could then give no error response. Without the flush the
-	 * container sends bytes when its buffer is full and at the end, so a failure while all bytes so far fit in the
-	 * buffer still gives the error response {@code download-failed}.
+	 * In the request thread: each file comes from the database during the write, and a thread that core starts in
+	 * another way has no current tenant.
 	 */
 	private static void writeZip(Iterable<DownloadFile> files, HttpServletResponse response) throws IOException {
 		response.setContentType(ZIP.toString());
@@ -466,15 +365,12 @@ class InvokerController {
 		}
 	}
 
-	/**
-	 * Logs the class of the failure, and gives the error response when no part of the response is out yet: the response
-	 * has no header and no byte of a file after the reset.
-	 */
 	private ResponseEntity<?> downloadFailed(RuntimeException failure, HttpServletResponse response)
 			throws IOException {
 		log.error("The download of invoker files failed with an exception of the class " + failure.getClass().getName()
 				+ ".");
 		if (response.isCommitted()) {
+			// The container then closes the connection, so that no client gets a ZIP file that looks complete.
 			throw new IOException(DOWNLOAD_STOPPED);
 		}
 		response.reset();
@@ -482,9 +378,8 @@ class InvokerController {
 	}
 
 	/**
-	 * An output stream that ignores {@link #flush()}, so that a flush of a writer above it does not commit the response
-	 * below it. It passes each range of bytes to the wrapped stream as it is, so the wrapped stream gets no write of 1
-	 * byte. {@link #close()} closes the wrapped stream.
+	 * The writer of an XML file flushes its stream at the end, and a flush commits the response: a later read that
+	 * fails could then give no error response.
 	 */
 	private static final class UnflushedStream extends FilterOutputStream {
 
@@ -494,6 +389,7 @@ class InvokerController {
 
 		@Override
 		public void write(byte[] bytes, int offset, int length) throws IOException {
+			// FilterOutputStream would write each byte alone.
 			out.write(bytes, offset, length);
 		}
 
@@ -503,28 +399,22 @@ class InvokerController {
 
 	}
 
-	/**
-	 * A ZIP stream that can end without {@link #finish()}. The deflater of the stream holds native memory, and a stream
-	 * that is not closed frees it only when the collector runs.
-	 */
 	private static final class AbortableZipStream extends ZipOutputStream {
 
 		AbortableZipStream(OutputStream out) {
 			super(out, StandardCharsets.UTF_8);
 		}
 
-		/** Frees the deflater and writes nothing: no list of the entries, and the output stream stays open. */
+		/**
+		 * Not {@code close}: it writes the list of the entries, and the ZIP file would look complete. The deflater
+		 * holds native memory, so it must end here.
+		 */
 		void abort() {
 			def.end();
 		}
 
 	}
 
-	/**
-	 * The item of an upload result in the JSON form: {@code key} and {@code name} are only in the item of a kept
-	 * invoker, {@code converted} is only in the item of an old invoker file that core converted, {@code warnings} is
-	 * only in the item of a file that core changed, and {@code errors} is only in the item of a file with errors.
-	 */
 	@Schema(name = "InvokerUploadItem", description = "The result of 1 invoker file of an upload.")
 	record UploadItem(@Schema(description = "The file name, or the path of the entry in the ZIP file.") String file,
 			@Schema(description = "Only for a kept invoker: the invoker key of the new or the replaced invoker.")
@@ -556,24 +446,14 @@ class InvokerController {
 			return warnings.stream().map(WarningField::of).toList();
 		}
 
-		/**
-		 * Without the file name and the invoker name: Spring writes the body of a response to the log, and a name can
-		 * hold a value of the file.
-		 */
 		@Override
 		public String toString() {
+			// Without the names, which can hold a value of the file: Spring writes the body of a response to the log.
 			return "UploadItem[result=" + result + "]";
 		}
 
 	}
 
-	/**
-	 * The item of the list in the JSON form. Each field is in the item, also a field without a value: {@code description}
-	 * and {@code icon} are {@code null} then, and {@code tags} is an empty array.
-	 *
-	 * @param description the description of the invoker, or {@code null}
-	 * @param icon        the fingerprint of the icon of the invoker, or {@code null} when the invoker has no icon
-	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "InvokerListItem", description = "An invoker of the list. Each field is in the item, also a field"
 			+ " with null.")
@@ -595,22 +475,17 @@ class InvokerController {
 					item.owner(), item.access(), item.icon());
 		}
 
-		/** Without the invoker name, the description, the tags and the username: Spring writes the body to the log. */
 		@Override
 		public String toString() {
+			// Without the texts of the invoker and the username: Spring writes the body of a response to the log.
 			return "ListItem[key=" + key + ", operations=" + operations + ", access=" + access + "]";
 		}
 
 	}
 
-	/**
-	 * The JSON form of an invoker and the field {@code icon} as the body of a response: the fields of the map are the
-	 * JSON object. It is no bare map, because Spring writes the text form of a body to the log, and the JSON form holds
-	 * the values of the file, which can be credentials.
-	 */
+	/** No bare map: Spring writes the text form of a body to the log, and the JSON form can hold a credential. */
 	record ReadResponse(@JsonValue Map<String, Object> invoker) {
 
-		/** The name of the field with the fingerprint of the icon. */
 		private static final String ICON = "icon";
 
 		static ReadResponse of(InvokerWithIcon found) {
@@ -626,14 +501,9 @@ class InvokerController {
 
 	}
 
-	/**
-	 * The JSON form of a new invoker with the field {@code key} before its other fields, as the body of the response to
-	 * a make. It is no bare map, because Spring writes the text form of a body to the log, and the JSON form holds the
-	 * values of the invoker, which can be credentials.
-	 */
+	/** No bare map, as {@link ReadResponse}. */
 	record MadeResponse(@JsonValue Map<String, Object> invoker) {
 
-		/** The name of the field with the invoker key. */
 		private static final String KEY = "key";
 
 		static MadeResponse of(MakeResult.Made made) {
@@ -650,7 +520,6 @@ class InvokerController {
 
 	}
 
-	/** The form of the body of an upload in the OpenAPI document; no endpoint reads this type. */
 	@Schema(name = "InvokerUpload", description = "The parts of an upload: each part is 1 invoker file.")
 	record UploadForm(@ArraySchema(schema = @Schema(type = "string", format = "binary"),
 			arraySchema = @Schema(description = "XML invoker files, or 1 ZIP file of invoker files. The name of a"
@@ -658,10 +527,6 @@ class InvokerController {
 
 	}
 
-	/**
-	 * The form of the body of a download in the OpenAPI document; the endpoint reads the body as a
-	 * {@link DownloadRequest}.
-	 */
 	@Schema(name = "InvokerDownload", description = "The invokers of a download: only the field keys, or only the"
 			+ " field all with the value true.")
 	record DownloadForm(@ArraySchema(minItems = 1, maxItems = InvokerConfig.MAX_DOWNLOAD_KEYS,

@@ -40,33 +40,6 @@ import io.opencelium.core.connector.shared.FieldRules;
 import io.opencelium.core.connector.shared.ProxyForm;
 import io.opencelium.core.connector.shared.TestResultResponse;
 
-/**
- * The endpoints of the connectors of an OpenCelium user. Each endpoint makes 1 call of {@link ConnectorService}, which
- * holds the rules, and changes the result into a response. A session JWT is sufficient, except for the make: it needs
- * the permission rule "member", which an OpenCelium user with the role {@code MEMBER} or the role {@code ADMIN} passes.
- * An OpenCelium user without a role gets the status code 403 and the error {@code access-denied}, and a sender that was
- * deleted after its login gets the answer to a request without a valid token, the status code 401. In both cases core
- * keeps no connector and no secret.
- * <p>
- * The read takes the connector key from the path and gives the status code 200, the read form of the connector, and
- * its revision number in the header {@code ETag}. A connector key that no connector has and the key of a connector
- * without an access level for the OpenCelium user get the same response, the status code 404 and the error
- * {@code connector-not-found}.
- * <p>
- * The make takes the JSON body of the body table and gives the status code 201, the read form of the new connector,
- * and the revision number 1 in the header {@code ETag}. A body that core cannot read, a body above 256 KB and a body
- * with another media type get their response from {@code shared.ConnectorBodyRefusalAdvice}. An unexpected error, also
- * of the form of the response after core kept the connector, gets the error response {@code make-failed}. The log line
- * and the response name no value of the body, because the text of an exception can hold one: the log line holds only
- * the class of the exception.
- * <p>
- * The list gives the status code 200 and a JSON array without pages, with 1 entry for each connector that the
- * OpenCelium user owns or that is shared with the user. An entry has the connector key, the connector name, the
- * description, the invoker key, the username of the owner, the access level of the OpenCelium user who lists and the
- * result of the last test of the connector, and no value of the connector. The query parameter {@code all} with the
- * only value {@code true} gives the tenant admin the same list for each connector of the tenant, and another
- * OpenCelium user gets the status code 403.
- */
 @RestController
 @Tag(name = "Connectors", description = "The connectors that an OpenCelium user makes from an invoker with the values"
 		+ " of its items. A protected value goes to the secret storage, and the field values shows it"
@@ -75,7 +48,6 @@ class ConnectorController {
 
 	static final String PATH = ApiPath.PREFIX + "/connectors";
 
-	/** The query parameter of the list of each connector of the tenant, with its only value. */
 	private static final String ALL_CONNECTORS = "all=true";
 
 	private static final Log log = LogFactory.getLog(ConnectorController.class);
@@ -142,17 +114,13 @@ class ConnectorController {
 			};
 		}
 		catch (RuntimeException failure) {
+			// Only the class: the text of the exception can hold a value of the body.
 			log.error("The make of a connector failed with an exception of the class " + failure.getClass().getName()
 					+ ".");
 			return ConnectorError.MAKE_FAILED.response();
 		}
 	}
 
-	/**
-	 * The response gives the revision number of the connector in the header {@code ETag}, as a strong entity tag. An
-	 * unknown connector key and the key of a connector without an access level for the OpenCelium user give the same
-	 * response.
-	 */
 	@GetMapping(PATH + "/{key}")
 	@Operation(summary = "Read a connector",
 			description = "Gives the read form of the connector to each OpenCelium user with the access level view or"
@@ -176,10 +144,6 @@ class ConnectorController {
 			.orElseGet(ConnectorError.CONNECTOR_NOT_FOUND::response);
 	}
 
-	/**
-	 * The list is a JSON array without pages, with 1 entry for each connector that the OpenCelium user owns and for each
-	 * connector that is shared with the user.
-	 */
 	@GetMapping(PATH)
 	@Operation(summary = "List the connectors",
 			description = "A JSON array without pages, in the order of the connector names, not case-sensitive: 1"
@@ -204,11 +168,6 @@ class ConnectorController {
 		return connectors.list(principal).stream().map(ListItem::of).toList();
 	}
 
-	/**
-	 * The list of each connector of the current tenant, in the form of {@link #list}, for the tenant admin only: the
-	 * method security refuses another OpenCelium user with the status code 403. Only the query parameter {@code all}
-	 * with the value {@code true} selects this list; without it, the tenant admin gets {@link #list}.
-	 */
 	@TenantAdminOnly
 	@GetMapping(path = PATH, params = ALL_CONNECTORS)
 	@Hidden
@@ -216,12 +175,10 @@ class ConnectorController {
 		return connectors.listAll(principal).stream().map(ListItem::of).toList();
 	}
 
-	/** Spring keeps a value that starts and ends with a quote as it is, so the header gets exactly this text. */
 	private static String strongEntityTag(long revision) {
 		return "\"" + revision + "\"";
 	}
 
-	/** The errors of the body table first, then the errors of the items. */
 	private static List<ConnectorError.Entry> entriesOf(MakeResult.Invalid invalid) {
 		List<ConnectorError.Entry> entries = new ArrayList<>();
 		invalid.fields().forEach(error -> entries.add(ConnectorError.Entry.of(error)));
@@ -229,13 +186,6 @@ class ConnectorController {
 		return entries;
 	}
 
-	/**
-	 * The JSON form of an entry of the list. Each field is in the entry, also a field without a value: {@code description}
-	 * is {@code null} then.
-	 *
-	 * @param description the description, or {@code null}
-	 * @param owner       the username of the owner, or {@code null} when the owner does not exist any more
-	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "ConnectorListItem", description = "A connector of the list. Each field is in the entry, also a"
 			+ " field with null. The entry has no value of the connector.")
@@ -265,7 +215,6 @@ class ConnectorController {
 
 	}
 
-	/** The form of the body of a make in the OpenAPI document; the endpoint reads the body as a {@link MakeBody}. */
 	@Schema(name = "ConnectorMake", description = "The body of the make of a connector. The body has no other field.")
 	record MakeForm(@Schema(description = "The connector name: " + FieldRules.NAME_MAX_LENGTH + " characters or less,"
 			+ " without a control character. It is unique for each owner, and the comparison is not case-sensitive.",

@@ -19,12 +19,6 @@ import org.springframework.web.util.pattern.PathPatternParser;
 import io.opencelium.core.auth.OpenEndpoint;
 import io.opencelium.core.config.ApiDocs;
 
-/**
- * Names the token of each endpoint in the OpenAPI document, with the rules of the security filter chains: an open
- * endpoint takes no token, the exchange takes a login code, the refresh and the logout take a refresh token, and each
- * other endpoint takes a session JWT. An endpoint that names its token already, for example with its permission rule,
- * keeps it. Each endpoint with a token gets the status code 401 of a request without a valid token, which has no body.
- */
 final class ApiDocsTokens implements OpenApiCustomizer {
 
 	static final String NO_VALID_TOKEN = "A request without a valid token gets this status code with the header"
@@ -64,7 +58,6 @@ final class ApiDocsTokens implements OpenApiCustomizer {
 					&& PathPatternParser.defaultInstance.parse(endpoint.path()).matches(container));
 	}
 
-	/** The token of the security filter chain that matches the path: the chains and this method read 1 path list. */
 	private static String tokenOf(String path) {
 		if (FilterChainConfig.LOGIN_CODE_CHAIN_PATHS.contains(path)) {
 			return ApiDocs.LOGIN_CODE;
@@ -75,11 +68,7 @@ final class ApiDocsTokens implements OpenApiCustomizer {
 		return ApiDocs.SESSION_JWT;
 	}
 
-	/**
-	 * Adds the 401 of a request without a valid token. An endpoint that declares a 401 of its own, with an error body,
-	 * keeps its body and gets this text after its own. A declared 401 without a text of its own stays as it is, so the
-	 * build check names it.
-	 */
+	/** A declared 401 without a text stays as it is, so that the build check names it. */
 	private static void addNoValidToken(Operation operation) {
 		if (operation.getResponses() == null) {
 			operation.setResponses(new ApiResponses());

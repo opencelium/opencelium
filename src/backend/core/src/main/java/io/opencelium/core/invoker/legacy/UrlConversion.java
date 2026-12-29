@@ -10,30 +10,6 @@ import java.util.Set;
 import io.opencelium.core.invoker.model.XmlCharacters;
 import io.opencelium.core.invoker.model.XmlElement;
 
-/**
- * The conversion of the old element {@code endpoint} into the URL of a request and its parameters. The old URL has the
- * query string, which the URL of the invoker format does not have, so the rules are:
- * <ul>
- * <li>The path part starts at the first {@code /} that is outside a placeholder and is not a part of {@code //}, and it
- * ends at the first {@code ?} outside a placeholder. In the path part, a <code>{x}</code> that names no item becomes
- * {@code :x} and the path parameter {@code x}, and each character of {@code x} that a path parameter name does not
- * permit becomes {@code _}. A path parameter occurs once, also when the path names it more than once. A {@code :} in
- * the path part becomes <code>\:</code>, so that it is no start of a path parameter.</li>
- * <li>Each pair of the query string becomes a query parameter: the text before the first {@code =} is its name, and the
- * text after it is its default value, decoded. A pair without {@code =}, and a pair with an empty value, has no default
- * value, and a pair without a name is dropped. The decoding replaces each {@code %XX} sequence and keeps {@code +} as it
- * is. It applies to the text between the placeholders of items, so a placeholder is read in the old text and never in
- * the decoded one. When the decoding of a value fails, because a {@code %} sequence is not correct or the decoded text
- * has a character that XML 1.0 cannot hold, the value stays as its old text.</li>
- * <li>Each other <code>{</code> that does not start the placeholder of an item becomes <code>\{</code>, also in a
- * default value and also in the text before the path, and also a <code>{</code> that the decoding of a value gives. The
- * placeholder of an item is a name between braces that an item of the old file has.</li>
- * </ul>
- * The parameters get the line of the old endpoint, because they have no old part. Each parameter counts against the size
- * limit of the conversion with at least the bytes that its element has in the XML form: its fixed markup, its name and
- * its default value. The conversion stops at the first parameter after the count passed the limit. A conversion makes 1
- * object: it holds the URL and the parameters that it has made.
- */
 final class UrlConversion {
 
 	private static final char OPEN = '{';
@@ -60,13 +36,13 @@ final class UrlConversion {
 
 	private static final String QUERY = "query";
 
-	/** The bytes of {@code <param name="" in="path"/>}, an element without a default value. */
+	/** The bytes of {@code <param name="" in="path"/>}. */
 	private static final int PATH_PARAMETER_MARKUP = 26;
 
 	/** The bytes of {@code <param name="" in="query"/>}. */
 	private static final int QUERY_MARKUP = 27;
 
-	/** The bytes of {@code <param name="" in="query"></param>}, an element with a default value. */
+	/** The bytes of {@code <param name="" in="query"></param>}. */
 	private static final int QUERY_MARKUP_WITH_VALUE = 34;
 
 	private final XmlElement endpoint;
@@ -89,11 +65,6 @@ final class UrlConversion {
 		this.limit = limit;
 	}
 
-	/**
-	 * @return the URL without the query string, the parameters (the path parameters in the order of the path, then the
-	 *         query parameters in the order of the query), and whether a path parameter name had a character that is
-	 *         not permitted; the parameters are incomplete when the count passed the size limit
-	 */
 	Url convert() {
 		String text = endpoint.text().strip();
 		int queryStart = queryStart(text);
@@ -113,6 +84,7 @@ final class UrlConversion {
 				i = brace(path, i, inPath);
 			}
 			else if (character == SLASH) {
+				// The 2 slashes after a scheme do not start the path.
 				boolean authority = !inPath && i + 1 < path.length() && path.charAt(i + 1) == SLASH;
 				inPath = inPath || !authority;
 				url.append(authority ? "//" : "/");
@@ -192,9 +164,8 @@ final class UrlConversion {
 	}
 
 	/**
-	 * @return the text with each correct {@code %XX} sequence replaced by its UTF-8 character, and {@code +} as it is;
-	 *         {@code null} when a {@code %} sequence is not correct or the result has a character that XML 1.0 cannot
-	 *         hold, which the model of an invoker could not write
+	 * A plus sign must stay, but {@code URLDecoder} reads it as a space. A value with a character that XML 1.0 cannot
+	 * hold stays encoded, because core could not write the invoker file.
 	 */
 	private static String decoded(String text) {
 		if (text.indexOf('%') < 0) {
@@ -210,7 +181,6 @@ final class UrlConversion {
 		return XmlCharacters.holdsOnly(decoded) ? decoded : null;
 	}
 
-	/** @return the index of the first {@code ?} that is outside a placeholder; -1 when the text has none */
 	private static int queryStart(String text) {
 		int i = 0;
 		while (i < text.length()) {
@@ -235,11 +205,6 @@ final class UrlConversion {
 				|| character >= '0' && character <= '9' || character == '_';
 	}
 
-	/**
-	 * The converted URL of an old endpoint.
-	 *
-	 * @param params  the elements of the parameters, with the line of the old endpoint; empty when the URL has none
-	 */
 	record Url(String url, List<XmlElement> params, boolean renamed) {
 
 		Url {

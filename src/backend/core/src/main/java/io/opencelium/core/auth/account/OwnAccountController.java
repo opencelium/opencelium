@@ -14,13 +14,6 @@ import io.opencelium.core.auth.AuthError;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiPath;
 
-/**
- * The HTTP endpoints of the own account: the change of the own password and the change of the own email. Each endpoint
- * makes 1 call of {@link OwnAccountService}, which holds the rules, and changes the result into a response.
- * {@link OwnAccountRefusals} gives the error response of a refusal, and {@link OwnAccountBodyAdvice} refuses a body that
- * is not valid. Each endpoint acts for the user of the session JWT of the request and needs no role and no permission
- * rule: each OpenCelium user changes its own data. The path part {@code me} names that user.
- */
 @RestController
 @Tag(name = "Own account", description = "The change of the own password and of the own email of the current local"
 		+ " OpenCelium user, with its current password. An OpenCelium user with an LDAP link or an OIDC link cannot use"

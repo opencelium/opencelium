@@ -5,10 +5,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** The result of the examination of the values of a make. */
 public sealed interface ValueCheck {
 
-	/** Each value obeys the value rules. */
 	record Accepted(Map<String, String> publicValues, Map<String, String> protectedValues) implements ValueCheck {
 
 		public Accepted {
@@ -16,7 +14,7 @@ public sealed interface ValueCheck {
 			protectedValues = Collections.unmodifiableMap(new LinkedHashMap<>(protectedValues));
 		}
 
-		/** Without the values: a protected value is a credential, and a log line can show the text of a result. */
+		/** Only the counts: a log line can show this text, and a protected value is a credential. */
 		@Override
 		public String toString() {
 			return "Accepted[publicValues=" + publicValues.size() + ", protectedValues=" + protectedValues.size() + "]";
@@ -24,7 +22,6 @@ public sealed interface ValueCheck {
 
 	}
 
-	/** At least 1 item breaks a value rule. */
 	record Refused(List<ValueError> errors) implements ValueCheck {
 
 		public Refused {

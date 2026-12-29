@@ -8,11 +8,6 @@ import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.user.store.UserTotpResult;
 
-/**
- * Deletes the secrets that removed TOTP data referred to: the TOTP secret and each unused recovery code. The store
- * removed the references from the user document before, so a delete that fails leaves a ciphertext without a reference
- * and never a reference without a secret.
- */
 @Component
 final class RemovedTotpSecrets {
 
@@ -25,8 +20,8 @@ final class RemovedTotpSecrets {
 	}
 
 	/**
-	 * Deletes each secret of the removed TOTP data. A secret that does not delete stops no other delete and fails no
-	 * request: the method writes a warning with the secret reference and the user ID, and no plaintext.
+	 * Only after the references left the user document: a delete that fails then leaves a secret without a reference,
+	 * and never a reference without a secret.
 	 */
 	void deleteAll(UserTotpResult.Removed removed) {
 		for (SecretReference secret : removed.secrets()) {

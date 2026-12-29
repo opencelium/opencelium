@@ -59,144 +59,6 @@ import io.opencelium.core.share.SharedResource;
 import io.opencelium.core.share.StoredAcl;
 import io.opencelium.core.user.UsernameLookup;
 
-/**
- * The connectors of an OpenCelium user: the make of a connector from an invoker, the read of 1 connector, the list of
- * the connectors, the change of the fields and of the values of a connector, and the delete of 1 connector or of a list
- * of connectors.
- * <p>
- * A make examines the body against the body table, reads the items and the request URLs of the invoker for the
- * OpenCelium user, and examines the values against the value rules. Only a body without an error reaches the writes.
- * The connector document gets the accepted addresses of the connector from the requests of the invoker and the public
- * values, which the read and the responses show. The writes go in 1 order: each protected value and the proxy password
- * of the field {@code proxy}, when the body gives one, becomes 1 secret of the tenant of the owner, and then the
- * connector document is inserted with its proxy. A read thus never finds a connector without its credentials. The bytes
- * of each value are zeroed after its write, also after a write that fails. When a secret write fails, the make deletes
- * the earlier secrets and inserts nothing. When the insert meets a connector name of the owner, which the unique index
- * of the database refuses also for 2 makes at the same time, the make deletes all new secrets. An insert that stops
- * with another error, and a crash of core before the insert, can leave ciphertexts that no connector refers to. They
- * give no access, and no operation reads them.
- * <p>
- * A make with {@code tlsCertificateCheck} set to {@code false} writes 1 warning after the insert. A refused make
- * writes none. The warning has the connector key, the connector name in quotes and the username of the owner. The
- * name and the username go through {@link TerminalText#printable}, so that a control character in either, for
- * example a line feed or a bidi control, cannot fake a log line or change the order of its text. The name also shows
- * {@code ?} in place of each quote, so that it cannot close its own quotes and fake another part of the line.
- * <p>
- * A read finds the connector with the access condition of the access control, so that the database returns a connector
- * only for an OpenCelium user with an access level on it, and then asks the access control for the access level
- * {@code view}. A connector key that no connector of the current tenant has and a connector without an access level
- * for the reader give the same result. The read takes the items of the invoker at the time of the read, also when the
- * reader has no access level on the invoker, and shows the value of a protected item and each value in the secret
- * storage as the mask. It decrypts no secret and gives no secret ID to its caller. An invoker that is gone gives no
- * item, so the read shows no value and names no missing item.
- * <p>
- * The read shows the stored result of the last test only while the invoker has the revision number that it had at the
- * start of that test. The revision number of the invoker at the time of the read comes without an access level on the
- * invoker, and an invoker that changed since the test, or that is gone, gives the result {@code not-tested}. A change
- * of the values, of the proxy and of the time limit removes the stored result in the write itself, so that the read
- * after it shows {@code not-tested}, and a change of the name or of the description keeps the result.
- * <p>
- * The list finds the connectors with the list condition of the access control: the connectors that the OpenCelium user
- * owns and the connectors with an ACL entry for the user or for each OpenCelium user. The tenant admin gets this list
- * too, and the list of each connector of the tenant is {@link #listAll}. Both lists ask the access control for the
- * access level of the reader on each connector and show it in each entry, and a connector without an access level is
- * no entry, so that a list never shows a connector that a read refuses. They read only the fields of a list entry, and
- * the usernames of the owners with 1 query. They decrypt no secret and show no value. Each entry shows the result of
- * the last test by the rule of the read, and the list reads the revision numbers of all invokers of the entries that
- * have a stored result with 1 query.
- * <p>
- * The change of the fields takes the fields as {@link ConnectorFields}, which examines its own rules, so no caller can
- * store a connector name that breaks them. It is 1 conditional update that carries the access condition with the access
- * level {@code edit} and the revision number that the caller read, and it changes the name, the name key, the
- * description, the time limit and the revision number only. The unique index of the owner refuses the connector name of
- * another connector of the owner, also for 2 changes at the same time. An update that matches nothing reads the
- * connector again with the same access condition, to tell a connector that is gone or no longer open to the sender
- * from another revision number. The same update removes the stored result of the last test when the new time limit
- * differs from the time limit that the caller read with the revision number. The revision number in the condition
- * makes that comparison sure: each change of the time limit adds 1 to it, so the stored time limit is the one that the
- * caller read. A change that keeps the time limit keeps the result.
- * <p>
- * The change of the values, of the TLS certificate check, of the accepted addresses and of the proxy is complete in 1
- * call. It reads the connector with the access level {@code edit}, compares the revision number, reads the items and
- * the request URLs of the invoker for the sender, and examines the values and the rule of a kept credential before it
- * writes anything. The rule applies to each sender who is not the owner, and also to the owner of a connector with the
- * move mark, which a move from a deleted OpenCelium user puts on the connector. A change that gives each kept
- * credential again removes the mark in its update. The update also needs the owner of the read, because a move can keep
- * the revision number: a change that a move overtakes keeps nothing, as after another revision number. A change of the
- * proxy to another proxy counts for that rule, as the end of the TLS certificate check does. The accepted addresses
- * stay as they are, unless the change accepts the addresses: then they are the ones that the invoker and the public
- * values after the change give. The proxy stays as it is, unless the change gives one. The writes go in 1 order: each
- * new secret and the new proxy password, then 1 conditional update with the access condition and the revision number,
- * which also removes the stored result of the last test and the connector session, then the delete of each secret that
- * the stored values, the stored proxy and the connector session name and the new ones do not keep. So a connector never
- * names a secret that core deleted, and a refused or overtaken change keeps no new secret. A secret write that fails,
- * or an update that matches nothing, deletes the new secrets of the change and no old secret. The update gives the
- * connector as it was before it, from the same operation of the database, so the connector session whose secrets the
- * change deletes is the connector session that the update removed, also when a test wrote a connector session after the
- * read of the change. A delete of an old secret that fails after the update leaves the change kept: the connector no
- * longer names that secret, so core only writes 1 warning with the connector key and the number of secrets that it
- * could not delete, never a secret ID or the text of the failure. A change that turns the TLS certificate check off
- * writes 1 warning after the update, with the connector key, the connector name and the usernames of the owner and of
- * the sender, in the same form as the warning of a make. A change that core stops between the last secret write and the
- * update, for example by a crash, leaves ciphertexts that no connector refers to, as a make does. The change decrypts
- * no secret.
- * <p>
- * The read for a connector test finds the connector with the access condition and the access level {@code execute}. It
- * gives the stored values, the accepted addresses and the revision number, and no secret ID. It also gives a supplier
- * that decrypts each secret of the connector when it is called, so that the caller decrypts only after it examined the
- * request, and zeroes the bytes of each secret after it made the text. The write of the result of a test is 1
- * conditional update on the connector key, the access condition with the access level {@code execute} and the revision
- * number that the test read. It keeps the revision number, and a change that the connector got in the meantime makes it
- * match nothing, so that core keeps no result of that test.
- * <p>
- * The turn of a run uses the access levels of the owner of the workflow, and never those of the sender of the start,
- * so its 2 reads carry no access condition, which is for the sender. The first read decides which connectors the run
- * can use: it gives those on which the owner has the access level {@code execute}, each only with its invoker key. The
- * second read gives the data of these connectors, 1 connector at a time, because the values of 1 connector can have
- * some megabytes and a workflow can have very many connectors. So the access level and the data come from 2 reads
- * that are some milliseconds apart. A change of the access between them has no effect on this run, the same as a
- * change after the turn, which does not stop a run. The 2 reads decrypt no secret. The second one gives the secret
- * references, because the secrets feature reads each secret at the moment of its encryption for the run.
- * <p>
- * The connector session is the field {@code session} of the connector: the revision number of the invoker when core kept
- * the values, and for each kept value of a step item the item name, the ID of its secret and the end of its lifetime.
- * Each kept value is 1 secret of the tenant, and the document holds no value. The read shows the status {@code active}
- * with the first end of a lifetime while the connector session has the revision number that the invoker has now and a
- * value whose lifetime has not ended, and else the status {@code none}. {@link ConnectorSessionService} writes and ends
- * the connector session.
- * <p>
- * The change of the values, of the TLS certificate check and of the proxy, and the change of the time limit, remove the
- * connector session in the same update that removes the result of the last test, and then delete each secret that the
- * removed connector session named, as the update gives it. The change of the name or of the description and a change of
- * the ACL entries keep the connector session.
- * <p>
- * The delete of 1 connector reads and deletes the connector document in 1 operation of the database, with the access
- * condition and the access level {@code delete}, and then deletes each secret that the deleted document names, also the
- * secrets of its connector session. So no connector document names a deleted secret, also when a change of the same
- * connector runs at the same time: the delete gets the document that the change left, or the change finds the connector
- * gone and deletes its own new secrets. A secret delete that fails after the document is gone leaves the delete
- * complete: core deletes each other secret of the document, and writes 1 warning with the connector key and the number
- * of secrets that it could not delete, never a secret ID or the text of the failure.
- * <p>
- * The delete of a list examines each key before the first delete, with 1 read of the owner and the ACL entries of the
- * connectors of the list, and it deletes nothing when 1 key has no connector for the sender, or the access level of the
- * sender on 1 connector is below {@code delete}. Else it deletes each connector with its secrets, 1 after the other
- * and without a transaction. A connector that another delete removed, or whose access level for the sender dropped
- * below {@code delete} after the examination, stays out of the delete as the conditional delete decides, and the
- * delete of the others goes on. The delete decrypts no secret.
- * <p>
- * The service is also the {@link SharedResource} of the connectors: the share service reads and replaces the owner and
- * the stored ACL entries through it, and each of the 2 operations asks the access control for the access level
- * {@code admin}. A connector accepts each access level in an ACL entry, also {@code execute}.
- * <p>
- * The operations {@link #readForChange}, {@link #changeFields}, {@link #changeValues}, {@link #delete},
- * {@link #deleteMany} and {@link #invokerOpenTo} are public, because the part {@code edit} uses them, and so are
- * {@link #readForTest} and {@link #keepTestResult}, because the part {@code test} uses them, and
- * {@link #keysWithExecute} and {@link #invokerKeysWithExecute}, because the part {@code nodes} uses them, and
- * {@link #invokerKeysForRun} and {@link #forEachForRun}, because the part {@code runs} uses them. The operations
- * of {@link SharedResource} are public, because the part {@code access} gives this service to the share service. The
- * other operations are for the endpoints of this part.
- */
 @Service
 public final class ConnectorService implements SharedResource {
 
@@ -204,18 +66,13 @@ public final class ConnectorService implements SharedResource {
 
 	private static final long FIRST_REVISION = 1;
 
-	/** The number of random bytes of a connector key: 128 bits. */
 	private static final int KEY_BYTES = 16;
 
-	/**
-	 * The source of the connector keys. The key gives no access and holds no secret, but the next key must not be
-	 * guessable from the last one, so that a connector key shows nothing about another make.
-	 */
+	/** A connector key gives no access, but nobody must be able to calculate the next one from it. */
 	private static final SecureRandom RANDOM = new SecureRandom();
 
 	private static final Base64.Encoder KEY_FORM = Base64.getUrlEncoder().withoutPadding();
 
-	/** In a log line for the owner of a connector when the tenant has no such OpenCelium user any more. */
 	private static final String GONE_USERNAME = "(no longer a user)";
 
 	private final InvokerItems invokerItems;
@@ -243,18 +100,6 @@ public final class ConnectorService implements SharedResource {
 		this.clock = clock;
 	}
 
-	/**
-	 * Makes a new connector of the owner, with the accepted addresses of its invoker and its public values. Core
-	 * examines the body against the body table and the values against the value rules, and 1 result names each field
-	 * and each item that breaks a rule. When the field {@code invoker} breaks a rule, core reads no invoker and
-	 * examines no value. When the field {@code values} is neither a JSON object nor {@code null}, core examines no
-	 * value. A JSON {@code null} in an optional field means that the body does not give the field, and in a necessary
-	 * field that the field is missing. An invoker that the owner cannot read gives the result
-	 * {@link MakeResult.InvokerNotFound}, also when the body breaks another rule.
-	 *
-	 * @param body  the body of the make, not examined yet
-	 * @return what the make did; core keeps nothing for each result other than {@link MakeResult.Made}
-	 */
 	MakeResult make(UserPrincipal owner, MakeBody body) {
 		BodyTable.Examined table = BodyTable.examine(body);
 		ValueCheck check = null;
@@ -276,43 +121,17 @@ public final class ConnectorService implements SharedResource {
 		return new MakeResult.Invalid(table.errors(), itemErrors);
 	}
 
-	/**
-	 * Reads 1 connector of the current tenant for an OpenCelium user with an access level on it. The values and the
-	 * missing items follow the items that the invoker has now, also when the reader has no access level on the
-	 * invoker. The read decrypts no secret.
-	 *
-	 * @return the read form with the revision number; nothing when no connector of the current tenant has the key and
-	 *         when the reader has no access level on it, so that the caller cannot tell the 2 cases apart
-	 */
 	Optional<ConnectorView> read(UserPrincipal reader, String key) {
 		return findWithLevel(reader.userId(), key, AccessLevel.VIEW).map(this::viewOf);
 	}
 
-	/**
-	 * Reads 1 connector of the current tenant for an OpenCelium user who changes it, as {@link #read} does, but with the
-	 * access level {@code edit} as the needed one. The revision number of the result is the revision number that a
-	 * change must give.
-	 *
-	 * @return the read form with the revision number; nothing when no connector of the current tenant has the key and
-	 *         when the sender has no access level on it, so that the caller cannot tell the 2 cases apart
-	 */
 	public Optional<ConnectorView> readForChange(UserPrincipal sender, String key) {
 		return findWithLevel(sender.userId(), key, AccessLevel.EDIT).map(this::viewOf);
 	}
 
 	/**
-	 * Changes the name, the description and the time limit of the connector, and nothing else of it, in 1 conditional
-	 * update: only when the access level of the sender on the connector contains {@link AccessLevel#EDIT} and the stored
-	 * revision number is the given one. The connector gets the next revision number. A new time limit also removes the
-	 * result of the last test and the connector session in that update, and then deletes the secrets of the removed
-	 * connector session; a change that gives the stored time limit keeps both. An update that matches nothing reads the
-	 * connector again, so that the result tells whether the connector is gone or no longer open to the sender, or has
-	 * another revision number.
-	 *
-	 * @return what the change did; core keeps nothing for each result other than {@link FieldsChangeResult.Changed},
-	 *         which tells whether the change removed the result of the last test
-	 * @throws ResourceAccessDeniedException when the update matched nothing and the access level of the sender on the
-	 *                                       connector is below {@link AccessLevel#EDIT} now
+	 * {@code storedTimeoutSeconds} must come from the same read as {@code revision}: while the revision number is the
+	 * stored one, the time limit is too.
 	 */
 	public FieldsChangeResult changeFields(UserPrincipal sender, String key, long revision, ConnectorFields fields,
 			int storedTimeoutSeconds) {
@@ -331,29 +150,11 @@ public final class ConnectorService implements SharedResource {
 		catch (DuplicateKeyException inUse) {
 			return new FieldsChangeResult.NameInUse();
 		}
-		// Throws when the access level of the sender dropped below edit after the read.
 		return findWithLevel(sender.userId(), key, AccessLevel.EDIT).isPresent()
 				? new FieldsChangeResult.RevisionMismatch() : new FieldsChangeResult.NotFound();
 	}
 
-	/**
-	 * Changes the values, the TLS certificate check and the proxy of the connector, and with {@code acceptAddresses} its
-	 * accepted addresses, and nothing else of it. The sender needs the access level {@link AccessLevel#EDIT} on the
-	 * connector and the access level {@code view} on its invoker. The change keeps each new secret first, which is also
-	 * the new proxy password when the change gives one, then writes the connector in 1 conditional update, which also
-	 * removes the result of the last test and the connector session, and then deletes each replaced or removed secret,
-	 * also the secrets of the removed connector session. The stored proxy password is a replaced secret, unless the
-	 * change keeps it. The read form of the changed connector shows {@code not-tested} and the session {@code none}. A
-	 * change to another proxy counts for the rule of a kept credential. The rule applies when the sender is not the
-	 * owner, and when the connector has the move mark. A change that gives each kept credential again removes the mark.
-	 *
-	 * @param body                the field {@code values} of the body by item name, as the JSON form gives them: a
-	 *                            {@link String} for a text, {@code null} to remove the value, and each other value
-	 *                            breaks a rule
-	 * @param proxy               the connector proxy after the change, as the rules of the field accepted it;
-	 *                            {@code null} when the change does not give the field, and the proxy stays
-	 * @return what the change did; core keeps nothing for each result other than {@link ValuesChangeResult.Changed}
-	 */
+	/** {@code proxy} is {@code null} when the stored proxy stays. */
 	public ValuesChangeResult changeValues(UserPrincipal sender, String key, long revision, Map<String, ?> body,
 			boolean tlsCertificateCheck, boolean acceptAddresses, ProxyChange proxy) {
 		Optional<ConnectorDocument> found = findWithLevel(sender.userId(), key, AccessLevel.EDIT);
@@ -380,23 +181,10 @@ public final class ConnectorService implements SharedResource {
 		};
 	}
 
-	/**
-	 * Deletes the connector and then each secret that the deleted connector names. The sender needs the access level
-	 * {@link AccessLevel#DELETE} on the connector. The service deletes the connector with the access condition and the
-	 * access level {@code delete} in 1 operation. When that deletes nothing, the service reads the connector with the
-	 * same access condition, to tell a connector that is gone or not open to the sender from an access level that is too
-	 * low.
-	 *
-	 * @return {@code true} when the service deleted the connector; {@code false} when no connector of the current
-	 *         tenant has the key, when the sender has no access level on it, and when another delete removed it first,
-	 *         so that the caller cannot tell these cases apart
-	 * @throws ResourceAccessDeniedException without a key when the access level of the sender on the connector is
-	 *                                       below {@link AccessLevel#DELETE}; the service deletes nothing
-	 */
 	public boolean delete(UserPrincipal sender, String key) {
 		Optional<ConnectorDocument> deleted = connectors.deleteWithAccessByKey(sender.userId(), key);
 		if (deleted.isEmpty()) {
-			// Throws when the access level of the sender on the connector is below delete.
+			// Only for its exception: an access level below delete must not get the answer for an unknown key.
 			findWithLevel(sender.userId(), key, AccessLevel.DELETE);
 			return false;
 		}
@@ -404,17 +192,6 @@ public final class ConnectorService implements SharedResource {
 		return true;
 	}
 
-	/**
-	 * Deletes the connectors with the keys, each with its secrets, or none of them. A key that the list names 2 times
-	 * counts 1 time. The service examines each key before the first delete. The sender needs the access level
-	 * {@link AccessLevel#DELETE} on each connector.
-	 *
-	 * @return the keys that no connector of the current tenant has or that the sender has no access level on, each 1
-	 *         time, in the order of the list; empty when the service deleted each connector
-	 * @throws ResourceAccessDeniedException with the keys of the connectors whose access level for the sender is below
-	 *                                       {@link AccessLevel#DELETE}, each 1 time, in the order of the list; the
-	 *                                       service deletes nothing
-	 */
 	public List<String> deleteMany(UserPrincipal sender, Collection<String> keys) {
 		List<String> distinct = List.copyOf(new LinkedHashSet<>(keys));
 		DeleteExamination examined = examineDelete(sender, distinct);
@@ -431,20 +208,12 @@ public final class ConnectorService implements SharedResource {
 		return List.of();
 	}
 
-	/**
-	 * Reads the owner and the stored ACL entries of the connector, of any owner in the current tenant, for the share
-	 * service. The read asks the access control for the access level {@link AccessLevel#ADMIN} of the sender.
-	 */
 	@Override
 	public Optional<StoredAcl> readAcl(UserPrincipal sender, String key) {
 		return connectors.findStoredAccessByKey(key)
 			.filter(stored -> access.require(sender.userId(), stored.rule(), AccessLevel.ADMIN).isPresent());
 	}
 
-	/**
-	 * Replaces the stored ACL entries of the connector for the share service, with the access condition for the access
-	 * level {@link AccessLevel#ADMIN}, so a sender whose access level drops after the read writes nothing.
-	 */
 	@Override
 	public boolean replaceAcl(UserPrincipal sender, String key, List<Document> expected, List<Document> entries) {
 		return connectors.replaceAcl(sender.userId(), key, expected, entries);
@@ -460,106 +229,52 @@ public final class ConnectorService implements SharedResource {
 		return "connector";
 	}
 
-	/**
-	 * @return {@code true} when an invoker of the current tenant has the key and the sender has the access level
-	 *         {@code view} on it; {@code false} for a key that no invoker has and for an invoker without an access
-	 *         level for the sender, so that the caller cannot tell the 2 cases apart
-	 */
 	public boolean invokerOpenTo(UserPrincipal sender, String invokerKey) {
 		return invokerItems.itemsForView(sender.userId(), invokerKey).isPresent();
 	}
 
-	/**
-	 * Reads 1 connector of the current tenant for an OpenCelium user who tests it, with the access level
-	 * {@link AccessLevel#EXECUTE}. The read decrypts no secret: the result gives a supplier that does it when called.
-	 *
-	 * @return the connector as a test needs it; nothing when no connector of the current tenant has the key and when
-	 *         the sender has no access level on it, so that the caller cannot tell the 2 cases apart
-	 */
 	public Optional<ConnectorForTest> readForTest(UserPrincipal sender, String key) {
 		return findWithLevel(sender.userId(), key, AccessLevel.EXECUTE)
 			.map(stored -> forTest(stored, sender.tenantId()));
 	}
 
-	/**
-	 * Keeps the result of a test of the connector, in 1 conditional update: only when the access level of the sender on
-	 * the connector contains {@link AccessLevel#EXECUTE} and the stored revision number is still the one that the test
-	 * read. The update keeps the revision number, because the result is no change of the connector. So a change that
-	 * the connector got during the test makes the update match nothing, and core keeps no result of that test.
-	 */
 	public boolean keepTestResult(UserPrincipal sender, ConnectorForTest tested, TestResult result,
 			long invokerRevision) {
 		return connectors.updateTest(sender.userId(), tested.key(), tested.revision(),
 				ConnectorDocument.StoredTest.of(result, invokerRevision));
 	}
 
-	/**
-	 * Finds the connectors that an OpenCelium user can use without a change, in 1 query. The result says nothing about
-	 * another key of the list, so the caller cannot tell a connector without a sufficient access level from a connector
-	 * that does not exist.
-	 *
-	 * @return the keys of the list whose connector gives the sender the access level {@link AccessLevel#EXECUTE} or a
-	 *         higher one; empty when no connector of the current tenant does
-	 */
 	public Set<String> keysWithExecute(UserPrincipal sender, Collection<String> keys) {
 		return connectors.findKeysWithExecuteIn(sender.userId(), keys);
 	}
 
-	/**
-	 * Finds the invokers of the connectors that an OpenCelium user can use without a change, in 1 query. As for
-	 * {@link #keysWithExecute}, the result says nothing about another key of the list. The sender can have no access level
-	 * on the invokers, so the caller must not give an invoker key to the sender.
-	 *
-	 * @return the invoker key of each connector of the list that gives the sender the access level
-	 *         {@link AccessLevel#EXECUTE} or a higher one, by connector key; empty when no connector of the current tenant
-	 *         does
-	 */
 	public Map<String, String> invokerKeysWithExecute(UserPrincipal sender, Collection<String> keys) {
 		return connectors.findInvokerKeysWithExecuteIn(sender.userId(), keys);
 	}
 
-	/**
-	 * Finds the connectors that a run can use, with their invokers, in 1 query that reads no value. As for
-	 * {@link #keysWithExecute}, the result says nothing about another key of the list. The owner can have no access level
-	 * on the invokers.
-	 *
-	 * @return the invoker key of each connector of the current tenant among the keys on which the owner has the access
-	 *         level {@link AccessLevel#EXECUTE} or a higher one, by connector key; empty when there is none
-	 */
 	public Map<String, String> invokerKeysForRun(RunOwner owner, Collection<String> keys) {
 		return connectors.findInvokerKeysByAccess(keys,
 				rule -> owner.levelOf(rule).filter(level -> level.contains(AccessLevel.EXECUTE)).isPresent());
 	}
 
 	/**
-	 * Gives connectors for a run to the action, 1 connector at a time and in no order. It examines no access level, so only
-	 * the keys that {@link #invokerKeysForRun} gave for the same start are permitted. The values of all connectors together
-	 * can be too large for the memory, so the action must limit what it keeps.
-	 *
-	 * @param action gets each connector among the keys. It gets nothing for a connector that was deleted after the read of
-	 *               the access levels.
+	 * Examines no access: give only the keys that {@link #invokerKeysForRun} gave for the same run. The values of all
+	 * connectors together can be too large for the memory, so the action must limit what it keeps.
 	 */
 	public void forEachForRun(Collection<String> keys, Consumer<ConnectorForRun> action) {
 		connectors.forEachRunFields(keys, fields -> action.accept(forRun(fields)));
 	}
 
-	/** @return the secret ID of each kept value of the stored connector session; empty for a connector without one */
 	private static List<String> sessionSecretIdsOf(ConnectorDocument stored) {
 		return stored.session() == null ? List.of() : stored.session().secretIds();
 	}
 
-	/** The stored connector, only when the OpenCelium user has an access level on it that contains the needed one. */
 	private Optional<ConnectorDocument> findWithLevel(String userId, String key, AccessLevel needed) {
 		return connectors.findWithAccessByKey(userId, key)
 			.filter(stored -> access.require(userId, StoredAclMapping.toRule(stored.owner(), stored.acl()), needed)
 				.isPresent());
 	}
 
-	/**
-	 * Sorts the keys by what the access control says about the sender: no access level on the connector, or an access
-	 * level below {@link AccessLevel#DELETE}. A key that no connector of the current tenant has counts as no access
-	 * level.
-	 */
 	private DeleteExamination examineDelete(UserPrincipal sender, List<String> keys) {
 		Map<String, AccessLevel> levels = new HashMap<>();
 		for (ConnectorSummary found : connectors.findSummariesWithAccessByKeys(sender.userId(), keys)) {
@@ -575,11 +290,6 @@ public final class ConnectorService implements SharedResource {
 
 	}
 
-	/**
-	 * Deletes each secret that the deleted connector names, each also after a delete that fails: no connector names
-	 * these secrets any more, so a failure leaves only a ciphertext that nothing reads. The warning has the connector
-	 * key and the number of failures, and neither a secret ID nor the text of a failure, which can hold one.
-	 */
 	private void deleteSecretsOf(ConnectorDocument deleted, TenantId tenant) {
 		List<String> secretIds = Stream
 			.of(deleted.values().stream().map(StoredValue::secretId),
@@ -596,52 +306,18 @@ public final class ConnectorService implements SharedResource {
 		}
 	}
 
-	/**
-	 * Deletes each secret, each also after a delete that fails.
-	 *
-	 * @return the number of secrets whose delete failed; the failure itself is not kept, because its text can hold a
-	 *         secret ID
-	 */
 	private int deleteAndCountFailures(TenantId tenant, Collection<String> secretIds) {
 		return SecretWrites.deleteCountingFailures(secrets, tenant, secretIds);
 	}
 
-	/**
-	 * Lists the connectors of the OpenCelium user: the connectors that it owns, and each connector with an ACL entry
-	 * for it or for each OpenCelium user. The tenant admin gets this list too, and not each connector of the tenant, see
-	 * {@link #listAll}. The order is the order of the connector names, not case-sensitive, and then the order of the
-	 * usernames of the owners for connector names that differ only in upper case and lower case. The list reads the
-	 * fields of a list entry of each connector, not its values, and the usernames of the owners with 1 query, so that
-	 * each username is the current one. A connector whose owner is no user of the current tenant is an entry without a
-	 * username, after the entries with a username and the same name. Each entry has the access level that the access
-	 * control gives the OpenCelium user, and a connector without an access level is no entry, so that the list never
-	 * shows a connector that a read refuses.
-	 *
-	 * @return the entries of the list; empty when the OpenCelium user has no connector
-	 */
 	List<ConnectorListItem> list(UserPrincipal reader) {
 		return itemsOf(reader, connectors.findListedSummariesOrderedByNameKey(reader.userId()));
 	}
 
-	/**
-	 * Lists each connector of the current tenant, of each owner, also a connector without an ACL entry for the
-	 * OpenCelium user, for the tenant admin, in the order and with the entries of {@link #list}. Each entry has the
-	 * access level that the access control gives the OpenCelium user who lists, which is {@code admin} for the tenant
-	 * admin. The endpoint lets no other OpenCelium user call it, and the access control would give another user no entry
-	 * for a connector without an access level.
-	 *
-	 * @return the entries for the connectors of the current tenant; empty when the tenant has none
-	 */
 	List<ConnectorListItem> listAll(UserPrincipal reader) {
 		return itemsOf(reader, connectors.findSummariesOrderedByNameKey());
 	}
 
-	/**
-	 * The entries of a list from the summaries, which the database gives in the order of the name keys: the usernames of
-	 * the owners with 1 query, and the access level of the reader on each connector from the access control. A summary
-	 * without an access level for the reader gives no entry. Entries with 1 name key are in the order of the usernames
-	 * of their owners. The entries without a username come last, in the order of the connector keys.
-	 */
 	private List<ConnectorListItem> itemsOf(UserPrincipal reader, List<ConnectorSummary> summaries) {
 		if (summaries.isEmpty()) {
 			return List.of();
@@ -649,8 +325,6 @@ public final class ConnectorService implements SharedResource {
 		Map<String, String> usernames = users
 			.usernamesOf(summaries.stream().map(summary -> summary.rule().owner()).collect(Collectors.toSet()));
 		Map<String, Long> invokerRevisions = currentInvokerRevisions(summaries);
-		// The database orders by name key, so the connectors with 1 name key are next to each other; the map keeps
-		// the order of the first connector of each name key.
 		Map<String, List<ConnectorListItem>> byNameKey = new LinkedHashMap<>();
 		for (ConnectorSummary summary : summaries) {
 			access.levelOf(reader.userId(), summary.rule()).ifPresent(level -> {
@@ -670,10 +344,6 @@ public final class ConnectorService implements SharedResource {
 			.toList();
 	}
 
-	/**
-	 * The revision number now of each invoker of the summaries that have a stored result of a test, with 1 query for
-	 * all of them, and no query when no summary has one.
-	 */
 	private Map<String, Long> currentInvokerRevisions(List<ConnectorSummary> summaries) {
 		Set<String> invokerKeys = summaries.stream()
 			.filter(summary -> summary.testedInvokerRevision() != null)
@@ -682,10 +352,6 @@ public final class ConnectorService implements SharedResource {
 		return invokerKeys.isEmpty() ? Map.of() : invokerItems.revisionsWithoutAccessLevel(invokerKeys);
 	}
 
-	/**
-	 * The read form of a stored connector. The values follow the items that the invoker has now, and the stored values
-	 * stay as they are.
-	 */
 	private ConnectorView viewOf(ConnectorDocument stored) {
 		String username = users.usernamesOf(Set.of(stored.owner())).get(stored.owner());
 		StoredValues storedValues = storedValuesOf(stored.values());
@@ -698,7 +364,6 @@ public final class ConnectorService implements SharedResource {
 				sessionOf(stored, invokerRevision), stored.revision());
 	}
 
-	/** The stored values of a connector: the text of each public value and the item of each secret. */
 	private static StoredValues storedValuesOf(List<StoredValue> stored) {
 		Map<String, String> texts = new LinkedHashMap<>();
 		Set<String> secretItems = new LinkedHashSet<>();
@@ -713,14 +378,10 @@ public final class ConnectorService implements SharedResource {
 		return new StoredValues(texts, secretItems);
 	}
 
-	/**
-	 * The connector as a test needs it. The supplier of the secrets reads them at each call, and zeroes the bytes. The
-	 * supplier of the proxy password reads it at each call and gives the bytes to the caller, who zeroes them.
-	 */
 	private ConnectorForTest forTest(ConnectorDocument stored, TenantId tenant) {
 		Map<String, String> secretIdsByItem = secretIdsByItem(stored.values());
 		String proxyPasswordId = storedProxySecretId(stored);
-		// Not Set.copyOf: an OpenCelium user can choose many hosts with 1 hash code, and only a HashSet stays fast then.
+		// Not Set.copyOf: it is very slow with many hosts of 1 hash code, which an OpenCelium user can choose.
 		Set<String> addresses = new HashSet<>(stored.addresses());
 		return new ConnectorForTest(stored.id(), stored.invoker(), stored.timeoutSeconds(),
 				stored.tlsCertificateCheck(), storedValuesOf(stored.values()), addresses, stored.revision(),
@@ -728,7 +389,6 @@ public final class ConnectorService implements SharedResource {
 				() -> proxyPasswordId == null ? null : secrets.read(new SecretReference(tenant, proxyPasswordId)));
 	}
 
-	/** A connector from before the accepted addresses or before the proxy does not have the field. */
 	private static ConnectorForRun forRun(Document fields) {
 		TenantId tenant = TenantId.of(fields.getString(ConnectorDocument.TENANT_ID));
 		List<StoredValue> stored = StoredValue.listOf(fields);
@@ -744,7 +404,6 @@ public final class ConnectorService implements SharedResource {
 				ConnectorDocument.proxyOf(proxy), secrets, proxyPassword);
 	}
 
-	/** The secret ID of each value in the secret storage, by item name. */
 	private static Map<String, String> secretIdsByItem(List<StoredValue> stored) {
 		Map<String, String> secretIdsByItem = new LinkedHashMap<>();
 		stored.stream()
@@ -753,14 +412,6 @@ public final class ConnectorService implements SharedResource {
 		return secretIdsByItem;
 	}
 
-	/**
-	 * The revision number of the invoker of the stored connector now, for the result of the last test and the connector
-	 * session, which count only while the invoker has the revision number that it had then. A connector with neither
-	 * needs no read of the invoker.
-	 *
-	 * @return the revision number; {@code null} when no invoker of the current tenant has the key, and for a connector
-	 *         without a result and without a connector session
-	 */
 	private Long currentInvokerRevisionOf(ConnectorDocument stored) {
 		if (stored.test() == null && stored.session() == null) {
 			return null;
@@ -768,10 +419,6 @@ public final class ConnectorService implements SharedResource {
 		return invokerItems.revisionsWithoutAccessLevel(Set.of(stored.invoker())).get(stored.invoker());
 	}
 
-	/**
-	 * The result of the last test of the stored connector as the read shows it: the stored result while the invoker has
-	 * the revision number that it had at the start of that test, and else {@link TestResult#NOT_TESTED}.
-	 */
 	private static TestResult testOf(ConnectorDocument stored, Long invokerRevision) {
 		ConnectorDocument.StoredTest test = stored.test();
 		if (test == null) {
@@ -780,11 +427,6 @@ public final class ConnectorService implements SharedResource {
 		return shownTest(test.toResult(), test.invokerRevision(), invokerRevision);
 	}
 
-	/**
-	 * The connector session of the stored connector as the read shows it: {@code active} with the first end of a
-	 * lifetime while the invoker has the revision number that it had when core kept the values and a value has not
-	 * ended, and else {@code none}.
-	 */
 	private SessionState sessionOf(ConnectorDocument stored, Long invokerRevision) {
 		return StoredSession.validEnds(stored.session(), invokerRevision, clock.instant())
 			.values()
@@ -794,27 +436,18 @@ public final class ConnectorService implements SharedResource {
 			.orElse(SessionState.NONE);
 	}
 
-	/**
-	 * The stored result of a test, only while the invoker is as it was at the start of that test.
-	 *
-	 * @param testedInvokerRevision the revision number of the invoker at the start of that test; {@code null} for no
-	 *                              stored result
-	 * @param invokerRevision       the revision number of the invoker now; {@code null} when no invoker of the current
-	 *                              tenant has the invoker key of the connector
-	 */
 	private static TestResult shownTest(TestResult stored, Long testedInvokerRevision, Long invokerRevision) {
 		return testedInvokerRevision != null && testedInvokerRevision.equals(invokerRevision) ? stored
 				: TestResult.NOT_TESTED;
 	}
 
 	/**
-	 * Writes the new secrets, then the connector, and then deletes the old secrets that the connector no longer names.
-	 * The usernames are read before the first write, so a failure of the lookup leaves nothing behind.
-	 *
-	 * @param proxy the connector proxy after the change; {@code null} when the change keeps the stored one
+	 * The new secrets come before the update, and the replaced ones go after it: the connector must never name a secret
+	 * that is gone.
 	 */
 	private ValuesChangeResult writeChange(UserPrincipal sender, ConnectorDocument stored, InvokerParts invoker,
 			ValueChange.Accepted accepted, boolean tlsCertificateCheck, boolean tlsTurnedOff, ProxyChange proxy) {
+		// Before the first write, so that a failure here leaves no new secret behind.
 		Map<String, String> usernames = users.usernamesOf(Set.copyOf(List.of(stored.owner(), sender.userId())));
 		String ownerUsername = usernames.get(stored.owner());
 		String senderUsername = usernames.get(sender.userId());
@@ -852,7 +485,6 @@ public final class ConnectorService implements SharedResource {
 				accepted.givesEachKeptCredential());
 		if (before.isEmpty()) {
 			deleteSecrets(written);
-			// Throws when the access level of the sender dropped below edit after the read.
 			return findWithLevel(sender.userId(), stored.id(), AccessLevel.EDIT).isPresent()
 					? new ValuesChangeResult.RevisionMismatch() : new ValuesChangeResult.NotFound();
 		}
@@ -864,17 +496,13 @@ public final class ConnectorService implements SharedResource {
 					+ ": it does not check the TLS certificate of the external system now.");
 		}
 		List<String> replaced = replacedSecrets(stored, secretIdsByItem, accepted.keptSecrets(), changedProxy);
+		// Of the connector as the update found it: a test can have kept other values after the read of this change.
 		replaced.addAll(sessionSecretIdsOf(before.get()));
 		deleteReplacedSecrets(stored, replaced, sender.tenantId());
 		return new ValuesChangeResult.Changed(changedForm(stored, ownerUsername, invoker, accepted,
 				tlsCertificateCheck, changedProxy == null ? stored.proxy() : changedProxy));
 	}
 
-	/**
-	 * The secret ID of each stored secret that the change does not keep: the secret of each item that the change does
-	 * not keep, and the secret of the stored proxy password when the change gives a proxy that does not keep it. The
-	 * list is new, so the caller can add to it.
-	 */
 	private static List<String> replacedSecrets(ConnectorDocument stored, Map<String, String> secretIdsByItem,
 			Set<String> keptItems, StoredProxy changedProxy) {
 		List<String> replaced = new ArrayList<>(secretIdsByItem.entrySet()
@@ -890,11 +518,6 @@ public final class ConnectorService implements SharedResource {
 		return replaced;
 	}
 
-	/**
-	 * Deletes each replaced or removed secret, each also after a delete that fails: the connector no longer names these
-	 * secrets, so a failure leaves only a ciphertext that nothing reads. The warning has the connector key and the
-	 * number of failures, and neither a secret ID nor the text of a failure, which can hold one.
-	 */
 	private void deleteReplacedSecrets(ConnectorDocument stored, List<String> replaced, TenantId tenant) {
 		int failed = deleteAndCountFailures(tenant, replaced);
 		if (failed > 0) {
@@ -903,11 +526,6 @@ public final class ConnectorService implements SharedResource {
 		}
 	}
 
-	/**
-	 * The read form of the connector after the change: the public values as they are and {@code ****} for each value in
-	 * the secret storage, with the next revision number and no result of a test, as the update removed it. A change
-	 * that obeys the value rules leaves no item missing.
-	 */
 	private ConnectorView changedForm(ConnectorDocument stored, String username, InvokerParts invoker,
 			ValueChange.Accepted accepted, boolean tlsCertificateCheck, StoredProxy proxy) {
 		Set<String> secretItems = new LinkedHashSet<>(accepted.keptSecrets());
@@ -918,11 +536,9 @@ public final class ConnectorService implements SharedResource {
 				shown.values(), shown.missing(), accepted.addresses(), TestResult.NOT_TESTED, stored.revision() + 1);
 	}
 
-	/**
-	 * Writes the secrets, then the connector with its accepted addresses, and gives the read form of the new connector.
-	 */
 	private MakeResult keep(UserPrincipal owner, BodyTable.Examined table, ValueCheck.Accepted accepted,
 			List<String> addresses) {
+		// Before the first write, so that a failure here leaves no new secret behind.
 		String username = users.usernamesOf(Set.of(owner.userId())).get(owner.userId());
 		if (username == null) {
 			throw new IllegalStateException("The owner of the make is no user of the current tenant.");
@@ -967,14 +583,6 @@ public final class ConnectorService implements SharedResource {
 				readForm(key, username, table, accepted, addresses, ConnectorDocument.proxyOf(proxy)));
 	}
 
-	/**
-	 * The stored proxy of a connector after a make or a change. A new proxy password is written as 1 secret of the
-	 * tenant, which the list of written secrets gets, so that the caller deletes it when the connector write is
-	 * refused. A change that keeps the proxy password gets the secret ID of the stored one.
-	 *
-	 * @param storedSecretId the secret ID of the stored proxy password; {@code null} for a make and for a connector
-	 *                       without one
-	 */
 	private StoredProxy storedProxyOf(ProxyChange proxy, String storedSecretId, TenantId tenant,
 			List<SecretReference> written) {
 		String passwordSecretId = null;
@@ -989,12 +597,10 @@ public final class ConnectorService implements SharedResource {
 		return new StoredProxy(proxy.mode().text(), proxy.url(), proxy.username(), passwordSecretId);
 	}
 
-	/** @return the secret ID of the proxy password of the stored connector; {@code null} when it has none */
 	private static String storedProxySecretId(ConnectorDocument stored) {
 		return stored.proxy() == null ? null : stored.proxy().passwordSecretId();
 	}
 
-	/** @return {@code false} when the owner has a connector with the name key already; nothing is inserted then */
 	private boolean insert(ConnectorDocument connector) {
 		try {
 			connectors.insert(connector);
@@ -1005,28 +611,19 @@ public final class ConnectorService implements SharedResource {
 		}
 	}
 
-	/**
-	 * The text for a name inside the quotes of a log line: each control character and each quote is {@code ?}, the
-	 * replacement of {@link TerminalText#printable}.
-	 */
+	/** A quote or a control character in a connector name must not fake another part of the log line. */
 	private static String quotable(String name) {
 		return TerminalText.printable(name).replace('"', '?');
 	}
 
-	/** The bytes of the value are zeroed after the write, whether the write succeeds or fails. */
 	private SecretReference storeSecret(TenantId tenant, String value) {
 		return SecretWrites.store(secrets, tenant, value);
 	}
 
-	/** Deletes each secret, also after a delete that fails, so that 1 failure leaves no other new secret behind. */
 	private void deleteSecrets(List<SecretReference> references) {
 		SecretWrites.deleteAll(secrets, references);
 	}
 
-	/**
-	 * Each stored public value, and {@code ****} for each protected item: the form shows no protected value. The proxy
-	 * is the stored one, which holds no proxy password.
-	 */
 	private static ConnectorView readForm(String key, String username, BodyTable.Examined table,
 			ValueCheck.Accepted accepted, List<String> addresses, ConnectorProxy proxy) {
 		Map<String, String> shown = new LinkedHashMap<>(accepted.publicValues());

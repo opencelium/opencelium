@@ -21,44 +21,6 @@ import io.opencelium.core.invoker.store.InvokerService;
 import io.opencelium.core.invoker.store.InvokerWithRevision;
 import io.opencelium.core.invoker.store.ReplaceResult;
 
-/**
- * The change of an invoker by an OpenCelium user who has the access level {@code edit} on it: the owner, and an
- * OpenCelium user with an ACL entry that gives {@code edit} or more. The change is the full invoker, 1 operation, or
- * some parts. The invoker keeps its owner and its ACL entries. The body of the change of the full invoker is the JSON
- * form of the invoker, and the change keeps it as the new invoker. The body of the change of 1 operation is the JSON
- * form of the operation, and the body of the change of some parts has the parts that change. The service merges the
- * body of the last 2 into the JSON form of the stored invoker, so each of the 3 changes gives the check 1 JSON form of
- * the full invoker. Each change examines in the same order, and the first failure is the result:
- * <ol>
- * <li>The invoker key and the access level of the OpenCelium user. An invoker without an access level for the
- * OpenCelium user and a key that no invoker has give the same result, and an access level below {@code edit} gives the
- * refusal of the access control, before the service looks at the rest of the request.</li>
- * <li>The revision number of the request against the stored one: no revision number, or a header that is no revision
- * number, or another revision number.</li>
- * <li>The media type of the body, and its size against the setting {@code invokers.max-size-mb}. The service reads at
- * most 1 byte more than the limit, so a large body, also a body without a length, never fills the
- * memory, and it reads the body only after the first 2 steps, so a request without access reads none.</li>
- * <li>The access level and the revision number again, after the body is read. A client can hold back the body, and
- * the owner can lower or remove the access of the OpenCelium user meanwhile, so the service reads the stored revision
- * number for the access level {@code edit} a second time. An invoker that is gone, or without an access level for the
- * OpenCelium user any more, gives the result of an unknown key. A revision number other than the one of the first step
- * gives the result of another revision number. An access level below {@code edit} gives the refusal of the access
- * control.</li>
- * <li>The body as a JSON object. For the change of a part, the merge into the stored JSON form: the body must not
- * change the operation ID, the operation must exist, and a {@code PATCH} body must have only its parts. Then the
- * check of the JSON form of the full invoker, with the same rules as an invoker file.</li>
- * <li>The conditional replace, which keeps the change only when the stored revision number is still the one of the
- * request, the OpenCelium user still has an access level on the invoker, and the invoker name is free among the
- * invoker names of the owner. A replace that matches nothing reads the access again and gives the result of the
- * fourth step. An access level that drops below {@code edit} but stays after the fourth step does not stop the
- * replace: the change then counts as the earlier of the 2 writes.</li>
- * </ol>
- * The change of a part reads the stored invoker after the first 4 steps, and it refuses when the revision number of
- * that read is not the one of the request, so a change between the steps never gives a lost update.
- * <p>
- * The result and the log hold no value of the body, because a value can be a credential. The fields {@code key},
- * {@code owner} and {@code icon} of the body and the sample body of each request and response are not used.
- */
 @Service
 final class InvokerChangeService {
 
@@ -71,21 +33,18 @@ final class InvokerChangeService {
 		this.checks = checks;
 	}
 
-	/** @param body    the body of the request, read only when the first steps pass */
 	ChangeResult change(UserPrincipal sender, String key, IfMatch ifMatch, boolean json, InputStream body)
 			throws IOException {
 		return examine(sender, key, ifMatch, json, InvokerError.CHANGE_NOT_JSON, body,
 				admitted -> keepFullInvoker(sender, key, admitted));
 	}
 
-	/** @param body        the body of the request, the JSON form of 1 operation, read only when the first steps pass */
 	ChangeResult changeOperation(UserPrincipal sender, String key, String operationId, IfMatch ifMatch, boolean json,
 			InputStream body) throws IOException {
 		return examine(sender, key, ifMatch, json, InvokerError.OPERATION_NOT_JSON, body,
 				admitted -> keepOperation(sender, key, operationId, admitted));
 	}
 
-	/** @param body        the body of the request, the parts that change, read only when the first steps pass */
 	ChangeResult patch(UserPrincipal sender, String key, IfMatch ifMatch, boolean mergePatch, InputStream body)
 			throws IOException {
 		return examine(sender, key, ifMatch, mergePatch, InvokerError.PATCH_NOT_JSON, body,
@@ -93,9 +52,8 @@ final class InvokerChangeService {
 	}
 
 	/**
-	 * The first 4 steps of each change, which differ only in the media type that the body can have and in the error of
-	 * another media type, and then the rest of the change. A refusal of the access control in any step, also in the
-	 * rest, is the result of the change and no exception, so that the endpoint gives it to the access-denied handler.
+	 * The order of the checks is a security rule: the access first, then the revision number, and only then the body. A
+	 * sender without access must learn nothing about the invoker or the body.
 	 */
 	private ChangeResult examine(UserPrincipal sender, String key, IfMatch ifMatch, boolean acceptedType,
 			InvokerError notAccepted, InputStream body, Function<Admitted, ChangeResult> rest) throws IOException {
@@ -116,6 +74,7 @@ final class InvokerChangeService {
 			if (bytes.length > limit) {
 				return refused(InvokerError.INVOKER_TOO_LARGE);
 			}
+			// Again: a client can hold back the body, and the owner can take the access away in the meantime.
 			OptionalLong afterBody = invokers.revisionForEdit(sender, key);
 			if (afterBody.isEmpty()) {
 				return refused(InvokerError.INVOKER_NOT_FOUND);
@@ -163,11 +122,6 @@ final class InvokerChangeService {
 					.orElseGet(() -> refused(InvokerError.INVALID_PATCH_BODY)));
 	}
 
-	/**
-	 * Reads the stored invoker for a merge. The merge and the replace both use the revision number of the request, which
-	 * the read must have: another revision number means that another write changed the invoker after the examination of
-	 * the header, so the change is refused as it is for any other old revision number.
-	 */
 	private ChangeResult onStoredForm(UserPrincipal sender, String key, long revision,
 			Function<Map<String, Object>, ChangeResult> change) {
 		Optional<InvokerWithRevision> stored = invokers.readForEdit(sender, key);
@@ -210,7 +164,6 @@ final class InvokerChangeService {
 		return new ChangeResult.Refused(error);
 	}
 
-	/** A request that passed the first 3 steps. */
 	private record Admitted(long revision, byte[] bytes) {
 
 		@Override

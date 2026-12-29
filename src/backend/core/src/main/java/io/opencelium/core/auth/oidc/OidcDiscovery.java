@@ -18,31 +18,15 @@ import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/**
- * Reads the OIDC discovery document of an issuer URL. Each call has HTTPS only, a timeout, a size limit and no
- * redirect, and an error names the provider ID and never the body of an answer of the IdP.
- * <p>
- * The address of the document is the issuer URL without a terminating {@code /}, then
- * {@value #DISCOVERY_PATH}. The call accepts the status code 200 only, and it reads at most
- * {@value #MAX_DOCUMENT_BYTES} bytes of the body, also when the answer states no length or a wrong one. The document
- * is valid when it is a JSON object, its {@code issuer} is the issuer URL, and its authorization endpoint, token
- * endpoint and key address are absolute HTTPS addresses with a valid port, so that core sends no code, no
- * client secret and no request for a key to a plain HTTP address of an IdP.
- */
 final class OidcDiscovery {
 
-	/** The path that OIDC Discovery appends to the issuer URL. */
 	static final String DISCOVERY_PATH = "/.well-known/openid-configuration";
 
-	/**
-	 * The longest body of a discovery document. The document of a known IdP has a few kilobytes, so the limit is more
-	 * than 10 times that and far below the memory of a core instance.
-	 */
+	/** The document of a known IdP has a few kilobytes. */
 	static final int MAX_DOCUMENT_BYTES = 256 * 1024;
 
 	private static final String HTTPS = "https";
 
-	/** The highest TCP port. */
 	private static final int MAX_PORT = 65535;
 
 	private static final JsonMapper JSON = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -65,11 +49,6 @@ final class OidcDiscovery {
 				httpsAddress(providerId, document, "token_endpoint"), httpsAddress(providerId, document, "jwks_uri"));
 	}
 
-	/**
-	 * The address of the discovery document. The issuer URL must be a plain HTTPS URL with a host and no port or a
-	 * valid one: a query, a fragment or user information would make the appended path wrong or send a login of the
-	 * URL to the IdP.
-	 */
 	private static URI addressOf(String providerId, String issuerUrl) {
 		URI issuer;
 		try {
@@ -93,10 +72,6 @@ final class OidcDiscovery {
 		}
 	}
 
-	/**
-	 * Calls the address and reads the body of the answer with the status code 200. The response is closed at the end,
-	 * which also ends the timeout of the call.
-	 */
 	private byte[] fetch(String providerId, URI address) {
 		try {
 			ClientHttpRequest request = requestFactory.createRequest(address, HttpMethod.GET);
@@ -110,13 +85,11 @@ final class OidcDiscovery {
 			}
 		}
 		catch (IOException | UncheckedIOException ex) {
-			// The message of an I/O error can quote the answer, so only the type of the error goes into the message.
 			throw new NoDiscoveryDocumentException(providerId,
 					"the call to the IdP failed with " + ex.getClass().getSimpleName());
 		}
 	}
 
-	/** At most {@value #MAX_DOCUMENT_BYTES} bytes: 1 more byte shows that the body is longer than the limit. */
 	private static byte[] bodyOf(String providerId, InputStream body) throws IOException {
 		byte[] bytes = body.readNBytes(MAX_DOCUMENT_BYTES + 1);
 		if (bytes.length > MAX_DOCUMENT_BYTES) {
@@ -126,7 +99,6 @@ final class OidcDiscovery {
 		return bytes;
 	}
 
-	/** A JSON object, parsed without a cause: the message of a parse error can quote the body. */
 	private static JsonNode parse(String providerId, byte[] body) {
 		JsonNode document;
 		try {
@@ -142,9 +114,8 @@ final class OidcDiscovery {
 	}
 
 	/**
-	 * An absolute HTTPS URL with a host, and with no port or a port from 1 to 65535. The URI class of the JDK accepts a
-	 * larger port, and the HTTP client refuses it with an exception that no caller expects, so the check must come
-	 * before each request.
+	 * The {@link URI} of the JDK accepts a port above 65535, and the HTTP client refuses it with an exception that no
+	 * caller expects.
 	 */
 	private static boolean isHttpsWithHost(URI address) {
 		int port = address.getPort();
@@ -152,7 +123,6 @@ final class OidcDiscovery {
 				&& (port == -1 || (port >= 1 && port <= MAX_PORT));
 	}
 
-	/** The address in the field of the document: a text that is an absolute HTTPS URL with a host and a valid port. */
 	private static URI httpsAddress(String providerId, JsonNode document, String field) {
 		String text = document.path(field).stringValue(null);
 		if (text != null) {
@@ -163,7 +133,6 @@ final class OidcDiscovery {
 				}
 			}
 			catch (URISyntaxException ex) {
-				// The same refusal as for an address without HTTPS.
 			}
 		}
 		throw new NoDiscoveryDocumentException(providerId,

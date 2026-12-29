@@ -1,16 +1,14 @@
 package io.opencelium.core.invoker.model;
 
-/**
- * The character rule of XML 1.0: a text of an invoker file holds a tab, a line feed, a carriage return, and the
- * characters from U+0020 to U+D7FF, from U+E000 to U+FFFD and from U+10000 to U+10FFFF. No other character has a place
- * in XML, also not as a character reference, so a text with one of them is no part of an invoker file, and the XML
- * form of an invoker that holds it would be no well-formed XML.
- */
 public final class XmlCharacters {
 
 	private XmlCharacters() {
 	}
 
+	/**
+	 * For a text that did not come through the XML reader, for example a JSON text with the escape of U+0001. An
+	 * invoker file with such a character is not well-formed, and a character reference does not help.
+	 */
 	public static boolean holdsOnly(String text) {
 		int index = 0;
 		while (index < text.length()) {

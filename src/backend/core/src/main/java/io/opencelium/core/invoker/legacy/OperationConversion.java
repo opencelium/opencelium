@@ -9,27 +9,6 @@ import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.core.invoker.model.WarningCode;
 import io.opencelium.core.invoker.model.XmlElement;
 
-/**
- * The conversion of the old element {@code operations}, with its operations in the order of the file.
- * <ul>
- * <li>An operation gets its ID from {@link OldOperations}, and it keeps its name. Its attributes {@code type},
- * {@code method} and {@code protocol} go away, and another attribute and another child element, for example the
- * description, stay as they are. {@link RequestConversion} converts its {@code request}, and
- * {@link ResponseConversion} converts its {@code response} into {@code responses}.</li>
- * <li>An operation that an item names becomes an authentication step, in the element {@code authentication}, with the
- * line of its first step. Another operation stays in {@code operations}.</li>
- * <li>The first operation with {@code type="test"} is the test operation, and each other one gives the warning
- * {@link WarningCode#EXTRA_TEST_OPERATION}. When the first one is an authentication step, the converted invoker has no
- * test operation yet: {@link #changes()} tells it, and the second pass chooses another operation, because it needs the
- * rules of the check.</li>
- * <li>{@link OperationPagination} converts the old {@code pagination} of an operation, or removes it. The old
- * {@code pagination} of the root element goes into each operation with {@code type="page"} that has none of its own.
- * Each pagination that the conversion keeps is a change for the second pass, which removes it when it breaks a rule of
- * the check.</li>
- * </ul>
- * The converted elements go into the invoker in the order of the old file, so the warnings go in that order too. A
- * conversion makes 1 object: it holds the changes that the second pass still has to decide, in the order of the file.
- */
 final class OperationConversion {
 
 	private static final String OPERATIONS = "operations";
@@ -70,7 +49,6 @@ final class OperationConversion {
 
 	private final List<Conversion.Change> changes = new ArrayList<>();
 
-	/** @param rootPagination the old {@code pagination} of the root element; {@code null} when the old file has none */
 	OperationConversion(XmlElement operations, String operationsPath, OldOperations oldOperations,
 			RequestConversion requests, ResponseConversion responses, OldPagination rootPagination,
 			Set<String> itemNames, ConversionWarnings warnings, SizeLimit limit) {
@@ -85,10 +63,6 @@ final class OperationConversion {
 		this.limit = limit;
 	}
 
-	/**
-	 * Gives the invoker the element {@code authentication}, when an operation is a step, and the element
-	 * {@code operations}. The elements are incomplete when the count passed the size limit.
-	 */
 	void convertInto(ElementBuilder invoker) {
 		ElementBuilder converted = new ElementBuilder(OPERATIONS, operations.line())
 			.attributesOf(operations, UnaryOperator.identity())
@@ -136,10 +110,6 @@ final class OperationConversion {
 		invoker.child(converted.build());
 	}
 
-	/**
-	 * @return what the second pass still has to decide, in the order of the file: the old test operation that became an
-	 *         authentication step, and each pagination that the conversion kept; empty when there is none
-	 */
 	List<Conversion.Change> changes() {
 		return changes;
 	}
@@ -165,7 +135,6 @@ final class OperationConversion {
 		return operation.build();
 	}
 
-	/** @return the name of an attribute of an old operation in the converted one; {@code null} drops the attribute */
 	private static String convertedAttribute(String attribute) {
 		return switch (attribute) {
 			case InvokerFormat.TYPE_ATTRIBUTE, "method", "protocol" -> null;

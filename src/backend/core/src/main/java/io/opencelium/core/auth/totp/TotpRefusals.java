@@ -11,14 +11,9 @@ import io.opencelium.core.auth.totp.TotpDisableResult.DisableRefusal;
 import io.opencelium.core.auth.totp.TotpLoginResult.LoginRefusal;
 import io.opencelium.core.auth.totp.TotpSetupResult.SetupRefusal;
 
-/**
- * The error responses of the TOTP endpoints: for a refusal of {@link TotpService}, and for a body that is not valid
- * ({@link TotpBodyAdvice}). Each gets an error response with a code ({@link AuthError}) and 1 log line with the path
- * and the reason. No log line holds a TOTP secret, a TOTP challenge, a code, a recovery code, a password or a token.
- */
 final class TotpRefusals {
 
-	/** The log lines keep the name of the controller, so a filter on that name still finds them. */
+	/** The name of the controller, so that a log filter on that name still finds these lines. */
 	private static final Log log = LogFactory.getLog(TotpController.class);
 
 	private TotpRefusals() {
@@ -50,7 +45,7 @@ final class TotpRefusals {
 		}, reason);
 	}
 
-	/** A wrong password and a wrong code get the same error, so the response does not show which one is wrong. */
+	/** A wrong password and a wrong code get the same error, so that the response does not show which one is wrong. */
 	static ResponseEntity<ProblemDetail> response(String path, DisableRefusal refusal, String reason) {
 		return refuse(path, switch (refusal) {
 			case USER_DELETED -> AuthError.SESSION_ENDED;
@@ -60,10 +55,7 @@ final class TotpRefusals {
 		}, reason);
 	}
 
-	/**
-	 * @param path   the path of the endpoint, a constant of {@link TotpController} and never a value of the request
-	 * @param reason the reason for the log line, which holds no value of the request
-	 */
+	/** The log shows {@code path} and {@code reason}, so neither may hold a value of the request. */
 	static ResponseEntity<ProblemDetail> refuse(String path, AuthError error, String reason) {
 		log.info("A request to " + path + " was refused with the code " + error.code() + ": " + reason + ".");
 		return error.response();

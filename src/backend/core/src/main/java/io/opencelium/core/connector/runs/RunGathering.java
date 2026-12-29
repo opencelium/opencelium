@@ -13,11 +13,6 @@ import io.opencelium.core.authz.RunOwner;
 import io.opencelium.core.proxy.ProxyForRun;
 import io.opencelium.execution.secrets.RunSecretCipher;
 
-/**
- * The state of the turn of 1 run while {@link RunConnectors} gathers the data of its connectors, in 1 call or in several
- * ones. It gives each connector and the raw request nodes the same global proxy, and it counts the data. It is for 1 turn
- * and for 1 thread.
- */
 @NamedInterface(name = "runs", propagate = false)
 public final class RunGathering {
 
@@ -27,13 +22,9 @@ public final class RunGathering {
 
 	private long freeBytes;
 
-	/** {@code null} until a connector or a raw request node needs it. */
 	private Optional<ProxyForRun> globalProxy;
 
-	/**
-	 * @param operationIds the IDs of the operations that the nodes with a connector name, by connector key; {@code null} in
-	 *                     a set stands for a node that names none
-	 */
+	/** A set of {@code operationIds} has {@code null} for a node that names no operation. */
 	public RunGathering(RunOwner owner, Map<String, Set<String>> operationIds, long maxBytes) {
 		this.owner = owner;
 		this.operationIds = new HashMap<>(operationIds);
@@ -48,6 +39,7 @@ public final class RunGathering {
 		return operationIds.get(connectorKey);
 	}
 
+	/** 1 read for the whole run: a change of the setting in between must not give 1 run 2 global proxies. */
 	Optional<ProxyForRun> globalProxy(Supplier<Optional<ProxyForRun>> read) {
 		if (globalProxy == null) {
 			globalProxy = read.get();
@@ -55,11 +47,6 @@ public final class RunGathering {
 		return globalProxy;
 	}
 
-	/**
-	 * Counts the data as the job message has it: the authentication steps of an invoker again for each connector. An accepted
-	 * address, a public value and a secret count {@value JobMessageForm#EXTRA_BYTES_IN_MEMORY} bytes more, because they need
-	 * more memory than their text.
-	 */
 	boolean takes(RunConnector.Usable connector) {
 		if (freeBytes >= 0) {
 			freeBytes -= JobMessageForm.sizeOf(connector.data(), connector.operations().values())
@@ -70,17 +57,14 @@ public final class RunGathering {
 		return freeBytes >= 0;
 	}
 
-	/**
-	 * The rest of the limit of this turn. The connectors and the other data of the run have 1 limit together, so the caller
-	 * gives this rest to the part that gathers the other data.
-	 */
+	/** The connectors and the global variables of a run have 1 limit together. Below 0 after the limit. */
 	public long freeBytes() {
 		return freeBytes;
 	}
 
 	/**
-	 * Core decrypts a secret only after all checks, so a secret of the secret storage counts with the shortest ciphertext.
-	 * The encryption counts the real ones.
+	 * Core decrypts a secret only after all checks, so a secret of the secret storage counts with the shortest
+	 * ciphertext here. The encryption counts the real one.
 	 */
 	private static long sizeOfSecrets(RunConnector.Usable connector) {
 		long size = connector.proxyPassword() == null ? 0

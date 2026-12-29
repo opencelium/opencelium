@@ -3,10 +3,7 @@ package io.opencelium.core.auth;
 import org.springframework.http.ProblemDetail;
 
 /**
- * Core still handles other requests of the line, and no place of the OpenCelium user got free in time, or the request is
- * above a limit of the line. The endpoint did not run, so the same request can succeed later.
- * <p>
- * It is a checked exception, because some endpoints answer each {@link RuntimeException} with the error of a failed
+ * A checked exception, because some controllers answer each {@link RuntimeException} with the error of a failed
  * operation.
  */
 final class UserLineBusyException extends Exception {

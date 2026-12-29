@@ -12,12 +12,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * The redirect URI of an OIDC provider: the IdP sends the browser here with its answer to a login. Core redirects the
- * browser to the login page of the frontend, with the login code of the new session or with an error code after the
- * {@code #}. The target is a path of the origin of core without a host, nothing of the request changes it, and the
- * redirect has no body.
- */
 @RestController
 @Tag(name = OidcApiDocs.TAG)
 class OidcCallbackController {

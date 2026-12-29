@@ -10,12 +10,6 @@ import org.springframework.stereotype.Component;
 
 import io.opencelium.core.tenant.TenantDocument;
 
-/**
- * Creates the indexes of the sessions collection at startup; Spring Data's automatic index creation is off. A TTL index
- * on the end of a session removes the record after the end. MongoDB runs the removal approximately each 60 seconds,
- * so the session service compares the end with the clock of core too. An index on the tenant and the OpenCelium user
- * of a session serves the delete of each session of 1 OpenCelium user.
- */
 @Component
 class SessionIndexes implements InitializingBean {
 

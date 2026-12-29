@@ -5,18 +5,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Makes the recovery codes of a confirmed TOTP setup: 10 random codes of 10 digits each, and tells a text of that form
- * from another code at the end of a login. A recovery code replaces a TOTP code 1 time when the person does not have
- * the authenticator app.
- * <p>
- * Each digit is chosen on its own and with the same chance, so a code can begin with any digit, also with 0, and it has
- * 10,000,000,000 possible values. The codes are random values and no key material.
- */
 final class RecoveryCodes {
 
 	static final int CODES = 10;
 
+	/** The length tells a recovery code from a TOTP code, which has 6 digits. */
 	static final int DIGITS = 10;
 
 	private final SecureRandom random = new SecureRandom();
@@ -29,7 +22,6 @@ final class RecoveryCodes {
 		return List.copyOf(codes);
 	}
 
-	/** Whether the text is a recovery code in form: exactly 10 digits of the ASCII range, as {@link #generate} makes. */
 	static boolean hasTheForm(String code) {
 		if (code.length() != DIGITS) {
 			return false;

@@ -12,15 +12,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.core.config.ApiPath;
 
-/**
- * The endpoint of the short user list. It makes 1 call of {@link ShortUserListService} and changes the result into the
- * body. A session JWT is sufficient: an OpenCelium user without a role reads the list too, and a request without a
- * session JWT gets the status code 401 from the security filter chain.
- * <p>
- * The list is a JSON array without pages. Each item has the fields {@code id}, {@code username} and {@code icon}, the
- * names that the read of the current OpenCelium user gives to the same data, and the field {@code icon} is in the item
- * also when it is {@code null}.
- */
 @RestController
 @Tag(name = "User directory", description = "The short user list: the user ID, the username and the icon fingerprint"
 		+ " of each OpenCelium user of the tenant, for the screens where an OpenCelium user picks another one, for"
@@ -46,10 +37,6 @@ final class ShortUserListController {
 		return shortList.list().stream().map(ShortUserItem::of).toList();
 	}
 
-	/**
-	 * @param icon     the fingerprint of the icon of the OpenCelium user, or {@code null} without an icon; the item
-	 *                 holds the field in both cases
-	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "ShortUserItem", description = "An OpenCelium user of the short user list. Each field is in the"
 			+ " item, also a field with null.")
@@ -62,9 +49,9 @@ final class ShortUserListController {
 			return new ShortUserItem(user.id(), user.username(), user.icon());
 		}
 
-		/** Without the username: Spring writes the body to the log, and a username can be an email. */
 		@Override
 		public String toString() {
+			// Spring writes a response body to the log at the level DEBUG, and a username can be an email.
 			return "ShortUserItem[id=" + id + "]";
 		}
 

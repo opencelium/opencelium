@@ -8,19 +8,6 @@ import java.util.function.UnaryOperator;
 import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.core.invoker.model.XmlElement;
 
-/**
- * The conversion of the old element {@code header} of a request or of a response. Each {@code item} becomes a
- * {@code header} of the element {@code headers}, in the order of the file, with its name, its text and its other
- * attributes; the attribute {@code type} of the item goes away. Each opening brace in the text that starts no placeholder
- * of an item becomes <code>\{</code>. Another child element stays as it is.
- * <p>
- * The item {@code Content-Type}, with its name in any case, is no header of the converted part, because the media type of
- * the body is the media type of the part. The first such item with a text gives that media type, without the space at its
- * start and at its end, and the caller finds each such item in the result, because a request without a body gives a
- * warning for it. An old {@code header} that has no child element left gives no {@code headers}.
- * <p>
- * A conversion makes 1 object: it holds the names of the items of its file.
- */
 final class HeaderConversion {
 
 	private static final String ITEM = "item";
@@ -72,15 +59,8 @@ final class HeaderConversion {
 			.build();
 	}
 
-	/**
-	 * The converted headers of 1 old element {@code header}.
-	 *
-	 * @param element          the element {@code headers}; {@code null} when no header is left
-	 * @param mediaType        the text of the first item {@code Content-Type} with a text; {@code null} when there is none
-	 */
 	record Headers(XmlElement element, String mediaType, List<ContentTypeItem> contentTypeItems) {
 
-		/** The result for a part without an element {@code header}. */
 		static final Headers NONE = new Headers(null, null, List.of());
 
 		Headers {
@@ -89,10 +69,6 @@ final class HeaderConversion {
 
 	}
 
-	/**
-	 * An old item {@code Content-Type}. It keeps its position and no path, because a request with many such items would
-	 * keep many paths, and only the first warnings of a file are kept.
-	 */
 	record ContentTypeItem(XmlElement item, int position) {
 
 		String path(String headerPath) {

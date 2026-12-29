@@ -9,50 +9,16 @@ import java.util.Set;
 import io.opencelium.core.invoker.model.WarningCode;
 import io.opencelium.core.invoker.model.XmlElement;
 
-/**
- * The conversion of the old {@code pagination} of 1 old operation. Only an operation with {@code type="page"} that is
- * no authentication step gets a pagination: its own old {@code pagination}, which is the first child element
- * {@code pagination} of the operation, and else the old {@code pagination} of the root element. Each other old
- * {@code pagination} of the operation, and the old {@code pagination} of an operation without {@code type="page"} and of
- * an authentication step, goes away with the warning {@code pagination-removed}. A step has no pagination in the invoker
- * format, and an operation has 1 at most.
- * <p>
- * The pagination of the invoker format needs the converted request, because its target is the place of the placeholder
- * of its paging kind in that request. So the conversion follows the children of the old operation: it gives the
- * converted request its default values ({@link PaginationPlaces}) at the request, and it converts the pagination when it
- * has both, at the later of the old {@code pagination} and the old {@code request}. The pagination of the root element
- * has no place in the operation, so it comes right after the request. The warnings of a pagination are 1 group at
- * the place of the old {@code pagination} in the order of the file. When the old {@code pagination} stands before the
- * old {@code request}, the conversion takes that place when it meets the pagination, and it adds the warnings when it
- * has the request, so the warnings of the request come after them. The warnings of the pagination of the root element
- * come after the warnings of the request. The warnings are:
- * <ul>
- * <li>An old pagination that has no form, which {@link OldPagination#hasForm()} says, gives the warning
- * {@code pagination-removed} at the old {@code pagination}, and no pagination.</li>
- * <li>Each element that is a part of the request and has no place in the request gives the warning
- * {@code pagination-part-removed} at the old element, and its text goes nowhere.</li>
- * <li>Else the element {@code pagination} has the paging kind, the target of the first place of the placeholder of that
- * kind, the paths of the old {@code ref} attributes, and no attribute {@code action}. A paging kind {@code link} has no
- * target. A pagination without a place for its paging kind has no target, which the rules of the check refuse, so the
- * second pass removes it with its warning.</li>
- * </ul>
- * The warning of the old {@code pagination} of the root element has the line and the element path of that element, also
- * when it is the warning of the operation that uses it, so the root element gives its warning once for each operation.
- * The converted pagination counts against the size limit of the conversion with the bytes of its attributes, which each
- * operation that uses the pagination of the root element adds again.
- * <p>
- * A conversion makes 1 object for 1 old operation: it holds the places of its request.
- */
 final class OperationPagination {
 
 	private static final String PAGINATION = "pagination";
 
 	private static final String LINK = "link";
 
-	/** The bytes of {@code <pagination} and {@code />}, the start and the end of an element without a content. */
+	/** The bytes of {@code <pagination/>}. */
 	private static final int TAG_BYTES = 13;
 
-	/** The bytes of the space, the {@code ="} and the {@code "} of an attribute, without its name and its value. */
+	/** The bytes of the space, the {@code ="} and the {@code "} of an attribute. */
 	private static final int ATTRIBUTE_MARKUP_BYTES = 4;
 
 	private final String operationId;
@@ -69,7 +35,10 @@ final class OperationPagination {
 
 	private final PaginationPlaces places;
 
-	/** The place of the warnings of an old {@code pagination} that stands before the old {@code request}. */
+	/**
+	 * For an old pagination before the old request: the conversion needs the request first, but the warnings must stay
+	 * in the order of the file.
+	 */
 	private ConversionWarnings.Slot slot;
 
 	private boolean requestSeen;
@@ -78,7 +47,6 @@ final class OperationPagination {
 
 	private boolean converted;
 
-	/** @param root        the old {@code pagination} of the root element; {@code null} when the old file has none */
 	OperationPagination(String operationId, XmlElement old, String oldPath, boolean page, OldPagination root,
 			Set<String> itemNames, ConversionWarnings warnings, SizeLimit limit, List<Conversion.Change> changes) {
 		XmlElement own = old.child(PAGINATION);
@@ -94,10 +62,6 @@ final class OperationPagination {
 						limit);
 	}
 
-	/**
-	 * Gives the operation the converted request, with the default values of the old pagination, and the pagination when
-	 * it comes after the request.
-	 */
 	void request(XmlElement request, ElementBuilder operation) {
 		operation.child(places == null ? request : places.rewrite(request));
 		requestSeen = true;
@@ -106,10 +70,6 @@ final class OperationPagination {
 		}
 	}
 
-	/**
-	 * Handles an old {@code pagination} child of the operation: it converts the one that applies, as soon as the request
-	 * is converted, and it removes each other, with a warning.
-	 */
 	void pagination(XmlElement old, String oldPath, ElementBuilder operation) {
 		if (source == null || old != source.element()) {
 			warnings.add(old, oldPath, WarningCode.PAGINATION_REMOVED);
@@ -124,7 +84,6 @@ final class OperationPagination {
 		}
 	}
 
-	/** Converts the pagination for an old operation that has no old {@code request}. */
 	void finish(ElementBuilder operation) {
 		if (source != null) {
 			convert(operation, slot != null ? slot : warnings.slot());
@@ -151,20 +110,9 @@ final class OperationPagination {
 	}
 
 	/**
-	 * Gives the slot the warning {@code pagination-part-removed} for each element of the request parts that has no place
-	 * in the request, in the order of the file, as far as the slot has room. The old pagination of the root element can
-	 * have very many elements, also of 1 name, and each operation that uses it asks this, so the work for 1 operation
-	 * must not grow with the number of the elements:
-	 * <ul>
-	 * <li>A name is decided once, for all its elements, and a name with a place costs 1 lookup. A name with a place has a
-	 * place in the request of the operation, so the lookups are at most the places of that request.</li>
-	 * <li>A name without a place gives a warning with each of its elements, so the walk over the names stops after the
-	 * number of names that the slot has room for: the first element of each of them comes before each element of a later
-	 * name, so the elements of the names after them cannot be among the warnings that the slot keeps.</li>
-	 * <li>From a name without a place, the first elements as many as the room are enough, and the candidates of all names
-	 * are sorted by their place in the file, so the warnings have the order of the file. The slot keeps the first ones.
-	 * A slot without room does no work.</li>
-	 * </ul>
+	 * The old pagination of the root element can have very many elements, and each operation that uses it comes here.
+	 * So the work depends on the room for warnings and on the places of the request, and not on the number of the
+	 * elements.
 	 */
 	private void partWarnings(ConversionWarnings.Slot slot) {
 		int room = slot.room();
@@ -194,6 +142,7 @@ final class OperationPagination {
 		String kind = source.kind();
 		ElementBuilder pagination = new ElementBuilder(PAGINATION, source.element().line()).attribute("kind", kind);
 		PaginationPlaces.Target target = places.target();
+		// Each kind but link needs a target: without one, the second pass removes the pagination.
 		if (target != null && target.name() != null) {
 			pagination.attribute(target.attribute(), target.name());
 		}

@@ -26,30 +26,8 @@ import io.opencelium.core.invoker.model.ElementPaths;
 import io.opencelium.core.invoker.model.XmlCharacters;
 import io.opencelium.core.invoker.model.XmlElement;
 
-/**
- * The examination of the structure of an invoker file against the description of the format: an unknown or repeated
- * element, an unknown attribute, a missing mandatory element or attribute, a text in an element without a text, a value
- * outside its type, its format, its fixed list or its limits, a character that XML 1.0 cannot hold in a text or in the
- * value of an attribute, and equal names, IDs or statuses on 1 level. The names of the indexed fields of an array are
- * not compared, because the indexes tell them apart. A child element is examined against the description that its
- * parent gives it, so the name of an authentication step is optional and the name of an operation is mandatory. An
- * attribute that can hold a whole number or a text accepts each text.
- * <p>
- * The XML reader refuses a character that XML 1.0 cannot hold, so a file never has one. The element tree of a JSON
- * form has no such reader, and a JSON text can hold the character, for example as the JSON escape of U+0001. The
- * same error {@code invalid-value} names the text or the attribute then, in the order of the tree.
- * <p>
- * The errors are in the order of the file, and the examination stops at {@value CheckResult#MAX_ERRORS} errors. The
- * line of an error is the line of the element that it names, and the line of the parent for a missing element. An
- * unknown element gives 1 error, and its attributes and its content are not examined. No error holds a value of the
- * file, because a value can be a credential.
- * <p>
- * The class is a rule set without state, input or output and without a clock, so the service builds it from the
- * constant description of the format: no test needs to control it.
- */
 final class InvokerStructure {
 
-	/** A whole number of digits without a sign and without a leading zero, except for 0; the range is tested apart. */
 	private static final Pattern INT32_TEXT = Pattern.compile("0|[1-9][0-9]{0,9}");
 
 	private final InvokerFormat format;
@@ -58,9 +36,6 @@ final class InvokerStructure {
 		this.format = format;
 	}
 
-	/**
-	 * @return the errors of the structure, at most {@value CheckResult#MAX_ERRORS}; empty when the structure is correct
-	 */
 	List<CheckError> examine(XmlElement root) {
 		Element description = format.rootElement();
 		String path = "/" + root.name();
@@ -158,11 +133,6 @@ final class InvokerStructure {
 		}
 	}
 
-	/**
-	 * An element whose key equals the key of an earlier sibling with the same name is a duplicate. An element with an
-	 * index is no duplicate, and it is not the earlier sibling of another element, when the description exempts the
-	 * elements with an index.
-	 */
 	private static void examineKey(XmlElement child, Element description, String path, Map<String, Set<String>> keys,
 			List<CheckError> errors) {
 		Optional<Attribute> key = description.attributes().stream()
@@ -196,10 +166,6 @@ final class InvokerStructure {
 		};
 	}
 
-	/**
-	 * A whole number of digits, without a sign and without a leading zero, in the range of {@code int32}. The model
-	 * builder uses it to tell a whole number from a text in an attribute that can have both.
-	 */
 	static boolean isInt32(String value) {
 		if (!INT32_TEXT.matcher(value).matches()) {
 			return false;
@@ -213,10 +179,6 @@ final class InvokerStructure {
 		}
 	}
 
-	/**
-	 * An element without a type has the type of a text. An element with a type that is not valid has already an error
-	 * at its type, so the format is not examined against it.
-	 */
 	private static boolean belongsToTypeOf(ValueFormat valueFormat, XmlElement element) {
 		String typeName = element.attribute(InvokerFormat.TYPE_ATTRIBUTE);
 		if (typeName == null) {
@@ -225,10 +187,6 @@ final class InvokerStructure {
 		return ValueType.of(typeName).map(type -> type == valueFormat.type()).orElse(true);
 	}
 
-	/**
-	 * The default value against its type. A format that is not valid, or belongs to another type, has an error at its
-	 * attribute, so the value is examined against its type only.
-	 */
 	private static boolean fitsItsType(XmlElement element, String value) {
 		ValueType type = ValueType.of(element.attribute(InvokerFormat.TYPE_ATTRIBUTE)).orElse(null);
 		ValueFormat valueFormat = ValueFormat.of(element.attribute(InvokerFormat.FORMAT_ATTRIBUTE))
@@ -243,10 +201,6 @@ final class InvokerStructure {
 		}
 	}
 
-	/**
-	 * A name has {@value InvokerFormat#NAME_MIN_LENGTH} to {@value InvokerFormat#NAME_MAX_LENGTH} characters, and none
-	 * is a control character.
-	 */
 	private static boolean isName(String text) {
 		int length = text.codePointCount(0, text.length());
 		return length >= InvokerFormat.NAME_MIN_LENGTH && length <= InvokerFormat.NAME_MAX_LENGTH

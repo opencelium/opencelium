@@ -8,34 +8,25 @@ import io.opencelium.common.invoker.InvokerFormat.Child;
 import io.opencelium.common.invoker.InvokerFormat.Element;
 import io.opencelium.common.invoker.InvokerFormat.TextKind;
 
-/**
- * How the description of the invoker format becomes the JSON form: which elements are arrays and texts, and the field
- * of each child element. The reader of a JSON form and the JSONPath of an element path both use these rules, so a field
- * and its path never differ.
- * <p>
- * A field that the format does not have is an unknown element, and its key can be any text: a text with a {@code /}, a
- * {@code @} or a position such as {@code [3]}, which an element path cannot carry, and also the name of an element
- * that the format has at that place, for example {@code field} next to the array {@code fields}, which the check would
- * take for that element. So the name of an unknown element is the marker {@value #UNKNOWN_MARKER}, which no name of the
- * format has, followed by the key in the URL form, which has none of the characters of an element path. The JSONPath of
- * an element reads the key back from each name with the marker, and takes any other name as it is.
- */
 final class JsonFields {
 
-	/** The element of a request and of a response that is the field {@value #SCHEMA}. */
 	static final String BODY_ELEMENT = "body";
 
 	static final String SCHEMA = "schema";
 
-	/** The field of a request and of a response that holds the sample body, which the model does not have. */
+	/** Not the element {@value #BODY_ELEMENT}, which is the field {@value #SCHEMA} of the JSON form. */
 	static final String SAMPLE_BODY = "body";
 
-	/** The start of the name of an unknown element. No name of the invoker format starts with it. */
 	static final String UNKNOWN_MARKER = "~";
 
 	private JsonFields() {
 	}
 
+	/**
+	 * The key can be any text, also the name of an element of the format or a text with {@code /} or {@code [3]}. The
+	 * marker, which no name of the format has, and the URL form keep such a key apart from the elements and the element
+	 * path correct.
+	 */
 	static String unknownName(String key) {
 		return UNKNOWN_MARKER + URLEncoder.encode(key, StandardCharsets.UTF_8);
 	}

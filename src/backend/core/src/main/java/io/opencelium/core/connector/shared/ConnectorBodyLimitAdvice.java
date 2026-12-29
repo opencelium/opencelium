@@ -12,24 +12,17 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdviceAd
 import io.opencelium.core.config.LimitedBody;
 
 /**
- * Limits the request body that an endpoint of the connectors reads to {@value #MAX_BODY_BYTES} bytes (256 KB). The
- * JSON reader builds each value before any check of the body, so without this limit 1 request could make core read a
- * large body into memory. It applies to each endpoint in the package of the connectors and in its sub-packages.
- * {@link LimitedBody} gives the details of a refusal; {@link ConnectorBodyRefusalAdvice} answers it.
- * <p>
- * The class also names the fixed limit of the number of connector keys in the body of a delete of a list, because
- * the error response and the endpoint, which are in different parts, must state the same number.
+ * The JSON reader builds each value before a check of the body, and the objects need many times the memory of the text.
+ * So this limit is lower than the one for all features.
  */
 @ControllerAdvice(basePackages = "io.opencelium.core.connector")
 public final class ConnectorBodyLimitAdvice extends RequestBodyAdviceAdapter {
 
-	/** The largest body in bytes: 256 KB. */
 	public static final int MAX_BODY_BYTES = 256 * 1024;
 
-	/** The largest number of connector keys in the body of a delete of a list. */
 	public static final int MAX_DELETE_KEYS = 100;
 
-	/** Each body that an endpoint of the connectors reads, whatever its type and its converter. */
+	/** Also for the delete of a list, which reads its body as bytes and does not examine the size itself. */
 	@Override
 	public boolean supports(MethodParameter parameter, Type targetType,
 			Class<? extends HttpMessageConverter<?>> converterType) {

@@ -16,15 +16,6 @@ import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingReader;
 
-/**
- * The login options that the login page shows: the OIDC providers of the installation, with the provider ID and the
- * display name of each, in the order of the setting. The endpoint is open: the login page has no session JWT yet. It
- * reads the setting at each request, keeps no copy, and makes no request to an IdP. The response holds nothing else
- * of an OIDC provider, so it holds no issuer URL, no client ID and no client secret.
- * <p>
- * The cloud mode has no OIDC login strategy, so its list is empty, also when the settings document holds an OIDC
- * provider.
- */
 @RestController
 @Tag(name = OidcApiDocs.TAG, description = OidcApiDocs.TAG_DESCRIPTION)
 final class LoginOptionsController {
@@ -52,7 +43,6 @@ final class LoginOptionsController {
 		};
 	}
 
-	/** The option of each stored OIDC provider; an item without a text for its ID or its display name has none. */
 	private static List<LoginOption> optionsOf(List<Map<String, Object>> providers) {
 		List<LoginOption> options = new ArrayList<>();
 		for (Map<String, Object> provider : providers) {
@@ -64,6 +54,7 @@ final class LoginOptionsController {
 		return options;
 	}
 
+	/** The endpoint is open to each caller, so this must hold no issuer URL, no client ID and no secret. */
 	@Schema(description = "An OIDC provider that the login page shows.")
 	record LoginOption(@Schema(description = "The provider ID, for the start of an OIDC login.") String id,
 			@Schema(description = "The name that the login page shows.") String displayName) {

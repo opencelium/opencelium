@@ -29,49 +29,15 @@ import io.opencelium.core.tenant.TenantDocuments;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
- * The invokers collection, limited to the invokers of the current tenant: each operation goes through the
- * tenant-document access, so an invoker of another tenant looks like an invoker that does not exist. A condition that
- * limits an operation to the invokers that a caller can reach is part of the method, and no caller can leave it out.
- * The upload reaches an invoker only for its owner. The read of 1 invoker and the download by invoker keys reach the
- * invokers that the access condition of the access control matches for the user ID that the caller gives: the database
- * returns nothing for an invoker without an access level, so that its model never leaves the database, as for a key
- * that no invoker has. The change and the delete reach only the invokers on which the user has the access level
- * {@code edit} or {@code delete}, so that the database examines the access level in the write itself and an ACL entry
- * that another write lowered after the examination of the service gives no write. The service then asks the
- * access control for the access level of each invoker that a read gives. The list and the download of all invokers
- * reach the invokers that the list condition of the access control matches: the invokers that the user owns and the
- * invokers with an ACL entry for the user, also for the tenant admin. Only the list of each invoker of the tenant has
- * no condition: it reaches each invoker of the current tenant, and the service asks the access control for the access
- * level of each item. The read and the write of the ACL entries also reach an invoker of any owner, because the
- * service examines the access level first, with the owner and the ACL entries that it reads. The read of the config
- * by invoker key has no condition either: it serves the read of a connector, whose reader has an access level on the
- * connector and can have none on its invoker, and it gives only the config. The read of the items by a list of invoker
- * keys has none for the check of a workflow, whose sender has an access level on each connector and can have none on its
- * invoker, and it gives only the name, the access and the required flag of each item, for 1 invoker at a time. The read
- * of the parts for a connector test has no condition for the same reason, and it gives only the config, the
- * authentication steps, the test operation and the revision number. The read of the model for a run has none, because the
- * owner of a workflow can have no access level on the invoker. The read of the revision numbers by invoker keys
- * has no condition either, because the read and the list of connectors compare them for a reader who can have no
- * access level on the invoker, and it gives only the invoker key and the revision number of each invoker. A read of
- * the invoker keys and the invoker names gives only these 2 fields, a read of the revision number gives only the
- * access rule and the revision number, and a read of the summaries gives only the fields of the list, so that the
- * parts of the invokers stay in the database. A list is in the order of the name keys, and the invoker key breaks a
- * tie, so that the list and the download of all invokers have 1 order. The write of the ACL entries replaces the
- * whole list, only when the stored list is still the list that the caller read, and it never changes the revision
- * number. A change of the parts keeps the owner and the ACL entries. The move of the invokers of a deleted OpenCelium
- * user to a new owner and the removal of the ACL entries for that OpenCelium user have no condition of the access
- * control either: only the delete of an OpenCelium user calls them, and its sender has the access level {@code admin}
- * on each invoker of the tenant. A move reaches an invoker only while the old owner still owns it, so that an invoker
- * never moves 2 times.
+ * A read with no owner and no condition of {@link ResourceAccess} reaches the invokers of each owner of the tenant: the
+ * caller must examine the access, or its request must need no access level on the invoker.
  */
 @Repository
 class InvokerRepository implements MovableResources {
 
-	/** The order of the name keys, which is the order of the invoker names, not case-sensitive, and the invoker key. */
 	private static final Sort BY_NAME = Sort.by(Sort.Order.asc(InvokerDocument.NAME_KEY),
 			Sort.Order.asc(InvokerDocument.ID));
 
-	/** The stored fields of a {@link NameRevision} without the invoker key, which each read gives. */
 	private static final String[] NAME_REVISION_FIELDS = { InvokerDocument.NAME, InvokerDocument.NAME_KEY,
 			InvokerDocument.REVISION };
 
@@ -94,21 +60,11 @@ class InvokerRepository implements MovableResources {
 				where(InvokerDocument.OWNER).is(ownerId).and(InvokerDocument.NAME_KEY).is(nameKey)) > 0;
 	}
 
-	/** @return the invoker of the owner with the name key; nothing when the owner has none */
 	Optional<InvokerDocument> findOfOwnerByNameKey(String ownerId, String nameKey) {
 		return documents.findOne(InvokerDocument.class,
 				where(InvokerDocument.OWNER).is(ownerId).and(InvokerDocument.NAME_KEY).is(nameKey));
 	}
 
-	/**
-	 * Replaces the invoker name, the name key, the revision and the parts of the invoker with the key of the
-	 * replacement, in 1 conditional update: only when the owner of the replacement is its owner and its stored revision
-	 * is 1 less than the revision of the replacement. The ACL entries stay.
-	 *
-	 * @throws org.springframework.dao.DuplicateKeyException when the invoker matches the condition and the name key of
-	 *                                                       the replacement is the name key of another invoker of the
-	 *                                                       owner; nothing is replaced
-	 */
 	boolean replace(InvokerDocument replacement) {
 		return documents.update(InvokerDocument.class,
 				where(InvokerDocument.ID).is(replacement.id())
@@ -118,24 +74,11 @@ class InvokerRepository implements MovableResources {
 						replacement.invoker())) > 0;
 	}
 
-	/**
-	 * Replaces the invoker name, the name key, the revision and the parts of the invoker with the key, in 1 conditional
-	 * update: only when the user has the access level {@link AccessLevel#EDIT} on the invoker and its stored revision
-	 * is the revision that the caller read. A share does not change the revision, so the condition on the access level
-	 * is what refuses an ACL entry that another write lowered after the examination. The owner and the ACL entries
-	 * stay, so that the invoker names of its owner stay unique.
-	 *
-	 * @return {@code true} when the invoker is replaced; {@code false} when no invoker has the key, when the access
-	 *         level of the user on it is below {@code edit} or missing, and when its stored revision is not the
-	 *         revision that the caller read
-	 * @throws org.springframework.dao.DuplicateKeyException when the invoker matches the condition and the name key
-	 *                                                       is the name key of another invoker of its owner; nothing
-	 *                                                       is replaced
-	 */
 	boolean replaceWithAccess(String userId, String key, long revision, String name, String nameKey,
 			Document parts) {
 		return documents.update(InvokerDocument.class,
 				new Criteria().andOperator(where(InvokerDocument.ID).is(key),
+						// The revision number is not enough: a change of an ACL entry does not change it.
 						access.accessCondition(userId, AccessLevel.EDIT), where(InvokerDocument.REVISION).is(revision)),
 				contentChange(name, nameKey, revision + 1, parts)) > 0;
 	}
@@ -147,28 +90,11 @@ class InvokerRepository implements MovableResources {
 			.set(InvokerDocument.INVOKER, parts);
 	}
 
-	/**
-	 * Reads the whole invoker, with its owner and its ACL entries, only when the access condition of the user matches:
-	 * for an invoker without an access level the database returns nothing, as for a key that no invoker has, so the
-	 * model of such an invoker never leaves the database. The caller still examines the access level of the user on
-	 * the owner and the ACL entries that this read gives.
-	 *
-	 * @return the invoker with the key when the OpenCelium user has an access level on it; nothing for a key that no
-	 *         invoker of the current tenant has and for an invoker without an access level for the user
-	 */
 	Optional<InvokerDocument> findWithAccessByKey(String userId, String key) {
 		return documents.findOne(InvokerDocument.class,
 				new Criteria().andOperator(where(InvokerDocument.ID).is(key), access.accessCondition(userId)));
 	}
 
-
-	/**
-	 * Reads only the invoker keys of the invokers with these invoker keys, of any owner in the current tenant and
-	 * without the access condition, so that no part of an invoker is read. The caller uses it to find the invokers that
-	 * a conditional delete did not remove.
-	 *
-	 * @return the keys among them that an invoker of the current tenant has; empty when no invoker has one
-	 */
 	Set<String> findExistingKeys(Collection<String> keys) {
 		return documents
 			.findFields(InvokerDocument.class, where(InvokerDocument.ID).in(keys), Sort.unsorted(),
@@ -178,14 +104,6 @@ class InvokerRepository implements MovableResources {
 			.collect(Collectors.toSet());
 	}
 
-	/**
-	 * Reads only the owner and the ACL entries, so that the parts of the invoker stay in the database, and keeps the ACL
-	 * entries as the database stores them, for {@link #replaceAcl}. The read has no condition on the owner, because the
-	 * access rule of the invoker decides who has access: the caller examines it.
-	 *
-	 * @return the owner and the ACL entries as the model and as stored; nothing for a key that no invoker of the current
-	 *         tenant has
-	 */
 	Optional<StoredAcl> findStoredAccessByKey(String key) {
 		return documents
 			.findFields(InvokerDocument.class, where(InvokerDocument.ID).is(key), Sort.unsorted(),
@@ -195,19 +113,8 @@ class InvokerRepository implements MovableResources {
 			.map(StoredAcl::of);
 	}
 
-	/**
-	 * Replaces the list of ACL entries in 1 conditional update: only when the user has the access level
-	 * {@link AccessLevel#ADMIN} on the invoker and the stored list is equal to the list that the caller read, in each
-	 * entry, each field and the order. Thus the write keeps the access level that the caller examined: a write that
-	 * changed the list in between, or an access level of the user that dropped, makes the update match nothing. It
-	 * never changes the revision number.
-	 *
-	 * @param expected the stored entries that the caller read; empty for an invoker with no entry, also an invoker that
-	 *                 has no stored list
-	 * @return {@code true} when the list is replaced; {@code false} when no invoker has the key, the access level of the
-	 *         user on it is below {@code admin} or missing, or the stored list is not the expected one
-	 */
 	boolean replaceAcl(String userId, String key, List<Document> expected, List<Document> entries) {
+		// An invoker without an ACL entry can have an empty list or no list.
 		Criteria unchanged = expected.isEmpty()
 				? new Criteria().orOperator(where(InvokerDocument.ACL).is(List.of()),
 						where(InvokerDocument.ACL).is(null))
@@ -218,15 +125,6 @@ class InvokerRepository implements MovableResources {
 				new Update().set(InvokerDocument.ACL, entries)) > 0;
 	}
 
-	/**
-	 * Reads only the owner, the ACL entries and the revision number, only when the access condition of the user
-	 * matches, so that the parts of the invoker stay in the database. The caller still examines the access level of the
-	 * user on the access rule that this read gives.
-	 *
-	 * @return the access rule and the revision number of the invoker with the key when the OpenCelium user has an
-	 *         access level on it; nothing for a key that no invoker of the current tenant has and for an invoker
-	 *         without an access level for the user
-	 */
 	Optional<InvokerAccessRevision> findAccessRevisionByKey(String userId, String key) {
 		return documents
 			.findFields(InvokerDocument.class,
@@ -237,15 +135,6 @@ class InvokerRepository implements MovableResources {
 			.map(InvokerAccessRevision::of);
 	}
 
-	/**
-	 * Reads only the owner, the ACL entries and the config, only when the access condition of the user matches, so that
-	 * the operations and the authentication steps of the invoker stay in the database. The caller still examines the
-	 * access level of the user on the access rule that this read gives.
-	 *
-	 * @return the access rule and the config of the invoker with the key when the OpenCelium user has an access level
-	 *         on it; nothing for a key that no invoker of the current tenant has and for an invoker without an access
-	 *         level for the user
-	 */
 	Optional<InvokerAccessConfig> findAccessConfigByKey(String userId, String key) {
 		return documents
 			.findFields(InvokerDocument.class,
@@ -256,14 +145,6 @@ class InvokerRepository implements MovableResources {
 			.map(InvokerAccessConfig::of);
 	}
 
-	/**
-	 * Reads only the config of the invoker with the key, without a condition of the access control, so that the
-	 * operations and the authentication steps of the invoker stay in the database. The caller must be sure that its
-	 * request needs no access level on the invoker.
-	 *
-	 * @return the items of the config in their stored order; empty for a key that no invoker of the current tenant has,
-	 *         and for an invoker without a config
-	 */
 	List<ConfigItem> findConfigByKey(String key) {
 		return documents
 			.findFields(InvokerDocument.class, where(InvokerDocument.ID).is(key), Sort.unsorted(),
@@ -274,16 +155,6 @@ class InvokerRepository implements MovableResources {
 			.orElse(List.of());
 	}
 
-	/**
-	 * Reads only the invoker key and the name, the access and the required flag of each item of each invoker with one of
-	 * these invoker keys, without a condition of the access control. The default values stay in the database. The action
-	 * gets 1 invoker at a time, because nothing limits the number of the invokers, and the items of all of them together
-	 * can be too large for the memory. The caller must be sure that its request needs no access level on the invokers.
-	 *
-	 * @param action gets the invoker key and the items of each invoker of the current tenant among the keys, in no order of
-	 *               the invokers: the items with only these 3 fields and in their stored order, and no item for an invoker
-	 *               without a config. It gets nothing for a key that no invoker has.
-	 */
 	void forEachItemAccess(Collection<String> keys, BiConsumer<String, List<ConfigItem>> action) {
 		if (keys.isEmpty()) {
 			return;
@@ -293,14 +164,6 @@ class InvokerRepository implements MovableResources {
 				InvokerStorageMapping.itemAccessFields());
 	}
 
-	/**
-	 * Reads only the parts of the invoker that a connector test needs, without a condition of the access control, so
-	 * that the other fields of the invoker document stay in the database: the config, the authentication steps, the
-	 * test operation and the revision number. The caller must be sure that its request needs no access level on the
-	 * invoker, and must not give the other operations of the invoker to anybody.
-	 *
-	 * @return the parts for a connector test; nothing for a key that no invoker of the current tenant has
-	 */
 	Optional<InvokerTestSource> findTestSourceByKey(String key) {
 		return documents
 			.findFields(InvokerDocument.class, where(InvokerDocument.ID).is(key), Sort.unsorted(),
@@ -310,26 +173,11 @@ class InvokerRepository implements MovableResources {
 			.map(InvokerTestSource::of);
 	}
 
-	/**
-	 * Reads the model of an invoker for a run, without a condition of the access control. The caller must be sure that its
-	 * request needs no access level on the invoker.
-	 *
-	 * @return the model of the invoker; nothing for a key that no invoker of the current tenant has
-	 */
 	Optional<Invoker> findModelByKey(String key) {
 		return documents.findOne(InvokerDocument.class, where(InvokerDocument.ID).is(key))
 			.map(stored -> InvokerStorageMapping.toInvoker(stored.invoker()));
 	}
 
-	/**
-	 * Reads only the invoker key and the revision number of each invoker with one of these invoker keys, without a
-	 * condition of the access control, so that no other field of an invoker is read. The caller must be sure that its
-	 * request needs no access level on the invoker, and that it gives no more than a comparison of the revision numbers
-	 * to anybody.
-	 *
-	 * @return the revision number of each invoker of the current tenant among the keys, by invoker key; a key that no
-	 *         invoker has is not in the map, and the map is empty for no key
-	 */
 	Map<String, Long> findRevisionsByKeys(Collection<String> keys) {
 		if (keys.isEmpty()) {
 			return Map.of();
@@ -342,16 +190,6 @@ class InvokerRepository implements MovableResources {
 					found -> found.get(InvokerDocument.REVISION, Number.class).longValue()));
 	}
 
-	/**
-	 * Reads only the invoker key and the invoker name of each invoker that the list condition of the user matches: the
-	 * invokers that the user owns and the invokers with an ACL entry for the user or for each OpenCelium user, also for
-	 * the tenant admin. The database orders them by name key, which is the order of the invoker names, not
-	 * case-sensitive: without a collation it compares the name keys by their code points. The invoker key breaks a tie
-	 * between 2 invokers with the same name key of different owners.
-	 *
-	 * @return the invoker key and the invoker name of each matching invoker, in the order of the name keys; empty when
-	 *         no invoker matches
-	 */
 	List<InvokerIdentity> findListedIdentitiesOrderedByName(String userId) {
 		return documents
 			.findFields(InvokerDocument.class, access.listCondition(userId), BY_NAME, withSortKey(InvokerDocument.NAME))
@@ -360,32 +198,17 @@ class InvokerRepository implements MovableResources {
 			.toList();
 	}
 
-	/**
-	 * Reads only the fields of the summary of each invoker that the list condition of the user matches, with the owner
-	 * and the ACL entries. The order is the same as in {@link #findListedIdentitiesOrderedByName}.
-	 *
-	 * @return the summary of each matching invoker, in the order of the name keys; empty when no invoker matches
-	 */
 	List<InvokerSummary> findListedSummariesOrderedByName(String userId) {
 		return summariesMatching(access.listCondition(userId));
 	}
 
-	/**
-	 * Reads the summary of each invoker of the current tenant, of each owner, as
-	 * {@link #findListedSummariesOrderedByName} does, without a condition of the access control. The caller asks the
-	 * access control for the access level of each summary.
-	 *
-	 * @return the summary of each invoker of the current tenant, in the order of the name keys; empty when the tenant has
-	 *         none
-	 */
 	List<InvokerSummary> findSummariesOrderedByName() {
 		return summariesMatching(new Criteria());
 	}
 
 	/**
-	 * Reads only the fields of the summary. The database shortens the description and the tags and counts the
-	 * operations: nothing limits these parts of 1 invoker except its full size, and the parts of many invokers together
-	 * would fill the memory of core for each tenant.
+	 * The database shortens the texts: nothing limits them except the size of 1 invoker, and the texts of many invokers
+	 * together would fill the memory of core.
 	 */
 	private List<InvokerSummary> summariesMatching(Criteria condition) {
 		return documents
@@ -397,10 +220,8 @@ class InvokerRepository implements MovableResources {
 	}
 
 	/**
-	 * The fields of a read of a list and the name key, which is the first sort key. With the sort key in the
-	 * projection, the database projects the documents before it sorts them, so the sort holds the small fields and
-	 * never the parts of the invokers. Without it the sort holds the whole documents, and a large invoker fills the
-	 * memory of the sort.
+	 * With the sort key in the projection, the database drops the large parts before the sort. Without it, the sort
+	 * holds the whole documents, and large invokers fill its memory.
 	 */
 	private static String[] withSortKey(String... fields) {
 		String[] withKey = Arrays.copyOf(fields, fields.length + 1);
@@ -408,12 +229,6 @@ class InvokerRepository implements MovableResources {
 		return withKey;
 	}
 
-	/**
-	 * Reads only the invoker key, the invoker name, the owner and the ACL entries of the invokers with these invoker
-	 * keys that the access condition of the user matches. A key that no invoker has and the key of an invoker without
-	 * an access level for the user give nothing. The caller still examines the access level on the access rule of each
-	 * invoker that this read gives.
-	 */
 	List<InvokerAccessIdentity> findAccessIdentitiesByKeys(String userId, Collection<String> keys) {
 		return documents
 			.findFields(InvokerDocument.class,
@@ -424,27 +239,11 @@ class InvokerRepository implements MovableResources {
 			.toList();
 	}
 
-	/**
-	 * Deletes the invokers among the keys on which the user has the access level {@link AccessLevel#DELETE}, in 1
-	 * conditional delete: the invokers with a lower access level or none for the user and the keys that no invoker has
-	 * stay out of it.
-	 *
-	 * @return the number of deleted invokers; less than the number of keys for a key that no invoker has, for an
-	 *         invoker on which the access level of the user is below {@code delete} or missing, and for an invoker that
-	 *         another delete removed first
-	 */
 	long deleteWithAccessByKeys(String userId, Collection<String> keys) {
 		return documents.delete(InvokerDocument.class, new Criteria().andOperator(where(InvokerDocument.ID).in(keys),
 				access.accessCondition(userId, AccessLevel.DELETE)));
 	}
 
-	/**
-	 * Reads only the invoker key, the invoker name, the name key and the revision number of each invoker that the
-	 * OpenCelium user owns, without a condition of the access control, so that the parts of the invokers stay in the
-	 * database. The order is the order of the name keys, and the invoker key breaks a tie.
-	 *
-	 * @return the fields of each invoker of the owner, in the order of the name keys; empty when the owner has none
-	 */
 	@Override
 	public List<NameRevision> findNameRevisionsOfOwner(String ownerId) {
 		return documents
@@ -455,13 +254,6 @@ class InvokerRepository implements MovableResources {
 			.toList();
 	}
 
-	/**
-	 * Reads only the invoker key, the invoker name, the name key and the revision number of the invoker with the key,
-	 * only while the OpenCelium user owns it, without a condition of the access control.
-	 *
-	 * @return the fields of the invoker; nothing when no invoker of the current tenant has the key or another
-	 *         OpenCelium user owns it
-	 */
 	@Override
 	public Optional<NameRevision> findNameRevisionOfOwnerByKey(String ownerId, String key) {
 		return documents
@@ -473,14 +265,6 @@ class InvokerRepository implements MovableResources {
 			.map(InvokerRepository::nameRevision);
 	}
 
-	/**
-	 * Gives the invoker to the new owner with its invoker name and its revision number, in 1 conditional update: only
-	 * while the old owner owns it. The update also removes the ACL entry for the new owner, and it keeps each other
-	 * ACL entry and the parts.
-	 *
-	 * @throws org.springframework.dao.DuplicateKeyException when the invoker matches the condition and the new owner
-	 *                                                       has an invoker with its name key; nothing changes
-	 */
 	@Override
 	public boolean moveToOwner(String key, String ownerId, String newOwnerId) {
 		return documents.update(InvokerDocument.class,
@@ -488,15 +272,6 @@ class InvokerRepository implements MovableResources {
 				ownerChange(newOwnerId)) > 0;
 	}
 
-	/**
-	 * Gives the invoker to the new owner with a new invoker name, in 1 conditional update: only while the old owner owns
-	 * it and its stored revision is the revision that the caller read. The update writes the name in the document and
-	 * in the parts, so that a read gives the new name, adds 1 to the revision number, and removes the ACL entry for the
-	 * new owner. It keeps each other ACL entry and each other part.
-	 *
-	 * @throws org.springframework.dao.DuplicateKeyException when the invoker matches the condition and the new owner
-	 *                                                       has an invoker with the new name key; nothing changes
-	 */
 	@Override
 	public boolean moveToOwnerWithName(String key, String ownerId, long revision, String newOwnerId, String name,
 			String nameKey) {
@@ -515,11 +290,6 @@ class InvokerRepository implements MovableResources {
 				StoredAclForm.userEntry(newOwnerId));
 	}
 
-	/**
-	 * Removes the ACL entry for the OpenCelium user from each invoker of the current tenant that has one, of each owner,
-	 * in 1 update. The entry for each OpenCelium user and the entries of other OpenCelium users stay, and no revision
-	 * number changes. The condition is on the user IDs of the ACL entries, which the index of the ACL entries holds.
-	 */
 	@Override
 	public void removeUserEntries(String userId) {
 		documents.update(InvokerDocument.class, where(InvokerDocument.ACL + "." + StoredAclForm.USER_ID).is(userId),

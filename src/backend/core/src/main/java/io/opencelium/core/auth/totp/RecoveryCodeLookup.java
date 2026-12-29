@@ -12,10 +12,6 @@ import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.user.UserAccount;
 import io.opencelium.core.user.UserService;
 
-/**
- * Compares a code with the unused recovery codes of a user: the end of a login with a TOTP challenge and the end of TOTP
- * use it, so that both compare in the same way.
- */
 @Component
 final class RecoveryCodeLookup {
 
@@ -28,11 +24,6 @@ final class RecoveryCodeLookup {
 		this.secrets = secrets;
 	}
 
-	/**
-	 * The secret reference of the unused recovery code of the user that is the code. Core compares the code with each
-	 * unused recovery code, without a stop at a match, so that the time does not show the place of a match. The
-	 * recovery code is a random value and no key, so {@link MessageDigest#isEqual} compares the bytes in constant time.
-	 */
 	Optional<SecretReference> unusedRecoveryCode(UserAccount user, String code) {
 		byte[] given = code.getBytes(StandardCharsets.US_ASCII);
 		try {
@@ -41,6 +32,7 @@ final class RecoveryCodeLookup {
 				Optional<byte[]> stored = readRecoveryCode(user.id(), reference);
 				if (stored.isPresent()) {
 					try {
+						// No stop at a match, so that the time does not show the place of the match.
 						if (MessageDigest.isEqual(stored.get(), given)) {
 							found = reference;
 						}
@@ -57,16 +49,13 @@ final class RecoveryCodeLookup {
 		}
 	}
 
-	/**
-	 * The plaintext of a recovery code of the user that the caller zeroes after use; empty when another request used the
-	 * recovery code after the read of the user and deleted its secret. The secret storage stops with an
-	 * {@link IllegalStateException} for a secret that does not exist, and another cause of that error stays an error.
-	 */
 	private Optional<byte[]> readRecoveryCode(String userId, SecretReference reference) {
 		try {
 			return Optional.of(secrets.read(reference));
 		}
 		catch (IllegalStateException ex) {
+			// The secret storage gives this exception also for a secret that does not exist: another request can have
+			// used the recovery code and deleted its secret after the read of the user.
 			boolean stillUnused = users.findById(userId)
 				.map(user -> user.totp() != null && user.totp().recoveryCodes().contains(reference))
 				.orElse(false);

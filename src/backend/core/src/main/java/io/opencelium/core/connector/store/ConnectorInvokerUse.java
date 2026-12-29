@@ -7,10 +7,6 @@ import org.springframework.stereotype.Component;
 
 import io.opencelium.core.invoker.use.InvokerUse;
 
-/**
- * The invoker keys that the connectors of the current tenant use, for the delete of an invoker. A connector of each
- * owner counts, and the result gives no other field of a connector.
- */
 @Component
 final class ConnectorInvokerUse implements InvokerUse {
 

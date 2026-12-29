@@ -8,13 +8,10 @@ import io.opencelium.core.invoker.model.CheckError;
 import io.opencelium.core.invoker.shared.InvokerError;
 
 /**
- * The result of a change of an invoker: the full invoker, 1 operation, or some parts. The text of a result shows no
- * model and no error, because a log line can show it and the model holds each value of the body, which can be a
- * credential.
+ * The text of a result shows no model and no check error: a log line can show it, and the model can hold a credential.
  */
 sealed interface ChangeResult {
 
-	/** Core kept the change. */
 	record Changed(Invoker invoker, long revision) implements ChangeResult {
 
 		@Override
@@ -24,24 +21,14 @@ sealed interface ChangeResult {
 
 	}
 
-	/**
-	 * Core kept nothing, because the request breaks a condition that has its own error response, for example an old
-	 * revision number or a name in use.
-	 */
 	record Refused(InvokerError error) implements ChangeResult {
 
 	}
 
-	/**
-	 * Core kept nothing, because the access level of the OpenCelium user on the invoker is below the access level that
-	 * a change needs. The result holds the refusal of the access control, so that the endpoint gives it to the
-	 * access-denied handler of the security chain and not to the handling of an unexpected error of the change.
-	 */
 	record Denied(ResourceAccessDeniedException refusal) implements ChangeResult {
 
 	}
 
-	/** Core kept nothing, because the JSON form breaks the check. */
 	record Invalid(List<CheckError> errors) implements ChangeResult {
 
 		public Invalid {

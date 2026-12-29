@@ -8,11 +8,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 
 import io.opencelium.core.tenant.TenantDocument;
 
-/**
- * The state of 1 local login whose password was correct and whose TOTP code has not come yet, a tenant document of the
- * tenant of the login. It holds the hash of the TOTP challenge that the response of the login gave, never the TOTP
- * challenge itself. MongoDB removes a record after its end ({@link TotpChallengeIndexes}).
- */
+/** Only the hash of the TOTP challenge, so that a person who reads the database has no TOTP challenge to give back. */
 @Document(TotpChallengeRecord.COLLECTION)
 record TotpChallengeRecord(@Id String id, String tenantId, String challengeHash, String userId, Instant expiresAt)
 		implements TenantDocument {
@@ -25,7 +21,6 @@ record TotpChallengeRecord(@Id String id, String tenantId, String challengeHash,
 
 	static final String EXPIRES_AT = "expiresAt";
 
-	/** The time from the correct password to the end of the TOTP challenge; a fixed value of the code. */
 	static final Duration LIFE = Duration.ofMinutes(5);
 
 }

@@ -4,10 +4,6 @@ import java.time.Instant;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * The response of a login, of a refresh and of the exchange of a login code: the 2 tokens of the session and their
- * expiry, in UTC.
- */
 @Schema(description = "The tokens of a session and their expiry, in UTC.")
 public record TokenResponse(
 		@Schema(description = "The session JWT, the bearer token of each endpoint with a session JWT.")
@@ -22,7 +18,7 @@ public record TokenResponse(
 				tokens.refreshToken().getTokenValue(), tokens.refreshToken().getExpiresAt());
 	}
 
-	/** Without the tokens. */
+	/** Spring writes the body of a response to the log at the level DEBUG. */
 	@Override
 	public String toString() {
 		return "TokenResponse[sessionJwt=****, sessionJwtExpiresAt=" + sessionJwtExpiresAt + ", refreshToken=****,"

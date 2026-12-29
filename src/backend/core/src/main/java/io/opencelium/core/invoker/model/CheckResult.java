@@ -4,18 +4,9 @@ import java.util.List;
 
 import io.opencelium.common.invoker.Invoker;
 
-/**
- * The result of the check of 1 invoker file: the invoker model of a valid file, or the errors of an invalid file. The
- * result of an old invoker file also tells that core converted the file, and it holds the conversion warnings.
- *
- * @param errors    the errors of the file, in the order of the file; empty when the file is valid
- * @param invoker   the invoker model of the file; {@code null} when the file has errors
- * @param warnings  the conversion warnings; empty when the file is not converted
- */
 public record CheckResult(List<CheckError> errors, Invoker invoker, boolean converted,
 		List<InvokerWarning> warnings) {
 
-	/** The largest number of errors of 1 file: the structure check and the rule sets each stop there. */
 	public static final int MAX_ERRORS = 100;
 
 	public CheckResult {

@@ -9,24 +9,10 @@ import java.util.Set;
 
 import io.opencelium.core.invoker.model.JsonObjectBody;
 
-/**
- * The merge of the body of a change of a part of an invoker into the JSON form of the stored invoker. The result is the
- * JSON form of the full invoker, which then gets the same check as an upload. The merge judges no value of the body;
- * the check does.
- * <ul>
- * <li>A change of 1 operation puts its body, the JSON form of 1 operation, at the place of the operation with the
- * operation ID of the path, in the array {@code operations}. The other operations, the config items, the
- * authentication and each other part stay as they are.</li>
- * <li>A {@code PATCH} body is a JSON merge patch of these parts only: {@code name}, {@code description},
- * {@code hint}, {@code license} and {@code tags}. A part with a value replaces the part, the tags of the body replace
- * all the tags, and {@code null} removes the part. A part that the body does not name stays as it is.</li>
- * </ul>
- */
 final class JsonFormMerge {
 
 	private static final String NAME = "name";
 
-	/** The parts that a {@code PATCH} body can name. */
 	private static final Set<String> PATCH_PARTS = Set.of(NAME, "description", "hint", "license", "tags");
 
 	private static final String OPERATIONS = "operations";
@@ -36,10 +22,6 @@ final class JsonFormMerge {
 	private JsonFormMerge() {
 	}
 
-	/**
-	 * @return the JSON form with the parts of the body, as a JSON object body whose text hides each value; nothing when
-	 *         the body has another field than the 5 parts, or {@code null} for the name, which an invoker must have
-	 */
 	static Optional<JsonObjectBody> patch(Map<String, Object> jsonForm, Map<String, Object> body) {
 		if (!PATCH_PARTS.containsAll(body.keySet()) || (body.containsKey(NAME) && body.get(NAME) == null)) {
 			return Optional.empty();
@@ -56,10 +38,6 @@ final class JsonFormMerge {
 		return Optional.of(new JsonObjectBody(merged));
 	}
 
-	/**
-	 * A body without the field {@code id}, or with {@code null} for it, gives no other operation ID: the merged JSON
-	 * form has the operation without an ID, and the check gives the error at its JSONPath.
-	 */
 	static OperationMerge replaceOperation(Map<String, Object> jsonForm, String operationId,
 			Map<String, Object> operation) {
 		int index = indexOf(jsonForm, operationId);
@@ -67,6 +45,7 @@ final class JsonFormMerge {
 			return new OperationMerge.UnknownId();
 		}
 		Object bodyId = operation.get(ID);
+		// A body without an ID goes on: the check names the missing ID with its JSONPath.
 		if (bodyId != null && !operationId.equals(bodyId)) {
 			return new OperationMerge.OtherId();
 		}
@@ -77,7 +56,6 @@ final class JsonFormMerge {
 		return new OperationMerge.Merged(new JsonObjectBody(merged));
 	}
 
-	/** @return the index of the operation with the operation ID in the array {@code operations}; -1 when none has it */
 	private static int indexOf(Map<String, Object> jsonForm, String operationId) {
 		if (!(jsonForm.get(OPERATIONS) instanceof List<?> operations)) {
 			return -1;

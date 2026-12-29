@@ -29,21 +29,11 @@ import io.opencelium.core.user.store.UserMakeResult;
 import io.opencelium.core.user.store.UserPasswordResult;
 import io.opencelium.core.user.store.UserTotpResult;
 
-/**
- * The management of the OpenCelium users of the current tenant by an admin: the list, the make, the change, the reset
- * of a password and the reset of the TOTP data. The permission rule of the endpoint decides who may call it, and this
- * service holds the rules of the data. The body of a make and of a change can arrive a long time after the endpoint
- * asked the rule, so the service asks it again directly before it keeps the OpenCelium user. It writes 1 log line for
- * each change. The line names the admin and the OpenCelium user by user ID and the changed fields, and holds no
- * username, no email, no password and no password hash.
- */
 @Service
 final class UserAdminService {
 
-	/** The role of an OpenCelium user that an admin makes without naming a role. */
 	private static final Set<String> DEFAULT_ROLES = Set.of(Roles.MEMBER);
 
-	/** The usernames without a difference between upper case and lower case; the case-sensitive order breaks a tie. */
 	private static final Comparator<ManagedUser> BY_USERNAME = Comparator
 		.comparing(ManagedUser::username, String.CASE_INSENSITIVE_ORDER)
 		.thenComparing(ManagedUser::username);
@@ -74,10 +64,6 @@ final class UserAdminService {
 		this.tenantAdmin = tenantAdmin;
 	}
 
-	/**
-	 * Reads the user data of each OpenCelium user of the current tenant with 1 query, and the icon fingerprints with 1
-	 * more. An admin sees each OpenCelium user of the tenant, also a locked one and one without a password.
-	 */
 	List<UserData> list() {
 		List<ManagedUser> all = users.readAll();
 		Map<String, String> fingerprints = icons.fingerprintsOf(IconKind.USERS,
@@ -85,13 +71,6 @@ final class UserAdminService {
 		return all.stream().sorted(BY_USERNAME).map(user -> new UserData(user, fingerprints.get(user.id()))).toList();
 	}
 
-	/**
-	 * Makes a local OpenCelium user with a generated password. The make examines each field of the command and reports
-	 * each one that breaks a rule, and then it makes the OpenCelium user only when no other user has its username or its
-	 * email. The service holds the password only as its characters, and core keeps only its hash. The service zeroes the
-	 * characters when it makes no user, also when the make fails; the caller of a made user zeroes them after the
-	 * response.
-	 */
 	MakeResult make(String adminId, MakeCommand command) {
 		List<FieldError> errors = new ArrayList<>();
 		String username = usernameOf(command, errors);
@@ -103,6 +82,7 @@ final class UserAdminService {
 		GeneratedPassword password = GeneratedPassword.generate(random);
 		try {
 			String hash = passwordEncoder.encode(CharBuffer.wrap(password.characters()));
+			// Asked again, also in change(): the body can arrive a long time after the method security ran.
 			tenantAdmin.require();
 			UserMakeResult stored = users.make(new NewUser(username, email, roles, hash));
 			return switch (stored) {
@@ -127,17 +107,6 @@ final class UserAdminService {
 		}
 	}
 
-	/**
-	 * Changes the email, the roles and the lock state of an OpenCelium user of the current tenant. The change examines
-	 * each field that the command names and reports each one that breaks a rule, and then it changes the OpenCelium user
-	 * only when no other user has the new email and the last admin rule holds. A field that the command does not name
-	 * keeps its value; a command without a field changes nothing, writes no log line and gives the user as it is.
-	 * <p>
-	 * A lock ends each session of the OpenCelium user after the store kept it, also for a user that is locked already,
-	 * so that a second lock ends the sessions when the end of the first one failed. When the end fails, the user keeps the
-	 * lock, and the next refresh of the user stops, because a refresh refuses a locked user. A changed role applies to the
-	 * session JWT of the user at its next refresh.
-	 */
 	ChangeResult change(String adminId, String userId, ChangeCommand command) {
 		List<FieldError> errors = new ArrayList<>();
 		UserChange change = changeOf(command, errors);
@@ -151,6 +120,7 @@ final class UserAdminService {
 				if (!change.isEmpty()) {
 					log.info("The OpenCelium user " + adminId + " changed the OpenCelium user " + user.id() + ": "
 							+ changedFields(change) + ".");
+					// Also for a locked user: the end of its sessions can have failed at the first lock.
 					if (Boolean.TRUE.equals(change.locked())) {
 						sessions.endAll(user.id());
 					}
@@ -165,19 +135,6 @@ final class UserAdminService {
 		};
 	}
 
-	/**
-	 * Replaces the password of a local OpenCelium user with a generated password. The store writes the password hash
-	 * only for a local user, and no other field: the lock state, the roles, the email and the TOTP data stay. After that
-	 * write the service writes the log line and ends each session and each open TOTP login of the user. After the write
-	 * a new login needs the new password. A local login that compared the old password before the write, and starts its
-	 * session after the end of the sessions, keeps that session; the design accepts this short window. The service holds
-	 * the password only as its characters, and core keeps only its hash. The service zeroes the characters when it gives
-	 * no password, also when the reset fails; the caller of a reset zeroes them after the response.
-	 * <p>
-	 * When the end of the sessions fails, the user keeps its new password, the service writes a warning, and the failure
-	 * leaves the service, so that the admin sees that the sessions are still open and resets the password again. No
-	 * response shows the generated password of the failed reset.
-	 */
 	PasswordResetResult resetPassword(String adminId, String userId) {
 		GeneratedPassword password = GeneratedPassword.generate(random);
 		try {
@@ -205,17 +162,6 @@ final class UserAdminService {
 		}
 	}
 
-	/**
-	 * Removes the TOTP data of an OpenCelium user: the data of TOTP on and the data of a setup that is not confirmed.
-	 * The store removes the data from the user document, and then the service deletes the secret of the TOTP secret and
-	 * the secret of each recovery code that was unused in the removed data. A secret that does not delete stops no other
-	 * delete and fails no request, because the user document changed already: the service writes a warning with the
-	 * secret reference, and the ciphertext stays without a reference. An OpenCelium user without TOTP data stays as it
-	 * is, and the service writes no log line for it. The reset ends no session.
-	 *
-	 * @return {@code true} when the OpenCelium user exists and has no TOTP data any more: core removed them, or the
-	 *         OpenCelium user had none; {@code false} when the current tenant has no OpenCelium user with the user ID
-	 */
 	boolean resetTotp(String adminId, String userId) {
 		return switch (users.removeTotp(userId)) {
 			case UserTotpResult.Removed removed -> {
@@ -229,10 +175,7 @@ final class UserAdminService {
 		};
 	}
 
-	/**
-	 * Ends each session of the OpenCelium user. A failure writes a warning with the user ID and leaves the method: the
-	 * password of the user changed already, and a second reset ends the sessions.
-	 */
+	/** The failure also goes to the admin: the sessions that the old password started can still be open. */
 	private void endSessions(String userId) {
 		try {
 			sessions.endAll(userId);
@@ -244,11 +187,6 @@ final class UserAdminService {
 		}
 	}
 
-	/**
-	 * @return the change of the command; its content is valid only when {@code errors} stays empty. The email and the
-	 *         roles follow the rules of the make. Only the email has a value that removes it: the roles and the lock state
-	 *         with the value {@code null} are an error.
-	 */
 	private static UserChange changeOf(ChangeCommand command, List<FieldError> errors) {
 		String email = command.email() == null ? null : checkedEmail(command.email(), errors);
 		Set<String> roles = null;
@@ -272,10 +210,7 @@ final class UserAdminService {
 		return new UserChange(command.names(ChangeCommand.EMAIL), email, roles, locked);
 	}
 
-	/**
-	 * The names of the changed fields for the log line, and the new roles and lock state, which name no person. The new
-	 * email is not in the line.
-	 */
+	/** For the log, so without the new email. */
 	private static String changedFields(UserChange change) {
 		List<String> fields = new ArrayList<>();
 		if (change.changesEmail()) {
@@ -290,7 +225,6 @@ final class UserAdminService {
 		return String.join(", ", fields);
 	}
 
-	/** @return the username, or {@code null} after an error for the field {@value MakeCommand#USERNAME} */
 	private static String usernameOf(MakeCommand command, List<FieldError> errors) {
 		if (command.username() == null) {
 			errors.add(new FieldError(MakeCommand.USERNAME, FieldProblem.MISSING_FIELD));
@@ -305,20 +239,14 @@ final class UserAdminService {
 		}
 	}
 
-	/** @return the email as the command gives it, or {@code null} without an email or after an error */
 	private static String emailOf(MakeCommand command, List<FieldError> errors) {
 		return command.email() == null ? null : checkedEmail(command.email(), errors);
 	}
 
-	/**
-	 * @return the roles of the command, the default role for a command without roles, or {@code null} after an error for
-	 *         the field {@value MakeCommand#ROLES}
-	 */
 	private static Set<String> rolesOf(MakeCommand command, List<FieldError> errors) {
 		return command.roles() == null ? DEFAULT_ROLES : checkedRoles(command.roles(), errors);
 	}
 
-	/** @return the email, or {@code null} after an error for the field {@value MakeCommand#EMAIL} */
 	private static String checkedEmail(String email, List<FieldError> errors) {
 		if (!EmailForm.hasForm(email)) {
 			errors.add(new FieldError(MakeCommand.EMAIL, FieldProblem.WRONG_FORM));
@@ -327,10 +255,6 @@ final class UserAdminService {
 		return email;
 	}
 
-	/**
-	 * @param roles the roles of the body, in which a role that is no text is {@code null}
-	 * @return the roles, or {@code null} after an error for the field {@value MakeCommand#ROLES}
-	 */
 	private static Set<String> checkedRoles(List<String> roles, List<FieldError> errors) {
 		if (!roles.stream().allMatch(role -> role != null && Roles.ALL.contains(role))) {
 			errors.add(new FieldError(MakeCommand.ROLES, FieldProblem.UNKNOWN_ROLE));

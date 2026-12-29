@@ -7,16 +7,6 @@ import java.util.Optional;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.auth.rolemap.RoleMap;
 
-/**
- * An OIDC provider of the setting, with the values that the endpoints of a login use.
- *
- * @param clientSecret the reference of the client secret in the secret storage, never the client secret; {@code null}
- *                     when the item has none
- * @param emailLink    the email-link option: an ID token with a verified email may log in as the OpenCelium user with
- *                     that email; {@code false} when the item does not give the option
- * @param groupClaim   the name of the claim of the ID token that holds the groups of the person; {@code null} when the
- *                     item has no role mapping
- */
 record OidcProvider(String issuerUrl, String clientId, SecretReference clientSecret, boolean emailLink,
 		String groupClaim, RoleMap roleMap) {
 

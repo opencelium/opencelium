@@ -24,39 +24,6 @@ import io.opencelium.core.user.OidcUserService;
 import io.opencelium.core.user.UserAccount;
 import io.opencelium.core.user.UserLockedException;
 
-/**
- * Completes an OIDC login at the answer of the IdP: it reads and deletes the login record of the state, gets the ID
- * token for the code of the IdP and checks it, finds or makes the OpenCelium user of the ID token, starts a session
- * and issues its login code. A refused answer starts no session.
- * <p>
- * The checks run in this order, and the first that fails gives the error:
- * <ol>
- * <li>The deployment mode must have the OIDC login strategy, and the provider ID must have the form of one and name an
- * OIDC provider: else {@code unknown-provider}. In the cloud mode core reads no setting and no tenant document, and it
- * makes no request to an IdP.</li>
- * <li>The state must have the form of a state that core makes, and it must name a login record of that OIDC provider,
- * which core reads and deletes in 1 operation, and the login must not have ended: else {@code login-expired}. A state of
- * another form causes no read of the database. A second answer finds no record. The record of another OIDC provider
- * stays.</li>
- * <li>The answer must have no error and must have a code: else {@code idp-error}.</li>
- * <li>A read of the discovery document must not have failed less than 10 seconds ago: else {@code idp-error}.</li>
- * <li>The login must get a place, because only a limited number of logins waits for an IdP at the same time: else
- * {@code idp-busy}. The login record is used up, so the person starts the login again.</li>
- * <li>The read of the discovery document, the token request and the request of the public keys must succeed: else
- * {@code idp-error}.</li>
- * <li>The ID token must pass its checks: else {@code invalid-id-token}.</li>
- * <li>The OpenCelium user of the ID token must not be locked: else {@code user-locked}. The user comes from the OIDC
- * link, or from the verified email when the OIDC provider has the email-link option.</li>
- * <li>A new OpenCelium user with the verified email of the ID token must not take the email of another OpenCelium user:
- * else {@code email-taken}.</li>
- * </ol>
- * An OIDC provider with role mapping also gives the roles of the groups of the ID token to the user feature, which sets
- * the roles of the OpenCelium user; the session of the login has the roles that the OpenCelium user has after that.
- * Each refusal writes 1 line to the log with the code and a fixed reason. The line names the provider ID only after the
- * check of its form, and it never has the state, the code, a token, the nonce, the PKCE verifier, the client secret or a
- * part of an answer of the IdP. Core reads the client secret from the secret provider just before the token request,
- * and zeroes its bytes after it, also when the request fails.
- */
 @Service
 class OidcLoginCompletion {
 
@@ -98,11 +65,6 @@ class OidcLoginCompletion {
 		this.clock = clock;
 	}
 
-	/**
-	 * @param state       the state of the answer, or {@code null} when the answer has none
-	 * @param code        the code of the IdP, or {@code null} when the answer has none
-	 * @param error       the error code of the IdP, or {@code null} when the answer has none
-	 */
 	OidcLoginOutcome complete(String providerId, String state, String code, String error, String redirectUri) {
 		return switch (mode) {
 			case SELF_HOST -> completeInSelfHost(providerId, state, code, error, redirectUri);
@@ -130,10 +92,12 @@ class OidcLoginCompletion {
 			return refuse(OidcLoginError.LOGIN_EXPIRED,
 					"the state of the answer names no login of the OIDC provider " + providerId + ".");
 		}
+		// The TTL index removes a record only some time after its end.
 		if (!clock.instant().isBefore(login.get().expiresAt())) {
 			return refuse(OidcLoginError.LOGIN_EXPIRED,
 					"the login of the OIDC provider " + providerId + " ended before the answer.");
 		}
+		// The log does not show the error code: it is a value of the request.
 		if (error != null) {
 			return refuse(OidcLoginError.IDP_ERROR,
 					"the IdP of the OIDC provider " + providerId + " answered with an error.");
@@ -177,10 +141,6 @@ class OidcLoginCompletion {
 				sessions.startForLoginCode(authenticated, login.get().loginVerifierHash()));
 	}
 
-	/**
-	 * The person of the ID token that the IdP gives for the code. This part of the login has each request to the IdP: the
-	 * read of the discovery document, the token request and the request of the public keys.
-	 */
 	private Person personOf(OidcProvider provider, String providerId, OidcLoginRecord login, String code,
 			String redirectUri) {
 		OidcDiscoveryDocument document = discovery.discover(providerId, provider.issuerUrl());
@@ -200,10 +160,6 @@ class OidcLoginCompletion {
 		}
 	}
 
-	/**
-	 * The OpenCelium user of the ID token. A provider with role mapping gives the roles of the groups of the person, so
-	 * that the user feature sets them; a provider without it gives none, and the user keeps its roles.
-	 */
 	private UserAccount userOf(OidcProvider provider, String providerId, OidcIdentity identity, MappedRoles roles) {
 		if (roles == null) {
 			return provider.emailLink() ? users.findOrCreateByOidcLinkOrEmail(providerId, identity)
@@ -213,17 +169,12 @@ class OidcLoginCompletion {
 				: users.findOrCreateByOidcLink(providerId, identity, roles);
 	}
 
-	/** The refusal of the answer and the line of the log. The reason is a fixed text, or the message of an error. */
 	private static OidcLoginOutcome refuse(OidcLoginError error, String reason) {
 		log.info("The answer of an OIDC login is refused with the code " + error.code() + ": " + reason);
 		return new OidcLoginOutcome.Refused(error);
 	}
 
-	/**
-	 * The person of a checked ID token.
-	 *
-	 * @param roles the roles of the groups of the person, or {@code null} for an OIDC provider without role mapping
-	 */
+	/** {@code roles} is {@code null} without role mapping: an OpenCelium user that exists then keeps its roles. */
 	private record Person(OidcIdentity identity, MappedRoles roles) {
 
 	}

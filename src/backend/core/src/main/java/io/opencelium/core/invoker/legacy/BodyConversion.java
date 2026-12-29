@@ -9,29 +9,6 @@ import io.opencelium.common.invoker.ValueType;
 import io.opencelium.core.invoker.model.WarningCode;
 import io.opencelium.core.invoker.model.XmlElement;
 
-/**
- * The conversion of the old element {@code body} of a request or of a response.
- * <ul>
- * <li>The media type {@code contentType} comes from the item {@code Content-Type} of the old header, when it has a text.
- * Else the attribute {@code format} gives it: {@code json}, {@code xml}, {@code text} and
- * {@code x-www-form-urlencoded} give {@code application/json}, {@code application/xml}, {@code text/plain} and
- * {@code application/x-www-form-urlencoded}, and a body without {@code format}, or with an empty one, gets
- * {@code application/json}. A {@code format} that is none of these gives no media type, so that the check names the
- * missing attribute: the converter does not guess a media type.</li>
- * <li>The attributes {@code format} and {@code data} go away. The attribute {@code type} stays when it is {@code object} or
- * {@code array}, and a text or binary body has no type. {@code data="graphql"} gives {@code graphql="true"} to a request
- * body, and a response body is no GraphQL body. The top-level field {@code query} of a GraphQL request body loses a
- * type other than {@code string}, which {@link FieldConversion} does.</li>
- * <li>A body with a text or binary media type loses its fields, with 1 warning {@code body-fields-removed} at the old
- * body, and the removed fields give no other warning. The invoker format has no fields in such a body, so the converted
- * body has the media type only. A child element of the old body that is no field stays, so that the check names it.</li>
- * <li>An old body without a child element and without a text gives no body.</li>
- * <li>{@link FieldConversion} converts the fields. A body of the type {@code array} has the child fields in its
- * {@code items}. The text of a body stays on the converted body, also the text of an array, which the check examines,
- * because a body of the invoker format has no text. Only the text of an array field gives indexed fields.</li>
- * </ul>
- * A conversion makes 1 object: it holds the names of the items of its file.
- */
 final class BodyConversion {
 
 	private static final String BODY = "body";
@@ -62,11 +39,6 @@ final class BodyConversion {
 		this.limit = limit;
 	}
 
-	/**
-	 * @param mediaType the text of the old header item {@code Content-Type}; {@code null} when the header has none
-	 * @return the element {@code body} of the converted invoker, incomplete when the count passed the size limit;
-	 *         {@code null} when the old body has no child element and no text
-	 */
 	XmlElement convert(XmlElement old, String oldPath, String mediaType, boolean request) {
 		if (!old.hasText() && old.children().isEmpty()) {
 			return null;
@@ -119,7 +91,6 @@ final class BodyConversion {
 		return body.text(old.text()).build();
 	}
 
-	/** @return the name of an attribute of an old body in the converted one; {@code null} drops the attribute */
 	private static String convertedAttribute(String attribute) {
 		return switch (attribute) {
 			case FORMAT, DATA, InvokerFormat.TYPE_ATTRIBUTE -> null;
@@ -127,7 +98,6 @@ final class BodyConversion {
 		};
 	}
 
-	/** The values of the attribute {@code format} of an old body, and the media type that each gives. */
 	private enum Format {
 
 		JSON("json", "application/json"),
@@ -147,11 +117,7 @@ final class BodyConversion {
 			this.mediaType = mediaType;
 		}
 
-		/**
-		 * @param format the value of the attribute {@code format}; {@code null} when the body has none
-		 * @return the media type of the format; the media type of JSON for no format or an empty one; {@code null} for
-		 *         another format
-		 */
+		/** Gives {@code null} for an unknown format and does not guess: the check then names the missing media type. */
 		static String mediaTypeOf(String format) {
 			if (format == null || format.isEmpty()) {
 				return JSON.mediaType;

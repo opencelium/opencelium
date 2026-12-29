@@ -10,9 +10,6 @@ import org.springframework.stereotype.Service;
 import io.opencelium.core.user.UserIdMatch;
 import io.opencelium.core.user.UsernameLookup;
 
-/**
- * The {@link UsernameLookup} of the user documents. It reads only the user IDs, the usernames and the emails.
- */
 @Service
 class StoredUsernameLookup implements UsernameLookup {
 

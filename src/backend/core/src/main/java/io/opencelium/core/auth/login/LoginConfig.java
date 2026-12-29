@@ -10,7 +10,6 @@ import io.opencelium.core.auth.ldap.LdapLoginStrategy;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.user.UserService;
 
-/** The login strategies of the deployment mode of core, and the open endpoint of the login. */
 @Configuration(proxyBeanMethods = false)
 class LoginConfig {
 
@@ -21,7 +20,6 @@ class LoginConfig {
 				ldapLoginStrategy.authenticationProvider());
 	}
 
-	/** The login needs no session JWT: the person has no session yet. */
 	@Bean
 	OpenEndpoint loginEndpoint() {
 		return new OpenEndpoint(HttpMethod.POST, LoginController.PATH);

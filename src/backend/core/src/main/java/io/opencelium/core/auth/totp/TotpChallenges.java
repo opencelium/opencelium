@@ -10,16 +10,6 @@ import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 
-/**
- * Makes the TOTP challenges of the local logins whose password was correct, and finds them again at the end of the
- * login. A TOTP challenge is 32 random bytes of {@link SecureRandom} in the base64url form without padding. It is a
- * random value and no key material, and the SHA-256 hash that the challenge record holds uses no key. A person who
- * reads the database thus has no TOTP challenge to give back.
- * <p>
- * A TOTP challenge lives for {@link TotpChallengeRecord#LIFE}. MongoDB removes a record only approximately each 60
- * seconds after its end, so {@link #find} compares the end with the clock of the application. A TOTP challenge has 1
- * use: of 2 calls of {@link #use} for 1 TOTP challenge, only 1 succeeds.
- */
 @Component
 public final class TotpChallenges {
 
@@ -36,7 +26,6 @@ public final class TotpChallenges {
 		this.clock = clock;
 	}
 
-	/** Keeps a challenge record for the user of a login whose password was correct. */
 	public String issue(String tenantId, String userId) {
 		byte[] bytes = new byte[RANDOM_BYTES];
 		random.nextBytes(bytes);
@@ -46,29 +35,19 @@ public final class TotpChallenges {
 		return totpChallenge;
 	}
 
-	/**
-	 * @return the challenge record of the current tenant; nothing when no challenge record has the hash of the TOTP
-	 *         challenge, or when the TOTP challenge reached its end
-	 */
+	/** The TTL index removes a record only some time after its end. */
 	Optional<TotpChallengeRecord> find(String totpChallenge) {
 		return records.findByHash(hashOf(totpChallenge)).filter(found -> clock.instant().isBefore(found.expiresAt()));
 	}
 
-	/** Uses the TOTP challenge of the challenge record: deletes the record in 1 operation of the database. */
 	boolean use(TotpChallengeRecord challenge) {
 		return records.deleteByHash(challenge.challengeHash());
 	}
 
-	/**
-	 * Ends each open TOTP challenge of the user of the current tenant: deletes their challenge records. The login with a
-	 * TOTP challenge of such a record then gets the refusal for an unknown TOTP challenge, also when its code is correct.
-	 * A user without a TOTP challenge is no error.
-	 */
 	void endAllOfUser(String userId) {
 		records.deleteAllOfUser(userId);
 	}
 
-	/** The SHA-256 hash of the UTF-8 bytes of the TOTP challenge in the base64url form without padding. */
 	private static String hashOf(String totpChallenge) {
 		try {
 			byte[] hash = MessageDigest.getInstance("SHA-256").digest(totpChallenge.getBytes(StandardCharsets.UTF_8));

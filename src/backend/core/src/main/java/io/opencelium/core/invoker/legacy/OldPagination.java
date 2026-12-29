@@ -10,27 +10,6 @@ import java.util.Set;
 
 import io.opencelium.core.invoker.model.XmlElement;
 
-/**
- * An old element {@code pagination}, read for the conversion. Its child elements have 3 roles:
- * <ul>
- * <li>An element {@code offset}, {@code page}, {@code cursor} or {@code link} gives the paging kind. A pagination has
- * a form in the invoker format only with exactly 1 of them.</li>
- * <li>The elements {@code result}, {@code size} and {@code has_more} give the paths in the response of a page with
- * their attribute {@code ref}. A pagination has a form only when its first {@code result} has a {@code ref}, because
- * the page array is necessary for each paging kind. The first element with a name gives the path.</li>
- * <li>Each other element is a part of the request: its name is a placeholder <code>@{name}</code> in the request of the
- * operation, and its text is the default value of the place of that placeholder.</li>
- * </ul>
- * The text of an element is the default value at the place of its placeholder, with the brace rule of every default
- * value: each opening brace that starts no placeholder of an item becomes <code>\{</code>. An empty {@code offset},
- * {@code page} and {@code limit} give 0, which is a start value and a page size that a request can send, and another
- * empty element gives no default value. The path of the response loses the prefix {@code response.} of the old format, so
- * {@code response.body.$.items} becomes {@code body.$.items}, and a path without the prefix stays as it is, so that
- * the check names it.
- * <p>
- * The class holds no state that changes after the constructor, so 1 old pagination of the root element serves all
- * operations that use it.
- */
 final class OldPagination {
 
 	private static final Set<String> KINDS = Set.of("offset", "page", "cursor", "link");
@@ -133,13 +112,6 @@ final class OldPagination {
 		return kinds.getFirst().name();
 	}
 
-	/**
-	 * @return the child elements that are no element of a paging kind and no element with a path of the response: each
-	 *         is a part of the request. They are grouped by name, in the order of the first element of each name, and the
-	 *         elements of 1 name are in the order of the file. A request has a place for a name, so a caller decides a
-	 *         name once and not an element of the name once, and an old pagination with many elements of 1 name costs 1
-	 *         step for each operation. The map and its lists are views that nobody can change.
-	 */
 	Map<String, List<XmlElement>> requestPartGroups() {
 		return requestPartGroups;
 	}
@@ -148,25 +120,18 @@ final class OldPagination {
 		return valuesView;
 	}
 
-	/**
-	 * @return the path of the next cursor or the next URL: the {@code ref} of {@code cursor} or {@code link}; {@code null}
-	 *         for another paging kind and for an element without a {@code ref}, and for a pagination without a form
-	 */
 	String next() {
 		return next;
 	}
 
-	/** @return the path of the page array: the {@code ref} of {@code result}; {@code null} without a form */
 	String items() {
 		return items;
 	}
 
-	/** @return the path of the size of the full list: the {@code ref} of {@code size}; {@code null} when there is none */
 	String total() {
 		return total;
 	}
 
-	/** @return the path of the flag of more pages: the {@code ref} of {@code has_more}; {@code null} when there is none */
 	String more() {
 		return more;
 	}
@@ -177,7 +142,6 @@ final class OldPagination {
 		return new DefaultValue(text, SizeLimit.bytesOf(text));
 	}
 
-	/** @return the path without the prefix of the old format; {@code null} for no {@code ref} */
 	private static String responsePath(String ref) {
 		if (ref == null) {
 			return null;
@@ -185,10 +149,7 @@ final class OldPagination {
 		return ref.startsWith(RESPONSE_PREFIX) ? ref.substring(RESPONSE_PREFIX.length()) : ref;
 	}
 
-	/**
-	 * The default value that a place gets, with its bytes in UTF-8, which the class computes once, because a text can
-	 * have millions of characters and a request can have many places for it.
-	 */
+	/** The bytes are counted 1 time: a text can have millions of characters, and a request many places for it. */
 	record DefaultValue(String text, long bytes) {
 
 	}

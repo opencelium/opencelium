@@ -28,25 +28,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-/**
- * The endpoints of the access of an invoker. Each makes 1 call of the share service, which holds the rules, with the
- * invoker service as the shared resource, and changes the result into a response. A session JWT is sufficient, and
- * the access level {@code admin} on the invoker is necessary.
- * <p>
- * The read and the change of 1 ACL entry have the same response, with the status code 200, the field {@code owner} with
- * the username of the owner, and the field {@code entries}: 1 item for each ACL entry, with the field {@code user} and
- * the username, or the field {@code everyone} with the value {@code true}, and the field {@code level} in lower case. An
- * item shows only a username. An invoker key that no invoker has, and the key of an invoker that the OpenCelium user
- * has no access to, give the same response, the error {@code invoker-not-found}. The methods catch no exception: an
- * access level that is too low leaves them as the refusal of the access control, and the access-denied handler of the
- * security chain answers it with the status code 403.
- * <p>
- * The change of 1 ACL entry is a {@code PUT} request with the body {@code {"user": "<username or email>", "level":
- * "<level>"}} or, for each OpenCelium user of the tenant, {@code {"everyone": true, "level": "<level>"}}, and no header
- * {@code If-Match}. The method reads the body itself, whatever its media type is, and the
- * service reads it only after it examined the access, so a body error does not show to an OpenCelium user without
- * access. A request that core refuses gets the error of the refusal with the status code 400 or 404.
- */
 @RestController
 @Tag(name = "Invoker access", description = "The ACL of an invoker: the access levels of other OpenCelium users on it."
 		+ " The access levels are view, edit, delete and admin, each with the rights of the levels before it. The"
@@ -118,7 +99,6 @@ class InvokerAccessController {
 		};
 	}
 
-	/** The body of the response. Each field is in the body, also {@code owner} when it is {@code null}. */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "InvokerAccess", description = "The access of an invoker.")
 	record AccessResponse(@Schema(description = "The username of the owner, or null when the owner does not exist any"
@@ -129,18 +109,14 @@ class InvokerAccessController {
 			return new AccessResponse(view.owner(), view.entries().stream().map(EntryResponse::of).toList());
 		}
 
-		/** Without the username: Spring writes the body of a response to the log. */
 		@Override
 		public String toString() {
+			// Without the username: Spring writes the body of a response to the log.
 			return "AccessResponse[entries=" + entries.size() + "]";
 		}
 
 	}
 
-	/**
-	 * An ACL entry in the JSON form: {@code user} is only in the item of an entry for 1 OpenCelium user, and
-	 * {@code everyone} is only in the item of an entry for each OpenCelium user of the tenant.
-	 */
 	@Schema(name = "InvokerAccessEntry", description = "An ACL entry: only the field user or only the field everyone,"
 			+ " and the field level.")
 	record EntryResponse(
@@ -154,15 +130,14 @@ class InvokerAccessController {
 			return new EntryResponse(entry.user(), entry.everyone(), entry.level().name().toLowerCase(Locale.ROOT));
 		}
 
-		/** Without the username: Spring writes the body of a response to the log. */
 		@Override
 		public String toString() {
+			// Without the username: Spring writes the body of a response to the log.
 			return "EntryResponse[everyone=" + everyone + ", level=" + level + "]";
 		}
 
 	}
 
-	/** The form of the body of a change of 1 ACL entry in the OpenAPI document; the share service reads the body. */
 	@Schema(name = "InvokerAccessChange", description = "The change of 1 ACL entry.")
 	record AccessForm(
 			@Schema(description = "The username or the email of 1 OpenCelium user of the tenant.") String user,

@@ -4,109 +4,42 @@ import java.util.List;
 import java.util.Optional;
 
 import io.opencelium.common.secret.SecretReference;
-import io.opencelium.core.tenant.NoCurrentTenantException;
 
 /**
- * Changes the TOTP state of a user of the current tenant: the setup, the use of a code and the TOTP block. Each change
- * is 1 conditional update of the user document. Each operation stops with {@link NoCurrentTenantException} without a
- * current tenant.
+ * No operation deletes a secret. The caller deletes after {@code true} the secrets that the user document no longer
+ * names, after {@code false} the new ones that it made for the call, and after an exception none: the write can have
+ * changed the user.
  */
 public interface UserTotpService {
 
-	/**
-	 * Whether the user of the current tenant still holds the TOTP secret with this secret reference, in a setup or with
-	 * TOTP on. A caller whose read of that secret failed asks it, to tell a TOTP secret that another request deleted
-	 * after the caller read the user from another cause of the failure.
-	 */
 	boolean holdsTotpSecret(String userId, SecretReference secret);
 
-	/**
-	 * Starts a TOTP setup of a local user of the current tenant: the user document holds the secret reference of the new
-	 * TOTP secret in an unconfirmed TOTP setup. The change is 1 conditional update. It does nothing for a user that is
-	 * not a local user, and for a user whose TOTP data is not the data that the caller read, for example because a
-	 * second setup of the same user ran at the same time. The caller deletes the replaced secret after a change, and
-	 * the new secret after no change.
-	 *
-	 * @param replaced the secret reference of the unconfirmed setup that the caller read, or {@code null} when the user
-	 *                 had no TOTP data
-	 */
+	/** {@code replaced} is {@code null} for a user without TOTP data. */
 	boolean startTotpSetup(String userId, SecretReference replaced, SecretReference secret);
 
-	/**
-	 * Turns on TOTP for a user of the current tenant whose TOTP setup is unconfirmed: the user document holds the secret
-	 * references of the recovery codes and the time step of the accepted TOTP code, and the state is on. The change is 1
-	 * conditional update. It does nothing for a user without an unconfirmed setup, and for a user whose setup has
-	 * another TOTP secret than the one that the caller read, for example because a second setup or a second
-	 * confirmation of the same user ran at the same time. The caller deletes the secrets of the recovery codes after no
-	 * change.
-	 */
 	boolean turnOnTotp(String userId, SecretReference setupSecret, List<SecretReference> recoveryCodes, long timeStep);
 
-	/**
-	 * Accepts the time step of a TOTP code for a user of the current tenant who has TOTP on: the user document holds the
-	 * time step as its last accepted one, and the wrong-code count of the TOTP block is 0. The change is 1 conditional
-	 * update. It does nothing when the time step is not later than the last accepted one, so core accepts each TOTP code
-	 * 1 time, also when 2 requests with the same code run at the same time. It does nothing for a user without TOTP on,
-	 * for a user whose TOTP secret is not the one that the caller compared the TOTP code with, so that a TOTP code of an
-	 * old TOTP secret cannot pass after the user got a new one, and for a user whose TOTP block is on.
-	 */
 	boolean useTotpTimeStep(String userId, SecretReference comparedSecret, long timeStep);
 
-	/**
-	 * Uses a recovery code of a user of the current tenant who has TOTP on: the user document no longer holds its secret
-	 * reference, and the wrong-code count of the TOTP block is 0. The change is 1 conditional update. It does nothing
-	 * when the user no longer holds the secret reference, so that a recovery code has 1 use, also when 2 requests with
-	 * the same recovery code run at the same time. It does nothing for a user without TOTP on and for a user whose TOTP
-	 * block is on. The caller deletes the secret of the recovery code after a change.
-	 */
 	boolean useRecoveryCode(String userId, SecretReference recoveryCode);
 
-	/**
-	 * Turns off TOTP for a user of the current tenant who has TOTP on: the user document holds no TOTP data, so it holds
-	 * no TOTP block either, and a new setup starts the count of the wrong codes at 0. The change is 1 conditional update.
-	 * It does nothing when the time step is not later than the last accepted one, so core accepts each TOTP code 1 time,
-	 * also when 2 requests with the same code run at the same time. It does nothing for a user without TOTP on, for a user
-	 * whose TOTP secret is not the one that the caller compared the TOTP code with, and for a user whose TOTP block is
-	 * on. The caller deletes the secrets of the TOTP data that it read after a change.
-	 */
 	boolean turnOffTotpWithTimeStep(String userId, SecretReference comparedSecret, long timeStep);
 
-	/**
-	 * Turns off TOTP for a user of the current tenant who has TOTP on, like {@link #turnOffTotpWithTimeStep}, for a
-	 * recovery code. The change does nothing when the user no longer holds the secret reference of the recovery code, so
-	 * that a recovery code has 1 use, also when 2 requests with the same recovery code run at the same time.
-	 */
 	boolean turnOffTotpWithRecoveryCode(String userId, SecretReference comparedSecret, SecretReference recoveryCode);
 
 	/**
-	 * Takes an attempt of a user of the current tenant who has TOTP on, before core compares a code of the user, in the
-	 * TOTP block of the user ({@link TotpBlock}). The attempt counts as a wrong code until a correct code sets the count
-	 * to 0, and it is the only check of the block: a request that gets no attempt compares no code. The request gets no
-	 * attempt during a block, and when the count is at the limit, which starts a block, so core compares at most the
-	 * limit of codes of the user before a block, also when the requests run at the same time. The change is 1
-	 * conditional update on the TOTP block that the call read, tried again after a change of another request.
-	 *
-	 * @return the state of the TOTP block that holds the attempt, for {@link #endTotpAttemptWithWrongCode}; empty when
-	 *         the request gets no attempt
+	 * For a user with TOTP on, before the comparison of each code: a request without an attempt compares none, else the
+	 * limit would not hold for requests at the same time. The attempt counts as a wrong code until a correct code sets
+	 * the count to 0. The confirmation of a setup takes no attempt.
 	 */
 	Optional<TotpBlock> takeTotpAttempt(String userId, int limit);
 
 	/**
-	 * Ends an attempt with a wrong code: a TOTP code or a recovery code that is not correct, or a correct one that the
-	 * update of its use refused. The count of the attempt is already in the TOTP block, so a wrong code below the limit
-	 * writes nothing. The wrong code of the attempt that reached the limit writes the start of the block, in 1 update that
-	 * can overwrite a newer TOTP block. Thus of wrong codes that run at the same time, only 1 starts the block.
-	 *
-	 * @param attempt the state that {@link #takeTotpAttempt} gave the request, not a new read
+	 * {@code attempt} is the result of {@link #takeTotpAttempt} and not a new read: of wrong codes at the same time,
+	 * only the one with the last attempt starts the block.
 	 */
 	boolean endTotpAttemptWithWrongCode(String userId, TotpBlock attempt, int limit);
 
-	/**
-	 * Sets the wrong-code count of the TOTP block of a user of the current tenant to 0, for a correct code that core
-	 * refuses for another reason than the code, for example a locked user: the attempt of the request does not stay
-	 * counted as a wrong code. The change is 1 conditional update. It does nothing for a user without TOTP on and for a
-	 * user whose TOTP block is on.
-	 */
 	boolean resetWrongTotpCodes(String userId);
 
 }

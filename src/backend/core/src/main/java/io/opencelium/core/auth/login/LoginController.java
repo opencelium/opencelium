@@ -27,26 +27,6 @@ import io.opencelium.core.auth.login.LoginResult.Refusal;
 import io.opencelium.core.auth.session.TokenResponse;
 import io.opencelium.core.config.ApiPath;
 
-/**
- * The endpoint of the login of an OpenCelium user with a name and a password; the name is a username or an email. The
- * login service compares them ({@link LoginService}). A correct pair starts a session, and the response holds its
- * session JWT and its refresh token. A user with TOTP on starts no session with the password: the response holds only
- * a TOTP challenge, which the HTTP client gives back with a TOTP code at the end of the login. A wrong password gets
- * the same response with TOTP on and off. A refused login gets an error response with a code ({@link AuthError}):
- * <ul>
- * <li>A wrong name and a wrong password get the same response, so that it does not show which names exist.</li>
- * <li>A locked user gets a response of its own only with the correct password.</li>
- * <li>An LDAP login that no LDAP server answers gets a response of its own, with no server URL.</li>
- * <li>An LDAP login that got no place, because others still wait for the LDAP servers, gets a response of its own.</li>
- * <li>A first LDAP login whose LDAP account has the username or the email of another user gets a response of its own
- * for each, only with the correct LDAP password. The response names neither value.</li>
- * <li>A body that is not JSON, without a name or a password, or with a field longer than
- * {@value AuthError#MAX_LENGTH} characters gets the response of a bad request. The security chain refuses a body above
- * {@value AuthError#MAX_BODY_BYTES} bytes before the login.</li>
- * </ul>
- * Each refused login writes 1 line to the log with the code and the reason, never with the name or the password: a
- * person can type a password into the field of the name.
- */
 @RestController
 @Tag(name = LoginController.TAG, description = "The login of an OpenCelium user with a name and a password, without"
 		+ " TOTP or as the first step of a login with TOTP.")
@@ -105,10 +85,6 @@ final class LoginController {
 		};
 	}
 
-	/**
-	 * A login that the login strategies refused: the response of a locked user, of no LDAP server that answers, of an
-	 * LDAP login without a place, of a username or an email that another user has, or of a wrong name or password.
-	 */
 	private static ResponseEntity<ProblemDetail> refuse(Refusal refusal) {
 		AuthError error = switch (refusal) {
 			case USER_LOCKED -> AuthError.USER_LOCKED;
@@ -122,12 +98,7 @@ final class LoginController {
 		return error.response();
 	}
 
-	/**
-	 * A login body that is not JSON, also a body of another content type such as a form, that lacks the name or the
-	 * password, or that has a field longer than {@value AuthError#MAX_LENGTH} characters. The log line names no value
-	 * of the body. The default handler of Spring logs these errors with the refused value, and the value can be a
-	 * password.
-	 */
+	/** The default handler of Spring logs the refused value, which can be a password. */
 	@ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
 			HttpMediaTypeNotSupportedException.class})
 	ResponseEntity<ProblemDetail> refuseTheBody() {
@@ -135,7 +106,6 @@ final class LoginController {
 		return AuthError.BAD_REQUEST.response();
 	}
 
-	/** A fixed text for each refusal, for the log: it holds no value of the request. */
 	private static String reasonOf(Refusal refusal) {
 		return switch (refusal) {
 			case USER_LOCKED -> "the OpenCelium user is locked";
@@ -149,15 +119,14 @@ final class LoginController {
 		};
 	}
 
+	/** Without the name: a person can type a password into the field of the name. */
 	private static void logRefusal(AuthError error, String reason) {
 		log.info("A login failed with the code " + error.code() + ": " + reason + ".");
 	}
 
 	/**
-	 * The response to the correct password of a user with TOTP on.
-	 *
-	 * @param totpChallenge the TOTP challenge; {@link #toString()} does not show it, because Spring writes the body of a
-	 *                      response to the log at the level DEBUG
+	 * {@link #toString()} masks the TOTP challenge, because Spring writes the body of a response to the log at the
+	 * level DEBUG.
 	 */
 	@Schema(description = "The first step of a login with TOTP: the password is correct, and the session starts only"
 			+ " after a TOTP code.")
@@ -172,8 +141,8 @@ final class LoginController {
 	}
 
 	/**
-	 * @param password the password; {@link #toString()} shows neither value, because a person can type a password into
-	 *                 the field of the name
+	 * {@link #toString()} masks also the name: a person can type a password into the field of the name, and Spring
+	 * writes the body of a request to the log at the level DEBUG.
 	 */
 	@Schema(description = "The name and the password of the login.")
 	record LoginRequest(

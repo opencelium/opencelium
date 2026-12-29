@@ -6,11 +6,6 @@ import io.opencelium.common.invoker.InvokerFormat.Child;
 import io.opencelium.common.invoker.InvokerFormat.Element;
 import io.opencelium.common.invoker.InvokerFormat;
 
-/**
- * The element paths of the check result, in the XPath form. The structure check and the rule sets write each path with
- * the same methods, so a path has 1 form: a position from 1 marks a child element that the format permits more than 1
- * time at its place, and {@code @name} marks an attribute.
- */
 public final class ElementPaths {
 
 	private ElementPaths() {
@@ -24,14 +19,6 @@ public final class ElementPaths {
 		return repeats ? parentPath + "/" + childName + "[" + position + "]" : parentPath + "/" + childName;
 	}
 
-	/**
-	 * The path of 1 element of a tree whose structure is correct. The search goes from the root to the element and at
-	 * each level it takes the child element that holds the element: the last child that starts at or before the element
-	 * in the file, found by a binary search on the order of the start tags. So it visits only the elements on the way,
-	 * and it writes the paths of those elements only. The cost is the depth of the element, and for each level the
-	 * logarithm of the number of children and a count of the earlier children with the same name. The description of
-	 * each child is the one that its parent gives it, for example the operation in the element {@code authentication}.
-	 */
 	public static String of(InvokerFormat format, XmlElement root, XmlElement target) {
 		String path = "/" + root.name();
 		Element description = format.rootElement();
@@ -51,7 +38,6 @@ public final class ElementPaths {
 		return path;
 	}
 
-	/** @return the index of the last child whose order is at most the given order; -1 when there is none */
 	private static int lastStartingAtOrBefore(List<XmlElement> children, int order) {
 		int low = 0;
 		int high = children.size() - 1;

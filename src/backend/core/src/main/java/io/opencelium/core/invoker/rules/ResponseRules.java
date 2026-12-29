@@ -8,18 +8,6 @@ import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Response;
 import io.opencelium.core.invoker.model.CheckErrorCode;
 
-/**
- * The rules of the responses of an operation and of an authentication step:
- * <ul>
- * <li>A status is an HTTP status code from {@code 100} to {@code 599}, a range from {@code 1XX} to {@code 5XX}, or
- * {@code default}. The check is exact: the digits are ASCII digits, the range ends with the upper-case {@code XX},
- * and a status has no white space and no leading zero.</li>
- * <li>Only a response for a success status, {@code 200} to {@code 299} or {@code 2XX}, or for {@code default} has error
- * conditions. Each error condition of another response has its own error. An error condition of a response with an
- * incorrect status gets no such error, because it is not known whether the response permits error conditions. The
- * other errors of each error condition are the task of {@link ErrorConditionRules}.</li>
- * </ul>
- */
 final class ResponseRules implements RuleSet {
 
 	private static final String STATUS = "status";
@@ -28,7 +16,6 @@ final class ResponseRules implements RuleSet {
 
 	private static final String RANGE_END = "XX";
 
-	/** The length of a status code and of a range: 1 digit, then 2 digits or {@code XX}. */
 	private static final int CODE_LENGTH = 3;
 
 	@Override
@@ -46,7 +33,6 @@ final class ResponseRules implements RuleSet {
 			errors.add(response, STATUS, CheckErrorCode.INVALID_STATUS);
 			return;
 		}
-		// The list is null when the response has no error condition.
 		List<ErrorCondition> conditions = response.errorIfs();
 		if (conditions != null && !permitsErrorConditions(status)) {
 			for (ErrorCondition condition : conditions) {

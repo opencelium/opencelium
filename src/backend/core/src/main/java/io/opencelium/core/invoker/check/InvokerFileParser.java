@@ -19,24 +19,11 @@ import io.opencelium.core.invoker.model.CheckError;
 import io.opencelium.core.invoker.model.CheckErrorCode;
 import io.opencelium.core.invoker.model.XmlElement;
 
-/**
- * The XML reader of an invoker file. It reads the file in 1 pass: it refuses a document type definition, reads no
- * external entity or resource, stops at an element deeper than 64 levels, and builds the element tree. The result is
- * the tree or the 1 error that stopped the read.
- * <p>
- * The reader stops at the first error, so a file has 1 error at most. The line of an error is the line where the
- * reader stands when it finds the error: for an element, that is the line where its start tag ends. The text of an
- * exception of the XML parser can name a part of the file, for example an element or an entity, so only the line
- * number of the exception is used, and the text goes nowhere. The tree makes no judgment: an element that the invoker
- * format does not know is in the tree too.
- */
 @Component
 class InvokerFileParser {
 
-	/** The deepest level of an element. The root element is at the level 1. */
 	static final int MAX_DEPTH = 64;
 
-	/** @return the errors of the file; empty when the file is safe and well-formed XML */
 	List<CheckError> parse(byte[] file) {
 		return switch (read(file)) {
 			case ParsedFile.Tree _ -> List.of();
@@ -74,20 +61,20 @@ class InvokerFileParser {
 			}
 		}
 		catch (XMLStreamException ex) {
+			// Only the line of the exception: its message can quote a part of the file.
 			return new ParsedFile.Refused(
 					new CheckError(lineOf(ex.getLocation()), open.path(), CheckErrorCode.SYNTAX_ERROR));
 		}
 	}
 
 	/**
-	 * A factory of the JDK for each file, because a factory is not safe for use by several threads. The reader still
-	 * reports a document type definition as an event, and it neither reads an entity nor loads a document type
-	 * definition from outside. The access to an external document type definition is also denied, so that the reader
-	 * does not load it even if the event handling changes. The reader is not aware of namespaces: the invoker format
-	 * has none, so a name with a prefix stays 1 name, and a later check refuses it.
+	 * A new factory for each file, because StAX does not promise that several threads can share one. Without
+	 * namespaces, a name with a prefix stays 1 name, which the structure check refuses as unknown.
 	 */
 	private static XMLInputFactory newFactory() {
 		XMLInputFactory factory = XMLInputFactory.newDefaultFactory();
+		// The reader still reports a document type definition as an event, which read() refuses. These settings make
+		// sure that it expands no entity of the file and loads nothing from outside.
 		factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
 		factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
 		factory.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, false);
@@ -99,23 +86,16 @@ class InvokerFileParser {
 		return new ParsedFile.Refused(new CheckError(lineOf(reader.getLocation()), open.path(), code));
 	}
 
-	/** The line from 1; 1 also when the reader gives no position. */
 	private static int lineOf(Location location) {
 		return location == null ? 1 : Math.max(1, location.getLineNumber());
 	}
 
-	/**
-	 * The elements that are open while the reader goes through the file, the root element first, and the root element
-	 * when it has closed. An element becomes an {@link XmlElement} when it closes, and then it is part of its parent.
-	 * At an exception the elements that are still open are the elements of the error path.
-	 */
 	private static final class OpenElements {
 
 		private final Deque<Open> open = new ArrayDeque<>();
 
 		private XmlElement root;
 
-		/** The number of the next start tag. */
 		private int nextOrder;
 
 		int depth() {
@@ -133,7 +113,6 @@ class InvokerFileParser {
 			open.addLast(new Open(reader.getLocalName(), lineOf(reader.getLocation()), nextOrder++, attributes));
 		}
 
-		/** A text outside the root element is no part of an element; the reader refuses it before. */
 		void text(String text) {
 			if (!open.isEmpty()) {
 				open.getLast().text(text);
@@ -154,7 +133,6 @@ class InvokerFileParser {
 			return root;
 		}
 
-		/** The element path in the XPath form, or {@code null} when no element is open. */
 		String path() {
 			if (open.isEmpty()) {
 				return null;
@@ -168,7 +146,6 @@ class InvokerFileParser {
 
 	}
 
-	/** An element while the reader is inside it. */
 	private static final class Open {
 
 		private final String name;

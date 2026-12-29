@@ -5,15 +5,6 @@ import java.util.function.UnaryOperator;
 
 import io.opencelium.core.invoker.model.XmlElement;
 
-/**
- * The change of the converted tree that the second pass makes for a pagination that breaks a rule of the pagination:
- * the element {@code pagination} goes away from its operation. The rules part decides which pagination breaks a rule,
- * and {@link SecondPass} asks it, so this class holds no rule.
- * <p>
- * A removed element changes the numbers of the start tags of all elements after it, and the path writer of the check
- * finds the element of an error by that number. So the result is a copy of the whole tree with new numbers, from 0 in
- * document order, like the tree that the conversion gives. The copy shares no element with the old tree.
- */
 final class PaginationRemoval {
 
 	private static final String OPERATIONS = "operations";
@@ -44,7 +35,6 @@ final class PaginationRemoval {
 		return copy(operation, part -> part.name().equals(PAGINATION) ? null : part);
 	}
 
-	/** @param change gives the element that takes the place of a child element; {@code null} drops the child element */
 	private static XmlElement copy(XmlElement element, UnaryOperator<XmlElement> change) {
 		ElementBuilder copy = new ElementBuilder(element.name(), element.line())
 			.attributesOf(element, UnaryOperator.identity())

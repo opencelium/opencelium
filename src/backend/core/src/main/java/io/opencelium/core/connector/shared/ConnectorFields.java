@@ -4,19 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/**
- * The name, the description and the time limit of a connector. The constructor examines them with {@link FieldRules},
- * so a value of this type never holds a field that breaks a rule, and an operation that takes it can store it as it is.
- * <p>
- * The text of the value shows only the time limit, because a log line can show the text of a record.
- *
- * @param description    the description of at most 1,000 characters, or {@code null}
- */
 public record ConnectorFields(String name, String description, int timeoutSeconds) {
 
-	/**
-	 * @throws IllegalArgumentException when a field breaks its rule; the text names the fields and no value
-	 */
 	public ConnectorFields {
 		List<FieldError> errors = new ArrayList<>();
 		FieldRules.name(name, errors);
@@ -28,7 +17,7 @@ public record ConnectorFields(String name, String description, int timeoutSecond
 		}
 	}
 
-	/** Without the name and the description. */
+	/** Without the name and the description: a log line can show this text. */
 	@Override
 	public String toString() {
 		return "ConnectorFields[timeoutSeconds=" + timeoutSeconds + "]";

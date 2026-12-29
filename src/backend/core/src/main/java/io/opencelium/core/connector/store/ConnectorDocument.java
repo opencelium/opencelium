@@ -20,30 +20,8 @@ import io.opencelium.core.proxy.ProxyMode;
 import io.opencelium.core.tenant.TenantDocument;
 
 /**
- * A connector of 1 tenant, a tenant document. The values are a list of entries, 1 for each value, and an item name is
- * the content of an entry and never the name of a field, because MongoDB reads {@code .} and {@code $} in a field name.
- * The components {@code owner} and {@code acl} have the names of the stored form of the access control, which its
- * query condition uses.
- *
- * @param id                  the connector key: a random value that is unique in the tenant, does not change and gives
- *                            no access
- * @param description         the description, or {@code null}
- * @param proxy               the proxy of the connector; {@code null} for a connector that was made before the
- *                            connector had a proxy, which reads as {@code inherit}
- * @param addresses           the accepted addresses of the connector, each as {@code scheme://host:port}, each 1 time;
- *                            empty for a connector that was made before the connector had them
- * @param test                the result of the last test with the revision number of the invoker at its start;
- *                            {@code null} for a connector without a test result, and after a change of the values,
- *                            of the proxy or of the time limit, which removes it
- * @param session             the connector session: the kept values of step items, each as a secret of the tenant, with
- *                            the revision number of the invoker when they were kept; {@code null} for a connector
- *                            without a kept value, and after a change that removes the result of the last test
- * @param acl                 the ACL entries of the connector; none while only the owner has access
- * @param moveMark            {@code true} for a connector that moved from a deleted OpenCelium user to a new owner who
- *                            did not give its kept credentials: the owner must give them again for a change of a
- *                            value, as each other OpenCelium user. A change of the values that gives each kept
- *                            credential again removes the mark. {@code null} for each other connector, also for one
- *                            from before the field.
+ * The component names, also those of the records inside, are the names of the stored fields, and the access conditions
+ * use {@code owner} and {@code acl}: after a rename, core does not find the field in a stored connector.
  */
 @Document(ConnectorDocument.COLLECTION)
 record ConnectorDocument(@Id String id, String tenantId, String owner, String name, String nameKey, String description,
@@ -85,6 +63,7 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 	static final String MOVE_MARK = "moveMark";
 
+	/** A stored connector that is older than a field gives {@code null} for it. */
 	@PersistenceCreator
 	ConnectorDocument {
 		values = values == null ? List.of() : List.copyOf(values);
@@ -92,7 +71,6 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 		acl = acl == null ? List.of() : List.copyOf(acl);
 	}
 
-	/** A connector without the move mark. */
 	ConnectorDocument(String id, String tenantId, String owner, String name, String nameKey, String description,
 			String invoker, int timeoutSeconds, boolean tlsCertificateCheck, StoredProxy proxy,
 			List<StoredValue> values, List<String> addresses, StoredTest test, StoredSession session,
@@ -101,7 +79,6 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 				values, addresses, test, session, acl, revision, null);
 	}
 
-	/** A connector without a connector session: the document of a make, and a stored connector without a kept value. */
 	ConnectorDocument(String id, String tenantId, String owner, String name, String nameKey, String description,
 			String invoker, int timeoutSeconds, boolean tlsCertificateCheck, StoredProxy proxy,
 			List<StoredValue> values, List<String> addresses, StoredTest test, List<org.bson.Document> acl,
@@ -111,8 +88,8 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 	}
 
 	/**
-	 * Whether an OpenCelium user controls the credentials of the connector, so that it gives no kept credential again
-	 * for a change of a value: only the owner does, and only of a connector without the move mark.
+	 * The move mark is on a connector that the owner got at the delete of another OpenCelium user: the owner did not
+	 * give its credentials.
 	 */
 	boolean credentialsControlledBy(String userId) {
 		return userId.equals(owner) && !Boolean.TRUE.equals(moveMark);
@@ -122,10 +99,6 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 		return name.toLowerCase(Locale.ROOT);
 	}
 
-	/**
-	 * @param stored the field {@code proxy} of a stored connector; {@code null} for a connector without one
-	 * @throws IllegalStateException when the stored mode is none that core knows; the text names no stored value
-	 */
 	static ConnectorProxy proxyOf(StoredProxy stored) {
 		if (stored == null) {
 			return ConnectorProxy.INHERIT;
@@ -135,25 +108,13 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 		return new ConnectorProxy(mode, stored.url(), stored.username(), stored.passwordSecretId() != null);
 	}
 
-	/**
-	 * Without the name, the description, the proxy, the values, the addresses and the ACL entries: a log line can show
-	 * the text of a record, and the values are the credentials and the addresses of an external system.
-	 */
 	@Override
 	public String toString() {
+		// Without the name, the description, the proxy, the values and the addresses: a log line can show this text.
 		return "ConnectorDocument[id=" + id + ", tenantId=" + tenantId + ", owner=" + owner + ", revision=" + revision
 				+ "]";
 	}
 
-	/**
-	 * The proxy of the connector. The components have the names of the stored fields. The proxy password is not here:
-	 * the secret storage keeps it, and the document holds only its ID.
-	 *
-	 * @param mode             the text of the mode: {@code inherit}, {@code own} or {@code none}
-	 * @param url              the proxy URL of the mode {@code own}; {@code null} for the other modes
-	 * @param username         the proxy username; {@code null} when the proxy has none
-	 * @param passwordSecretId the ID of the secret of the proxy password; {@code null} when the proxy has none
-	 */
 	record StoredProxy(String mode, String url, String username, String passwordSecretId) {
 
 		private static final String MODE = "mode";
@@ -164,30 +125,20 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 		private static final String PASSWORD_SECRET_ID = "passwordSecretId";
 
-		/** @return the proxy; {@code null} for a connector without the field */
 		static StoredProxy of(org.bson.Document fields) {
 			org.bson.Document proxy = fields.get(PROXY, org.bson.Document.class);
 			return proxy == null ? null : new StoredProxy(proxy.getString(MODE), proxy.getString(URL),
 					proxy.getString(USERNAME), proxy.getString(PASSWORD_SECRET_ID));
 		}
 
-		/** Without the proxy URL and the proxy username: a log line can show the text of a record. */
 		@Override
 		public String toString() {
+			// Without the proxy URL and the proxy username: a log line can show this text.
 			return "StoredProxy[mode=" + mode + "]";
 		}
 
 	}
 
-	/**
-	 * The result of the last test of the connector. It holds no value, no header and no body of the external system.
-	 * The components have the names of the stored fields.
-	 *
-	 * @param reason          the text of the reason; {@code null} for the status {@code ok}
-	 * @param statusCode      the status code of the response; {@code null} when no response came
-	 * @param step            the ID of the authentication step that failed; {@code null} when none failed
-	 * @param message         the fixed message of the reason; {@code null} for the status {@code ok}
-	 */
 	record StoredTest(String status, Instant testedAt, String reason, Integer statusCode, String step, String message,
 			long invokerRevision) {
 
@@ -211,11 +162,6 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 					result.message(), invokerRevision);
 		}
 
-		/**
-		 * @param stored the field {@code test} as a read of a few fields gives it back: a document with the stored
-		 *               fields; {@code null} for a connector without a test result
-		 * @throws IllegalStateException when the status or the reason is none that core knows
-		 */
 		static TestResult resultOf(Object stored) {
 			if (!(stored instanceof Map<?, ?> fields)) {
 				return TestResult.NOT_TESTED;
@@ -229,12 +175,6 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 					(String) fields.get(MESSAGE));
 		}
 
-		/**
-		 * @param stored the field {@code test} as a read of a few fields gives it back: a document with the stored
-		 *               fields; {@code null} for a connector without a test result
-		 * @return the revision number of the invoker at the start of the last test; {@code null} for a connector
-		 *         without a test result
-		 */
 		static Long invokerRevisionOf(Object stored) {
 			return stored instanceof Map<?, ?> fields && fields.get(INVOKER_REVISION) instanceof Number revision
 					? Long.valueOf(revision.longValue()) : null;
@@ -245,24 +185,15 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 					statusCode, step, message);
 		}
 
-		/**
-		 * Without the message: it can name the path of an error condition, which can hold a credential in a filter.
-		 */
 		@Override
 		public String toString() {
+			// Without the message: it can name a path, and the filter of a path can hold a credential.
 			return "StoredTest[status=" + status + ", testedAt=" + testedAt + ", reason=" + reason
 					+ ", statusCode=" + statusCode + ", step=" + step + ", invokerRevision=" + invokerRevision + "]";
 		}
 
 	}
 
-	/**
-	 * The connector session of the connector. The components have the names of the stored fields. It holds no value:
-	 * each kept value is 1 secret of the tenant, and the document holds only its ID.
-	 *
-	 * @param invokerRevision the revision number of the invoker when core kept the values; a connector session with
-	 *                        another revision number than the invoker has counts as none
-	 */
 	record StoredSession(long invokerRevision, List<StoredKept> values) {
 
 		private static final String INVOKER_REVISION = "invokerRevision";
@@ -280,9 +211,8 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 		}
 
 		/**
-		 * The stored form of the connector session as a document, with the same fields, the same order and the same types
-		 * each time. Each write of the field {@code session} gives the database this document, and a write that
-		 * depends on the stored session compares it with this document, so that the comparison is exact.
+		 * Always the same fields in the same order: a conditional write compares this document with the stored one, and
+		 * MongoDB also compares the order.
 		 */
 		org.bson.Document toDocument() {
 			return new org.bson.Document(INVOKER_REVISION, invokerRevision).append(VALUES,
@@ -296,14 +226,6 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 			return values.stream().map(StoredKept::secretId).toList();
 		}
 
-		/**
-		 * The end of the lifetime of each valid kept value: the connector session counts only when its invoker revision
-		 * is the one of the invoker now, and a value is valid until the end of its lifetime.
-		 *
-		 * @param session         the stored connector session; {@code null} for a connector without one
-		 * @param invokerRevision the revision number of the invoker now; {@code null} when no invoker has the key
-		 * @return the end of each valid kept value, by item name; empty when no value is valid
-		 */
 		static Map<String, Instant> validEnds(StoredSession session, Long invokerRevision, Instant now) {
 			Map<String, Instant> ends = new LinkedHashMap<>();
 			if (session == null || invokerRevision == null || session.invokerRevision() != invokerRevision) {
@@ -317,7 +239,6 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 			return ends;
 		}
 
-		/** Only the number of values: a log line can show the text of a record. */
 		@Override
 		public String toString() {
 			return "StoredSession[values=" + values.size() + "]";
@@ -325,22 +246,19 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 	}
 
-	/** The kept value of 1 step item: the secret ID of the value and the end of its lifetime. */
 	record StoredKept(String item, String secretId, Instant expiresAt) {
 
-		/** Without the secret ID: a log line can show the text of a record. */
 		@Override
 		public String toString() {
+			// Without the secret ID: a log line can show this text.
 			return "StoredKept[item=" + item + ", expiresAt=" + expiresAt + "]";
 		}
 
 	}
 
 	/**
-	 * The value of 1 item: the text of a public item, or the secret ID of a protected item.
-	 *
-	 * @param text     the value of a public item; {@code null} for a protected item
-	 * @param secretId the ID of the secret of a protected item; {@code null} for a public item
+	 * An item name is the content of an entry and never the name of a field, because MongoDB reads {@code .} and
+	 * {@code $} in a field name.
 	 */
 	record StoredValue(String item, String text, String secretId) {
 
@@ -350,7 +268,6 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 		private static final String SECRET_ID = "secretId";
 
-		/** @return the entry of each value, in their stored order; empty for a connector without a value */
 		static List<StoredValue> listOf(org.bson.Document fields) {
 			return fields.getList(ConnectorDocument.VALUES, org.bson.Document.class, List.of())
 				.stream()
@@ -358,9 +275,9 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 				.toList();
 		}
 
-		/** Without the text: a log line can show the text of a record. */
 		@Override
 		public String toString() {
+			// Without the text and the secret ID: a log line can show this text.
 			return "StoredValue[item=" + item + "]";
 		}
 

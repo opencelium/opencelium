@@ -16,19 +16,9 @@ import io.opencelium.core.user.OidcUserService;
 import io.opencelium.core.user.UserAccount;
 import io.opencelium.core.user.UserLockedException;
 
-/**
- * The {@link OidcUserService} of the user documents. Without role mapping, a new user gets the role {@code MEMBER}, and
- * the lookup of a user that exists, also the add of an OIDC link to it, keeps its roles. With role mapping,
- * {@link LoginRoles} sets the roles of the user. A lookup that an index refuses, because another login changed the
- * users after the read, reads the users again, at most a fixed number of times.
- */
 @Service
 class StoredOidcUserService implements OidcUserService {
 
-	/**
-	 * How often the lookup reads the users again when another login changed them after the read, for example it took
-	 * the username.
-	 */
 	private static final int OIDC_USER_ATTEMPTS = 3;
 
 	private final UserRepository users;
@@ -68,9 +58,9 @@ class StoredOidcUserService implements OidcUserService {
 		return findOrCreateByOidc(providerId, identity, true, roles);
 	}
 
-	/** @param roles the roles of the role mapping, or {@code null} for a login without role mapping */
 	private UserAccount findOrCreateByOidc(String providerId, OidcIdentity identity, boolean emailLink,
 			MappedRoles roles) {
+		// Only a verified email: a person can have an account at an IdP with the email of another person.
 		String email = identity.emailVerified() && identity.email() != null && !identity.email().isBlank()
 				? UserDocument.lowerCaseEmail(identity.email()) : null;
 		for (int attempt = 0; attempt < OIDC_USER_ATTEMPTS; attempt++) {
@@ -83,14 +73,6 @@ class StoredOidcUserService implements OidcUserService {
 				+ OIDC_USER_ATTEMPTS + " attempts.");
 	}
 
-	/**
-	 * 1 attempt of the lookup, which reads the users again.
-	 *
-	 * @param email the verified email of the ID token in lower case, or {@code null} when it has none
-	 * @param roles the roles of the role mapping, or {@code null} for a login without role mapping
-	 * @return the user, or nothing when a login that runs at the same time changed the users after a read of this
-	 *         attempt
-	 */
 	private Optional<UserDocument> findOrCreateByOidcOnce(String providerId, OidcIdentity identity, String email,
 			boolean emailLink, MappedRoles roles) {
 		Optional<UserDocument> linked = users.findByOidcLink(identity.issuer(), identity.subject());
@@ -100,8 +82,8 @@ class StoredOidcUserService implements OidcUserService {
 		var link = new UserDocument.OidcLink(identity.issuer(), identity.subject());
 		Optional<UserDocument> withEmail = email == null ? Optional.empty() : users.findByEmail(email);
 		if (withEmail.isPresent()) {
-			// An email that the user set itself is not proof that the person of the ID token is that user, so the
-			// email link does not use it, and the new user cannot have the email of another user either.
+			// Nobody checked that a user owns an email that it set itself: the email link would log in the person of
+			// the ID token as that user.
 			if (!emailLink || withEmail.get().emailSetByUser()) {
 				throw new EmailTakenException();
 			}
@@ -117,17 +99,12 @@ class StoredOidcUserService implements OidcUserService {
 			return Optional.of(made);
 		}
 		catch (DuplicateKeyException ex) {
-			// An index refused the user: the person has a user already, another login took the username or the email
-			// after the check, or another login made the user of the OIDC link. The next attempt finds out which.
+			// Another request took the link, the username or the email after the reads: the next attempt finds out
+			// which.
 			return Optional.empty();
 		}
 	}
 
-	/**
-	 * @param email the verified email of the ID token in lower case, which the user must still have at the write
-	 * @return the user with the OIDC link, or nothing when the user was locked, deleted or given another email since the
-	 *         read, or another user got the link since the read: the next attempt finds out which
-	 */
 	private Optional<UserDocument> addOidcLink(UserDocument user, String email, UserDocument.OidcLink link) {
 		try {
 			if (users.addOidcLinkIfUnlocked(user.id(), email, link) == 0) {

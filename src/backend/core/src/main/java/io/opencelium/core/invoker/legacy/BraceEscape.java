@@ -3,12 +3,6 @@ package io.opencelium.core.invoker.legacy;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 
-/**
- * The escape of the opening brace in a text of an old invoker file. The text of an invoker has the placeholder of an
- * item, a name between braces that an item of the file has, and an opening brace that starts no placeholder is a
- * character of the text, so the converted text has it as <code>\{</code>. The URL, the header values and the default
- * values of the fields use the same rule.
- */
 final class BraceEscape {
 
 	private static final char OPEN = '{';
@@ -25,11 +19,8 @@ final class BraceEscape {
 	}
 
 	/**
-	 * @param plain     changes each part of the text that stands between the placeholders, for example it decodes it; a
-	 *                  placeholder is read in the old text and never in the changed one. A {@code null} result means that
-	 *                  the part cannot be changed.
-	 * @return the text with each placeholder of an item as it is and each other <code>{</code>, also one that
-	 *         {@code plain} gives, as <code>\{</code>; {@code null} when {@code plain} gives {@code null} for a part
+	 * Finds the placeholders in the old text only: the text that {@code plain} gives, for example a decoded value,
+	 * could look like a new one.
 	 */
 	static String escaped(String text, Set<String> itemNames, UnaryOperator<String> plain) {
 		StringBuilder escaped = new StringBuilder(text.length());
@@ -65,7 +56,6 @@ final class BraceEscape {
 		return -1;
 	}
 
-	/** @return {@code false} when {@code plain} gives no text for the part; else the changed part is in the builder */
 	private static boolean appendPlain(StringBuilder escaped, String part, UnaryOperator<String> plain) {
 		String text = plain.apply(part);
 		if (text == null) {

@@ -7,14 +7,8 @@ import java.util.Deque;
 import java.util.Optional;
 
 /**
- * Keeps the login records of the started OIDC logins and limits their number, so that they use only a small part of the
- * database. A new login always starts: above the limit, the login record of the oldest login goes. An answer of the IdP
- * for that login then finds no login record, and the person starts the login again.
- * <p>
- * Each process counts the logins that it started itself, only in memory, so a start needs no count in the database and
- * the count starts at 0 after a restart of core. A login counts until its end, also when the IdP answered it already: the
- * delete of a login record that is not there changes nothing. The number is a value of the code and not a setting. It is
- * far above the logins that the persons of an installation start in the life of a login record.
+ * The start of a login is open to each caller: without a limit, the login records could fill the database. Each process
+ * counts only the logins that it started itself, and from 0 after a restart.
  */
 final class OidcStartedLogins {
 
@@ -26,10 +20,8 @@ final class OidcStartedLogins {
 
 	private final int maxLogins;
 
-	/** The oldest login is the first. Each access holds the lock of this object. */
 	private final Deque<StartedLogin> started = new ArrayDeque<>();
 
-	/** The started logins with the limit of the application. */
 	OidcStartedLogins(OidcLoginRepository logins, Clock clock) {
 		this(logins, clock, MAX_LOGINS);
 	}
@@ -40,10 +32,6 @@ final class OidcStartedLogins {
 		this.maxLogins = maxLogins;
 	}
 
-	/**
-	 * Keeps the login record of a new login. When too many logins started, it also deletes the login record of the oldest
-	 * one.
-	 */
 	void keep(OidcLoginRecord login) {
 		String id = logins.insert(login);
 		// Outside the lock, so that a slow database does not hold up the other starts.

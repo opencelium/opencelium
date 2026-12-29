@@ -6,18 +6,14 @@ import java.util.Map;
 import io.opencelium.common.invoker.Invoker;
 
 /**
- * The invoker model of a file with the element that each of its parts comes from. The model holds no position, so a
- * rule names a part, and the element gives the line and, with the tree, the element path of the part.
- * <p>
- * The parts are records, which are equal when their components are equal, so the origins are found by the identity of
- * the part: 2 equal headers in 2 places are 2 parts.
+ * The origins must be an {@code IdentityHashMap}: records are equal when their components are equal, so 2 equal headers
+ * at 2 places would be 1 key.
  */
 public record LocatedInvoker(Invoker invoker, Map<Object, XmlElement> origins) {
 
 	/**
-	 * The part that stands for the element {@code operations}. The model has no record for that element: its attribute
-	 * and its children are components of the invoker, so a rule that reports the attribute names this part. The list
-	 * of the operations cannot be the part: an empty list can be 1 object that all empty lists share.
+	 * Stands for the element {@code operations}, which has no record. The list of the operations cannot be the key: all
+	 * empty lists can be 1 object.
 	 */
 	public static final Object OPERATIONS = new Object();
 
@@ -25,7 +21,7 @@ public record LocatedInvoker(Invoker invoker, Map<Object, XmlElement> origins) {
 		origins = Collections.unmodifiableMap(origins);
 	}
 
-	/** The text shows only the number of parts: the model holds the values of the file, which can be credentials. */
+	/** Without the model: a URL in it can hold a credential, and its text can be as long as the file. */
 	@Override
 	public String toString() {
 		return "LocatedInvoker[parts=" + origins.size() + "]";

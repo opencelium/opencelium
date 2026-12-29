@@ -9,40 +9,15 @@ import io.opencelium.common.invoker.PlaceholderText;
 import io.opencelium.core.invoker.model.CheckErrorCode;
 import io.opencelium.execution.path.StepReference;
 
-/**
- * The rules that an item has by its {@link ItemKind}: its text, its attribute {@code encode} and its attribute
- * {@code lifetime}.
- * <ul>
- * <li>A private item always has a text, which gives the rule for its value. A private item without a text has the
- * error {@link CheckErrorCode#MISSING_ITEM_TEXT} and no other error of this rule set, because the text decides its
- * kind.</li>
- * <li>The default value of a public item has no placeholder and no step reference: the value of a public item comes
- * from the connector form. A backslash before an opening brace gives the brace as a character, so it is no
- * placeholder. The error is {@link CheckErrorCode#ITEM_REFERENCE_NOT_ALLOWED}, also for an incorrect placeholder, and
- * a protected item has no default value at all, so it has no error of this rule.</li>
- * <li>A placeholder in the text of a computed item is correct and names an item of the config, which can come after
- * the computed item in the file.</li>
- * <li>Only a computed item has {@code encode}.</li>
- * <li>Only a step item has {@code lifetime}. It is a whole number of seconds from 1, or a step reference to the
- * authentication step of the text of the item. Another lifetime has 1 error, whatever is wrong with it, for example a
- * reference to another step or to a step that the file does not have. When the text of the item is no correct step
- * reference, the text has its own error, and a lifetime that is a correct step reference gets no error.</li>
- * </ul>
- * The error of an attribute is at the attribute, and the error of a text is at the item. The text of a step item is
- * examined by {@link StepReferenceRules}. A text can be megabytes long, so the rule set reads each text a constant
- * number of times, from left to right, with {@link PlaceholderText#examine}, which builds no list and throws no
- * exception.
- */
 final class ItemKindRules implements RuleSet {
 
 	private static final String ENCODE = "encode";
 
 	private static final String LIFETIME = "lifetime";
 
-	/** The smallest number of seconds that a lifetime can have. */
 	private static final int MIN_LIFETIME = 1;
 
-	/** No item: a text has the outcome {@code CORRECT} without items exactly when it has no placeholder. */
+	/** Without item names, the outcome is {@code CORRECT} only for a text without a placeholder. */
 	private static final Set<String> NO_ITEMS = Set.of();
 
 	@Override
@@ -82,7 +57,6 @@ final class ItemKindRules implements RuleSet {
 		}
 	}
 
-	/** The text of a computed item has no step reference, so only the placeholders can be wrong. */
 	private static void placeholders(ConfigItem item, Set<String> itemNames, RuleErrors errors) {
 		PlaceholderText.Outcome outcome = PlaceholderText.examine(item.value(), itemNames);
 		if (outcome == PlaceholderText.Outcome.INCORRECT_PLACEHOLDER) {

@@ -9,13 +9,8 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.tenant.TenantPrincipal;
 
 /**
- * The OpenCelium user of a session, as a valid token of the session names it: a session JWT, a refresh token on the
- * endpoints of the refresh and the logout, or a login code on the endpoint of the exchange. The request filter of the
- * tenant context reads the tenant of the request from it. The roles are those of the session JWT, so a change of the
- * roles of the user applies to the next session JWT; a refresh token and a login code carry no roles, so their
- * principals have none. The principal has no groups and no permissions: the authorization uses the roles.
- *
- * @param roles     the roles of the OpenCelium user in a session JWT; empty for a refresh token and a login code
+ * The roles are those of the session JWT: a change of the roles of the user applies only to the next session JWT. A
+ * refresh token and a login code give no roles.
  */
 public record UserPrincipal(String userId, TenantId tenantId, String sessionId, Set<String> roles)
 		implements TenantPrincipal, AuthenticatedPrincipal {

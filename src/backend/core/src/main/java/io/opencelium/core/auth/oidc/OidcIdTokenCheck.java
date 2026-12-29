@@ -44,22 +44,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.core.user.OidcIdentity;
 
-/**
- * Exchanges the code of the IdP for an ID token, and checks the ID token. The token request sends the code, the
- * redirect URI and the PKCE verifier, and it authenticates core with the client ID and the client secret. The ID
- * token must have a valid signature by a public key of the IdP, the issuer of the discovery document, the client ID as
- * its audience, the nonce of the login, and an expiry after the time of the clock.
- * <p>
- * Each call to the IdP, the token request and the request of the public keys, has HTTPS only, the timeout of the HTTP
- * client, a size limit of {@value #MAX_ANSWER_BYTES} bytes and no redirect. A call needs the status code 200. An error
- * names the provider ID and never the body of an answer, the ID token or the code. The decoder of the ID token reads
- * the public keys again for each check, so a rotated key of the IdP is in use at once.
- * <p>
- * The signature algorithm of an ID token is RS256, the algorithm that OpenID Connect requires of each IdP.
- */
 final class OidcIdTokenCheck {
 
-	/** The longest body of an answer to the token request or to the request of the public keys. */
 	static final int MAX_ANSWER_BYTES = 256 * 1024;
 
 	private static final String HTTPS = "https";
@@ -67,7 +53,6 @@ final class OidcIdTokenCheck {
 	private static final JsonMapper JSON = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
 		.build();
 
-	/** The HTTP client of both calls: it refuses an address without HTTPS, and an answer that has no status 200. */
 	private final RestTemplate calls;
 
 	private final Clock clock;
@@ -78,20 +63,10 @@ final class OidcIdTokenCheck {
 		this.clock = clock;
 	}
 
-	/** @param clientSecret the client secret of core at the IdP; the caller zeroes it after the call */
 	OidcIdentity exchange(OidcTokenRequest request, String code, byte[] clientSecret) {
 		return exchange(request, code, clientSecret, null).identity();
 	}
 
-	/**
-	 * The exchange of {@link #exchange(OidcTokenRequest, String, byte[])} that also reads the groups of the person from
-	 * the group claim of the checked ID token. The claim gives groups only in these 2 forms: 1 text is 1 group, and a list
-	 * whose items are all texts is its items. A claim of another form, a list that has an item that is not a text, and a
-	 * missing claim give no group: a list that is only partly valid is no proof of the groups of the person.
-	 *
-	 * @param clientSecret the client secret of core at the IdP; the caller zeroes it after the call
-	 * @param groupClaim   the name of the claim of the groups, or {@code null} when the OIDC provider has no role mapping
-	 */
 	CheckedIdToken exchange(OidcTokenRequest request, String code, byte[] clientSecret, String groupClaim) {
 		OidcDiscoveryDocument document = request.document();
 		requireHttps(request.providerId(), document.tokenEndpoint(), "the token endpoint has no HTTPS");
@@ -109,7 +84,10 @@ final class OidcIdTokenCheck {
 				groupsOf(claims, groupClaim));
 	}
 
-	/** The groups of the claim: 1 text, or the items of a list of only texts; else none. */
+	/**
+	 * A list that has an item that is not a text gives no group: a list that is only partly valid is no proof of the
+	 * groups of the person.
+	 */
 	private static List<String> groupsOf(Map<String, Object> claims, String groupClaim) {
 		Object claim = groupClaim == null ? null : claims.get(groupClaim);
 		if (claim instanceof String group) {
@@ -127,10 +105,6 @@ final class OidcIdTokenCheck {
 		}
 	}
 
-	/**
-	 * The token request of the authorization code flow, with the client authentication of HTTP Basic: the client ID
-	 * and the client secret each in the form encoding, as RFC 6749 asks. The answer holds the ID token.
-	 */
 	private String requestIdToken(OidcTokenRequest request, String code, byte[] clientSecret) {
 		String providerId = request.providerId();
 		byte[] form = formOf(request, code);
@@ -144,7 +118,6 @@ final class OidcIdTokenCheck {
 					byte[].class).getBody();
 		}
 		catch (RestClientException ex) {
-			// No cause: the message of the exception can quote the answer of the IdP.
 			throw new IdpErrorException(providerId,
 					"the token request got no answer with the status code 200 within the limits of a call");
 		}
@@ -152,9 +125,8 @@ final class OidcIdTokenCheck {
 	}
 
 	/**
-	 * The body of the token request in the form encoding, as bytes. The body goes to the HTTP client as bytes and not as
-	 * a form, because the HTTP client writes a form at the log level DEBUG with its values, which are the code, the
-	 * redirect URI and the PKCE verifier.
+	 * As bytes: {@code RestTemplate} writes {@code toString()} of the body to the log at the level DEBUG. That shows
+	 * the code and the PKCE verifier of a form, and also of a {@code String}.
 	 */
 	private static byte[] formOf(OidcTokenRequest request, String code) {
 		String form = formField(OAuth2ParameterNames.GRANT_TYPE, AuthorizationGrantType.AUTHORIZATION_CODE.getValue())
@@ -169,8 +141,8 @@ final class OidcIdTokenCheck {
 	}
 
 	/**
-	 * The HTTP header takes the credentials as a text, so for the time of this call the client secret is also a text
-	 * that no code can zero. The caller zeroes the bytes that it gave.
+	 * RFC 6749 asks for the form encoding of both values. The HTTP header needs a text, so the client secret is here
+	 * also a text that no code can zero.
 	 */
 	private static String basicCredentials(String clientId, byte[] clientSecret) {
 		String credentials = URLEncoder.encode(clientId, StandardCharsets.UTF_8) + ":"
@@ -178,7 +150,6 @@ final class OidcIdTokenCheck {
 		return Base64.getEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8));
 	}
 
-	/** The ID token in the answer to the token request, a JSON object. The parser reports no part of the body. */
 	private static String idTokenOf(String providerId, byte[] answer) {
 		JsonNode tokens;
 		try {
@@ -194,12 +165,9 @@ final class OidcIdTokenCheck {
 		return idToken;
 	}
 
-	/**
-	 * Decodes the ID token with the public keys of the address in the discovery document, and checks its claims. A
-	 * token that fails a check is no valid ID token. The keys that cannot be read are no fault of the token, so they
-	 * are an error of the IdP.
-	 */
 	private Jwt check(OidcTokenRequest request, String idToken) {
+		// A new decoder reads the public keys again, so a rotated key of the IdP is in use at once. By default, it
+		// accepts only RS256, the algorithm that OpenID Connect requires of each IdP.
 		NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(request.document().jwksUri().toString())
 			.restOperations(calls)
 			.build();
@@ -208,7 +176,6 @@ final class OidcIdTokenCheck {
 			return decoder.decode(idToken);
 		}
 		catch (BadJwtException ex) {
-			// No cause: the message of the exception can quote the claims of the ID token.
 			throw new InvalidIdTokenException(request.providerId(),
 					"its signature, issuer, audience, nonce or expiry is wrong or missing");
 		}
@@ -218,7 +185,6 @@ final class OidcIdTokenCheck {
 		}
 	}
 
-	/** The claims that OpenID Connect requires: the issuer, the subject, the audience, the expiry and the issue time. */
 	private OAuth2TokenValidator<Jwt> claimsOf(OidcTokenRequest request) {
 		OidcDiscoveryDocument document = request.document();
 		ClientRegistration registration = ClientRegistration.withRegistrationId(request.providerId())
@@ -235,17 +201,11 @@ final class OidcIdTokenCheck {
 		return validator;
 	}
 
-	/** The ID token of this login has the nonce of its authorization request, and no other ID token has it. */
+	/** The validator of Spring Security does not check the nonce, which binds the ID token to this login. */
 	private static OAuth2TokenValidator<Jwt> nonceOf(OidcTokenRequest request) {
 		return new JwtClaimValidator<Object>(OidcParameterNames.NONCE, request.nonce()::equals);
 	}
 
-	/**
-	 * The step of each call of this class. It refuses an address without HTTPS before the request. It accepts an answer
-	 * with the status code 200 only, so that a redirect or an error has no use, and it reads at most
-	 * {@value #MAX_ANSWER_BYTES} bytes of the body: 1 more byte shows that the body is longer than the limit. The
-	 * response of the HTTP client is closed here, which also ends the timeout of the call.
-	 */
 	private static ClientHttpResponse limitedCall(HttpRequest request, byte[] body,
 			ClientHttpRequestExecution execution) throws IOException {
 		if (!HTTPS.equalsIgnoreCase(request.getURI().getScheme())) {
@@ -263,7 +223,6 @@ final class OidcIdTokenCheck {
 		}
 	}
 
-	/** An answer that was read within the limits: the status code 200, its headers and its body in memory. */
 	private record LimitedAnswer(HttpHeaders headers, byte[] body) implements ClientHttpResponse {
 
 		@Override

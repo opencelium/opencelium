@@ -15,36 +15,11 @@ import io.opencelium.core.invoker.model.WarningCode;
 import io.opencelium.core.invoker.model.XmlElement;
 import io.opencelium.core.invoker.rules.InvokerRules;
 
-/**
- * The second pass of the conversion, for the rules that need the check. The first pass records each part that these
- * rules decide, with the place that its warning has in the order of the file, and this pass decides them for the model
- * of the converted invoker. The rules part answers, so the converter has no copy of a rule:
- * <ul>
- * <li>A pagination that breaks a rule of the pagination goes away, with the warning
- * {@link WarningCode#PAGINATION_REMOVED} at its old {@code pagination} ({@link PaginationRemoval}).</li>
- * <li>When the old test operation became an authentication step, the first operation of the converted invoker that a
- * connector test can execute becomes the test operation, with the warning {@link WarningCode#TEST_OPERATION_CHANGED}
- * at the old test operation, and without such an operation the invoker keeps no test operation, with the warning
- * {@link WarningCode#TEST_OPERATION_REMOVED} ({@link TestOperationChoice}).</li>
- * </ul>
- * Each warning goes to its place in the order of the file. The changes come in the order in which the first pass met
- * them, so their places grow, and a warning that comes after the others at 1 place stays after them. The list of the
- * warnings keeps its largest size: the first warnings in the order of the file stay. A change whose warning is not
- * among the first ones still changes the converted invoker.
- * <p>
- * The caller examines the converted invoker of the result again, because it can differ from the invoker of the
- * conversion.
- */
 final class SecondPass {
 
 	private SecondPass() {
 	}
 
-	/**
-	 * @return the conversion itself when the first pass left nothing to decide; else a conversion with the warnings of
-	 *         the decisions and the converted invoker without the paginations that break a rule and with the test
-	 *         operation, which is the invoker of the conversion itself when no decision changes it
-	 */
 	static Conversion apply(Conversion conversion, LocatedInvoker model, InvokerRules rules) {
 		if (conversion.changes().isEmpty()) {
 			return conversion;
@@ -71,6 +46,7 @@ final class SecondPass {
 							: WarningCode.TEST_OPERATION_REMOVED;
 				}
 			};
+			// The changes are in the order of the file, so each new warning moves the place of the later ones by 1.
 			int place = change.warningIndex() + inserted;
 			if (code != null && place < Conversion.MAX_WARNINGS) {
 				warnings.add(place, new InvokerWarning(change.line(), change.path(), code));

@@ -21,25 +21,16 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.Roles;
 
-/**
- * Issues the 2 tokens of a session, and reads the principal from a valid one. Both tokens name the OpenCelium user,
- * the tenant and the session:
- * <ul>
- * <li>The session JWT also carries the roles. It expires 15 minutes after core issues it.</li>
- * <li>The refresh token also carries its own token ID, so that the session service knows the current refresh token
- * of a session. It has no roles. It expires 5 hours after core issues it.</li>
- * </ul>
- * No token expires after the end of its session. The times are whole seconds, as a token holds them.
- */
 final class SessionTokens {
 
-	/** The claim {@code iss} of each token of core. */
 	static final String ISSUER = "opencelium";
 
-	/** The header {@code typ} of a session JWT. */
+	/**
+	 * The 3 token types have the same signing key and the same issuer, so the header {@code typ} must keep them apart:
+	 * a login code has each claim that a refresh token needs.
+	 */
 	static final String SESSION_JWT_TYPE = "oc-session+jwt";
 
-	/** The header {@code typ} of a refresh token. */
 	static final String REFRESH_TOKEN_TYPE = "oc-refresh+jwt";
 
 	static final Duration SESSION_JWT_LIFETIME = Duration.ofMinutes(15);
@@ -83,11 +74,6 @@ final class SessionTokens {
 		return refreshTokenEncoder.encode(JwtEncoderParameters.from(claims));
 	}
 
-	/**
-	 * The login of a request with a valid session JWT: its principal is the {@link UserPrincipal} of the token, and
-	 * each role of the token is its authority of {@link Roles}. The permission rules of the access control read these
-	 * authorities.
-	 */
 	static UsernamePasswordAuthenticationToken authenticationOf(Jwt sessionJwt) {
 		List<String> roles = sessionJwt.getClaimAsStringList(ROLES_CLAIM);
 		if (roles == null) {
@@ -103,10 +89,6 @@ final class SessionTokens {
 			.toList();
 	}
 
-	/**
-	 * The login of a request with a valid refresh token: its principal is the {@link UserPrincipal} of the token,
-	 * without roles, and its credentials are the token itself, which the session service reads.
-	 */
 	static UsernamePasswordAuthenticationToken authenticationOfRefreshToken(Jwt refreshToken) {
 		if (refreshToken.getId() == null) {
 			throw new InvalidBearerTokenException("The refresh token lacks a claim.");
@@ -115,11 +97,6 @@ final class SessionTokens {
 				List.of());
 	}
 
-	/**
-	 * The login of an exchange with a valid login code: its principal is the {@link UserPrincipal} of the login code,
-	 * without roles, and its credentials are the login code itself, whose code ID and hash of the login verifier the
-	 * session service reads.
-	 */
 	static UsernamePasswordAuthenticationToken authenticationOfLoginCode(Jwt loginCode) {
 		if (loginCode.getId() == null || loginCode.getClaimAsString(LoginCodes.LOGIN_VERIFIER_HASH_CLAIM) == null) {
 			throw new InvalidBearerTokenException("The login code lacks a claim.");
@@ -149,7 +126,6 @@ final class SessionTokens {
 				.issuedAt(issuedAt).expiresAt(expiresAt);
 	}
 
-	/** The time of the lifetime after now, but not after the end of the session. */
 	private static Instant expiry(Instant now, Duration lifetime, Instant sessionEnd) {
 		Instant expiresAt = now.plus(lifetime);
 		Instant end = sessionEnd.truncatedTo(ChronoUnit.SECONDS);

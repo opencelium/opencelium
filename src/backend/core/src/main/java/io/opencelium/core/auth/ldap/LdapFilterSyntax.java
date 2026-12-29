@@ -1,14 +1,8 @@
 package io.opencelium.core.auth.ldap;
 
 /**
- * The syntax of an LDAP search filter, as RFC 4515 gives it: a filter in parentheses with the operators {@code &},
- * {@code |} and {@code !}, and the items for equality, presence, substring, ordering, approximate match and extensible
- * match. The JDK provider parses a filter only when it searches on a connection, so a rule that must refuse a filter
- * that is not a filter, before any request, examines the text here. The check examines the form and not the meaning:
- * it does not know the attributes of an LDAP directory.
- * <p>
- * A value holds no unescaped {@code (}, {@code )}, {@code \} or NUL; a {@code \} is followed by 2 hexadecimal digits;
- * a {@code *} is only in the value of an equality item, where it makes a presence or a substring item.
+ * The LDAP provider of the JDK parses a filter only when it searches on a connection, so the check of a setting needs
+ * its own parser of RFC 4515.
  */
 final class LdapFilterSyntax {
 
@@ -25,7 +19,6 @@ final class LdapFilterSyntax {
 		return syntax.filter() && syntax.position == text.length();
 	}
 
-	/** {@code filter = "(" filtercomp ")"} */
 	private boolean filter() {
 		if (!consume('(')) {
 			return false;
@@ -44,7 +37,6 @@ final class LdapFilterSyntax {
 		return valid && consume(')');
 	}
 
-	/** {@code filterlist = 1*filter} */
 	private boolean filterList() {
 		if (peek() != '(') {
 			return false;
@@ -57,7 +49,6 @@ final class LdapFilterSyntax {
 		return true;
 	}
 
-	/** A simple, presence, substring or extensible item. */
 	private boolean item() {
 		boolean hasAttribute = peek() != ':';
 		if (hasAttribute && !attributeDescription()) {
@@ -79,10 +70,6 @@ final class LdapFilterSyntax {
 		};
 	}
 
-	/**
-	 * {@code [":dn"] [":" matchingrule] ":=" value} after an optional attribute: without an attribute, the matching
-	 * rule is necessary.
-	 */
 	private boolean extensible(boolean hasAttribute) {
 		boolean hasRule = false;
 		boolean hasDnAttributes = false;
@@ -105,7 +92,6 @@ final class LdapFilterSyntax {
 		return false;
 	}
 
-	/** {@code attributedescription = attributetype *( ";" option )} */
 	private boolean attributeDescription() {
 		if (!descriptionOrOid()) {
 			return false;
@@ -119,7 +105,6 @@ final class LdapFilterSyntax {
 		return true;
 	}
 
-	/** A descriptor that starts with a letter, or a numeric OID of numbers and dots. */
 	private boolean descriptionOrOid() {
 		if (isDigit(peek())) {
 			return numericOid();
@@ -127,7 +112,6 @@ final class LdapFilterSyntax {
 		return isLetter(peek()) && keyCharacters();
 	}
 
-	/** {@code numericoid = number 1*( "." number )} */
 	private boolean numericOid() {
 		if (!digits()) {
 			return false;
@@ -151,7 +135,6 @@ final class LdapFilterSyntax {
 		return position > start;
 	}
 
-	/** At least 1 letter, digit, hyphen or underscore. */
 	private boolean keyCharacters() {
 		int start = position;
 		while (isLetter(peek()) || isDigit(peek()) || peek() == '-' || peek() == '_') {
@@ -160,10 +143,6 @@ final class LdapFilterSyntax {
 		return position > start;
 	}
 
-	/**
-	 * {@code valueencoding}: each character is a normal character or an escape of 2 hexadecimal digits. The value ends
-	 * before the next {@code )}.
-	 */
 	private boolean value(boolean allowStar) {
 		while (position < text.length() && peek() != ')') {
 			char character = peek();
@@ -190,7 +169,7 @@ final class LdapFilterSyntax {
 		return false;
 	}
 
-	/** The character at the position, or NUL after the end of the text, which no part of a filter accepts. */
+	/** NUL after the end of the text: no part of a filter accepts it. */
 	private char peek() {
 		return position < text.length() ? text.charAt(position) : '\0';
 	}

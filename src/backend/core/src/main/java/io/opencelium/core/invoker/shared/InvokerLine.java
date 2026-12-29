@@ -8,9 +8,8 @@ import io.opencelium.core.auth.UserLine;
 import io.opencelium.core.config.ApiPath;
 
 /**
- * Lets core handle only 1 invoker request at a time for each OpenCelium user: a list, a read, a check, an upload, a make, a
- * change or a download. An invoker with many operations needs many times the memory of its JSON text, so a few open
- * responses of 1 user could fill the memory of core.
+ * An invoker with many operations needs many times the memory of its JSON text, so a few open responses of 1 user could
+ * fill the memory of core.
  */
 @Component
 class InvokerLine implements WebMvcConfigurer {

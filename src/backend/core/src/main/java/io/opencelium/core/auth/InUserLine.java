@@ -6,11 +6,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/**
- * An endpoint whose requests wait in line: core handles only a few of them at the same time for each OpenCelium user, in
- * most lines 1, until it sent the full response. The feature of the endpoint registers the line for its paths, with the
- * limits of the line.
- */
+/** Has an effect only when the feature registers a {@link UserLine} for the path of the endpoint. */
 @Documented
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)

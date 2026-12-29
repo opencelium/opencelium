@@ -8,23 +8,8 @@ import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.common.invoker.InvokerFormat.Child;
 import io.opencelium.common.invoker.InvokerFormat.Element;
 
-/**
- * The JSONPath of a part of the JSON form of an invoker, from the element path of the part in the XPath form that the
- * check result gives. An error of a change names the part of the JSON form that the HTTP client sent, so the error
- * response gives this path and no line number.
- * <p>
- * The path follows the rules of {@link JsonFields}: an attribute is a field of the object of its element, except for the
- * attribute of a list element, which is a field of the object of the parent. A position in the element path, from 1,
- * becomes an array index from 0. The element path of a missing element has no position, so its JSONPath names the field
- * or the array. The element path of an unknown element or attribute becomes the field with its name, also below an
- * unknown element, because the check says nothing about the parts of an element that the format does not know. The
- * name of an unknown element is the key of its field behind a marker, as {@link JsonFields#unknownName} gives it, and
- * the path has the key itself. A field name that is no plain name, which only an unknown field can have, is written in
- * brackets, so that the path stays 1 path. The class never fails for an element path of a check result.
- */
 final class JsonPaths {
 
-	/** A segment of an element path with the position of the element, for example {@code operation[2]}. */
 	private static final Pattern POSITION = Pattern.compile("(.+)\\[([0-9]{1,9})]");
 
 	private static final Pattern PLAIN_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
@@ -73,7 +58,6 @@ final class JsonPaths {
 		return content;
 	}
 
-	/** @return the array index for the position, from 1, of an element; nothing for a missing element */
 	private static String index(int position) {
 		return position > 0 ? "[" + (position - 1) + "]" : "";
 	}

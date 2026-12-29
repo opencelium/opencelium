@@ -17,39 +17,12 @@ import io.opencelium.common.invoker.Request;
 import io.opencelium.common.invoker.Response;
 import io.opencelium.core.invoker.model.CheckErrorCode;
 
-/**
- * The rules of the placeholders and of the URL of a request, of an operation and of an authentication step:
- * <ul>
- * <li>A placeholder can occur in the URL of a request, in the value of a header of a request or of a response, and in
- * the default value of a parameter or of a field, also of a child field and of a field in {@code items}. In each other
- * part a brace is plain text. The field {@code query} of a GraphQL body holds the query text without placeholders, so
- * its value is read as plain text too; its other fields are not.</li>
- * <li>A text with an incorrect placeholder, as {@link PlaceholderText} defines it, has the error
- * {@link CheckErrorCode#INVALID_PLACEHOLDER} and no other placeholder error.</li>
- * <li>A step reference does not occur in these texts, so a text with an unescaped opening brace followed by {@code #}
- * has the error {@link CheckErrorCode#STEP_REFERENCE_NOT_ALLOWED} and no other placeholder error, also when the
- * reference is incomplete and when a placeholder before it names no item. An incorrect placeholder before the step
- * reference has its own error.</li>
- * <li>A placeholder names an item of the config, which can come after the placeholder in the file. A text has 1 error
- * {@link CheckErrorCode#UNKNOWN_ITEM}, also when several of its placeholders name no item: the error names the text,
- * and it holds no part of it.</li>
- * <li>The URL of a request has no query string, so it has no {@code ?}.</li>
- * </ul>
- * A default value of an integer, a number or a boolean that is 1 placeholder is a text in the model, so the rules
- * examine it like the other texts. The texts of an authentication step are examined like the texts of an operation, and
- * a placeholder in them can name each item of the config, also a private one. The rule set reads the texts of the
- * requests only, and no text of an item.
- * <p>
- * A text can be megabytes long, so the rule set reads each text once with {@link PlaceholderText#examine}, which builds
- * no list and throws no exception.
- */
 final class PlaceholderAndUrlRules implements RuleSet {
 
 	private static final String URL = "url";
 
 	private static final char QUERY = '?';
 
-	/** The name of the field that holds the query of a GraphQL body. */
 	static final String GRAPHQL_QUERY = "query";
 
 	@Override
@@ -64,7 +37,6 @@ final class PlaceholderAndUrlRules implements RuleSet {
 		}
 	}
 
-	/** The walk through the model of 1 file: the names of its items and the collector that gets the errors. */
 	private static final class Examination {
 
 		private final Set<String> itemNames;
@@ -120,6 +92,7 @@ final class PlaceholderAndUrlRules implements RuleSet {
 		}
 
 		private void field(Field field, boolean queryText) {
+			// The braces of a GraphQL query are no placeholders.
 			if (!queryText) {
 				value(field, field.value());
 			}
@@ -134,7 +107,6 @@ final class PlaceholderAndUrlRules implements RuleSet {
 			}
 		}
 
-		/** The value of a parameter or of a field is a text, or a number or a boolean, which has no placeholder. */
 		private void value(Object part, Object value) {
 			if (value instanceof String text) {
 				placeholders(part, null, text);
@@ -151,7 +123,6 @@ final class PlaceholderAndUrlRules implements RuleSet {
 			}
 		}
 
-		/** The list of an optional list element is {@code null} when the file does not give the element. */
 		private static <T> List<T> orEmpty(List<T> list) {
 			return list == null ? List.of() : list;
 		}
