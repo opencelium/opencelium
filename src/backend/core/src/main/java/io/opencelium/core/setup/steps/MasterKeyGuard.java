@@ -3,8 +3,8 @@ package io.opencelium.core.setup.steps;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import java.util.function.Function;
-import java.util.function.Predicate;
 
 import com.mongodb.MongoException;
 
@@ -17,6 +17,7 @@ import io.opencelium.core.secrets.keys.KeyStartupException;
 import io.opencelium.core.secrets.keys.RootKeyGenerator;
 import io.opencelium.core.secrets.keys.RootKeyResolver;
 import io.opencelium.core.secrets.keys.RootKeySource;
+import io.opencelium.core.secrets.keys.StoredDataKeys;
 import io.opencelium.core.secrets.keys.WrappedDekProbe;
 import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.values.EnvironmentSnapshot;
@@ -25,32 +26,33 @@ public final class MasterKeyGuard {
 
 	private final Function<MongoConnection, Optional<String>> ping;
 
-	private final Predicate<MongoConnection> wrappedDeksExist;
+	private final BiFunction<MongoConnection, RootKeyResolver, StoredDataKeys> storedDataKeys;
 
 	public MasterKeyGuard() {
-		this(new MongoStartupPing()::check, WrappedDekProbe::existsAny);
+		this(new MongoStartupPing()::check, WrappedDekProbe::check);
 	}
 
 	public MasterKeyGuard(Function<MongoConnection, Optional<String>> ping,
-			Predicate<MongoConnection> wrappedDeksExist) {
+			BiFunction<MongoConnection, RootKeyResolver, StoredDataKeys> storedDataKeys) {
 		this.ping = Objects.requireNonNull(ping, "ping");
-		this.wrappedDeksExist = Objects.requireNonNull(wrappedDeksExist, "wrappedDeksExist");
+		this.storedDataKeys = Objects.requireNonNull(storedDataKeys, "storedDataKeys");
 	}
 
 	public boolean run(MongoConnection connection, Path dataDir, EnvironmentSnapshot environment) {
 		ping.apply(connection).ifPresent(cause -> {
 			throw unreadable(connection, cause);
 		});
-		Optional<RootKeySource> found = probe(dataDir, environment);
-		boolean dataKeys;
+		RootKeyResolver masterKey = masterKey(dataDir, environment);
+		probe(masterKey);
+		StoredDataKeys dataKeys;
 		try {
-			dataKeys = wrappedDeksExist.test(connection);
+			dataKeys = storedDataKeys.apply(connection, masterKey);
 		}
 		catch (MongoException ex) {
 			// Not the driver's message: it can quote the connection string.
 			throw unreadable(connection, ex.getClass().getSimpleName());
 		}
-		if (dataKeys && found.isEmpty()) {
+		if (dataKeys == StoredDataKeys.NO_MASTER_KEY) {
 			Path dataDirKey = dataDir.resolve(RootKeyResolver.DATA_DIR_FILE_NAME);
 			throw SetupFailedException.failure(KeyStartupException.RESTORE_OR_RESET, "", "MongoDB at "
 					+ connection.redacted() + " holds encrypted data keys, but no master key was found: "
@@ -59,15 +61,23 @@ public final class MasterKeyGuard {
 					+ dataDirKey + ", also when this installation named the key file in its configuration. Then run the"
 					+ " setup again. The setup generates no new master key: a new key cannot read the stored secrets.");
 		}
-		return dataKeys;
+		return dataKeys != StoredDataKeys.NONE;
 	}
 
-	private static Optional<RootKeySource> probe(Path dataDir, EnvironmentSnapshot environment) {
+	Optional<String> keyFileProblem(MongoConnection connection, Path file) {
+		return Optional.empty();
+	}
+
+	private static RootKeyResolver masterKey(Path dataDir, EnvironmentSnapshot environment) {
 		Optional<Path> keyFile = environment.value(OpenCeliumProperties.MASTER_KEY_FILE)
 				.map(value -> Path.of(value.text()));
+		return new RootKeyResolver(DeploymentMode.SELF_HOST, name -> environment.text(name).orElse(null), keyFile,
+				dataDir, new RootKeyGenerator());
+	}
+
+	private static Optional<RootKeySource> probe(RootKeyResolver masterKey) {
 		try {
-			return new RootKeyResolver(DeploymentMode.SELF_HOST, name -> environment.text(name).orElse(null),
-					keyFile, dataDir, new RootKeyGenerator()).probe();
+			return masterKey.probe();
 		}
 		catch (BootstrapPropertyException ex) {
 			throw SetupFailedException.failure(ex.getMessage() + ex.action().map(action -> " " + action).orElse(""));

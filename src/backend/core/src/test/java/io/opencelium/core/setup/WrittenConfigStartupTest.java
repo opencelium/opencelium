@@ -103,7 +103,8 @@ class WrittenConfigStartupTest {
 	 */
 	private List<SetupStep> steps(ConfigLocations locations) {
 		var database = StaticMongoConnectionResolver.parseUri(LocalMongo.uriFor(WrittenConfigStartupTest.class));
-		var guard = new MasterKeyGuard(new MongoStartupPing()::check, connection -> WrappedDekProbe.existsAny(database));
+		var guard = new MasterKeyGuard(new MongoStartupPing()::check,
+				(connection, masterKey) -> WrappedDekProbe.check(database, masterKey));
 		return List.of(new DataDirStep(), new PortStep(), new MongoStep(), new MasterKeyStep(guard, line -> {
 		}, workingDir), new SummaryStep(locations));
 	}

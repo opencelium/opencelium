@@ -8,6 +8,7 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -18,6 +19,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
 import io.opencelium.core.secrets.keys.KeyStartupException;
+import io.opencelium.core.secrets.keys.RootKeySource;
+import io.opencelium.core.secrets.keys.StoredDataKeys;
 import io.opencelium.core.setup.exit.SetupCancelledException;
 import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.files.PlannedAction;
@@ -416,7 +419,8 @@ class MasterKeyStepTest {
 	void runChecksTheDatabaseOfTheEnvironmentWhenTheConnectionComesFromVariables() {
 		// Only the database of the variable holds encrypted data keys, and no source has their master key.
 		var guard = new MasterKeyGuard(connection -> Optional.empty(),
-				connection -> connection.databaseName().equals("oc_variable"));
+				(connection, masterKey) -> connection.databaseName().equals("oc_variable")
+						? StoredDataKeys.NO_MASTER_KEY : StoredDataKeys.NONE);
 		var fromVariables = new SetupContext(new ValueSource(SetupValues.NONE, Optional.empty(), false,
 				new EnvironmentSnapshot(Map.of("SPRING_MONGODB_URI", "mongodb://db.example/oc_variable"))));
 		fromVariables.setDataDir(dataDir);
@@ -522,6 +526,32 @@ class MasterKeyStepTest {
 
 		assertThat(console.output()).contains("decodes to 16 bytes, expected 32").doesNotContain(shortText);
 		assertThat(context.masterKeyFile()).contains(good);
+	}
+
+	@Test
+	void runAsksAgainWhenTheKeyFileCannotDecryptTheDataKeys() throws Exception {
+		storeDataDirKey();
+		Path other = storeKeyFile(tmp.resolve("keys/other.key"));
+		Path good = storeKeyFile(tmp.resolve("keys/master.key"));
+		console.type("2", other.toString(), good.toString());
+
+		stepWithOneOtherKeyFile().run(context, prompter);
+
+		assertThat(console.output()).contains("The master key in " + other + " cannot decrypt the data keys");
+		assertThat(context.masterKeyFile()).contains(good);
+	}
+
+	@Test
+	void runStopsInBatchModeWhenTheKeyFileCannotDecryptTheDataKeys() throws Exception {
+		storeDataDirKey();
+		Path other = storeKeyFile(tmp.resolve("keys/other.key"));
+		SetupContext batch = batch(Map.of(ValueKey.MASTER_KEY, "file:" + other));
+
+		assertThatExceptionOfType(SetupFailedException.class)
+				.isThrownBy(() -> stepWithOneOtherKeyFile().run(batch, prompter))
+				.withMessageStartingWith("Bad value: master-key in " + FILE + ": ")
+				.withMessageContaining("The master key in " + other + " cannot decrypt the data keys");
+		assertThat(batch.masterKeyFile()).isEmpty();
 	}
 
 	@Test
@@ -648,10 +678,8 @@ class MasterKeyStepTest {
 
 	@Test
 	void runStopsWithoutTheMenuWhenTheGuardStops() {
-		var guard = new MasterKeyGuard(connection -> Optional.empty(), connection -> true);
-
 		assertThatExceptionOfType(SetupFailedException.class)
-				.isThrownBy(() -> new MasterKeyStep(guard, standardError::add, home).run(context, prompter));
+				.isThrownBy(() -> stepWithDataKeys().run(context, prompter));
 
 		assertThat(console.output()).doesNotContain(QUESTION);
 		assertThat(context.filePlan().isEmpty()).isTrue();
@@ -667,14 +695,24 @@ class MasterKeyStepTest {
 	}
 
 	private MasterKeyStep step() {
-		var noDataKeys = new MasterKeyGuard(connection -> Optional.empty(), connection -> false);
+		var noDataKeys = new MasterKeyGuard(connection -> Optional.empty(),
+				(connection, masterKey) -> StoredDataKeys.NONE);
 		return new MasterKeyStep(noDataKeys, standardError::add, home);
 	}
 
-	/** The database holds encrypted data keys; each test gives their master key. */
 	private MasterKeyStep stepWithDataKeys() {
-		var dataKeys = new MasterKeyGuard(connection -> Optional.empty(), connection -> true);
+		var dataKeys = new MasterKeyGuard(connection -> Optional.empty(),
+				(connection, masterKey) -> masterKey.probe().isPresent() ? StoredDataKeys.READABLE
+						: StoredDataKeys.NO_MASTER_KEY);
 		return new MasterKeyStep(dataKeys, standardError::add, home);
+	}
+
+	private MasterKeyStep stepWithOneOtherKeyFile() {
+		Iterator<StoredDataKeys> keyFiles = List.of(StoredDataKeys.OTHER_MASTER_KEY, StoredDataKeys.READABLE)
+				.iterator();
+		var guard = new MasterKeyGuard(connection -> Optional.empty(), (connection, masterKey) -> masterKey.probe()
+				.equals(Optional.of(RootKeySource.FILE)) ? keyFiles.next() : StoredDataKeys.READABLE);
+		return new MasterKeyStep(guard, standardError::add, home);
 	}
 
 	private PlannedAction backupAction() {

@@ -15,7 +15,12 @@ public final class WrappedDekProbe {
 	private WrappedDekProbe() {
 	}
 
-	public static boolean existsAny(MongoConnection connection) {
+	public static StoredDataKeys check(MongoConnection connection, RootKeyResolver masterKey) {
+		return !existsAny(connection) ? StoredDataKeys.NONE
+				: masterKey.load().isEmpty() ? StoredDataKeys.NO_MASTER_KEY : StoredDataKeys.READABLE;
+	}
+
+	private static boolean existsAny(MongoConnection connection) {
 		try (MongoClient client = MongoClients.create(MongoStartupPing.checkSettings(connection))) {
 			// A secondary that is behind can miss the DEK, and the setup then makes a second master key.
 			return client.getDatabase(connection.databaseName()).getCollection(WrappedDek.COLLECTION)
