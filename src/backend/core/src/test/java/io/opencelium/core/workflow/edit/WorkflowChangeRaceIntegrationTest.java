@@ -67,8 +67,8 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * and {@code access-denied}, and a removed ACL entry gives 404. When the sender keeps {@code edit} and the workflow has a
  * new owner, the change gets 412 and {@code revision-mismatch}, although the revision number is the same: core examined the
  * workflow for the old owner.</li>
- * <li>Core also reads such a sender from the database again: a locked sender and a tenant admin that loses the role
- * {@code ADMIN} get 403, and a deleted sender gets 401. The owner gets 401 too when its delete starts before the write.</li>
+ * <li>Core also reads the sender from the database again: a locked sender, also the owner, and a tenant admin that loses
+ * the role {@code ADMIN} get 403, and a deleted sender gets 401, also the owner when its delete starts before the write.</li>
  * </ul>
  * Some tests make the other write without a timing race: core asks the connector feature for the usable connectors
  * after it examined the access and the revision number of the request, and before the write. A spy on this question
@@ -311,21 +311,23 @@ class WorkflowChangeRaceIntegrationTest {
 		assertThat(StoredWorkflows.workflow(mongo, key)).as("the stored workflow").isEqualTo(before);
 	}
 
-	@Test
-	void changeGivesAccessDeniedAndKeepsNothingWhenTheSenderIsLockedBeforeTheWriteAndTheEntryIsEdit() {
+	@ParameterizedTest(name = "the sender is the owner: {0}")
+	@ValueSource(booleans = { true, false })
+	void changeGivesAccessDeniedAndKeepsNothingWhenTheSenderIsLockedBeforeTheWrite(boolean sentByTheOwner) {
 		LoggedInUser owner = aMember();
 		LoggedInUser editor = aMember();
+		LoggedInUser sender = sentByTheOwner ? owner : editor;
 		String defaultAdmin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 		ObjectNode workflow = anOperationOf(owner);
 		String key = make(owner, workflow);
 		setEntries(key, List.of(userEntry(editor, "edit")));
 		Document before = StoredWorkflows.workflow(mongo, key);
 		AtomicBoolean otherWrite = beforeTheWrite(
-				() -> assertThat(UserRequests.change(mvc, defaultAdmin, editor.userId(), "{\"locked\": true}"))
+				() -> assertThat(UserRequests.change(mvc, defaultAdmin, sender.userId(), "{\"locked\": true}"))
 					.as("the lock of the sender")
 					.hasStatusOk());
 
-		MvcTestResult change = change(editor, key, workflow.put("name", "Sync orders"));
+		MvcTestResult change = change(sender, key, workflow.put("name", "Sync orders"));
 
 		assertThat(otherWrite).as("the other write ran").isTrue();
 		LoginRequests.assertProblem(change, HttpStatus.FORBIDDEN, "access-denied");

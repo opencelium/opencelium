@@ -2,12 +2,15 @@ package io.opencelium.core.invoker.store;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.bson.Document;
 import org.json.JSONException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -26,6 +29,7 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.UserRequests;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.user.store.UserDocument;
 
@@ -47,8 +51,10 @@ import static org.mockito.Mockito.verify;
  * while the body arrives gets the status code 403 with {@code access-denied}, and core keeps nothing. The write itself
  * also needs the access level of the operation: an entry that another write lowers below {@code edit} or below
  * {@code delete} after the examination gives no write, and a change and a delete of 1 invoker get the status code 403
- * with {@code access-denied}. The tests make the other write without a timing race: the repository is the real one, and a spy changes the stored ACL entries at
- * the step of the request that the test names. The OpenCelium users of the tests have the role {@code MEMBER}.
+ * with {@code access-denied}. A sender that is locked after the examination gets the same response, also as the owner of
+ * the invoker that an upload replaces. The tests make the other write without a timing race: the repository is the real
+ * one, and a spy changes the stored ACL entries or locks the sender at the step of the request that the test names. The
+ * OpenCelium users of the tests have the role {@code MEMBER}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -209,6 +215,58 @@ class SharedInvokerWriteRaceIntegrationTest {
 		assertStored(owner, key);
 	}
 
+	/** Core reads the stored invoker for the merge after it examined the access with the body read. */
+	@ParameterizedTest(name = "the sender is the owner: {0}")
+	@ValueSource(booleans = { true, false })
+	void patchGivesAccessDeniedAndChangesNothingWhenTheSenderIsLockedBeforeTheWrite(boolean sentByTheOwner)
+			throws JSONException {
+		LoggedInUser owner = logInANewUser();
+		LoggedInUser editor = logInANewUser();
+		LoggedInUser sender = sentByTheOwner ? owner : editor;
+		String key = InvokerChanges.uploadExample(mvc, owner);
+		assertShared(owner, key, editor, "edit");
+		InvokerChanges.Read read = InvokerChanges.read(mvc, sender, key);
+		Runnable lock = lockOf(sender);
+		AtomicBoolean done = new AtomicBoolean();
+		willAnswer(invocation -> {
+			if (done.compareAndSet(false, true)) {
+				lock.run();
+			}
+			return invocation.callRealMethod();
+		}).given(repository).findWithAccessByKey(anyString(), anyString());
+
+		MvcTestResult change = InvokerRequests.patch(mvc, sender.sessionJwt(), key, read.etag(),
+				"{\"description\": \"" + NEW_DESCRIPTION + "\"}");
+
+		assertThat(done).as("the lock ran").isTrue();
+		LoginRequests.assertProblem(change, HttpStatus.FORBIDDEN, "access-denied");
+		InvokerChanges.assertUnchanged(mvc, owner, key, read);
+	}
+
+	/** Core looks for the invoker with the name of the file directly before it replaces this invoker. */
+	@Test
+	void uploadWithReplaceGivesAccessDeniedAndChangesNothingWhenTheOwnerIsLockedBeforeTheReplace()
+			throws JSONException {
+		LoggedInUser owner = logInANewUser();
+		String key = InvokerChanges.uploadExample(mvc, owner);
+		InvokerChanges.Read read = InvokerChanges.read(mvc, owner, key);
+		Runnable lock = lockOf(owner);
+		AtomicBoolean done = new AtomicBoolean();
+		willAnswer(invocation -> {
+			if (done.compareAndSet(false, true)) {
+				lock.run();
+			}
+			return invocation.callRealMethod();
+		}).given(repository).findOfOwnerByNameKey(anyString(), anyString());
+
+		MvcTestResult upload = InvokerRequests.uploadWithReplace(mvc, owner.sessionJwt(),
+				InvokerRequests.xmlFile("desk.xml", InvokerFiles.example()));
+
+		assertThat(done).as("the lock ran").isTrue();
+		LoginRequests.assertProblem(upload, HttpStatus.FORBIDDEN, "access-denied");
+		InvokerChanges.assertUnchanged(mvc, owner, key, read);
+	}
+
 	/**
 	 * The sender has only the entry for each OpenCelium user, and it drops to {@code view} after the examination of the
 	 * list: the conditional delete keeps that invoker and deletes the own invoker of the sender.
@@ -247,6 +305,15 @@ class SharedInvokerWriteRaceIntegrationTest {
 		assertThat(InvokerRequests.read(mvc, owner.sessionJwt(), key)).as("the read of the owner").hasStatusOk();
 		assertThat(mongo.getCollection(COLLECTION).countDocuments(new Document("_id", key)))
 			.as("the stored documents of the invoker").isEqualTo(1L);
+	}
+
+	/** The default admin locks the user. It runs on another thread, so that the login of the request stays as it is. */
+	private Runnable lockOf(LoggedInUser user) {
+		String defaultAdmin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		return () -> CompletableFuture
+			.runAsync(() -> assertThat(UserRequests.change(mvc, defaultAdmin, user.userId(), "{\"locked\": true}"))
+				.as("the lock of the sender").hasStatusOk())
+			.join();
 	}
 
 	/** Removes the ACL entry of the OpenCelium user with the plain template, as another request would remove it. */

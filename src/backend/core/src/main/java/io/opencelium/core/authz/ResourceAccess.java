@@ -91,6 +91,10 @@ public final class ResourceAccess {
 		}
 	}
 
+	public void requireUnlockedSender(String userId) {
+		throw new UnsupportedOperationException();
+	}
+
 	void requireConfirmedSender(String userId) {
 		if (!passesTenantAdmin(userId)) {
 			requireStoredSender(userId);
