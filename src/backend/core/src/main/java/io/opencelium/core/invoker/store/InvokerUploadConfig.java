@@ -6,7 +6,6 @@ import org.springframework.http.HttpMethod;
 
 import io.opencelium.core.auth.UploadEndpoint;
 
-/** Declares the upload of invoker files as an endpoint that takes a multipart request. */
 @Configuration(proxyBeanMethods = false)
 class InvokerUploadConfig {
 

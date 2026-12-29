@@ -20,47 +20,15 @@ import io.opencelium.common.invoker.Request;
 import io.opencelium.core.invoker.model.CheckErrorCode;
 import io.opencelium.execution.path.StepReference;
 
-/**
- * The rule of the reference cycles: a chain of placeholders and step references from an item back to the same item.
- * The rule set makes a graph of the items and the authentication steps of the whole file, and each item on a cycle has
- * the error {@link CheckErrorCode#REFERENCE_CYCLE}, at the item and without an attribute. An item on 2 cycles has 1
- * error. An item that only leads to a cycle has none, and an authentication step on a cycle has none, because the
- * error names the items.
- * <p>
- * The edges of the graph:
- * <ul>
- * <li>A computed item refers to each item that a placeholder of its text names.</li>
- * <li>A step item refers to the authentication step of its step reference.</li>
- * <li>An authentication step refers to each item that a placeholder of its request names: in the URL, in the default
- * value of a parameter or of a field at each depth, also in {@code items}, and in the value of a header. The
- * responses of a step are no edge, because a response gives no value to the request of the step. The default value of
- * a public or protected item is no edge: the connector form gives the value.</li>
- * </ul>
- * A placeholder that names no item, and a step reference to a step that the file does not have, give no edge. 3
- * texts with their own error also give no edge: a text with an incorrect placeholder, a text of a request with a step
- * reference, and the text of a step item that is not 1 correct step reference, because the check cannot find the step
- * of such an item. A cycle through such a text shows after the user repairs the text. These texts do not stop the
- * search for the other cycles. A text with another error, for example a placeholder that names no item, keeps its
- * edges.
- * <p>
- * A file can have millions of items and references, so the search for the cycles is iterative and its time grows
- * linearly with the items and the references. The rule set reads a text a constant number of times, with
- * {@link PlaceholderText#examine} and {@link PlaceholderText#forEachName}, and it builds no collection from the
- * text. No error holds a part of it.
- */
 final class ReferenceCycleRules implements RuleSet {
 
-	/**
-	 * No item: a text with correct placeholders only has the outcome {@code UNKNOWN_ITEM} exactly when it has at least
-	 * 1 placeholder, because then each placeholder names an unknown item.
-	 */
+	/** Without item names, the outcome is {@code UNKNOWN_ITEM} exactly for a correct text with a placeholder. */
 	private static final Set<String> NO_ITEMS = Set.of();
 
 	@Override
 	public void examine(Invoker invoker, RuleErrors errors) {
 		List<ConfigItem> items = invoker.config();
 		List<Operation> steps = invoker.authentication() == null ? List.of() : invoker.authentication();
-		// The nodes of the graph: the items from 0, and then the authentication steps.
 		Map<String, Integer> itemNodes = new HashMap<>();
 		for (int i = 0; i < items.size(); i++) {
 			itemNodes.put(items.get(i).name(), i);
@@ -84,7 +52,6 @@ final class ReferenceCycleRules implements RuleSet {
 		});
 	}
 
-	/** The edges of the items and of the requests of the steps, which the walk of 1 file puts into the graph. */
 	private static final class References {
 
 		private final Map<String, Integer> itemNodes;
@@ -112,7 +79,10 @@ final class ReferenceCycleRules implements RuleSet {
 			}
 		}
 
-		/** The request of a step: the texts that can hold a placeholder, the same as {@link PlaceholderAndUrlRules}. */
+		/**
+		 * Must read the same texts of a request as {@link PlaceholderAndUrlRules}: a text that is missing here can hide
+		 * a cycle. The responses are no edge: they give no value to the request.
+		 */
 		void ofRequest(int node, Request request) {
 			placeholders(node, request.url());
 			for (Parameter parameter : orEmpty(request.params())) {
@@ -159,14 +129,12 @@ final class ReferenceCycleRules implements RuleSet {
 			}
 		}
 
-		/** The value of a parameter or of a field is a text, or a number or a boolean, which has no placeholder. */
 		private void value(int node, Object value) {
 			if (value instanceof String text) {
 				placeholders(node, text);
 			}
 		}
 
-		/** An edge from the node to each item that a placeholder of the text names; none for an incorrect text. */
 		private void placeholders(int node, String text) {
 			if (PlaceholderText.examine(text, NO_ITEMS) != PlaceholderText.Outcome.UNKNOWN_ITEM) {
 				return;
@@ -179,30 +147,23 @@ final class ReferenceCycleRules implements RuleSet {
 			});
 		}
 
-		/** The list of an optional list element is {@code null} when the file does not give the element. */
 		private static <T> List<T> orEmpty(List<T> list) {
 			return list == null ? List.of() : list;
 		}
 
 	}
 
-	/**
-	 * A directed graph of the nodes 0 up to a count, in arrays of numbers, for the search of the nodes on a cycle. The
-	 * edges of 1 node are a chain through the arrays: the graph builds no object for a node or an edge.
-	 */
+	/** In arrays of numbers: a file can have millions of placeholders, and each one can be an edge. */
 	private static final class Graph {
 
 		private static final int NONE = -1;
 
 		private static final int FIRST_CAPACITY = 16;
 
-		/** For each node, the edge that comes first in its chain, or {@link #NONE}. */
 		private final int[] firstEdge;
 
-		/** For each edge, the next edge of the same node, or {@link #NONE}. */
 		private int[] nextEdge = new int[FIRST_CAPACITY];
 
-		/** For each edge, the node that it leads to. */
 		private int[] target = new int[FIRST_CAPACITY];
 
 		private int edges;
@@ -223,10 +184,8 @@ final class ReferenceCycleRules implements RuleSet {
 		}
 
 		/**
-		 * Gives each node that is on a cycle, in no order: the nodes of each strongly connected component with more
-		 * than 1 node, and a node with an edge to itself. The search of Tarjan, with its own stack in place of the
-		 * recursion, so that a chain of 100,000 nodes cannot overflow the stack of the thread. Each node and each edge
-		 * is visited once.
+		 * The search of Tarjan with its own stack: with a recursion, a chain of 100,000 items could overflow the stack
+		 * of the thread.
 		 */
 		void forEachNodeOnCycle(IntConsumer cycleNodes) {
 			int count = firstEdge.length;

@@ -12,21 +12,6 @@ import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.core.invoker.model.WarningCode;
 import io.opencelium.core.invoker.model.XmlElement;
 
-/**
- * The conversion of the root element of an old invoker file: the invoker parts. The root element gets the attribute
- * {@code formatVersion} and loses the attribute {@code type}. {@code category_tags} becomes {@code tags}, with a
- * {@code tag} for each of its {@code item} children. {@code requiredData} becomes {@code config}, and
- * {@link ItemConversion} converts its items. {@code operations} becomes {@code operations} and, for the operations that
- * items name, {@code authentication}: {@link OperationConversion} converts them. {@code icon} goes away with a warning,
- * and {@code authType} goes away without one. The old {@code pagination} of the root element goes away without a
- * warning: its first one goes into each operation with {@code type="page"} that has no pagination of its own. Each
- * other child of the root element, for example the name, the description and the hint, stays as it is.
- * <p>
- * The items convert before the operations, because an item that names an operation makes it an authentication step. The
- * converted elements go into the invoker in the order of the old file, so the warnings go in that order too. The
- * conversion stops at the first child element after the count of the size limit passed the limit. A conversion makes 1
- * object: it holds the warnings and the count of its file.
- */
 final class InvokerPartConversion {
 
 	private static final String FORMAT_VERSION = "1";
@@ -56,13 +41,10 @@ final class InvokerPartConversion {
 		this.limit = limit;
 	}
 
-	/**
-	 * @return the root element of the converted invoker; an incomplete tree when the count of the size limit passed the
-	 *         limit, which the caller does not use
-	 */
 	XmlElement convert(XmlElement root) {
 		String rootPath = "/" + root.name();
 		OldOperations oldOperations = new OldOperations(root);
+		// Before the operations: an item that names an operation makes it an authentication step.
 		Iterator<XmlElement> configs = configs(root, oldOperations).iterator();
 		Set<String> itemNames = itemNames(root);
 		MessageConversion messages = new MessageConversion(itemNames, warnings, limit);
@@ -97,11 +79,6 @@ final class InvokerPartConversion {
 		return invoker.build();
 	}
 
-	/**
-	 * @return what the second pass of the conversion still has to decide, in the order of the file: the old test
-	 *         operation that became an authentication step, and each pagination that the conversion kept; empty when
-	 *         there is none
-	 */
 	List<Conversion.Change> changes() {
 		return changes;
 	}
@@ -127,11 +104,11 @@ final class InvokerPartConversion {
 				}
 			}
 		}
-		// Not Set.copyOf: an OpenCelium user can choose many names with 1 hash code, and only a HashSet stays fast then.
+		// Not Set.copyOf: an OpenCelium user can choose many names with 1 hash code, and only a HashSet stays fast
+		// then.
 		return Collections.unmodifiableSet(names);
 	}
 
-	/** The element {@code tags} with a {@code tag} for each {@code item}; another child element stays as it is. */
 	private static XmlElement tags(XmlElement categoryTags) {
 		ElementBuilder tags = new ElementBuilder("tags", categoryTags.line())
 			.attributesOf(categoryTags, UnaryOperator.identity())

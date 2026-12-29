@@ -16,22 +16,12 @@ import io.opencelium.core.invoker.model.CheckError;
 import io.opencelium.core.invoker.model.ErrorField;
 import io.opencelium.core.invoker.model.XmlElement;
 
-/**
- * The JSON form of an invoker model, as the tree of maps, lists and values that the REST API writes, and the read of a
- * JSON form back into the element tree of the invoker format. The fields have the names of the record components, in
- * their order. A part that the model does not have is not in the JSON form; an empty list is an empty array. A decimal
- * keeps each digit, so that a number of the file is not rounded.
- * <p>
- * The shape of a body, the field {@code schema} of a request or a response, is followed by the field {@code body}: the
- * sample body that {@link SampleBody} builds from the shape. The sample is no component of the model, because the
- * engine reads the model and sends no sample. A body with a text or binary media type has no sample, so it has no
- * field {@code body}.
- * <p>
- * A model can hold millions of records, so the components and their accessors are looked up once for each record
- * class. A lookup for each record would copy the components of the class and build a new accessor each time.
- */
 public final class InvokerJsonForm {
 
+	/**
+	 * {@link Class#getRecordComponents()} makes new objects at each call, and a model can have hundreds of thousands of
+	 * records.
+	 */
 	private static final ClassValue<List<Component>> COMPONENTS = new ClassValue<>() {
 
 		@Override
@@ -52,14 +42,6 @@ public final class InvokerJsonForm {
 		return object(operation);
 	}
 
-	/**
-	 * Reads a JSON form into the element tree of the invoker format, so that the check can examine it like a file. The
-	 * sample body and the fields {@code key}, {@code owner} and {@code icon} are not read, and the reader judges no value:
-	 * the check gives the errors.
-	 *
-	 * @param jsonForm the fields of the JSON object of an invoker, as a JSON parser gives them: maps, lists, texts,
-	 *                 numbers that are exact decimals, booleans and {@code null}
-	 */
 	public static XmlElement read(Map<String, Object> jsonForm) {
 		return InvokerJsonReader.read(InvokerFormat.version1(), jsonForm);
 	}
@@ -68,10 +50,7 @@ public final class InvokerJsonForm {
 		return JsonPaths.of(InvokerFormat.version1(), elementPath);
 	}
 
-	/**
-	 * The error field of an error of the check of a tree that {@link #read} made: the JSONPath of its part in the JSON
-	 * form, and no line, because a JSON form has no lines.
-	 */
+	/** Without the line of the error: a JSON form has no lines, and each element of its tree has the line 1. */
 	public static ErrorField errorField(CheckError error) {
 		return new ErrorField(null, error.path() == null ? null : jsonPath(error.path()), error.code().code(),
 				error.code().message());
@@ -101,7 +80,6 @@ public final class InvokerJsonForm {
 		return value;
 	}
 
-	/** A component of a record class: its name and its accessor. */
 	private record Component(String name, Method accessor) {
 
 		static Component of(RecordComponent component) {

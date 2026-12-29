@@ -34,16 +34,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-/**
- * The check endpoint of an invoker file. The body of the request is the file, with the media type
- * {@code application/xml} or {@code text/xml}, and the response is the check result. A session JWT is sufficient.
- * <p>
- * The method reads the body itself, and not as a request body of Spring MVC: it must find the media type and the size
- * before it reads a byte. A body with another media type gets 415 without a read. A body larger than the limit gets
- * 413: at once when the header {@code Content-Length} gives a size above the limit, and else after a read of at most
- * 1 byte more than the limit, so a large body never fills the memory. A file with errors, and an unsafe file, get the
- * status code 200 and the check result.
- */
 @RestController
 @Tag(name = "Invoker check", description = "The check of an invoker file against the invoker format, without a"
 		+ " save. An old invoker file is converted first, and the result is about the converted invoker.")
@@ -60,8 +50,8 @@ class InvokerCheckController {
 	}
 
 	/**
-	 * @param contentType   the media type of the body; {@code null} for a request without it
-	 * @param contentLength the length of the body in bytes; {@code null} for a body in chunks
+	 * Reads the stream itself: a request body of Spring MVC would be in the memory before the checks of the media type
+	 * and the size.
 	 */
 	@InUserLine
 	@PostMapping(PATH)
@@ -95,6 +85,7 @@ class InvokerCheckController {
 		if (contentLength != null && contentLength > limit) {
 			return InvokerError.INVOKER_TOO_LARGE.response();
 		}
+		// A body in chunks has no Content-Length: 1 byte above the limit shows that it is too large.
 		byte[] file = body.readNBytes(Math.toIntExact(limit + 1));
 		if (file.length > limit) {
 			return InvokerError.INVOKER_TOO_LARGE.response();
@@ -103,8 +94,8 @@ class InvokerCheckController {
 	}
 
 	/**
-	 * An unexpected error of the check. The log line and the response name no value of the file, because the text of an
-	 * exception can hold one: the log line holds only the class of the exception.
+	 * The log line has only the class of the exception, because its message can quote a value of the file, which can be
+	 * a credential.
 	 */
 	@ExceptionHandler({ RuntimeException.class, IOException.class })
 	ResponseEntity<ProblemDetail> checkFailed(Exception failure) {
@@ -113,7 +104,6 @@ class InvokerCheckController {
 		return InvokerError.CHECK_FAILED.response();
 	}
 
-	/** A media type with a parameter, for example a character set, is also XML. A media type that is not valid is not. */
 	private static boolean isXml(String contentType) {
 		try {
 			MediaType type = contentType == null ? null : MediaType.parseMediaType(contentType);
@@ -124,11 +114,6 @@ class InvokerCheckController {
 		}
 	}
 
-	/**
-	 * The JSON form of a check result: {@code invoker} is only in the result of a valid file, {@code errors} is only in
-	 * the result of a file with errors, {@code converted} is only in the result of an old invoker file that core
-	 * converted, and {@code warnings} is only in the result of a converted file that has conversion warnings.
-	 */
 	@Schema(name = "InvokerCheckResult", description = "The check result of an invoker file.")
 	record CheckResponse(@Schema(description = "True when the file has no error.") boolean valid,
 			@Schema(description = "Only for an old invoker file: true, and the result is about its converted"
@@ -149,8 +134,8 @@ class InvokerCheckController {
 		}
 
 		/**
-		 * Without the JSON form and the errors: Spring writes the body of a response to the log at the level DEBUG, and
-		 * the JSON form holds the values of the file, which can be credentials.
+		 * Without the JSON form, which can hold credentials: Spring writes the body of a response to the log at the
+		 * level DEBUG.
 		 */
 		@Override
 		public String toString() {

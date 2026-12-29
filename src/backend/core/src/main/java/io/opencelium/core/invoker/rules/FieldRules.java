@@ -16,28 +16,6 @@ import io.opencelium.common.invoker.ValueFormat;
 import io.opencelium.common.invoker.ValueType;
 import io.opencelium.core.invoker.model.CheckErrorCode;
 
-/**
- * The rules of the fields and of the {@code items} of a body, also of the child fields and of the {@code items} below
- * them, in an operation and in an authentication step. A body with a text or binary media type, or with a media type
- * that is not correct, has no field rule: the rules of the body, as {@link BodyRules} defines them, report it. A part
- * is the body, a field or an {@code items}:
- * <ul>
- * <li>Only an object or an array has child fields. A body without a type is an object, and a field or an
- * {@code items} without a type is a text.</li>
- * <li>Only an array has {@code items}, and an array always has {@code items}, also when it has indexed fields.</li>
- * <li>Only an array has indexed fields, and each field of an array is an indexed field. The indexes of the indexed
- * fields of 1 array start at 0 and have no gap and no repeat, in any order: an index that is not less than the number
- * of the indexed fields, or that an earlier indexed field of the array has, is an error.</li>
- * <li>A field has a name. Outside an XML body, an indexed field of an array has no name, because the index is in its
- * place. An indexed field outside an array has the error of its index, and the error of its name only when it has no
- * name. In an XML body, each field has a name, also an indexed field and the root element.</li>
- * <li>In an XML body, the name is a name as {@link XmlFieldName} defines it, and an attribute and {@code #text} have a
- * simple type: string, integer, number or boolean. Outside an XML body, such names are plain names.</li>
- * <li>Only a field of a multipart body, also a child field and {@code items}, has the format {@code binary}.</li>
- * </ul>
- * 2 defects of 1 part are 2 errors. An error of an attribute names the attribute, and an error of a part as a whole
- * names the part. The nesting of the model is at most as deep as the parser lets the file be, so the walk may recurse.
- */
 final class FieldRules implements RuleSet {
 
 	private static final String NAME = "name";
@@ -66,7 +44,6 @@ final class FieldRules implements RuleSet {
 		}
 	}
 
-	/** @param kind the kind of the body; empty when its media type is not correct */
 	private static void examine(Body body, Optional<BodyKind> kind, RuleErrors errors) {
 		if (kind.isEmpty() || kind.get() == BodyKind.TEXT) {
 			return;
@@ -75,7 +52,6 @@ final class FieldRules implements RuleSet {
 		walk.part(body, body.type(), true, body.fields(), body.items());
 	}
 
-	/** The walk through the parts of 1 body: the collector that gets the errors and the kind of the body. */
 	private static final class Walk {
 
 		private final RuleErrors errors;
@@ -90,12 +66,6 @@ final class FieldRules implements RuleSet {
 			this.multipart = multipart;
 		}
 
-		/**
-		 * The rules of the shape of a part and the walk to its child fields and its {@code items}.
-		 *
-		 * @param untypedIsObject {@code true} for a body, whose missing type is {@code object}; a field or an
-		 *                        {@code items} without a type is a text
-		 */
 		void part(Object part, String type, boolean untypedIsObject, List<Field> fields, Items items) {
 			boolean array = ARRAY_TYPE.equals(type);
 			boolean object = OBJECT_TYPE.equals(type) || type == null && untypedIsObject;
@@ -122,7 +92,6 @@ final class FieldRules implements RuleSet {
 			}
 		}
 
-		/** The indexes of the indexed fields of 1 array: from 0, without a gap and without a repeat. */
 		private void indexes(List<Field> fields) {
 			int count = 0;
 			for (Field field : fields) {
@@ -136,6 +105,8 @@ final class FieldRules implements RuleSet {
 				if (index == null) {
 					continue;
 				}
+				// Without the test against the count, the index 2,147,483,647 of a file would make the BitSet 256 MB
+				// large.
 				if (index >= count || seen.get(index)) {
 					errors.add(field, InvokerFormat.INDEX_ATTRIBUTE, CheckErrorCode.INVALID_INDEX);
 				}
@@ -172,7 +143,6 @@ final class FieldRules implements RuleSet {
 			part(field, field.type(), false, field.fields(), field.items());
 		}
 
-		/** Only a multipart body has files, so only there a field or an {@code items} has the format binary. */
 		private void binary(Object part, String format) {
 			if (!multipart && ValueFormat.BINARY.formatName().equals(format)) {
 				errors.add(part, FORMAT, CheckErrorCode.BINARY_NOT_ALLOWED);

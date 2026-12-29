@@ -24,23 +24,14 @@ import io.opencelium.common.invoker.ValueType;
 import io.opencelium.core.invoker.model.LocatedInvoker;
 import io.opencelium.core.invoker.model.XmlElement;
 
-/**
- * The invoker model of an element tree whose structure is correct, with the element that each record of the model
- * comes from. A part that the file does not give is {@code null} in the model, and a list element that the file gives
- * without a child is an empty list. An authentication step is an operation of the model, in the list
- * {@code authentication}, and it has no pagination, because the structure check refuses one there. The tree must
- * have passed the examination of {@link InvokerStructure}: the builder trusts each attribute and each value.
- * <p>
- * A builder makes 1 model: it keeps the origins of the records that it has made.
- */
 final class InvokerModelBuilder {
 
-	/** The element of each record of the model and of the element {@code operations}, found by identity. */
 	private final Map<Object, XmlElement> origins = new IdentityHashMap<>();
 
 	private InvokerModelBuilder() {
 	}
 
+	/** The tree must have passed {@link InvokerStructure}: the builder trusts each element and each value. */
 	static LocatedInvoker build(XmlElement root) {
 		InvokerModelBuilder builder = new InvokerModelBuilder();
 		Invoker invoker = builder.invoker(root);
@@ -131,19 +122,16 @@ final class InvokerModelBuilder {
 				condition.attribute("equals"), condition.attribute("contains")), condition);
 	}
 
-	/** The child fields as a list; {@code null} when there is none. */
 	private List<Field> fields(XmlElement parent) {
 		List<XmlElement> fields = parent.children("field");
 		return fields.isEmpty() ? null : fields.stream().map(this::field).toList();
 	}
 
-	/** Notes the element of a part of the model, so that a rule can name the part and the check find its line. */
 	private <T> T origin(T part, XmlElement element) {
 		origins.put(part, element);
 		return part;
 	}
 
-	/** The default value in the JSON type of the type; {@code null} when the element has none. */
 	private static Object typedValue(XmlElement element) {
 		String text = element.value();
 		if (text == null) {
@@ -154,10 +142,6 @@ final class InvokerModelBuilder {
 		return new TypedValue(type, format, text).value();
 	}
 
-	/**
-	 * The lifetime of an item: a whole number of seconds as an {@link Integer}, else the text of the file, for example
-	 * a step reference. It is {@code null} when the item has none.
-	 */
 	private static Object lifetime(XmlElement item) {
 		String text = item.attribute("lifetime");
 		if (text == null) {
@@ -175,7 +159,6 @@ final class InvokerModelBuilder {
 		return value == null ? null : Boolean.valueOf(value);
 	}
 
-	/** The child elements with the name as a list; {@code null} when the list element is not in the file. */
 	private static <T> List<T> list(XmlElement listElement, String childName, Function<XmlElement, T> model) {
 		return listElement == null ? null : listElement.children(childName).stream().map(model).toList();
 	}

@@ -26,16 +26,8 @@ import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.invoker.model.DefaultValueText;
 
 /**
- * The stored form of an invoker model: the parts of the invoker as 1 document, and the model again from that document.
- * It also reads the summary of an invoker for the list from a few of these fields, without the model. The fields of the
- * document have the names of the JSON form, and each default value is kept as its text, so that a decimal keeps each
- * digit and its scale, also beyond the 34 digits of a BSON decimal. The document holds only texts, whole numbers,
- * flags, lists and documents, and no Java class name, so that a rename of a class of the model does not break a stored
- * invoker. A flag with the value {@code false} and an empty list stay apart from a part that the model does not have: a
- * part that the model does not have is no field.
- * <p>
- * Each field name is written here, and not read from the model, so that a rename of a component of the model changes
- * no stored invoker. A new part of the model needs a line in both directions.
+ * The field names are written here and not read from the model: a rename in the model must not change a stored invoker.
+ * A new part of the model needs a line in both directions.
  */
 final class InvokerStorageMapping {
 
@@ -142,6 +134,7 @@ final class InvokerStorageMapping {
 		return toDocument(invoker, invoker.name());
 	}
 
+	/** {@code name} must be the name in the invoker document: a read gives the name of these parts. */
 	static Document toDocument(Invoker invoker, String name) {
 		return new Fields().put(FORMAT_VERSION, invoker.formatVersion())
 			.put(NAME, name)
@@ -165,18 +158,10 @@ final class InvokerStorageMapping {
 				stored.list(OPERATIONS, InvokerStorageMapping::operation));
 	}
 
-	/** The stored fields that {@link #toSummary} reads as they are: the invoker name, the owner and the ACL entries. */
 	static String[] summaryFields() {
 		return new String[] { InvokerDocument.NAME, InvokerDocument.OWNER, InvokerDocument.ACL };
 	}
 
-	/**
-	 * The fields of a summary that the database calculates from the parts of the invoker, because an invoker can have a
-	 * very long description, very many tags and very many operations: the start of the description, the first tags with
-	 * the start of each, and the number of operations. An invoker without a description gets no such field. The
-	 * description has 1 character more than the summary shows, so that {@link #toSummary} knows that the database cut
-	 * it. The operations and the authentication steps are 2 lists, so the steps are never counted.
-	 */
 	static Map<String, Document> calculatedSummaryFields() {
 		String parts = InvokerDocument.INVOKER + ".";
 		String description = "$" + parts + DESCRIPTION;
@@ -184,6 +169,8 @@ final class InvokerStorageMapping {
 		Document firstTags = new Document("$slice", List.of(listOrEmpty(parts + TAGS), InvokerSummary.MAX_TAGS));
 		return Map.of(parts + DESCRIPTION,
 				new Document("$cond",
+						// 1 character more than the list shows, so that shortDescription sees that the database cut the
+						// text.
 						List.of(isText, firstCharacters(description, InvokerSummary.MAX_DESCRIPTION_LENGTH + 1),
 								"$$REMOVE")),
 				parts + TAGS,
@@ -193,12 +180,10 @@ final class InvokerStorageMapping {
 				parts + OPERATIONS, new Document("$size", listOrEmpty(parts + OPERATIONS)));
 	}
 
-	/** The expression for the first characters of a text; it counts code points and never cuts 1 in 2 parts. */
 	private static Document firstCharacters(String text, int length) {
 		return new Document("$substrCP", List.of(text, 0, length));
 	}
 
-	/** The expression for the stored list at the path, or an empty list without one. */
 	private static Document listOrEmpty(String path) {
 		return new Document("$cond", List.of(new Document("$isArray", "$" + path), "$" + path, List.of()));
 	}
@@ -231,31 +216,18 @@ final class InvokerStorageMapping {
 		return new String[] { item + NAME, item + ACCESS, item + REQUIRED };
 	}
 
-	/**
-	 * @return the items of the config in their stored order, with {@code null} for each field that the read left out; empty
-	 *         when the document has no config
-	 */
 	static List<ConfigItem> toConfig(Document fields) {
 		Stored parts = new Stored(fields.get(InvokerDocument.INVOKER) instanceof Map<?, ?> stored ? stored : Map.of());
 		List<ConfigItem> config = parts.list(CONFIG, InvokerStorageMapping::configItem);
 		return config == null ? List.of() : config;
 	}
 
-	/**
-	 * The paths of the stored fields that {@link #toTestSource} reads: the revision number of the invoker document, and
-	 * the config, the authentication steps, the ID of the test operation and the operations of the parts of the
-	 * invoker. The operations are read to find the test operation, and {@link #toTestSource} keeps only that one.
-	 */
 	static String[] testSourceFields() {
 		String parts = InvokerDocument.INVOKER + ".";
 		return new String[] { InvokerDocument.REVISION, parts + CONFIG, parts + AUTHENTICATION, parts + TEST,
 				parts + OPERATIONS };
 	}
 
-	/**
-	 * @return the config, the authentication steps, the test operation and the revision number; the test operation is
-	 *         {@code null} when the parts name no test operation or name an operation that the parts do not have
-	 */
 	static InvokerTestSource toTestSource(Document fields) {
 		Stored parts = new Stored(fields.get(InvokerDocument.INVOKER) instanceof Map<?, ?> stored ? stored : Map.of());
 		List<ConfigItem> config = parts.list(CONFIG, InvokerStorageMapping::configItem);
@@ -434,7 +406,6 @@ final class InvokerStorageMapping {
 		return new ErrorCondition(stored.text(PATH), stored.flag(EXISTS), stored.text(EQUALS), stored.text(CONTAINS));
 	}
 
-	/** @return the documents of the parts, in their order; {@code null} for a list that the model does not have */
 	private static <T> List<Document> each(List<T> parts, Function<T, Document> toDocument) {
 		if (parts == null) {
 			return null;
@@ -446,19 +417,18 @@ final class InvokerStorageMapping {
 		return documents;
 	}
 
-	/** @return the document of the part; {@code null} for a part that the model does not have */
 	private static <T> Document one(T part, Function<T, Document> toDocument) {
 		return part == null ? null : toDocument.apply(part);
 	}
 
-	/**
-	 * The fields of 1 document in the order of the writes. A part that the model does not have is no field, so a reader
-	 * finds no value for it.
-	 */
 	private static final class Fields {
 
 		private final Document document = new Document();
 
+		/**
+		 * A part that the model does not have is no field, but an empty list and {@code false} are fields: the model
+		 * keeps these cases apart.
+		 */
 		Fields put(String name, Object value) {
 			if (value != null) {
 				document.put(name, value);
@@ -472,10 +442,7 @@ final class InvokerStorageMapping {
 
 	}
 
-	/**
-	 * The fields of 1 stored document or of a document inside it. The database can give a nested document as another
-	 * kind of map than {@link Document}, so each nested level is read as a map.
-	 */
+	/** The database can give a nested document as another kind of map than {@link Document}. */
 	private static final class Stored {
 
 		private final Map<?, ?> fields;
@@ -492,7 +459,6 @@ final class InvokerStorageMapping {
 			return (Boolean) fields.get(name);
 		}
 
-		/** A whole number that the document must have. */
 		int integer(String name) {
 			return ((Number) fields.get(name)).intValue();
 		}
@@ -501,7 +467,6 @@ final class InvokerStorageMapping {
 			return fields.get(name) instanceof Number number ? Integer.valueOf(number.intValue()) : null;
 		}
 
-		/** The value of an item that is a whole number or a text. */
 		Object integerOrText(String name) {
 			Object value = fields.get(name);
 			return value instanceof Number number ? Integer.valueOf(number.intValue()) : value;
@@ -529,10 +494,7 @@ final class InvokerStorageMapping {
 			return value == null ? null : toPart.apply(new Stored(value));
 		}
 
-		/**
-		 * The default value of a parameter or a field: the text of the field {@code value} in the JSON type of the type
-		 * of the same document. The model builds the value in the same way when it reads a file.
-		 */
+		/** Stored as a text, because a decimal of MongoDB has only 34 digits. */
 		Object typedValue() {
 			String text = text(VALUE);
 			if (text == null) {

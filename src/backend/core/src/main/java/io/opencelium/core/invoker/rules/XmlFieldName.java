@@ -1,18 +1,5 @@
 package io.opencelium.core.invoker.rules;
 
-/**
- * The names of the fields of an XML body. A field of an XML body stands for an element, an attribute of an element or
- * the text of an element:
- * <ul>
- * <li>An element has an XML name with an optional prefix: {@code ticket} or {@code p:ticket}.</li>
- * <li>An attribute has {@code @} and such a name: {@code @id}, {@code @p:state} or a namespace {@code @xmlns:p}.</li>
- * <li>The text of an element has the name {@code #text}.</li>
- * </ul>
- * An XML name is a name of XML 1.0 without a colon: it starts with a letter, {@code _} or another character of the
- * name start characters of XML 1.0, also outside ASCII, and goes on with these, digits, {@code -}, {@code .} and the
- * other name characters. The prefix and the local part are such names, and a name has at most 1 colon. The declaration
- * of a prefix is not looked for: the body of a request or a response only shows the shape of the data.
- */
 final class XmlFieldName {
 
 	private static final String TEXT = "#text";
@@ -24,7 +11,6 @@ final class XmlFieldName {
 	private XmlFieldName() {
 	}
 
-	/** @param name the name of a field; {@code null} when the field has none */
 	static boolean isAttributeOrText(String name) {
 		return name != null && (name.equals(TEXT) || !name.isEmpty() && name.charAt(0) == ATTRIBUTE_MARK);
 	}
@@ -58,7 +44,7 @@ final class XmlFieldName {
 		return true;
 	}
 
-	/** The name start characters of XML 1.0, fifth edition, without the colon. */
+	/** This method and {@link #isNameCharacter} have the characters of XML 1.0, fifth edition, without the colon. */
 	private static boolean isNameStart(int character) {
 		return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' || character == '_'
 				|| character >= 0xC0 && character <= 0xD6 || character >= 0xD8 && character <= 0xF6
@@ -69,7 +55,6 @@ final class XmlFieldName {
 				|| character >= 0xFDF0 && character <= 0xFFFD || character >= 0x10000 && character <= 0xEFFFF;
 	}
 
-	/** The name characters of XML 1.0, fifth edition, without the colon. */
 	private static boolean isNameCharacter(int character) {
 		return isNameStart(character) || character == '-' || character == '.' || character >= '0' && character <= '9'
 				|| character == 0xB7 || character >= 0x300 && character <= 0x36F

@@ -14,25 +14,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.core.invoker.model.InvokerConfig;
 
-/**
- * The body of a download: 1 JSON object in 1 of 2 forms. The first has the only field {@code keys}, a list with 1 to
- * {@value InvokerConfig#MAX_DOWNLOAD_KEYS} texts, the invoker keys. The second has the only field {@code all} with the
- * value {@code true}. Any other body is no download request: a body that is not JSON, that has more or other fields,
- * that repeats a field, or that has text after the JSON value, a list that is empty, that has more than
- * {@value InvokerConfig#MAX_DOWNLOAD_KEYS} keys, or that has a value that is not a text, and a field {@code all} with
- * another value than {@code true}.
- * <p>
- * The constructor refuses each other pair of values with an {@link IllegalArgumentException}, so that code that makes a
- * request has the same 2 forms as the reader.
- *
- * @param all  {@code true} for the download of each invoker of the OpenCelium user; then the list of keys is empty
- */
 record DownloadRequest(boolean all, List<String> keys) {
 
-	/**
-	 * The largest body that the reader reads. A body of {@value InvokerConfig#MAX_DOWNLOAD_KEYS} invoker keys is far
-	 * smaller, and the limit keeps a body of any length from filling the memory.
-	 */
+	/** Must have room for {@link InvokerConfig#MAX_DOWNLOAD_KEYS} invoker keys of 22 characters. */
 	static final int MAX_BODY_BYTES = 16 * 1024;
 
 	private static final String KEYS = "keys";
@@ -53,10 +37,6 @@ record DownloadRequest(boolean all, List<String> keys) {
 		}
 	}
 
-	/**
-	 * @return the download request; nothing when the body is no download request, also when it is longer than
-	 *         {@value #MAX_BODY_BYTES} bytes
-	 */
 	static Optional<DownloadRequest> read(InputStream body) throws IOException {
 		byte[] json = body.readNBytes(MAX_BODY_BYTES + 1);
 		if (json.length > MAX_BODY_BYTES) {

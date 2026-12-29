@@ -7,11 +7,6 @@ import java.io.UncheckedIOException;
 import io.opencelium.common.invoker.Invoker;
 import io.opencelium.core.invoker.xml.InvokerXmlWriter;
 
-/**
- * The size of the XML form of an invoker model: the size of the file that a download gives. The XML writer of the
- * feature writes the file into an output that counts the bytes and keeps none, so the size costs no memory for the
- * file.
- */
 final class XmlFormSize {
 
 	private XmlFormSize() {
@@ -28,7 +23,6 @@ final class XmlFormSize {
 		return count.bytes;
 	}
 
-	/** An output that counts the bytes that it gets and keeps none. */
 	private static final class ByteCount extends OutputStream {
 
 		private long bytes;

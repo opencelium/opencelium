@@ -6,21 +6,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * An element of an invoker file as the XML reader found it: the name, the position, the attributes, the text and the
- * child elements. The names are the names of the file, without a namespace.
- * <p>
- * A file can hold millions of elements, so the element is small: the attributes are 1 array of names and values in the
- * order of the file, the names are the symbols of the XML reader that the elements share, and an element without a
- * text, an attribute or a child element shares the empty text and the empty arrays. A text of only spaces, tabs and
- * line breaks is no text. The element is a class and not a record, so that the arrays stay inside it, and nothing
- * changes it after the constructor.
- * <p>
- * The position has 2 numbers. The line is for the reader of the check result. The order is the number of the start tag
- * among all start tags of the file, from 0: it is the same for the same file, it grows from an element to its first
- * child and from an element to the next one, and so it puts any 2 elements in the order of the file, also when they
- * stand on 1 line. The line alone cannot do this, and a file can have all its elements on 1 line. The order costs 4
- * bytes in an element, and an object of this size grows by 8 bytes (from 32 to 40 bytes with compressed references),
- * because the JVM aligns objects to 8 bytes.
+ * A file can have millions of elements, so an element is small: 1 array for the attributes, shared objects for the
+ * empty parts, and 40 bytes for the object itself.
  */
 public final class XmlElement {
 
@@ -41,10 +28,8 @@ public final class XmlElement {
 	private final XmlElement[] children;
 
 	/**
-	 * @param attributes the name and the value of each attribute, in the order of the file: the name at an even index,
-	 *                   its value at the next index. The element keeps the array, so the caller gives up the array.
-	 * @param children   the child elements in the order of the file. The element keeps the array, so the caller gives
-	 *                   up the array.
+	 * The element keeps the 2 arrays, so the caller must not change them later. The attributes are a name at each even
+	 * index and its value at the next index.
 	 */
 	public XmlElement(String name, int line, int order, String[] attributes, String text, XmlElement[] children) {
 		this.name = name;
@@ -63,6 +48,11 @@ public final class XmlElement {
 		return line;
 	}
 
+	/**
+	 * The number of the start tag in the file. It must grow in the order of the file, also from an element to its
+	 * children: the element paths and the order of the errors come from it. The line is not sufficient, because a file
+	 * can be 1 line.
+	 */
 	public int order() {
 		return order;
 	}
@@ -79,7 +69,6 @@ public final class XmlElement {
 		return attributes[2 * index + 1];
 	}
 
-	/** @return the value of the attribute; {@code null} when the element has none */
 	public String attribute(String attributeName) {
 		for (int i = 0; i < attributes.length; i += 2) {
 			if (attributes[i].equals(attributeName)) {
@@ -89,7 +78,6 @@ public final class XmlElement {
 		return null;
 	}
 
-	/** @return the text of the element; empty when it has none, also when it has only spaces and line breaks */
 	public String text() {
 		return text;
 	}
@@ -98,7 +86,6 @@ public final class XmlElement {
 		return !text.isEmpty();
 	}
 
-	/** @return the text of an element that can have none: the text; {@code null} when the element has none */
 	public String value() {
 		return text.isEmpty() ? null : text;
 	}
@@ -107,7 +94,6 @@ public final class XmlElement {
 		return children.length == 0 ? List.of() : Collections.unmodifiableList(Arrays.asList(children));
 	}
 
-	/** @return the first child element with the name; {@code null} when the element has none */
 	public XmlElement child(String childName) {
 		for (XmlElement child : children) {
 			if (child.name.equals(childName)) {

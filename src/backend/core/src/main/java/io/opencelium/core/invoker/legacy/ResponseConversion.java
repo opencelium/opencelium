@@ -5,20 +5,6 @@ import java.util.function.UnaryOperator;
 import io.opencelium.core.invoker.model.WarningCode;
 import io.opencelium.core.invoker.model.XmlElement;
 
-/**
- * The conversion of the old element {@code response} of an operation into {@code responses}. The old {@code success} and
- * {@code fail} each give 1 {@code response}, which keeps the attributes (the status among them), the text, the converted
- * headers and body ({@link MessageConversion}), and each other child element, so that the check names it.
- * <p>
- * When the first {@code success} and the first {@code fail} have the same status, they give 1 response: the response
- * keeps what the {@code success} has, and the headers and the body of the {@code fail} are not in the converted invoker.
- * The status is the status of both. For a success status, the response gets 1 error condition {@code exists="true"} at
- * the old {@code fail} for each path that {@link ErrorConditionPaths} finds. Without such a path, and for a status that is
- * no success status, which permits no error condition, the response has none, and the old {@code fail} gets the warning
- * {@code error-condition-not-found}.
- * <p>
- * A conversion makes 1 object: it holds the conversion of the headers and the bodies of its file.
- */
 final class ResponseConversion {
 
 	private static final String RESPONSES = "responses";
@@ -39,7 +25,6 @@ final class ResponseConversion {
 
 	private static final String EXISTS = "exists";
 
-	/** The length of a status code and of a range: 1 digit, then 2 digits or {@code XX}. */
 	private static final int STATUS_LENGTH = 3;
 
 	private final MessageConversion messages;
@@ -80,10 +65,6 @@ final class ResponseConversion {
 		return responses.build();
 	}
 
-	/**
-	 * @param fail     the old {@code fail} that shares the response of the old {@code success}; {@code null} for a
-	 *                 response that has no old {@code fail} to share
-	 */
 	private XmlElement response(XmlElement old, String oldPath, XmlElement fail, String failPath) {
 		MessageConversion.Message message = messages.convert(old, oldPath, false);
 		ElementBuilder response = new ElementBuilder(RESPONSE, old.line()).attributesOf(old, UnaryOperator.identity())
@@ -102,7 +83,6 @@ final class ResponseConversion {
 		return response.build();
 	}
 
-	/** Gives the response its error conditions, or the old {@code fail} its warning when it has none. */
 	private void errorConditions(ElementBuilder response, XmlElement success, XmlElement fail, String failPath) {
 		boolean found = false;
 		if (isSuccessStatus(fail.attribute(STATUS))) {

@@ -12,30 +12,6 @@ import java.util.function.UnaryOperator;
 import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.core.invoker.model.XmlElement;
 
-/**
- * The places of the placeholders of an old pagination in a converted request. An old request has a placeholder
- * <code>@{name}</code> where the engine of OpenCelium 5 puts a value of the pagination. A place is a query parameter, a
- * header or a field of the body whose whole default value is that placeholder, so a placeholder in the path of the URL,
- * or inside a longer value, is no place. The converted text of a place is <code>@\{name}</code>, because the converter
- * escapes each opening brace that starts no placeholder of an item, and <code>@{name}</code> when an item has the name.
- * <p>
- * The class gives each place of a name that has a value the default value of that name, and it keeps the first place
- * of the name that the paging kind needs, in the order of the request: the target. A query parameter gives the target
- * {@code param}, a header gives {@code header}, and a field gives {@code field} with the names of its parent fields
- * before it and a {@code .} between them. Only a field that the pagination can address is a place: a field with a name
- * and without an index, below the body or below such fields. The walk keeps the chain of the names of the parent
- * fields, and it writes the dotted name of the target field once, when the pagination asks for the target, because a
- * name has no limit of length and a body can have many fields below a field with a long name.
- * <p>
- * Each default value counts against the size limit of the conversion with its bytes, which the old pagination
- * computes once. The class changes no place and walks no element after the count passed the limit, because the
- * conversion is too large then, and a file can have many places for 1 long text.
- * <p>
- * A converted element does not change: the class gives a copy of each element that has a place below it, and the
- * element itself when it has none. The copy has the number 0 among the start tags, because the conversion numbers the
- * whole tree at its end. A rewrite makes 1 object for 1 request: it holds the names that have a place, and the first
- * place of the target.
- */
 final class PaginationPlaces {
 
 	private static final String PARAMS = "params";
@@ -78,17 +54,12 @@ final class PaginationPlaces {
 
 	private FieldPath targetFields;
 
-	/**
-	 * @param targetPlaceholder the name of the placeholder whose first place is the target of the pagination; {@code null}
-	 *                          when the pagination needs no target
-	 */
 	PaginationPlaces(Map<String, OldPagination.DefaultValue> values, String targetPlaceholder, SizeLimit limit) {
 		this.values = values;
 		this.targetPlaceholder = targetPlaceholder;
 		this.limit = limit;
 	}
 
-	/** Gives each place of a placeholder that has a value its default value. */
 	XmlElement rewrite(XmlElement request) {
 		if (values.isEmpty()) {
 			return request;
@@ -105,10 +76,6 @@ final class PaginationPlaces {
 		return found.contains(name);
 	}
 
-	/**
-	 * @return the first place of the placeholder that the paging kind needs, in the order of the request; {@code null}
-	 *         when the request has no such place, and when the pagination needs no target
-	 */
 	Target target() {
 		if (targetAttribute == null) {
 			return null;
@@ -121,7 +88,6 @@ final class PaginationPlaces {
 				? place(parameter, PARAM_TARGET, parameter.attribute(NAME), null) : parameter;
 	}
 
-	/** @param parent the names of the parent fields; {@code null} for a top-level field */
 	private XmlElement field(XmlElement field, FieldPath parent) {
 		String name = field.attribute(NAME);
 		if (limit.passed() || !field.name().equals(FIELD) || name == null
@@ -132,10 +98,6 @@ final class PaginationPlaces {
 		return withChildren(place(field, FIELD_TARGET, null, path), child -> field(child, path));
 	}
 
-	/**
-	 * @param name   the name of the parameter or the header; {@code null} for a field
-	 * @param fields the names of the field and of its parent fields; {@code null} for a parameter and a header
-	 */
 	private XmlElement place(XmlElement element, String target, String name, FieldPath fields) {
 		if (limit.passed()) {
 			return element;
@@ -157,11 +119,6 @@ final class PaginationPlaces {
 			.build();
 	}
 
-	/**
-	 * @return the element with each child element that {@code rewrite} changes; the element itself when it changes none,
-	 *         so a body with many fields and 1 place costs 1 copy of the list of its fields. The walk stops when the
-	 *         count of the size limit passed the limit.
-	 */
 	private XmlElement withChildren(XmlElement element, UnaryOperator<XmlElement> rewrite) {
 		List<XmlElement> children = element.children();
 		List<XmlElement> rewritten = null;
@@ -179,7 +136,10 @@ final class PaginationPlaces {
 					.build();
 	}
 
-	/** @return the name of the placeholder when the whole text is <code>@{name}</code>; else {@code null} */
+	/**
+	 * The conversion of the request has already escaped the brace of the old <code>@{name}</code>, except when an item
+	 * has the name.
+	 */
 	private static String placeholder(String text) {
 		int open = text.startsWith(ESCAPED_PREFIX) ? ESCAPED_PREFIX.length() - 1
 				: text.startsWith(PLAIN_PREFIX) ? PLAIN_PREFIX.length() - 1 : -1;
@@ -195,10 +155,8 @@ final class PaginationPlaces {
 	}
 
 	/**
-	 * The names of a field and of its parent fields, from the body down. Each field of a walk makes 1 small node, and the
-	 * dotted name, whose length is the sum of the names, is written for the target only.
-	 *
-	 * @param parent the names of the parent fields; {@code null} for a top-level field
+	 * Writes the dotted name for the target only: a name has no limit of length, and a body can have many fields below
+	 * a field with a long name.
 	 */
 	private record FieldPath(FieldPath parent, String name) {
 
@@ -212,7 +170,6 @@ final class PaginationPlaces {
 
 	}
 
-	/** The place of a pagination target in a converted request. */
 	record Target(String attribute, String name) {
 
 	}

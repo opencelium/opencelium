@@ -17,35 +17,6 @@ import io.opencelium.core.invoker.model.XmlElement;
 import io.opencelium.core.invoker.rules.InvokerRules;
 import io.opencelium.core.settings.SettingReader;
 
-/**
- * The check of an invoker file. It gives the check result of the bytes of 1 file and the largest size that a file can
- * have. It reads the file once. A file that is not safe and well-formed XML has its error and no more. Else the check
- * examines the structure of the file. A file with a correct structure gets its invoker model, and the rules of the
- * format examine the model; a file without an error gets the model in its check result. It keeps nothing and sends no
- * request, so each check stands alone.
- * <p>
- * An old invoker file goes through the converter first, and the check examines the converted invoker like any other
- * file. The check result of an old file has the flag {@code converted} and the conversion warnings, also when the
- * converted invoker has errors. The error of a converted invoker has the line of its old part. The converted invoker
- * has the size limit too: its XML form is at most the size that {@link #maxFileBytes()} gives, and a larger one gets
- * the error about the whole file. The converter also stops when the bytes that it adds already pass the limit. The
- * converted invoker that has other errors is not measured. The caller examines the size of the old file itself.
- * <p>
- * The converted invoker has the depth limit of the XML reader too, because it is deeper than its old file: an old array
- * gets the element {@code items} 1 level below it. A converted invoker that has an element deeper than the limit gets the
- * error {@code too-deep}, and no other error, before its structure is examined. The error has the line of the old part
- * of that element and its element path in the converted invoker.
- * <p>
- * The element tree of a JSON form has the same check as a file, except that it has no XML reader: the depth limit, the
- * structure, the rules and the size limit of the XML form apply to the tree itself.
- * <p>
- * The removal of a pagination that breaks a rule, and the choice of the test operation, are the rules of the conversion
- * that need the check. The check gives the model of the converted invoker to the converter, which asks the rules
- * whether the pagination of an operation breaks a rule, and which operation a connector test can execute. The converted
- * invoker of the result can differ from the first one in its paginations and its test operation, so the check examines
- * it again, and the result comes from the normal check only. A converted invoker with a structure error has no model,
- * so it gets these decisions and their warnings after the repair of the structure.
- */
 @Service
 public final class InvokerCheckService {
 
@@ -55,6 +26,8 @@ public final class InvokerCheckService {
 
 	private final InvokerFileParser parser;
 
+	// 1 object of each of the next 4 classes examines the files of several requests at the same time, so none may hold
+	// state.
 	private final InvokerStructure structure = new InvokerStructure(InvokerFormat.version1());
 
 	private final InvokerRules rules = new InvokerRules(InvokerFormat.version1());
@@ -69,8 +42,7 @@ public final class InvokerCheckService {
 	}
 
 	/**
-	 * The limit is read from the database at each call, so a change of the setting applies to the next check. A caller
-	 * must not give {@link #check} a file that is larger.
+	 * {@link #check(byte[])} does not examine the size of the file: the caller must compare it with this limit first.
 	 */
 	public long maxFileBytes() {
 		return settings.integer(InvokerConfig.MAX_SIZE_MB) * BYTES_PER_MB;
@@ -84,13 +56,8 @@ public final class InvokerCheckService {
 		};
 	}
 
-	/**
-	 * The check of the element tree of an invoker that does not come from a file, for example from its JSON form: the
-	 * depth limit of the XML reader before the structure, then the structure, the rules, and the size limit of the XML
-	 * form of a valid model. A tree that is too deep has the error {@code too-deep} and no other error. The limit is read
-	 * from the database at each call. An element of a JSON form has no line, so the line of an error means nothing.
-	 */
 	public CheckResult check(XmlElement root) {
+		// First: the examination, the model and the writers of an invoker are recursive and have no limit of their own.
 		Optional<CheckError> tooDeep = depth.examine(root);
 		if (tooDeep.isPresent()) {
 			return CheckResult.invalid(List.of(tooDeep.get()));
@@ -99,18 +66,14 @@ public final class InvokerCheckService {
 		return checked.valid() && XmlFormSize.of(checked.invoker()) > maxFileBytes() ? tooLarge() : checked;
 	}
 
-	/**
-	 * The converted invoker is examined as a file of the format; its warnings and its size limit come on top. The limit
-	 * is read once, and the converter and the size of the XML form use the same value. A conversion that is too large has
-	 * no invoker to examine and no warning: the result has the flag {@code converted} and the error about the whole
-	 * file.
-	 */
 	private CheckResult checkConverted(XmlElement oldRoot) {
 		long limit = maxFileBytes();
 		Conversion conversion = converter.convert(oldRoot, limit);
 		if (conversion.tooLarge()) {
 			return tooLarge().convertedWith(conversion.warnings());
 		}
+		// The converted invoker can be deeper than its file, which the XML reader limited: an old array gets the
+		// element items below it.
 		Optional<CheckError> tooDeep = depth.examine(conversion.invoker());
 		if (tooDeep.isPresent()) {
 			return CheckResult.invalid(List.of(tooDeep.get())).convertedWith(conversion.warnings());
@@ -145,11 +108,6 @@ public final class InvokerCheckService {
 				model);
 	}
 
-	/**
-	 * The check result of 1 tree.
-	 *
-	 * @param model  the invoker model of the tree with its origins; {@code null} when the structure has an error
-	 */
 	private record Examination(CheckResult result, LocatedInvoker model) {
 
 	}

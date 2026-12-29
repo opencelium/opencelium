@@ -4,10 +4,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * The JSON form of 1 error of a check result: in the response of the check endpoint and in the item of a file with
- * errors in an upload result.
- */
 @Schema(name = "InvokerFileError", description = "An error of an invoker file or of the JSON form of an invoker.")
 public record ErrorField(
 		@Schema(description = "The line number of the error in the file, from 1. Not in the item for an error about the"

@@ -5,10 +5,8 @@ import java.util.List;
 import io.opencelium.core.invoker.model.XmlElement;
 
 /**
- * The numbers of the start tags of a converted tree. The path writer of the check finds the element of an error by the
- * number of its start tag, so the numbers must grow in the order of the converted invoker, and the converter does not
- * keep the numbers of its old parts. This class makes a copy of a tree with the numbers from 0 in document order: an
- * element comes before its children, and a child element before the next one.
+ * The path writer of the check finds the element of an error by this number, so the numbers must follow the order of
+ * the converted tree and not the order of the old file.
  */
 final class DocumentOrder {
 

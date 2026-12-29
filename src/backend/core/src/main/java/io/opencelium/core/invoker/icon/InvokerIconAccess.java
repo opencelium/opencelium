@@ -9,12 +9,6 @@ import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.icon.IconOperation;
 import io.opencelium.core.invoker.store.InvokerService;
 
-/**
- * The access rule of the icons of the invokers. The path names the invoker by its invoker key. An OpenCelium user with
- * the access level {@code view} on the invoker reads its icon, and an OpenCelium user with the access level
- * {@code edit} sets and removes it. Without an access level, the invoker does not exist for the OpenCelium user, the
- * same as for an invoker key that no invoker of the current tenant has.
- */
 @Component
 final class InvokerIconAccess implements IconAccess {
 
@@ -29,10 +23,6 @@ final class InvokerIconAccess implements IconAccess {
 		return IconKind.INVOKERS;
 	}
 
-	/**
-	 * The subject is the invoker key of the path. The read asks for the access level {@code view} and the change asks
-	 * for {@code edit}, and an access level below {@code edit} leaves as the refusal of the access control.
-	 */
 	@Override
 	public Optional<String> subjectOf(String userId, String id, IconOperation operation) {
 		boolean exists = switch (operation) {

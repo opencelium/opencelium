@@ -19,16 +19,6 @@ import io.opencelium.common.invoker.Request;
 import io.opencelium.common.invoker.Response;
 import io.opencelium.core.invoker.model.DefaultValueText;
 
-/**
- * The XML form of an invoker model: the invoker file that a download gives. The file has equal content with the file
- * that gave the model, and the check reads it back to an equal model.
- * <p>
- * A part that is {@code null} in the model is no element and no attribute. An empty list is a list element without a
- * child, and a flag with the value {@code false} is an attribute with that value, so a file that gave an attribute with
- * its default value gets it back. The names of the elements and of the attributes are written here, and the elements
- * come in the order of the description of the format. An authentication step is an operation of the model, and it is
- * written as the same element; the element {@code operations} carries the attribute {@code test}.
- */
 public final class InvokerXmlWriter {
 
 	private final XmlOutput xml;
@@ -37,7 +27,7 @@ public final class InvokerXmlWriter {
 		this.xml = xml;
 	}
 
-	/** @param out     the stream that gets the invoker file in UTF-8; the writer flushes it and does not close it */
+	/** Does not close {@code out}: it can be a ZIP file that gets more entries. */
 	public static void write(Invoker invoker, OutputStream out) throws IOException {
 		XmlOutput xml = new XmlOutput(out);
 		xml.declaration();
@@ -215,7 +205,6 @@ public final class InvokerXmlWriter {
 		xml.end();
 	}
 
-	/** An element with only a text; no element when the model has no text. */
 	private void textElement(String name, String text) throws IOException {
 		if (text == null) {
 			return;
@@ -225,7 +214,6 @@ public final class InvokerXmlWriter {
 		xml.end();
 	}
 
-	/** A list element with 1 child element for each part; no element when the model has no list. */
 	private <T> void list(String name, List<T> parts, Part<T> part) throws IOException {
 		if (parts == null) {
 			return;
@@ -237,7 +225,6 @@ public final class InvokerXmlWriter {
 		xml.end();
 	}
 
-	/** The write of 1 part of a list. */
 	@FunctionalInterface
 	private interface Part<T> {
 

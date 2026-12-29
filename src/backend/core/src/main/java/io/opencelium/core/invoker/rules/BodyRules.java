@@ -13,26 +13,6 @@ import io.opencelium.common.invoker.ValueType;
 import io.opencelium.core.invoker.model.CheckErrorCode;
 import io.opencelium.execution.request.RequestHeaders;
 
-/**
- * The rules of the body of a request and of a response as a whole, in an operation and in an authentication step. The
- * media type of the body, {@code contentType}, gives its kind, as {@link BodyKind} defines it:
- * <ul>
- * <li>A media type that is no type and subtype, that has a wildcard, or that has a control character, also in a
- * parameter, is an error, and the body has no other error: without a kind, no rule of a kind and no rule of the fields
- * can examine it. The media type becomes the header {@code Content-Type} of a request, and a line break in it would
- * start another header. So the media type of a request has only characters that a header can have, as
- * {@link RequestHeaders} defines them.</li>
- * <li>A text or binary body has no type, no fields and no items: it has 1 error at the body, whichever of them it has.
- * The rules of the fields do not examine such a body.</li>
- * <li>Only a JSON body has the attribute {@code graphql}, with the value {@code true} or {@code false}. A GraphQL body
- * has the top-level field {@code query}, a text: the type {@code string} or no type.</li>
- * <li>An XML body is an object with exactly 1 top-level field, the root element. The root element is no attribute, no
- * {@code #text} and no array. A body of the type {@code array} has the error at its type, and no other error of the
- * root. The root element without a name has no error here: the rules of the fields report it.</li>
- * </ul>
- * The rules of the fields, as {@link FieldRules} defines them, also examine the {@code type} and the {@code items} of
- * the body.
- */
 final class BodyRules implements RuleSet {
 
 	private static final String CONTENT_TYPE = "contentType";
@@ -62,13 +42,13 @@ final class BodyRules implements RuleSet {
 	}
 
 	/**
-	 * @return the kind of the body; empty when its media type is not correct or has a character that a header cannot have
+	 * The media type becomes the header {@code Content-Type}. {@link BodyKind} refuses a line break, which would start
+	 * another header, but it accepts other characters that no header can have.
 	 */
 	static Optional<BodyKind> kindOfRequest(Body body) {
 		return RequestHeaders.isValue(body.contentType()) ? BodyKind.of(body.contentType()) : Optional.empty();
 	}
 
-	/** @param found the kind of the body; empty when its media type is not correct */
 	private static void examine(Body body, Optional<BodyKind> found, RuleErrors errors) {
 		if (found.isEmpty()) {
 			errors.add(body, CONTENT_TYPE, CheckErrorCode.INVALID_MEDIA_TYPE);

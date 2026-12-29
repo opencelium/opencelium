@@ -6,18 +6,11 @@ import io.opencelium.core.invoker.model.CheckError;
 import io.opencelium.core.invoker.model.InvokerWarning;
 
 /**
- * The result of the upload of 1 invoker file. The result of an old invoker file tells that core converted the file and
- * holds the conversion warnings, also when core keeps nothing. The text of a result shows no file name and no invoker
- * name, because a log line can show the text of a response and a name can hold a value of the file.
+ * The text of a result shows no file name and no invoker name: a log line can show it, and a name can hold a value of
+ * the file.
  */
 sealed interface UploadResult {
 
-	/**
-	 * Core keeps a new invoker.
-	 *
-	 * @param warnings  what core changed in the file, in the order of the changes: the conversion warnings, then the
-	 *                  warning about the invoker name; empty when core changed nothing
-	 */
 	record Created(String file, String key, String name, boolean converted, List<InvokerWarning> warnings)
 			implements UploadResult {
 
@@ -32,11 +25,6 @@ sealed interface UploadResult {
 
 	}
 
-	/**
-	 * Core replaced the parts of an invoker of the owner with the parts of the file. The invoker keeps its invoker key.
-	 *
-	 * @param warnings  the conversion warnings; empty when core did not convert the file or changed nothing
-	 */
 	record Replaced(String file, String key, String name, boolean converted, List<InvokerWarning> warnings)
 			implements UploadResult {
 
@@ -51,11 +39,6 @@ sealed interface UploadResult {
 
 	}
 
-	/**
-	 * Core keeps nothing, because the check found errors in the file.
-	 *
-	 * @param warnings  the conversion warnings; empty when core did not convert the file or changed nothing
-	 */
 	record Invalid(String file, boolean converted, List<InvokerWarning> warnings, List<CheckError> errors)
 			implements UploadResult {
 

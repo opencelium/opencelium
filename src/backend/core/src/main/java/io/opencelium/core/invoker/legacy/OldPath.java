@@ -2,16 +2,9 @@ package io.opencelium.core.invoker.legacy;
 
 import java.util.Set;
 
-/**
- * The element path of a part of an old invoker file, in the XPath form of the check. The old format has no description
- * for the path writer of the check, so this class has a small list of the old elements that can occur more than 1 time
- * in their parent. Only an element of the list gets a position, from 1 among the child elements with its name, as the
- * check gives a position to a child element that the format permits more than 1 time. So the path of an old part has
- * the same form in each file, and it does not depend on the other elements of its file.
- */
 final class OldPath {
 
-	/** The old elements that occur more than 1 time in their parent. */
+	/** The old elements that can occur more than 1 time: only these get a position, as in the paths of the check. */
 	private static final Set<String> REPEATING = Set.of("operation", "field", "item");
 
 	private OldPath() {

@@ -7,13 +7,6 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/**
- * The file names of a download. The file name of an invoker is its invoker name with the extension {@code .xml}, and
- * each character that a file system can refuse in a file name becomes {@code _}: each of
- * <code>\ / : * ? " &lt; &gt; |</code>, and a {@code .} at the start, which hides a file on some systems. In 1 ZIP
- * file, a later file with the file name of an earlier file, not case-sensitive, gets {@code -} and the lowest available
- * number before the extension, so that each entry has its own file name also on a file system that ignores the case.
- */
 final class DownloadFileNames {
 
 	private static final String EXTENSION = ".xml";
@@ -24,7 +17,6 @@ final class DownloadFileNames {
 
 	private static final Pattern REFUSED_CHARACTER = Pattern.compile("[\\\\/:*?\"<>|]");
 
-	/** The first number for a file name that an earlier file of the ZIP file has already. */
 	private static final int FIRST_NUMBER = 2;
 
 	private DownloadFileNames() {
@@ -53,7 +45,7 @@ final class DownloadFileNames {
 		return replaced.startsWith(HIDING_DOT) ? REPLACEMENT + replaced.substring(HIDING_DOT.length()) : replaced;
 	}
 
-	/** The form in which 2 file names are equal: the lower case, the same in each locale. */
+	/** A file system can ignore the case, and each file of the ZIP file needs its own name there. */
 	private static String comparable(String fileName) {
 		return fileName.toLowerCase(Locale.ROOT);
 	}

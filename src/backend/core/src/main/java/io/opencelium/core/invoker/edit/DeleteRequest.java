@@ -14,21 +14,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.core.invoker.model.InvokerConfig;
 
-/**
- * The body of the delete of a list of invokers: 1 JSON object with the only field {@code keys}, a list with 1 to
- * {@value InvokerConfig#MAX_DELETE_KEYS} texts, the invoker keys. Any other body is no delete request: a body that is
- * not JSON, that has more or other fields, that repeats a field, or that has text after the JSON value, a list that is
- * empty, that has more than {@value InvokerConfig#MAX_DELETE_KEYS} keys, or that has a value that is not a text. The
- * constructor refuses a list without an invoker key and a list with more than {@value InvokerConfig#MAX_DELETE_KEYS}
- * invoker keys with an {@link IllegalArgumentException}, so that code that makes a request has the same limits as the
- * reader.
- */
 record DeleteRequest(List<String> keys) {
 
-	/**
-	 * The largest body that the reader reads. A body of {@value InvokerConfig#MAX_DELETE_KEYS} invoker keys is far
-	 * smaller, and the limit keeps a body of any length from filling the memory.
-	 */
+	/** Must have room for {@link InvokerConfig#MAX_DELETE_KEYS} invoker keys of 22 characters. */
 	static final int MAX_BODY_BYTES = 16 * 1024;
 
 	private static final String KEYS = "keys";
@@ -46,10 +34,6 @@ record DeleteRequest(List<String> keys) {
 		}
 	}
 
-	/**
-	 * @return the delete request; nothing when the body is no delete request, also when it is longer than
-	 *         {@value #MAX_BODY_BYTES} bytes
-	 */
 	static Optional<DeleteRequest> read(InputStream body) throws IOException {
 		byte[] json = body.readNBytes(MAX_BODY_BYTES + 1);
 		if (json.length > MAX_BODY_BYTES) {

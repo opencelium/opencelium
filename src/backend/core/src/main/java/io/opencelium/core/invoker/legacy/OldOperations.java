@@ -8,24 +8,6 @@ import java.util.Set;
 
 import io.opencelium.core.invoker.model.XmlElement;
 
-/**
- * The operations of an old invoker file with the IDs that they get in the converted invoker, and the operations that
- * become authentication steps.
- * <p>
- * The ID comes from the old name. Each character that an ID does not permit becomes {@code _}: an ID has only ASCII
- * letters, digits, {@code _} and {@code -}. An ID that does not start with an ASCII letter gets {@code op_} before it.
- * The IDs go in the order of the file, across all operations, because an operation and an authentication step share
- * their IDs: an ID in use gets {@code _2}, then {@code _3}, and a long ID is cut to {@value #MAX_ID_LENGTH} characters
- * with its number. The name of an operation is not changed by this class.
- * <p>
- * An old item refers to an operation with <code>%{op.body.x}</code> or <code>%{op.header.x}</code>: the name of the
- * operation, {@code body} or {@code header}, and then a path, up to the closing brace. The name ends at the first dot,
- * as the old format reads it, so an operation whose name has a dot has no reference. The operation that a reference
- * names becomes an authentication step, and its step reference is <code>{#id.body.$.x}</code>. When 2 operations have
- * the same name, the first one is the one that a reference names.
- * <p>
- * A conversion makes 1 object: it holds the IDs, and the steps that its items have named so far.
- */
 final class OldOperations {
 
 	private static final int MAX_ID_LENGTH = 100;
@@ -44,10 +26,8 @@ final class OldOperations {
 
 	private static final char SEPARATOR = '.';
 
-	/** The ID of each old operation, found by the identity of its element. */
 	private final Map<XmlElement, String> ids = new IdentityHashMap<>();
 
-	/** The ID of the first operation with a name. */
 	private final Map<String, String> idsByName = new HashMap<>();
 
 	private final Set<String> stepIds = new HashSet<>();
@@ -75,11 +55,8 @@ final class OldOperations {
 	}
 
 	/**
-	 * Reads the text between the braces of <code>%{...}</code> as a reference to an operation. When it is one, the
-	 * operation becomes an authentication step.
-	 *
-	 * @return the step reference, for example <code>{#login.body.$.access_token}</code>; {@code null} when the text
-	 *         names no operation of the file, or names neither the body nor the header
+	 * Also makes the operation an authentication step. The name of the operation ends at the first dot, as OpenCelium 5
+	 * reads it, so an operation with a dot in its name has no reference.
 	 */
 	String stepReference(String reference) {
 		int nameEnd = reference.indexOf(SEPARATOR);

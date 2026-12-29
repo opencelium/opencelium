@@ -9,15 +9,6 @@ import java.util.function.UnaryOperator;
 
 import io.opencelium.core.invoker.model.XmlElement;
 
-/**
- * The builder of 1 element of the converted tree. The element has the line of its old part. Its number among the start
- * tags is not known yet: {@link DocumentOrder} gives the numbers when the whole tree is built, so the converter can
- * put an element at any place.
- * <p>
- * An element has no 2 attributes with 1 name. The old file has none, but 2 old attributes can get the same name when
- * a rule renames one of them, so the builder keeps the first attribute with a name in the order of the file, and it
- * drops each later one.
- */
 final class ElementBuilder {
 
 	private final String name;
@@ -37,10 +28,7 @@ final class ElementBuilder {
 		this.line = line;
 	}
 
-	/**
-	 * Gives the element an attribute, after the attributes that it has. When the element has an attribute with this
-	 * name already, the call changes nothing: the first attribute stays.
-	 */
+	/** 2 old attributes can get 1 name, for example {@code visibility} and {@code access}: the first one stays. */
 	ElementBuilder attribute(String attributeName, String value) {
 		if (attributeNames.add(attributeName)) {
 			attributes.add(attributeName);
@@ -49,12 +37,6 @@ final class ElementBuilder {
 		return this;
 	}
 
-	/**
-	 * Gives the element the attributes of its old part in the order of the file. When the names that {@code rename}
-	 * gives are not different, the first attribute keeps its name and the later ones are dropped.
-	 *
-	 * @param rename gives the name that the attribute has in the converted element; {@code null} drops the attribute
-	 */
 	ElementBuilder attributesOf(XmlElement old, UnaryOperator<String> rename) {
 		for (int i = 0; i < old.attributeCount(); i++) {
 			String converted = rename.apply(old.attributeName(i));
@@ -65,25 +47,23 @@ final class ElementBuilder {
 		return this;
 	}
 
-	/** Gives the element its text; an empty text is no text. */
 	ElementBuilder text(String value) {
 		this.text = value;
 		return this;
 	}
 
-	/** Gives the element a child element, after the child elements that it has. */
 	ElementBuilder child(XmlElement child) {
 		children.add(child);
 		return this;
 	}
 
-	/** Gives the element the child elements, after the child elements that it has. */
 	ElementBuilder children(Collection<XmlElement> more) {
 		children.addAll(more);
 		return this;
 	}
 
 	XmlElement build() {
+		// The order 0 is not final: DocumentOrder numbers the whole tree at the end.
 		return new XmlElement(name, line, 0, attributes.toArray(new String[0]), text,
 				children.toArray(new XmlElement[0]));
 	}

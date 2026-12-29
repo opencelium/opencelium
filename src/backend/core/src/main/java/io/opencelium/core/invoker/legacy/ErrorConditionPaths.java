@@ -13,28 +13,6 @@ import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.common.invoker.ValueType;
 import io.opencelium.core.invoker.model.XmlElement;
 
-/**
- * The paths of the error conditions that an old {@code fail} gives to the response that it shares with an old
- * {@code success} of the same status. An error condition stands for a field that only the {@code fail} body has: when
- * the response has that field, the call failed.
- * <p>
- * The search goes through the fields of the 2 bodies by name. A field that only the {@code fail} body has gives the path
- * <code>body.$.a.b</code>, with the names of the objects that both bodies have, and no path for its child fields. A name
- * that is no plain name, because it has another character than ASCII letters, digits and {@code _} or starts with a
- * digit, has the bracket form <code>body.$.data['error-info']</code>, with <code>\</code> before each <code>'</code> and
- * each <code>\</code>. An array is not searched, and a body that is an array gives no path, because a path into its
- * elements needs an index that the old file does not have. The fields {@code __oc__attributes} and {@code __oc__value}
- * are no data of the response, so they give no path. When 1 object of the {@code fail} body has more than 1 field with a
- * name, only the first one is searched, so that each object of the 2 bodies is read once.
- * <p>
- * The cost is linear in the size of the 2 bodies, and no step of the search copies the path of its object: the search
- * keeps the names of the objects that it passed and the number of bytes that their path has. A path counts against the
- * size limit of the conversion with the bytes of its element <code>&lt;errorIf path="" exists="true"/&gt;</code>, which
- * is at least 32 bytes, and the bytes of its path, and the search writes the text of a path only after the limit
- * accepted its count. So the text that the search writes is at most as large as the limit, and the search stops at the
- * first path after the count passed the limit. A search makes 1 object: it holds the paths that it has found and the
- * names of the objects that it is in.
- */
 final class ErrorConditionPaths {
 
 	private static final String FIELD = "field";
@@ -60,29 +38,24 @@ final class ErrorConditionPaths {
 
 	private final List<String> paths = new ArrayList<>();
 
-	/** The names of the objects that the search is in, from the body to the innermost object. */
 	private final Deque<String> objectNames = new ArrayDeque<>();
 
 	ErrorConditionPaths(SizeLimit limit) {
 		this.limit = limit;
 	}
 
-	/**
-	 * @param successBody the old body of the {@code success}; {@code null} when it has none
-	 * @param failBody    the old body of the {@code fail}; {@code null} when it has none
-	 * @return the paths of the fields that only the {@code fail} body has, in the order of the file; empty when there is
-	 *         none, and incomplete when the count passed the size limit
-	 */
 	List<String> find(XmlElement successBody, XmlElement failBody) {
+		// A path into an array needs an index, which the old file does not have.
 		if (failBody != null && !isArray(failBody) && (successBody == null || !isArray(successBody))) {
 			collect(successBody, failBody, ROOT_BYTES);
 		}
 		return List.copyOf(paths);
 	}
 
-	/** @param success     an old body or field of the {@code success}; {@code null} when it has none */
 	private void collect(XmlElement success, XmlElement fail, long prefixBytes) {
 		Map<String, XmlElement> own = fieldsByName(success);
+		// Only the first field with a name: else a file with many equal names could make the search read 1 object of
+		// the success body very many times.
 		Set<String> searched = new HashSet<>();
 		for (XmlElement field : fail.children(FIELD)) {
 			if (limit.passed()) {
@@ -105,7 +78,10 @@ final class ErrorConditionPaths {
 		}
 	}
 
-	/** Counts the path of the field and, when the count is within the limit, keeps the path. */
+	/**
+	 * Writes the text of a path only within the limit: deep objects with long names can give paths that are far larger
+	 * than the file.
+	 */
 	private void add(String name, long prefixBytes) {
 		if (limit.add(ERROR_CONDITION_MARKUP + prefixBytes + stepBytes(name))) {
 			StringBuilder path = new StringBuilder(ROOT);
@@ -116,11 +92,6 @@ final class ErrorConditionPaths {
 		}
 	}
 
-	/**
-	 * @param parent an old body or field; {@code null} when there is none
-	 * @return the first child field with each name, found by its name, so that a body with many fields costs a time that
-	 *         grows with their number and not with its square; empty for no parent
-	 */
 	private static Map<String, XmlElement> fieldsByName(XmlElement parent) {
 		Map<String, XmlElement> fields = new HashMap<>();
 		if (parent != null) {
@@ -143,7 +114,6 @@ final class ErrorConditionPaths {
 				|| !isArray(field) && field.child(FIELD) != null;
 	}
 
-	/** Appends the dot form of the step for a plain name, else the bracket form. */
 	private static StringBuilder appendStep(StringBuilder path, String name) {
 		if (isPlain(name)) {
 			return path.append('.').append(name);

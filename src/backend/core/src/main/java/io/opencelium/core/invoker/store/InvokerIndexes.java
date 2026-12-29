@@ -10,15 +10,16 @@ import io.opencelium.core.authz.StoredAclForm;
 import io.opencelium.core.tenant.TenantDocument;
 
 /**
- * Creates the indexes of the invokers collection at startup; Spring Data's automatic index creation is off. The invoker
- * names of 1 owner are unique in a tenant, not case-sensitive: the first index holds the tenant, the owner and the name
- * key, so the database refuses a second invoker with the name key of an invoker of the owner, also when 2 uploads of
- * the same name run at the same time. The second index holds the tenant and the user IDs of the ACL entries and is not
- * unique, so that the list finds the invokers with an entry for 1 OpenCelium user.
+ * Only for the default database: a tenant with a database of its own needs these indexes as annotations of
+ * {@link InvokerDocument}.
  */
 @Component
 class InvokerIndexes implements InitializingBean {
 
+	/**
+	 * Must stay the only unique index: an upload takes each refused insert as a name in use and tries the next number,
+	 * without a limit.
+	 */
 	static final String TENANT_OWNER_NAME_KEY = "tenantId_owner_nameKey_unique";
 
 	static final String TENANT_ACL_USER_ID = "tenantId_acl_userId";

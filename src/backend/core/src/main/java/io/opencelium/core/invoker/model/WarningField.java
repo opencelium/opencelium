@@ -4,10 +4,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * The JSON form of 1 warning of an invoker file: in the check result and in the item of an upload result. The fields of
- * a warning about the whole file are only {@code code} and {@code message}.
- */
 @Schema(name = "InvokerFileWarning", description = "A change that core made in an invoker file, for example in the"
 		+ " conversion of an old invoker file.")
 public record WarningField(

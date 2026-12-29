@@ -9,13 +9,8 @@ import io.opencelium.core.authz.StoredAclForm;
 import io.opencelium.core.tenant.TenantDocument;
 
 /**
- * An invoker of 1 tenant, a tenant document. The parts of the invoker are in 1 field with the stored form of
- * {@link InvokerStorageMapping}, so that no field of an optional part meets a field of the document. The components
- * {@code owner} and {@code acl} have the names of the stored form of the access control, which its query condition
- * uses.
- *
- * @param id       the invoker key: a random value that is unique in the tenant, does not change and gives no access
- * @param acl      the ACL entries of the invoker; none while only the owner has access
+ * The components {@code owner} and {@code acl} must have the names of {@link StoredAclForm}: the queries of the access
+ * control use them.
  */
 @Document(InvokerDocument.COLLECTION)
 record InvokerDocument(@Id String id, String tenantId, String owner, String name, String nameKey, long revision,
@@ -42,8 +37,8 @@ record InvokerDocument(@Id String id, String tenantId, String owner, String name
 	}
 
 	/**
-	 * Without the invoker name, the ACL entries and the parts of the invoker: a log line can show the text of a record,
-	 * and the parts hold each value of the file, which can be a credential.
+	 * Without the name, the ACL entries and the parts: a log line can show this text, and the parts can hold a
+	 * credential.
 	 */
 	@Override
 	public String toString() {

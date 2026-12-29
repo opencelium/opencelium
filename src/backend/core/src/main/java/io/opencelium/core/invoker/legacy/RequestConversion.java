@@ -6,18 +6,6 @@ import java.util.function.UnaryOperator;
 import io.opencelium.core.invoker.model.WarningCode;
 import io.opencelium.core.invoker.model.XmlElement;
 
-/**
- * The conversion of the old element {@code request} of an operation. The element {@code method} gives the attribute
- * {@code method}, and the element {@code endpoint} gives the attribute {@code url} and the element {@code params}, which
- * {@link UrlConversion} makes; the parameters stand where the endpoint stood. When a path parameter name had a character
- * that is not permitted, the old endpoint gets 1 warning. The elements {@code header} and {@code body} become
- * {@code headers} and {@code body}, which {@link MessageConversion} makes, each at the place of its old element. Another
- * child element stays as it is. When the old request has more than 1 element {@code method}, {@code endpoint},
- * {@code header} or {@code body}, the first one is converted, and each other one stays as it is.
- * <p>
- * The text of the method and of the endpoint has no space at its start and at its end. A conversion makes 1 object: it
- * holds the warnings and the count of its file.
- */
 final class RequestConversion {
 
 	private static final String REQUEST = "request";
