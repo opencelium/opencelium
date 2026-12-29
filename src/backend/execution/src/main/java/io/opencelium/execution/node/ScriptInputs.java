@@ -7,13 +7,12 @@ import java.util.function.UnaryOperator;
 
 import io.opencelium.execution.path.Pauses;
 
-/**
- * Fills the inputs of 1 script with the values of 1 execution, for a script node, for a script in a field and for a script
- * that is a condition.
- */
 final class ScriptInputs {
 
-	/** A placeholder of an item is only a text in an input, also in an {@code operation} node. */
+	/**
+	 * A placeholder in an input stays its text, also in an {@code operation} node: a script may get an item only
+	 * through an expression, which knows only the public items.
+	 */
 	private static final Placeholders NO_PLACEHOLDERS = new Placeholders(Set.of());
 
 	private final NodeTexts texts;
@@ -27,12 +26,6 @@ final class ScriptInputs {
 		this.errors = errors;
 	}
 
-	/**
-	 * @param inputs the value of each input by its name, with an {@link OpenValue} for each value of the run
-	 * @param run    gives the values of this execution
-	 * @param errors gets the error of each incorrect place in an input
-	 * @return the JSON value of each input by its name, for the script; not complete when there is an error
-	 */
 	static Map<String, Object> filled(Map<String, Object> inputs, RunFill run, NodeErrors errors) {
 		ScriptInputs fill = new ScriptInputs(run, errors);
 		Map<String, Object> filled = new LinkedHashMap<>();
@@ -43,10 +36,8 @@ final class ScriptInputs {
 	}
 
 	/**
-	 * Gives the value of the run for 1 place in an input. The path of an error ends at this place, because the names in the
-	 * value are from an external system, and each reader of the run sees the path.
-	 *
-	 * @return the JSON value; the open value itself when the run has no value for it
+	 * The path of an error ends at the open value: the names inside it can be from an external system, and each reader
+	 * of the run sees the path.
 	 */
 	private Object givenFor(OpenValue open) {
 		Object json = RunValue.jsonOf(texts.givenInJson(open), UnaryOperator.identity());
@@ -56,7 +47,9 @@ final class ScriptInputs {
 		return json;
 	}
 
-	/** A number with a large exponent has a text of gigabytes, and a script gets a large number as a text. */
+	/**
+	 * A script gets a large number as a text with each digit, and with a large exponent this text can have gigabytes.
+	 */
 	private boolean hasTooManyDigits(Object json) {
 		for (Object leaf : JsonLeaves.of(json)) {
 			if (leaf instanceof Number number && ValueText.hasTooManyDigits(number)) {

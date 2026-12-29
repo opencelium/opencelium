@@ -17,21 +17,8 @@ import io.opencelium.common.invoker.PlaceholderText;
 import io.opencelium.execution.reference.WorkflowReference;
 
 /**
- * The URL of a node as the workflow holds it. It can have {@code :name} parts, escapes, references and a fragment, which is
- * no part of a request. The URL of an {@code operation} node can also have placeholders of the items of its connector.
- * <p>
- * A reference comes before each other rule, so its characters divide no URL and give no {@code :name}. Each reference gets
- * its text from {@link #withValues}. The text stays a part of its own there, so no operation reads a placeholder, an escape
- * or a {@code :name} in it. A backslash directly before a reference is a character of the URL, and the escape
- * <code>{##</code> gives the 2 characters <code>{#</code>, which start no fragment.
- * <p>
- * The form of a placeholder hides a {@code :name} in it, also when no item has the name. Without an item, it goes into the
- * request URL as a text, and so does each other brace. In a {@code request} node each brace is such a text, so
- * <code>{tenant:id}</code> has the {@code :name} part {@code :id} there. A backslash before a colon or an opening brace
- * gives that character.
- * <p>
- * A URL can have megabytes, so each operation goes through it a fixed number of times. The object has no text form of its
- * own, because a URL can hold a credential.
+ * No record and no {@code toString()}: the URL can hold a credential. A URL can have megabytes, so each operation must
+ * go through it a fixed number of times.
  */
 public final class NodeUrlText {
 
@@ -45,19 +32,17 @@ public final class NodeUrlText {
 
 	private static final char FRAGMENT_START = '#';
 
-	/** The start of each reference, and of the escape for a text with these 2 characters. */
 	private static final String REFERENCE_START = "{#";
 
 	private static final String ESCAPED_REFERENCE_START = "{##";
 
 	/**
-	 * The URL with a backslash before each brace and colon that is a part of the text and that a reader could misread. In
-	 * place of each reference and of each placeholder of an item, it has a placeholder with an index in {@link #parts}. So
-	 * neither the name of an item nor a value of the run is in this text.
+	 * In place of each reference and of each placeholder of an item, it has a placeholder with an index in
+	 * {@link #parts}, so that no operation reads a value as a part of the form of the URL. Each other opening brace has
+	 * a backslash.
 	 */
 	private final String text;
 
-	/** The part of the text before the fragment. */
 	private final String textOfTheRequest;
 
 	private final List<Part> parts;
@@ -86,6 +71,7 @@ public final class NodeUrlText {
 				i = endOfReference(url, i);
 				continue;
 			}
+			// A backslash directly before a reference is no escape, but a character of the URL.
 			if (character == ESCAPE && i + 1 < url.length() && RequestUrl.isEscapable(url.charAt(i + 1))
 					&& !url.startsWith(REFERENCE_START, i + 1)) {
 				readable.append(url, i, i + 2);
@@ -100,6 +86,8 @@ public final class NodeUrlText {
 					i = end;
 					continue;
 				}
+				// Each colon before this end gets a backslash: the form of a placeholder hides a path parameter, also
+				// when no item has the name.
 				endOfAnotherName = end;
 			}
 			if (character == OPEN || character == COLON && i < endOfAnotherName) {
@@ -121,8 +109,8 @@ public final class NodeUrlText {
 	}
 
 	/**
-	 * Takes the backslashes at the end out of the text, because a reader would read the last one and the next brace as an
-	 * escape. Each of them is a character of the URL: the backslash of an escape has another character after it.
+	 * Each of these backslashes is a character of the URL. Directly before the brace of a placeholder, a reader would
+	 * take the last one as an escape.
 	 */
 	private static String withoutBackslashesAtTheEnd(StringBuilder readable) {
 		int end = readable.length();
@@ -158,10 +146,6 @@ public final class NodeUrlText {
 		return new NodeUrlText(text, text, parts);
 	}
 
-	/**
-	 * @return {@code true} when a reference of the URL, or the full URL, has no value yet; the URL then gives no address and
-	 *         no request
-	 */
 	public boolean isOpen() {
 		return parts.stream().anyMatch(Part.OfReference.class::isInstance);
 	}
@@ -189,21 +173,16 @@ public final class NodeUrlText {
 	}
 
 	/**
-	 * A small URL can name 1 path parameter very many times. The caller can thus find the size of the request URL before
-	 * it makes the URL.
+	 * A small URL can name 1 path parameter very many times, so the caller must limit the size of the request URL
+	 * before it makes this URL.
 	 */
 	public Map<String, Integer> pathCopies() {
 		return RequestUrl.pathCopies(textOfTheRequest);
 	}
 
 	/**
-	 * Gives the address that the URL has from its own text, from the values of its references and from the public values. A
-	 * value of another item in the user information can still change the host, so the caller compares the address of the
-	 * filled URL with this one before it sends a request.
-	 *
-	 * @return the address; empty when {@link #filledWith} gives no URL for the public values, when an item that is not
-	 *         public is in the scheme, the host or the port, and when the public values before the path have more than
-	 *         {@value RequestLimits#MAX_CHARACTERS} characters
+	 * A value that is not public can still change the host when it is in the user information. So the caller must
+	 * compare the address of the filled URL with this one before it sends a request.
 	 */
 	public Optional<RequestAddress> address(SharedConnector connector) {
 		try {
@@ -215,14 +194,6 @@ public final class NodeUrlText {
 		}
 	}
 
-	/**
-	 * Replaces each placeholder of an item by its value. The value goes into the URL as it is, as the value of a reference
-	 * does, and no part of it is read as a placeholder, as an escape, as a {@code :name} or as the start of the fragment.
-	 * After the end of the host, each character that a URL does not permit is then encoded, also the {@code #} of a value.
-	 *
-	 * @return the URL with its values; empty when it has no address: when the scheme is not {@code http} or {@code https},
-	 *         when the URL has no host, and when a character is not permitted before the path
-	 */
 	public Optional<RequestNodeUrl> filledWith(UnaryOperator<String> valueOf) {
 		UnaryOperator<String> texts = textsOfTheParts(valueOf);
 		String start = textBeforeThePath(texts);
@@ -240,7 +211,6 @@ public final class NodeUrlText {
 		}, parameters, UnaryOperator.identity()));
 	}
 
-	/** The scheme, the user information, the host and the port with their values, and the path that a value of them has. */
 	private String textBeforeThePath(UnaryOperator<String> texts) {
 		return PlaceholderText.replacePlaceholders(
 				textOfTheRequest.substring(0, RequestUrl.endOfHost(textOfTheRequest)), texts);
@@ -258,21 +228,19 @@ public final class NodeUrlText {
 		return parts.get(Integer.parseInt(index));
 	}
 
-	/** A part of the URL whose text is not in the text of the URL. */
 	private sealed interface Part {
 
 		record OfItem(String name) implements Part {
 
 		}
 
-		/** A reference without its value, or the full URL that only a run can give. */
 		record OfReference(String before) implements Part {
 
 		}
 
 		record OfValue(String text) implements Part {
 
-			/** Without the text: a log line shows a record, and a value of the run can be a credential. */
+			/** Without the text, which can be a credential: a log line can show the text of a record. */
 			@Override
 			public String toString() {
 				return "OfValue[length=" + text.length() + "]";

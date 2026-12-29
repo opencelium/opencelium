@@ -4,33 +4,20 @@ import java.util.Optional;
 
 import io.opencelium.common.invoker.BodyKind;
 
-/**
- * The format of the body of a node. The first of these 3 texts that is a media type gives it: the field
- * {@code contentType} of the node, its header {@code Content-Type}, and {@code application/json}. The format can be one
- * that a node cannot send, so its source tells which field of the node is then incorrect.
- */
 public record NodeBodyFormat(String mediaType, BodyKind kind, Source source) {
 
-	/** The 3 texts that can give the media type, in their order. */
 	public enum Source {
 
-		/** The field {@code contentType} of the node. */
 		FIELD,
 
-		/** The header {@code Content-Type} of the node. */
 		HEADER,
 
-		/** No text of the node: the media type is {@code application/json}. */
 		DEFAULT
 
 	}
 
 	private static final NodeBodyFormat DEFAULT = new NodeBodyFormat("application/json", BodyKind.JSON, Source.DEFAULT);
 
-	/**
-	 * @param contentType the field {@code contentType} of the node; {@code null} for a node without it
-	 * @param header      the value of the header {@code Content-Type} of the node; {@code null} for a node without it
-	 */
 	public static NodeBodyFormat of(String contentType, String header) {
 		return of(contentType, Source.FIELD).or(() -> of(header, Source.HEADER)).orElse(DEFAULT);
 	}
@@ -41,7 +28,7 @@ public record NodeBodyFormat(String mediaType, BodyKind kind, Source source) {
 			.map(kind -> new NodeBodyFormat(mediaType, kind, source));
 	}
 
-	/** Without the media type: a parameter of the media type is a text of the node. */
+	/** Without the media type, which is a text of the node: a log line can show the text of a record. */
 	@Override
 	public String toString() {
 		return "NodeBodyFormat[kind=" + kind + ", source=" + source + "]";

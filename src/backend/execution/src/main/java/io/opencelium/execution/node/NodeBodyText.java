@@ -5,13 +5,11 @@ import java.util.Optional;
 
 import io.opencelium.common.invoker.BodyKind;
 
-/** Writes the body of a node from its value, in the format of the body. */
 final class NodeBodyText {
 
 	private NodeBodyText() {
 	}
 
-	/** @return {@code true} for a format that a node can send */
 	static boolean isPossible(BodyKind format) {
 		return switch (format) {
 			case JSON, FORM, TEXT -> true;
@@ -19,15 +17,6 @@ final class NodeBodyText {
 		};
 	}
 
-	/**
-	 * @param format the format of the body
-	 * @param fields the fields of the node with the body
-	 * @param texts  gives the values of the body and the text of each text in it
-	 * @param errors gets the errors of the value: 1 for each incorrect field of a form, else 1 for the body
-	 * @param size   counts the fields of a form; another body is not counted
-	 * @return the text of the body; empty for an incorrect value, for a format that a node cannot send, and for an open
-	 *         JSON body or text body
-	 */
 	static Optional<String> of(BodyKind format, NodeFields fields, NodeTexts texts, NodeErrors errors,
 			RequestSize size) {
 		return switch (format) {
@@ -38,12 +27,8 @@ final class NodeBodyText {
 		};
 	}
 
-	/**
-	 * Finds the errors of the values in a body whose format is not known or not possible.
-	 *
-	 * @return no text
-	 */
 	static Optional<String> ofAnUnknownFormat(Object value, NodeTexts texts) {
+		// Only for the errors of the values: the body gets no text here.
 		texts.givenAtEachDepth(value);
 		return Optional.empty();
 	}

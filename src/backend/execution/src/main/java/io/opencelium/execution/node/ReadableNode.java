@@ -12,28 +12,18 @@ import io.opencelium.execution.reference.WorkflowReference.Found;
 import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
 import io.opencelium.execution.script.ScriptForm;
 
-/**
- * Makes a node that the preparation can read from a node that has a script, or a reference or an expression with an
- * incorrect form. A correct value takes the place of each such value. Only a run gives the value of its field, so the
- * preparation does not examine this field, and it finds the errors of the other fields. A secret global variable in the
- * same text keeps its errors, but not in a script. The result is only for an examination: it is not the node of the
- * workflow, so nobody executes it.
- */
+/** Only for an examination: the result is not the node of the workflow, so nobody may execute it. */
 final class ReadableNode {
 
-	/** A reference to the start data. Each field that accepts a text accepts it. */
 	private static final String REFERENCE = "{#webhook.body}";
 
-	/** The text that gives the 2 characters of {@link OpenValueReader#REFERENCE_START} and starts no reference. */
 	private static final String ESCAPED_REFERENCE_START = "{##";
 
-	/** An empty text in an expression. Each place of an expression that accepts a reference accepts it. */
 	private static final String EMPTY_TEXT = "''";
 
 	private ReadableNode() {
 	}
 
-	/** @return the same data with a node without a script, whose references and expressions all have a correct form */
 	@SuppressWarnings("unchecked")
 	static NodeInput of(NodeInput input) {
 		Map<String, ?> node = (Map<String, ?>) JsonCopy.of(input.node(), ReadableNode::readable);
@@ -54,34 +44,28 @@ final class ReadableNode {
 		};
 	}
 
-	/**
-	 * Each character stays at its index, because the error of a secret has the position of its reference.
-	 *
-	 * @param object the object with the expression
-	 * @return a new object, so nobody reads the text of the expression as a text with references
-	 */
+	/** Each character stays at its index, because the error of a secret has the position of its reference. */
 	private static Object readableExpression(Map<?, ?> object, String text, Expression tree) {
 		StringBuilder readable = new StringBuilder(text);
 		for (Expression part : tree.parts()) {
 			if (part instanceof Expression.Reference(int start, int end) && !isCorrect(text.substring(start, end))) {
-				// A reference has 3 characters or more.
 				readable.replace(start, end, EMPTY_TEXT + " ".repeat(end - start - EMPTY_TEXT.length()));
 			}
 		}
+		// A new object also without a change: JsonCopy then does not read the text of the expression as a text with
+		// references.
 		Map<Object, Object> copy = new LinkedHashMap<>(object);
 		copy.put(OpenValueReader.EXPRESSION, readable.toString());
 		return copy;
 	}
 
-	/** @param reference the text of 1 reference with its 2 braces */
 	private static boolean isCorrect(String reference) {
 		return WorkflowReference.readText(reference).iterator().next() instanceof Found;
 	}
 
 	/**
-	 * A text without an incorrect reference stays as it is, so its correct references keep their own errors. In another
-	 * text, each other character stays, because the {@code :name} parts of a URL can be between its references. The name of
-	 * each global variable stays too, because it tells if the variable is secret.
+	 * The other characters stay, because the {@code :name} parts of a URL can be between its references. The name of a
+	 * global variable stays, because it tells if the variable is a secret one.
 	 */
 	private static String readableText(String text) {
 		StringBuilder readable = new StringBuilder();

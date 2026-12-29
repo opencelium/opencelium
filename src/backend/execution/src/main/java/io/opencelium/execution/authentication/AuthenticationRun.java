@@ -14,77 +14,15 @@ import org.springframework.stereotype.Component;
 import io.opencelium.common.connector.KeptValues;
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.Operation;
-import io.opencelium.execution.request.HeldSizes;
 import io.opencelium.execution.request.RequestBuilder;
 import io.opencelium.execution.request.RequestClient;
 import io.opencelium.execution.request.RequestOutcome;
 import io.opencelium.execution.request.SharedConnector;
 import io.opencelium.execution.request.StepItemValues;
 
-/**
- * Runs the authentication steps that 1 request needs, and then that request. This last request is the operation of a
- * connector test, or the {@link LastRequest} of another caller, for example of a node.
- * <p>
- * The last request needs an authentication step when it names a step item of that step, directly or through a
- * computed item, and also when the request of a needed step does. Before the first send, the run compares the address
- * of each needed step and of the last request with the accepted addresses of the connector, from the public values alone,
- * and it reads no protected value before that. Then it sends the needed steps in the order of the step references,
- * gives the values of their step items to the next requests, and sends the last request. The first failed step ends the
- * run.
- * <p>
- * A step item with a {@code lifetime} can have a kept value. After the comparison of the addresses, the run asks the
- * kept values of the connector for the valid values of these items, and it sends no step that only a kept item needs:
- * the request uses the kept value. The run sends the steps inside the call to the kept values, so that an implementation
- * can let 1 send of the steps at a time proceed for 1 connector. After the full response of a step, the run gives the
- * value of each of its step items with a lifetime to the kept values, with the number of seconds of that lifetime. The
- * lifetime is a number of the invoker or the number that the response of the step gives at the path of a step reference.
- * A response without a whole number from 1 to 2147483647 at that path gives no lifetime, and the value is used for the
- * run and not kept; it is no failure of the step. A value never stays without the outcome of its request: when the
- * steps end because a request cannot go out, the run drops the values of the steps, and when the last request, which is
- * sent after the call to the kept values, cannot go out or fails with an exception, the run ends the values that the steps
- * kept. A request that waits for its response holds nothing of the kept values.
- * <p>
- * A value of a step or of the connector can make a request incorrect, for example a line break in a header. Such a
- * request does not go out and ends the run. The outcome of a connector test lists it as the last request, failed with the
- * reason {@code INCORRECT_VALUE}. Another caller gets the step that cannot go out. The run then also ends the kept
- * values, because a kept value can be the incorrect one.
- * <p>
- * A request that names a kept item, directly or through a computed item, and gets the status code 401 shows that the
- * external system no longer accepts the kept value. The run then ends the kept values, asks them again, sends the steps
- * that the kept values no longer make unnecessary and sends the requests again. It repeats 1 time for each run, so a
- * second 401 ends the run as a failed request. The status code 403, and the status code 401 of a request that names no
- * kept item, give no repeat, because new steps cannot change their answer. For the pages of 1 list, the caller makes 1 run
- * for each page, and {@link PageStepValues} gives the values without a lifetime to the next page. Such a value counts as a
- * kept value there, so each page has a repeat of its own. The outcome of a connector test lists the requests of both
- * attempts in their order. The comparison of the addresses before the first send is not repeated; each request still
- * compares its address again at its own build.
- * <p>
- * The outcome of a connector test also lists each step that a kept value made unnecessary, as a kept step at its place in
- * the order of the step references; a step that only a kept step needs is no request of the run, and the outcome does not
- * list it. Each request has the ID and the name of its step or operation, and the time until its full response (none for a
- * kept step and for a request without a full response). Only a failed request also has the facts that its message can name:
- * its host, its items and its paths. The facts hold names, paths and the host of the public values, never a value of an
- * item.
- * <p>
- * Each step reads the protected values at its own build, through the supplier of the connector, after the Request
- * Builder compares the address of that step again. No object of the run keeps a copy of them after the build. A kept
- * value is a text of the run for its request, as the value of a step item is.
- * <p>
- * The run asks the request client for the paths of the step items that a request of the run names, and for no other
- * path of a step, with the paths of their lifetimes as optional paths. The values of the step items stay in the memory
- * until the last request, so the kept and the new values of an attempt have {@link HeldSizes#valueCharacters()} of the
- * connector or less together. A step whose values go above this limit fails
- * as a step that gives no value, and the run keeps no value of it. A request goes through the proxy of the
- * connector, which the run asks for at each send, because the request client zeroes the proxy password after it.
- * <p>
- * The run of a workflow can be stopped. So the run of the steps looks at its {@link RunStop} before it builds each request:
- * each step, the last request, and each request of the repeat. After the stop, it sends none of them. It looks after the
- * wait for the kept values, because another node can send the steps during this wait. Nothing stops a connector test.
- */
 @Component
 public final class AuthenticationRun {
 
-	/** Takes no value: the run of a connector without a step item that has a lifetime. */
 	private static final KeptValues.Keep KEEPS_NOTHING = new KeptValues.Keep() {
 
 		@Override
@@ -106,24 +44,11 @@ public final class AuthenticationRun {
 		this.client = client;
 	}
 
-	/**
-	 * Runs the authentication steps that the operation needs, and then the request of the operation, without kept
-	 * values: each needed step is sent, and no value stays after the run.
-	 */
 	public RunOutcome run(Operation operation, List<Operation> steps, List<ConfigItem> config,
 			ConnectorParts connector) {
 		return run(operation, steps, config, connector, KeptValues.none());
 	}
 
-	/**
-	 * Runs the authentication steps that the operation needs, and then the request of the operation, with the kept
-	 * values of the connector.
-	 *
-	 * @return each sent request in its order, no address, or the new address of a request; the run sends no request
-	 *         when a request has a new address or no address before the first send. After a repeat, the sent requests
-	 *         of the first attempt come first, with the request that got the status code 401. A request that a value makes
-	 *         incorrect is the last one, as a failed request that did not go out.
-	 */
 	public RunOutcome run(Operation operation, List<Operation> steps, List<ConfigItem> config,
 			ConnectorParts connector, KeptValues kept) {
 		ConnectorParts withTheInvoker = connector.with(config, steps);
@@ -153,19 +78,12 @@ public final class AuthenticationRun {
 		return new RunOutcome.Sent(sent);
 	}
 
-	/**
-	 * Runs the authentication steps that the last request of a caller needs, and then this request.
-	 *
-	 * @param shared    the values without a lifetime of the runs before this one, for the pages of 1 list; a new object for
-	 *                  the first page and for each other request. The run adds its own values.
-	 */
 	public <R> RunEnd<R> run(LastRequest<R> last, ConnectorParts connector, KeptValues kept, PageStepValues shared,
 			RunStop stop) {
 		InvokerRequests requests = new InvokerRequests(builder, client, connector);
 		return rounds(last, requests, connector, kept, shared, stop).getLast().end();
 	}
 
-	/** The outcome of a connector test whose last request cannot go out. */
 	private static RunOutcome outcomeOf(Refusal reason, List<SentRequest> requests) {
 		return switch (reason) {
 			case RunOutcome.NoAddress noAddress -> noAddress;
@@ -193,10 +111,8 @@ public final class AuthenticationRun {
 	}
 
 	/**
-	 * The result of the comparison of the address of each request of the run with the accepted addresses, from the
-	 * public values alone, in the order of the run.
-	 *
-	 * @return the first request that does not have an accepted address; empty when each request has one
+	 * Each address before the first send, and from no protected value: when 1 request has no accepted address, the run
+	 * reads no protected value and sends no step.
 	 */
 	private static <R> Optional<RunEnd.Refused<R>> refusedBeforeTheFirstSend(RunPlan plan, LastRequest<R> last,
 			SharedConnector connector) {
@@ -206,10 +122,6 @@ public final class AuthenticationRun {
 				.map(reason -> new RunEnd.Refused<>(null, reason, false)));
 	}
 
-	/**
-	 * Sends the authentication steps that the valid kept values do not make unnecessary, and then the last request, 1
-	 * time.
-	 */
 	private static <R> Round<R> runOnce(RunPlan all, Function<Set<String>, RunPlan> planWith, LastRequest<R> last,
 			InvokerRequests requests, KeptValues kept, PageStepValues shared, RunStop stop, boolean repeat) {
 		Set<String> keepable = all.lifetimeItems();
@@ -225,7 +137,7 @@ public final class AuthenticationRun {
 					new RunEnd.FailedStep<>(failed.sent().getLast()), failed.keptValueRefused());
 			case StepsResult.Refused refused -> {
 				if (refused.reason() instanceof Refusal.IncorrectValue) {
-					// A kept value can be the incorrect one, and it would stop each run until the end of its lifetime.
+					// A kept value can be the incorrect one, and it would stop each request until its lifetime ends.
 					used.end();
 				}
 				yield new Round<>(refused.sent(),
@@ -234,6 +146,7 @@ public final class AuthenticationRun {
 			case StepsResult.Stopped stopped -> new Round<>(stopped.sent(), new RunEnd.Stopped<>(), false);
 			case StepsResult.Done done when stop.isSet() -> new Round<>(done.sent(), new RunEnd.Stopped<>(), false);
 			case StepsResult.Done done -> {
+				// Outside the call to the kept values, where another send can wait: this response can take long.
 				LastRequest.Result<R> result = sendLast(last, done.stepValues(), used);
 				yield new Round<>(done.sent(), new RunEnd.Last<>(result.value(), afterAnotherOne),
 						refusesAKeptValue(result.answer(), done.last()));
@@ -241,14 +154,6 @@ public final class AuthenticationRun {
 		};
 	}
 
-	/**
-	 * Sends the authentication steps of the plan in their order, with the valid kept values as the values of their
-	 * items, and gives the value of each step item with a lifetime to the kept values after the response of its step. The
-	 * values without a lifetime go to the shared values. The list of the sent requests also has each step that a kept value
-	 * made unnecessary, at its place in the order of the plan without kept values: the steps before the failed step, and all
-	 * of them when no step failed. A step that a value makes incorrect does not go out, and it is the last one of the list,
-	 * as a failed step. A step that the stop keeps from going out is not in the list.
-	 */
 	private static StepsResult sendSteps(RunPlan all, RunPlan plan, Map<String, String> kept, KeptValues.Keep keep,
 			PageStepValues shared, InvokerRequests requests, RunStop stop) {
 		Map<String, String> stepValues = new HashMap<>(kept);
@@ -283,12 +188,6 @@ public final class AuthenticationRun {
 		return new StepsResult.Done(withKeptSteps(sent, all, plan, true), stepValues, plan.last());
 	}
 
-	/**
-	 * The sent requests with each step that a kept value made unnecessary. A kept step goes before the first sent step
-	 * that follows it in the order of the plan without kept values. A kept step that follows each sent step goes at the
-	 * end when the steps are complete, and is no part of the list when a step failed before it, because the run never
-	 * reached it.
-	 */
 	private static List<SentRequest> withKeptSteps(List<SentRequest> sent, RunPlan all, RunPlan plan,
 			boolean complete) {
 		List<RunPlan.Planned> keptSteps = plan.keptSteps(all);
@@ -300,7 +199,6 @@ public final class AuthenticationRun {
 		for (int i = 0; i < allSteps.size(); i++) {
 			positions.put(allSteps.get(i).stepId(), i);
 		}
-		// The kept steps are in the order of their positions, so 1 walk through the 2 lists is sufficient.
 		List<SentRequest> listed = new ArrayList<>();
 		int nextKept = 0;
 		for (SentRequest step : sent) {
@@ -326,14 +224,6 @@ public final class AuthenticationRun {
 		return !request.kept() && request.reason() != RequestOutcome.Reason.INCORRECT_VALUE;
 	}
 
-	/**
-	 * Puts the value of each step item of the step into the step values, and gives it to the kept values when the item
-	 * has a lifetime that the invoker or the response gives, else to the shared values. The call is at the full response of
-	 * the step, because the lifetime starts then. A failed step has no values.
-	 *
-	 * @return the outcome of the step; no value when the step values are above the limit of the characters, and then the
-	 *         kept values and the shared values got none of the step
-	 */
 	private static RequestOutcome takeValues(RunPlan.Planned planned, RequestOutcome outcome,
 			Map<String, String> stepValues, KeptValues.Keep keep, PageStepValues shared, long maxCharacters) {
 		if (outcome.reason() != null) {
@@ -350,6 +240,7 @@ public final class AuthenticationRun {
 		if (stepValues.values().stream().mapToLong(String::length).sum() > maxCharacters) {
 			return new RequestOutcome(RequestOutcome.Reason.NO_VALUE, outcome.statusCode());
 		}
+		// Directly after the response of the step, because the lifetime of a value starts then.
 		values.forEach((item, value) -> {
 			ItemLifetime lifetime = planned.lifetimes().get(item);
 			OptionalInt found = lifetime == null ? OptionalInt.empty() : lifetime.secondsIn(outcome);
@@ -359,8 +250,8 @@ public final class AuthenticationRun {
 	}
 
 	/**
-	 * Sends the last request with the values of the steps, after the steps. When it cannot go out or fails with an
-	 * exception, the external system did not accept the values, and the kept values end the values that the steps kept.
+	 * When the request does not go out or its send fails with an exception, nothing shows that the values of the steps
+	 * are correct, so they must not stay.
 	 */
 	private static <R> LastRequest.Result<R> sendLast(LastRequest<R> last, Map<String, String> stepValues,
 			KeptValues kept) {
@@ -387,25 +278,18 @@ public final class AuthenticationRun {
 		return answer == LastRequest.Answer.UNAUTHORIZED && request.namesKeptItem();
 	}
 
-	/** What 1 attempt of the run gave. */
 	private record Round<R>(List<SentRequest> steps, RunEnd<R> end, boolean keptValueRefused) {
 
 	}
 
-	/** What the send of the authentication steps gave. */
 	private sealed interface StepsResult {
 
 		List<SentRequest> sent();
 
-		/**
-		 * Each step went out and none failed.
-		 *
-		 * @param stepValues the value of each step item, kept or new, by item name; a value can be a credential
-		 */
 		record Done(List<SentRequest> sent, Map<String, String> stepValues, RunPlan.Planned last)
 				implements StepsResult {
 
-			/** Only the number of requests and of values: a value can be a credential, and a log line shows a record. */
+			/** Without the step values, which can be credentials: a log line can show the text of a record. */
 			@Override
 			public String toString() {
 				return "Done[sent=" + sent.size() + ", stepValues=" + stepValues.size() + "]";
@@ -413,17 +297,14 @@ public final class AuthenticationRun {
 
 		}
 
-		/** The last one of the steps failed. */
 		record Failed(List<SentRequest> sent, boolean keptValueRefused) implements StepsResult {
 
 		}
 
-		/** The step with this ID cannot go out. */
 		record Refused(List<SentRequest> sent, String stepId, Refusal reason) implements StepsResult {
 
 		}
 
-		/** The next step did not go out because of the stop. */
 		record Stopped(List<SentRequest> sent) implements StepsResult {
 
 		}

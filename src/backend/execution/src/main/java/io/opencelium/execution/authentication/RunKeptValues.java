@@ -14,24 +14,18 @@ import io.opencelium.common.connector.KeptValues;
 import io.opencelium.execution.path.ResponsePath;
 
 /**
- * The kept values of 1 connector in 1 run: the value of each step item with a lifetime, from the full response of its
- * authentication step to the end of that lifetime. All nodes of the run that have this connector share 1 object, also
- * when they execute at the same time. Another connector and another run have their own object, so they share no value.
- * <p>
- * The values can be credentials. They are only in the memory, and no text of the object shows them. A value whose
- * lifetime has ended stays in the memory until the next use of the object, so the caller drops the object at the end of
- * the run.
+ * 1 object for 1 connector in 1 run. The key is only the item name, and 2 connectors can have the same invoker: a
+ * shared object would send the token of one connector to the address of the other one.
  */
 public final class RunKeptValues {
 
 	private final InstantSource clock;
 
-	/** The thread that holds it sends the authentication steps. A virtual thread that waits for it blocks no other one. */
 	private final ReentrantLock turn = new ReentrantLock();
 
 	/**
-	 * By item name. Only the synchronized methods use the map, because an execution without the turn also changes it: at an
-	 * end, and after its longest wait.
+	 * Only the synchronized methods use it, because an execution without the turn changes it too: at an end, and after
+	 * its longest wait.
 	 */
 	private final Map<String, KeptValue> values = new HashMap<>();
 
@@ -40,21 +34,13 @@ public final class RunKeptValues {
 	}
 
 	/**
-	 * The kept values for 1 execution of a node. The object is for the thread of this execution. It remembers the values
-	 * that the execution used, so its {@link KeptValues#end()} ends only these values, and a newer value of another
-	 * execution stays.
-	 * <p>
-	 * 1 send of the authentication steps at a time goes out for the connector. The next execution waits for it, and then it
-	 * gets the values that this send kept.
-	 * <p>
-	 * {@link KeptValues#use} throws a {@link CancellationException} when the thread is interrupted while it waits, or before
-	 * the wait. The execution then sends no authentication step, and the interrupt flag of the thread stays set.
+	 * A new object for each execution: its {@link KeptValues#end()} ends only the values that this execution used, and
+	 * not a newer one of another execution.
 	 */
 	public KeptValues forExecution(Duration longestWait) {
 		return new Execution(longestWait);
 	}
 
-	/** Also removes each value whose lifetime has ended, because no execution can use it again. */
 	private synchronized Map<String, KeptValue> validValues(Set<String> items) {
 		Instant now = clock.instant();
 		values.values().removeIf(kept -> !kept.end().isAfter(now));
@@ -64,9 +50,8 @@ public final class RunKeptValues {
 	}
 
 	/**
-	 * Keeps the new values, but none of them when the connector then has more characters of kept values than the values of
-	 * the step items of 1 request can have. Thus a run cannot fill the memory with the values of many step items, and the
-	 * valid values of a request are never above that limit.
+	 * Keeps none of them above the limit: many step items could fill the memory, and the valid values of 1 request
+	 * could go above its limit.
 	 */
 	private synchronized void keep(Map<String, KeptValue> newValues) {
 		Map<String, KeptValue> all = new HashMap<>(values);
@@ -77,17 +62,14 @@ public final class RunKeptValues {
 		}
 	}
 
-	/** Removes each of these values only while it is still the kept one. */
 	private synchronized void remove(Map<String, KeptValue> used) {
 		used.forEach(values::remove);
 	}
 
-	/** The kept values as 1 execution of a node sees them. */
 	private final class Execution implements KeptValues {
 
 		private final Duration longestWait;
 
-		/** The values that the last send got or kept, by item name: the ones that an end of this execution ends. */
 		private final Map<String, KeptValue> used = new HashMap<>();
 
 		Execution(Duration longestWait) {
@@ -97,6 +79,7 @@ public final class RunKeptValues {
 		@Override
 		public <T> T use(Set<String> items, Send<T> send) {
 			used.clear();
+			// Without the turn after the longest wait, the execution sends the steps anyway.
 			boolean hasTheTurn = waitForTheTurn();
 			try {
 				used.putAll(validValues(items));
@@ -134,7 +117,7 @@ public final class RunKeptValues {
 
 	}
 
-	/** Takes the values of 1 send. The other executions get them only after the send, because it can still drop them. */
+	/** The other executions get these values only after the send, because the send can still drop them. */
 	private final class NewValues implements KeptValues.Keep {
 
 		private final Map<String, KeptValue> taken = new HashMap<>();
@@ -158,7 +141,7 @@ public final class RunKeptValues {
 
 	private record KeptValue(String value, Instant end) {
 
-		/** Only the end: a log line can show the text of a record, and the value can be a credential. */
+		/** Without the value, which can be a credential: a log line can show the text of a record. */
 		@Override
 		public String toString() {
 			return "KeptValue[end=" + end + "]";

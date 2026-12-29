@@ -6,11 +6,6 @@ import java.util.function.UnaryOperator;
 import io.opencelium.common.invoker.Body;
 import io.opencelium.common.invoker.BodyKind;
 
-/**
- * The body of a request of each body kind of the invoker format: JSON, also GraphQL, XML, form, multipart, and text or
- * binary. The media type of the body gives its kind, and 1 {@link BodyWriter} for each kind writes the text. The text
- * can hold a credential, so the text of the record shows only the content type.
- */
 record RequestBody(String contentType, String text) {
 
 	private static final BodyWriter JSON = new JsonBodyWriter();
@@ -23,7 +18,6 @@ record RequestBody(String contentType, String text) {
 
 	private static final BodyWriter TEXT = new TextBodyWriter();
 
-	/** @return the body of the request; empty for a body without a media type and for a body with an incorrect one */
 	static Optional<RequestBody> of(Body body, UnaryOperator<String> fill, RequestBytes size) {
 		if (body.contentType() == null) {
 			return Optional.empty();
@@ -41,7 +35,7 @@ record RequestBody(String contentType, String text) {
 		};
 	}
 
-	/** Only the content type: the text can hold a credential, and a log line shows a record. */
+	/** Without the text, which can hold a credential: a log line can show the text of a record. */
 	@Override
 	public String toString() {
 		return "RequestBody[contentType=" + contentType + "]";

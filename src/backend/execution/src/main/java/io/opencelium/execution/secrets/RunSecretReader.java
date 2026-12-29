@@ -6,27 +6,18 @@ import java.util.Arrays;
 
 import io.opencelium.common.transport.CiphertextPlace;
 
-/**
- * Decrypts the secrets in the data of 1 run, each one directly before its use. The object keeps no plaintext, and it gives
- * no secret after the close of the key of the run.
- */
 public final class RunSecretReader {
 
 	private final String run;
 
 	private final RunKey key;
 
-	/** @param key the key of the run, which the caller closes at the end of the run */
 	public RunSecretReader(String run, RunKey key) {
 		this.run = run;
 		this.key = key;
 	}
 
-	/**
-	 * @return the secret, a new array that the caller zeroes after use
-	 * @throws IllegalStateException when the key of the run is closed, and when the text is no ciphertext for this place.
-	 *                               The exception shows no part of the text.
-	 */
+	/** The caller must zero the result after its use. */
 	public byte[] bytesOf(CiphertextPlace place, String ciphertext) {
 		try {
 			return RunSecretCipher.decrypt(key.secretKey(), run, place, ciphertext);
@@ -36,10 +27,7 @@ public final class RunSecretReader {
 		}
 	}
 
-	/**
-	 * Gives a secret for a caller that must put it into another text. Nobody can zero a text, so the caller keeps it only
-	 * until the end of the request that needs it.
-	 */
+	/** Nobody can zero a text, so the caller must keep it only until the end of the request that needs it. */
 	public String textOf(CiphertextPlace place, String ciphertext) {
 		byte[] secret = bytesOf(place, ciphertext);
 		try {

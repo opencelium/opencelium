@@ -25,10 +25,8 @@ import io.opencelium.execution.request.RequestOutcome;
 import io.opencelium.execution.request.StepItemValues;
 
 /**
- * The request of 1 {@code operation} node in 1 execution, which goes out after the authentication steps. For an operation
- * with a pagination, each send is the request for 1 page: the object asks for the same page again until the external system
- * gives it, and then for the next page. The values of the protected items and of the step items stay in no field of the
- * object, except in the start value and in the URLs of a list, when the node has such a placeholder there.
+ * No field may keep the protected values or the step values. Only the start value and the URLs of a list can hold one,
+ * when the node has such a placeholder there.
  */
 final class OperationNodeRequest implements LastRequest<RequestEnd> {
 
@@ -40,30 +38,18 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 
 	private final EvaluationThreads evaluations;
 
-	/** The pages until now; {@code null} before the first one, and for an operation without a pagination. */
 	private PagedResponse pages;
 
-	/** The JSON value of the target of the pagination in the request of the current page; {@code null} for none. */
 	private Object pageValue;
 
-	/** The field that has {@link #pageValue} when a page gave it; {@code null} for each other value. */
 	private NodeField cursorField;
 
-	/** The URL of the current page when the page before gave it; {@code null} when the request has the URL of the node. */
 	private URI pageUrl;
 
-	/** The size limit of a response body is for all pages together. */
 	private long remainingBodyBytes;
 
-	/** The status code of the last response, also of a page and of a request that then goes out again; {@code null} for none. */
 	private Integer lastStatusCode;
 
-	/**
-	 * @param node        the filled node
-	 * @param connector   the values, the limits and the proxy of the connector in this execution
-	 * @param client      sends the request
-	 * @param evaluations evaluate the error conditions and the paths of the pagination
-	 */
 	OperationNodeRequest(FilledOperationNode node, ConnectorParts connector, RequestClient client,
 			EvaluationThreads evaluations) {
 		this.node = node;
@@ -99,32 +85,25 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 		return new Result<>(endOf(outcome, request.get().uri()), Answer.of(outcome.reason(), outcome.statusCode()));
 	}
 
-	/**
-	 * @return the status code of the last response to a request of the node, without the authentication steps; {@code null}
-	 *         when no such response came
-	 */
 	Integer lastStatusCode() {
 		return lastStatusCode;
 	}
 
 	/**
-	 * Reads the protected values and makes the request. Only this method has all the protected values: while the request
-	 * waits for its response, only the ones that it sends stay in the memory. The order of the calls is the order of the
-	 * errors. Each request with the URL of the node compares its address with the one of the node, also the request for a
-	 * next page and a repeat, because new values of the authentication steps can move the address. The URL that a page
-	 * gives already has this address.
+	 * Only this method has all protected values: while the request waits for its response, only the ones that it sends
+	 * stay in the memory.
 	 */
 	private Optional<PreparedRequest> requestWith(StepItemValues stepValues, NodeErrors errors) {
 		ItemValues values = new ItemValues(connector.shared(), connector.protectedValues().get(), stepValues.values());
 		NodeFields fields = node.fields();
 		NodeTexts texts = NodeTexts.ofASend(fields.placeholders(), values, errors);
 		Optional<String> method = NodeRequestWriter.method(fields, errors);
+		// The URL of a page needs no comparison here: a next URL with another address ends the list before.
 		Optional<RequestNodeUrl> url = pageUrl == null ? NodeUrl.ofASend(fields, node.address(), values, errors)
 				: Optional.of(RequestNodeUrl.ofAPage(pageUrl));
 		return new NodeRequestWriter(fieldsOfThePage(texts, errors), texts, errors).request(method, url);
 	}
 
-	/** @return the fields of the node, with the value of the page or without the parts that the URL of the page replaces */
 	private NodeFields fieldsOfThePage(NodeTexts texts, NodeErrors errors) {
 		NodeFields fields = node.fields();
 		if (pageUrl != null) {
@@ -160,7 +139,6 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 		};
 	}
 
-	/** @param url the URL of the request that gave the page */
 	private RequestEnd endOfPage(ReceivedResponse page, long bodyBytes, URI url, NodePagination pagination) {
 		remainingBodyBytes -= bodyBytes;
 		if (pages == null) {
@@ -191,7 +169,8 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 				endedBy(page, NodeErrorCode.REPEATED_PAGE, RequestMessages.ofARepeatedPage(alias));
 			case PageResult.AnotherAddress _ ->
 				endedBy(page, NodeErrorCode.NEXT_ADDRESS, RequestMessages.ofAnotherNextAddress(alias));
-			// The request for the next page did not go out, as with a cursor that its target does not accept.
+			// Without the status code and the response of the page: the request for the next page failed, and it did
+			// not go out.
 			case PageResult.TooLongValue _ ->
 				ended(null, NodeErrorCode.INCORRECT_VALUE, RequestMessages.ofAnIncorrectNextValue(alias), null);
 		};
@@ -201,7 +180,6 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 		return new RequestEnd.Ended(new NodeResult.Done(response, node.filledRequest()));
 	}
 
-	/** @param response a {@code 2XX} response that ends the execution without a result */
 	private RequestEnd endedBy(ReceivedResponse response, NodeErrorCode code, String message) {
 		return ended(response.statusCode(), code, message, response);
 	}
@@ -215,7 +193,6 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 		return failed(RequestOutcome.Reason.ERROR_CONDITION, conditions.paths(), response.statusCode(), response);
 	}
 
-	/** @param paths the path of each error condition for the status code, for a message about them */
 	private RequestEnd failed(RequestOutcome.Reason reason, List<String> paths, Integer statusCode,
 			ReceivedResponse response) {
 		List<String> items = RequestFactsReader.itemsOf(node.itemNames(), connector.shared());

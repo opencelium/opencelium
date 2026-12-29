@@ -14,14 +14,8 @@ import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.Operation;
 
 /**
- * The part of a connector that all its requests share: the items and the authentication steps of the invoker, the public
- * values and the accepted addresses. It holds no value of a protected item. A private item has its text, which can hold a
- * credential, so the text form of the object shows only numbers.
- * <p>
- * An invoker can have very many items and steps, and very many requests can need 1 connector. So the caller makes this
- * object 1 time for the connector, and each request then finds an item or a step by its name, without a look at the other
- * ones. The class is no record, because it calculates these look-ups from the lists of the invoker. Many threads can use 1
- * object at the same time.
+ * Make it 1 time for a connector and not for each request: an invoker can have very many items and steps, and a request
+ * must not go through all of them.
  */
 public final class SharedConnector {
 
@@ -31,33 +25,25 @@ public final class SharedConnector {
 
 	private final List<Operation> authentication;
 
-	/** The first item with each name. */
 	private final Map<String, ConfigItem> items = new HashMap<>();
 
-	/** Each name that an item with the access {@code public} has. */
 	private final Set<String> publicNames = new HashSet<>();
 
-	/** The first authentication step with each ID. */
 	private final Map<String, Operation> steps = new HashMap<>();
 
-	/** The place of each of these steps in the list of the invoker. */
 	private final Map<String, Integer> placesOfTheSteps = new HashMap<>();
 
 	private final Map<String, String> publicValues;
 
 	private final Set<String> acceptedAddresses;
 
-	/** The address of each step that has one, by step ID; {@code null} before the first question. Guarded by this object. */
 	private Map<String, RequestAddress> addressesOfTheSteps;
 
-	/**
-	 * Copies the lists, the values and the addresses, so that a later change of the caller does not change the object.
-	 */
 	public SharedConnector(List<ConfigItem> config, List<Operation> authentication, Map<String, String> publicValues,
 			Set<String> acceptedAddresses) {
 		this.config = List.copyOf(config);
 		this.authentication = List.copyOf(authentication);
-		// Not Map.copyOf and Set.copyOf: an OpenCelium user can choose many names and addresses with 1 hash code, and only a
+		// Not Map.copyOf and Set.copyOf: a person can choose many names and addresses with 1 hash code, and only a
 		// HashMap and a HashSet stay fast then.
 		this.publicValues = Collections.unmodifiableMap(new HashMap<>(publicValues));
 		this.acceptedAddresses = Collections.unmodifiableSet(new HashSet<>(acceptedAddresses));
@@ -95,7 +81,6 @@ public final class SharedConnector {
 		return Collections.unmodifiableSet(items.keySet());
 	}
 
-	/** @return the item with this name, the first one of 2 items with 1 name; {@code null} for none */
 	public ConfigItem item(String name) {
 		return items.get(name);
 	}
@@ -104,7 +89,6 @@ public final class SharedConnector {
 		return publicNames.contains(name);
 	}
 
-	/** @return the authentication step with this ID, the first one of 2 steps with 1 ID; {@code null} for none */
 	public Operation step(String id) {
 		return steps.get(id);
 	}
@@ -114,16 +98,9 @@ public final class SharedConnector {
 	}
 
 	/**
-	 * Gives the address of the URL of an authentication step, as {@link RequestAddress#of(String, SharedConnector)}
-	 * describes it, but with 1 count of the texts of the public items for all steps together. The count goes through the
-	 * steps in the order of the invoker. The step whose texts take the count above the limit of
-	 * {@value RequestLimits#MAX_CHARACTERS} characters has no address, and each step after it has none either. So the answer
-	 * for a step is the same for each request, also when the request does not need the steps before it.
-	 * <p>
-	 * Each step can name a large value many times, so with 1 count for each step, many steps could take very much time. The
-	 * first question calculates the addresses of all steps, and a question at the same time waits for this 1 calculation.
-	 *
-	 * @return the address of the step; empty when it has none
+	 * 1 count of the public values for all steps, in the order of the invoker, because each step can name a large value
+	 * many times. The step that goes above the limit and each later one have no address, so the answer for a step is
+	 * the same for each request.
 	 */
 	public Optional<RequestAddress> addressOfStep(String id) {
 		return Optional.ofNullable(addressesOfTheSteps().get(id));
@@ -137,7 +114,7 @@ public final class SharedConnector {
 				if (countedForAll.isAboveTheLimit()) {
 					break;
 				}
-				// Another step with the ID of an earlier one is never a part of a run.
+				// A run never sends another step with the ID of an earlier one.
 				if (steps.get(step.id()) == step) {
 					RequestAddress.addressOf(step.request().url(), countedForAll)
 						.ifPresent(address -> addresses.put(step.id(), address));
@@ -148,6 +125,7 @@ public final class SharedConnector {
 		return addressesOfTheSteps;
 	}
 
+	/** Only numbers, because the text of a private item can hold a credential. */
 	@Override
 	public String toString() {
 		return "SharedConnector[config=" + config.size() + ", authentication=" + authentication.size() + ", publicValues="
