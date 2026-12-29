@@ -122,7 +122,7 @@ public final class RootKeyResolver {
 		}
 	}
 
-	private Optional<RootKey> load() {
+	Optional<RootKey> load() {
 		String fromEnvironment = environment.apply(ENV_VARIABLE);
 		if (fromEnvironment != null && masterKeyFile.isPresent()) {
 			throw new BootstrapPropertyException(OpenCeliumProperties.MASTER_KEY_FILE,
