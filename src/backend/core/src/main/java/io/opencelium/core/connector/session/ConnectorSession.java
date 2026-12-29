@@ -28,7 +28,7 @@ import io.opencelium.core.connector.store.WrittenSession;
  * that the send of the steps gives it, each with the end of its lifetime from the time of the call of
  * {@link KeptValues.Keep#value}: the time of the full response of the step. The values go to the connector storage after
  * the send, in 1 write, still inside the lock when the call holds it, so that the next send finds them, and so that a
- * failure of the write or a change of the connector during the test keeps no value and no secret of the test. A send
+ * change of the connector during the test keeps no value and no secret of the test. A send
  * that throws an exception keeps nothing, and so does a send that drops its values, because a step could not go out.
  * <p>
  * The object remembers the connector session that its last call of {@link #use} left as the stored one: the one that it

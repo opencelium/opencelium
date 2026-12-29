@@ -36,7 +36,7 @@ import io.opencelium.core.connector.store.ConnectorDocument.StoredSession;
  * replaced value, a value whose lifetime ended, and each value of a connector session with another revision number of the
  * invoker. An update that matches nothing deletes the new secrets and keeps nothing: the connector changed during the
  * test, or another write of the connector session came first. So a write never deletes a secret that a newer connector
- * session names, and it never leaves a new secret without a connector session that names it. A secret delete that fails
+ * session names. An update that stops with an error can leave new secrets that nothing names. A secret delete that fails
  * leaves the write complete, and core writes 1 warning with the connector key and the number of secrets that it could not
  * delete, never a secret ID or the text of the failure. The bytes of each value are zeroed after its write, also after a
  * write that fails.
@@ -85,19 +85,13 @@ public final class ConnectorSessionService {
 		StoredSession stored = found.get().session();
 		List<StoredKept> retained = retainedKept(stored, invokerRevision, values.keySet(), clock.instant());
 		List<SecretReference> written = new ArrayList<>();
-		StoredSession after;
-		boolean updated;
+		List<StoredKept> kept = new ArrayList<>(retained);
 		try {
-			List<StoredKept> kept = new ArrayList<>(retained);
 			values.forEach((item, value) -> {
 				SecretReference reference = SecretWrites.store(secrets, sender.tenantId(), value.value());
 				written.add(reference);
 				kept.add(new StoredKept(item, reference.id(), value.end()));
 			});
-			after = new StoredSession(invokerRevision, kept);
-			Document expected = stored == null ? null : stored.toDocument();
-			updated = connectors.updateSession(sender.userId(), tested.key(), tested.revision(), expected,
-					after.toDocument());
 		}
 		catch (RuntimeException failure) {
 			try {
@@ -108,6 +102,11 @@ public final class ConnectorSessionService {
 			}
 			throw failure;
 		}
+		StoredSession after = new StoredSession(invokerRevision, kept);
+		Document expected = stored == null ? null : stored.toDocument();
+		// Not in the try above: after an error the database can have applied the write that names the new secrets.
+		boolean updated = connectors.updateSession(sender.userId(), tested.key(), tested.revision(), expected,
+				after.toDocument());
 		if (!updated) {
 			SecretWrites.deleteAll(secrets, written);
 			return Optional.empty();
