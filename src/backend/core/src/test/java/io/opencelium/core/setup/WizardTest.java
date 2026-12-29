@@ -240,6 +240,22 @@ class WizardTest {
 	}
 
 	@Test
+	void runNamesWhatStaysAndDoesNotSayNothingWrittenWhenACancelLeavesSomething() {
+		SetupStep planning = new NamedStep("Planning", (context, prompter) -> {
+			context.filePlan().add(PlannedFile.groupReadable(tmp.resolve("config/application.yml"), "port: 1\n"));
+			context.filePlan().add(new RecordingAction("key", new ArrayList<>()).onRun(() -> {
+				throw new SetupCancelledException();
+			}).leaves("The key stays."));
+		});
+
+		OptionalInt exitCode = wizard(List.of(planning)).run(REASON);
+
+		assertThat(exitCode).hasValue(0);
+		assertThat(console.output()).containsSubsequence("The key stays.", "\n  Setup cancelled.\n")
+				.doesNotContain("Nothing was written");
+	}
+
+	@Test
 	void runCountsTheFilesAsWrittenWhileAnActionRuns() {
 		Path file = tmp.resolve("config/application.yml");
 		List<Boolean> writtenDuringTheAction = new ArrayList<>();

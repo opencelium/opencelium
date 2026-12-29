@@ -11,10 +11,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import com.mongodb.MongoException;
 
 import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
 import io.opencelium.core.secrets.keys.KeyStartupException;
@@ -212,6 +215,42 @@ class MasterKeyStepTest {
 
 		assertThat(dataDirKey).doesNotExist();
 		assertThat(dataDir).doesNotExist();
+	}
+
+	/** A service that restarts by itself can start with the new key while the setup asks the backup question. */
+	@Test
+	void undoKeepsTheNewKeyAndNamesItWhenTheDatabaseHoldsADataKeyAfterTheWrite() throws Exception {
+		var dataKeys = new AtomicBoolean();
+		makeTheNewKey(new MasterKeyGuard(connection -> Optional.empty(), connection -> dataKeys.get()));
+		String key = Files.readString(dataDirKey);
+		dataKeys.set(true);
+
+		Optional<String> left = backupAction().undo();
+
+		assertThat(dataDirKey).content().isEqualTo(key);
+		assertThat(left).hasValueSatisfying(text -> assertThat(text)
+				.contains(dataDirKey.toString(), "Do not delete it", "backup", "data directory " + dataDir + ":")
+				.doesNotContain(key));
+	}
+
+	@Test
+	void undoKeepsTheNewKeyAndNamesItWhenTheDatabaseCannotBeRead() throws Exception {
+		var stopped = new AtomicBoolean();
+		makeTheNewKey(new MasterKeyGuard(connection -> Optional.empty(), connection -> {
+			if (stopped.get()) {
+				throw new MongoException("mongodb://oc:s3cret@localhost");
+			}
+			return false;
+		}));
+		String key = Files.readString(dataDirKey);
+		stopped.set(true);
+
+		Optional<String> left = backupAction().undo();
+
+		assertThat(dataDirKey).content().isEqualTo(key);
+		assertThat(left).hasValueSatisfying(text -> assertThat(text)
+				.contains(dataDirKey.toString(), "Do not delete it", "backup", "data directory " + dataDir + ":")
+				.doesNotContain("s3cret"));
 	}
 
 	@Test
@@ -656,6 +695,13 @@ class MasterKeyStepTest {
 	private MasterKeyStep stepWithDataKeys() {
 		var dataKeys = new MasterKeyGuard(connection -> Optional.empty(), connection -> true);
 		return new MasterKeyStep(dataKeys, standardError::add, home);
+	}
+
+	private void makeTheNewKey(MasterKeyGuard guard) {
+		console.type("");
+		new MasterKeyStep(guard, standardError::add, home).run(context, prompter);
+		console.type("y");
+		backupAction().run();
 	}
 
 	private PlannedAction backupAction() {
