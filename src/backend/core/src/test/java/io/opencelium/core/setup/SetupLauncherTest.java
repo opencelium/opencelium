@@ -94,6 +94,24 @@ class SetupLauncherTest {
 	}
 
 	@Test
+	void toStringOfTheDecisionShowsNoArgumentOfSpringBoot() {
+		LaunchDecision decision = decide("--spring.mongodb.password=s3cret");
+
+		assertThat(decision.springArguments()).containsExactly("--spring.mongodb.password=s3cret");
+		assertThat(decision.toString()).contains("BOOT", "spring.mongodb.password is set").doesNotContain("s3cret");
+	}
+
+	@Test
+	void decideDoesNotShowTheValueInTheReasonWhenASpaceStandsInPlaceOfTheEqualsSign() {
+		LaunchDecision ofAnArgument = decide("--spring.mongodb.password s3cret");
+		systemProperties.setProperty("spring.mongodb.uri mongodb://oc:s3cret@db.example/oc", "");
+		LaunchDecision ofASystemProperty = decide();
+
+		assertThat(ofAnArgument.reason()).isEqualTo("spring.mongodb.password is set");
+		assertThat(ofASystemProperty.reason()).isEqualTo("spring.mongodb.uri is set");
+	}
+
+	@Test
 	void decideReturnsWizardWhenSetupIsGiven() throws IOException {
 		// On demand the wizard also runs when a configuration exists.
 		touch("config/application.yml");

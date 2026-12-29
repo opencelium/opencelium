@@ -197,6 +197,28 @@ class WizardTest {
 	}
 
 	@Test
+	void runThrowsSetupFailedAndRemovesTheFilesWhenAnActionStopsWithAnUnexpectedException() {
+		Path file = tmp.resolve("config/application.yml");
+		SetupStep planning = new NamedStep("Planning", (context, prompter) -> {
+			context.filePlan().add(PlannedFile.groupReadable(file, "port: 1\n"));
+			context.filePlan().add(new RecordingAction("confirm", new ArrayList<>()).onRun(() -> {
+				throw new IllegalStateException("s3cret");
+			}));
+		});
+		Wizard wizard = wizard(List.of(planning));
+
+		SetupFailedException ex = assertThatExceptionOfType(SetupFailedException.class)
+				.isThrownBy(() -> wizard.run(REASON)).actual();
+
+		assertThat(ex.exitCode()).isEqualTo(1);
+		assertThat(ex.getMessage()).contains("IllegalStateException").endsWith("\nNothing was written.")
+				.doesNotContain("s3cret");
+		assertThat(file).doesNotExist();
+		assertThat(started).isFalse();
+		assertThat(wizard.hasWritten()).isFalse();
+	}
+
+	@Test
 	void runPrintsNothingWrittenAndRemovesTheFilesWhenAnActionIsCancelled() {
 		Path file = tmp.resolve("config/application.yml");
 		SetupStep planning = new NamedStep("Planning", (context, prompter) -> {

@@ -38,6 +38,13 @@ class SetupFileTest {
 	}
 
 	@Test
+	void toStringOfTheValuesShowsTheKeysOnly() throws IOException {
+		Path file = write("mongo-uri: mongodb://oc:s3cret@db.example/oc\nport: 9090\n");
+
+		assertThat(SetupFile.load(file)).hasToString("SetupValues[PORT, MONGO_URI]");
+	}
+
+	@Test
 	void loadLeavesKeyEmptyWhenAbsentOrWithoutValue() throws IOException {
 		assertThat(SetupFile.load(write("port: 9090\n")).get(ValueKey.DATA_DIR)).isEmpty();
 		assertThat(SetupFile.load(write("data-dir:\nport: 9090\n")).get(ValueKey.DATA_DIR)).isEmpty();
