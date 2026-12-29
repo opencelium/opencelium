@@ -16,21 +16,13 @@ import org.springframework.context.annotation.Configuration;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiProblem;
 
-/**
- * The parts of the OpenAPI document that no endpoint gives: its title, its server, the 3 tokens of core and the form
- * of an error body. Only when the API documentation is on. Each endpoint gives the rest in its own code.
- */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnBooleanProperty(ApiDocs.ENABLED)
 class ApiDocsConfig {
 
-	/** The version of the REST API, not of the build: it changes only with a change that breaks an HTTP client. */
 	private static final String API_VERSION = "1";
 
-	/**
-	 * The server is the origin of the page that shows the OpenAPI document, so the document holds no host. A host of
-	 * the request would put a value of the request into the document.
-	 */
+	/** Without a server, springdoc would put the host of the request into the document. */
 	private static final String SAME_ORIGIN = "/";
 
 	@Bean

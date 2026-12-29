@@ -17,11 +17,6 @@ import io.opencelium.execution.reference.WorkflowReference.RoundNumber;
 import io.opencelium.execution.reference.WorkflowReference.ScriptResult;
 import io.opencelium.execution.reference.WorkflowReference.StartData;
 
-/**
- * Reads the text between the braces of 1 reference: the first word, the round selectors, the data and the
- * {@code ?} for a missing value. The first word is {@code global}, {@code webhook} or the alias of a node, and it gives
- * the data that can follow. The reader goes from left to right, once, and without recursion.
- */
 final class ReferenceForm {
 
 	private static final String OPTIONAL_END = "?";
@@ -34,7 +29,7 @@ final class ReferenceForm {
 
 	private static final String EACH_ROUND = "*";
 
-	/** At most the digits of the largest number, so that a long text never becomes a number. */
+	/** With a limit for the digits, so that a long text never becomes a number. */
 	private static final Pattern NUMBER = Pattern.compile("-?[0-9]{1,10}");
 
 	private static final String ITEM = "item";
@@ -43,16 +38,13 @@ final class ReferenceForm {
 
 	private static final String RESULT = "result";
 
-	/** The parts that are 1 number or 1 truth value, so a reference to them never has a path. */
 	private static final List<NodePart> SINGLE_VALUES = List.of(NodePart.RESPONSE_STATUS, NodePart.FAILED);
 
-	/** The parts that a reference can name with a path or without one, and then it reads the full body. */
 	private static final List<NodePart> BODIES = List.of(NodePart.REQUEST_BODY, NodePart.RESPONSE_BODY);
 
 	private ReferenceForm() {
 	}
 
-	/** @return the reference; empty when the text has a wrong form */
 	static Optional<WorkflowReference> read(String inside) {
 		boolean optional = inside.endsWith(OPTIONAL_END);
 		String text = optional ? inside.substring(0, inside.length() - OPTIONAL_END.length()) : inside;
@@ -104,7 +96,6 @@ final class ReferenceForm {
 		return ReferencePath.loopOfIndex(text).map(SameRound::new);
 	}
 
-	/** Without a round selector, the alias can also be the alias of a LOOP around the reader. */
 	private static Optional<WorkflowReference> nodeOrRoundData(String alias, String data, boolean optional) {
 		if (data.equals(INDEX)) {
 			return Optional.of(new RoundNumber(alias, optional));
@@ -115,10 +106,6 @@ final class ReferenceForm {
 		return nodeData(alias, List.of(), data, optional);
 	}
 
-	/**
-	 * A result without a path is the full result, and a body without a path is the full body. A status code and
-	 * {@code failed} are 1 value, so they never have a path.
-	 */
 	private static Optional<WorkflowReference> nodeData(String alias, List<RoundSelector> rounds, String data,
 			boolean optional) {
 		if (data.equals(RESULT)) {
@@ -141,7 +128,6 @@ final class ReferenceForm {
 				.map(path -> new NodeData(alias, rounds, part, path, optional)));
 	}
 
-	/** A body without a path is the full body, as the one of a node. */
 	private static Optional<WorkflowReference> startData(String data, boolean optional) {
 		if (data.equals(StartPart.BODY.text())) {
 			return Optional.of(new StartData(StartPart.BODY, ReferencePath.FULL_VALUE, optional));
@@ -152,7 +138,6 @@ final class ReferenceForm {
 			.flatMap(part -> pathAfter(part.text(), data).map(path -> new StartData(part, path, optional)));
 	}
 
-	/** The name has the form of an ID, so the first dot ends it. */
 	private static Optional<WorkflowReference> globalParam(String data, boolean optional) {
 		int end = data.indexOf(SEPARATOR);
 		String name = end < 0 ? data : data.substring(0, end);

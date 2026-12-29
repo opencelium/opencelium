@@ -5,26 +5,11 @@ import java.util.Arrays;
 import java.util.Optional;
 import java.util.function.Function;
 
-/**
- * The parts of the bytes of a job message in the format {@value #FORMAT}. Core joins them and the engine splits them, and
- * this class is the only place with their order and their lengths. The parts follow each other without a length between
- * them, because only the start and the data have no fixed length:
- * <ol>
- * <li>the {@link JobMessageStart}</li>
- * <li>the public key that the sender made for this job message, {@value #SENDER_KEY_LENGTH} bytes</li>
- * <li>the encrypted key of the run with its tag, {@value #ENCRYPTED_KEY_LENGTH} bytes</li>
- * <li>the IV of the data, {@value #IV_LENGTH} bytes</li>
- * <li>the encrypted data with its tag</li>
- * <li>the signature of all bytes before it, {@value #SIGNATURE_LENGTH} bytes</li>
- * </ol>
- * The class encrypts and examines nothing: it only knows where each part is.
- */
 public final class JobMessageParts {
 
-	/** The format number of this order, and of the JSON form of the data. */
+	/** A change of the parts or of their lengths needs a new number too, when a released engine knows the old one. */
 	public static final int FORMAT = 1;
 
-	/** The number of bytes of the IV of the data. */
 	public static final int IV_LENGTH = 12;
 
 	private static final int SENDER_KEY_LENGTH = 32;
@@ -45,7 +30,6 @@ public final class JobMessageParts {
 		this.startLength = start.toBytes().length;
 	}
 
-	/** Joins the parts to the bytes of a job message. */
 	public static byte[] join(JobMessageStart start, byte[] senderKey, byte[] encryptedKey, byte[] iv, byte[] data,
 			Function<ByteBuffer, byte[]> signer) {
 		if (start.format() != FORMAT) {
@@ -65,13 +49,7 @@ public final class JobMessageParts {
 		return joined.put(requireLength(signature, SIGNATURE_LENGTH)).array();
 	}
 
-	/**
-	 * Splits the bytes of a job message, which can be changed or damaged. The parts are not proven: the caller examines the
-	 * signature before it uses another part.
-	 *
-	 * @return the parts; nothing when the bytes have no start, when their format number is not {@value #FORMAT}, and when
-	 *         they are too short for the parts with a fixed length
-	 */
+	/** Proves nothing: the caller must examine the signature before it uses another part. */
 	public static Optional<JobMessageParts> split(byte[] jobMessage) {
 		return JobMessageStart.readFrom(jobMessage)
 			.filter(start -> start.format() == FORMAT)

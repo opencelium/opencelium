@@ -4,9 +4,8 @@ import org.springframework.data.mongodb.core.convert.MongoConversionContext;
 import org.springframework.data.mongodb.core.convert.MongoValueConverter;
 
 /**
- * Keeps a part of a stored draft in the workflow document as it is, because {@link StoredDraft} gives it the form of the
- * database. Spring Data calls it at each write and at each read of the field. Without it, Spring Data maps the part
- * itself: it refuses a key with a dot, and the text of its exception holds the key.
+ * Without it, Spring Data maps the parts of a draft itself in an update: a text with 24 hexadecimal digits at a key
+ * {@code _id} becomes an ID of the database, and no read accepts it in a draft.
  */
 final class UnchangedForm implements MongoValueConverter<Object, Object> {
 

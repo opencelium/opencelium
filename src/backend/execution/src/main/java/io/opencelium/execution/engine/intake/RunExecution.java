@@ -40,7 +40,6 @@ import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.script.ScriptRunner;
 import io.opencelium.execution.secrets.OpenedJobMessage;
 
-/** Executes the workflow of 1 run after its examination, from the start of its flow to its end. */
 @Component
 public final class RunExecution {
 
@@ -50,48 +49,12 @@ public final class RunExecution {
 
 	private final Calculation calculation;
 
-	/**
-	 * @param nodes       prepares, fills and sends each node that sends a request
-	 * @param evaluations evaluate the path of each reference to the result of an earlier node
-	 * @param calculation calculates each condition of an IF that is an expression, and the expressions in the inputs of
-	 *                    each script
-	 */
 	public RunExecution(NodeAction nodes, EvaluationThreads evaluations, Calculation calculation) {
 		this.nodes = nodes;
 		this.evaluations = evaluations;
 		this.calculation = calculation;
 	}
 
-	/**
-	 * Executes the run on the current thread and returns after its end. Only the branches of a Parallel execute on other
-	 * threads, and the run ends after all of them. It reports the start of the run, the start and the end of each node, and
-	 * the end of the run. The execution data of the run and the kept values of its authentication steps end before the report
-	 * of the end, also after an error.
-	 * <p>
-	 * The latest start time is examined directly before the start of the flow, because the work before it needs time in a
-	 * large workflow. At this time or later, the run sends nothing and is failed with {@link LatestStart#TOO_LATE}. The time is
-	 * no limit for a run whose flow started. The longest run time of the workflow is: it starts with the flow and stops the
-	 * run at its end.
-	 * <p>
-	 * A run that an OpenCelium user or its process stopped before the start of its flow sends nothing and has no start. The
-	 * stop is then its reason, also when its latest start time came after the stop. After the start of the flow, the stop
-	 * applies as {@link Flow} describes it.
-	 * <p>
-	 * An exception or a fault of the JVM is an internal error, and the run is failed with it. But a run that an OpenCelium
-	 * user stopped before the error is stopped, with this error: before the start of the flow in each case, and after it only
-	 * when the stop prevented something.
-	 * <p>
-	 * A run whose flow did not start has only the report of its end, so this report has the alias of each node.
-	 *
-	 * @param opened  the data of a run whose workflow has no mistake, with the key of the run, which the caller closes after
-	 *                the end of the run
-	 * @param scripts the script runner that prepared the scripts of this run; empty when the host application has no script
-	 *                engine, and the workflow then has no script
-	 * @param stop    the stop sign of the run, which an OpenCelium user and the process can set at each time
-	 * @param clock   the clock for the latest start time, for the longest run time and for the lifetime of each kept value
-	 * @param reports gets each change of the run
-	 * @param threads makes the thread of each branch of a Parallel
-	 */
 	void execute(OpenedJobMessage opened, Optional<ScriptRunner> scripts, StopSign stop, Clock clock, RunReports reports,
 			ThreadFactory threads) {
 		JobMessage message = opened.message();
@@ -112,6 +75,7 @@ public final class RunExecution {
 					end = stop.endBeforeTheFlow(List.of());
 				}
 				else if (LatestStart.isOver(message, clock)) {
+					// 1 more look at this time, because the preparation of a large workflow needs much time.
 					end = stop.endBeforeTheFlow(List.of(LatestStart.TOO_LATE));
 				}
 				else {
@@ -135,16 +99,10 @@ public final class RunExecution {
 			ReportedError error = InternalErrors.ofRun(message.run(), defect);
 			end = started ? stop.endWithADefect(error) : stop.endBeforeTheFlow(List.of(error));
 		}
+		// After the close of the execution data: with this report, core gives the place of the run to another run.
 		reports.runEnded(new RunEndReport(message.run(), end.state(), end.errors(), started ? List.of() : aliases));
 	}
 
-	/**
-	 * Reads each text of each node that sends a request 1 time for all of the run. A large workflow needs much time, so the
-	 * work has pauses.
-	 *
-	 * @param ofRequestNodes the secrets of each {@code request} node
-	 * @param connectors     the secrets and the kept values of each {@code operation} node
-	 */
 	private Map<String, ReadyNode> prepare(List<WorkflowNode> workflow, NodeInputs inputs, NodeSecrets ofRequestNodes,
 			RunConnectors connectors) {
 		Map<String, ReadyNode> ready = new HashMap<>();
@@ -171,7 +129,6 @@ public final class RunExecution {
 		};
 	}
 
-	/** Reads the inputs of each script node 1 time for all of the run, with pauses as for the other nodes. */
 	private Map<String, ReadyScript> scriptNodesOf(List<WorkflowNode> workflow, NodeInputs inputs,
 			Optional<ScriptRunner> scripts) {
 		Map<String, ReadyScript> ready = new HashMap<>();
@@ -187,7 +144,6 @@ public final class RunExecution {
 		return ready;
 	}
 
-	/** Reads the condition of each IF 1 time for all of the run, with pauses as for the other nodes. */
 	private Map<String, ReadyCondition> conditionsOf(List<WorkflowNode> workflow, NodeInputs inputs,
 			Optional<ScriptRunner> scripts) {
 		Map<String, ReadyCondition> conditions = new HashMap<>();
@@ -221,7 +177,6 @@ public final class RunExecution {
 				"The node " + alias + " has a mistake that the examination of the workflow did not find.");
 	}
 
-	/** @return the references of each node that reads a value of the run, by its alias */
 	private static Map<String, List<WorkflowReference>> referencesOf(Map<String, ReadyNode> ready,
 			Map<String, ReadyScript> scripts, Map<String, ReadyCondition> conditions) {
 		Map<String, List<WorkflowReference>> references = new HashMap<>();
@@ -231,7 +186,6 @@ public final class RunExecution {
 		return references;
 	}
 
-	/** No webhook starts a run yet, so the run has no start data. */
 	private static RunStart startOf(JobMessage message, PathLimits limits, List<WorkflowNode> workflow,
 			Map<String, List<WorkflowReference>> references, JobMessageSecrets secrets) {
 		Map<String, Object> globalVariables = new HashMap<>();
@@ -246,6 +200,7 @@ public final class RunExecution {
 				publicValues.put(node.alias(), message.connectors().get(node.connector()).publicValues());
 			}
 		}
+		// No webhook starts a run yet, so the run has no start data.
 		return new RunStart(limits, message.order(), references, Optional.empty(), globalVariables,
 				secrets.globalVariables(), publicValues);
 	}

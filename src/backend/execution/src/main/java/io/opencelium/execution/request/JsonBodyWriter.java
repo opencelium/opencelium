@@ -15,22 +15,6 @@ import io.opencelium.common.invoker.Body;
 import io.opencelium.common.invoker.Field;
 import io.opencelium.common.invoker.Items;
 
-/**
- * Writes the body of a JSON media type, also a GraphQL body. The body is a JSON array when its type is {@code array},
- * else a JSON object; each of them is in the request, also without an element or a member.
- * <ul>
- * <li>A scalar field with a default value is a member in the JSON type of the value, and a scalar field without one is
- * not in the body.</li>
- * <li>An object field is in the body when it is required or when a child field gives a value, at each depth.</li>
- * <li>The elements of an array are its indexed fields in the order of their indexes, and then 1 element from its
- * {@code items} when the {@code items} is an object or an array that gives a value. An indexed field that gives no
- * value, also an indexed object that is not required and has no child value, is a JSON null in an array that is in the
- * body, so that the next elements keep their places. An array field is in the body when it is required or when at
- * least 1 indexed field or the element from its {@code items} gives a value.</li>
- * <li>The field {@code query} of a GraphQL body keeps its text as it is, because the braces of a query are no
- * placeholders.</li>
- * </ul>
- */
 final class JsonBodyWriter implements BodyWriter {
 
 	private static final String GRAPHQL_QUERY = "query";
@@ -46,7 +30,7 @@ final class JsonBodyWriter implements BodyWriter {
 			return new RequestBody(body.contentType(), text.text());
 		}
 		catch (IOException failure) {
-			// The library puts an exception of the text into its own exception.
+			// The JSON library puts an exception of the text into its own exception.
 			if (failure.getCause() instanceof RequestSizeException tooLarge) {
 				throw tooLarge;
 			}
@@ -60,6 +44,7 @@ final class JsonBodyWriter implements BodyWriter {
 		if (fields != null) {
 			for (Field field : fields) {
 				if (field.name() != null) {
+					// The braces of a GraphQL query are no placeholders.
 					Optional<Object> value = graphql && GRAPHQL_QUERY.equals(field.name())
 							&& field.value() instanceof String query ? Optional.of(query) : member(field, fill);
 					value.ifPresent(present -> object.put(field.name(), present));
@@ -72,6 +57,7 @@ final class JsonBodyWriter implements BodyWriter {
 	private static List<Object> array(List<Field> indexedFields, Items items, UnaryOperator<String> fill) {
 		List<Object> array = new ArrayList<>();
 		for (Field field : FieldShape.indexed(indexedFields)) {
+			// A JSON null, so that the next elements keep their places.
 			array.add(member(field, fill).orElse(null));
 		}
 		if (items != null) {
@@ -80,7 +66,6 @@ final class JsonBodyWriter implements BodyWriter {
 		return array;
 	}
 
-	/** The value of a field; empty when the field is not in the body. */
 	private static Optional<Object> member(Field field, UnaryOperator<String> fill) {
 		if (FieldShape.isObject(field.type())) {
 			Map<String, Object> object = object(field.fields(), false, fill);
@@ -94,7 +79,6 @@ final class JsonBodyWriter implements BodyWriter {
 		return DefaultValue.typed(field, fill);
 	}
 
-	/** The element that the shape of the elements of an array gives; empty for a scalar or a shape without a value. */
 	private static Optional<Object> element(Items items, UnaryOperator<String> fill) {
 		if (FieldShape.isObject(items.type())) {
 			Map<String, Object> object = object(items.fields(), false, fill);

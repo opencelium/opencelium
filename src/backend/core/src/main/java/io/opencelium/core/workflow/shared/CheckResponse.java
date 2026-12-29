@@ -5,13 +5,6 @@ import java.util.List;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * The JSON form of the errors and the warnings of a workflow: the body of a check, and the 2 more fields of the error
- * {@code invalid-workflow}.
- *
- * @param errors   the errors of the workflow
- * @param warnings the warnings of the workflow
- */
 @Schema(name = "WorkflowCheckResult", description = "The errors and the warnings of a workflow.")
 public record CheckResponse(
 		@Schema(description = "The errors of the workflow, 100 or less. Core refuses a save of a workflow with an"
@@ -24,27 +17,12 @@ public record CheckResponse(
 		warnings = List.copyOf(warnings);
 	}
 
-	/** Only the number of entries: Spring writes the body of a response to the log at the level DEBUG. */
+	/** Only the number of entries: Spring writes the body of a response to the log. */
 	@Override
 	public String toString() {
 		return "CheckResponse[errors=" + errors.size() + ", warnings=" + warnings.size() + "]";
 	}
 
-	/**
-	 * The JSON form of 1 error or 1 warning. It holds no value of the workflow. The 1 exception is the message of a syntax
-	 * error, which can repeat a word of the code of the script.
-	 *
-	 * @param alias    the alias of the node with the part, or of the node that the entry with the part names; not in the
-	 *                 JSON form for each other part
-	 * @param path     the JSON Pointer of the incorrect part
-	 * @param code     the code
-	 * @param message  the fixed message of the code; for a setting above an admin limit, also with the setting key and the
-	 *                 limit; for a syntax error in the code of a script, the cause as the script engine gives it
-	 * @param position the index of the first incorrect character of an expression, or of the start of its first incorrect
-	 *                 placeholder; not in the JSON form for each other part
-	 * @param line     the number of the line with the syntax error in the code of a script, from 1; not in the JSON form for
-	 *                 each other part, and when the script engine gives none
-	 */
 	@Schema(name = "WorkflowFinding", description = "1 error or 1 warning of a workflow. It holds no value of the workflow."
 			+ " The 1 exception is the message of script-syntax, which can repeat a word of the code of the script.")
 	public record Entry(
@@ -96,7 +74,10 @@ public record CheckResponse(
 					+ " script, from 1. An error in a regular expression can have no line.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) Integer line) {
 
-		/** Only the code: the path repeats keys of the body, and the text of an error response shows each entry. */
+		/**
+		 * Without the path, which repeats keys of the body, and without the message: Spring writes the body of a
+		 * response to the log.
+		 */
 		@Override
 		public String toString() {
 			return "Entry[code=" + code + "]";

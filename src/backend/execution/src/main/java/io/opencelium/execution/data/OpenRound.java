@@ -10,19 +10,11 @@ import java.util.Set;
 import io.opencelium.execution.path.PathValue;
 import io.opencelium.execution.path.PathValue.JsonText;
 
-/**
- * The state of 1 round of a LOOP from its start to its end, or of the run outside each LOOP. It holds which nodes ended,
- * the LOOPs that started in the round, and the results that only the nodes in the round read. The rounds of an inner LOOP
- * are in the round of the outer LOOP. So the end of a round deletes all of this in 1 step, and it changes no other round.
- * <p>
- * The object that holds it has the lock.
- */
+/** Not safe for 2 threads: {@link KeptValues} holds the lock. */
 final class OpenRound {
 
-	/** The alias of each node in this round whose reads have ended. */
 	private final Set<String> endedReaders = new HashSet<>();
 
-	/** The LOOPs in this round that started and have not ended, by alias. */
 	private final Map<String, OpenLoop> loops = new HashMap<>();
 
 	private final Map<DataKey, SelectedResults> results = new HashMap<>();
@@ -48,7 +40,6 @@ final class OpenRound {
 		loops.remove(loop);
 	}
 
-	/** Deletes the results and the LOOPs in this round, and gives the memory of their evaluations back. */
 	void delete() {
 		results.values().forEach(SelectedResults::delete);
 		results.clear();
@@ -80,19 +71,15 @@ final class OpenRound {
 		return results.computeIfAbsent(read.key(), _ -> new SelectedResults(read));
 	}
 
-	/** Adds each JSON text in this round to the set, also of the rounds in it. */
 	void addTextsTo(Set<String> texts) {
 		results.values().forEach(ofRead -> ofRead.addTextsTo(texts));
 		loops.values().forEach(loop -> loop.addTextsTo(texts));
 	}
 
-	/** The rounds of a LOOP that has started. */
 	private static final class OpenLoop {
 
-		/** The element of each round; {@code null} after the end of the round. */
 		private final List<PathValue> elements;
 
-		/** Each round in which a node did something, by its number. A LOOP can have very many rounds that wait. */
 		private final Map<Integer, OpenRound> rounds = new HashMap<>();
 
 		OpenLoop(List<PathValue> elements) {

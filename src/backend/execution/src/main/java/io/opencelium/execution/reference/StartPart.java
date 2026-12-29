@@ -1,15 +1,12 @@
 package io.opencelium.execution.reference;
 
-/** The part of the start data of a workflow that a reference reads. */
+/** The references in stored workflows have these texts. */
 public enum StartPart {
 
-	/** {@code webhook.query}: the query parameters. */
 	QUERY("query"),
 
-	/** {@code webhook.header}: the headers. */
 	HEADER("header"),
 
-	/** {@code webhook.body}: the body. */
 	BODY("body");
 
 	private final String text;

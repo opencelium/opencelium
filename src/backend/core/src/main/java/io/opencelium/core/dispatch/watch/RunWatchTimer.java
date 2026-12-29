@@ -11,31 +11,21 @@ import org.springframework.context.SmartLifecycle;
 
 import io.opencelium.core.dispatch.shared.RunLifecyclePhases;
 
-/** Starts the rounds of the {@link RunWatch} at a fixed interval, from the start of the Spring context to its end. */
 final class RunWatchTimer implements SmartLifecycle {
 
 	private static final Log log = LogFactory.getLog(RunWatchTimer.class);
 
-	/**
-	 * A read shows the change of a node 2 seconds later or earlier. The interval is short enough that the write of the
-	 * change has the largest part of this time.
-	 */
+	/** A read must show the change of a node in 2 seconds, and the write needs the largest part of this time. */
 	private static final Duration INTERVAL = Duration.ofMillis(500);
 
 	private final RunWatch watch;
 
 	private final Supplier<ScheduledExecutorService> timers;
 
-	/** {@code null} while the timer does not run. */
 	private ScheduledExecutorService timer;
 
-	/** The last round failed. Only the thread of the timer uses this field. */
 	private boolean failing;
 
-	/**
-	 * @param timers makes the thread of the rounds, a new one at each start, because a stop ends the thread for all time. The
-	 *               stop of this object closes each of them.
-	 */
 	RunWatchTimer(RunWatch watch, Supplier<ScheduledExecutorService> timers) {
 		this.watch = watch;
 		this.timers = timers;
@@ -49,7 +39,6 @@ final class RunWatchTimer implements SmartLifecycle {
 		}
 	}
 
-	/** Starts no new round. The work of the last one ends by itself. */
 	@Override
 	public synchronized void stop() {
 		if (timer != null) {

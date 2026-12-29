@@ -13,23 +13,12 @@ import io.opencelium.execution.request.RequestProxy;
 import io.opencelium.execution.request.SharedConnector;
 
 /**
- * The parts of a connector that the run of the authentication steps of 1 request uses.
- *
- * @param shared          the items and the authentication steps of the invoker, the text of each public item, and the
- *                        accepted addresses. All runs of 1 connector can have the same object.
- * @param protectedValues gives the text of each protected item of the connector, by item name; the run calls it for
- *                        each request, at the build of that request, and only after the address of each request of
- *                        the run is an accepted address. The run keeps no copy of what it gives.
- * @param proxy           gives the proxy of 1 request, or none; the run calls it for each request, because the
- *                        request client zeroes the proxy password after each send
+ * The run calls the 2 suppliers again for each request and keeps no copy. {@code proxy} must give a new password array
+ * each time, because the request client zeroes it after the send.
  */
 public record ConnectorParts(SharedConnector shared, Supplier<Map<String, String>> protectedValues,
 		RequestLimits limits, Supplier<Optional<RequestProxy>> proxy) {
 
-	/**
-	 * The parts without the invoker, for a run that gets the items and the authentication steps of the invoker as lists. The
-	 * object has a copy of the values and of the addresses. The other parameters are the ones of the record.
-	 */
 	public ConnectorParts(Map<String, String> publicValues, Set<String> acceptedAddresses,
 			Supplier<Map<String, String>> protectedValues, RequestLimits limits,
 			Supplier<Optional<RequestProxy>> proxy) {
@@ -49,7 +38,7 @@ public record ConnectorParts(SharedConnector shared, Supplier<Map<String, String
 		return shared.acceptedAddresses();
 	}
 
-	/** Only the numbers of the shared parts: a log line shows a record. */
+	/** Without a value of the connector: a log line can show the text of a record. */
 	@Override
 	public String toString() {
 		return "ConnectorParts[shared=" + shared + "]";

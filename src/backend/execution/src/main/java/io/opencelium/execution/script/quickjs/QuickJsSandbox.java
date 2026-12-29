@@ -11,18 +11,15 @@ import run.endive.runtime.WasmRuntimeException;
 import run.endive.wasm.WasmEngineException;
 import run.endive.wasm.types.MemoryLimits;
 
-/**
- * The settings of each sandbox of QuickJS, for a compile and for a run: the largest memory, no line in the application log,
- * and a small limit for the outputs. A sandbox is for 1 compile or for 1 run, so no code finds a trace of another one.
- */
 final class QuickJsSandbox {
 
-	/** Far more than an error of the compiler needs. A longer output would use memory outside the sandbox. */
+	/** A longer output would use memory outside the sandbox. */
 	private static final int MAX_OUTPUT_BYTES = 64 * 1024;
 
 	private QuickJsSandbox() {
 	}
 
+	/** The caller must use a sandbox for only 1 compile or 1 run: no code must find a trace of another one. */
 	static Engine.Builder with(long memoryBytes, Runnable refusal, ByteArrayOutputStream errors) {
 		return Engine.builder()
 			.withJsonCodec(new PlainText())
@@ -41,19 +38,13 @@ final class QuickJsSandbox {
 		return new SandboxMemory(new MemoryLimits(limits.initialPages(), pages), refusal);
 	}
 
-	/**
-	 * QuickJS has its stack at the start of the memory of the sandbox. Code with too many levels, or with too many calls in
-	 * each other, thus gets to an address below zero, or it fills the stack of the thread first.
-	 */
+	/** The stack of QuickJS is at the start of its memory, so too many levels lead to an address below zero. */
 	static boolean isTooDeep(WasmEngineException failure) {
 		return failure.getCause() instanceof StackOverflowError
 				|| failure instanceof WasmRuntimeException && String.valueOf(failure.getMessage()).contains("address: -");
 	}
 
-	/**
-	 * A host function gives and gets 1 text, and the 2 sides give it to each other as it is. Our own code in the sandbox
-	 * reads the inputs as JSON itself, so a second JSON form around the text would only use memory.
-	 */
+	/** Our own code reads the inputs as JSON itself, so a second JSON form around them would only use memory. */
 	private static final class PlainText implements JsonCodec {
 
 		@Override
@@ -68,12 +59,11 @@ final class QuickJsSandbox {
 
 	}
 
-	/** Keeps the sandbox from the application log: a log line of it could hold a part of the code or an input. */
+	/** A log line of the sandbox could hold a part of the code or an input. */
 	private static final class NoLog implements Logger {
 
 		@Override
 		public void log(Level level, String message, Throwable failure) {
-			// No line goes out.
 		}
 
 		@Override

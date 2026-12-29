@@ -9,7 +9,6 @@ import io.opencelium.execution.request.RequestAddress;
 import io.opencelium.execution.request.RequestItemNames;
 import io.opencelium.execution.request.StepItemValues;
 
-/** The last request of a connector test: an operation of the invoker, built and sent as an authentication step is. */
 final class OperationRequest implements LastRequest<Attempt> {
 
 	private final Operation operation;

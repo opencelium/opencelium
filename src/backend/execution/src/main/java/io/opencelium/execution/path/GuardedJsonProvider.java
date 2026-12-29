@@ -13,30 +13,20 @@ import java.util.function.Supplier;
 import com.jayway.jsonpath.spi.json.JsonSmartJsonProvider;
 
 /**
- * The default JSON provider of Jayway, which reads the maps and the lists that the body gives, with a check of the
- * limits of the evaluation in each access of the walk. A path such as {@code $..*..*..name} on a deep document makes a
- * number of accesses that grows with the power of the depth, and the walk of Jayway has no limit of its own. The
- * exception that the check gives is no failure of the path: the callers of the walk read it as the end of a limit.
- * <p>
- * Jayway asks the provider for each value before a filter compares it, and {@link ComparedValues} examines it there. A
- * list or an object of a filter is a view, which only the filter gets: the walk and the result get the value itself, and
- * a function reads its elements or its text.
+ * Each access checks the limits, because the walk of Jayway has none: with a path such as {@code $..*..*..name}, the
+ * number of accesses grows with the power of the depth of the document.
  */
 final class GuardedJsonProvider extends JsonSmartJsonProvider {
 
 	/**
-	 * The walk of Jayway copies the names on the way to a place at each step below them. From this length of a name, some
-	 * hundred steps can copy more than the memory limit of the evaluation, so each of them must check it.
+	 * Jayway copies the names on the way to a place at each step below them. With a name of this length, some hundred
+	 * steps can copy more than the memory limit of the evaluation, so each of them must check it.
 	 */
 	private static final int LONG_NAME = 1000;
 
-	/**
-	 * A function joins the texts of a list in a buffer, which doubles its size again and again, and then copies the
-	 * result. Together that is 10 bytes or less for each character, also in a text that needs 2 bytes for each one.
-	 */
+	/** The join doubles a buffer again and again and then copies the result: 10 bytes or less for each character. */
 	private static final int BYTES_OF_A_JOINED_CHARACTER = 10;
 
-	/** A decimal digit has more than 3 bits. */
 	private static final int BITS_OF_A_DIGIT = 3;
 
 	private final Supplier<? extends Map<String, Object>> newObject;
@@ -45,10 +35,8 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 
 	private final ComparedValues compared;
 
-	/** The characters that the functions of the path can join, of all values that they have read until now. */
 	private long charactersToJoin;
 
-	/** @param newObject makes an empty object of the type that the objects of the body have */
 	GuardedJsonProvider(Supplier<? extends Map<String, Object>> newObject, EvaluationGuard guard,
 			ComparedValues compared) {
 		this.newObject = newObject;
@@ -74,33 +62,24 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 		return super.length(obj);
 	}
 
-	/**
-	 * Makes the object for a list of names, for example {@code $.items[0]['id','name']}. It refers to the values of the
-	 * body, so its text form has the same protection as the one of an object of the body.
-	 */
+	/** The object gets values of the body, so its text form needs the same protection as an object of the body. */
 	@Override
 	public Object createMap() {
 		return newObject.get();
 	}
 
-	/** Makes the list for the places that a path finds. */
 	@Override
 	public Object createArray() {
 		return new FoundPlaces();
 	}
 
-	/**
-	 * A path can name 1 value thousands of times, and then the list of its places has much more text than the body. The
-	 * function {@code concat()} joins the texts of the list without a check, so the check is here, before it reads them.
-	 * The function reads the lists of all its arguments before it joins them, so the check counts them together.
-	 * The walk reads only the arrays of the body, and it joins nothing. A function can read such an array too, and
-	 * {@link #setArrayIndex} has the check after it.
-	 */
 	@Override
 	public Iterable<?> toIterable(Object obj) {
 		guard.check();
 		Iterable<?> elements = super.toIterable(ComparedValues.original(obj));
 		if (elements instanceof FoundPlaces places) {
+			// A path can name 1 value thousands of times, and concat() joins the texts without a check. It reads the
+			// lists of all its arguments before it joins them, so the check counts them together.
 			checkBeforeTheJoinOf(places.stream().mapToLong(GuardedJsonProvider::charactersOf).sum());
 		}
 		return elements;
@@ -143,15 +122,11 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 		return super.getMapValue(obj, key);
 	}
 
-	/**
-	 * Jayway puts the result of a function into a list for each place, and it can make a long text at each of them.
-	 * <p>
-	 * Only the function {@code append()} writes into an array of the body. All paths of a response read the same body, so
-	 * the write would change the values of the next paths, and a few such paths could use all the memory of the JVM.
-	 */
 	@Override
 	public void setArrayIndex(Object array, int index, Object newValue) {
 		if (!(array instanceof FoundPlaces)) {
+			// Only append() writes into an array of the body. All paths of a response read the same body, so the write
+			// would change the values of the next paths.
 			throw new UnsupportedOperationException("A path cannot change the response.");
 		}
 		if (isLongText(newValue)) {
@@ -166,8 +141,8 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 
 	@Override
 	public Object unwrap(Object obj) {
+		// A filter can now compare the full value with few accesses, so the check cannot wait for the 256th one.
 		if (obj instanceof Collection || obj instanceof Map || isLongText(obj)) {
-			// A filter now compares the full value, with few accesses to the document.
 			guard.checkNow();
 		}
 		else {
@@ -180,17 +155,13 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 		return value instanceof String text && text.length() > EvaluationGuard.LONG_TEXT;
 	}
 
-	/** The values at the places that a path finds, or the names of these places. An array of the body has another type. */
 	private static final class FoundPlaces extends JsonArray {
 
 		private static final long serialVersionUID = 1L;
 
 	}
 
-	/**
-	 * The names of an object, which the function {@code keys()} gives. The function {@code concat()} asks for their text
-	 * at each place and joins the texts without a check, so each text checks the limits first and counts for the join.
-	 */
+	/** {@code concat()} asks for the text of these names at each place and joins the texts without a check. */
 	private final class FoundNames extends AbstractSet<Object> {
 
 		private final Set<?> names;

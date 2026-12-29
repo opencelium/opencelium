@@ -4,16 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * The reader of the {@code field} target of a pagination: the place in the request body that gets the next value. The
- * target gives the names of the parent fields before the name of the field, with {@code .} between them, for example
- * {@code variables.after}. The reader cuts the target at each {@code .}, and each part names a field with a name, from
- * the body down. So a field with {@code .} in its name, an indexed field, and a field below an indexed field or below
- * {@code items}, is never a target: 1 target names at most 1 field. The check of a file and the engine read a target
- * through this class.
- */
 public final class PaginationTarget {
 
+	/** Nothing escapes it, so a field with this character in its name can be no target. */
 	private static final char SEPARATOR = '.';
 
 	private PaginationTarget() {
@@ -32,13 +25,7 @@ public final class PaginationTarget {
 		return List.copyOf(names);
 	}
 
-	/**
-	 * The walk cuts the target one name at a time, without a list of the names, and it stops at the first name that no
-	 * field has: a target can be a text of megabytes with many {@code .}.
-	 *
-	 * @return the field of the request body that the target names; empty when the request has no body or the body has
-	 *         no such field
-	 */
+	/** Without a list of the names, because a target can be a text of megabytes with many dots. */
 	public static Optional<Field> fieldOf(Request request, String field) {
 		Body body = request.schema();
 		if (body == null) {
@@ -60,11 +47,6 @@ public final class PaginationTarget {
 		}
 	}
 
-	/**
-	 * @param fields the fields of 1 level, from the body down; {@code null} when the level has none
-	 * @return the field of the level that has a name and no index, and has the name; {@code null} when there is none,
-	 *         also for an empty name
-	 */
 	private static Field named(List<Field> fields, String target, int start, int end) {
 		if (fields == null || start == end) {
 			return null;
@@ -79,7 +61,6 @@ public final class PaginationTarget {
 		return null;
 	}
 
-	/** @return the index of the first {@code .} at or after the start, and the length of the target when it has none */
 	private static int endOfName(String field, int start) {
 		int separator = field.indexOf(SEPARATOR, start);
 		return separator < 0 ? field.length() : separator;

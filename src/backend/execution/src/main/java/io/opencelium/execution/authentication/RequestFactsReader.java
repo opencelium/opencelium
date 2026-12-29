@@ -18,15 +18,6 @@ import io.opencelium.execution.request.RequestItemNames;
 import io.opencelium.execution.request.RequestOutcome;
 import io.opencelium.execution.request.SharedConnector;
 
-/**
- * Reads the facts of 1 failed request of the run, which the message about it can name. It reads names and paths from the
- * invoker, and it never reads a value of the connector, a step value, a header or a body, so a fact holds no value.
- * <p>
- * The items of a request are found as the Request Builder finds the values that it needs: from the placeholders of the
- * request, and from the text of each computed item that a placeholder names. A private item whose text is 1 step
- * reference is a step item, and any other private item is a computed item. The search reads each item once, and it
- * keeps its own stack, so that a long chain of computed items cannot overflow the stack of the thread.
- */
 public final class RequestFactsReader {
 
 	private static final String PRIVATE = "private";
@@ -34,23 +25,21 @@ public final class RequestFactsReader {
 	private RequestFactsReader() {
 	}
 
-	/** @param host the host of the request from the public values alone; {@code null} when no host is known */
 	static RequestFacts of(Operation operation, List<InvokerPath> valuePaths, RequestOutcome outcome,
 			SharedConnector connector, String host) {
 		Used used = usedBy(RequestItemNames.of(operation.request()), connector);
 		return new RequestFacts(host, used.items(), pathsOf(operation, valuePaths, outcome, used));
 	}
 
-	/** A computed item is read where it is used, so the items of its text come at its place. */
 	public static List<String> itemsOf(Set<String> names, SharedConnector connector) {
 		return usedBy(names, connector).items();
 	}
 
-	/** Reads each item that the names need 1 time: the items and the step references, each in the order of first use. */
 	private static Used usedBy(Set<String> names, SharedConnector connector) {
 		Set<String> items = new LinkedHashSet<>();
 		Set<String> stepPaths = new LinkedHashSet<>();
 		Set<String> read = new HashSet<>();
+		// No recursion: a long sequence of computed items would overflow the stack of the thread.
 		Deque<String> pending = new ArrayDeque<>();
 		pushInOrder(names, pending);
 		while (!pending.isEmpty()) {
@@ -74,18 +63,12 @@ public final class RequestFactsReader {
 		return new Used(List.copyOf(items), List.copyOf(stepPaths));
 	}
 
-	/** Puts the names on the stack so that the first name comes off first. */
 	private static void pushInOrder(Set<String> names, Deque<String> stack) {
 		List<String> reversed = new ArrayList<>(names);
 		Collections.reverse(reversed);
 		reversed.forEach(stack::push);
 	}
 
-	/**
-	 * The paths that the reason of the request is about: the paths of the step references that the run asked of the
-	 * response for no value, the paths of the error conditions that apply to the status code for an error condition, and
-	 * the paths of the step references that the request uses for an incorrect value.
-	 */
 	private static List<String> pathsOf(Operation operation, List<InvokerPath> valuePaths, RequestOutcome outcome,
 			Used used) {
 		return switch (outcome.reason()) {
@@ -97,10 +80,11 @@ public final class RequestFactsReader {
 		};
 	}
 
-	/** What a request takes its values from. */
 	private record Used(List<String> items, List<String> stepPaths) {
 
-		/** With only the number of the paths: a path can hold a credential in a filter. */
+		/**
+		 * Without the paths: a filter in a path can hold a credential, and a log line can show the text of a record.
+		 */
 		@Override
 		public String toString() {
 			return "Used[items=" + items + ", stepPaths=" + stepPaths.size() + "]";

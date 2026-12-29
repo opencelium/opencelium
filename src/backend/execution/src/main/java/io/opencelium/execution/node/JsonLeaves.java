@@ -8,13 +8,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 
-/**
- * Gives each value at each depth of a JSON value that is no object and no list, in the order of the JSON text. The
- * names of an object are no value. The iterator does not call itself, because a value can have very many levels.
- */
+/** Without recursion, because a value can have very many levels. */
 final class JsonLeaves implements Iterator<Object> {
 
-	/** The objects and the lists around the next value, the inner one first. */
 	private final Deque<Iterator<?>> open = new ArrayDeque<>();
 
 	private boolean found;
@@ -25,7 +21,6 @@ final class JsonLeaves implements Iterator<Object> {
 		open.push(Collections.singletonList(value).iterator());
 	}
 
-	/** @return the values, which can be {@code null}; only the value itself when it is no object and no list */
 	static Iterable<Object> of(Object value) {
 		return () -> new JsonLeaves(value);
 	}

@@ -1,24 +1,17 @@
 package io.opencelium.execution.request;
 
-/**
- * Counts the bytes of 1 request in UTF-8, part by part, and refuses the part that goes above the largest size of the
- * request. The object is for the thread that builds the request.
- */
 final class RequestBytes {
 
-	/** The bytes that each header counts besides its name and its value. */
+	/** An estimate, so that many small headers count too: a header needs more memory than its text. */
 	private static final int BYTES_OF_A_HEADER = 400;
 
-	/** The bytes that the request can still get. */
 	private long remaining;
 
 	RequestBytes(long max) {
 		this.remaining = max;
 	}
 
-	/** Counts a part of the request. */
 	void add(CharSequence part) {
-		// Each character has 1 byte or more, so a part with too many characters needs no count.
 		if (part.length() > remaining) {
 			throw new RequestSizeException();
 		}
@@ -29,12 +22,10 @@ final class RequestBytes {
 		take(bytes);
 	}
 
-	/** Counts 1 character. */
 	void add(char character) {
 		take(bytesOf(character));
 	}
 
-	/** Counts the characters of an array as {@link #add(CharSequence)} does. */
 	void add(char[] characters, int offset, int length) {
 		long bytes = 0;
 		for (int i = offset; i < offset + length; i++) {
@@ -43,7 +34,6 @@ final class RequestBytes {
 		take(bytes);
 	}
 
-	/** Counts a header: its name, its value and {@value #BYTES_OF_A_HEADER} bytes. */
 	void addHeader(String name, String value) {
 		add(name);
 		add(value);
@@ -57,11 +47,11 @@ final class RequestBytes {
 		remaining -= bytes;
 	}
 
-	/** A character of 4 bytes is 2 surrogates, and each of them counts 2 bytes. */
 	private static int bytesOf(char character) {
 		if (character < 0x80) {
 			return 1;
 		}
+		// A character of 4 bytes is 2 surrogates.
 		return character < 0x800 || Character.isSurrogate(character) ? 2 : 3;
 	}
 

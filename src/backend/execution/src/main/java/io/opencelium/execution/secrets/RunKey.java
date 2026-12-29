@@ -5,25 +5,20 @@ import java.util.Arrays;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 
-/**
- * The key of 1 run, in memory only. Core makes a new one for each run, and it encrypts the data of the run.
- * {@link #close()} zeroes the key. The object holds the bytes of the key itself, because the key objects of the JDK cannot
- * be zeroed. {@link #toString()} never shows the key.
- */
 public final class RunKey implements AutoCloseable {
 
-	/** Length in bytes. */
 	public static final int LENGTH = 32;
 
 	private static final String ALGORITHM = "AES";
 
+	/** The bytes and no {@link SecretKeySpec}: its {@code destroy()} zeroes nothing and throws an exception. */
 	private final byte[] material;
 
 	private boolean closed;
 
 	/**
-	 * @param material the bytes of the key. The object keeps the array itself, and {@link #close()} zeroes it, so the
-	 *                 caller must not change it, and must not use it after the close.
+	 * {@link #close()} zeroes {@code material} itself. The caller must not change the array, and must not use it after
+	 * the close.
 	 */
 	public RunKey(byte[] material) {
 		if (material.length != LENGTH) {
@@ -33,8 +28,7 @@ public final class RunKey implements AutoCloseable {
 	}
 
 	/**
-	 * Synchronized with {@link #close()}, so an operation that runs at the end of the run never gets a key that is partly
-	 * zeroes.
+	 * Synchronized with {@link #close()}: an operation at the end of the run must not get a key that is partly zeroes.
 	 */
 	public synchronized SecretKey secretKey() {
 		if (closed) {
@@ -43,7 +37,6 @@ public final class RunKey implements AutoCloseable {
 		return new SecretKeySpec(material, ALGORITHM);
 	}
 
-	/** Zeroes the key. A second call does nothing more. */
 	@Override
 	public synchronized void close() {
 		closed = true;

@@ -3,39 +3,24 @@ package io.opencelium.execution.ocel;
 import com.google.re2j.Pattern;
 import com.google.re2j.PatternSyntaxException;
 
-/**
- * A correct pattern in the form that a comparison uses, so that a later use reads no text again. It does not show the
- * pattern, because a text of a node can be a credential.
- * <p>
- * An OpenCelium user writes the pattern, so the RE2 library reads it: the time of its search is linear to the length of
- * the text, for each pattern.
- */
 public final class PreparedPattern {
 
-	/** The largest number of characters of a pattern. A character is 1 UTF-16 unit, as in a JavaScript text. */
 	public static final int MAX_CHARACTERS = 1_000;
 
-	/**
-	 * The library writes a pattern as a list of instructions, and a search can be at each of them at the same time. For 1
-	 * instruction, it uses 24 bytes in its 2 queues, 24 bytes for the object of the place, 24 bytes for the start and the end
-	 * of the full match, and up to 8 bytes in its list of free objects. The numbers are for a JVM with a heap of less than 32
-	 * GB, as those of {@link MemoryEstimate}.
-	 */
+	/** 24 bytes in 2 queues, 48 for the object of a place with its match, and up to 8 in a list of free objects. */
 	private static final long BYTES_OF_AN_INSTRUCTION = 80;
 
-	/** Each object of a place also has the start and the end of each group, although a comparison does not use them. */
 	private static final long BYTES_OF_A_GROUP = 8;
 
+	/** Of RE2 and not of Java: an OpenCelium user writes it, and RE2 needs linear time for each pattern. */
 	private final Pattern pattern;
 
 	private PreparedPattern(Pattern pattern) {
 		this.pattern = pattern;
 	}
 
-	/**
-	 * Prepares a pattern. The limits come before the library, because the read of an expensive pattern needs much time.
-	 */
 	static PreparedPattern of(String text, int start, PatternBudget budget) {
+		// Before the library, because the read of an expensive pattern needs much time.
 		budget.add(text);
 		if (text.length() > MAX_CHARACTERS || budget.isExceeded()) {
 			throw new IncorrectExpressionException(ExpressionError.OUTSIDE_LIMITS, start);
@@ -44,50 +29,37 @@ public final class PreparedPattern {
 			return new PreparedPattern(Pattern.compile(text));
 		}
 		catch (PatternSyntaxException refused) {
-			// The exception holds the text of the pattern, so it ends here and is not a cause.
+			// The exception holds the text of the pattern, so it must not be a cause.
 			throw new IncorrectExpressionException(ExpressionError.PATTERN, start);
 		}
 		catch (StackOverflowError tooDeep) {
-			// The library prepares a{0,1000} as 1,000 parts in each other, with recursion. Together with many groups, this
-			// needs almost 1 MB of the stack, which is the full stack of a thread on some systems.
+			// The library reads a{0,1000} with a recursion of 1,000 levels. With many groups, this needs almost 1 MB of
+			// the stack, which is the full stack of a thread on some systems.
 			throw new IncorrectExpressionException(ExpressionError.OUTSIDE_LIMITS, start);
 		}
 	}
 
-	/**
-	 * Estimates the memory of 1 comparison. A short pattern with many groups and a large repetition can need more than 100
-	 * MB for each comparison, so the caller counts this memory before it starts one.
-	 */
+	/** The caller must count it first: a short pattern can need more than 100 MB for 1 comparison. */
 	long bytesOfAComparison() {
 		return pattern.programSize() * (BYTES_OF_AN_INSTRUCTION + BYTES_OF_A_GROUP * pattern.groupCount());
 	}
 
-	/**
-	 * Compares a text with the pattern. Several threads can do this at the same time.
-	 * <p>
-	 * The library keeps the memory of a comparison in the pattern for the next one, and it keeps as many of them as there
-	 * were comparisons at the same time. All rounds of a LOOP use 1 pattern until the end of the run, so each comparison
-	 * frees this memory at its end. The other threads continue: the library takes the memory out of the pattern for the time
-	 * of a comparison, so only memory that no comparison uses is there.
-	 *
-	 * @throws StackOverflowError when the pattern has too many repetitions in sequence or in each other for the stack of the
-	 *                            thread. A later comparison on a thread with a larger stack gives its result.
-	 */
 	boolean isFullMatch(CharSequence text) {
 		try {
 			return pattern.matcher(text).matches();
 		}
 		finally {
+			// Otherwise, the pattern keeps the memory of each comparison until the end of the run. This is safe while
+			// other threads compare: it frees only memory that no comparison uses.
 			pattern.reset();
 		}
 	}
 
-	/** Looks at the text of the pattern and compares nothing with it. */
 	public boolean contains(String characters) {
 		return pattern.pattern().contains(characters);
 	}
 
-	/** Without the pattern, which the library shows in its text form. */
+	/** Without the pattern: an expression can hold a credential. */
 	@Override
 	public String toString() {
 		return "PreparedPattern[]";

@@ -9,23 +9,6 @@ import io.opencelium.common.invoker.Body;
 import io.opencelium.common.invoker.Field;
 import io.opencelium.common.invoker.Items;
 
-/**
- * Writes the body of an XML media type as an XML 1.0 document in UTF-8, without white space between the elements. The
- * 1 top-level field is the root element, which is always in the document, also without a value, as an empty element. In
- * the fields below it:
- * <ul>
- * <li>A field {@code @name} is an attribute of its element, {@code @xmlns:prefix} is a namespace declaration, and
- * {@code #text} is the text of its element. Each of them is in the document only with a default value.</li>
- * <li>Each other field is an element. A scalar field is an element when it has a default value. An object field is an
- * element when it is required or when a child field gives an attribute, a text or an element.</li>
- * <li>An array field has no element of its own: it gives 1 element for each indexed field, with the name of that
- * indexed field, in the order of the indexes, and then 1 element with the name of the array field from its
- * {@code items} when the {@code items} is an object that gives a value.</li>
- * </ul>
- * The texts and the attribute values are escaped. XML 1.0 cannot hold some characters, for example most control
- * characters, not even as a character reference, so the writer replaces each such character with U+FFFD; the document
- * stays well-formed whatever the value of an item is.
- */
 final class XmlBodyWriter implements BodyWriter {
 
 	private static final String DECLARATION = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
@@ -46,7 +29,6 @@ final class XmlBodyWriter implements BodyWriter {
 		return new RequestBody(body.contentType(), text.text());
 	}
 
-	/** The first top-level field with a name is the root element; it is in the document also without a value. */
 	private static Optional<Element> root(List<Field> fields, UnaryOperator<String> fill) {
 		if (fields == null) {
 			return Optional.empty();
@@ -61,7 +43,6 @@ final class XmlBodyWriter implements BodyWriter {
 		return Optional.empty();
 	}
 
-	/** The elements that a field gives: none, 1, or for an array 1 for each indexed field and for its items. */
 	private static List<Element> elements(Field field, UnaryOperator<String> fill) {
 		if (field.name() == null) {
 			return List.of();
@@ -83,7 +64,6 @@ final class XmlBodyWriter implements BodyWriter {
 			.orElse(List.of());
 	}
 
-	/** The elements that the shape of the elements of an array gives, with the name of the array. */
 	private static List<Element> elements(String name, Items items, UnaryOperator<String> fill) {
 		if (items == null) {
 			return List.of();
@@ -98,7 +78,6 @@ final class XmlBodyWriter implements BodyWriter {
 		return List.of();
 	}
 
-	/** The element with the attributes, the text and the child elements of the child fields. */
 	private static Element object(String name, List<Field> fields, UnaryOperator<String> fill) {
 		List<Attribute> attributes = new ArrayList<>();
 		List<Element> children = new ArrayList<>();
@@ -146,8 +125,8 @@ final class XmlBodyWriter implements BodyWriter {
 	}
 
 	/**
-	 * Appends the text with the markup characters as entities. A carriage return, and in an attribute value a tab and a
-	 * line feed too, are character references, because a reader changes the plain characters to a space or a line feed.
+	 * A character reference for a carriage return, and in an attribute also for a tab and a line feed: an XML reader
+	 * changes the plain characters to a space or a line feed.
 	 */
 	private static void appendEscaped(String text, boolean attribute, RequestText xml) {
 		text.codePoints().forEach(character -> {
@@ -164,24 +143,19 @@ final class XmlBodyWriter implements BodyWriter {
 		});
 	}
 
-	/** The characters that XML 1.0 can hold; a surrogate without a partner is none. */
+	/** XML 1.0 cannot hold the other characters, not even as a character reference. */
 	private static boolean isXmlCharacter(int character) {
 		return character == 0x9 || character == 0xA || character == 0xD || character >= 0x20 && character <= 0xD7FF
 				|| character >= 0xE000 && character <= 0xFFFD || character >= 0x10000 && character <= 0x10FFFF;
 	}
 
-	/**
-	 * An element of the document.
-	 *
-	 * @param text       the text of the element; {@code null} when it has none
-	 */
 	private record Element(String name, List<Attribute> attributes, String text, List<Element> children) {
 
 		boolean hasContent() {
 			return !attributes.isEmpty() || text != null || !children.isEmpty();
 		}
 
-		/** Only the name: the text and the attributes can hold a credential, and a log line shows a record. */
+		/** Only the name: the other parts can hold a credential, and a log line can show the text of a record. */
 		@Override
 		public String toString() {
 			return "Element[name=" + name + "]";
@@ -189,10 +163,9 @@ final class XmlBodyWriter implements BodyWriter {
 
 	}
 
-	/** An attribute of an element. */
 	private record Attribute(String name, String value) {
 
-		/** Only the name: the value can hold a credential, and a log line shows a record. */
+		/** Only the name, because the value can hold a credential: a log line can show the text of a record. */
 		@Override
 		public String toString() {
 			return "Attribute[name=" + name + "]";

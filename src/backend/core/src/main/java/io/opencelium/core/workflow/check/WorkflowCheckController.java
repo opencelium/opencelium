@@ -35,21 +35,6 @@ import io.opencelium.core.workflow.shared.WorkflowError;
 import io.opencelium.core.workflow.shared.WorkflowForm;
 import io.opencelium.core.workflow.store.WorkflowService;
 
-/**
- * The check endpoint of a workflow. The body of the request is the workflow, and the response has the status code 200
- * and each error and each warning of the workflow, also for a workflow with errors. {@link WorkflowService} examines the
- * workflow for the sender: as a make does, or as a change does when the body has the key of a stored workflow. The sender
- * then needs the access level {@code edit} on that workflow, as for the change. A key of no workflow and the key of a
- * workflow without access for the sender get the same status code 404. The key is in the body, so an error in the form of
- * the body comes before the access. A session JWT is sufficient, without a role. Core keeps nothing, so it does not
- * examine if the database still holds the sender.
- * <p>
- * {@link BodyReader} reads the body. A body larger than its limit gets the status code 413, and a media type other than
- * {@code application/json} gets 415.
- * <p>
- * The method takes only the 2 headers that it uses, and not all headers of the request: Spring writes each argument to
- * the log at the level TRACE, and the header {@code Authorization} holds the session JWT.
- */
 @RestController
 @Tag(name = "Workflow check", description = "The check of a workflow without a save.")
 class WorkflowCheckController {
@@ -64,13 +49,6 @@ class WorkflowCheckController {
 		this.workflows = workflows;
 	}
 
-	/**
-	 * @param principal     the sender of the request, whose access level on the connector and on the global variables of
-	 *                      each node counts
-	 * @param contentType   the media type of the body; {@code null} for a request without it
-	 * @param contentLength the length of the body in bytes; {@code null} for a body in chunks
-	 * @param body          the body of the request, the workflow
-	 */
 	@InUserLine
 	@PostMapping(PATH)
 	@Operation(summary = "Check a workflow",
@@ -129,6 +107,8 @@ class WorkflowCheckController {
 			+ " same time. The scripts of the body waited longer than 5 seconds together. Try again later. "
 			+ WorkflowError.BUSY_TEXT)
 	ResponseEntity<?> check(@AuthenticationPrincipal UserPrincipal principal,
+			// Only the 2 necessary headers, and not all: Spring writes each argument to the log at the level TRACE, and
+			// the header Authorization holds the session JWT.
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) String contentType,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_LENGTH, required = false) Long contentLength,
 			@Parameter(hidden = true) InputStream body) throws IOException {
@@ -140,27 +120,20 @@ class WorkflowCheckController {
 		};
 	}
 
-	/**
-	 * A refusal of the access control, for example of an access level that is too low, is no error of the check. The method
-	 * throws the refusal again, so that {@link #checkFailed} does not take it and the security filter chain answers it.
-	 */
+	/** Without this method, {@link #checkFailed} would take the refusal. The security filter chain must answer it. */
 	@ExceptionHandler({ AuthenticationException.class, AccessDeniedException.class })
 	void refusedByTheAccessControl(RuntimeException refusal) {
 		throw refusal;
 	}
 
-	/** The workflow can be correct, so this is no error of the check and gives no log line. */
 	@ExceptionHandler(ScriptsBusyException.class)
 	ResponseEntity<ProblemDetail> scriptsBusy() {
 		return WorkflowError.SCRIPTS_BUSY.response();
 	}
 
-	/**
-	 * An unexpected error of the check. The log line and the response name no value of the workflow, because the text
-	 * of an exception can hold one: the log line holds only the class of the exception.
-	 */
 	@ExceptionHandler({ RuntimeException.class, IOException.class })
 	ResponseEntity<ProblemDetail> checkFailed(Exception failure) {
+		// Only the class of an exception goes to the log: its text can hold a value of the workflow.
 		log.error("The check of a workflow failed with an exception of the class " + failure.getClass().getName()
 				+ ".");
 		return WorkflowError.CHECK_FAILED.response();

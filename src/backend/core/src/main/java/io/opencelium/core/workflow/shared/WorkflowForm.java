@@ -6,14 +6,8 @@ import java.util.Map;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * The form of the body of a workflow in the OpenAPI document. No endpoint reads this type: each endpoint reads the body
- * as a {@link WorkflowBody}, so that core can name each incorrect field.
- *
- * @param name        the workflow name
- * @param description the description
- * @param settings    the settings
- * @param draft       the nodes, their order and the layout
- * @param key         the workflow key, which only a check uses
+ * Only for the OpenAPI document: the endpoints read the body as a {@link WorkflowBody}, so that core can name each
+ * incorrect field.
  */
 @Schema(name = "WorkflowForm", description = "A workflow. The fields owner, access, appliedSettings and warnings of a"
 		+ " read form have no effect, and the field key has an effect only in the check of a workflow. The body has no"
@@ -30,12 +24,6 @@ public record WorkflowForm(
 		@Schema(description = "Only for the check of a workflow: the key of a stored workflow, for a comparison of the"
 				+ " settings and the nodes with it. Null is no key. A make and a change ignore the field.") String key) {
 
-	/**
-	 * @param timeZone           the zone name
-	 * @param maxDurationSeconds the longest run time in seconds
-	 * @param secondStart        the result of a second start
-	 * @param fullLog            the choices for the full log
-	 */
 	@Schema(name = "WorkflowSettings", description = "The settings of a workflow. Each field is a choice of the OpenCelium"
 			+ " user, and it is optional: without a choice, the default applies. A field with null is an error. An"
 			+ " installation admin sets a limit for the longest run time and for the full log. A new or changed choice above"
@@ -56,11 +44,6 @@ public record WorkflowForm(
 
 	}
 
-	/**
-	 * @param enabled        {@code true} to turn the full log on
-	 * @param keepSuccessful the number of full logs of successful runs
-	 * @param keepFailed     the number of full logs of failed runs
-	 */
 	@Schema(name = "WorkflowFullLog", description = "The choices for the full log, which has the requests and the responses"
 			+ " of a run. Each field is optional, and a field with null is an error.")
 	record FullLogForm(
@@ -73,11 +56,6 @@ public record WorkflowForm(
 
 	}
 
-	/**
-	 * @param nodes  the nodes by alias
-	 * @param order  the entries of the order
-	 * @param layout the drawing data by alias
-	 */
 	@Schema(name = "WorkflowDraft", description = "The nodes, their order and the layout, in 100 levels or less. A"
 			+ " number has 34 digits or less and an exponent that the database keeps without a change: core refuses"
 			+ " 1E+6144. A text and a key have no half of a surrogate pair, and a key does not hold the character U+0000."
@@ -96,13 +74,6 @@ public record WorkflowForm(
 
 	}
 
-	/**
-	 * @param alias     the alias of the node
-	 * @param then      the entries of an IF when the condition is true
-	 * @param otherwise the entries of an IF when the condition is false; the name of the field is a Java keyword
-	 * @param body      the entries of a LOOP
-	 * @param branches  the entries of each branch of a Parallel
-	 */
 	@Schema(name = "WorkflowEntry", description = "1 entry of the order. The type of its node gives its other fields: a"
 			+ " field that the type does not have is an error.")
 	record EntryForm(
@@ -118,23 +89,6 @@ public record WorkflowForm(
 
 	}
 
-	/**
-	 * @param type        the node type, which gives the other fields
-	 * @param name        the name of the node
-	 * @param connector   the connector key
-	 * @param operation   the ID of an operation of the invoker
-	 * @param method      the HTTP method
-	 * @param url         the URL
-	 * @param protocol    the protocol
-	 * @param contentType the media type of the body of the request
-	 * @param request     the values of the request
-	 * @param onError     what a failed request does to the run
-	 * @param code        the JavaScript code of a script node
-	 * @param inputs      the value of each input of a script node by its name
-	 * @param condition   the expression or the script of an IF node
-	 * @param items       the expression or the script of a LOOP node
-	 * @param concurrency the number of rounds at the same time
-	 */
 	@Schema(name = "WorkflowNode", description = "1 node. Its type gives its other fields: a field that the type does"
 			+ " not have is an error.")
 	record NodeForm(
@@ -198,7 +152,6 @@ public record WorkflowForm(
 
 	}
 
-	/** @param script the code and the inputs */
 	@Schema(name = "WorkflowFieldScript", description = "A script that gives the value of 1 field: an object with only the"
 			+ " key $oc_script. It can be the full url, condition or items, the value of 1 path parameter, query parameter"
 			+ " or header, the full body, or a value in the body.")
@@ -208,10 +161,6 @@ public record WorkflowForm(
 
 	}
 
-	/**
-	 * @param code   the JavaScript code
-	 * @param inputs the value of each input by its name
-	 */
 	@Schema(name = "WorkflowScript", description = "The code and the inputs of a script. The 2 fields have the rules of the"
 			+ " same fields of a script node.")
 	record ScriptForm(
@@ -223,12 +172,6 @@ public record WorkflowForm(
 
 	}
 
-	/**
-	 * @param path   the values of the {@code :name} parts of the URL
-	 * @param query  the query parameters
-	 * @param header the headers
-	 * @param body   the body
-	 */
 	@Schema(name = "WorkflowNodeRequest", description = "The values of a request. Each value is a JSON value, and an"
 			+ " object with only the key $oc_expr and a text is an expression. An object with only the key $oc_script is a"
 			+ " script, with the form of WorkflowFieldScript. The full path, query or header cannot be an expression or a"

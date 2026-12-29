@@ -45,20 +45,6 @@ import io.opencelium.core.workflow.shared.WorkflowError;
 import io.opencelium.core.workflow.shared.WorkflowForm;
 import io.opencelium.core.workflow.shared.WorkflowResponse;
 
-/**
- * The endpoints of the make, the read, the delete and the list of the workflows. Each makes 1 call of
- * {@link WorkflowService}, which holds the rules, and changes the result into a response. The make needs the permission
- * rule "member", and it refuses a sender that was deleted after its login as a request without a valid token. The list
- * of each workflow of the tenant needs the permission rule "tenant admin". For each other endpoint, a session JWT is
- * sufficient. The read needs the access level {@code view} on the workflow, and the delete needs {@code delete}.
- * <p>
- * An unexpected error of the make or of the read gets the error {@code make-failed} or {@code read-failed}. The log line
- * and the response name no value of the workflow, because the text of an exception can hold one, for example the text of
- * a stored workflow that Spring Data cannot read: the log line holds only the class of the exception. A connection that
- * fails during the read of the body is no error of the make, so the servlet container handles it. The delete and the
- * lists need no such error, because they read no part of a draft. The read has no refused access level: {@code view} is the
- * lowest one, and without an access level the workflow does not exist for the OpenCelium user.
- */
 @RestController
 @Tag(name = "Workflows", description = "The workflows of an OpenCelium user: the settings, the nodes, their order and the"
 		+ " layout.")
@@ -66,9 +52,9 @@ class WorkflowController {
 
 	private static final String PATH = ApiPath.PREFIX + "/workflows";
 
-	/** The query parameter of the list of each workflow of the tenant, with its only value. */
 	private static final String ALL_WORKFLOWS = "all=true";
 
+	/** Only the class of an exception goes to the log: its text can hold a value of the workflow. */
 	private static final Log log = LogFactory.getLog(WorkflowController.class);
 
 	private final WorkflowService workflows;
@@ -77,12 +63,6 @@ class WorkflowController {
 		this.workflows = workflows;
 	}
 
-	/**
-	 * @param contentType   the media type of the body; {@code null} for a request without it
-	 * @param contentLength the length of the body in bytes; {@code null} for a body in chunks
-	 * @param body          the body of the request, which {@link BodyReader} reads up to its size limit
-	 * @throws IOException when the connection to the HTTP client fails during the read of the body
-	 */
 	@MemberOnly
 	@InUserLine
 	@PostMapping(PATH)
@@ -178,13 +158,13 @@ class WorkflowController {
 				.orElseGet(WorkflowError.NOT_FOUND::response);
 		}
 		catch (RuntimeException failure) {
+			// No refusal of the access control comes here: view is the lowest access level.
 			log.error("The read of a workflow failed with an exception of the class " + failure.getClass().getName()
 					+ ".");
 			return WorkflowError.READ_FAILED.response();
 		}
 	}
 
-	/** The security filter chain answers a refused access level. */
 	@DeleteMapping(PATH + "/{key}")
 	@Operation(summary = "Delete a workflow",
 			description = "Deletes 1 workflow. The OpenCelium user needs the access level delete on the workflow. The"
@@ -224,11 +204,6 @@ class WorkflowController {
 		return workflows.list(principal).stream().map(ListItem::of).toList();
 	}
 
-	/**
-	 * The list of each workflow of the current tenant, in the form of {@link #list}, for the tenant admin only: the
-	 * method security refuses another OpenCelium user with the status code 403. Only the query parameter {@code all}
-	 * with the value {@code true} selects this list.
-	 */
 	@TenantAdminOnly
 	@InUserLine
 	@GetMapping(path = PATH, params = ALL_WORKFLOWS)
@@ -247,15 +222,6 @@ class WorkflowController {
 		};
 	}
 
-	/**
-	 * The JSON form of an entry of the list. Each field is in the entry, also a field with {@code null}.
-	 *
-	 * @param key         the workflow key
-	 * @param name        the workflow name
-	 * @param description the description, or {@code null}
-	 * @param owner       the username of the owner, or {@code null} when the owner does not exist any more
-	 * @param access      the access level of the OpenCelium user who lists, in lower case
-	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "WorkflowListItem", description = "A workflow of the list. Each field is in the entry, also a field"
 			+ " with null. The entry has no settings and no part of the draft.")

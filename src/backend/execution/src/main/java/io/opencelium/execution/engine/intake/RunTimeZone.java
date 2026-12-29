@@ -6,16 +6,15 @@ import java.util.Optional;
 
 import io.opencelium.common.transport.JobMessage;
 
-/**
- * Reads the time zone of a run, which only its scripts need. Core accepts the zone names of its own Java, and the Java of
- * the engine can have other ones, for example in a worker with another version.
- */
 final class RunTimeZone {
 
 	private RunTimeZone() {
 	}
 
-	/** @return empty when the Java of the engine does not know the time zone in the applied settings of the workflow */
+	/**
+	 * Core accepts the zone names of its own Java. The Java of the engine can have other ones, for example in a worker
+	 * with another version.
+	 */
 	static Optional<ZoneId> of(JobMessage message) {
 		try {
 			return Optional.of(ZoneId.of(message.settings().timeZone()));

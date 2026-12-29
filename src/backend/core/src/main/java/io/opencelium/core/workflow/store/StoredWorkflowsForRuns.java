@@ -16,12 +16,6 @@ import io.opencelium.core.workflow.settings.AppliedSettingsService;
 import io.opencelium.core.workflow.shared.AppliedSettings;
 import io.opencelium.core.workflow.shared.SecondStart;
 
-/**
- * Reads the workflow of a run from the database at the turn of the run. It reads the whole workflow in 1 read, so its owner,
- * its revision number, its nodes and the choices of its settings always belong together. The applied settings come from
- * these choices and from the admin settings of the moment, the same as at a read of the workflow. The questions for the
- * second start come at the start and before the turn, so each one is a read of its own, with only this choice.
- */
 @Component
 final class StoredWorkflowsForRuns implements WorkflowsForRuns {
 
@@ -29,10 +23,6 @@ final class StoredWorkflowsForRuns implements WorkflowsForRuns {
 
 	private final AppliedSettingsService appliedSettings;
 
-	/**
-	 * @param workflows       the workflows of the current tenant
-	 * @param appliedSettings the calculation of the settings that a run uses
-	 */
 	StoredWorkflowsForRuns(WorkflowRepository workflows, AppliedSettingsService appliedSettings) {
 		this.workflows = workflows;
 		this.appliedSettings = appliedSettings;
@@ -56,6 +46,10 @@ final class StoredWorkflowsForRuns implements WorkflowsForRuns {
 		return appliedSettings.secondStart(workflows.findSecondStarts(Set.of(key)).get(key)).permitsOnlyOneRun();
 	}
 
+	/**
+	 * All parts must come from the same read: a save or a move at the same time must not mix the nodes of 1 version
+	 * with the owner or the revision number of another one.
+	 */
 	private WorkflowForStart forStart(WorkflowDocument stored) {
 		Map<String, Object> nodes = stored.draft().toNodes();
 		return new WorkflowForStart(new WorkflowRevision(stored.id(), stored.name(), stored.revision()), stored.owner(),

@@ -9,34 +9,26 @@ import io.opencelium.execution.reference.WorkflowReference.Incorrect;
 import io.opencelium.execution.reference.WorkflowReference.Part;
 import io.opencelium.execution.reference.WorkflowReference.Text;
 
-/**
- * Finds the start and the end of each reference in a text of a node, and gives the text around the references. It reads
- * each character once, because a reference without its end takes the rest of the text.
- */
 final class ReferenceText implements Iterator<Part> {
 
 	private static final String START = "{#";
 
-	/** After the start, this character makes the start a text. */
 	private static final char ESCAPE = '#';
 
 	private static final char OPEN = '{';
 
 	private static final char CLOSE = '}';
 
-	/** The first character of a path. No text before the path of a correct reference has it. */
 	private static final char PATH_START = '$';
 
 	private final String text;
 
-	/** The index of the first character that is in no part yet. */
 	private int position;
 
 	ReferenceText(String text) {
 		this.text = text;
 	}
 
-	/** The result of {@link WorkflowReference#positionsIn(String)}, for the references that the iterator finds. */
 	static BitSet positionsIn(String text) {
 		BitSet positions = new BitSet();
 		int start = text.indexOf(START);
@@ -53,7 +45,6 @@ final class ReferenceText implements Iterator<Part> {
 		return positions;
 	}
 
-	/** The result of {@link WorkflowReference#endOf(String, int)}, with the end that the iterator finds. */
 	static int endOf(String text, int start) {
 		int close = closingBrace(text, start + START.length());
 		return close < 0 ? -1 : close + 1;
@@ -103,12 +94,6 @@ final class ReferenceText implements Iterator<Part> {
 		return inside < text.length() && text.charAt(inside) == ESCAPE;
 	}
 
-	/**
-	 * Finds the brace that closes a reference. An opening brace raises the depth, for example the brace of an index, and
-	 * a closing brace lowers it. A brace in a quoted text of the path does not count.
-	 *
-	 * @return the index of the closing brace; -1 when the text has none
-	 */
 	private static int closingBrace(String text, int inside) {
 		PathQuotes quotes = new PathQuotes();
 		boolean inPath = false;

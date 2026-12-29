@@ -3,7 +3,6 @@ package io.opencelium.execution.ocel;
 import java.util.List;
 import java.util.Map;
 
-/** The types of a JSON value of a run. The message of an error names the type and never the value. */
 enum ValueType {
 
 	TEXT("text", "a text"),
@@ -18,10 +17,9 @@ enum ValueType {
 
 	NULL("null", "`null`");
 
-	/** The name of the type in an expression, which the function {@code type} gives. */
+	/** The function {@code type} gives it, and stored expressions compare it, so it must not change. */
 	private final String text;
 
-	/** The type in a sentence. */
 	private final String description;
 
 	ValueType(String text, String description) {

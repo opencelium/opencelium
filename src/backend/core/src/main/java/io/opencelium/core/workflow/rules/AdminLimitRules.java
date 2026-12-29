@@ -7,28 +7,11 @@ import io.opencelium.core.workflow.shared.JsonComparison;
 import io.opencelium.core.workflow.shared.WorkflowSettings;
 import io.opencelium.core.workflow.shared.WorkflowSettings.FullLog;
 
-/**
- * The rules of the admin limits for the settings of a workflow. A number is above its limit when it is larger than the
- * limit. A full log that is turned on is above its limit when an installation admin does not permit it. A setting without
- * a choice gives nothing, also when its default is above the limit, and a choice with an incorrect JSON type is an error
- * of the rules of the fields.
- * <p>
- * An installation admin can lower a limit after the save, and that must not stop each later save of the workflow. So the
- * rules compare each choice alone with the stored one: a new or changed choice above its limit is an error, and a choice
- * without a change is a warning.
- * <p>
- * The message has the setting key and the limit, because only an installation admin can read the limit in the settings
- * API. It holds no value of the workflow.
- */
 final class AdminLimitRules {
 
 	private AdminLimitRules() {
 	}
 
-	/**
-	 * @param settings the settings of a body, a JSON object
-	 * @param stored   the choices of the stored workflow; without a choice for a new workflow
-	 */
 	static void examine(JsonPart settings, WorkflowSettings stored, AdminSettings limits, Findings findings) {
 		JsonPart duration = settings.at(WorkflowSettings.MAX_DURATION_SECONDS);
 		if (isAbove(duration, limits.maxDurationSeconds())) {
@@ -52,20 +35,21 @@ final class AdminLimitRules {
 		}
 	}
 
-	/** Compares the exact number, because a number of a body can need more bits than the number type of its setting. */
+	/**
+	 * Compares the exact number: {@link SettingsRules} has no largest number, so only this rule stops a number that
+	 * does not fit into the type of its setting.
+	 */
 	private static boolean isAbove(JsonPart choice, long limit) {
 		return ValueRules.wholeNumberOf(choice)
 			.filter(number -> number.compareTo(BigInteger.valueOf(limit)) > 0)
 			.isPresent();
 	}
 
-	/**
-	 * @param stored the stored choice of the same setting; {@code null} when there is none
-	 * @param limit  the sentence of the message that names the setting key and the limit
-	 */
 	private static void add(JsonPart choice, Object stored, String limit, Findings findings) {
 		String message = CheckCode.ABOVE_ADMIN_LIMIT.message() + " " + limit;
 		if (JsonComparison.isSameValue(choice.value(), stored)) {
+			// An installation admin can lower a limit after the save, and that must not stop each later save of the
+			// workflow.
 			findings.addWarning(choice, CheckCode.ABOVE_ADMIN_LIMIT, message);
 		}
 		else {

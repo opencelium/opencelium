@@ -4,25 +4,15 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 1 part of the tree of a correct expression. A part holds the parts that a calculation needs first, so the tree shows
- * the levels of the operators, and parentheses need no part of their own.
- * <p>
- * An index counts the characters of the full expression from 0. A character is 1 UTF-16 unit.
- */
 public sealed interface Expression {
 
-	/**
-	 * Gives the tree as a list, for a caller that looks for 1 kind of a part at each depth. The pattern of
-	 * {@link Matches} is no part of its own.
-	 */
+	/** Without the pattern of {@link Matches}: a caller that looks for a text must examine it too. */
 	default List<Expression> parts() {
 		List<Expression> parts = new ArrayList<>();
 		addPartsTo(parts);
 		return parts;
 	}
 
-	/** The reader limits the parts in each other, so the recursion has a limit too. */
 	private void addPartsTo(List<Expression> parts) {
 		parts.add(this);
 		partsInside().forEach(part -> part.addPartsTo(parts));
@@ -44,19 +34,18 @@ public sealed interface Expression {
 		};
 	}
 
-	/** A reference, which can also have a wrong form. */
+	/** The reader finds only the end of a reference, so its form can be wrong. */
 	record Reference(int start, int end) implements Expression {
 
 	}
 
-	/** A placeholder, the value of an item of the connector of the node. */
 	record Placeholder(int start, int end) implements Expression {
 
 	}
 
-	/** A quoted text. */
 	record TextValue(String text) implements Expression {
 
+		/** Without the text: an expression can hold a credential, and a log line can show the text of a record. */
 		@Override
 		public String toString() {
 			return "TextValue[length=" + text.length() + "]";
@@ -64,10 +53,9 @@ public sealed interface Expression {
 
 	}
 
-	/** A number. */
 	record NumberValue(BigDecimal number) implements Expression {
 
-		/** Without the digits: a number can be a part of a credential, for example a PIN. */
+		/** Without the digits: a number can be a part of a credential too, for example a PIN. */
 		@Override
 		public String toString() {
 			return "NumberValue[]";
@@ -75,18 +63,12 @@ public sealed interface Expression {
 
 	}
 
-	/** A word with a fixed value: {@code true}, {@code false} or {@code null}. */
 	enum FixedWord implements Expression {
 
 		TRUE, FALSE, NULL
 
 	}
 
-	/**
-	 * A list.
-	 *
-	 * @param elements the elements in the order of the text; empty for a list without an element
-	 */
 	record ListValue(int start, List<Expression> elements) implements Expression {
 
 		public ListValue {
@@ -95,7 +77,6 @@ public sealed interface Expression {
 
 	}
 
-	/** A function with its arguments. */
 	record FunctionCall(int start, ExpressionFunction function, List<Expression> arguments) implements Expression {
 
 		public FunctionCall {
@@ -104,10 +85,6 @@ public sealed interface Expression {
 
 	}
 
-	/**
-	 * The operator {@code orElse}: the first value that is not missing and not {@code null}. It has no start, because it
-	 * accepts each value and causes no error itself.
-	 */
 	record OrElse(List<Expression> values) implements Expression {
 
 		public OrElse {
@@ -116,36 +93,27 @@ public sealed interface Expression {
 
 	}
 
-	/**
-	 * The opposite: {@code !} before a value, and {@code !} directly before the word of an operator, for example
-	 * {@code !in}.
-	 */
 	record Not(int start, Expression value) implements Expression {
 
 	}
 
-	/** An operator between 2 values. */
 	record Comparison(int start, ComparisonOperator operator, Expression left,
 			Expression right) implements Expression {
 
 	}
 
-	/** The operator {@code matches}: the full text agrees with the pattern after the operator. */
 	record Matches(int start, Expression value, PreparedPattern pattern) implements Expression {
 
 	}
 
-	/** The operator {@code exists}. */
 	record Exists(int start, Expression value) implements Expression {
 
 	}
 
-	/** The operator {@code empty}. */
 	record Empty(int start, Expression value) implements Expression {
 
 	}
 
-	/** The operator {@code &&}. */
 	record And(List<Integer> starts, List<Expression> conditions) implements Expression {
 
 		public And {
@@ -155,7 +123,6 @@ public sealed interface Expression {
 
 	}
 
-	/** The operator {@code ||}. */
 	record Or(List<Integer> starts, List<Expression> conditions) implements Expression {
 
 		public Or {

@@ -13,12 +13,7 @@ import javax.crypto.SecretKey;
 import io.opencelium.common.transport.CiphertextPlace;
 
 /**
- * Encrypts and decrypts 1 secret of a run with the key of the run: core encrypts it for the job message, and the engine
- * decrypts it for a request. The associated data of the ciphertext has the run ID and the place of the secret, so a
- * ciphertext of another run or at another place does not decrypt.
- * <p>
- * This class is the only place with the form of a ciphertext: the IV, the encrypted secret and the tag, together as 1
- * Base64 text.
+ * An engine of another version must decrypt this form too: a change of it needs a new {@code JobMessageParts.FORMAT}.
  */
 public final class RunSecretCipher {
 
@@ -31,11 +26,7 @@ public final class RunSecretCipher {
 	private RunSecretCipher() {
 	}
 
-	/**
-	 * Each call gives another ciphertext, also for the same secret.
-	 *
-	 * @param plaintext the secret; the caller zeroes it
-	 */
+	/** The caller must zero {@code plaintext}. */
 	public static String encrypt(SecretKey key, String run, CiphertextPlace place, byte[] plaintext) {
 		byte[] iv = new byte[IV_LENGTH];
 		RANDOM.nextBytes(iv);
@@ -50,10 +41,7 @@ public final class RunSecretCipher {
 		}
 	}
 
-	/**
-	 * @param ciphertext the text of {@link #encrypt}, which can be changed or damaged
-	 * @return the secret, a new array that the caller zeroes after use
-	 */
+	/** The caller must zero the result. */
 	public static byte[] decrypt(SecretKey key, String run, CiphertextPlace place, String ciphertext)
 			throws GeneralSecurityException {
 		byte[] bytes = bytesOf(ciphertext);
@@ -64,7 +52,6 @@ public final class RunSecretCipher {
 			.doFinal(bytes, IV_LENGTH, bytes.length - IV_LENGTH);
 	}
 
-	/** Gives the size of a ciphertext before the encryption, for a limit. */
 	public static long lengthOf(int plaintextLength) {
 		return (IV_LENGTH + (long) plaintextLength + TAG_LENGTH + 2) / 3 * 4;
 	}
@@ -80,9 +67,9 @@ public final class RunSecretCipher {
 	}
 
 	/**
-	 * A run ID has only letters and digits, so the second colon ends it, whatever text the place has. The key of the run
-	 * also encrypts the full data of the run. The associated data of that encryption starts with a digit, so neither
-	 * ciphertext decrypts as the other one.
+	 * Binds a ciphertext to its run and its place. A run ID has only letters and digits, so the second colon ends it.
+	 * The data of the run has the same key, but its associated data starts with a digit, so neither ciphertext decrypts
+	 * as the other one.
 	 */
 	private static byte[] associatedData(String run, CiphertextPlace place) {
 		return ("opencelium-run-secret:" + run + ":" + place.text()).getBytes(StandardCharsets.UTF_8);

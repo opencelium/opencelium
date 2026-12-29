@@ -8,19 +8,12 @@ import io.opencelium.common.invoker.Body;
 import io.opencelium.common.invoker.Field;
 import io.opencelium.common.invoker.Header;
 import io.opencelium.common.invoker.Items;
-import io.opencelium.common.invoker.Parameter;
 import io.opencelium.common.invoker.PlaceholderText;
 import io.opencelium.common.invoker.Request;
 
 /**
- * The names of the items that the placeholders of a request or of a text name. For a request, they are the items that
- * the {@link RequestBuilder} takes a value for: the placeholders of the URL, of the default value of each parameter and
- * of each field at each depth, also of {@code items}, and of the value of each header that the HTTP client does not set
- * itself. The field {@code query} of a GraphQL body is plain text, so its braces name no item. The class reads a text
- * once, from left to right, and it never makes a value.
- * <p>
- * A text with an incorrect placeholder gives the names before it: the builder refuses that text with its own exception
- * when it builds the request, so the class never refuses it.
+ * Must find each item that {@link RequestBuilder} takes a value for: the run sends no authentication step for an item
+ * that is missing here.
  */
 public final class RequestItemNames {
 
@@ -73,15 +66,13 @@ public final class RequestItemNames {
 		}
 	}
 
-	/** The default value of a parameter or of a field is a text, or a number or a boolean, which has no placeholder. */
 	private static void addValueNames(Object value, Set<String> names) {
 		if (value instanceof String text) {
 			try {
 				PlaceholderText.forEachName(text, names::add);
 			}
 			catch (IllegalArgumentException incorrect) {
-				// The names before the incorrect placeholder or the step reference are in the set. The builder refuses
-				// the text when it builds the request, so the class has nothing more to say about it.
+				// The request builder refuses this text when it builds the request.
 			}
 		}
 	}

@@ -2,12 +2,6 @@ package io.opencelium.common.invoker;
 
 import java.util.Optional;
 
-/**
- * The format of a value in an invoker file: it makes a type more exact. The formats come from OpenAPI 3.0 and JSON
- * Schema 2020-12, for the same types, without {@code password}. Each format belongs to 1 type. Only {@link #INT32} and
- * {@link #INT64} limit a value, to the range of a 32-bit or a 64-bit integer; the other formats tell a reader what the
- * value means.
- */
 public enum ValueFormat {
 
 	INT32("int32", ValueType.INTEGER),
@@ -69,7 +63,6 @@ public enum ValueFormat {
 		this.type = type;
 	}
 
-	/** @return the format with the name; empty when the format has no such name */
 	public static Optional<ValueFormat> of(String formatName) {
 		for (ValueFormat format : values()) {
 			if (format.formatName.equals(formatName)) {

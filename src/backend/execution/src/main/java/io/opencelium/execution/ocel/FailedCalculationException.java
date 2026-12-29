@@ -6,14 +6,7 @@ import io.opencelium.execution.ocel.ReadingPlace.Field;
 import io.opencelium.execution.ocel.ReadingPlace.OperatorSide;
 import io.opencelium.execution.path.ExceededLimit;
 
-/**
- * Ends a calculation at its first error. It stays in this package: the caller gets the error as a result.
- * <p>
- * Each message is a full sentence for an OpenCelium user. A value of a run and a text of an expression can be a
- * credential, so no method here gets one: a message has only the type of a value, and the name of an operator, of a
- * function or of a field. The exception has no cause and no stack trace, because a run can calculate an expression many
- * times.
- */
+/** A value of a run and a text of an expression can be a credential, so no message here has one. */
 final class FailedCalculationException extends RuntimeException {
 
 	private static final long serialVersionUID = 1L;
@@ -22,10 +15,10 @@ final class FailedCalculationException extends RuntimeException {
 
 	private final int position;
 
-	/** {@code null} for each other error than a missing value. */
 	private final MissingReason reason;
 
 	private FailedCalculationException(CalculationError error, int position, MissingReason reason, String message) {
+		// No stack trace, because a run can calculate an expression many times.
 		super(message, null, false, false);
 		this.error = error;
 		this.position = position;
@@ -51,14 +44,12 @@ final class FailedCalculationException extends RuntimeException {
 		});
 	}
 
-	/** The value has a type that the place does not accept. The error of a field has a kind of its own. */
 	static FailedCalculationException wrongType(ReadingPlace place, String accepted, ValueType type) {
 		CalculationError error = place instanceof Field ? CalculationError.WRONG_RESULT : CalculationError.WRONG_TYPE;
 		return new FailedCalculationException(error, place.position(), place.subject() + " accepts only " + accepted
 				+ ", but its " + place.valueName() + " is " + type.description() + ".");
 	}
 
-	/** The value is no number and no text. */
 	static FailedCalculationException noNumber(ReadingPlace place, ValueType type) {
 		return withoutNumber(CalculationError.WRONG_TYPE, place,
 				"its " + place.valueName() + " is " + type.description());
@@ -80,15 +71,14 @@ final class FailedCalculationException extends RuntimeException {
 				place.subject() + " " + work + ", but " + cause + ".");
 	}
 
-	/** The value has a type that the place accepts, but not its content. */
 	static FailedCalculationException otherContent(ReadingPlace place, String accepted) {
 		return new FailedCalculationException(CalculationError.INCORRECT_VALUE, place.position(), place.subject()
 				+ " accepts only " + accepted + ", but its " + place.valueName() + " has another content.");
 	}
 
 	/**
-	 * A number in a text has too many digits, or a number whose text the place reads or writes. The limit has a fixed text,
-	 * because the language of the computer can change the form of a number.
+	 * The numbers in these messages are from {@code NumberReader}, {@code RunJson} and {@code ResponseDocuments}. They
+	 * are fixed texts, because the language of the computer can change the form of a number.
 	 */
 	static FailedCalculationException tooManyDigits(ReadingPlace place) {
 		return new FailedCalculationException(CalculationError.ABOVE_LIMIT, place.position(),
@@ -146,7 +136,7 @@ final class FailedCalculationException extends RuntimeException {
 				"The calculation goes above the limit for the memory of a calculation.");
 	}
 
-	/** A higher setting does not help here, so the message is not the one of {@link #aboveMemory}. */
+	/** A message of its own, because a higher setting does not help here. */
 	static FailedCalculationException aboveMemoryOfTheProcess(int position) {
 		return new FailedCalculationException(CalculationError.ABOVE_LIMIT, position,
 				"The calculation goes above the limit for the memory of all calculations of the process.");

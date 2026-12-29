@@ -8,11 +8,6 @@ import java.util.function.UnaryOperator;
 import io.opencelium.common.invoker.Body;
 import io.opencelium.common.invoker.Field;
 
-/**
- * Writes the body of the media type {@code application/x-www-form-urlencoded}: each top-level scalar field with a
- * default value is 1 pair, in the order of the file. The name and the value of a pair are URL-encoded in UTF-8, and the
- * pairs have {@code &} between them. An object field and an array field are no part of the body.
- */
 final class FormBodyWriter implements BodyWriter {
 
 	@Override

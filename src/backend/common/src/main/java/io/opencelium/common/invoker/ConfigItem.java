@@ -1,6 +1,5 @@
 package io.opencelium.common.invoker;
 
-/** An item of the config: a text value of a connector. */
 public record ConfigItem(String name, String access, Boolean required, String encode, Object lifetime,
 		String value) {
 

@@ -5,16 +5,9 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The URL that a page of a list gives for the request of the next page. The external system decides this URL, and the
- * request has the credentials of the connector. So the URL is accepted only with the address of the request that gave the
- * page.
- * <p>
- * A relative URL is resolved as RFC 3986 tells. {@link URI#resolve} follows an older standard: it removes the last part
- * of the path for a URL that has only a query. The address is examined in the full URL that goes out, after this step.
- * {@link RequestNodeUrl} has the other rules: which character is permitted before the path, and which one is encoded after
- * it. No part of the URL is a placeholder or a {@code :name} part.
- * <p>
- * The object has no text form of its own, because a URL can hold a credential.
+ * The external system decides this URL, and the request has the credentials of the connector. So {@link #of} accepts
+ * only the address of the request that gave the page. No record and no {@code toString()}: the URL can hold a
+ * credential.
  */
 public final class PageUrl {
 
@@ -32,10 +25,8 @@ public final class PageUrl {
 
 	private static final String LEVEL_ABOVE = "..";
 
-	/** The scheme, the host and the port. */
 	private final String beforeThePath;
 
-	/** The path and the query, which are not encoded. */
 	private final String pathAndQuery;
 
 	private PageUrl(String beforeThePath, String pathAndQuery) {
@@ -43,10 +34,6 @@ public final class PageUrl {
 		this.pathAndQuery = pathAndQuery;
 	}
 
-	/**
-	 * @return the resolved URL, not encoded; empty when it has another address than the request, no address, or a username
-	 *         or a password
-	 */
 	public static Optional<PageUrl> of(String url, URI request) {
 		int fragment = url.indexOf(FRAGMENT_START);
 		String resolved = resolved(fragment < 0 ? url : url.substring(0, fragment), request);
@@ -62,13 +49,10 @@ public final class PageUrl {
 	}
 
 	/**
-	 * @param maxCharacters the most characters that the encoded path and query can have together. The encoding can make a
-	 *                      text 9 times as long, so the limit is less than a ninth of
-	 *                      {@value RequestLimits#MAX_CHARACTERS}, the limit for the URL of a node.
-	 * @return the full URL of the request of the next page; empty when its path and query are above the limit
+	 * The encoding can make a text 9 times as long. With {@code maxCharacters} above a ninth of
+	 * {@link RequestLimits#MAX_CHARACTERS}, it can throw an {@link ItemLimitException} in place of an empty result.
 	 */
 	public Optional<URI> encoded(int maxCharacters) {
-		// The encoding makes no text shorter, so a text above the limit needs no encoding.
 		if (pathAndQuery.length() > maxCharacters) {
 			return Optional.empty();
 		}
@@ -77,6 +61,7 @@ public final class PageUrl {
 			.filter(url -> url.toString().length() - beforeThePath.length() <= maxCharacters);
 	}
 
+	/** Not {@link URI#resolve}: for a URL that has only a query, it removes the last part of the path. */
 	private static String resolved(String url, URI request) {
 		if (hasScheme(url)) {
 			return url;
@@ -98,7 +83,6 @@ public final class PageUrl {
 		return address + (path.isEmpty() ? SLASH : path.substring(0, path.lastIndexOf(SLASH) + 1)) + url;
 	}
 
-	/** A colon after another character, for example after a slash, is a part of a relative URL. */
 	private static boolean hasScheme(String url) {
 		int i = 0;
 		while (i < url.length() && isPartOfAScheme(url.charAt(i), i)) {
@@ -112,12 +96,6 @@ public final class PageUrl {
 				|| index > 0 && (character >= '0' && character <= '9' || "+-.".indexOf(character) >= 0);
 	}
 
-	/**
-	 * Removes each part {@code .} of the path, and each part {@code ..} together with the part before it. A part {@code ..}
-	 * at the start of the path has no part before it, so it cannot go above the host.
-	 *
-	 * @param pathAndQuery a path that is empty or starts with a slash, and the query after it
-	 */
 	private static String withoutDotSegments(String pathAndQuery) {
 		int queryStart = pathAndQuery.indexOf(QUERY_START);
 		int pathEnd = queryStart < 0 ? pathAndQuery.length() : queryStart;

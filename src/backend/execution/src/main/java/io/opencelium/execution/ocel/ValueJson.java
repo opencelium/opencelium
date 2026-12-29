@@ -9,14 +9,7 @@ import io.opencelium.execution.path.JsonReadCheck;
 import io.opencelium.execution.path.JsonReadResult;
 import io.opencelium.execution.path.RunJson;
 
-/**
- * Changes a value of a run into its JSON text, and a JSON text into its value, in the limits of 1 calculation. The JSON
- * text has no white space and only the necessary escapes. A number in it has each of its digits and no exponent, for
- * example {@code 1000} for {@code 1e3}.
- * <p>
- * The JSON library has no limit for the memory and the time. So it gets and gives each text in parts of some thousand
- * characters, and the {@link CalculationMeter} counts each part.
- */
+/** The JSON library has no limit for memory and time, so the meter counts each part that it reads or writes. */
 final class ValueJson {
 
 	private ValueJson() {
@@ -42,21 +35,18 @@ final class ValueJson {
 		return digitsOf(number) > NumberReader.MAX_DIGITS;
 	}
 
-	/** Counts the digits of the text before it exists: the text of a number with a large exponent can fill the memory. */
+	/** Counts the digits before the text exists: the text of a number with a large exponent can fill the memory. */
 	private static long digitsOf(BigDecimal number) {
 		if (number.scale() > 0) {
-			// The text has 1 digit or more before the point, also for a number below 1.
 			return Math.max(number.precision(), number.scale() + 1L);
 		}
 		return number.signum() == 0 ? 1 : number.precision() - (long) number.scale();
 	}
 
-	/** Reads a JSON text by the rules of the body of a response. */
 	static Object valueOf(String text, ReadingPlace place, CalculationMeter meter) {
 		TextWithSteps parts = new TextWithSteps(text, place.position(), meter);
 		return switch (RunJson.read(parts, new CountedValue(place.position(), meter))) {
 			case JsonReadResult.Value(Object value) -> value;
-			// The reader does not tell a text that is no JSON from a number whose exponent the JVM cannot keep.
 			case JsonReadResult.NoJson _ -> throw FailedCalculationException.otherContent(place,
 					"the JSON text of 1 value, with a permitted exponent in each number");
 			case JsonReadResult.TooManyLevels _ -> throw FailedCalculationException.tooManyLevelsOfAText(place);
@@ -64,7 +54,6 @@ final class ValueJson {
 		};
 	}
 
-	/** Gives each part of the JSON writer to the text, which counts the part before it keeps it. */
 	private static final class PartsWriter extends Writer {
 
 		private final CountedText text;
@@ -80,17 +69,14 @@ final class ValueJson {
 
 		@Override
 		public void flush() {
-			// The text is complete after each part.
 		}
 
 		@Override
 		public void close() {
-			// The text has no resource.
 		}
 
 	}
 
-	/** Gives the text to the JSON reader, and counts the characters of each part. */
 	private static final class TextWithSteps extends StringReader {
 
 		private final int position;
@@ -114,7 +100,6 @@ final class ValueJson {
 
 	}
 
-	/** Adds up the memory of a value while the JSON reader makes it. */
 	private record CountedValue(int position, CalculationMeter meter) implements JsonReadCheck {
 
 		@Override

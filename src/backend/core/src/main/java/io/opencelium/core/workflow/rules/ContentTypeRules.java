@@ -6,25 +6,13 @@ import java.util.Optional;
 import io.opencelium.common.invoker.BodyKind;
 import io.opencelium.common.workflow.NodeType;
 
-/**
- * The rule of the 2 places of a node that can give the media type of its body: the field {@code contentType} and the
- * header {@code Content-Type}. The field decides how the engine writes the body, and the header goes out as the user
- * typed it. So a node can have both, and it gets a warning when the 2 give different kinds of a body: the receiver would
- * read the body in a format that it does not have.
- * <p>
- * Only a readable media type gives a kind. A text with a reference and a script give none, because only a run gives their
- * value, and in a connector operation the same is true for a placeholder. The rule gives no error, so the read of a stored
- * workflow can use it too.
- */
 final class ContentTypeRules {
 
-	/** The name of the header, in lower case. */
 	private static final String HEADER_NAME = "content-type";
 
 	private ContentTypeRules() {
 	}
 
-	/** @param draft the draft, a JSON object whose nodes can break each of their rules */
 	static void examine(JsonPart draft, Findings findings) {
 		JsonPart nodes = draft.at(WorkflowRules.NODES);
 		if (!nodes.isObject()) {
@@ -40,8 +28,8 @@ final class ContentTypeRules {
 	}
 
 	/**
-	 * Spaces around a name give many headers with this name, and the field can be a text of megabytes. So the field is
-	 * read 1 time for all of them, and never for a node without the header.
+	 * Spaces around a name permit many headers with this name, and the field can have megabytes. So the field is read 1
+	 * time for all of them, and only for a node with such a header.
 	 */
 	private static void node(JsonPart node, boolean placeholders, Findings findings) {
 		List<JsonPart> headers = RequestRules.valuesByName(node.at(NodeRules.REQUEST_VALUES).at(NodeRules.HEADER))

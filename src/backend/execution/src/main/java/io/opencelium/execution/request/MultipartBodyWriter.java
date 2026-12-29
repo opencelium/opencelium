@@ -7,14 +7,6 @@ import io.opencelium.common.invoker.Body;
 import io.opencelium.common.invoker.Field;
 import io.opencelium.common.invoker.ValueFormat;
 
-/**
- * Writes the body of the media type {@code multipart/form-data}: each top-level scalar field with a default value is 1
- * part, in the order of the file. A field with the format {@code binary} is a file part, with the field name as the
- * file name and the content type {@code application/octet-stream}; each other field is a text part. An object field
- * and an array field are no part of the body. The content type of the request is the type and the subtype of the media
- * type of the body with 1 parameter {@code boundary}, which is random, so that no value of the body can hold it. The
- * other parameters of the media type of the body are not part of it, so that the content type has 1 boundary only.
- */
 final class MultipartBodyWriter implements BodyWriter {
 
 	private static final String LINE_BREAK = "\r\n";
@@ -23,11 +15,13 @@ final class MultipartBodyWriter implements BodyWriter {
 
 	@Override
 	public RequestBody write(Body body, UnaryOperator<String> fill, RequestText text) {
+		// Random, so that no value of the body can hold it and start a part of its own.
 		String boundary = "----OpenCeliumBoundary" + UUID.randomUUID().toString().replace("-", "");
 		for (Field field : FieldShape.namedScalars(body.fields())) {
 			DefaultValue.text(field.value(), fill).ifPresent(value -> appendPart(field, value, boundary, text));
 		}
 		text.append("--").append(boundary).append("--").append(LINE_BREAK);
+		// Without the parameters of the invoker: one of them can be a second boundary.
 		return new RequestBody(mediaTypeWithoutParameters(body.contentType()) + "; boundary=" + boundary,
 				text.text());
 	}
@@ -48,7 +42,7 @@ final class MultipartBodyWriter implements BodyWriter {
 		return (parameters < 0 ? mediaType : mediaType.substring(0, parameters)).trim();
 	}
 
-	/** The name for a quoted parameter of a header: a quote and a line break would end the parameter. */
+	/** A quote or a line break would end the parameter of the header. */
 	private static String quoted(String name) {
 		return name.replace("\"", "%22").replace("\r", "%0D").replace("\n", "%0A");
 	}

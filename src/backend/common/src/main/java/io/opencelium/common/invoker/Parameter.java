@@ -1,6 +1,5 @@
 package io.opencelium.common.invoker;
 
-/** A parameter of a request. */
 public record Parameter(String name, String in, String type, String format, Boolean required, String style,
 		Boolean explode, Items items, Object value) {
 

@@ -12,11 +12,6 @@ import io.opencelium.execution.ocel.RunValues;
 import io.opencelium.execution.request.PreparedRequest;
 import io.opencelium.execution.script.ScriptRunner;
 
-/**
- * Gives a prepared node the values of 1 execution, or finds each incorrect field. The fields take the same examination
- * as in the preparation, but here a value of the run has its value. The headers with a secret global variable get their
- * values in a second fill, which the send starts directly before the request.
- */
 final class NodeFill {
 
 	private final NodeFields fields;
@@ -34,19 +29,12 @@ final class NodeFill {
 		this.texts = NodeTexts.ofAFill(fields.placeholders(), run, errors);
 	}
 
-	/** The fill before the send, which asks for no secret. */
 	private static NodeFill beforeTheSend(PreparedNode node, NodeFields fields, CalculationLimits limits,
 			List<Integer> round, RunValues values, Calculation calculation, Optional<ScriptRunner> scripts) {
 		return new NodeFill(node.alias(), node.path(), round, fields, new RunFill(node.alias(), values, calculation,
 				limits, Set.of(), scripts.map(runner -> new FieldScripts(runner, calculation, limits))));
 	}
 
-	/**
-	 * @param scripts runs the scripts of the run; empty when the engine has no script engine
-	 * @return the node for its send, or its errors
-	 * @throws CancellationException as {@link NodeAction#fill} describes it
-	 * @throws IllegalStateException as {@link NodeAction#fill} describes it
-	 */
 	static NodeFillResult of(PreparedNode node, List<Integer> round, RunValues values, Calculation calculation,
 			Optional<ScriptRunner> scripts) {
 		return switch (node) {
@@ -65,18 +53,13 @@ final class NodeFill {
 		};
 	}
 
-	/**
-	 * Does the examination of all fields. When something ends it before the last field, for example the stop of the run, a
-	 * script of the node possibly has an error already. The node is then incorrect in each case, so this error must not get
-	 * lost.
-	 *
-	 * @throws CancellationException when something ends the examination, and no script of the node has an error
-	 */
 	private NodeFillResult withTheErrorsOfTheScripts(Supplier<NodeFillResult> examination) {
 		try {
 			return examination.get();
 		}
 		catch (CancellationException ended) {
+			// For example at the stop of the run. A script of the node possibly has an error already, and the node is
+			// then incorrect in any case. So this error must not get lost.
 			List<NodeError> ofTheScripts = run.errorsOfTheScripts();
 			if (ofTheScripts.isEmpty()) {
 				throw ended;
@@ -87,13 +70,8 @@ final class NodeFill {
 	}
 
 	/**
-	 * Gives the headers with a secret global variable their values, and examines all fields with them. The caller sends the
-	 * request directly after this, and it keeps no plaintext after the request.
-	 *
-	 * @param node a node that {@link #of} gave, so its URL has an address of each secret
-	 * @return the node with its request, or its errors
-	 * @throws CancellationException as {@link NodeAction#send} describes it
-	 * @throws IllegalStateException as {@link NodeAction#send} describes it
+	 * Only for a node that {@link #of} gave: its URL has an accepted address of each secret, and this method asks for
+	 * the secrets in any case. The result holds them, so the caller must send the request directly after this.
 	 */
 	static NodeFillResult withTheSecrets(SecretRequestNode node, Calculation calculation) {
 		NodeFields fields = node.fields();

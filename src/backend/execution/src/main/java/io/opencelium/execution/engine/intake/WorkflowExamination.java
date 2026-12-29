@@ -32,28 +32,14 @@ import io.opencelium.execution.script.ScriptPreparation;
 import io.opencelium.execution.script.ScriptRunner;
 import io.opencelium.execution.script.WaitBudget;
 
-/**
- * Examines the workflow of 1 run, 1 node after the other, and collects its mistakes. The examination ends at the last
- * permitted error, because the read of a very large workflow needs much time.
- * <p>
- * In a node, the texts and the scripts come first, for each node type in the same way. The fields of a request come after
- * them, and an incorrect text or a script hides no error of them.
- * <p>
- * The script engine can have the codes of many other runs before the ones of this run. So the examination waits for it only
- * until the latest start time of the run, and it then ends without a result: a run that cannot start any more must not keep
- * the memory of its job message, and it must not use the script engine.
- */
 final class WorkflowExamination {
 
-	/** The most errors of 1 run. */
 	private static final int MAX_ERRORS = RunEndReport.MAX_ERRORS;
 
-	/** The JSON Pointer of the time zone in the body of a workflow. */
 	private static final String TIME_ZONE_PATH = "/settings/timeZone";
 
 	private final NodeAction nodes;
 
-	/** Empty when the host application has no script engine. */
 	private final Optional<ScriptRunner> scripts;
 
 	private final ReaderRule readerRule;
@@ -68,13 +54,10 @@ final class WorkflowExamination {
 
 	private final Instant startBefore;
 
-	/** {@code true} when the latest start time came before the script engine examined each code. */
 	private boolean isTooLate;
 
-	/** {@code true} after the error of all scripts together. */
 	private boolean scriptsAreRefused;
 
-	/** {@code true} after the first code above a limit of the run. */
 	private boolean aCodeWasAboveALimit;
 
 	private WorkflowExamination(NodeAction nodes, Optional<ScriptRunner> scripts, JobMessage message, Clock clock) {
@@ -86,20 +69,12 @@ final class WorkflowExamination {
 		this.startBefore = message.startBefore();
 	}
 
-	/**
-	 * @param nodes   examines the fields of each request
-	 * @param scripts prepares the code of each script for the run; empty when the host application has no script engine
-	 * @param message the data of the run
-	 * @param clock   the clock for the latest start time
-	 * @return the errors of all scripts together, and then the errors in the order of the nodes in the workflow,
-	 *         {@value #MAX_ERRORS} or less together; nothing when the latest start time came before the script engine
-	 *         examined each code
-	 */
 	static Optional<List<ReportedError>> errorsOf(NodeAction nodes, Optional<ScriptRunner> scripts, JobMessage message,
 			Clock clock) {
 		WorkflowExamination examination = new WorkflowExamination(nodes, scripts, message, clock);
 		List<WorkflowNode> workflow = WorkflowNode.allIn(message);
 		boolean isUnknownTimeZone = RunTimeZone.of(message).isEmpty();
+		// Before the nodes, so that many other mistakes do not end the examination before the error of the scripts.
 		if ((isUnknownTimeZone || scripts.isEmpty()) && examination.hasAScript(workflow)) {
 			if (isUnknownTimeZone) {
 				examination.add(new ReportedError(null, TIME_ZONE_PATH, MistakeCode.UNKNOWN_TIME_ZONE.text(), null,
@@ -119,10 +94,6 @@ final class WorkflowExamination {
 		return examination.isTooLate ? Optional.empty() : Optional.of(examination.errors);
 	}
 
-	/**
-	 * Without a script engine or without a known time zone, the first script fails the run. The look for it comes before the
-	 * examination of the nodes, so that many other mistakes do not end the examination before this script.
-	 */
 	private boolean hasAScript(List<WorkflowNode> workflow) {
 		for (WorkflowNode node : workflow) {
 			if (node.type() == NodeType.SCRIPT || ScriptForm.isIn(node.fields())) {
@@ -133,13 +104,10 @@ final class WorkflowExamination {
 		return false;
 	}
 
-	/**
-	 * Adds 1 error for all scripts of the run, because it is the same for each script. The examination still has space for an
-	 * error when it calls this. The error becomes the first one, so that the errors after it do not hide it.
-	 */
 	private void refuseTheScripts() {
 		if (!scriptsAreRefused) {
 			scriptsAreRefused = true;
+			// The first error, so that the errors of the nodes do not hide it.
 			errors.addFirst(new ReportedError(null, null, MistakeCode.SCRIPT_NOT_SUPPORTED.text(), null,
 					MistakeCode.SCRIPT_NOT_SUPPORTED.message()));
 		}
@@ -147,7 +115,7 @@ final class WorkflowExamination {
 
 	private void examineNode(WorkflowNode node) {
 		NodeType type = node.type();
-		// An onError that no save accepts is a defect. This read then fails the run, for a node of each type.
+		// Only for its exception: an onError that no save accepts is a defect and must fail the run.
 		node.onError();
 		examineParts(node, PlacedText.allIn(type, node.path(), node.fields()), false);
 		if (isComplete()) {
@@ -161,7 +129,6 @@ final class WorkflowExamination {
 		}
 	}
 
-	/** @param inAScript {@code true} for the parts of the inputs of a script */
 	private void examineParts(WorkflowNode node, List<PlacedPart> parts, boolean inAScript) {
 		for (PlacedPart part : parts) {
 			if (isComplete()) {
@@ -180,10 +147,6 @@ final class WorkflowExamination {
 		}
 	}
 
-	/**
-	 * Examines the inputs, and then the code. The engine cannot run the script of the items of a LOOP, so such a script
-	 * without a mistake is refused.
-	 */
 	private void examineScript(WorkflowNode node, PlacedScript script) {
 		int earlierErrors = errors.size();
 		examineParts(node, script.inputs(), true);
@@ -195,6 +158,8 @@ final class WorkflowExamination {
 			isTooLate = true;
 			return;
 		}
+		// Not longer: a run that cannot start any more must not keep the memory of its job message and must not use the
+		// script engine.
 		WaitBudget untilTheLatestStart = new WaitBudget(Duration.between(now, startBefore));
 		switch (scripts.get().prepare(script.code(), script.inputNames(), untilTheLatestStart)) {
 			case ScriptPreparation.Prepared _ -> {
@@ -206,6 +171,7 @@ final class WorkflowExamination {
 				add(PartErrors.ofCode(node.alias(), script.codePath(), MistakeCode.SCRIPT_SYNTAX, line));
 			case ScriptPreparation.AboveLimit _ -> {
 				add(PartErrors.ofCode(node.alias(), script.codePath(), MistakeCode.SCRIPT_OUTSIDE_LIMITS, null));
+				// The script engine gets no more codes of the run, because each of them could need the full time too.
 				aCodeWasAboveALimit = true;
 			}
 			case ScriptPreparation.NoFreeThread _ -> isTooLate = true;
@@ -220,8 +186,8 @@ final class WorkflowExamination {
 	}
 
 	/**
-	 * Refuses a secret global variable in an input of a script and in the condition of an IF. The action of a node finds a
-	 * secret in the other fields of a request, and a LOOP fails the run in each case.
+	 * A secret in the expression of a LOOP gets no error, because each LOOP still fails the run: the engine needs this
+	 * check when it executes a LOOP. The action of a node finds a secret in the fields of a request.
 	 */
 	private void examineText(WorkflowNode node, PlacedText text, boolean inAScript) {
 		if (!text.isExpression()) {
@@ -248,12 +214,10 @@ final class WorkflowExamination {
 		}
 	}
 
-	/** @param references the text itself, or only the references of an expression */
 	private void examineReferences(String reader, PlacedText text, String references) {
 		codesOf(reader, references).forEach(code -> add(PartErrors.of(reader, text.path(), code, null)));
 	}
 
-	/** @return the index of the first reference to a secret, also of one that the calculation possibly does not read */
 	private Optional<Integer> positionOfASecret(PlacedText expression, Expression tree) {
 		for (Expression part : tree.parts()) {
 			if (part instanceof Expression.Reference(int start, int end)
@@ -264,7 +228,6 @@ final class WorkflowExamination {
 		return Optional.empty();
 	}
 
-	/** @param text a text with references, which can have a wrong form */
 	private boolean namesASecret(String text) {
 		for (WorkflowReference.Part part : WorkflowReference.readText(text)) {
 			if (part instanceof WorkflowReference.Found(WorkflowReference.GlobalParam variable)
@@ -275,7 +238,6 @@ final class WorkflowExamination {
 		return false;
 	}
 
-	/** @return only the references outside a quoted text, each one directly after the one before it */
 	private static String referencesOf(Expression tree, String text) {
 		return tree.parts()
 			.stream()
@@ -285,10 +247,6 @@ final class WorkflowExamination {
 			.collect(Collectors.joining());
 	}
 
-	/**
-	 * Gives each code 1 time, because the path of an error names the text and not the reference. The first wrong form ends
-	 * the read: a path with a wrong form needs much time, and a text can have very many of them.
-	 */
 	private Set<MistakeCode> codesOf(String reader, String text) {
 		Set<MistakeCode> codes = EnumSet.noneOf(MistakeCode.class);
 		for (WorkflowReference.Part part : WorkflowReference.readText(text)) {
@@ -298,6 +256,7 @@ final class WorkflowExamination {
 				case WorkflowReference.Found(WorkflowReference reference) ->
 					readerRule.examine(reader, reference).forEach(error -> codes.add(MistakeCode.of(error)));
 				case WorkflowReference.Incorrect _ -> {
+					// Ends the read: a path with a wrong form needs much time, and a text can have very many of them.
 					codes.add(MistakeCode.INVALID_REFERENCE);
 					return codes;
 				}
@@ -312,7 +271,6 @@ final class WorkflowExamination {
 		}
 	}
 
-	/** @return {@code true} when a further look at the workflow changes nothing in the result */
 	private boolean isComplete() {
 		return isTooLate || errors.size() == MAX_ERRORS;
 	}

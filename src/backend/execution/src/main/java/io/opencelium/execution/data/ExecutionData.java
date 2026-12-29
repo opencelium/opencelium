@@ -38,55 +38,8 @@ import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.reference.WorkflowReference;
 
 /**
- * Keeps the values that the nodes of 1 run read, and gives a node the value of each of its references and of each item of
- * its connector. The values are from the requests and the responses of other nodes, from the results of the script nodes,
- * from the lists of the LOOPs, and from the start of the run. The engine makes it with the data of the start, and it writes
- * the end of each node, of each round and of each LOOP 1 time. The values can be credentials, so no text form, no reason
- * and no error message shows one.
- * <p>
- * When a node ends, the run evaluates each reference of a later node to its request, to its response or to the result of its
- * script. It keeps only the values that it finds, as JSON texts, and nothing else of them. A path with the number of a
- * round in a bracket has another value in each round, so the run keeps 1 value for all rounds, and it evaluates the rest of
- * the path when a node asks. This is the value at the definite part of the path before that number, for example the list at
- * {@code $.result} for <code>$.result[{#loop_1.index}].id</code>. It is the full body only when the path has no such part,
- * or when a filter of the path reads the root. In the same way, the run evaluates each reference to the start data and to a
- * global variable that is not secret 1 time, at its start. So a later change of these data changes no answer, and a
- * question does not read a large body of the start data again.
- * <p>
- * The request of a node can fail in a run that continues. A later node then still reads the values of the request, and the
- * ones of the response when the engine permits it. It can also read if the request failed.
- * <p>
- * While the memory of the evaluations has space, 1 parse is sufficient for all paths to the large body of a response when
- * its node ends, for all paths to the large body of the start data at the start, and for all rounds that read 1 large kept
- * value. The last reader of the value gives this memory back.
- * <p>
- * The run keeps no plaintext of a secret global variable. It has the operation of the engine that gives the plaintext. For
- * each question, it calls the operation and evaluates the path of the reference in the plaintext, and it makes no JSON
- * text of it. Each value from it has the secret mark. An operation that fails or gives no text is an error of the engine.
- * The run also keeps nothing of a part of a request that got such a value: each reference to that part gives an error,
- * also to a place in it without the secret.
- * <p>
- * A value stays until the reads of its last reader end, and it does not change in that time. A reference without a value,
- * or above a limit, has no effect until a node asks for it. A second end of a node, a question after the end of the node
- * that asks, and a question with a reference that the start did not name are errors of the engine: the value can be
- * deleted, so a missing value would be a wrong answer.
- * <p>
- * A node in a LOOP reads the element of its own round, and the results that other nodes have in that round. For a node
- * after the LOOP, the run keeps the result of each round that the reference can select. A value from outside the LOOP
- * stays until the LOOP ends, because each round can read it.
- * <p>
- * An item is the text of a public item of the connector of the node that asks. The run knows only the items from its
- * start, so each other item is a missing value. A text of the run that looks like a placeholder or like a reference is
- * only data, and it stays that text.
- * <p>
- * In each operation, the rounds of a node are the numbers of the current round of each LOOP around it, from the outer
- * LOOP to the inner LOOP. They are empty when no LOOP is around it, and the first round of a LOOP is 0. A wrong number of
- * rounds, or a node that the order does not name, gives an {@link IllegalArgumentException}. A round that has ended or
- * that the LOOP does not have gives an {@link IllegalStateException}.
- * <p>
- * The nodes of parallel branches and of parallel rounds end and ask at the same time on different threads, and the class
- * is safe for that. An evaluation can be long, and no other node of the run waits for its end, except a node that needs the
- * parse of the same value.
+ * {@code rounds} goes from the outer LOOP to the inner one, and the first round is 0. The engine must also end a node
+ * that does not execute, except in a LOOP that does not execute: a value stays until its last reader ends.
  */
 public final class ExecutionData implements AutoCloseable {
 
@@ -94,10 +47,6 @@ public final class ExecutionData implements AutoCloseable {
 
 	private final PathLimits limits;
 
-	/**
-	 * The text of each public item, by the alias of the node with the connector and then by the name of the item. The nodes
-	 * with 1 connector share 1 map.
-	 */
 	private final Map<String, Map<String, String>> publicValues = new HashMap<>();
 
 	private final ReadPlan plan;
@@ -106,20 +55,11 @@ public final class ExecutionData implements AutoCloseable {
 
 	private final KeptValues values;
 
-	/**
-	 * Starts a run, and evaluates each reference to the start data and to a global variable that is not secret. A value
-	 * above a limit has no effect until a node asks for it. After that, the run holds no object of the caller except the
-	 * operations of the secret global variables that a node reads.
-	 *
-	 * @throws java.util.concurrent.CancellationException when the thread is interrupted while the run evaluates a path,
-	 *                                                    because the run is cancelled. The thread keeps its interrupt
-	 *                                                    flag, and the exception shows no value.
-	 */
 	public ExecutionData(EvaluationThreads evaluations, RunStart start) {
 		this.evaluations = Objects.requireNonNull(evaluations, "evaluations");
 		this.limits = start.limits();
-		// 1 copy for each map of the start and not for each node: many nodes can have 1 connector with very many items. An
-		// OpenCelium user can choose names with 1 hash code, and a map of Map.copyOf finds such a name in a long time.
+		// Not Map.copyOf: a user can choose names with 1 hash code, and only a HashMap stays fast then. 1 copy for each
+		// map and not for each node: many nodes can have 1 connector with very many items.
 		Map<Map<String, String>, Map<String, String>> copies = new IdentityHashMap<>();
 		start.publicValues()
 			.forEach((alias, texts) -> publicValues.put(alias,
@@ -138,21 +78,7 @@ public final class ExecutionData implements AutoCloseable {
 		return found;
 	}
 
-	/**
-	 * Starts a LOOP with its list, before its first round. It also ends the reads of the LOOP node, which reads the list.
-	 * The run keeps each element as a JSON text, and not the list of the caller. An element above a limit has no effect
-	 * until a node asks for it.
-	 *
-	 * @param rounds the number of the current round of each LOOP around this LOOP, from the outer LOOP to the inner LOOP;
-	 *               empty when no LOOP is around it. The first round of a LOOP is 0.
-	 * @param items  the element of each round, which is a JSON value as {@link Value} describes it; empty for a LOOP with
-	 *               0 rounds. A value with the secret mark is not permitted as the list: the run keeps each element as a
-	 *               text, so the caller refuses such a list before this call.
-	 * @throws java.util.concurrent.CancellationException when the thread is interrupted while the run writes the text of
-	 *                                                    an element, because the LOOP is cancelled. The thread keeps its
-	 *                                                    interrupt flag, the exception shows no value, and the LOOP does
-	 *                                                    not start. The reads of the LOOP node have ended.
-	 */
+	/** The caller must refuse a list with the secret mark, because the run keeps each element as a text. */
 	public void loopStarted(String loop, List<Integer> rounds, List<?> items) {
 		Objects.requireNonNull(items, "items");
 		values.endReads(loop, rounds);
@@ -161,73 +87,29 @@ public final class ExecutionData implements AutoCloseable {
 		values.startLoop(loop, rounds, elements);
 	}
 
-	/**
-	 * Ends the reads of each node in 1 round of a LOOP, and deletes the element of the round. Only the values for a node
-	 * after the LOOP stay.
-	 */
 	public void roundEnded(String loop, List<Integer> rounds) {
 		values.endRound(loop, rounds);
 	}
 
-	/** Ends the reads of all nodes in a LOOP after its last round, also of the values from outside the LOOP. */
 	public void loopEnded(String loop, List<Integer> rounds) {
 		values.endLoop(loop, rounds);
 	}
 
-	/**
-	 * Ends the reads of a node whose request was correct in its current rounds, and keeps the values of its request and of
-	 * the response that other nodes can still read.
-	 *
-	 * @param rounds   the number of the current round of each LOOP around the node, from the outer LOOP to the inner
-	 *                 LOOP; empty when no LOOP is around it
-	 * @throws java.util.concurrent.CancellationException when the thread of the node is interrupted while the run
-	 *                                                    evaluates a path, because the node is cancelled. The thread
-	 *                                                    keeps its interrupt flag, the exception shows no value, and the
-	 *                                                    run keeps nothing of the request and of the response. The reads
-	 *                                                    of the node have ended.
-	 */
 	public void nodeEnded(String alias, List<Integer> rounds, NodeRequest request, ReceivedResponse response) {
 		Objects.requireNonNull(response, "response");
 		endNode(alias, rounds, request, Optional.of(response), false);
 	}
 
-	/**
-	 * Ends the reads of a node whose request failed in its current rounds without a response that another node can read, for
-	 * example at a time limit or in the second page of a list. Keeps the values of the request that other nodes can still
-	 * read. Each part of the response is then a missing value, as for a node that did not execute.
-	 *
-	 * @param rounds  the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
-	 *                empty when no LOOP is around it
-	 * @throws java.util.concurrent.CancellationException when the thread of the node is interrupted while the run
-	 *                                                    evaluates a path, because the node is cancelled. The thread
-	 *                                                    keeps its interrupt flag, the exception shows no value, and the
-	 *                                                    run keeps nothing of the request. The reads of the node have
-	 *                                                    ended.
-	 */
 	public void nodeEndedWithoutResponse(String alias, List<Integer> rounds, NodeRequest request) {
 		endNode(alias, rounds, request, Optional.empty(), true);
 	}
 
-	/**
-	 * Ends the reads of a node whose request failed in its current rounds, although it got a full response, for example with
-	 * the status code 404. Keeps the values of its request and of the response that other nodes can still read.
-	 *
-	 * @param rounds   the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
-	 *                 empty when no LOOP is around it
-	 */
 	public void nodeFailedWithResponse(String alias, List<Integer> rounds, NodeRequest request,
 			ReceivedResponse response) {
 		Objects.requireNonNull(response, "response");
 		endNode(alias, rounds, request, Optional.of(response), true);
 	}
 
-	/**
-	 * A script node ended with a result. The reads of the node have ended too. The later nodes read the result as a JSON
-	 * body, with the limits of a body.
-	 *
-	 * @param rounds the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
-	 *               empty when no LOOP is around it
-	 */
 	public void scriptEnded(String alias, List<Integer> rounds, String result) {
 		Objects.requireNonNull(result, "result");
 		values.endReads(alias, rounds);
@@ -241,34 +123,16 @@ public final class ExecutionData implements AutoCloseable {
 		values.keep(alias, rounds, results.read(values.readsOf(alias, rounds), request, response, failed));
 	}
 
-	/**
-	 * Ends the reads of a node that has no result in its current rounds: an IF node after its condition, or a node that
-	 * does not execute. The end of each other node also ends its reads. For a LOOP that does not execute, it also ends the
-	 * reads of each node in the LOOP, because these nodes have no round.
-	 *
-	 * @param rounds the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
-	 *               empty when no LOOP is around it
-	 */
+	/** For a LOOP that does not execute, this also ends the nodes in it: the caller must not end them too. */
 	public void readsEnded(String alias, List<Integer> rounds) {
 		values.endReadsWithoutResult(alias, rounds);
 	}
 
-	/**
-	 * Ends the run, also a run that stops before its last reader ends. The run then has no kept value and no memory of the
-	 * evaluations. The engine calls it after its last node, so each other operation and each question after it is an error
-	 * of the engine, and gives an {@link IllegalStateException}: a missing value would be a wrong answer. An operation or a
-	 * question that started before it ends without an exception, gives its memory back, and leaves no kept value. A second
-	 * call has no effect.
-	 */
 	@Override
 	public void close() {
 		values.close();
 	}
 
-	/**
-	 * @param rounds the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
-	 *               empty when no LOOP is around it
-	 */
 	public RunValues viewOf(String reader, List<Integer> rounds) {
 		Objects.requireNonNull(reader, "reader");
 		values.checkNotClosed();
@@ -276,18 +140,7 @@ public final class ExecutionData implements AutoCloseable {
 		return question -> answerOf(reader, ownRounds, question);
 	}
 
-	/**
-	 * Shows a test what the run holds. The engine asks only through {@link #viewOf}. A text can be a credential, so no
-	 * log line shows it.
-	 *
-	 * @return a copy with the compact JSON text of each value that the run holds, for example {@code 4711}. Each element
-	 *         of a LOOP is a text of its own until the end of its round, also when no node reads it. For a path with the
-	 *         number of a round, the text is the value at the definite part of the path before that number, and all paths
-	 *         with the same definite part have 1 text. The items of the connectors are not in the set. The set is the
-	 *         content of the store without a look at the readers, so a value that no node can read again is in it until the
-	 *         run deletes the value. 2 equal values, for example of 2 rounds, are 1 text. A missing value, an error, the
-	 *         number of the rounds and a secret global variable have no text.
-	 */
+	/** Only for tests: a text can be a credential. */
 	Set<String> keptValues() {
 		return values.texts();
 	}
@@ -306,10 +159,6 @@ public final class ExecutionData implements AutoCloseable {
 		};
 	}
 
-	/**
-	 * @return the path that gives the value of the reference from each kept text, or in the plaintext of a secret; empty when
-	 *         it is too long
-	 */
 	private Optional<InvokerPath> pathInTheTexts(WorkflowReference reference, KeptResult kept, String reader,
 			List<Integer> rounds) {
 		return ResultReader.pathOf(PathSource.BODY, ResultReader.pathInTheText(reference, kept)
@@ -317,12 +166,12 @@ public final class ExecutionData implements AutoCloseable {
 			.orElse(ResultReader.FULL_VALUE));
 	}
 
-	/** Evaluates the path in all texts of the answer together, because they have 1 time limit. */
 	private ValueAnswer answerOf(KeptResult kept, Optional<InvokerPath> path) {
+		// 1 evaluation for all texts, because they have 1 time limit. Only 1 of the lists gets elements: the path of 1
+		// reference has the number of a round or not.
 		List<JsonText> texts = new ArrayList<>();
 		List<KeptBody> parts = new ArrayList<>();
 		addTexts(kept, texts, parts);
-		// The path of 1 reference has the number of a round or not, so only 1 of the lists has an element.
 		List<PathValue> found = path
 			.map(inText -> parts.isEmpty() ? evaluations.values(inText, texts, limits)
 					: evaluations.valuesIn(inText, parts, limits))
@@ -340,14 +189,10 @@ public final class ExecutionData implements AutoCloseable {
 		}
 	}
 
-	/**
-	 * @param path  the path, for the plaintext of a secret global variable, which the run gets only here, and for a definite
-	 *              part without a value
-	 */
 	private ValueAnswer answerOf(KeptResult kept, Iterator<PathValue> found, Optional<InvokerPath> path) {
 		return switch (kept) {
 			case Single(PathValue.NoPlace _) when path.filter(from -> !from.isDefinite()).isPresent() ->
-				// The definite part has no value. A path that can name more than 1 place then finds 0 values, as in the body.
+				// A path that can name more than 1 place finds 0 values in a missing part, as in the full body.
 				new Value(List.of(), false);
 			case Single(PathValue result) -> answerOf(result, found);
 			case DefinitePart _ -> answerOf(found.next(), found);
@@ -359,7 +204,6 @@ public final class ExecutionData implements AutoCloseable {
 		};
 	}
 
-	/** A missing value and an error hold no value, so they have no mark. */
 	private static ValueAnswer withSecretMark(ValueAnswer answer) {
 		return answer instanceof Value(Object value, _) ? new Value(value, true) : answer;
 	}
@@ -374,17 +218,15 @@ public final class ExecutionData implements AutoCloseable {
 		};
 	}
 
-	/**
-	 * A missing value of a round is {@code null} in the list. An error is no missing value, so it is the answer. No round
-	 * has a secret global variable, because these variables are outside each LOOP. So the list has no secret mark.
-	 */
 	private ValueAnswer listOf(List<KeptResult> rounds, Iterator<PathValue> found, Optional<InvokerPath> path) {
+		// Without a secret mark: a secret global variable is outside each LOOP, so no round has one.
 		List<Object> list = new ArrayList<>(rounds.size());
 		for (KeptResult round : rounds) {
 			ValueAnswer answer = answerOf(round, found, path);
 			switch (answer) {
 				case Value(Object value, _) -> list.add(value);
 				case Missing _ -> list.add(null);
+				// An error is no missing value, so it must not become null.
 				case ValueAnswer.AboveLimit _, ValueAnswer.SecretInRequest _ -> {
 					return answer;
 				}

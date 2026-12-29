@@ -2,13 +2,6 @@ package io.opencelium.core.workflow;
 
 import java.util.Objects;
 
-/**
- * 1 saved version of a workflow, without its content.
- *
- * @param key      the workflow key
- * @param name     the workflow name of this version
- * @param revision the revision number of this version
- */
 public record WorkflowRevision(String key, String name, long revision) {
 
 	public WorkflowRevision {

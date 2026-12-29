@@ -30,19 +30,6 @@ import io.opencelium.execution.ocel.ReadingPlace.Side;
 import io.opencelium.execution.path.ExceededLimit;
 import io.opencelium.execution.reference.WorkflowReference;
 
-/**
- * 1 calculation: it walks through the tree of a prepared expression with the values of 1 node. It reads the parts from
- * left to right, and it asks the run for a value only when the result needs that value. A
- * {@link FailedCalculationException} ends the walk at the first error. The {@link CalculationMeter} gives this exception
- * above a limit: it gets each value directly after the answer of the run, so the calculation asks for no other value when
- * the memory is full.
- * <p>
- * A part that reads a value examines the secret mark before the type and the content. So the error is the same for each
- * content of a secret.
- * <p>
- * The reader of an expression limits the parts in each other, and a chain of 1 operator is 1 part. So this recursion does
- * not fill the stack of the thread.
- */
 final class TreeCalculation {
 
 	private static final Field CONDITION = new Field("condition");
@@ -67,7 +54,6 @@ final class TreeCalculation {
 		return truthValueOf(expression.tree(), CONDITION);
 	}
 
-	/** @return the value of the expression as the items of a LOOP; an empty list for the value {@code null} */
 	List<?> items() {
 		return switch (valueOf(expression.tree(), ITEMS)) {
 			case null -> List.of();
@@ -128,7 +114,6 @@ final class TreeCalculation {
 		};
 	}
 
-	/** @return the elements in a list that does not change and can hold {@code null} */
 	private List<Object> listOf(int start, List<Expression> elements) {
 		ReadingPlace place = new ListElement(start);
 		meter.addBytes(MemoryEstimate.ofList(elements.size()), start);
@@ -139,7 +124,6 @@ final class TreeCalculation {
 		return Collections.unmodifiableList(list);
 	}
 
-	/** @return the first side with a value other than {@code null}, or else the last side, which can also be missing */
 	private PartValue firstOf(List<Expression> sides) {
 		for (Expression side : sides.subList(0, sides.size() - 1)) {
 			if (calculate(side) instanceof Present present && present.value() != null) {
@@ -149,10 +133,6 @@ final class TreeCalculation {
 		return calculate(sides.getLast());
 	}
 
-	/**
-	 * Reads the sides of a chain up to the first one with the truth value. The operator before a side reads it as its right
-	 * value, and the first operator also reads the side before it.
-	 */
 	private boolean hasSide(boolean truth, Operator operator, List<Integer> starts, List<Expression> sides) {
 		for (int i = 0; i < sides.size(); i++) {
 			ReadingPlace place = i == 0 ? new OperatorSide(operator.text(), Side.LEFT, starts.getFirst())
@@ -188,9 +168,6 @@ final class TreeCalculation {
 		return new ValueEquality(left, right, meter).areEqual(leftValue, rightValue);
 	}
 
-	/**
-	 * Reads the 2 sides as numbers. A left side without a number is the first error, so the right side comes after it.
-	 */
 	private int orderOfTheSides(Comparison comparison) {
 		BigDecimal left = numberOf(comparison.left(), sideOf(comparison, Side.LEFT));
 		BigDecimal right = numberOf(comparison.right(), sideOf(comparison, Side.RIGHT));
@@ -201,7 +178,6 @@ final class TreeCalculation {
 		return NumberReader.numberOf(valueOf(part, side), side, meter);
 	}
 
-	/** The rule reads each argument itself, so the calculation of an argument starts only when the rule needs it. */
 	private Present resultOf(ExpressionFunction function, int start, List<Expression> parts) {
 		FunctionArguments arguments = new FunctionArguments(function.text(), start, parts.size(),
 				index -> presentOf(calculate(parts.get(index))));
@@ -209,7 +185,6 @@ final class TreeCalculation {
 		return new Present(result, arguments.haveSecret());
 	}
 
-	/** Reads the left side. The search itself reads the right side, because an error of the left value comes first. */
 	private ValueSearch searchOf(Comparison comparison) {
 		OperatorSide left = sideOf(comparison, Side.LEFT);
 		OperatorSide right = sideOf(comparison, Side.RIGHT);
@@ -221,7 +196,6 @@ final class TreeCalculation {
 		return new OperatorSide(Operator.textOf(comparison.operator()), side, comparison.start());
 	}
 
-	/** Compares the text of a value with a pattern; {@code null} agrees with no pattern. */
 	private boolean agreesWith(PreparedPattern pattern, Expression part, OperatorSide side) {
 		Object value = valueOf(part, side);
 		if (value == null) {
@@ -233,8 +207,8 @@ final class TreeCalculation {
 			return pattern.isFullMatch(text);
 		}
 		catch (StackOverflowError tooDeep) {
-			// The library calls itself for each repetition that can be empty. The stack is free again here, and only this
-			// comparison has ended.
+			// The library calls itself for each repetition that can be empty. The stack is free again here, and only
+			// this comparison has ended.
 			throw FailedCalculationException.patternTooLarge(side);
 		}
 	}
@@ -247,12 +221,10 @@ final class TreeCalculation {
 		throw FailedCalculationException.wrongType(place, "`true` and `false`", ValueType.of(value));
 	}
 
-	/** Reads a value for a place that accepts no missing value and does not copy the value with its secret mark. */
 	private Object valueOf(Expression part, ReadingPlace place) {
 		return presentOf(calculate(part)).valueWithoutSecret(place);
 	}
 
-	/** Reads the value for an operator that accepts a missing value and gives it the same result as {@code null}. */
 	private Object valueOrNullOf(Expression part, Operator operator, int start) {
 		return switch (calculate(part)) {
 			case Missing _ -> null;

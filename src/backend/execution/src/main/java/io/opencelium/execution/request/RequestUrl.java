@@ -6,18 +6,8 @@ import java.util.Set;
 import java.util.function.UnaryOperator;
 
 /**
- * The reader of the {@code :name} parts in the URL of a request. Each {@code :name} in the path that names a path
- * parameter gives the value of that parameter. The caller says what the text around these parts gives. The check of a
- * workflow finds the names in the path of a URL with this class too, so that it names the same path parameters as the
- * request.
- * <p>
- * The path starts at the first slash outside a placeholder that is not a part of {@code //}, and it ends at the first
- * question mark outside a placeholder. A placeholder starts at an opening brace that no backslash escapes, and it ends at
- * the next closing brace, or at the end of the URL without one. {@link NodeUrlText} thus escapes each other brace of a
- * node before the class reads the URL. A {@code :name} is a colon, an ASCII letter and then the longest run of ASCII
- * letters, digits and underscores. A colon before another character, a colon that a backslash escapes and a colon in a
- * placeholder are plain text, and so is a {@code :name} that names no path parameter. The URL is read once from left to
- * right, and the text between 2 path parameters is 1 piece, so that no placeholder and no escape is cut.
+ * The check of a workflow in core uses this class too, because the check and the request must find the same path
+ * parameters.
  */
 public final class RequestUrl {
 
@@ -31,7 +21,6 @@ public final class RequestUrl {
 
 	private static final char SLASH = '/';
 
-	/** The start of the host. These 2 slashes start no path. */
 	private static final String HOST_START = "//";
 
 	private static final char QUESTION_MARK = '?';
@@ -41,10 +30,6 @@ public final class RequestUrl {
 	private RequestUrl() {
 	}
 
-	/**
-	 * @return the name of each {@code :name} in the path, each name 1 time, in the order of the path; empty when the
-	 *         path has none
-	 */
 	public static Set<String> pathNames(String url) {
 		return pathCopies(url).keySet();
 	}
@@ -77,10 +62,6 @@ public final class RequestUrl {
 		return filled.append(otherText.apply(url.substring(copied))).toString();
 	}
 
-	/**
-	 * @return the index of the slash that starts the path, or else of the question mark that starts the query; the length
-	 *         of a URL that has none of them. The value of a placeholder before it can also have a path.
-	 */
 	static int endOfHost(String url) {
 		int i = 0;
 		while (i < url.length() && url.charAt(i) != QUESTION_MARK) {
@@ -136,7 +117,6 @@ public final class RequestUrl {
 		return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z';
 	}
 
-	/** A backslash before an opening brace or a colon gives that character: it is no placeholder and no name. */
 	static boolean isEscapable(char character) {
 		return character == OPEN || character == COLON;
 	}

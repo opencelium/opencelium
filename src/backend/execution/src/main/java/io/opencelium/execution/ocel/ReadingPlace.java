@@ -1,9 +1,5 @@
 package io.opencelium.execution.ocel;
 
-/**
- * The place that reads a value: the field of the expression, or an operator, a function or a list in the expression. An
- * error gets its position and the subject of its message from the place.
- */
 sealed interface ReadingPlace {
 
 	int position();
@@ -12,7 +8,6 @@ sealed interface ReadingPlace {
 
 	String valueName();
 
-	/** The field, which reads the value of the full expression. */
 	record Field(String name) implements ReadingPlace {
 
 		@Override
@@ -32,7 +27,6 @@ sealed interface ReadingPlace {
 
 	}
 
-	/** 1 side of an operator. */
 	record OperatorSide(String operator, Side side, int position) implements ReadingPlace {
 
 		@Override
@@ -47,10 +41,8 @@ sealed interface ReadingPlace {
 
 	}
 
-	/** An argument of a function. */
 	record FunctionArgument(String function, int number, int position) implements ReadingPlace {
 
-		/** The only argument of a function. */
 		FunctionArgument(String function, int position) {
 			this(function, 0, position);
 		}
@@ -67,7 +59,6 @@ sealed interface ReadingPlace {
 
 	}
 
-	/** An element of a list that is an argument of a function. */
 	record ArgumentElement(FunctionArgument list) implements ReadingPlace {
 
 		@Override
@@ -87,7 +78,6 @@ sealed interface ReadingPlace {
 
 	}
 
-	/** An element of a list in the expression. */
 	record ListElement(int position) implements ReadingPlace {
 
 		@Override
@@ -102,10 +92,8 @@ sealed interface ReadingPlace {
 
 	}
 
-	/** The sides of an operator. */
 	enum Side {
 
-		/** The operator has only 1 value. */
 		ONLY("value"),
 
 		LEFT("left value"),
