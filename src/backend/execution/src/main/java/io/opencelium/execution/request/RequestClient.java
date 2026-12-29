@@ -27,6 +27,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import javax.net.ssl.SSLContext;
@@ -90,14 +91,28 @@ public final class RequestClient implements AutoCloseable {
 
 	private final ScheduledExecutorService timer;
 
+	private final UnaryOperator<Duration> connectionLimit;
+
 	@Autowired
 	public RequestClient(EvaluationThreads evaluationThreads) {
 		this(evaluationThreads, timeLimitTimer());
 	}
 
 	public RequestClient(EvaluationThreads evaluationThreads, ScheduledExecutorService timer) {
+		// The limit of a connection attempt is less than the time limit: a host with 1 address that does not answer
+		// gives the reason NO_CONNECTION or PROXY and not TIMEOUT. Each address of a host has an attempt of its own.
+		this(evaluationThreads, timer, timeLimit -> timeLimit.minus(timeLimit.dividedBy(10)));
+	}
+
+	RequestClient(EvaluationThreads evaluationThreads, ScheduledExecutorService timer,
+			UnaryOperator<Duration> connectionLimit) {
 		this.evaluationThreads = evaluationThreads;
 		this.timer = timer;
+		this.connectionLimit = connectionLimit;
+	}
+
+	Duration connectionLimitOf(Duration timeLimit) {
+		return connectionLimit.apply(timeLimit);
 	}
 
 	private static ScheduledExecutorService timeLimitTimer() {
@@ -253,13 +268,11 @@ public final class RequestClient implements AutoCloseable {
 	 * A new one for each request: the timer closes it at the time limit of this request, and it can accept each
 	 * certificate.
 	 */
-	private static CloseableHttpClient httpClientOf(RequestLimits limits, ProxyRoute proxy) {
+	private CloseableHttpClient httpClientOf(RequestLimits limits, ProxyRoute proxy) {
 		Duration timeLimit = limits.timeout();
 		PoolingHttpClientConnectionManagerBuilder connections = PoolingHttpClientConnectionManagerBuilder.create()
 			.setDefaultConnectionConfig(ConnectionConfig.custom()
-				// Less than the time limit: a host with 1 address that does not answer gives the reason NO_CONNECTION
-				// or PROXY and not TIMEOUT. Each address of a host has an attempt of its own.
-				.setConnectTimeout(Timeout.of(timeLimit.minus(timeLimit.dividedBy(10))))
+				.setConnectTimeout(Timeout.of(connectionLimitOf(timeLimit)))
 				.setSocketTimeout(Timeout.of(timeLimit))
 				.build());
 		connections.setTlsSocketStrategy(limits.tlsCertificateCheck() ? new DefaultClientTlsStrategy(defaultContext())

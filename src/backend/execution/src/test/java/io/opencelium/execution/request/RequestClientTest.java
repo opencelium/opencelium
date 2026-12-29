@@ -77,6 +77,13 @@ class RequestClientTest {
 
 	private static final RequestLimits LIMITS = new RequestLimits(Duration.ofSeconds(10), true, 10L * 1024 * 1024);
 
+	/**
+	 * For an evaluation that never ends, so a test takes the full time. The response must come in this time also on a
+	 * busy computer, else the outcome has no status code.
+	 */
+	private static final RequestLimits EVALUATION_TIME_LIMIT = new RequestLimits(Duration.ofSeconds(3), true,
+			LIMITS.maxResponseBodyBytes());
+
 	private static final String STATUS_PATH = "/status";
 
 	private static final String TARGET_PATH = "/elsewhere";
@@ -287,7 +294,7 @@ class RequestClientTest {
 
 	/**
 	 * The only thread of the evaluations is busy until the end of the test, so the evaluation of the error condition
-	 * waits in the queue until the time limit of 1 second ends. The time limit also bounds the evaluation.
+	 * waits in the queue until the time limit ends. The time limit also bounds the evaluation.
 	 */
 	@Test
 	void sendGivesTimeoutWithTheStatusCodeWhenTheEvaluationOfAnErrorConditionDoesNotEndInTheTimeLimit() {
@@ -304,11 +311,10 @@ class RequestClientTest {
 				Thread.currentThread().interrupt();
 			}
 		});
-		RequestLimits shortTimeLimit = new RequestLimits(Duration.ofSeconds(1), true, LIMITS.maxResponseBodyBytes());
 
 		try (EvaluationThreads busyThreads = new EvaluationThreads(busy, () -> 0L)) {
 			RequestOutcome outcome = assertTimeoutPreemptively(Duration.ofSeconds(15),
-					() -> new RequestClient(busyThreads).send(get(STATUS_PATH), shortTimeLimit, ERROR_EXISTS));
+					() -> new RequestClient(busyThreads).send(get(STATUS_PATH), EVALUATION_TIME_LIMIT, ERROR_EXISTS));
 
 			assertEquals(new RequestOutcome(RequestOutcome.Reason.TIMEOUT, 200), outcome);
 		}
@@ -601,7 +607,7 @@ class RequestClientTest {
 
 	/**
 	 * The only thread of the evaluations is busy until the end of the test, so the evaluation of the value path waits
-	 * in the queue until the time limit of 1 second ends. The time limit of the request also bounds the value paths.
+	 * in the queue until the time limit ends. The time limit of the request also bounds the value paths.
 	 */
 	@Test
 	void sendGivesTimeoutWithTheStatusCodeAndNoValuesWhenTheEvaluationOfAValuePathDoesNotEndInTheTimeLimit() {
@@ -616,11 +622,10 @@ class RequestClientTest {
 				Thread.currentThread().interrupt();
 			}
 		});
-		RequestLimits shortTimeLimit = new RequestLimits(Duration.ofSeconds(1), true, LIMITS.maxResponseBodyBytes());
 
 		try (EvaluationThreads busyThreads = new EvaluationThreads(busy, () -> 0L)) {
 			RequestOutcome outcome = assertTimeoutPreemptively(Duration.ofSeconds(15),
-					() -> new RequestClient(busyThreads).send(get(STATUS_PATH), shortTimeLimit, List.of(),
+					() -> new RequestClient(busyThreads).send(get(STATUS_PATH), EVALUATION_TIME_LIMIT, List.of(),
 							List.of(InvokerPath.parse("body.$.access_token"))));
 
 			assertEquals(new RequestOutcome(RequestOutcome.Reason.TIMEOUT, 200), outcome);
