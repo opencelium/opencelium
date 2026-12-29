@@ -225,7 +225,7 @@ public final class RequestClient implements AutoCloseable {
 	}
 
 	Duration connectionLimitOf(Duration timeLimit) {
-		return timeLimit;
+		return connectionLimit.apply(timeLimit);
 	}
 
 	private static ScheduledExecutorService timeLimitTimer() {
