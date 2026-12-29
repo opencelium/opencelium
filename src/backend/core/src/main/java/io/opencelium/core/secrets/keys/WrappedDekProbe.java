@@ -17,7 +17,7 @@ public final class WrappedDekProbe {
 
 	public static boolean existsAny(MongoConnection connection) {
 		try (MongoClient client = MongoClients.create(MongoStartupPing.checkSettings(connection))) {
-			// A secondary that is behind can miss the DEK, and the setup then makes or deletes a master key.
+			// A secondary that is behind can miss the DEK, and the setup then makes a second master key.
 			return client.getDatabase(connection.databaseName()).getCollection(WrappedDek.COLLECTION)
 					.withReadPreference(ReadPreference.primary())
 					.find().projection(Projections.include("_id")).limit(1).first() != null;
