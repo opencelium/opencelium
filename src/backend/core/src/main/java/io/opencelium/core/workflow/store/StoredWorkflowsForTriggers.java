@@ -17,7 +17,6 @@ import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.acl.AccessRule;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
-import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.workflow.WorkflowForTrigger;
 import io.opencelium.core.workflow.WorkflowsByKey;
 import io.opencelium.core.workflow.WorkflowsForTriggers;
@@ -63,7 +62,7 @@ final class StoredWorkflowsForTriggers implements WorkflowsForTriggers {
 			return new WorkflowsByKey.Refused(notFound, tooLow);
 		}
 		if (needed != AccessLevel.VIEW) {
-			strictestRuleOf(sender, stored).ifPresent(rule -> requireActiveSender(sender, rule));
+			strictestRuleOf(sender, stored).ifPresent(rule -> access.requireActiveSender(sender.userId(), rule));
 		}
 		return new WorkflowsByKey.Permitted(found);
 	}
@@ -96,7 +95,7 @@ final class StoredWorkflowsForTriggers implements WorkflowsForTriggers {
 	private Optional<AccessLevel> require(UserPrincipal sender, AccessRule rule, AccessLevel needed) {
 		Optional<AccessLevel> level = access.require(sender.userId(), rule, needed);
 		if (level.isPresent() && needed != AccessLevel.VIEW) {
-			requireActiveSender(sender, rule);
+			access.requireActiveSender(sender.userId(), rule);
 		}
 		return level;
 	}
@@ -107,14 +106,6 @@ final class StoredWorkflowsForTriggers implements WorkflowsForTriggers {
 		return stored.stream()
 			.map(WorkflowTriggerFacts::rule)
 			.min(Comparator.comparing(rule -> rule.owner().equals(sender.userId())));
-	}
-
-	/// In this order: a deleted sender also counts as locked, and it must get the answer to an invalid token.
-	private void requireActiveSender(UserPrincipal sender, AccessRule rule) {
-		access.requireConfirmedSender(sender.userId(), rule);
-		if (access.isSenderLocked(sender.userId())) {
-			throw new ResourceAccessDeniedException();
-		}
 	}
 
 }
