@@ -23,7 +23,7 @@ When a task is done, its PR replaces the task with its done stub.
   4. The first list has 2 schedules, and the second list has 3.
 - **Size:** approximately 250 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(core): change, switch and delete schedules
 - **Criteria:** SCH-04, SCH-03 for a change. The test that no run starts is in task 6.
