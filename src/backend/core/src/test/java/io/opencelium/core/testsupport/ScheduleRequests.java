@@ -1,8 +1,10 @@
 package io.opencelium.core.testsupport;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import com.jayway.jsonpath.JsonPath;
 import org.jspecify.annotations.Nullable;
@@ -19,6 +21,10 @@ public final class ScheduleRequests {
 	public static final String PATH = "/api/schedules";
 
 	public static final String PREVIEW_PATH = PATH + "/preview";
+
+	public static final String SWITCH_PATH = PATH + "/switch";
+
+	public static final String DELETE_PATH = PATH + "/delete";
 
 	public static final String ALL_QUERY = "all=true";
 
@@ -44,6 +50,26 @@ public final class ScheduleRequests {
 			.exchange();
 	}
 
+	public static MvcTestResult change(MockMvcTester mvc, String sessionJwt, String key, String body) {
+		return mvc.patch().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	public static MvcTestResult delete(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.delete().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.exchange();
+	}
+
+	public static MvcTestResult switchList(MockMvcTester mvc, String sessionJwt, String body) {
+		return mvc.post().uri(SWITCH_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	public static MvcTestResult deleteList(MockMvcTester mvc, String sessionJwt, String body) {
+		return mvc.post().uri(DELETE_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
 	public static MvcTestResult list(MockMvcTester mvc, String sessionJwt) {
 		return mvc.get().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
 	}
@@ -61,6 +87,20 @@ public final class ScheduleRequests {
 	public static String makeBody(String workflowKey, String name, String cron, boolean enabled) {
 		return "{\"workflow\": \"" + workflowKey + "\", \"name\": \"" + name + "\", \"cron\": \"" + cron
 				+ "\", \"enabled\": " + enabled + "}";
+	}
+
+	/// The keys must need no JSON escape.
+	public static String switchBody(boolean enabled, String... keys) {
+		return "{\"keys\": " + jsonArrayOf(keys) + ", \"enabled\": " + enabled + "}";
+	}
+
+	/// The keys must need no JSON escape.
+	public static String deleteBody(String... keys) {
+		return "{\"keys\": " + jsonArrayOf(keys) + "}";
+	}
+
+	private static String jsonArrayOf(String... keys) {
+		return Arrays.stream(keys).map(key -> "\"" + key + "\"").collect(Collectors.joining(", ", "[", "]"));
 	}
 
 	public static String keyOf(MvcTestResult make) {
@@ -107,6 +147,13 @@ public final class ScheduleRequests {
 		assertThat(response).bodyJson().hasPath("$.errors");
 		assertThat(JsonPath.<List<Map<String, String>>>read(LoginRequests.bodyOf(response), "$.errors")).as("errors")
 			.containsExactly(Map.of("field", field, "problem", problem));
+	}
+
+	public static void assertNamesTheKeys(MvcTestResult response, HttpStatus status, String code, String... keys) {
+		LoginRequests.assertProblem(response, status, code);
+		assertThat(response).bodyJson().hasPath("$.keys");
+		assertThat(JsonPath.<List<String>>read(LoginRequests.bodyOf(response), "$.keys")).as("keys")
+			.containsExactlyInAnyOrder(keys);
 	}
 
 }

@@ -27,7 +27,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The next times change, and then they are `null`. The first delete gives 404, and the second one gives 204.
 - **Size:** approximately 550 lines. The change, the switch and the delete share the examination of the access and the application log line.
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(core): switch schedules off when a workflow gets a new owner
 - **Criteria:** SCH-05

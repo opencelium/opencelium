@@ -1,9 +1,10 @@
 package io.opencelium.core.trigger.schedule;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,8 +46,6 @@ import io.opencelium.core.workflow.WorkflowsForTriggers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.BDDMockito.willAnswer;
 
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -319,17 +319,303 @@ class ScheduleAccessIntegrationTest {
 		assertThat(storedSchedules()).as("the stored schedules").isZero();
 	}
 
-	/// The other write runs on another thread, so that the login of the make stays as it is.
+	@ParameterizedTest(name = "the sender is the owner: {0}")
+	@ValueSource(booleans = { true, false })
+	void makeGivesAccessDeniedAndKeepsNothingWhenTheSenderIsLocked(boolean senderIsTheOwner) {
+		LoggedInUser owner = aMember();
+		LoggedInUser editor = aMember();
+		String workflow = aWorkflowOf(owner);
+		share(owner, workflow, editor, "edit");
+		LoggedInUser sender = senderIsTheOwner ? owner : editor;
+		change(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), sender, LOCK);
+
+		MvcTestResult make = make(sender, workflow, EACH_NIGHT);
+
+		LoginRequests.assertProblem(make, HttpStatus.FORBIDDEN, ACCESS_DENIED);
+		assertThat(storedSchedules()).as("the stored schedules").isZero();
+	}
+
+	@ParameterizedTest(name = "the sender is the owner: {0}")
+	@ValueSource(booleans = { true, false })
+	void makeGivesAccessDeniedAndKeepsNothingWhenTheSenderIsLockedBeforeTheWrite(boolean senderIsTheOwner) {
+		LoggedInUser owner = aMember();
+		LoggedInUser editor = aMember();
+		String defaultAdmin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		String workflow = aWorkflowOf(owner);
+		share(owner, workflow, editor, "edit");
+		LoggedInUser sender = senderIsTheOwner ? owner : editor;
+		AtomicBoolean otherWrite = afterTheFirstExamination(() -> change(defaultAdmin, sender, LOCK));
+
+		MvcTestResult make = make(sender, workflow, EACH_NIGHT);
+
+		assertThat(otherWrite).as("the other write ran").isTrue();
+		LoginRequests.assertProblem(make, HttpStatus.FORBIDDEN, ACCESS_DENIED);
+		assertThat(storedSchedules()).as("the stored schedules").isZero();
+	}
+
+	/// The session JWT stays valid after the lock.
+	@Test
+	void readGivesTheScheduleWhenTheSenderWithViewIsLocked() {
+		LoggedInUser owner = aMember();
+		LoggedInUser reader = aMember();
+		String workflow = aWorkflowOf(owner);
+		share(owner, workflow, reader, "view");
+		String key = aScheduleOf(owner, workflow);
+		change(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), reader, LOCK);
+
+		MvcTestResult read = read(reader, key);
+
+		assertThat(ScheduleRequests.fieldsOf(read)).containsEntry("key", key).containsEntry("access", "view");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@EnumSource
+	void writeChangesTheScheduleWhenTheSenderHasNoRoleAndEveryoneHasEdit(ScheduleWrite write) {
+		LoggedInUser owner = aMember();
+		String workflow = aWorkflowOf(owner);
+		share(owner, workflow, null, "edit");
+		String key = aScheduleOf(owner, workflow);
+
+		MvcTestResult response = write.send(mvc, withoutARole().sessionJwt(), key);
+
+		assertThat(response).hasStatus2xxSuccessful();
+		assertThat(schedulesThatAreOn()).as("the schedules that are on").isZero();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@EnumSource
+	void writeChangesTheScheduleWhenTheTenantAdminHasNoAclEntry(ScheduleWrite write) {
+		LoggedInUser owner = aMember();
+		String key = aScheduleOf(owner, aWorkflowOf(owner));
+
+		MvcTestResult response = write.send(mvc, anAdmin().sessionJwt(), key);
+
+		assertThat(response).hasStatus2xxSuccessful();
+		assertThat(schedulesThatAreOn()).as("the schedules that are on").isZero();
+	}
+
+	@ParameterizedTest(name = "{0}, {1}")
+	@MethodSource("writesWithALevelBelowEdit")
+	void writeGivesAccessDeniedAndChangesNothingWhenTheSenderHasNoEdit(ScheduleWrite write, String level) {
+		LoggedInUser owner = aMember();
+		LoggedInUser reader = aMember();
+		String workflow = aWorkflowOf(owner);
+		share(owner, workflow, reader, level);
+		String key = aScheduleOf(owner, workflow);
+		List<Document> before = scheduleDocuments();
+
+		MvcTestResult response = write.send(mvc, reader.sessionJwt(), key);
+
+		LoginRequests.assertProblem(response, HttpStatus.FORBIDDEN, ACCESS_DENIED);
+		assertThat(scheduleDocuments()).as("the stored schedules").isEqualTo(before);
+	}
+
+	static Stream<Arguments> writesWithALevelBelowEdit() {
+		return eachWriteWith("view", "execute");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@EnumSource
+	void writeGivesTheResponseOfAnUnknownScheduleKeyAndChangesNothingWhenTheSenderHasNoAccess(ScheduleWrite write) {
+		LoggedInUser owner = aMember();
+		LoggedInUser other = aMember();
+		String key = aScheduleOf(owner, aWorkflowOf(owner));
+		List<Document> before = scheduleDocuments();
+
+		MvcTestResult withoutAccess = write.send(mvc, other.sessionJwt(), key);
+
+		LoginRequests.assertProblem(withoutAccess, HttpStatus.NOT_FOUND, SCHEDULE_NOT_FOUND);
+		assertThat(scheduleDocuments()).as("the stored schedules").isEqualTo(before);
+		removeEachSchedule();
+		MvcTestResult ofAnUnknownKey = write.send(mvc, other.sessionJwt(), key);
+		LoginRequests.assertProblem(ofAnUnknownKey, HttpStatus.NOT_FOUND, SCHEDULE_NOT_FOUND);
+		assertThat(LoginRequests.bodyOf(withoutAccess)).as("the body").isEqualTo(LoginRequests.bodyOf(ofAnUnknownKey));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@EnumSource
+	void writeGivesScheduleNotFoundWhenTheWorkflowOfTheScheduleIsMissing(ScheduleWrite write) {
+		LoggedInUser owner = aMember();
+		String workflow = aWorkflowOf(owner);
+		String key = aScheduleOf(owner, workflow);
+		assertThat(mongo.getCollection(StoredWorkflows.COLLECTION)
+			.deleteOne(new Document("_id", workflow))
+			.getDeletedCount()).as("the removed workflows").isEqualTo(1L);
+
+		MvcTestResult ofTheOwner = write.send(mvc, owner.sessionJwt(), key);
+		MvcTestResult ofTheTenantAdmin = write.send(mvc, anAdmin().sessionJwt(), key);
+
+		LoginRequests.assertProblem(ofTheOwner, HttpStatus.NOT_FOUND, SCHEDULE_NOT_FOUND);
+		LoginRequests.assertProblem(ofTheTenantAdmin, HttpStatus.NOT_FOUND, SCHEDULE_NOT_FOUND);
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@EnumSource
+	void writeGivesScheduleNotFoundAndChangesNothingWhenTheScheduleBelongsToAnotherTenant(ScheduleWrite write) {
+		LoggedInUser owner = aMember();
+		String key = aScheduleOf(owner, aWorkflowOf(owner));
+		assertThat(mongo.getCollection(SCHEDULES)
+			.updateMany(new Document(), new Document("$set", new Document("tenantId", "another-tenant")))
+			.getModifiedCount()).as("the schedules of the other tenant").isEqualTo(1L);
+		List<Document> before = scheduleDocuments();
+
+		MvcTestResult ofTheOwner = write.send(mvc, owner.sessionJwt(), key);
+		MvcTestResult ofTheTenantAdmin = write.send(mvc, anAdmin().sessionJwt(), key);
+
+		LoginRequests.assertProblem(ofTheOwner, HttpStatus.NOT_FOUND, SCHEDULE_NOT_FOUND);
+		LoginRequests.assertProblem(ofTheTenantAdmin, HttpStatus.NOT_FOUND, SCHEDULE_NOT_FOUND);
+		assertThat(scheduleDocuments()).as("the stored schedules").isEqualTo(before);
+	}
+
+	/// The session JWT stays valid after the delete, and the ACL entry for everyone still gives `edit`.
+	@ParameterizedTest(name = "{0}")
+	@EnumSource
+	void writeGivesStatus401WithoutABodyAndChangesNothingWhenTheSenderWasDeletedAfterItsLogin(ScheduleWrite write) {
+		LoggedInUser owner = aMember();
+		LoggedInUser sender = aMember();
+		String workflow = aWorkflowOf(owner);
+		share(owner, workflow, null, "edit");
+		String key = aScheduleOf(owner, workflow);
+		List<Document> before = scheduleDocuments();
+		delete(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), sender);
+
+		MvcTestResult response = write.send(mvc, sender.sessionJwt(), key);
+
+		assertThat(response).hasStatus(HttpStatus.UNAUTHORIZED).bodyText().isEmpty();
+		assertThat(scheduleDocuments()).as("the stored schedules").isEqualTo(before);
+	}
+
+	/// The session JWT of the sender has the role `ADMIN` until it expires.
+	@ParameterizedTest(name = "{0}, an ACL entry with edit: {1}")
+	@MethodSource("writesWithAndWithoutAnAclEntry")
+	void writeGivesAccessDeniedAndChangesNothingWhenOnlyTheSessionJwtHasTheRoleAdmin(ScheduleWrite write,
+			boolean shared) {
+		LoggedInUser owner = aMember();
+		LoggedInUser sender = anAdmin();
+		String workflow = aWorkflowOf(owner);
+		if (shared) {
+			share(owner, workflow, sender, "edit");
+		}
+		String key = aScheduleOf(owner, workflow);
+		List<Document> before = scheduleDocuments();
+		change(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), sender, NO_ADMIN_ROLE);
+
+		MvcTestResult response = write.send(mvc, sender.sessionJwt(), key);
+
+		LoginRequests.assertProblem(response, HttpStatus.FORBIDDEN, ACCESS_DENIED);
+		assertThat(scheduleDocuments()).as("the stored schedules").isEqualTo(before);
+	}
+
+	static Stream<Arguments> writesWithAndWithoutAnAclEntry() {
+		return eachWriteWith(false, true);
+	}
+
+	@ParameterizedTest(name = "{0}, the sender is the owner: {1}")
+	@MethodSource("writesOfTheOwnerAndOfAnEditor")
+	void writeGivesAccessDeniedAndChangesNothingWhenTheSenderIsLocked(ScheduleWrite write, boolean senderIsTheOwner) {
+		LoggedInUser owner = aMember();
+		LoggedInUser editor = aMember();
+		String workflow = aWorkflowOf(owner);
+		share(owner, workflow, editor, "edit");
+		String key = aScheduleOf(owner, workflow);
+		List<Document> before = scheduleDocuments();
+		LoggedInUser sender = senderIsTheOwner ? owner : editor;
+		change(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), sender, LOCK);
+
+		MvcTestResult response = write.send(mvc, sender.sessionJwt(), key);
+
+		LoginRequests.assertProblem(response, HttpStatus.FORBIDDEN, ACCESS_DENIED);
+		assertThat(scheduleDocuments()).as("the stored schedules").isEqualTo(before);
+	}
+
+	@ParameterizedTest(name = "{0}, the sender is the owner: {1}")
+	@MethodSource("writesOfTheOwnerAndOfAnEditor")
+	void writeGivesAccessDeniedAndChangesNothingWhenTheSenderIsLockedBeforeTheWrite(ScheduleWrite write,
+			boolean senderIsTheOwner) {
+		LoggedInUser owner = aMember();
+		LoggedInUser editor = aMember();
+		String defaultAdmin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		String workflow = aWorkflowOf(owner);
+		share(owner, workflow, editor, "edit");
+		String key = aScheduleOf(owner, workflow);
+		List<Document> before = scheduleDocuments();
+		LoggedInUser sender = senderIsTheOwner ? owner : editor;
+		AtomicBoolean otherWrite = afterTheFirstExamination(() -> change(defaultAdmin, sender, LOCK));
+
+		MvcTestResult response = write.send(mvc, sender.sessionJwt(), key);
+
+		assertThat(otherWrite).as("the other write ran").isTrue();
+		LoginRequests.assertProblem(response, HttpStatus.FORBIDDEN, ACCESS_DENIED);
+		assertThat(scheduleDocuments()).as("the stored schedules").isEqualTo(before);
+	}
+
+	static Stream<Arguments> writesOfTheOwnerAndOfAnEditor() {
+		return eachWriteWith(true, false);
+	}
+
+	@ParameterizedTest(name = "{0}, {1}")
+	@MethodSource("writesWithTheLevelAfterTheLoss")
+	void writeChangesNothingWhenTheSenderLosesEditBeforeTheWrite(ScheduleWrite write, String newLevel,
+			HttpStatus status, String code) {
+		LoggedInUser owner = aMember();
+		LoggedInUser editor = aMember();
+		String workflow = aWorkflowOf(owner);
+		share(owner, workflow, editor, "edit");
+		String key = aScheduleOf(owner, workflow);
+		List<Document> before = scheduleDocuments();
+		AtomicBoolean otherWrite = afterTheFirstExamination(() -> share(owner, workflow, editor, newLevel));
+
+		MvcTestResult response = write.send(mvc, editor.sessionJwt(), key);
+
+		assertThat(otherWrite).as("the other write ran").isTrue();
+		write.assertRefused(response, status, code, key);
+		assertThat(scheduleDocuments()).as("the stored schedules").isEqualTo(before);
+	}
+
+	static Stream<Arguments> writesWithTheLevelAfterTheLoss() {
+		return Stream.of(ScheduleWrite.values())
+			.flatMap(write -> Stream.of(arguments(write, "view", HttpStatus.FORBIDDEN, ACCESS_DENIED),
+					arguments(write, "none", HttpStatus.NOT_FOUND, SCHEDULE_NOT_FOUND)));
+	}
+
+	/// The other write waits for the examination of the 2 workflows. Thus the test also fails when core writes 1
+	/// schedule before it examines the workflow of the other one.
+	@ParameterizedTest(name = "{0}, the workflow of the first key: {1}")
+	@MethodSource("writesOfAListWithTheLostWorkflow")
+	void writeChangesNoScheduleOfTheListWhenTheSenderLosesEditOn1Of2WorkflowsBeforeTheWrite(ScheduleWrite write,
+			boolean ofTheFirstKey) {
+		LoggedInUser owner = aMember();
+		LoggedInUser editor = aMember();
+		String first = aWorkflowOf(owner);
+		String second = aWorkflowOf(owner, "Sync orders");
+		share(owner, first, editor, "edit");
+		share(owner, second, editor, "edit");
+		String firstKey = aScheduleOf(owner, first);
+		String secondKey = aScheduleOf(owner, second);
+		List<Document> before = scheduleDocuments();
+		String lost = ofTheFirstKey ? first : second;
+		AtomicBoolean otherWrite = OtherWrite.afterExaminations(workflows, 1,
+				() -> share(owner, lost, editor, "view"), first, second);
+
+		MvcTestResult response = write.send(mvc, editor.sessionJwt(), firstKey, secondKey);
+
+		assertThat(otherWrite).as("the other write ran").isTrue();
+		write.assertRefused(response, HttpStatus.FORBIDDEN, ACCESS_DENIED, ofTheFirstKey ? firstKey : secondKey);
+		assertThat(scheduleDocuments()).as("the stored schedules").isEqualTo(before);
+	}
+
+	static Stream<Arguments> writesOfAListWithTheLostWorkflow() {
+		return Stream.of(ScheduleWrite.SWITCH_LIST, ScheduleWrite.DELETE_LIST)
+			.flatMap(write -> Stream.of(true, false).map(ofTheFirstKey -> arguments(write, ofTheFirstKey)));
+	}
+
+	private static Stream<Arguments> eachWriteWith(Object... values) {
+		return Stream.of(ScheduleWrite.values())
+			.flatMap(write -> Stream.of(values).map(value -> arguments(write, value)));
+	}
+
 	private AtomicBoolean afterTheFirstExamination(Runnable otherWrite) {
-		AtomicBoolean done = new AtomicBoolean();
-		willAnswer(invocation -> {
-			Object found = invocation.callRealMethod();
-			if (done.compareAndSet(false, true)) {
-				CompletableFuture.runAsync(otherWrite).join();
-			}
-			return found;
-		}).given(workflows).find(any(), any(), any());
-		return done;
+		return OtherWrite.afterExaminations(workflows, 1, otherWrite);
 	}
 
 	private MvcTestResult make(LoggedInUser sender, String workflow, String cron) {
@@ -341,12 +627,30 @@ class ScheduleAccessIntegrationTest {
 		return ScheduleRequests.read(mvc, reader.sessionJwt(), key);
 	}
 
+	private String aScheduleOf(LoggedInUser owner, String workflow) {
+		return ScheduleRequests.keyOf(make(owner, workflow, EACH_NIGHT));
+	}
+
 	private long storedSchedules() {
 		return mongo.getCollection(SCHEDULES).countDocuments();
 	}
 
+	private long schedulesThatAreOn() {
+		return mongo.getCollection(SCHEDULES).countDocuments(new Document("enabled", true));
+	}
+
+	private List<Document> scheduleDocuments() {
+		return mongo.getCollection(SCHEDULES).find().sort(new Document("_id", 1)).into(new ArrayList<>());
+	}
+
 	private String aWorkflowOf(LoggedInUser owner) {
-		String workflow = WorkflowFixture.withSettings("{ \"timeZone\": \"Europe/Berlin\" }").toString();
+		return aWorkflowOf(owner, "Sync tickets");
+	}
+
+	private String aWorkflowOf(LoggedInUser owner, String name) {
+		String workflow = WorkflowFixture.withSettings("{ \"timeZone\": \"Europe/Berlin\" }")
+			.put("name", name)
+			.toString();
 		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(), workflow));
 	}
 

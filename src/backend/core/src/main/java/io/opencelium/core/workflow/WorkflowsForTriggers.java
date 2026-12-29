@@ -1,5 +1,6 @@
 package io.opencelium.core.workflow;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -15,6 +16,10 @@ public interface WorkflowsForTriggers {
 	/// `needed` throws the refusal of the access control, which the caller must not catch. Above `VIEW`, the
 	/// self-host mode also reads the sender from the database. Ask again directly before a write.
 	Optional<WorkflowForTrigger> find(UserPrincipal sender, String key, AccessLevel needed);
+
+	/// Before it gives `Permitted`, this examines the sender the same as [#find], with the same exceptions for a
+	/// deleted and a locked sender. Ask again directly before a write.
+	WorkflowsByKey findByKeys(UserPrincipal sender, Collection<String> keys, AccessLevel needed);
 
 	/// Only for a read: each access level counts, also `VIEW`, and nothing examines if the sender still exists. The rule
 	/// "tenant admin" adds no workflow here, the same as in the list of the workflows.

@@ -1,5 +1,6 @@
 package io.opencelium.core.workflow.store;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
@@ -12,6 +13,7 @@ import io.opencelium.common.acl.AccessRule;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.workflow.WorkflowForTrigger;
+import io.opencelium.core.workflow.WorkflowsByKey;
 import io.opencelium.core.workflow.WorkflowsForTriggers;
 import io.opencelium.core.workflow.settings.AppliedSettingsService;
 
@@ -36,6 +38,11 @@ final class StoredWorkflowsForTriggers implements WorkflowsForTriggers {
 		return workflows.findTriggerFactsWithAccessByKey(sender.userId(), key)
 			.flatMap(stored -> require(sender, stored.rule(), needed)
 				.map(level -> forTrigger(stored, appliedSettings.timeZones(), level)));
+	}
+
+	@Override
+	public WorkflowsByKey findByKeys(UserPrincipal sender, Collection<String> keys, AccessLevel needed) {
+		throw new UnsupportedOperationException();
 	}
 
 	@Override
