@@ -124,7 +124,7 @@ public final class MasterKeyStep implements SetupStep {
 		boolean fromVariable = keyVariable.isPresent() || fileVariable.isPresent();
 		// A variable answers the question, so a setup file without the key is no missing value in batch mode.
 		Optional<String> word = fromVariable && values.fromFile(ValueKey.MASTER_KEY).isEmpty() ? Optional.empty()
-				: values.given(question(), value -> wordProblem(value, dataKeys, keep, keyVariable),
+				: values.given(question(), value -> wordProblem(value, dataKeys, keep, keyVariable, context),
 						UnaryOperator.identity(), prompter);
 		if (word.isPresent()) {
 			fromWord(word.get(), keep, dataDirKey, fileVariable, context, prompter);
@@ -225,7 +225,8 @@ public final class MasterKeyStep implements SetupStep {
 					return;
 				}
 				case KEY_FILE -> {
-					String path = prompter.text("Key file", KEY_FILE_HELP, "", this::keyFileProblem);
+					String path = prompter.text("Key file", KEY_FILE_HELP, "",
+							answer -> keyFileProblem(answer, context));
 					keyFile(keyFilePath(path), context);
 					return;
 				}
@@ -259,7 +260,8 @@ public final class MasterKeyStep implements SetupStep {
 	 * {@code generate} cannot occur while the guard runs first. It stays for the same reason as the check in
 	 * {@link #menu}.
 	 */
-	private Optional<String> wordProblem(String word, boolean dataKeys, boolean keep, Optional<String> keyVariable) {
+	private Optional<String> wordProblem(String word, boolean dataKeys, boolean keep, Optional<String> keyVariable,
+			SetupContext context) {
 		if (keyVariable.isPresent() && !word.equals(ENV)) {
 			return Optional.of(VARIABLE + " is set in the environment of this setup, and the start takes the master key"
 					+ " from it; use " + ENV + ", or unset the variable.");
@@ -272,12 +274,12 @@ public final class MasterKeyStep implements SetupStep {
 					: Optional.empty();
 		}
 		if (word.startsWith(FILE_PREFIX)) {
-			return keyFileProblem(word.substring(FILE_PREFIX.length()));
+			return keyFileProblem(word.substring(FILE_PREFIX.length()), context);
 		}
 		return Optional.of("The value is not one of: " + GENERATE + ", " + ENV + ", " + FILE_PREFIX + "<path>.");
 	}
 
-	private Optional<String> keyFileProblem(String value) {
+	private Optional<String> keyFileProblem(String value, SetupContext context) {
 		if (value.isEmpty()) {
 			return Optional.of("Please type the path of the key file.");
 		}
@@ -285,7 +287,9 @@ public final class MasterKeyStep implements SetupStep {
 			return Optional.of("This is a master key, not the path of a key file. Type the path of the file.");
 		}
 		try {
-			return RootKeyResolver.fileProblem(keyFilePath(value));
+			Path file = keyFilePath(value);
+			return RootKeyResolver.fileProblem(file)
+					.or(() -> guard.keyFileProblem(context.mongoConnection(), file));
 		}
 		catch (InvalidPathException ex) {
 			return Optional.of("This is not a valid path: " + ex.getReason() + ".");

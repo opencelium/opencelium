@@ -24,6 +24,8 @@ import io.opencelium.core.setup.values.EnvironmentSnapshot;
 
 public final class MasterKeyGuard {
 
+	private static final String KEY_FILE_VARIABLE = "OPENCELIUM_MASTERKEYFILE";
+
 	private final Function<MongoConnection, Optional<String>> ping;
 
 	private final BiFunction<MongoConnection, RootKeyResolver, StoredDataKeys> storedDataKeys;
@@ -43,29 +45,74 @@ public final class MasterKeyGuard {
 			throw unreadable(connection, cause);
 		});
 		RootKeyResolver masterKey = masterKey(dataDir, environment);
-		probe(masterKey);
-		StoredDataKeys dataKeys;
+		Optional<RootKeySource> found = probe(masterKey);
+		Path dataDirKey = dataDir.resolve(RootKeyResolver.DATA_DIR_FILE_NAME);
+		return switch (check(connection, masterKey)) {
+			case NONE -> false;
+			case READABLE -> true;
+			case NO_MASTER_KEY -> throw noMasterKey(connection, dataDirKey);
+			case OTHER_MASTER_KEY -> throw otherMasterKey(connection, place(found, dataDirKey, environment));
+			case DAMAGED -> throw damaged(connection);
+		};
+	}
+
+	Optional<String> keyFileProblem(MongoConnection connection, Path file) {
+		var masterKey = new RootKeyResolver(DeploymentMode.SELF_HOST, name -> null, Optional.of(file), file.getParent(),
+				new RootKeyGenerator());
+		return check(connection, masterKey) == StoredDataKeys.OTHER_MASTER_KEY
+				? Optional.of(cannotDecrypt(file.toString(), connection) + " Give the file of the original master key.")
+				: Optional.empty();
+	}
+
+	private StoredDataKeys check(MongoConnection connection, RootKeyResolver masterKey) {
 		try {
-			dataKeys = storedDataKeys.apply(connection, masterKey);
+			return storedDataKeys.apply(connection, masterKey);
 		}
 		catch (MongoException ex) {
 			// Not the driver's message: it can quote the connection string.
 			throw unreadable(connection, ex.getClass().getSimpleName());
 		}
-		if (dataKeys == StoredDataKeys.NO_MASTER_KEY) {
-			Path dataDirKey = dataDir.resolve(RootKeyResolver.DATA_DIR_FILE_NAME);
-			throw SetupFailedException.failure(KeyStartupException.RESTORE_OR_RESET, "", "MongoDB at "
-					+ connection.redacted() + " holds encrypted data keys, but no master key was found: "
-					+ RootKeyResolver.ENV_VARIABLE + " is not set, and " + dataDirKey + " does not exist. Set "
-					+ RootKeyResolver.ENV_VARIABLE + " to the original master key, or copy the original key file to "
-					+ dataDirKey + ", also when this installation named the key file in its configuration. Then run the"
-					+ " setup again. The setup generates no new master key: a new key cannot read the stored secrets.");
-		}
-		return dataKeys != StoredDataKeys.NONE;
 	}
 
-	Optional<String> keyFileProblem(MongoConnection connection, Path file) {
-		return Optional.empty();
+	private static SetupFailedException noMasterKey(MongoConnection connection, Path dataDirKey) {
+		return SetupFailedException.failure(KeyStartupException.RESTORE_OR_RESET, "", "The "
+				+ database(connection) + " holds encrypted data keys, but no master key was found: "
+				+ RootKeyResolver.ENV_VARIABLE + " is not set, and " + dataDirKey + " does not exist. Set "
+				+ RootKeyResolver.ENV_VARIABLE + " to the original master key, or copy the original key file to "
+				+ dataDirKey + ", also when this installation named the key file in its configuration. Then run the"
+				+ " setup again. The setup generates no new master key: a new key cannot read the stored secrets.");
+	}
+
+	private static SetupFailedException otherMasterKey(MongoConnection connection, String place) {
+		return SetupFailedException.failure(KeyStartupException.RESTORE_OR_RESET, "", cannotDecrypt(place, connection)
+				+ " If this is the wrong database, run the setup again with the correct one. If not, give the original"
+				+ " master key in only 1 variable, and remove the other one: " + RootKeyResolver.ENV_VARIABLE
+				+ " with the master key, or " + KEY_FILE_VARIABLE + " with the path of its file. Then run the setup"
+				+ " again. The setup wrote nothing.");
+	}
+
+	private static SetupFailedException damaged(MongoConnection connection) {
+		return SetupFailedException.failure("The oldest data key in the " + database(connection) + " is damaged, so"
+				+ " OpenCelium cannot decrypt the stored credentials. Restore the collection '"
+				+ WrappedDekProbe.COLLECTION + "' from a database backup, then run the setup again.");
+	}
+
+	private static String cannotDecrypt(String place, MongoConnection connection) {
+		return "The master key in " + place + " cannot decrypt the data keys in the " + database(connection) + ".";
+	}
+
+	/** With the name: {@code spring.mongodb.database} wins over the path of the URI, which can also be absent. */
+	private static String database(MongoConnection connection) {
+		return "database '" + connection.databaseName() + "' of MongoDB at " + connection.redacted();
+	}
+
+	private static String place(Optional<RootKeySource> found, Path dataDirKey, EnvironmentSnapshot environment) {
+		return switch (found.orElseThrow()) {
+			case ENV -> "the variable " + RootKeyResolver.ENV_VARIABLE;
+			case FILE -> environment.value(OpenCeliumProperties.MASTER_KEY_FILE)
+					.map(file -> file.text() + " (from " + file.variable() + ")").orElseThrow();
+			case DATA_DIR, GENERATED -> dataDirKey.toString();
+		};
 	}
 
 	private static RootKeyResolver masterKey(Path dataDir, EnvironmentSnapshot environment) {
