@@ -29,8 +29,8 @@ import io.opencelium.execution.path.Pauses;
 public final class Flow {
 
 	/**
-	 * All runs share the connections and the memory of the application. An IF with a script counts too, because it
-	 * holds the values of its inputs while it waits for the script engine.
+	 * All runs share the connections and the memory of the application. An IF or a LOOP with a script counts
+	 * too, because it holds the values of its inputs while it waits for the script engine.
 	 */
 	private static final int MAX_OPEN_NODES = 20;
 
@@ -207,19 +207,29 @@ public final class Flow {
 
 	private boolean executeLoop(OrderEntry.Loop loop, CurrentRounds around, Pauses pauses) {
 		String alias = loop.alias();
-		reports.nodeStarted(run, alias, around);
-		switch (startOf(alias, around)) {
-			case LoopStart.Rounds rounds -> {
-				reports.loopHasRounds(run, alias, around, rounds.number());
-				boolean complete = executeRounds(loop, rounds, around, pauses);
-				loops.ended(alias, around.numbers());
-				reportTheEnd(alias, complete ? NodeEndState.DONE : NodeEndState.STOPPED, null, around);
-				return complete;
-			}
-			case LoopStart.Failed(List<ReportedError> errors) -> fail(alias, null, errors, around);
-			case LoopStart.Stopped() -> endWithoutAResult(alias, null, around);
+		Optional<LoopStart.Rounds> rounds = loops.runsAScript(alias)
+				? inAPlace(() -> roundsOf(alias, around), Optional.empty()) : roundsOf(alias, around);
+		if (rounds.isEmpty()) {
+			return false;
 		}
-		return false;
+		boolean complete = executeRounds(loop, rounds.get(), around, pauses);
+		loops.ended(alias, around.numbers());
+		reportTheEnd(alias, complete ? NodeEndState.DONE : NodeEndState.STOPPED, null, around);
+		return complete;
+	}
+
+	/** Empty without a list, and not 0 rounds: a list without an element is a usual result. */
+	private Optional<LoopStart.Rounds> roundsOf(String loop, CurrentRounds around) {
+		reports.nodeStarted(run, loop, around);
+		switch (startOf(loop, around)) {
+			case LoopStart.Rounds rounds -> {
+				reports.loopHasRounds(run, loop, around, rounds.number());
+				return Optional.of(rounds);
+			}
+			case LoopStart.Failed(List<ReportedError> errors) -> fail(loop, null, errors, around);
+			case LoopStart.Stopped() -> endWithoutAResult(loop, null, around);
+		}
+		return Optional.empty();
 	}
 
 	private boolean executeRounds(OrderEntry.Loop loop, LoopStart.Rounds rounds, CurrentRounds around, Pauses pauses) {

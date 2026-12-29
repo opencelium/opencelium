@@ -15,15 +15,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WLO-02, and WLO-06 for an open request in another round. **Status:** done
 
 ## Task 4: feat(execution): use a script as the items of a loop
-- **Criteria:** WLO-04 and WLO-05, for a script as `items`
-- **Read:** plan: Modules and packages, Interfaces and contracts, Definition of done; architecture: 3.3, decisions 71, 80; workflows-scripts-run spec: the results of a script
-- **Function:** A script gives the list of a LOOP. The code `script-not-supported` stays only for an installation without a script engine. The PR changes the sentences on a LOOP in the workflows-scripts-run spec.
-- **Tests:** `LoopScriptActionTest`, `RunLoopScriptTest`, `RunScriptPreparationTest`, `OpenNodesTest` (unit); `RunLoopIntegrationTest`, `RunScriptIntegrationTest` (full application)
-- **Hand test:**
-  1. Save a LOOP with a script as `items` that returns only the open tickets.
-  2. Start the workflow and read its run record.
-  3. Change the script so that it returns a text, and start the workflow again.
-  4. The first run shows 1 round for each open ticket. The second run fails with `wrong-result` at the LOOP.
-- **Size:** approximately 300 lines
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** WLO-04, WLO-05, for a script as `items`. **Status:** done

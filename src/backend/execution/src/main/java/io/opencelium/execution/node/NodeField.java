@@ -19,6 +19,8 @@ record NodeField(String pointer, String name) {
 
 	static final NodeField CONDITION = new NodeField("/condition", "condition");
 
+	static final NodeField ITEMS = new NodeField("/items", "field items");
+
 	static final NodeField INPUTS = new NodeField("/inputs", "inputs");
 
 	/** Its error has the path of the node, because the code is not the only possible cause. */

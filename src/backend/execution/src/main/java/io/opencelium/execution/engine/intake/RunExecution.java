@@ -25,6 +25,7 @@ import io.opencelium.execution.engine.flow.StopSign;
 import io.opencelium.execution.engine.shared.InternalErrors;
 import io.opencelium.execution.node.ConditionScriptAction;
 import io.opencelium.execution.node.IncorrectNode;
+import io.opencelium.execution.node.LoopScriptAction;
 import io.opencelium.execution.node.NodeAction;
 import io.opencelium.execution.node.NodeInput;
 import io.opencelium.execution.node.NodeSecrets;
@@ -69,7 +70,7 @@ public final class RunExecution {
 					new RunConnectors(message, opened.key(), clock));
 			Map<String, ReadyScript> readyScripts = scriptNodesOf(workflow, inputs, scripts);
 			Map<String, ReadyCondition> conditions = conditionsOf(workflow, inputs, scripts);
-			Map<String, ReadyItems> items = itemsOf(workflow);
+			Map<String, ReadyItems> items = itemsOf(workflow, inputs, scripts);
 			try (ExecutionData data = new ExecutionData(evaluations, startOf(message, inputs.pathLimits(), workflow,
 					referencesOf(ready, readyScripts, conditions, items), secrets))) {
 				if (stop.isSet()) {
@@ -170,20 +171,26 @@ public final class RunExecution {
 		return new ReadyCondition.OfExpression(preparedOf(text, node.alias()), node.pathOfTheCondition());
 	}
 
-	private static Map<String, ReadyItems> itemsOf(List<WorkflowNode> workflow) {
+	private Map<String, ReadyItems> itemsOf(List<WorkflowNode> workflow, NodeInputs inputs,
+			Optional<ScriptRunner> scripts) {
 		Map<String, ReadyItems> items = new HashMap<>();
+		Optional<LoopScriptAction> action = scripts.map(runner -> new LoopScriptAction(calculation, runner));
 		Pauses pauses = new Pauses();
 		for (WorkflowNode node : workflow) {
 			if (node.type() == NodeType.LOOP) {
-				if (!(node.items() instanceof String text)) {
-					throw notFoundInTheExamination(node.alias());
-				}
-				items.put(node.alias(), new ReadyItems(preparedOf(text, node.alias()), node.pathOfTheItems(),
-						node.concurrency()));
+				items.put(node.alias(), itemsOf(node, inputs, action));
 			}
 			pauses.letOtherRunsWork();
 		}
 		return items;
+	}
+
+	private static ReadyItems itemsOf(WorkflowNode node, NodeInputs inputs, Optional<LoopScriptAction> action) {
+		if (!(node.items() instanceof String text)) {
+			LoopScriptAction ofTheRun = action.orElseThrow(() -> notFoundInTheExamination(node.alias()));
+			return new ReadyItems.OfScript(ofTheRun.prepare(inputs.of(node)), ofTheRun, node.concurrency());
+		}
+		return new ReadyItems.OfExpression(preparedOf(text, node.alias()), node.pathOfTheItems(), node.concurrency());
 	}
 
 	private static PreparedExpression preparedOf(String expression, String alias) {
@@ -205,7 +212,7 @@ public final class RunExecution {
 		ready.forEach((alias, node) -> references.put(alias, node.prepared().references()));
 		scripts.forEach((alias, script) -> references.put(alias, script.prepared().references()));
 		conditions.forEach((alias, condition) -> references.put(alias, condition.references()));
-		items.forEach((alias, ofTheLoop) -> references.put(alias, ofTheLoop.expression().references()));
+		items.forEach((alias, ofTheLoop) -> references.put(alias, ofTheLoop.references()));
 		return references;
 	}
 

@@ -291,6 +291,11 @@ final class NodeErrors {
 				"Return true or false in the code in the workflow. A text, a number or null is no such value.");
 	}
 
+	void scriptWithoutAList(NodeField script) {
+		add(script, NodeErrorCode.WRONG_RESULT, "did not return a list or null.",
+				"Return a list in the code in the workflow. An empty list or null gives a loop without a round.");
+	}
+
 	void scriptWithATooLargeValue(NodeField script) {
 		add(script, NodeErrorCode.ABOVE_LIMIT,
 				"gave a value with too many levels of objects and lists or with a number of too many digits, or a value that"

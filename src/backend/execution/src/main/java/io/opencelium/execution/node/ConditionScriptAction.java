@@ -3,11 +3,9 @@ package io.opencelium.execution.node;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Supplier;
 
 import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.ocel.RunValues;
-import io.opencelium.execution.script.ScriptForm;
 import io.opencelium.execution.script.ScriptOutcome;
 import io.opencelium.execution.script.ScriptRunner;
 
@@ -27,32 +25,25 @@ public final class ConditionScriptAction {
 	}
 
 	public PreparedConditionScript prepare(NodeInput node) {
-		Supplier<IllegalArgumentException> refusal = () -> new IllegalArgumentException(
-				"The engine cannot run the condition of the node " + node.alias() + " as a script.");
-		OpenValueReader reader = new OpenValueReader(node.secretVariables(), false);
-		if (!(reader.read(node.node().get(PlacedText.CONDITION), NodeField.CONDITION,
-				refusal) instanceof OpenValue.OfScript script)) {
-			throw refusal.get();
-		}
-		return new PreparedConditionScript(node.alias(), node.path(), script, node.calculationLimits());
+		return new PreparedConditionScript(BlockScript.in(node, PlacedText.CONDITION, NodeField.CONDITION));
 	}
 
-	public ConditionScriptResult execute(PreparedConditionScript condition, List<Integer> round, RunValues values) {
+	public ConditionScriptResult execute(PreparedConditionScript prepared, List<Integer> round, RunValues values) {
+		BlockScript condition = prepared.condition();
 		NodeErrors errors = new NodeErrors(condition.alias(), condition.path(), round);
 		RunFill run = new RunFill(condition.alias(), values, calculation, condition.limits(), Set.of());
-		OpenValue.OfScript script = condition.script();
-		Map<String, Object> inputs = ScriptInputs.filled(script.inputs(), run, errors);
+		Map<String, Object> inputs = ScriptInputs.filled(condition.script().inputs(), run, errors);
 		if (errors.isEmpty()) {
-			NodeField place = script.place().inside(ScriptForm.KEY).asField();
-			switch (scripts.run(script.code(), inputs)) {
+			switch (scripts.run(condition.script().code(), inputs)) {
 				case ScriptOutcome.Returned(String json) when json.equals(TRUE) -> {
 					return new ConditionScriptResult.TruthValue(true);
 				}
 				case ScriptOutcome.Returned(String json) when json.equals(FALSE) -> {
 					return new ConditionScriptResult.TruthValue(false);
 				}
-				case ScriptOutcome.Returned _, ScriptOutcome.WrongResult _ -> errors.scriptWithoutATruthValue(place);
-				case ScriptOutcome.NoValue reason -> errors.scriptWithoutAValue(place, reason);
+				case ScriptOutcome.Returned _, ScriptOutcome.WrongResult _ ->
+					errors.scriptWithoutATruthValue(condition.place());
+				case ScriptOutcome.NoValue reason -> errors.scriptWithoutAValue(condition.place(), reason);
 			}
 		}
 		return new IncorrectNode(errors.list());
