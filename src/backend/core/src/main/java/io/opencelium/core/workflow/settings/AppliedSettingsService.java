@@ -2,6 +2,8 @@ package io.opencelium.core.workflow.settings;
 
 import java.time.ZoneId;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.shared.AppliedSettings;
@@ -30,7 +32,7 @@ public class AppliedSettingsService {
 	 * applied settings of 1 response must agree.
 	 */
 	public AdminSettings adminSettings() {
-		return new AdminSettings(settings.text(WorkflowSettingsConfig.TIME_ZONE).orElse(null),
+		return new AdminSettings(timeZoneOfTenant(),
 				settings.integer(AdminSettings.MAX_DURATION_HOURS),
 				settings.truthValue(AdminSettings.FULL_LOG_PERMITTED),
 				settings.integer(AdminSettings.MAX_FULL_LOGS));
@@ -42,7 +44,15 @@ public class AppliedSettingsService {
 				secondStart(choices.secondStart()), fullLog(choices.fullLog(), admin));
 	}
 
-	private String timeZone(String choice, String ofTenant) {
+	public String timeZone(@Nullable String choice) {
+		return timeZone(choice, timeZoneOfTenant());
+	}
+
+	private @Nullable String timeZoneOfTenant() {
+		return settings.text(WorkflowSettingsConfig.TIME_ZONE).orElse(null);
+	}
+
+	private String timeZone(@Nullable String choice, @Nullable String ofTenant) {
 		if (choice != null) {
 			return choice;
 		}
