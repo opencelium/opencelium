@@ -20,7 +20,7 @@ Each endpoint of this feature reads and writes only the connectors of the curren
 1. In `values`, a text replaces the value of that item. `null` removes it.
 2. Each item that the body does not name keeps its value.
 3. After the change, the value rules of the connectors spec apply to all values.
-4. A value in the secret storage stays in the secret storage. The value of an item that the invoker marks as `protected` moves into it. A new text follows the access of its item.
+4. A value in the secret storage stays in the secret storage. The value of an item that the invoker marks as `protected` moves into it. A new text follows the access of its item. For a value in the secret storage, the text `****` gets the status code 400, also when the invoker marks its item as `public`.
 5. Core deletes each replaced or removed `protected` value from the secret storage. It also removes each value of an item that the invoker does not accept.
 6. A change of the values needs the access level `view` on the invoker, the same as a make. Without it, the status code is 404.
 7. For `tlsCertificateCheck`, `null` gives the default. A change to `false` writes the application log line of the connectors spec. The line also has the username of the sender.

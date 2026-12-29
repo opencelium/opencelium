@@ -52,7 +52,7 @@ public enum ConnectorError {
 					+ " item."),
 
 	NO_ADDRESS(HttpStatus.CONFLICT, "no-address",
-			"The URL of the request of the test has no address, so core sends no request."),
+			"The URL of a request of the test has no address, so core does not send this request."),
 
 	NEW_ADDRESS(HttpStatus.CONFLICT, "new-address",
 			"The address of the request of the test is not an accepted address of the connector, so core sends no"

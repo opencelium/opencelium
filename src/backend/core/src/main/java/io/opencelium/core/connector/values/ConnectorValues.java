@@ -28,7 +28,8 @@ public final class ConnectorValues {
 		List<ValueError> errors = new ArrayList<>();
 		for (Map.Entry<String, ?> value : values.entrySet()) {
 			InvokerItem item = itemsByName.get(value.getKey());
-			ValueProblem problem = item == null ? ValueProblem.UNKNOWN_ITEM : problemOf(item, value.getValue());
+			ValueProblem problem = item == null ? ValueProblem.UNKNOWN_ITEM
+					: problemOf(item, value.getValue(), false);
 			if (problem != null) {
 				errors.add(new ValueError(value.getKey(), problem));
 			}
@@ -102,7 +103,7 @@ public final class ConnectorValues {
 		return new ShownValues(shown, missing);
 	}
 
-	static ValueProblem problemOf(InvokerItem item, Object value) {
+	static ValueProblem problemOf(InvokerItem item, Object value, boolean storedAsSecret) {
 		if (item.access() == ItemAccess.PRIVATE) {
 			return ValueProblem.PRIVATE_ITEM;
 		}
@@ -113,7 +114,8 @@ public final class ConnectorValues {
 			return ValueProblem.EMPTY_VALUE;
 		}
 		// A client that sends a read back must not replace the credential with the mask.
-		return item.access() == ItemAccess.PROTECTED && text.equals(MASK) ? ValueProblem.MASK_VALUE : null;
+		boolean shownAsMask = item.access() == ItemAccess.PROTECTED || storedAsSecret;
+		return shownAsMask && text.equals(MASK) ? ValueProblem.MASK_VALUE : null;
 	}
 
 }

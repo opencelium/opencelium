@@ -32,8 +32,8 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 				+ " or private item in its scheme, host or port gives no address. A change of the invoker keeps them, so"
 				+ " an address stays here when the invoker later marks its item as protected or private, or removes"
 				+ " it.") List<String> addresses,
-		@Schema(description = "The result of the last test of the connector: not-tested with null in the other 3"
-				+ " fields for a connector without a test result, and after a change of the values, of the proxy, of"
+		@Schema(description = "The result of the last test of the connector: not-tested with null in each other"
+				+ " field for a connector without a test result, and after a change of the values, of the proxy, of"
 				+ " the time limit, of the TLS certificate check or of the invoker. A change of the name or of the"
 				+ " description keeps the result.") TestResultResponse test,
 		@Schema(description = "The connector session: the status active with expiresAt, the first end of a lifetime"

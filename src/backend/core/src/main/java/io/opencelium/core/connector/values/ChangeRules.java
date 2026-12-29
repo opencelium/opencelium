@@ -22,7 +22,8 @@ final class ChangeRules {
 		List<ValueError> errors = new ArrayList<>();
 		Set<String> refusedEntries = new HashSet<>();
 		for (Map.Entry<String, ?> entry : body.entrySet()) {
-			ValueProblem problem = entryProblem(itemsByName.get(entry.getKey()), entry.getValue());
+			ValueProblem problem = entryProblem(itemsByName.get(entry.getKey()), entry.getValue(),
+					stored.secretItems().contains(entry.getKey()));
 			if (problem != null) {
 				errors.add(new ValueError(entry.getKey(), problem));
 				refusedEntries.add(entry.getKey());
@@ -66,14 +67,14 @@ final class ChangeRules {
 				: new ValueChange.Refused(errors);
 	}
 
-	private static ValueProblem entryProblem(InvokerItem item, Object value) {
+	private static ValueProblem entryProblem(InvokerItem item, Object value, boolean storedAsSecret) {
 		if (item == null) {
 			return ValueProblem.UNKNOWN_ITEM;
 		}
 		if (value == null && item.access() != ItemAccess.PRIVATE) {
 			return null;
 		}
-		return ConnectorValues.problemOf(item, value);
+		return ConnectorValues.problemOf(item, value, storedAsSecret);
 	}
 
 }
