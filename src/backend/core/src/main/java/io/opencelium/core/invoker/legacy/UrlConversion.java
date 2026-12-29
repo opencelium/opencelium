@@ -26,6 +26,8 @@ final class UrlConversion {
 
 	private static final char EQUALS = '=';
 
+	private static final char REPLACEMENT_CHARACTER = '\uFFFD';
+
 	private static final String ESCAPED_OPEN = "\\{";
 
 	private static final String ESCAPED_COLON = "\\:";
@@ -140,10 +142,11 @@ final class UrlConversion {
 
 	private void queryParameter(String pair) {
 		int equals = pair.indexOf(EQUALS);
-		String name = equals < 0 ? pair : pair.substring(0, equals);
-		if (name.isEmpty()) {
+		String oldName = equals < 0 ? pair : pair.substring(0, equals);
+		if (oldName.isEmpty()) {
 			return;
 		}
+		String name = queryName(oldName);
 		String value = equals < 0 ? "" : queryValue(pair.substring(equals + 1));
 		long markup = value.isEmpty() ? QUERY_MARKUP : QUERY_MARKUP_WITH_VALUE;
 		if (limit.add(markup + SizeLimit.bytesOf(name) + SizeLimit.bytesOf(value))) {
@@ -158,14 +161,21 @@ final class UrlConversion {
 			.build();
 	}
 
+	/** A name has no placeholders in the invoker format, so a brace in it gets no backslash. */
+	private static String queryName(String old) {
+		String decoded = decoded(old);
+		return decoded != null ? decoded : old;
+	}
+
 	private String queryValue(String old) {
 		String decoded = BraceEscape.escaped(old, itemNames, UrlConversion::decoded);
 		return decoded != null ? decoded : BraceEscape.escaped(old, itemNames);
 	}
 
 	/**
-	 * A plus sign must stay, but {@code URLDecoder} reads it as a space. A value with a character that XML 1.0 cannot
-	 * hold stays encoded, because core could not write the invoker file.
+	 * A plus sign must stay, but {@code URLDecoder} reads it as a space. For bytes that are not UTF-8 it gives U+FFFD
+	 * without an error, and the character would be lost. A text with a character that XML 1.0 cannot hold stays encoded,
+	 * because core could not write the invoker file.
 	 */
 	private static String decoded(String text) {
 		if (text.indexOf('%') < 0) {
@@ -178,7 +188,7 @@ final class UrlConversion {
 		catch (IllegalArgumentException incorrectSequence) {
 			return null;
 		}
-		return XmlCharacters.holdsOnly(decoded) ? decoded : null;
+		return decoded.indexOf(REPLACEMENT_CHARACTER) < 0 && XmlCharacters.holdsOnly(decoded) ? decoded : null;
 	}
 
 	private static int queryStart(String text) {

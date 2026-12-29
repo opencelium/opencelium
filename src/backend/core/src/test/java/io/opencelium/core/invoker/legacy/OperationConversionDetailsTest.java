@@ -2,6 +2,7 @@ package io.opencelium.core.invoker.legacy;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -34,10 +35,6 @@ import static org.mockito.Mockito.mock;
  * step reference: the text of the item stays, and no operation becomes an authentication step. A pair
  * <code>{a:b}</code> in it follows the pair rule of the items. When 2 operations have the name of a reference, the
  * first one is the authentication step.</li>
- * <li>The decoding of the value of a query pair replaces each {@code %} sequence and keeps a {@code +}. A value with a
- * {@code %} that does not start 2 hexadecimal digits keeps its whole old text, and so does a value whose decoded text
- * has a character that XML 1.0 cannot hold. A brace that the decoding gives is a character and no placeholder. A pair
- * without a name gives no parameter.</li>
  * <li>A path parameter that the path names 2 times is 1 parameter, and 1 endpoint gives 1 warning
  * {@code path-parameter-renamed}, also for 2 renamed names.</li>
  * <li>A header that no request can have stays as it is, so that the check names it.</li>
@@ -72,6 +69,14 @@ class OperationConversionDetailsTest {
 	 * that starts at {@code _2} again for each name needs about 1.25 × 10⁹ tries for this number.
 	 */
 	private static final int LONG_NAMES = 50_000;
+
+	private static final int ENCODED_NAMES = 2_000;
+
+	/**
+	 * Between the bytes of {@value #ENCODED_NAMES} parameter elements with the name {@code %C3%A4} (33 bytes each) and
+	 * with its decoded name (29 bytes each).
+	 */
+	private static final long ENCODED_NAMES_LIMIT = 62_000;
 
 	/** The characters of the last 3 characters of a long operation name: 62³ = 238,328 different endings. */
 	private static final String NAME_END_CHARACTERS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -151,7 +156,68 @@ class OperationConversionDetailsTest {
 				arguments("an encoded opening brace without a closing brace", "%7Bx", "\\{x"),
 				arguments("an encoded NUL character", "a%00b", "a%00b"),
 				arguments("an encoded control character", "%1F", "%1F"),
-				arguments("an encoded U+FFFF", "%EF%BF%BF", "%EF%BF%BF"));
+				arguments("an encoded U+FFFF", "%EF%BF%BF", "%EF%BF%BF"),
+				arguments("an encoded character in UTF-8", "M%C3%A4rz", "M\u00e4rz"),
+				arguments("an encoded character in ISO-8859-1", "M%E4rz", "M%E4rz"),
+				arguments("a UTF-8 character without its last byte", "a%C3", "a%C3"),
+				arguments("an encoded U+FFFD", "%EF%BF%BD", "%EF%BF%BD"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("queryNames")
+	void convertGivesTheQueryParameterItsNameWhenTheQueryNameHasARule(String rule, String oldName, String name) {
+		XmlElement invoker = convert(oldFile("", oldOperation("GetVM", "GET", "{url}/api/vm?" + oldName + "=1")));
+
+		assertThat(params(operations(invoker).getFirst())).as("the parameters of the request")
+			.extracting(param -> param.attribute("name"), param -> param.attribute("in"), XmlElement::text)
+			.containsExactly(tuple(name, "query", "1"));
+	}
+
+	static Stream<Arguments> queryNames() {
+		return Stream.of(arguments("an encoded dollar sign", "%24filter", "$filter"),
+				arguments("encoded square brackets", "filter%5Bname%5D", "filter[name]"),
+				arguments("an encoded equals sign", "a%3Db", "a=b"),
+				arguments("an encoded character in UTF-8", "M%C3%A4rz", "M\u00e4rz"),
+				arguments("a plus sign", "a+b", "a+b"),
+				arguments("an encoded plus sign", "a%2Bb", "a+b"),
+				arguments("a percent sign before no hexadecimal digits", "%24a%zz", "%24a%zz"),
+				arguments("an encoded NUL character", "a%00b", "a%00b"),
+				arguments("an encoded character in ISO-8859-1", "M%E4rz", "M%E4rz"),
+				arguments("a placeholder of an item", "{url}", "{url}"),
+				arguments("an encoded placeholder of an item", "%7Burl%7D", "{url}"),
+				arguments("an encoded opening brace without a closing brace", "%7Bx", "{x"));
+	}
+
+	@Test
+	void convertGivesEachQueryParameterInTheOldOrderWhenTheirDecodedNamesAreEqual() {
+		XmlElement invoker = convert(
+				oldFile("", oldOperation("GetVM", "GET", "{url}/api/vm?%24filter=a&amp;top=1&amp;$filter=b")));
+
+		assertThat(params(operations(invoker).getFirst())).as("the parameters of the request")
+			.extracting(param -> param.attribute("name"), XmlElement::text)
+			.containsExactly(tuple("$filter", "a"), tuple("top", "1"), tuple("$filter", "b"));
+	}
+
+	@Test
+	void checkGivesDuplicateValueWhenTheDecodedNamesOfTwoQueryParametersAreEqual() {
+		CheckResult result = check(oldFile("", oldOperation("GetVM", "GET", "{url}/api/vm?%24filter=a&amp;$filter=b")));
+
+		assertThat(result.errors()).as("the errors")
+			.extracting(CheckError::line, CheckError::path, error -> error.code().code())
+			.containsExactly(
+					tuple(10, "/invoker/operations/operation[1]/request/params/param[2]/@name", "duplicate-value"));
+	}
+
+	@Test
+	void convertCountsTheDecodedNamesWhenTheEncodedNamesPassTheSizeLimit() {
+		String pairs = String.join("&amp;", Collections.nCopies(ENCODED_NAMES, "%C3%A4"));
+		XmlElement oldRoot = InvokerCheckRun.treeOf(oldFile("", oldOperation("GetVM", "GET", "{url}/api/vm?" + pairs)));
+
+		Conversion conversion = converter.convert(oldRoot, ENCODED_NAMES_LIMIT);
+
+		assertThat(conversion.tooLarge()).as("the conversion is too large").isFalse();
+		assertThat(params(operations(conversion.invoker()).getFirst())).as("the parameters of the request")
+			.hasSize(ENCODED_NAMES);
 	}
 
 	@Test
