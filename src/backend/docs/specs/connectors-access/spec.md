@@ -54,11 +54,11 @@ GET /api/connectors/6f1c2a/access
 3. Core examines the access before the header `If-Match`. Thus 404 and 403 come before 412 and 428.
 4. A delete of a list examines the access for each connector key first. 404 comes before 403, and the response names the connector key. Core deletes nothing.
 5. Core examines the access level again in the write of a change and of a delete. Thus a connector whose access level drops during the request stays as it is. A list delete still deletes the other connectors and gets the status code 204.
-6. For a change and a share, core reads the sender from the database, because the result stays after the session JWT expires:
+6. For a change, a delete and a share, core reads the sender from the database, because the result stays after the session JWT expires. The same applies to a connector test, because it sends the kept credentials:
    - A deleted sender gets the status code 401.
    - A locked sender gets 403, also the owner. Runs of other OpenCelium users can use the connector.
-   - At a change, a sender who is not the owner and has the role `ADMIN` only in the session JWT also gets 403.
-   - Core reads the sender again directly before the write.
+   - Except at a share, a sender who is not the owner and has the role `ADMIN` only in the session JWT also gets 403.
+   - At a change and a share, core reads the sender again directly before the write.
 
 **The list.** `GET /api/connectors` gives the connectors of the OpenCelium user. It also gives each connector with an ACL entry for that OpenCelium user or for all OpenCelium users. A list entry also has, in `access`, the access level of the OpenCelium user. 2 list entries can have the same connector name and different owners.
 
@@ -116,7 +116,7 @@ GET /api/connectors/6f1c2a/access
   1. Core changes nothing.
   2. A change with an old revision number also gets 403.
   3. A list delete with 1 such connector key deletes nothing and names it.
-  4. After a lock, a change and a share by the owner also get 403. After the unlock, they get 200.
+  4. After a lock, a change, a delete and a share by the owner also get 403. After the unlock, core accepts them.
 
 ## Out of scope
 - Groups, and an ACL entry for a group.

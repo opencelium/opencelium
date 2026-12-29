@@ -362,17 +362,13 @@ class GlobalVariableInUseTest {
 		GlobalVariableRequests.assertInUse(byTheOwner, Map.of(workflow, "Sync tickets"), 0);
 	}
 
-	/**
-	 * The session JWT of the deleted tenant admin has the role {@code ADMIN} until it expires, and core does not read the
-	 * stored sender for a delete. Thus the sender can still read each workflow, and the response names it. A change
-	 * reads the stored sender first, so it shows no workflow.
-	 */
+	/** The session JWT of the deleted tenant admin has the role {@code ADMIN} until it expires. */
 	@Test
-	void deleteGivesInUseWithTheWorkflowAndChangeGivesUnauthorizedWhenTheTenantAdminWasDeletedAfterItsLogin() {
+	void deleteAndChangeGiveStatus401WithoutTheWorkflowWhenTheTenantAdminWasDeletedAfterItsLogin() {
 		LoggedInUser owner = aMember();
 		LoggedInUser deletedAdmin = LoginRequests.logInANewUserWithRoles(mvc, tenantRunner, documents, Roles.ADMIN);
 		Made variable = makeVariable(owner);
-		String workflow = makeWorkflow(owner, "Sync tickets", variable);
+		makeWorkflow(owner, "Sync tickets", variable);
 		Document before = storage.variable(variable.key());
 		assertThat(UserRequests.delete(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), deletedAdmin.userId()))
 			.as("the delete of the tenant admin").hasStatus(HttpStatus.NO_CONTENT);
@@ -381,8 +377,8 @@ class GlobalVariableInUseTest {
 		MvcTestResult change = GlobalVariableRequests.change(mvc, deletedAdmin.sessionJwt(), variable.key(), FIRST_ETAG,
 				"{ \"name\": \"" + GlobalVariableRequests.aName() + "\" }");
 
-		GlobalVariableRequests.assertInUse(delete, Map.of(workflow, "Sync tickets"), 0);
-		assertThat(change).hasStatus(HttpStatus.UNAUTHORIZED).bodyText().isEmpty();
+		assertThat(delete).as("the delete").hasStatus(HttpStatus.UNAUTHORIZED).bodyText().isEmpty();
+		assertThat(change).as("the change").hasStatus(HttpStatus.UNAUTHORIZED).bodyText().isEmpty();
 		assertThat(storage.variable(variable.key())).as("the stored global variable").isEqualTo(before);
 	}
 

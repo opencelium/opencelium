@@ -75,15 +75,20 @@ class GlobalVariableRepository {
 	}
 
 	/** The database examines the access level, so an unreadable ACL entry does not stop the delete. */
-	Optional<String> findNameForDelete(String userId, String key) {
+	Optional<NameAndOwner> findForDelete(String userId, String key) {
 		return documents
 			.findFields(GlobalVariableDocument.class,
 					new Criteria().andOperator(where(GlobalVariableDocument.ID).is(key),
 							access.accessCondition(userId, AccessLevel.DELETE)),
-					Sort.unsorted(), GlobalVariableDocument.NAME)
+					Sort.unsorted(), GlobalVariableDocument.NAME, StoredAclForm.OWNER)
 			.stream()
 			.findFirst()
-			.map(fields -> fields.getString(GlobalVariableDocument.NAME));
+			.map(fields -> new NameAndOwner(fields.getString(GlobalVariableDocument.NAME),
+					fields.getString(StoredAclForm.OWNER)));
+	}
+
+	record NameAndOwner(String name, String owner) {
+
 	}
 
 	/**

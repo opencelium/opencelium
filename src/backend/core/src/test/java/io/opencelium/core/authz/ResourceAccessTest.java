@@ -268,7 +268,7 @@ class ResourceAccessTest {
 			.isExactlyInstanceOf(UnknownSenderException.class);
 	}
 
-	/** An operation on the content accepts the session JWT until it expires, so it needs no read of the sender. */
+	/** An operation that keeps, deletes or sends something asks for the stored sender separately. */
 	@ParameterizedTest
 	@EnumSource(value = AccessLevel.class, names = "ADMIN", mode = EnumSource.Mode.EXCLUDE)
 	void requireAndAccessConditionReadNoStoredSenderWhenTheOperationNeedsLessThanAdmin(AccessLevel needed) {
@@ -595,6 +595,58 @@ class ResourceAccessTest {
 		logIn(BEN, "ROLE_MEMBER");
 
 		assertThatCode(() -> cloud.requireUnlockedSender(BEN)).doesNotThrowAnyException();
+	}
+
+	@ParameterizedTest
+	@MethodSource("ownersOfAList")
+	void requireActiveSenderForOwnersThrowsAccessDeniedWithoutAKeyWhenTheSenderIsLocked(List<String> owners) {
+		ResourceAccess eachUserIsLocked = ResourceAccessFixture.of(DeploymentMode.SELF_HOST,
+				userId -> Optional.of(new StoredSender(true, Set.of(Roles.MEMBER))));
+		logIn(CARL, "ROLE_MEMBER");
+
+		assertThatThrownBy(() -> eachUserIsLocked.requireActiveSenderForOwners(CARL, owners))
+			.isExactlyInstanceOf(ResourceAccessDeniedException.class)
+			.asInstanceOf(type(ResourceAccessDeniedException.class))
+			.extracting(ResourceAccessDeniedException::keys)
+			.as("the keys of the refused resources")
+			.isEqualTo(List.of());
+	}
+
+	@ParameterizedTest
+	@MethodSource("ownersOfAList")
+	void requireActiveSenderForOwnersThrowsUnknownSenderExceptionWhenTheSenderWasDeleted(List<String> owners) {
+		ResourceAccess noUserIsStored = ResourceAccessFixture.of(DeploymentMode.SELF_HOST, NO_USER_IS_STORED);
+		logIn(CARL, "ROLE_MEMBER");
+
+		assertThatThrownBy(() -> noUserIsStored.requireActiveSenderForOwners(CARL, owners))
+			.isExactlyInstanceOf(UnknownSenderException.class);
+	}
+
+	/** Only the resources of the sender, only the ones of others, and both, in the 2 orders. */
+	static Stream<List<String>> ownersOfAList() {
+		return Stream.of(List.of(CARL), List.of(ANNA), List.of(CARL, ANNA), List.of(ANNA, CARL));
+	}
+
+	/** 1 resource of another owner is sufficient, at each place of the list. */
+	@Test
+	void requireActiveSenderForOwnersThrowsAccessDeniedOnlyWithAnotherOwnerWhenOnlyTheLoginHasTheRoleAdmin() {
+		ResourceAccess lost = ResourceAccessFixture.of(DeploymentMode.SELF_HOST,
+				userId -> Optional.of(new StoredSender(false, Set.of(Roles.MEMBER))));
+		logIn(CARL, ADMIN_AUTHORITY);
+
+		assertThatCode(() -> lost.requireActiveSenderForOwners(CARL, List.of(CARL, CARL))).doesNotThrowAnyException();
+		for (List<String> owners : List.of(List.of(CARL, ANNA), List.of(ANNA, CARL))) {
+			assertThatThrownBy(() -> lost.requireActiveSenderForOwners(CARL, owners)).as("the owners %s", owners)
+				.isExactlyInstanceOf(ResourceAccessDeniedException.class);
+		}
+	}
+
+	@Test
+	void requireActiveSenderForOwnersPassesWithoutAReadOfTheStoredSenderWhenTheModeIsCloud() {
+		ResourceAccess cloud = ResourceAccessFixture.of(DeploymentMode.CLOUD, NO_READ);
+		logIn(CARL, "ROLE_MEMBER");
+
+		assertThatCode(() -> cloud.requireActiveSenderForOwners(CARL, List.of(CARL, ANNA))).doesNotThrowAnyException();
 	}
 
 	/** Puts the authenticated login of the OpenCelium user, with the authorities, into the security context. */

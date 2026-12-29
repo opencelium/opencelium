@@ -49,10 +49,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * <p>
  * Each other OpenCelium user without an access level gets the status code 404 and {@code workflow-not-found}, the same
  * response as for a workflow key that no workflow has. A workflow of another tenant also gets 404, also for its owner and
- * for the tenant admin. Core deletes nothing in these cases. A delete does not read the stored sender, so a tenant admin
- * that was deleted after its login can delete a workflow until its session JWT expires. The default admin of the setup is
- * a tenant admin; the other OpenCelium users of the tests have the role {@code MEMBER}, if a test does not give another
- * role.
+ * for the tenant admin. Core deletes nothing in these cases. A tenant admin that was deleted after its login gets the
+ * status code 401. The default admin of the setup is a tenant admin; the other OpenCelium users of the tests have the role
+ * {@code MEMBER}, if a test does not give another role.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -212,17 +211,19 @@ class WorkflowDeleteIntegrationTest {
 
 	/** The session JWT of the deleted tenant admin has the role {@code ADMIN} until it expires. */
 	@Test
-	void deleteGivesNoContentAndTheWorkflowIsGoneWhenTheTenantAdminWasDeletedAfterItsLogin() {
+	void deleteGivesStatus401WithoutABodyAndKeepsTheWorkflowWhenTheTenantAdminWasDeletedAfterItsLogin() {
 		LoggedInUser owner = aMember();
 		String key = make(owner, "Sync tickets");
 		LoggedInUser admin = LoginRequests.logInANewUserWithRoles(mvc, tenantRunner, documents, Roles.ADMIN);
 		DeleteResult deleted = mongo.remove(new Query(where("_id").is(admin.userId())), UserDocument.class);
 		assertThat(deleted.getDeletedCount()).as("the deleted user documents").isEqualTo(1);
+		Document before = StoredWorkflows.workflow(mongo, key);
 
 		MvcTestResult delete = WorkflowRequests.delete(mvc, admin.sessionJwt(), key);
 
-		assertThat(delete).as("the delete of the deleted tenant admin").hasStatus(HttpStatus.NO_CONTENT);
-		assertGone(owner, key);
+		assertThat(delete).as("the delete of the deleted tenant admin").hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(delete).bodyText().isEmpty();
+		assertThat(StoredWorkflows.workflow(mongo, key)).as("the workflow after the refused delete").isEqualTo(before);
 	}
 
 	/**

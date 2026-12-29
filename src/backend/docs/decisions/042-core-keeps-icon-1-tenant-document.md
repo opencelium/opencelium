@@ -12,4 +12,4 @@
 - **The revision number.** An icon write is not a change of its subject. It keeps the revision number of the subject, and its request has no header `If-Match` (decision 40). The icon write has no access condition, because it is not a write to the document of the subject (decision 41).
 - **The fingerprint.** Core calculates the fingerprint from the kept PNG with a hash without a key. Thus the fingerprint is outside the cryptography rule (decision 21).
 
-*(The icons of a connector and of a workflow are not part of this decision. The icon of a deleted OpenCelium user, and the set of an icon by a deleted sender, are in decision 60. The icon endpoint has no permission rule for a role (decision 55).)*
+*(The icons of a connector and of a workflow are not part of this decision. The icon of a deleted OpenCelium user, and a change of the own icon by a deleted or locked sender, are in decision 60. The stored sender for a change of the icon of an invoker is in decision 67. The icon endpoint has no permission rule for a role (decision 55).)*

@@ -45,11 +45,6 @@ import io.opencelium.core.variables.store.DeleteResult;
 import io.opencelium.core.variables.store.GlobalVariableService;
 import io.opencelium.core.variables.use.UsingWorkflows;
 
-/**
- * The delete does not ask for the stored sender. Until its session JWT expires, the role {@code ADMIN} of a deleted,
- * locked or demoted sender still counts, and so does an ACL entry for everyone. Only the move to a new owner takes the
- * other access from a deleted sender.
- */
 @RestController
 @Tag(name = "Global variable changes", description = "The change and the delete of a global variable. A change needs"
 		+ " the access level edit on the global variable and the revision number that the HTTP client read. A delete"
@@ -154,10 +149,11 @@ class GlobalVariableEditController {
 	@Operation(summary = "Delete a global variable",
 			description = "Deletes 1 global variable that no workflow uses. It needs the access level delete on it: as the"
 					+ " owner, through an ACL entry of delete or admin, or through the permission rule tenant admin. The"
-					+ " request has no header If-Match. After the delete, a new global variable can have the name.")
+					+ " request has no header If-Match. After the delete, a new global variable can have the name."
+					+ ApiDocs.DELETED_SENDER)
 	@ApiResponse(responseCode = "204", description = "The global variable is deleted.")
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
-			+ " delete on the global variable.")
+			+ " delete on the global variable." + ApiDocs.INACTIVE_SENDER)
 	@ApiResponse(responseCode = "404", description = "global-variable-not-found: no global variable has the key, or the"
 			+ " OpenCelium user has no access level on it.")
 	@ApiResponse(responseCode = "409", description = "global-variable-in-use: a workflow has a reference to the global"

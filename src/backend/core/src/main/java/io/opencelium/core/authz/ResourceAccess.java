@@ -1,6 +1,7 @@
 package io.opencelium.core.authz;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -79,9 +80,9 @@ public final class ResourceAccess {
 	}
 
 	/**
-	 * For a change that stays after the session JWT of its sender: a lock refuses the owner too. Examines no access
-	 * level: ask {@link #require} first. Ask again directly before the write, because the body of a request can arrive
-	 * slowly.
+	 * For a change or a delete, which stays after the session JWT of its sender, and for a connector test, which sends
+	 * the stored credentials: a lock refuses the owner too. Examines no access level: ask {@link #require} first. Ask
+	 * again directly before the write, because the body of a request can arrive slowly.
 	 */
 	public void requireActiveSender(String userId, AccessRule rule) {
 		requireConfirmedSender(userId, rule);
@@ -89,8 +90,23 @@ public final class ResourceAccess {
 	}
 
 	/**
-	 * For a share and for an upload that replaces invokers. A removed role must not refuse them: {@link #require} reads
-	 * the stored role for {@link AccessLevel#ADMIN} itself, and an upload replaces only invokers of its sender.
+	 * As {@link #requireActiveSender}, for all resources of 1 request. 1 resource of another owner is sufficient to
+	 * examine also the stored role of a tenant admin.
+	 */
+	public void requireActiveSenderForOwners(String userId, Collection<String> owners) {
+		if (owners.stream().allMatch(owner -> owner.equals(userId))) {
+			requireStoredSender(userId);
+		}
+		else {
+			requireConfirmedSender(userId);
+		}
+		requireUnlockedSender(userId);
+	}
+
+	/**
+	 * For a share, for an upload that replaces invokers and for a change of the own icon. A removed role must not refuse
+	 * them: {@link #require} reads the stored role for {@link AccessLevel#ADMIN} itself, and the other 2 change only
+	 * what belongs to the sender.
 	 */
 	public void requireUnlockedSender(String userId) {
 		if (deploymentMode == DeploymentMode.SELF_HOST

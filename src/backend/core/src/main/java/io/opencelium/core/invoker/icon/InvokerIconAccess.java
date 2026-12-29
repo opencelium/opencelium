@@ -27,7 +27,7 @@ final class InvokerIconAccess implements IconAccess {
 	public Optional<String> subjectOf(String userId, String id, IconOperation operation) {
 		boolean exists = switch (operation) {
 			case READ -> invokers.existsForView(userId, id);
-			case CHANGE -> invokers.existsForEdit(userId, id);
+			case CHANGE -> invokers.existsForChange(userId, id);
 		};
 		return exists ? Optional.of(id) : Optional.empty();
 	}

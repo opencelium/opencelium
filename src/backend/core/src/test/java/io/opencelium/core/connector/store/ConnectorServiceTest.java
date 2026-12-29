@@ -979,6 +979,18 @@ class ConnectorServiceTest {
 			.doesNotContain(oldApiKey).doesNotContain(oldWebhookSecret);
 	}
 
+	/** Another request deletes the connector, or takes the access away, after the examination of the sender. */
+	@Test
+	void deleteGivesFalseAndDeletesNoSecretWhenTheConnectorIsGoneAtTheDelete() {
+		aStoredConnectorToDelete(OWNER);
+		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY)).willReturn(Optional.empty());
+		willAnswer(call -> Optional.empty()).given(connectors).deleteWithAccessByKey(OWNER.userId(), CONNECTOR_KEY);
+
+		assertThat(service.delete(OWNER, CONNECTOR_KEY)).as("the result of the delete").isFalse();
+
+		assertThat(secrets.writes).as("the writes").isEmpty();
+	}
+
 	/** No connector of the current tenant has the key, or the sender has no access level on it. */
 	@Test
 	void deleteGivesFalseAndDeletesNoSecretWhenNoConnectorOfTheTenantHasTheKeyForTheSender() {
@@ -1199,6 +1211,7 @@ class ConnectorServiceTest {
 		secrets.keep(reference(STORED_API_KEY_ID), oldApiKey);
 		secrets.keep(reference(STORED_WEBHOOK_ID), oldWebhookSecret);
 		given(connectors.findWithAccessByKey(sender.userId(), CONNECTOR_KEY)).willReturn(Optional.of(stored));
+		given(connectors.findOwnerForDelete(sender.userId(), CONNECTOR_KEY)).willReturn(Optional.of(stored.owner()));
 		given(access.require(eq(sender.userId()), any(), eq(AccessLevel.DELETE)))
 			.willReturn(Optional.of(AccessLevel.ADMIN));
 		given(access.levelOf(eq(sender.userId()), any())).willReturn(Optional.of(AccessLevel.ADMIN));

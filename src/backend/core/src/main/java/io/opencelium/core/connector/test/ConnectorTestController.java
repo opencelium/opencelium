@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.core.auth.InUserLine;
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.connector.shared.ConnectorError;
 
@@ -43,7 +44,7 @@ class ConnectorTestController {
 					+ " an OpenCelium user with the access level execute uses the kept value and sends no step for it."
 					+ " A step that fails ends the test. Core keeps the result, which the read and the list show in the"
 					+ " field test, and the connector keeps its revision number. A failed request has a fixed message of"
-					+ " its reason; it names no value, header or body.")
+					+ " its reason; it names no value, header or body." + ApiDocs.DELETED_SENDER)
 	@ApiResponse(responseCode = "200", description = "The result of the test: status, testedAt, reason, statusCode, step"
 			+ " and message, and the list steps with each request of the test in its order. The field step is the ID of"
 			+ " the authentication step that failed, and null when no authentication step failed. The field message is"
@@ -52,7 +53,7 @@ class ConnectorTestController {
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = ConnectorTestResponse.class)))
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
-			+ " execute on the connector.")
+			+ " execute on the connector." + ApiDocs.INACTIVE_SENDER)
 	@ApiResponse(responseCode = "404", description = "connector-not-found: no connector has the key, or the"
 			+ " OpenCelium user has no access level on it.")
 	@ApiResponse(responseCode = "409", description = "The test gives no result, and core keeps the stored"

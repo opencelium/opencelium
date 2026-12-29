@@ -238,6 +238,18 @@ class ConnectorRepository implements MovableResources {
 				new Update().set(ConnectorDocument.ACL, entries)) > 0;
 	}
 
+	/** The database examines the access level, so an unreadable ACL entry does not stop the delete. */
+	Optional<String> findOwnerForDelete(String userId, String key) {
+		return documents
+			.findFields(ConnectorDocument.class,
+					new Criteria().andOperator(where(ConnectorDocument.ID).is(key),
+							access.accessCondition(userId, AccessLevel.DELETE)),
+					Sort.unsorted(), ConnectorDocument.OWNER)
+			.stream()
+			.findFirst()
+			.map(fields -> fields.getString(ConnectorDocument.OWNER));
+	}
+
 	/**
 	 * 1 operation, so that the caller deletes the secrets of exactly the connector that went away, also when a change
 	 * or another delete of it runs at the same time.

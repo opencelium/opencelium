@@ -51,11 +51,11 @@ class InvokerIconAccessTest {
 	@BeforeEach
 	void storeOneInvokerWithAnOwnerAndAViewer() {
 		when(invokers.existsForView(anyString(), anyString())).thenReturn(false);
-		when(invokers.existsForEdit(anyString(), anyString())).thenReturn(false);
+		when(invokers.existsForChange(anyString(), anyString())).thenReturn(false);
 		when(invokers.existsForView(OWNER, KEY)).thenReturn(true);
-		when(invokers.existsForEdit(OWNER, KEY)).thenReturn(true);
+		when(invokers.existsForChange(OWNER, KEY)).thenReturn(true);
 		when(invokers.existsForView(VIEWER, KEY)).thenReturn(true);
-		when(invokers.existsForEdit(VIEWER, KEY)).thenThrow(new ResourceAccessDeniedException());
+		when(invokers.existsForChange(VIEWER, KEY)).thenThrow(new ResourceAccessDeniedException());
 	}
 
 	@ParameterizedTest

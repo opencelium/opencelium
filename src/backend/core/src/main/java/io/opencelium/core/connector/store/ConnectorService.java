@@ -127,7 +127,7 @@ public final class ConnectorService implements SharedResource {
 	}
 
 	public Optional<ConnectorView> readForChange(UserPrincipal sender, String key) {
-		return findForChange(sender, key).map(this::viewOf);
+		return findForActiveSender(sender, key, AccessLevel.EDIT).map(this::viewOf);
 	}
 
 	/**
@@ -137,7 +137,7 @@ public final class ConnectorService implements SharedResource {
 	public FieldsChangeResult changeFields(UserPrincipal sender, String key, long revision, ConnectorFields fields,
 			int storedTimeoutSeconds) {
 		// Again: the condition of the write examines the access level, but not a lock of the sender.
-		if (findForChange(sender, key).isEmpty()) {
+		if (findForActiveSender(sender, key, AccessLevel.EDIT).isEmpty()) {
 			return new FieldsChangeResult.NotFound();
 		}
 		boolean testReset = fields.timeoutSeconds() != storedTimeoutSeconds;
@@ -162,7 +162,7 @@ public final class ConnectorService implements SharedResource {
 	/** {@code proxy} is {@code null} when the stored proxy stays. */
 	public ValuesChangeResult changeValues(UserPrincipal sender, String key, long revision, Map<String, ?> body,
 			boolean tlsCertificateCheck, boolean acceptAddresses, ProxyChange proxy) {
-		Optional<ConnectorDocument> found = findForChange(sender, key);
+		Optional<ConnectorDocument> found = findForActiveSender(sender, key, AccessLevel.EDIT);
 		if (found.isEmpty()) {
 			return new ValuesChangeResult.NotFound();
 		}
@@ -187,7 +187,10 @@ public final class ConnectorService implements SharedResource {
 	}
 
 	public boolean delete(UserPrincipal sender, String key) {
-		Optional<ConnectorDocument> deleted = connectors.deleteWithAccessByKey(sender.userId(), key);
+		Optional<ConnectorDocument> deleted = connectors.findOwnerForDelete(sender.userId(), key).flatMap(owner -> {
+			access.requireActiveSenderForOwners(sender.userId(), List.of(owner));
+			return connectors.deleteWithAccessByKey(sender.userId(), key);
+		});
 		if (deleted.isEmpty()) {
 			// Only for its exception: an access level below delete must not get the answer for an unknown key.
 			findWithLevel(sender.userId(), key, AccessLevel.DELETE);
@@ -206,6 +209,7 @@ public final class ConnectorService implements SharedResource {
 		if (!examined.tooLow().isEmpty()) {
 			throw new ResourceAccessDeniedException(examined.tooLow());
 		}
+		access.requireActiveSenderForOwners(sender.userId(), examined.owners());
 		for (String key : distinct) {
 			connectors.deleteWithAccessByKey(sender.userId(), key)
 				.ifPresent(deleted -> deleteSecretsOf(deleted, sender.tenantId()));
@@ -239,8 +243,7 @@ public final class ConnectorService implements SharedResource {
 	}
 
 	public Optional<ConnectorForTest> readForTest(UserPrincipal sender, String key) {
-		return findWithLevel(sender.userId(), key, AccessLevel.EXECUTE)
-			.map(stored -> forTest(stored, sender.tenantId()));
+		return findForActiveSender(sender, key, AccessLevel.EXECUTE).map(stored -> forTest(stored, sender.tenantId()));
 	}
 
 	public boolean keepTestResult(UserPrincipal sender, ConnectorForTest tested, TestResult result,
@@ -274,8 +277,8 @@ public final class ConnectorService implements SharedResource {
 		return stored.session() == null ? List.of() : stored.session().secretIds();
 	}
 
-	private Optional<ConnectorDocument> findForChange(UserPrincipal sender, String key) {
-		Optional<ConnectorDocument> found = findWithLevel(sender.userId(), key, AccessLevel.EDIT);
+	private Optional<ConnectorDocument> findForActiveSender(UserPrincipal sender, String key, AccessLevel needed) {
+		Optional<ConnectorDocument> found = findWithLevel(sender.userId(), key, needed);
 		found.ifPresent(stored -> access.requireActiveSender(sender.userId(), ruleOf(stored)));
 		return found;
 	}
@@ -291,16 +294,19 @@ public final class ConnectorService implements SharedResource {
 
 	private DeleteExamination examineDelete(UserPrincipal sender, List<String> keys) {
 		Map<String, AccessLevel> levels = new HashMap<>();
+		Set<String> owners = new HashSet<>();
 		for (ConnectorSummary found : connectors.findSummariesWithAccessByKeys(sender.userId(), keys)) {
 			access.levelOf(sender.userId(), found.rule()).ifPresent(level -> levels.put(found.key(), level));
+			owners.add(found.rule().owner());
 		}
 		return new DeleteExamination(keys.stream().filter(key -> !levels.containsKey(key)).toList(),
 				keys.stream()
 					.filter(key -> levels.containsKey(key) && !levels.get(key).contains(AccessLevel.DELETE))
-					.toList());
+					.toList(),
+				owners);
 	}
 
-	private record DeleteExamination(List<String> withoutAccess, List<String> tooLow) {
+	private record DeleteExamination(List<String> withoutAccess, List<String> tooLow, Set<String> owners) {
 
 	}
 

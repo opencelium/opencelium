@@ -190,9 +190,11 @@ public class WorkflowService implements SharedResource {
 
 	boolean delete(UserPrincipal sender, String key) {
 		// Without the draft, so that a sender can also delete a workflow with a damaged one.
-		if (findAccessRevision(sender, key, AccessLevel.DELETE).isEmpty()) {
+		Optional<WorkflowAccessRevision> stored = findAccessRevision(sender, key, AccessLevel.DELETE);
+		if (stored.isEmpty()) {
 			return false;
 		}
+		access.requireActiveSender(sender.userId(), stored.get().rule());
 		boolean deleted = workflows.deleteWithAccessByKey(sender.userId(), key);
 		if (deleted) {
 			schedules.deleteOf(key);

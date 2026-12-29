@@ -55,27 +55,34 @@ final class IconService {
 			return new SetResult.Busy();
 		}
 		try {
-			return keepCleanCopy(documentId.get(), upload);
+			return keepCleanCopy(userId, kind, id, upload);
 		}
 		finally {
 			uploads.giveBack(tenantId, userId);
 		}
 	}
 
-	private SetResult keepCleanCopy(String documentId, IconUpload upload) {
+	private SetResult keepCleanCopy(String userId, String kind, String id, IconUpload upload) {
 		Optional<byte[]> body = readBody(upload);
 		if (body.isEmpty()) {
 			return new SetResult.TooLarge();
 		}
 		return switch (images.cleanCopy(body.get(), upload.mediaType())) {
-			case CleanCopy.Png png -> {
-				icons.save(documentId, png.bytes(), png.fingerprint());
-				yield new SetResult.Stored(png.fingerprint());
-			}
+			case CleanCopy.Png png -> keep(userId, kind, id, png);
 			case CleanCopy.TooLarge tooLarge -> new SetResult.TooLarge();
 			case CleanCopy.NotSupported notSupported -> new SetResult.NotSupported();
 			case CleanCopy.Busy busy -> new SetResult.Busy();
 		};
+	}
+
+	private SetResult keep(String userId, String kind, String id, CleanCopy.Png png) {
+		// Again: the body can arrive slowly, and the lock or the delete of the sender can come in the meantime.
+		Optional<String> documentId = documentIdOf(userId, kind, id, IconOperation.CHANGE);
+		if (documentId.isEmpty()) {
+			return new SetResult.NoSubject();
+		}
+		icons.save(documentId.get(), png.bytes(), png.fingerprint());
+		return new SetResult.Stored(png.fingerprint());
 	}
 
 	Optional<CleanCopy.Png> read(String userId, String kind, String id) {

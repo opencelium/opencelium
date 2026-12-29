@@ -18,6 +18,7 @@ The endpoint reads and writes only the icons of the current tenant (decision 15)
 
 - The invokers-access spec gives the access levels of an invoker and the refused requests.
 - An unknown kind gets the status code 404.
+- For a set and a removal, core reads the sender from the database. A deleted sender gets the status code 401. A locked sender gets 403, also for its own icon. Core reads the sender again directly before it keeps an icon.
 - Core examines the access before the image. Thus 404 and 403 come before 413 and 415. Only the 415 for a multipart request comes first (invokers spec).
 - No other endpoint sets an icon. No endpoint gives an icon by its fingerprint.
 
@@ -118,12 +119,13 @@ The frontend keeps each icon by its fingerprint and reads an icon only for a new
 - **ICO-08** Given `view`, when an OpenCelium user sets or removes an invoker icon, then the status code must be 403.
   1. Without access, the status code is 404, the same as for an unknown invoker key.
   2. 404 and 403 come before 413 and 415, but not before the 415 for a multipart request.
+  3. After a lock, the owner of the invoker also gets 403, and the icon stays.
 
 ### The OpenCelium user
 
 - **ICO-09** Given the icon of OpenCelium user A, when OpenCelium user B reads it, then the response must hold the PNG.
   1. `GET /api/auth/me` of A gives the fingerprint in `icon`.
-  2. Only A sets and removes the icon.
+  2. Only A sets and removes the icon. After a lock, A gets 403, and the icon stays.
   3. B in another tenant gets the status code 404.
 
 ## Out of scope
