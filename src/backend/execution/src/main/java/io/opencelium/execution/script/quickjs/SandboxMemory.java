@@ -6,14 +6,6 @@ import run.endive.runtime.Memory;
 import run.endive.wasm.types.DataSegment;
 import run.endive.wasm.types.MemoryLimits;
 
-/**
- * The memory of 1 sandbox, which tells when the sandbox does not get more memory. QuickJS shows a missing memory with an
- * error that the code of a script can make too, so only the refusal outside the sandbox is a reliable sign.
- * <p>
- * The memory of the library holds the bytes and examines each address. It is a final class that does not tell a refusal,
- * so this class gives it each call. The sandbox reads and writes its memory all the time: each method has only this 1 call,
- * so that the JVM can remove it.
- */
 final class SandboxMemory implements Memory {
 
 	private final ByteArrayMemory memory;
@@ -98,6 +90,7 @@ final class SandboxMemory implements Memory {
 		memory.drop(segment);
 	}
 
+	/** 1 call in each such method: the JVM can then remove it, and the sandbox uses its memory all the time. */
 	@Override
 	public byte read(int address) {
 		return memory.read(address);

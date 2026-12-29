@@ -19,13 +19,7 @@ import io.opencelium.execution.path.PageReading;
 import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.path.ReceivedResponse;
 
-/**
- * Makes 1 response from the pages of a list, for 1 execution of an operation with a pagination. It reads each page and
- * finds the last one, and a {@link PageSequence} tells what the request of the next page has. It sends nothing.
- * <p>
- * The object keeps no page and no JSON value: it keeps the JSON text of the body of the first page without its page array,
- * and the JSON text of the array elements of each page. The last page joins these texts 1 time.
- */
+/** Keeps the pages only as JSON texts, because their JSON values need many times that memory. */
 public final class PagedResponse {
 
 	private static final String CONTENT_TYPE = "Content-Type";
@@ -42,21 +36,12 @@ public final class PagedResponse {
 
 	private final EvaluationThreads evaluations;
 
-	/** The number of the array elements of the list until now, also of the ones before the first page. */
 	private long elements;
 
-	/** The body with the array elements of all pages until now; {@code null} before the first page. */
 	private StringJoiner body;
 
-	/** The header {@code Content-Type} of the first page, by its name; empty when the page has none. */
 	private Map<String, List<String>> contentType;
 
-	/**
-	 * Makes the object for a paging kind whose next value is a number.
-	 *
-	 * @throws IllegalArgumentException for another paging kind, and when a path of the pagination is not correct, which the
-	 *                                  check of an invoker refuses; the message holds no path
-	 */
 	public PagedResponse(Operation operation, long start, PathLimits limits, EvaluationThreads evaluations) {
 		this(operation, numbersFrom(start, operation.pagination()), limits, evaluations);
 	}
@@ -73,20 +58,11 @@ public final class PagedResponse {
 		this.elements = sequence.elementsBeforeTheFirstPage();
 	}
 
-	/**
-	 * Makes the object for the paging kind {@code cursor}.
-	 *
-	 * @param start       the JSON value of the target in the request of the first page; {@code null} when this request has
-	 *                    no value there
-	 * @throws IllegalArgumentException when a path of the pagination is not correct, which the check of an invoker refuses;
-	 *                                  the message holds no path
-	 */
 	public static PagedResponse ofCursor(Operation operation, Object start, PathLimits limits,
 			EvaluationThreads evaluations) {
 		return new PagedResponse(operation, new PageSequence.ByCursor(start), limits, evaluations);
 	}
 
-	/** Makes the object for the paging kind {@code link}. */
 	public static PagedResponse ofLink(Operation operation, URI first, PathLimits limits,
 			EvaluationThreads evaluations) {
 		return new PagedResponse(operation, new PageSequence.ByUrl(first), limits, evaluations);

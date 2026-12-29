@@ -15,13 +15,6 @@ import io.opencelium.execution.ocel.Expression.Exists;
 import io.opencelium.execution.ocel.Expression.Or;
 import io.opencelium.execution.ocel.Expression.OrElse;
 
-/**
- * The 1 table of the operators that follow a value, each with its text, its level and its form. An operator of level 1
- * gets its values first, and an operator of level {@value #LAST_LEVEL} gets them last.
- * <p>
- * The operator {@code !} before a value follows no value, so it has only its level here. Directly before a word of the
- * same level it gives the opposite of that operator, for example {@code !in}.
- */
 enum Operator {
 
 	OR_ELSE("orElse", 1, new Form.Chain((_, values) -> new OrElse(values))),
@@ -58,17 +51,15 @@ enum Operator {
 
 	OR("||", 4, new Form.Chain(Or::new));
 
-	/** The level of the operator {@code !} before a value. */
 	static final int LEVEL_OF_NOT = 2;
 
-	/** The level of the operator that gets its values last. */
 	static final int LAST_LEVEL = 4;
 
 	private static final Map<String, Operator> WORDS = Arrays.stream(values())
 		.filter(Operator::isWord)
 		.collect(Collectors.toUnmodifiableMap(operator -> operator.text, Function.identity()));
 
-	/** The longest first: {@code <} is also the start of {@code <=}. */
+	/** The longest first, because {@code <} is also the start of {@code <=}. */
 	private static final List<Operator> SYMBOLS = Arrays.stream(values())
 		.filter(operator -> !operator.isWord())
 		.sorted(Comparator.comparingInt(Operator::length).reversed())
@@ -86,12 +77,10 @@ enum Operator {
 		this.form = form;
 	}
 
-	/** @return the operator with the word as its text; empty for each other word */
 	static Optional<Operator> ofWord(String word) {
 		return Optional.ofNullable(WORDS.get(word));
 	}
 
-	/** @return the operator without letters that starts at the index of the text; empty when none starts there */
 	static Optional<Operator> symbolAt(String text, int index) {
 		for (Operator operator : SYMBOLS) {
 			if (text.startsWith(operator.text, index)) {
@@ -133,28 +122,21 @@ enum Operator {
 		return Character.isLetter(text.charAt(0));
 	}
 
-	/** The places of the values of an operator, and the part of the tree that the operator gives. */
 	sealed interface Form {
 
-		/**
-		 * 2 values or more, with the operator between them. 1 part holds all of them, so a long chain does not make the
-		 * tree deeper.
-		 */
+		/** A full chain is 1 part, because nothing limits the depth of a tree with 1 part for each operator. */
 		record Chain(BiFunction<List<Integer>, List<Expression>, Expression> part) implements Form {
 
 		}
 
-		/** Exactly 1 value before the operator and 1 value after it. */
 		record Between(ComparisonOperator comparison) implements Form {
 
 		}
 
-		/** Exactly 1 value before the operator and 1 pattern after it. */
 		record BeforeAPattern() implements Form {
 
 		}
 
-		/** Only 1 value, before the operator. */
 		record After(BiFunction<Integer, Expression, Expression> part) implements Form {
 
 		}

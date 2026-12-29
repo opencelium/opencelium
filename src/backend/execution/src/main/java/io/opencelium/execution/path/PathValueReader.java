@@ -12,29 +12,8 @@ import io.opencelium.execution.path.KeptBody.ParsedBody;
 import io.opencelium.execution.path.MemoryBudget.Portion;
 import io.opencelium.execution.path.ResponseDocuments.Document;
 
-/**
- * Gives the JSON value that a path finds in a received response, or the JSON text of that value, in the limits of a run.
- * It also gives the value that a path finds in such a text, and it reads a JSON value that is no response, for example
- * the body of a request, in the same way. For a value that is only a text, it reads and writes no JSON. A
- * {@link KeptBody} needs no new parse while its JSON value is in the memory budget. For the error conditions of a
- * response, it gives the limits of the run to the rules of {@link ResponsePath}, and for a page of a list also to
- * {@link PageReader}.
- * {@link ResponseDocuments} makes the documents that a path reads, {@link RunJson} writes and reads the texts, and
- * {@link PathValue} says what each kind of path gives.
- * <p>
- * Jayway evaluates the path, but never a path with a function as a step: for some values, its functions give another
- * value than the path names. It also evaluates no path whose filter has another function than {@code length()}, because
- * these functions can use much more memory than the body has. Such a path gives {@link PathValue.NoResult}, and a path
- * that Jayway cannot evaluate too.
- * The time limit and the memory limit of the guard are for the parse of the body, the evaluation of the path and the JSON
- * text of the value together.
- * <p>
- * The class is for 1 thread, which must be the thread of the guard. No exception that it catches is kept, because its
- * message can hold a part of a path or of a value.
- */
 final class PathValueReader {
 
-	/** The header of a JSON value that a path reads as the body of a response. */
 	private static final Map<String, List<String>> JSON_MEDIA_TYPE = Map.of("Content-Type",
 			List.of("application/json"));
 
@@ -47,47 +26,28 @@ final class PathValueReader {
 		this.guard = guard;
 	}
 
-	/** @return the value, or the reason why the path gives none */
 	PathValue value(InvokerPath path, ReceivedResponse response) {
 		return inTheLimits(() -> valueIn(documentOf(path.source(), response), path));
 	}
 
-	/** @return the JSON text of the value, or the reason why the path gives none */
 	PathValue jsonText(InvokerPath path, ReceivedResponse response) {
 		return inTheLimits(() -> textIn(documentOf(path.source(), response), path));
 	}
 
-	/**
-	 * @param memory the memory of the evaluation, from which the JSON value of the body gets its part; {@code null} when the
-	 *               JSON value cannot stay
-	 * @return the JSON text of the value, or the reason why the path gives none
-	 */
 	PathValue jsonText(InvokerPath path, KeptBody body, Portion memory) {
 		return inTheLimits(() -> read(body, memory, document -> textIn(document, path)));
 	}
 
-	/**
-	 * Reads a JSON value as the body of a response with a JSON media type, or as the headers of a response. So the value
-	 * has the limits and the rules of a response, and the path never reads an object of the caller.
-	 *
-	 * @return the JSON text of the value that the path finds, or the reason why the path gives none
-	 */
 	PathValue jsonTextIn(Object json, InvokerPath path) {
 		return inTheLimits(() -> {
-			// Each character has at least 1 byte, so the writer stops at the limit of the bytes or after it. The reader of
-			// the body then counts the bytes.
+			// The writer counts characters, and the reader of the body then counts the bytes.
 			Optional<String> text = measured(() -> RunJson.textOf(json, maxResponseBytes, guard));
 			return text.isEmpty() ? new PathValue.AboveLimit(ExceededLimit.LEVELS)
 					: textIn(documentOf(path.source(), responseWith(path.source(), text.get())), path);
 		});
 	}
 
-	/**
-	 * Evaluates a path in a value that is a text. The JSON library does not get the text, because it does not clear its
-	 * buffers.
-	 *
-	 * @return the value that the path finds, or the reason why the path gives none
-	 */
+	/** Not with the JSON library: it keeps its buffers and does not clear them, and the text can be a credential. */
 	PathValue valueInText(String text, InvokerPath path) {
 		return inTheLimits(() -> measured(() -> {
 			if (ResponseDocuments.isLargerThan(text, maxResponseBytes)) {
@@ -106,11 +66,6 @@ final class PathValueReader {
 		return inTheLimits(() -> read(body, memory, this::bodyTextIn));
 	}
 
-	/**
-	 * @return the value that the path finds in each text, or the reason why it gives none, in the order of the texts. The
-	 *         limits of the guard are for all of them together: after the end of the time or of the memory, each next text
-	 *         gives that limit.
-	 */
 	List<PathValue> values(InvokerPath path, List<PathValue.JsonText> texts) {
 		return texts.stream().map(json -> inTheLimits(() -> valueIn(json, path))).toList();
 	}
@@ -120,18 +75,11 @@ final class PathValueReader {
 				ReadableResponse.inARun(response, maxResponseBytes, guard));
 	}
 
-	/**
-	 * Reads a page of a list with 1 parse of its body. The error conditions come first, because they tell more about the
-	 * cause than the format of the body.
-	 *
-	 * @return the values of the paths, or the reason why there are none
-	 */
 	PageReading page(List<Response> responses, PagePaths paths, ReceivedResponse page, boolean withTheOtherParts) {
 		ReadableResponse readable = ReadableResponse.inARun(page, maxResponseBytes, guard);
 		return switch (ResponsePath.conditionsInARun(responses, page.statusCode(), readable)) {
 			case ConditionsResult.Applies conditions -> new PageReading.ConditionApplies(conditions);
 			case ConditionsResult.AboveLimit _ -> new PageReading.AboveLimit();
-			// No body has no format, so the media type of the page is not important.
 			case ConditionsResult.DoesNotApply _ when page.body().isEmpty() ->
 				new PageReading.Read(0, "", null, null, null, null);
 			case ConditionsResult.DoesNotApply _ -> inTheLimits(
@@ -140,30 +88,20 @@ final class PathValueReader {
 		};
 	}
 
-	/**
-	 * @return the value that the path finds in each body, in new objects and arrays, or the reason why it gives none. The
-	 *         limits of the guard are for all of them together, as in {@link #values}.
-	 */
 	List<PathValue> valuesIn(InvokerPath path, List<KeptBody> bodies, Portion memory) {
 		return bodies.stream()
 			.map(body -> inTheLimits(() -> read(body, memory, document -> copyOf(valueIn(document, path)))))
 			.toList();
 	}
 
-	/** Parses the body of a response in the limits of the guard. */
 	Document bodyOf(ReceivedResponse response) {
 		return documentOf(PathSource.BODY, response);
 	}
 
-	/** Parses a JSON text that a run keeps, in the limits of the guard, as {@link #bodyOf} does with a body. */
 	Document valueOf(PathValue.JsonText json) {
 		return new Document.Json(valueOf(json.text()));
 	}
 
-	/**
-	 * Reads the JSON value of a kept body, and parses the body only when it has no JSON value now. The parse counts in each
-	 * case. When the evaluation has memory for it, the JSON value stays for the next paths.
-	 */
 	private PathValue read(KeptBody body, Portion memory, Function<Document, PathValue> path) {
 		Optional<ParsedBody> parsedBefore = body.use(maxResponseBytes);
 		if (parsedBefore.isPresent()) {
@@ -201,12 +139,11 @@ final class PathValueReader {
 			return aboveLimit.apply(ExceededLimit.RESPONSE_SIZE);
 		}
 		catch (PathMemoryLimitException | StackOverflowError memoryEnded) {
-			// The stack is memory of the thread too. A path with filters in each other can use all of it.
+			// A path with filters in each other can use the full stack of the thread.
 			return aboveLimit.apply(ExceededLimit.MEMORY);
 		}
 	}
 
-	/** Does 1 part of the evaluation, but only when the memory of the thread can be measured. */
 	private <T> T measured(Supplier<T> part) {
 		if (!guard.startPath()) {
 			throw new PathMemoryLimitException();
@@ -265,12 +202,11 @@ final class PathValueReader {
 				JsonArray::new, guard).of(source));
 	}
 
-	/** Copies a value, because the caller can change it, and the next path reads the same JSON value. */
+	/** The caller can change its value, and the next path reads the same JSON value. */
 	private PathValue copyOf(PathValue result) {
 		return result instanceof PathValue.Found(Object value) ? new PathValue.Found(measured(() -> copyOf(value))) : result;
 	}
 
-	/** The method calls itself for each level, and a JSON value has a limit of the levels. */
 	private Object copyOf(Object value) {
 		guard.check();
 		return switch (value) {
@@ -317,21 +253,20 @@ final class PathValueReader {
 			throw limitEnded;
 		}
 		catch (RuntimeException failure) {
+			// No log line: the message can hold a part of the path or of a value.
 			return new PathValue.NoResult();
 		}
 	}
 
-	/** @return the result of Jayway as a JSON value; {@code null} when it finds nothing and in a JSON {@code null} */
 	private Object find(InvokerPath path, Object root) {
 		if (root == null) {
 			return null;
 		}
 		Object result = ResponseDocuments.find(path, root, JsonObject::new, guard);
-		// Each other result has only the values of the body, which are JSON values.
 		return path.source() == PathSource.HEADER ? ResponseDocuments.withTexts(result) : result;
 	}
 
-	/** For a list of names at the end of the path, Jayway gives 1 object, or {@code null} when it finds none. */
+	/** For a list of names at the end, Jayway gives 1 object, also an empty one, or {@code null} without an object. */
 	private static List<?> listOf(Object result) {
 		if (result == null) {
 			return List.of();

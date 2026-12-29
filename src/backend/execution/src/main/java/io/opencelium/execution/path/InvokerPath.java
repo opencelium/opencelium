@@ -19,29 +19,17 @@ import com.jayway.jsonpath.internal.path.PredicatePathToken;
 import com.jayway.jsonpath.internal.path.PropertyPathToken;
 
 /**
- * A path into a response in the dialect of the invoker format: {@code body.$} or {@code header.$}, followed by a
- * JSONPath of the Jayway dialect without the text {@code =~}, also in a quoted value, and with 500 characters or less
- * in all. The filter {@code =~} is refused because it runs a regular expression of the file without a time limit, and
- * the limit of the length keeps the reader of the path from a stack overflow. The constructor refuses a path outside
- * the dialect, and the refusal holds no part of the path text, because a path comes from an uploaded file.
- * <p>
- * The constructor examines the length before the reader of Jayway sees the text, because the reader of a long or deeply
- * nested path overflows the stack, and an {@link StackOverflowError} is never a result that a caller can use. The
- * messages of the reader repeat the path, so a refusal of the reader gives a fixed message and no cause.
- * <p>
- * A path in the dialect can name more than 1 place, for example with a wildcard. {@link #isDefinite()} tells if the path
- * names 1 place, and {@link #findsNothingIn} tells if a JSON value has nothing at that place.
- * <p>
- * An OpenCelium user can choose many paths with 1 hash code. A {@link java.util.HashMap} still finds a path in a short
- * time, but only because the paths have an order. A map of {@link java.util.Map#copyOf} does not use the order.
+ * Comparable, because an OpenCelium user can choose many paths with 1 hash code: a {@link java.util.HashMap} still
+ * finds a path fast then, and a map of {@link java.util.Map#copyOf} does not.
  */
 public record InvokerPath(PathSource source, String jsonPath) implements Comparable<InvokerPath> {
 
-	/** The largest number of characters of a path, with the prefix of its source. */
+	/** The reader of Jayway can overflow the stack with a longer path, so the constructor examines the length first. */
 	private static final int MAX_LENGTH = 500;
 
 	private static final String ROOT = "$";
 
+	/** Refused, also in a quoted text: it runs a regular expression of an OpenCelium user without a time limit. */
 	private static final String REGEX_MATCH = "=~";
 
 	private static final String OPENING_BRACKET = "[";
@@ -61,43 +49,29 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 	private static final String NOT_A_JSON_PATH = "The path is not a JSONPath of the Jayway dialect.";
 
 	/**
-	 * The start of each function of Jayway, but not {@code length()} without arguments. In each path that the reader of
-	 * Jayway accepts, 1 of these 4 characters is before the name of a function: {@code . ] ) *}. The exception is a
-	 * function in an argument of another function, which quotes can hide. The pattern then finds the other function, so
-	 * it must refuse each function that has an argument, also {@code length($.a)}.
-	 * <p>
-	 * The pattern reads the text and not the filter, because the reader keeps the filter to itself, and because it has
-	 * more than 1 way to read quotes: a quote after a name is a part of the name, and it can hide the arguments of a
-	 * function. So the pattern finds a function also in a quoted text, for example in {@code 'a.sum(x)'}, but not in
-	 * {@code 'sum(x)'}.
+	 * Reads the text, because Jayway keeps the filter to itself. It must also refuse {@code length($.a)}, because the
+	 * quotes in an argument can hide another function. It can refuse a quoted text such as {@code 'a.sum(x)'}, but it
+	 * misses no function.
 	 */
 	private static final Pattern OTHER_FUNCTION_THAN_LENGTH = Pattern
 		.compile("(?<=[.\\])*])(?!length\\(\\))(?:" + String.join("|", PathFunctionFactory.FUNCTIONS.keySet()) + ")\\(");
 
-	/**
-	 * A {@code $} at the start of a value in a filter, which is the root of the document. The {@code $} of a name comes after
-	 * a point, a quote or another character of the name. The pattern reads the text, because the reader of Jayway keeps the
-	 * filter to itself. So it can find a {@code $} in a quoted text too, for example in {@code 'a $'}, but it misses no root.
-	 */
+	/** Reads the text for the same reason. It can find a {@code $} in a quoted text too, but it misses no root. */
 	private static final Pattern ROOT_IN_A_FILTER = Pattern.compile("(?<=[^\\p{L}\\p{N}_.'\"])\\$");
 
-	/** Each filter has this character. */
 	private static final String FILTER = "?";
 
 	/**
-	 * The evaluation gives the places that a path finds, and not their values, so a JSON {@code null} at a place is not
-	 * the same as no place. It gives an empty list for no place. Without this option it throws an exception, whose
-	 * message can hold the full value.
+	 * Gives places and not values, because a JSON {@code null} at a place is not the same as no place. Without
+	 * {@code SUPPRESS_EXCEPTIONS}, the message of an exception can hold the full value.
 	 */
 	private static final Configuration PLACES = Configuration.builder()
 		.options(Option.AS_PATH_LIST, Option.SUPPRESS_EXCEPTIONS)
 		.build();
 
-	/** @throws NullPointerException when a component is {@code null} */
 	public InvokerPath {
 		Objects.requireNonNull(source, "source");
 		Objects.requireNonNull(jsonPath, "jsonPath");
-		// A character outside the Basic Multilingual Plane is 1 character, as in the other limits of the format.
 		if (jsonPath.codePointCount(0, jsonPath.length()) > MAX_LENGTH - source.prefix().length()) {
 			throw refusal(TOO_LONG);
 		}
@@ -107,11 +81,11 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 		if (jsonPath.contains(REGEX_MATCH)) {
 			throw refusal(REGEX_NOT_ALLOWED);
 		}
-		// The reader of Jayway ignores trailing spaces, so a path with one reads as another text than it has.
+		// Jayway ignores a space at the end, so 2 different texts would be 1 path.
 		if (Character.isWhitespace(jsonPath.charAt(jsonPath.length() - 1))) {
 			throw refusal(TRAILING_WHITE_SPACE);
 		}
-		// The reader of Jayway takes a last [ after a name for the end of the path, and it reads the name only.
+		// Jayway takes a last [ after a name for the end of the path, and it reads the name only.
 		if (jsonPath.endsWith(OPENING_BRACKET)) {
 			throw refusal(TRAILING_BRACKET);
 		}
@@ -119,7 +93,7 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 			JsonPath.compile(jsonPath);
 		}
 		catch (JsonPathException unreadable) {
-			// The exception is not the cause: its message holds the text of the path.
+			// No cause: the message of Jayway repeats the path, which can hold a credential.
 			throw refusal(NOT_A_JSON_PATH);
 		}
 	}
@@ -138,31 +112,20 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 		return source.prefix() + jsonPath;
 	}
 
-	/**
-	 * Tells if the path names 1 place in a response. The answer is the answer of this class and not the answer of
-	 * Jayway JsonPath, which calls a path with a function, and a path that ends with a list of names, definite. Each
-	 * step after the root is 1 name or 1 index, and a step of another kind makes the path indefinite: a wildcard, a deep
-	 * scan, a filter, a slice, a list of names or of indexes, and a function. A name in quotes is 1 name, whatever
-	 * characters it has, because the answer reads the steps that the reader of Jayway made and never the text.
-	 */
+	/** Jayway also calls a path with a function, and a path that ends with a list of names, definite. */
 	public boolean isDefinite() {
 		return steps().stream().allMatch(InvokerPath::namesOnePlace);
 	}
 
-	/**
-	 * Counts the steps from the root that name 1 place together, as {@link #isDefinite()} reads a step. The other steps find
-	 * the same values when they start at that place. A filter that reads the root, for example
-	 * {@code $.items[?(@.id == $.wanted)]}, needs the full document, so a path with such a filter has no place to start at.
-	 */
 	public int definiteSteps() {
 		List<PathToken> steps = steps();
+		// Such a filter needs the full document, so the other steps cannot start at another place.
 		if (steps.stream().anyMatch(PredicatePathToken.class::isInstance) && ROOT_IN_A_FILTER.matcher(jsonPath).find()) {
 			return 0;
 		}
 		return (int) steps.stream().takeWhile(InvokerPath::namesOnePlace).count();
 	}
 
-	/** Compares the sources, and then the JSONPaths. The result is 0 only for equal paths. */
 	@Override
 	public int compareTo(InvokerPath other) {
 		int bySource = source.compareTo(other.source);
@@ -174,31 +137,21 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 	}
 
 	/**
-	 * Tells if the path has a function that no reference of a workflow can have, and that a run does not call: each
-	 * function as a step, for example {@code $.items.length()}, and in a filter each function other than
-	 * {@code length()} without arguments. Such a function in a filter can join or copy the values of the body many times
-	 * in 1 step, which no limit of the evaluation can stop.
+	 * A function as a step gives another value than the path names for some values. In a filter, a function other than
+	 * {@code length()} can copy the values of the body many times in 1 step, which no limit can stop.
 	 */
 	public boolean hasFunctionThatARunRefuses() {
 		return jsonPath.contains(FILTER) && OTHER_FUNCTION_THAN_LENGTH.matcher(jsonPath).find()
 				|| steps().stream().anyMatch(FunctionPathToken.class::isInstance);
 	}
 
-	/**
-	 * Tells if the path finds nothing in a JSON value, for example in the value of a global variable. A JSON
-	 * {@code null} at the place of the path is a value. Only a path that names 1 place can find nothing: the result of
-	 * each other path is a value too, for example an empty list. A path that names 1 place goes through no other part of
-	 * the JSON value, so the evaluation needs no time limit and no memory limit.
-	 *
-	 * @param json the JSON value: a {@link java.util.Map} for an object, a {@link List} for an array, a text, a number, a
-	 *             boolean, or {@code null} for a JSON {@code null}
-	 */
 	public boolean findsNothingIn(Object json) {
+		// The evaluation has no limits, so only for a path to 1 place. Another path always gives a value.
 		if (!isDefinite()) {
 			return false;
 		}
 		if (json == null) {
-			// Jayway evaluates no null. A null has no place in it, so only the path of the full value finds it.
+			// Jayway evaluates no null.
 			return !namesTheFullDocument();
 		}
 		List<?> places = JsonPath.compile(jsonPath).read(json, PLACES);
@@ -206,7 +159,6 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 	}
 
 	private List<PathToken> steps() {
-		// The constructor has accepted this text with the same reader, so the reader gives a path again.
 		CompiledPath compiled = (CompiledPath) PathCompiler.compile(jsonPath);
 		List<PathToken> steps = new ArrayList<>();
 		for (PathToken step = compiled.getRoot().getNext(); step != null; step = step.getNext()) {
@@ -227,7 +179,7 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 		return new IllegalArgumentException(message);
 	}
 
-	/** Only the source: a path can hold a credential, for example in a filter. {@link #text()} gives the full path. */
+	/** Only the source: a path can hold a credential, for example in a filter. */
 	@Override
 	public String toString() {
 		return "InvokerPath[source=" + source + "]";

@@ -1,19 +1,10 @@
 package io.opencelium.execution.ocel;
 
-/**
- * What 1 part of an expression gives to the part around it. A missing value is a kind of its own and not an error yet,
- * because the part around it can accept it.
- */
 sealed interface PartValue {
 
-	/**
-	 * A value.
-	 *
-	 * @param value  the JSON value as {@link ValueAnswer.Value} describes it, which can be {@code null}
-	 */
 	record Present(Object value, boolean secret) implements PartValue {
 
-		/** Gives the value to a place that does not copy it with its secret mark. */
+		/** Comes before each look at the type or the content, so that the error does not depend on the secret. */
 		Object valueWithoutSecret(ReadingPlace place) {
 			if (secret) {
 				throw FailedCalculationException.secretNotPermitted(place);
@@ -21,7 +12,7 @@ sealed interface PartValue {
 			return value;
 		}
 
-		/** Only the mark: the value can be a credential. */
+		/** Without the value: a log line can show the text of a record. */
 		@Override
 		public String toString() {
 			return "Present[secret=" + secret + "]";
@@ -29,11 +20,6 @@ sealed interface PartValue {
 
 	}
 
-	/**
-	 * No value.
-	 *
-	 * @param reason   why the run has no value
-	 */
 	record Missing(MissingReason reason, int position) implements PartValue {
 
 	}

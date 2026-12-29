@@ -5,11 +5,6 @@ import java.util.List;
 import io.opencelium.execution.ocel.ReadingPlace.ArgumentElement;
 import io.opencelium.execution.ocel.ReadingPlace.FunctionArgument;
 
-/**
- * The rules of the functions that give a text, and of {@code split}, which cuts a text into a list. A function that reads
- * a text also reads a number, as its text. Each method for a function is a {@link SingleArgumentRule}, or a
- * {@link FunctionRule} when the function has more arguments or accepts a secret.
- */
 final class TextFunctions {
 
 	private TextFunctions() {
@@ -23,7 +18,6 @@ final class TextFunctions {
 		return UnicodeText.upper(ValueText.of(argument, place), place.position(), meter);
 	}
 
-	/** Removes each white space of Unicode at the 2 ends of the text. */
 	static Object trim(Object argument, FunctionArgument place, CalculationMeter meter) {
 		String text = ValueText.of(argument, place);
 		int start = 0;
@@ -39,7 +33,6 @@ final class TextFunctions {
 		return partOf(text, start, end, place.position(), meter);
 	}
 
-	/** Puts the third text at each place of the second one. The search does not read the text that it puts there. */
 	static Object replace(FunctionArguments arguments, CalculationMeter meter) {
 		String text = textAt(arguments, 0);
 		String old = textToFindAt(arguments, 1);
@@ -56,7 +49,6 @@ final class TextFunctions {
 		return result.complete();
 	}
 
-	/** Reads each value as its text. The result copies the full values, so the function accepts a secret. */
 	static Object concat(FunctionArguments arguments, CalculationMeter meter) {
 		CountedText result = new CountedText(arguments.position(), meter);
 		for (int index = 0; index < arguments.size(); index++) {
@@ -65,7 +57,6 @@ final class TextFunctions {
 		return result.complete();
 	}
 
-	/** Gives each part between 2 separators, also an empty one. Only the empty text has no part. */
 	static Object split(FunctionArguments arguments, CalculationMeter meter) {
 		String text = textAt(arguments, 0);
 		String separator = textToFindAt(arguments, 1);
@@ -84,7 +75,6 @@ final class TextFunctions {
 		return parts.complete();
 	}
 
-	/** Reads each element as its text. It makes all texts before it reads the separator, so their errors come first. */
 	static Object join(FunctionArguments arguments, CalculationMeter meter) {
 		FunctionArgument list = arguments.placeOf(0);
 		List<String> texts = textsOf(ListFunctions.listOf(arguments.valueAt(0), list), new ArgumentElement(list), meter);
@@ -102,7 +92,6 @@ final class TextFunctions {
 		return result.complete();
 	}
 
-	/** The result copies the full text in another form, so the function accepts a secret. */
 	static Object base64(FunctionArguments arguments, CalculationMeter meter) {
 		String text = ValueText.of(arguments.valueToCopyAt(0), arguments.placeOf(0));
 		return ValueBase64.formOf(text, arguments.position(), meter);
@@ -116,9 +105,9 @@ final class TextFunctions {
 		return ValueText.of(arguments.valueAt(index), arguments.placeOf(index));
 	}
 
-	/** Reads a text for a search. The empty text is at each place of each text, so no search accepts it. */
 	private static String textToFindAt(FunctionArguments arguments, int index) {
 		String text = textAt(arguments, index);
+		// The empty text is at each place of each text, so the loops of replace and split would not come to an end.
 		if (text.isEmpty()) {
 			throw FailedCalculationException.otherContent(arguments.placeOf(index), "a text with 1 character or more");
 		}

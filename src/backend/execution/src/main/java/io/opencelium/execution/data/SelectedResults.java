@@ -19,18 +19,9 @@ import io.opencelium.execution.reference.RoundSelector;
 import io.opencelium.execution.reference.RoundSelector.FixedRound;
 import io.opencelium.execution.reference.RoundSelector.SameRound;
 
-/**
- * The results of a node, or the 1 result from the data of the start, for 1 {@link NodeRead}, in 1 round of the common
- * LOOPs. It keeps the result of each round that the selectors of the reference can select, until the last reader ends. It
- * also keeps the number of rounds of each LOOP that has a selector, because a reader after the LOOP must know the last
- * round.
- * <p>
- * The rounds in each method are the ones of the LOOPs with a selector, from the outer LOOP to the inner LOOP. They are
- * empty for a node without such a LOOP. The object that holds it has the lock.
- */
+/** Not safe for 2 threads: {@link KeptValues} holds the lock. */
 final class SelectedResults {
 
-	/** The number in a selector that is the last round. Each other negative number is no round. */
 	private static final int LAST_ROUND = -1;
 
 	private static final KeptResult NOT_EXECUTED = new None(MissingReason.NOT_EXECUTED);
@@ -39,10 +30,8 @@ final class SelectedResults {
 
 	private final List<RoundSelector> selectors;
 
-	/** The number of nodes and LOOPs whose reads have not ended. */
 	private int openEnds;
 
-	/** The number of rounds of each LOOP that executed, by the rounds around that LOOP. */
 	private Map<List<Integer>, Integer> numbersOfRounds = new HashMap<>();
 
 	private Map<List<Integer>, KeptResult> results = new HashMap<>();
@@ -52,7 +41,6 @@ final class SelectedResults {
 		this.openEnds = read.ends();
 	}
 
-	/** Ends the reads that end with 1 node or with 1 LOOP. The last one deletes the results. */
 	void endReads() {
 		if (--openEnds == 0) {
 			numbersOfRounds = Map.of();
@@ -60,7 +48,6 @@ final class SelectedResults {
 		}
 	}
 
-	/** Deletes the results, and gives the memory of their evaluations back. */
 	void delete() {
 		results.values().forEach(result -> {
 			if (result instanceof DefinitePart(_, KeptBody body)) {
@@ -80,14 +67,12 @@ final class SelectedResults {
 				|| round == (number == LAST_ROUND ? numbersOfRounds.get(around) - 1 : number);
 	}
 
-	/** Keeps the number of rounds of a LOOP that starts. */
 	void startLoop(List<Integer> around, int numberOfRounds) {
 		if (areRead(around)) {
 			numbersOfRounds.put(around, numberOfRounds);
 		}
 	}
 
-	/** Keeps the result of the node, but no result that no node can read. */
 	void keep(List<Integer> rounds, KeptResult result) {
 		if (areRead(rounds)) {
 			results.put(rounds, result);
@@ -125,14 +110,12 @@ final class SelectedResults {
 		return rounds;
 	}
 
-	/** Adds each JSON text of the results to the set. */
 	void addTextsTo(Set<String> texts) {
 		results.values().forEach(result -> {
 			switch (result) {
 				case Single(JsonText(String text)) -> texts.add(text);
 				case DefinitePart(JsonText(String text), _) -> texts.add(text);
 				default -> {
-					// The result has no text.
 				}
 			}
 		});

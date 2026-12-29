@@ -15,11 +15,6 @@ import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.path.RunJson;
 import io.opencelium.execution.script.ScriptOutcome.Limit;
 
-/**
- * Prepares and runs the scripts of 1 run with the script engine. It keeps 5 MB of prepared scripts or less, and it prepares
- * each other script again before each use. All branches of the run use it at the same time. After the stop of the run, it
- * starts no script, and an open script comes to its end.
- */
 public final class ScriptRunner {
 
 	/** A small code can need some hundred times its size, so a run does not keep each prepared script. */
@@ -27,7 +22,6 @@ public final class ScriptRunner {
 
 	private static final String ANY_ERROR = "Error";
 
-	/** The error names of the JavaScript standard. */
 	private static final Set<String> STANDARD_ERRORS = Set.of(ANY_ERROR, "AggregateError", "EvalError", "RangeError",
 			"ReferenceError", "SyntaxError", "TypeError", "URIError");
 
@@ -39,7 +33,7 @@ public final class ScriptRunner {
 
 	private final RunStop stop;
 
-	/** Only {@link #prepare} changes it, and the run calls that method before its branches start. */
+	/** Only {@link #prepare} changes it, and the run must call that method before its branches start. */
 	private final Map<ScriptKey, PreparedScript> kept = new HashMap<>();
 
 	private long keptBytes;
@@ -54,10 +48,6 @@ public final class ScriptRunner {
 		this.stop = stop;
 	}
 
-	/**
-	 * Examines and compiles a code before the first request of the run, and runs nothing. Only the thread of the run calls
-	 * this method, and only before the first call of {@link #run}.
-	 */
 	public ScriptPreparation prepare(String code, List<InputName> inputs, WaitBudget wait) {
 		ScriptPreparation result = engine.prepare(code, inputs, limits, wait);
 		if (result instanceof ScriptPreparation.Prepared(PreparedScript script)) {
@@ -66,7 +56,6 @@ public final class ScriptRunner {
 		return result;
 	}
 
-	/** 2 script nodes with the same code and the same input names have 1 prepared script. */
 	private void keep(ScriptKey key, PreparedScript script) {
 		long bytes = script.sizeInBytes();
 		if (bytes <= MAX_KEPT_BYTES - keptBytes && kept.putIfAbsent(key, script) == null) {
@@ -74,30 +63,11 @@ public final class ScriptRunner {
 		}
 	}
 
-	/**
-	 * Runs a script 1 time and waits for its end. The code gets a number that JavaScript cannot hold as a text with each
-	 * digit and without an exponent, at each depth of an input.
-	 * <p>
-	 * The caller waits until the script engine has the memory for the script and a free thread, without a limit of this wait.
-	 * This also applies to the second preparation of a script that the run does not keep. During the wait, only the values
-	 * of the inputs need memory: the script engine asks for their text when the script has its memory.
-	 * <p>
-	 * The stop of the run does not interrupt this call. A script that waits at the stop ends at its turn without a start, and
-	 * an open script gives its outcome also after the stop.
-	 *
-	 * @param inputs the value of each input by its name: a {@link Map}, a {@link List}, a {@link String}, a {@link Number}
-	 *               with 1,000 digits or less, a {@link Boolean} or {@code null}
-	 * @return the value of the script as a correct JSON text, or why it gave none. A script is above its memory limit also
-	 *         for inputs whose text is too long for this memory, and for inputs with more levels than a value of a run can
-	 *         have. The error name of a failed script is a standard name of JavaScript, and its line is in the code.
-	 * @throws CancellationException when the run stopped before the start of the script. Also when something else than the stop
-	 *                               interrupts the thread, and when the script engine closes before the end of the script.
-	 */
+	/** The caller must refuse a number with more than 1,000 digits in an input: its text can need gigabytes. */
 	public ScriptOutcome run(String code, Map<String, ?> inputs) {
 		return stop.withoutInterrupt(() -> outcomeOf(code, inputs));
 	}
 
-	/** Looks at the stop before each wait, so that a stopped run does not wait for the script engine again. */
 	private ScriptOutcome outcomeOf(String code, Map<String, ?> inputs) {
 		refuseAfterTheStop();
 		List<InputName> names = inputs.keySet().stream().map(InputName::new).toList();
@@ -107,7 +77,8 @@ public final class ScriptRunner {
 		}
 		scriptThatIsNotKept.lock();
 		try {
-			// Without this look, each waiting branch of a stopped run would still hold the script engine for a preparation.
+			// Without this look, each waiting branch of a stopped run would still use the script engine for a
+			// preparation.
 			refuseAfterTheStop();
 			ScriptPreparation preparation = engine.prepare(code, names, limits, WaitBudget.withoutALimit());
 			refuseAfterTheStop();
@@ -125,20 +96,14 @@ public final class ScriptRunner {
 		}
 	}
 
-	/**
-	 * Refuses a script that the run would start next. A caller with other work before {@link #run}, for example the values of
-	 * the inputs, asks first, because the stop then prevents the script and not only this work.
-	 */
+	/** Field scripts call it before their inputs: the error of an earlier script of the node would hide the stop. */
 	public void refuseAfterTheStop() {
 		if (stop.preventsTheNextScript()) {
 			throw new CancellationException("The run stopped before the start of the script.");
 		}
 	}
 
-	/**
-	 * The code can change the objects of JavaScript that write its result, and it can change its own error. So each value of
-	 * the script engine is examined.
-	 */
+	/** The code can change the objects of JavaScript that write its result and its error, so both are examined. */
 	private ScriptOutcome outcomeOf(PreparedScript script, String code, Map<String, ?> inputs) {
 		return switch (engine.run(script, timeZone, mostCharacters -> InputsText.of(inputs, mostCharacters),
 				stop::preventsTheNextScript)) {
@@ -160,10 +125,7 @@ public final class ScriptRunner {
 		return line != null && line >= 1 && line <= CodeLines.in(code);
 	}
 
-	/**
-	 * What makes 2 scripts the same: the code and the names of the inputs in their order. An OpenCelium user can write many
-	 * codes with 1 hash code, and the order of the keys then keeps the map fast.
-	 */
+	/** A user can write many codes with 1 hash code: only the order of the keys then keeps the map fast. */
 	private record ScriptKey(String code, String inputs) implements Comparable<ScriptKey> {
 
 		private static final Comparator<ScriptKey> ORDER = Comparator.comparing(ScriptKey::code)

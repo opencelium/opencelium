@@ -3,18 +3,9 @@ package io.opencelium.execution.reference;
 import java.util.BitSet;
 import java.util.List;
 
-/**
- * 1 reference in a text of a workflow, for example <code>{#createCI_1.rs.body.$.id}</code>. A reference names the data
- * that the text gets at a run, and each kind of data has its own record. {@link ReaderRule} says which node can read
- * the data.
- * <p>
- * A text comes from the request of an HTTP client and can be megabytes long, so the reader reads it once, from left to
- * right, and without recursion. A text of a node can be a credential, so no type of this package shows a part of the
- * text in its text form.
- */
+/** A text of a node can hold a credential, so no {@code toString()} of this package shows a part of it. */
 public sealed interface WorkflowReference {
 
-	/** @return {@code true} when a missing value is permitted: the reference ends with {@code ?} */
 	boolean optional();
 
 	default int filterConditions() {
@@ -28,45 +19,20 @@ public sealed interface WorkflowReference {
 		};
 	}
 
-	/**
-	 * Reads a text of a node. <code>{##</code> gives the text <code>{#</code>, and each other <code>{#</code> starts a
-	 * reference. A reference ends at the brace that closes its opening brace, and a brace in a quoted text of its path
-	 * does not count. A reference without that brace has a wrong form and ends at the end of the text.
-	 * <p>
-	 * An iterator reads 1 part at a time, so a caller that stops early does not pay for the rest of the text.
-	 *
-	 * @return the parts of the text in their order; no part for an empty text, and no 2 {@link Text} parts in sequence
-	 */
+	/** 1 part at a time: a path needs much time, and a caller that stops early does not pay for the rest. */
 	static Iterable<Part> readText(String text) {
 		return () -> new ReferenceText(text);
 	}
 
-	/**
-	 * Finds the references of a text without a look at their form. {@link #readText} reads the path of each reference,
-	 * which needs much more time than other text. A caller that only needs the places of the references, for example to
-	 * find the parts of a URL around them, does not pay for that. The time depends only on the length of the text.
-	 *
-	 * @return the index of each character of each reference, with its 2 braces, also of a reference with a wrong form;
-	 *         empty when the text has no reference
-	 */
+	/** Reads no path, so the time depends only on the length. It also finds a reference with a wrong form. */
 	static BitSet positionsIn(String text) {
 		return ReferenceText.positionsIn(text);
 	}
 
-	/**
-	 * Finds the end of 1 reference without a look at its form, for a reader of a text in which a reference is only a part.
-	 * The end is the one of {@link #readText}: a brace in a quoted text of the path does not count, and an index in a
-	 * bracket has its own 2 braces.
-	 */
 	static int endOf(String text, int start) {
 		return ReferenceText.endOf(text, start);
 	}
 
-	/**
-	 * A part of the request or of the response of a node, or if its request failed.
-	 *
-	 * @param optional {@code true} when a missing value is permitted
-	 */
 	record NodeData(String alias, List<RoundSelector> rounds, NodePart part, ReferencePath path,
 			boolean optional) implements WorkflowReference {
 
@@ -81,11 +47,6 @@ public sealed interface WorkflowReference {
 
 	}
 
-	/**
-	 * The result of a script node or a part of it, for example <code>{#script_1.result.$.open}</code>.
-	 *
-	 * @param optional {@code true} when a missing value is permitted
-	 */
 	record ScriptResult(String alias, List<RoundSelector> rounds, ReferencePath path,
 			boolean optional) implements WorkflowReference {
 
@@ -100,11 +61,6 @@ public sealed interface WorkflowReference {
 
 	}
 
-	/**
-	 * The element of the current round of a LOOP, for example <code>{#loop_1.item.$.id}</code>.
-	 *
-	 * @param optional {@code true} when a missing value is permitted
-	 */
 	record RoundElement(String alias, ReferencePath path, boolean optional) implements WorkflowReference {
 
 		@Override
@@ -114,11 +70,6 @@ public sealed interface WorkflowReference {
 
 	}
 
-	/**
-	 * The number of the current round of a LOOP, for example <code>{#loop_1.index}</code>.
-	 *
-	 * @param optional {@code true} when a missing value is permitted
-	 */
 	record RoundNumber(String alias, boolean optional) implements WorkflowReference {
 
 		@Override
@@ -128,20 +79,10 @@ public sealed interface WorkflowReference {
 
 	}
 
-	/**
-	 * A part of the start data of the workflow, for example <code>{#webhook.body.$.id}</code>.
-	 *
-	 * @param optional {@code true} when a missing value is permitted
-	 */
 	record StartData(StartPart part, ReferencePath path, boolean optional) implements WorkflowReference {
 
 	}
 
-	/**
-	 * A Global Param, for example <code>{#global.limit}</code> or <code>{#global.limit.$.max}</code>.
-	 *
-	 * @param optional {@code true} when a missing value is permitted
-	 */
 	record GlobalParam(String name, ReferencePath path, boolean optional) implements WorkflowReference {
 
 		@Override
@@ -151,12 +92,10 @@ public sealed interface WorkflowReference {
 
 	}
 
-	/** 1 part of a text of a node. */
 	sealed interface Part permits Text, Found, Incorrect {
 
 	}
 
-	/** The text before, between or after the references. */
 	record Text(String text) implements Part {
 
 		@Override
@@ -166,12 +105,10 @@ public sealed interface WorkflowReference {
 
 	}
 
-	/** 1 correct reference. */
 	record Found(WorkflowReference reference) implements Part {
 
 	}
 
-	/** 1 reference with a wrong form. It holds no part of the text. */
 	record Incorrect() implements Part {
 
 	}

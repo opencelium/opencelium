@@ -17,16 +17,10 @@ import io.opencelium.execution.ocel.ValueQuestion.ReferenceValue;
 import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.reference.WorkflowReference.Found;
 
-/**
- * An expression of a node in the form that each calculation uses: its tree, and each of its references after the read of
- * its form. The engine prepares an expression 1 time for a run, and all rounds of a LOOP use the result at the same time,
- * so it does not change. A text of a node can be a credential, so the text form shows no part of the expression.
- */
 public final class PreparedExpression {
 
 	private final Expression tree;
 
-	/** The question of each reference and each placeholder by the index of its first character, in the order of the text. */
 	private final Map<Integer, ValueQuestion> questions;
 
 	private PreparedExpression(Expression tree, Map<Integer, ValueQuestion> questions) {
@@ -34,7 +28,6 @@ public final class PreparedExpression {
 		this.questions = Collections.unmodifiableMap(questions);
 	}
 
-	/** Prepares 1 expression. It asks for no value of a run. */
 	public static PreparationResult prepare(String text) {
 		return switch (ExpressionReader.read(text)) {
 			case ExpressionResult.Correct(Expression tree) -> prepare(text, tree);
@@ -43,10 +36,6 @@ public final class PreparedExpression {
 		};
 	}
 
-	/**
-	 * Gives the expression that is only this reference, for a caller that already has the reference from another text of a
-	 * node. So nobody reads the text of the reference again.
-	 */
 	public static PreparedExpression ofReference(WorkflowReference reference) {
 		return new PreparedExpression(new Reference(0, 0), Map.of(0, new ReferenceValue(reference)));
 	}
@@ -75,11 +64,6 @@ public final class PreparedExpression {
 			.toList();
 	}
 
-	/**
-	 * Finds the place of a reference for a caller that names it in an error.
-	 *
-	 * @return the index of the first character of the first such reference in the text of the expression; empty for none
-	 */
 	public Optional<Integer> positionOf(Predicate<WorkflowReference> isWanted) {
 		return questions.entrySet()
 			.stream()
@@ -97,7 +81,7 @@ public final class PreparedExpression {
 		return questions.get(start);
 	}
 
-	/** Only the number: a reference and the name of an item are a part of the expression. */
+	/** Only the number: an expression can hold a credential. */
 	@Override
 	public String toString() {
 		return "PreparedExpression[questions=" + questions.size() + "]";

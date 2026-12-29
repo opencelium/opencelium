@@ -2,11 +2,6 @@ package io.opencelium.execution.ocel;
 
 import io.opencelium.execution.path.RunJson;
 
-/**
- * Makes 1 text from its parts, in the limits of 1 calculation. The {@link CalculationMeter} counts the memory and the
- * characters of each part before the text keeps it. So the calculation ends before a text above the memory limit exists,
- * and at the time limit also during the copy of a large part.
- */
 final class CountedText {
 
 	/** The copy of this many characters needs some microseconds. */
@@ -28,7 +23,6 @@ final class CountedText {
 		append(characters, 0, characters.length());
 	}
 
-	/** Adds the characters from the start to the end, without the one at the end. */
 	void append(String characters, int start, int end) {
 		int next = start;
 		while (next < end) {

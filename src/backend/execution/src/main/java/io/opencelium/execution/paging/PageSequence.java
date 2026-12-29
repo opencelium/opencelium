@@ -6,29 +6,17 @@ import java.util.Optional;
 import io.opencelium.execution.path.PageReading;
 import io.opencelium.execution.request.PageUrl;
 
-/**
- * Tells what the request of the next page of a list has. Each paging kind has 1 implementation. An object is for 1 list,
- * because it knows the requests of the pages before.
- */
 sealed interface PageSequence {
 
-	/**
-	 * The most characters of a next value: of the JSON text of a cursor, and of the encoded path and query of a next URL.
-	 * The external system decides these values. Without a limit, small pages can fill the memory or cause very large
-	 * requests.
-	 */
+	/** The external system decides the next value: small pages could fill the memory or cause very large requests. */
 	int MAX_CHARACTERS = 65_536;
 
 	default long elementsBeforeTheFirstPage() {
 		return 0;
 	}
 
-	/**
-	 * @return what the page gives for the next request; empty when the page is the last one, because it gives no next value
-	 */
 	Optional<PageResult> after(PageReading.Read page);
 
-	/** The next value is the number of the array elements before the page. */
 	final class ByOffset implements PageSequence {
 
 		private final long start;
@@ -53,7 +41,6 @@ sealed interface PageSequence {
 
 	}
 
-	/** The next value is the number of the page. */
 	final class ByPageNumber implements PageSequence {
 
 		private long number;
@@ -70,12 +57,10 @@ sealed interface PageSequence {
 
 	}
 
-	/** The next value is a value that only the external system can read, so it stays as it is. */
 	final class ByCursor implements PageSequence {
 
 		private final UsedValues used = new UsedValues();
 
-		/** @param start the JSON value in the request of the first page; {@code null} when this request has none */
 		ByCursor(Object start) {
 			if (start != null) {
 				// A start value above the limit is never equal to the cursor of a page.
@@ -98,12 +83,10 @@ sealed interface PageSequence {
 
 	}
 
-	/** The next value is a URL, also a relative one. */
 	final class ByUrl implements PageSequence {
 
 		private final UsedValues used = new UsedValues();
 
-		/** The URL of the request that gave the next page. */
 		private URI url;
 
 		ByUrl(URI first) {

@@ -9,28 +9,21 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
 
-/**
- * Changes a text of a run into its Base64 form, and a Base64 form into its text, in the limits of 1 calculation. The
- * Base64 form has the standard characters and the UTF-8 bytes of the text. The work goes in parts of some thousand
- * characters, and the {@link CalculationMeter} counts each part.
- */
 final class ValueBase64 {
 
-	/** The bytes of a part. 3 bytes give 4 characters, so only the last part can have {@code =} at its end. */
+	/** 3 bytes give 4 characters, so only the last part can have {@code =} at its end. */
 	private static final int BYTES_OF_A_PART = 3 * 2_048;
 
 	private static final int CHARACTERS_OF_A_PART = 4 * 2_048;
 
-	/** The most bytes of the start of a character that a part can leave for the next one. */
 	private static final int BYTES_OF_A_STARTED_CHARACTER = 3;
 
-	/** UTF-8 has no form for a half of a character with 2 UTF-16 units. The character U+FFFD is then in its place. */
 	private static final byte[] REPLACEMENT_CHARACTER = "\uFFFD".getBytes(StandardCharsets.UTF_8);
 
 	private ValueBase64() {
 	}
 
-	/** Gives a Base64 form for each text. The text can be a secret, so no content of it gives an error. */
+	/** Gives a form also for a half of a surrogate pair: an error would show a part of a secret text. */
 	static String formOf(String text, int position, CalculationMeter meter) {
 		CountedText form = new CountedText(position, meter);
 		CharsetEncoder encoder = StandardCharsets.UTF_8.newEncoder()
@@ -50,17 +43,10 @@ final class ValueBase64 {
 		return form.complete();
 	}
 
-	/**
-	 * Gives the text of a Base64 form. White space can be at each place, and the {@code =} characters at the end are
-	 * complete or absent.
-	 *
-	 * @param form  the Base64 form, also a text that is none
-	 */
 	static String textOf(String form, ReadingPlace place, CalculationMeter meter) {
 		return new FormReader(place, meter).textOf(form);
 	}
 
-	/** 1 read of a Base64 form. It keeps the characters of 1 part, and the start of a character between 2 parts. */
 	private static final class FormReader {
 
 		private final ReadingPlace place;
@@ -73,12 +59,11 @@ final class ValueBase64 {
 
 		private int length;
 
-		/** It refuses each byte that is not correct in UTF-8. */
 		private final CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder();
 
 		private final ByteBuffer bytes = ByteBuffer.allocate(BYTES_OF_A_STARTED_CHARACTER + BYTES_OF_A_PART);
 
-		/** 1 byte gives 1 character or less, so this buffer is always large enough. */
+		/** Always large enough: in a smaller buffer, the decoder would stop without an error. */
 		private final CharBuffer characters = CharBuffer.allocate(bytes.capacity());
 
 		FormReader(ReadingPlace place, CalculationMeter meter) {
@@ -108,8 +93,8 @@ final class ValueBase64 {
 
 		private void readPart(boolean last) {
 			byte[] part = bytesOfThePart();
+			// The part has an = at its end, and more characters are after it.
 			if (!last && part.length < BYTES_OF_A_PART) {
-				// The part has an = at its end, and more characters are after it.
 				throw noForm();
 			}
 			bytes.put(part).flip();
@@ -127,7 +112,7 @@ final class ValueBase64 {
 				return Base64.getDecoder().decode(Arrays.copyOf(form, length));
 			}
 			catch (IllegalArgumentException refused) {
-				// The message of the library shows a character of the form.
+				// The message of the library shows a character of the form, so it must not go out.
 				throw noForm();
 			}
 		}

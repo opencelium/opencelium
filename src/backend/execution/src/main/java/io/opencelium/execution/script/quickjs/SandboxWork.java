@@ -9,18 +9,11 @@ import java.util.concurrent.atomic.AtomicReference;
 import io.opencelium.execution.path.MemoryBudget;
 import io.opencelium.execution.path.MemoryBudget.Portion;
 
-/**
- * The work of 1 code in a sandbox. Its caller first takes the memory for it, and then gives it to a thread.
- * <p>
- * The memory comes back exactly 1 time. A sandbox that nobody waits for any more still needs its memory until it has really
- * ended, so its thread gives the memory back. Work that no thread started gives it back in {@link #stop()}.
- */
 final class SandboxWork<T> extends FutureTask<T> {
 
-	/** Opens when the sandbox starts, or when the work ends without a start. */
 	private final CountDownLatch startOrEnd;
 
-	/** The one that takes the memory out of this reference gives it back. */
+	/** Who takes it out gives it back, so {@link #stop()} never gives back the memory of a sandbox that still works. */
 	private final AtomicReference<Portion> memory = new AtomicReference<>();
 
 	SandboxWork(Runnable preparation, Callable<T> sandbox) {
@@ -29,6 +22,7 @@ final class SandboxWork<T> extends FutureTask<T> {
 
 	private SandboxWork(Runnable preparation, Callable<T> sandbox, CountDownLatch startOrEnd) {
 		super(() -> {
+			// Before the time limit starts: the first sandbox of a process is slow, because the JVM loads its classes.
 			preparation.run();
 			startOrEnd.countDown();
 			return sandbox.call();
@@ -36,18 +30,15 @@ final class SandboxWork<T> extends FutureTask<T> {
 		this.startOrEnd = startOrEnd;
 	}
 
-	/** Waits for the memory of the sandbox. The caller calls it before it gives the work to a thread. */
 	boolean getsMemory(MemoryBudget budget, long bytes, long nanos) throws InterruptedException {
 		memory.set(budget.take(bytes, nanos).orElse(null));
 		return memory.get() != null;
 	}
 
-	/** Waits for the start of the sandbox on a thread. */
 	boolean startsOrEnds(long nanos) throws InterruptedException {
 		return startOrEnd.await(nanos, TimeUnit.NANOSECONDS);
 	}
 
-	/** Does the work on the current thread; nothing after {@link #stop()}. */
 	@Override
 	public void run() {
 		try (Portion taken = memory.getAndSet(null)) {
@@ -57,19 +48,15 @@ final class SandboxWork<T> extends FutureTask<T> {
 		}
 	}
 
-	/**
-	 * Interrupts the work, or ends it before its start. A caller that waits for it does not wait any longer. This changes
-	 * nothing for work with a result, and a second call has no effect.
-	 */
 	void stop() {
 		cancel(true);
-		// Only work that no thread started still has its memory here.
 		Portion unused = memory.getAndSet(null);
 		if (unused != null) {
 			unused.close();
 		}
 	}
 
+	/** Also for work that ends without a start, so that its caller does not wait any longer. */
 	@Override
 	protected void done() {
 		startOrEnd.countDown();

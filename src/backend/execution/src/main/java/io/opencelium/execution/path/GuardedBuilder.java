@@ -1,23 +1,13 @@
 package io.opencelium.execution.path;
 
 /**
- * Builds a text from its parts in the limits of an evaluation: it checks the limits before each step that allocates
- * memory. For the check, it calculates what the builder of Java allocates in 2 cases:
- * <ul>
- * <li>A part has no space, so the builder copies its text into a buffer of 2 times the size.</li>
- * <li>The builder has 1 byte for each character until it gets the first character that needs 2 bytes. It then copies its
- * text into a buffer with 2 bytes for each character, also when the part has space.</li>
- * </ul>
- * The calculated memory can be some bytes more than the real one, and it is never less.
- * <p>
- * The class is for 1 thread, which must be the thread of the guard.
+ * Calculates what {@link StringBuilder} allocates for a larger buffer, and for a buffer with 2 bytes for each character
+ * at the first character that needs them. The result must never be less than the real memory.
  */
 final class GuardedBuilder {
 
-	/** The last character that needs only 1 byte. */
 	private static final char LAST_CHARACTER_OF_1_BYTE = 0xFF;
 
-	/** The most bytes of a new buffer or a new text without its characters. */
 	private static final long BYTES_OF_AN_OBJECT = 32;
 
 	private final StringBuilder text = new StringBuilder();
@@ -30,7 +20,6 @@ final class GuardedBuilder {
 		this.guard = guard;
 	}
 
-	/** Appends the next part, but only in the limits. */
 	boolean append(char[] buffer, int offset, int length) {
 		boolean isFirstWith2Bytes = bytesOfACharacter == 1 && needs2Bytes(buffer, offset, length);
 		if (guard.hasStopped(bytesToAppend(length, isFirstWith2Bytes))) {
@@ -71,7 +60,6 @@ final class GuardedBuilder {
 	}
 
 	String complete() {
-		// The text is a new object, and its characters are another one.
 		guard.checkBefore(2 * BYTES_OF_AN_OBJECT + text.length() * bytesOfACharacter);
 		return text.toString();
 	}

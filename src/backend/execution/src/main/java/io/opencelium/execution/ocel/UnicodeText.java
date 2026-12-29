@@ -2,27 +2,18 @@ package io.opencelium.execution.ocel;
 
 import java.util.Locale;
 
-/**
- * Applies the rules of Unicode for letters and for white space to a text of a run. The language of the computer has no
- * effect on them.
- * <p>
- * For some letters, the time that {@link String} needs to change the case grows with the square of the length, and
- * nothing can stop it: 1 million letters {@code U+0130} need almost 1 minute. So this class changes a text in small
- * parts, and the {@link CalculationMeter} counts each part.
- */
 final class UnicodeText {
 
-	/** {@link String} needs less than a millisecond for this many characters, also for the letters with the most work. */
+	/** For 1 million letters {@code U+0130}, {@link String} needs almost 1 minute; for this many, no millisecond. */
 	private static final int CHARACTERS_OF_A_PART = 1_000;
 
-	/** The 1 letter whose small form depends on the letters around it. */
+	/** Its small form depends on the letters around it, so {@link String} cannot change it in a part of the text. */
 	private static final char CAPITAL_SIGMA = '\u03A3';
 
 	private static final String SMALL_SIGMA = "\u03C3";
 
 	private static final String SMALL_SIGMA_AT_THE_END_OF_A_WORD = "\u03C2";
 
-	/** The punctuation characters that Unicode permits in a word, for example the apostrophe. */
 	private static final String PUNCTUATION_IN_A_WORD = "'.:\u00B7\u0387\u055F\u05F4\u2018\u2019\u2024\u2027\uFE13"
 			+ "\uFE52\uFE55\uFF07\uFF0E\uFF1A";
 
@@ -52,7 +43,6 @@ final class UnicodeText {
 				start++;
 			}
 			else {
-				// Without a sigma, the small form of a part does not depend on the text around it.
 				int endOfTheLetters = sigma < 0 ? end : sigma;
 				smallLetters.append(text.substring(start, endOfTheLetters).toLowerCase(Locale.ROOT));
 				start = endOfTheLetters;

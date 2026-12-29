@@ -1,21 +1,11 @@
 package io.opencelium.execution.ocel;
 
-/**
- * Gives 1 node the value of each reference and of each placeholder at a run. The calculation of an expression asks only
- * this contract, so it does not know where a value comes from.
- * <p>
- * A calculation that needs much memory starts again when it has this memory, and it then asks its questions again. So the
- * same question of a node always gets an equal answer.
- * <p>
- * An answer is only data: a text in it, for example <code>{token}</code>, is never a placeholder or a reference.
- */
+/** A text in an answer is only data: it must never be read again as a reference or as a placeholder. */
 public interface RunValues {
 
 	/**
-	 * @return the value, a missing value with its reason, or an error
-	 * @throws java.util.concurrent.CancellationException when the thread of the node is interrupted while it waits for
-	 *                                                    the answer, because the node is cancelled. The thread keeps its
-	 *                                                    interrupt flag, and the exception shows no value.
+	 * The same question must always get an equal answer, because a calculation can start again. An interrupt during a
+	 * wait must end the method with a {@code CancellationException}, and the thread must keep its interrupt flag.
 	 */
 	ValueAnswer answer(ValueQuestion question);
 

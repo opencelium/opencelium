@@ -21,29 +21,13 @@ import com.jayway.jsonpath.internal.path.PathCompiler;
 
 import io.opencelium.common.invoker.BodyKind;
 
-/**
- * The body and the headers of 1 received response as the JSON documents that a path reads. The body is a document only
- * when the header {@code Content-Type} names a JSON media type, the text is not larger than the limit of the caller, and
- * the JSON reader of the caller can read it. The headers are 1 object with the header names as keys, which are not
- * case-sensitive, and the values of 1 header joined with {@code ", "}. 2 names that differ only in the case are 1 header.
- * The key {@code cookies} is an object with the {@code name=value} part of each header {@code Set-Cookie}, and as a text
- * it is these parts with {@code "; "} between them. The header {@code Link} is a text as each other header, and also an
- * object with the URL of each link by its relation type. The caller gives the types of the objects and of the arrays of
- * the body, because their text form is different for a run and for an operation of a request.
- * <p>
- * The parse of the body, the object of the headers and the walk of a path check the limits of {@link EvaluationGuard}. The class builds each
- * document at most once, when a path first needs it. It is for 1 thread, which must be the thread of the guard. No
- * exception that it catches is kept, because the message of a JSON reader holds a part of the text that it read.
- */
 final class ResponseDocuments {
 
-	/** The levels of a body that a JSON reader of this package permits. The outer object or array is the first level. */
 	static final int MAX_JSON_DEPTH = 1000;
 
 	/**
-	 * The JSON reader collects a long text in parts, and then copies it into a builder, which can have 1 byte for each
-	 * character first and then 2, and from there into the text. Together these copies have 5 bytes or less for each
-	 * character.
+	 * The JSON reader copies the parts of a long text into a builder, which can have 1 byte for each character first
+	 * and then 2, and from there into the text.
 	 */
 	private static final long BYTES_OF_A_COPIED_CHARACTER = 5;
 
@@ -71,10 +55,6 @@ final class ResponseDocuments {
 
 	private Document headers;
 
-	/**
-	 * @param newObject    makes an empty object of the body, which keeps the order of its names
-	 * @param newArray     makes an empty array of the body
-	 */
 	ResponseDocuments(ReceivedResponse response, long maxJsonBytes, JsonFactory jsonReader,
 			Supplier<? extends Map<String, Object>> newObject, Supplier<? extends List<Object>> newArray,
 			EvaluationGuard guard) {
@@ -103,34 +83,23 @@ final class ResponseDocuments {
 		};
 	}
 
-	/**
-	 * Evaluates a path in a document of this response, as {@link #find(InvokerPath, Object, Supplier, EvaluationGuard)}
-	 * does.
-	 */
 	Object find(InvokerPath path, Object root) {
 		return find(path, root, newObject, guard);
 	}
 
-	/**
-	 * Evaluates a path in full with Jayway.
-	 *
-	 * @param root      the document; not {@code null}, because Jayway evaluates no JSON {@code null}
-	 * @param newObject makes an empty object of the type that the objects of the document have
-	 * @return the result of Jayway: a list of the values that the path finds; for a path that Jayway calls definite, the
-	 *         value itself, or {@code null} when it finds none
-	 */
+	/** {@code root} must not be {@code null}, because Jayway evaluates no {@code null}. */
 	static Object find(InvokerPath path, Object root, Supplier<? extends Map<String, Object>> newObject,
 			EvaluationGuard guard) {
 		guard.checkNow();
-		// Jayway suppresses the failure of the evaluation of a path in most cases, but not for a function that gets a
-		// value of a type that it cannot use.
+		// With SUPPRESS_EXCEPTIONS, Jayway still throws for a function or a filter that cannot use its value, for
+		// example for a filter on a text.
 		Configuration walk = Configuration.builder()
 			.jsonProvider(new GuardedJsonProvider(newObject, guard, new ComparedValues(path, guard)))
 			.options(Option.SUPPRESS_EXCEPTIONS)
 			.build();
 		// No filter compares the result, so Jayway must not give it to the provider as a compared value.
 		Object result = PathCompiler.compile(path.jsonPath()).evaluate(root, root, walk).getValue(false);
-		// Jayway can suppress the exception that a check gave, so the check also reads the state of the guard.
+		// The walk checks the limits only at each 256th access, so this check is for its end.
 		guard.checkNow();
 		return result;
 	}
@@ -149,8 +118,8 @@ final class ResponseDocuments {
 			return document;
 		}
 		catch (IOException | NumberFormatException unreadable) {
-			// The text is no JSON, or the exponent of a number has more digits than the JVM can keep. The exception is
-			// not kept: its message holds a part of the body.
+			// The text is no JSON, or the JVM cannot keep the exponent of a number. The exception is not kept: its
+			// message holds a part of the body.
 			return new Document.Text(response.body());
 		}
 	}
@@ -164,38 +133,23 @@ final class ResponseDocuments {
 		};
 	}
 
-	/**
-	 * Reads a text that must have exactly 1 value.
-	 *
-	 * @param parser    the parser of the full text, which has read nothing
-	 * @param newObject makes an empty object, which keeps the order of its names
-	 * @param newArray  makes an empty array
-	 * @return the value, or why the text gives none
-	 * @throws NumberFormatException when the JVM cannot keep the exponent of a number
-	 */
 	static JsonReadResult read(JsonParser parser, Supplier<? extends Map<String, Object>> newObject,
 			Supplier<? extends List<Object>> newArray, JsonReadCheck check) throws IOException {
 		try {
 			JsonToken first = parser.nextToken();
 			Object root = first == null ? null : valueAt(first, parser, newObject, newArray, check);
-			// A text without a value, and a text with a second value after the first one, are no JSON.
 			return first == null || parser.nextToken() != null ? new JsonReadResult.NoJson()
 					: new JsonReadResult.Value(root);
 		}
 		catch (StreamConstraintsException aboveLimit) {
-			// The JSON reader of a run has only the limits of the levels and of the digits, and the parser enters a level
-			// before it checks the limit of the levels. A request operation does not ask which limit it is.
+			// The parser enters a level before it checks the limit of the levels. The JSON reader of a run has only 1
+			// other limit, the one of the digits, and a request does not ask which limit it is.
 			boolean tooDeep = parser.getParsingContext().getNestingDepth() > MAX_JSON_DEPTH;
 			return tooDeep ? new JsonReadResult.TooManyLevels() : new JsonReadResult.TooManyDigits();
 		}
 	}
 
-	/**
-	 * Reads 1 value with the parser. The method calls itself for each level, and the parser has the limit of the levels.
-	 *
-	 * @param newObject makes an empty object, which keeps the order of its names
-	 * @param newArray  makes an empty array
-	 */
+	/** The method calls itself for each level, so {@code parser} must have a limit of the levels. */
 	static Object valueAt(JsonToken first, JsonParser parser, Supplier<? extends Map<String, Object>> newObject,
 			Supplier<? extends List<Object>> newArray, JsonReadCheck check) throws IOException {
 		return switch (first) {
@@ -232,8 +186,8 @@ final class ResponseDocuments {
 		return number;
 	}
 
-	/** The length is known before the copies: the parser reads the text to its end for it, and copies nothing. */
 	private static String textAt(JsonParser parser, JsonReadCheck check) throws IOException {
+		// Before getText(), which makes the large copies: until then, the parser has only the parts of the text.
 		check.text(parser.getTextLength());
 		return parser.getText();
 	}
@@ -247,7 +201,6 @@ final class ResponseDocuments {
 	}
 
 	static boolean isLargerThan(String text, long maxBytes) {
-		// Each character has at least 1 byte, so a longer text is too large without a count.
 		if (text.length() > maxBytes) {
 			return true;
 		}
@@ -275,7 +228,6 @@ final class ResponseDocuments {
 		return false;
 	}
 
-	/** The first value of the header {@code Content-Type}, whatever the case of its name, names a JSON media type. */
 	private boolean hasJsonMediaType() {
 		for (Map.Entry<String, List<String>> header : response.headers().entrySet()) {
 			if (CONTENT_TYPE.equalsIgnoreCase(header.getKey()) && !header.getValue().isEmpty()) {
@@ -314,7 +266,6 @@ final class ResponseDocuments {
 		return links;
 	}
 
-	/** The part of a {@code Set-Cookie} value before its first {@code ;} is the pair; a pair without a name is none. */
 	private static void addCookie(String setCookie, List<String> pairs, Map<String, Object> byName) {
 		int end = setCookie.indexOf(';');
 		String pair = (end < 0 ? setCookie : setCookie.substring(0, end)).trim();
@@ -325,17 +276,11 @@ final class ResponseDocuments {
 		}
 	}
 
-	/** A part of the response as a path reads it. */
 	sealed interface Document {
 
-		/**
-		 * A JSON document.
-		 *
-		 * @param root maps, lists, texts, numbers and booleans; {@code null} for the JSON value {@code null}
-		 */
 		record Json(Object root) implements Document {
 
-			/** No value: the document can hold a credential, and a log line shows a record. */
+			/** Without the value: a log line can show the text of a record. */
 			@Override
 			public String toString() {
 				return "Json[]";
@@ -343,10 +288,9 @@ final class ResponseDocuments {
 
 		}
 
-		/** A body without a JSON media type or without correct JSON. */
 		record Text(String text) implements Document {
 
-			/** Only the length: the text can hold a credential, and a log line shows a record. */
+			/** Only the length: a log line can show the text of a record. */
 			@Override
 			public String toString() {
 				return "Text[length=" + text.length() + "]";
@@ -354,14 +298,12 @@ final class ResponseDocuments {
 
 		}
 
-		/** A body with a JSON media type above a limit, so that it was not read in full. */
 		record AboveLimit(ExceededLimit limit) implements Document {
 
 		}
 
 	}
 
-	/** Copies a value of the headers. */
 	static Object withTexts(Object value) {
 		return switch (value) {
 			case TextAndParts header -> header.headerText();
@@ -379,17 +321,12 @@ final class ResponseDocuments {
 		};
 	}
 
-	/** A value of the headers that is a text, and whose parts a path reads by name as the keys of an object. */
 	sealed interface TextAndParts {
 
 		String headerText();
 
 	}
 
-	/**
-	 * The cookies of the headers {@code Set-Cookie}: a path reads them by name as the keys of an object, and as the
-	 * text of the header {@code cookies}.
-	 */
 	static final class Cookies extends LinkedHashMap<String, Object> implements TextAndParts {
 
 		private static final long serialVersionUID = 1L;
@@ -406,7 +343,7 @@ final class ResponseDocuments {
 			return headerText;
 		}
 
-		/** Only the number of cookies: a cookie value can be a credential, and a log line shows a map. */
+		/** Only the number: the value of a cookie can be a credential. */
 		@Override
 		public String toString() {
 			return "Cookies[count=" + size() + "]";
@@ -414,11 +351,6 @@ final class ResponseDocuments {
 
 	}
 
-	/**
-	 * The headers {@code Link}: a path reads the URL of each link by its relation type, which is not case-sensitive, as the
-	 * keys of an object, and the headers as 1 text. The JSON text of all headers and the comparison of a filter have the
-	 * text, as they have the one of each other header.
-	 */
 	static final class Links extends TreeMap<String, Object> implements TextAndParts {
 
 		private static final long serialVersionUID = 1L;
@@ -436,7 +368,7 @@ final class ResponseDocuments {
 			return headerText;
 		}
 
-		/** Only the number of the relation types: a URL can hold a credential, and a log line shows a map. */
+		/** Only the number: a URL can hold a credential. */
 		@Override
 		public String toString() {
 			return "Links[count=" + size() + "]";
@@ -444,11 +376,6 @@ final class ResponseDocuments {
 
 	}
 
-	/**
-	 * Gives a JSON text, for example a body, to the JSON reader, which has no check of its own, and checks the limits of
-	 * the evaluation at each part that it gives. A part has some thousand characters, so a large text has some thousand
-	 * checks.
-	 */
 	static final class GuardedReader extends StringReader {
 
 		private final EvaluationGuard guard;

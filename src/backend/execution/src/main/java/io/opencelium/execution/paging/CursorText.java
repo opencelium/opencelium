@@ -6,14 +6,6 @@ import java.util.Optional;
 
 import io.opencelium.execution.path.RunJson;
 
-/**
- * Writes the text by which 2 cursors are compared: the JSON text of the cursor, in which a number has 1 text for all of
- * its forms. So {@code 7}, {@code 7.0} and {@code 70E-1} are 1 cursor, and the text {@code "7"} is another one. The order
- * of the members of an object is important.
- * <p>
- * The external system decides the size of a cursor, and a small part of a page can have a large JSON text. So the write
- * stops at the limit {@value PageSequence#MAX_CHARACTERS}, before the text is complete.
- */
 final class CursorText {
 
 	private static final char EXPONENT = 'E';
@@ -23,10 +15,6 @@ final class CursorText {
 	private CursorText() {
 	}
 
-	/**
-	 * @return the text; empty when the JSON text of the cursor has more than {@value PageSequence#MAX_CHARACTERS}
-	 *         characters, and for a value with more levels than the body of a page can have
-	 */
 	static Optional<String> of(Object cursor) {
 		LimitedText text = new LimitedText();
 		try {
@@ -38,8 +26,8 @@ final class CursorText {
 	}
 
 	/**
-	 * The digits without the zeros at the end, and the exponent of the last digit. The text never has the zeros of a
-	 * large exponent, because {@code 1E+999999999} would need 1 GB.
+	 * The same text for {@code 7}, {@code 7.0} and {@code 70E-1}, which are 1 cursor. It never has the zeros of a large
+	 * exponent, because {@code 1E+999999999} would need 1 GB.
 	 */
 	private static String comparableTextOf(Number number) {
 		BigDecimal exact = number instanceof BigDecimal decimal ? decimal : new BigDecimal(number.toString());
@@ -54,12 +42,11 @@ final class CursorText {
 		return digits.substring(0, end) + EXPONENT + (digits.length() - end - (long) exact.scale());
 	}
 
-	/** Keeps the text that the JSON writer gives in parts, until the JSON text is above the limit. */
 	private static final class LimitedText extends Writer {
 
 		private final StringBuilder text = new StringBuilder();
 
-		/** The characters of the JSON text less the ones of the comparable text, for all numbers until now. */
+		/** The limit is for the JSON text of the cursor, and the comparable text of a number has another length. */
 		private long differenceOfTheNumbers;
 
 		String textOf(Number number) {
@@ -78,12 +65,10 @@ final class CursorText {
 
 		@Override
 		public void flush() {
-			// The text is complete after each part.
 		}
 
 		@Override
 		public void close() {
-			// The text has no resource.
 		}
 
 		String complete() {
@@ -92,7 +77,6 @@ final class CursorText {
 
 	}
 
-	/** Ends the write. It has no message and no stack trace. */
 	private static final class LimitReached extends RuntimeException {
 
 		private static final long serialVersionUID = 1L;

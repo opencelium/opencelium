@@ -3,15 +3,7 @@ package io.opencelium.execution.path;
 import java.util.Map;
 import java.util.StringTokenizer;
 
-/**
- * Reads the links in 1 value of the header {@code Link}, for example {@code </items?page=2>; rel="next"}, as the standard
- * for this header (RFC 8288) tells. A comma and a semicolon divide the value only outside a URL and outside a quoted text.
- * At an incorrect part the read ends, and the links before it stay. A link with the parameter {@code anchor} belongs to
- * another resource than the response, so it has no effect.
- * <p>
- * The external system decides the length of the value, so the class goes through it 1 time, without a regular expression,
- * and it checks the limits of the evaluation at each character.
- */
+/** The external system decides the length of the value: 1 pass, no regular expression, a check at each character. */
 final class LinkHeaderReader {
 
 	private static final String RELATION = "rel";
@@ -36,7 +28,6 @@ final class LinkHeaderReader {
 
 	private final EvaluationGuard guard;
 
-	/** The index of the next character. */
 	private int next;
 
 	private LinkHeaderReader(String value, EvaluationGuard guard) {
@@ -65,10 +56,6 @@ final class LinkHeaderReader {
 		}
 	}
 
-	/**
-	 * @return the value of the first parameter {@code rel} of the link; empty when the link has none, and when it belongs
-	 *         to another resource
-	 */
 	private String relationTypes() {
 		String types = null;
 		boolean ofAnotherResource = false;
@@ -81,6 +68,7 @@ final class LinkHeaderReader {
 			if (types == null && RELATION.equalsIgnoreCase(name)) {
 				types = text;
 			}
+			// By RFC 8288, a link with this parameter belongs to another resource than the response.
 			ofAnotherResource |= ANCHOR.equalsIgnoreCase(name);
 			skip(SPACES);
 		}
@@ -117,7 +105,6 @@ final class LinkHeaderReader {
 		}
 	}
 
-	/** Goes after the next character when it is this one. */
 	private boolean accept(char character) {
 		if (!hasNext() || value.charAt(next) != character) {
 			return false;

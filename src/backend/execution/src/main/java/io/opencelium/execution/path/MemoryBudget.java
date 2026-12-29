@@ -12,41 +12,18 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 
-/**
- * A fixed amount of memory that work at the same time shares. Work takes the memory that it needs before it starts, and
- * it gives the memory back when it has ended, so all work together never has more than the budget. The budget only
- * counts: it does not allocate and does not measure memory, and it does not know what the memory is for.
- * <p>
- * When the memory is not free, the caller waits. The budget gives the memory in the order of the calls. So a call for
- * much memory is not overtaken again and again by later calls for less, also when their memory is free. Work that must
- * never wait behind such a call has its memory from {@link #reserve}.
- * <p>
- * A caller takes all its memory in 1 call. A caller that holds memory and waits for more can wait for ever, because the
- * other callers can do the same.
- * <p>
- * A {@link SharedValue} keeps a part of the memory after the work that made it, so that later work uses the value again.
- * The call that waits first ends the values that no work uses, until its memory is free. A value in use keeps its memory
- * until the end of its last use. When the call cannot get its memory while such a value stays, no later work gets the
- * value. So the call waits only for the work that started before it, also when the uses of the value have no gap.
- */
+/** Gives memory in the order of the calls, so that later calls for less cannot overtake a call for much for ever. */
 public final class MemoryBudget implements AutoCloseable {
 
 	private final ReentrantLock lock = new ReentrantLock();
 
-	/**
-	 * The calls that wait, in their order. Only the first one can get memory, so a change wakes only that one. It is a
-	 * linked list, because a deque with an array loses all its elements when the JVM has no memory for a larger array, and
-	 * nothing would then wake the calls.
-	 */
+	/** An array deque loses all calls when the JVM has no memory for a larger array, and nothing would wake them. */
 	private final Deque<Condition> waiting = new LinkedList<>();
 
-	/** The shared values that later work can use, the oldest one first. */
 	private final Set<SharedValue<?>> sharedValues = new LinkedHashSet<>();
 
-	/** The memory of {@link #sharedValues} together. */
 	private long sharedBytes;
 
-	/** The memory of the budget without the reserved memory. */
 	private long maxBytes;
 
 	private long freeBytes;
@@ -68,9 +45,6 @@ public final class MemoryBudget implements AutoCloseable {
 		}
 	}
 
-	/**
-	 * Tells how much memory the callers have now, for example to see that nothing holds memory after the end of a run.
-	 */
 	public long usedBytes() {
 		lock.lock();
 		try {
@@ -81,11 +55,7 @@ public final class MemoryBudget implements AutoCloseable {
 		}
 	}
 
-	/**
-	 * Reserves memory for the caller until the end of the budget. No call of {@link #take} gets it, so the caller uses it
-	 * without a wait. The rest is the full budget for the calls of {@link #take}. A caller reserves before the first
-	 * {@link #take}, because a user of the budget can read {@link #maxBytes()} only 1 time and keep the number.
-	 */
+	/** Call it before the first {@link #take}: a user can read {@link #maxBytes()} 1 time and keep the number. */
 	void reserve(long bytes) {
 		lock.lock();
 		try {
@@ -97,19 +67,11 @@ public final class MemoryBudget implements AutoCloseable {
 		}
 	}
 
-	/** @return a place for a value that more than 1 work uses; it has no value and no memory yet */
 	<V> SharedValue<V> sharedValue() {
 		return new SharedValue<>();
 	}
 
-	/**
-	 * Takes memory, and waits for it when it is not free or when an earlier call still waits. When it is not free, the call
-	 * ends shared values, first the ones that no work uses. A call that ends without memory is no longer in the order of the
-	 * calls.
-	 *
-	 * @return the memory, which the caller gives back with {@link Portion#close()}; empty when the wait has ended
-	 *         before the memory was free, and at once when the memory is more than the full budget
-	 */
+	/** Take all memory in 1 call: callers that hold memory and wait for more can wait for each other for ever. */
 	public Optional<Portion> take(long bytes, long timeoutNanos) throws InterruptedException {
 		Condition call = lock.newCondition();
 		lock.lock();
@@ -136,16 +98,11 @@ public final class MemoryBudget implements AutoCloseable {
 		}
 	}
 
-	/**
-	 * Ends each wait, for all users of the budget, and the budget gives no memory after that. A caller that has memory still
-	 * gives it back.
-	 */
 	@Override
 	public void close() {
 		lock.lock();
 		try {
 			closed = true;
-			// Each call that ends wakes the next one, so this also ends all the others, and it needs no new object.
 			wakeTheFirstCall();
 		}
 		finally {
@@ -154,9 +111,9 @@ public final class MemoryBudget implements AutoCloseable {
 	}
 
 	/**
-	 * To be called with the lock, by the first call. Ends the shared values that no work uses, the oldest one first, until
-	 * the memory is free. The work of each portion ends, but the uses of a shared value can follow each other for ever. So
-	 * this method also ends the oldest values in use, until the rest of the budget is sufficient for the call.
+	 * To be called with the lock, by the first call. The uses of a shared value can follow each other without a gap, so
+	 * the second loop also ends the oldest values in use: no later work gets them, and the call waits only for the work
+	 * before it.
 	 */
 	private boolean isFree(long bytes) {
 		if (bytes > maxBytes) {
@@ -179,20 +136,15 @@ public final class MemoryBudget implements AutoCloseable {
 		return bytes <= freeBytes;
 	}
 
-	/**
-	 * To be called with the lock, when memory comes back, when no work uses a shared value any more, when another call
-	 * becomes the first one, and at the close.
-	 */
+	/** With the lock. Each call that ends wakes the next one, so after {@link #close()} this ends all that wait. */
 	private void wakeTheFirstCall() {
 		if (!waiting.isEmpty()) {
 			waiting.getFirst().signal();
 		}
 	}
 
-	/** The memory that 1 call of {@link MemoryBudget#take} took, without the part that a {@link SharedValue} got from it. */
 	public final class Portion implements AutoCloseable {
 
-		/** The shared values that got their memory from this portion. Each of them is in use until the portion comes back. */
 		private final List<SharedValue<?>> made = new ArrayList<>();
 
 		private long bytes;
@@ -203,7 +155,6 @@ public final class MemoryBudget implements AutoCloseable {
 			this.bytes = bytes;
 		}
 
-		/** Gives the memory back, and ends the use of the shared values from it. A second call has no effect. */
 		@Override
 		public void close() {
 			lock.lock();
@@ -225,24 +176,14 @@ public final class MemoryBudget implements AutoCloseable {
 
 	}
 
-	/**
-	 * A place for 1 value that more than 1 work uses, for example 1 after the other. The value has its memory from the
-	 * portion of the work that made it, so nobody waits for this memory. It stays until {@link #close()}, or until a call of
-	 * {@link MemoryBudget#take} needs the memory. After that, later work gets no value and makes it again. The memory comes
-	 * back when no work uses the value any more, and nothing takes it before that. The work that made the value uses it
-	 * until its portion comes back, so the budget never gives a part of this portion to other work before its end.
-	 */
 	final class SharedValue<V> implements AutoCloseable {
 
-		/** {@code null} when no value has memory here. */
 		private V value;
 
 		private long bytes;
 
-		/** The number of works that use the value now, with the one that made it. */
 		private int users;
 
-		/** {@code true} when no later work gets the value, but its memory comes back only at the end of the last use. */
 		private boolean ended;
 
 		private boolean closed;
@@ -250,7 +191,7 @@ public final class MemoryBudget implements AutoCloseable {
 		private SharedValue() {
 		}
 
-		/** @return {@code true} when {@link #use()} gives a value now; a call of {@link MemoryBudget#take} can end it at once */
+		/** Only a hint: a call of {@link MemoryBudget#take} can end the value at once. */
 		boolean isPresent() {
 			lock.lock();
 			try {
@@ -261,7 +202,7 @@ public final class MemoryBudget implements AutoCloseable {
 			}
 		}
 
-		/** @return the value, until the caller calls {@link #release()}; empty when the place has none */
+		/** The caller must call {@link #release()} after its use of a value that it got. */
 		Optional<V> use() {
 			lock.lock();
 			try {
@@ -274,21 +215,15 @@ public final class MemoryBudget implements AutoCloseable {
 			}
 		}
 
-		/**
-		 * Keeps a new value for later work. The caller calls no {@link #release()} for it, because the close of the portion
-		 * ends this use.
-		 *
-		 * @return {@code false} when the place is closed, when a value still has memory here, also one that no later work
-		 *         gets, and when the portion does not have this memory. The portion then keeps all its memory.
-		 */
+		/** The close of {@code maker} ends this use, so the caller must not call {@link #release()} for it. */
 		boolean keep(V newValue, long newBytes, Portion maker) {
 			lock.lock();
 			try {
 				if (closed || value != null || newBytes < 0 || newBytes > maker.bytes) {
 					return false;
 				}
-				// The first steps, because they can fail when the JVM has no memory. The portion then still has all its memory,
-				// and a place without a value and without a use changes nothing in the set.
+				// These 2 steps come first, because they can fail when the JVM has no memory. The portion then still
+				// has all its memory, and a place without a value changes nothing in the set.
 				sharedValues.add(this);
 				maker.made.add(this);
 				maker.bytes -= newBytes;
@@ -304,7 +239,6 @@ public final class MemoryBudget implements AutoCloseable {
 			}
 		}
 
-		/** Ends 1 use of the value. The last one gives the memory back when no later work gets the value. */
 		void release() {
 			lock.lock();
 			try {
@@ -317,7 +251,6 @@ public final class MemoryBudget implements AutoCloseable {
 			}
 		}
 
-		/** Ends the place. The memory comes back now, or at the end of the last use. A second call has no effect. */
 		@Override
 		public void close() {
 			lock.lock();
@@ -333,7 +266,7 @@ public final class MemoryBudget implements AutoCloseable {
 			}
 		}
 
-		/** To be called with the lock, by the one that took this place out of {@link MemoryBudget#sharedValues}. */
+		/** To be called with the lock, after the place has left {@link MemoryBudget#sharedValues}. */
 		private void end() {
 			ended = true;
 			sharedBytes -= bytes;

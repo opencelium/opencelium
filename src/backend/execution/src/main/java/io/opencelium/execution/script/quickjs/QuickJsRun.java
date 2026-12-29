@@ -14,69 +14,40 @@ import io.roastedroot.quickjs4j.core.GuestException;
 import run.endive.runtime.WasmInterruptedException;
 import run.endive.wasm.WasmEngineException;
 
-/**
- * Runs a compiled script 1 time in a new sandbox on the current thread. An interrupt of the thread stops it before its end
- * with an exception, also during the write of the inputs.
- * <p>
- * The sandbox has 5 host functions: one gives the inputs of this script, one gives the offsets of its time zone, and each
- * other one gets an end of it, its result or its error. Only our own code in the sandbox knows them. Code that finds a way
- * to them can read only its own inputs and the public data of its time zone, and give only its own end.
- * <p>
- * The code can throw the same error as QuickJS without memory, and it can also catch that error and go on. So a script is
- * above its memory only when 2 things are true: the sandbox did not get more memory, and the script ended with such an error
- * or with a failure of the sandbox itself.
- */
 final class QuickJsRun {
 
-	/**
-	 * The most copies of the text of the inputs at the same time: 1 in the JVM, and 3 in the sandbox before the start of the
-	 * code, as UTF-8, as a text of JavaScript and as the values of the inputs. The JVM needs no more for 2 copies during the
-	 * write of the text, also when each character has 2 bytes.
-	 */
+	/** 1 in the JVM, and 3 in the sandbox: as UTF-8, as a text of JavaScript and as the values of the inputs. */
 	private static final int COPIES_OF_THE_INPUTS = 4;
 
-	/**
-	 * The end of code with too many calls in each other. The sandbox itself ends then, so JavaScript gives no error. The
-	 * name is the one that JavaScript has for this error.
-	 */
+	/** The sandbox itself fails then, so the name is the one that JavaScript has for this error. */
 	private static final RunResult TOO_MANY_CALLS = new RunResult.Ended(new ScriptOutcome.Failed("RangeError", null));
 
 	private QuickJsRun() {
 	}
 
-	/**
-	 * Asks for the inputs, and then runs the script when its workflow run is not stopped. The text of the inputs stays in the
-	 * memory of the process until the end of the script. So it is a part of the memory of the script, and the sandbox gets the
-	 * rest.
-	 *
-	 * @param inputs      gives the JSON object with the value of each input, or nothing when the text would have more
-	 *                    characters than the number that it gets
-	 */
 	static RunResult of(byte[] bytecode, ZoneId timeZone, LongFunction<Optional<String>> inputs, BooleanSupplier stopped,
 			long memoryBytes) {
 		Optional<String> written = inputs.apply(memoryBytes / COPIES_OF_THE_INPUTS);
+		// The text can then be missing because of the interrupt, and not because it is too long.
 		if (Thread.currentThread().isInterrupted()) {
-			// The text is then possibly missing for this reason, and not because it is too long.
 			throw new CancellationException();
 		}
 		// Only now, because the write of large inputs needs time, and the stop can come during it.
 		if (stopped.getAsBoolean()) {
 			return new RunResult.Stopped();
 		}
+		// The JVM keeps the text of the inputs until the end of the script, so the sandbox gets only the rest of the
+		// memory.
 		return written.filter(text -> bytesDuringTheChangeIntoUtf8(text) <= memoryBytes)
 			.map(text -> inASandbox(bytecode, timeZone, text, memoryBytes - bytesOf(text)))
 			.orElseGet(RunResult.AboveMemory::new);
 	}
 
-	/** The JVM keeps a text with 1 byte for each character, or with 2 when 1 character or more is not in ISO 8859-1. */
 	private static long bytesOf(String text) {
 		return largestCharacterOf(text) <= 0xFF ? text.length() : 2L * text.length();
 	}
 
-	/**
-	 * The library gives the text to the sandbox as UTF-8. Java first writes it into a buffer that has space for the longest
-	 * form of each character, and then copies the used part. A text with only ASCII needs no buffer.
-	 */
+	/** Java first writes into a buffer with space for the longest form of each character, except for ASCII. */
 	private static long bytesDuringTheChangeIntoUtf8(String text) {
 		int largest = largestCharacterOf(text);
 		int bufferBytes = largest < 0x80 ? 0 : largest <= 0xFF ? 2 : 3;
@@ -87,7 +58,6 @@ final class QuickJsRun {
 		return text.chars().max().orElse(0);
 	}
 
-	/** Each half of a character above U+FFFF counts as 2 of its 4 bytes. */
 	private static long utf8BytesOf(String text) {
 		return text.chars()
 			.mapToLong(character -> character < 0x80 ? 1 : character < 0x800 || Character.isSurrogate((char) character) ? 2 : 3)
@@ -95,7 +65,12 @@ final class QuickJsRun {
 	}
 
 	private static RunResult inASandbox(byte[] bytecode, ZoneId timeZone, String inputs, long memoryBytes) {
+		// The code can throw the same error as QuickJS without memory, and it can catch that error and go on. So a
+		// script is above its memory only when the sandbox got no more memory, and when it also ended with such an
+		// error or with a failure of the sandbox.
 		AtomicBoolean noMoreMemory = new AtomicBoolean();
+		// Only our own code in the sandbox knows these functions. But they must be harmless for the code of the script
+		// too, if it finds a way to them: they give only its own inputs and public data, and take only its own end.
 		Builtins host = Builtins.builder(ScriptModule.HOST)
 			.addVoidToString(ScriptModule.INPUTS, () -> inputs)
 			.addStringToString(LocalDateModule.PERIOD, time -> OffsetPeriod.at(time, timeZone))
@@ -132,12 +107,9 @@ final class QuickJsRun {
 		return new RunResult.Ended(QuickJsErrorText.outcomeOf(error));
 	}
 
-	/**
-	 * Gives the result of a script whose sandbox failed. A sandbox without memory comes first, because it can fail with an
-	 * address below zero, as too many calls do. For example, the library does not see that the inputs have no memory, and it
-	 * writes them to the address 0, over the data of QuickJS. QuickJS then reads an address from this text at its next step.
-	 */
 	private static RunResult resultOf(RuntimeException failure, boolean noMoreMemory) {
+		// First, because such a sandbox can also fail with an address below zero: the library does not see that the
+		// inputs got no memory, and it writes them over the data of QuickJS.
 		if (noMoreMemory) {
 			return new RunResult.AboveMemory();
 		}

@@ -9,25 +9,14 @@ import java.util.Optional;
 
 import io.opencelium.execution.path.RunJson;
 
-/**
- * Writes the inputs of a script as 1 JSON object. A number that JavaScript cannot hold exactly becomes a text with each of
- * its digits and without an exponent, at each depth of an input.
- * <p>
- * Many inputs can have 1 large value of the run, so the text can be far larger than the values. The write stops at its
- * limit, and it needs 2 times the memory of the text or less: for the pieces of the text, and then for the full text.
- */
 final class InputsText {
 
-	/** JavaScript holds each whole number up to this one exactly, and also its negative. */
+	/** Above it, JavaScript changes the last digits. Digits after the point are not examined and can get lost. */
 	private static final BigDecimal LARGEST_EXACT_NUMBER = BigDecimal.valueOf(9_007_199_254_740_991L);
 
 	private InputsText() {
 	}
 
-	/**
-	 * @return the text; empty when it is longer, when an input has more levels than a value of a run can have, and when the
-	 *         thread is interrupted
-	 */
 	static Optional<String> of(Map<String, ?> inputs, long mostCharacters) {
 		LimitedText text = new LimitedText(mostCharacters);
 		try {
@@ -44,11 +33,7 @@ final class InputsText {
 				: number.toString();
 	}
 
-	/**
-	 * Keeps the text that the JSON writer gives in parts. A part can have only 1 or 2 characters, for example in a text with
-	 * many line breaks, and an object for each of them would need far more memory than its characters. So the parts first go
-	 * into a larger piece.
-	 */
+	/** A part of the writer can have 1 or 2 characters: an object for each would need far more memory than they do. */
 	private static final class LimitedText extends Writer {
 
 		private static final int CHARACTERS_OF_A_PIECE = 64 * 1024;
@@ -67,7 +52,6 @@ final class InputsText {
 
 		@Override
 		public void write(char[] buffer, int offset, int length) {
-			// Nobody waits for the text after an interrupt, and the thread has other work.
 			if (length > mostCharacters - characters || Thread.currentThread().isInterrupted()) {
 				throw new WriteEnd();
 			}
@@ -85,15 +69,13 @@ final class InputsText {
 
 		@Override
 		public void flush() {
-			// The text is complete after each part.
 		}
 
 		@Override
 		public void close() {
-			// The text has no resource.
 		}
 
-		/** A join makes the full text at its place in the memory, and a builder would need a third copy. */
+		/** A join makes the full text at its place in the memory. A builder would need a third copy. */
 		String complete() {
 			endPiece();
 			return String.join("", pieces);
@@ -101,7 +83,6 @@ final class InputsText {
 
 	}
 
-	/** Ends the write before the end of the text. It has no message and no stack trace. */
 	private static final class WriteEnd extends RuntimeException {
 
 		private static final long serialVersionUID = 1L;
