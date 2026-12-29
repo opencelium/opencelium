@@ -7,8 +7,8 @@ import io.opencelium.core.settings.SettingRule;
 import io.opencelium.execution.request.ProxyAddress;
 
 /**
- * The request client that applies the proxy reads the proxy URL and the no-proxy hosts with the same
- * {@link ProxyAddress}, so the rule accepts exactly what the request client can match.
+ * The code that makes the proxy of a request reads the proxy URL with the same {@link ProxyAddress}, and the request
+ * client compares the no-proxy hosts with it, so the rule accepts exactly what a request can use.
  */
 final class ProxySettingRule implements SettingRule {
 

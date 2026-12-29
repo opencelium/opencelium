@@ -83,8 +83,9 @@ public final class ResourceAccess {
 	}
 
 	/**
-	 * The rule of a resource that only its own OpenCelium user changes, for example an icon. The rule "tenant admin"
-	 * does not apply: an admin of the tenant does not change such a resource of another OpenCelium user.
+	 * The rule of a resource that only its own OpenCelium user changes, for example the icon of an OpenCelium user. The
+	 * rule "tenant admin" does not apply: an admin of the tenant does not change such a resource of another OpenCelium
+	 * user.
 	 *
 	 * @throws ResourceAccessDeniedException without a key when the 2 IDs are not the ID of the same OpenCelium user
 	 */
@@ -161,9 +162,10 @@ public final class ResourceAccess {
 	/**
 	 * The run uses the access levels of the owner, and another OpenCelium user can start it, so a login has no effect
 	 * on the result, also when it is the login of the owner: the lock state and the roles come from the database of the
-	 * current tenant. In the cloud mode, core knows no lock and no role gives an access level.
+	 * current tenant. In the cloud mode, core knows no lock and no role gives an access level, so it reads nothing.
 	 *
-	 * @return a locked owner also when the current tenant has no such OpenCelium user
+	 * @return in the self-host mode, a locked owner also when the current tenant has no such OpenCelium user; in the
+	 *         cloud mode, never a locked owner
 	 */
 	public RunOwner readRunOwner(String ownerId) {
 		if (deploymentMode != DeploymentMode.SELF_HOST) {
@@ -195,11 +197,11 @@ public final class ResourceAccess {
 	}
 
 	/**
-	 * For a conditional write. It matches the resources on which {@link #require} gives an access level that contains
-	 * the needed one. The database examines the access level in the write itself, so an ACL entry that another write
-	 * lowers or removes after the examination of the service makes the write match nothing. An entry with an unknown
-	 * stored access level matches nothing. The condition has no tenant clause: the tenant-document access of the query
-	 * adds it.
+	 * For a conditional write, and for a read that needs an access level. It matches the resources on which
+	 * {@link #require} gives an access level that contains the needed one. The database examines the access level in
+	 * the operation itself, so an ACL entry that another write lowers or removes after the examination of the service
+	 * makes a write match nothing. An entry with an unknown stored access level matches nothing. The condition has no
+	 * tenant clause: the tenant-document access of the query adds it.
 	 *
 	 * @throws UnknownSenderException as for {@link #require}
 	 */

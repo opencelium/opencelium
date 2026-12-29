@@ -23,7 +23,8 @@ import org.springframework.dao.DuplicateKeyException;
  * The resources whose name the new owner does not use move first, so that each of them keeps its name and its revision
  * number, also when another moved resource would get a numbered name that is the same as its name. For example, when
  * the new owner has {@code GitHub}, the moved resource {@code GitHub_2} keeps its name, and the moved resource
- * {@code GitHub} gets {@code GitHub_3}.
+ * {@code GitHub} gets {@code GitHub_3}. Each try examines the name again, so a resource whose name another write took
+ * in the meantime still gets a numbered name.
  * <p>
  * The removal of the ACL entries comes after the moves, so that it also reaches the moved resources and an entry that
  * another request wrote while the resources moved.

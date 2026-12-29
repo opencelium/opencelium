@@ -21,7 +21,9 @@ public final class ResourceAccessDeniedException extends AccessDeniedException {
 	}
 
 	/**
-	 * @param keys each 1 time, in the order of the request
+	 * @param keys only the keys of resources on which the OpenCelium user has an access level, because the response
+	 *             shows them: another key would show that its resource exists. Each 1 time, in the order of the
+	 *             request.
 	 * @throws IllegalArgumentException when the list is empty
 	 */
 	public ResourceAccessDeniedException(Collection<String> keys) {

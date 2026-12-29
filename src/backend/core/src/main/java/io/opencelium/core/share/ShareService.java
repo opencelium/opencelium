@@ -29,14 +29,17 @@ import io.opencelium.core.user.UsernameLookup;
 /**
  * The read and the change of the ACL entries of a resource, for an OpenCelium user with the access level {@code admin}.
  * <p>
- * A share examines the request in this order, so that no answer shows more than the sender can know: <ol> <li>The
- * sender. A sender that was deleted after its login gets the same answer for each key, so the answer does not show
- * whether a resource has the key.</li> <li>The key and the access level of the sender. An unknown key and a resource
- * without an access level give the same result. The service reads no byte of the body before this step is over, so a
- * sender without access learns nothing from the answer to its body.</li> <li>The form of the body, then the OpenCelium
- * user that it names, then the owner: no ACL entry names the owner, also not for the level {@code none}.</li> </ol> The
- * write then runs in rounds. Each round reads the stored list and examines the access level of the sender again. The
- * conditional replace matches only while the stored list is still the list of the read and the sender still has
+ * A share examines the request in this order, so that a sender without access learns nothing about the key or the body:
+ * <ol>
+ * <li>The sender. A sender that was deleted after its login gets the same answer for each key, so the answer does not
+ * show whether a resource has the key.</li>
+ * <li>The key and the access level of the sender. An unknown key and a resource without an access level give the same
+ * result, and the service reads no byte of the body before this step is over.</li>
+ * <li>The form of the body, then the OpenCelium user that it names, then the owner: no ACL entry names the owner, also
+ * not for the level {@code none}.</li>
+ * </ol>
+ * The write then runs in rounds. Each round reads the stored list and examines the access level of the sender again.
+ * The conditional replace matches only while the stored list is still the list of the read and the sender still has
  * {@code admin}. The database changes 1 document atomically, so of 2 writes that read the same list only 1 matches, and
  * no transaction is necessary.
  */

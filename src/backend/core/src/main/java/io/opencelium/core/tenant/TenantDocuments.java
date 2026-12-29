@@ -36,25 +36,29 @@ import io.opencelium.core.config.mongo.StoredDocuments;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
- * The 1 path from a repository to its tenant documents. A repository gives the document type and a condition without a
- * tenant; each operation then works on the documents of the current tenant only: <ol> <li>It reads the current tenant
- * first. Work without one stops with {@link NoCurrentTenantException} before a query goes to MongoDB; no default tenant
- * takes its place.</li> <li>It asks the connection resolver for the database of that tenant. A tenant without a
- * database stops with the error of the resolver, so that a tenant document never lands in the database of another
- * tenant or in the system database.</li> <li>It adds "the field {@value TenantDocument#TENANT_ID} holds the current
- * tenant" to each read, change and delete. A document of another tenant thus looks like a document that does not
- * exist.</li> <li>It refuses a new document of another tenant or of no tenant, and a change of the field
- * {@value TenantDocument#TENANT_ID}, so that a document never moves to another tenant.</li> </ol> Before the first
- * operation of the process on a collection in a database, this class makes the indexes that the document type declares
- * with the index annotations of Spring Data. So a unique index protects the documents of each tenant, also in a
- * database that appears after the start of core. While the database cannot make an index, each operation on the
- * collection stops with that error.
+ * The 1 path from a repository to its tenant documents. A repository gives the document type and a condition without
+ * a tenant; each operation then works on the documents of the current tenant only:
+ * <ol>
+ * <li>It reads the current tenant first. Work without one stops with {@link NoCurrentTenantException} before a query
+ * goes to MongoDB; no default tenant takes its place.</li>
+ * <li>It asks the connection resolver for the database of that tenant. A tenant without a database stops with the
+ * error of the resolver, so that a tenant document never lands in the database of another tenant or in the system
+ * database.</li>
+ * <li>It adds "the field {@value TenantDocument#TENANT_ID} holds the current tenant" to each read, change and delete.
+ * A document of another tenant thus looks like a document that does not exist.</li>
+ * <li>It refuses a new document of another tenant or of no tenant, and a change of the field
+ * {@value TenantDocument#TENANT_ID}, so that a document never moves to another tenant.</li>
+ * </ol>
+ * Before the first operation of the process on a collection in a database, this class makes the indexes that the document
+ * type declares with the index annotations of Spring Data. So a unique index protects the documents of each tenant, also in
+ * a database that appears after the start of core. While the database cannot make an index, each operation on the
+ * collection stops with that error. A document type without such an annotation gets no index here.
  * <p>
  * No operation writes a value of its condition or of its change to the log. A read, a change and a delete map the
- * condition and the change with the mappers of the template and run on the collection itself, because the operations of
- * the template write each query and each change with its values at the level DEBUG, and a value of a tenant document
- * can be a username, an email or a credential. A new document goes through the template, which writes only the field
- * names.
+ * condition and the change with the mappers of the template and run on the collection itself, because the operations
+ * of the template write each query and each change with its values at the level DEBUG, and a value of a tenant
+ * document can be a username, an email or a credential. A new document goes through the template, which writes only
+ * the field names.
  * <p>
  * A stored document that lacks fields or has fields of the wrong type is damaged. An operation that gives whole
  * documents then throws a {@link MappingException} that names only the document type and the kind of the failure, and
@@ -62,7 +66,8 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * result is missing.
  * <p>
  * The templates of this class are not Spring beans: entity callbacks and mapping events of Spring Data do not run for
- * tenant documents. A feature that needs them, for example auditing, gives the templates the application context here.
+ * tenant documents. A feature that needs them, for example auditing, gives the templates the application context
+ * here.
  */
 @Component
 public final class TenantDocuments {

@@ -70,7 +70,11 @@ record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level)
 
 	}
 
-	/** Code that makes a request has the same limits as the reader. */
+	/**
+	 * @throws IllegalArgumentException when the request names both a user and each OpenCelium user, or neither of them,
+	 *                                  when the user is empty, or when the access level for each OpenCelium user is
+	 *                                  above {@code delete}; the reader refuses the same requests
+	 */
 	AccessRequest {
 		Objects.requireNonNull(level, "level");
 		if (everyone == (user != null)) {
@@ -130,6 +134,7 @@ record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level)
 		return level.isEmpty() || HIGHEST_EVERYONE_LEVEL.contains(level.get());
 	}
 
+	/** @throws IllegalArgumentException when the level is {@code admin} */
 	static AccessRequest ofEveryone(Optional<AccessLevel> level) {
 		return new AccessRequest(null, true, level);
 	}
