@@ -25,22 +25,13 @@ import io.opencelium.core.icon.image.CleanCopy;
 import io.opencelium.core.icon.image.IconImages;
 
 /**
- * The icon endpoint: {@code PUT}, {@code GET} and {@code DELETE} at {@code /api/icons/{kind}/{id}}. Each method makes 1
- * call of {@link IconService}, which holds the rules, and changes the result into a response. A session JWT is
- * sufficient, and the access rule of the kind decides the rest. The user ID of the sender is the name of the login, so
- * this feature uses no type of the authentication.
+ * The name of the login is the user ID of the sender, so this feature uses no type of the authentication.
  * <p>
- * The set has no message converter and no media type of its own: the method reads the media type, the length and the
- * stream of the request itself, and the service reads the stream only after it examined the access. A kind that is
- * unknown, a subject that does not exist, a subject without access and a subject without an icon get the same error
- * {@code icon-not-found}, with the status code 404. A refused permission leaves the methods as an exception, and the
- * access-denied handler of the security chain answers it with the status code 403. A sender that was deleted after its
- * login and that changes the icon of an OpenCelium user also leaves the methods as an exception, and the security chain
- * answers it as a request without a valid token, with the status code 401.
+ * The set reads the stream of the request itself, without a message converter, because the service reads the body only
+ * after it examined the access.
  * <p>
- * The read gives the PNG with the media type {@code image/png} and the fingerprint as a strong entity tag, so a client
- * that holds the fingerprint reads the icon with a conditional request. The response has no header {@code Cache-Control}
- * of its own, so the headers of Spring Security stay and a shared cache keeps no picture of a person.
+ * The response to a read has no header {@code Cache-Control} of its own, so the headers of Spring Security stay and a
+ * shared cache keeps no picture of a person.
  */
 @RestController
 @Tag(name = "Icons", description = "The icon of a subject, for example of an OpenCelium user or of an invoker. Each"
@@ -51,10 +42,10 @@ final class IconController {
 	private static final String PATH = ApiPath.PREFIX + "/icons/{kind}/{id}";
 
 	/**
-	 * The text form of the body of a read. Spring writes the text form of a response body to the log, at the level TRACE
-	 * without a cut, and the text form of an array is its bytes as numbers. The text form of an
-	 * {@link InputStreamResource} is its description. It is no {@code ByteArrayResource}, because Spring answers a
-	 * request with the header {@code Range} with a part of that type.
+	 * Spring writes the text form of a response body to the log, at the level TRACE without a cut, and the text form of
+	 * an array is its bytes as numbers. The text form of an {@link InputStreamResource} is its description. It is no
+	 * {@code ByteArrayResource}, because Spring answers a request with the header {@code Range} with a part of that
+	 * type.
 	 */
 	private static final String PNG_DESCRIPTION = "icon";
 
@@ -67,13 +58,6 @@ final class IconController {
 		this.icons = icons;
 	}
 
-	/**
-	 * The response to a set has the status code 200 and the body {@code {"icon": "<fingerprint>"}}. An upload that core
-	 * refuses gets the error of the refusal and keeps nothing. An upload that waits too long for another upload of the
-	 * same OpenCelium user or for a free place to decode it gets the status code 503, and the old icon stays.
-	 *
-	 * @throws IOException when the servlet container gives no stream of the body
-	 */
 	@PutMapping(PATH)
 	@Operation(summary = "Set the icon of a subject",
 			description = "The body is a PNG or a JPEG image. Core keeps a clean PNG copy of it, without the metadata"
@@ -140,7 +124,6 @@ final class IconController {
 			.orElseGet(IconError.ICON_NOT_FOUND::response);
 	}
 
-	/** The response has the status code 204 and no body, also for a subject without an icon. */
 	@DeleteMapping(PATH)
 	@Operation(summary = "Remove the icon of a subject",
 			description = "Removes the icon, so that the subject has none. The removal of an icon that does not exist"
@@ -173,11 +156,6 @@ final class IconController {
 		return "\"" + fingerprint + "\"";
 	}
 
-	/**
-	 * The body of the response to a set.
-	 *
-	 * @param icon the fingerprint of the kept PNG
-	 */
 	@Schema(description = "The kept icon.")
 	record IconResponse(
 			@Schema(description = "The fingerprint of the kept PNG, which a read gives as its entity tag.") String icon) {

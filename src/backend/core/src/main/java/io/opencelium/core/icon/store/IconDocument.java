@@ -7,12 +7,8 @@ import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.tenant.TenantDocument;
 
 /**
- * The icon of 1 subject, a tenant document. The ID holds the kind and the subject, so that each subject has 1 icon at
- * most and no index is necessary. The PNG is the clean copy that core made, never the upload.
- *
- * @param id          the name of the kind in the path of the endpoint, a colon and the ID of the subject, for example
- *                    {@code users:6f1c2a}
- * @param fingerprint the fingerprint of the PNG
+ * The ID holds the kind and the subject, for example {@code users:6f1c2a}, so that each subject has 1 icon at most and
+ * no index is necessary. The PNG is the clean copy that core made, never the upload.
  */
 @Document(IconDocument.COLLECTION)
 record IconDocument(@Id String id, String tenantId, byte[] png, String fingerprint) implements TenantDocument {
@@ -25,7 +21,6 @@ record IconDocument(@Id String id, String tenantId, byte[] png, String fingerpri
 
 	static final String FINGERPRINT = "fingerprint";
 
-	/** @return the ID of the icon document of the subject */
 	static String idOf(IconKind kind, String subjectId) {
 		return kind.pathSegment() + ":" + subjectId;
 	}

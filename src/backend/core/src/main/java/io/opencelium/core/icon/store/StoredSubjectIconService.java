@@ -11,8 +11,6 @@ import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.icon.SubjectIconService;
 
 /**
- * The icons of the subjects for their features, on the stored icons of the current tenant.
- * <p>
  * This service uses only the repository of the icons. The icons service of the endpoint uses the access implementation
  * of each kind, and an access implementation uses the feature of its kind. That feature uses this service, so a use of
  * the icons service would make a cycle of beans, and core would not start.
@@ -50,7 +48,6 @@ final class StoredSubjectIconService implements SubjectIconService {
 		icons.deleteByIds(subjectsByDocumentId(kind, subjectIds).keySet());
 	}
 
-	/** The subject ID for each icon document ID of the subjects, so that a result of the repository maps back. */
 	private static Map<String, String> subjectsByDocumentId(IconKind kind, Collection<String> subjectIds) {
 		Map<String, String> subjectByDocumentId = new HashMap<>();
 		for (String subjectId : subjectIds) {
