@@ -194,6 +194,13 @@ class PaginationConversionTest {
 										params(queryParam("startAt", "10") + queryParam("maxResults", "50"))),
 								"<pagination kind=\"offset\" param=\"startAt\" items=\"body.$.issues\" "
 										+ "total=\"body.$.total\"/>")),
+				arguments("an offset in a pair with an encoded name",
+						pageOperation("ListOrders", get("{url}/Orders?%24skip=@{offset}&amp;%24top=@{limit}"),
+								pagination(EXAMPLE_PARTS)),
+						operation("ListOrders",
+								request("GET", "{url}/Orders", params(queryParam("$skip", "0") + queryParam("$top", "5"))),
+								"<pagination kind=\"offset\" param=\"$skip\" items=\"body.$.items\" "
+										+ "total=\"body.$.total\"/>")),
 				arguments("a page with a text in a header item, and has_more in the headers",
 						pageOperation("ListProjects",
 								get("{url}/projects", "<item name=\"X-Page\" type=\"string\">@{page}</item>"),
