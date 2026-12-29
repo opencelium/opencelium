@@ -61,12 +61,16 @@ final class RunConditions implements ConditionCalculation {
 				};
 			case ReadyCondition.OfScript script ->
 				switch (script.action().execute(script.prepared(), rounds, values)) {
-					case ConditionScriptResult.TruthValue _ when stop.isSet() -> new ConditionOutcome.Stopped();
+					case ConditionScriptResult.OfAValue _ when stop.isSet() -> new ConditionOutcome.Stopped();
 					case ConditionScriptResult.TruthValue(boolean value) -> withTheTruthValue(value, entry, rounds);
-					case IncorrectNode incorrect -> new ConditionOutcome.Failed(
-							incorrect.errors().stream().map(PartErrors::of).toList());
+					case ConditionScriptResult.RefusedValue(IncorrectNode error) -> failedWith(error);
+					case IncorrectNode incorrect -> failedWith(incorrect);
 				};
 		};
+	}
+
+	private static ConditionOutcome failedWith(IncorrectNode incorrect) {
+		return new ConditionOutcome.Failed(incorrect.errors().stream().map(PartErrors::of).toList());
 	}
 
 	private ConditionOutcome withTheTruthValue(boolean value, OrderEntry.If entry, List<Integer> rounds) {

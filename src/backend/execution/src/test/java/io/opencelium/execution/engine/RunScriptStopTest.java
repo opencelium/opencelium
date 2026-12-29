@@ -58,8 +58,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  * <li>An open script comes to its end, and the run ends only after it.</li>
  * <li>A script node gets its usual result from an open script. It is stopped when its script did not start.</li>
  * <li>Each other node with a script is stopped, also after the result of the script. It sends no request, and an IF selects
- * no branch.</li>
- * <li>A script that ends with an error after the stop fails its node at each place, and the run has the error.</li>
+ * no branch. A result that a condition refuses is then no error.</li>
+ * <li>A script that ends with an error or gives no value after the stop fails its node at each place, and the run has the
+ * error.</li>
  * <li>A script that did not start is work that the stop prevented, so it gives the run the end state of the stop.</li>
  * </ul>
  * A fake script engine holds a script before its start or after it, and it reads no JavaScript. No server listens at the
@@ -228,18 +229,34 @@ class RunScriptStopTest {
 	@ParameterizedTest(name = "in {0}")
 	@CsvSource({ "a body, request/body/link", "a URL, url", "a condition, condition" })
 	void stopGivesFailedWithTheErrorWhenTheOpenScriptAtThisPlaceFailsInTheLastEntry(String place, String field) {
-		FakeRunScriptEngine engine = FakeRunScriptEngine.thatRuns(new ScriptOutcome.Failed("TypeError", 1));
-		StopPoint open = engine.holdOpen(OPEN_CODE);
-		start(WorkflowFixture.withOrder(entryOf(place, "open_1")).withNode("open_1", nodeWith(place, OPEN_CODE)), engine);
-		open.awaitTheThread();
-
-		intake.stop(RUN);
-		open.letItGoOn();
-		awaitTheEnd();
+		stopDuringTheOpenScriptOfTheLastEntry(place,
+				FakeRunScriptEngine.thatRuns(new ScriptOutcome.Failed("TypeError", 1)));
 
 		assertNodes("open_1 failed null");
 		assertEquals(RunEndState.FAILED, singleEnd().state());
 		assertErrors(singleEnd().errors(), "open_1 /draft/nodes/open_1/" + field + "/$oc_script script-failed");
+	}
+
+	/** Without the stop, each of these results is an error of the condition. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "\"hidden4711\"", "\"true\"", "null", "1", "[true]" })
+	void stopGivesStoppedWithoutAnErrorWhenTheOpenScriptOfAConditionReturnsNoTruthValue(String result) {
+		stopDuringTheOpenScriptOfTheLastEntry("a condition", FakeRunScriptEngine.returning(result));
+
+		assertNodes("open_1 stopped null");
+		assertEquals(STOPPED, singleEnd());
+	}
+
+	/** Code without a {@code return} gives no result that the stop could make unnecessary, so its mistake stays an error. */
+	@ParameterizedTest(name = "in {0}")
+	@CsvSource({ "a script node, ''", "a body, /request/body/link/$oc_script", "a URL, /url/$oc_script",
+			"a condition, /condition/$oc_script" })
+	void stopGivesFailedWithWrongResultWhenTheOpenScriptAtThisPlaceGivesNoValue(String place, String field) {
+		stopDuringTheOpenScriptOfTheLastEntry(place, FakeRunScriptEngine.thatRuns(new ScriptOutcome.WrongResult()));
+
+		assertNodes("open_1 failed null");
+		assertEquals(RunEndState.FAILED, singleEnd().state());
+		assertErrors(singleEnd().errors(), "open_1 /draft/nodes/open_1" + field + " wrong-result");
 	}
 
 	/**
@@ -437,6 +454,16 @@ class RunScriptStopTest {
 					return thread;
 				});
 		intake.start(core.seal(workflow.jobMessage()));
+	}
+
+	private void stopDuringTheOpenScriptOfTheLastEntry(String place, FakeRunScriptEngine engine) {
+		StopPoint open = engine.holdOpen(OPEN_CODE);
+		start(WorkflowFixture.withOrder(entryOf(place, "open_1")).withNode("open_1", nodeWith(place, OPEN_CODE)), engine);
+		open.awaitTheThread();
+
+		intake.stop(RUN);
+		open.letItGoOn();
+		awaitTheEnd();
 	}
 
 	private static List<String> codesOfTheStartedScripts(FakeRunScriptEngine engine) {

@@ -41,8 +41,11 @@ public final class ConditionScriptAction {
 				case ScriptOutcome.Returned(String json) when json.equals(FALSE) -> {
 					return new ConditionScriptResult.TruthValue(false);
 				}
-				case ScriptOutcome.Returned _, ScriptOutcome.WrongResult _ ->
+				case ScriptOutcome.Returned _ -> {
 					errors.scriptWithoutATruthValue(condition.place());
+					return new ConditionScriptResult.RefusedValue(new IncorrectNode(errors.list()));
+				}
+				case ScriptOutcome.WrongResult _ -> errors.scriptWithoutATruthValue(condition.place());
 				case ScriptOutcome.NoValue reason -> errors.scriptWithoutAValue(condition.place(), reason);
 			}
 		}
