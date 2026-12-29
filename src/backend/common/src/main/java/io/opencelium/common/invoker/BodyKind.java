@@ -2,25 +2,6 @@ package io.opencelium.common.invoker;
 
 import java.util.Optional;
 
-/**
- * The kind of a body, which its media type ({@code contentType}) gives:
- * <ul>
- * <li>{@link #JSON}: {@code application/json} and each type with the suffix {@code +json}.</li>
- * <li>{@link #XML}: {@code application/xml}, {@code text/xml} and each type with the suffix {@code +xml}.</li>
- * <li>{@link #FORM}: {@code application/x-www-form-urlencoded}.</li>
- * <li>{@link #MULTIPART}: {@code multipart/form-data}.</li>
- * <li>{@link #TEXT}: each other media type, a text or a binary content, for example {@code text/plain} or
- * {@code image/png}.</li>
- * </ul>
- * The type and the subtype are not case-sensitive, and the parameters, for example {@code charset}, do not change the
- * kind. A media type is a type and a subtype, each a token of the characters of an HTTP header that has no {@code *}:
- * a wildcard such as {@code application/*} is no media type of a body, because the header {@code Content-Type} names 1
- * type. A control character anywhere in the text, also in a parameter, makes it no media type: these are the control
- * characters of Unicode, U+0000 to U+001F and U+007F to U+009F, except the tab. The media type becomes the header
- * {@code Content-Type} of a request, and a line break in it would start another header. Spring reads a media type
- * with a cache of the texts that it has read, and a text of a file must not stay in memory after its check, so the
- * media type is read here, without a copy of the text.
- */
 public enum BodyKind {
 
 	JSON,
@@ -37,12 +18,12 @@ public enum BodyKind {
 
 	private static final String TEXT_TYPE = "text";
 
-	/** The characters of a token in an HTTP header, without {@code *}. */
+	/** Without {@code *}, which a token of HTTP can have: a wildcard is no media type of a body. */
 	private static final String TOKEN_SYMBOLS = "!#$%&'+-.^_`|~";
 
 	/**
-	 * @return the kind of the body; empty when the text is no media type of a type and a subtype, has a wildcard, or
-	 *         has a control character
+	 * Not with the parser of Spring, which keeps the texts that it read in a cache. A control character is refused,
+	 * because the text can become the header {@code Content-Type}, and a line break in it would start another header.
 	 */
 	public static Optional<BodyKind> of(String contentType) {
 		if (hasControlCharacter(contentType)) {

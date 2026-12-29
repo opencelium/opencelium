@@ -4,10 +4,6 @@ import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 
-/**
- * Counts the bytes that a writer gives to another stream, and stops the writer at a limit. A small workflow can have much
- * data, for example when many nodes name 1 operation, so only the bytes themselves show the size.
- */
 public final class LimitedOutputStream extends FilterOutputStream {
 
 	private final long maxBytes;
@@ -42,7 +38,6 @@ public final class LimitedOutputStream extends FilterOutputStream {
 		}
 	}
 
-	/** The writer gave more bytes than the limit. */
 	public static final class LimitException extends IOException {
 
 		private LimitException() {

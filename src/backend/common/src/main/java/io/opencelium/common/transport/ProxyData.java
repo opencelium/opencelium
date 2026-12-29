@@ -3,16 +3,7 @@ package io.opencelium.common.transport;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * The HTTP proxy of the requests of a connector or of the raw request nodes in a run. It holds the proxy password only as a
- * ciphertext with the key of the run. The text of the record shows no value and no ciphertext.
- *
- * @param username     the proxy username; {@code null} for none
- * @param password     the ciphertext of the proxy password, for the place {@link CiphertextPlace#ofProxyPassword} of a
- *                     connector, or {@link CiphertextPlace#ofGlobalProxyPassword} for the raw request nodes;
- *                     {@code null} for none
- * @param noProxyHosts the hosts that a request reaches without the proxy; empty for the own proxy of a connector
- */
+/** {@code password} is a ciphertext with the key of the run, for its {@link CiphertextPlace}, never the plaintext. */
 public record ProxyData(String url, String username, String password, List<String> noProxyHosts) {
 
 	public ProxyData {
@@ -20,6 +11,7 @@ public record ProxyData(String url, String username, String password, List<Strin
 		noProxyHosts = List.copyOf(noProxyHosts);
 	}
 
+	/** Without the URL and the credentials: a log line can show the text of a record. */
 	@Override
 	public String toString() {
 		return "ProxyData[authenticated=" + (username != null) + ", noProxyHosts=" + noProxyHosts.size() + "]";
