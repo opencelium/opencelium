@@ -748,9 +748,8 @@ class WorkflowPatchIntegrationTest {
 		assertRead(owner, key, SECOND_ETAG, WorkflowRequests.fieldsOf(patch));
 	}
 
-	/** Core accepts the session JWT of the deleted owner until it expires. */
 	@Test
-	void patchGivesTheReadFormToTheNewOwnerAndWorkflowNotFoundToTheOldOwnerWhenTheOldOwnerWasDeleted() {
+	void patchGivesTheReadFormToTheNewOwnerAndStatus401ToTheOldOwnerWhenTheOldOwnerWasDeleted() {
 		LoggedInUser oldOwner = aMember();
 		LoggedInUser newOwner = aMember();
 		String key = make(oldOwner, named("Sync tickets"));
@@ -761,7 +760,7 @@ class WorkflowPatchIntegrationTest {
 		MvcTestResult ofTheOldOwner = patch(oldOwner, key, FIRST_ETAG, NEW_NAME);
 		MvcTestResult ofTheNewOwner = patch(newOwner, key, FIRST_ETAG, NEW_NAME);
 
-		LoginRequests.assertProblem(ofTheOldOwner, HttpStatus.NOT_FOUND, NOT_FOUND);
+		assertThat(ofTheOldOwner).hasStatus(HttpStatus.UNAUTHORIZED).bodyText().isEmpty();
 		assertThat(ofTheNewOwner).as("the patch of the new owner").hasStatusOk();
 		assertThat(WorkflowRequests.fieldsOf(ofTheNewOwner)).containsEntry("name", "Sync orders")
 			.containsEntry("owner", LoginRequests.usernameOf(mongo, newOwner));

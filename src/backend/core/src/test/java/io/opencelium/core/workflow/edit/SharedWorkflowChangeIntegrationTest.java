@@ -66,7 +66,7 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * <li>The change stays after the session JWT of the sender expires, so core reads the sender from the database. A deleted
  * sender gets 401, also the owner: after the move, a run would use its nodes with the access levels of the new owner. A
  * locked sender and a sender with the role {@code ADMIN} only in the session JWT get 403, also with an ACL entry. A removed
- * role does not refuse the change of the owner. The check endpoint keeps nothing, so it does not read the sender.</li>
+ * role does not refuse the change of the owner.</li>
  * </ul>
  * The tests write the ACL entries of a workflow directly into its document. The OpenCelium users have the role
  * {@code MEMBER}, if a test does not say that they are tenant admins.
@@ -522,9 +522,8 @@ class SharedWorkflowChangeIntegrationTest {
 			.hasStatusOk();
 	}
 
-	/** Core accepts the session JWT of the deleted tenant admin until it expires, because the check keeps nothing. */
 	@Test
-	void checkGivesTheResultWhenTheTenantAdminWasDeletedAfterItsLogin() {
+	void checkGivesStatus401WithoutABodyWhenTheTenantAdminWasDeletedAfterItsLogin() {
 		LoggedInUser admin = anAdmin();
 		String key = make(aMember(), named("Sync tickets"));
 		Document before = StoredWorkflows.workflow(mongo, key);
@@ -532,8 +531,7 @@ class SharedWorkflowChangeIntegrationTest {
 
 		MvcTestResult check = check(admin, named("Sync orders").put("key", key));
 
-		assertThat(check).as("the check").hasStatusOk();
-		assertThat(findings(check, "errors")).as("the errors").isEmpty();
+		assertUnauthorized(check);
 		assertUnchanged(key, before);
 	}
 

@@ -163,10 +163,10 @@ class LockedSenderChangeIntegrationTest {
 		return changesAndSenders().filter(arguments -> !((Change) arguments.get()[0]).isShare());
 	}
 
-	/// A 403 would show a locked sender that the key exists.
+	/// Core refuses the locked sender before it looks for the key, so the answer does not show that the key exists.
 	@ParameterizedTest
 	@EnumSource
-	void changeGivesTheErrorOfAnUnknownKeyWhenTheLockedSenderHasNoAccess(Change change) {
+	void changeGivesAccessDeniedWhenTheLockedSenderHasNoAccess(Change change) {
 		LoggedInUser owner = aMember();
 		String key = change.make(mvc, mongo, owner);
 		LoggedInUser stranger = aMember();
@@ -175,7 +175,7 @@ class LockedSenderChangeIntegrationTest {
 
 		MvcTestResult response = change.send(mvc, stranger, key, FIRST_ETAG, request);
 
-		LoginRequests.assertProblem(response, HttpStatus.NOT_FOUND, change.notFound);
+		LoginRequests.assertProblem(response, HttpStatus.FORBIDDEN, ACCESS_DENIED);
 	}
 
 	/// The ACL entry for everyone stays after the delete of 1 OpenCelium user.
@@ -347,7 +347,7 @@ class LockedSenderChangeIntegrationTest {
 	/// Each change makes its resource with the revision number 1.
 	enum Change {
 
-		WORKFLOW(StoredWorkflows.COLLECTION, "workflow-not-found") {
+		WORKFLOW(StoredWorkflows.COLLECTION) {
 
 			@Override
 			String make(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner) {
@@ -366,7 +366,7 @@ class LockedSenderChangeIntegrationTest {
 
 		},
 
-		WORKFLOW_PART(StoredWorkflows.COLLECTION, "workflow-not-found") {
+		WORKFLOW_PART(StoredWorkflows.COLLECTION) {
 
 			@Override
 			String make(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner) {
@@ -385,7 +385,7 @@ class LockedSenderChangeIntegrationTest {
 
 		},
 
-		CONNECTOR_FIELDS("connectors", "connector-not-found") {
+		CONNECTOR_FIELDS("connectors") {
 
 			@Override
 			String make(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner) {
@@ -404,7 +404,7 @@ class LockedSenderChangeIntegrationTest {
 
 		},
 
-		CONNECTOR_VALUES("connectors", "connector-not-found") {
+		CONNECTOR_VALUES("connectors") {
 
 			@Override
 			String make(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner) {
@@ -423,7 +423,7 @@ class LockedSenderChangeIntegrationTest {
 
 		},
 
-		INVOKER("invokers", "invoker-not-found") {
+		INVOKER("invokers") {
 
 			@Override
 			String make(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner) {
@@ -442,7 +442,7 @@ class LockedSenderChangeIntegrationTest {
 
 		},
 
-		INVOKER_OPERATION("invokers", "invoker-not-found") {
+		INVOKER_OPERATION("invokers") {
 
 			@Override
 			String make(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner) {
@@ -463,7 +463,7 @@ class LockedSenderChangeIntegrationTest {
 
 		},
 
-		INVOKER_PART("invokers", "invoker-not-found") {
+		INVOKER_PART("invokers") {
 
 			@Override
 			String make(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner) {
@@ -482,7 +482,7 @@ class LockedSenderChangeIntegrationTest {
 
 		},
 
-		GLOBAL_VARIABLE(GlobalVariableRequests.COLLECTION, "global-variable-not-found") {
+		GLOBAL_VARIABLE(GlobalVariableRequests.COLLECTION) {
 
 			@Override
 			String make(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner) {
@@ -501,7 +501,7 @@ class LockedSenderChangeIntegrationTest {
 
 		},
 
-		SHARE_OF_A_WORKFLOW(StoredWorkflows.COLLECTION, "workflow-not-found") {
+		SHARE_OF_A_WORKFLOW(StoredWorkflows.COLLECTION) {
 
 			@Override
 			String make(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner) {
@@ -515,7 +515,7 @@ class LockedSenderChangeIntegrationTest {
 
 		},
 
-		SHARE_OF_A_CONNECTOR("connectors", "connector-not-found") {
+		SHARE_OF_A_CONNECTOR("connectors") {
 
 			@Override
 			String make(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner) {
@@ -529,7 +529,7 @@ class LockedSenderChangeIntegrationTest {
 
 		},
 
-		SHARE_OF_AN_INVOKER("invokers", "invoker-not-found") {
+		SHARE_OF_AN_INVOKER("invokers") {
 
 			@Override
 			String make(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner) {
@@ -543,7 +543,7 @@ class LockedSenderChangeIntegrationTest {
 
 		},
 
-		SHARE_OF_A_GLOBAL_VARIABLE(GlobalVariableRequests.COLLECTION, "global-variable-not-found") {
+		SHARE_OF_A_GLOBAL_VARIABLE(GlobalVariableRequests.COLLECTION) {
 
 			@Override
 			String make(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner) {
@@ -559,11 +559,8 @@ class LockedSenderChangeIntegrationTest {
 
 		private final String collection;
 
-		private final String notFound;
-
-		Change(String collection, String notFound) {
+		Change(String collection) {
 			this.collection = collection;
-			this.notFound = notFound;
 		}
 
 		abstract String make(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner);

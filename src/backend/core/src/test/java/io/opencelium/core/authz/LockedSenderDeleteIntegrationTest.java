@@ -148,16 +148,16 @@ class LockedSenderDeleteIntegrationTest {
 		return actionsAndSenders().filter(arguments -> ((Action) arguments.get()[0]).hasABody());
 	}
 
-	/// A 403 would show a locked sender that the key exists.
+	/// Core refuses the locked sender before it looks for the key, so the answer does not show that the key exists.
 	@ParameterizedTest
 	@EnumSource
-	void requestGivesTheErrorOfAnUnknownKeyWhenTheLockedSenderHasNoAccess(Action action) {
+	void requestGivesAccessDeniedWhenTheLockedSenderHasNoAccess(Action action) {
 		LoggedInUser owner = aMember();
 		String key = action.make(mvc, mongo, owner);
 		LoggedInUser stranger = aMember();
 		change(stranger, LOCK);
 
-		LoginRequests.assertProblem(action.send(mvc, stranger, key), HttpStatus.NOT_FOUND, action.notFound);
+		LoginRequests.assertProblem(action.send(mvc, stranger, key), HttpStatus.FORBIDDEN, ACCESS_DENIED);
 	}
 
 	/// The ACL entry for everyone stays after the delete of 1 OpenCelium user.
@@ -183,10 +183,9 @@ class LockedSenderDeleteIntegrationTest {
 		assertThat(keptOf(action, key)).as("the resource, its icon and the secrets").isEqualTo(before);
 	}
 
-	/// The answer to a level that is too low comes first, so a deleted sender with `view` gets no 401.
 	@ParameterizedTest
 	@EnumSource
-	void requestGivesAccessDeniedWhenTheSenderWasDeletedAndTheEntryForEveryoneIsTooLow(Action action) {
+	void requestGivesStatus401WithoutABodyWhenTheSenderWasDeletedAndTheEntryForEveryoneIsTooLow(Action action) {
 		LoggedInUser owner = aMember();
 		String key = action.make(mvc, mongo, owner);
 		setEntries(action, key, everyoneEntry("view"));
@@ -194,7 +193,7 @@ class LockedSenderDeleteIntegrationTest {
 		assertThat(UserRequests.delete(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), sender.userId()))
 			.as("the delete of the OpenCelium user").hasStatus(HttpStatus.NO_CONTENT);
 
-		LoginRequests.assertProblem(action.send(mvc, sender, key), HttpStatus.FORBIDDEN, ACCESS_DENIED);
+		assertThat(action.send(mvc, sender, key)).hasStatus(HttpStatus.UNAUTHORIZED).bodyText().isEmpty();
 	}
 
 	/// The session JWT of the sender keeps the role `ADMIN`, and the sender has no ACL entry.
@@ -386,7 +385,7 @@ class LockedSenderDeleteIntegrationTest {
 	/// The level is the lowest one that permits the request.
 	enum Action {
 
-		WORKFLOW(StoredWorkflows.COLLECTION, "workflow-not-found", "delete") {
+		WORKFLOW(StoredWorkflows.COLLECTION, "delete") {
 
 			@Override
 			String make(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner) {
@@ -400,7 +399,7 @@ class LockedSenderDeleteIntegrationTest {
 
 		},
 
-		CONNECTOR("connectors", "connector-not-found", "delete") {
+		CONNECTOR("connectors", "delete") {
 
 			@Override
 			String make(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner) {
@@ -414,7 +413,7 @@ class LockedSenderDeleteIntegrationTest {
 
 		},
 
-		CONNECTOR_LIST("connectors", "connector-not-found", "delete") {
+		CONNECTOR_LIST("connectors", "delete") {
 
 			@Override
 			String make(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner) {
@@ -428,7 +427,7 @@ class LockedSenderDeleteIntegrationTest {
 
 		},
 
-		INVOKER("invokers", "invoker-not-found", "delete") {
+		INVOKER("invokers", "delete") {
 
 			@Override
 			MvcTestResult send(MockMvcTester mvc, LoggedInUser sender, String... keys) {
@@ -437,7 +436,7 @@ class LockedSenderDeleteIntegrationTest {
 
 		},
 
-		INVOKER_LIST("invokers", "invoker-not-found", "delete") {
+		INVOKER_LIST("invokers", "delete") {
 
 			@Override
 			MvcTestResult send(MockMvcTester mvc, LoggedInUser sender, String... keys) {
@@ -446,7 +445,7 @@ class LockedSenderDeleteIntegrationTest {
 
 		},
 
-		GLOBAL_VARIABLE(GlobalVariableRequests.COLLECTION, "global-variable-not-found", "delete") {
+		GLOBAL_VARIABLE(GlobalVariableRequests.COLLECTION, "delete") {
 
 			@Override
 			String make(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner) {
@@ -460,7 +459,7 @@ class LockedSenderDeleteIntegrationTest {
 
 		},
 
-		SET_OF_AN_INVOKER_ICON("invokers", "icon-not-found", "edit") {
+		SET_OF_AN_INVOKER_ICON("invokers", "edit") {
 
 			@Override
 			MvcTestResult send(MockMvcTester mvc, LoggedInUser sender, String... keys) {
@@ -469,7 +468,7 @@ class LockedSenderDeleteIntegrationTest {
 
 		},
 
-		REMOVAL_OF_AN_INVOKER_ICON("invokers", "icon-not-found", "edit") {
+		REMOVAL_OF_AN_INVOKER_ICON("invokers", "edit") {
 
 			@Override
 			MvcTestResult send(MockMvcTester mvc, LoggedInUser sender, String... keys) {
@@ -483,13 +482,10 @@ class LockedSenderDeleteIntegrationTest {
 
 		private final String collection;
 
-		private final String notFound;
-
 		private final String level;
 
-		Action(String collection, String notFound, String level) {
+		Action(String collection, String level) {
 			this.collection = collection;
-			this.notFound = notFound;
 			this.level = level;
 		}
 

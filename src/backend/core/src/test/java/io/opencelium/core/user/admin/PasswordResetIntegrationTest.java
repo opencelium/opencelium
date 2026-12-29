@@ -449,8 +449,8 @@ class PasswordResetIntegrationTest {
 		Account user = storeAccount("yul", Roles.MEMBER);
 		MvcTestResult login = logInWithTokens(user);
 		UserDocument before = storedUser(user.id());
-		changeStoredUser(admin, new Update().set(STORED_LOCKED, true));
 		assertSessionJwtHoldsTheAdminRole(admin);
+		changeStoredUser(admin, new Update().set(STORED_LOCKED, true));
 
 		MvcTestResult reset = reset(admin, user.id());
 

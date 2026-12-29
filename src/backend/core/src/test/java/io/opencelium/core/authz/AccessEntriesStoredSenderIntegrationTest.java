@@ -42,10 +42,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * An ACL entry stays after the session JWT of its sender expires, so the rule "tenant admin" reads the sender from the
  * database for the read and the change of the ACL entries of an invoker, a connector and a workflow. A deleted sender
  * gets the status code 401, the header {@code WWW-Authenticate} and no body, as for a request without a valid token,
- * also for a key that no resource has. A locked admin and an OpenCelium user who lost the role {@code ADMIN} after the
- * login have only the access level of the owner and the ACL entries: without one the resource does not exist for them,
- * a lower access level gives {@code access-denied}, and the owner still shares its own resource. A refused change
- * changes no ACL entry. The answer is the same when the sender loses its access while the body of the change arrives.
+ * also for a key that no resource has. A locked admin gets 403 and {@code access-denied}. An OpenCelium user who lost
+ * the role {@code ADMIN} after the login has only the access level of the owner and the ACL entries: without one the
+ * resource does not exist for it, a lower access level gives {@code access-denied}, and the owner still shares its own
+ * resource. An admin without an ACL entry that gets a lock while the body of the change arrives gets the same answer as
+ * for an unknown key. A refused change changes no ACL entry.
  * <p>
  * Each case logs in its own admin and its own owner of a resource. Then the default admin deletes, locks or changes the
  * admin of the case through the endpoints of the OpenCelium users.
@@ -117,7 +118,7 @@ class AccessEntriesStoredSenderIntegrationTest {
 
 	@ParameterizedTest
 	@EnumSource
-	void shareGivesTheErrorOfAnUnknownKeyAndChangesNoEntryWhenTheAdminWasLockedAfterItsLogin(Kind kind) {
+	void shareGivesAccessDeniedAndChangesNoEntryWhenTheAdminWasLockedAfterItsLogin(Kind kind) {
 		Resource resource = aResource(kind);
 		LoggedInUser admin = logInANewAdmin();
 		String receiver = usernameOf(logInANewMember());
@@ -125,7 +126,7 @@ class AccessEntriesStoredSenderIntegrationTest {
 
 		MvcTestResult share = kind.share(mvc, admin, resource.key(), InvokerRequests.shareBody(receiver, "admin"));
 
-		LoginRequests.assertProblem(share, HttpStatus.NOT_FOUND, kind.notFound);
+		LoginRequests.assertProblem(share, HttpStatus.FORBIDDEN, "access-denied");
 		assertNoEntry(resource);
 	}
 

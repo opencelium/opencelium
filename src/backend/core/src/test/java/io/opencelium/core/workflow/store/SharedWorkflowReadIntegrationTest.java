@@ -60,8 +60,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <ul>
  * <li>The read form and each list entry have the access level of the sender in {@code access}, in lower case. The owner
  * and the tenant admin have {@code admin}. The make, {@code PUT} and the check ignore the field in a body.</li>
- * <li>A read does not read the stored sender. A tenant admin that was deleted or lost the role {@code ADMIN} after its
- * login thus reads each workflow of the tenant until its session JWT expires.</li>
+ * <li>A read uses the roles of the session JWT. A tenant admin that lost the role {@code ADMIN} after its login thus
+ * reads each workflow of the tenant until its session JWT expires.</li>
  * <li>The read shows each value of each node, with the connector key and the name of a global variable. It gives no
  * access level on the connector and on the global variable, so the reader gets a warning at each such node.</li>
  * <li>The list has the own and the shared workflows in 1 order. With {@code all=true}, the tenant admin gets each
@@ -220,24 +220,18 @@ class SharedWorkflowReadIntegrationTest {
 		assertThat(readBy(admin, other)).as("the read of the other workflow").containsEntry("access", "admin");
 	}
 
-	/** The workflow has no ACL entry, so only the role {@code ADMIN} of the session JWT gives the 2 senders the read. */
+	/** The workflow has no ACL entry, so only the role {@code ADMIN} of the session JWT gives the sender the read. */
 	@Test
-	void readGivesTheWorkflowWithAdminWhenTheTenantAdminWasDeletedOrLostTheRoleAfterItsLogin() {
+	void readGivesTheWorkflowWithAdminWhenTheTenantAdminLostTheRoleAfterItsLogin() {
 		String key = make(aMember(), named("Sync tickets"));
-		LoggedInUser deleted = anAdmin();
 		LoggedInUser withoutTheRole = anAdmin();
 		String defaultAdmin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
-		assertThat(UserRequests.delete(mvc, defaultAdmin, deleted.userId())).as("the delete of the tenant admin")
-			.hasStatus(HttpStatus.NO_CONTENT);
 		assertThat(UserRequests.change(mvc, defaultAdmin, withoutTheRole.userId(), "{\"roles\": [\"MEMBER\"]}"))
 			.as("the change of the roles")
 			.hasStatusOk();
 
-		MvcTestResult ofTheDeleted = WorkflowRequests.read(mvc, deleted.sessionJwt(), key);
 		MvcTestResult withoutTheStoredRole = WorkflowRequests.read(mvc, withoutTheRole.sessionJwt(), key);
 
-		assertThat(ofTheDeleted).as("the read of the deleted tenant admin").hasStatusOk();
-		assertThat(WorkflowRequests.fieldsOf(ofTheDeleted)).containsEntry("key", key).containsEntry("access", "admin");
 		assertThat(withoutTheStoredRole).as("the read of the sender without the stored role").hasStatusOk();
 		assertThat(WorkflowRequests.fieldsOf(withoutTheStoredRole)).containsEntry("key", key)
 			.containsEntry("access", "admin");

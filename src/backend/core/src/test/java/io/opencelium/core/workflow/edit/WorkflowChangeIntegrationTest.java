@@ -660,9 +660,8 @@ class WorkflowChangeIntegrationTest {
 		assertThat(findings(check, "warnings")).as("the warnings").containsExactly(notUsable("getTickets_1"));
 	}
 
-	/** Core accepts the session JWT of the deleted owner until it expires. */
 	@Test
-	void changeGivesTheReadFormToTheNewOwnerAndWorkflowNotFoundToTheOldOwnerWhenTheOldOwnerWasDeleted() {
+	void changeGivesTheReadFormToTheNewOwnerAndStatus401ToTheOldOwnerWhenTheOldOwnerWasDeleted() {
 		LoggedInUser oldOwner = aMember();
 		LoggedInUser newOwner = aMember();
 		String key = make(oldOwner, named("Sync tickets"));
@@ -673,7 +672,7 @@ class WorkflowChangeIntegrationTest {
 
 		MvcTestResult changeOfTheOldOwner = change(oldOwner, key, FIRST_ETAG, named("Sync orders"));
 
-		LoginRequests.assertProblem(changeOfTheOldOwner, HttpStatus.NOT_FOUND, NOT_FOUND);
+		assertThat(changeOfTheOldOwner).hasStatus(HttpStatus.UNAUTHORIZED).bodyText().isEmpty();
 		assertUnchanged(key, moved);
 		MvcTestResult changeOfTheNewOwner = change(newOwner, key, FIRST_ETAG, named("Sync orders"));
 		assertThat(changeOfTheNewOwner).as("the change of the new owner").hasStatusOk();

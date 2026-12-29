@@ -359,9 +359,8 @@ class ScheduleAccessIntegrationTest {
 		assertThat(storedSchedules()).as("the stored schedules").isZero();
 	}
 
-	/// The session JWT stays valid after the lock.
 	@Test
-	void readGivesTheScheduleWhenTheSenderWithViewIsLocked() {
+	void readGivesAccessDeniedWhenTheSenderWithViewIsLocked() {
 		LoggedInUser owner = aMember();
 		LoggedInUser reader = aMember();
 		String workflow = aWorkflowOf(owner);
@@ -369,9 +368,7 @@ class ScheduleAccessIntegrationTest {
 		String key = aScheduleOf(owner, workflow);
 		change(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), reader, LOCK);
 
-		MvcTestResult read = read(reader, key);
-
-		assertThat(ScheduleRequests.fieldsOf(read)).containsEntry("key", key).containsEntry("access", "view");
+		LoginRequests.assertProblem(read(reader, key), HttpStatus.FORBIDDEN, ACCESS_DENIED);
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -536,7 +533,7 @@ class ScheduleAccessIntegrationTest {
 
 	@ParameterizedTest(name = "{0}")
 	@EnumSource(names = { "SWITCH_LIST", "DELETE_LIST" })
-	void writeGivesScheduleNotFoundForTheUnknownKeyOfAListWhenTheSenderIsLocked(ScheduleWrite write) {
+	void writeGivesAccessDeniedForAnUnknownKeyOfAListWhenTheSenderIsLocked(ScheduleWrite write) {
 		LoggedInUser owner = aMember();
 		String key = aScheduleOf(owner, aWorkflowOf(owner));
 		List<Document> before = scheduleDocuments();
@@ -544,7 +541,7 @@ class ScheduleAccessIntegrationTest {
 
 		MvcTestResult response = write.send(mvc, owner.sessionJwt(), key, "7c20e1");
 
-		write.assertRefused(response, HttpStatus.NOT_FOUND, SCHEDULE_NOT_FOUND, "7c20e1");
+		LoginRequests.assertProblem(response, HttpStatus.FORBIDDEN, ACCESS_DENIED);
 		assertThat(scheduleDocuments()).as("the stored schedules").isEqualTo(before);
 	}
 
