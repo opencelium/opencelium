@@ -14,7 +14,7 @@ import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.workflow.NodeType;
-import io.opencelium.execution.node.ConditionErrors;
+import io.opencelium.execution.node.BlockErrors;
 import io.opencelium.execution.node.NodeAction;
 import io.opencelium.execution.node.PlacedNumber;
 import io.opencelium.execution.node.PlacedPart;
@@ -123,8 +123,7 @@ final class WorkflowExamination {
 		}
 		switch (type) {
 			case OPERATION, REQUEST -> nodes.errorsOf(inputs.of(node)).forEach(error -> add(PartErrors.of(error)));
-			case LOOP -> add(PartErrors.of(node.alias(), node.path(), MistakeCode.LOOP_NOT_SUPPORTED, null));
-			case SCRIPT, IF, PARALLEL -> {
+			case SCRIPT, IF, LOOP, PARALLEL -> {
 			}
 		}
 	}
@@ -185,10 +184,6 @@ final class WorkflowExamination {
 		};
 	}
 
-	/**
-	 * A secret in the expression of a LOOP gets no error, because each LOOP still fails the run: the engine needs this
-	 * check when it executes a LOOP. The action of a node finds a secret in the fields of a request.
-	 */
 	private void examineText(WorkflowNode node, PlacedText text, boolean inAScript) {
 		if (!text.isExpression()) {
 			examineReferences(node.alias(), text, text.text());
@@ -206,10 +201,21 @@ final class WorkflowExamination {
 					positionOfASecret(text, tree).ifPresent(position -> add(
 							PartErrors.of(node.alias(), text.path(), MistakeCode.SECRET_IN_SCRIPT, position)));
 				}
-				else if (node.type() == NodeType.IF) {
-					positionOfASecret(text, tree).ifPresent(position -> add(
-							PartErrors.of(ConditionErrors.withASecret(node.alias(), text.path(), position))));
+				else {
+					examineSecrets(node, text, tree);
 				}
+			}
+		}
+	}
+
+	private void examineSecrets(WorkflowNode node, PlacedText text, Expression tree) {
+		switch (node.type()) {
+			case IF -> positionOfASecret(text, tree).ifPresent(position -> add(
+					PartErrors.of(BlockErrors.secretInACondition(node.alias(), text.path(), position))));
+			case LOOP -> positionOfASecret(text, tree).ifPresent(position -> add(
+					PartErrors.of(BlockErrors.secretInTheItems(node.alias(), text.path(), position))));
+			case OPERATION, REQUEST, SCRIPT, PARALLEL -> {
+				// The action of a node finds a secret in the fields of a request.
 			}
 		}
 	}

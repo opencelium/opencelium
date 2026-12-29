@@ -11,8 +11,6 @@ import io.opencelium.execution.reference.ReaderError;
  */
 enum MistakeCode {
 
-	LOOP_NOT_SUPPORTED("loop-not-supported", "The engine cannot execute a loop. Remove the loop from the workflow."),
-
 	SCRIPT_NOT_SUPPORTED("script-not-supported", "The engine cannot run a script of the workflow. It runs no script as the"
 			+ " items of a loop, which is an object with the key $oc_script. It runs each other script only when the"
 			+ " installation has a script engine. Remove each script that the engine cannot run from the workflow."),

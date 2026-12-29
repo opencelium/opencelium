@@ -69,8 +69,9 @@ public final class RunExecution {
 					new RunConnectors(message, opened.key(), clock));
 			Map<String, ReadyScript> readyScripts = scriptNodesOf(workflow, inputs, scripts);
 			Map<String, ReadyCondition> conditions = conditionsOf(workflow, inputs, scripts);
+			Map<String, ReadyItems> items = itemsOf(workflow);
 			try (ExecutionData data = new ExecutionData(evaluations, startOf(message, inputs.pathLimits(), workflow,
-					referencesOf(ready, readyScripts, conditions), secrets))) {
+					referencesOf(ready, readyScripts, conditions, items), secrets))) {
 				if (stop.isSet()) {
 					end = stop.endBeforeTheFlow(List.of());
 				}
@@ -87,9 +88,11 @@ public final class RunExecution {
 							stop.ofTheRequests());
 					NodeExecution scriptNodes = new ScriptNodes(readyScripts, data, stop.ofTheRequests());
 					end = new Flow(message.run(),
-							alias -> (readyScripts.containsKey(alias) ? scriptNodes : requestNodes).execute(alias),
+							(alias, rounds) -> (readyScripts.containsKey(alias) ? scriptNodes : requestNodes)
+								.execute(alias, rounds),
 							new RunConditions(calculation, inputs.calculationLimits(), conditions, data,
 									stop.ofTheRequests()),
+							new RunLoops(calculation, inputs.calculationLimits(), items, data, stop.ofTheRequests()),
 							reports, threads, stop)
 						.walk(message.order());
 				}
@@ -113,9 +116,8 @@ public final class RunExecution {
 						connectors.keptValuesOf(node.connector()), connectors.secretsOf(node.connector()), node.onError()));
 				case REQUEST -> ready.put(node.alias(),
 						new ReadyNode(preparedOf(inputs.of(node)), null, ofRequestNodes, node.onError()));
-				case SCRIPT, IF, PARALLEL -> {
+				case SCRIPT, IF, LOOP, PARALLEL -> {
 				}
-				case LOOP -> throw notFoundInTheExamination(node.alias());
 			}
 			pauses.letOtherRunsWork();
 		}
@@ -164,11 +166,29 @@ public final class RunExecution {
 			ConditionScriptAction ofTheRun = action.orElseThrow(() -> notFoundInTheExamination(node.alias()));
 			return new ReadyCondition.OfScript(ofTheRun.prepare(inputs.of(node)), ofTheRun);
 		}
-		return switch (PreparedExpression.prepare(text)) {
-			case PreparationResult.Prepared(PreparedExpression expression) ->
-				new ReadyCondition.OfExpression(expression, node.pathOfTheCondition());
+		return new ReadyCondition.OfExpression(preparedOf(text, node.alias()), node.pathOfTheCondition());
+	}
+
+	private static Map<String, ReadyItems> itemsOf(List<WorkflowNode> workflow) {
+		Map<String, ReadyItems> items = new HashMap<>();
+		Pauses pauses = new Pauses();
+		for (WorkflowNode node : workflow) {
+			if (node.type() == NodeType.LOOP) {
+				if (!(node.items() instanceof String text)) {
+					throw notFoundInTheExamination(node.alias());
+				}
+				items.put(node.alias(), new ReadyItems(preparedOf(text, node.alias()), node.pathOfTheItems()));
+			}
+			pauses.letOtherRunsWork();
+		}
+		return items;
+	}
+
+	private static PreparedExpression preparedOf(String expression, String alias) {
+		return switch (PreparedExpression.prepare(expression)) {
+			case PreparationResult.Prepared(PreparedExpression prepared) -> prepared;
 			case PreparationResult.IncorrectExpression _, PreparationResult.IncorrectReference _ ->
-				throw notFoundInTheExamination(node.alias());
+				throw notFoundInTheExamination(alias);
 		};
 	}
 
@@ -178,11 +198,12 @@ public final class RunExecution {
 	}
 
 	private static Map<String, List<WorkflowReference>> referencesOf(Map<String, ReadyNode> ready,
-			Map<String, ReadyScript> scripts, Map<String, ReadyCondition> conditions) {
+			Map<String, ReadyScript> scripts, Map<String, ReadyCondition> conditions, Map<String, ReadyItems> items) {
 		Map<String, List<WorkflowReference>> references = new HashMap<>();
 		ready.forEach((alias, node) -> references.put(alias, node.prepared().references()));
 		scripts.forEach((alias, script) -> references.put(alias, script.prepared().references()));
 		conditions.forEach((alias, condition) -> references.put(alias, condition.references()));
+		items.forEach((alias, ofTheLoop) -> references.put(alias, ofTheLoop.expression().references()));
 		return references;
 	}
 

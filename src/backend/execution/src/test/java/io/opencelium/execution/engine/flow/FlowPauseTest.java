@@ -49,10 +49,6 @@ class FlowPauseTest {
 				return false;
 			}
 
-			public ConditionOutcome calculate(If entry) {
-				return calculate(entry, List.of());
-			}
-
 			@Override
 			public ConditionOutcome calculate(If entry, List<Integer> rounds) {
 				walkStarted.countDown();

@@ -1,11 +1,13 @@
 package io.opencelium.core.monitoring;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 import io.opencelium.common.transport.IfBranch;
 
@@ -35,6 +37,9 @@ final class StartedRun {
 
 	private Set<String> changed = new HashSet<>();
 
+	/** By the outermost LOOP around the nodes, because these nodes get their last state only at its end. */
+	private final Map<String, Set<String>> nodesOfOpenLoops = new HashMap<>();
+
 	private final Set<String> acceptedFailures = new HashSet<>();
 
 	private End end;
@@ -58,35 +63,45 @@ final class StartedRun {
 		aliases.forEach(alias -> nodes.put(alias, RunNode.NOT_STARTED));
 	}
 
-	/** At the end of its process, a node can report later than its run. */
 	synchronized void nodeStarted(String alias, Instant at) {
-		if (end == null) {
-			nodes.put(alias, RunNode.runningSince(at));
-			changed.add(alias);
-		}
+		change(alias, _ -> RunNode.runningSince(at));
 	}
 
 	synchronized void nodeEnded(String alias, NodeState state, Integer statusCode, IfBranch branch, Instant at) {
-		if (end == null) {
-			nodes.put(alias, nodes.get(alias).ended(state, at, statusCode, branch));
-			changed.add(alias);
+		change(alias, node -> node.ended(state, at, statusCode, branch));
+		Set<String> inTheLoop = nodesOfOpenLoops.remove(alias);
+		if (inTheLoop != null) {
+			inTheLoop.forEach(inner -> change(inner, RunNode::afterItsLoop));
 		}
 	}
 
 	synchronized void executionStarted(String alias, String outermostLoop, Instant at) {
-		throw new UnsupportedOperationException();
+		changeInALoop(alias, outermostLoop, node -> node.withAStartedExecution(at));
 	}
 
 	synchronized void executionEnded(String alias, String outermostLoop, NodeState state, Instant at) {
-		throw new UnsupportedOperationException();
+		changeInALoop(alias, outermostLoop, node -> node.withAnEndedExecution(state, at));
 	}
 
 	synchronized void loopHasRounds(String loop, int number) {
-		throw new UnsupportedOperationException();
+		change(loop, node -> node.withMoreRounds(number));
 	}
 
 	synchronized void roundEnded(String loop) {
-		throw new UnsupportedOperationException();
+		change(loop, RunNode::withAnEndedRound);
+	}
+
+	private void changeInALoop(String alias, String outermostLoop, UnaryOperator<RunNode> change) {
+		nodesOfOpenLoops.computeIfAbsent(outermostLoop, _ -> new HashSet<>()).add(alias);
+		change(alias, change);
+	}
+
+	/** At the end of its process, a node can report later than its run. */
+	private void change(String alias, UnaryOperator<RunNode> change) {
+		if (end == null) {
+			nodes.put(alias, change.apply(nodes.get(alias)));
+			changed.add(alias);
+		}
 	}
 
 	synchronized void failureIsAccepted(String alias) {

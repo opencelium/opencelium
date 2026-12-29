@@ -18,9 +18,6 @@ public class NoReports implements RunReports {
 	public void runStarted(String run, List<String> nodes) {
 	}
 
-	public void nodeStarted(String run, String alias) {
-	}
-
 	@Override
 	public void nodeStarted(String run, String alias, CurrentRounds rounds) {
 	}

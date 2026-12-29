@@ -256,6 +256,7 @@ class CalculatedEndIntegrationTest {
 			.containsEntry("notify_1", Map.of("state", "done", "startedAt", START, "endedAt", START, "executions",
 					Map.of("running", 0, "done", 1, "failed", 0, "stopped", 0)))
 			.containsEntry("sendReport_1", Map.of("state", "not-started"));
+		awaitALookIntoTheRunQueue();
 		awaitTheStoredEnd(lost, lastSign);
 		assertThat(read(lost)).as("the run record after the write").isEqualTo(calculated);
 	}

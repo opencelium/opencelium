@@ -55,10 +55,6 @@ public final class FakeConditions implements ConditionCalculation {
 		return false;
 	}
 
-	public ConditionOutcome calculate(OrderEntry.If entry) {
-		return calculate(entry, List.of());
-	}
-
 	@Override
 	public ConditionOutcome calculate(OrderEntry.If entry, List<Integer> rounds) {
 		String key = keyOf(entry.alias(), rounds);

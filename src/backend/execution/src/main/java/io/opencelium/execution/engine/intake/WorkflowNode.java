@@ -17,6 +17,8 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 
 	private static final String CONDITION = "condition";
 
+	private static final String ITEMS = "items";
+
 	private static final String ON_ERROR = "onError";
 
 	@SuppressWarnings("unchecked")
@@ -55,6 +57,14 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 
 	String pathOfTheCondition() {
 		return path() + "/" + CONDITION;
+	}
+
+	Object items() {
+		return fields.get(ITEMS);
+	}
+
+	String pathOfTheItems() {
+		return path() + "/" + ITEMS;
 	}
 
 	String path() {

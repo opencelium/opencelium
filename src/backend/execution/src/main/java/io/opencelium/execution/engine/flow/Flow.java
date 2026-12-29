@@ -2,10 +2,13 @@ package io.opencelium.execution.engine.flow;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
+import io.opencelium.common.transport.CurrentRounds;
 import io.opencelium.common.transport.IfBranch;
 import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.NodeEndState;
@@ -16,8 +19,9 @@ import io.opencelium.execution.engine.shared.InternalErrors;
 import io.opencelium.execution.path.Pauses;
 
 /**
- * After a stop or an error that stops the run, no new node starts, but nothing interrupts an open request or script:
- * nobody knows if the external system already did its work. So the flow ends only after each open node.
+ * After a stop or an error that stops the run, no new node and no new round starts, but nothing interrupts an open
+ * request or script: nobody knows if the external system already did its work. So the flow ends only after each open
+ * node.
  */
 public final class Flow {
 
@@ -27,13 +31,13 @@ public final class Flow {
 	 */
 	private static final int MAX_OPEN_NODES = 20;
 
-	private static final List<OrderEntry> NO_BRANCH = List.of();
-
 	private final String run;
 
 	private final NodeExecution nodes;
 
 	private final ConditionCalculation conditions;
+
+	private final LoopExecution loops;
 
 	private final RunReports reports;
 
@@ -44,74 +48,86 @@ public final class Flow {
 	/** Fair, so that no node waits until the end of all others. */
 	private final Semaphore openNodes = new Semaphore(MAX_OPEN_NODES, true);
 
-	public Flow(String run, NodeExecution nodes, ConditionCalculation conditions, RunReports reports,
-			ThreadFactory threads, StopSign stop) {
+	public Flow(String run, NodeExecution nodes, ConditionCalculation conditions, LoopExecution loops,
+			RunReports reports, ThreadFactory threads, StopSign stop) {
 		this.run = run;
 		this.nodes = nodes;
 		this.conditions = conditions;
+		this.loops = loops;
 		this.reports = reports;
 		this.threads = threads;
 		this.stop = stop;
 	}
 
-	public Flow(String run, NodeExecution nodes, ConditionCalculation conditions, LoopExecution loops,
-			RunReports reports, ThreadFactory threads, StopSign stop) {
-		this(run, nodes, conditions, reports, threads, stop);
-	}
-
 	public FlowEnd walk(List<OrderEntry> order) {
-		walkOnThisThread(order);
+		walkOnThisThread(order, CurrentRounds.NONE);
 		return stop.end();
 	}
 
-	private void walkOnThisThread(List<OrderEntry> entries) {
+	private boolean walkOnThisThread(List<OrderEntry> entries, CurrentRounds rounds) {
 		try {
-			execute(entries, new Pauses());
+			return execute(entries, rounds, new Pauses());
 		}
 		catch (RuntimeException | Error defect) {
 			failTheRun(defect);
+			return false;
 		}
-	}
-
-	private void execute(List<OrderEntry> entries, Pauses pauses) {
-		for (OrderEntry entry : entries) {
-			if (stop.preventsTheNextEntry()) {
-				return;
-			}
-			switch (entry) {
-				case OrderEntry.Step _, OrderEntry.Script _ -> executeNode(entry.alias());
-				case OrderEntry.If decision -> execute(branchOf(decision), pauses);
-				case OrderEntry.Parallel parallel -> executeParallel(parallel, pauses);
-				case OrderEntry.Loop _ -> throw new IllegalStateException(
-						"The node " + entry.alias() + " is a LOOP, and the flow executes none.");
-			}
-			pauses.letOtherRunsWork();
-		}
-	}
-
-	private void executeNode(String alias) {
-		inAPlace(() -> {
-			reports.nodeStarted(run, alias);
-			switch (outcomeOf(alias)) {
-				case NodeOutcome.Done(Integer statusCode) ->
-					reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.DONE, statusCode));
-				case NodeOutcome.Failed(Integer statusCode, List<ReportedError> errors) -> fail(alias, statusCode, errors);
-				case NodeOutcome.FailedAndContinues(Integer statusCode, ReportedError error) ->
-					failAndContinue(alias, statusCode, error);
-				case NodeOutcome.Stopped(Integer statusCode) -> endWithoutAResult(alias, statusCode);
-			}
-			return NO_BRANCH;
-		});
 	}
 
 	/**
-	 * Gives the place back before the entries of a branch execute: an IF or a Parallel that holds a place during its
-	 * branches could wait for all time for the places of the nodes in them.
+	 * Tells if each entry had its usual result. The stop sign cannot tell this: another branch or another round can
+	 * have set it. After an entry without its usual result, the walk still looks at the next one, because only this
+	 * look counts as a prevented entry.
 	 */
-	private List<OrderEntry> inAPlace(Supplier<List<OrderEntry>> node) {
+	private boolean execute(List<OrderEntry> entries, CurrentRounds rounds, Pauses pauses) {
+		boolean complete = true;
+		for (OrderEntry entry : entries) {
+			if (stop.preventsTheNextEntry()) {
+				return false;
+			}
+			complete &= switch (entry) {
+				case OrderEntry.Step _, OrderEntry.Script _ -> executeNode(entry.alias(), rounds);
+				case OrderEntry.If decision -> executeIf(decision, rounds, pauses);
+				case OrderEntry.Parallel parallel -> executeParallel(parallel, rounds, pauses);
+				case OrderEntry.Loop loop -> executeLoop(loop, rounds, pauses);
+			};
+			pauses.letOtherRunsWork();
+		}
+		return complete;
+	}
+
+	private boolean executeNode(String alias, CurrentRounds rounds) {
+		return inAPlace(() -> {
+			reports.nodeStarted(run, alias, rounds);
+			return switch (outcomeOf(alias, rounds)) {
+				case NodeOutcome.Done(Integer statusCode) -> {
+					reportTheEnd(alias, NodeEndState.DONE, statusCode, rounds);
+					yield true;
+				}
+				case NodeOutcome.FailedAndContinues(Integer statusCode, ReportedError error) -> {
+					failAndContinue(alias, statusCode, error, rounds);
+					yield true;
+				}
+				case NodeOutcome.Failed(Integer statusCode, List<ReportedError> errors) -> {
+					fail(alias, statusCode, errors, rounds);
+					yield false;
+				}
+				case NodeOutcome.Stopped(Integer statusCode) -> {
+					endWithoutAResult(alias, statusCode, rounds);
+					yield false;
+				}
+			};
+		}, false);
+	}
+
+	/**
+	 * Gives the place back before the entries in a block execute: an IF, a Parallel or a LOOP that holds a place during
+	 * its entries could wait for all time for the places of the nodes in them.
+	 */
+	private <T> T inAPlace(Supplier<T> node, T whenPrevented) {
 		openNodes.acquireUninterruptibly();
 		try {
-			return stop.preventsTheNextEntry() ? NO_BRANCH : node.get();
+			return stop.preventsTheNextEntry() ? whenPrevented : node.get();
 		}
 		catch (RuntimeException | Error defect) {
 			// Before the release, so that the next node that gets the place sees the sign. The caller makes the error.
@@ -123,32 +139,36 @@ public final class Flow {
 		}
 	}
 
-	private List<OrderEntry> branchOf(OrderEntry.If decision) {
-		return conditions.runsAScript(decision.alias()) ? inAPlace(() -> executeIf(decision)) : executeIf(decision);
+	private boolean executeIf(OrderEntry.If decision, CurrentRounds rounds, Pauses pauses) {
+		Optional<List<OrderEntry>> branch = conditions.runsAScript(decision.alias())
+				? inAPlace(() -> branchOf(decision, rounds), Optional.empty()) : branchOf(decision, rounds);
+		return branch.isPresent() && execute(branch.get(), rounds, pauses);
 	}
 
-	private List<OrderEntry> executeIf(OrderEntry.If decision) {
+	/** Empty without a truth value, and not an empty list: a branch without an entry is a usual result. */
+	private Optional<List<OrderEntry>> branchOf(OrderEntry.If decision, CurrentRounds rounds) {
 		String alias = decision.alias();
-		reports.nodeStarted(run, alias);
-		switch (outcomeOf(decision)) {
+		reports.nodeStarted(run, alias, rounds);
+		switch (outcomeOf(decision, rounds)) {
 			case ConditionOutcome.Calculated(boolean value) -> {
 				reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.DONE, null,
-						value ? IfBranch.THEN : IfBranch.ELSE, false));
-				return value ? decision.then() : decision.otherwise();
+						value ? IfBranch.THEN : IfBranch.ELSE, false, rounds));
+				return Optional.of(value ? decision.then() : decision.otherwise());
 			}
-			case ConditionOutcome.Failed(List<ReportedError> errors) -> fail(alias, null, errors);
-			case ConditionOutcome.Stopped() -> endWithoutAResult(alias, null);
+			case ConditionOutcome.Failed(List<ReportedError> errors) -> fail(alias, null, errors, rounds);
+			case ConditionOutcome.Stopped() -> endWithoutAResult(alias, null, rounds);
 		}
-		return NO_BRANCH;
+		return Optional.empty();
 	}
 
-	private void executeParallel(OrderEntry.Parallel parallel, Pauses pauses) {
-		reports.nodeStarted(run, parallel.alias());
-		reports.nodeEnded(new NodeEndReport(run, parallel.alias(), NodeEndState.DONE, null));
+	private boolean executeParallel(OrderEntry.Parallel parallel, CurrentRounds rounds, Pauses pauses) {
+		reports.nodeStarted(run, parallel.alias(), rounds);
+		reportTheEnd(parallel.alias(), NodeEndState.DONE, null, rounds);
 		List<BranchThread> branches = new ArrayList<>(parallel.branches().size());
+		boolean complete = true;
 		try {
 			for (List<OrderEntry> entries : parallel.branches()) {
-				BranchThread branch = new BranchThread(() -> walkOnThisThread(entries));
+				BranchThread branch = new BranchThread(() -> walkOnThisThread(entries, rounds));
 				// Before the start, so that the wait knows each branch that executes.
 				branches.add(branch);
 				branch.start(threads);
@@ -156,6 +176,7 @@ public final class Flow {
 			}
 		}
 		catch (RuntimeException | Error noThread) {
+			complete = false;
 			// Before the wait, so that the branches that started begin no new node.
 			failTheRun(noThread);
 		}
@@ -165,8 +186,51 @@ public final class Flow {
 				branches.get(i).awaitTheEnd();
 			}
 		}
-		// A branch has an exception only when the JVM had no memory for the internal error of the branch.
-		branches.forEach(branch -> branch.failure().ifPresent(this::failTheRun));
+		for (BranchThread branch : branches) {
+			complete &= branch.isComplete();
+			// A branch has an exception only when the JVM had no memory for the internal error of the branch.
+			branch.failure().ifPresent(this::failTheRun);
+		}
+		return complete;
+	}
+
+	private boolean executeLoop(OrderEntry.Loop loop, CurrentRounds around, Pauses pauses) {
+		String alias = loop.alias();
+		reports.nodeStarted(run, alias, around);
+		switch (startOf(alias, around)) {
+			case LoopStart.Rounds(int number) -> {
+				reports.loopHasRounds(run, alias, around, number);
+				boolean complete = executeRounds(loop, number, around, pauses);
+				loops.ended(alias, around.numbers());
+				reportTheEnd(alias, complete ? NodeEndState.DONE : NodeEndState.STOPPED, null, around);
+				return complete;
+			}
+			case LoopStart.Failed(List<ReportedError> errors) -> fail(alias, null, errors, around);
+			case LoopStart.Stopped() -> endWithoutAResult(alias, null, around);
+		}
+		return false;
+	}
+
+	private boolean executeRounds(OrderEntry.Loop loop, int rounds, CurrentRounds around, Pauses pauses) {
+		boolean complete = true;
+		for (int number = 0; number < rounds; number++) {
+			// Without this call, a run whose last entry is the LOOP would not know that the stop prevented a round.
+			if (stop.preventsTheNextEntry()) {
+				return false;
+			}
+			complete &= executeRound(loop, around.inRound(loop.alias(), number), pauses);
+			pauses.letOtherRunsWork();
+		}
+		return complete;
+	}
+
+	private boolean executeRound(OrderEntry.Loop loop, CurrentRounds round, Pauses pauses) {
+		boolean complete = execute(loop.body(), round, pauses);
+		if (complete) {
+			loops.roundEnded(loop.alias(), round.numbers());
+			reports.roundEnded(run, loop.alias(), round);
+		}
+		return complete;
 	}
 
 	private void failTheRun(Throwable defect) {
@@ -175,43 +239,48 @@ public final class Flow {
 		stop.fail(List.of(InternalErrors.ofRun(run, defect)));
 	}
 
-	private void fail(String alias, Integer statusCode, List<ReportedError> errors) {
+	private void fail(String alias, Integer statusCode, List<ReportedError> errors, CurrentRounds rounds) {
 		// Before the report, so that the sign is set for each look after the report of the failed node.
 		stop.fail(errors);
-		reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.FAILED, statusCode));
+		reportTheEnd(alias, NodeEndState.FAILED, statusCode, rounds);
 	}
 
-	private void failAndContinue(String alias, Integer statusCode, ReportedError error) {
+	private void failAndContinue(String alias, Integer statusCode, ReportedError error, CurrentRounds rounds) {
 		stop.addAcceptedError(error);
-		reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.FAILED, statusCode, null, true));
+		reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.FAILED, statusCode, null, true, rounds));
 	}
 
-	private void endWithoutAResult(String alias, Integer statusCode) {
+	private void endWithoutAResult(String alias, Integer statusCode, CurrentRounds rounds) {
 		stop.preventedTheResultOfANode();
-		reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.STOPPED, statusCode));
+		reportTheEnd(alias, NodeEndState.STOPPED, statusCode, rounds);
 	}
 
-	private NodeOutcome outcomeOf(String alias) {
-		try {
-			return nodes.execute(alias);
-		}
-		catch (RuntimeException | Error defect) {
-			if (stop.hasEndedBeforeItsNodes()) {
-				return new NodeOutcome.Stopped(null);
-			}
-			return new NodeOutcome.Failed(null, List.of(InternalErrors.ofNode(run, alias, defect)));
-		}
+	private void reportTheEnd(String alias, NodeEndState state, Integer statusCode, CurrentRounds rounds) {
+		reports.nodeEnded(new NodeEndReport(run, alias, state, statusCode, null, false, rounds));
 	}
 
-	private ConditionOutcome outcomeOf(OrderEntry.If decision) {
+	private NodeOutcome outcomeOf(String alias, CurrentRounds rounds) {
+		return resultOf(alias, () -> nodes.execute(alias, rounds.numbers()), () -> new NodeOutcome.Stopped(null),
+				error -> new NodeOutcome.Failed(null, List.of(error)));
+	}
+
+	private ConditionOutcome outcomeOf(OrderEntry.If decision, CurrentRounds rounds) {
+		return resultOf(decision.alias(), () -> conditions.calculate(decision, rounds.numbers()),
+				ConditionOutcome.Stopped::new, ConditionOutcome.Failed::new);
+	}
+
+	private LoopStart startOf(String loop, CurrentRounds around) {
+		return resultOf(loop, () -> loops.start(loop, around.numbers()), LoopStart.Stopped::new,
+				error -> new LoopStart.Failed(List.of(error)));
+	}
+
+	private <T> T resultOf(String alias, Supplier<T> work, Supplier<T> stopped, Function<ReportedError, T> failed) {
 		try {
-			return conditions.calculate(decision);
+			return work.get();
 		}
 		catch (RuntimeException | Error defect) {
-			if (stop.hasEndedBeforeItsNodes()) {
-				return new ConditionOutcome.Stopped();
-			}
-			return new ConditionOutcome.Failed(InternalErrors.ofNode(run, decision.alias(), defect));
+			return stop.hasEndedBeforeItsNodes() ? stopped.get()
+					: failed.apply(InternalErrors.ofNode(run, alias, defect));
 		}
 	}
 

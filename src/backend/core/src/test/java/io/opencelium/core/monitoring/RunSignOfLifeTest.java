@@ -61,13 +61,13 @@ class RunSignOfLifeTest {
 
 	private static final Instant LAST_SIGN_OF_LIFE = Instant.parse("2030-01-02T02:00:00Z");
 
-	private static final StoredNode DONE = new StoredNode("done", START, START, 200, null);
+	private static final StoredNode DONE = aNode("done", START, START, 200);
 
-	private static final StoredNode OPEN = new StoredNode("running", START, null, null, null);
+	private static final StoredNode OPEN = aNode("running", START, null, null);
 
-	private static final StoredNode STOPPED = new StoredNode("stopped", START, START, null, null);
+	private static final StoredNode STOPPED = aNode("stopped", START, START, null);
 
-	private static final StoredNode NOT_STARTED = new StoredNode("not-started", null, null, null, null);
+	private static final StoredNode NOT_STARTED = aNode("not-started", null, null, null);
 
 	private static final RunError STATUS_CODE = new RunError("status-code", "The external system gave an error.");
 
@@ -320,6 +320,10 @@ class RunSignOfLifeTest {
 			runARound();
 			assertThat(records.findCutOffRuns()).as("the runs after %d minutes", minute).isEmpty();
 		}
+	}
+
+	private static StoredNode aNode(String state, Instant startedAt, Instant endedAt, Integer statusCode) {
+		return new StoredNode(state, startedAt, endedAt, statusCode, null, null, null, null, null, null, null);
 	}
 
 	/** The database holds the run with its last sign of life at 02:00:00. */

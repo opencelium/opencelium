@@ -1,5 +1,6 @@
 package io.opencelium.execution.engine.intake;
 
+import java.util.List;
 import java.util.Map;
 
 import io.opencelium.execution.authentication.RunStop;
@@ -24,19 +25,18 @@ final class ScriptNodes implements NodeExecution {
 	}
 
 	@Override
-	public NodeOutcome execute(String alias) {
+	public NodeOutcome execute(String alias, List<Integer> rounds) {
 		ReadyScript node = nodes.get(alias);
 		return stop
-			.resultBeforeTheStop(() -> node.action()
-				.execute(node.prepared(), RequestNodes.NO_ROUND, data.viewOf(alias, RequestNodes.NO_ROUND)))
-			.map(result -> outcomeOf(result, alias))
+			.resultBeforeTheStop(() -> node.action().execute(node.prepared(), rounds, data.viewOf(alias, rounds)))
+			.map(result -> outcomeOf(result, alias, rounds))
 			.orElseGet(() -> new NodeOutcome.Stopped(null));
 	}
 
-	private NodeOutcome outcomeOf(ScriptNodeResult result, String alias) {
+	private NodeOutcome outcomeOf(ScriptNodeResult result, String alias, List<Integer> rounds) {
 		return switch (result) {
 			case ScriptNodeResult.Done(String value) -> {
-				data.scriptEnded(alias, RequestNodes.NO_ROUND, value);
+				data.scriptEnded(alias, rounds, value);
 				yield new NodeOutcome.Done(null);
 			}
 			case IncorrectNode incorrect -> RequestNodes.outcomeOf(incorrect);

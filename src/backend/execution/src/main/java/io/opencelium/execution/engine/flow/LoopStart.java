@@ -12,6 +12,10 @@ public sealed interface LoopStart {
 
 	record Failed(List<ReportedError> errors) implements LoopStart {
 
+		public Failed {
+			errors = List.copyOf(errors);
+		}
+
 	}
 
 	record Stopped() implements LoopStart {

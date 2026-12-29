@@ -7,8 +7,10 @@ import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.engine.flow.LoopExecution;
 import io.opencelium.execution.engine.flow.LoopStart;
+import io.opencelium.execution.node.BlockErrors;
 import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.ocel.CalculationLimits;
+import io.opencelium.execution.ocel.CalculationResult;
 
 final class RunLoops implements LoopExecution {
 
@@ -33,17 +35,29 @@ final class RunLoops implements LoopExecution {
 
 	@Override
 	public LoopStart start(String loop, List<Integer> rounds) {
-		throw new UnsupportedOperationException();
+		return stop.resultBeforeTheStop(() -> startOf(loop, rounds)).orElseGet(LoopStart.Stopped::new);
+	}
+
+	private LoopStart startOf(String loop, List<Integer> rounds) {
+		ReadyItems ofTheLoop = items.get(loop);
+		return switch (calculation.items(ofTheLoop.expression(), data.viewOf(loop, rounds), limits)) {
+			case CalculationResult.Calculated<List<?>>(List<?> list, _) -> {
+				data.loopStarted(loop, rounds, list);
+				yield new LoopStart.Rounds(list.size());
+			}
+			case CalculationResult.Failed<List<?>> failed -> new LoopStart.Failed(
+					List.of(PartErrors.of(BlockErrors.itemsWithoutResult(loop, ofTheLoop.path(), failed))));
+		};
 	}
 
 	@Override
 	public void roundEnded(String loop, List<Integer> rounds) {
-		throw new UnsupportedOperationException();
+		data.roundEnded(loop, rounds);
 	}
 
 	@Override
 	public void ended(String loop, List<Integer> rounds) {
-		throw new UnsupportedOperationException();
+		data.loopEnded(loop, rounds);
 	}
 
 }

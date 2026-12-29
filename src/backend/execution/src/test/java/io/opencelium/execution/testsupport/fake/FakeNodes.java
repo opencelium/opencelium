@@ -64,10 +64,6 @@ public final class FakeNodes implements NodeExecution {
 		return hold(keyOf(alias, rounds), outcome);
 	}
 
-	public NodeOutcome execute(String alias) {
-		return execute(alias, List.of());
-	}
-
 	@Override
 	public NodeOutcome execute(String alias, List<Integer> rounds) {
 		String key = keyOf(alias, rounds);

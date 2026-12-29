@@ -19,7 +19,9 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.common.transport.CurrentRounds;
 import io.opencelium.common.transport.NodeEndReport;
+import io.opencelium.common.transport.NodeEndState;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunReports;
 import io.opencelium.core.tenant.TenantRunner;
@@ -90,27 +92,60 @@ final class EngineReports implements RunReports {
 	}
 
 	@Override
-	public void nodeStarted(String run, String alias) {
+	public void nodeStarted(String run, String alias, CurrentRounds rounds) {
+		StartedRun started = startedRuns.get(run);
+		if (started == null) {
+			return;
+		}
+		if (rounds.outermostLoop() == null) {
+			started.nodeStarted(alias, now());
+		}
+		else {
+			started.executionStarted(alias, rounds.outermostLoop(), now());
+		}
+	}
+
+	@Override
+	public void loopHasRounds(String run, String loop, CurrentRounds rounds, int number) {
 		StartedRun started = startedRuns.get(run);
 		if (started != null) {
-			started.nodeStarted(alias, now());
+			started.loopHasRounds(loop, number);
+		}
+	}
+
+	@Override
+	public void roundEnded(String run, String loop, CurrentRounds rounds) {
+		StartedRun started = startedRuns.get(run);
+		if (started != null) {
+			started.roundEnded(loop);
 		}
 	}
 
 	@Override
 	public void nodeEnded(NodeEndReport end) {
 		StartedRun started = startedRuns.get(end.run());
-		if (started != null) {
-			if (end.acceptedFailure()) {
-				// Before the end of the node, so that an end of the run between the 2 calls never sees only the end.
-				started.failureIsAccepted(end.alias());
-			}
-			started.nodeEnded(end.alias(), switch (end.state()) {
-				case DONE -> NodeState.DONE;
-				case FAILED -> NodeState.FAILED;
-				case STOPPED -> NodeState.STOPPED;
-			}, end.statusCode(), end.branch(), now());
+		if (started == null) {
+			return;
 		}
+		if (end.acceptedFailure()) {
+			// Before the end of the node, so that an end of the run between the 2 calls never sees only the end.
+			started.failureIsAccepted(end.alias());
+		}
+		String outermostLoop = end.rounds().outermostLoop();
+		if (outermostLoop == null) {
+			started.nodeEnded(end.alias(), stateOf(end.state()), end.statusCode(), end.branch(), now());
+		}
+		else {
+			started.executionEnded(end.alias(), outermostLoop, stateOf(end.state()), now());
+		}
+	}
+
+	private static NodeState stateOf(NodeEndState end) {
+		return switch (end) {
+			case DONE -> NodeState.DONE;
+			case FAILED -> NodeState.FAILED;
+			case STOPPED -> NodeState.STOPPED;
+		};
 	}
 
 	@Override

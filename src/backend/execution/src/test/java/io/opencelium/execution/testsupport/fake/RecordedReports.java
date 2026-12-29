@@ -58,10 +58,6 @@ public final class RecordedReports implements RunReports {
 		addStep(run, "run-started " + String.join(" ", nodes));
 	}
 
-	public void nodeStarted(String run, String alias) {
-		nodeStarted(run, alias, CurrentRounds.NONE);
-	}
-
 	@Override
 	public void nodeStarted(String run, String alias, CurrentRounds rounds) {
 		atTheStartOfNodes.getOrDefault(alias, () -> {

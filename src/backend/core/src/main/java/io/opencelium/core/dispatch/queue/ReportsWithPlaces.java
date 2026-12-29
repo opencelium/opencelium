@@ -2,6 +2,7 @@ package io.opencelium.core.dispatch.queue;
 
 import java.util.List;
 
+import io.opencelium.common.transport.CurrentRounds;
 import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunReports;
@@ -36,8 +37,18 @@ final class ReportsWithPlaces implements RunReports {
 	}
 
 	@Override
-	public void nodeStarted(String run, String alias) {
-		runRecords.nodeStarted(run, alias);
+	public void nodeStarted(String run, String alias, CurrentRounds rounds) {
+		runRecords.nodeStarted(run, alias, rounds);
+	}
+
+	@Override
+	public void loopHasRounds(String run, String loop, CurrentRounds rounds, int number) {
+		runRecords.loopHasRounds(run, loop, rounds, number);
+	}
+
+	@Override
+	public void roundEnded(String run, String loop, CurrentRounds rounds) {
+		runRecords.roundEnded(run, loop, rounds);
 	}
 
 	@Override
