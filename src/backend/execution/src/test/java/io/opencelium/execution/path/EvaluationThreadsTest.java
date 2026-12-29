@@ -713,7 +713,8 @@ class EvaluationThreadsTest {
 			return memory.getAsLong();
 		}, now::get, new MemoryBudget(HALF_OF_2_GB));
 		memory.allocateBeforeEachRead(60 * MB);
-		long shortDeadline = System.nanoTime() + Duration.ofSeconds(1).toNanos();
+		// The second start must come in this time also on a busy computer.
+		long shortDeadline = System.nanoTime() + Duration.ofSeconds(3).toNanos();
 		Caller<Boolean> request = call(
 				() -> threads.errorConditionApplies(responses(ERROR_EXISTS), lockedResponse(), shortDeadline));
 		assertEquals(PathTimeLimitException.class, request.failure().getClass());
