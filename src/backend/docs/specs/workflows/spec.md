@@ -144,6 +144,7 @@ Core keeps the nodes and the order as built, and adds no default value.
 
 - An error of an expression also has a `position` (workflows-expressions spec).
 - A response has 100 errors or less and 100 warnings or less. It has fewer when their paths have more than 1,000,000 characters together.
+- In the warnings of a draft, the ones of the connectors come first, and then the ones of the global variables. The other warnings of the draft come after these 2 groups, so they do not hide them.
 - A body with another media type than JSON gets 415.
 - A make gets 201 and a change gets 200, with the read form and the header `ETag`.
 - A read gives `key`, `name`, `description`, `owner`, `settings`, `appliedSettings`, `draft` and the `warnings` for the sender at that time. The list follows the connector list (connectors spec), without `invoker`.

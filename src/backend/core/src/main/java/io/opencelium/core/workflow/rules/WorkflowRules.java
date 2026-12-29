@@ -188,6 +188,7 @@ public final class WorkflowRules {
 		ContentTypeRules.examine(draft, findings);
 		ScriptRules.placeholdersInInputs(scripts, findings);
 		ExpressionRules.quotedReferences(expressions, findings);
+		OrderRules.emptyBlocks(draft.at(ORDER), findings);
 		return findings.toResult(List.of());
 	}
 
@@ -289,6 +290,7 @@ public final class WorkflowRules {
 		ContentTypeRules.examine(draft, errors);
 		ScriptRules.placeholdersInInputs(scripts, errors);
 		ExpressionRules.quotedReferences(expressions, errors);
+		OrderRules.emptyBlocks(draft.at(ORDER), errors);
 		if (!errors.isFull()) {
 			ScriptCodeRules.examine(draft, scripts, scriptEngine, errors);
 		}

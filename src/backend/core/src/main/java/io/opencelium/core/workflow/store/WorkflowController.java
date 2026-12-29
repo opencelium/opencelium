@@ -91,8 +91,7 @@ class WorkflowController {
 					schema = @Schema(implementation = WorkflowResponse.class)))
 	@ApiResponse(responseCode = "400", description = "invalid-workflow: the workflow has an error. The fields errors and"
 			+ " warnings name each error and each warning, the same as the check of the workflow. invalid-workflow-body:"
-			+ " the body is not exactly 1 JSON object, or an object in it has the same key 2 times, or it is above a limit"
-			+ " of the JSON reader: 500 levels, a key of 50,000 characters, a number of 1,000 characters.",
+			+ " the body is not exactly 1 JSON object, or " + WorkflowError.READER_REFUSAL_TEXT,
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, CheckResponse.class })))
 	@ApiResponse(responseCode = "409", description = "workflow-name-in-use: the OpenCelium user has a workflow with the"

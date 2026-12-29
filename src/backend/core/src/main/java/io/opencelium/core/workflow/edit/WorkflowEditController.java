@@ -56,9 +56,6 @@ class WorkflowEditController {
 	private static final String INVALID_WORKFLOW_TEXT = "invalid-workflow: the workflow has an error. The fields errors and"
 			+ " warnings name each error and each warning, the same as the check of the workflow with its key.";
 
-	private static final String READER_REFUSAL_TEXT = " an object in it has the same key 2 times, or it is above a limit of"
-			+ " the JSON reader: 500 levels, a key of 50,000 bytes in UTF-8, a number of 1,000 characters.";
-
 	private static final String DELETED_SENDER_TEXT = " An OpenCelium user who was deleted after its login, also the owner,"
 			+ " gets the answer to a request without a valid token.";
 
@@ -129,7 +126,7 @@ class WorkflowEditController {
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = WorkflowResponse.class)))
 	@ApiResponse(responseCode = "400", description = INVALID_WORKFLOW_TEXT + " invalid-workflow-body: the body is not"
-			+ " exactly 1 JSON object, or" + READER_REFUSAL_TEXT,
+			+ " exactly 1 JSON object, or " + WorkflowError.READER_REFUSAL_TEXT,
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, CheckResponse.class })))
 	@ApiResponse(responseCode = "403", description = ACCESS_DENIED_TEXT)
@@ -179,7 +176,7 @@ class WorkflowEditController {
 			+ JsonPatch.MAX_OPERATIONS + " operations, or an operation is incorrect for each workflow. The operation is not"
 			+ " add, remove, replace, move or test, a necessary field is missing, a move puts a part into itself, or a path"
 			+ " is not permitted. The field operation gives the index of the operation. invalid-patch-body: the body is not"
-			+ " exactly 1 JSON array, or" + READER_REFUSAL_TEXT,
+			+ " exactly 1 JSON array, or " + WorkflowError.READER_REFUSAL_TEXT,
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, CheckResponse.class, OperationProblem.class })))
 	@ApiResponse(responseCode = "403", description = ACCESS_DENIED_TEXT)

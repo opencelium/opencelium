@@ -1,8 +1,12 @@
 package io.opencelium.core.workflow.rules;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -13,7 +17,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.common.workflow.OrderEntry;
+import io.opencelium.core.testsupport.fixture.WorkflowFixture;
+import io.opencelium.core.variables.facts.VariableFacts;
 import io.opencelium.core.workflow.shared.WorkflowBody;
+import io.opencelium.execution.reference.ReferencePath;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -195,7 +202,7 @@ class OrderRulesTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "\"request_1\"", "5", "[]", "null" })
+	@ValueSource(strings = { "\"request_1\"", "5", "[]", "[ { \"alias\": \"request_1\" } ]", "null" })
 	void examineGivesWrongTypeWhenAnEntryIsNoJsonObject(String entry) {
 		assertThat(errorsOf("[ " + REQUEST_1 + ", " + entry + " ]", "request_1"))
 			.containsExactly(new Found(null, "/draft/order/1", "wrong-type"));
@@ -383,6 +390,38 @@ class OrderRulesTest {
 	}
 
 	/**
+	 * An empty block does no harm in a run, so many of them must not hide that a run cannot use a connector or a global
+	 * variable. The save gets the stored nodes without a change, so it gives a warning and no error for the 2 nodes.
+	 */
+	@Test
+	void examineAndWarningsOfKeepTheWarningOfTheConnectorAndTheVariableWhenMoreBlocksThanTheLimitAreEmpty() {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		IntStream.range(0, 101).forEach(i -> nodes.put("loop_" + i, nodeOfType("loop")));
+		nodes.put("operation_1", nodeOfType("operation"));
+		nodes.put("request_1", """
+				{ "type": "request", "method": "GET", "url": "https://api.example.com/{#global.team}" }
+				""");
+		WorkflowBody workflow = WorkflowBody.parse(WorkflowFixture.withNodes(nodes).toString().getBytes(UTF_8))
+			.orElseThrow();
+		UnaryOperator<Set<String>> noConnector = _ -> Set.of();
+		BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> noVariable = (pathsByName,
+				_) -> Map.of("team", new VariableFacts(false, false, false, Set.of()));
+
+		CheckResult save = WorkflowRules.examine(workflow, nodesOf(workflow), noConnector, noVariable);
+		CheckResult read = WorkflowRules.warningsOf(workflow, noConnector, noVariable);
+
+		for (CheckResult result : List.of(save, read)) {
+			assertThat(found(result.errors())).as("the errors of the save, and then of the read").isEmpty();
+			assertThat(found(result.warnings())).as("the warnings of the save, and then of the read")
+				.hasSize(100)
+				.contains(new Found("operation_1", "/draft/nodes/operation_1/connector", "connector-not-usable"),
+						new Found("request_1", "/draft/nodes/request_1/url", "global-variable-not-usable"))
+				.filteredOn(warning -> warning.code().equals("block-empty"))
+				.hasSize(98);
+		}
+	}
+
+	/**
 	 * The JSON Pointers of the errors and the warnings have 1 limit of 1,000,000 characters together, and the errors
 	 * come first. Each error here has a JSON Pointer of a little more than 40,000 characters, so 25 errors go over the
 	 * limit and no warning has space.
@@ -491,6 +530,11 @@ class OrderRulesTest {
 		String workflow = "{ \"name\": \"Sync tickets\", \"draft\": { \"nodes\": " + nodes + ", \"order\": " + order
 				+ " } }";
 		return WorkflowBody.parse(workflow.getBytes(UTF_8)).orElseThrow();
+	}
+
+	@SuppressWarnings("unchecked")
+	private static Map<String, ?> nodesOf(WorkflowBody workflow) {
+		return (Map<String, ?>) ((Map<String, ?>) workflow.fields().get("draft")).get("nodes");
 	}
 
 	/** A node with the necessary fields of its type. A type that core does not have gives no field. */

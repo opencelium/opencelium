@@ -60,6 +60,25 @@ final class OrderRules {
 		}
 	}
 
+	static void emptyBlocks(JsonPart order, Findings findings) {
+		emptyBlocksIn(order, order.parent().at(WorkflowRules.NODES), 1, findings);
+	}
+
+	private static void emptyBlocksIn(JsonPart list, JsonPart nodes, int level, Findings findings) {
+		if (level > MAX_LEVELS) {
+			return;
+		}
+		list.elements().filter(JsonPart::isObject).forEach(entry -> {
+			if (entry.at(ALIAS).value() instanceof String alias) {
+				NodeRules.typeOf(nodes.at(alias))
+					.stream()
+					.flatMap(type -> emptyBlocksOf(entry, type))
+					.forEach(block -> findings.addWarning(block, CheckCode.BLOCK_EMPTY));
+			}
+			listsOf(entry).forEach(inner -> emptyBlocksIn(inner, nodes, level + 1, findings));
+		});
+	}
+
 	static List<OrderEntry> correctEntries(JsonPart list, JsonPart nodes) {
 		return list.elements().flatMap(entry -> correctEntry(entry, nodes).stream()).toList();
 	}
@@ -160,10 +179,7 @@ final class OrderRules {
 			findings.add(entry, CheckCode.WRONG_TYPE);
 			return;
 		}
-		nodeOf(entry).flatMap(NodeRules::typeOf).ifPresent(type -> {
-			FIELDS.get(type).examine(entry, findings);
-			emptyBlocks(entry, type).forEach(block -> findings.addWarning(block, CheckCode.BLOCK_EMPTY));
-		});
+		nodeOf(entry).flatMap(NodeRules::typeOf).ifPresent(type -> FIELDS.get(type).examine(entry, findings));
 		listsOf(entry).forEach(list -> entries(list, level + 1));
 	}
 
@@ -195,7 +211,7 @@ final class OrderRules {
 		});
 	}
 
-	private static Stream<JsonPart> emptyBlocks(JsonPart entry, NodeType type) {
+	private static Stream<JsonPart> emptyBlocksOf(JsonPart entry, NodeType type) {
 		return switch (type) {
 			case IF -> isEmptyList(entry.at(THEN)) && isEmptyList(entry.at(ELSE)) ? Stream.of(entry) : Stream.empty();
 			case LOOP -> isEmptyList(entry.at(BODY)) ? Stream.of(entry) : Stream.empty();
