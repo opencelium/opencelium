@@ -59,7 +59,7 @@ A script can also be the full URL or a condition:
 
 ```json
 "url": { "$oc_script": {
-  "inputs": { "base": { "$oc_expr": "{url}" }, "ticket": "{#getTicket_1.rs.body.$}" },
+  "inputs": { "base": { "$oc_expr": "{url}" }, "ticket": "{#getTicket_1.rs.body}" },
   "code": "const kind = ticket.type === 'incident' ? 'incidents' : 'requests';\nreturn base + '/' + kind + '/' + encodeURIComponent(ticket.id);"
 } }
 
