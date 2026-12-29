@@ -62,6 +62,8 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 
 	private final MemoryBudget memory;
 
+	private final Duration timeOfACheck;
+
 	public QuickJsScriptEngine() {
 		this(Runtime.getRuntime().availableProcessors(), Runtime.getRuntime().maxMemory());
 	}
@@ -75,15 +77,25 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 		this(fixedPool(threads), System::nanoTime);
 	}
 
+	QuickJsScriptEngine(int threads, Duration timeOfACheck) {
+		this(fixedPool(threads), System::nanoTime, threads * MEMORY_OF_A_CHECK_BYTES, timeOfACheck);
+	}
+
 	QuickJsScriptEngine(ThreadPoolExecutor threads, LongSupplier nanoTime) {
 		this(threads, nanoTime, threads.getMaximumPoolSize() * MEMORY_OF_A_CHECK_BYTES);
 	}
 
 	private QuickJsScriptEngine(ThreadPoolExecutor threads, LongSupplier nanoTime, long memoryBytes) {
+		this(threads, nanoTime, memoryBytes, TIME_OF_A_CHECK);
+	}
+
+	private QuickJsScriptEngine(ThreadPoolExecutor threads, LongSupplier nanoTime, long memoryBytes,
+			Duration timeOfACheck) {
 		this.threads = threads;
 		this.nanoTime = nanoTime;
 		this.memoryBytes = memoryBytes;
 		this.memory = new MemoryBudget(memoryBytes);
+		this.timeOfACheck = timeOfACheck;
 	}
 
 	static ThreadPoolExecutor fixedPool(int threads) {
@@ -107,7 +119,7 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 	@Override
 	public ScriptCheck check(String code, List<InputName> inputs, WaitBudget wait) {
 		return switch (inASandbox(() -> QuickJsCompiler.compile(code, inputs, MEMORY_OF_A_CHECK_BYTES),
-				MEMORY_OF_A_CHECK_BYTES, TIME_OF_A_CHECK, wait)) {
+				MEMORY_OF_A_CHECK_BYTES, timeOfACheck, wait)) {
 			case WorkResult.Done(CompileResult.Compiled _) -> new ScriptCheck.Correct();
 			case WorkResult.Done(CompileResult.Incorrect(ScriptCheck.Incorrect error)) -> error;
 			case WorkResult.Done(CompileResult.AboveLimit _), WorkResult.AboveTime() -> new ScriptCheck.AboveLimit();
