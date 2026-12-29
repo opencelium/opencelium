@@ -11,11 +11,6 @@ import io.opencelium.core.secrets.keys.DekAccess;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.tenant.TenantDocuments;
 
-/**
- * The secret storage of core, as the secret provider of the application: 1 provider for the secrets of the
- * installation and for the secrets of the tenants. The TOTP secrets make their secrets through that provider, and the
- * comparison of a TOTP code reads them through it.
- */
 @Configuration(proxyBeanMethods = false)
 class SecretsConfig {
 

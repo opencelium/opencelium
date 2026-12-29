@@ -10,12 +10,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * A planned file could not be written, or an action of the plan failed. The writer has already undone the actions
- * that ran, rolled back what this run made and put back the files it replaced; the report says whether that left
- * anything behind. The message names the target, not the staged copy, or the action and its cause. It never holds a
- * secret: the content of a file is not part of it.
- */
 public final class SetupWriteException extends RuntimeException {
 
 	private final Path path;
@@ -44,15 +38,10 @@ public final class SetupWriteException extends RuntimeException {
 		this.notUndone = List.copyOf(notUndone);
 	}
 
-	/** The target that failed; for a failed action, the first file of the plan. */
 	public Path path() {
 		return path;
 	}
 
-	/**
-	 * "Nothing was written." when the rollback undid every file this run made or replaced and every action that ran;
-	 * otherwise what to check, where the previous file is when it could not be put back, and what an action left.
-	 */
 	public String rollbackReport() {
 		if (rolledBack == touched && notUndone.isEmpty()) {
 			return "Nothing was written.";
@@ -65,7 +54,6 @@ public final class SetupWriteException extends RuntimeException {
 		return report.toString();
 	}
 
-	/** The plain reason: the JDK messages are often only the path. */
 	private static String describe(IOException cause) {
 		return switch (cause) {
 			case AccessDeniedException ex -> "permission denied";

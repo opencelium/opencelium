@@ -19,16 +19,8 @@ import io.opencelium.core.config.mongo.MongoStartupPing;
 import io.opencelium.core.setup.files.PlannedAction;
 import io.opencelium.core.setup.files.SetupActionException;
 
-/**
- * The handover from the wizard to the application: after the files are written, this action stores the admin
- * username in the database. Each process that starts the application finds it, makes the admin and deletes it, also a
- * service that starts in another process, and also the start after a failed one. The marker holds no secret. It is
- * written with the plain driver and a client of its own, because Spring has not started yet; it takes the place of a
- * marker that exists, and the undo puts that one back.
- */
 public final class AdminMarker implements PlannedAction {
 
-	/** The wizard installs the self-host mode only, with its 1 tenant. */
 	private static final TenantId TENANT = TenantId.SELF_HOST;
 
 	private final MongoConnection connection;
@@ -67,7 +59,6 @@ public final class AdminMarker implements PlannedAction {
 		}
 	}
 
-	/** Puts back the marker that this one took the place of, or removes the marker when there was none. */
 	@Override
 	public Optional<String> undo() {
 		if (!written) {
@@ -91,7 +82,6 @@ public final class AdminMarker implements PlannedAction {
 		}
 	}
 
-	/** The timeout of the startup ping, not the driver's 30 seconds. */
 	private MongoClient client() {
 		return MongoClients.create(MongoStartupPing.checkSettings(connection));
 	}

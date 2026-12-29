@@ -6,7 +6,6 @@ import org.springframework.context.annotation.Configuration;
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.core.secrets.keys.SealKeys;
 
-/** The seal of the job messages, with the keys and the secret storage of this installation. */
 @Configuration(proxyBeanMethods = false)
 class JobMessageSealConfig {
 

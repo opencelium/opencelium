@@ -10,11 +10,6 @@ import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-/**
- * Encrypts and decrypts the signing key with the system data key, with AES-256-GCM and a new random 12-byte IV for
- * each encryption. The purpose and the version of the signing key are authenticated as associated data, so the
- * ciphertext of a signing key does not decrypt as another value or as another version.
- */
 final class SigningKeyCipher {
 
 	private static final int IV_LENGTH = 12;
@@ -25,10 +20,6 @@ final class SigningKeyCipher {
 
 	private final SecureRandom random = new SecureRandom();
 
-	/**
-	 * @param systemDek  the 32-byte system data key; the caller zeroes it after use
-	 * @param signingKey the 32-byte signing key; the caller zeroes it after use
-	 */
 	EncryptedSigningKey encrypt(byte[] systemDek, int version, byte[] signingKey, Instant createdAt) {
 		if (signingKey.length != SigningKey.LENGTH) {
 			throw new IllegalArgumentException(
@@ -45,7 +36,7 @@ final class SigningKeyCipher {
 		}
 	}
 
-	/** @return the 32-byte signing key; the caller zeroes it or hands it to a {@link SigningKey} */
+	/** The caller zeroes the result or gives it to a {@link SigningKey}. */
 	byte[] decrypt(byte[] systemDek, EncryptedSigningKey stored) {
 		requireComplete(stored);
 		try {
@@ -77,6 +68,7 @@ final class SigningKeyCipher {
 	private static Cipher cipher(int mode, byte[] systemDek, byte[] iv, int version) throws GeneralSecurityException {
 		Cipher cipher = Cipher.getInstance(TRANSFORMATION);
 		cipher.init(mode, new SecretKeySpec(systemDek, "AES"), new GCMParameterSpec(TAG_BITS, iv));
+		// A change of this text makes the stored signing key unreadable.
 		cipher.updateAAD(("opencelium-signing-key:" + version).getBytes(StandardCharsets.UTF_8));
 		return cipher;
 	}

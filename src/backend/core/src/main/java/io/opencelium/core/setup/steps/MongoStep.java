@@ -28,38 +28,8 @@ import io.opencelium.core.setup.values.Question;
 import io.opencelium.core.setup.values.ValueKey;
 import io.opencelium.core.setup.values.ValueSource;
 
-/**
- * Where OpenCelium finds MongoDB. The setup connects to a server that exists and never starts one, so a server that
- * also holds the data of other applications stays as it is. When a server listens on localhost:27017, that server is
- * the first option and the default. The user can also type the URI of a server that exists, type the values of that
- * URI one by one, or exit. The values are for a user who knows the server and the database login but not the form of
- * a URI: the step asks the host, the port, the database and the database username and, with a database username, the
- * database password and the database that holds the database user. It checks each answer at its question, so a wrong
- * port shows there, and builds the URI. Each server is pinged with the start ping of the application before the step
- * continues, so a wrong address or login shows now, with the cause that the start would name. A failed ping offers
- * to type the answer again, to keep it, or to go back to the menu. The step keeps the whole URI, a database password
- * included, and asks nothing about it: the summary puts the URI into the env file, and application.yml refers to it.
- * The step makes and starts nothing: the ping only reads.
- * <p>
- * In the setup file, {@code mongo} is {@code local} or {@code uri}, and {@code mongo-uri} is the URI for {@code uri}.
- * The values have no key there: the file gives the whole URI. A server of the file that does not answer stops the
- * setup, as each bad value of the file does. A bad value is shown masked, because a URI under the wrong key holds a
- * database password.
- * <p>
- * When the environment of the setup gives the connection, the step shows no menu and asks nothing: each start reads
- * the variable again, so another answer would not apply. A {@code SPRING_MONGODB_} variable goes through the defaults
- * and the connection resolution of the start; without one, {@code OC_MONGO_URI} goes through the URI rules of the
- * start, as the placeholder of application.yml gives it. The step shows the connection without its database password
- * and with the names of the variables, and pings it. A value that the start would not accept, and a server that does
- * not answer, stop the setup without the retry menu. The {@code mongo} and {@code mongo-uri} values of the setup file
- * must then give the same database, and the step keeps the connection, not a URI: no file holds a copy of it.
- */
 public final class MongoStep implements SetupStep {
 
-	/**
-	 * Asks how, not which: the URI option and the values option can name the same server, so the options are ways to
-	 * give the MongoDB connection, and only the local option names a server.
-	 */
 	static final String QUESTION = "How do you want to connect OpenCelium to MongoDB?";
 
 	static final String RETRY_QUESTION = "What now?";
@@ -103,14 +73,13 @@ public final class MongoStep implements SetupStep {
 
 	private static final String PORT_PROBLEM = "Please enter a port number between 1 and 65535.";
 
-	/** A host name, an IPv4 address, or an IPv6 address in square brackets: no port and no part of a URI. */
 	private static final Pattern HOST = Pattern.compile("[A-Za-z0-9._-]+|\\[[0-9A-Fa-f:.]+]");
 
 	private static final Pattern PORT = Pattern.compile("[0-9]{1,5}");
 
 	/**
-	 * Narrower than the names that MongoDB permits: each of these characters keeps its meaning in the path and in an
-	 * option of a URI, so the name goes into the URI as typed.
+	 * Narrower than the names that MongoDB permits: the name goes into the URI as typed, and each of these characters
+	 * keeps its meaning there.
 	 */
 	private static final Pattern DATABASE_NAME = Pattern.compile("[A-Za-z0-9_-]+");
 
@@ -123,7 +92,6 @@ public final class MongoStep implements SetupStep {
 
 	private enum Server { LOCAL, URI, VALUES, EXIT }
 
-	/** What follows a ping: the step uses the URI, asks the answer again, or shows the menu again. */
 	private enum AfterPing { USE, AGAIN, BACK }
 
 	private final MongoDetector detector;
@@ -134,9 +102,6 @@ public final class MongoStep implements SetupStep {
 		this(new MongoDetector(), new MongoStartupPing()::check);
 	}
 
-	/**
-	 * @param ping the cause why MongoDB at a connection cannot be used; empty when it answers and accepts the login
-	 */
 	MongoStep(MongoDetector detector, Function<MongoConnection, Optional<String>> ping) {
 		this.detector = Objects.requireNonNull(detector, "detector");
 		this.ping = Objects.requireNonNull(ping, "ping");
@@ -168,8 +133,7 @@ public final class MongoStep implements SetupStep {
 	}
 
 	/**
-	 * The connection that the environment gives, as the start resolves it, or empty when no variable gives one. A
-	 * {@code SPRING_MONGODB_} variable comes first: with one, application.yml has no MongoDB line, so
+	 * The {@code SPRING_MONGODB_} variables come first: with one of them, application.yml has no MongoDB line, so
 	 * {@code OC_MONGO_URI} has no effect at a start.
 	 */
 	private static Optional<FromEnvironment> fromEnvironment(EnvironmentSnapshot environment) {
@@ -188,11 +152,6 @@ public final class MongoStep implements SetupStep {
 		});
 	}
 
-	/**
-	 * The connection of the {@code spring.mongodb} variables as the start resolves it: first the defaults, so that a
-	 * database variable alone gives the default server with that database, then the connection resolution. The
-	 * message of a stop names the variable of the rejected property, or each variable when none gives that property.
-	 */
 	private static MongoConnection resolve(EnvironmentSnapshot environment, List<String> variables) {
 		ConfigurableEnvironment start = environment.asEnvironment();
 		// The lines of the applied defaults are for the log of a start, not for the screen of the setup.
@@ -207,10 +166,6 @@ public final class MongoStep implements SetupStep {
 		}
 	}
 
-	/**
-	 * Takes the connection of the environment without a question: the setup file must agree, and the server must
-	 * answer. Nothing offers another server, because each start reads the variables again.
-	 */
 	private void useEnvironment(FromEnvironment fromEnvironment, SetupContext context, Prompter prompter) {
 		MongoConnection connection = fromEnvironment.connection();
 		List<String> variables = fromEnvironment.variables();
@@ -227,11 +182,6 @@ public final class MongoStep implements SetupStep {
 		context.setMongoConnection(connection, variables);
 	}
 
-	/**
-	 * The setup file and the environment must give the same database: {@code local} the local server, else
-	 * {@code mongo-uri}. They agree by the connection that each gives, so a URI and the host-style variables of 1
-	 * server agree. The messages quote no value, because both can hold a database password.
-	 */
 	private void agreeWithSetupFile(MongoConnection connection, List<String> variables, ValueSource values) {
 		Optional<String> word = values.fromFile(ValueKey.MONGO);
 		if (word.isPresent() && !word.get().equals(URI)) {
@@ -259,13 +209,11 @@ public final class MongoStep implements SetupStep {
 		}
 	}
 
-	/** The menu: a local server first, when one listens; then the URI, the values and the exit. */
 	private static List<Server> servers(boolean localServer) {
 		return localServer ? List.of(Server.LOCAL, Server.URI, Server.VALUES, Server.EXIT)
 				: List.of(Server.URI, Server.VALUES, Server.EXIT);
 	}
 
-	/** The options after a failed ping; only the first one depends on what the user typed. */
 	private static List<Choice> retry(String again, String summary, String help) {
 		return List.of(new Choice(again, summary, help),
 				new Choice("Continue", "keep this URI", "Keep this URI. The master key step reads this database next, so"
@@ -273,7 +221,6 @@ public final class MongoStep implements SetupStep {
 				new Choice("Back to the menu", "choose another option", "Go back to the MongoDB menu."));
 	}
 
-	/** The URI of the server that the user chose: it answered, or the user kept it after a failed ping. */
 	private String fromMenu(List<Server> servers, ValueSource values, Prompter prompter) {
 		List<Choice> choices = servers.stream().map(this::choice).toList();
 		while (true) {
@@ -289,18 +236,12 @@ public final class MongoStep implements SetupStep {
 		}
 	}
 
-	/** The URI of the URI option: from the file, pinged; else typed and pinged. Empty: back to the menu. */
 	private Optional<String> uriOption(ValueSource values, Prompter prompter) {
 		Optional<String> fromFile = values.given(uriQuestion(), value -> syntax(value).or(() -> problem(value)),
 				MongoConnection::redact, prompter);
 		return fromFile.isPresent() ? fromFile : accepted(askUri(prompter), prompter);
 	}
 
-	/**
-	 * The URI of the values option: built from the answers, then pinged. After a failed ping the user can type the
-	 * values again, and the last answers are then the defaults, except the database password, which no screen shows.
-	 * Empty: back to the menu.
-	 */
 	private Optional<String> valuesOption(Prompter prompter) {
 		String host = MongoDetector.DEFAULT_HOST;
 		String port = String.valueOf(MongoDetector.DEFAULT_PORT);
@@ -333,7 +274,6 @@ public final class MongoStep implements SetupStep {
 		}
 	}
 
-	/** Pings {@code uri} until it answers or the user keeps it; empty when the user goes back to the menu. */
 	private Optional<String> accepted(String uri, Prompter prompter) {
 		String current = uri;
 		while (true) {
@@ -349,7 +289,6 @@ public final class MongoStep implements SetupStep {
 		}
 	}
 
-	/** Pings {@code uri} once and says the result. After a failed ping the user decides with the retry menu. */
 	private AfterPing pingAndAsk(String uri, List<Choice> retry, Prompter prompter) {
 		prompter.progress("Pinging MongoDB at " + MongoConnection.redact(uri) + "...");
 		Optional<String> problem = problem(uri);
@@ -374,10 +313,6 @@ public final class MongoStep implements SetupStep {
 		return prompter.text(question.label(), question.help(), question.defaultValue(), MongoStep::syntax);
 	}
 
-	/**
-	 * The problem with {@code word} as the {@code mongo} value of the file: {@code local} must answer. The message
-	 * masks the word, because a URI under this key holds a database password.
-	 */
 	private Optional<String> checkWord(String word) {
 		return switch (word) {
 			case LOCAL -> problem(detector.localUri());
@@ -386,21 +321,18 @@ public final class MongoStep implements SetupStep {
 		};
 	}
 
+	/** Masked: a URI that a user gives here by mistake can hold a database password. */
 	private static String wordNotKnown(String word) {
 		return "'" + MongoConnection.redact(word) + "' is not one of: " + LOCAL + ", " + URI + ".";
 	}
 
-	/**
-	 * The problem with {@code host} as the host of the values option. The message masks the answer, because a URI
-	 * that a user types here by mistake holds a database password.
-	 */
+	/** Masked: a URI that a user gives here by mistake can hold a database password. */
 	private static Optional<String> hostProblem(String host) {
 		return HOST.matcher(host).matches() ? Optional.empty()
 				: Optional.of("'" + MongoConnection.redact(host) + "' is not a host name or an IP address. The port has"
 						+ " its own question, and an IPv6 address needs square brackets.");
 	}
 
-	/** The problem with {@code port} as the port of the values option: only digits, from 1 to 65535. */
 	private static Optional<String> portProblem(String port) {
 		if (PORT.matcher(port).matches()) {
 			int number = Integer.parseInt(port);
@@ -411,14 +343,13 @@ public final class MongoStep implements SetupStep {
 		return Optional.of(PORT_PROBLEM);
 	}
 
-	/** The problem with {@code name} as a database name of the values option; the message masks it as the host. */
+	/** Masked: a URI that a user gives here by mistake can hold a database password. */
 	private static Optional<String> databaseNameProblem(String name) {
 		return DATABASE_NAME.matcher(name).matches() ? Optional.empty()
 				: Optional.of("'" + MongoConnection.redact(name) + "' is not a database name here: use A-Z, a-z, 0-9,"
 						+ " - and _ only.");
 	}
 
-	/** Why the start would not accept {@code uri}, or empty; the message never shows the password. */
 	private static Optional<String> syntax(String uri) {
 		try {
 			StaticMongoConnectionResolver.parseUri(uri);
@@ -429,14 +360,13 @@ public final class MongoStep implements SetupStep {
 		}
 	}
 
-	/** Why MongoDB at {@code uri} cannot be used, as the start would say it; empty when it answers. */
 	private Optional<String> problem(String uri) {
 		MongoConnection connection;
 		try {
+			// Each parse of a mongodb+srv URI reads DNS, so it can fail here after an earlier parse passed.
 			connection = StaticMongoConnectionResolver.parseUri(uri);
 		}
 		catch (BootstrapPropertyException ex) {
-			// Each parse of a mongodb+srv URI reads DNS, so it can fail here after an earlier parse passed.
 			return Optional.of(ex.getMessage());
 		}
 		return ping.apply(connection).map(cause -> "Cannot use MongoDB at " + connection.redacted() + ": " + cause
@@ -452,7 +382,6 @@ public final class MongoStep implements SetupStep {
 		return new Question(ValueKey.MONGO_URI, "MongoDB URI", URI_HELP, detector.localUri());
 	}
 
-	/** A MongoDB connection that the environment gives. */
 	private record FromEnvironment(MongoConnection connection, List<String> variables) {
 
 		FromEnvironment {

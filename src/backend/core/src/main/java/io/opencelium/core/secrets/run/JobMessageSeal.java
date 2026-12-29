@@ -27,18 +27,12 @@ import io.opencelium.execution.secrets.AesGcm;
 import io.opencelium.execution.secrets.Hpke;
 import io.opencelium.execution.secrets.RunKey;
 
-/**
- * Makes the bytes that the engine gets from the data of a run: compressed, encrypted with a new key for the run, and
- * signed by core. Only the format number and the run ID stay readable. The 2 encryptions have this start as associated
- * data, so an encrypted part does not decrypt in the job message of another run. The data has each secret of the run only
- * as a ciphertext, so the engine has no plaintext of a secret after it opened the data.
- */
 @NamedInterface(name = "job-message", propagate = false)
 public final class JobMessageSeal {
 
 	/**
-	 * The most bytes of the data of 1 run as JSON, before the compression: 100 MB. Similar texts compress to very few
-	 * bytes, and the engine must open the data again, in the monolith in the memory of core.
+	 * Before the compression: similar texts compress to very few bytes, and the engine must open the data again, in the
+	 * monolith in the memory of core.
 	 */
 	public static final long MAX_DATA_BYTES = 100L * 1024 * 1024;
 
@@ -56,7 +50,6 @@ public final class JobMessageSeal {
 
 	private final long maxDataBytes;
 
-	/** @param coreKey      the Ed25519 private key of core, which signs the bytes; a new key object for each call */
 	JobMessageSeal(Supplier<PublicKey> engineKey, Supplier<PrivateKey> coreKey, SecretProvider secrets,
 			long maxDataBytes) {
 		this.engineKey = engineKey;
@@ -65,15 +58,9 @@ public final class JobMessageSeal {
 		this.maxDataBytes = maxDataBytes;
 	}
 
-	/**
-	 * Each call makes a new key, so 2 calls never give the same bytes. The key is zeroed at the end of the call, also after
-	 * an exception.
-	 *
-	 * @param data makes the data of the run; it gets the encryption of the secrets with the key of this run, which it uses
-	 *             only during this call
-	 */
 	public byte[] seal(String run, Function<RunSecrets, JobMessage> data) {
 		var start = new JobMessageStart(JobMessageParts.FORMAT, run);
+		// With the run ID: an encrypted part must not decrypt in the job message of another run.
 		byte[] associatedData = start.toBytes();
 		byte[] iv = randomBytes(JobMessageParts.IV_LENGTH);
 		byte[] keyBytes = randomBytes(RunKey.LENGTH);
@@ -90,7 +77,6 @@ public final class JobMessageSeal {
 		}
 	}
 
-	/** The associated data of each secret has the run ID, so a secret does not decrypt in the data of another run. */
 	private JobMessage messageOf(String run, Function<RunSecrets, JobMessage> data, RunKey key) {
 		JobMessage message = data.apply(new RunSecrets(run, key, secrets, maxDataBytes));
 		if (!message.run().equals(run)) {

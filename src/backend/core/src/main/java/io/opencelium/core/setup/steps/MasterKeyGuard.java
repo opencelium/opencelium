@@ -21,14 +21,6 @@ import io.opencelium.core.secrets.keys.WrappedDekProbe;
 import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.values.EnvironmentSnapshot;
 
-/**
- * The check before the master key menu. A master key that a source holds in a bad form stops the setup, because the
- * start would refuse it. When the database already holds encrypted data keys, only the master key that encrypted
- * them can read them, so the setup must find that key and never offer a new one. Without it the setup stops with the
- * restore-or-reset text. A database that does not answer stops the setup too, because the setup cannot tell whether
- * a new key is safe. The guard looks for the master key where the start looks: {@code OC_MASTER_KEY} and
- * {@code OPENCELIUM_MASTERKEYFILE} of the environment of the setup, then {@code master.key} of the data directory.
- */
 public final class MasterKeyGuard {
 
 	private final Function<MongoConnection, Optional<String>> ping;
@@ -39,7 +31,6 @@ public final class MasterKeyGuard {
 		this(new MongoStartupPing()::check, WrappedDekProbe::existsAny);
 	}
 
-	/** @param ping             the cause why MongoDB at a connection cannot be used; empty when it answers */
 	public MasterKeyGuard(Function<MongoConnection, Optional<String>> ping,
 			Predicate<MongoConnection> wrappedDeksExist) {
 		this.ping = Objects.requireNonNull(ping, "ping");
@@ -71,7 +62,6 @@ public final class MasterKeyGuard {
 		return dataKeys;
 	}
 
-	/** Where the start would find the master key, without a generation; a key in a bad form stops the setup. */
 	private static Optional<RootKeySource> probe(Path dataDir, EnvironmentSnapshot environment) {
 		Optional<Path> keyFile = environment.value(OpenCeliumProperties.MASTER_KEY_FILE)
 				.map(value -> Path.of(value.text()));

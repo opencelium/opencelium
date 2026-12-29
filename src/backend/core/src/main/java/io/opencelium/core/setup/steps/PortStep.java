@@ -14,14 +14,6 @@ import io.opencelium.core.setup.values.Question;
 import io.opencelium.core.setup.values.ValueKey;
 import io.opencelium.core.setup.prompt.Prompter;
 
-/**
- * The HTTP port of the web interface and the API. A port is accepted when it is in range and this process can
- * bind it right now. The probe binds the IPv4 wildcard and the IPv6 wildcard once each and closes them again: a
- * listener of either family makes the port unusable, and on macOS an IPv6 bind alone would not notice an IPv4
- * listener. A port that another program holds, or that this user may not open, is reported before anything is
- * written. {@code SERVER_PORT} in the environment gives the port without a question; a setup file port must be the
- * same number.
- */
 public final class PortStep implements SetupStep {
 
 	/** The same default as {@code server.port} in the application's own configuration file. */
@@ -63,7 +55,6 @@ public final class PortStep implements SetupStep {
 		context.setPort(Integer.parseInt(value));
 	}
 
-	/** The problem with {@code value} as the port, or empty when this process can bind it in both families. */
 	static Optional<String> check(String value) {
 		int port;
 		try {
@@ -75,6 +66,8 @@ public final class PortStep implements SetupStep {
 		if (port < 1 || port > 65535) {
 			return Optional.of(RANGE_MESSAGE);
 		}
+		// A listener of either family makes the port unusable, and on macOS a bind on IPv6 alone does not see a
+		// listener on IPv4.
 		return probe(port, StandardProtocolFamily.INET, InetAddress.ofLiteral("0.0.0.0"))
 				.or(() -> probe(port, StandardProtocolFamily.INET6, InetAddress.ofLiteral("::")));
 	}

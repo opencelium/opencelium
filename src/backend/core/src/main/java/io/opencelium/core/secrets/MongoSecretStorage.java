@@ -15,12 +15,6 @@ import io.opencelium.core.secrets.keys.DekAccess;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
-/**
- * The secret provider of core. The owner of a secret selects where it is kept. A secret of the installation, with the
- * owner {@code system}, is 1 document of the {@code secrets} collection of the database that the yml file names,
- * encrypted with the system DEK; this class keeps it with its own template, because it belongs to no tenant. A secret
- * of a tenant goes to {@link TenantSecretStorage}, which keeps it as a tenant document under the DEK of that tenant.
- */
 final class MongoSecretStorage implements SecretProvider {
 
 	private static final String TENANT_ID = "tenantId";

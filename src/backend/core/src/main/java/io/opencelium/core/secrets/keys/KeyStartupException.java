@@ -2,15 +2,9 @@ package io.opencelium.core.secrets.keys;
 
 import org.springframework.modulith.NamedInterface;
 
-/**
- * The stored secrets cannot be decrypted at this start: no root key was found for them, the resolved key is not the
- * one that encrypted them, a stored data key is damaged, or the stored signing key or a stored key pair of the job
- * messages does not decrypt. Stops startup; {@link KeyStartupFailureAnalyzer} prints the message and the action.
- */
 @NamedInterface(name = "root-key", propagate = false)
 public final class KeyStartupException extends RuntimeException {
 
-	/** The message when the stored secrets cannot be decrypted with the resolved root key. */
 	public static final String RESTORE_OR_RESET = "Stored secrets were encrypted with a key this installation no"
 			+ " longer has. Restore the original master key, or run an explicit secrets reset.";
 
@@ -34,7 +28,6 @@ public final class KeyStartupException extends RuntimeException {
 				+ " explicit secrets reset.");
 	}
 
-	/** The stored signing key does not decrypt or is damaged. */
 	static KeyStartupException signingKey(String reason) {
 		return new KeyStartupException(reason, "Restore the collections '" + WrappedDek.COLLECTION + "' and '"
 				+ EncryptedSigningKey.COLLECTION + "' from 1 database backup, or run an explicit secrets reset, which"
@@ -42,8 +35,8 @@ public final class KeyStartupException extends RuntimeException {
 	}
 
 	/**
-	 * A stored key pair of the job messages does not decrypt or is damaged. The system data key decrypted the signing
-	 * key just before, so the data keys are usually correct: an old copy of them could make tenant secrets unreadable.
+	 * The system data key decrypted the signing key just before, so the data keys are usually correct: an old copy of
+	 * them could make the secrets of a tenant unreadable.
 	 */
 	static KeyStartupException jobMessageKeys(String reason) {
 		return new KeyStartupException(reason, "Restore the collection '" + EncryptedJobMessageKey.COLLECTION

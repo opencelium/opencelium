@@ -5,19 +5,11 @@ import java.time.Instant;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
-/**
- * A key pair of the job messages with its private key encrypted with the system data key by
- * {@link JobMessageKeyCipher}. Data of the installation itself, not of a tenant: it is in the database that the yml
- * file names, in a collection of its own, so that no other loader reads it as a key of another kind.
- *
- * @param version    the version of the key pair, from 1; a unique index accepts 1 document for each purpose and version
- * @param iv         12-byte GCM nonce, new for each encryption
- */
 @Document(EncryptedJobMessageKey.COLLECTION)
 record EncryptedJobMessageKey(@Id String id, JobMessageKeyPurpose purpose, int version, byte[] publicKey, byte[] iv,
 		byte[] ciphertext, Instant createdAt) {
 
-	/** The collection of the key pairs, in the database that the yml file names. */
+	/** Not in {@code keys}: the startup checks take any document of {@code keys} for a wrapped data key. */
 	static final String COLLECTION = "job_message_keys";
 
 	static final String PURPOSE = "purpose";

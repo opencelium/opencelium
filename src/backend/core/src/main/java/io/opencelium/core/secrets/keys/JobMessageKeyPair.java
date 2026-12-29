@@ -16,14 +16,9 @@ import java.util.Arrays;
 
 import javax.crypto.Cipher;
 
-/**
- * 1 key pair of the job messages, in memory only. {@link #close()} zeroes the private key. The key pair holds the
- * bytes of its private key itself, because the key objects of the JDK cannot be zeroed. {@link #toString()} shows the
- * purpose and the version, never a key.
- */
+/** Holds the bytes of the private key itself, because the private key objects of the JDK cannot be zeroed. */
 final class JobMessageKeyPair implements AutoCloseable {
 
-	/** Length in bytes of a private key of X25519 and of Ed25519. */
 	static final int PRIVATE_KEY_LENGTH = 32;
 
 	private final JobMessageKeyPurpose purpose;
@@ -48,7 +43,6 @@ final class JobMessageKeyPair implements AutoCloseable {
 		this.privateKey = privateKey;
 	}
 
-	/** Makes a new key pair with the algorithm of the purpose. */
 	static JobMessageKeyPair generate(JobMessageKeyPurpose purpose, int version) {
 		try {
 			KeyPair generated = KeyPairGenerator.getInstance(purpose.algorithm()).generateKeyPair();
@@ -72,8 +66,8 @@ final class JobMessageKeyPair implements AutoCloseable {
 	}
 
 	/**
-	 * A new key object for one operation. Synchronized with {@link #close()}, so an operation that runs while core
-	 * stops never gets a key that is partly zeroes.
+	 * Synchronized with {@link #close()}: an operation that runs while core stops must not get a key that is partly
+	 * zeroes.
 	 */
 	synchronized PrivateKey privateKey() {
 		requireOpen();
@@ -85,7 +79,7 @@ final class JobMessageKeyPair implements AutoCloseable {
 		}
 	}
 
-	/** Encrypts the 32 bytes of the private key. The bytes go into the cipher here, so no caller gets them. */
+	/** The bytes of the private key go into the cipher here, so no caller gets them. */
 	synchronized byte[] encryptPrivateKey(Cipher cipher) throws GeneralSecurityException {
 		requireOpen();
 		return cipher.doFinal(privateKey);

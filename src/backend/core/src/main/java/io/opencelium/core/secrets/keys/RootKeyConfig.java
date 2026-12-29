@@ -13,11 +13,6 @@ import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.execution.secrets.EngineKeys;
 
-/**
- * The root key and its startup checks, the signing key of the installation, the signature of the tokens of core with
- * that key, and the key pairs of the job messages. The keys are loaded once, when the context starts, and closed
- * (zeroed) on shutdown.
- */
 @Configuration(proxyBeanMethods = false)
 public final class RootKeyConfig {
 

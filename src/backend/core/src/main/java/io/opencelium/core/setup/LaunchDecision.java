@@ -5,29 +5,17 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/**
- * What {@code main()} does: print the usage, start Spring Boot, or run the setup wizard. Carries the reason in
- * words, so the terminal can say why the wizard did or did not start, and the arguments Spring Boot gets. Those
- * can differ from the command line: the setup's own arguments are removed, and a configuration file in the system
- * directory is added as a location.
- *
- * @param batch           for the wizard: ask nothing, because of {@code --batch} or a missing terminal
- */
 public record LaunchDecision(Kind kind, String reason, boolean batch, Optional<Path> setupFile,
 		List<String> springArguments) {
 
 	public enum Kind {
 
-		/** Print the usage text and end with exit code 0. */
 		HELP,
 
-		/** Print the template of the setup file and end with exit code 0. */
 		TEMPLATE,
 
-		/** Start Spring Boot as if the setup did not exist. */
 		BOOT,
 
-		/** Run the setup wizard. */
 		WIZARD
 
 	}

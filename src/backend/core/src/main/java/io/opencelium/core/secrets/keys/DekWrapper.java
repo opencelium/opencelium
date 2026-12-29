@@ -11,11 +11,6 @@ import javax.crypto.spec.GCMParameterSpec;
 
 import io.opencelium.common.tenant.TenantId;
 
-/**
- * Wraps and unwraps data-encryption keys under the root key with AES-256-GCM. Every wrap uses a new random 12-byte
- * IV. The tenant id and data-key version are authenticated as associated data, so a wrapped key copied to another
- * tenant does not unwrap. GCM makes a wrong root key a clean {@link WrongKeyException}, never wrong key material.
- */
 public final class DekWrapper {
 
 	static final int DEK_LENGTH = 32;
@@ -51,7 +46,7 @@ public final class DekWrapper {
 		}
 	}
 
-	/** @return the 32-byte data key; the caller zeroes it after use */
+	/** The caller zeroes the data key after its use. */
 	public byte[] unwrap(RootKey rootKey, WrappedDek wrapped) {
 		requireComplete(wrapped);
 		try {
@@ -93,6 +88,8 @@ public final class DekWrapper {
 	}
 
 	private static byte[] associatedData(String tenantId, int dekVersion) {
+		// A change of this text makes each stored data key unreadable. It binds the ciphertext to its tenant and its
+		// version, so a copy for another tenant or another version does not decrypt.
 		return ("opencelium-dek:" + tenantId + ":" + dekVersion).getBytes(StandardCharsets.UTF_8);
 	}
 

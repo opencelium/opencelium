@@ -10,18 +10,8 @@ import java.util.function.UnaryOperator;
 import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.prompt.Prompter;
 
-/**
- * Where a step gets its value. A value from the environment comes first: the start reads the same variable, so the
- * setup takes its value without a question and writes no copy of it. A bad value from the environment stops the
- * setup, also on a terminal, because each start reads the variable again; a setup file value for the same question
- * must agree with it. A value from the setup file is checked with the step's own rules, printed with the file it came
- * from, and taken without a question; a bad value stops the setup, because the file is wrong and must be fixed. A
- * value that neither gives is asked through the prompter. In batch mode nothing is asked: an absent value stops the
- * setup naming the key and the file, and the confirmation takes its default.
- */
 public final class ValueSource {
 
-	/** No setup file, no value from the environment, and a terminal: every question is asked. */
 	public static final ValueSource PROMPTED = new ValueSource(SetupValues.NONE, Optional.empty(), false);
 
 	private static final String BATCH_REMARK = "batch";
@@ -34,16 +24,10 @@ public final class ValueSource {
 
 	private final EnvironmentSnapshot environment;
 
-	/**
-	 * No value from the environment.
-	 *
-	 * @param file           the setup file, for the messages; empty when none was given
-	 */
 	public ValueSource(SetupValues values, Optional<Path> file, boolean batch) {
 		this(values, file, batch, EnvironmentSnapshot.NONE);
 	}
 
-	/** @param file        the setup file, for the messages; empty when none was given */
 	public ValueSource(SetupValues values, Optional<Path> file, boolean batch, EnvironmentSnapshot environment) {
 		this.values = Objects.requireNonNull(values, "values");
 		this.file = Objects.requireNonNull(file, "file");
@@ -55,24 +39,14 @@ public final class ValueSource {
 		return batch;
 	}
 
-	/** The bootstrap values of the environment variables of the setup. */
 	public EnvironmentSnapshot environment() {
 		return environment;
 	}
 
-	/**
-	 * The value of a question: from the environment, else from the file, else from the prompter. The validator is
-	 * the one the prompt would use. A value from both the environment and the file must be the same text.
-	 */
 	public String text(Question question, Function<String, Optional<String>> validator, Prompter prompter) {
 		return text(question, validator, Function.identity(), prompter);
 	}
 
-	/**
-	 * The value of a question: from the environment, else from the file, else from the prompter. The validator is
-	 * the one the prompt would use. The environment gives a value when the key of the question names a bootstrap
-	 * property and a variable gives that property.
-	 */
 	public String text(Question question, Function<String, Optional<String>> validator, Function<String, ?> value,
 			Prompter prompter) {
 		Optional<EnvironmentSnapshot.Value> fromEnvironment = question.key().property().flatMap(environment::value);
@@ -83,10 +57,6 @@ public final class ValueSource {
 				.orElseGet(() -> prompter.text(question.label(), question.help(), question.defaultValue(), validator));
 	}
 
-	/**
-	 * The value of a variable, after the check of a typed answer and the comparison with the setup file. The messages
-	 * name the variable, the key and the file, and quote no value of the comparison.
-	 */
 	private String fromEnvironment(Question question, EnvironmentSnapshot.Value variable,
 			Function<String, Optional<String>> validator, Function<String, ?> value, Prompter prompter) {
 		String name = variable.variable();
@@ -108,32 +78,17 @@ public final class ValueSource {
 		return variable.text();
 	}
 
-	/**
-	 * The setup file's text of a key, not checked and not printed, for a step that asks the environment itself and
-	 * compares the file with it first.
-	 *
-	 * @return empty when the file does not have the key
-	 */
 	public Optional<String> fromFile(ValueKey key) {
 		return values.get(key);
 	}
 
-	/**
-	 * The stop for a value of the environment that the start would not accept. The setup does not ask again, because
-	 * each start reads the variable.
-	 *
-	 * @param problem   why the value is bad, without a quote of a secret
-	 */
+	/** The caller must not quote a secret in {@code problem}. */
 	public static SetupFailedException badVariable(List<String> variables, String problem) {
 		String advice = repairOrRemove(variables);
 		return SetupFailedException.failure("Bad value: " + String.join(", ", variables) + " in the environment: "
 				+ problem, Character.toUpperCase(advice.charAt(0)) + advice.substring(1));
 	}
 
-	/**
-	 * What the user can do about a value of the environment, as the end of a sentence: "repair the value of X, or
-	 * remove the variable", and why the setup does not ask instead.
-	 */
 	public static String repairOrRemove(List<String> variables) {
 		String names = String.join(", ", variables);
 		return variables.size() == 1
@@ -143,28 +98,18 @@ public final class ValueSource {
 						+ " does not ask again.";
 	}
 
-	/** The stop for a setup file value that the step does not accept; the problem quotes no secret. */
+	/** The caller must not quote a secret in {@code problem}. */
 	public SetupFailedException badFileValue(ValueKey key, String problem) {
 		return SetupFailedException.failure("Bad value: " + key.word() + inFile() + ": " + problem);
 	}
 
-	/**
-	 * The stop for a setup file value and a variable that give 2 values for 1 question. The message names the key,
-	 * the file and the variable, but no value: either can hold a secret.
-	 */
+	/** The message has no value: either one can hold a secret. */
 	public SetupFailedException different(ValueKey key, List<String> variables) {
 		return SetupFailedException.failure("Different values: " + key.word() + inFile() + " and the variable"
 				+ (variables.size() == 1 ? " " : "s ") + String.join(", ", variables) + ".",
 				"Remove one of them, or give both the same value.");
 	}
 
-	/**
-	 * The setup file's value of a question that the step asks itself, for example as a menu: checked with the
-	 * step's own rules, printed with the file it came from, and taken without a question.
-	 *
-	 * @param shown how the value is printed, for example without the password that it holds
-	 * @return empty when the file does not have the value and a terminal can ask it
-	 */
 	public Optional<String> given(Question question, Function<String, Optional<String>> validator,
 			UnaryOperator<String> shown, Prompter prompter) {
 		String key = question.key().word();
@@ -185,7 +130,6 @@ public final class ValueSource {
 		return Optional.empty();
 	}
 
-	/** The confirmation: asked on a terminal; in batch mode the default, printed as such. */
 	public boolean yesNo(String question, String help, boolean defaultYes, Prompter prompter) {
 		if (batch) {
 			prompter.answered(question, defaultYes ? "yes" : "no", BATCH_REMARK);

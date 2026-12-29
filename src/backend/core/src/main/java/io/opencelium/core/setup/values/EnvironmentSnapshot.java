@@ -27,21 +27,11 @@ import io.opencelium.core.secrets.keys.RootKeyResolver;
 import io.opencelium.core.setup.files.YmlRenderer;
 
 /**
- * The bootstrap values that the environment variables of the setup give, read 1 time when the setup starts, so a
- * variable that changes during the setup has no effect on it. Only the environment variables count: a system
- * property or an argument would apply at the start of this process only, and the setup refuses them. The values are
- * read through the Spring Boot binder on 1 property source, the environment variables under the name that the binder
- * reads with the name rules of environment variables. Thus each variable that the start reads for a property, for
- * example {@code OPENCELIUM_DATADIR} and {@code OPENCELIUM_DATA_DIR} for {@code opencelium.data-dir}, gives the same
- * value here, and each value keeps the name of its variable for the messages.
- * <p>
- * A value is the text as the start reads it: the port as the number that the binder converts, the data directory and
- * the key file as the absolute path that the start makes, without an expansion of {@code ~}. When the start cannot
- * read a text, the value is the text as written, and the check of a typed answer names the problem.
+ * Reads the variables through the binder of Spring Boot, so that each spelling that the start accepts gives the same
+ * value here, for example {@code OPENCELIUM_DATADIR} and {@code OPENCELIUM_DATA_DIR}.
  */
 public final class EnvironmentSnapshot {
 
-	/** No environment variable gives a value: every question is asked. */
 	public static final EnvironmentSnapshot NONE = new EnvironmentSnapshot(Map.of());
 
 	private static final ConfigurationPropertyName MONGODB = ConfigurationPropertyName.of("spring.mongodb");
@@ -60,11 +50,6 @@ public final class EnvironmentSnapshot {
 		this.binder = Binder.get(environmentOf(this.variables));
 	}
 
-	/**
-	 * The names of the variables that give a bootstrap value, in the order of the steps: the data directory, the
-	 * port, the MongoDB connection, the key file, the master key, the deployment mode. The names only: a value can be
-	 * a secret.
-	 */
 	public List<String> names() {
 		List<String> names = new ArrayList<>();
 		variableOf(OpenCeliumProperties.DATA_DIR).ifPresent(names::add);
@@ -81,31 +66,16 @@ public final class EnvironmentSnapshot {
 		return names;
 	}
 
-	/**
-	 * The names of the variables that give a property under {@code spring.mongodb}, sorted, for example
-	 * {@code SPRING_MONGODB_URI}: the start reads the MongoDB connection from them.
-	 */
 	public List<String> mongoDbVariables() {
 		return source.stream().filter(MONGODB::isAncestorOf).map(this::variable).flatMap(Optional::stream).distinct()
 				.sorted().toList();
 	}
 
-	/**
-	 * The text of an environment variable as written, for a value that the start reads under the name of the variable
-	 * itself, for example {@code OC_MASTER_KEY}. The text can be a secret: a message names the variable, never the
-	 * text.
-	 *
-	 * @return empty when the variable is not set
-	 */
+	/** The text can be a secret: a message names the variable, never the text. */
 	public Optional<String> text(String variable) {
 		return Optional.ofNullable(variables.get(variable));
 	}
 
-	/**
-	 * A new Spring environment with these variables as its only property source, for code that reads the environment
-	 * as the start does, for example the connection resolution of MongoDB. Each call gives a new environment, so a
-	 * property source that the caller adds has no effect on this snapshot.
-	 */
 	public ConfigurableEnvironment asEnvironment() {
 		return environmentOf(variables);
 	}
@@ -118,11 +88,6 @@ public final class EnvironmentSnapshot {
 		return environment;
 	}
 
-	/**
-	 * The value of a bootstrap property as the start reads it, with the name of its variable.
-	 *
-	 * @return empty when no variable gives the property
-	 */
 	public Optional<Value> value(String property) {
 		ConfigurationProperty found = source.getConfigurationProperty(ConfigurationPropertyName.of(property));
 		if (found == null) {
@@ -133,8 +98,8 @@ public final class EnvironmentSnapshot {
 	}
 
 	/**
-	 * The text of a property as the start reads it, or as written when the start cannot read it: a text that is no
-	 * number, also an empty text, which the binder converts to no number at all.
+	 * A text that the start cannot read stays as written, so that the check of a typed answer names the problem. The
+	 * start does not expand {@code ~}.
 	 */
 	private String asTheStartReadsIt(String property, String text) {
 		if (property.equals(BootstrapProperties.SERVER_PORT)) {
@@ -156,12 +121,6 @@ public final class EnvironmentSnapshot {
 		return text;
 	}
 
-	/**
-	 * The name of the variable that gives a bootstrap property, for a message; the name only, because the value can
-	 * be a secret.
-	 *
-	 * @return empty when no variable gives the property
-	 */
 	public Optional<String> variableOf(String property) {
 		return variable(ConfigurationPropertyName.of(property));
 	}
@@ -170,7 +129,6 @@ public final class EnvironmentSnapshot {
 		return Optional.ofNullable(source.getConfigurationProperty(property)).map(EnvironmentSnapshot::variable);
 	}
 
-	/** The variable that gives a property: the name under which the property source holds the value. */
 	private static String variable(ConfigurationProperty found) {
 		Origin origin = found.getOrigin();
 		if (!(origin instanceof PropertySourceOrigin propertySourceOrigin)) {
@@ -179,7 +137,6 @@ public final class EnvironmentSnapshot {
 		return propertySourceOrigin.getPropertyName();
 	}
 
-	/** A bootstrap value from the environment. */
 	public record Value(String variable, String text) {
 
 		public Value {

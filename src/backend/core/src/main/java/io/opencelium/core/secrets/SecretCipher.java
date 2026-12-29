@@ -12,11 +12,6 @@ import javax.crypto.spec.SecretKeySpec;
 
 import io.opencelium.common.tenant.TenantId;
 
-/**
- * Encrypts and decrypts a secret with the DEK of its owner, with AES-256-GCM and a new random IV for each encryption.
- * The owner, the secret ID and the DEK version are authenticated as associated data, so a ciphertext that a person
- * copies to another secret or to another owner does not decrypt.
- */
 final class SecretCipher {
 
 	private static final int DEK_LENGTH = 32;
@@ -29,10 +24,6 @@ final class SecretCipher {
 
 	private final SecureRandom random = new SecureRandom();
 
-	/**
-	 * @param dek       the 32-byte DEK of the owner; the caller zeroes it
-	 * @param plaintext the value; the caller zeroes it
-	 */
 	SecretDocument encrypt(byte[] dek, TenantId owner, String id, int dekVersion, byte[] plaintext,
 			Instant createdAt) {
 		byte[] iv = new byte[IV_LENGTH];
@@ -46,7 +37,6 @@ final class SecretCipher {
 		}
 	}
 
-	/** @return the value; the caller zeroes it */
 	byte[] decrypt(byte[] dek, SecretDocument stored) {
 		if (stored.iv() == null || stored.iv().length != IV_LENGTH || stored.ciphertext() == null
 				|| stored.ciphertext().length < TAG_BITS / 8) {
@@ -73,6 +63,8 @@ final class SecretCipher {
 		}
 		Cipher cipher = Cipher.getInstance(TRANSFORMATION);
 		cipher.init(mode, new SecretKeySpec(dek, "AES"), new GCMParameterSpec(TAG_BITS, iv));
+		// A change of this text makes each stored secret unreadable. It binds the ciphertext to its owner, its secret
+		// ID and its DEK version, so a copy in another document does not decrypt.
 		cipher.updateAAD(("opencelium-secret:" + owner + ":" + id + ":" + dekVersion).getBytes(StandardCharsets.UTF_8));
 		return cipher;
 	}
