@@ -25,28 +25,16 @@ import io.opencelium.core.config.BootstrapProperties;
 import io.opencelium.core.config.BootstrapPropertyException;
 import io.opencelium.core.config.TerminalText;
 
-/**
- * Checks MongoDB once at startup and stops the application when it cannot be used: the server must answer, and the
- * configured login (or its absence) must be allowed to list the collections of the database. Uses its own
- * short-lived client with a 5 second timeout, so a wrong URI fails in seconds while the application's client keeps
- * the driver's defaults. The setup wizard runs the same ping before Spring starts and gets the same causes.
- */
 public final class MongoStartupPing {
 
 	static final Duration TIMEOUT = Duration.ofSeconds(5);
 
-	/** MongoDB's error code for "command requires authentication" and "not authorized on database". */
 	private static final int UNAUTHORIZED = 13;
 
 	private static final Log log = LogFactory.getLog(MongoStartupPing.class);
 
 	enum Kind { UNREACHABLE, AUTHENTICATION, OTHER }
 
-	/**
-	 * Why the ping failed. Each control character of the reason shows as {@code ?}: the reason can quote the error of
-	 * the server and the user name of the URI, and it reaches a terminal in the start error and in the setup wizard,
-	 * where an escape sequence could move the cursor, clear the screen or change the colors.
-	 */
 	record Failure(Kind kind, String reason) {
 
 		Failure {
@@ -65,21 +53,10 @@ public final class MongoStartupPing {
 		log.info("MongoDB ping ok (" + millis + " ms): " + connection.redacted());
 	}
 
-	/**
-	 * The same ping without the stop and without a log line, for the setup wizard, which asks again instead of
-	 * stopping.
-	 *
-	 * @return the plain cause, for example "connection refused" or "authentication failed for user 'oc'", without
-	 *         the connection string and without the help text of the start; empty when MongoDB can be used
-	 */
 	public Optional<String> check(MongoConnection connection) {
 		return attempt(connection).map(failed -> failed.failure().reason());
 	}
 
-	/**
-	 * The settings of a short-lived client for one check before Spring starts: the timeout of this ping in place of
-	 * the driver's 30 seconds, so a server that does not answer fails in seconds.
-	 */
 	public static MongoClientSettings checkSettings(MongoConnection connection) {
 		return MongoClientFactory.settingsBuilder(connection)
 				.applyToClusterSettings(cluster -> cluster.serverSelectionTimeout(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
@@ -92,24 +69,23 @@ public final class MongoStartupPing {
 			try {
 				MongoDatabase database = client.getDatabase(connection.databaseName());
 				database.runCommand(new Document("ping", 1));
-				// ping works without a login; this does not, so missing credentials fail now, not at the first query.
+				// A ping needs no login, but this command does: missing credentials fail now and not at the first
+				// query.
 				database.runCommand(new Document("listCollections", 1).append("nameOnly", true)
 						.append("authorizedCollections", true));
 				return Optional.empty();
 			}
 			catch (MongoException ex) {
-				// Read the cluster state before the client closes: it holds each server's own connection error.
+				// Before the client closes, because its cluster state holds the connection error of each server.
 				return Optional.of(new Failed(classify(ex, connection, client.getClusterDescription()), ex));
 			}
 		}
 	}
 
-	/** A failure and the driver's exception, which the start keeps as the cause of its error. */
 	private record Failed(Failure failure, MongoException exception) {
 	}
 
 	private static BootstrapPropertyException failure(MongoConnection connection, Failure failure, MongoException ex) {
-		// Credentials of a host-style configuration live in spring.mongodb.username/password, not in the host.
 		boolean hostStyleLogin = failure.kind() == Kind.AUTHENTICATION
 				&& !connection.source().equals(BootstrapProperties.MONGODB_URI);
 		String property = hostStyleLogin ? BootstrapProperties.MONGODB_USERNAME : connection.source();
@@ -144,7 +120,6 @@ public final class MongoStartupPing {
 		return new Failure(Kind.OTHER, ex.getClass().getSimpleName() + ": " + ex.getMessage());
 	}
 
-	/** Names the user, or the mechanism when the login has no user name (X.509). */
 	static String authenticationFailure(MongoConnection connection) {
 		String user = connection.connectionString().getUsername();
 		if (user != null) {

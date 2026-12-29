@@ -4,10 +4,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 
-/**
- * The documented default for {@code opencelium.data-dir}: on Linux {@code /var/lib/opencelium} when it exists and
- * is writable, otherwise {@code ./data} in the working directory. The setup wizard offers the same default.
- */
 public record DataDirDefaults(String osName, Path workingDir, Path linuxSystemDir) {
 
 	public static DataDirDefaults forThisHost() {

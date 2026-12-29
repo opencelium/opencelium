@@ -15,25 +15,14 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoExceptionTranslator;
 
 /**
- * Translates the exceptions of the MongoDB driver as Spring Data does, but without the text of the server. That text
- * can quote stored values, for example a username, an email or an LDAP DN, and an exception that reaches a log would
- * write them there.
- * <ul>
- * <li>A duplicate-key error names only the collection and the index, and it has no cause, because the cause holds the
- * server's text.</li>
- * <li>Each other operation that the server refuses keeps its type, the error number and, when the server gives one, the
- * name of the error. Its cause is a copy of the driver's exception without the server's text. No list of error numbers
- * selects the refusals: the server decides which text quotes a value.</li>
- * </ul>
- * A refused bulk write is not covered and keeps the server's text: core makes no bulk write. The first one needs a case
- * here.
+ * The text of the server can quote stored values at each error number, for example a username or an LDAP DN, and an
+ * exception can reach a log: so no list of error numbers here. A refused bulk write is not covered: core makes none,
+ * and the first one needs a case here.
  */
 final class ValueFreeExceptionTranslator extends MongoExceptionTranslator {
 
-	/** The collection and the index in the server's text, for example {@code collection: db.users index: email_1}. */
 	private static final Pattern COLLECTION_AND_INDEX = Pattern.compile("collection: (\\S+) index: (\\S+)");
 
-	/** Takes the place of the server's text. */
 	private static final String TEXT_LEFT_OUT = "(text left out: it can quote stored values)";
 
 	@Override
@@ -61,11 +50,7 @@ final class ValueFreeExceptionTranslator extends MongoExceptionTranslator {
 				refused.getServerAddress(), refused.getErrorLabels());
 	}
 
-	/**
-	 * The driver makes the text of this exception from the reply of the server, so the copy gets a reply of its own.
-	 * Spring Data knows the exception of a cursor that the server does not have any more by its class and each other
-	 * one by its error number, so only that copy needs the class of the original.
-	 */
+	/** Spring Data knows the exception of a missing cursor by its class, and each other one by its error number. */
 	private static MongoCommandException withoutText(MongoCommandException refused) {
 		var reply = new BsonDocument("ok", new BsonInt32(0)).append("code", new BsonInt32(refused.getErrorCode()))
 				.append("codeName", new BsonString(refused.getErrorCodeName()))

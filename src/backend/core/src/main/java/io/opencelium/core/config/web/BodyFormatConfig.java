@@ -10,11 +10,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
 
 /**
- * No YAML body in core. The library of the API documentation brings a YAML parser for the file of the OpenAPI document,
- * and Spring then adds a YAML converter by itself. Without this configuration each endpoint would read a request body
- * in YAML and write a response in YAML, through a second, unconfigured mapper, whether the API documentation is on or
- * off; and each HTTP client of core would read YAML, which the worker cannot. The YAML file of the OpenAPI document is
- * text and needs no converter.
+ * The library of the API documentation brings a YAML parser, and Spring then adds a YAML converter by itself: each
+ * endpoint would read a body in YAML, with a mapper that core does not configure.
  */
 @Configuration(proxyBeanMethods = false)
 final class BodyFormatConfig {

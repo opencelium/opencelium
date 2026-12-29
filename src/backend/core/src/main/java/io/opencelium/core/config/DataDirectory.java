@@ -4,11 +4,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/**
- * The data directory, guaranteed to exist and be writable. Obtain one through {@link #prepare(Path)}, which creates
- * the directory when missing; everything that stores local state (for example {@code master.key}) depends on this
- * bean rather than on the raw {@link OpenCeliumProperties#dataDir()} path.
- */
 public final class DataDirectory {
 
 	private final Path path;

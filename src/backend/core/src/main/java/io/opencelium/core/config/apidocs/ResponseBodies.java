@@ -14,15 +14,8 @@ import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiProblem;
 
 /**
- * Gives each response of the OpenAPI document its true body. springdoc derives the body of each declared status code
- * from the return type of the endpoint method, and that type is not the body of an error or of a response without a
- * body.
- * <ul>
- * <li>An error response, with a status code of 400 or more, gets the error body. So an endpoint declares only its
- * status codes and its error codes. An error that declares its own error body, with more fields, keeps it, and so does
- * a response that declares an empty content: it has no body.</li>
- * <li>A response with the status code 204 or 304 has no body.</li>
- * </ul>
+ * springdoc gives each declared status code the return type of the endpoint method as its body, also an error and a
+ * 204.
  */
 final class ResponseBodies implements OpenApiCustomizer {
 
@@ -56,7 +49,7 @@ final class ResponseBodies implements OpenApiCustomizer {
 		});
 	}
 
-	/** An error body that the endpoint declares, or an empty content for a response without a body. */
+	/** An empty content declares a response without a body. */
 	private static boolean hasOwnBody(ApiResponse response) {
 		Content content = response.getContent();
 		return content != null && (content.isEmpty() || content.containsKey(ApiDocs.PROBLEM_JSON));

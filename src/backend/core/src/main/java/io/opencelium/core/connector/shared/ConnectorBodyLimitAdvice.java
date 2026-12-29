@@ -15,7 +15,7 @@ import io.opencelium.core.config.LimitedBody;
  * Limits the request body that an endpoint of the connectors reads to {@value #MAX_BODY_BYTES} bytes (256 KB). The
  * JSON reader builds each value before any check of the body, so without this limit 1 request could make core read a
  * large body into memory. It applies to each endpoint in the package of the connectors and in its sub-packages.
- * {@link LimitedBody} gives the details of a refusal; {@link ConnectorBodyRefusalAdvice} answers it.
+ * {@link ConnectorBodyRefusalAdvice} answers a refusal.
  * <p>
  * The class also names the fixed limit of the number of connector keys in the body of a delete of a list, because
  * the error response and the endpoint, which are in different parts, must state the same number.
