@@ -99,8 +99,8 @@ public final class RequestClient implements AutoCloseable {
 	}
 
 	public RequestClient(EvaluationThreads evaluationThreads, ScheduledExecutorService timer) {
-		// Less than the time limit: a host with 1 address that does not answer gives the reason NO_CONNECTION or PROXY
-		// and not TIMEOUT. Each address of a host has an attempt of its own.
+		// The limit of a connection attempt is less than the time limit: a host with 1 address that does not answer
+		// gives the reason NO_CONNECTION or PROXY and not TIMEOUT. Each address of a host has an attempt of its own.
 		this(evaluationThreads, timer, timeLimit -> timeLimit.minus(timeLimit.dividedBy(10)));
 	}
 
