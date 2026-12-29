@@ -14,18 +14,6 @@ import io.opencelium.core.tenant.TenantDocument;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
-/**
- * Creates the indexes of the users collection at startup; Spring Data's automatic index creation is off. A username
- * and an email are each unique in a tenant. The email is optional: only a user with an email is in its index, so that
- * many users of a tenant can have none. A pair of issuer and subject, an OIDC link, is unique in a tenant too: it is
- * the key of the user of an IdP account, so the database refuses a second user for it, also when 2 logins of the same
- * account make a user at the same time. Only a user with an OIDC link is in that index. Its filter says that the
- * issuer exists, so that the query of {@link UserRepository#findByOidcLink} can use the index. The directory ID and
- * the DN of an LDAP link are unique together in a tenant for the same reason: they are the key of the user of an LDAP
- * account, and 2 LDAP directories can hold the same DN. Only a user with an LDAP link is in that index, and its filter
- * says that the DN exists, for the query of {@link UserRepository#findByLdapLink}. A database can still have the
- * unique index on the DN alone, which refuses the same DN in 2 LDAP directories, so startup removes it.
- */
 @Component
 class UserIndexes implements InitializingBean {
 
@@ -35,13 +23,9 @@ class UserIndexes implements InitializingBean {
 
 	static final String TENANT_OIDC_LINK = "tenantId_oidcLink_unique";
 
-	/** The unique index of the LDAP links: the directory ID and the DN together. */
 	static final String TENANT_LDAP_LINK = "tenantId_ldapLink_directoryId_dn_unique";
 
-	/**
-	 * The name of an index that a database can still have from the time when an LDAP link held only the DN. It refuses
-	 * the same DN in 2 LDAP directories, so startup removes it.
-	 */
+	/** An older version made this index, which refuses the same DN in 2 LDAP directories. */
 	static final String TENANT_LDAP_DN = "tenantId_ldapLink_unique";
 
 	private final MongoTemplate mongo;
@@ -58,6 +42,8 @@ class UserIndexes implements InitializingBean {
 				.createIndex(new Index().on(TenantDocument.TENANT_ID, Sort.Direction.ASC)
 						.on(UserDocument.EMAIL, Sort.Direction.ASC).unique().named(TENANT_EMAIL)
 						.partial(PartialIndexFilter.of(where(UserDocument.EMAIL).type(JsonSchemaObject.Type.STRING))));
+		// The filters of the 2 link indexes must say that the field exists: with a filter on its type, MongoDB does not
+		// use the index for the lookup of a login.
 		String issuer = UserDocument.OIDC_LINKS + "." + UserDocument.OIDC_ISSUER;
 		String subject = UserDocument.OIDC_LINKS + "." + UserDocument.OIDC_SUBJECT;
 		mongo.indexOps(UserDocument.class)
@@ -74,10 +60,6 @@ class UserIndexes implements InitializingBean {
 						.named(TENANT_LDAP_LINK).partial(PartialIndexFilter.of(where(dn).exists(true))));
 	}
 
-	/**
-	 * Removes the index when the users collection has it. 2 core instances can start at the same time, so a failed
-	 * removal is an error only when the index is still there.
-	 */
 	private void removeIndex(String name) {
 		IndexOperations indexes = mongo.indexOps(UserDocument.class);
 		if (!hasIndex(indexes, name)) {
@@ -87,6 +69,7 @@ class UserIndexes implements InitializingBean {
 			indexes.dropIndex(name);
 		}
 		catch (DataAccessException ex) {
+			// Another core instance can remove the index at the same time.
 			if (hasIndex(indexes, name)) {
 				throw ex;
 			}

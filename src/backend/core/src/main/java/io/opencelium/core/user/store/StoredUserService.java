@@ -24,19 +24,9 @@ import io.opencelium.core.user.UserAccount;
 import io.opencelium.core.user.UserCreated;
 import io.opencelium.core.user.UserService;
 
-/**
- * The {@link UserService} of the user documents: each operation reads or writes the users of the current tenant through
- * the user repository.
- */
 @Service
 class StoredUserService implements UserService {
 
-	/**
-	 * How often a change of the own account reads the user again when its conditional write matched no user, because
-	 * another write changed the user after the read: a new password hash, a lock, a link, or a delete. Each try runs the
-	 * checks again, so the user gets the result that the new state gives, for example a locked user the lock. A user that
-	 * changes on each try, which only requests at the same time can do, ends in an {@link IllegalStateException}.
-	 */
 	private static final int OWN_WRITE_ATTEMPTS = 3;
 
 	private final UserRepository users;
@@ -147,6 +137,7 @@ class StoredUserService implements UserService {
 						case WRONG_PASSWORD -> new OwnEmailResult.WrongPassword();
 					};
 				}
+				// After the comparison of the password: a request without it must not find out which emails are in use.
 				if (ManagedUsers.heldByAnotherUser(users, user.id(), storedEmail)) {
 					return new OwnEmailResult.EmailTaken();
 				}
@@ -156,8 +147,7 @@ class StoredUserService implements UserService {
 					}
 				}
 				catch (DuplicateKeyException ex) {
-					// The index of the emails refused it: another write took the email after the check. The index
-					// error holds the email, so it does not leave here.
+					// Another request took the email after the check.
 					return new OwnEmailResult.EmailTaken();
 				}
 			}
@@ -194,15 +184,6 @@ class StoredUserService implements UserService {
 		return users.existsAny();
 	}
 
-	/**
-	 * The first rule of the own account that the read user breaks, in the order of the rules: it does not keep its
-	 * password in core only, it is locked, the current password is not its password. The caller handled the user that
-	 * does not exist before. The password is compared last, so that a refusal of an earlier rule costs no hash
-	 * comparison. The write that follows applies only to a user that is still local, not locked, and has the password
-	 * hash of this comparison.
-	 *
-	 * @return the rule that the user breaks; empty when the user passes each rule
-	 */
 	private Optional<OwnRefusal> refusalOf(UserDocument user, char[] currentPassword) {
 		if (!user.isLocalWithoutLinks()) {
 			return Optional.of(OwnRefusal.NOT_LOCAL);
@@ -216,14 +197,12 @@ class StoredUserService implements UserService {
 		return Optional.empty();
 	}
 
-	/** Zeroes the characters of a password; a missing password needs nothing. */
 	private static void erase(char[] password) {
 		if (password != null) {
 			Arrays.fill(password, '\0');
 		}
 	}
 
-	/** The rules that a user can break before a write of the own account. Each result of the own account names them. */
 	private enum OwnRefusal {
 
 		NOT_LOCAL, LOCKED, WRONG_PASSWORD

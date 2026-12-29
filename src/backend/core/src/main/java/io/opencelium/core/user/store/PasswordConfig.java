@@ -8,10 +8,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @Configuration(proxyBeanMethods = false)
 public class PasswordConfig {
 
-	/**
-	 * BCrypt for new hashes. Each hash is stored with its algorithm prefix ({@code {bcrypt}...}), so a later default
-	 * such as Argon2 (needs BouncyCastle) verifies old hashes without a data migration.
-	 */
+	/** Each stored hash starts with the name of its algorithm: a plain BCrypt encoder would refuse them all. */
 	@Bean
 	PasswordEncoder passwordEncoder() {
 		return PasswordEncoderFactories.createDelegatingPasswordEncoder();

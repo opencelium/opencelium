@@ -19,37 +19,9 @@ import io.opencelium.core.user.store.ManagedUsers;
 import io.opencelium.core.user.store.NamedUser;
 import io.opencelium.core.user.store.UserTotpResult;
 
-/**
- * The delete of an OpenCelium user of the current tenant by an admin, with the order of its steps. The permission rule
- * of the endpoint decides who may call it, and the service asks the rule a second time after its first write.
- * <p>
- * The steps run in this order, so that a delete that stops before its end leaves the user document and a second delete
- * completes it:
- * <ol>
- * <li>The request must name a user of the current tenant that is not the admin, and a new owner of the current tenant
- * that is not that user and has no delete mark. Each refusal changes nothing.</li>
- * <li>The delete mark goes onto the user document, which counts the user as a locked user from then on, so that its
- * password alone starts no session after the removal of its TOTP data. A user that has a mark already, for example
- * after a delete that stopped, keeps it.</li>
- * <li>The service asks the rule "tenant admin" with the stored sender again. The sender can have lost the rule since the
- * first ask, for example because a second admin deleted it or locked it. Each of 2 deletes at the same time writes its
- * mark before it asks, so at most 1 of them passes. A refusal removes the mark that this call put, and no other data
- * changed, so the user document holds what it held before.</li>
- * <li>A delete that passed the second ask sets the mark to its own sender, whatever the mark holds. 2 deletes of the
- * same user can share 1 mark, and the refusal of the delete that put it removes the mark by its sender: without this
- * step the user would be unmarked while the other delete removes its data. After this step that refusal finds another
- * sender in the mark and removes nothing.</li>
- * <li>The sessions end, the TOTP data leave the user document and then their secrets are deleted, the icon is deleted,
- * and each implementation of {@link OwnedResources} gives the resources of the user to the new owner.</li>
- * <li>The user document is deleted last, and the service writes the log line.</li>
- * </ol>
- * The log line holds the usernames of the deleted user, of the new owner and of the sender, as the delete of a user
- * must show who deleted whom. A secret that does not delete stops nothing and writes a warning.
- */
 @Service
 final class UserDeleteService {
 
-	/** The text in the path of a delete that names the sender in place of its user ID. */
 	private static final String ME = "me";
 
 	private static final Log log = LogFactory.getLog(UserDeleteService.class);
@@ -76,12 +48,6 @@ final class UserDeleteService {
 		this.ownedResources = List.copyOf(ownedResources);
 	}
 
-	/**
-	 * Deletes the OpenCelium user and gives its resources to the new owner. A second call for an OpenCelium user whose
-	 * delete stopped completes it.
-	 *
-	 * @param newOwnerId the user ID of the new owner; {@code null} for the sender
-	 */
 	DeleteResult delete(String senderId, String id, String newOwnerId) {
 		if (ME.equals(id)) {
 			return new DeleteResult.OwnDelete();
@@ -91,20 +57,23 @@ final class UserDeleteService {
 			return new DeleteResult.NotFound();
 		}
 		NamedUser target = found.get();
+		// The ID of the user document: MongoDB also finds a user when the path has its ID in upper case.
 		if (target.id().equals(senderId)) {
 			return new DeleteResult.OwnDelete();
 		}
 		Optional<NamedUser> sender = users.findNamed(senderId);
-		// A new owner with a delete mark counts as a deleted user. Without a new owner in the request the sender is the
-		// new owner. A sender that the database does not hold any more, or that has a delete mark, is no reason for a
-		// refusal here: the second ask below gives it its own answer.
+		// A deleted sender is no refusal here: the second check of the rule gives it the answer to an invalid token.
 		Optional<NamedUser> newOwner = newOwnerId == null ? sender : users.findNamedWithoutDeleteMark(newOwnerId);
 		String newOwnerUserId = newOwnerId == null ? senderId : newOwner.map(NamedUser::id).orElse(null);
 		if (newOwnerUserId == null || newOwnerUserId.equals(target.id())) {
 			return new DeleteResult.UnknownNewOwner();
 		}
+		// First: the user then counts as locked, so its password alone starts no session after its TOTP data are gone.
 		boolean marked = users.markDeleted(target.id(), senderId);
+		// After the mark: of 2 admins who delete each other at the same time, at most 1 passes.
 		askTheRuleAgain(target, senderId, marked);
+		// The mark can be from the delete of another admin, whose refusal would remove it while this delete removes the
+		// data.
 		users.claimDeleteMark(target.id(), senderId);
 		sessions.endAll(target.id());
 		if (users.removeTotp(target.id()) instanceof UserTotpResult.Removed removed) {
@@ -114,17 +83,15 @@ final class UserDeleteService {
 		for (OwnedResources resources : ownedResources) {
 			resources.move(target.id(), newOwnerUserId);
 		}
+		// Last: a delete that stops before this leaves the user locked, and a second delete completes it.
 		users.delete(target.id());
+		// With the usernames: after the delete, the user ID names nobody.
 		log.info("The OpenCelium user " + printable(sender, senderId) + " deleted the OpenCelium user "
 				+ printable(found, id) + " and gave its resources to the OpenCelium user "
 				+ printable(newOwner, newOwnerUserId) + ".");
 		return new DeleteResult.Deleted();
 	}
 
-	/**
-	 * Asks the rule "tenant admin" with the stored sender for the second time. A refusal removes the delete mark that
-	 * this call put, and the refusal leaves the method: the response is the answer of the rule.
-	 */
 	private void askTheRuleAgain(NamedUser target, String senderId, boolean marked) {
 		try {
 			tenantAdmin.require();
@@ -137,10 +104,6 @@ final class UserDeleteService {
 		}
 	}
 
-	/**
-	 * Removes the delete mark after a refusal. A mark that stays locks the user until a second delete completes it, so a
-	 * failure of the removal writes a warning, and the refusal stays the answer.
-	 */
 	private void removeTheMark(NamedUser target, String senderId, RuntimeException refusal) {
 		try {
 			users.removeDeleteMark(target.id(), senderId);
@@ -152,7 +115,6 @@ final class UserDeleteService {
 		}
 	}
 
-	/** The username for the log line, safe for a terminal; the user ID for a user that the database does not hold. */
 	private static String printable(Optional<NamedUser> user, String userId) {
 		return TerminalText.printable(user.map(NamedUser::username).orElse(userId));
 	}

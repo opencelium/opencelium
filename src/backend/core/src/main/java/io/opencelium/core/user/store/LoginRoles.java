@@ -11,20 +11,6 @@ import org.springframework.stereotype.Service;
 import io.opencelium.core.authz.Roles;
 import io.opencelium.core.user.MappedRoles;
 
-/**
- * Sets the roles of an OpenCelium user from the role mapping of its login: the roles of a new user, and the write of
- * the roles of a user that exists. It applies the last admin rule and writes the log lines. The 2 login services of the
- * store use it. A line names the user ID and the roles, and no group: no group reaches the store.
- * <ul>
- * <li>A user with a password keeps its roles, and the store writes nothing and no line for it.</li>
- * <li>A user without a password gets the mapped roles, and each other role is removed. When the roles are different from
- * the stored roles as a set, the store writes 1 line at the level INFO with the user ID and the new roles.</li>
- * <li>When the person has no group, the store writes 1 warning with the user ID: the person gets only {@code MEMBER},
- * because the LDAP directory or the IdP gave no group, and a change of the groups there can be the cause.</li>
- * <li>The last admin rule: when the write would leave the tenant without an unlocked admin, the store writes the old
- * roles back and writes 1 warning with the user ID, and the user keeps its roles.</li>
- * </ul>
- */
 @Service
 class LoginRoles {
 
@@ -39,21 +25,10 @@ class LoginRoles {
 		this.managedUsers = managedUsers;
 	}
 
-	/**
-	 * The roles of a new user: the mapped roles, or {@code MEMBER} without role mapping.
-	 *
-	 * @param mapped the roles of the role mapping, or {@code null} for a login without role mapping
-	 */
 	static Set<String> rolesOfNewUser(MappedRoles mapped) {
 		return mapped == null ? Set.of(Roles.MEMBER) : mapped.roles();
 	}
 
-	/**
-	 * Writes the lines for a user that the login just made with the roles of {@link #rolesOfNewUser}: 1 line with the
-	 * roles when they are not only {@code MEMBER}, and the warning for a person without a group.
-	 *
-	 * @param mapped the roles of the role mapping, or {@code null} for a login without role mapping
-	 */
 	void logNewUser(UserDocument user, MappedRoles mapped) {
 		if (mapped == null) {
 			return;
@@ -64,20 +39,13 @@ class LoginRoles {
 		warnWhenNoGroup(user.id(), mapped);
 	}
 
-	/**
-	 * Sets the roles of a user that exists, in 1 conditional update, with the last admin rule.
-	 *
-	 * @param mapped the roles of the role mapping, or {@code null} for a login without role mapping
-	 * @return the user with the roles that it has after the login; nothing when the user was deleted since the lookup, so
-	 *         that the caller looks up again
-	 */
 	Optional<UserDocument> applyTo(UserDocument user, MappedRoles mapped) {
 		if (mapped == null || user.passwordHash() != null) {
 			return Optional.of(user);
 		}
 		Optional<UserDocument> written = users.replaceRolesOfUserWithoutPassword(user.id(), mapped.roles());
 		if (written.isEmpty()) {
-			// The user was deleted since the lookup, or got a password since the lookup and keeps its roles.
+			// The user was deleted since the lookup, or it got a password since then and keeps its roles.
 			return users.findById(user.id());
 		}
 		UserDocument before = written.get();

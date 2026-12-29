@@ -39,34 +39,7 @@ import io.opencelium.core.config.ApiProblem;
 import io.opencelium.core.config.LimitedBody;
 import io.opencelium.core.user.store.ManagedUser;
 
-/**
- * The endpoints of the management of the OpenCelium users by an admin. Each endpoint makes 1 call of
- * {@link UserAdminService}, which holds the rules, and changes the result into a response. Each endpoint of the class
- * needs the permission rule "tenant admin" with the stored sender: another sender gets the status code 403, and a sender
- * that the database does not hold any more gets the answer to a request without a valid token. So an endpoint that a
- * later change adds is not open to other users by mistake.
- * <p>
- * The list gives a JSON array without pages, with the user data of each OpenCelium user of the tenant. The make takes
- * the JSON body of {@link MakeCommand} and gives the status code 201, the user data of the new OpenCelium user and the
- * generated password in the field {@code password}, with the header {@code Cache-Control: no-store}. The password is in
- * no other response. The response of the make zeroes the password after Jackson wrote it: see {@link PasswordSerializer}.
- * The change takes the user ID in the path and the JSON body of {@link ChangeCommand}, and gives the status code 200
- * and the user data of the OpenCelium user with the new values.
- * <p>
- * The reset of a password takes the user ID in the path and no body. It gives the status code 200 and a body with the
- * generated password in the only field {@code password}, with the header {@code Cache-Control: no-store}. As in the
- * make, {@link PasswordSerializer} zeroes the password after Jackson wrote it. The reset of the TOTP data takes the user
- * ID in the path and gives the status code 204 without a body, also for an OpenCelium user without TOTP data. The
- * delete takes the user ID in the path, {@code me} for the sender, and the user ID of the new owner in the query
- * parameter {@value #NEW_OWNER}, and gives the status code 204 without a body.
- * <p>
- * The make and the change read their body themselves, and not as a request body of Spring MVC: Spring MVC reads such a
- * body before the method security examines the rule. Thus a sender without the permission gets its answer before core
- * reads a byte of the body, and core reads at most {@value #MAX_BODY_BYTES} bytes of it.
- * <p>
- * The class and its endpoint methods are not final: the method security of Spring Security wraps the controller in a
- * proxy that examines the rule before a method runs.
- */
+/** Not final, and no final endpoint method: the method security examines the rule in a subclass that Spring makes. */
 @RestController
 @StoredTenantAdminOnly
 @Tag(name = "User management", description = "The management of the OpenCelium users of the tenant by an admin: the"
@@ -78,13 +51,8 @@ class UserAdminController {
 
 	static final String PATH = ApiPath.PREFIX + "/users";
 
-	/**
-	 * The largest body of a make or of a change: a username of 100 characters, an email and a list of roles fit many
-	 * times.
-	 */
 	static final int MAX_BODY_BYTES = 8 * 1024;
 
-	/** The query parameter of the delete with the user ID of the new owner. */
 	static final String NEW_OWNER = "newOwner";
 
 	private static final String SENDER_NOT_STORED = " A sender that the database does not hold any more, for example"
@@ -151,6 +119,7 @@ class UserAdminController {
 			+ " the tenant has the email as its email in any letter case, or as its username. Core makes no"
 			+ " OpenCelium user.")
 	ResponseEntity<?> make(@Parameter(hidden = true) InputStream body, @Parameter(hidden = true) Authentication sender) {
+		// Read here, as in change(): Spring MVC reads a @RequestBody before the method security examines the sender.
 		MakeCommand command = commandOf(body);
 		if (command == null) {
 			return UserAdminError.BAD_REQUEST.response();
@@ -328,24 +297,16 @@ class UserAdminController {
 		};
 	}
 
-	/**
-	 * @return the command that the body gives; {@code null} when the body is not 1 JSON object, or is larger than the
-	 *         limit. The error text of the JSON reader can quote a value of the body, so nothing of it leaves here.
-	 */
 	private MakeCommand commandOf(InputStream body) {
 		try {
 			return jsonMapper.readValue(LimitedBody.of(body, MAX_BODY_BYTES), MakeCommand.class);
 		}
 		catch (JacksonException ex) {
+			// Not logged: the text of the exception can quote a value of the body.
 			return null;
 		}
 	}
 
-	/**
-	 * @return the command that the body gives; {@code null} when the body is not 1 JSON object, when a field of the
-	 *         command has the wrong JSON type, or when the body is larger than the limit. The error text of the JSON
-	 *         reader can quote a value of the body, so nothing of it leaves here.
-	 */
 	private ChangeCommand changeCommandOf(InputStream body) {
 		try {
 			JsonNode object = jsonMapper.readTree(LimitedBody.of(body, MAX_BODY_BYTES));
@@ -356,13 +317,6 @@ class UserAdminController {
 		}
 	}
 
-	/**
-	 * The JSON form of the user data. Each field is in the item, also a field with {@code null}.
-	 *
-	 * @param email         the email in lower case, or {@code null} without an email
-	 * @param roles         the roles in alphabetical order; empty without a role
-	 * @param icon          the fingerprint of the icon, or {@code null} without an icon
-	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "UserItem", description = "The user data of an OpenCelium user. Each field is in the item, also a"
 			+ " field with null.")
@@ -391,19 +345,14 @@ class UserAdminController {
 					user.locked(), user.totpOn(), user.loginStrategy().code(), data.icon());
 		}
 
-		/** Without the username and the email: a username can be an email, and Spring writes a body to the log. */
 		@Override
 		public String toString() {
+			// Spring writes a response body to the log at the level DEBUG, and a username can be an email.
 			return "UserItem[id=" + id + "]";
 		}
 
 	}
 
-	/**
-	 * The JSON form of the response of the make: the fields of {@link UserItem} and the generated password.
-	 *
-	 * @param password the generated password, which {@link PasswordSerializer} writes as a JSON text and then zeroes
-	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "MadeUserItem", description = "The user data of the new OpenCelium user and its generated password."
 			+ " Each field is in the item, also a field with null.")
@@ -433,7 +382,6 @@ class UserAdminController {
 					user.loginStrategy(), user.icon(), made.password());
 		}
 
-		/** Without the username, the email and the password: Spring writes a body to the log at the level DEBUG. */
 		@Override
 		public String toString() {
 			return "MadeUserItem[id=" + id + "]";
@@ -441,18 +389,12 @@ class UserAdminController {
 
 	}
 
-	/**
-	 * The JSON form of the response of the reset of a password: the generated password only.
-	 *
-	 * @param password the generated password, which {@link PasswordSerializer} writes as a JSON text and then zeroes
-	 */
 	@Schema(name = "PasswordItem", description = "The generated password of an OpenCelium user after the reset of its"
 			+ " password.")
 	record PasswordItem(@Schema(description = "The generated password of 20 characters: the letters A to Z and a to z,"
 			+ " and the digits. No other response shows it.", implementation = String.class)
 	@JsonSerialize(using = PasswordSerializer.class) GeneratedPassword password) {
 
-		/** Without the password: Spring writes a body to the log at the level DEBUG. */
 		@Override
 		public String toString() {
 			return "PasswordItem[****]";
@@ -461,9 +403,8 @@ class UserAdminController {
 	}
 
 	/**
-	 * Writes the characters of a generated password as a JSON text without a {@link String} of the password, and then
-	 * zeroes the characters, so that the response is the last use of the array. Jackson copies the characters into its
-	 * own buffer and the servlet container copies them into the response, and core cannot zero those copies.
+	 * Makes no {@link String} of the password, because core cannot zero one. Core also cannot zero the copies of
+	 * Jackson and of the servlet container.
 	 */
 	static final class PasswordSerializer extends ValueSerializer<GeneratedPassword> {
 

@@ -11,17 +11,9 @@ import io.opencelium.core.icon.IconOperation;
 import io.opencelium.core.user.UserAccount;
 import io.opencelium.core.user.UserService;
 
-/**
- * The access rule of the icons of the OpenCelium users. Each OpenCelium user of the tenant reads the icon of each
- * other, and only the OpenCelium user itself sets and removes its icon. The path names the OpenCelium user by its user
- * ID, or by {@code me} for the sender. A user ID that no OpenCelium user of the current tenant has is unknown, also the
- * user ID of an OpenCelium user of another tenant. A sender that was deleted after its login changes no icon: in the
- * self-host mode the access control refuses the set and the removal as a request without a valid token.
- */
 @Component
 final class UserIconAccess implements IconAccess {
 
-	/** The ID in the path that names the OpenCelium user who sends the request. */
 	private static final String ME = "me";
 
 	private final UserService users;
@@ -38,23 +30,14 @@ final class UserIconAccess implements IconAccess {
 		return IconKind.USERS;
 	}
 
-	/**
-	 * The subject is the ID of the user document that core found, never the text of the path: the database also finds a
-	 * user by its ID in another case, and the icon of that user must have 1 document ID, whatever the text of the path
-	 * is.
-	 * <p>
-	 * The sender must still be an OpenCelium user of the current tenant: a session JWT outlives the deletion of its
-	 * OpenCelium user, and such a login must neither keep an icon nor read the icons of the others. For a change, the
-	 * access control examines the sender first, so a deleted sender gets the same refusal for each path. For a read, a
-	 * deleted sender finds no subject. The change of the icon of another OpenCelium user is refused only for an
-	 * OpenCelium user that exists, so that an unknown user ID gives the same answer for a read and a change.
-	 */
 	@Override
 	public Optional<String> subjectOf(String userId, String id, IconOperation operation) {
 		if (operation == IconOperation.CHANGE) {
+			// First, so that a deleted sender gets the same answer for each path.
 			access.requireStoredSender(userId);
 		}
 		Optional<UserAccount> sender = users.findById(userId);
+		// A session JWT stays valid after the delete of its user: such a sender must not read the icons of the others.
 		if (sender.isEmpty()) {
 			return Optional.empty();
 		}
@@ -62,8 +45,10 @@ final class UserIconAccess implements IconAccess {
 		if (subject.isEmpty()) {
 			return Optional.empty();
 		}
+		// Not the text of the path: MongoDB also finds a user by its ID in upper case, and its icon must have 1 key.
 		String subjectId = subject.get().id();
 		if (operation == IconOperation.CHANGE) {
+			// After the lookup, so that an unknown user ID gets the same answer for a read and for a change.
 			access.requireSelf(userId, subjectId);
 		}
 		return Optional.of(subjectId);

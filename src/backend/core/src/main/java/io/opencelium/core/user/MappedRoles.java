@@ -5,12 +5,8 @@ import java.util.Set;
 import io.opencelium.core.authz.Roles;
 
 /**
- * The roles that role mapping gives to the person of a login, as the login strategy calculated them from the groups of
- * the person. The user feature sets them as the roles of the OpenCelium user. The value holds no group: a group names a
- * person, and no group leaves the login strategy.
- *
- * @param noGroup {@code true} when the person has no group at all, so that the LDAP directory or the IdP gave none,
- *                and the roles are only {@code MEMBER} because of that. The user feature writes a warning for it.
+ * A session must take the roles of the user that the login operation gives, and not these: a user with a password and
+ * the last unlocked admin keep their roles. No group is here, because a group can name a person.
  */
 public record MappedRoles(Set<String> roles, boolean noGroup) {
 

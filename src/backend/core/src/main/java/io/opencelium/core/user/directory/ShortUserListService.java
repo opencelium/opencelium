@@ -11,15 +11,9 @@ import io.opencelium.core.icon.SubjectIconService;
 import io.opencelium.core.user.store.ManagedUsers;
 import io.opencelium.core.user.store.NamedUser;
 
-/**
- * The short user list of the share screens: the user ID, the username and the icon fingerprint of each OpenCelium user
- * of the current tenant. The list has no field for the email, the roles or the lock state, so a screen that lets an
- * OpenCelium user pick another one cannot show more of the others than their names and icons.
- */
 @Service
 final class ShortUserListService {
 
-	/** The usernames without a difference between upper case and lower case; the case-sensitive order breaks a tie. */
 	private static final Comparator<NamedUser> BY_USERNAME = Comparator
 		.comparing(NamedUser::username, String.CASE_INSENSITIVE_ORDER)
 		.thenComparing(NamedUser::username);
@@ -33,10 +27,6 @@ final class ShortUserListService {
 		this.icons = icons;
 	}
 
-	/**
-	 * Reads the OpenCelium users of the current tenant with 1 query, and their icon fingerprints with 1 more. Each caller
-	 * sees each OpenCelium user of the tenant, also a locked one and one without a password.
-	 */
 	List<ShortUser> list() {
 		List<NamedUser> named = users.readNamed();
 		Map<String, String> fingerprints = icons.fingerprintsOf(IconKind.USERS,

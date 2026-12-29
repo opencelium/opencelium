@@ -18,19 +18,9 @@ import io.opencelium.core.user.MappedRoles;
 import io.opencelium.core.user.UserLockedException;
 import io.opencelium.core.user.UsernameTakenException;
 
-/**
- * The {@link LdapUserService} of the user documents. Without role mapping, a new user gets the role {@code MEMBER}, and
- * the lookup of a user that exists keeps its roles. With role mapping, {@link LoginRoles} sets the roles of the user.
- * A lookup that an index refuses, because another login changed the users after the read, reads the users again, at
- * most a fixed number of times.
- */
 @Service
 class StoredLdapUserService implements LdapUserService {
 
-	/**
-	 * How often the lookup reads the users again when another login changed them after the read, for example it made
-	 * the user of the same LDAP account.
-	 */
 	private static final int LDAP_USER_ATTEMPTS = 3;
 
 	private final UserRepository users;
@@ -59,7 +49,6 @@ class StoredLdapUserService implements LdapUserService {
 		return findOrCreate(identity, roles);
 	}
 
-	/** @param roles the roles of the role mapping, or {@code null} for a login without role mapping */
 	private LdapUser findOrCreate(LdapIdentity identity, MappedRoles roles) {
 		var link = new UserDocument.LdapLink(identity.directoryId(), identity.dn());
 		String email = identity.email() == null || identity.email().isBlank() ? null
@@ -74,14 +63,6 @@ class StoredLdapUserService implements LdapUserService {
 				+ " attempts.");
 	}
 
-	/**
-	 * 1 attempt of the lookup, which reads the users again.
-	 *
-	 * @param email the email of the LDAP account in lower case, or {@code null} when it has none
-	 * @param roles the roles of the role mapping, or {@code null} for a login without role mapping
-	 * @return the user, or nothing when an index refused the new user, or the user that the lookup found was deleted
-	 *         before the write of its roles
-	 */
 	private Optional<UserDocument> findOrCreateByLdapLinkOnce(UserDocument.LdapLink link, String username,
 			String email, MappedRoles roles) {
 		Optional<UserDocument> linked = users.findByLdapLink(link);
@@ -91,8 +72,8 @@ class StoredLdapUserService implements LdapUserService {
 			}
 			return loginRoles.applyTo(linked.get(), roles);
 		}
-		// A login looks up a name as a username before it looks it up as an email: a username that is the email of
-		// another user would take the login of that user by email.
+		// A login looks for a username before an email, so a username that is the email of another user would take the
+		// login of that user.
 		if (users.findByUsername(username).isPresent()
 				|| users.findByEmail(UserDocument.lowerCaseEmail(username)).isPresent()) {
 			throw new UsernameTakenException();
@@ -107,8 +88,8 @@ class StoredLdapUserService implements LdapUserService {
 			return Optional.of(made);
 		}
 		catch (DuplicateKeyException ex) {
-			// An index refused the user: another login made the user of the LDAP link, or took the username or the
-			// email, after the reads. The next attempt finds out which.
+			// Another request took the link, the username or the email after the reads: the next attempt finds out
+			// which.
 			return Optional.empty();
 		}
 	}

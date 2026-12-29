@@ -4,16 +4,6 @@ import java.util.List;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * The input of the make of an OpenCelium user, as the body of the request gives it. Nothing in it is examined yet: the
- * make examines each field and reports each one that breaks a rule. A JSON {@code null} and a missing field are the
- * same here. The text of the value shows no field, because a username can be an email and Spring writes a body to the
- * log.
- *
- * @param email    the email of the new OpenCelium user; {@code null} for a user without an email
- * @param roles    the roles of the new OpenCelium user; {@code null} for the default role, and an empty list for a user
- *                 without a role
- */
 @Schema(description = "The new OpenCelium user. The body has no other field that core reads.")
 record MakeCommand(
 		@Schema(description = "The username: 1 to " + Username.MAX_CHARACTERS + " characters, without whitespace and"
@@ -31,7 +21,6 @@ record MakeCommand(
 
 	static final String ROLES = "roles";
 
-	/** Without any field. */
 	@Override
 	public String toString() {
 		return "MakeCommand[]";

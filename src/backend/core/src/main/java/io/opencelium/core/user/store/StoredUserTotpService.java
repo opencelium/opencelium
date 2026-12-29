@@ -12,17 +12,10 @@ import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.user.TotpBlock;
 import io.opencelium.core.user.UserTotpService;
 
-/**
- * The {@link UserTotpService} of the user documents: each change is 1 conditional update of the user document.
- */
 @Service
 class StoredUserTotpService implements UserTotpService {
 
-	/**
-	 * How often {@link #takeTotpAttempt} reads the user again when another request changed the TOTP block after the
-	 * read. Other requests change the block at most 11 times before it starts: 10 attempts up to the largest limit, then
-	 * the start. Thus the twelfth try reads the block.
-	 */
+	/** More than the changes that wrong codes make before a block: 10 attempts at the largest limit, and its start. */
 	private static final int ATTEMPT_TRIES = 12;
 
 	private final UserRepository users;

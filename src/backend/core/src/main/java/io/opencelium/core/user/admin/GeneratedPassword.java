@@ -4,9 +4,8 @@ import java.util.Arrays;
 import java.util.random.RandomGenerator;
 
 /**
- * A password that core generates for an OpenCelium user: 20 random characters, each 1 of the letters A to Z and a to z
- * and the digits. The value keeps the characters in 1 array without a copy, so that the caller zeroes them after the
- * hash and after the response.
+ * Must be zeroed after its last use: by {@link UserAdminService} when no response shows it, else by the serializer of
+ * the response.
  */
 record GeneratedPassword(char[] characters) {
 
@@ -22,12 +21,10 @@ record GeneratedPassword(char[] characters) {
 		return new GeneratedPassword(characters);
 	}
 
-	/** Zeroes the characters of the password. The value is not usable afterwards. */
 	void erase() {
 		Arrays.fill(characters, '\0');
 	}
 
-	/** Without the characters of the password. */
 	@Override
 	public String toString() {
 		return "GeneratedPassword[characters=****]";
