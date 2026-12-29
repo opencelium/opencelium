@@ -282,7 +282,14 @@ public class WorkflowService implements SharedResource {
 	 * the new owner.
 	 */
 	private void requireStoredSenderForChange(UserPrincipal sender, AccessRule rule) {
-		access.requireConfirmedSender(sender.userId(), rule);
+		if (isOwner(sender, rule.owner())) {
+			// Not the lock: no run of the workflow starts while its owner is locked. A run can use the change after an
+			// unlock or a move, and this risk is accepted.
+			access.requireConfirmedSender(sender.userId(), rule);
+		}
+		else {
+			access.requireActiveSender(sender.userId(), rule);
+		}
 	}
 
 	private static boolean isOwner(UserPrincipal user, String owner) {

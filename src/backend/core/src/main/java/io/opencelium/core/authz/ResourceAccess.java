@@ -79,6 +79,18 @@ public final class ResourceAccess {
 		}
 	}
 
+	/**
+	 * For a write that later runs use without its sender: a lock refuses the owner too. Examines no access level: ask
+	 * {@link #require} first, and ask again directly before the write.
+	 */
+	public void requireActiveSender(String userId, AccessRule rule) {
+		// First: a deleted sender also counts as locked, and it must get the answer to an invalid token.
+		requireConfirmedSender(userId, rule);
+		if (isSenderLocked(userId)) {
+			throw new ResourceAccessDeniedException();
+		}
+	}
+
 	void requireConfirmedSender(String userId) {
 		if (!passesTenantAdmin(userId)) {
 			requireStoredSender(userId);

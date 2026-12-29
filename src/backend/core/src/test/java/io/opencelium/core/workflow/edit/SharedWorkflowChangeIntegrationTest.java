@@ -64,9 +64,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * global variable that a node names, also for a node without a change. If not, core refuses the change with 400 and names
  * each such node. The check endpoint gives the same errors. A change of only the layout gives warnings.</li>
  * <li>The change stays after the session JWT of the sender expires, so core reads the sender from the database. A deleted
- * sender gets 401. A sender with the role {@code ADMIN} only in the session JWT gets 403, also with an ACL entry. The check
- * endpoint keeps nothing, so it does not read the sender. The owner can change the workflow without the role {@code ADMIN},
- * but a deleted owner gets 401 too: after the move, a run would use its nodes with the access levels of the new owner.</li>
+ * sender gets 401. A locked sender and a sender with the role {@code ADMIN} only in the session JWT get 403, also with an
+ * ACL entry. The check endpoint keeps nothing, so it does not read the sender. A lock and a removed role do not refuse the
+ * change of the owner, but a deleted owner gets 401 too: after the move, a run would use its nodes with the access levels of
+ * the new owner.</li>
  * </ul>
  * The tests write the ACL entries of a workflow directly into its document. The OpenCelium users have the role
  * {@code MEMBER}, if a test does not say that they are tenant admins.
@@ -87,6 +88,8 @@ class SharedWorkflowChangeIntegrationTest {
 	private static final String INVALID_WORKFLOW = "invalid-workflow";
 
 	private static final String LOCK = "{\"locked\": true}";
+
+	private static final String UNLOCK = "{\"locked\": false}";
 
 	private static final String NO_ADMIN_ROLE = "{\"roles\": [\"MEMBER\"]}";
 
@@ -422,6 +425,33 @@ class SharedWorkflowChangeIntegrationTest {
 		assertUnchanged(key, before);
 		assertThat(method.send(mvc, aMember(), key, FIRST_ETAG, aNewName("Sync orders"))).as("the change of a member")
 			.hasStatusOk();
+	}
+
+	/** The same request passes after the unlock, so only the lock refuses it. */
+	@ParameterizedTest(name = "{0} with the access level {1}")
+	@MethodSource("methodsAndLevelsFromEdit")
+	void changeGivesAccessDeniedBeforeTheRevisionNumberAndKeepsNothingWhenTheSenderIsLocked(Method method,
+			String level) {
+		LoggedInUser editor = aMember();
+		String key = make(aMember(), named("Sync tickets"));
+		setEntries(key, List.of(userEntry(editor, level)));
+		Document before = StoredWorkflows.workflow(mongo, key);
+		change(editor, LOCK);
+
+		for (String ifMatch : new String[] { FIRST_ETAG, null, "\"7\"" }) {
+			LoginRequests.assertProblem(method.send(mvc, editor, key, ifMatch, aNewName("Sync orders")),
+					HttpStatus.FORBIDDEN, ACCESS_DENIED);
+		}
+
+		assertUnchanged(key, before);
+		change(editor, UNLOCK);
+		assertThat(method.send(mvc, editor, key, FIRST_ETAG, aNewName("Sync orders"))).as("the change after the unlock")
+			.hasStatusOk();
+	}
+
+	static Stream<Arguments> methodsAndLevelsFromEdit() {
+		return Stream.of(Method.values())
+			.flatMap(method -> Stream.of("edit", "delete", "admin").map(level -> arguments(method, level)));
 	}
 
 	/** The access level of the owner comes from no role, so a lock and a removed role do not refuse its change. */

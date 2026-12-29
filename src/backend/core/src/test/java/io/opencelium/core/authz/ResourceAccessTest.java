@@ -498,6 +498,63 @@ class ResourceAccessTest {
 			.isExactlyInstanceOf(ResourceAccessDeniedException.class);
 	}
 
+	@ParameterizedTest(name = "the sender is {0}")
+	@ValueSource(strings = { ANNA, BEN })
+	void requireActiveSenderThrowsAccessDeniedWithoutAKeyWhenTheOwnerOrAnotherSenderIsLocked(String sender) {
+		ResourceAccess eachUserIsLocked = ResourceAccessFixture.of(DeploymentMode.SELF_HOST,
+				userId -> Optional.of(new StoredSender(true, Set.of(Roles.MEMBER))));
+		logIn(sender, "ROLE_MEMBER");
+
+		assertThatThrownBy(() -> eachUserIsLocked.requireActiveSender(sender, rule(userEntry(BEN, AccessLevel.EDIT))))
+			.isExactlyInstanceOf(ResourceAccessDeniedException.class)
+			.asInstanceOf(type(ResourceAccessDeniedException.class))
+			.extracting(ResourceAccessDeniedException::keys)
+			.as("the keys of the refused resources")
+			.isEqualTo(List.of());
+	}
+
+	/** A deleted sender also counts as locked, but it needs the answer to an invalid token. */
+	@ParameterizedTest(name = "the sender is {0}")
+	@ValueSource(strings = { ANNA, BEN })
+	void requireActiveSenderThrowsUnknownSenderExceptionWhenTheOwnerOrAnotherSenderWasDeleted(String sender) {
+		ResourceAccess noUserIsStored = ResourceAccessFixture.of(DeploymentMode.SELF_HOST, NO_USER_IS_STORED);
+		logIn(sender, "ROLE_MEMBER");
+
+		assertThatThrownBy(() -> noUserIsStored.requireActiveSender(sender, rule(userEntry(BEN, AccessLevel.EDIT))))
+			.isExactlyInstanceOf(UnknownSenderException.class);
+	}
+
+	@ParameterizedTest
+	@MethodSource("sendersWhoLostTheRule")
+	void requireActiveSenderThrowsAccessDeniedWhenTheSenderIsNotTheOwnerAndOnlyItsLoginPassesTheRuleTenantAdmin(
+			StoredSender stored) {
+		ResourceAccess lost = ResourceAccessFixture.of(DeploymentMode.SELF_HOST, userId -> Optional.of(stored));
+		logIn(CARL, ADMIN_AUTHORITY);
+
+		assertThatThrownBy(() -> lost.requireActiveSender(CARL, rule(userEntry(CARL, AccessLevel.EDIT))))
+			.isExactlyInstanceOf(ResourceAccessDeniedException.class);
+	}
+
+	@ParameterizedTest(name = "the sender is {0}")
+	@ValueSource(strings = { ANNA, BEN })
+	void requireActiveSenderPassesWhenTheOwnerOrAnotherSenderIsNotLocked(String sender) {
+		ResourceAccess noUserIsLocked = ResourceAccessFixture.of(DeploymentMode.SELF_HOST,
+				userId -> Optional.of(new StoredSender(false, Set.of(Roles.MEMBER))));
+		logIn(sender, "ROLE_MEMBER");
+
+		assertThatCode(() -> noUserIsLocked.requireActiveSender(sender, rule(userEntry(BEN, AccessLevel.EDIT))))
+			.doesNotThrowAnyException();
+	}
+
+	@Test
+	void requireActiveSenderPassesWithoutAReadOfTheStoredSenderWhenTheModeIsCloud() {
+		ResourceAccess cloud = ResourceAccessFixture.of(DeploymentMode.CLOUD, NO_READ);
+		logIn(BEN, "ROLE_MEMBER");
+
+		assertThatCode(() -> cloud.requireActiveSender(BEN, rule(userEntry(BEN, AccessLevel.EDIT))))
+			.doesNotThrowAnyException();
+	}
+
 	/** Puts the authenticated login of the OpenCelium user, with the authorities, into the security context. */
 	private static void logIn(String userId, String... authorities) {
 		SecurityContextHolder.getContext()

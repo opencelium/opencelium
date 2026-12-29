@@ -60,8 +60,8 @@ class WorkflowEditController {
 			+ " gets the answer to a request without a valid token.";
 
 	private static final String ACCESS_DENIED_TEXT = "access-denied: the OpenCelium user has an access level below edit on"
-			+ " the workflow. Or the OpenCelium user is not the owner and its token has the role ADMIN, but the OpenCelium"
-			+ " user is locked or does not have this role any more.";
+			+ " the workflow. Or the OpenCelium user is not the owner, and it is locked, or its token has the role ADMIN"
+			+ " and the OpenCelium user does not have this role any more.";
 
 	private static final String NOT_FOUND_TEXT = "workflow-not-found: no workflow has the key, or the OpenCelium user has no"
 			+ " access to it.";
