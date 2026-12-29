@@ -1,5 +1,6 @@
 package io.opencelium.core.setup.files;
 
+import java.io.IOError;
 import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
@@ -267,6 +268,85 @@ class FilePlanWriterTest {
 	}
 
 	@Test
+	void writeUndoesTheActionsAndRollsBackTheFilesWhenAnActionStopsWithAnUnexpectedException() throws IOException {
+		assertRollsBackWithoutTheTextOf(new IllegalStateException("mongodb://oc:s3cret@db.example"));
+	}
+
+	@Test
+	void writeUndoesTheActionsAndRollsBackTheFilesWhenTheConsoleCannotReadAnAnswer() throws IOException {
+		assertRollsBackWithoutTheTextOf(new IOError(new IOException("s3cret")));
+	}
+
+	private void assertRollsBackWithoutTheTextOf(Throwable unexpected) throws IOException {
+		Files.createDirectory(tmp.resolve("config"));
+		Files.writeString(tmp.resolve("config/application.yml"), "old\n");
+		List<String> log = new ArrayList<>();
+		FilePlan plan = plan(yml("new\n"), env("b\n"));
+		plan.add(new RecordingAction("first", log));
+		plan.add(new RecordingAction("second", log).onRun(() -> {
+			switch (unexpected) {
+				case RuntimeException ex -> throw ex;
+				case Error ex -> throw ex;
+				default -> throw new AssertionError(unexpected);
+			}
+		}));
+
+		SetupWriteException ex = assertThatExceptionOfType(SetupWriteException.class)
+				.isThrownBy(() -> writer.write(plan)).actual();
+
+		assertThat(ex.getMessage()).contains(unexpected.getClass().getSimpleName(), "FilePlanWriterTest.java:")
+				.doesNotContain("s3cret");
+		assertThat(ex.rollbackReport()).isEqualTo("Nothing was written.");
+		assertThat(log).containsExactly("run first", "undo second", "undo first");
+		assertThat(tmp.resolve("config/application.yml")).content().isEqualTo("old\n");
+		assertThat(entries(tmp.resolve("config"))).containsExactly("application.yml");
+	}
+
+	@Test
+	void writeGoesOnWithTheRollbackWhenAnUndoStopsWithAnUnexpectedException() throws IOException {
+		Files.createDirectory(tmp.resolve("config"));
+		Files.writeString(tmp.resolve("config/application.yml"), "old\n");
+		List<String> log = new ArrayList<>();
+		FilePlan plan = plan(yml("new\n"), env("b\n"));
+		plan.add(new RecordingAction("first", log));
+		plan.add(new RecordingAction("second", log).failsWith("Cannot start the second action: it failed.")
+				.onUndo(() -> {
+					throw new IllegalStateException("s3cret");
+				}));
+
+		SetupWriteException ex = assertThatExceptionOfType(SetupWriteException.class)
+				.isThrownBy(() -> writer.write(plan)).actual();
+
+		assertThat(ex.getMessage()).isEqualTo("Cannot start the second action: it failed.");
+		assertThat(ex.rollbackReport()).isEqualTo("The files were rolled back. Cannot undo \"second\":"
+				+ " IllegalStateException. Please check it by hand.");
+		assertThat(log).containsExactly("run first", "run second", "undo first");
+		assertThat(tmp.resolve("config/application.yml")).content().isEqualTo("old\n");
+		assertThat(entries(tmp.resolve("config"))).containsExactly("application.yml");
+	}
+
+	@Test
+	void writeGoesOnWithTheRollbackWhenAnUndoStopsWithAnErrorAfterACancel() throws IOException {
+		Files.createDirectory(tmp.resolve("config"));
+		Files.writeString(tmp.resolve("config/application.yml"), "old\n");
+		List<String> log = new ArrayList<>();
+		FilePlan plan = plan(yml("new\n"), env("b\n"));
+		plan.add(new RecordingAction("first", log));
+		plan.add(new RecordingAction("second", log).onRun(() -> {
+			throw new SetupCancelledException();
+		}).onUndo(() -> {
+			throw new IOError(new IOException("s3cret"));
+		}));
+
+		assertThatExceptionOfType(SetupCancelledException.class).isThrownBy(() -> writer.write(plan));
+
+		assertThat(warnings).containsExactly("Cannot undo \"second\": IOError. Please check it by hand.");
+		assertThat(log).containsExactly("run first", "undo first");
+		assertThat(tmp.resolve("config/application.yml")).content().isEqualTo("old\n");
+		assertThat(entries(tmp.resolve("config"))).containsExactly("application.yml");
+	}
+
+	@Test
 	void writeNamesWhatAnUndoLeftWhenAnActionFails() {
 		List<String> log = new ArrayList<>();
 		FilePlan plan = plan(yml("a\n"), env("b\n"));
@@ -300,6 +380,17 @@ class FilePlanWriterTest {
 
 		assertThat(ex.rollbackReport()).isEqualTo("Rolled back 1 of 2 files; please check " + tmp.resolve("config")
 				+ ". The previous " + target + " is kept at " + backup + ".");
+	}
+
+	/** The move of the new file failed after the old file was kept aside, and then the old file could not go back. */
+	@Test
+	void rollbackReportNamesTheBackupWhenNoNewFileStays() {
+		Path target = tmp.resolve("config/application.yml");
+		Path backup = tmp.resolve("config/application.yml.bak-123");
+		var ex = new SetupWriteException(target, new IOException("disk full"), 1, 1, Map.of(target, backup));
+
+		assertThat(ex.rollbackReport())
+				.isEqualTo("The files were rolled back. The previous " + target + " is kept at " + backup + ".");
 	}
 
 	private PlannedFile yml(String content) {

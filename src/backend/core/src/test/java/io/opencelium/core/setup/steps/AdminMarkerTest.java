@@ -1,5 +1,6 @@
 package io.opencelium.core.setup.steps;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -87,6 +88,19 @@ class AdminMarkerTest {
 
 		assertThat(marker.undo()).isEmpty();
 		assertThat(marker()).isEqualTo(before);
+	}
+
+	/** The database can have applied such a write. A view accepts the read of the marker, but no write and no delete. */
+	@Test
+	void undoNamesTheMarkerWhenTheWriteEndedWithAnErrorAndTheMarkerCannotBeRemoved() {
+		try (MongoClient client = client()) {
+			client.getDatabase(LocalMongo.databaseFor(AdminMarkerTest.class)).createView("admin_marker",
+					"another_collection", List.of());
+		}
+		var marker = new AdminMarker(CONNECTION, "root");
+		assertThatExceptionOfType(SetupActionException.class).isThrownBy(marker::run);
+
+		assertThat(marker.undo()).hasValueSatisfying(left -> assertThat(left).contains("Cannot remove the admin marker"));
 	}
 
 	@Test

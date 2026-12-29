@@ -24,6 +24,12 @@ class LaunchArgumentsTest {
 	}
 
 	@Test
+	void toStringShowsNoArgumentOfSpringBoot() {
+		assertThat(LaunchArguments.parse("setup", "--spring.mongodb.password=s3cret").toString()).contains("SETUP")
+				.doesNotContain("s3cret");
+	}
+
+	@Test
 	void parseReturnsNoSubcommandWhenNoneIsGiven() {
 		assertThat(LaunchArguments.parse("--server.port=9090").subcommand()).isEmpty();
 	}

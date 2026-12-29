@@ -22,8 +22,6 @@ final class SigningKeyLoader implements SmartInitializingSingleton, AutoCloseabl
 
 	static final int INITIAL_VERSION = 1;
 
-	static final String SYSTEM_DEK_INDEX = "tenantId_dekVersion_unique";
-
 	static final String SIGNING_KEY_INDEX = "version_unique";
 
 	private static final String TENANT_ID = "tenantId";
@@ -113,7 +111,7 @@ final class SigningKeyLoader implements SmartInitializingSingleton, AutoCloseabl
 
 	private void createIndexes() {
 		mongo.indexOps(WrappedDek.class).createIndex(new Index().on(TENANT_ID, Sort.Direction.ASC)
-				.on(DEK_VERSION, Sort.Direction.ASC).unique().named(SYSTEM_DEK_INDEX));
+				.on(DEK_VERSION, Sort.Direction.ASC).unique().named(WrappedDek.INDEX));
 		mongo.indexOps(EncryptedSigningKey.class).createIndex(
 				new Index().on(EncryptedSigningKey.VERSION, Sort.Direction.ASC).unique().named(SIGNING_KEY_INDEX));
 	}

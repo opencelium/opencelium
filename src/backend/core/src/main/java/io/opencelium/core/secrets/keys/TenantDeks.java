@@ -58,11 +58,7 @@ final class TenantDeks {
 			.max(Comparator.comparingInt(WrappedDek::dekVersion));
 	}
 
-	/**
-	 * Only the unique index refuses a second first DEK, also for 2 requests in 1 core app, and it is only in the
-	 * database that the yml file names. In another database both inserts can be successful, and a later read can take
-	 * the wrong DEK.
-	 */
+	/** The unique index refuses the insert when another request or core instance stored the first DEK before. */
 	private WrappedDek made(TenantId tenant) {
 		byte[] dek = new byte[DekWrapper.DEK_LENGTH];
 		random.nextBytes(dek);

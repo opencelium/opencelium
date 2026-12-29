@@ -273,13 +273,13 @@ public final class SetupLauncher {
 				// The name as Boot reads it, up to the "=": with a space in its place, Boot does not know the property.
 				String name = argument.substring(2).split("=", 2)[0];
 				if (property.test(name.toLowerCase(Locale.ROOT))) {
-					return Optional.of(name);
+					return Optional.of(LaunchArguments.propertyName(name));
 				}
 			}
 		}
 		for (String name : new TreeSet<>(systemProperties.stringPropertyNames())) {
 			if (property.test(name.toLowerCase(Locale.ROOT))) {
-				return Optional.of(name);
+				return Optional.of(LaunchArguments.propertyName(name));
 			}
 		}
 		for (String name : new TreeSet<>(environment.keySet())) {

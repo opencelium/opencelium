@@ -27,4 +27,11 @@ public record LaunchDecision(Kind kind, String reason, boolean batch, Optional<P
 		springArguments = List.copyOf(springArguments);
 	}
 
+	/** Without the arguments of Spring Boot: one of them can be a password. */
+	@Override
+	public String toString() {
+		return "LaunchDecision[kind=" + kind + ", reason=" + reason + ", batch=" + batch + ", setupFile=" + setupFile
+				+ ", springArguments=" + springArguments.size() + "]";
+	}
+
 }

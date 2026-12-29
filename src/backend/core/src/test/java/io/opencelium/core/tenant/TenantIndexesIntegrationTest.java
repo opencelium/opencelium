@@ -1,11 +1,15 @@
 package io.opencelium.core.tenant;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
 import com.mongodb.ConnectionString;
+import com.mongodb.ErrorCategory;
+import com.mongodb.MongoWriteException;
 import com.mongodb.client.MongoClient;
+import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import org.bson.Document;
 import org.junit.jupiter.api.AfterAll;
@@ -17,6 +21,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
 
+import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.MongoConnectionResolver;
@@ -66,6 +71,9 @@ class TenantIndexesIntegrationTest {
 
 	@Autowired
 	RunService runs;
+
+	@Autowired
+	SecretProvider secrets;
 
 	@Autowired
 	MongoClient client;
@@ -119,6 +127,21 @@ class TenantIndexesIntegrationTest {
 		assertThat(indexesOfTheRunsOf(initech)).as("the unique indexes after the correct operation")
 			.filteredOn(index -> Boolean.TRUE.equals(index.getBoolean("unique")))
 			.isNotEmpty();
+	}
+
+	/** With 2 first data keys, a later read can take the wrong one, and the secret does not decrypt. */
+	@Test
+	void theDatabaseOfATenantRefusesASecondDataKeyOfTheSameVersion() {
+		TenantId umbrella = TenantId.of("umbrella");
+		tenantRunner.run(umbrella, () -> {
+			secrets.store(umbrella, "the first secret".getBytes(StandardCharsets.UTF_8));
+		});
+		MongoCollection<Document> dataKeys = client.getDatabase(databaseOf(umbrella)).getCollection("keys");
+		var second = new Document(dataKeys.find().first());
+		second.remove("_id");
+
+		assertThatExceptionOfType(MongoWriteException.class).isThrownBy(() -> dataKeys.insertOne(second))
+			.satisfies(ex -> assertThat(ex.getError().getCategory()).isEqualTo(ErrorCategory.DUPLICATE_KEY));
 	}
 
 	/** An operation of the run records on the tenant-document access, with the tenant as the current tenant. */

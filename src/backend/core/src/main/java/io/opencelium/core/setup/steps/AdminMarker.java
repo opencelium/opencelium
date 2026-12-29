@@ -48,9 +48,10 @@ public final class AdminMarker implements PlannedAction {
 		try (MongoClient client = client()) {
 			MongoCollection<Document> markers = markers(client);
 			replaced = markers.find(id()).first();
+			// Before the write: the database can have applied a write whose answer is an error or is lost.
+			written = true;
 			markers.replaceOne(id(), new Document(AdminMarkerDocument.ID, TENANT.value())
 					.append(AdminMarkerDocument.ADMIN_USERNAME, adminUsername), new ReplaceOptions().upsert(true));
-			written = true;
 		}
 		catch (MongoException ex) {
 			// Not the driver's message: it can quote the connection string.
@@ -75,7 +76,7 @@ public final class AdminMarker implements PlannedAction {
 			written = false;
 			return Optional.empty();
 		}
-		catch (MongoException ex) {
+		catch (RuntimeException ex) {
 			return Optional.of("Cannot remove the admin marker from MongoDB at " + connection.redacted()
 					+ "; please check the document '" + TENANT + "' of the collection " + AdminMarkerDocument.COLLECTION
 					+ " by hand.");
