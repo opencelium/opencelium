@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.icon.image.CleanCopy;
 import io.opencelium.core.icon.image.IconImages;
@@ -38,9 +39,6 @@ final class IconController {
 	 */
 	private static final String PNG_DESCRIPTION = "icon";
 
-	private static final String DELETED_SENDER = " A sender that was deleted after its login and that changes the icon of"
-			+ " an OpenCelium user gets the answer to a request without a valid token.";
-
 	private final IconService icons;
 
 	IconController(IconService icons) {
@@ -52,7 +50,7 @@ final class IconController {
 	@Operation(summary = "Set the icon of a subject",
 			description = "The body is a PNG or a JPEG image. Core keeps a clean PNG copy of it, without the metadata"
 					+ " of the file, and gives its fingerprint. An upload that core refuses keeps nothing, and the old"
-					+ " icon stays." + DELETED_SENDER,
+					+ " icon stays." + ApiDocs.DELETED_SENDER,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The image, with at most " + IconService.MAX_UPLOAD_BYTES + " bytes and a width and a"
 							+ " height of at most " + IconImages.MAX_UPLOAD_PIXELS + " pixels.",
@@ -66,7 +64,7 @@ final class IconController {
 					schema = @Schema(implementation = IconResponse.class)))
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user reads the subject but cannot"
 			+ " change its icon, for example the icon of another OpenCelium user, or an invoker with an access level"
-			+ " below edit.")
+			+ " below edit." + ApiDocs.INACTIVE_SENDER)
 	@ApiResponse(responseCode = "404", description = "icon-not-found: the kind is unknown, the subject does not exist,"
 			+ " or the OpenCelium user has no access to the subject.")
 	@ApiResponse(responseCode = "413", description = "icon-too-large: the body has more than "
@@ -117,11 +115,11 @@ final class IconController {
 	@DeleteMapping(PATH)
 	@Operation(summary = "Remove the icon of a subject",
 			description = "Removes the icon, so that the subject has none. The removal of an icon that does not exist"
-					+ " is no error." + DELETED_SENDER)
+					+ " is no error." + ApiDocs.DELETED_SENDER)
 	@ApiResponse(responseCode = "204", description = "The subject has no icon, also when it had none before.")
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user reads the subject but cannot"
 			+ " change its icon, for example the icon of another OpenCelium user, or an invoker with an access level"
-			+ " below edit.")
+			+ " below edit." + ApiDocs.INACTIVE_SENDER)
 	@ApiResponse(responseCode = "404", description = "icon-not-found: the kind is unknown, the subject does not exist,"
 			+ " the OpenCelium user has no access to the subject.")
 	ResponseEntity<?> remove(Authentication login,

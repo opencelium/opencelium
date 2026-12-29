@@ -50,6 +50,7 @@ final class UserIconAccess implements IconAccess {
 		if (operation == IconOperation.CHANGE) {
 			// After the lookup, so that an unknown user ID gets the same answer for a read and for a change.
 			access.requireSelf(userId, subjectId);
+			access.requireUnlockedSender(userId);
 		}
 		return Optional.of(subjectId);
 	}

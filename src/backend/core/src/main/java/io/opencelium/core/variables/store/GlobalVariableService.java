@@ -34,6 +34,7 @@ import io.opencelium.core.variables.shared.FieldRules;
 import io.opencelium.core.variables.shared.GlobalVariableBody;
 import io.opencelium.core.variables.shared.GlobalVariableFields;
 import io.opencelium.core.variables.shared.GlobalVariableView;
+import io.opencelium.core.variables.store.GlobalVariableRepository.NameAndOwner;
 import io.opencelium.core.variables.use.GlobalVariableUse;
 import io.opencelium.core.variables.use.UsingWorkflows;
 import io.opencelium.core.variables.use.WorkflowKeyAccess;
@@ -175,9 +176,10 @@ public class GlobalVariableService implements SharedResource {
 	public DeleteResult delete(UserPrincipal sender, String key) {
 		// The access comes before the use: a sender who cannot delete the global variable must not learn that a
 		// workflow uses it.
-		Optional<String> name = variables.findNameForDelete(sender.userId(), key);
-		if (name.isPresent()) {
-			UsingWorkflows using = use.workflowsUsing(sender, name.get(), List.of());
+		Optional<NameAndOwner> stored = variables.findForDelete(sender.userId(), key);
+		if (stored.isPresent()) {
+			access.requireActiveSenderForOwners(sender.userId(), List.of(stored.get().owner()));
+			UsingWorkflows using = use.workflowsUsing(sender, stored.get().name(), List.of());
 			if (!using.isEmpty()) {
 				return new DeleteResult.InUse(using);
 			}
@@ -191,7 +193,7 @@ public class GlobalVariableService implements SharedResource {
 		}
 		// Throws when the access level of the sender on the global variable is below delete.
 		variables.findWithAccessByKey(sender.userId(), key)
-			.ifPresent(stored -> access.require(sender.userId(), ruleOf(stored), AccessLevel.DELETE));
+			.ifPresent(found -> access.require(sender.userId(), ruleOf(found), AccessLevel.DELETE));
 		return new DeleteResult.NotFound();
 	}
 

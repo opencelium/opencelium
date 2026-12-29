@@ -1,7 +1,6 @@
 package io.opencelium.core.workflow.store;
 
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,7 +61,8 @@ final class StoredWorkflowsForTriggers implements WorkflowsForTriggers {
 			return new WorkflowsByKey.Refused(notFound, tooLow);
 		}
 		if (needed != AccessLevel.VIEW) {
-			strictestRuleOf(sender, stored).ifPresent(rule -> access.requireActiveSender(sender.userId(), rule));
+			access.requireActiveSenderForOwners(sender.userId(),
+					stored.stream().map(workflow -> workflow.rule().owner()).toList());
 		}
 		return new WorkflowsByKey.Permitted(found);
 	}
@@ -98,14 +98,6 @@ final class StoredWorkflowsForTriggers implements WorkflowsForTriggers {
 			access.requireActiveSender(sender.userId(), rule);
 		}
 		return level;
-	}
-
-	/// A workflow of another owner first: only for such a one, the access control also examines the stored role of a
-	/// tenant admin. Thus 1 examination of the sender is sufficient for all workflows.
-	private static Optional<AccessRule> strictestRuleOf(UserPrincipal sender, List<WorkflowTriggerFacts> stored) {
-		return stored.stream()
-			.map(WorkflowTriggerFacts::rule)
-			.min(Comparator.comparing(rule -> rule.owner().equals(sender.userId())));
 	}
 
 }

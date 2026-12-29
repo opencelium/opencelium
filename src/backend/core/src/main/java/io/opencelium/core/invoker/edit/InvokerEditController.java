@@ -289,10 +289,10 @@ class InvokerEditController {
 	@DeleteMapping(KEY_PATH)
 	@io.swagger.v3.oas.annotations.Operation(summary = "Delete an invoker",
 			description = "Deletes 1 invoker. It needs the access level delete. Core does not delete an invoker that a"
-					+ " connector uses.")
+					+ " connector uses." + ApiDocs.DELETED_SENDER)
 	@ApiResponse(responseCode = "204", description = "The invoker is deleted.")
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
-			+ " delete on the invoker.")
+			+ " delete on the invoker." + ApiDocs.INACTIVE_SENDER)
 	@ApiResponse(responseCode = "404", description = "invoker-not-found: no invoker has the key, or the OpenCelium user"
 			+ " has no access level on it.")
 	@ApiResponse(responseCode = "409", description = "invoker-in-use: a connector uses the invoker, also a connector of"
@@ -307,7 +307,7 @@ class InvokerEditController {
 	@io.swagger.v3.oas.annotations.Operation(summary = "Delete a list of invokers",
 			description = "Deletes each invoker of the list, or none: a refusal of 1 invoker deletes no invoker. Each"
 					+ " invoker needs the access level delete, and a connector must not use it. Core reads the body"
-					+ " whatever its media type is.",
+					+ " whatever its media type is." + ApiDocs.DELETED_SENDER,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The invokers to delete.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -317,7 +317,7 @@ class InvokerEditController {
 	@ApiResponse(responseCode = "400", description = "invalid-delete-request: the body is not {\"keys\": [...]} with 1"
 			+ " to " + InvokerConfig.MAX_DELETE_KEYS + " invoker keys.")
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
-			+ " delete on an invoker of the list. The field keys names these invokers.")
+			+ " delete on an invoker of the list. The field keys names these invokers." + ApiDocs.INACTIVE_SENDER)
 	@ApiResponse(responseCode = "404", description = "invoker-not-found: no invoker has a key of the list, or the"
 			+ " OpenCelium user has no access level on it. The field keys names these keys.")
 	@ApiResponse(responseCode = "409", description = "invoker-in-use: a connector uses an invoker of the list, also a"

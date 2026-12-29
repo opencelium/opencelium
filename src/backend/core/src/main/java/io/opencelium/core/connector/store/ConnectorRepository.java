@@ -238,8 +238,16 @@ class ConnectorRepository implements MovableResources {
 				new Update().set(ConnectorDocument.ACL, entries)) > 0;
 	}
 
+	/** The database examines the access level, so an unreadable ACL entry does not stop the delete. */
 	Optional<String> findOwnerForDelete(String userId, String key) {
-		throw new UnsupportedOperationException();
+		return documents
+			.findFields(ConnectorDocument.class,
+					new Criteria().andOperator(where(ConnectorDocument.ID).is(key),
+							access.accessCondition(userId, AccessLevel.DELETE)),
+					Sort.unsorted(), ConnectorDocument.OWNER)
+			.stream()
+			.findFirst()
+			.map(fields -> fields.getString(ConnectorDocument.OWNER));
 	}
 
 	/**

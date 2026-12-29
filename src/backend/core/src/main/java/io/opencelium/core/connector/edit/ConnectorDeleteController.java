@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.connector.shared.ConnectorBodyLimitAdvice;
 import io.opencelium.core.connector.shared.ConnectorError;
@@ -49,10 +50,11 @@ class ConnectorDeleteController {
 					+ " admin, or through the permission rule tenant admin."
 					+ " The request has no header If-Match. A secret that core cannot delete stays in the secret"
 					+ " storage, and no connector names it. The delete is complete then, and core writes 1 warning to"
-					+ " the application log with the connector key and the number of such secrets.")
+					+ " the application log with the connector key and the number of such secrets."
+					+ ApiDocs.DELETED_SENDER)
 	@ApiResponse(responseCode = "204", description = "The connector is deleted, with its secrets.")
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
-			+ " delete on the connector.")
+			+ " delete on the connector." + ApiDocs.INACTIVE_SENDER)
 	@ApiResponse(responseCode = "404", description = "connector-not-found: no connector has the key, or the"
 			+ " OpenCelium user has no access level on it.")
 	ResponseEntity<?> delete(@AuthenticationPrincipal UserPrincipal principal,
@@ -70,7 +72,7 @@ class ConnectorDeleteController {
 					+ " whatever its media type is, when the header Content-Type is a valid media type. A secret that"
 					+ " core cannot delete stays in the secret storage, and no connector names it. The delete is"
 					+ " complete then, and core writes 1 warning to the application log with the connector key and the"
-					+ " number of such secrets.",
+					+ " number of such secrets." + ApiDocs.DELETED_SENDER,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The connectors to delete.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -81,7 +83,7 @@ class ConnectorDeleteController {
 	@ApiResponse(responseCode = "400", description = "invalid-delete-request: the body is not {\"keys\": [...]} with 1"
 			+ " to " + ConnectorBodyLimitAdvice.MAX_DELETE_KEYS + " connector keys.")
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
-			+ " delete on a connector of the list. The field keys names these connectors.")
+			+ " delete on a connector of the list. The field keys names these connectors." + ApiDocs.INACTIVE_SENDER)
 	@ApiResponse(responseCode = "404", description = "connector-not-found: no connector has a key of the list, or the"
 			+ " OpenCelium user has no access level on it. The field keys names these keys.")
 	@ApiResponse(responseCode = "413", description = "body-too-large: the body is larger than "

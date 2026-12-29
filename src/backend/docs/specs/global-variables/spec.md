@@ -102,7 +102,7 @@ Core keeps the workflow with a warning in these cases:
 - **GLV-03** Given a global variable, when its owner changes `value`, then a read must give the new value.
   1. The other fields stay the same.
   2. An old revision number gets 412, before 409. No `If-Match` gets 428.
-  3. After a lock of the owner, a change and a share get 403. After the unlock, they get 200.
+  3. After a lock of the owner, a change, a delete and a share get 403. After the unlock, core accepts them.
 
 - **GLV-10** Given a list in progress, when the same OpenCelium user asks for another list, then that list must get 503.
   1. The other list waits 5 seconds or less. When the first list ends before that, the other list gets 200.

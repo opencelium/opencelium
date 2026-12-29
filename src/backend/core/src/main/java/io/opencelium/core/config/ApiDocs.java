@@ -21,10 +21,10 @@ public final class ApiDocs {
 
 	public static final String PROBLEM_JSON = MediaType.APPLICATION_PROBLEM_JSON_VALUE;
 
-	/** After the text on the access level in the answer 403 of a change. */
+	/** After the text on the access level in the answer 403. */
 	public static final String LOCKED_SENDER = " Or the OpenCelium user is locked, also the owner.";
 
-	/** As {@link #LOCKED_SENDER}, for a change that needs an access level below admin. */
+	/** As {@link #LOCKED_SENDER}, for a request that needs an access level below admin. */
 	public static final String INACTIVE_SENDER = LOCKED_SENDER + " Or it is not the owner, its token has the role ADMIN,"
 			+ " and the OpenCelium user does not have this role any more.";
 

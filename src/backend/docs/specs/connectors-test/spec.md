@@ -7,7 +7,7 @@ As an OpenCelium user, I want to test a connector, so that I know if its externa
 A wrong address or credential of a connector shows only when a workflow fails. Thus an OpenCelium user must test a connector before its use. Sections 3.3, 3.4, 6.4, 6.5 and 6.7 of the architecture document apply.
 
 ## Scope
-Each endpoint of this feature reads and writes only the connectors of the current tenant (decision 15). A session JWT is sufficient, without an RBAC role. The test needs the access level `execute` on the connector and no access level on the invoker (connectors-access spec). Core examines the access before the connector, so 404 and 403 come before 409.
+Each endpoint of this feature reads and writes only the connectors of the current tenant (decision 15). A session JWT is sufficient, without an RBAC role. The test needs the access level `execute` on the connector and no access level on the invoker (connectors-access spec). Core examines the access before the connector, so 404 and 403 come before 409. It reads the sender from the database, so a locked or deleted OpenCelium user starts no test (connectors-access spec).
 
 **The test.** `POST /api/connectors/{key}/test` sends the test operation of the invoker. In the 2 deployment shapes, core sends it itself. The request follows the test operation of the invoker-format spec:
 
@@ -70,7 +70,7 @@ The error conditions come from the response of the test operation for the status
 
 No response to a test and no application log line holds a value of a `protected` item, a header or a body.
 
-A test result is not a change of the connector, so it keeps the revision number. The test has no header `If-Match`. When the connector, its invoker or the access of the sender changes during a test, core keeps no result of that test. The response still gives the result of that test.
+A test result is not a change of the connector, so it keeps the revision number. The test has no header `If-Match`. When the connector, its invoker or the access of the sender changes during a test, core keeps no result of that test. The response still gives the result of that test. A lock of the sender does not stop a test that runs.
 
 **The tests at the same time.** Each core instance does a maximum of 3 tests at the same time for each OpenCelium user. Another test of the same user waits. After 5 seconds it gets 503 with the code `tests-busy`. When 10 tests of the user wait, the next one gets this response immediately.
 
@@ -145,6 +145,7 @@ A change of the connector name, of the description, of an ACL entry or of an ico
   1. Without access, the status code is 404, the same as for an unknown connector key.
   2. `execute` without access to the invoker gives 200.
   3. The tenant admin gets 200.
+  4. After a lock, the owner gets 403. Core sends no request and keeps the stored result.
 
 ### The tests at the same time
 

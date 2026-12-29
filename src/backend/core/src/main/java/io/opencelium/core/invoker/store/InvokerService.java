@@ -176,8 +176,9 @@ public final class InvokerService implements SharedResource {
 		return findWithLevel(userId, key, AccessLevel.VIEW).isPresent();
 	}
 
-	public boolean existsForEdit(String userId, String key) {
-		return findWithLevel(userId, key, AccessLevel.EDIT).isPresent();
+	/** For a change of what belongs to the invoker and is no part of it, as its icon. */
+	public boolean existsForChange(String userId, String key) {
+		return findForActiveSender(userId, key, AccessLevel.EDIT).isPresent();
 	}
 
 	Optional<InvokerWithIcon> readWithIcon(UserPrincipal reader, String key) {
@@ -220,9 +221,9 @@ public final class InvokerService implements SharedResource {
 	}
 
 	public OptionalLong revisionForEdit(UserPrincipal sender, String key) {
-		Optional<InvokerAccessRevision> found = findWithLevel(sender.userId(), key, AccessLevel.EDIT);
-		found.ifPresent(stored -> access.requireActiveSender(sender.userId(), stored.rule()));
-		return found.stream().mapToLong(InvokerAccessRevision::revision).findFirst();
+		return findForActiveSender(sender.userId(), key, AccessLevel.EDIT).stream()
+			.mapToLong(InvokerAccessRevision::revision)
+			.findFirst();
 	}
 
 	public ReplaceResult replace(UserPrincipal sender, String key, long revision, Invoker model) {
@@ -271,13 +272,19 @@ public final class InvokerService implements SharedResource {
 		return new MakeResult.Made(key, model, FIRST_REVISION);
 	}
 
+	private Optional<InvokerAccessRevision> findForActiveSender(String userId, String key, AccessLevel needed) {
+		Optional<InvokerAccessRevision> found = findWithLevel(userId, key, needed);
+		found.ifPresent(stored -> access.requireActiveSender(userId, stored.rule()));
+		return found;
+	}
+
 	private Optional<InvokerAccessRevision> findWithLevel(String userId, String key, AccessLevel needed) {
 		return invokers.findAccessRevisionByKey(userId, key)
 			.filter(stored -> access.require(userId, stored.rule(), needed).isPresent());
 	}
 
 	public boolean delete(UserPrincipal sender, String key) {
-		if (findWithLevel(sender.userId(), key, AccessLevel.DELETE).isEmpty()) {
+		if (findForActiveSender(sender.userId(), key, AccessLevel.DELETE).isEmpty()) {
 			return false;
 		}
 		refuseWhenInUse(List.of(key));
@@ -300,6 +307,7 @@ public final class InvokerService implements SharedResource {
 		if (!examined.tooLow().isEmpty()) {
 			throw new ResourceAccessDeniedException(examined.tooLow());
 		}
+		access.requireActiveSenderForOwners(sender.userId(), examined.owners());
 		refuseWhenInUse(distinct);
 		long deleted = invokers.deleteWithAccessByKeys(sender.userId(), distinct);
 		// Fewer deleted invokers than keys: an access level dropped in between, or another delete was first. An invoker
@@ -330,16 +338,19 @@ public final class InvokerService implements SharedResource {
 
 	private DeleteExamination examineDelete(UserPrincipal sender, List<String> keys) {
 		Map<String, AccessLevel> levels = new HashMap<>();
+		Set<String> owners = new HashSet<>();
 		for (InvokerAccessIdentity found : invokers.findAccessIdentitiesByKeys(sender.userId(), keys)) {
 			access.levelOf(sender.userId(), found.rule()).ifPresent(level -> levels.put(found.identity().key(), level));
+			owners.add(found.rule().owner());
 		}
 		return new DeleteExamination(keys.stream().filter(key -> !levels.containsKey(key)).toList(),
 				keys.stream()
 					.filter(key -> levels.containsKey(key) && !levels.get(key).contains(AccessLevel.DELETE))
-					.toList());
+					.toList(),
+				owners);
 	}
 
-	private record DeleteExamination(List<String> withoutAccess, List<String> tooLow) {
+	private record DeleteExamination(List<String> withoutAccess, List<String> tooLow, Set<String> owners) {
 
 	}
 

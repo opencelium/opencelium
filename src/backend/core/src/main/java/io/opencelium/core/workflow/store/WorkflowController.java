@@ -168,10 +168,10 @@ class WorkflowController {
 	@Operation(summary = "Delete a workflow",
 			description = "Deletes 1 workflow with its schedules. The OpenCelium user needs the access level delete on"
 					+ " the workflow. The request has no header If-Match. The owner can use the workflow name again"
-					+ " after the delete.")
+					+ " after the delete." + ApiDocs.DELETED_SENDER)
 	@ApiResponse(responseCode = "204", description = "The workflow is deleted.")
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
-			+ " delete on the workflow.")
+			+ " delete on the workflow." + ApiDocs.INACTIVE_SENDER)
 	@ApiResponse(responseCode = "404", description = "workflow-not-found: no workflow has the key, or the OpenCelium user"
 			+ " has no access to it.")
 	ResponseEntity<?> delete(@AuthenticationPrincipal UserPrincipal principal,
