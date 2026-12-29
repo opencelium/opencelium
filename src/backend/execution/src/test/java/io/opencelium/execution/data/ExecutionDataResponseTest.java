@@ -86,6 +86,15 @@ class ExecutionDataResponseTest {
 	}
 
 	@Test
+	void answerGivesEachHeaderWhenTheReferenceToTheHeadersHasNoPath() {
+		RunFixture run = run("{#getCI_1.rs.header}").nodeEnds("getCI_1", ResponseFixture.headers(
+				Map.of("Allow", List.of("GET", "PUT"), "Location", List.of("/ci/4711"))));
+
+		assertEquals(new Value(Map.of("Allow", "GET, PUT", "Location", "/ci/4711"), false),
+				run.ask("{#getCI_1.rs.header}"));
+	}
+
+	@Test
 	void answerGivesTheValueAtThePlaceWithEachDigitWhenTheReferenceReadsANumberOfTheBody() {
 		RunFixture run = run("{#createCI_1.rs.body.$.id}", "{#createCI_1.rs.body.$.price}",
 				"{#createCI_1.rs.body.$.serial}")

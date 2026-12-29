@@ -229,7 +229,10 @@ class ExecutionDataKeptValuesTest {
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|',
 			value = { "{#createCI_1.rq.body.$} | {\"Title\":\"Router 7\",\"Room\":\"A 7\"}",
-					"{#createCI_1.rq.query.$} | {\"state\":\"new\",\"limit\":50}" })
+					"{#createCI_1.rq.query.$} | {\"state\":\"new\",\"limit\":50}",
+					"{#createCI_1.rq.query} | {\"state\":\"new\",\"limit\":50}",
+					"{#createCI_1.rq.path} | {\"group\":\"network\"}",
+					"{#createCI_1.rq.header} | {\"Accept\":\"application/json\",\"X-Trace\":\"4712\"}" })
 	void nodeEndedKeepsTheFullPartWhenAReferenceReadsTheFullPartOfTheRequest(String reference, String expected) {
 		RunFixture run = run(reference).nodeEnds("createCI_1", REQUEST, ResponseFixture.withoutBody());
 

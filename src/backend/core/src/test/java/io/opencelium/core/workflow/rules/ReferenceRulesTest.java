@@ -75,6 +75,7 @@ class ReferenceRulesTest {
 			createCI_1    | {#loop_9.item.$.id}                                       | reference-unknown-node
 			sendReport_1  | {#createCI_1[{#loop_9.index}].rs.body.$.id}               | reference-unknown-node
 			sendReport_1  | {#loop_1.item.$.id}                                       | reference-outside-loop
+			sendReport_1  | {#loop_1.item}                                            | reference-outside-loop
 			getTickets_1  | {#loop_1.index}                                           | reference-outside-loop
 			sendReport_1  | {#getTickets_1.rs.body.$.result[{#loop_1.index}].id}      | reference-outside-loop
 			sendReport_1  | {#createCI_1.rs.body.$.id}                                | round-selector-count
@@ -83,7 +84,8 @@ class ReferenceRulesTest {
 			closeTicket_1 | {#createCI_1[*].rs.body.$.id}                             | round-selector-count
 			createCI_1    | {#getTickets_1.body.$.id}                                 | invalid-reference
 			createCI_1    | {#getTickets_1.rs.body.id}                                | invalid-reference
-			createCI_1    | {#getTickets_1.rs.header}                                 | invalid-reference
+			createCI_1    | {#getTickets_1.rs.header.Date}                            | invalid-reference
+			createCI_1    | {#loop_1.item.id}                                         | invalid-reference
 			createCI_1    | {#getTickets_1.rs.body.$.a b}                             | invalid-reference
 			createCI_1    | {#getTickets_1.rs.body.$.id                               | invalid-reference
 			createCI_1    | {#webhook.path.$.id}                                      | invalid-reference
@@ -99,11 +101,12 @@ class ReferenceRulesTest {
 
 	/** The reader is after the LOOP of {@code createCI_1}. The last text is an expression. */
 	@Test
-	void examineGivesNoErrorWhenAReferenceToAFullBodyHasNoPath() {
+	void examineGivesNoErrorWhenAReferenceHasNoPath() {
 		ObjectNode workflow = WorkflowFixture.withEachBlock();
 		WorkflowFixture.setRequestBody(workflow, "sendReport_1", """
 				[ "{#getTickets_1.rs.body}", "Tickets: {#getTickets_1.rs.body?}", "{#getTickets_1.rq.body}",
-				  "{#createCI_1[*].rs.body}", "{#webhook.body}",
+				  "{#createCI_1[*].rs.body}", "{#webhook.body}", "{#getTickets_1.rs.header}", "{#getTickets_1.rq.path}",
+				  "{#getTickets_1.rq.query}", "{#getTickets_1.rq.header}", "{#webhook.query}", "{#webhook.header}",
 				  { "$oc_expr": "{#getTickets_1.rs.body} exists && length({#webhook.body}) > 0" } ]
 				""");
 
@@ -132,11 +135,11 @@ class ReferenceRulesTest {
 		WorkflowFixture.setRequestBody(workflow, "closeTicket_1", """
 				[ "{#loop_1.item.$.id}", "Round {#loop_1.index}", "{#createCI_1.rs.body.$.id?}",
 				  "{#skipTicket_1.rs.body.$.id?}", "{#getTickets_1.rs.body.$.result[{#loop_1.index}].id}",
-				  "{#notify_1.rs.body.$.id}" ]
+				  "{#loop_1.item}", { "$oc_expr": "{#loop_1.item} exists" }, "{#notify_1.rs.body.$.id}" ]
 				""");
 
 		assertThat(errorsOf(workflow)).containsExactly(
-				new Found("closeTicket_1", "/draft/nodes/closeTicket_1/request/body/5", "reference-not-before"));
+				new Found("closeTicket_1", "/draft/nodes/closeTicket_1/request/body/7", "reference-not-before"));
 	}
 
 	/** The reader is {@code request_1}, {@code if_1} or {@code loop_1}, and the workflow has only this node. */

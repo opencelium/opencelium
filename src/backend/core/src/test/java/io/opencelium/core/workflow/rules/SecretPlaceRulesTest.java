@@ -170,7 +170,7 @@ class SecretPlaceRulesTest {
 	/** The header {@code X-Team} holds no secret, but no reference reads a header of this node. */
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{#sendMessage_1.rq.header.$.Authorization}", "{#sendMessage_1.rq.header.$.Authorization?}",
-			"{#sendMessage_1.rq.header.$['authorization']}", "{#sendMessage_1.rq.header.$}",
+			"{#sendMessage_1.rq.header.$['authorization']}", "{#sendMessage_1.rq.header.$}", "{#sendMessage_1.rq.header}",
 			"{#sendMessage_1.rq.header.$..*}", "{#sendMessage_1.rq.header.$['X-Team']}",
 			"The team {#global.team} has {#sendMessage_1.rq.header.$.Authorization}" })
 	void examineGivesAnErrorAtTheTextWhenAReferenceReadsTheHeadersOfANodeWithASecret(String text) {

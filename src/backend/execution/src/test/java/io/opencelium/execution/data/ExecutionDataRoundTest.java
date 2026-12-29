@@ -80,6 +80,15 @@ class ExecutionDataRoundTest {
 						run.ask("createCI_1", List.of(round), "{#loop_1.index}")));
 	}
 
+	@ParameterizedTest(name = "round {0}")
+	@CsvSource(delimiter = '|', value = { "0 | {\"id\":4711}", "1 | \"eth1\"" })
+	void answerGivesTheFullElementOfTheOwnRoundWhenTheReferenceHasNoPath(int round, String element) {
+		RunFixture run = run(Map.of("createCI_1", List.of("{#loop_1.item}"))).loopStarts("loop_1", List.of(),
+				"[{\"id\": 4711}, \"eth1\"]");
+
+		assertValue(element, run.ask("createCI_1", List.of(round), "{#loop_1.item}"));
+	}
+
 	/** The element is the one of round 1, and round 0 has another element. */
 	@ParameterizedTest(name = "{1} of {0}")
 	@CsvSource(delimiter = '|',

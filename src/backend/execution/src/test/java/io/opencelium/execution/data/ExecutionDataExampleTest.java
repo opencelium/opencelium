@@ -84,6 +84,7 @@ class ExecutionDataExampleTest {
 			TOKEN,
 			"{#raw_1.rq.header.$.Authorization}",
 			"{#raw_1.rq.header.$.Accept}",
+			"{#raw_1.rq.header}",
 			"{#raw_1.rq.body.$.id}");
 
 	private static final List<String> QUESTIONS_IN_ROUND_1 = List.of(
@@ -174,6 +175,7 @@ class ExecutionDataExampleTest {
 				() -> assertEquals("secret", answers.get("{#global.token}")),
 				() -> assertEquals("secret-in-request", answers.get("{#raw_1.rq.header.$.Authorization}")),
 				() -> assertEquals("secret-in-request", answers.get("{#raw_1.rq.header.$.Accept}")),
+				() -> assertEquals("secret-in-request", answers.get("{#raw_1.rq.header}")),
 				() -> assertEquals("42", answers.get("{#raw_1.rq.body.$.id}")),
 				() -> assertFalse(answers.toString().contains(plaintext), "the plaintext in the output"),
 				() -> assertEquals("102", answers.get("{#loop_1.item.$.id}")),
