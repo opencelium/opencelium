@@ -31,6 +31,8 @@ enum ScheduleError {
 
 	private static final String ERRORS_FIELD = "errors";
 
+	private static final String KEYS_FIELD = "keys";
+
 	private final HttpStatus status;
 
 	private final String code;
@@ -50,6 +52,12 @@ enum ScheduleError {
 	ResponseEntity<ProblemDetail> responseWithErrors(List<FieldError> errors) {
 		ProblemDetail problem = problem();
 		problem.setProperty(ERRORS_FIELD, ScheduleErrors.of(errors).errors());
+		return ResponseEntity.status(status).body(problem);
+	}
+
+	ResponseEntity<ProblemDetail> responseWithKeys(List<String> keys) {
+		ProblemDetail problem = problem();
+		problem.setProperty(KEYS_FIELD, keys);
 		return ResponseEntity.status(status).body(problem);
 	}
 

@@ -528,6 +528,20 @@ class ScheduleAccessIntegrationTest {
 		assertThat(scheduleDocuments()).as("the stored schedules").isEqualTo(before);
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@EnumSource(names = { "SWITCH_LIST", "DELETE_LIST" })
+	void writeGivesScheduleNotFoundForTheUnknownKeyOfAListWhenTheSenderIsLocked(ScheduleWrite write) {
+		LoggedInUser owner = aMember();
+		String key = aScheduleOf(owner, aWorkflowOf(owner));
+		List<Document> before = scheduleDocuments();
+		change(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), owner, LOCK);
+
+		MvcTestResult response = write.send(mvc, owner.sessionJwt(), key, "7c20e1");
+
+		write.assertRefused(response, HttpStatus.NOT_FOUND, SCHEDULE_NOT_FOUND, "7c20e1");
+		assertThat(scheduleDocuments()).as("the stored schedules").isEqualTo(before);
+	}
+
 	@ParameterizedTest(name = "{0}, the sender is the owner: {1}")
 	@MethodSource("writesOfTheOwnerAndOfAnEditor")
 	void writeGivesAccessDeniedAndChangesNothingWhenTheSenderIsLockedBeforeTheWrite(ScheduleWrite write,

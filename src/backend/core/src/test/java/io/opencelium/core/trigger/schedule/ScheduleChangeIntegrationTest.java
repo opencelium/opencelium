@@ -300,6 +300,25 @@ class ScheduleChangeIntegrationTest {
 		assertThat(read(owner, key)).containsEntry("enabled", true).containsEntry("nextRunAt", "2030-01-02T02:06:00Z");
 	}
 
+	/// February 29 is a Sunday in 2032, and then not before 2060. The session JWT of the owner expires before the change,
+	/// so another OpenCelium user logs in.
+	@Test
+	void changeGivesNoNextTimeWhenTheStoredRuleHasNoTimeInTheNext10YearsAnyMore() {
+		LoggedInUser owner = aMember();
+		String workflow = aWorkflowInBerlinOf(owner);
+		assertThat(WorkflowRequests.share(mvc, owner.sessionJwt(), workflow,
+				InvokerRequests.shareWithEveryoneBody("edit")))
+			.as("the share of the workflow").hasStatusOk();
+		String key = aScheduleOf(owner, workflow, "0 0 8 29 2 SUN", false);
+		CLOCK.set(Instant.parse("2032-03-01T00:00:00Z"));
+		LoggedInUser editor = aMember();
+
+		MvcTestResult change = change(editor, key, "{\"enabled\": true}");
+
+		assertThat(change).as("the change").hasStatusOk();
+		assertThat(read(editor, key)).containsEntry("enabled", true).containsEntry("nextRunAt", null);
+	}
+
 	@Test
 	void changeGivesNoNextTimeWhenTheCronRuleOfAScheduleThatIsOffChanges() {
 		LoggedInUser owner = aMember();

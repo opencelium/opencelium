@@ -13,12 +13,12 @@ import io.opencelium.core.auth.UserPrincipal;
 public interface WorkflowsForTriggers {
 
 	/// Empty for an unknown key and for no access: the caller must not tell the 2 cases apart. An access level below
-	/// `needed` throws the refusal of the access control, which the caller must not catch. Above `VIEW`, the
-	/// self-host mode also reads the sender from the database. Ask again directly before a write.
+	/// `needed` throws the refusal of the access control, which the caller must not catch. Above `VIEW`, a deleted and
+	/// a locked sender also get an exception in the self-host mode. Ask again directly before a write.
 	Optional<WorkflowForTrigger> find(UserPrincipal sender, String key, AccessLevel needed);
 
-	/// Before it gives `Permitted`, this examines the sender the same as [#find], with the same exceptions for a
-	/// deleted and a locked sender. Ask again directly before a write.
+	/// Only above `VIEW`, this examines the sender before it gives `Permitted`, with the same exceptions as [#find] for
+	/// a deleted and a locked sender. Ask again directly before a write.
 	WorkflowsByKey findByKeys(UserPrincipal sender, Collection<String> keys, AccessLevel needed);
 
 	/// Only for a read: each access level counts, also `VIEW`, and nothing examines if the sender still exists. The rule

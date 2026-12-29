@@ -15,19 +15,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** SCH-01 for the list, SCH-02 for the list. **Status:** done
 
 ## Task 4: feat(core): change, switch and delete schedules
-- **Criteria:** SCH-04, SCH-03 for a change. The test that no run starts is in task 6.
-- **Read:** plan: Interfaces and contracts (the collections), Test strategy, Risks; architecture: decisions 19, 23, 40, 56
-- **Function:** An OpenCelium user with `edit` changes a schedule, and switches or deletes 1 schedule or many. 1 application log line shows each such request.
-- **Tests:** `ScheduleChangeIntegrationTest`, `ScheduleSwitchIntegrationTest`, `ScheduleDeleteIntegrationTest`, `ScheduleLogIntegrationTest` (full application); `ScheduleKeysTest` (unit)
-- **Hand test:**
-  1. Change the cron rule of a schedule, and read it.
-  2. Switch 2 schedules off with 1 request, and read them.
-  3. Delete these 2 schedules and an unknown schedule key with 1 request.
-  4. Send the request again without the unknown schedule key.
-  5. The next times change, and then they are `null`. The first delete gives 404, and the second one gives 204.
-- **Size:** approximately 550 lines. The change, the switch and the delete share the examination of the access and the application log line.
-- **Depends on:** task 2
-- **Status:** in work
+- **Criteria:** SCH-04 without the runs, SCH-03 for a change. **Status:** done
 
 ## Task 5: feat(core): switch schedules off when a workflow gets a new owner
 - **Criteria:** SCH-05
