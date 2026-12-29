@@ -283,7 +283,7 @@ In `self-host` mode there is exactly one tenant, with one static MongoDB connect
 
 **The current tenant** is the tenant for which a request or a background task runs (decision 15). Only the tenant runner binds it, for 1 task, in a scoped value. The request filter gives the tenant runner the tenant ID of the authenticated principal, from the principal contract. A background task gives the tenant runner the tenant ID of the record that starts the task. The task decorator carries the bound tenant to a task on another thread. In the self-host mode the same path binds `self-host-tenant`.
 
-A **tenant document** belongs to exactly 1 tenant and holds its ID in the field `tenantId`. The tenant-document access of `core.tenant` is the 1 path from a repository to its tenant documents. It applies the tenant limit to each operation, and an operation without a current tenant stops. The **data of the installation** belongs to no tenant (decision 20). Examples are the tenant catalog, the system DEK, the signing key, the installation settings, the secrets of the installation, and the list of the tenants with waiting runs.
+A **tenant document** belongs to exactly 1 tenant and holds its ID in the field `tenantId`. The tenant-document access of `core.tenant` is the 1 path from a repository to its tenant documents. It applies the tenant limit to each operation, and an operation without a current tenant stops. The **data of the installation** belongs to no tenant (decision 20). Examples are the tenant catalog, the system DEK, the signing key, the installation settings, the secrets of the installation, the list of the tenants with waiting runs, and the tenant of each webhook key (decision 84).
 
 The log line of a task shows the tenant of the task through the MDC key `tenant`. In the self-host mode each application log line shows `self-host-tenant` ([6.4](#64-configuration-placement)).
 
@@ -314,7 +314,7 @@ A secret is kept in the database, but encrypted through the secret provider SPI.
 - Plaintext is only in memory, only at the moment of use. The code does not cache plaintext.
 - No API returns a secret value. A write endpoint accepts a value, and its response shows masked output. A read endpoint returns masked output. A lost credential is entered again. It is not recovered.
 
-**The 3 exceptions.** The setup response of TOTP shows a new TOTP secret 1 time, and the confirm response shows the new recovery codes 1 time. No other response shows them (decision 34). The response to the make of an OpenCelium user and to a password reset shows a generated password 1 time (decision 57). An accepted address of a connector can show a text that became a secret after the acceptance (decision 50).
+**The 4 exceptions.** The setup response of TOTP shows a new TOTP secret 1 time, and the confirm response shows the new recovery codes 1 time. No other response shows them (decision 34). The response to the make of an OpenCelium user and to a password reset shows a generated password 1 time (decision 57). An accepted address of a connector can show a text that became a secret after the acceptance (decision 50). The response that gives a webhook a new access key shows it 1 time, and core keeps only a hash of it ([workflows-webhooks spec](specs/workflows-webhooks/spec.md)).
 
 **3. Not 1 and not 2?** Then: **runtime setting (database).**
 
@@ -626,6 +626,7 @@ Each record has its own file in the folder [`decisions/`](decisions/) and a row 
 | 81 | [The scripts in QuickJS have their own platform threads and their own part of the memory budget](decisions/081-scripts-quickjs-own-platform-threads-memory.md) |
 | 82 | [A run waits as its run record, and core makes the job message at the turn](decisions/082-run-waits-run-record-job-message-turn.md) |
 | 83 | [The tenant-document access makes the indexes of a collection in the database of each tenant](decisions/083-tenant-document-access-makes-indexes.md) |
+| 84 | [Core finds the tenant of a webhook call from a record of the installation](decisions/084-tenant-webhook-call-record-installation.md) |
 
 ### Open decisions
 
@@ -644,7 +645,7 @@ These decisions are open on purpose. The first feature that needs one closes it,
 - **The addresses that a request of a connector can reach.** Core sends the test request and the authentication steps of a connector to addresses that an OpenCelium user gives. The response to a connector test gives the status code and the time of each request. No decision limits these addresses, for example an address of the network of core in the cloud mode. With a proxy, core connects only to the proxy, so a limit must also examine the proxy URL (decision 52).
 - **The place of the value of a step item.** For a request of core, the connector session keeps the value of a step item with a `lifetime` (decisions 53, 54). For a run, the engine keeps the value only for that run (decision 73). No decision gives a place that keeps the value for more than 1 run.
 - **The size limit of a response body at an execution.** A connector test reads 10 MB or less of a response body, a fixed value (decision 49). For an execution, an installation setting gives the limit (decision 69). A response above the limit gives a failed request (decision 76). No decision limits all data of 1 run in memory (decision 69).
-- **The execution engine.** The document of its architecture lists its open decisions ([section 17](execution-engine-arch.md#17-open-decisions)). Examples are the script service of the cloud mode and the start of a run by a webhook.
+- **The execution engine.** The document of its architecture lists its open decisions ([section 17](execution-engine-arch.md#17-open-decisions)). An example is the script service of the cloud mode.
 
 ## 8. Glossary
 
@@ -672,6 +673,7 @@ These decisions are open on purpose. The first feature that needs one closes it,
 | **Job message** | The self-contained data of 1 run that core gives to the engine 1 time: the workflow snapshot, the data of its connectors with their secrets, the global variables, the start data and the limits (decision 73). |
 | **Event** | A message that a worker sends back to core. Examples: a block of reports, a variable update, a heartbeat, an audit record. |
 | **Schedule** | A cron rule with a name that starts the runs of 1 workflow. It has the access of its workflow. |
+| **Webhook** | An endpoint with an access key through which another system starts the runs of 1 workflow. It has the access of its workflow. |
 | **Trigger** | The reason why a run begins: an OpenCelium user, a schedule or a webhook. |
 | **Run queue** | The runs of a tenant that wait for their turn. Core makes the job message of a run only at its turn (decision 82). |
 | **Dispatch** | The work of core at the turn of a run. Core examines the workflow, gathers the data and gives the job message to the engine. |

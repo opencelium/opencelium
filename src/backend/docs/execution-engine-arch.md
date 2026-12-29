@@ -739,7 +739,6 @@ A planned stop of the application waits for the open requests and writes the jou
 These decisions are open on purpose. The first feature that needs one closes it.
 
 - **The addresses that a request can reach.** In the cloud mode, a request must not reach the network of the installation. Examples are a loopback address, a private IP address and the metadata address of a cloud. The rule must apply to each request of the engine and of a connector test, not only to a raw request node. It must examine the IP address at the moment of the HTTP connection, and the proxy URL. A self-host installation sends requests to its own network on purpose.
-- **The start of a run by a webhook:** the access levels, the secret of a webhook, and the storage of the start data of a run that waits.
 - **A kept value of an authentication step for more than 1 run.** Some external systems limit the number of tokens.
 - **The facts of a run as values,** for example its start time and the start time of the last successful run. Their reference must start with a word that no node can have as its alias.
 - **The script service of the cloud mode** (decision 80): its program, for example Node.js or GraalVM, the setting with its address, and the isolation of 2 tenants in it. These points are open too: how a worker knows its script engine, how core and a worker prove their identity to the script service, and the place of its program outside the 4 modules. The build rules on an HTTP client and on key material ([6.9](architecture.md#69-build-checks)) apply to its client.

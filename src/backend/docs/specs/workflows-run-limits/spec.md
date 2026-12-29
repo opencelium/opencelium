@@ -25,7 +25,7 @@ A run waits in the **run queue** of its tenant. At its **turn**, the dispatch st
 
 - Each other start gets 201 and the run record with `waiting`, without a wait for a place.
 - A skipped start keeps no run record, because the sender sees the response. The same applies to a start with 429 (assumption). The text of a 429 names the setting and the limit. When the 2 limits are reached, it names the setting of the tenant (assumption).
-- Only the run record waits, with the workflow, the sender and the time. It holds no job message, because 1,000 job messages are too large to keep.
+- The run record waits, with the workflow, the sender and the time. The start data of a call waits next to it (workflows-webhooks spec). Core keeps no job message, because 1,000 job messages are too large to keep.
 - During the wait, `workflow.revision` is `null`, and `workflow.name` is the name at the start (assumption). The run record shows no reason of the wait and no position (assumption).
 
 **The turn.** Core does the checks and gathers the data of the workflows-run-start spec at the turn. Thus the run uses the last saved version of the workflow, and the access levels and the settings of that moment. Only a read of the run record shows an error.
