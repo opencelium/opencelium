@@ -13,14 +13,6 @@ import io.opencelium.core.monitoring.RunService;
 import io.opencelium.core.monitoring.RunView;
 import io.opencelium.core.user.UsernameLookup;
 
-/**
- * Stops a run. The run record gets the stop first, and then the transport gives it to the engine. So each run that the
- * engine stops for an OpenCelium user names this OpenCelium user, and a stop that the database refuses has no effect.
- * <p>
- * The engine of another core instance can have the run, or core gives the run to the engine only later in its turn. This
- * call of the transport then has no effect, and the {@link RunWatch} of the instance with the run finds the stop in the run
- * record. The call also has no effect for a run that waited for its turn: the run record has the end of this run already.
- */
 @Service
 final class WatchedRunStopService implements RunStopService {
 
@@ -45,6 +37,9 @@ final class WatchedRunStopService implements RunStopService {
 		if (stopped.isEmpty()) {
 			return new RunStopResult.Ended();
 		}
+		// Also for a second stop, because the engine possibly did not get the first one. The call has no effect when
+		// the engine here does not have the run, or not yet: the watch of the process with the run finds the stop in
+		// the run record.
 		transport.stop(run);
 		return new RunStopResult.Accepted(stopped.get());
 	}

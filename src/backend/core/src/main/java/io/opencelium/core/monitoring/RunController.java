@@ -18,15 +18,6 @@ import org.springframework.web.bind.annotation.RestController;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiPath;
 
-/**
- * The endpoint of the read of a run record. It makes 1 call of {@link RunService}, which holds the rules, and changes the
- * result into a response. A session JWT is sufficient, and the access level {@code view} on the workflow of the run is
- * necessary. The read has no refused access level: {@code view} is the lowest one, and without an access level the run does
- * not exist for the OpenCelium user.
- * <p>
- * An unexpected error gets the error {@code read-failed}. The log line holds only the class of the exception, because its
- * text can hold a value of the database.
- */
 @RestController
 @Tag(name = "Runs", description = "The run records of the workflows. A run record shows the state of a run and of each"
 		+ " of its nodes, and the reasons of a failed run.")
@@ -86,6 +77,7 @@ class RunController {
 				.orElseGet(RunReadError.NOT_FOUND::response);
 		}
 		catch (RuntimeException failure) {
+			// Only the class: the text of the exception can hold a value of the database.
 			log.error("The read of a run failed with an exception of the class " + failure.getClass().getName() + ".");
 			return RunReadError.READ_FAILED.response();
 		}

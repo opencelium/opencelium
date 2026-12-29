@@ -28,13 +28,6 @@ import io.opencelium.core.variables.runs.RunGlobalVariable;
 import io.opencelium.core.workflow.ConnectorUse;
 import io.opencelium.core.workflow.WorkflowForStart;
 
-/**
- * Makes the job message of a run: it gathers the data that the engine needs, and the seal of the secrets feature makes the
- * bytes for the transport from them. During the seal, that feature also reads each secret of a connector, of a global
- * variable and of the global proxy, and encrypts it for its place in the data, so this class reads nothing from the
- * secret storage. It reads the limits of the run from the installation settings at each call, so a change of a limit
- * applies only to later runs.
- */
 @Service
 class RunJobMessages {
 
@@ -52,21 +45,6 @@ class RunJobMessages {
 		this.seal = seal;
 	}
 
-	/**
-	 * @param run         the run ID
-	 * @param workflow    the workflow of the current tenant, which passed the checks at the turn
-	 * @param checked     the result of these checks without an error: the connectors and the global variables of the nodes,
-	 *                    and the global proxy for the raw request nodes
-	 * @param startedBy   who started the run; the job message has the kind only
-	 * @param startBefore the latest start time, exactly as the run record has it
-	 * @return the bytes for the transport
-	 * @throws io.opencelium.core.secrets.run.JobMessageTooLargeException when the data of the run is above the limit
-	 * @throws SecretNotReadableException                                 when a secret of the run does not exist or does
-	 *                                                                    not decrypt; the log then has 1 warning that
-	 *                                                                    names the connector, the global variable or the
-	 *                                                                    global proxy with the secret
-	 * @throws IllegalStateException                                      when the value of a setting is unreadable
-	 */
 	byte[] make(String run, WorkflowForStart workflow, RunCheckResult checked, StartedBy startedBy,
 			Instant startBefore) {
 		return seal.seal(run, secrets -> {
@@ -82,12 +60,6 @@ class RunJobMessages {
 		});
 	}
 
-	/**
-	 * The data of the connector with the ciphertext of each secret. 2 connectors with 1 proxy get 2 ciphertexts.
-	 * <p>
-	 * The first secret that core cannot read ends the turn, and the warning tells the operator where to give a value again.
-	 * It names the proxy too, because the password can be the one of the global proxy.
-	 */
 	private static ConnectorData withCiphertexts(String run, String key, RunConnector.Usable connector,
 			RunSecrets secrets) {
 		Map<String, String> ciphertexts = new HashMap<>();
@@ -112,7 +84,6 @@ class RunJobMessages {
 				data.timeoutSeconds(), data.tlsCertificateCheck(), proxy, ciphertexts);
 	}
 
-	/** The data of the global variable, with the ciphertext in place of the value for a secret one. */
 	private static GlobalVariableData withCiphertext(String run, String name, RunGlobalVariable.Usable variable,
 			RunSecrets secrets) {
 		if (variable.secret() == null) {
@@ -129,12 +100,6 @@ class RunJobMessages {
 		}
 	}
 
-	/**
-	 * The global proxy for the raw request nodes, with the ciphertext of its password. A connector that goes through the
-	 * same proxy has a ciphertext of its own.
-	 *
-	 * @param globalProxy {@code null} for a run without it
-	 */
 	private static ProxyData withCiphertext(String run, ProxyForRun globalProxy, RunSecrets secrets) {
 		if (globalProxy == null || globalProxy.password() == null) {
 			return globalProxy == null ? null : globalProxy.proxy();
@@ -153,7 +118,7 @@ class RunJobMessages {
 		return new ProxyData(proxy.url(), proxy.username(), ciphertext, proxy.noProxyHosts());
 	}
 
-	/** Tells the operator where to give a value again. The text of the exception holds no secret. */
+	/** The text of the exception holds no secret and no secret ID. */
 	private static void warn(String run, String secret, SecretNotReadableException notReadable) {
 		log.warn("The run " + run + " failed at its turn: core cannot read " + secret + ". "
 				+ notReadable.getMessage());
