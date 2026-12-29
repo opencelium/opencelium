@@ -8,16 +8,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
-/**
- * The JSON form of the read form of 1 global variable, as the body of a response. Each field is in the body, also a
- * field with {@code null}. The revision number is not in the body: the header {@code ETag} gives it.
- *
- * @param description the description, or {@code null}
- * @param workflows   the workflow keys of the workflow limit, or {@code null} when each workflow can use the global
- *                    variable
- * @param addresses   the addresses of the secret, or {@code null} for a global variable that is not secret
- * @param owner       the username of the owner, or {@code null} when the owner does not exist any more
- */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(name = "GlobalVariable", description = "The read form of a global variable. Each field is in the body, also a"
 		+ " field with null.")
@@ -49,10 +39,7 @@ public record GlobalVariableResponse(@Schema(description = "The global variable 
 					variable.access().name().toLowerCase(Locale.ROOT)));
 	}
 
-	/**
-	 * Without the name, the value, the description, the workflow limit, the addresses and the owner: Spring writes the
-	 * body of a response to the log.
-	 */
+	/** Without a name or a value: Spring writes the body of a response to the log. */
 	@Override
 	public String toString() {
 		return "GlobalVariableResponse[key=" + key + ", access=" + access + "]";

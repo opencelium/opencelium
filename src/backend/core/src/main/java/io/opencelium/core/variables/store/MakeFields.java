@@ -12,18 +12,7 @@ import io.opencelium.core.variables.shared.FieldRules;
 import io.opencelium.core.variables.shared.GlobalVariableBody;
 import io.opencelium.core.variables.shared.WorkflowLimitRules;
 
-/**
- * The examined fields of the body of a make. A field that breaks a rule is in {@code errors}, so that 1 response names
- * each of them, and the other components are correct only without an error.
- *
- * @param value       the value, a JSON value; {@code null} for a JSON {@code null}. For a secret global variable, the
- *                    text of the new secret
- * @param description the description; {@code null} when the body gives none
- * @param workflows   the workflow keys of the workflow limit, not examined for the access of the owner; {@code null} when
- *                    each workflow can use the global variable
- * @param addresses   the addresses that a request can send the secret to, each as {@code scheme://host:port};
- *                    {@code null} for a global variable that is not secret
- */
+/** The other components are correct only while {@code errors} is empty. */
 record MakeFields(List<FieldError> errors, String name, Object value, String description, List<String> workflows,
 		boolean secret, List<String> addresses) {
 
@@ -31,17 +20,13 @@ record MakeFields(List<FieldError> errors, String name, Object value, String des
 		errors = List.copyOf(errors);
 	}
 
-	/**
-	 * The field {@code secret} selects the rules of the value and of the addresses, so an incorrect {@code secret} leaves
-	 * these 2 fields without an examination. A value that is {@code null} can be a correct value, so only a body without
-	 * the field has no value.
-	 */
 	static MakeFields examine(GlobalVariableBody body) {
 		Map<String, Object> fields = body.fields();
 		List<FieldError> errors = new ArrayList<>();
 		String name = FieldRules.name(fields.get(FieldRules.NAME), errors);
 		Optional<Boolean> secret = FieldRules.secret(fields.get(FieldRules.SECRET), errors);
 		Object value = fields.get(FieldRules.VALUE);
+		// Not a check for null: a JSON null can be a correct value, and only a body without the field has none.
 		if (fields.containsKey(FieldRules.VALUE)) {
 			secret.ifPresent(isSecret -> FieldRules.value(value, isSecret, errors));
 		}

@@ -18,15 +18,10 @@ import io.opencelium.execution.path.InvokerPath;
 import io.opencelium.execution.path.PathSource;
 import io.opencelium.execution.reference.ReferencePath;
 
-/**
- * The facts of the global variables that the nodes of a workflow name, for the check of the workflow. The name
- * {@code variables::workflows} opens only this class and {@link VariableFacts} to the workflow feature.
- */
 @NamedInterface(name = "workflows", propagate = false)
 @Service
 public final class GlobalVariableFacts {
 
-	/** The path of a reference to the full value, which each global variable has. */
 	private static final String FULL_VALUE = "$";
 
 	private static final VariableFacts UNKNOWN_NAME = new VariableFacts(false, false, false, Set.of());
@@ -38,14 +33,9 @@ public final class GlobalVariableFacts {
 	}
 
 	/**
-	 * Gives the facts of each name for the sender and the workflow of the check. A name is case-sensitive. The operation
-	 * examines only a path that names 1 place and that has no index of a LOOP, and it decrypts no secret. The read is 1
-	 * query for all names, and it leaves the values in the database when no path goes into a value. It examines 1 value at
-	 * a time and keeps none, because a workflow can name so many large values that they do not fit into the memory. For the
-	 * same reason, it keeps no stored address: the facts of all secrets hold the texts of the given addresses.
-	 *
-	 * @param workflowKey the key of the workflow; {@code null} for the make of a workflow, which has no workflow key yet,
-	 *                    so each workflow limit refuses it
+	 * Keeps no value and no stored address, because a workflow can name more of them than the memory can hold: the
+	 * facts hold only addresses and paths that the caller gave. {@code workflowKey} is {@code null} for a workflow that
+	 * has no key yet.
 	 */
 	public Map<String, VariableFacts> factsOf(UserPrincipal sender, String workflowKey,
 			Map<String, Set<ReferencePath>> pathsByName, Set<String> addresses) {
@@ -63,7 +53,6 @@ public final class GlobalVariableFacts {
 		return Collections.unmodifiableMap(facts);
 	}
 
-	/** @param givenAddresses each given address by an equal text, for the change of a stored address into the given one */
 	private static VariableFacts factsOf(GlobalVariableForCheck variable, Set<ReferencePath> paths,
 			Map<String, String> givenAddresses) {
 		if (!variable.usable()) {
@@ -82,9 +71,8 @@ public final class GlobalVariableFacts {
 	}
 
 	/**
-	 * Only a round of a LOOP gives the number of an index, so a path with an index is not examined. The value of a secret
-	 * global variable is a text, in which only the path of the full value finds something. This is the same for the
-	 * {@code null} that stands for it here.
+	 * Only a round of a LOOP gives the number of an index, so a path with an index is not examined. A secret has the
+	 * value {@code null} here. It gives the same result as its text: only the path of the full value finds something.
 	 */
 	private static boolean findsNothing(ReferencePath path, Object value) {
 		return path.indexLoops().isEmpty() && new InvokerPath(PathSource.BODY, path.text()).findsNothingIn(value);

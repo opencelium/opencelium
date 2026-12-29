@@ -10,17 +10,6 @@ import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.authz.StoredAclMapping;
 
-/**
- * The fields of a stored global variable that the check of a workflow and a run need. A read of these fields leaves the
- * description in the database, and also the value when no path of a reference goes into it.
- *
- * @param workflows   the workflow keys of the workflow limit; {@code null} when each workflow can use the global variable
- * @param secret      the secret reference of the value of a secret global variable; {@code null} for one that is not secret
- * @param addresses   the addresses that a request can send the secret to, each as {@code scheme://host:port}; empty for
- *                    a global variable that is not secret
- * @param storedValue the value in the stored form of a JSON value; {@code null} for a JSON {@code null}, for a secret
- *                    global variable, and for a read without the values
- */
 record GlobalVariableSummary(String name, AccessRule rule, List<String> workflows, SecretReference secret,
 		List<String> addresses, Object storedValue) {
 
@@ -47,18 +36,12 @@ record GlobalVariableSummary(String name, AccessRule rule, List<String> workflow
 				fields.get(GlobalVariableDocument.VALUE));
 	}
 
-	/**
-	 * @param workflowKey the key of a workflow; {@code null} for a workflow that has no key yet, which is in no workflow
-	 *                    limit
-	 */
+	/** {@code null} is a workflow that has no key yet, which is in no workflow limit. */
 	boolean permits(String workflowKey) {
 		return workflows == null || workflowKey != null && workflows.contains(workflowKey);
 	}
 
-	/**
-	 * Without the name, the value, the owner, the ACL entries, the workflow limit, the secret reference and the addresses: a
-	 * log line can show the text of a record.
-	 */
+	/** Without the name, the value and the secret reference: a log line can show the text of a record. */
 	@Override
 	public String toString() {
 		return "GlobalVariableSummary[secret=" + (secret != null) + "]";

@@ -10,22 +10,8 @@ import org.springframework.data.mongodb.core.mapping.Document;
 import io.opencelium.core.tenant.TenantDocument;
 
 /**
- * A global variable of 1 tenant, a tenant document. The components {@code owner} and {@code acl} have the names of the
- * stored form of the access control, which its query condition uses.
- *
- * @param id          the global variable key: a random value that is unique in the tenant, does not change and gives no
- *                    access
- * @param value       the value, a JSON value; the database holds it in the stored form of {@link StoredValueForm}, and
- *                    it holds no field for a JSON {@code null} and for a secret global variable
- * @param secretId    the ID of the secret of the tenant that is the value of a secret global variable; {@code null} for
- *                    one that is not secret, whose document has no such field
- * @param addresses   the addresses that a request can send the secret to, each as {@code scheme://host:port};
- *                    {@code null} for a global variable that is not secret, whose document has no such field
- * @param description the description, or {@code null}
- * @param workflows   the workflow limit: the keys of the only workflows that can use the global variable, also the key of
- *                    a workflow that was deleted later; {@code null} when each workflow can use it, whose document has no
- *                    such field
- * @param acl         the ACL entries; none while only the owner has access
+ * The components {@code owner} and {@code acl} must have the names of the stored form of the access control, which its
+ * query condition uses.
  */
 @Document(GlobalVariableDocument.COLLECTION)
 record GlobalVariableDocument(@Id String id, String tenantId, String owner, String name, String nameKey,
@@ -72,10 +58,7 @@ record GlobalVariableDocument(@Id String id, String tenantId, String owner, Stri
 		return secretId != null;
 	}
 
-	/**
-	 * Without the name, the value, the secret ID, the addresses, the description, the workflow limit and the ACL entries:
-	 * a log line can show the text of a record.
-	 */
+	/** Without the name, the value and the secret ID: a log line can show the text of a record. */
 	@Override
 	public String toString() {
 		return "GlobalVariableDocument[id=" + id + ", tenantId=" + tenantId + ", owner=" + owner + ", revision="

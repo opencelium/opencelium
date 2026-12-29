@@ -45,21 +45,9 @@ import io.opencelium.core.variables.store.GlobalVariableService;
 import io.opencelium.core.variables.use.UsingWorkflows;
 
 /**
- * The endpoints of the change and of the delete of a global variable. Each makes 1 call of a service, which holds the
- * rules, and changes the result into a response. A session JWT is sufficient. A change takes the header
- * {@code If-Match} with the revision number that the HTTP client read, and a delete takes no such header.
- * <p>
- * An OpenCelium user without an access level on the global variable gets the same response as for a key that no global
- * variable has. An access level that is too low is a refusal of the access control, which the endpoints hand on, so
- * that the access-denied handler of the security chain answers it with the status code 403. The endpoints do not ask for
- * the stored sender: a sender that was deleted after its login keeps its access until its session JWT expires.
- * <p>
- * A delete and a change that make a reference of a workflow incorrect get the status code 409. The response names only
- * the workflows that the OpenCelium user can read, with the access level {@code view} or higher, and it counts the others.
- * <p>
- * An unexpected error of the change gets the error {@code change-failed}. The log line and the response name no value of
- * the body, because the text of an exception can hold one: the log line holds only the class of the exception. A
- * connection that fails during the read of the body is no error of the change, so the servlet container handles it.
+ * The endpoints do not ask for the stored sender. Until its session JWT expires, the role {@code ADMIN} of a deleted,
+ * locked or demoted sender still counts, and so does an ACL entry for everyone. Only the move to a new owner takes the
+ * other access from a deleted sender.
  */
 @RestController
 @Tag(name = "Global variable changes", description = "The change and the delete of a global variable. A change needs"
@@ -83,15 +71,6 @@ class GlobalVariableEditController {
 		this.changes = changes;
 	}
 
-	/**
-	 * The status codes come in this order: 404 and 403 of the access, 428 and 412 of the revision number, 415, 413 and
-	 * 400 of the body, 404 of a new workflow key, 409 of the workflows that use the global variable, and then 409 of the
-	 * name.
-	 *
-	 * @param ifMatch   the header {@code If-Match}; {@code null} for a request without it
-	 * @param mediaType the media type of the body; {@code null} for a request without it
-	 * @param body      the body of the request, which the service reads only after the access and the revision number
-	 */
 	@PatchMapping(KEY_PATH)
 	@Operation(summary = "Change a global variable",
 			description = "Changes 1 field or more of a global variable. A field that the body does not have stays as it"
@@ -163,6 +142,7 @@ class GlobalVariableEditController {
 			throw refused;
 		}
 		catch (RuntimeException failure) {
+			// Only the class: the text of the exception can hold a value of the body.
 			log.error("The change of a global variable failed with an exception of the class "
 					+ failure.getClass().getName() + ".");
 			return GlobalVariableError.CHANGE_FAILED.response();
@@ -211,8 +191,8 @@ class GlobalVariableEditController {
 	}
 
 	/**
-	 * The form of the body of a change in the OpenAPI document; the endpoint reads the body as a map, so that it can
-	 * tell a field with {@code null} from a field that the body does not have.
+	 * Only for the OpenAPI document: the endpoint reads the body as a map, so that it can tell a field with
+	 * {@code null} from a field that the body does not have.
 	 */
 	@Schema(name = "GlobalVariableChange", description = "The fields of a global variable that change, 1 or more. A"
 			+ " field that is not in the body stays as it is. The body has no other field.")

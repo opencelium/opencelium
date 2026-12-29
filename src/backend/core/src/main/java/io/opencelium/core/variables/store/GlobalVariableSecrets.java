@@ -11,10 +11,6 @@ import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
 
-/**
- * The writes of the values of the secret global variables to the secret storage. Each value is 1 secret of the tenant.
- * This class has no operation that reads a secret, because no operation of a global variable needs the plaintext.
- */
 @Component
 class GlobalVariableSecrets {
 
@@ -26,10 +22,6 @@ class GlobalVariableSecrets {
 		this.secrets = secrets;
 	}
 
-	/**
-	 * Keeps the value as 1 new secret of the tenant. The bytes of the value are zeroed after the write, whether the write
-	 * succeeds or fails.
-	 */
 	String keep(TenantId tenant, String value) {
 		byte[] plaintext = value.getBytes(StandardCharsets.UTF_8);
 		try {
@@ -40,13 +32,6 @@ class GlobalVariableSecrets {
 		}
 	}
 
-	/**
-	 * Deletes a secret that no global variable names. A delete that fails does not change the result of the caller: it
-	 * leaves only a ciphertext that nothing reads, and 1 warning. The warning has the global variable key and the class of
-	 * the exception, and neither the secret ID nor the text of the exception, which can hold it.
-	 *
-	 * @param secretId the ID of the secret; {@code null} when there is no secret to delete
-	 */
 	void delete(TenantId tenant, String key, String secretId) {
 		if (secretId == null) {
 			return;
@@ -55,6 +40,8 @@ class GlobalVariableSecrets {
 			secrets.delete(new SecretReference(tenant, secretId));
 		}
 		catch (RuntimeException failure) {
+			// No error for the caller: only a ciphertext stays that nothing reads. The text of the exception can hold
+			// the secret ID.
 			log.warn("The secret storage still has a secret that the global variable " + key
 					+ " does not use, because its delete failed with an exception of the class "
 					+ failure.getClass().getName() + ".");

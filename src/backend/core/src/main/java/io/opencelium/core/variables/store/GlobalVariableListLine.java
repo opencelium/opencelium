@@ -8,8 +8,7 @@ import io.opencelium.core.auth.UserLine;
 import io.opencelium.core.variables.shared.GlobalVariableError;
 
 /**
- * Lets core send only 1 list of the global variables at a time to each OpenCelium user, also with {@code all=true}. A list
- * can hold some megabytes, so a client that opens many lists and stops reading could fill the memory of core.
+ * A list can hold some megabytes, so a client that opens many lists and stops reading could fill the memory of core.
  */
 @Component
 class GlobalVariableListLine implements WebMvcConfigurer {
