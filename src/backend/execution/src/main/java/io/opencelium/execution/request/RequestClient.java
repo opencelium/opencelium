@@ -27,6 +27,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import javax.net.ssl.SSLContext;
@@ -195,6 +196,8 @@ public final class RequestClient implements AutoCloseable {
 
 	private final ScheduledExecutorService timer;
 
+	private final UnaryOperator<Duration> connectionLimit;
+
 	/**
 	 * The client of the application: its timer has 1 daemon platform thread {@code request-time-limit}, which ends when
 	 * it is idle, and it removes the close of a request from its queue when the request ends before its time limit.
@@ -209,8 +212,20 @@ public final class RequestClient implements AutoCloseable {
 	 *                          queue, so that the timer holds no HTTP client after its request
 	 */
 	public RequestClient(EvaluationThreads evaluationThreads, ScheduledExecutorService timer) {
+		// A little less than the time limit, so that an attempt that gets no answer ends with the failure of the
+		// connection, and not with the end of the time limit of the request.
+		this(evaluationThreads, timer, timeLimit -> timeLimit.minus(timeLimit.dividedBy(10)));
+	}
+
+	RequestClient(EvaluationThreads evaluationThreads, ScheduledExecutorService timer,
+			UnaryOperator<Duration> connectionLimit) {
 		this.evaluationThreads = evaluationThreads;
 		this.timer = timer;
+		this.connectionLimit = connectionLimit;
+	}
+
+	Duration connectionLimitOf(Duration timeLimit) {
+		return timeLimit;
 	}
 
 	private static ScheduledExecutorService timeLimitTimer() {
@@ -444,20 +459,19 @@ public final class RequestClient implements AutoCloseable {
 	}
 
 	/**
-	 * The HTTP client of 1 request. Its connection attempt ends a little before the time limit, so that an attempt that
-	 * gets no answer ends with the failure of the connection, and not with the end of the time limit of the request.
-	 * With the TLS certificate check, it uses the default TLS context of the JVM, which each request shares. Without the
-	 * check, its TLS context accepts each certificate, and it compares no certificate with the host name. With a proxy
-	 * it sends each request to that proxy, it never reads a proxy from the JVM, and it marks the context when the
-	 * request is past the connection step, so that the answer of a proxy that does not open a tunnel is told from an
-	 * answer of the host. The client caches no authentication, except for a proxy with a proxy username: it must read
-	 * the authentication cache of the context to send the proxy credentials with the first request.
+	 * The HTTP client of 1 request. With the TLS certificate check, it uses the default TLS context of the JVM, which
+	 * each request shares. Without the check, its TLS context accepts each certificate, and it compares no certificate
+	 * with the host name. With a proxy it sends each request to that proxy, it never reads a proxy from the JVM, and it
+	 * marks the context when the request is past the connection step, so that the answer of a proxy that does not open
+	 * a tunnel is told from an answer of the host. The client caches no authentication, except for a proxy with a proxy
+	 * username: it must read the authentication cache of the context to send the proxy credentials with the first
+	 * request.
 	 */
-	private static CloseableHttpClient httpClientOf(RequestLimits limits, ProxyRoute proxy) {
+	private CloseableHttpClient httpClientOf(RequestLimits limits, ProxyRoute proxy) {
 		Duration timeLimit = limits.timeout();
 		PoolingHttpClientConnectionManagerBuilder connections = PoolingHttpClientConnectionManagerBuilder.create()
 			.setDefaultConnectionConfig(ConnectionConfig.custom()
-				.setConnectTimeout(Timeout.of(timeLimit.minus(timeLimit.dividedBy(10))))
+				.setConnectTimeout(Timeout.of(connectionLimitOf(timeLimit)))
 				.setSocketTimeout(Timeout.of(timeLimit))
 				.build());
 		connections.setTlsSocketStrategy(limits.tlsCertificateCheck() ? new DefaultClientTlsStrategy(defaultContext())

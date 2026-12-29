@@ -76,13 +76,6 @@ class RequestClientLimitsTest {
 	 */
 	private static final RequestLimits LIMITS = new RequestLimits(Duration.ofSeconds(10), true, SIZE_LIMIT);
 
-	/**
-	 * The limits of the test of a TLS handshake without an answer: the connection attempt ends at 3.6 seconds, 400 ms
-	 * before the time limit, and before {@link #LONGEST_SEND}.
-	 */
-	private static final RequestLimits HANDSHAKE_TIME_LIMIT = new RequestLimits(Duration.ofSeconds(4), true,
-			10L * 1024 * 1024);
-
 	/** {@link #LIMITS} with the TLS certificate check off. */
 	private static final RequestLimits NO_TLS_CHECK = new RequestLimits(Duration.ofSeconds(10), false, SIZE_LIMIT);
 
@@ -216,29 +209,29 @@ class RequestClientLimitsTest {
 	}
 
 	/**
-	 * The server accepts the TCP connection and sends no byte of the TLS handshake. The connection was not made, so the
-	 * reason is {@code NO_CONNECTION}, and the send ends in the time limit. A first send with TLS loads the TLS classes
-	 * and the trust store, so that their first load does not use the time between the connection attempt and the time
-	 * limit.
+	 * The server accepts the TCP connection and sends no byte of the TLS handshake, so no connection was made. The time
+	 * limit is far above the limit of the connection attempt: an attempt that starts late on a busy computer must not
+	 * end after it, because the reason is then {@code TIMEOUT}.
 	 */
 	@Test
 	void sendGivesNoConnectionWithoutStatusCodeWhenTheServerAnswersNoTlsHandshake() throws IOException {
+		RequestLimits limits = new RequestLimits(Duration.ofSeconds(30), true, SIZE_LIMIT);
 		CountDownLatch testEnded = new CountDownLatch(1);
 		try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
-				ExecutorService serverThread = Executors.newVirtualThreadPerTaskExecutor()) {
-			server.setSoTimeout(Math.toIntExact(LONGEST_SEND.toMillis()));
+				ExecutorService serverThread = Executors.newVirtualThreadPerTaskExecutor();
+				RequestClient impatient = new RequestClient(EVALUATION_THREADS,
+						Executors.newSingleThreadScheduledExecutor(), timeLimit -> Duration.ofSeconds(1))) {
+			server.setSoTimeout(Math.toIntExact(limits.timeout().toMillis()));
 			serverThread.submit(() -> {
 				try (Socket socket = server.accept()) {
-					testEnded.await(LONGEST_SEND.toSeconds() * 2, TimeUnit.SECONDS);
+					testEnded.await(limits.timeout().toSeconds() * 2, TimeUnit.SECONDS);
 				}
 				return null;
 			});
 			String url = "https://127.0.0.1:" + server.getLocalPort();
-			answer(aResponse().withStatus(200));
-			client.send(get(httpsUrl()), LIMITS);
 			try {
-				RequestOutcome outcome = assertTimeout(LONGEST_SEND, () -> client.send(get(url), HANDSHAKE_TIME_LIMIT),
-						"the send must end in the time limit");
+				RequestOutcome outcome = assertTimeout(Duration.ofSeconds(15), () -> impatient.send(get(url), limits),
+						"the send must end at the limit of the connection attempt");
 
 				assertEquals(new RequestOutcome(RequestOutcome.Reason.NO_CONNECTION, null), outcome);
 			}
@@ -246,6 +239,11 @@ class RequestClientLimitsTest {
 				testEnded.countDown();
 			}
 		}
+	}
+
+	@Test
+	void connectionLimitOfEndsTheConnectionAttemptBeforeTheTimeLimit() {
+		assertEquals(Duration.ofMillis(3_600), client.connectionLimitOf(Duration.ofSeconds(4)));
 	}
 
 	/**
