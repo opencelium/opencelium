@@ -8,25 +8,17 @@ import java.util.Optional;
  */
 public interface IconAccess {
 
-	/** @return the kind of the subjects whose access rule this implementation gives */
 	IconKind kind();
 
 	/**
-	 * The subject of a request, for an operation of the OpenCelium user who sends the request, in the current tenant.
+	 * Gives the ID of the subject when the user can do the operation on it in the current tenant.
 	 *
-	 * @param userId    the ID of the OpenCelium user who sends the request
-	 * @param id        the ID of the subject in the path of the request
-	 * @param operation the read or the change of the icon
-	 * @return the ID of the subject; nothing when the current tenant has no such subject or when the OpenCelium user
-	 *         has no access to it, so that the endpoint answers as for a subject without an icon
-	 * @throws org.springframework.security.access.AccessDeniedException when the access of the OpenCelium user is too
-	 *                                                                   low for the operation; the access control
-	 *                                                                   refuses it, and the access-denied handler
-	 *                                                                   writes the response
-	 * @throws org.springframework.security.core.AuthenticationException when the OpenCelium user was deleted after its
-	 *                                                                   login and the kind refuses such a sender; the
-	 *                                                                   security filter chain answers it as a request
-	 *                                                                   without a valid token
+	 * @return empty when the tenant has no such subject or when the user has no access to it, so that the endpoint
+	 *         answers as for a subject without an icon
+	 * @throws org.springframework.security.access.AccessDeniedException when the access of the user is too low for the
+	 *                                                                   operation
+	 * @throws org.springframework.security.core.AuthenticationException when the user was deleted after the login and
+	 *                                                                   the kind refuses such a sender
 	 */
 	Optional<String> subjectOf(String userId, String id, IconOperation operation);
 

@@ -10,41 +10,35 @@ import java.nio.ByteOrder;
 import java.util.Arrays;
 
 /**
- * The orientation of a photo in its EXIF data: the side of the shown image where the first row and the first column of
- * the stored image go. A camera stores a photo as its sensor reads it and writes in the field Orientation how to show
- * it, so a photo that a phone takes upright can have its stored rows on their side. The 8 constants are the values 1 to
- * 8 of the field, in that order: the tag 274 of the first directory of the TIFF structure in the EXIF data.
+ * The orientation of a photo in its EXIF data. A camera stores a photo as its sensor reads it and writes in the field
+ * Orientation how to show it. The constants are the values 1 to 8 of the field, in that order. A name gives the sides
+ * of the shown image where the first row and the first column of the stored image go.
  */
 enum ExifOrientation {
 
-	/** 1: row 0 is the top, column 0 the left side: the stored image is upright. */
+	/** The stored image is upright. */
 	TOP_LEFT(false),
 
-	/** 2: row 0 is the top, column 0 the right side: the stored image is mirrored from left to right. */
+	/** The stored image is mirrored from left to right. */
 	TOP_RIGHT(false),
 
-	/** 3: row 0 is the bottom, column 0 the right side: the stored image is upside down. */
+	/** The stored image is upside down. */
 	BOTTOM_RIGHT(false),
 
-	/** 4: row 0 is the bottom, column 0 the left side: the stored image is mirrored from top to bottom. */
+	/** The stored image is mirrored from top to bottom. */
 	BOTTOM_LEFT(false),
 
-	/** 5: row 0 is the left side, column 0 the top: the rows of the stored image are the columns of the shown image. */
+	/** The rows of the stored image are the columns of the shown image. */
 	LEFT_TOP(true),
 
-	/** 6: row 0 is the right side, column 0 the top: the stored image shows upright after a quarter turn clockwise. */
+	/** The stored image shows upright after a quarter turn clockwise. */
 	RIGHT_TOP(true),
 
-	/** 7: row 0 is the right side, column 0 the bottom. */
 	RIGHT_BOTTOM(true),
 
-	/**
-	 * 8: row 0 is the left side, column 0 the bottom: the stored image shows upright after a quarter turn
-	 * anticlockwise.
-	 */
+	/** The stored image shows upright after a quarter turn anticlockwise. */
 	LEFT_BOTTOM(true);
 
-	/** The start of the data of an APP1 segment that holds EXIF data: the text {@code Exif} and 2 bytes 00. */
 	private static final byte[] IDENTIFIER = { 'E', 'x', 'i', 'f', 0, 0 };
 
 	/** The byte order, the number 42 and the place of the first directory. */
@@ -52,7 +46,7 @@ enum ExifOrientation {
 
 	private static final int TIFF_NUMBER = 42;
 
-	/** The 2 bytes at the start of a directory that give its number of fields. */
+	/** The number of fields, at the start of a directory. */
 	private static final int COUNT_LENGTH = 2;
 
 	/** The tag, the type, the number of values and the value or its place. */
@@ -69,12 +63,9 @@ enum ExifOrientation {
 	}
 
 	/**
-	 * @param data the bytes of a file
-	 * @param from the index of the first byte of the data of an APP1 segment of a JPEG file, after its marker and its
-	 *             length
-	 * @param to   the index after the last byte of the segment
-	 * @return {@code true} when the segment starts with the identifier of EXIF data: the text {@code Exif} and 2 bytes
-	 *         00. An APP1 segment can hold other data too, for example XMP.
+	 * An APP1 segment can hold other data too, for example XMP.
+	 *
+	 * @param from the index of the first byte after the marker and the length of the segment
 	 */
 	static boolean startsExifData(byte[] data, int from, int to) {
 		return to - from >= IDENTIFIER.length
@@ -82,13 +73,10 @@ enum ExifOrientation {
 	}
 
 	/**
-	 * Reads the orientation from the EXIF data of a JPEG file. Each read stays inside the segment, so a damaged segment
-	 * gives no orientation and no exception.
+	 * Each read stays inside the segment, so a damaged segment gives no orientation and no exception.
 	 *
-	 * @param segment the data of an APP1 segment of a JPEG file, after its marker and its length. EXIF data start with
-	 *                the identifier {@code Exif} and 2 bytes 00, and a TIFF structure follows.
-	 * @return the orientation of the field; {@link #TOP_LEFT} when the segment holds no EXIF data, the first directory
-	 *         has no orientation field, the value is not 1 to 8, or the field is not inside the segment
+	 * @param segment the data of an APP1 segment, after its marker and its length
+	 * @return {@link #TOP_LEFT} also when the segment has no EXIF data or no valid orientation field
 	 */
 	static ExifOrientation of(byte[] segment) {
 		if (!startsExifData(segment, 0, segment.length)) {
@@ -97,10 +85,7 @@ enum ExifOrientation {
 		return ofTiff(ByteBuffer.wrap(segment, IDENTIFIER.length, segment.length - IDENTIFIER.length).slice());
 	}
 
-	/**
-	 * Searches the first directory of the TIFF structure for the orientation field. Each place that the structure
-	 * gives is compared with the size of the structure before it is read, as a number without a sign.
-	 */
+	/** Each place that the structure gives is compared with its size before the read, as a number without a sign. */
 	private static ExifOrientation ofTiff(ByteBuffer tiff) {
 		int size = tiff.remaining();
 		if (size < TIFF_HEADER_LENGTH) {
@@ -132,7 +117,7 @@ enum ExifOrientation {
 		return TOP_LEFT;
 	}
 
-	/** The value of an orientation field of the type SHORT with 1 value, which fills the first 2 bytes of its value. */
+	/** A SHORT fills the first 2 bytes of the value of the field. */
 	private static ExifOrientation ofField(ByteBuffer tiff, int field) {
 		boolean oneShort = unsignedShort(tiff, field + 2) == TYPE_SHORT && tiff.getInt(field + 4) == 1;
 		if (!oneShort) {
@@ -147,12 +132,7 @@ enum ExifOrientation {
 		return Short.toUnsignedInt(tiff.getShort(at));
 	}
 
-	/**
-	 * @param image the decoded image, with the rows and the columns as the file stores them
-	 * @return the image as it shows: turned and mirrored as this orientation says, with the width and the height
-	 *         swapped for the orientations 5 to 8. An upright image is the same object; another orientation gives a new
-	 *         image with an alpha channel, in which each pixel keeps its colour.
-	 */
+	/** @return the same object for {@link #TOP_LEFT}, else a new image with an alpha channel */
 	BufferedImage upright(BufferedImage image) {
 		if (this == TOP_LEFT) {
 			return image;
@@ -175,10 +155,6 @@ enum ExifOrientation {
 		return shown;
 	}
 
-	/**
-	 * @return the transform from a pixel position of the stored image to its position in the shown image, with a
-	 *         stored image of the width and the height
-	 */
 	private AffineTransform transformOf(int width, int height) {
 		// The arguments are m00, m10, m01, m11, m02 and m12, with the shown x = m00 * x + m01 * y + m02 and the shown
 		// y = m10 * x + m11 * y + m12.

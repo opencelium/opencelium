@@ -2,16 +2,11 @@ package io.opencelium.core.icon.image;
 
 import java.util.Objects;
 
-/** The result of the clean copy of an uploaded image. */
 public sealed interface CleanCopy {
 
 	/**
-	 * The upload is a PNG or a JPEG image that core reads.
-	 *
-	 * @param bytes       the new PNG, which fits in 256 × 256 pixels. The record keeps its own copy of the array and
-	 *                    gives a copy, so that no caller changes the PNG.
-	 * @param fingerprint the fingerprint of the new PNG: 22 characters of base64url. 2 equal PNG files give the same
-	 *                    fingerprint, and a different PNG gives a different fingerprint.
+	 * @param fingerprint 22 characters of base64url. 2 equal PNG files give the same fingerprint, and a different PNG
+	 *                    gives a different fingerprint.
 	 */
 	record Png(byte[] bytes, String fingerprint) implements CleanCopy {
 
@@ -33,7 +28,7 @@ public sealed interface CleanCopy {
 
 	}
 
-	/** The width or the height in the header of the image is above 4096 pixels. */
+	/** The width or the height of the image is above {@value IconImages#MAX_UPLOAD_PIXELS} pixels. */
 	record TooLarge() implements CleanCopy {
 
 	}
@@ -48,8 +43,8 @@ public sealed interface CleanCopy {
 	}
 
 	/**
-	 * Each place for a decode stayed taken for the whole wait of the upload, so core did not decode it. The upload holds
-	 * no place.
+	 * No place for a decode got free in time, or the thread was interrupted while it waited, so core did not decode the
+	 * upload.
 	 */
 	record Busy() implements CleanCopy {
 
