@@ -2,7 +2,7 @@ package io.opencelium.core.settings;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedHashMap;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -10,6 +10,10 @@ import java.util.UUID;
 
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
@@ -20,13 +24,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * A failure in the middle of a change of a secret setting leaves no new ciphertext behind when the update fails, and
- * keeps the change when only the delete of the replaced secret fails. The same applies to the secret of an item of a
- * list setting.
+ * A failure in the middle of a change of a secret setting leaves no new ciphertext behind when it is certain that the
+ * database saved nothing, and keeps the change when only the delete of the replaced secret fails.
  */
+@ExtendWith(OutputCaptureExtension.class)
 class SettingsServiceFailureTest {
 
 	/** A list setting of the test: accounts at remote systems, each with the password for its address. */
@@ -49,47 +55,65 @@ class SettingsServiceFailureTest {
 	private final SettingsService settings = new SettingsService(registry, repository, tenantRepository, secrets);
 
 	@Test
-	void changeDeletesTheNewSecretWhenTheUpdateFails() {
+	void changeKeepsTheNewSecretAndWarnsWithItsReferenceWhenTheUpdateStopsWithAnError(CapturedOutput output) {
+		String password = "Pw-" + UUID.randomUUID();
 		when(repository.change(anyMap(), anyCollection(), anyMap()))
-			.thenThrow(new IllegalStateException("the database is down"));
+			.thenThrow(new DataAccessResourceFailureException("the connection broke"));
 
-		assertThatThrownBy(() -> settings.change(Map.of("broker", Map.of("password", "Pass-1"))))
-				.hasMessage("the database is down");
+		assertThatThrownBy(() -> settings.change(Map.of("broker", Map.of("password", password))))
+			.isExactlyInstanceOf(DataAccessResourceFailureException.class)
+			.hasMessage("the connection broke");
+
+		assertThat(secrets.stored).hasSize(1);
+		assertThat(secrets.deleted).isEmpty();
+		assertThat(output).contains("WARN", "SettingsService", secrets.stored.getFirst().toString())
+			.doesNotContain(password);
+	}
+
+	@Test
+	void resetWritesNoWarningWhenTheUpdateStopsWithAnError(CapturedOutput output) {
+		when(repository.change(anyMap(), anyCollection(), anyMap()))
+			.thenThrow(new DataAccessResourceFailureException("the connection broke"));
+
+		assertThatThrownBy(() -> settings.change(Map.of("broker", Collections.singletonMap("password", null))))
+			.isExactlyInstanceOf(DataAccessResourceFailureException.class);
+
+		assertThat(output).doesNotContain("SettingsService");
+	}
+
+	@Test
+	void changeDeletesTheNewSecretWhenAParallelChangeSavedTheSameList() {
+		when(repository.installationValues()).thenReturn(Optional.empty());
+		when(repository.change(anyMap(), anyCollection(), anyMap())).thenThrow(new SettingsChangedException());
+
+		assertThatThrownBy(() -> changeAccounts(account("a"))).isExactlyInstanceOf(SettingsChangedException.class);
 
 		assertThat(secrets.stored).hasSize(1);
 		assertThat(secrets.deleted).isEqualTo(secrets.stored);
 	}
 
 	@Test
-	void changeDeletesTheNewSecretOfAListItemWhenTheUpdateFails() {
-		var listSettings = new SettingsService(new SettingRegistry(List.of(ACCOUNTS)), repository, tenantRepository,
-				secrets);
+	void changeDeletesTheFirstNewSecretAndUpdatesNothingWhenTheSecondOneDoesNotStore() {
 		when(repository.installationValues()).thenReturn(Optional.empty());
-		when(repository.change(anyMap(), anyCollection(), anyMap()))
-			.thenThrow(new IllegalStateException("the database is down"));
-		Map<String, Object> account = new LinkedHashMap<>();
-		account.put("id", "a");
-		account.put("address", "https://a.example.com");
-		account.put("password", UUID.randomUUID().toString());
+		secrets.maxStores = 1;
 
-		assertThatThrownBy(() -> listSettings.change(Map.of("remote", Map.of("accounts", List.of(account)))))
-			.isExactlyInstanceOf(IllegalStateException.class)
-			.hasMessage("the database is down");
+		assertThatThrownBy(() -> changeAccounts(account("a"), account("b"))).hasMessage("the store failed");
 
 		assertThat(secrets.stored).hasSize(1);
 		assertThat(secrets.deleted).isEqualTo(secrets.stored);
+		verify(repository, never()).change(anyMap(), anyCollection(), anyMap());
 	}
 
 	@Test
 	void changeKeepsTheCauseWhenTheDeleteOfTheNewSecretAlsoFails() {
-		when(repository.change(anyMap(), anyCollection(), anyMap()))
-			.thenThrow(new IllegalStateException("the database is down"));
+		when(repository.installationValues()).thenReturn(Optional.empty());
+		when(repository.change(anyMap(), anyCollection(), anyMap())).thenThrow(new SettingsChangedException());
 		secrets.failDeletes = true;
 
-		assertThatThrownBy(() -> settings.change(Map.of("broker", Map.of("password", "Pass-1"))))
-				.hasMessage("the database is down")
-				.satisfies(thrown -> assertThat(thrown.getSuppressed()).singleElement()
-					.extracting(Throwable::getMessage).isEqualTo("the delete failed"));
+		assertThatThrownBy(() -> changeAccounts(account("a"))).isExactlyInstanceOf(SettingsChangedException.class)
+			.satisfies(thrown -> assertThat(thrown.getSuppressed()).singleElement()
+				.extracting(Throwable::getMessage)
+				.isEqualTo("the delete failed"));
 	}
 
 	@Test
@@ -107,7 +131,18 @@ class SettingsServiceFailureTest {
 		assertThat(secrets.deleted).containsExactly(new SecretReference(TenantId.SYSTEM, "old-secret"));
 	}
 
-	/** A secret provider that records each store and each delete, and fails the deletes on demand. */
+	@SafeVarargs
+	private void changeAccounts(Map<String, Object>... accounts) {
+		new SettingsService(new SettingRegistry(List.of(ACCOUNTS)), repository, tenantRepository, secrets)
+			.change(Map.of("remote", Map.of("accounts", List.of(accounts))));
+	}
+
+	private static Map<String, Object> account(String id) {
+		return Map.of("id", id, "address", "https://" + id + ".example.com", "password",
+				UUID.randomUUID().toString());
+	}
+
+	/** A secret provider that records each store and each delete, and fails on demand. */
 	private static final class RecordingSecrets implements SecretProvider {
 
 		private final List<SecretReference> stored = new ArrayList<>();
@@ -116,8 +151,13 @@ class SettingsServiceFailureTest {
 
 		private boolean failDeletes;
 
+		private int maxStores = Integer.MAX_VALUE;
+
 		@Override
 		public SecretReference store(TenantId owner, byte[] plaintext) {
+			if (stored.size() == maxStores) {
+				throw new IllegalStateException("the store failed");
+			}
 			var reference = new SecretReference(owner, "new-" + stored.size());
 			stored.add(reference);
 			return reference;
