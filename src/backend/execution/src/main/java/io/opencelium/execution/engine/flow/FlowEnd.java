@@ -9,6 +9,7 @@ public record FlowEnd(RunEndState state, List<ReportedError> errors, List<Report
 
 	public FlowEnd {
 		errors = List.copyOf(errors);
+		acceptedErrors = List.copyOf(acceptedErrors);
 	}
 
 	public FlowEnd(RunEndState state, List<ReportedError> errors) {

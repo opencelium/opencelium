@@ -116,7 +116,8 @@ final class OpenRun implements RunReports {
 		}
 		try {
 			FlowEnd withOpenNodes = stop.endWithOpenNodes();
-			end = new RunEndReport(run, withOpenNodes.state(), withOpenNodes.errors(), nodesWithoutAStart);
+			end = new RunEndReport(run, withOpenNodes.state(), withOpenNodes.errors(), withOpenNodes.acceptedErrors(),
+					nodesWithoutAStart);
 		}
 		catch (RuntimeException | Error failure) {
 			logTheFailure(run, failure);

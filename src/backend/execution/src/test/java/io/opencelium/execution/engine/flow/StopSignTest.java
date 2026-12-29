@@ -12,11 +12,6 @@ import static io.opencelium.execution.engine.ProcessStopReason.PROCESS_ENDED;
 import static io.opencelium.execution.testsupport.fixture.FlowFixture.statusCode404;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/**
- * The end state and the 2 lists of errors at the end of a run, also after an internal error outside the walk. A stop that
- * prevented nothing does not change the end state. The error of a node that continued is never a reason, also when the
- * same node has a reason in another round.
- */
 class StopSignTest {
 
 	private static final ReportedError DEFECT = new ReportedError(null, null, "internal-error", null, null, null, "e-1",

@@ -9,6 +9,10 @@ import java.util.List;
 public record ReportedError(String alias, String path, String code, Integer position, Integer line, String error,
 		String reason, String step, Integer statusCode, String errorId, String message, List<Integer> rounds) {
 
+	public ReportedError {
+		rounds = List.copyOf(rounds);
+	}
+
 	public ReportedError(String alias, String path, String code, Integer position, Integer line, String error,
 			String reason, String step, Integer statusCode, String errorId, String message) {
 		this(alias, path, code, position, line, error, reason, step, statusCode, errorId, message, List.of());
@@ -26,6 +30,11 @@ public record ReportedError(String alias, String path, String code, Integer posi
 
 	public ReportedError(String alias, String path, String code, Integer position, String message) {
 		this(alias, path, code, position, null, null, null, message);
+	}
+
+	public ReportedError inRounds(List<Integer> rounds) {
+		return new ReportedError(alias, path, code, position, line, error, reason, step, statusCode, errorId, message,
+				rounds);
 	}
 
 }

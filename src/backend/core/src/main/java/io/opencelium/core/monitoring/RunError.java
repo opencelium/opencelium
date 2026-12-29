@@ -18,6 +18,7 @@ public record RunError(String code, String message, String alias, String path, I
 		Objects.requireNonNull(code, "code");
 		Objects.requireNonNull(message, "message");
 		missing = List.copyOf(missing);
+		rounds = List.copyOf(rounds);
 	}
 
 	public RunError(String code, String message) {
@@ -35,7 +36,8 @@ public record RunError(String code, String message, String alias, String path, I
 
 	static RunError of(ReportedError error) {
 		return new RunError(error.code(), error.message(), error.alias(), error.path(), error.position(), error.line(),
-				error.error(), error.reason(), error.step(), error.statusCode(), error.errorId(), List.of());
+				error.error(), error.reason(), error.step(), error.statusCode(), error.errorId(), List.of(),
+				error.rounds());
 	}
 
 }

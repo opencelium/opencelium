@@ -152,7 +152,7 @@ public final class Flow {
 		switch (outcomeOf(decision, rounds)) {
 			case ConditionOutcome.Calculated(boolean value) -> {
 				reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.DONE, null,
-						value ? IfBranch.THEN : IfBranch.ELSE, false, rounds));
+						value ? IfBranch.THEN : IfBranch.ELSE, rounds));
 				return Optional.of(value ? decision.then() : decision.otherwise());
 			}
 			case ConditionOutcome.Failed(List<ReportedError> errors) -> fail(alias, null, errors, rounds);
@@ -241,13 +241,13 @@ public final class Flow {
 
 	private void fail(String alias, Integer statusCode, List<ReportedError> errors, CurrentRounds rounds) {
 		// Before the report, so that the sign is set for each look after the report of the failed node.
-		stop.fail(errors);
+		stop.fail(errors.stream().map(error -> error.inRounds(rounds.numbers())).toList());
 		reportTheEnd(alias, NodeEndState.FAILED, statusCode, rounds);
 	}
 
 	private void failAndContinue(String alias, Integer statusCode, ReportedError error, CurrentRounds rounds) {
-		stop.addAcceptedError(error);
-		reports.nodeEnded(new NodeEndReport(run, alias, NodeEndState.FAILED, statusCode, null, true, rounds));
+		stop.addAcceptedError(error.inRounds(rounds.numbers()));
+		reportTheEnd(alias, NodeEndState.FAILED, statusCode, rounds);
 	}
 
 	private void endWithoutAResult(String alias, Integer statusCode, CurrentRounds rounds) {
@@ -256,7 +256,7 @@ public final class Flow {
 	}
 
 	private void reportTheEnd(String alias, NodeEndState state, Integer statusCode, CurrentRounds rounds) {
-		reports.nodeEnded(new NodeEndReport(run, alias, state, statusCode, null, false, rounds));
+		reports.nodeEnded(new NodeEndReport(run, alias, state, statusCode, null, rounds));
 	}
 
 	private NodeOutcome outcomeOf(String alias, CurrentRounds rounds) {

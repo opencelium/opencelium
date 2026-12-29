@@ -22,6 +22,7 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.transport.CurrentRounds;
 import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.NodeEndState;
+import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunReports;
 import io.opencelium.core.tenant.TenantRunner;
@@ -127,10 +128,6 @@ final class EngineReports implements RunReports {
 		if (started == null) {
 			return;
 		}
-		if (end.acceptedFailure()) {
-			// Before the end of the node, so that an end of the run between the 2 calls never sees only the end.
-			started.failureIsAccepted(end.alias());
-		}
 		String outermostLoop = end.rounds().outermostLoop();
 		if (outermostLoop == null) {
 			started.nodeEnded(end.alias(), stateOf(end.state()), end.statusCode(), end.branch(), now());
@@ -151,7 +148,7 @@ final class EngineReports implements RunReports {
 	@Override
 	public void runEnded(RunEndReport end) {
 		Instant endedAt = now();
-		List<RunError> errors = end.errors().stream().map(RunError::of).toList();
+		List<RunError> errors = errorsOf(end.errors());
 		RunState state = switch (end.state()) {
 			case COMPLETED -> RunState.COMPLETED;
 			case FAILED -> RunState.FAILED;
@@ -162,7 +159,7 @@ final class EngineReports implements RunReports {
 		if (started != null) {
 			// Before the end: directly after it, the watch can write it, and then the memory has these writes no more.
 			RunWrites writes = openWrites.get(end.run());
-			started.end(state, endedAt, errors);
+			started.end(state, endedAt, errors, errorsOf(end.acceptedErrors()));
 			writes.start();
 			return;
 		}
@@ -170,6 +167,10 @@ final class EngineReports implements RunReports {
 			runs.endWaiting(end.run(), state, endedAt, errors, end.nodes());
 			return true;
 		}).start());
+	}
+
+	private static List<RunError> errorsOf(List<ReportedError> reported) {
+		return reported.stream().map(RunError::of).toList();
 	}
 
 	Map<TenantId, Set<String>> runsWithOpenWrites() {

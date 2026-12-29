@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.bson.Document;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -64,8 +65,6 @@ import static org.awaitility.Awaitility.await;
  * <li>A node that started and has no report of its end is failed at the end of the run.</li>
  * <li>An error in the code of a script has the line and the name of the error. Each other error has none of the 2
  * fields.</li>
- * <li>The reasons of a failed run come first, then the errors of the open nodes, then the errors of the nodes that
- * continued. Only an error in a LOOP has the numbers of its rounds.</li>
  * <li>The start of a run that this process does not know gives a warning in the application log.</li>
  * <li>A node gets its state also when its alias is the name of a field of a node in the database.</li>
  * </ul>
@@ -348,7 +347,7 @@ class EngineReportsIntegrationTest {
 	}
 
 	private static void reportAnExecution(EngineReports reports, String run, int round, NodeEndState state,
-			Integer statusCode) {
+			@Nullable Integer statusCode) {
 		CurrentRounds rounds = new CurrentRounds("loop_1", List.of(round));
 		reports.nodeStarted(run, "createCI_1", rounds);
 		reports.nodeEnded(new NodeEndReport(run, "createCI_1", state, statusCode, null, rounds));
