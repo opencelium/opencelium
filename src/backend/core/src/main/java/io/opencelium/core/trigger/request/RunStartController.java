@@ -24,17 +24,6 @@ import io.opencelium.core.dispatch.RunStartResult;
 import io.opencelium.core.dispatch.RunStartService;
 import io.opencelium.core.monitoring.RunResponse;
 
-/**
- * The endpoint of the start of a workflow by an OpenCelium user. It makes 1 call of {@link RunStartService}, which holds
- * the rules, and changes the result into a response. A session JWT is sufficient, and the access level {@code execute} on
- * the workflow is necessary. The endpoint reads no body.
- * <p>
- * The refusals of the access control leave the method, and the security filter chain answers them: an access level that is
- * too low and a tenant admin that is locked or lost its role after its login get the status code 403, and a sender that
- * was deleted after its login gets the answer to a request without a valid token. Each other unexpected error gets the
- * error {@code start-failed}. The log line holds only the class of the exception, because its text can hold a value of
- * the database.
- */
 @RestController
 @Tag(name = "Run start", description = "The start of a workflow by an OpenCelium user. Each successful start makes 1 run"
 		+ " with its own run record.")
@@ -106,6 +95,7 @@ class RunStartController {
 			throw refused;
 		}
 		catch (RuntimeException failure) {
+			// Only the class of an exception goes to the log: its text can hold a value of the database.
 			log.error("The start of a workflow failed with an exception of the class " + failure.getClass().getName()
 					+ ".");
 			return RunStartError.START_FAILED.response();

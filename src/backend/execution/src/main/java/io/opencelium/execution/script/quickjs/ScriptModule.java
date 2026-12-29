@@ -6,52 +6,28 @@ import java.util.stream.Collectors;
 import io.opencelium.execution.script.InputName;
 
 /**
- * Writes the JavaScript text that QuickJS reads for the code of 1 script. The code is the body of the function
- * {@code script}, and each input is a parameter of it. The first line of the text also has our own code, which calls this
- * function: it runs before and after the code, in the same sandbox. The code of the script starts in the second line, and
- * {@link QuickJsErrorText} counts with that.
- * <p>
- * The code of a script comes from an OpenCelium user, so our own code does not trust it:
- * <ul>
- * <li>Before the call, it deletes each global name that is not a standard object of JavaScript. One of them is the way of
- * the sandbox to the process, and only our own code has a reference to it. A list of the permitted names also deletes the
- * names that a new version of QuickJS adds.</li>
- * <li>It deletes {@code Error.prepareStackTrace}, because a function there gets each function that is on the call
- * stack. It also deletes {@code Error.stackTraceLimit}, so each error keeps the text with its line.</li>
- * <li>Its variables are in a block, so neither the code nor an {@code eval} in it can name them.</li>
- * <li>After the call, it uses only the functions of JavaScript that it kept before the call. The code can replace each
- * other one.</li>
- * <li>Only the name and the calls of an error leave the sandbox, each with a limit of its length. The text of the error
- * stays in it, because this text can hold an input. The code can change the name and the calls too, so the 2 texts are
- * examined outside.</li>
- * <li>A host function fails with a text that has half of a character, a surrogate without its pair. The code can make such
- * a name, and also such a result with {@code JSON.rawJSON}. So our own code replaces each half in the text that it gives.</li>
- * </ul>
- * QuickJS ends the code with an error when the sandbox has no memory: with a text that {@link QuickJsErrorText} knows,
- * without a text, or with the value {@code null} when it has no memory for the error itself. The code can throw the same
- * values, so our own code gives such an error to a host function of its own, and the process decides.
+ * The code comes from an OpenCelium user and runs in the sandbox of our own code. So our own code first deletes each
+ * global name that is not in its list of permitted names: {@code java_invoke} is the way to the process.
  */
 final class ScriptModule {
 
-	/** The name of the host functions together, for the call from the sandbox. */
 	static final String HOST = "script";
 
-	/** The host function that gives the JSON text of the inputs. */
 	static final String INPUTS = "inputs";
 
-	/** The host function that gets the JSON text of the result; an empty text when the script gave no value. */
+	/** Each text goes through {@code toWellFormed}: the call fails with a half of a surrogate pair from the code. */
 	static final String RESULT = "result";
 
-	/** The host function that gets the error of the code, as {@link QuickJsErrorText#outcomeOf} reads it. */
+	/** Gets only the name and the calls of an error, and never its text, because the text can hold an input. */
 	static final String ERROR = "error";
 
-	/** The host function that gets an error, as {@link #ERROR} does, when a missing memory can be its cause. */
+	/** Without memory, QuickJS throws "out of memory", an error without a text, or {@code null}. */
 	static final String POSSIBLE_MEMORY_ERROR = "possibleMemoryError";
 
 	/**
-	 * Our own code. {@code JSON.stringify} writes {@code null} for a number that has no JSON form, so the function in it
-	 * ends the script at such a number. Each host function after the code ends the sandbox, so no work of a Promise comes
-	 * after it. An error before the start of the code ends the sandbox without a host function.
+	 * Its variables are in a block, so that the code cannot name them. After the call, it must use only functions that
+	 * it kept before the call, because the code can replace each other one. A function in {@code prepareStackTrace}
+	 * would get each function on the call stack, so it is deleted.
 	 */
 	private static final String OWN_CODE = """
 			{
@@ -131,10 +107,12 @@ final class ScriptModule {
 		return OWN_CODE.replace("ARGUMENTS", values) + " function " + functionWith(code, inputs);
 	}
 
+	/** The object is the value of a variable, because QuickJS refuses some correct code after a parenthesis. */
 	static String asMethod(String code, List<InputName> inputs) {
 		return "const object = { " + functionWith(code, inputs) + " };";
 	}
 
+	/** The code must start in line 2: {@link QuickJsErrorText} knows a call of our own code by line 1. */
 	private static String functionWith(String code, List<InputName> inputs) {
 		String parameters = inputs.stream().map(InputName::text).collect(Collectors.joining(", "));
 		return "script(" + parameters + ") {\n" + code + "\n}";

@@ -20,22 +20,11 @@ import io.opencelium.execution.reference.WorkflowReference.RoundNumber;
 import io.opencelium.execution.reference.WorkflowReference.ScriptResult;
 import io.opencelium.execution.reference.WorkflowReference.StartData;
 
-/**
- * The rule for the reader of a reference: it says which nodes and which rounds a node can read, from the order of 1
- * workflow. The reader is the node with the reference.
- * <p>
- * A workflow can have many nodes and many references, so the rule goes through the order only 1 time, when it is made.
- * An examination then goes only through the blocks around the reader and around the node.
- */
 public final class ReaderRule {
 
-	/**
-	 * An HTTP client can choose many aliases with 1 hash code. A {@link HashSet} still finds an alias in a short time,
-	 * and the set of {@link Set#copyOf} does not.
-	 */
+	/** Not {@link Set#copyOf}: a client can choose many aliases with 1 hash code, and a {@link HashSet} stays fast. */
 	private final Set<String> aliases;
 
-	/** The place of each node that the order names, by alias. */
 	private final Map<String, Place> places = new HashMap<>();
 
 	private ReaderRule(Set<String> aliases) {
@@ -43,8 +32,8 @@ public final class ReaderRule {
 	}
 
 	/**
-	 * The order can break its own rules, because the check of a workflow names each error of it: it can name an alias 2
-	 * times, and then the first entry is the place of the node. It can also not name a node.
+	 * The order can be incorrect, because the check of a workflow names each of its errors: it can name an alias 2
+	 * times, or not name a node. The place of a node that it does not name gives no error here.
 	 */
 	public static ReaderRule of(Set<String> aliases, List<OrderEntry> order) {
 		ReaderRule rule = new ReaderRule(aliases);
@@ -52,13 +41,6 @@ public final class ReaderRule {
 		return rule;
 	}
 
-	/**
-	 * Examines a reference, and also each index in its round selectors and in the brackets of its path, which is a
-	 * reference to the number of a round. The start data and a Global Param have no rule for the reader.
-	 *
-	 * @return the reasons why the reader cannot read the data; empty when it can read them. When the order does not name
-	 *         the reader or the node, the place gives no reason, because the order has the error.
-	 */
 	public Set<ReaderError> examine(String reader, WorkflowReference reference) {
 		Set<ReaderError> errors = EnumSet.noneOf(ReaderError.class);
 		Place place = places.get(reader);
@@ -97,7 +79,6 @@ public final class ReaderRule {
 		};
 	}
 
-	/** @param reader the place of the reader; {@code null} when the order does not name it */
 	private Optional<ReaderError> errorOfTheNode(String alias, List<RoundSelector> rounds,
 			Class<? extends OrderEntry> kind, ReaderError ofAnotherKind, Place reader) {
 		if (!aliases.contains(alias)) {
@@ -110,10 +91,6 @@ public final class ReaderRule {
 		return node == null || reader == null ? Optional.empty() : errorOfThePlace(node, reader, rounds.size());
 	}
 
-	/**
-	 * Goes from the 2 places to the block that is around both, or to the top of the order. There, the reader is after
-	 * the node only in the same list and at a later index. Each LOOP on the way from the node is around the node only.
-	 */
 	private static Optional<ReaderError> errorOfThePlace(Place node, Place reader, int rounds) {
 		Place ofNode = node;
 		Place ofReader = reader;
@@ -133,7 +110,6 @@ public final class ReaderRule {
 		return loops == rounds ? Optional.empty() : Optional.of(ReaderError.ROUND_SELECTOR_COUNT);
 	}
 
-	/** @param reader the place of the reader; {@code null} when the order does not name it */
 	private Optional<ReaderError> errorOfTheLoop(String loop, Place reader) {
 		if (!aliases.contains(loop)) {
 			return Optional.of(ReaderError.UNKNOWN_NODE);
@@ -142,12 +118,6 @@ public final class ReaderRule {
 				: Optional.of(ReaderError.OUTSIDE_LOOP);
 	}
 
-	/**
-	 * Adds the place of each entry in a list, and then of the entries in the lists of that entry. The recursion is as
-	 * deep as the blocks of the order.
-	 *
-	 * @param block the place of the entry that holds the list; {@code null} for the order itself
-	 */
 	private void addPlaces(List<OrderEntry> entries, Place block, int list) {
 		int level = block == null ? 0 : block.level() + 1;
 		for (int index = 0; index < entries.size(); index++) {
@@ -161,7 +131,6 @@ public final class ReaderRule {
 		}
 	}
 
-	/** Only 1 of the 2 lists of an IF executes, so they are different lists, the same as 2 branches of a Parallel. */
 	private static List<List<OrderEntry>> listsOf(OrderEntry entry) {
 		return switch (entry) {
 			case OrderEntry.Step _, OrderEntry.Script _ -> List.of();
@@ -171,11 +140,6 @@ public final class ReaderRule {
 		};
 	}
 
-	/**
-	 * The place of 1 entry in the order.
-	 *
-	 * @param block the place of the entry that holds this one; {@code null} at the top of the order
-	 */
 	private record Place(OrderEntry entry, Place block, int list, int index, int level) {
 
 		boolean isInLoop(String alias) {
@@ -187,7 +151,7 @@ public final class ReaderRule {
 			return false;
 		}
 
-		/** Only the level: the entry gives the alias of the node. */
+		/** Without the entry, which has the aliases: a log line can show the text of a record. */
 		@Override
 		public String toString() {
 			return "Place[level=" + level + "]";

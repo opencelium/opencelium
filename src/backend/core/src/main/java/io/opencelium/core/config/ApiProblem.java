@@ -4,18 +4,6 @@ import java.util.List;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * The form of an error body in the OpenAPI document: the problem-details form of RFC 9457 with the error code. No
- * endpoint returns this type; it only describes the body that each error of a feature has.
- *
- * @param type     the type of the problem
- * @param title    the text of the status code
- * @param status   the status code
- * @param detail   the fixed text of the error
- * @param instance the path of the request
- * @param code     the error code
- * @param keys     the keys that the error names, only in some errors
- */
 @Schema(name = ApiProblem.NAME,
 		description = "An error in the problem-details form of RFC 9457 with the error code. The HTTP client reads the"
 				+ " code, not the text.")
@@ -31,7 +19,6 @@ public record ApiProblem(@Schema(description = "The type of the problem: always 
 				+ " error is about, for example the invoker keys that no invoker of the OpenCelium user has.")
 		List<String> keys) {
 
-	/** The name of the schema in the OpenAPI document. */
 	public static final String NAME = "Problem";
 
 }

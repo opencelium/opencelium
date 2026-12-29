@@ -8,23 +8,6 @@ import java.util.Map;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/**
- * The JSON form of a run record, as the body of a response. The start of a workflow, the stop of a run and the read of a run
- * record give the same form. Each field is in the body, also a field with {@code null}. Each time is in ISO 8601 and in UTC.
- *
- * @param run         the run ID
- * @param workflow    the workflow of the run
- * @param startedBy   who started the run
- * @param requestedAt the time of the request, for example {@code 2030-01-02T02:00:00Z}
- * @param startBefore the latest start time
- * @param state       the state: {@code waiting}, {@code running}, {@code completed}, {@code failed} or {@code stopped}
- * @param startedAt   the time at which the engine started to execute the nodes, or {@code null}
- * @param endedAt     the end of the run, or {@code null}
- * @param stop        the first stop by an OpenCelium user, or {@code null}
- * @param nodes       each node by its alias, or {@code null}
- * @param errors      the reasons of a failed run, or the errors of a stopped run, and the errors of the nodes whose failure
- *                    did not stop the run
- */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(name = "Run", description = "The run record of a run. Each field is in the body, also a field with null.")
 public record RunResponse(@Schema(description = "The run ID.") String run,
@@ -76,11 +59,6 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 		return "RunResponse[run=" + run + ", state=" + state + "]";
 	}
 
-	/**
-	 * @param key      the workflow key
-	 * @param name     the workflow name at the start, and from the turn of the run on, the one of the version of the run
-	 * @param revision the revision number of the version of the run, or {@code null}
-	 */
 	@Schema(name = "RunWorkflow", description = "The workflow of a run. A run uses the last saved version at its turn. A"
 			+ " later change of the workflow does not change these fields.")
 	record Workflow(@Schema(description = "The workflow key.") String key,
@@ -96,10 +74,6 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 
 	}
 
-	/**
-	 * @param kind     the kind of the sender
-	 * @param username the username at the start
-	 */
 	@Schema(name = "RunSender", description = "Who started a run.")
 	record Sender(@Schema(description = "The kind of the sender: user, for an OpenCelium user.") String kind,
 			@Schema(description = "The username of the OpenCelium user at the start of the run. It stays after a delete of"
@@ -107,10 +81,6 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 
 	}
 
-	/**
-	 * @param username    the username at the time of the stop
-	 * @param requestedAt the time of the stop
-	 */
 	@Schema(name = "RunStop", description = "The stop of a run by an OpenCelium user.")
 	record Stop(@Schema(description = "The username of the OpenCelium user at the time of the stop. It stays after a"
 			+ " delete of the OpenCelium user.") String username,
@@ -123,13 +93,6 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 
 	}
 
-	/**
-	 * @param state      the state of the node
-	 * @param startedAt  the start of the node; not in the JSON form for a node that did not start
-	 * @param endedAt    the end of the node; not in the JSON form for a node that did not end
-	 * @param statusCode the status code of the last response; not in the JSON form for a node without a response
-	 * @param branch     the branch that an IF selected; not in the JSON form for each other node
-	 */
 	@Schema(name = "RunNode", description = "A node of a run. It never holds a value of the run.")
 	record Node(
 			@Schema(description = "The state of the node: not-started (the run did not start the node), running (the node"
@@ -161,21 +124,6 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 
 	}
 
-	/**
-	 * @param code       the code of the reason
-	 * @param message    the reason as a text
-	 * @param alias      the alias of the node; not in the JSON form for a reason for the full run
-	 * @param path       the JSON Pointer of the part of the node or of the setting of the workflow; not in the JSON form for
-	 *                   each other reason
-	 * @param position   the index in the text of an expression; not in the JSON form for each other reason
-	 * @param line       the number of the line in the code of a script; not in the JSON form for each other reason
-	 * @param error      the name of the error that stopped a script; not in the JSON form for each other reason
-	 * @param reason     why the run has no value for a field; not in the JSON form for each other reason
-	 * @param step       the ID of the authentication step that failed; not in the JSON form for each other reason
-	 * @param statusCode the status code of the response to a failed request; not in the JSON form for each other reason
-	 * @param errorId    the ID of an internal error; not in the JSON form for each other reason
-	 * @param missing    the names of required items without a value; not in the JSON form when there is no name
-	 */
 	@Schema(name = "RunError", description = "An error of a run: a reason why the run failed, an error of a node that was"
 			+ " open at the stop of the run, or the error of a node with the onError continue. It never holds a value of the"
 			+ " workflow, of the run, of a connector or of a global variable.")

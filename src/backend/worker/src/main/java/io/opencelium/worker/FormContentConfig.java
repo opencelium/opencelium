@@ -5,14 +5,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.filter.FormContentFilter;
 
-/**
- * Turns off the form content filter of Spring Boot. That filter runs before any endpoint and reads the whole body of a
- * PUT, PATCH or DELETE request of the type {@code application/x-www-form-urlencoded} into memory, with no size limit,
- * so any caller could fill the memory. No endpoint reads form parameters from such a body.
- * <p>
- * The filter bean replaces the one of Spring Boot, and its registration is off, so the servlet container never runs
- * it. It is code and no property, so a configuration cannot turn the filter on again.
- */
 @Configuration(proxyBeanMethods = false)
 final class FormContentConfig {
 
@@ -21,6 +13,10 @@ final class FormContentConfig {
 		return new FormContentFilter();
 	}
 
+	/**
+	 * Off, and in the place of the filter of Spring Boot: that one runs before each endpoint and reads the whole form
+	 * body of a PUT, PATCH or DELETE request without a limit, so any caller could fill the memory.
+	 */
 	@Bean
 	FilterRegistrationBean<FormContentFilter> formContentFilterRegistration(FormContentFilter filter) {
 		FilterRegistrationBean<FormContentFilter> registration = new FilterRegistrationBean<>(filter);

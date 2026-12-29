@@ -8,37 +8,23 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The description of the invoker format: each element with its attributes, their types and fixed lists, its child
- * elements with their counts, and its text. It is the 1 source of the structure of an invoker file: the check of a
- * file examines the structure with it, and the XSD file and the JSON schema of the format are derived from it.
- * <p>
- * The child elements of an element can be in any order, and its attributes too. An element is known by its name, so 1
- * name has 1 description at each place where it occurs. The 1 exception is a child element that its parent describes
- * on its own, as {@link #element(String, String)} says: the operation in the element {@code authentication} has an
- * optional name and no pagination, and the operation in the element {@code operations} has a mandatory name and an
- * optional pagination.
+ * The XSD file and the JSON schema in the resources must agree with this description. The test code makes their texts
+ * from it.
  */
 public final class InvokerFormat {
 
-	/** The attribute of the root element that gives the version of the format. */
 	public static final String VERSION_ATTRIBUTE = "formatVersion";
 
-	/** The attribute that gives the type of a value. */
 	public static final String TYPE_ATTRIBUTE = "type";
 
-	/** The attribute that gives the format of a value. The format belongs to the type that the element gives. */
 	public static final String FORMAT_ATTRIBUTE = "format";
 
-	/** The attribute of a field that gives its place among the elements of an array, in place of a name. */
 	public static final String INDEX_ATTRIBUTE = "index";
 
-	/** The smallest number of characters in a text of the kind {@link TextKind#NAME}. */
 	public static final int NAME_MIN_LENGTH = 1;
 
-	/** The largest number of characters in a text of the kind {@link TextKind#NAME}. */
 	public static final int NAME_MAX_LENGTH = 100;
 
-	/** The largest count of a child element that the format does not limit. */
 	static final int UNBOUNDED = Integer.MAX_VALUE;
 
 	private static final InvokerFormat VERSION_1 = describeVersion1();
@@ -61,21 +47,13 @@ public final class InvokerFormat {
 	}
 
 	/**
-	 * @return the description of the element by its name, which a parent element can replace for its own child with
-	 *         the same name, as {@link #element(String, String)} says; empty when the format has no such element
+	 * Not for a child element: its parent can have another description for it, which only
+	 * {@link #element(String, String)} gives.
 	 */
 	public Optional<Element> element(String name) {
 		return Optional.ofNullable(elements.get(Place.byName(name)));
 	}
 
-	/**
-	 * A parent element can give its own description to a child element, for example the operation in the element
-	 * {@code authentication}, whose name is optional and which has no pagination. Each other child element has the
-	 * description of its name.
-	 *
-	 * @return the description of the child element with the name in the parent element; empty when the format has no
-	 *         such element
-	 */
 	public Optional<Element> element(String parentName, String name) {
 		Element own = elements.get(new Place(parentName, name));
 		return own == null ? element(name) : Optional.of(own);
@@ -85,10 +63,6 @@ public final class InvokerFormat {
 		return List.copyOf(elements.values());
 	}
 
-	/**
-	 * A list element becomes an array and an element with only a text becomes a text in the JSON form, so only the
-	 * other elements have a record.
-	 */
 	Map<String, Class<? extends Record>> models() {
 		return Map.ofEntries(Map.entry("invoker", Invoker.class), Map.entry("item", ConfigItem.class),
 				Map.entry("operation", Operation.class), Map.entry("authenticationOperation", Operation.class),
@@ -165,7 +139,6 @@ public final class InvokerFormat {
 		elements.put(Place.byName(name), new Element(name, text, attributes, children));
 	}
 
-	/** The description that a parent element gives to a child element, in place of the description of its name. */
 	private static void addOwn(Map<Place, Element> elements, String parentName, String name, TextKind text,
 			List<Attribute> attributes, List<Child> children) {
 		elements.put(new Place(parentName, name), new Element(name, text, attributes, children));
@@ -195,7 +168,6 @@ public final class InvokerFormat {
 		return new Attribute(name, AttributeKind.TEXT, mandatory, List.of(), Uniqueness.NONE);
 	}
 
-	/** A mandatory text that differs among the sibling elements with the same name. */
 	private static Attribute key(String name, Uniqueness uniqueness) {
 		return new Attribute(name, AttributeKind.TEXT, true, List.of(), uniqueness);
 	}
@@ -225,12 +197,6 @@ public final class InvokerFormat {
 				Arrays.stream(ValueFormat.values()).map(ValueFormat::formatName).toList(), Uniqueness.NONE);
 	}
 
-	/**
-	 * The place of a description in the format: the name of an element, with the name of the parent element when the
-	 * parent gives the description to its own child.
-	 *
-	 * @param parent the name of the parent element; {@code null} for the description of the name of an element
-	 */
 	private record Place(String parent, String name) {
 
 		static Place byName(String name) {
@@ -239,79 +205,46 @@ public final class InvokerFormat {
 
 	}
 
-	/** What the value of an attribute is. */
 	public enum AttributeKind {
 
-		/** A text without a limit. */
 		TEXT,
 
-		/** {@code true} or {@code false}. */
 		BOOLEAN,
 
-		/**
-		 * A whole number in the range of {@code int32}, written with digits only: no sign, and no leading zero except
-		 * for 0. When the attribute has values, the text must be 1 of them.
-		 */
 		INTEGER,
 
-		/** 1 of the values of the attribute, in the same case. */
 		CHOICE,
 
-		/** The name of a {@link ValueFormat} that belongs to the type of the element, a text when it has none. */
 		FORMAT,
 
-		/**
-		 * A whole number as for {@link #INTEGER}, or a text without a limit, for example a step reference. The JSON
-		 * form gives a whole number as a number and each other text as a text.
-		 */
 		INTEGER_OR_TEXT
 
 	}
 
-	/** What the text of an element is. */
 	public enum TextKind {
 
-		/** No text. In each element, a text of only spaces, tabs and line breaks is no text. */
 		NONE,
 
-		/** A text without a limit. */
 		FREE,
 
-		/** A text of {@link #NAME_MIN_LENGTH} to {@link #NAME_MAX_LENGTH} characters, without a control character. */
 		NAME,
 
-		/** A default value of the type that the attributes of the element give. */
 		TYPED
 
 	}
 
-	/** Which sibling elements with the same name must differ in an attribute. */
 	public enum Uniqueness {
 
-		/** The values of the attribute can be equal. */
 		NONE,
 
-		/** The values of the attribute differ. */
 		EXACT,
 
-		/** The values of the attribute differ, and 2 values that differ only in case are equal. */
 		IGNORING_CASE,
 
-		/**
-		 * The values of the attribute differ, as for {@link #EXACT}, among the sibling elements that have no attribute
-		 * {@link InvokerFormat#INDEX_ATTRIBUTE}. An element with an index is not compared: the elements of an array
-		 * are told apart by their indexes, and they can have 1 name, for example the repeated elements of an XML array.
-		 */
 		EXACT_WITHOUT_INDEX
 
 	}
 
-	/**
-	 * An attribute of an element.
-	 *
-	 * @param values     the permitted values of a {@link AttributeKind#CHOICE}, of an {@link AttributeKind#INTEGER}
-	 *                   with a fixed list, and the names of the formats of a {@link AttributeKind#FORMAT}; else empty
-	 */
 	public record Attribute(String name, AttributeKind kind, boolean mandatory, List<String> values,
 			Uniqueness uniqueness) {
 
@@ -321,12 +254,10 @@ public final class InvokerFormat {
 
 	}
 
-	/** A child element that an element permits. */
 	public record Child(String element, int min, int max) {
 
 	}
 
-	/** An element of the format. */
 	public record Element(String name, TextKind text, List<Attribute> attributes, List<Child> children) {
 
 		public Element {
@@ -334,12 +265,10 @@ public final class InvokerFormat {
 			children = List.copyOf(children);
 		}
 
-		/** @return the attribute with the name; empty when the element permits no such attribute */
 		public Optional<Attribute> attribute(String attributeName) {
 			return attributes.stream().filter(attribute -> attribute.name().equals(attributeName)).findFirst();
 		}
 
-		/** @return the child with the name; empty when the element permits no such child */
 		public Optional<Child> child(String elementName) {
 			return children.stream().filter(child -> child.element().equals(elementName)).findFirst();
 		}

@@ -9,16 +9,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Gives a text for a JSON value, which is the same text only for equal values. So a table of these texts finds an equal
- * value without a comparison with each other value. Numbers are equal by their value, for example 1 and 1.0, and the
- * fields of an object can be in each order.
- * <p>
- * A number and a text are always different here, at each level. In {@link ValueEquality}, the number 1 is equal to the
- * texts {@code '1'} and {@code '1.0'}, but these 2 are different, so no table can use that rule.
- * <p>
- * Each part of the text starts with its kind, and it shows its own end. So different values have different texts, also in
- * a list or in an object. The class keeps the open lists and objects itself and does not call itself for each level, so a
- * value with very many levels does not fill the stack of the thread.
+ * Only equal values can have 1 form, so each part must show its kind and its end. No table can use the rule of
+ * {@link ValueEquality} that 1 is equal to {@code '1'} and to {@code '1.0'}, so these 3 are different here.
  */
 final class EqualityForm {
 
@@ -28,7 +20,7 @@ final class EqualityForm {
 
 	private final CountedText form;
 
-	/** The elements or the fields that come next in each open list or object, with the last open one at the start. */
+	/** In place of a recursion, so that a value with many levels does not fill the stack of the thread. */
 	private final Deque<Iterator<?>> openLevels = new ArrayDeque<>();
 
 	private EqualityForm(int position, CalculationMeter meter) {
@@ -49,7 +41,6 @@ final class EqualityForm {
 		return form.complete();
 	}
 
-	/** Writes a value without levels, or opens the level of a list or of an object. */
 	private void write(Object value) {
 		switch (value) {
 			case null -> form.append("null;");
@@ -68,7 +59,6 @@ final class EqualityForm {
 		}
 	}
 
-	/** Writes the next element or the next field of the last open level, or closes this level. */
 	private void writeNextPart(Iterator<?> level) {
 		if (!level.hasNext()) {
 			openLevels.remove();
@@ -77,7 +67,6 @@ final class EqualityForm {
 		}
 		meter.step(position);
 		Object part = level.next();
-		// No JSON value is an entry of a map, so an entry is always a field.
 		if (part instanceof Map.Entry<?, ?> field) {
 			writeText((String) field.getKey());
 			write(field.getValue());
@@ -87,16 +76,12 @@ final class EqualityForm {
 		}
 	}
 
-	/** The length comes first, so no character of the text can look like its end. */
 	private void writeText(String text) {
 		form.append("'" + text.length() + ":");
 		form.append(text);
 	}
 
-	/**
-	 * Writes the digits without the zeros at their end, and the exponent of the last digit. {@link BigDecimal} can remove
-	 * these zeros too, but it refuses some of the exponents that a number of a run can have.
-	 */
+	/** {@link BigDecimal#stripTrailingZeros} refuses some of the exponents that a number of a run can have. */
 	private void writeNumber(BigDecimal number) {
 		if (number.signum() == 0) {
 			form.append("0;");
@@ -111,7 +96,6 @@ final class EqualityForm {
 		form.append(digits.substring(0, end) + "e" + exponent + ";");
 	}
 
-	/** Each comparison of 2 names is 1 step, because an object can have millions of fields. */
 	private List<Map.Entry<?, ?>> sortedFieldsOf(Map<?, ?> object) {
 		meter.addBytes(MemoryEstimate.ofList(object.size()), position);
 		List<Map.Entry<?, ?>> fields = new ArrayList<>(object.size());

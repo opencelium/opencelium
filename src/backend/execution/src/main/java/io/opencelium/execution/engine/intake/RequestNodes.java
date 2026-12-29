@@ -21,16 +21,9 @@ import io.opencelium.execution.node.NodeResult;
 import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.script.ScriptRunner;
 
-/**
- * Executes the {@code request} nodes and the {@code operation} nodes of 1 run for its flow: it fills a node with the values
- * of the run and with the results of its scripts, and sends it. When the node is done, the execution data of the run gets
- * the values that later nodes read. It also gets them when the request of the node fails and the run continues after it.
- * Each other error of a node ends the run, so no later node reads its values and the execution data does not get them. The
- * same applies to a node that the stop of the run ends, in the fill or between 2 of its requests.
- */
 final class RequestNodes implements NodeExecution {
 
-	/** The flow executes no LOOP, so each node is outside a LOOP. */
+	/** Correct only while the flow executes no LOOP: a node in a LOOP needs the numbers of its current rounds. */
 	static final List<Integer> NO_ROUND = List.of();
 
 	private final NodeAction action;
@@ -43,12 +36,6 @@ final class RequestNodes implements NodeExecution {
 
 	private final RunStop stop;
 
-	/**
-	 * @param nodes   each node of the workflow after its preparation, by its alias
-	 * @param scripts runs the scripts of the run; empty when the workflow has no script
-	 * @param data    the values of the run, which the caller closes at the end of the run
-	 * @param stop    the stop of the run
-	 */
 	RequestNodes(NodeAction action, Map<String, ReadyNode> nodes, Optional<ScriptRunner> scripts, ExecutionData data,
 			RunStop stop) {
 		this.action = action;
@@ -84,7 +71,10 @@ final class RequestNodes implements NodeExecution {
 		};
 	}
 
-	/** The node and its error can have 2 status codes, for example when an authentication step fails after a page of a list. */
+	/**
+	 * The node and its error can have 2 status codes, for example when an authentication step fails after a page of a
+	 * list.
+	 */
 	private NodeOutcome outcomeOf(NodeResult.FailedRequest failed, OnError onError) {
 		ReportedError error = new ReportedError(failed.alias(), failed.path(), failed.code().text(), null, null,
 				failed.step(), failed.statusCode(), null, failed.message());
@@ -104,7 +94,6 @@ final class RequestNodes implements NodeExecution {
 					() -> data.nodeEndedWithoutResponse(failed.alias(), NO_ROUND, request));
 	}
 
-	/** The engine sent no request, so the node has no status code. A script node never sends one. */
 	static NodeOutcome outcomeOf(IncorrectNode incorrect) {
 		return new NodeOutcome.Failed(null, incorrect.errors().stream().map(PartErrors::of).toList());
 	}
@@ -114,8 +103,8 @@ final class RequestNodes implements NodeExecution {
 				partOf(filled, "body"));
 	}
 
-	/** A body can be the JSON value {@code null}, so only the name tells if the request has the part. */
 	private static RequestPart partOf(FilledRequest filled, String name) {
+		// Not a check for null, because a body can be the JSON value null.
 		if (!filled.parts().containsKey(name)) {
 			return new RequestPart.None();
 		}

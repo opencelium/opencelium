@@ -38,22 +38,13 @@ import io.opencelium.common.workflow.NodeType;
 import io.opencelium.common.workflow.OrderEntry;
 
 /**
- * The JSON form of the data of a job message: 1 JSON text in UTF-8. It is the only writer and the only reader of this
- * form, for core and for the engine. The 2 operations use streams, so that no full JSON text must be in memory.
- * <p>
- * Each object of the form has exactly its fields. A change of the form needs a new format number when a released engine
- * knows the old one, because the reader refuses a field that it does not know. An entry of the order has no field with its
- * type: its lists tell the type. The entry of a script and the entry of a node that sends a request have only the alias, so
- * the type of the node with that alias tells which of the 2 it is. A connector, an operation, a global variable and the
- * global proxy have the names of the components of their records, also in the records inside them, so another name of a
- * component changes the form. A component without a value is {@code null}.
+ * The names of the components of the connector, invoker, global variable and proxy records are fields of this form. The
+ * reader refuses an unknown field, so each change needs a new {@link JobMessageParts#FORMAT} when a released engine
+ * knows the old one.
  */
 public final class JobMessageForm {
 
-	/**
-	 * The bytes that an address, a value that is not secret and a secret each count more than their text, when core limits
-	 * the data of a run: each of them needs more memory than its text.
-	 */
+	/** For the limit of the data of a run: each address, each value and each secret needs more memory than its text. */
 	public static final long EXTRA_BYTES_IN_MEMORY = 100;
 
 	private static final String NODES = "nodes";
@@ -95,10 +86,8 @@ public final class JobMessageForm {
 	private static final String MAX_SCRIPT_MEMORY_MB = "max-script-memory-mb";
 
 	/**
-	 * Core examined each name, each text and each number at the save, so the reader has no limit for their length: a second
-	 * limit could refuse a workflow that core accepted. The names of a job message do not stay in a table of the reader
-	 * after the read, because the next job message can belong to another tenant. A record gets each of its components, and
-	 * only values of their types: the reader makes no text from a number.
+	 * Without a limit for a name, a text and a number: core examined them at the save, and a second limit could refuse
+	 * a correct workflow. Keeps no names after the read, because the next job message can belong to another tenant.
 	 */
 	private static final JsonMapper JSON = JsonMapper
 		.builder(JsonFactory.builder()
@@ -128,7 +117,6 @@ public final class JobMessageForm {
 	private JobMessageForm() {
 	}
 
-	/** Writes the JSON text and leaves the stream open. */
 	public static void write(JobMessage message, OutputStream json) throws IOException {
 		JSON.writeValue(json, new Parts(message.run(), message.tenant().value(), message.startedBy(),
 				message.startBefore().toString(),
@@ -137,12 +125,10 @@ public final class JobMessageForm {
 				fieldsOf(message.limits())));
 	}
 
-	/** Counts the bytes that {@link #write} needs for a connector and for operations, without their keys. It keeps no text. */
 	public static long sizeOf(ConnectorData connector, Collection<Operation> operations) {
 		return bytesOf(List.of(connector, operations));
 	}
 
-	/** Counts the bytes that {@link #write} needs for a global variable, without its name. It keeps no text. */
 	public static long sizeOf(GlobalVariableData variable) {
 		return bytesOf(variable);
 	}
@@ -159,13 +145,6 @@ public final class JobMessageForm {
 		return count.size();
 	}
 
-	/**
-	 * Reads the JSON text to its end. Each number of a node and of a global variable keeps each of its digits, and each
-	 * object in them keeps the order of its keys.
-	 *
-	 * @return the job message; nothing when the text is not exactly 1 job message in this form, also when it has a field
-	 *         that the form does not have
-	 */
 	public static Optional<JobMessage> read(InputStream json) throws IOException {
 		try {
 			return Optional.ofNullable(JSON.readValue(json, Parts.class)).map(JobMessageForm::messageOf);
@@ -251,11 +230,6 @@ public final class JobMessageForm {
 		throw anotherForm();
 	}
 
-	/**
-	 * The form gives no rule for a node, so a node without a correct type is no other form of the job message.
-	 *
-	 * @param node the node of an entry; {@code null} when no node has the alias
-	 */
 	private static boolean isScript(Object node) {
 		return node instanceof Map<?, ?> fields && fields.get(TYPE) instanceof String type
 				&& NodeType.of(type).filter(NodeType.SCRIPT::equals).isPresent();
@@ -280,7 +254,6 @@ public final class JobMessageForm {
 				valueOf(limits, MAX_SCRIPT_MEMORY_MB, Integer.class));
 	}
 
-	/** An object that has each of the fields and no other field. */
 	private static Map<?, ?> object(Object value, Set<String> fields) {
 		if (value instanceof Map<?, ?> object && object.keySet().equals(fields)) {
 			return object;
@@ -299,7 +272,7 @@ public final class JobMessageForm {
 		return valueOf(object, field, String.class);
 	}
 
-	/** The reader gives a small whole number as an {@link Integer} and a larger one as a {@link Long}. */
+	/** Jackson gives a small whole number as an {@link Integer} and a larger one as a {@link Long}. */
 	private static long wholeNumber(Map<?, ?> object, String field) {
 		return object.get(field) instanceof Integer small ? small : valueOf(object, field, Long.class);
 	}
@@ -318,16 +291,15 @@ public final class JobMessageForm {
 	}
 
 	/**
-	 * The fields of the JSON text. The reader makes the records of a connector, of an operation, of a global variable and
-	 * of the global proxy from the stream, because a map for each of their many small objects needs approximately 9 times
-	 * the memory of the text. Only the value of a global variable stays a JSON value, because it can have each form.
+	 * Records for the connectors and the operations, because a map for each of their many small objects needs
+	 * approximately 9 times the memory of the text.
 	 */
 	private record Parts(String run, String tenant, String startedBy, String startBefore, Object workflow,
 			Map<String, ConnectorData> connectors, Map<String, Operation> operations,
 			Map<String, GlobalVariableData> globalVariables, ProxyData globalProxy, Object settings, Object limits) {
 
-		/** Refuses a part that is {@code null}, but not the global proxy, which a run can be without. */
 		private Parts {
+			// Refuses null, but not for the global proxy, which a run can be without.
 			List.of(run, tenant, startedBy, startBefore, workflow, connectors, operations, globalVariables, settings,
 					limits);
 		}
@@ -340,7 +312,6 @@ public final class JobMessageForm {
 
 	}
 
-	/** Selects the reader for the default value of a field and of a parameter, whose type is only {@link Object}. */
 	private interface WithDefaultValue {
 
 		@JsonDeserialize(using = DefaultValueReader.class)
@@ -348,7 +319,10 @@ public final class JobMessageForm {
 
 	}
 
-	/** Reads each number as a decimal, also a whole one, because the invoker model has no other type of a number there. */
+	/**
+	 * Reads a whole number as a decimal too, because the invoker model has no other type for the number of a default
+	 * value.
+	 */
 	private static final class DefaultValueReader extends JsonDeserializer<Object> {
 
 		@Override

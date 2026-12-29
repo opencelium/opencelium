@@ -11,27 +11,13 @@ import io.opencelium.common.workflow.NodeType;
 import io.opencelium.common.workflow.OrderEntry;
 
 /**
- * The last saved version of a workflow at the turn of a run: what the run record shows of it, what the checks examine, and
- * what the engine needs of it. Each part comes from the same read of the workflow, so a later change of the workflow does
- * not change it.
- *
- * @param workflow        the key, the name and the revision number of the workflow
- * @param ownerId         the user ID of the owner; the run uses the access levels of this OpenCelium user, whoever
- *                        starts it
- * @param connectors      the use of a connector by each node with one, also by a node in a block of another node; empty
- *                        when no node has a connector
- * @param globalVariables each reference to a global variable in a text of a node, also of a node in a block of another
- *                        node, and 1 time for each name in a text; empty when no node names a global variable
- * @param nodes           the JSON object of each node by its alias, in the order of the last save
- * @param order           the order of the workflow
- * @param settings        the settings that the run uses, calculated from the choices of the workflow at the time of the
- *                        turn
+ * Examine {@code connectors} and {@code globalVariables} for the owner at each turn: a run uses them with the access
+ * levels of the owner, whoever starts it, and these levels can change after the save and while the run waits.
  */
 public record WorkflowForStart(WorkflowRevision workflow, String ownerId, List<ConnectorUse> connectors,
 		List<GlobalVariableReference> globalVariables, Map<String, Object> nodes, List<OrderEntry> order,
 		RunSettings settings) {
 
-	/** The field of a node with its node type. */
 	private static final String TYPE = "type";
 
 	public WorkflowForStart {
@@ -40,11 +26,11 @@ public record WorkflowForStart(WorkflowRevision workflow, String ownerId, List<C
 		Objects.requireNonNull(settings, "settings");
 		connectors = List.copyOf(connectors);
 		globalVariables = List.copyOf(globalVariables);
+		// Not Map.copyOf: it loses the order, and it becomes slow when many aliases have 1 hash code.
 		nodes = Collections.unmodifiableMap(new LinkedHashMap<>(nodes));
 		order = List.copyOf(order);
 	}
 
-	/** @return {@code true} when a node sends a request without a connector, also a node in a block of another node */
 	public boolean hasRawRequest() {
 		return nodes.values().stream().anyMatch(WorkflowForStart::isRawRequest);
 	}

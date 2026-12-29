@@ -19,29 +19,16 @@ import io.opencelium.execution.reference.WorkflowReference.RoundNumber;
 import io.opencelium.execution.reference.WorkflowReference.ScriptResult;
 import io.opencelium.execution.reference.WorkflowReference.StartData;
 
-/**
- * Says for 1 run which node reads which data, and which end is the last one of these reads. The order and the references
- * of the workflow give it at the start of the run, and it does not change after that.
- * <p>
- * The reads of a node end with the node in its round. But each round of a LOOP reads a value from outside the LOOP again.
- * So for such a value, the reads of all nodes in the LOOP end with the outermost LOOP that is around the reader and not
- * around the node with the value. The start data and the global variables are outside each LOOP.
- */
 final class ReadPlan {
 
-	/** The LOOPs around each node, from the outer LOOP to the inner LOOP. */
 	private final Map<String, List<String>> loopsAround = new HashMap<>();
 
-	/** The data that each node can ask for, with the full path of each reference. */
 	private final Map<String, Set<DataKey>> dataOfReader = new HashMap<>();
 
-	/** The reads by the key of the value that the run keeps, as in each of the next maps. */
 	private final Map<DataKey, NodeRead> reads = new HashMap<>();
 
-	/** 1 reference for each kept value of the request and of the response of a node, by the alias of the node. */
 	private final Map<String, Map<DataKey, NodeData>> resultsOfNode = new HashMap<>();
 
-	/** 1 reference for each kept value of the result of a script node, by the alias of the node. */
 	private final Map<String, Map<DataKey, ScriptResult>> resultsOfScript = new HashMap<>();
 
 	private final Map<DataKey, StartData> startData = new HashMap<>();
@@ -111,7 +98,6 @@ final class ReadPlan {
 		return keys.getOrDefault(alias, Set.of()).stream().map(reads::get).toList();
 	}
 
-	/** The recursion is as deep as the blocks of the order. */
 	private void addLoops(List<OrderEntry> entries, List<String> loops) {
 		for (OrderEntry entry : entries) {
 			loopsAround.put(entry.alias(), loops);
@@ -153,7 +139,6 @@ final class ReadPlan {
 				addRead(reader, new NodeRead(key, List.of(), 0, 1));
 			}
 			case RoundElement _, RoundNumber _ -> {
-				// The end of the round is the end of these reads.
 			}
 		}
 	}
@@ -165,6 +150,7 @@ final class ReadPlan {
 		addRead(reader, new NodeRead(key, rounds, commonLoops, 1));
 	}
 
+	/** Each round of a LOOP reads a value from outside again, so the end of the LOOP is the end of such a read. */
 	private void addRead(String reader, NodeRead read) {
 		List<String> ofReader = loopsAround(reader);
 		boolean isAnEnd = ofReader.size() == read.commonLoops() ? add(readsUntilNode, reader, read.key())

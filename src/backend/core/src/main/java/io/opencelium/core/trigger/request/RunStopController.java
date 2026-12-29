@@ -23,15 +23,6 @@ import io.opencelium.core.dispatch.RunStopResult;
 import io.opencelium.core.dispatch.RunStopService;
 import io.opencelium.core.monitoring.RunResponse;
 
-/**
- * The endpoint of the stop of a run by an OpenCelium user. It makes 1 call of {@link RunStopService}, which holds the
- * rules, and changes the result into a response. A session JWT is sufficient, and the access level {@code execute} on the
- * workflow of the run is necessary. The endpoint reads no body.
- * <p>
- * The refusals of the access control leave the method, and the security filter chain answers them, the same as at a start.
- * Each other unexpected error gets the error {@code stop-failed}. The log line holds only the class of the exception,
- * because its text can hold a value of the database.
- */
 @RestController
 @Tag(name = "Run stop", description = "The stop of a run by an OpenCelium user.")
 class RunStopController {
@@ -87,6 +78,7 @@ class RunStopController {
 			throw refused;
 		}
 		catch (RuntimeException failure) {
+			// Only the class of an exception goes to the log: its text can hold a value of the database.
 			log.error("The stop of a run failed with an exception of the class " + failure.getClass().getName() + ".");
 			return RunStopError.STOP_FAILED.response();
 		}

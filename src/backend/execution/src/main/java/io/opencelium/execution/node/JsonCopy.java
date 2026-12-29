@@ -10,16 +10,10 @@ import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.function.UnaryOperator;
 
-/**
- * Copies a JSON value and changes values in it. So a node keeps its fields after its preparation when the caller changes
- * the JSON of the workflow, and an execution of the node changes only its own copy. A text, a number and a boolean do
- * not change, so only the objects and the lists are new.
- */
 final class JsonCopy {
 
 	private final BiFunction<Object, JsonPlace, Object> values;
 
-	/** The objects and the lists whose copies are not complete, the inner one first. */
 	private final Deque<Incomplete> incomplete = new ArrayDeque<>();
 
 	private JsonCopy(BiFunction<Object, JsonPlace, Object> values) {
@@ -27,23 +21,18 @@ final class JsonCopy {
 	}
 
 	/**
-	 * @param value  a JSON value
-	 * @param place  the place of the value
-	 * @param values gets each value with its place, in the order of the JSON text, and gives the value of the copy. When it
-	 *               gives the same object or the same list, it then gets each value in it. Another value goes into the copy
-	 *               as it is, and nothing reads the values in it. The name of a member stays, and an exception goes to the
-	 *               caller.
+	 * The copy goes on into an object or a list only when {@code values} gives the same object back. So nothing looks
+	 * for a reference or a placeholder in a value of the run.
 	 */
 	static Object of(Object value, JsonPlace place, BiFunction<Object, JsonPlace, Object> values) {
 		return new JsonCopy(values).copyOf(value, place);
 	}
 
-	/** A copy as {@link #of(Object, JsonPlace, BiFunction)} gives it, for values that do not depend on their place. */
 	static Object of(Object value, UnaryOperator<Object> values) {
 		return of(value, JsonPlace.ofFull(NodeField.BODY), (part, _) -> values.apply(part));
 	}
 
-	/** The method does not call itself, because a value can have very many levels. */
+	/** Without recursion: a body with too many levels must give an error of the node, and must not fill the stack. */
 	private Object copyOf(Object value, JsonPlace place) {
 		Object copy = started(value, place);
 		while (!incomplete.isEmpty()) {
@@ -63,7 +52,6 @@ final class JsonCopy {
 		return copy;
 	}
 
-	/** @return the value of the copy; an object or a list gets its content later */
 	private Object started(Object value, JsonPlace place) {
 		Object changed = values.apply(value, place);
 		if (changed != value) {
@@ -84,7 +72,6 @@ final class JsonCopy {
 		};
 	}
 
-	/** An object or a list, and its copy with the values until now. */
 	private sealed interface Incomplete {
 
 		record OfObject(Iterator<? extends Map.Entry<?, ?>> source, Map<String, Object> copy,

@@ -8,13 +8,8 @@ import javax.net.ssl.SSLEngine;
 import javax.net.ssl.X509ExtendedTrustManager;
 
 /**
- * A trust manager that accepts the certificate chain of each server, and does not compare the certificate with the host
- * name. It belongs to the TLS context of 1 HTTP client that a request without the TLS certificate check makes, and it
- * is no default of the JVM, so no other client of the JVM is affected.
- * <p>
- * The class extends {@link X509ExtendedTrustManager}, because the JDK wraps a plain trust manager in a class that
- * compares the host name of the server with its certificate. It serves the client side of a connection only, so it
- * refuses each certificate of a client.
+ * Extends this class, because the JDK wraps a plain {@code X509TrustManager} in a class with checks of its own, for
+ * example of the host name.
  */
 final class AcceptAnyCertificate extends X509ExtendedTrustManager {
 

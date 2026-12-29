@@ -1,10 +1,5 @@
 package io.opencelium.execution.ocel;
 
-/**
- * Ends the read of an expression at its first error. It stays in this package: the reader gives the error as a result.
- * An HTTP client can cause many of these exceptions, and an expression can hold a credential. So the exception has no
- * stack trace, no cause and no message.
- */
 final class IncorrectExpressionException extends RuntimeException {
 
 	private static final long serialVersionUID = 1L;
@@ -14,6 +9,8 @@ final class IncorrectExpressionException extends RuntimeException {
 	private final int position;
 
 	IncorrectExpressionException(ExpressionError error, int position) {
+		// No stack trace, because an HTTP client can cause many of these errors. No message, because an expression can
+		// hold a credential.
 		super(null, null, false, false);
 		this.error = error;
 		this.position = position;

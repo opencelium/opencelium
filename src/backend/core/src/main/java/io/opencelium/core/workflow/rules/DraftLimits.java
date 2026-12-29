@@ -8,14 +8,12 @@ import java.util.function.Predicate;
 
 import io.opencelium.core.tenant.json.StoredJson;
 
-/**
- * The limits of a draft, which come from the form that the database keeps: the levels, each number and each text that
- * the database keeps as it is, and the character U+0000 in a key. {@link StoredJson} has the rules of a number and of a
- * text, next to the write that they protect.
- */
 final class DraftLimits {
 
-	/** The largest number of levels: the draft is the first level, and each object and each list in it is 1 more. */
+	/**
+	 * MongoDB supports no more than 100 levels in a document. The nodes, the order and the layout are fields of the
+	 * workflow document, so a level of the draft is a level of the document.
+	 */
 	static final int MAX_LEVELS = 100;
 
 	private static final char NUL = '\0';
@@ -24,11 +22,8 @@ final class DraftLimits {
 	}
 
 	/**
-	 * Finds a part below the last level. The other rules go through a draft with recursion, so this rule runs before
-	 * them. It uses no recursion itself, and it keeps 1 open object or list for each level.
-	 *
-	 * @param draft the draft, a JSON object
-	 * @return the first object or list, in the order of the body, that is below the level {@value #MAX_LEVELS}
+	 * Must come before the other rules, which use recursion, and must use none itself: a JSON Patch can put more levels
+	 * into a workflow than the JSON parser permits.
 	 */
 	static Optional<JsonPart> firstPartBelowTheLastLevel(JsonPart draft) {
 		Deque<Iterator<JsonPart>> open = new ArrayDeque<>();
@@ -49,27 +44,14 @@ final class DraftLimits {
 		return Optional.empty();
 	}
 
-	/**
-	 * Names each number, each text and each key that the database does not keep as it is, in the value and at each depth
-	 * in it. The levels of the draft are in their limit, so the recursion has a limit too.
-	 *
-	 * @param value any JSON value of a draft
-	 */
 	static void examine(JsonPart value, Findings errors) {
 		examine(value, _ -> false, errors);
 	}
 
-	/**
-	 * Examines a value of a node as {@link #examine(JsonPart, Findings)} does, but not what is in a script: the rules of a
-	 * script examine its code and its inputs, and a second examination would give each error 2 times.
-	 *
-	 * @param value any JSON value of a node
-	 */
 	static void examineOutsideScripts(JsonPart value, Findings errors) {
 		examine(value, ScriptRules::isScript, errors);
 	}
 
-	/** @param leftOut {@code true} for a value that this method does not examine; the key of such a value is examined */
 	private static void examine(JsonPart value, Predicate<JsonPart> leftOut, Findings errors) {
 		if (leftOut.test(value)) {
 			return;

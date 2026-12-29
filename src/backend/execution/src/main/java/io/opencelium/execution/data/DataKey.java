@@ -20,23 +20,9 @@ import io.opencelium.execution.reference.WorkflowReference.RoundNumber;
 import io.opencelium.execution.reference.WorkflowReference.ScriptResult;
 import io.opencelium.execution.reference.WorkflowReference.StartData;
 
-/**
- * The data that a reference names, or the value that a run keeps for it, as the key of a map. 2 references to the same data
- * have equal keys, also when only 1 of them permits a missing value.
- * <p>
- * A run keeps the value of a reference itself. But the value of a path with the number of a round is another one in each
- * round, so the run keeps 1 value for all rounds: the one at the {@link ReferencePath#definitePart()} of the path. All paths
- * with the same definite part have 1 key.
- * <p>
- * An OpenCelium user can write many references with 1 hash code into a workflow. A {@link java.util.HashMap} still finds
- * a key in a short time then, but only because the keys have an order.
- *
- * @param source    the data before the path, for example {@code createCI_1[0].RESPONSE_BODY}. No alias and no name of a
- *                  global variable has a point or a bracket, so each source has its own text.
- */
+/** No alias and no name of a global variable has a point or a bracket, so each source has its own text. */
 record DataKey(String source, ReferencePath path, boolean forRounds) implements Comparable<DataKey> {
 
-	/** The path of data without a place in it. */
 	private static final ReferencePath FULL_VALUE = new ReferencePath("$", List.of());
 
 	static DataKey of(WorkflowReference reference) {
@@ -54,15 +40,11 @@ record DataKey(String source, ReferencePath path, boolean forRounds) implements 
 
 	static DataKey ofKeptValue(WorkflowReference reference) {
 		DataKey key = of(reference);
+		// true, because the run keeps this value in another form than the one of a reference with the same path.
 		return pathWithARound(reference).map(path -> new DataKey(key.source(), path.definitePart(), true)).orElse(key);
 	}
 
-	/**
-	 * Gives the path of a reference whose value is another one in each round. The headers have no array, so a path to them
-	 * finds the same with each number of a round.
-	 *
-	 * @return the path when it has the number of a round and does not read the headers; else empty
-	 */
+	/** The headers have no array, so a path to them finds the same with each number of a round. */
 	static Optional<ReferencePath> pathWithARound(WorkflowReference reference) {
 		ReferencePath path = switch (reference) {
 			case NodeData data when data.part() == NodePart.REQUEST_HEADER || data.part() == NodePart.RESPONSE_HEADER ->
@@ -89,6 +71,7 @@ record DataKey(String source, ReferencePath path, boolean forRounds) implements 
 		};
 	}
 
+	/** A user can write many references with 1 hash code: only the order of the keys then keeps a map fast. */
 	@Override
 	public int compareTo(DataKey other) {
 		int bySource = source.compareTo(other.source);

@@ -11,14 +11,6 @@ import io.opencelium.execution.ocel.TextNumber.Found;
 import io.opencelium.execution.ocel.TextNumber.NoNumber;
 import io.opencelium.execution.ocel.TextNumber.TooManyDigits;
 
-/**
- * Tells if 2 JSON values are equal. Numbers are exact, and a number is equal to a text with its JSON form. 2 texts are
- * equal only with the same characters. The same rules apply to the elements of 2 lists and to the fields of 2 objects.
- * Other values of different types are not equal.
- * <p>
- * The comparison calls itself for each level of the values. The levels of a value of a run have a limit, so it does not
- * fill the stack of the thread.
- */
 final class ValueEquality {
 
 	private final ReadingPlace left;
@@ -33,7 +25,6 @@ final class ValueEquality {
 		this.meter = meter;
 	}
 
-	/** Compares 2 values as {@link ValueAnswer.Value} describes them. It stops at the first difference. */
 	boolean areEqual(Object leftValue, Object rightValue) {
 		if (leftValue instanceof List<?> list) {
 			return rightValue instanceof List<?> other && haveEqualElements(list, other);
@@ -44,7 +35,7 @@ final class ValueEquality {
 		return areEqualWithoutLevels(leftValue, rightValue);
 	}
 
-	/** The left value is no list and no object. The method is apart, so that a level of a value uses less of the stack. */
+	/** Apart from {@link #areEqual}, so that the recursion uses less of the stack for each level of a value. */
 	private boolean areEqualWithoutLevels(Object leftValue, Object rightValue) {
 		return switch (leftValue) {
 			case Number number when rightValue instanceof Number other ->
@@ -69,7 +60,6 @@ final class ValueEquality {
 		return true;
 	}
 
-	/** The order of the fields is of no importance. A field with {@code null} is not the same as no field. */
 	private boolean haveEqualFields(Map<?, ?> object, Map<?, ?> other) {
 		if (object.size() != other.size()) {
 			return false;
@@ -91,7 +81,6 @@ final class ValueEquality {
 		};
 	}
 
-	/** Compares the values: for {@link BigDecimal#equals}, 1 and 1.0 are different. */
 	private static boolean areEqualNumbers(BigDecimal number, Number other) {
 		return number.compareTo(NumberReader.exactOf(other)) == 0;
 	}

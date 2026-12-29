@@ -10,13 +10,9 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.tenant.TenantRunner;
 
 /**
- * Gives the writes of 1 run record their time and their thread. No 2 of them are open at the same time, so a write never
- * brings back a state that is older than the one of the write before it. A thread of the run only asks for a write, so a run
- * never waits for the database, also not for a database that does not answer.
- * <p>
- * No caller sees a failure of a write. The changes of a failed write stay in memory, and the watch of the open runs tries it
- * again. The application log has a line for the first failure, and the next line only for a failure after a successful
- * write. So a database that refuses for a long time does not fill the log.
+ * Only 1 write of the node states and of the end of a run is open at a time, so that an older state never replaces a
+ * newer one. No caller sees a failure: the changes stay in memory, and the watch of the open runs tries the write
+ * again.
  */
 final class RunWrites {
 
@@ -32,22 +28,13 @@ final class RunWrites {
 
 	private final Runnable write;
 
-	/** A thread has the right to write, from before its start until the end of its last write. */
 	private boolean open;
 
-	/** A report asked for a write while another one was open. */
 	private boolean requested;
 
-	/** The last write failed. Only the thread with the right to write uses this field. */
+	/** Only the thread with the right to write uses this field. */
 	private boolean failing;
 
-	/**
-	 * @param run     the run ID, for the application log
-	 * @param tenant  the tenant of the run record
-	 * @param threads makes a thread for each write that a report of the engine asks for
-	 * @param write   writes the changes that the run record does not have at this moment, or nothing without a change. It
-	 *                runs for the tenant of the run record.
-	 */
 	RunWrites(String run, TenantId tenant, TenantRunner tenantRunner, ThreadFactory threads, Runnable write) {
 		this.run = run;
 		this.tenant = tenant;
@@ -60,11 +47,6 @@ final class RunWrites {
 		return tenant;
 	}
 
-	/**
-	 * Starts a write on a thread of its own and returns at once. While another write is open, its thread does this one
-	 * directly after it, also when the open one fails. The method throws no failure of the write, also not when the write gets
-	 * no thread.
-	 */
 	void start() {
 		synchronized (this) {
 			if (open) {
@@ -81,13 +63,6 @@ final class RunWrites {
 		}
 	}
 
-	/**
-	 * Writes on the thread of the caller, which can wait for the database for a long time. Nothing happens while another
-	 * write is open.
-	 *
-	 * @return {@code true} when the write was successful, or when there was nothing to write; {@code false} when it failed,
-	 *         and while another write is open: nobody knows its result yet
-	 */
 	boolean writeNow() {
 		synchronized (this) {
 			if (open) {
@@ -109,11 +84,7 @@ final class RunWrites {
 		return successful.get();
 	}
 
-	/**
-	 * Logs a failure here, inside the task of the tenant, so that the log line names the tenant.
-	 *
-	 * @return {@code true} when the last write did not fail
-	 */
+	/** Logs a failure here, inside the task of the tenant, so that the log line names the tenant. */
 	private boolean writeUntilNoReportAsks() {
 		boolean successful;
 		do {
@@ -131,14 +102,13 @@ final class RunWrites {
 		return successful;
 	}
 
-	/** Gives back the right to write when no report asked for a write in the meantime. The 2 steps are 1. */
+	/** The look for a request and the return of the right must be 1 step: else a request between them gets lost. */
 	private synchronized boolean isRequestedAgain() {
 		open = requested;
 		requested = false;
 		return open;
 	}
 
-	/** The write got no thread, or its thread did not get the tenant. */
 	private void endBeforeTheWrite(Throwable failure) {
 		try {
 			logTheFirst(failure);
@@ -150,12 +120,12 @@ final class RunWrites {
 		}
 	}
 
-	/** The log line holds only the class of the exception, because its text can hold a value of the database. */
 	private void logTheFirst(Throwable failure) {
 		if (failing) {
 			return;
 		}
 		failing = true;
+		// Only the class: the text of the exception can hold a value of the database.
 		log.error("A write of the run record of the run " + run + " failed with an exception of the class "
 				+ failure.getClass().getName() + ". Core tries it again until the database does it.");
 	}

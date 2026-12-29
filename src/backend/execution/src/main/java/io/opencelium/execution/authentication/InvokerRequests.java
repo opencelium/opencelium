@@ -18,11 +18,6 @@ import io.opencelium.execution.request.RequestProxy;
 import io.opencelium.execution.request.RequestSizeException;
 import io.opencelium.execution.request.StepItemValues;
 
-/**
- * Builds and sends the requests of 1 invoker for 1 connector: each authentication step, and the operation of a connector
- * test. Each request reads the protected values at its own build and the proxy at its own send. The object keeps no copy of
- * them.
- */
 final class InvokerRequests {
 
 	private final RequestBuilder builder;
@@ -37,7 +32,6 @@ final class InvokerRequests {
 		this.connector = connector;
 	}
 
-	/** @return the address of the request from the public values alone; empty when it has none */
 	Optional<RequestAddress> addressOf(Operation operation) {
 		return RequestAddress.of(operation.request().url(), connector.shared());
 	}
@@ -46,10 +40,6 @@ final class InvokerRequests {
 		return connector.limits().held().valueCharacters();
 	}
 
-	/**
-	 * Builds the request with the step values and sends it 1 time. A request with an incorrect header, with an item above
-	 * a limit, or above its largest size does not go out, and the proxy is not read for it.
-	 */
 	Attempt attempt(Operation operation, List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths,
 			StepItemValues stepValues) {
 		RequestPreparation preparation;
@@ -57,6 +47,7 @@ final class InvokerRequests {
 			preparation = builder.prepare(operation.request(), connector.shared(), connector.protectedValues(), stepValues,
 					connector.limits().held());
 			if (preparation instanceof RequestPreparation.Prepared prepared) {
+				// The request client does this check too, but its exception would end the run without a result.
 				RequestHeaders.check(prepared.request());
 			}
 		}
@@ -71,12 +62,6 @@ final class InvokerRequests {
 		};
 	}
 
-	/**
-	 * The request that went out, as the outcome of a run lists it, with its operation and its duration. Only a failed
-	 * request gets facts: a successful one has no message, and the run keeps each request until its end.
-	 *
-	 * @param stepId     the ID of the authentication step; {@code null} for the operation of a connector test
-	 */
 	SentRequest sentOf(String stepId, Operation operation, List<InvokerPath> valuePaths, Attempt.Made made) {
 		RequestOutcome outcome = made.outcome();
 		RequestFacts facts = outcome.reason() == null ? RequestFacts.NONE : factsOf(operation, valuePaths, outcome);
@@ -85,26 +70,16 @@ final class InvokerRequests {
 	}
 
 	private RequestFacts factsOf(Operation operation, List<InvokerPath> valuePaths, RequestOutcome failed) {
+		// From the public values alone, because a message shows this host.
 		String host = addressOf(operation).map(RequestAddress::host).orElse(null);
 		return RequestFactsReader.of(operation, valuePaths, failed, connector.shared(), host);
 	}
 
-	/**
-	 * The request that did not go out because a value makes it incorrect, as the outcome of a run lists it: a failed
-	 * request without a status code and a duration.
-	 *
-	 * @param stepId the ID of the authentication step; {@code null} for the operation of a connector test
-	 */
 	SentRequest incorrectOf(String stepId, Operation operation) {
 		return sentOf(stepId, operation, List.of(),
 				new Attempt.Made(new RequestOutcome(RequestOutcome.Reason.INCORRECT_VALUE, null), null));
 	}
 
-	/**
-	 * Sends the request through the proxy of the connector when it has one; the proxy is new for each request. The
-	 * duration is the time of the send call, from the call to the outcome, so it also holds the evaluation of the error
-	 * conditions that follows the full response; the proxy of the connector is not part of it.
-	 */
 	private Attempt.Made send(RequestPreparation.Prepared prepared, Operation operation, List<InvokerPath> valuePaths,
 			List<InvokerPath> optionalPaths) {
 		Optional<RequestProxy> proxy = connector.proxy().get();

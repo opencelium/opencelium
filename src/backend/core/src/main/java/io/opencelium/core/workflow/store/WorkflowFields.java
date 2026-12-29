@@ -7,19 +7,9 @@ import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowSettings;
 
-/**
- * The fields of the body of a workflow that core keeps. The other fields of a body come from a read form, and a save
- * ignores them.
- *
- * @param name        the workflow name
- * @param description the description; {@code null} when the body gives none
- * @param settings    the settings; without a choice when the body gives none
- * @param draft       the nodes, their order and the layout, each as a JSON value; the layout has no entry of an alias
- *                    that no node has
- */
 record WorkflowFields(String name, String description, WorkflowSettings settings, Map<String, ?> draft) {
 
-	/** @param body the body of a workflow without an error, so each field has its JSON type */
+	/** Only for a body without an error: the casts have no other check of the JSON types. */
 	static WorkflowFields of(WorkflowBody body) {
 		Map<String, Object> fields = body.fields();
 		return new WorkflowFields((String) fields.get(WorkflowRules.NAME),
@@ -29,7 +19,6 @@ record WorkflowFields(String name, String description, WorkflowSettings settings
 				withoutUnknownAliasesInTheLayout((Map<?, ?>) fields.get(WorkflowRules.DRAFT)));
 	}
 
-	/** A draft without a layout gets none. */
 	private static Map<String, ?> withoutUnknownAliasesInTheLayout(Map<?, ?> draft) {
 		Map<?, ?> nodes = (Map<?, ?>) draft.get(WorkflowRules.NODES);
 		Map<String, Object> kept = new LinkedHashMap<>();

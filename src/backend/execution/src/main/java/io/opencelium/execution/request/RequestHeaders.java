@@ -3,31 +3,19 @@ package io.opencelium.execution.request;
 import java.util.Locale;
 import java.util.Set;
 
-/**
- * The rules of the method and of the headers of a request. The request client applies them before it sends a request. The
- * run of the authentication steps and the code of a node apply them earlier, to tell which part is incorrect. So the
- * client refuses no method and no header that they accepted. The value of the header {@code Content-Type} has no rule of
- * its own: it goes out as it is, also when it is no media type.
- */
 public final class RequestHeaders {
 
-	/** The headers that the HTTP client sets itself, in lower case: a value of a caller would replace or double them. */
+	/** A value of a caller would replace or double the one of the HTTP client. */
 	private static final Set<String> WRITTEN_BY_THE_HTTP_CLIENT = Set.of("connection", "content-length", "expect",
 			"host", "transfer-encoding", "upgrade");
 
-	/** The methods that no request has, in upper case. */
 	private static final Set<String> FORBIDDEN_METHODS = Set.of("CONNECT", "TRACE");
 
-	/** The characters of a token of HTTP other than the letters and the digits. */
 	private static final String TOKEN_SYMBOLS = "!#$%&'*+-.^_`|~";
 
 	private RequestHeaders() {
 	}
 
-	/**
-	 * Refuses a request with a method that {@link #isPermittedMethod} does not accept or a header that {@link #isCorrect}
-	 * does not accept.
-	 */
 	public static void check(PreparedRequest request) {
 		if (!isPermittedMethod(request.method())) {
 			throw new IncorrectRequestException("The request has a method that is not permitted.");
@@ -44,17 +32,11 @@ public final class RequestHeaders {
 		return WRITTEN_BY_THE_HTTP_CLIENT.contains(name.toLowerCase(Locale.ROOT));
 	}
 
-	/**
-	 * A line break in a header starts another header, and Apache HttpClient writes a header name as it is.
-	 *
-	 * @param name  the name of a header; {@code null} is not correct
-	 * @param value the value of the header; {@code null} is not correct
-	 */
+	/** A line break in a header starts another header, and Apache HttpClient writes a header name as it is. */
 	public static boolean isCorrect(String name, String value) {
 		return isToken(name) && isValue(value);
 	}
 
-	/** @param text the name of a header, or an HTTP method; {@code null} is no token */
 	public static boolean isToken(String text) {
 		if (text == null || text.isEmpty()) {
 			return false;
@@ -70,23 +52,21 @@ public final class RequestHeaders {
 	}
 
 	/**
-	 * A request can go through a proxy with a username and a password. {@code CONNECT} opens a tunnel to another system
-	 * through that proxy, and the answer to {@code TRACE} can repeat the header with the credentials of the proxy. A system
-	 * can read a method without the case of the letters, so {@code trace} is not permitted either.
-	 *
-	 * @param method an HTTP method; {@code null} is not permitted
+	 * A request can go through a proxy with credentials. {@code CONNECT} opens a tunnel to another system there, and
+	 * the answer to {@code TRACE} can repeat the header with these credentials. A system can read a method without the
+	 * case of its letters.
 	 */
 	public static boolean isPermittedMethod(String method) {
 		return isToken(method) && !FORBIDDEN_METHODS.contains(method.toUpperCase(Locale.ROOT));
 	}
 
-	/** @param value the value of a header, also a media type; {@code null} is not correct */
 	public static boolean isValue(String value) {
 		if (value == null) {
 			return false;
 		}
 		for (int i = 0; i < value.length(); i++) {
 			char c = value.charAt(i);
+			// Apache HttpClient sends a character above 0xFF as a question mark.
 			if (c != '\t' && (Character.isISOControl(c) || c > 0xFF)) {
 				return false;
 			}

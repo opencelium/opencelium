@@ -21,15 +21,6 @@ import io.opencelium.core.monitoring.WaitingRun;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.execution.engine.shared.InternalErrors;
 
-/**
- * The turn of 1 run: core examines the run, keeps the version of its workflow, and gives the job message to the transport.
- * A run that cannot start is failed. This is also the result of an unexpected error, because the start of the run already
- * has its response, and nobody else could show the error.
- * <p>
- * The application log has the class and the stack lines of an unexpected error, and never its text, which can hold a value
- * of the workflow or a credential. The queue tries a turn again that the database did not take. So the log has a line for the
- * first such failure of a tenant, and the next line only for a failure after a turn of this tenant without one.
- */
 @Component
 class RunTurn {
 
@@ -53,7 +44,6 @@ class RunTurn {
 
 	private final CurrentTenant currentTenant;
 
-	/** Each tenant whose database did not take its last turn. 2 runs can be in their turn at the same time. */
 	private final Set<TenantId> failing = ConcurrentHashMap.newKeySet();
 
 	RunTurn(SecondStartRule rule, RunService runs, RunJobs jobs, JobMessageTransport transport,
@@ -65,12 +55,6 @@ class RunTurn {
 		this.currentTenant = currentTenant;
 	}
 
-	/**
-	 * Gives the run its turn. The call does nothing when the run cannot get a turn. No failure comes out of the call.
-	 *
-	 * @param run a run of the current tenant
-	 * @return who has the run after the call
-	 */
 	TurnResult give(WaitingRun run) {
 		TenantId tenant = currentTenant.get();
 		TurnDecision decision;
@@ -98,7 +82,8 @@ class RunTurn {
 		try {
 			switch (jobs.make(atItsTurn)) {
 				case RunJob.Ready ready -> {
-					// Before the transport, because the engine can report the end of the run at once.
+					// Before the transport: it throws for a run that a read already shows as failed, which must not
+					// start. And the engine can report the end of the run at once.
 					runs.keepWorkflow(run, ready.workflow());
 					transport.send(ready.jobMessage());
 					return TurnResult.GIVEN_TO_THE_ENGINE;
@@ -116,6 +101,7 @@ class RunTurn {
 		return TurnResult.WITHOUT_AN_ENGINE;
 	}
 
+	/** The exception itself never goes to the logger: its text can hold a value of the workflow or a credential. */
 	private void failWithAnInternalError(String run, Throwable cause) {
 		String errorId = UUID.randomUUID().toString();
 		log.error("The run " + run + " failed at its turn with the internal error " + errorId + "."

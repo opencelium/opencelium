@@ -16,10 +16,6 @@ import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.request.RequestLimits;
 import io.opencelium.execution.request.SharedConnector;
 
-/**
- * Gives the action of a node its data from the job message of 1 run: the limits of the run, the addresses of the secret
- * global variables, and the connector of an {@code operation} node. None of them is a secret.
- */
 final class NodeInputs {
 
 	private final JobMessage message;
@@ -28,10 +24,8 @@ final class NodeInputs {
 
 	private final CalculationLimits calculationLimits;
 
-	/** The addresses of each secret global variable, by its name. */
 	private final Map<String, Set<String>> secretVariables = new HashMap<>();
 
-	/** The part of each connector that all its nodes share, by connector key. */
 	private final Map<String, SharedConnector> connectors = new HashMap<>();
 
 	NodeInputs(JobMessage message) {
@@ -41,7 +35,8 @@ final class NodeInputs {
 		this.calculationLimits = new CalculationLimits(limits.maxExpressionMemoryMb(), limits.maxExpressionSeconds());
 		message.globalVariables().forEach((name, variable) -> {
 			if (variable.secret() != null) {
-				// The preparation keeps this set for each reference to the secret, and a set of Set.copyOf needs no other copy.
+				// The preparation copies this set for each text with the secret. A copy of a set from Set.copyOf is the
+				// same object, so it needs no memory.
 				secretVariables.put(name, Set.copyOf(variable.addresses()));
 			}
 		});
@@ -50,25 +45,18 @@ final class NodeInputs {
 					connector.authentication(), connector.publicValues(), connector.acceptedAddresses())));
 	}
 
-	/** @return the limits of the run for each path that the engine evaluates */
 	PathLimits pathLimits() {
 		return pathLimits;
 	}
 
-	/** @return the limits of the run for each expression that the engine calculates */
 	CalculationLimits calculationLimits() {
 		return calculationLimits;
 	}
 
-	/**
-	 * @param variable the name of a global variable
-	 * @return {@code true} when the run has a secret global variable with the name
-	 */
 	boolean isSecret(String variable) {
 		return secretVariables.containsKey(variable);
 	}
 
-	/** @param node a {@code request} node, an {@code operation} node, a script node or an IF */
 	NodeInput of(WorkflowNode node) {
 		return node.type() == NodeType.OPERATION
 				? new NodeInput(node.alias(), node.path(), node.fields(), pathLimits, calculationLimits,

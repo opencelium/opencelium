@@ -10,32 +10,19 @@ import java.util.SequencedMap;
 import java.util.regex.Pattern;
 
 /**
- * Reads the env file that the setup wizard writes next to application.yml: the secrets that application.yml refers
- * to by name, for example the MongoDB password. It reads exactly the form the wizard writes, the form that POSIX sh
- * and systemd's {@code EnvironmentFile} read the same way, and stops on anything else, so that no value is read
- * differently from what the operator sees in the file.
- * <p>
- * The form has four kinds of lines: a comment, an empty line, {@code KEY=value} without whitespace and without a
- * character the shell reads as syntax, and {@code KEY="value"}, where only {@code \ " $} and the backtick need a
- * backslash before them. A line that ends with a carriage return is not in the form: the shell would keep the
- * carriage return as a part of the value.
+ * Reads only the form that POSIX sh and the {@code EnvironmentFile} of systemd read the same way, and stops on each
+ * other form: else core could use another value than they do.
  */
 public final class EnvFileReader {
 
-	/**
-	 * The variable of the root key. The start refuses it here: the env file holds the database password, and the key
-	 * must not be in the same file, so that one copied file never gives both.
-	 */
 	static final String MASTER_KEY_VARIABLE = "OC_MASTER_KEY";
 
 	private static final Pattern KEY = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
 	private static final String EXPORT_PREFIX = "export ";
 
-	/** The characters, besides whitespace, that the shell would read as syntax in a value without quotes. */
 	private static final String NEEDS_QUOTES = "\"'\\#$`;&|<>()*?[]{}~!";
 
-	/** The characters that keep a meaning inside double quotes and are written with a backslash before them. */
 	private static final String ESCAPED = "\\\"$`";
 
 	private static final String WRITTEN_FORM = "Write each line as KEY=value, or as KEY=\"value\" with a backslash before"
@@ -44,12 +31,6 @@ public final class EnvFileReader {
 	private EnvFileReader() {
 	}
 
-	/**
-	 * The entries of the file, in the order of their lines.
-	 *
-	 * @throws EnvFileException when the file cannot be read, when a line is not in the written form, or when the file
-	 *                          holds the master key
-	 */
 	public static SequencedMap<String, String> read(Path file) {
 		String content;
 		try {
@@ -63,7 +44,6 @@ public final class EnvFileReader {
 		String[] lines = content.split("\n", -1);
 		for (int index = 0; index < lines.length; index++) {
 			String line = lines[index];
-			// Whitespace and comments carry no value, so a carriage return or an indentation there changes nothing.
 			if (line.isBlank() || line.stripLeading().startsWith("#")) {
 				continue;
 			}
@@ -81,8 +61,8 @@ public final class EnvFileReader {
 				throw new EnvFileException(file, number, "the line starts with 'export', which the env file does not use",
 						"Remove 'export ' from the line, then start again.");
 			}
+			// The error does not show the text before '=': when it is not a name, it can be a part of a value.
 			if (!KEY.matcher(key).matches()) {
-				// The text before '=' is not shown: when it is not a name, it can be a part of a value.
 				throw new EnvFileException(file, number,
 						"the text before '=' is not a variable name (letters, digits and '_', not a digit first)",
 						WRITTEN_FORM);
@@ -133,7 +113,6 @@ public final class EnvFileReader {
 		return new EnvFileException(file, number, problem, WRITTEN_FORM);
 	}
 
-	/** The cause in words; the message of these exceptions is the path, or a code that says nothing. */
 	private static String reason(IOException ex) {
 		if (ex instanceof AccessDeniedException) {
 			return "permission denied";

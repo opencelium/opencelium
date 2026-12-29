@@ -1,14 +1,8 @@
 package io.opencelium.common.invoker;
 
-/**
- * An error condition of a response: when it holds, the response is an error.
- *
- * @param path     the path in the response, {@code body.$} or {@code header.$} and a JSONPath; the text of the
- *                 record shows no content of it, because a filter can hold a credential
- * @param exists   {@code true} when the path must have a value, {@code false} when it must have none
- */
 public record ErrorCondition(String path, Boolean exists, String equals, String contains) {
 
+	/** Also without the path: a filter in it can hold a credential. */
 	@Override
 	public String toString() {
 		return "ErrorCondition[path=" + ModelSupport.masked(path) + ", exists=" + exists + ", equals="

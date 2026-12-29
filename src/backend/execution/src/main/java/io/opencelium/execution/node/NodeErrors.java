@@ -12,14 +12,7 @@ import io.opencelium.execution.request.ItemValues;
 import io.opencelium.execution.request.RequestLimits;
 import io.opencelium.execution.script.ScriptOutcome;
 
-/**
- * Collects the errors of 1 node, in the order in which the caller finds them, and writes their messages. A message names
- * the field and the alias, and it tells the cause and the repair. No operation takes a value of the node or of the run,
- * because a value can be a credential.
- * <p>
- * A field that has the cursor of a page is an exception: its value is not in the workflow, so its message names the list
- * and the pagination.
- */
+/** No method takes a value of the node or of the run for a message, because a value can be a credential. */
 final class NodeErrors {
 
 	private static final int MAX_ERRORS = 100;
@@ -32,32 +25,18 @@ final class NodeErrors {
 
 	private final List<Integer> round;
 
-	/** {@code null} when no field has the cursor of a page. */
 	private final NodeField cursor;
 
-	/** {@value #MAX_ERRORS} for a node, and only the rest of them for 1 script of it. */
 	private final int maxErrors;
 
 	private final List<NodeError> errors = new ArrayList<>();
 
 	private boolean endedByTheSize;
 
-	/**
-	 * @param alias the alias of the node
-	 * @param path  the JSON Pointer of the node in the workflow
-	 * @param round the current rounds of the LOOPs around the node; empty for a node outside a LOOP, and in the preparation
-	 */
 	NodeErrors(String alias, String path, List<Integer> round) {
 		this(alias, path, round, null);
 	}
 
-	/**
-	 * @param alias  the alias of the node
-	 * @param path   the JSON Pointer of the node in the workflow
-	 * @param round  the current rounds of the LOOPs around the node; empty for a node outside a LOOP, and in the
-	 *               preparation
-	 * @param cursor the field that has the cursor of a page in this request; {@code null} for none
-	 */
 	NodeErrors(String alias, String path, List<Integer> round, NodeField cursor) {
 		this(alias, path, round, cursor, MAX_ERRORS);
 	}
@@ -70,22 +49,18 @@ final class NodeErrors {
 		this.maxErrors = maxErrors;
 	}
 
-	/** @return no error yet, for another examination of the same node in the same round */
 	NodeErrors ofAnotherExamination() {
 		return new NodeErrors(alias, path, round, cursor);
 	}
 
 	/**
-	 * The path of an error can be long, and a node can have many scripts with many inputs. So a script collects only the
-	 * errors for which the node still has space.
-	 *
-	 * @return no error yet, for 1 script of the same node. {@link #addAll} then gives the node its errors.
+	 * The path of an error can be long, and a node can have many scripts with many inputs. So a script collects only
+	 * the errors for which the node still has space.
 	 */
 	NodeErrors ofAScript() {
 		return new NodeErrors(alias, path, round, cursor, maxErrors - errors.size());
 	}
 
-	/** @param ofAScript the errors of 1 script of the node. The node possibly has them already, from another field. */
 	void addAll(List<NodeError> ofAScript) {
 		ofAScript.forEach(this::add);
 	}
@@ -94,10 +69,6 @@ final class NodeErrors {
 		return errors.isEmpty();
 	}
 
-	/**
-	 * @return {@code true} after {@value #MAX_ERRORS} errors, and after the error for a request that is too large. The node
-	 *         gets no other error then, so the caller can stop.
-	 */
 	boolean areComplete() {
 		return endedByTheSize || errors.size() == maxErrors;
 	}
@@ -106,12 +77,6 @@ final class NodeErrors {
 		return errors;
 	}
 
-	/**
-	 * The run has no value for a reference of the field.
-	 *
-	 * @param failure       why the run has no value
-	 * @param canPermitNull {@code true} when the field also accepts a reference that permits a missing value
-	 */
 	void noValueOfTheRun(NodeField field, RunFill.Outcome.Failed failure, boolean canPermitNull) {
 		String repair = "Correct the reference in the workflow.";
 		addOfTheRun(field, failure, null, "has no value of the run.",
@@ -119,12 +84,6 @@ final class NodeErrors {
 						? repair + " A question mark at its end permits a missing value." : repair);
 	}
 
-	/**
-	 * An expression has no result.
-	 *
-	 * @param expression the text of the expression
-	 * @param failure    the error of its calculation
-	 */
 	void incorrectExpression(NodeField expression, RunFill.Outcome.Failed failure) {
 		addOfTheRun(expression, failure, failure.position(), "has no result.", "Correct the expression in the workflow.");
 	}
@@ -136,12 +95,6 @@ final class NodeErrors {
 				message(field, effect, failure.cause() + " " + ofTheCode));
 	}
 
-	/**
-	 * A value names a secret global variable, and it is not in a header of a {@code request} node.
-	 *
-	 * @param field    the field of the value, or the text of its expression
-	 * @param position the index of the reference in the text of the expression; {@code null} outside an expression
-	 */
 	void secretAtAnotherPlace(NodeField field, Integer position) {
 		add(field, NodeErrorCode.SECRET_PLACE, null, position,
 				message(field,
@@ -149,18 +102,12 @@ final class NodeErrors {
 						"Use another reference in the workflow, or move this one to such a header."));
 	}
 
-	/**
-	 * The field does not accept {@code null} from a reference without a question mark.
-	 *
-	 * @param canPermitNull {@code true} when the field also accepts a reference that permits a missing value
-	 */
 	void nullOfAReference(NodeField field, boolean canPermitNull) {
 		add(field, NodeErrorCode.WRONG_TYPE, "gets null from its reference.", canPermitNull
 				? "Add a question mark at the end of the reference in the workflow, or use another reference."
 				: "Use another reference in the workflow.");
 	}
 
-	/** The values of the run alone are above the limit of the field, before a writer has the text of the field. */
 	void tooManyCharactersOfTheRun(NodeField field) {
 		if (field.equals(NodeField.URL)) {
 			tooLongUrl();
@@ -170,7 +117,6 @@ final class NodeErrors {
 		}
 	}
 
-	/** An authentication step that the node needs cannot go out. */
 	void stepThatCannotGoOut(String stepId, Refusal reason) {
 		String step = "The authentication step " + stepId + " of the connector of the node " + alias + " ";
 		switch (reason) {
@@ -203,7 +149,6 @@ final class NodeErrors {
 				"Use an address of the connector in the workflow.");
 	}
 
-	/** The URL of a {@code request} node, which has no connector. Its headers name 1 or more secret global variables. */
 	void urlWithANewAddressForASecret() {
 		add(NodeField.URL, NodeErrorCode.NEW_ADDRESS,
 				"has an address that a secret global variable in a header does not accept.",
@@ -215,13 +160,11 @@ final class NodeErrors {
 				"Remove it from the URL in the workflow, and use a header for the credential.");
 	}
 
-	/** The query of the URL has a parameter that the pagination sets for each page. */
 	void urlWithThePageParameter() {
 		add(NodeField.URL, NodeErrorCode.INCORRECT_VALUE, "has the query parameter that the pagination sets.",
 				"Remove it from the URL in the workflow, and set it as a query parameter of the request.");
 	}
 
-	/** The JSON type of a start value of the pagination is no number and no text. */
 	void startValueOfAnotherType(NodeField field) {
 		add(field, NodeErrorCode.WRONG_TYPE, "must be a whole number, because the pagination starts at it.",
 				"Set the start value of the list in the workflow, for example 0 for an offset.");
@@ -233,18 +176,15 @@ final class NodeErrors {
 				"Set another number in the workflow, or in the invoker when the workflow has none.");
 	}
 
-	/** The target of the pagination is a field in this value. */
 	void noObjectForThePagination(NodeField field) {
 		add(field, NodeErrorCode.WRONG_TYPE, "must be an object, because the pagination sets a field in it.",
 				"Set an object in the workflow.");
 	}
 
-	/** A field that accepts only 1 value has another value. */
 	void noSingleValue(NodeField field) {
 		add(field, NodeErrorCode.WRONG_TYPE, "must be a text, a number, true or false.", ANOTHER_VALUE);
 	}
 
-	/** A field that accepts 1 or more values has another value. */
 	void noValues(NodeField field) {
 		add(field, NodeErrorCode.WRONG_TYPE, "must be a text, a number, true, false, null or a list of these values.",
 				ANOTHER_VALUE);
@@ -255,16 +195,10 @@ final class NodeErrors {
 				"has a number with more than " + ValueText.MAX_DIGITS + " digits.", "Set another number in the workflow.");
 	}
 
-	/** The text of a path parameter would change the path of the URL. */
 	void noPartOfAPath(NodeField field) {
 		add(field, NodeErrorCode.INCORRECT_VALUE, "cannot be empty, \".\" or \"..\".", ANOTHER_VALUE);
 	}
 
-	/**
-	 * This error is the last one of the node.
-	 *
-	 * @param field the field with which the request is too large
-	 */
 	void tooManyCharacters(NodeField field) {
 		add(field, NodeErrorCode.INCORRECT_VALUE,
 				"makes the request too large. The parameters, the headers and the fields of a form can have "
@@ -273,14 +207,8 @@ final class NodeErrors {
 		endedByTheSize = true;
 	}
 
-	/**
-	 * A field names an item that is above a limit.
-	 *
-	 * @param limit the limit; the error for {@code CHARACTERS} is the last one of the node, because each later item is
-	 *              above this limit too
-	 */
 	void aboveAnItemLimit(NodeField field, ItemLimitException.Limit limit) {
-		// A cursor names no item, so the cause is always another part of the field.
+		// Never the message about the cursor: it names no item, so the cause is always another part of the field.
 		switch (limit) {
 			case CHARACTERS -> {
 				add(field, NodeErrorCode.INCORRECT_VALUE,
@@ -298,7 +226,6 @@ final class NodeErrors {
 		}
 	}
 
-	/** The URL of any node, with the values of its placeholders. This error is the last one of the node. */
 	void tooLongUrl() {
 		add(NodeField.URL, NodeErrorCode.INCORRECT_VALUE,
 				"is too long. The encoded URL with the values of its placeholders can have "
@@ -318,14 +245,12 @@ final class NodeErrors {
 				"Remove 1 of the 2 headers in the workflow.");
 	}
 
-	/** A header, or a media type that goes out as a header, has a character that would break the request. */
 	void incorrectCharacter(NodeField field) {
 		add(field, NodeErrorCode.INCORRECT_VALUE,
 				"has a character that a header cannot have, for example a line break.",
 				"Remove the character in the workflow.");
 	}
 
-	/** @param field the field whose media type gives the format */
 	void unknownFormat(NodeField field) {
 		add(field, NodeErrorCode.UNKNOWN_FORMAT, "The engine cannot write the format of the body of the node " + alias
 				+ ". Set a media type of JSON, of a form or of a text in the workflow.");
@@ -347,13 +272,7 @@ final class NodeErrors {
 				"Remove levels in the workflow.");
 	}
 
-	/**
-	 * A script gave no value.
-	 *
-	 * @param script the field with the script
-	 * @param reason why it gave none, as the script runner gives it. So an error name is a standard name of JavaScript and
-	 *               no text of the code.
-	 */
+	/** The script runner gives only a standard error name of JavaScript: another name could be a value of the run. */
 	void scriptWithoutAValue(NodeField script, ScriptOutcome.NoValue reason) {
 		switch (reason) {
 			case ScriptOutcome.Failed(String error, Integer line) -> add(script, NodeErrorCode.SCRIPT_FAILED, null, null,
@@ -367,16 +286,11 @@ final class NodeErrors {
 		}
 	}
 
-	/**
-	 * The script of a condition returned another value than {@code true} or {@code false}, or it gave no value that JSON
-	 * can have.
-	 */
 	void scriptWithoutATruthValue(NodeField script) {
 		add(script, NodeErrorCode.WRONG_RESULT, "did not return true or false.",
 				"Return true or false in the code in the workflow. A text, a number or null is no such value.");
 	}
 
-	/** The script gave a value, but the value is above a limit of the run for each value that a node calculates. */
 	void scriptWithATooLargeValue(NodeField script) {
 		add(script, NodeErrorCode.ABOVE_LIMIT,
 				"gave a value with too many levels of objects and lists or with a number of too many digits, or a value that"
@@ -400,7 +314,6 @@ final class NodeErrors {
 		}
 	}
 
-	/** @param cause the end of the sentence that starts with the field and the node */
 	private void add(NodeField field, NodeErrorCode code, String cause, String repair) {
 		add(field, code, hasTheCursor(field) ? RequestMessages.ofAnIncorrectNextValue(alias)
 				: message(field, cause, repair));
@@ -411,8 +324,8 @@ final class NodeErrors {
 	}
 
 	/**
-	 * @return {@code true} for the field of the cursor and for each field around it. These fields were correct in the
-	 *         request of the page before, so only the cursor can make them incorrect.
+	 * Also {@code true} for each field around the cursor: these fields were correct before the cursor came, so only the
+	 * cursor can make them incorrect.
 	 */
 	private boolean hasTheCursor(NodeField field) {
 		return cursor != null && (cursor.pointer() + "/").startsWith(field.pointer() + "/");
@@ -426,13 +339,13 @@ final class NodeErrors {
 		add(field, code, reason, position, null, null, message);
 	}
 
-	/** A field gets only its first error, because 2 examinations can find the same cause in it. */
 	private void add(NodeField field, NodeErrorCode code, MissingReason reason, Integer position, Integer line,
 			String error, String message) {
 		add(new NodeError(alias, round, path + field.pointer(), code, reason, position, line, error, message));
 	}
 
 	private void add(NodeError error) {
+		// A field gets only its first error, because 2 examinations can find the same cause in it.
 		if (!areComplete() && errors.stream().noneMatch(earlier -> earlier.path().equals(error.path()))) {
 			errors.add(error);
 		}

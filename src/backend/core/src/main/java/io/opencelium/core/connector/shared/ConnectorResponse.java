@@ -22,7 +22,8 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 		@Schema(description = "The username of the owner, or null when the owner does not exist any more.")
 		String owner,
 		@Schema(description = "The stored value of each public or protected item of the invoker, by item name. The"
-				+ " value of a protected item is ****.") Map<String, String> values,
+				+ " value is **** for a protected item, and for an item whose value the secret storage holds.")
+		Map<String, String> values,
 		@Schema(description = "The name of each required item of the invoker without a value; empty when each"
 				+ " required item has a value.") List<String> missing,
 		@Schema(description = "The accepted addresses of the connector: the scheme, the host and the port of the URL of"

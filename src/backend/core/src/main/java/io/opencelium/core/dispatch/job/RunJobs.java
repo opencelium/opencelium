@@ -15,16 +15,6 @@ import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.workflow.WorkflowForStart;
 import io.opencelium.core.workflow.WorkflowsForRuns;
 
-/**
- * Examines a run at its turn and makes its job message. It reads the last saved version of the workflow, does the checks
- * with the sender and with the owner of the workflow, and gathers the data. This is the only class of this part that the
- * queue uses.
- * <p>
- * A run without an error in the checks can still have a reason against its start: the settings have a broker host, core
- * cannot read a secret, or the data or the job message is above its limit. Core cannot send to a broker, and its own engine
- * must not get the run without a sign for the installation admin. This class reads the settings at each call, so a change
- * applies to each run that gets its turn later.
- */
 @Service
 public class RunJobs {
 
@@ -32,8 +22,8 @@ public class RunJobs {
 			"The OpenCelium user who started the run is locked or does not exist.");
 
 	/**
-	 * It names no connector and no global variable, because each OpenCelium user who can read the run record sees it. For
-	 * the operator, the log has a warning with the run ID and the connector key or the name of the global variable.
+	 * Names no connector and no global variable, because each OpenCelium user who can read the run record sees it. The
+	 * log names the one with the secret, for the operator.
 	 */
 	private static final RunError DATA_NOT_READABLE = new RunError("data-not-readable",
 			"Core cannot read or decrypt a secret of the run.");
@@ -41,7 +31,6 @@ public class RunJobs {
 	private static final RunError TRANSPORT_NOT_AVAILABLE = new RunError("transport-not-available",
 			"The settings have a broker connection, and core cannot give the job message to the broker.");
 
-	/** The setting key of the broker host. Only a value of this setting makes a broker connection. */
 	private static final String BROKER_HOST = "broker.host";
 
 	private static final long BYTES_PER_MB = 1_048_576L;
@@ -66,22 +55,13 @@ public class RunJobs {
 	}
 
 	/**
-	 * Tells if a job message can get to an engine now. While the settings have a broker host, {@link #make} refuses each run,
-	 * so the caller needs no place for a run then.
-	 *
-	 * @throws IllegalStateException when the stored value of the setting is unreadable
+	 * Core cannot send to a broker. With a broker host in the settings, a run must fail: a silent use of the engine of
+	 * core would hide this from the installation admin.
 	 */
 	public boolean reachesAnEngine() {
 		return settings.host(BROKER_HOST).isEmpty();
 	}
 
-	/**
-	 * @param run a run of the current tenant that got its turn
-	 * @return the job message, or why the run does not start
-	 * @throws IllegalStateException when a stored value of the workflow, a stored ACL entry of a connector or of a global
-	 *                               variable, the stored proxy of a connector, an item of an invoker, the stored value of a
-	 *                               global variable or the value of a setting is unreadable
-	 */
 	public RunJob make(RunAtItsTurn run) {
 		return workflows.findLastVersion(run.workflowKey())
 			.map(workflow -> examine(run, workflow))
@@ -94,12 +74,12 @@ public class RunJobs {
 		if (!errors.isEmpty()) {
 			return new RunJob.Refused(workflow.workflow(), errors);
 		}
-		// Before the job message, because no engine would get it.
 		if (!reachesAnEngine()) {
 			return refused(workflow, TRANSPORT_NOT_AVAILABLE);
 		}
 		byte[] jobMessage;
 		try {
+			// Only this call decrypts the secrets, so a run with a reason against its start must not come here.
 			jobMessage = jobMessages.make(run.run(), workflow, checked, run.startedBy(), run.startBefore());
 		}
 		catch (JobMessageTooLargeException tooLarge) {
@@ -113,10 +93,6 @@ public class RunJobs {
 				: new RunJob.Ready(workflow.workflow(), jobMessage);
 	}
 
-	/**
-	 * Puts the reason about the sender before the errors of the checks. The size of the data is a reason only for a run
-	 * without another one, so it is no reason with a locked sender.
-	 */
 	private List<RunError> errorsOf(String senderId, RunCheckResult checked) {
 		if (!access.isSenderLocked(senderId)) {
 			return checked.errors();
@@ -132,7 +108,6 @@ public class RunJobs {
 		return new RunJob.Refused(workflow.workflow(), List.of(reason));
 	}
 
-	/** The message names the setting, so that an installation admin knows what to change. */
 	private static RunError aboveTheLimit(int megabytes) {
 		return new RunError("job-message-too-large", "The job message of the run is too large. The limit is " + megabytes
 				+ " MB, from the setting " + RunLimitSettings.MAX_JOB_MESSAGE_SIZE_MB + ".");

@@ -2,21 +2,7 @@ package io.opencelium.execution.path;
 
 import java.util.Objects;
 
-/**
- * A step reference {@code {#stepId.path}} in the text of a private item: it names an authentication step and a path
- * in the response of that step, for example {@code {#login.body.$.access_token}}. The step ID is the text between
- * <code>{#</code> and the first dot, and the path is the text after that dot, up to the closing brace. The reference
- * ends at the brace that closes its opening brace: the reader counts the braces outside a quoted text of the path, so
- * a brace in a quoted name, for example <code>body.$['a}b']</code>, or in a quoted value of a filter does not end it,
- * and a quote that a backslash escapes does not end a quoted text. A quote opens a quoted text only inside a bracket
- * of the path: a quote in a name in dot notation, for example <code>body.$.it's</code>, is a character of the name, as
- * the reader of Jayway JsonPath reads it. A backslash before an opening brace outside a reference gives the brace as
- * a character, so that brace never starts a reference.
- * <p>
- * The reader does not compare the step ID with the steps of a file: the check of a file does that. It examines the path
- * with {@link InvokerPath}. A text comes from an uploaded file and can be megabytes long, so the reader reads it once,
- * from left to right, without recursion, and no result holds a part of an incorrect text.
- */
+/** A text comes from an uploaded file and can be megabytes long, so each method reads it once, without recursion. */
 public record StepReference(String stepId, InvokerPath path) {
 
 	private static final char OPEN = '{';
@@ -39,7 +25,6 @@ public record StepReference(String stepId, InvokerPath path) {
 
 	private static final char DOUBLE_QUOTE = '"';
 
-	/** The index of the first character after the opening brace and the {@code #}. */
 	private static final int AFTER_START = 2;
 
 	public StepReference {
@@ -47,11 +32,6 @@ public record StepReference(String stepId, InvokerPath path) {
 		Objects.requireNonNull(path, "path");
 	}
 
-	/**
-	 * Reads a text that must be exactly 1 step reference, for example the text of a step item or a {@code lifetime}.
-	 * When the text has a step reference with text before or after it, the result is {@link ExtraText}, whatever the
-	 * reference holds.
-	 */
 	public static Reading read(String text) {
 		Objects.requireNonNull(text, "text");
 		int start = startOfFirstReference(text);
@@ -71,11 +51,7 @@ public record StepReference(String stepId, InvokerPath path) {
 		return reference(text.substring(AFTER_START, close));
 	}
 
-	/**
-	 * @return the index of the first opening brace that no backslash escapes and that a {@code #} follows; -1 when the
-	 *         text has none. A backslash before an opening brace or a colon goes past both characters, as the reader of
-	 *         the placeholders does.
-	 */
+	/** Must read an escape as {@code PlaceholderText} does, so a backslash also goes past a colon. */
 	private static int startOfFirstReference(String text) {
 		int length = text.length();
 		int i = 0;
@@ -94,16 +70,7 @@ public record StepReference(String stepId, InvokerPath path) {
 		return -1;
 	}
 
-	/**
-	 * Finds the closing brace of the opening brace at the index 0 in 1 pass. An opening brace raises the depth and a
-	 * closing brace lowers it, and the closing brace that makes the depth 0 is the end. The path starts after the first
-	 * dot, and in the path a brace in a quoted text does not count. A quote opens a quoted text only inside a bracket,
-	 * so the reader also counts the depth of the brackets outside a quoted text, and a quote in a name in dot notation
-	 * opens nothing. The same quote closes the quoted text, and a backslash in a quoted text goes past the next
-	 * character, so an escaped quote does not close it.
-	 *
-	 * @return the index of the closing brace; -1 when the text has none
-	 */
+	/** As Jayway, reads a quote outside a bracket as a character of the name, for example {@code body.$.it's}. */
 	private static int closingBrace(String text) {
 		int length = text.length();
 		int depth = 1;
@@ -167,30 +134,22 @@ public record StepReference(String stepId, InvokerPath path) {
 		return character == OPEN || character == COLON;
 	}
 
-	/** The result of {@link #read(String)}. Only {@link Found} holds a part of the text. */
 	public sealed interface Reading permits Found, Incorrect, IncorrectPath, ExtraText {
 
 	}
 
-	/** The text is exactly 1 correct step reference. */
 	public record Found(StepReference reference) implements Reading {
 
 	}
 
-	/**
-	 * The text is no step reference: it has no unescaped <code>{#</code>, the reference has no closing brace, or it has
-	 * no step ID or no path.
-	 */
 	public record Incorrect() implements Reading {
 
 	}
 
-	/** The text has the form of 1 step reference, and its path is outside the path dialect of {@link InvokerPath}. */
 	public record IncorrectPath() implements Reading {
 
 	}
 
-	/** The text has a step reference, and more text before it or after its closing brace. */
 	public record ExtraText() implements Reading {
 
 	}

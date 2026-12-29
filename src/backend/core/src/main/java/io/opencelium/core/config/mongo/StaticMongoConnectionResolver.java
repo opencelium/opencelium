@@ -33,29 +33,18 @@ import static io.opencelium.core.config.BootstrapProperties.MONGODB_URI;
 import static io.opencelium.core.config.BootstrapProperties.MONGODB_USERNAME;
 import static io.opencelium.core.config.BootstrapProperties.mongoAddressPropertiesSet;
 
-/**
- * Resolves to the one database configured under {@code spring.mongodb.*}: the tenant's database in self mode, the
- * system database in cloud mode. Reads Boot's standard properties, either the URI or {@code host}/{@code port}/
- * {@code username}/..., but never lets Boot's {@code localhost/test} fallback apply, and rejects every setting Boot
- * or this class would otherwise silently ignore.
- */
 public final class StaticMongoConnectionResolver implements MongoConnectionResolver {
 
-	/** The database when the URI has no path and {@code spring.mongodb.database} is not set. */
 	public static final String DEFAULT_DATABASE = "opencelium";
 
-	/** Spring resolves each placeholder that it can, so a {@code ${} that is left has no value. */
+	/** Spring resolves each placeholder that it can, so one that is left has no value. */
 	private static final String PLACEHOLDER_START = "${";
 
-	/**
-	 * The placeholder that the setup wizard writes: the whole URI is {@code ${NAME}}. The name is then safe to show.
-	 */
 	private static final Pattern URI_PLACEHOLDER = Pattern.compile("^\\$\\{([A-Za-z_][A-Za-z0-9_]*)}$");
 
 	/**
-	 * A placeholder for the whole password of the user information, as a yml file written by hand can hold it. Only
-	 * then is the name safe to show; any other {@code ${} can be a part of a password, also when a second {@code @}
-	 * follows.
+	 * The name of a placeholder is safe to show only when it stands for the whole URI or, as here, for the whole
+	 * password: each other placeholder can be a part of a password.
 	 */
 	private static final Pattern PASSWORD_PLACEHOLDER = Pattern.compile(
 			"^mongodb(?:\\+srv)?://[^:/?@]+:\\$\\{([A-Za-z_][A-Za-z0-9_]*)}@[^/?@]*(?:[/?][^@]*)?$");
@@ -76,13 +65,6 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 		return from(properties.deploymentMode(), environment);
 	}
 
-	/**
-	 * The resolver of the {@code spring.mongodb.*} properties of {@code environment} for a deployment mode, for code
-	 * that runs before the other bootstrap properties are bound, for example the setup wizard.
-	 *
-	 * @throws BootstrapPropertyException when the properties do not give a connection that the start accepts; the
-	 *                                    message never shows a password
-	 */
 	public static StaticMongoConnectionResolver from(DeploymentMode mode, Environment environment) {
 		MongoProperties mongo = bind(Binder.get(environment));
 		rejectConnectionOptionProperties(mongo);
@@ -102,8 +84,6 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 			}
 			return new StaticMongoConnectionResolver(mode, fromUri(mongo));
 		}
-		// Without a URI: cloud needs an explicit host; self-host accepts any host-style setting
-		// (host defaults to localhost).
 		if (mode.mongoUriHasDefault() ? addressProperties.isEmpty() : mongo.getHost() == null) {
 			throw new BootstrapPropertyException(MONGODB_URI, mode.mongoUriHasDefault()
 					? MONGODB_URI + " is not set and no default was applied."
@@ -113,13 +93,6 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 		return new StaticMongoConnectionResolver(mode, fromHostProperties(mongo, addressProperties));
 	}
 
-	/**
-	 * The connection of a URI with the rules that the start applies to {@code spring.mongodb.uri}, without an
-	 * environment: the database is the path of the URI, else {@code opencelium}. The setup wizard checks a typed URI
-	 * with it, so a URI that the wizard accepts is one that the start accepts.
-	 *
-	 * @throws BootstrapPropertyException when the URI is not valid; the message never shows a password
-	 */
 	public static MongoConnection parseUri(String uri) {
 		return fromUri(uri, null);
 	}
@@ -127,14 +100,17 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 	private static MongoProperties bind(Binder binder) {
 		var mongo = new MongoProperties();
 		if (!binder.bind(MONGODB_URI, String.class).isBound()) {
-			// Without a URI Boot builds one and would put "test" into its path, which is also where the login is
-			// checked unless authentication-database is set. Our default goes in first; a configured one replaces it.
+			// Boot would put "test" into the URI, where the server also checks the login when no authentication
+			// database is set. A configured database replaces this default.
 			mongo.setDatabase(DEFAULT_DATABASE);
 		}
 		return BootstrapProperties.bindMongo(binder, mongo);
 	}
 
-	/** Boot applies these through its client customizer, which is excluded; the URI options do the same job. */
+	/**
+	 * Boot applies these properties in its client customizer, which core excludes: without an error, they would have no
+	 * effect.
+	 */
 	private static void rejectConnectionOptionProperties(MongoProperties mongo) {
 		if (mongo.getSsl().getBundle() != null) {
 			throw unsupported("spring.mongodb.ssl.bundle", "tls=true (the JVM trust store is used)");
@@ -159,16 +135,12 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 		return fromUri(mongo.getUri(), mongo.getDatabase());
 	}
 
-	/**
-	 * @param databaseProperty the value of {@code spring.mongodb.database}, which wins over the path; {@code null}
-	 *                         when it is not set
-	 */
 	private static MongoConnection fromUri(String uri, String databaseProperty) {
 		if (uri.contains(PLACEHOLDER_START)) {
 			throw unresolvedPlaceholder(uri, PlaceholderLookup.PROCESS_ONLY);
 		}
+		// Before the parse: for mongodb+srv, the driver would look up a part of the password in the DNS.
 		if (MongoConnection.hasMisplacedAtSign(uri)) {
-			// Before the parse: for mongodb+srv the driver would look up the DNS of a part of the password.
 			throw new BootstrapPropertyException(MONGODB_URI, "'" + MongoConnection.maskUnparsed(uri)
 					+ "' has a special character that is not URL-encoded: " + ENCODING_HINT
 					+ ". Write an '@' in the database name or in an option as %40.");
@@ -186,14 +158,14 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 			connectionString = new ConnectionString(uri);
 		}
 		catch (IllegalArgumentException ex) {
-			// The parser's message can quote parts of the input, so it is shown only when there is nothing to hide.
+			// The message of the driver can quote a part of the URI.
 			boolean secret = MongoConnection.mayContainSecret(uri);
 			throw new BootstrapPropertyException(MONGODB_URI, "'" + MongoConnection.maskUnparsed(uri)
 					+ "' is not a valid MongoDB connection string: " + (secret ? ENCODING_HINT : printable(ex)) + ".",
 					null, secret ? null : ex);
 		}
 		catch (MongoConfigurationException ex) {
-			// For mongodb+srv the driver reads the TXT record of the host while it parses; its message names the host.
+			// From the DNS lookup of mongodb+srv: the message names the host and no secret.
 			throw new BootstrapPropertyException(MONGODB_URI, "'" + MongoConnection.maskUnparsed(uri)
 					+ "' cannot be used: " + printable(ex) + ".", ex);
 		}
@@ -228,19 +200,11 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 				null);
 	}
 
-	/**
-	 * Where a placeholder was looked for, in words for the message, and the env file to put its value in.
-	 *
-	 * @param lookedIn the sources, for example "the environment of this process or in the env file /etc/x.env"
-	 * @param setIn    the env file of this start, also when it does not exist yet; empty outside a start
-	 */
 	private record PlaceholderLookup(String lookedIn, Optional<String> setIn) {
 
-		/** A URI checked outside a start, for example the one that the setup wizard asks for. */
 		static final PlaceholderLookup PROCESS_ONLY = new PlaceholderLookup("the environment of this process",
 				Optional.empty());
 
-		/** At the start Spring also resolves from the env file next to the configuration file. */
 		static PlaceholderLookup atStart(Environment environment) {
 			Optional<Path> envFile = EnvFileEnvironmentPostProcessor.envFile(environment);
 			if (envFile.isEmpty()) {
@@ -261,7 +225,6 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 
 	private static MongoConnection fromHostProperties(MongoProperties mongo, List<String> addressProperties) {
 		if (mongo.getUsername() == null) {
-			// Boot writes the password and authSource only together with a user name.
 			if (mongo.getPassword() != null) {
 				throw withoutUsername(MONGODB_PASSWORD);
 			}
@@ -269,7 +232,6 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 				throw withoutUsername(MONGODB_AUTHENTICATION_DATABASE);
 			}
 		}
-		// Boot encodes the credentials with URLEncoder, which turns a space into '+'; the driver then reads a '+'.
 		if (mongo.getUsername() != null && mongo.getUsername().contains(" ")) {
 			throw spaceInCredential(MONGODB_USERNAME);
 		}
@@ -279,7 +241,7 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 		rejectWrongHosts(mongo);
 		validateDatabaseName(mongo.getDatabase(), MONGODB_DATABASE);
 		try {
-			// No SslBundles: TLS and bundles are rejected above, so Boot never asks for them.
+			// No SslBundles: the connection string does not use them.
 			var connectionString = new PropertiesMongoConnectionDetails(mongo, null).getConnectionString();
 			return new MongoConnection(connectionString, mongo.getDatabase(), MONGODB_HOST);
 		}
@@ -291,17 +253,12 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 					null, secret ? null : ex);
 		}
 		catch (MongoConfigurationException ex) {
-			// With the protocol mongodb+srv the driver reads the TXT record of the host while Boot builds the connection.
 			throw new BootstrapPropertyException(addressProperties.getFirst(),
 					"The connection string built from " + String.join(", ", addressProperties) + " cannot be used: "
 							+ printable(ex) + ".", ex);
 		}
 	}
 
-	/**
-	 * The message of the driver with each control character as {@code ?}: it can quote an option of the URI or the TXT
-	 * record of a DNS server, and it reaches a terminal in the start error.
-	 */
 	private static String printable(RuntimeException driverFailure) {
 		return TerminalText.printable(String.valueOf(driverFailure.getMessage()));
 	}
@@ -343,7 +300,7 @@ public final class StaticMongoConnectionResolver implements MongoConnectionResol
 			MongoNamespace.checkDatabaseNameValidity(database);
 		}
 		catch (IllegalArgumentException ex) {
-			// The value can be a whole URI in the wrong property, so it is masked as one.
+			// The value can be a whole URI in the wrong property.
 			String shown = database.isEmpty() ? "" : MongoConnection.redact(database);
 			throw new BootstrapPropertyException(property, "'" + shown
 					+ "' is not a valid MongoDB database name: " + printable(ex) + ".", ex);

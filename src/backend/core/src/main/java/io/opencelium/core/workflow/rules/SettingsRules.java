@@ -7,11 +7,6 @@ import io.opencelium.core.workflow.shared.ZoneName;
 
 import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
 
-/**
- * The rules of the fields of the settings of a workflow. Each setting is optional, and a workflow without a setting is
- * correct. The largest number of a setting is its admin limit, which {@link AdminLimitRules} examines. No admin limit is
- * above the end of the number type of its setting, so core never keeps another number than the body has.
- */
 final class SettingsRules {
 
 	private static final long MIN_DURATION_SECONDS = 1;
@@ -31,7 +26,6 @@ final class SettingsRules {
 	private SettingsRules() {
 	}
 
-	/** @param settings the settings of a body, a JSON object */
 	static void examine(JsonPart settings, Findings errors) {
 		SETTINGS.examine(settings, errors);
 	}

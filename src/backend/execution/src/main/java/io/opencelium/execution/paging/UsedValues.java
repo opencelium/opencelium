@@ -7,10 +7,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HashSet;
 import java.util.Set;
 
-/**
- * The next values that the requests of 1 list already had. A list can have very many pages with a long value in each of
- * them, so the object keeps a digest of 32 bytes for each value and not the value.
- */
+/** A list can have very many pages with a long value in each, so the object keeps a digest and not the value. */
 final class UsedValues {
 
 	private final Set<ByteBuffer> digests = new HashSet<>();

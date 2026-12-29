@@ -14,14 +14,9 @@ import io.opencelium.execution.request.PreparedRequest;
 import io.opencelium.execution.request.RequestHeaders;
 import io.opencelium.execution.request.RequestNodeUrl;
 
-/**
- * Examines the fields of 1 node and makes its request. For an {@code operation} node, the caller examines the URL with
- * {@link NodeUrl}, and then the start value of a list, between {@link #method} and {@link #request}, because the order of
- * the calls is the order of the errors. The work stops when the errors are complete.
- */
 final class NodeRequestWriter {
 
-	/** A server reads each of these parts of a path as another path, and not as the value of a parameter. */
+	/** A server reads each of these parts as another path, and not as the value of a parameter. */
 	private static final Set<String> NO_PARTS_OF_A_PATH = Set.of("", ".", "..");
 
 	private final NodeFields fields;
@@ -32,11 +27,6 @@ final class NodeRequestWriter {
 
 	private final RequestSize size;
 
-	/**
-	 * @param fields the fields of the node
-	 * @param texts  gives the values of the run and the text of each field; an open field is not examined
-	 * @param errors gets the error of each incorrect field
-	 */
 	NodeRequestWriter(NodeFields fields, NodeTexts texts, NodeErrors errors) {
 		this.fields = fields;
 		this.texts = texts;
@@ -44,11 +34,6 @@ final class NodeRequestWriter {
 		this.size = new RequestSize(errors);
 	}
 
-	/**
-	 * Examines each field of a {@code request} node, which has no connector and no list.
-	 *
-	 * @return the request; empty when the node has an error or an open field
-	 */
 	static Optional<PreparedRequest> ofRequestNode(NodeFields fields, NodeTexts texts, NodeErrors errors) {
 		Optional<String> method = method(fields, errors);
 		NodeFields filled = NodeUrl.filled(fields, texts);
@@ -57,7 +42,6 @@ final class NodeRequestWriter {
 				texts.areOpenIn(fields) ? Optional.empty() : url);
 	}
 
-	/** @return the method of the node; empty for an incorrect one */
 	static Optional<String> method(NodeFields fields, NodeErrors errors) {
 		if (!(fields.method() instanceof String method)) {
 			errors.methodWithoutText();
@@ -70,13 +54,6 @@ final class NodeRequestWriter {
 		return Optional.of(method);
 	}
 
-	/**
-	 * Examines each field after the URL.
-	 *
-	 * @param method the method that {@link #method} gave
-	 * @param url    the URL with its address
-	 * @return the request; empty when the node has an error or an argument is empty
-	 */
 	Optional<PreparedRequest> request(Optional<String> method, Optional<RequestNodeUrl> url) {
 		NodeHeaders nodeHeaders = fields.headers().withTheMediaTypeOfTheRun(texts);
 		Optional<NodeBodyFormat> format = format(nodeHeaders);
@@ -92,16 +69,10 @@ final class NodeRequestWriter {
 		return Optional.of(new PreparedRequest(method.get(), url.get().with(path, query), headers, body.orElse(null)));
 	}
 
-	/**
-	 * The format of the body. The field {@code contentType} gets its error here, and the header {@code Content-Type} gets
-	 * its error with the other headers.
-	 *
-	 * @return the format, also one that a node cannot send; empty for a node without a body, because its media type has no
-	 *         effect, and when an open field gives the format
-	 */
 	private Optional<NodeBodyFormat> format(NodeHeaders headers) {
 		if (!fields.hasBody()) {
 			if (fields.hasContentType()) {
+				// Only for the errors of the value: without a body, the media type does not go out.
 				texts.withPlaceholders(fields.contentType(), NodeField.CONTENT_TYPE);
 			}
 			return Optional.empty();
@@ -126,24 +97,20 @@ final class NodeRequestWriter {
 			errors.incorrectCharacter(NodeField.CONTENT_TYPE);
 		}
 		else if (!headers.haveAMediaType() && format.source() == NodeBodyFormat.Source.FIELD) {
-			// The field goes out as a header, so it counts as the other headers do.
 			size.add(NodeField.CONTENT_TYPE, (long) NodeHeaders.CONTENT_TYPE.length() + format.mediaType().length());
 		}
 		return Optional.of(format);
 	}
 
-	/** @param format the format that {@link #format} gave. Without one, only the values of the run are examined. */
 	private Optional<String> body(Optional<NodeBodyFormat> format) {
 		return format.isPresent() ? NodeBodyText.of(format.get().kind(), fields, texts, errors, size)
 				: NodeBodyText.ofAnUnknownFormat(fields.body(), texts);
 	}
 
-	/** @return {@code true} when this field of the node gives the format, and a node cannot send the format */
 	private static boolean isUnknown(NodeBodyFormat format, NodeBodyFormat.Source source) {
 		return format.source() == source && !NodeBodyText.isPossible(format.kind());
 	}
 
-	/** @return the text of each correct path parameter by name, encoded as 1 part of a path */
 	private Map<String, String> path() {
 		Map<String, Integer> copies = fields.urlText().map(NodeUrlText::pathCopies).orElse(Map.of());
 		Map<String, String> encoded = new HashMap<>();
@@ -160,10 +127,10 @@ final class NodeRequestWriter {
 				value = texts.of(given, field);
 			}
 			else {
-				// Only the fragment of the URL has the name, so it does not go out, and an item for it can be without a value.
+				// Only the fragment of the URL has the name, so the value does not go out. An item in it possibly has
+				// no value, because the node needs no authentication step for it.
 				value = texts.withPlaceholders(given, field);
 			}
-			// The node keeps the text of a name in the fragment too, so it counts 1 time.
 			value.filter(text -> isPartOfAPath(field, text))
 				.map(text -> UriUtils.encode(text, StandardCharsets.UTF_8))
 				.filter(text -> size.add(field, (long) text.length() * copies.getOrDefault(name, 1)))
@@ -172,7 +139,6 @@ final class NodeRequestWriter {
 		return encoded;
 	}
 
-	/** @return {@code false} when the text would change the path; its field then has its error */
 	private boolean isPartOfAPath(NodeField field, String text) {
 		if (NO_PARTS_OF_A_PATH.contains(text)) {
 			errors.noPartOfAPath(field);

@@ -1,16 +1,8 @@
 package io.opencelium.execution.ocel;
 
-/**
- * 1 search in a text of a run. The 2 texts can have millions of characters, and an almost equal part can be at each place
- * of the text. The search of {@link String} can then need hours, and nothing can stop it. So this class compares the
- * characters itself, and each comparison is 1 step of the {@link CalculationMeter}, which ends the search at the time
- * limit.
- * <p>
- * An index counts UTF-16 units, as in a JavaScript text.
- */
+/** The search of {@link String} can need hours for millions of characters, and nothing can stop it. */
 final class TextSearch {
 
-	/** In the part of {@link #isLike}, this character is each text or none. */
 	private static final char STAR = '*';
 
 	private final String text;
@@ -19,7 +11,6 @@ final class TextSearch {
 
 	private final CalculationMeter meter;
 
-	/** The start of the operator or of the function that searches, for an error. */
 	private final int position;
 
 	TextSearch(String text, String part, CalculationMeter meter, int position) {
@@ -29,12 +20,10 @@ final class TextSearch {
 		this.position = position;
 	}
 
-	/** @return {@code true} when the part is at 1 place of the text or more; the empty part is in each text */
 	boolean contains() {
 		return placeFrom(0) >= 0;
 	}
 
-	/** @return the first index of the text with the part; -1 when it has none there or after it */
 	int placeFrom(int firstPlace) {
 		return placeOf(0, part.length(), firstPlace, false);
 	}
@@ -47,13 +36,7 @@ final class TextSearch {
 		return isAt(text.length() - part.length(), 0, part.length(), false);
 	}
 
-	/**
-	 * Compares the full text with the part, in which {@code *} is each text or none. Capital and small letters are equal.
-	 * <p>
-	 * The characters between 2 stars take the first place after the characters before them. A later place leaves less of
-	 * the text for the characters after them, so the search never goes back to an earlier star. Without this rule, a part
-	 * with many stars needs billions of attempts.
-	 */
+	/** The first place for the characters between 2 stars is sufficient, so the search never goes back to a star. */
 	boolean isLike() {
 		int star = starFrom(0);
 		if (star == part.length()) {
@@ -78,7 +61,6 @@ final class TextSearch {
 		return lastPlace >= place && isAt(lastPlace, start, part.length(), true);
 	}
 
-	/** @return the index of the first star of the part from the index; the length of the part when it has none there */
 	private int starFrom(int index) {
 		int star = index;
 		while (star < part.length() && part.charAt(star) != STAR) {
@@ -88,11 +70,6 @@ final class TextSearch {
 		return star;
 	}
 
-	/**
-	 * Looks for the characters of the part from the start to the end.
-	 *
-	 * @return the first index of the text with these characters; -1 when it has none
-	 */
 	private int placeOf(int start, int end, int firstPlace, boolean ignoreCase) {
 		int lastPlace = text.length() - (end - start);
 		for (int place = firstPlace; place <= lastPlace; place++) {
@@ -117,20 +94,14 @@ final class TextSearch {
 		return true;
 	}
 
-	/**
-	 * Compares 2 letters as {@link String#equalsIgnoreCase} does, without the language of the computer. Some letters are
-	 * equal only as capital letters, for example the 2 small forms of the Greek sigma, and some only as small letters.
-	 */
+	/** Some letters are equal only as capital letters, for example the 2 small sigmas, and some only as small ones. */
 	private boolean isSameLetter(int textIndex, int partIndex) {
 		int letter = Character.toUpperCase(letterAt(text, textIndex));
 		int other = Character.toUpperCase(letterAt(part, partIndex));
 		return letter == other || Character.toLowerCase(letter) == Character.toLowerCase(other);
 	}
 
-	/**
-	 * Some letters have 2 characters, and their capital and small forms differ only in the second one. So the index of the
-	 * second character gives the full letter.
-	 */
+	/** Of a letter with 2 characters, only the second one differs in the 2 forms, and its index gives the letter. */
 	private static int letterAt(String characters, int index) {
 		return Character.codePointBefore(characters, index + 1);
 	}

@@ -18,57 +18,33 @@ import com.jayway.jsonpath.Predicate.PredicateContext;
 import com.jayway.jsonpath.internal.filter.ValueNode;
 
 /**
- * The limits of the values that the filters of 1 path compare. Jayway converts a compared value before the comparison:
- * a number and a text of digits to a decimal number, and in a list also a text that looks like a JSON array, a JSON
- * object or a path. No check of {@link EvaluationGuard} can stop a conversion or a comparison, and the comparison of 2
- * lists repeats them for each pair of elements. So the class ends the evaluation before a value above a limit.
- * <p>
- * The class compares 2 lists and 2 objects itself, with a check for each value in them. A path can name 1 place many
- * times, so a list can have much more values than the body, and the comparison of the JVM reads all of them in 1 step.
- * <p>
- * {@link GuardedJsonProvider} gives each compared value to {@link #examined}, and the class examines an element of a
- * list only when Jayway converts it. A value that no filter compares has only the limits of the body.
- * <p>
- * An object of the class is for 1 evaluation of 1 path, on the thread of the guard.
+ * Jayway converts a compared value: a text of digits to a number, and in a list also a text to JSON or to a path. No
+ * check can stop a conversion or a comparison, so the evaluation ends before a value above a limit.
  */
 final class ComparedValues {
 
-	/** The digits of the longest number, also at the start of a text. */
 	private static final int MAX_DIGITS = 100;
 
-	/** The length of the longest text in a list that Jayway reads as JSON, in characters. */
 	private static final int MAX_JSON_LENGTH = 10_000;
 
-	/** The length of the longest text in a list that Jayway reads as a path: the limit of a path of an invoker. */
 	private static final int MAX_PATH_LENGTH = 500;
 
-	/**
-	 * The length of the longest text when the path searches a text of the document in another one, in characters. The time
-	 * of a search grows with the product of the 2 lengths.
-	 */
+	/** For a search with a text of the document: its time grows with the product of the 2 lengths. */
 	private static final int MAX_SEARCH_LENGTH = 10_000;
 
-	/**
-	 * The length of the longest text when the path searches its own text in it, in characters. A path has 500 characters
-	 * or less, so 1 search takes less than 1 second.
-	 */
+	/** For a search with a text of the path, which has 500 characters or less: 1 search takes less than 1 second. */
 	private static final int MAX_SEARCH_LENGTH_FOR_A_LITERAL = 1_000_000;
 
 	private static final String CONTAINS = "CONTAINS";
 
-	/** The elements of the longest list. Some operators compare each element of a list with each one of another list. */
 	private static final int MAX_LIST_SIZE = 10_000;
 
-	/** The operator {@code contains} with a path on its right side, in capital letters. Jayway permits a {@code !} there. */
+	/** Jayway also permits a {@code !} before the path on the right side. */
 	private static final Pattern CONTAINS_A_PATH = Pattern.compile(CONTAINS + "[ !]*[$@]");
 
-	/** A filter starts with this character. A name can hold it too, and then the path gets the limits of a filter. */
 	private static final String FILTER = "?";
 
-	/**
-	 * The first digits of a text, until 1 digit above the limit. {@link BigDecimal} reads all of them before it refuses a
-	 * text that is no number, so such a text has the limit too.
-	 */
+	/** {@link BigDecimal} reads all digits before it refuses a text, so a text that is no number has the limit too. */
 	private static final Pattern FIRST_DIGITS = Pattern.compile(
 			"[+-]?(\\p{Nd}{0," + (MAX_DIGITS + 1) + "})\\.?(\\p{Nd}{0," + (MAX_DIGITS + 1) + "})");
 
@@ -76,16 +52,15 @@ final class ComparedValues {
 
 	private final boolean hasFilter;
 
-	/** The length of the longest text that a filter of the path compares. */
 	private final int maxTextLength;
 
-	/** Jayway has converted 1 list since it read the last compared value. */
 	private boolean listConverted;
 
 	ComparedValues(InvokerPath path, EvaluationGuard guard) {
 		this.guard = guard;
 		this.hasFilter = path.jsonPath().contains(FILTER);
-		// Jayway reads the name of an operator in the same way.
+		// As Jayway, which also reads a dotless i as I: another way to ignore the case can miss the operator, and the
+		// texts that it searches then have no limit.
 		String upperCasePath = path.jsonPath().toUpperCase(Locale.ROOT);
 		this.maxTextLength = maxTextLengthOf(upperCasePath);
 	}
@@ -97,7 +72,6 @@ final class ComparedValues {
 		return upperCasePath.contains(CONTAINS) ? MAX_SEARCH_LENGTH_FOR_A_LITERAL : Integer.MAX_VALUE;
 	}
 
-	/** Examines a value before a filter compares it. */
 	Object examined(Object value) {
 		if (!hasFilter) {
 			return value;
@@ -129,8 +103,7 @@ final class ComparedValues {
 	}
 
 	/**
-	 * Compares 2 values of the document as the collections of the JVM do. The right one can also be a list or an object
-	 * that is a literal of the path. The method calls itself for each level.
+	 * A collection of the JVM compares all values in 1 step, and a path can give many more values than the body has.
 	 */
 	private boolean areEqual(Object left, Object right) {
 		if (left == right) {
@@ -153,7 +126,6 @@ final class ComparedValues {
 		for (Object element : list) {
 			guard.check();
 			Object otherElement = others.next();
-			// Many of the equal values are 1 object, for example the small numbers, and they need no call.
 			if (element != otherElement && !areEqual(element, otherElement)) {
 				return false;
 			}
@@ -161,7 +133,6 @@ final class ComparedValues {
 		return true;
 	}
 
-	/** The order of the names is of no importance. */
 	private boolean haveEqualNames(Map<?, ?> object, Map<?, ?> other) {
 		if (object.size() != other.size()) {
 			return false;
@@ -196,16 +167,10 @@ final class ComparedValues {
 		return digits.lookingAt() && digits.group(1).length() + digits.group(2).length() > MAX_DIGITS;
 	}
 
-	/** A character outside the Basic Multilingual Plane is 1 character, as in the other limits of a path. */
 	private static boolean isLongerThan(int maxLength, String text) {
 		return text.length() > maxLength && text.codePointCount(0, text.length()) > maxLength;
 	}
 
-	/**
-	 * Converts an element of a list as Jayway does. For a text, Jayway removes 2 quotes around it and replaces its
-	 * escapes, so the class examines the text after that. This makes copies of the text, so a long text has its own
-	 * check. An object or an array becomes a view.
-	 */
 	private ValueNode nodeOf(Object element) {
 		if (element instanceof Map || element instanceof List) {
 			guard.check();
@@ -215,26 +180,26 @@ final class ComparedValues {
 			if (text.length() > EvaluationGuard.LONG_TEXT) {
 				guard.checkNow();
 			}
+			// Before the conversion, which reads the text as a path or as JSON.
 			examineStart(text.trim());
 		}
+		// Jayway removes 2 quotes around a text and replaces its escapes: the limits below are for the result.
 		ValueNode node = ValueNode.toValueNode(element);
 		examine(node.isStringNode() ? node.asStringNode().getString() : element);
 		return node;
 	}
 
-	/** Jayway reads a text of a list as a path or as JSON when its first character after the spaces is the one of it. */
 	private void examineStart(String trimmed) {
 		switch (trimmed.isEmpty() ? ' ' : trimmed.charAt(0)) {
 			case '$', '@' -> examineLength(trimmed, MAX_PATH_LENGTH);
 			case '[', '{' -> examineLength(trimmed, MAX_JSON_LENGTH);
 			default -> {
-				// The text stays a text.
 			}
 		}
 	}
 
+	/** The compiled path of 1 text of 500 characters can use some MB, so each of these texts has its own check. */
 	private void examineLength(String text, int maxLength) {
-		// The compiled path of 1 text of 500 characters can use some MB, so each of these texts has a check.
 		guard.checkNow();
 		if (isLongerThan(maxLength, text)) {
 			guard.endAtComparison();
@@ -242,10 +207,9 @@ final class ComparedValues {
 	}
 
 	/**
-	 * A list that a filter compares. Jayway reads the elements with the iterator only to convert them, and it keeps an
-	 * element that is converted, so the iterator examines and converts them. The operators of 2 lists convert the right
-	 * list first and then the left one, and each other operator converts 1 list. So a second list without a compared
-	 * value before it is the left one, whose elements Jayway asks for each comparison.
+	 * Jayway uses the iterator only to convert the elements, and it keeps a converted element. An operator of 2 lists
+	 * converts the right one first, so a second list without a compared value before it is the left one, whose elements
+	 * then check the limits at each comparison.
 	 */
 	private final class ComparedList extends AbstractList<Object> implements RandomAccess {
 
@@ -307,7 +271,6 @@ final class ComparedValues {
 
 	}
 
-	/** An object that a filter compares. Jayway reads nothing of it, but a function can join its text. */
 	private final class ComparedObject extends AbstractMap<Object, Object> {
 
 		private final Map<?, ?> object;
@@ -331,7 +294,7 @@ final class ComparedValues {
 			return object.hashCode();
 		}
 
-		/** The text of the object itself, because the function {@code concat()} gives it as its result. */
+		/** The text of the object itself, because {@code concat()} gives it as its result. */
 		@Override
 		public String toString() {
 			return object.toString();
@@ -339,10 +302,7 @@ final class ComparedValues {
 
 	}
 
-	/**
-	 * An element of the left list of an operator of 2 lists, with a check of the limits in each comparison: 2 lists of
-	 * 10,000 elements have 100,000,000 comparisons.
-	 */
+	/** 2 lists of 10,000 elements have 100,000,000 comparisons. */
 	private static final class GuardedNode extends ValueNode {
 
 		private final ValueNode node;

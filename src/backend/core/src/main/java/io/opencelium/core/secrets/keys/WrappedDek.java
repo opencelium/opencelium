@@ -18,6 +18,8 @@ public record WrappedDek(@Id String id, String tenantId, String rootKeyId, int d
 
 	static final String DEK_VERSION = "dekVersion";
 
+	static final String CREATED_AT = "createdAt";
+
 	/** The signing-key loader makes the same index at the start: a change of the fields needs the same change there. */
 	static final String INDEX = "tenantId_dekVersion_unique";
 

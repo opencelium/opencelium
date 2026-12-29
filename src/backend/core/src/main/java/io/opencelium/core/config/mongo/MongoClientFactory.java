@@ -10,15 +10,11 @@ import org.bson.UuidRepresentation;
 import org.springframework.data.mongodb.MongoDatabaseFactory;
 import org.springframework.data.mongodb.core.SimpleMongoClientDatabaseFactory;
 
-/**
- * Hands out one {@link MongoClient} per cluster, so tenants whose databases share a server and login share one
- * connection pool. Owns the clients and closes them on shutdown.
- */
 public final class MongoClientFactory implements AutoCloseable {
 
 	/**
-	 * The characters of a document in a line of the driver's command log: only the opening brace. The driver reads 0
-	 * as no limit, so 1 is the smallest length that cuts each document.
+	 * At {@code DEBUG}, the driver writes each command and each reply to the log, for example with password hashes and
+	 * wrapped keys. It takes 0 as no limit, so 1 is the smallest length that cuts each document.
 	 */
 	private static final int DRIVER_LOG_DOCUMENT_LENGTH = 1;
 
@@ -28,15 +24,6 @@ public final class MongoClientFactory implements AutoCloseable {
 		return clients.computeIfAbsent(connection.clusterKey(), key -> MongoClients.create(settings(connection)));
 	}
 
-	/**
-	 * The URI wins where it says something; otherwise our defaults apply: UUIDs in the standard binary format (new
-	 * data, no legacy readers to stay compatible with) and the application name {@code opencelium-core}, which shows
-	 * in the server's connection list.
-	 * <p>
-	 * The driver's own log holds no document: at {@code DEBUG} it would write each command and each reply, with
-	 * password hashes, invoker content and wrapped keys. It still logs the command name, the duration and the outcome.
-	 * No URI option can turn this off.
-	 */
 	static MongoClientSettings.Builder settingsBuilder(MongoConnection connection) {
 		var builder = MongoClientSettings.builder().applyConnectionString(connection.connectionString())
 				.applyToLoggerSettings(logger -> logger.maxDocumentLength(DRIVER_LOG_DOCUMENT_LENGTH));
@@ -49,10 +36,6 @@ public final class MongoClientFactory implements AutoCloseable {
 		return builder;
 	}
 
-	/**
-	 * The access of core to 1 database of the client. The error of an operation that the server refuses holds no
-	 * stored value: the server's text can quote one, for example a username or an email.
-	 */
 	public static MongoDatabaseFactory databaseFactory(MongoClient client, String databaseName) {
 		var factory = new SimpleMongoClientDatabaseFactory(client, databaseName);
 		factory.setExceptionTranslator(new ValueFreeExceptionTranslator());

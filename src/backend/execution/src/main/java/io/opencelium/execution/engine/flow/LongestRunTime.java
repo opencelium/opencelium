@@ -7,11 +7,8 @@ import java.time.InstantSource;
 import io.opencelium.common.transport.ReportedError;
 
 /**
- * The longest run time of 1 run. The time starts with this object, so the engine makes it at the start of the flow: the wait
- * of the run before its flow does not count.
- * <p>
- * Nothing wakes a thread at the end of the time. The object compares the clock only when a thread asks, which is sufficient,
- * because the end of the time interrupts no open request.
+ * Nothing wakes a thread at the end of the time: the object compares the clock only when a thread asks. This is
+ * sufficient, because the end of the time interrupts no open request.
  */
 public final class LongestRunTime {
 
@@ -24,13 +21,12 @@ public final class LongestRunTime {
 	/** Made at the start of the time, because the JVM can have no memory for it at the end. */
 	private final ReportedError error;
 
-	/** Nothing takes the end of the time back, so a clock that somebody sets back does not start the run again. */
+	/**
+	 * Never false again: a clock that somebody sets back must not start the run again, and a thread that read an
+	 * earlier time must not take the end back.
+	 */
 	private volatile boolean over;
 
-	/**
-	 * @param clock   gives the start of the flow, which is the current time of the clock, and each later time
-	 * @param longest the longest run time, which the message of the error names
-	 */
 	public LongestRunTime(InstantSource clock, Duration longest) {
 		this.clock = clock;
 		this.start = clock.instant();
@@ -41,21 +37,13 @@ public final class LongestRunTime {
 						+ " time.");
 	}
 
-	/**
-	 * Compares the longest run time with the clock. Each thread can call it at each time. It waits for no lock, and it throws
-	 * nothing when the JVM has no memory.
-	 *
-	 * @return {@code true} from the first call at the end of the time or later
-	 */
 	boolean isOver() {
-		// Only a change to true, because another thread can see the end after this one read an earlier time.
 		if (!over && isOverNow()) {
 			over = true;
 		}
 		return over;
 	}
 
-	/** Compares the elapsed time and not the time of the end, because a very long run time has no such time. */
 	private boolean isOverNow() {
 		try {
 			return Duration.between(start, clock.instant()).compareTo(longest) >= 0;
@@ -66,7 +54,6 @@ public final class LongestRunTime {
 		}
 	}
 
-	/** @return the error of a run that this time stopped */
 	ReportedError error() {
 		return error;
 	}

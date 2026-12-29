@@ -17,23 +17,8 @@ import io.opencelium.execution.reference.WorkflowReference.ScriptResult;
 import io.opencelium.execution.reference.WorkflowReference.StartData;
 
 /**
- * Holds what the nodes of 1 run read from the results of other nodes, from the lists of the LOOPs and from the data of
- * the start, each value until no node can read it again. {@link ReadPlan} says which end is the last one, and
- * {@link OpenRound} holds the values of a round.
- * <p>
- * The nodes of parallel branches and of parallel rounds use it at the same time on different threads. Each operation is
- * short and holds the 1 lock of the object, so an operation never sees a part of another one. The evaluation of a path is
- * long, and it is the work of the caller between 2 operations. The last reader of a value can end in that time, so
- * {@link #keep} examines the readers again.
- * <p>
- * In each operation, the rounds are the current rounds of the LOOPs around the node, from the outer LOOP to the inner
- * LOOP. Each operation throws an {@link IllegalStateException} when one of these rounds has ended or has not started, and
- * an {@link IllegalArgumentException} when the node has another number of LOOPs around it.
- * <p>
- * After {@link #close()}, each operation throws an {@link IllegalStateException} too. But the end of a node and the start
- * of a LOOP are 2 or 3 operations with an evaluation between them, and the close can come between them. So
- * {@link #readsOf}, {@link #readsOfScript}, {@link #keep} and {@link #startLoop}, which follow another operation, have no
- * effect then.
+ * Each operation holds the lock, so it must be short. The evaluation of a path is long, and the caller does it between
+ * 2 operations. The last reader of a value can end in that time, so {@link #keep} must examine the readers again.
  */
 final class KeptValues {
 
@@ -41,23 +26,19 @@ final class KeptValues {
 
 	private final OpenRound run = new OpenRound();
 
+	/** The close can come between the 2 or 3 operations of an end or a start: the later ones then do nothing. */
 	private boolean closed;
 
 	KeptValues(ReadPlan plan) {
 		this.plan = plan;
 	}
 
-	/** Ends the reads of a node, and deletes each value that no other node can read. */
 	synchronized void endReads(String reader, List<Integer> rounds) {
 		OpenRound round = roundOf(reader, rounds);
 		round.endReads(reader);
 		plan.readsUntilNode(reader).forEach(read -> round.resultsOf(read).endReads());
 	}
 
-	/**
-	 * Ends the reads of a node as {@link #endReads} does. For a LOOP that does not execute, it also ends the reads of each
-	 * node in the LOOP.
-	 */
 	synchronized void endReadsWithoutResult(String alias, List<Integer> rounds) {
 		endReads(alias, rounds);
 		endReadsInLoop(alias, roundOf(alias, rounds));
@@ -76,13 +57,11 @@ final class KeptValues {
 			.forEach(read -> resultsOf(read, loop, rounds).startLoop(selectedRounds(read, rounds), elements.size()));
 	}
 
-	/** Deletes all values that only the nodes in 1 round of a LOOP read, and the element of the round. */
 	synchronized void endRound(String loop, List<Integer> rounds) {
 		int last = rounds.size() - 1;
 		roundOf(loop, rounds.subList(0, last)).endRound(loop, rounds.get(last));
 	}
 
-	/** Deletes each value that only the nodes in the LOOP read. */
 	synchronized void endLoop(String loop, List<Integer> rounds) {
 		OpenRound around = roundOf(loop, rounds);
 		around.endLoop(loop);
@@ -108,19 +87,15 @@ final class KeptValues {
 		}).toList();
 	}
 
-	/** Keeps the values of the start data and of the global variables, which no node and no LOOP changes. */
 	synchronized void keepFromStart(Map<DataKey, KeptResult> results) {
 		results.forEach((key, result) -> run.resultsOf(plan.readOf(key)).keep(List.of(), result));
 	}
 
-	/**
-	 * Keeps the results of a node, but no result whose last reader ended after {@link #readsOf} or {@link #readsOfScript}.
-	 */
 	synchronized void keep(String alias, List<Integer> rounds, Map<DataKey, KeptResult> results) {
 		if (closed) {
 			return;
 		}
-		// The round of the node can have ended in the meantime. The error comes before the first result is kept.
+		// The round of the node can have ended in the meantime. The error must come before the first result is kept.
 		roundOf(alias, rounds);
 		results.forEach((key, result) -> {
 			NodeRead read = plan.readOf(key);
@@ -146,7 +121,6 @@ final class KeptValues {
 		roundOf(reader, rounds).checkOpen(reader);
 	}
 
-	/** Deletes all values, and gives the memory of their evaluations back. A second call has no effect. */
 	synchronized void close() {
 		closed = true;
 		run.delete();
@@ -158,7 +132,6 @@ final class KeptValues {
 		}
 	}
 
-	/** @return a copy with each JSON text in this object, also a text that no node can read; a text can be a credential */
 	synchronized Set<String> texts() {
 		Set<String> texts = new HashSet<>();
 		run.addTextsTo(texts);

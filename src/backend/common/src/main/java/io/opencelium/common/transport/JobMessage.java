@@ -12,26 +12,13 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.workflow.OrderEntry;
 
 /**
- * The data that core gives the engine for 1 run, 1 time, at the turn of the run. The engine asks core for nothing after
- * it, so a later change of the workflow, of a connector, of a global variable or of a setting changes no open run.
- *
- * @param startedBy       the kind of the sender, as the run record has it, for example {@code user}; never the name of
- *                        a person
- * @param nodes           the JSON object of each node, by its alias, as the workflow holds it. A value in it is a
- *                        {@link Map}, a {@link List}, a {@link String}, a {@link Number}, a {@link Boolean} or
- *                        {@code null}
- * @param operations      the operation of the invoker that a node names, by the alias of the node, for its pagination
- *                        with the start value and for its error conditions; nothing for a node without such an
- *                        operation
- * @param globalProxy     the global proxy of the tenant for the raw request nodes, with its password for the place
- *                        {@link CiphertextPlace#ofGlobalProxyPassword}; {@code null} when the tenant has none, and
- *                        when the workflow has no raw request node, not even in a block of another node
+ * The engine asks core for nothing after this message, so it must have all data of the run. {@code startedBy} is only
+ * the kind of the sender, never the name of a person.
  */
 public record JobMessage(String run, TenantId tenant, String startedBy, Instant startBefore, Map<String, Object> nodes,
 		List<OrderEntry> order, Map<String, ConnectorData> connectors, Map<String, Operation> operations,
 		Map<String, GlobalVariableData> globalVariables, ProxyData globalProxy, RunSettings settings, RunLimits limits) {
 
-	/** The copies of the maps keep the order, and they stay fast when many aliases or names have 1 hash code. */
 	public JobMessage {
 		Objects.requireNonNull(run, "run");
 		Objects.requireNonNull(tenant, "tenant");
@@ -39,6 +26,7 @@ public record JobMessage(String run, TenantId tenant, String startedBy, Instant 
 		Objects.requireNonNull(startBefore, "startBefore");
 		Objects.requireNonNull(settings, "settings");
 		Objects.requireNonNull(limits, "limits");
+		// Not Map.copyOf: the copies must keep the order, and stay fast when many aliases or names have 1 hash code.
 		nodes = Collections.unmodifiableMap(new LinkedHashMap<>(nodes));
 		order = List.copyOf(order);
 		connectors = Collections.unmodifiableMap(new LinkedHashMap<>(connectors));
@@ -46,7 +34,10 @@ public record JobMessage(String run, TenantId tenant, String startedBy, Instant 
 		globalVariables = Collections.unmodifiableMap(new LinkedHashMap<>(globalVariables));
 	}
 
-	/** Only the number of nodes: a value of a node can be a credential, and a log line can show the text of a record. */
+	/**
+	 * Without the nodes and the values: a value of a node can be a credential, and a log line can show the text of a
+	 * record.
+	 */
 	@Override
 	public String toString() {
 		return "JobMessage[run=" + run + ", tenant=" + tenant + ", startBefore=" + startBefore + ", nodes="

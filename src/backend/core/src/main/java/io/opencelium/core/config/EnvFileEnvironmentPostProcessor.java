@@ -21,25 +21,13 @@ import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
-/**
- * Gives the entries of the env file next to the configuration file to the application, so that a start by hand
- * needs no shell command to load the file first. The entries act as environment variables of the process, with the
- * same name rules ({@code SERVER_PORT} sets {@code server.port}), but a real variable of the process, a system
- * property and a start argument all take priority over them. Runs before the defaults, so a value from the file
- * counts as configured.
- */
 public final class EnvFileEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {
 
-	/** The name of the env file, next to the configuration file. */
 	public static final String FILE_NAME = "opencelium.env";
 
-	/**
-	 * The suffix makes Boot apply the environment-variable name rules to the entries, as for the process
-	 * environment.
-	 */
+	/** With this suffix, Boot applies the name rules of environment variables to the entries. */
 	public static final String PROPERTY_SOURCE_NAME = "openceliumEnvFile-systemEnvironment";
 
-	/** The configuration file names that Boot reads in a directory location. */
 	public static final List<String> CONFIGURATION_FILE_NAMES = List.of("application.yml", "application.yaml",
 			"application.properties");
 
@@ -47,7 +35,7 @@ public final class EnvFileEnvironmentPostProcessor implements EnvironmentPostPro
 
 	private static final String ADDITIONAL_LOCATION_PROPERTY = "spring.config.additional-location";
 
-	/** Boot's own file locations, highest priority first; Boot also reads the classpath, which has no env file. */
+	/** Highest priority first, in contrast to the 2 properties, whose last location comes first. */
 	private static final List<String> DEFAULT_LOCATIONS = List.of("./config/", "./");
 
 	private static final String OPTIONAL_PREFIX = "optional:";
@@ -66,10 +54,6 @@ public final class EnvFileEnvironmentPostProcessor implements EnvironmentPostPro
 		this.workingDir = workingDir;
 	}
 
-	/**
-	 * @throws EnvFileException when the env file exists but cannot be read, has a line in another form, or holds the
-	 *                          master key
-	 */
 	@Override
 	public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
 		Optional<Path> file = envFile(environment, workingDir).filter(Files::exists);
@@ -90,23 +74,17 @@ public final class EnvFileEnvironmentPostProcessor implements EnvironmentPostPro
 
 	@Override
 	public int getOrder() {
-		// After the configuration files are loaded, so the env file cannot move them; before the defaults.
+		// After the configuration files, so that the env file cannot move them, and before the defaults.
 		return ConfigDataEnvironmentPostProcessor.ORDER + 1;
 	}
 
-	/**
-	 * Where the env file of this start is: next to the configuration file with the highest priority that Boot reads
-	 * from a location, relative to the working directory of this process. The file need not exist. Empty when no
-	 * configuration file is found.
-	 */
 	public static Optional<Path> envFile(Environment environment) {
 		return envFile(environment, Path.of("").toAbsolutePath());
 	}
 
 	/**
-	 * As in Boot: {@code spring.config.additional-location} has the highest priority, also when
-	 * {@code spring.config.location} is set; {@code spring.config.location} replaces Boot's own locations. In a list
-	 * of locations the last one has the highest priority.
+	 * As Boot does: {@code additional-location} comes before {@code location}, which replaces the locations of Boot,
+	 * and the last location of a list comes first.
 	 */
 	static Optional<Path> envFile(Environment environment, Path workingDir) {
 		Binder binder = Binder.get(environment);
@@ -127,11 +105,6 @@ public final class EnvFileEnvironmentPostProcessor implements EnvironmentPostPro
 				.map(String::strip).filter(location -> !location.isEmpty()).toList();
 	}
 
-	/**
-	 * The configuration file of a location: the file itself, or in a directory location (it ends with {@code /} or
-	 * the separator of this host, as in Boot) the first file name that exists. A classpath location or a pattern
-	 * location gives none.
-	 */
 	private static Optional<Path> configurationFile(String location, Path workingDir) {
 		String path = location.startsWith(OPTIONAL_PREFIX) ? location.substring(OPTIONAL_PREFIX.length()) : location;
 		if (path.startsWith(CLASSPATH_PREFIX) || path.contains("*")) {

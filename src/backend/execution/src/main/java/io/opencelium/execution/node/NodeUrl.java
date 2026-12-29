@@ -11,35 +11,24 @@ import io.opencelium.execution.request.NodeUrlText;
 import io.opencelium.execution.request.RequestAddress;
 import io.opencelium.execution.request.RequestNodeUrl;
 
-/** Examines the address of the URL of a node. The URL gets 1 error or none. */
 final class NodeUrl {
 
 	private NodeUrl() {
 	}
 
-	/**
-	 * @param texts gives the values of the run. The URL gets the error of a value that it does not accept.
-	 * @return the fields with the URL of this execution; the fields themselves for a URL without a value of the run, with
-	 *         an error, and outside a fill
-	 */
 	static NodeFields filled(NodeFields fields, NodeTexts texts) {
 		Optional<NodeUrlText> url = fields.urlText().filter(NodeUrlText::isOpen);
 		if (url.isEmpty()) {
 			return fields;
 		}
 		Object given = texts.given(fields.url(), NodeField.URL);
-		// The value of a reference stays a part of the URL of its own, so nobody reads its characters as a part of the form.
+		// Each value stays a part of the URL of its own, so nobody reads its characters as a placeholder, an escape or
+		// a :name.
 		Optional<List<String>> values = given instanceof RunText text ? Optional.of(text.textsOfTheRun())
 				: texts.of(given, NodeField.URL).map(List::of);
 		return values.map(found -> fields.withUrl(url.get().withValues(found))).orElse(fields);
 	}
 
-	/**
-	 * Examines the URL of a {@code request} node. With a secret global variable in a header, the URL must have an address
-	 * that this global variable accepts.
-	 *
-	 * @return the URL; its request goes out only when the URL has no error
-	 */
 	static Optional<RequestNodeUrl> ofRequestNode(NodeFields fields, NodeErrors errors) {
 		Optional<RequestNodeUrl> url = textOf(fields, errors)
 			.flatMap(text -> withoutAPlaceholder(text, fields, errors));
@@ -54,12 +43,6 @@ final class NodeUrl {
 		return fields.secretVariables().values().stream().anyMatch(accepted -> !accepted.contains(address.text()));
 	}
 
-	/**
-	 * Examines the URL of an {@code operation} node with the values of the run and with the public values alone.
-	 *
-	 * @return the address that each request of the node must have; empty when the URL has no address or an address that the
-	 *         connector does not accept, and when only a fill can give the URL
-	 */
 	static Optional<RequestAddress> addressOf(NodeFields fields, NodeConnector connector, NodeErrors errors) {
 		Optional<NodeUrlText> url = textOf(fields, errors);
 		if (url.isEmpty()) {
@@ -80,22 +63,17 @@ final class NodeUrl {
 	}
 
 	/**
-	 * @param address the address of the node since its fill. A value of the user information can move the host, so a URL
-	 *                with another address has an error.
-	 * @param values  the values of the items in this send
-	 * @return the URL with its values; its request goes out only when the URL has no error. Empty also when the URL of the
-	 *         node is no text.
+	 * Of the items, only the public ones take part in the address of the fill. The value of another item in the user
+	 * information can move the host, so the send must compare the address again.
 	 */
 	static Optional<RequestNodeUrl> ofASend(NodeFields fields, RequestAddress address, ItemValues values,
 			NodeErrors errors) {
 		return fields.urlText().flatMap(url -> examined(url, values::valueOf, address::equals, fields, errors));
 	}
 
-	/** @return the URL that has no open value */
 	private static Optional<NodeUrlText> textOf(NodeFields fields, NodeErrors errors) {
 		if (fields.urlText().isEmpty()
 				&& ValueText.of(fields.url(), UnaryOperator.identity(), NodeField.URL, errors).isPresent()) {
-			// A number, true or false.
 			errors.urlWithoutAddress();
 		}
 		return fields.urlText().filter(url -> !url.isOpen());
@@ -106,10 +84,6 @@ final class NodeUrl {
 		return examined(url, UnaryOperator.identity(), _ -> true, fields, errors);
 	}
 
-	/**
-	 * @param valueOf    gives the value of an item by its name
-	 * @param isExpected tells if the URL can have this address
-	 */
 	private static Optional<RequestNodeUrl> examined(NodeUrlText url, UnaryOperator<String> valueOf,
 			Predicate<RequestAddress> isExpected, NodeFields fields, NodeErrors errors) {
 		Optional<RequestNodeUrl> filled;
@@ -118,7 +92,6 @@ final class NodeUrl {
 		}
 		catch (ItemLimitException limit) {
 			switch (limit.limit()) {
-				// The values of the URL are the first ones of the request, so they alone are above the limit.
 				case CHARACTERS -> errors.tooLongUrl();
 				case SEQUENCE -> errors.aboveAnItemLimit(NodeField.URL, limit.limit());
 			}

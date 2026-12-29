@@ -6,28 +6,19 @@ import java.util.Optional;
 import io.opencelium.execution.request.RequestProxy;
 
 /**
- * Gives the secrets of the connector and of the proxy for 1 execution of a node. The action calls it only for a send, and
- * it keeps nothing of the answers after the request that needs them. A secret global variable is not one of them, because
- * its value is a value of the run.
+ * No prepared or filled node may hold a protected value or a proxy password. Only this object gives them, for 1
+ * request.
  */
 public interface NodeSecrets {
 
 	/**
-	 * The action calls this operation only for an {@code operation} node, and only after the address of each request of
-	 * the node is an accepted address of the connector. It calls it again for each request, also for an authentication
-	 * step, so that a value that a request does not send does not stay in the memory while it waits for its response.
-	 *
-	 * @return the text of each protected item of the connector that has a value, by item name
+	 * An implementation must make the values again for each call and keep none: a value that a request does not send
+	 * must not stay in the memory while this request waits for its response. The action asks only after the address of
+	 * each request of the node is an accepted one.
 	 */
 	Map<String, String> protectedValues();
 
-	/**
-	 * The action calls this operation for each request, because the request client zeroes the proxy password after each
-	 * send.
-	 *
-	 * @return the effective proxy of the connector, or the global proxy for a {@code request} node, as a new object for
-	 *         each call; empty for a request without a proxy
-	 */
+	/** Must give a new object for each call, because the request client zeroes the proxy password after each send. */
 	Optional<RequestProxy> proxy();
 
 }
