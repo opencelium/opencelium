@@ -8,7 +8,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * entry. The response to a test has the same fields and the list of its requests. Each field is in the body, also a
  * field without a value: it is {@code null} then. The time is in ISO 8601 and in UTC.
  *
- * @param status     the status: {@code not-tested}, {@code ok}, {@code auth-failed} or {@code down}
  * @param testedAt   the time of the test, for example {@code 2026-12-16T08:30:00Z}, or {@code null}
  * @param reason     the reason, or {@code null}
  * @param statusCode the status code of the response of the external system, or {@code null}

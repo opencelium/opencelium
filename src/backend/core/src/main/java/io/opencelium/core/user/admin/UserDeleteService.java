@@ -13,7 +13,6 @@ import io.opencelium.core.authz.StoredTenantAdmin;
 import io.opencelium.core.config.TerminalText;
 import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.icon.SubjectIconService;
-import io.opencelium.core.tenant.NoCurrentTenantException;
 import io.opencelium.core.user.OwnedResources;
 import io.opencelium.core.user.UserSessions;
 import io.opencelium.core.user.store.ManagedUsers;
@@ -67,7 +66,6 @@ final class UserDeleteService {
 
 	private final List<OwnedResources> ownedResources;
 
-	/** @param ownedResources the implementation of the move of the resources of each feature that has resources */
 	UserDeleteService(ManagedUsers users, StoredTenantAdmin tenantAdmin, UserSessions sessions,
 			SubjectIconService icons, RemovedTotpSecrets totpSecrets, List<OwnedResources> ownedResources) {
 		this.users = users;
@@ -82,12 +80,7 @@ final class UserDeleteService {
 	 * Deletes the OpenCelium user and gives its resources to the new owner. A second call for an OpenCelium user whose
 	 * delete stopped completes it.
 	 *
-	 * @param senderId   the user ID of the admin who sends the request, for the log line and as the default new owner
-	 * @param id         the user ID of the OpenCelium user to delete, or {@value #ME} for the sender
 	 * @param newOwnerId the user ID of the new owner; {@code null} for the sender
-	 * @throws AuthenticationException when the second ask finds that the database does not hold the sender any more
-	 * @throws AccessDeniedException   when the second ask finds that the sender does not pass the rule any more
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	DeleteResult delete(String senderId, String id, String newOwnerId) {
 		if (ME.equals(id)) {

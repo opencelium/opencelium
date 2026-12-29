@@ -27,8 +27,6 @@ final class ChangeRules {
 	}
 
 	/**
-	 * @param items  the items that the invoker has now, with the default values
-	 * @param stored the values that core keeps for the connector
 	 * @param body   the values of the body by item name, as the JSON form gives them: a {@link String} for a text,
 	 *               {@code null} to remove the value, and each other value breaks a rule
 	 * @return the place of each value after the change, or each item that breaks a rule: first the entries of the body
@@ -89,7 +87,6 @@ final class ChangeRules {
 	 * protected item: it removes the value.
 	 *
 	 * @param item  the item of the invoker with the name of the entry; {@code null} when the invoker has none
-	 * @param value the value of the entry as the JSON form gives it
 	 * @return the rule that the entry breaks; {@code null} when it obeys the rules
 	 */
 	private static ValueProblem entryProblem(InvokerItem item, Object value) {

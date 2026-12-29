@@ -35,7 +35,6 @@ public final class RunKeptValues {
 	 */
 	private final Map<String, KeptValue> values = new HashMap<>();
 
-	/** @param clock gives the time for the start and for the end of a lifetime */
 	public RunKeptValues(InstantSource clock) {
 		this.clock = clock;
 	}
@@ -50,9 +49,6 @@ public final class RunKeptValues {
 	 * <p>
 	 * {@link KeptValues#use} throws a {@link CancellationException} when the thread is interrupted while it waits, or before
 	 * the wait. The execution then sends no authentication step, and the interrupt flag of the thread stays set.
-	 *
-	 * @param longestWait the longest time that the execution waits for the send of another execution: the time limit of the
-	 *                    connector. After this time, the execution sends the authentication steps itself.
 	 */
 	public KeptValues forExecution(Duration longestWait) {
 		return new Execution(longestWait);
@@ -125,7 +121,6 @@ public final class RunKeptValues {
 			used.clear();
 		}
 
-		/** @return {@code false} after the longest wait, when the send of another execution still has the turn */
 		private boolean waitForTheTurn() {
 			try {
 				return turn.tryLock(longestWait.toNanos(), TimeUnit.NANOSECONDS);
@@ -161,10 +156,6 @@ public final class RunKeptValues {
 
 	}
 
-	/**
-	 * @param value the text that the authentication step gave to the item
-	 * @param end   the end of its lifetime
-	 */
 	private record KeptValue(String value, Instant end) {
 
 		/** Only the end: a log line can show the text of a record, and the value can be a credential. */

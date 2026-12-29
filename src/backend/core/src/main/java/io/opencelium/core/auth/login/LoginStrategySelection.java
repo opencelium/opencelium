@@ -57,12 +57,6 @@ final class LoginStrategySelection implements AuthenticationProvider {
 	/** The fixed hash of the selection, encoded at its first use, as the password provider encodes its own. */
 	private volatile String fixedHash;
 
-	/**
-	 * @param userLookup        finds the OpenCelium user of the name of a login
-	 * @param passwordEncoder   compares the password of a login with the password hash of the user
-	 * @param ldapLoginStrategy the LDAP login strategy; the principal of its authenticated result is the
-	 *                          {@link LdapUser} of the OpenCelium user
-	 */
 	LoginStrategySelection(UserDetailsService userLookup, PasswordEncoder passwordEncoder,
 			AuthenticationProvider ldapLoginStrategy) {
 		this.localLoginStrategy = localLoginStrategy(userLookup, passwordEncoder);
@@ -73,11 +67,6 @@ final class LoginStrategySelection implements AuthenticationProvider {
 	/**
 	 * A refusal of the local login strategy or of the LDAP login strategy leaves the selection as it is, and so does the
 	 * error of a user that the local login strategy cannot read.
-	 *
-	 * @return the login of the local login strategy, or of the LDAP login strategy with a {@link LoginUser} principal
-	 * @throws LockedException         when the user with an LDAP link is locked and the LDAP password is correct
-	 * @throws BadCredentialsException when the user has no LDAP link and no password hash in its login
-	 * @throws IllegalStateException   when the LDAP login strategy gives no OpenCelium user
 	 */
 	@Override
 	public Authentication authenticate(Authentication attempt) {

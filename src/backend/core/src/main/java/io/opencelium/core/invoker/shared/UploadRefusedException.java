@@ -16,7 +16,6 @@ public final class UploadRefusedException extends RuntimeException {
 		this.error = error;
 	}
 
-	/** @return the error that gives the response to the request */
 	public InvokerError error() {
 		return error;
 	}

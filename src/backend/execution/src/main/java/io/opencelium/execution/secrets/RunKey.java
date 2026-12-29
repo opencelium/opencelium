@@ -35,9 +35,6 @@ public final class RunKey implements AutoCloseable {
 	/**
 	 * Synchronized with {@link #close()}, so an operation that runs at the end of the run never gets a key that is partly
 	 * zeroes.
-	 *
-	 * @return the key for AES with 256 bits: a new key object for 1 operation
-	 * @throws IllegalStateException when the key is closed
 	 */
 	public synchronized SecretKey secretKey() {
 		if (closed) {

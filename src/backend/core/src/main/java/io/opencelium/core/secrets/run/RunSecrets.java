@@ -30,7 +30,6 @@ public final class RunSecrets {
 
 	private long freeCharacters;
 
-	/** @param maxCharacters the most characters that all ciphertexts of the run have together */
 	RunSecrets(String run, RunKey key, SecretProvider storage, long maxCharacters) {
 		this.run = run;
 		this.key = key;
@@ -38,25 +37,12 @@ public final class RunSecrets {
 		this.freeCharacters = maxCharacters;
 	}
 
-	/**
-	 * Reads the secret from the secret storage and encrypts it.
-	 *
-	 * @param place the place of the ciphertext in the data of the run
-	 * @return the ciphertext for the engine
-	 * @throws SecretNotReadableException when the secret does not exist or does not decrypt
-	 * @throws JobMessageTooLargeException when the ciphertexts of the run are above the limit of its data
-	 */
+	/** Reads the secret from the secret storage and encrypts it. */
 	public String encrypt(SecretReference secret, CiphertextPlace place) {
 		return encryptAndZero(read(secret), place);
 	}
 
-	/**
-	 * Encrypts a secret that core keeps as a text, because its item was public when the connector got the text.
-	 *
-	 * @param place the place of the ciphertext in the data of the run
-	 * @return the ciphertext for the engine
-	 * @throws JobMessageTooLargeException when the ciphertexts of the run are above the limit of its data
-	 */
+	/** Encrypts a secret that core keeps as a text, because its item was public when the connector got the text. */
 	public String encrypt(String text, CiphertextPlace place) {
 		return encryptAndZero(text.getBytes(StandardCharsets.UTF_8), place);
 	}

@@ -37,11 +37,7 @@ public final class InvokerXmlWriter {
 		this.xml = xml;
 	}
 
-	/**
-	 * @param invoker the invoker model of a valid file
-	 * @param out     the stream that gets the invoker file in UTF-8; the writer flushes it and does not close it
-	 * @throws IOException when the stream refuses the bytes
-	 */
+	/** @param out     the stream that gets the invoker file in UTF-8; the writer flushes it and does not close it */
 	public static void write(Invoker invoker, OutputStream out) throws IOException {
 		XmlOutput xml = new XmlOutput(out);
 		xml.declaration();

@@ -22,11 +22,7 @@ public final class PasswordRules {
 	private PasswordRules() {
 	}
 
-	/**
-	 * @param password the characters of the password; the method does not change them
-	 * @return the rule that the password breaks, or empty when it follows the password rules
-	 * @throws NullPointerException when there is no password
-	 */
+	/** @return the rule that the password breaks, or empty when it follows the password rules */
 	public static Optional<PasswordProblem> problemOf(char[] password) {
 		Objects.requireNonNull(password, "password");
 		int characters = 0;

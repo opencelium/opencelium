@@ -35,11 +35,7 @@ final class SecretWrites {
 		}
 	}
 
-	/**
-	 * Deletes each secret, also after a delete that fails, so that 1 failure leaves no other new secret behind.
-	 *
-	 * @throws RuntimeException the first failure, with the later failures as suppressed exceptions
-	 */
+	/** Deletes each secret, also after a delete that fails, so that 1 failure leaves no other new secret behind. */
 	static void deleteAll(SecretProvider secrets, List<SecretReference> references) {
 		RuntimeException failure = null;
 		for (SecretReference reference : references) {

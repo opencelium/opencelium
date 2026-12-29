@@ -23,11 +23,6 @@ final class QuickJsSandbox {
 	private QuickJsSandbox() {
 	}
 
-	/**
-	 * @param memoryBytes the largest memory of the sandbox
-	 * @param refusal     runs each time when the sandbox does not get the memory that it asks for
-	 * @param errors      gets the error output, an object of {@link #output()}
-	 */
 	static Engine.Builder with(long memoryBytes, Runnable refusal, ByteArrayOutputStream errors) {
 		return Engine.builder()
 			.withJsonCodec(new PlainText())
@@ -37,7 +32,6 @@ final class QuickJsSandbox {
 			.withMemoryFactory(limits -> memory(limits, memoryBytes, refusal));
 	}
 
-	/** @return an output that keeps the first {@value #MAX_OUTPUT_BYTES} bytes and drops the others */
 	static ByteArrayOutputStream output() {
 		return new LimitedOutput();
 	}

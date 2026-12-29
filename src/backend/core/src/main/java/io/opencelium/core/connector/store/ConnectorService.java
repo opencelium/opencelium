@@ -233,9 +233,6 @@ public final class ConnectorService implements SharedResource {
 
 	private final Clock clock;
 
-	/**
-	 * @param clock tells the time that the end of a lifetime of a kept value is compared with
-	 */
 	ConnectorService(InvokerItems invokerItems, ConnectorValues values, SecretProvider secrets,
 			ConnectorRepository connectors, UsernameLookup users, ResourceAccess access, Clock clock) {
 		this.invokerItems = invokerItems;
@@ -256,12 +253,8 @@ public final class ConnectorService implements SharedResource {
 	 * field that the field is missing. An invoker that the owner cannot read gives the result
 	 * {@link MakeResult.InvokerNotFound}, also when the body breaks another rule.
 	 *
-	 * @param owner the OpenCelium user who makes the connector; its owner
 	 * @param body  the body of the make, not examined yet
 	 * @return what the make did; core keeps nothing for each result other than {@link MakeResult.Made}
-	 * @throws IllegalStateException when the owner is no user of the current tenant, or when a secret write fails; the
-	 *                               secrets that the make wrote are deleted, and no connector is inserted. Another
-	 *                               exception of a write goes on in the same way.
 	 */
 	MakeResult make(UserPrincipal owner, MakeBody body) {
 		BodyTable.Examined table = BodyTable.examine(body);
@@ -289,11 +282,8 @@ public final class ConnectorService implements SharedResource {
 	 * missing items follow the items that the invoker has now, also when the reader has no access level on the
 	 * invoker. The read decrypts no secret.
 	 *
-	 * @param reader the OpenCelium user who reads the connector
-	 * @param key    the connector key
 	 * @return the read form with the revision number; nothing when no connector of the current tenant has the key and
 	 *         when the reader has no access level on it, so that the caller cannot tell the 2 cases apart
-	 * @throws IllegalStateException when a stored ACL entry of the connector is unreadable
 	 */
 	Optional<ConnectorView> read(UserPrincipal reader, String key) {
 		return findWithLevel(reader.userId(), key, AccessLevel.VIEW).map(this::viewOf);
@@ -304,13 +294,8 @@ public final class ConnectorService implements SharedResource {
 	 * access level {@code edit} as the needed one. The revision number of the result is the revision number that a
 	 * change must give.
 	 *
-	 * @param sender the OpenCelium user who changes the connector
-	 * @param key    the connector key
 	 * @return the read form with the revision number; nothing when no connector of the current tenant has the key and
 	 *         when the sender has no access level on it, so that the caller cannot tell the 2 cases apart
-	 * @throws ResourceAccessDeniedException without a key when the access level of the sender on the connector is below
-	 *                                       {@link AccessLevel#EDIT}
-	 * @throws IllegalStateException         when a stored ACL entry of the connector is unreadable
 	 */
 	public Optional<ConnectorView> readForChange(UserPrincipal sender, String key) {
 		return findWithLevel(sender.userId(), key, AccessLevel.EDIT).map(this::viewOf);
@@ -325,11 +310,6 @@ public final class ConnectorService implements SharedResource {
 	 * connector again, so that the result tells whether the connector is gone or no longer open to the sender, or has
 	 * another revision number.
 	 *
-	 * @param sender               the OpenCelium user who changes the connector
-	 * @param key                  the connector key
-	 * @param revision             the revision number that the caller read
-	 * @param fields               the fields after the change
-	 * @param storedTimeoutSeconds the time limit that the connector had when the caller read the revision number
 	 * @return what the change did; core keeps nothing for each result other than {@link FieldsChangeResult.Changed},
 	 *         which tells whether the change removed the result of the last test
 	 * @throws ResourceAccessDeniedException when the update matched nothing and the access level of the sender on the
@@ -368,21 +348,12 @@ public final class ConnectorService implements SharedResource {
 	 * change to another proxy counts for the rule of a kept credential. The rule applies when the sender is not the
 	 * owner, and when the connector has the move mark. A change that gives each kept credential again removes the mark.
 	 *
-	 * @param sender              the OpenCelium user who changes the connector
-	 * @param key                 the connector key
-	 * @param revision            the revision number that the caller read
 	 * @param body                the field {@code values} of the body by item name, as the JSON form gives them: a
 	 *                            {@link String} for a text, {@code null} to remove the value, and each other value
 	 *                            breaks a rule
-	 * @param tlsCertificateCheck the TLS certificate check after the change
-	 * @param acceptAddresses     {@code true} sets the accepted addresses again from the invoker as it is now and the
-	 *                            public values after the change; {@code false} keeps the stored ones. An address that
-	 *                            the connector lacks counts for the rule of a kept credential.
 	 * @param proxy               the connector proxy after the change, as the rules of the field accepted it;
 	 *                            {@code null} when the change does not give the field, and the proxy stays
 	 * @return what the change did; core keeps nothing for each result other than {@link ValuesChangeResult.Changed}
-	 * @throws ResourceAccessDeniedException when the access level of the sender on the connector is below
-	 *                                       {@link AccessLevel#EDIT}
 	 */
 	public ValuesChangeResult changeValues(UserPrincipal sender, String key, long revision, Map<String, ?> body,
 			boolean tlsCertificateCheck, boolean acceptAddresses, ProxyChange proxy) {
@@ -417,8 +388,6 @@ public final class ConnectorService implements SharedResource {
 	 * same access condition, to tell a connector that is gone or not open to the sender from an access level that is too
 	 * low.
 	 *
-	 * @param sender the OpenCelium user who deletes the connector
-	 * @param key    the connector key
 	 * @return {@code true} when the service deleted the connector; {@code false} when no connector of the current
 	 *         tenant has the key, when the sender has no access level on it, and when another delete removed it first,
 	 *         so that the caller cannot tell these cases apart
@@ -441,8 +410,6 @@ public final class ConnectorService implements SharedResource {
 	 * counts 1 time. The service examines each key before the first delete. The sender needs the access level
 	 * {@link AccessLevel#DELETE} on each connector.
 	 *
-	 * @param sender the OpenCelium user who deletes the connectors
-	 * @param keys   the connector keys
 	 * @return the keys that no connector of the current tenant has or that the sender has no access level on, each 1
 	 *         time, in the order of the list; empty when the service deleted each connector
 	 * @throws ResourceAccessDeniedException with the keys of the connectors whose access level for the sender is below
@@ -495,8 +462,6 @@ public final class ConnectorService implements SharedResource {
 	}
 
 	/**
-	 * @param sender     the OpenCelium user who changes the values of a connector of the invoker
-	 * @param invokerKey the invoker key of the connector
 	 * @return {@code true} when an invoker of the current tenant has the key and the sender has the access level
 	 *         {@code view} on it; {@code false} for a key that no invoker has and for an invoker without an access
 	 *         level for the sender, so that the caller cannot tell the 2 cases apart
@@ -509,13 +474,8 @@ public final class ConnectorService implements SharedResource {
 	 * Reads 1 connector of the current tenant for an OpenCelium user who tests it, with the access level
 	 * {@link AccessLevel#EXECUTE}. The read decrypts no secret: the result gives a supplier that does it when called.
 	 *
-	 * @param sender the OpenCelium user who tests the connector
-	 * @param key    the connector key
 	 * @return the connector as a test needs it; nothing when no connector of the current tenant has the key and when
 	 *         the sender has no access level on it, so that the caller cannot tell the 2 cases apart
-	 * @throws ResourceAccessDeniedException without a key when the access level of the sender on the connector is below
-	 *                                       {@link AccessLevel#EXECUTE}
-	 * @throws IllegalStateException         when a stored ACL entry of the connector is unreadable
 	 */
 	public Optional<ConnectorForTest> readForTest(UserPrincipal sender, String key) {
 		return findWithLevel(sender.userId(), key, AccessLevel.EXECUTE)
@@ -527,14 +487,6 @@ public final class ConnectorService implements SharedResource {
 	 * the connector contains {@link AccessLevel#EXECUTE} and the stored revision number is still the one that the test
 	 * read. The update keeps the revision number, because the result is no change of the connector. So a change that
 	 * the connector got during the test makes the update match nothing, and core keeps no result of that test.
-	 *
-	 * @param sender          the OpenCelium user who tested the connector
-	 * @param tested          the connector as {@link #readForTest} gave it to the test
-	 * @param result          the result of the test
-	 * @param invokerRevision the revision number of the invoker when the test started
-	 * @return {@code true} when the connector kept the result; {@code false} when no connector of the current tenant has
-	 *         the key, the sender has no access level of at least {@code execute} on it now, or its revision number is
-	 *         no longer the one that the test read
 	 */
 	public boolean keepTestResult(UserPrincipal sender, ConnectorForTest tested, TestResult result,
 			long invokerRevision) {
@@ -547,8 +499,6 @@ public final class ConnectorService implements SharedResource {
 	 * another key of the list, so the caller cannot tell a connector without a sufficient access level from a connector
 	 * that does not exist.
 	 *
-	 * @param sender the OpenCelium user who uses the connectors
-	 * @param keys   the connector keys to look for
 	 * @return the keys of the list whose connector gives the sender the access level {@link AccessLevel#EXECUTE} or a
 	 *         higher one; empty when no connector of the current tenant does
 	 */
@@ -561,8 +511,6 @@ public final class ConnectorService implements SharedResource {
 	 * {@link #keysWithExecute}, the result says nothing about another key of the list. The sender can have no access level
 	 * on the invokers, so the caller must not give an invoker key to the sender.
 	 *
-	 * @param sender the OpenCelium user who uses the connectors
-	 * @param keys   the connector keys to look for
 	 * @return the invoker key of each connector of the list that gives the sender the access level
 	 *         {@link AccessLevel#EXECUTE} or a higher one, by connector key; empty when no connector of the current tenant
 	 *         does
@@ -576,11 +524,8 @@ public final class ConnectorService implements SharedResource {
 	 * {@link #keysWithExecute}, the result says nothing about another key of the list. The owner can have no access level
 	 * on the invokers.
 	 *
-	 * @param owner the owner of the workflow, whose access levels the run uses
-	 * @param keys  the connector keys of the nodes; no key makes no query
 	 * @return the invoker key of each connector of the current tenant among the keys on which the owner has the access
 	 *         level {@link AccessLevel#EXECUTE} or a higher one, by connector key; empty when there is none
-	 * @throws IllegalStateException when a stored ACL entry of one of the connectors is unreadable
 	 */
 	public Map<String, String> invokerKeysForRun(RunOwner owner, Collection<String> keys) {
 		return connectors.findInvokerKeysByAccess(keys,
@@ -592,10 +537,8 @@ public final class ConnectorService implements SharedResource {
 	 * the keys that {@link #invokerKeysForRun} gave for the same start are permitted. The values of all connectors together
 	 * can be too large for the memory, so the action must limit what it keeps.
 	 *
-	 * @param keys   the connector keys; no key makes no query
 	 * @param action gets each connector among the keys. It gets nothing for a connector that was deleted after the read of
 	 *               the access levels.
-	 * @throws IllegalStateException when the stored proxy of a connector has an unknown mode
 	 */
 	public void forEachForRun(Collection<String> keys, Consumer<ConnectorForRun> action) {
 		connectors.forEachRunFields(keys, fields -> action.accept(forRun(fields)));
@@ -606,11 +549,7 @@ public final class ConnectorService implements SharedResource {
 		return stored.session() == null ? List.of() : stored.session().secretIds();
 	}
 
-	/**
-	 * The stored connector, only when the OpenCelium user has an access level on it that contains the needed one.
-	 *
-	 * @throws ResourceAccessDeniedException when the access level of the user on the connector is below the needed one
-	 */
+	/** The stored connector, only when the OpenCelium user has an access level on it that contains the needed one. */
 	private Optional<ConnectorDocument> findWithLevel(String userId, String key, AccessLevel needed) {
 		return connectors.findWithAccessByKey(userId, key)
 			.filter(stored -> access.require(userId, StoredAclMapping.toRule(stored.owner(), stored.acl()), needed)
@@ -621,8 +560,6 @@ public final class ConnectorService implements SharedResource {
 	 * Sorts the keys by what the access control says about the sender: no access level on the connector, or an access
 	 * level below {@link AccessLevel#DELETE}. A key that no connector of the current tenant has counts as no access
 	 * level.
-	 *
-	 * @param keys the connector keys, each 1 time
 	 */
 	private DeleteExamination examineDelete(UserPrincipal sender, List<String> keys) {
 		Map<String, AccessLevel> levels = new HashMap<>();
@@ -635,12 +572,6 @@ public final class ConnectorService implements SharedResource {
 					.toList());
 	}
 
-	/**
-	 * @param withoutAccess the keys that no connector of the current tenant has, or that the sender has no access level
-	 *                      on
-	 * @param tooLow        the keys of the connectors that the sender has an access level on that is below
-	 *                      {@link AccessLevel#DELETE}
-	 */
 	private record DeleteExamination(List<String> withoutAccess, List<String> tooLow) {
 
 	}
@@ -687,9 +618,7 @@ public final class ConnectorService implements SharedResource {
 	 * control gives the OpenCelium user, and a connector without an access level is no entry, so that the list never
 	 * shows a connector that a read refuses.
 	 *
-	 * @param reader the OpenCelium user who lists
 	 * @return the entries of the list; empty when the OpenCelium user has no connector
-	 * @throws IllegalStateException when a stored ACL entry of a connector of the list is unreadable
 	 */
 	List<ConnectorListItem> list(UserPrincipal reader) {
 		return itemsOf(reader, connectors.findListedSummariesOrderedByNameKey(reader.userId()));
@@ -702,9 +631,7 @@ public final class ConnectorService implements SharedResource {
 	 * admin. The endpoint lets no other OpenCelium user call it, and the access control would give another user no entry
 	 * for a connector without an access level.
 	 *
-	 * @param reader the tenant admin who lists
 	 * @return the entries for the connectors of the current tenant; empty when the tenant has none
-	 * @throws IllegalStateException when a stored ACL entry of a connector of the tenant is unreadable
 	 */
 	List<ConnectorListItem> listAll(UserPrincipal reader) {
 		return itemsOf(reader, connectors.findSummariesOrderedByNameKey());
@@ -845,8 +772,6 @@ public final class ConnectorService implements SharedResource {
 	/**
 	 * The result of the last test of the stored connector as the read shows it: the stored result while the invoker has
 	 * the revision number that it had at the start of that test, and else {@link TestResult#NOT_TESTED}.
-	 *
-	 * @param invokerRevision the revision number of the invoker now, as {@link #currentInvokerRevisionOf} gives it
 	 */
 	private static TestResult testOf(ConnectorDocument stored, Long invokerRevision) {
 		ConnectorDocument.StoredTest test = stored.test();
@@ -860,8 +785,6 @@ public final class ConnectorService implements SharedResource {
 	 * The connector session of the stored connector as the read shows it: {@code active} with the first end of a
 	 * lifetime while the invoker has the revision number that it had when core kept the values and a value has not
 	 * ended, and else {@code none}.
-	 *
-	 * @param invokerRevision the revision number of the invoker now, as {@link #currentInvokerRevisionOf} gives it
 	 */
 	private SessionState sessionOf(ConnectorDocument stored, Long invokerRevision) {
 		return StoredSession.validEnds(stored.session(), invokerRevision, clock.instant())
@@ -875,12 +798,10 @@ public final class ConnectorService implements SharedResource {
 	/**
 	 * The stored result of a test, only while the invoker is as it was at the start of that test.
 	 *
-	 * @param stored                the stored result of the last test
 	 * @param testedInvokerRevision the revision number of the invoker at the start of that test; {@code null} for no
 	 *                              stored result
 	 * @param invokerRevision       the revision number of the invoker now; {@code null} when no invoker of the current
 	 *                              tenant has the invoker key of the connector
-	 * @return the stored result when both revision numbers are the same; else {@link TestResult#NOT_TESTED}
 	 */
 	private static TestResult shownTest(TestResult stored, Long testedInvokerRevision, Long invokerRevision) {
 		return testedInvokerRevision != null && testedInvokerRevision.equals(invokerRevision) ? stored
@@ -987,8 +908,6 @@ public final class ConnectorService implements SharedResource {
 	 * The read form of the connector after the change: the public values as they are and {@code ****} for each value in
 	 * the secret storage, with the next revision number and no result of a test, as the update removed it. A change
 	 * that obeys the value rules leaves no item missing.
-	 *
-	 * @param proxy the stored proxy after the change
 	 */
 	private ConnectorView changedForm(ConnectorDocument stored, String username, InvokerParts invoker,
 			ValueChange.Accepted accepted, boolean tlsCertificateCheck, StoredProxy proxy) {
@@ -1054,10 +973,8 @@ public final class ConnectorService implements SharedResource {
 	 * tenant, which the list of written secrets gets, so that the caller deletes it when the connector write is not
 	 * successful. A change that keeps the proxy password gets the secret ID of the stored one.
 	 *
-	 * @param proxy          the connector proxy after the operation, as the rules of the field accepted it
 	 * @param storedSecretId the secret ID of the stored proxy password; {@code null} for a make and for a connector
 	 *                       without one
-	 * @param written        the secrets that the operation wrote so far
 	 */
 	private StoredProxy storedProxyOf(ProxyChange proxy, String storedSecretId, TenantId tenant,
 			List<SecretReference> written) {
@@ -1102,11 +1019,7 @@ public final class ConnectorService implements SharedResource {
 		return SecretWrites.store(secrets, tenant, value);
 	}
 
-	/**
-	 * Deletes each secret, also after a delete that fails, so that 1 failure leaves no other new secret behind.
-	 *
-	 * @throws RuntimeException the first failure, with the later failures as suppressed exceptions
-	 */
+	/** Deletes each secret, also after a delete that fails, so that 1 failure leaves no other new secret behind. */
 	private void deleteSecrets(List<SecretReference> references) {
 		SecretWrites.deleteAll(secrets, references);
 	}

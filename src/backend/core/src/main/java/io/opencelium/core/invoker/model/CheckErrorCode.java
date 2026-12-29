@@ -296,12 +296,10 @@ public enum CheckErrorCode {
 		this.message = message;
 	}
 
-	/** @return the error code in the check result: lower-case letters and hyphens */
 	public String code() {
 		return code;
 	}
 
-	/** @return the fixed message of the error code */
 	public String message() {
 		return message;
 	}

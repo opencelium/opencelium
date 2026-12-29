@@ -17,9 +17,6 @@ import io.opencelium.core.user.UserAccount;
  * the session starts for this user ({@link #authenticated()}). It has no authorities: the permissions are not part of
  * the authentication.
  *
- * @param passwordHash the password hash of the user, never the password; {@link #toString()} does not show it
- * @param locked       a locked user starts no session
- * @param totpOn       the user confirmed a TOTP setup, so a correct password gives a TOTP challenge and no session
  * @param ldapLinkDirectoryId the directory ID of the LDAP link of the user, or {@code null} for a user without an LDAP
  *                            link
  * @param ldapLinkDn          the DN of the LDAP link of the user, or {@code null} for a user without an LDAP link;

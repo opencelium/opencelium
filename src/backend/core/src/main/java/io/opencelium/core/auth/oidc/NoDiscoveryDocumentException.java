@@ -8,10 +8,6 @@ package io.opencelium.core.auth.oidc;
  */
 final class NoDiscoveryDocumentException extends RuntimeException {
 
-	/**
-	 * @param providerId the provider ID of the OIDC provider
-	 * @param reason     a fixed text that says why the IdP has no discovery document; it holds no part of the answer
-	 */
 	NoDiscoveryDocumentException(String providerId, String reason) {
 		super("The OIDC provider " + providerId + " has no usable discovery document: " + reason + ".");
 	}

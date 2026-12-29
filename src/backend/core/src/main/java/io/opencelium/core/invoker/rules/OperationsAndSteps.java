@@ -19,7 +19,6 @@ final class OperationsAndSteps {
 	}
 
 	/**
-	 * @param invoker the invoker model of a file whose structure is correct
 	 * @return the authentication steps, in the order of the file, and then the operations, in the order of the file;
 	 *         the steps are none when the file has no element {@code authentication}
 	 */

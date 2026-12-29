@@ -52,12 +52,6 @@ public final class SharedConnector {
 
 	/**
 	 * Copies the lists, the values and the addresses, so that a later change of the caller does not change the object.
-	 *
-	 * @param config            the items of the config of the invoker, with the access of each item, and the text, the encode
-	 *                          and the lifetime of each private item
-	 * @param authentication    the authentication steps of the invoker, in the order of the invoker
-	 * @param publicValues      the text of each public item that has a value, by item name
-	 * @param acceptedAddresses the accepted addresses of the connector, each as {@code scheme://host:port}
 	 */
 	public SharedConnector(List<ConfigItem> config, List<Operation> authentication, Map<String, String> publicValues,
 			Set<String> acceptedAddresses) {
@@ -81,27 +75,22 @@ public final class SharedConnector {
 		}
 	}
 
-	/** @return the items of the config of the invoker */
 	public List<ConfigItem> config() {
 		return config;
 	}
 
-	/** @return the authentication steps of the invoker, in the order of the invoker */
 	public List<Operation> authentication() {
 		return authentication;
 	}
 
-	/** @return the text of each public item that has a value, by item name */
 	public Map<String, String> publicValues() {
 		return publicValues;
 	}
 
-	/** @return the accepted addresses of the connector */
 	public Set<String> acceptedAddresses() {
 		return acceptedAddresses;
 	}
 
-	/** @return the name of each item, in a set that does not change */
 	public Set<String> itemNames() {
 		return Collections.unmodifiableSet(items.keySet());
 	}
@@ -111,7 +100,6 @@ public final class SharedConnector {
 		return items.get(name);
 	}
 
-	/** @return {@code true} when an item with this name has the access {@code public} */
 	boolean isPublic(String name) {
 		return publicNames.contains(name);
 	}
@@ -121,10 +109,6 @@ public final class SharedConnector {
 		return steps.get(id);
 	}
 
-	/**
-	 * @param ids the IDs of steps of this connector
-	 * @return the same IDs in the order of the invoker
-	 */
 	public List<String> inTheOrderOfTheInvoker(Collection<String> ids) {
 		return ids.stream().sorted(Comparator.comparing(placesOfTheSteps::get)).toList();
 	}
@@ -139,7 +123,6 @@ public final class SharedConnector {
 	 * Each step can name a large value many times, so with 1 count for each step, many steps could take very much time. The
 	 * first question calculates the addresses of all steps, and a question at the same time waits for this 1 calculation.
 	 *
-	 * @param id the ID of a step of this connector
 	 * @return the address of the step; empty when it has none
 	 */
 	public Optional<RequestAddress> addressOfStep(String id) {

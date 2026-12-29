@@ -67,13 +67,8 @@ final class GlobalVariableChangeService {
 	}
 
 	/**
-	 * @param sender    the OpenCelium user who changes the global variable
-	 * @param key       the global variable key
-	 * @param ifMatch   the revision number that the request gives
 	 * @param mediaType the media type of the body; {@code null} for a request without it
 	 * @param body      the body of the request, read only when the first 2 steps pass
-	 * @return what the change did
-	 * @throws IOException                   when the connection to the HTTP client fails during the read of the body
 	 * @throws ResourceAccessDeniedException without a key when the access level of the sender is below {@code edit},
 	 *                                       also when it dropped below it after the first step; core keeps nothing
 	 */
@@ -137,8 +132,6 @@ final class GlobalVariableChangeService {
 	/**
 	 * Asks for the use only when the change can break a reference, so that no other change needs the query. A workflow
 	 * limit with the same keys as the stored one is not new, also in another order.
-	 *
-	 * @return the workflows whose reference the change makes incorrect
 	 */
 	private UsingWorkflows brokenWorkflows(UserPrincipal sender, GlobalVariableView current,
 			ChangeBody.Examined.Accepted accepted) {

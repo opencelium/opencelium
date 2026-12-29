@@ -144,7 +144,6 @@ final class ReferenceCycleRules implements RuleSet {
 			}
 		}
 
-		/** @param queryText {@code true} for the query of a GraphQL body, whose value is plain text */
 		private void field(int node, Field field, boolean queryText) {
 			if (!queryText) {
 				value(node, field.value());

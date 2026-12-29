@@ -19,7 +19,6 @@ import io.opencelium.core.tenant.TenantDocuments;
 @Configuration(proxyBeanMethods = false)
 class SecretsConfig {
 
-	/** @param mongo the template of the database that the yml file names, for the secrets of the installation */
 	@Bean
 	SecretProvider secretProvider(MongoTemplate mongo, TenantDocuments documents, CurrentTenant currentTenant,
 			DekAccess dekAccess, Clock clock) {

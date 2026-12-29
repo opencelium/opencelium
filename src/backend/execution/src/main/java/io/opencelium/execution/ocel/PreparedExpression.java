@@ -34,12 +34,7 @@ public final class PreparedExpression {
 		this.questions = Collections.unmodifiableMap(questions);
 	}
 
-	/**
-	 * Prepares 1 expression. It asks for no value of a run.
-	 *
-	 * @param text the full text of 1 expression, also a text that is not correct
-	 * @return the prepared expression, or its first error
-	 */
+	/** Prepares 1 expression. It asks for no value of a run. */
 	public static PreparationResult prepare(String text) {
 		return switch (ExpressionReader.read(text)) {
 			case ExpressionResult.Correct(Expression tree) -> prepare(text, tree);
@@ -72,10 +67,6 @@ public final class PreparedExpression {
 		return new Prepared(new PreparedExpression(tree, questions));
 	}
 
-	/**
-	 * @return each reference of the expression in the order of the text, also a reference that a calculation does not
-	 *         read. A placeholder and the characters of a quoted text are no reference.
-	 */
 	public List<WorkflowReference> references() {
 		return questions.values()
 			.stream()
@@ -87,7 +78,6 @@ public final class PreparedExpression {
 	/**
 	 * Finds the place of a reference for a caller that names it in an error.
 	 *
-	 * @param isWanted tells which reference the caller looks for
 	 * @return the index of the first character of the first such reference in the text of the expression; empty for none
 	 */
 	public Optional<Integer> positionOf(Predicate<WorkflowReference> isWanted) {
@@ -103,7 +93,6 @@ public final class PreparedExpression {
 		return tree;
 	}
 
-	/** @param start the index of the first character of a reference or of a placeholder of the tree */
 	ValueQuestion questionAt(int start) {
 		return questions.get(start);
 	}

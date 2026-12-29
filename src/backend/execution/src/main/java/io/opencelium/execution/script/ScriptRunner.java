@@ -47,12 +47,6 @@ public final class ScriptRunner {
 	/** A script that the run does not keep can be large, so only 1 branch at a time has one. */
 	private final Lock scriptThatIsNotKept = new ReentrantLock();
 
-	/**
-	 * @param engine   the script engine of the installation
-	 * @param limits   the limits of the run for each script
-	 * @param timeZone the local time zone of the dates in each script
-	 * @param stop     the stop of the run
-	 */
 	public ScriptRunner(RunScriptEngine engine, ScriptLimits limits, ZoneId timeZone, RunStop stop) {
 		this.engine = engine;
 		this.limits = limits;
@@ -63,11 +57,6 @@ public final class ScriptRunner {
 	/**
 	 * Examines and compiles a code before the first request of the run, and runs nothing. Only the thread of the run calls
 	 * this method, and only before the first call of {@link #run}.
-	 *
-	 * @param code   the code as the workflow holds it
-	 * @param inputs the names of the inputs of the script, each 1 time
-	 * @param wait   the time that the caller can still wait for the script engine
-	 * @return the result of the script engine
 	 */
 	public ScriptPreparation prepare(String code, List<InputName> inputs, WaitBudget wait) {
 		ScriptPreparation result = engine.prepare(code, inputs, limits, wait);
@@ -96,7 +85,6 @@ public final class ScriptRunner {
 	 * The stop of the run does not interrupt this call. A script that waits at the stop ends at its turn without a start, and
 	 * an open script gives its outcome also after the stop.
 	 *
-	 * @param code   the code as the workflow holds it
 	 * @param inputs the value of each input by its name: a {@link Map}, a {@link List}, a {@link String}, a {@link Number}
 	 *               with 1,000 digits or less, a {@link Boolean} or {@code null}
 	 * @return the value of the script as a correct JSON text, or why it gave none. A script is above its memory limit also
@@ -104,7 +92,6 @@ public final class ScriptRunner {
 	 *         have. The error name of a failed script is a standard name of JavaScript, and its line is in the code.
 	 * @throws CancellationException when the run stopped before the start of the script. Also when something else than the stop
 	 *                               interrupts the thread, and when the script engine closes before the end of the script.
-	 * @throws IllegalStateException when the script engine refuses a code that it prepared before
 	 */
 	public ScriptOutcome run(String code, Map<String, ?> inputs) {
 		return stop.withoutInterrupt(() -> outcomeOf(code, inputs));
@@ -141,8 +128,6 @@ public final class ScriptRunner {
 	/**
 	 * Refuses a script that the run would start next. A caller with other work before {@link #run}, for example the values of
 	 * the inputs, asks first, because the stop then prevents the script and not only this work.
-	 *
-	 * @throws CancellationException when the run stopped
 	 */
 	public void refuseAfterTheStop() {
 		if (stop.preventsTheNextScript()) {
@@ -178,8 +163,6 @@ public final class ScriptRunner {
 	/**
 	 * What makes 2 scripts the same: the code and the names of the inputs in their order. An OpenCelium user can write many
 	 * codes with 1 hash code, and the order of the keys then keeps the map fast.
-	 *
-	 * @param inputs the names with a comma between them, which no name has
 	 */
 	private record ScriptKey(String code, String inputs) implements Comparable<ScriptKey> {
 

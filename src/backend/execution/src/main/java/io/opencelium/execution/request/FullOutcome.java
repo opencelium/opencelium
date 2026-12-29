@@ -14,8 +14,6 @@ import io.opencelium.execution.path.ReceivedResponse;
  *                   outside {@code 2XX} to an {@code http} request with proxy credentials, because the proxy can be its
  *                   author. A status code outside {@code 2XX} then still gives
  *                   {@link RequestOutcome.Reason#STATUS_CODE}
- * @param bodyBytes  the number of bytes of the body as the size limit counts them; 0 without a response. The text of the
- *                   body can have another number, because its charset can be another one than UTF-8.
  */
 public record FullOutcome(RequestOutcome.Reason reason, Integer statusCode, ReceivedResponse response,
 		long bodyBytes) {

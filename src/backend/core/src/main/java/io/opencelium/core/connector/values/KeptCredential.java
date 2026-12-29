@@ -32,10 +32,7 @@ final class KeptCredential {
 	 * or a kept credential. An entry of the body for a private item or for a name that the invoker does not have is no
 	 * change here: the value rules refuse it.
 	 *
-	 * @param items       the items that the invoker has now
-	 * @param stored      the values that core keeps for the connector before the change
 	 * @param body        the values of the body by item name; a text and {@code null} both give an item again
-	 * @param publicAfter the text of each public item after the change, by item name
 	 * @param controls    {@code true} when the sender of the change controls the kept credentials, so that it gives
 	 *                    none again: it is the owner of the connector, and the connector has no move mark
 	 * @param reachesMore {@code true} when a kept credential reaches more after the change: the change turns the stored
@@ -74,8 +71,6 @@ final class KeptCredential {
 	 * Tells whether the body of a change gives each kept credential again. Such a change ends the move mark of a
 	 * connector that moved to a new owner: from then on, its owner gives no kept credential again.
 	 *
-	 * @param items  the items that the invoker has now
-	 * @param stored the values that core keeps for the connector before the change
 	 * @param body   the values of the body by item name; a text and {@code null} both give an item again
 	 * @return {@code true} when the body names each kept credential, also when the connector has none; {@code false}
 	 *         when the body leaves out 1 or more, also when the change changes no value

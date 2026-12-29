@@ -29,7 +29,6 @@ public enum MissingReason {
 	/** The path gives no result, also in a text or a number. */
 	NO_PLACE;
 
-	/** @return the reason as the errors of a run have it, for example {@code no-place} */
 	public String text() {
 		return name().toLowerCase(Locale.ROOT).replace('_', '-');
 	}

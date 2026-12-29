@@ -55,7 +55,6 @@ final class HeaderRules implements RuleSet {
 		}
 	}
 
-	/** @return {@code true} when the text around the correct placeholders has a character that no header can have */
 	private static boolean hasIncorrectText(String value) {
 		return switch (PlaceholderText.examine(value, Set.of())) {
 			case CORRECT, UNKNOWN_ITEM ->

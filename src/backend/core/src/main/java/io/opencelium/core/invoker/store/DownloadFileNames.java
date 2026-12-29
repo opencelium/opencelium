@@ -30,18 +30,10 @@ final class DownloadFileNames {
 	private DownloadFileNames() {
 	}
 
-	/**
-	 * @param invokerName an invoker name
-	 * @return the file name of the XML file of the invoker
-	 */
 	static String fileName(String invokerName) {
 		return withoutRefusedCharacters(invokerName) + EXTENSION;
 	}
 
-	/**
-	 * @param invokerNames the invoker names of the files of 1 ZIP file, in the order of its entries
-	 * @return the file name of each file, in the same order, each different from the others, not case-sensitive
-	 */
 	static List<String> fileNames(List<String> invokerNames) {
 		Set<String> taken = new HashSet<>();
 		List<String> fileNames = new ArrayList<>(invokerNames.size());

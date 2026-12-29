@@ -13,8 +13,6 @@ import static java.util.Collections.unmodifiableMap;
  * else with UTF-8, and a response without a body has an empty text. A header and the body can hold a credential, so
  * the text of the record shows only the status code.
  *
- * @param statusCode the status code of the response
- * @param headers    each header of the response by its name as the server sent it, with each of its values
  * @param body       the body as text; empty for a response without a body
  */
 public record ReceivedResponse(int statusCode, Map<String, List<String>> headers, String body) {
@@ -33,7 +31,6 @@ public record ReceivedResponse(int statusCode, Map<String, List<String>> headers
 	 * Makes a message that is no response, for example the request that a webhook received, readable for a path. The rules
 	 * for its headers and for its body are the ones of a response. No path reads the status code, which is 0.
 	 *
-	 * @param headers each header by its name, with each of its values
 	 * @param body    the body as text; empty for a message without a body
 	 */
 	public static ReceivedResponse withoutStatusCode(Map<String, List<String>> headers, String body) {

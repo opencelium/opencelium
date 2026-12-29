@@ -34,11 +34,6 @@ final class ReadBodyRequest extends HttpServletRequestWrapper {
 
 	private BufferedReader reader;
 
-	/**
-	 * @param request the request whose stream the filter read
-	 * @param body    the array with the bytes of the body at its start
-	 * @param length  the number of bytes of the body in the array
-	 */
 	ReadBodyRequest(HttpServletRequest request, byte[] body, int length) {
 		super(request);
 		Objects.checkFromIndexSize(0, length, body.length);
@@ -46,7 +41,6 @@ final class ReadBodyRequest extends HttpServletRequestWrapper {
 		this.length = length;
 	}
 
-	/** @throws IllegalStateException when the reader of the request was given before */
 	@Override
 	public ServletInputStream getInputStream() {
 		if (reader != null) {
@@ -58,12 +52,7 @@ final class ReadBodyRequest extends HttpServletRequestWrapper {
 		return stream;
 	}
 
-	/**
-	 * Without an encoding of the request, the reader uses UTF-8, the encoding of a JSON text.
-	 *
-	 * @throws UnsupportedEncodingException when the encoding of the request is not known
-	 * @throws IllegalStateException        when the stream of the request was given before
-	 */
+	/** Without an encoding of the request, the reader uses UTF-8, the encoding of a JSON text. */
 	@Override
 	public BufferedReader getReader() throws UnsupportedEncodingException {
 		if (stream != null) {
@@ -136,10 +125,7 @@ final class ReadBodyRequest extends HttpServletRequestWrapper {
 			return true;
 		}
 
-		/**
-		 * @throws NullPointerException  when the listener is {@code null}
-		 * @throws IllegalStateException when the stream has a listener already
-		 */
+		/** @throws NullPointerException  when the listener is {@code null} */
 		@Override
 		public void setReadListener(ReadListener listener) {
 			Objects.requireNonNull(listener, "listener");

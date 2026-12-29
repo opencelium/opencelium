@@ -8,11 +8,7 @@ public sealed interface RoundSelector {
 
 	}
 
-	/**
-	 * A number, for example {@code [0]}.
-	 *
-	 * @param number the number of the round; {@code -1} is the last round
-	 */
+	/** A number, for example {@code [0]}. */
 	record FixedRound(int number) implements RoundSelector {
 
 	}
@@ -20,8 +16,6 @@ public sealed interface RoundSelector {
 	/**
 	 * An index, for example <code>[{#loop_2.index}]</code>: the round with the number of the current round of another
 	 * LOOP.
-	 *
-	 * @param loop the alias of the other LOOP, which is around the reader
 	 */
 	record SameRound(String loop) implements RoundSelector {
 

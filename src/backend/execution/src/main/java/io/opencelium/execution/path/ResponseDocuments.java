@@ -72,12 +72,8 @@ final class ResponseDocuments {
 	private Document headers;
 
 	/**
-	 * @param response     the received response
-	 * @param maxJsonBytes the largest body with a JSON media type that is read, in bytes of its text in UTF-8
-	 * @param jsonReader   reads the text of a body with a JSON media type
 	 * @param newObject    makes an empty object of the body, which keeps the order of its names
 	 * @param newArray     makes an empty array of the body
-	 * @param guard        the limits of the evaluation, of the thread that uses this object
 	 */
 	ResponseDocuments(ReceivedResponse response, long maxJsonBytes, JsonFactory jsonReader,
 			Supplier<? extends Map<String, Object>> newObject, Supplier<? extends List<Object>> newArray,
@@ -90,11 +86,6 @@ final class ResponseDocuments {
 		this.guard = Objects.requireNonNull(guard, "guard");
 	}
 
-	/**
-	 * @return the part of the response that a path with the source reads
-	 * @throws PathTimeLimitException   when the time limit ends during the parse of the body
-	 * @throws PathMemoryLimitException when the memory limit ends during the parse of the body, and the guard measures it
-	 */
 	Document of(PathSource source) {
 		return switch (source) {
 			case BODY -> {
@@ -123,16 +114,10 @@ final class ResponseDocuments {
 	/**
 	 * Evaluates a path in full with Jayway.
 	 *
-	 * @param path      a path of the invoker format
 	 * @param root      the document; not {@code null}, because Jayway evaluates no JSON {@code null}
 	 * @param newObject makes an empty object of the type that the objects of the document have
-	 * @param guard     the limits of the evaluation, of the thread that calls the method
 	 * @return the result of Jayway: a list of the values that the path finds; for a path that Jayway calls definite, the
 	 *         value itself, or {@code null} when it finds none
-	 * @throws PathTimeLimitException       when the time limit ends during the evaluation
-	 * @throws PathMemoryLimitException     when the memory limit ends during the evaluation
-	 * @throws PathComparisonLimitException when a value is above a limit of {@link ComparedValues}
-	 * @throws RuntimeException             when Jayway fails; the message can hold a part of the path or of a value
 	 */
 	static Object find(InvokerPath path, Object root, Supplier<? extends Map<String, Object>> newObject,
 			EvaluationGuard guard) {
@@ -185,9 +170,7 @@ final class ResponseDocuments {
 	 * @param parser    the parser of the full text, which has read nothing
 	 * @param newObject makes an empty object, which keeps the order of its names
 	 * @param newArray  makes an empty array
-	 * @param check     checks the memory of the value
 	 * @return the value, or why the text gives none
-	 * @throws IOException           when the text is no JSON; the message holds a part of the text
 	 * @throws NumberFormatException when the JVM cannot keep the exponent of a number
 	 */
 	static JsonReadResult read(JsonParser parser, Supplier<? extends Map<String, Object>> newObject,
@@ -210,10 +193,8 @@ final class ResponseDocuments {
 	/**
 	 * Reads 1 value with the parser. The method calls itself for each level, and the parser has the limit of the levels.
 	 *
-	 * @param first     the first token of the value, which the parser has read
 	 * @param newObject makes an empty object, which keeps the order of its names
 	 * @param newArray  makes an empty array
-	 * @param check     checks the memory of the value; its exceptions pass
 	 */
 	static Object valueAt(JsonToken first, JsonParser parser, Supplier<? extends Map<String, Object>> newObject,
 			Supplier<? extends List<Object>> newArray, JsonReadCheck check) throws IOException {
@@ -257,7 +238,6 @@ final class ResponseDocuments {
 		return parser.getText();
 	}
 
-	/** @return the check of an evaluation: the limits of the guard before the copies of a long text */
 	static JsonReadCheck checkOf(EvaluationGuard guard) {
 		return characters -> {
 			if (characters > EvaluationGuard.LONG_TEXT) {
@@ -266,7 +246,6 @@ final class ResponseDocuments {
 		};
 	}
 
-	/** @return {@code true} when the text has more bytes in UTF-8 than the limit */
 	static boolean isLargerThan(String text, long maxBytes) {
 		// Each character has at least 1 byte, so a longer text is too large without a count.
 		if (text.length() > maxBytes) {
@@ -364,11 +343,7 @@ final class ResponseDocuments {
 
 		}
 
-		/**
-		 * A body without a JSON media type or without correct JSON.
-		 *
-		 * @param text the body
-		 */
+		/** A body without a JSON media type or without correct JSON. */
 		record Text(String text) implements Document {
 
 			/** Only the length: the text can hold a credential, and a log line shows a record. */
@@ -379,23 +354,14 @@ final class ResponseDocuments {
 
 		}
 
-		/**
-		 * A body with a JSON media type above a limit, so that it was not read in full.
-		 *
-		 * @param limit the limit
-		 */
+		/** A body with a JSON media type above a limit, so that it was not read in full. */
 		record AboveLimit(ExceededLimit limit) implements Document {
 
 		}
 
 	}
 
-	/**
-	 * Copies a value of the headers.
-	 *
-	 * @param value a value that a path found in the headers
-	 * @return the value with a text in place of each {@link TextAndParts}, also as a part of the value
-	 */
+	/** Copies a value of the headers. */
 	static Object withTexts(Object value) {
 		return switch (value) {
 			case TextAndParts header -> header.headerText();
@@ -416,7 +382,6 @@ final class ResponseDocuments {
 	/** A value of the headers that is a text, and whose parts a path reads by name as the keys of an object. */
 	sealed interface TextAndParts {
 
-		/** @return the text that a path gives when it names no part */
 		String headerText();
 
 	}
@@ -436,7 +401,6 @@ final class ResponseDocuments {
 			this.headerText = headerText;
 		}
 
-		/** @return the {@code name=value} part of each cookie, with {@code "; "} between them */
 		@Override
 		public String headerText() {
 			return headerText;
@@ -466,7 +430,6 @@ final class ResponseDocuments {
 			this.headerText = headerText;
 		}
 
-		/** @return the values of all headers {@code Link}, with {@code ", "} between them */
 		@Override
 		@JsonValue
 		public String headerText() {

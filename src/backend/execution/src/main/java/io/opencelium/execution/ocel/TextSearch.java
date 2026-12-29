@@ -22,12 +22,6 @@ final class TextSearch {
 	/** The start of the operator or of the function that searches, for an error. */
 	private final int position;
 
-	/**
-	 * @param text     the text in which the operator or the function searches
-	 * @param part     the text for which it searches
-	 * @param meter    counts each comparison of 2 characters
-	 * @param position the start of the operator or of the function, for an error
-	 */
 	TextSearch(String text, String part, CalculationMeter meter, int position) {
 		this.text = text;
 		this.part = part;
@@ -40,10 +34,7 @@ final class TextSearch {
 		return placeFrom(0) >= 0;
 	}
 
-	/**
-	 * @param firstPlace the index of the text at which the search starts
-	 * @return the first index of the text with the part; -1 when it has none there or after it
-	 */
+	/** @return the first index of the text with the part; -1 when it has none there or after it */
 	int placeFrom(int firstPlace) {
 		return placeOf(0, part.length(), firstPlace, false);
 	}
@@ -100,7 +91,6 @@ final class TextSearch {
 	/**
 	 * Looks for the characters of the part from the start to the end.
 	 *
-	 * @param firstPlace the index of the text at which the search starts
 	 * @return the first index of the text with these characters; -1 when it has none
 	 */
 	private int placeOf(int start, int end, int firstPlace, boolean ignoreCase) {
@@ -113,7 +103,6 @@ final class TextSearch {
 		return -1;
 	}
 
-	/** @return {@code true} when the characters of the part from the start to the end are at the place of the text */
 	private boolean isAt(int place, int start, int end, boolean ignoreCase) {
 		if (place < 0 || place + end - start > text.length()) {
 			return false;

@@ -64,7 +64,6 @@ final class OwnAccountService {
 	 * the failure leaves the service: a second change of the password ends the sessions.</li>
 	 * </ol>
 	 *
-	 * @param principal       the user of the session
 	 * @param currentPassword the current password; zeroed
 	 * @param newPassword     the new password; zeroed
 	 */
@@ -111,9 +110,7 @@ final class OwnAccountService {
 	 * </ol>
 	 * The change ends no session: a session holds no email.
 	 *
-	 * @param principal       the user of the session
 	 * @param currentPassword the current password; zeroed
-	 * @param email           the new email
 	 */
 	OwnAccountResult changeEmail(UserPrincipal principal, char[] currentPassword, String email) {
 		try {

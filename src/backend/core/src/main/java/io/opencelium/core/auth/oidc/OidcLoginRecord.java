@@ -16,14 +16,8 @@ import io.opencelium.core.tenant.TenantDocument;
  * gives no access without them. MongoDB removes a record after its end ({@link OidcLoginIndexes}), and core removes the
  * oldest record when too many logins started ({@link OidcStartedLogins}).
  *
- * @param id                the ID that the database gives the record
  * @param providerId        the provider ID of the OIDC provider whose login page the browser got; the IdP answers at
  *                          the redirect URI of that OIDC provider only
- * @param state             the state of the authorization request
- * @param nonce             the nonce of the authorization request
- * @param codeVerifier      the PKCE verifier of the authorization request
- * @param loginVerifierHash the SHA-256 hash of the login verifier of the HTTP client, in the base64url form
- * @param expiresAt         the end of the login: 10 minutes after the start
  */
 @Document(OidcLoginRecord.COLLECTION)
 record OidcLoginRecord(@Id String id, String tenantId, String providerId, String state, String nonce,

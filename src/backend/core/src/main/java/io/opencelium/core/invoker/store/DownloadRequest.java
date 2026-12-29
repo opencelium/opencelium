@@ -26,8 +26,6 @@ import io.opencelium.core.invoker.model.InvokerConfig;
  * request has the same 2 forms as the reader.
  *
  * @param all  {@code true} for the download of each invoker of the OpenCelium user; then the list of keys is empty
- * @param keys the invoker keys in the order of the body, when {@code all} is {@code false}; 1 key can stand there 2
- *             times
  */
 record DownloadRequest(boolean all, List<String> keys) {
 
@@ -46,11 +44,6 @@ record DownloadRequest(boolean all, List<String> keys) {
 		.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
 		.build();
 
-	/**
-	 * @throws IllegalArgumentException when {@code all} is {@code true} and there is an invoker key, or when
-	 *                                  {@code all} is {@code false} and the number of invoker keys is not 1 to
-	 *                                  {@value InvokerConfig#MAX_DOWNLOAD_KEYS}; the text names no invoker key
-	 */
 	DownloadRequest {
 		keys = List.copyOf(keys);
 		boolean valid = all ? keys.isEmpty() : !keys.isEmpty() && keys.size() <= InvokerConfig.MAX_DOWNLOAD_KEYS;
@@ -61,10 +54,8 @@ record DownloadRequest(boolean all, List<String> keys) {
 	}
 
 	/**
-	 * @param body the body of the request
 	 * @return the download request; nothing when the body is no download request, also when it is longer than
 	 *         {@value #MAX_BODY_BYTES} bytes
-	 * @throws IOException when the stream cannot be read
 	 */
 	static Optional<DownloadRequest> read(InputStream body) throws IOException {
 		byte[] json = body.readNBytes(MAX_BODY_BYTES + 1);

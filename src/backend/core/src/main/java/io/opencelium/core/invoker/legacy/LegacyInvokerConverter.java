@@ -19,11 +19,6 @@ public final class LegacyInvokerConverter {
 
 	private static final String ROOT_ELEMENT = "invoker";
 
-	/**
-	 * @param root the root element of a file that is safe and well-formed XML
-	 * @return {@code true} when the file is an old invoker file: the root element is {@code invoker}, and it has no
-	 *         attribute {@code formatVersion}
-	 */
 	public boolean isOldFile(XmlElement root) {
 		return root.name().equals(ROOT_ELEMENT) && root.attribute(InvokerFormat.VERSION_ATTRIBUTE) == null;
 	}
@@ -67,10 +62,6 @@ public final class LegacyInvokerConverter {
 	 * <p>
 	 * The conversion has the changes that {@link #secondPass} still has to decide: a pagination that the converter kept,
 	 * and an old test operation that became an authentication step.
-	 *
-	 * @param root        the root element of an old invoker file that is safe and well-formed XML
-	 * @param maxXmlBytes the largest size of the XML form of the converted invoker in bytes
-	 * @return the element tree of the converted invoker and the conversion warnings, or a conversion that is too large
 	 */
 	public Conversion convert(XmlElement root, long maxXmlBytes) {
 		ConversionWarnings warnings = new ConversionWarnings();
@@ -93,12 +84,6 @@ public final class LegacyInvokerConverter {
 	 * The rules part decides both, so the answer is the rule of the check. Each warning goes to its place in the order of
 	 * the file. The caller examines the converted invoker of the result again, because it can differ from the invoker of
 	 * the conversion.
-	 *
-	 * @param conversion a conversion that made a converted invoker
-	 * @param model      the invoker model of that converted invoker, with its origins; the tree has a correct structure
-	 * @param rules      the rules of the check
-	 * @return the conversion itself when the old file needs no second pass, else the conversion with the warnings and
-	 *         with the converted invoker that the decisions change
 	 */
 	public Conversion secondPass(Conversion conversion, LocatedInvoker model, InvokerRules rules) {
 		return SecondPass.apply(conversion, model, rules);

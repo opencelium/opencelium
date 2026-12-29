@@ -11,7 +11,6 @@ sealed interface TotpDisableResult {
 	/**
 	 * Core refused the end of TOTP: TOTP stays on.
 	 *
-	 * @param refusal why core refused it
 	 * @param reason  the reason for the log, with the ID of the OpenCelium user; never a password, a code, a recovery
 	 *                code or a TOTP secret
 	 */

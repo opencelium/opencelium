@@ -15,10 +15,6 @@ final class UsedValues {
 
 	private final Set<ByteBuffer> digests = new HashSet<>();
 
-	/**
-	 * @param value the text of a next value; 2 values are equal when their texts are equal
-	 * @return {@code false} when a request of the list already had the value
-	 */
 	boolean add(String value) {
 		return digests.add(ByteBuffer.wrap(digestOf(value)));
 	}

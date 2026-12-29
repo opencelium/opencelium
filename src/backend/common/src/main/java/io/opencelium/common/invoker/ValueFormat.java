@@ -69,10 +69,7 @@ public enum ValueFormat {
 		this.type = type;
 	}
 
-	/**
-	 * @param formatName the name of a format in an invoker file, for example {@code date-time}
-	 * @return the format with the name; empty when the format has no such name
-	 */
+	/** @return the format with the name; empty when the format has no such name */
 	public static Optional<ValueFormat> of(String formatName) {
 		for (ValueFormat format : values()) {
 			if (format.formatName.equals(formatName)) {
@@ -82,12 +79,10 @@ public enum ValueFormat {
 		return Optional.empty();
 	}
 
-	/** @return the name of the format in the invoker file and in the JSON form, for example {@code date-time} */
 	public String formatName() {
 		return formatName;
 	}
 
-	/** @return the type that the format makes more exact */
 	public ValueType type() {
 		return type;
 	}

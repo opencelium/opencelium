@@ -3,11 +3,7 @@ package io.opencelium.core.user.store;
 /** The result of the change of an OpenCelium user by an admin. */
 public sealed interface UserChangeResult {
 
-	/**
-	 * The store kept the change.
-	 *
-	 * @param user the OpenCelium user with the new values
-	 */
+	/** The store kept the change. */
 	record Changed(ManagedUser user) implements UserChangeResult {
 
 	}

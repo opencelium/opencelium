@@ -65,7 +65,6 @@ public final class RunStop {
 		}
 	}
 
-	/** @return {@code true} when no new request of the run must go out */
 	public synchronized boolean isSet() {
 		if (!set && over.getAsBoolean()) {
 			set();
@@ -76,8 +75,6 @@ public final class RunStop {
 	/**
 	 * Asks for the start of a script. The script runner asks when the script would start, after its wait. A script that must
 	 * not start is work that the stop prevents. Each thread can ask.
-	 *
-	 * @return {@code true} when no script of the run must start any more
 	 */
 	public synchronized boolean preventsTheNextScript() {
 		boolean prevented = isSet();
@@ -85,7 +82,6 @@ public final class RunStop {
 		return prevented;
 	}
 
-	/** @return {@code true} when a script did not start because of the stop */
 	public synchronized boolean preventedAScript() {
 		return preventedAScript;
 	}
@@ -100,7 +96,6 @@ public final class RunStop {
 	 * @param <T>  what the work gives, never {@code null}
 	 * @return the result of the work; empty when the stop came before the work or ended it. Work that came to its end has
 	 *         its result, also when the stop came during it.
-	 * @throws CancellationException when something else than the stop ended the work
 	 */
 	public <T> Optional<T> resultBeforeTheStop(Supplier<T> work) {
 		if (!start()) {
@@ -125,10 +120,6 @@ public final class RunStop {
 	 * script engine. The thread has no interrupt flag of the stop during this call. When the stop came before the end of the
 	 * part, the interrupt comes directly after it, so that no later calculation of the work goes on. Outside
 	 * {@link #resultBeforeTheStop}, no interrupt of the stop comes, and the call only does the part.
-	 *
-	 * @param part runs 1 script and waits for its end
-	 * @param <T>  what the part gives
-	 * @return the result of the part, also when the stop came during it
 	 */
 	public <T> T withoutInterrupt(Supplier<T> part) {
 		boolean calculates = pause();
@@ -142,7 +133,6 @@ public final class RunStop {
 		}
 	}
 
-	/** @return {@code false} when the thread does no work that the stop can interrupt */
 	private synchronized boolean pause() {
 		boolean calculates = calculating.contains(Thread.currentThread());
 		if (calculates) {
@@ -158,7 +148,6 @@ public final class RunStop {
 		}
 	}
 
-	/** @return {@code false} when the stop is set already, and the work must not start */
 	private synchronized boolean start() {
 		boolean permitted = !isSet();
 		if (permitted) {

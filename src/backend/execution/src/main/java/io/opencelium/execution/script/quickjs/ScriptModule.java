@@ -126,13 +126,11 @@ final class ScriptModule {
 	private ScriptModule() {
 	}
 
-	/** @return the text with the code as the body of a function, which a run of the script uses */
 	static String asFunction(String code, List<InputName> inputs) {
 		String values = inputs.stream().map(input -> "inputs." + input.text()).collect(Collectors.joining(", "));
 		return OWN_CODE.replace("ARGUMENTS", values) + " function " + functionWith(code, inputs);
 	}
 
-	/** @return the text with the code as the body of a method, only for the examination of the code */
 	static String asMethod(String code, List<InputName> inputs) {
 		return "const object = { " + functionWith(code, inputs) + " };";
 	}

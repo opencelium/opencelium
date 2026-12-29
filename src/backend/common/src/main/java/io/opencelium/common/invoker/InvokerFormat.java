@@ -52,18 +52,15 @@ public final class InvokerFormat {
 		this.elements = Collections.unmodifiableMap(new LinkedHashMap<>(elements));
 	}
 
-	/** @return the description of the version 1 of the format, the value 1 of the attribute {@code formatVersion} */
 	public static InvokerFormat version1() {
 		return VERSION_1;
 	}
 
-	/** @return the root element of a file */
 	public Element rootElement() {
 		return elements.get(Place.byName(root));
 	}
 
 	/**
-	 * @param name the name of an element
 	 * @return the description of the element by its name, which a parent element can replace for its own child with
 	 *         the same name, as {@link #element(String, String)} says; empty when the format has no such element
 	 */
@@ -76,8 +73,6 @@ public final class InvokerFormat {
 	 * {@code authentication}, whose name is optional and which has no pagination. Each other child element has the
 	 * description of its name.
 	 *
-	 * @param parentName the name of the parent element
-	 * @param name       the name of the child element
 	 * @return the description of the child element with the name in the parent element; empty when the format has no
 	 *         such element
 	 */
@@ -86,10 +81,6 @@ public final class InvokerFormat {
 		return own == null ? element(name) : Optional.of(own);
 	}
 
-	/**
-	 * @return each description of the format, in the order of the description, the root element first. The list has
-	 *         the description of each name, and the own description that a parent element gives to a child
-	 */
 	List<Element> elements() {
 		return List.copyOf(elements.values());
 	}
@@ -97,10 +88,6 @@ public final class InvokerFormat {
 	/**
 	 * A list element becomes an array and an element with only a text becomes a text in the JSON form, so only the
 	 * other elements have a record.
-	 *
-	 * @return the record of the invoker model of each description that becomes a JSON object, by the name of the
-	 *         element; for an own description of a child element, by the name of the parent followed by the name of the
-	 *         child with an upper-case first letter, as the definitions of the JSON schema are named
 	 */
 	Map<String, Class<? extends Record>> models() {
 		return Map.ofEntries(Map.entry("invoker", Invoker.class), Map.entry("item", ConfigItem.class),
@@ -243,7 +230,6 @@ public final class InvokerFormat {
 	 * parent gives the description to its own child.
 	 *
 	 * @param parent the name of the parent element; {@code null} for the description of the name of an element
-	 * @param name   the name of the element
 	 */
 	private record Place(String parent, String name) {
 
@@ -323,12 +309,8 @@ public final class InvokerFormat {
 	/**
 	 * An attribute of an element.
 	 *
-	 * @param name       the name of the attribute
-	 * @param kind       what the value is
-	 * @param mandatory  {@code true} when the element must have the attribute
 	 * @param values     the permitted values of a {@link AttributeKind#CHOICE}, of an {@link AttributeKind#INTEGER}
 	 *                   with a fixed list, and the names of the formats of a {@link AttributeKind#FORMAT}; else empty
-	 * @param uniqueness whether the sibling elements with the same name differ in the value
 	 */
 	public record Attribute(String name, AttributeKind kind, boolean mandatory, List<String> values,
 			Uniqueness uniqueness) {
@@ -339,25 +321,12 @@ public final class InvokerFormat {
 
 	}
 
-	/**
-	 * A child element that an element permits.
-	 *
-	 * @param element the name of the child element
-	 * @param min     the smallest number of this child, 0 for an optional child
-	 * @param max     the largest number of this child, {@link InvokerFormat#UNBOUNDED} for a list
-	 */
+	/** A child element that an element permits. */
 	public record Child(String element, int min, int max) {
 
 	}
 
-	/**
-	 * An element of the format.
-	 *
-	 * @param name       the name of the element
-	 * @param text       what the text of the element is
-	 * @param attributes the attributes that the element permits
-	 * @param children   the child elements that the element permits
-	 */
+	/** An element of the format. */
 	public record Element(String name, TextKind text, List<Attribute> attributes, List<Child> children) {
 
 		public Element {
@@ -365,28 +334,20 @@ public final class InvokerFormat {
 			children = List.copyOf(children);
 		}
 
-		/**
-		 * @param attributeName the name of an attribute
-		 * @return the attribute with the name; empty when the element permits no such attribute
-		 */
+		/** @return the attribute with the name; empty when the element permits no such attribute */
 		public Optional<Attribute> attribute(String attributeName) {
 			return attributes.stream().filter(attribute -> attribute.name().equals(attributeName)).findFirst();
 		}
 
-		/**
-		 * @param elementName the name of a child element
-		 * @return the child with the name; empty when the element permits no such child
-		 */
+		/** @return the child with the name; empty when the element permits no such child */
 		public Optional<Child> child(String elementName) {
 			return children.stream().filter(child -> child.element().equals(elementName)).findFirst();
 		}
 
-		/** @return {@code true} for an element that only holds a list of 1 kind of child, for example the config */
 		boolean isList() {
 			return text == TextKind.NONE && children.size() == 1 && children.get(0).max() == UNBOUNDED;
 		}
 
-		/** @return {@code true} for an element with a text, no attribute and no child element, for example the name */
 		boolean isTextOnly() {
 			return text != TextKind.NONE && attributes.isEmpty() && children.isEmpty();
 		}

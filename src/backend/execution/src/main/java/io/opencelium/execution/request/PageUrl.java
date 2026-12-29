@@ -44,8 +44,6 @@ public final class PageUrl {
 	}
 
 	/**
-	 * @param url     the URL as the page gives it, also a relative one. Its fragment is no part of a request.
-	 * @param request the URL of the request that gave the page
 	 * @return the resolved URL, not encoded; empty when it has another address than the request, no address, or a username
 	 *         or a password
 	 */
@@ -79,7 +77,6 @@ public final class PageUrl {
 			.filter(url -> url.toString().length() - beforeThePath.length() <= maxCharacters);
 	}
 
-	/** @param url a URL without a fragment */
 	private static String resolved(String url, URI request) {
 		if (hasScheme(url)) {
 			return url;

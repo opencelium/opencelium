@@ -262,10 +262,6 @@ class ConnectorEditController {
 	/**
 	 * The form of the body of a change of the fields in the OpenAPI document; the endpoint reads the body as a
 	 * {@link FieldsChangeBody}.
-	 *
-	 * @param name           the connector name
-	 * @param description    the description
-	 * @param timeoutSeconds the time limit of 1 request
 	 */
 	@Schema(name = "ConnectorFieldsChange", description = "The fields of a connector that change. A field that is not"
 			+ " in the body stays as it is. The body has no other field.")
@@ -286,9 +282,6 @@ class ConnectorEditController {
 	 * {@link ValuesChangeBody}.
 	 *
 	 * @param values              1 text or null for each item name
-	 * @param tlsCertificateCheck {@code false} stops the check of the TLS certificate
-	 * @param acceptAddresses     {@code true} sets the accepted addresses again
-	 * @param proxy               the full proxy of the connector after the change
 	 */
 	@Schema(name = "ConnectorValuesChange", description = "The values, the TLS certificate check, the acceptance of"
 			+ " the addresses and the proxy of a connector that change. A field that is not in the body stays as it"

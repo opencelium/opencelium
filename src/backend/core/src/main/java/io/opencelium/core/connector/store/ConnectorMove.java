@@ -25,7 +25,6 @@ final class ConnectorMove implements OwnedResources {
 
 	private final OwnerMove ownerMove;
 
-	/** @param connectors the connectors of the current tenant */
 	ConnectorMove(ConnectorRepository connectors) {
 		this.ownerMove = new OwnerMove("connector", connectors, NUMBERED);
 	}

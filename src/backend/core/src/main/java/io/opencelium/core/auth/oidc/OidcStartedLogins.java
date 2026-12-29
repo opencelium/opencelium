@@ -34,11 +34,6 @@ final class OidcStartedLogins {
 		this(logins, clock, MAX_LOGINS);
 	}
 
-	/**
-	 * @param logins    the login records in the database
-	 * @param clock     the clock of core, for the end of a login
-	 * @param maxLogins how many logins that did not end keep their login record
-	 */
 	OidcStartedLogins(OidcLoginRepository logins, Clock clock, int maxLogins) {
 		this.logins = logins;
 		this.clock = clock;
@@ -48,8 +43,6 @@ final class OidcStartedLogins {
 	/**
 	 * Keeps the login record of a new login. When too many logins started, it also deletes the login record of the oldest
 	 * one.
-	 *
-	 * @throws IllegalArgumentException when the login record is not of the current tenant
 	 */
 	void keep(OidcLoginRecord login) {
 		String id = logins.insert(login);
@@ -57,7 +50,6 @@ final class OidcStartedLogins {
 		add(new StartedLogin(id, login.expiresAt())).ifPresent(oldest -> logins.delete(oldest.recordId()));
 	}
 
-	/** @return the oldest login, which does not count any more, when there are too many with the new one */
 	private synchronized Optional<StartedLogin> add(StartedLogin login) {
 		Instant now = clock.instant();
 		while (!started.isEmpty() && !now.isBefore(started.getFirst().end())) {
@@ -67,10 +59,6 @@ final class OidcStartedLogins {
 		return started.size() > maxLogins ? Optional.of(started.removeFirst()) : Optional.empty();
 	}
 
-	/**
-	 * @param recordId the ID of the login record
-	 * @param end      the end of the login: the database removes the login record after it
-	 */
 	private record StartedLogin(String recordId, Instant end) {
 
 	}

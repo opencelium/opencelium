@@ -14,8 +14,6 @@ import io.opencelium.core.invoker.model.XmlElement;
  *                 number of its old part; {@code null} when the conversion is too large
  * @param warnings the conversion warnings, each with the line number and the element path of its old part; at most
  *                 {@value #MAX_WARNINGS}, the first ones in the order of the file; none when the conversion is too large
- * @param tooLarge {@code true} when the bytes that the converter adds to the XML form passed the size limit of the
- *                 conversion: the converter stopped, and the XML form of the converted invoker is larger than the limit
  * @param changes  what the second pass of the conversion still has to decide with the rules of the check, in the order
  *                 of the file: the old test operation that became an authentication step, and each pagination that the
  *                 converter kept; empty when the converted invoker needs no second pass
@@ -39,12 +37,10 @@ public record Conversion(XmlElement invoker, List<InvokerWarning> warnings, bool
 		}
 	}
 
-	/** @return the conversion that made the converted invoker */
 	static Conversion of(XmlElement invoker, List<InvokerWarning> warnings, List<Change> changes) {
 		return new Conversion(invoker, warnings, false, changes);
 	}
 
-	/** @return the conversion that stopped at its size limit, without an invoker and without a warning */
 	static Conversion stoppedAtLimit() {
 		return new Conversion(null, List.of(), true, List.of());
 	}
@@ -56,10 +52,8 @@ public record Conversion(XmlElement invoker, List<InvokerWarning> warnings, bool
 	 */
 	public sealed interface Change permits TestOperationChange, PaginationChange {
 
-		/** @return the line number of the old part that the warning of the second pass is about */
 		int line();
 
-		/** @return the element path of that old part */
 		String path();
 
 		/**
@@ -75,11 +69,6 @@ public record Conversion(XmlElement invoker, List<InvokerWarning> warnings, bool
 	 * The old test operation that became an authentication step. The converted invoker has no test operation for it,
 	 * because the choice of another operation needs the rules of the check, which the second pass of the conversion
 	 * asks. The warning for the old test operation is not in the warnings yet, and the second pass gives it its code.
-	 *
-	 * @param line         the line number of the old operation
-	 * @param path         the element path of the old operation
-	 * @param warningIndex the number of warnings that come before the warning of the old operation in the order of the
-	 *                     file
 	 */
 	public record TestOperationChange(int line, String path, int warningIndex) implements Change {
 
@@ -89,12 +78,6 @@ public record Conversion(XmlElement invoker, List<InvokerWarning> warnings, bool
 	 * The pagination of a converted operation. The converter made it from an old {@code pagination}, and the second
 	 * pass removes it when it breaks a rule of the pagination, which the rules of the check decide. The warning
 	 * {@code pagination-removed} for the old {@code pagination} is not in the warnings yet.
-	 *
-	 * @param operationId  the ID of the converted operation that has the pagination
-	 * @param line         the line number of the old {@code pagination}
-	 * @param path         the element path of the old {@code pagination}
-	 * @param warningIndex the number of warnings that come before the warning of the old {@code pagination} in the
-	 *                     order of the file
 	 */
 	public record PaginationChange(String operationId, int line, String path, int warningIndex) implements Change {
 

@@ -70,23 +70,8 @@ public final class RequestBuilder {
 	private static final String CONTENT_TYPE = "Content-Type";
 
 	/**
-	 * @param request           the request of the operation, with its placeholders and escapes
-	 * @param config            the items of the config of the invoker; the access of each item decides if its value can
-	 *                          take part in the address and where it comes from, and the text and the encode of a
-	 *                          private item give its value
-	 * @param publicValues      the text of each public item of the connector, by item name
-	 * @param acceptedAddresses the accepted addresses of the connector, each as {@code scheme://host:port}
 	 * @param protectedValues   gives the text of each protected item of the connector, by item name; called 1 time,
 	 *                          and only when the address of the request is an accepted address
-	 * @return the prepared request, no address, or the new address; no address also when the public values that the
-	 *         placeholders of the URL give have more than {@value RequestLimits#MAX_CHARACTERS} characters in total
-	 * @throws IllegalArgumentException when a header value or a default value has an incorrect placeholder or a step
-	 *                                  reference, when a sequence of computed items is longer than
-	 *                                  {@value ItemValues#MAX_SEQUENCE_LENGTH} items, or when the values of the
-	 *                                  placeholders and the copies of the path parameter values in the URL have more
-	 *                                  than {@value RequestLimits#MAX_CHARACTERS} characters in total; the message holds
-	 *                                  no part of a value or of a text. The protected values are read only for an
-	 *                                  accepted address, so a refusal for a limit comes after that read.
 	 */
 	public RequestPreparation prepare(Request request, List<ConfigItem> config, Map<String, String> publicValues,
 			Set<String> acceptedAddresses, Supplier<Map<String, String>> protectedValues) {
@@ -97,14 +82,6 @@ public final class RequestBuilder {
 	/**
 	 * Builds the request as {@link #prepare(Request, SharedConnector, Supplier, StepItemValues, HeldSizes)} does, for a caller with 1
 	 * request of the connector.
-	 *
-	 * @param request           the request of the operation or of the authentication step
-	 * @param config            the items of the config of the invoker
-	 * @param publicValues      the text of each public item of the connector, by item name
-	 * @param acceptedAddresses the accepted addresses of the connector, each as {@code scheme://host:port}
-	 * @param protectedValues   gives the text of each protected item of the connector, by item name
-	 * @param stepValues        the values of the step items, by item name
-	 * @return the prepared request, no address, or the new address
 	 */
 	public RequestPreparation prepare(Request request, List<ConfigItem> config, Map<String, String> publicValues,
 			Set<String> acceptedAddresses, Supplier<Map<String, String>> protectedValues, StepItemValues stepValues) {
@@ -119,17 +96,8 @@ public final class RequestBuilder {
 	 * A step item is private, so it takes no part in the address that the builder compares; a step value that moves the
 	 * address of the URL gives no address.
 	 *
-	 * @param request         the request of the operation or of the authentication step, with its placeholders and
-	 *                        escapes
-	 * @param connector       the items, the public values and the accepted addresses of the connector
 	 * @param protectedValues gives the text of each protected item of the connector, by item name; called 1 time,
 	 *                        and only when the address of the request is an accepted address
-	 * @param stepValues      the values of the step items, by item name
-	 * @param held            the sizes that the request can have in the memory
-	 * @return the prepared request, no address, or the new address
-	 * @throws RequestSizeException     when the request is larger than {@link HeldSizes#requestBytes()}
-	 * @throws IllegalArgumentException as {@link #prepare(Request, List, Map, Set, Supplier)} does, with
-	 *                                  {@link HeldSizes#valueCharacters()} as the limit of the characters
 	 */
 	public RequestPreparation prepare(Request request, SharedConnector connector,
 			Supplier<Map<String, String>> protectedValues, StepItemValues stepValues, HeldSizes held) {

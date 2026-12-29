@@ -171,8 +171,6 @@ public final class MongoStep implements SetupStep {
 	 * The connection that the environment gives, as the start resolves it, or empty when no variable gives one. A
 	 * {@code SPRING_MONGODB_} variable comes first: with one, application.yml has no MongoDB line, so
 	 * {@code OC_MONGO_URI} has no effect at a start.
-	 *
-	 * @throws SetupFailedException with exit code 1 when the start would not accept the values of the variables
 	 */
 	private static Optional<FromEnvironment> fromEnvironment(EnvironmentSnapshot environment) {
 		List<String> mongoDbVariables = environment.mongoDbVariables();
@@ -351,11 +349,7 @@ public final class MongoStep implements SetupStep {
 		}
 	}
 
-	/**
-	 * Pings {@code uri} once and says the result. After a failed ping the user decides with the retry menu.
-	 *
-	 * @param retry the options of the retry menu: type the answer again, keep the URI, back to the menu
-	 */
+	/** Pings {@code uri} once and says the result. After a failed ping the user decides with the retry menu. */
 	private AfterPing pingAndAsk(String uri, List<Choice> retry, Prompter prompter) {
 		prompter.progress("Pinging MongoDB at " + MongoConnection.redact(uri) + "...");
 		Optional<String> problem = problem(uri);
@@ -458,11 +452,7 @@ public final class MongoStep implements SetupStep {
 		return new Question(ValueKey.MONGO_URI, "MongoDB URI", URI_HELP, detector.localUri());
 	}
 
-	/**
-	 * A MongoDB connection that the environment gives.
-	 *
-	 * @param variables the names of the variables that give it, in the order of the result line
-	 */
+	/** A MongoDB connection that the environment gives. */
 	private record FromEnvironment(MongoConnection connection, List<String> variables) {
 
 		FromEnvironment {

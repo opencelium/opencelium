@@ -51,18 +51,12 @@ final class InvokerPartConversion {
 
 	private final List<Conversion.Change> changes = new ArrayList<>();
 
-	/**
-	 * @param warnings the collector of the warnings of the file
-	 * @param limit    the count of the bytes that the conversion adds to the XML form; the conversion stops when it passes
-	 *                 the limit
-	 */
 	InvokerPartConversion(ConversionWarnings warnings, SizeLimit limit) {
 		this.warnings = warnings;
 		this.limit = limit;
 	}
 
 	/**
-	 * @param root the root element of an old invoker file
 	 * @return the root element of the converted invoker; an incomplete tree when the count of the size limit passed the
 	 *         limit, which the caller does not use
 	 */
@@ -112,7 +106,6 @@ final class InvokerPartConversion {
 		return changes;
 	}
 
-	/** @return the converted {@code config} of each {@code requiredData}, in the order of the file */
 	private List<XmlElement> configs(XmlElement root, OldOperations oldOperations) {
 		List<XmlElement> configs = new ArrayList<>();
 		for (XmlElement requiredData : root.children(REQUIRED_DATA)) {
@@ -124,7 +117,6 @@ final class InvokerPartConversion {
 		return configs;
 	}
 
-	/** @return the names of the items of the old file, in a set that nobody changes: what a placeholder can name */
 	private static Set<String> itemNames(XmlElement root) {
 		Set<String> names = new HashSet<>();
 		for (XmlElement requiredData : root.children(REQUIRED_DATA)) {

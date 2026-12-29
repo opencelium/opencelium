@@ -24,14 +24,11 @@ public enum ItemAccess {
 		this.text = text;
 	}
 
-	/** @return the text of the access in the invoker format: {@code public}, {@code protected} or {@code private} */
 	public String text() {
 		return text;
 	}
 
 	/**
-	 * @param text the access of a stored item as the invoker format gives it
-	 * @return the access with the text
 	 * @throws IllegalStateException when the text is none of the 3 that the invoker format has; the message holds no
 	 *                               part of the text
 	 */

@@ -63,7 +63,6 @@ final class TreeCalculation {
 		this.meter = meter;
 	}
 
-	/** @return the value of the expression as the condition of an IF */
 	boolean condition() {
 		return truthValueOf(expression.tree(), CONDITION);
 	}
@@ -78,7 +77,6 @@ final class TreeCalculation {
 		};
 	}
 
-	/** @return the value of the expression, also with the secret mark */
 	Present value() {
 		return presentOf(calculate(expression.tree()));
 	}
@@ -108,7 +106,6 @@ final class TreeCalculation {
 		};
 	}
 
-	/** @param start the start of a reference or of a placeholder */
 	private PartValue answerAt(int start) {
 		ValueQuestion question = expression.questionAt(start);
 		return switch (meter.withoutTime(() -> values.answer(question))) {
@@ -193,8 +190,6 @@ final class TreeCalculation {
 
 	/**
 	 * Reads the 2 sides as numbers. A left side without a number is the first error, so the right side comes after it.
-	 *
-	 * @return a negative number when the left number is smaller, 0 when they are equal, and else a positive number
 	 */
 	private int orderOfTheSides(Comparison comparison) {
 		BigDecimal left = numberOf(comparison.left(), sideOf(comparison, Side.LEFT));

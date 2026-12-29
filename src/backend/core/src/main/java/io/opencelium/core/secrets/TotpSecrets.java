@@ -33,13 +33,7 @@ public final class TotpSecrets {
 		this.secrets = secrets;
 	}
 
-	/**
-	 * Makes a new random TOTP secret and keeps it as a secret of the owner.
-	 *
-	 * @param owner    the tenant of the OpenCelium user
-	 * @param username the username of the OpenCelium user, for the otpauth URI
-	 * @return the secret reference, the Base32 text and the otpauth URI of the new TOTP secret
-	 */
+	/** Makes a new random TOTP secret and keeps it as a secret of the owner. */
 	public NewTotpSecret create(TenantId owner, String username) {
 		byte[] secret = new byte[SECRET_BYTES];
 		random.nextBytes(secret);

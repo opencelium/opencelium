@@ -9,8 +9,6 @@ import java.util.List;
  *
  * @param host  the host of the request URL from the public values alone, never from a protected value; {@code null}
  *              when no host is known
- * @param items the name of each public and protected item that the request names, directly or through a computed item,
- *              each name 1 time, in the order of first use; no step item and no other private item
  * @param paths for the reason {@code NO_VALUE}, the path of each step reference that the run asked of the response of
  *              the step; for the reason {@code ERROR_CONDITION}, the path of each error condition of the response of
  *              the request that applies to the status code; for the reason {@code INCORRECT_VALUE}, the path of each

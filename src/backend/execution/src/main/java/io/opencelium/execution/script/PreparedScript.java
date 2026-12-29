@@ -8,7 +8,6 @@ package io.opencelium.execution.script;
  */
 public interface PreparedScript {
 
-	/** @return the memory that the prepared script needs while the engine keeps it, in bytes */
 	long sizeInBytes();
 
 }

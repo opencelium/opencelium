@@ -9,9 +9,6 @@ import io.opencelium.core.auth.AuthError;
 /**
  * The body of the change of the own password. The 2 passwords stay in the arrays that Jackson reads, without a copy as a
  * text, and the service zeroes them after use.
- *
- * @param currentPassword the current password of the OpenCelium user
- * @param newPassword     the new password
  */
 @Schema(description = "The current password and the new password of the current OpenCelium user.")
 record OwnPasswordRequest(

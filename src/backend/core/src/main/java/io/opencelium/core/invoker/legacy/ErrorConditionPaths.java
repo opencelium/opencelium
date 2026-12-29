@@ -63,7 +63,6 @@ final class ErrorConditionPaths {
 	/** The names of the objects that the search is in, from the body to the innermost object. */
 	private final Deque<String> objectNames = new ArrayDeque<>();
 
-	/** @param limit the count of the bytes that the conversion adds to the XML form */
 	ErrorConditionPaths(SizeLimit limit) {
 		this.limit = limit;
 	}
@@ -81,11 +80,7 @@ final class ErrorConditionPaths {
 		return List.copyOf(paths);
 	}
 
-	/**
-	 * @param success     an old body or field of the {@code success}; {@code null} when it has none
-	 * @param fail        the old body or field of the {@code fail} with the same name
-	 * @param prefixBytes the bytes of the path of the 2 parts
-	 */
+	/** @param success     an old body or field of the {@code success}; {@code null} when it has none */
 	private void collect(XmlElement success, XmlElement fail, long prefixBytes) {
 		Map<String, XmlElement> own = fieldsByName(success);
 		Set<String> searched = new HashSet<>();
@@ -143,7 +138,6 @@ final class ErrorConditionPaths {
 		return ARRAY.equals(part.attribute(InvokerFormat.TYPE_ATTRIBUTE));
 	}
 
-	/** @return {@code true} for a field of the type {@code object} and for a field that is no array and has child fields */
 	private static boolean isObject(XmlElement field) {
 		return OBJECT.equals(field.attribute(InvokerFormat.TYPE_ATTRIBUTE))
 				|| !isArray(field) && field.child(FIELD) != null;
@@ -165,7 +159,6 @@ final class ErrorConditionPaths {
 		return path.append("']");
 	}
 
-	/** @return the bytes in UTF-8 of the step that {@link #appendStep} writes for the name */
 	private static long stepBytes(String name) {
 		if (isPlain(name)) {
 			return 1 + SizeLimit.bytesOf(name);
@@ -174,7 +167,6 @@ final class ErrorConditionPaths {
 		return 4 + SizeLimit.bytesOf(name) + escaped;
 	}
 
-	/** @return {@code true} for ASCII letters, digits and {@code _}, not starting with a digit */
 	private static boolean isPlain(String name) {
 		for (int i = 0; i < name.length(); i++) {
 			char character = name.charAt(i);

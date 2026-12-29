@@ -153,15 +153,7 @@ final class ParameterRules implements RuleSet {
 		}
 	}
 
-	/**
-	 * Reads the {@code :name}s of the path of a URL, in 1 pass, and stops when it can learn no more.
-	 *
-	 * @param url     the URL of a request
-	 * @param names   the correct names of the path parameters of the request
-	 * @param unnamed the names of the path parameters that need a {@code :name}, at the start the same names as
-	 *                {@code names}; the method removes each name that the path has
-	 * @return {@code true} when the path has a {@code :name} that is not in {@code names}
-	 */
+	/** Reads the {@code :name}s of the path of a URL, in 1 pass, and stops when it can learn no more. */
 	private static boolean readNames(String url, Set<String> names, Set<String> unnamed) {
 		boolean unknown = false;
 		boolean inPath = false;
@@ -212,7 +204,6 @@ final class ParameterRules implements RuleSet {
 		return unknown;
 	}
 
-	/** @return the index after the longest run of ASCII letters, digits and {@code _} that starts at the index */
 	private static int endOfName(String url, int from) {
 		int end = from;
 		while (end < url.length() && isNameCharacter(url.charAt(end))) {

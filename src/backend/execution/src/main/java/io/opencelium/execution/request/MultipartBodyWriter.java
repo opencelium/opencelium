@@ -43,7 +43,6 @@ final class MultipartBodyWriter implements BodyWriter {
 		parts.append(LINE_BREAK).append(LINE_BREAK).append(value).append(LINE_BREAK);
 	}
 
-	/** @return the type and the subtype of the media type, without a parameter and without white space around them */
 	private static String mediaTypeWithoutParameters(String mediaType) {
 		int parameters = mediaType.indexOf(';');
 		return (parameters < 0 ? mediaType : mediaType.substring(0, parameters)).trim();

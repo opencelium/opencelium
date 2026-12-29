@@ -15,8 +15,6 @@ public sealed interface Expression {
 	/**
 	 * Gives the tree as a list, for a caller that looks for 1 kind of a part at each depth. The pattern of
 	 * {@link Matches} is no part of its own.
-	 *
-	 * @return this part and then each part in it, in the order of the text; a part comes before the parts in it
 	 */
 	default List<Expression> parts() {
 		List<Expression> parts = new ArrayList<>();
@@ -46,31 +44,17 @@ public sealed interface Expression {
 		};
 	}
 
-	/**
-	 * A reference, which can also have a wrong form.
-	 *
-	 * @param start the index of its opening brace
-	 * @param end   the index after its closing brace
-	 */
+	/** A reference, which can also have a wrong form. */
 	record Reference(int start, int end) implements Expression {
 
 	}
 
-	/**
-	 * A placeholder, the value of an item of the connector of the node.
-	 *
-	 * @param start the index of its opening brace
-	 * @param end   the index after its closing brace
-	 */
+	/** A placeholder, the value of an item of the connector of the node. */
 	record Placeholder(int start, int end) implements Expression {
 
 	}
 
-	/**
-	 * A quoted text.
-	 *
-	 * @param text the characters between the quotes, with a quote and a backslash in place of their escapes
-	 */
+	/** A quoted text. */
 	record TextValue(String text) implements Expression {
 
 		@Override
@@ -80,11 +64,7 @@ public sealed interface Expression {
 
 	}
 
-	/**
-	 * A number.
-	 *
-	 * @param number the value with the digits of the expression
-	 */
+	/** A number. */
 	record NumberValue(BigDecimal number) implements Expression {
 
 		/** Without the digits: a number can be a part of a credential, for example a PIN. */
@@ -105,7 +85,6 @@ public sealed interface Expression {
 	/**
 	 * A list.
 	 *
-	 * @param start    the index of its opening bracket
 	 * @param elements the elements in the order of the text; empty for a list without an element
 	 */
 	record ListValue(int start, List<Expression> elements) implements Expression {
@@ -116,13 +95,7 @@ public sealed interface Expression {
 
 	}
 
-	/**
-	 * A function with its arguments.
-	 *
-	 * @param start     the index of the first character of its name
-	 * @param function  the function
-	 * @param arguments the arguments in the order of the text
-	 */
+	/** A function with its arguments. */
 	record FunctionCall(int start, ExpressionFunction function, List<Expression> arguments) implements Expression {
 
 		public FunctionCall {
@@ -134,8 +107,6 @@ public sealed interface Expression {
 	/**
 	 * The operator {@code orElse}: the first value that is not missing and not {@code null}. It has no start, because it
 	 * accepts each value and causes no error itself.
-	 *
-	 * @param values 2 values or more, in the order of the text
 	 */
 	record OrElse(List<Expression> values) implements Expression {
 
@@ -148,64 +119,33 @@ public sealed interface Expression {
 	/**
 	 * The opposite: {@code !} before a value, and {@code !} directly before the word of an operator, for example
 	 * {@code !in}.
-	 *
-	 * @param start the index of the {@code !}
-	 * @param value the value, or the part with the operator
 	 */
 	record Not(int start, Expression value) implements Expression {
 
 	}
 
-	/**
-	 * An operator between 2 values.
-	 *
-	 * @param start    the index of the first character of the operator, which is the {@code !} for the opposite
-	 * @param operator the operator
-	 * @param left     the value before it
-	 * @param right    the value after it
-	 */
+	/** An operator between 2 values. */
 	record Comparison(int start, ComparisonOperator operator, Expression left,
 			Expression right) implements Expression {
 
 	}
 
-	/**
-	 * The operator {@code matches}: the full text agrees with the pattern after the operator.
-	 *
-	 * @param start   the index of the first character of the operator, which is the {@code !} for the opposite
-	 * @param value   the value before it
-	 * @param pattern the pattern after it
-	 */
+	/** The operator {@code matches}: the full text agrees with the pattern after the operator. */
 	record Matches(int start, Expression value, PreparedPattern pattern) implements Expression {
 
 	}
 
-	/**
-	 * The operator {@code exists}.
-	 *
-	 * @param start the index of the first character of the operator, which is the {@code !} for the opposite
-	 * @param value the value before it
-	 */
+	/** The operator {@code exists}. */
 	record Exists(int start, Expression value) implements Expression {
 
 	}
 
-	/**
-	 * The operator {@code empty}.
-	 *
-	 * @param start the index of the first character of the operator, which is the {@code !} for the opposite
-	 * @param value the value before it
-	 */
+	/** The operator {@code empty}. */
 	record Empty(int start, Expression value) implements Expression {
 
 	}
 
-	/**
-	 * The operator {@code &&}.
-	 *
-	 * @param starts     the index of the first character of each operator between 2 conditions, in the order of the text
-	 * @param conditions 2 conditions or more, in the order of the text
-	 */
+	/** The operator {@code &&}. */
 	record And(List<Integer> starts, List<Expression> conditions) implements Expression {
 
 		public And {
@@ -215,12 +155,7 @@ public sealed interface Expression {
 
 	}
 
-	/**
-	 * The operator {@code ||}.
-	 *
-	 * @param starts     the index of the first character of each operator between 2 conditions, in the order of the text
-	 * @param conditions 2 conditions or more, in the order of the text
-	 */
+	/** The operator {@code ||}. */
 	record Or(List<Integer> starts, List<Expression> conditions) implements Expression {
 
 		public Or {

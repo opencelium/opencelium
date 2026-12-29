@@ -38,7 +38,6 @@ final class OwnAccountRefusals {
 
 	/**
 	 * @param path   the path of the endpoint, a constant of {@link OwnAccountController} and never a value of the request
-	 * @param error  the error of the response
 	 * @param reason the reason for the log line, which holds no value of the request
 	 */
 	static ResponseEntity<ProblemDetail> refuse(String path, AuthError error, String reason) {

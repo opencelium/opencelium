@@ -20,10 +20,6 @@ final class OidcRequestFactory {
 	 * The timeout for the answer starts with the request and ends when the caller closes the response, so it also
 	 * limits a body that arrives slowly. A call that reaches the timeout fails with a
 	 * {@link java.net.http.HttpTimeoutException}.
-	 *
-	 * @param timeout the longest time to connect to the IdP, and the longest wait for its answer; it must be positive
-	 * @return a new HTTP client with the timeout and without a redirect
-	 * @throws IllegalArgumentException when the timeout is not positive
 	 */
 	static ClientHttpRequestFactory create(Duration timeout) {
 		HttpClient client = HttpClient.newBuilder()

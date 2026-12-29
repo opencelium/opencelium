@@ -51,11 +51,6 @@ record ValuesChangeBody(Map<String, ?> fields) {
 	 * stored ones. The field {@code proxy} is the full connector proxy after the change, by the rules of
 	 * {@link ConnectorProxyRules} against the stored connector proxy of the read form, and without it the stored proxy
 	 * stays.
-	 *
-	 * @param current the read form of the connector before the change
-	 * @return the values, the TLS certificate check, the acceptance of the addresses and the proxy of the change, or
-	 *         each field of the body that breaks a rule: first {@code values}, {@code tlsCertificateCheck},
-	 *         {@code acceptAddresses} and {@code proxy}, then each other field in the order of the body
 	 */
 	Examined examine(ConnectorView current) {
 		List<FieldError> errors = new ArrayList<>();
@@ -120,8 +115,6 @@ record ValuesChangeBody(Map<String, ?> fields) {
 		 * Each field of the body obeys its rule.
 		 *
 		 * @param values              the field {@code values} as the body gives it; empty when the body has none
-		 * @param tlsCertificateCheck the TLS certificate check after the change
-		 * @param acceptAddresses     {@code true} when the body sets the accepted addresses again
 		 * @param proxy               the connector proxy after the change; {@code null} when the body has no field
 		 *                            {@code proxy} and the stored proxy stays
 		 */
@@ -141,11 +134,7 @@ record ValuesChangeBody(Map<String, ?> fields) {
 
 		}
 
-		/**
-		 * At least 1 field of the body breaks a rule.
-		 *
-		 * @param errors 1 error for each field that breaks a rule
-		 */
+		/** At least 1 field of the body breaks a rule. */
 		record Refused(List<FieldError> errors) implements Examined {
 
 			public Refused {

@@ -14,10 +14,7 @@ import io.opencelium.core.tenant.TenantDocument;
  * wrapped system DEK, with the tenant ID {@code system}, belongs to the installation and is in the database that the
  * yml file names. At startup {@link KeyStartupCanary} only checks that one unwraps.
  *
- * @param rootKeyId  id of the root key that wrapped it ({@link RootKey#id()}), for root-key rotation
- * @param dekVersion version of the tenant's data key, from 1, for data-key rotation
  * @param iv         12-byte GCM nonce, new for every wrap
- * @param ciphertext the wrapped 32-byte key followed by the 16-byte GCM tag
  */
 @Document(WrappedDek.COLLECTION)
 public record WrappedDek(@Id String id, String tenantId, String rootKeyId, int dekVersion, byte[] iv,

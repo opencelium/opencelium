@@ -48,9 +48,6 @@ public final class FilePlanWriter {
 
 	private final boolean posixPermissions;
 
-	/**
-	 * @param warnings where a warning line goes; the wizard prints it on the console
-	 */
 	public FilePlanWriter(Consumer<String> warnings) {
 		this(warnings, FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
 	}
@@ -60,18 +57,12 @@ public final class FilePlanWriter {
 		this.posixPermissions = posixPermissions;
 	}
 
-	/**
-	 * @throws SetupWriteException     when a file cannot be written or an action fails; the rollback has run by then
-	 * @throws SetupCancelledException when the user cancels at a question of an action; the rollback has run by then
-	 */
 	public void write(FilePlan plan) {
 		write(plan, () -> {
 		});
 	}
 
 	/**
-	 * @param filesInPlace runs when every file is in its place, before the first action
-	 * @throws SetupWriteException     when a file cannot be written or an action fails; the rollback has run by then
 	 * @throws SetupCancelledException when the user cancels at a question of an action; the actions that ran are
 	 *                                 undone and the files rolled back, so nothing is written
 	 */
@@ -208,17 +199,12 @@ public final class FilePlanWriter {
 			return new SetupWriteException(current, cause, touched, undoFiles(), backups);
 		}
 
-		/**
-		 * @param firstFile the first file of the plan, where the report sends the user to look
-		 * @param left      what the undo of the actions could not remove
-		 */
 		private SetupWriteException rollBack(SetupActionException failure, Path firstFile, List<String> left) {
 			int touched = staged.size() + moved.size();
 			return new SetupWriteException(failure.getMessage(), firstFile, failure, touched, undoFiles(), backups,
 					left);
 		}
 
-		/** @return how many of the staged and moved files are deleted or put back */
 		private int undoFiles() {
 			int undone = 0;
 			for (Path file : staged.values()) {

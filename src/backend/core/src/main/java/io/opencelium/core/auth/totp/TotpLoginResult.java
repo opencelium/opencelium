@@ -5,11 +5,7 @@ import io.opencelium.core.auth.session.IssuedTokens;
 /** The result of the end of a login with a TOTP challenge and a code. */
 sealed interface TotpLoginResult {
 
-	/**
-	 * The code was correct, and core did not accept it before: a session started.
-	 *
-	 * @param tokens the session JWT and the refresh token of the new session
-	 */
+	/** The code was correct, and core did not accept it before: a session started. */
 	record SessionStarted(IssuedTokens tokens) implements TotpLoginResult {
 
 	}
@@ -17,7 +13,6 @@ sealed interface TotpLoginResult {
 	/**
 	 * Core refused the end of the login: no session started.
 	 *
-	 * @param refusal why core refused it
 	 * @param reason  the reason for the log, with the ID of the OpenCelium user when core knows it; never a TOTP
 	 *                challenge, a code, a recovery code or a token
 	 */

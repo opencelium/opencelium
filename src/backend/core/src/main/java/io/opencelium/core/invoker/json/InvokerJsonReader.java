@@ -57,10 +57,8 @@ final class InvokerJsonReader {
 	}
 
 	/**
-	 * @param format   the description of the format of the invoker
 	 * @param jsonForm the fields of the JSON object of the invoker, as a JSON parser gives them: maps, lists, texts,
 	 *                 numbers, booleans and {@code null}
-	 * @return the root element of the element tree of the JSON form
 	 */
 	static XmlElement read(InvokerFormat format, Map<String, Object> jsonForm) {
 		return new Reading(format).object(format.rootElement().name(), format.rootElement(), jsonForm);
@@ -73,11 +71,6 @@ final class InvokerJsonReader {
 
 	}
 
-	/**
-	 * @param kind        what the field stands for
-	 * @param element     the name of the child element of a {@link Kind#CHILD}
-	 * @param description the description of that child element in its parent
-	 */
 	private record Field(Kind kind, String element, Element description) {
 
 		static final Field ATTRIBUTE = new Field(Kind.ATTRIBUTE, null, null);

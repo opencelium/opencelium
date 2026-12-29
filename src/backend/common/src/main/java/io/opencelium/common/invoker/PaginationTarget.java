@@ -19,10 +19,6 @@ public final class PaginationTarget {
 	private PaginationTarget() {
 	}
 
-	/**
-	 * @param field the {@code field} target of a pagination
-	 * @return the names of the fields from the body down to the target field, the target field last
-	 */
 	public static List<String> fieldNames(String field) {
 		List<String> names = new ArrayList<>();
 		int start = 0;
@@ -40,8 +36,6 @@ public final class PaginationTarget {
 	 * The walk cuts the target one name at a time, without a list of the names, and it stops at the first name that no
 	 * field has: a target can be a text of megabytes with many {@code .}.
 	 *
-	 * @param request the request of the operation of the pagination
-	 * @param field   the {@code field} target of the pagination
 	 * @return the field of the request body that the target names; empty when the request has no body or the body has
 	 *         no such field
 	 */
@@ -68,9 +62,6 @@ public final class PaginationTarget {
 
 	/**
 	 * @param fields the fields of 1 level, from the body down; {@code null} when the level has none
-	 * @param target the {@code field} target
-	 * @param start  the index in the target where the name starts
-	 * @param end    the index in the target after the name
 	 * @return the field of the level that has a name and no index, and has the name; {@code null} when there is none,
 	 *         also for an empty name
 	 */

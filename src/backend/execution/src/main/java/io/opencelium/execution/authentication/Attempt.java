@@ -8,7 +8,6 @@ sealed interface Attempt {
 	/**
 	 * The request went out.
 	 *
-	 * @param outcome    what the request client gave back
 	 * @param durationMs the time of the send in milliseconds; {@code null} when no full response came
 	 */
 	record Made(RequestOutcome outcome, Long durationMs) implements Attempt {

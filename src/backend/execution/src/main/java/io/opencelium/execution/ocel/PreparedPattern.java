@@ -34,12 +34,6 @@ public final class PreparedPattern {
 
 	/**
 	 * Prepares a pattern. The limits come before the library, because the read of an expensive pattern needs much time.
-	 *
-	 * @param text   the characters of the pattern without its quotes, with a quote and a backslash in place of their escapes
-	 * @param start  the index of the pattern in its expression, for the error
-	 * @param budget the counter of the patterns, which also gets a pattern that is not correct
-	 * @throws IncorrectExpressionException when the pattern is above a limit, needs too much of the stack, or does not
-	 *                                      have the RE2 syntax
 	 */
 	static PreparedPattern of(String text, int start, PatternBudget budget) {
 		budget.add(text);
@@ -63,9 +57,6 @@ public final class PreparedPattern {
 	/**
 	 * Estimates the memory of 1 comparison. A short pattern with many groups and a large repetition can need more than 100
 	 * MB for each comparison, so the caller counts this memory before it starts one.
-	 *
-	 * @return the approximate bytes that the library uses when the comparison is at each place of the pattern, without the
-	 *         text
 	 */
 	long bytesOfAComparison() {
 		return pattern.programSize() * (BYTES_OF_AN_INSTRUCTION + BYTES_OF_A_GROUP * pattern.groupCount());
@@ -79,8 +70,6 @@ public final class PreparedPattern {
 	 * frees this memory at its end. The other threads continue: the library takes the memory out of the pattern for the time
 	 * of a comparison, so only memory that no comparison uses is there.
 	 *
-	 * @param text the text; when the read of a character throws an exception, the comparison ends with this exception
-	 * @return {@code true} when the full text agrees with the pattern
 	 * @throws StackOverflowError when the pattern has too many repetitions in sequence or in each other for the stack of the
 	 *                            thread. A later comparison on a thread with a larger stack gives its result.
 	 */
@@ -93,12 +82,7 @@ public final class PreparedPattern {
 		}
 	}
 
-	/**
-	 * Looks at the text of the pattern and compares nothing with it.
-	 *
-	 * @param characters some characters in sequence
-	 * @return {@code true} when the text of the pattern has them, after the change of its escapes
-	 */
+	/** Looks at the text of the pattern and compares nothing with it. */
 	public boolean contains(String characters) {
 		return pattern.pattern().contains(characters);
 	}

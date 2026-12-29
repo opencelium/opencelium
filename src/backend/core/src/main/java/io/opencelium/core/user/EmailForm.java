@@ -11,11 +11,6 @@ public final class EmailForm {
 	private EmailForm() {
 	}
 
-	/**
-	 * @param email the text to examine
-	 * @return whether the text has the form of an email
-	 * @throws NullPointerException when there is no text
-	 */
 	public static boolean hasForm(String email) {
 		int at = email.indexOf('@');
 		return at > 0 && at < email.length() - 1 && email.indexOf('@', at + 1) < 0 && email.codePoints()

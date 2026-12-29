@@ -36,21 +36,10 @@ final class JsonFields {
 	private JsonFields() {
 	}
 
-	/**
-	 * @param key the key of a field of a JSON object that the format does not have
-	 * @return the name of the unknown element of the field: the marker and the key with each character other than a
-	 *         letter, a digit, {@code -}, {@code _}, {@code .} and {@code *} as {@code %} and its bytes in hexadecimal,
-	 *         and a space as {@code +}
-	 */
 	static String unknownName(String key) {
 		return UNKNOWN_MARKER + URLEncoder.encode(key, StandardCharsets.UTF_8);
 	}
 
-	/**
-	 * @param name the name of an element in an element path
-	 * @return the key of the field when the name is the name of an unknown element, as {@link #unknownName} gives it;
-	 *         else the name itself
-	 */
 	static String keyOf(String name) {
 		if (!name.startsWith(UNKNOWN_MARKER)) {
 			return name;
@@ -63,24 +52,15 @@ final class JsonFields {
 		}
 	}
 
-	/** @return {@code true} for an element that only holds a list of 1 kind of child, which is an array */
 	static boolean isList(Element element) {
 		return element.text() == TextKind.NONE && element.children().size() == 1
 				&& element.children().get(0).max() > 1;
 	}
 
-	/** @return {@code true} for an element with a text and without an attribute and a child, which is a text */
 	static boolean isTextOnly(Element element) {
 		return element.text() != TextKind.NONE && element.attributes().isEmpty() && element.children().isEmpty();
 	}
 
-	/**
-	 * @param childElement the description of the child element in its parent
-	 * @param child        the child as the parent permits it
-	 * @return the field of the JSON object of the parent that holds the child: the name of the element for a list and
-	 *         for a text, the plural name for a child that repeats without a list element, and {@value #SCHEMA} for the
-	 *         element {@value #BODY_ELEMENT}
-	 */
 	static String propertyName(Element childElement, Child child) {
 		if (isList(childElement) || isTextOnly(childElement)) {
 			return child.element();

@@ -36,13 +36,7 @@ public final class TotpChallenges {
 		this.clock = clock;
 	}
 
-	/**
-	 * Keeps a challenge record for the user of a login whose password was correct.
-	 *
-	 * @param tenantId the ID of the tenant of the user, which must be the current tenant
-	 * @param userId   the ID of the OpenCelium user
-	 * @return the TOTP challenge for the response of the login; the challenge record holds only its hash
-	 */
+	/** Keeps a challenge record for the user of a login whose password was correct. */
 	public String issue(String tenantId, String userId) {
 		byte[] bytes = new byte[RANDOM_BYTES];
 		random.nextBytes(bytes);
@@ -53,7 +47,6 @@ public final class TotpChallenges {
 	}
 
 	/**
-	 * @param totpChallenge the TOTP challenge that the HTTP client gave
 	 * @return the challenge record of the current tenant; nothing when no challenge record has the hash of the TOTP
 	 *         challenge, or when the TOTP challenge reached its end
 	 */
@@ -61,11 +54,7 @@ public final class TotpChallenges {
 		return records.findByHash(hashOf(totpChallenge)).filter(found -> clock.instant().isBefore(found.expiresAt()));
 	}
 
-	/**
-	 * Uses the TOTP challenge of the challenge record: deletes the record in 1 operation of the database.
-	 *
-	 * @return whether this call used it; false when another request used it first
-	 */
+	/** Uses the TOTP challenge of the challenge record: deletes the record in 1 operation of the database. */
 	boolean use(TotpChallengeRecord challenge) {
 		return records.deleteByHash(challenge.challengeHash());
 	}
@@ -74,8 +63,6 @@ public final class TotpChallenges {
 	 * Ends each open TOTP challenge of the user of the current tenant: deletes their challenge records. The login with a
 	 * TOTP challenge of such a record then gets the refusal for an unknown TOTP challenge, also when its code is correct.
 	 * A user without a TOTP challenge is no error.
-	 *
-	 * @param userId the ID of the OpenCelium user
 	 */
 	void endAllOfUser(String userId) {
 		records.deleteAllOfUser(userId);

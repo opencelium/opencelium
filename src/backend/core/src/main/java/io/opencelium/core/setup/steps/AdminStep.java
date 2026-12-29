@@ -35,9 +35,6 @@ public final class AdminStep implements SetupStep {
 		this(connection -> AdminLookup.exists(connection, TenantId.SELF_HOST));
 	}
 
-	/**
-	 * @param adminExists whether the database of a connection holds an admin of the self-host tenant
-	 */
 	public AdminStep(Predicate<MongoConnection> adminExists) {
 		this.adminExists = Objects.requireNonNull(adminExists, "adminExists");
 	}
@@ -56,10 +53,6 @@ public final class AdminStep implements SetupStep {
 		return new Question(ValueKey.ADMIN_USERNAME, "Admin username", HELP, SetupContext.DEFAULT_ADMIN_USERNAME);
 	}
 
-	/**
-	 * @throws SetupFailedException with exit code 1 when MongoDB does not answer: the step cannot tell whether an
-	 *                              admin exists
-	 */
 	@Override
 	public boolean applicable(SetupContext context) {
 		MongoConnection connection = context.mongoConnection();

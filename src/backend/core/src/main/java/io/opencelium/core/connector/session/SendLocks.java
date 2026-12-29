@@ -31,14 +31,8 @@ final class SendLocks {
 	 * without the lock, so it can overlap with the action of the thread that holds the lock, and the thread releases no
 	 * lock that it does not hold.
 	 *
-	 * @param tenant       the tenant of the connector
-	 * @param connectorKey the connector key
-	 * @param longestWait  the longest time that the thread waits for the lock; zero or less means no wait; the time is at
-	 *                     most a few minutes
 	 * @param action       the action that must not overlap with the action of another call for the same tenant and
 	 *                     connector key, unless that call held the lock for longer than the longest wait
-	 * @param <T>          what the action gives back
-	 * @return what the action gives back
 	 * @throws IllegalStateException when the thread is interrupted while it waits; the action does not run, the interrupt
 	 *                               flag of the thread stays set, and the message holds no value
 	 */
@@ -67,17 +61,11 @@ final class SendLocks {
 		}
 	}
 
-	/** @return the number of locks that a thread holds or waits for; the test of the clean-up of the entries reads it */
 	int size() {
 		return entries.size();
 	}
 
-	/**
-	 * The identity of a lock.
-	 *
-	 * @param tenant       the tenant of the connector
-	 * @param connectorKey the connector key
-	 */
+	/** The identity of a lock. */
 	private record Key(TenantId tenant, String connectorKey) {
 
 	}

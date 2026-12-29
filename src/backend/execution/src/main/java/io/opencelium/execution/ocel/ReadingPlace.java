@@ -6,20 +6,13 @@ package io.opencelium.execution.ocel;
  */
 sealed interface ReadingPlace {
 
-	/** @return the position of an error of the value */
 	int position();
 
-	/** @return the place as the subject of a sentence, for example <code>The operator `!`</code> */
 	String subject();
 
-	/** @return the name of the value at the place, for example {@code left value} */
 	String valueName();
 
-	/**
-	 * The field, which reads the value of the full expression.
-	 *
-	 * @param name the name of the field in a workflow
-	 */
+	/** The field, which reads the value of the full expression. */
 	record Field(String name) implements ReadingPlace {
 
 		@Override
@@ -39,13 +32,7 @@ sealed interface ReadingPlace {
 
 	}
 
-	/**
-	 * 1 side of an operator.
-	 *
-	 * @param operator the text of the operator
-	 * @param side     the side with the value
-	 * @param position the index of the first character of the operator
-	 */
+	/** 1 side of an operator. */
 	record OperatorSide(String operator, Side side, int position) implements ReadingPlace {
 
 		@Override
@@ -60,13 +47,7 @@ sealed interface ReadingPlace {
 
 	}
 
-	/**
-	 * An argument of a function.
-	 *
-	 * @param function the name of the function
-	 * @param number   the number of the argument, from 1; 0 for the only argument of a function, which needs no number
-	 * @param position the index of the first character of the name; 0 when no part of an expression reads the value
-	 */
+	/** An argument of a function. */
 	record FunctionArgument(String function, int number, int position) implements ReadingPlace {
 
 		/** The only argument of a function. */
@@ -86,11 +67,7 @@ sealed interface ReadingPlace {
 
 	}
 
-	/**
-	 * An element of a list that is an argument of a function.
-	 *
-	 * @param list the argument with the list
-	 */
+	/** An element of a list that is an argument of a function. */
 	record ArgumentElement(FunctionArgument list) implements ReadingPlace {
 
 		@Override
@@ -110,11 +87,7 @@ sealed interface ReadingPlace {
 
 	}
 
-	/**
-	 * An element of a list in the expression.
-	 *
-	 * @param position the index of the opening bracket of the list
-	 */
+	/** An element of a list in the expression. */
 	record ListElement(int position) implements ReadingPlace {
 
 		@Override

@@ -83,11 +83,6 @@ final class UrlConversion {
 
 	private boolean renamed;
 
-	/**
-	 * @param endpoint  the old element {@code endpoint}
-	 * @param itemNames the names of the items of the old file
-	 * @param limit     the count of the bytes that the conversion adds to the XML form
-	 */
 	UrlConversion(XmlElement endpoint, Set<String> itemNames, SizeLimit limit) {
 		this.endpoint = endpoint;
 		this.itemNames = itemNames;
@@ -135,7 +130,6 @@ final class UrlConversion {
 		}
 	}
 
-	/** @return the index in the path after the part that the brace at the index {@code open} gave to the URL */
 	private int brace(String path, int open, boolean inPath) {
 		int close = BraceEscape.closingBrace(path, open);
 		String name = close < 0 ? "" : path.substring(open + 1, close);
@@ -192,12 +186,6 @@ final class UrlConversion {
 			.build();
 	}
 
-	/**
-	 * @param old the text after the {@code =} of a query pair, as the old file has it
-	 * @return the default value: the old text with the decoded text between its placeholders of items, and each
-	 *         <code>{</code> outside a placeholder as <code>\{</code>; the old text without the decoding when the
-	 *         decoding of the value fails
-	 */
 	private String queryValue(String old) {
 		String decoded = BraceEscape.escaped(old, itemNames, UrlConversion::decoded);
 		return decoded != null ? decoded : BraceEscape.escaped(old, itemNames);
@@ -236,14 +224,12 @@ final class UrlConversion {
 		return -1;
 	}
 
-	/** @return the name with each character that a path parameter name does not permit as {@code _} */
 	private static String permitted(String name) {
 		StringBuilder permitted = new StringBuilder(name.length());
 		name.codePoints().forEach(character -> permitted.append(isPermitted(character) ? (char) character : '_'));
 		return permitted.toString();
 	}
 
-	/** @return {@code true} for an ASCII letter, a digit and {@code _}, which a path parameter name permits */
 	private static boolean isPermitted(int character) {
 		return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z'
 				|| character >= '0' && character <= '9' || character == '_';
@@ -252,9 +238,7 @@ final class UrlConversion {
 	/**
 	 * The converted URL of an old endpoint.
 	 *
-	 * @param url     the URL without the query string
 	 * @param params  the elements of the parameters, with the line of the old endpoint; empty when the URL has none
-	 * @param renamed {@code true} when a path parameter name had a character that is not permitted
 	 */
 	record Url(String url, List<XmlElement> params, boolean renamed) {
 

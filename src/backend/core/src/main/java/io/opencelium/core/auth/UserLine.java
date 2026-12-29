@@ -39,22 +39,12 @@ public final class UserLine implements HandlerInterceptor {
 
 	private final Supplier<ResponseEntity<ProblemDetail>> busy;
 
-	/**
-	 * A line with 1 request of a user at a time.
-	 *
-	 * @param maxWaitingRequests how many requests of 1 user can wait at the same time; the next one is refused at once
-	 * @param busy               the response of a request that did not get the place of its user in time
-	 */
+	/** A line with 1 request of a user at a time. */
 	public UserLine(int maxWaitingRequests, Supplier<ResponseEntity<ProblemDetail>> busy) {
 		this(LineLimits.oneRequestOfAUser(maxWaitingRequests), busy);
 	}
 
-	/**
-	 * A line with more than 1 request of a user at the same time, or with a limit for all users together.
-	 *
-	 * @param limits the limits of the line
-	 * @param busy   the response of a request that did not get a place of its user in time, or that is above a limit
-	 */
+	/** A line with more than 1 request of a user at the same time, or with a limit for all users together. */
 	public UserLine(LineLimits limits, Supplier<ResponseEntity<ProblemDetail>> busy) {
 		this.places = new UserPlaces(limits);
 		this.busy = busy;
@@ -63,8 +53,6 @@ public final class UserLine implements HandlerInterceptor {
 	/**
 	 * Takes a place of the sender. A read with {@code HEAD} loads the same data as with {@code GET}, so it needs a
 	 * place too.
-	 *
-	 * @throws UserLineBusyException when no place got free in time, or when the request is above a limit of the line
 	 */
 	@Override
 	public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)

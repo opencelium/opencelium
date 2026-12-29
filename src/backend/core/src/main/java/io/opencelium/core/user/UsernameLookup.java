@@ -5,7 +5,6 @@ import java.util.Map;
 
 import org.springframework.modulith.NamedInterface;
 
-import io.opencelium.core.tenant.NoCurrentTenantException;
 
 /**
  * The usernames of the users of the current tenant, by user ID, and the user ID of 1 user by its username or its email.
@@ -23,7 +22,6 @@ public interface UsernameLookup {
 	 * another tenant.
 	 *
 	 * @return the usernames by user ID; empty when no user ID is given
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	Map<String, String> usernamesOf(Collection<String> userIds);
 
@@ -31,12 +29,6 @@ public interface UsernameLookup {
 	 * The user ID of the OpenCelium user of the current tenant whose username or email is the text. The comparison with
 	 * the username is case-sensitive, and the comparison with the email is not. A locked OpenCelium user is found too.
 	 * A user of another tenant is unknown.
-	 *
-	 * @param usernameOrEmail the username or the email of 1 OpenCelium user
-	 * @return the user ID; {@link UserIdMatch.Unknown} when no user of the current tenant has the text as its username
-	 *         or its email; {@link UserIdMatch.Ambiguous} when the text is the username of 1 user and the email of
-	 *         another
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	UserIdMatch userIdOf(String usernameOrEmail);
 

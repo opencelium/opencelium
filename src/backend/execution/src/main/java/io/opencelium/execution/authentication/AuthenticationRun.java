@@ -101,10 +101,6 @@ public final class AuthenticationRun {
 
 	private final RequestClient client;
 
-	/**
-	 * @param builder builds each request of the run
-	 * @param client  sends each request of the run
-	 */
 	public AuthenticationRun(RequestBuilder builder, RequestClient client) {
 		this.builder = builder;
 		this.client = client;
@@ -113,15 +109,6 @@ public final class AuthenticationRun {
 	/**
 	 * Runs the authentication steps that the operation needs, and then the request of the operation, without kept
 	 * values: each needed step is sent, and no value stays after the run.
-	 *
-	 * @param operation the operation, with its request and its responses
-	 * @param steps     the authentication steps of the invoker, in the order of the invoker
-	 * @param config    the items of the config of the invoker, with the access of each item and the text of each
-	 *                  private item
-	 * @param connector the values, the accepted addresses, the limits and the proxy of the connector
-	 * @return as {@link #run(Operation, List, List, ConnectorParts, KeptValues)}
-	 * @throws IllegalArgumentException as {@link #run(Operation, List, List, ConnectorParts, KeptValues)}
-	 * @throws IllegalStateException    as {@link #run(Operation, List, List, ConnectorParts, KeptValues)}
 	 */
 	public RunOutcome run(Operation operation, List<Operation> steps, List<ConfigItem> config,
 			ConnectorParts connector) {
@@ -132,20 +119,10 @@ public final class AuthenticationRun {
 	 * Runs the authentication steps that the operation needs, and then the request of the operation, with the kept
 	 * values of the connector.
 	 *
-	 * @param operation the operation, with its request and its responses
-	 * @param steps     the authentication steps of the invoker, in the order of the invoker
-	 * @param config    the items of the config of the invoker, with the access of each item, the text of each private
-	 *                  item, and the lifetime of each step item that has one
-	 * @param connector the values, the accepted addresses, the limits and the proxy of the connector
-	 * @param kept      the kept values of the connector
 	 * @return each sent request in its order, no address, or the new address of a request; the run sends no request
 	 *         when a request has a new address or no address before the first send. After a repeat, the sent requests
 	 *         of the first attempt come first, with the request that got the status code 401. A request that a value makes
 	 *         incorrect is the last one, as a failed request that did not go out.
-	 * @throws IllegalArgumentException when a text of the invoker has an incorrect placeholder, which the check of an
-	 *                                  invoker refuses; the message holds no part of the text
-	 * @throws IllegalStateException    when a request fails in another way than a failure of the connection, as the
-	 *                                  request client says; the message holds no part of a value
 	 */
 	public RunOutcome run(Operation operation, List<Operation> steps, List<ConfigItem> config,
 			ConnectorParts connector, KeptValues kept) {
@@ -179,18 +156,8 @@ public final class AuthenticationRun {
 	/**
 	 * Runs the authentication steps that the last request of a caller needs, and then this request.
 	 *
-	 * @param last      the last request; the run sends it 1 time, or 2 times after a repeat
-	 * @param connector the connector with the items and the authentication steps of its invoker; the limits are the ones of
-	 *                  the steps
-	 * @param kept      the kept values of the connector
 	 * @param shared    the values without a lifetime of the runs before this one, for the pages of 1 list; a new object for
 	 *                  the first page and for each other request. The run adds its own values.
-	 * @param stop      the stop of the run of the workflow. After it, no request goes out.
-	 * @param <R>       what the last request gives
-	 * @return the result of the last request, or the step that ended the run; {@link RunEnd.Stopped} only when the stop kept
-	 *         a request from going out
-	 * @throws IllegalStateException when a request fails in another way than a failure of the connection, as the request
-	 *                               client says; the message holds no part of a value
 	 */
 	public <R> RunEnd<R> run(LastRequest<R> last, ConnectorParts connector, KeptValues kept, PageStepValues shared,
 			RunStop stop) {
@@ -198,12 +165,7 @@ public final class AuthenticationRun {
 		return rounds(last, requests, connector, kept, shared, stop).getLast().end();
 	}
 
-	/**
-	 * The outcome of a connector test whose last request cannot go out.
-	 *
-	 * @param requests the requests of the run, with that request as the last one when a value makes it incorrect; no part
-	 *                 of the outcome when that request has no accepted address
-	 */
+	/** The outcome of a connector test whose last request cannot go out. */
 	private static RunOutcome outcomeOf(Refusal reason, List<SentRequest> requests) {
 		return switch (reason) {
 			case RunOutcome.NoAddress noAddress -> noAddress;
@@ -212,7 +174,6 @@ public final class AuthenticationRun {
 		};
 	}
 
-	/** @return the 1 attempt of the run, or the 2 attempts of a run with a repeat */
 	private static <R> List<Round<R>> rounds(LastRequest<R> last, InvokerRequests requests, ConnectorParts connector,
 			KeptValues kept, PageStepValues shared, RunStop stop) {
 		Set<String> itemNames = last.itemNames();
@@ -248,10 +209,6 @@ public final class AuthenticationRun {
 	/**
 	 * Sends the authentication steps that the valid kept values do not make unnecessary, and then the last request, 1
 	 * time.
-	 *
-	 * @param all      the plan without kept values
-	 * @param planWith gives the plan without the steps that these valid kept items make unnecessary
-	 * @param repeat   {@code true} for the second attempt of the run
 	 */
 	private static <R> Round<R> runOnce(RunPlan all, Function<Set<String>, RunPlan> planWith, LastRequest<R> last,
 			InvokerRequests requests, KeptValues kept, PageStepValues shared, RunStop stop, boolean repeat) {
@@ -291,9 +248,6 @@ public final class AuthenticationRun {
 	 * made unnecessary, at its place in the order of the plan without kept values: the steps before the failed step, and all
 	 * of them when no step failed. A step that a value makes incorrect does not go out, and it is the last one of the list,
 	 * as a failed step. A step that the stop keeps from going out is not in the list.
-	 *
-	 * @param all  the plan without kept values
-	 * @param plan the plan that this send follows, without the steps that the valid kept values make unnecessary
 	 */
 	private static StepsResult sendSteps(RunPlan all, RunPlan plan, Map<String, String> kept, KeptValues.Keep keep,
 			PageStepValues shared, InvokerRequests requests, RunStop stop) {
@@ -334,11 +288,6 @@ public final class AuthenticationRun {
 	 * that follows it in the order of the plan without kept values. A kept step that follows each sent step goes at the
 	 * end when the steps are complete, and is no part of the list when a step failed before it, because the run never
 	 * reached it.
-	 *
-	 * @param sent     the sent steps in their order
-	 * @param all      the plan without kept values
-	 * @param plan     the plan that the send followed
-	 * @param complete {@code true} when no step failed
 	 */
 	private static List<SentRequest> withKeptSteps(List<SentRequest> sent, RunPlan all, RunPlan plan,
 			boolean complete) {
@@ -373,7 +322,6 @@ public final class AuthenticationRun {
 				RequestFacts.NONE);
 	}
 
-	/** @return {@code true} for a request that the run sent: no kept step and no request that a value makes incorrect */
 	private static boolean wentOut(SentRequest request) {
 		return !request.kept() && request.reason() != RequestOutcome.Reason.INCORRECT_VALUE;
 	}
@@ -383,7 +331,6 @@ public final class AuthenticationRun {
 	 * has a lifetime that the invoker or the response gives, else to the shared values. The call is at the full response of
 	 * the step, because the lifetime starts then. A failed step has no values.
 	 *
-	 * @param maxCharacters the most characters that the step values have together
 	 * @return the outcome of the step; no value when the step values are above the limit of the characters, and then the
 	 *         kept values and the shared values got none of the step
 	 */
@@ -414,8 +361,6 @@ public final class AuthenticationRun {
 	/**
 	 * Sends the last request with the values of the steps, after the steps. When it cannot go out or fails with an
 	 * exception, the external system did not accept the values, and the kept values end the values that the steps kept.
-	 *
-	 * @param kept the kept values that ran the steps
 	 */
 	private static <R> LastRequest.Result<R> sendLast(LastRequest<R> last, Map<String, String> stepValues,
 			KeptValues kept) {
@@ -438,24 +383,11 @@ public final class AuthenticationRun {
 		return result;
 	}
 
-	/**
-	 * @return {@code true} when the request got the status code 401 and used a kept value: the external system refuses
-	 *         the kept value, so the steps must run again. Another status code, and a request without a kept item, give
-	 *         {@code false}.
-	 */
 	private static boolean refusesAKeptValue(LastRequest.Answer answer, RunPlan.Planned request) {
 		return answer == LastRequest.Answer.UNAUTHORIZED && request.namesKeptItem();
 	}
 
-	/**
-	 * What 1 attempt of the run gave.
-	 *
-	 * @param steps            each sent step in its order, also the failed one, each step that a kept value made
-	 *                         unnecessary, and a step that a value makes incorrect
-	 * @param end              the end of the attempt
-	 * @param keptValueRefused {@code true} when a request that used a kept value got the status code 401, so that the run
-	 *                         repeats the attempt 1 time
-	 */
+	/** What 1 attempt of the run gave. */
 	private record Round<R>(List<SentRequest> steps, RunEnd<R> end, boolean keptValueRefused) {
 
 	}
@@ -463,17 +395,12 @@ public final class AuthenticationRun {
 	/** What the send of the authentication steps gave. */
 	private sealed interface StepsResult {
 
-		/**
-		 * @return the sent steps in their order, with each step that a kept value made unnecessary, and with a step that a
-		 *         value makes incorrect as the last one
-		 */
 		List<SentRequest> sent();
 
 		/**
 		 * Each step went out and none failed.
 		 *
 		 * @param stepValues the value of each step item, kept or new, by item name; a value can be a credential
-		 * @param last       the last request in the plan that sent the steps, which notes whether it names a kept item
 		 */
 		record Done(List<SentRequest> sent, Map<String, String> stepValues, RunPlan.Planned last)
 				implements StepsResult {
@@ -486,11 +413,7 @@ public final class AuthenticationRun {
 
 		}
 
-		/**
-		 * The last one of the steps failed.
-		 *
-		 * @param keptValueRefused {@code true} when it got the status code 401 and used a kept value
-		 */
+		/** The last one of the steps failed. */
 		record Failed(List<SentRequest> sent, boolean keptValueRefused) implements StepsResult {
 
 		}

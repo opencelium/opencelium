@@ -16,9 +16,6 @@ import java.util.Objects;
  * The reader does not compare the step ID with the steps of a file: the check of a file does that. It examines the path
  * with {@link InvokerPath}. A text comes from an uploaded file and can be megabytes long, so the reader reads it once,
  * from left to right, without recursion, and no result holds a part of an incorrect text.
- *
- * @param stepId the ID of the authentication step, as the text gives it
- * @param path   the path in the response of the step
  */
 public record StepReference(String stepId, InvokerPath path) {
 
@@ -54,9 +51,6 @@ public record StepReference(String stepId, InvokerPath path) {
 	 * Reads a text that must be exactly 1 step reference, for example the text of a step item or a {@code lifetime}.
 	 * When the text has a step reference with text before or after it, the result is {@link ExtraText}, whatever the
 	 * reference holds.
-	 *
-	 * @param text the text of the file
-	 * @return the step reference, or the reason why the text is not exactly 1 correct step reference
 	 */
 	public static Reading read(String text) {
 		Objects.requireNonNull(text, "text");
@@ -155,7 +149,6 @@ public record StepReference(String stepId, InvokerPath path) {
 		return -1;
 	}
 
-	/** @param inside the text between the opening <code>{#</code> and the closing brace */
 	private static Reading reference(String inside) {
 		int separator = inside.indexOf(SEPARATOR);
 		if (separator <= 0 || separator == inside.length() - 1) {
@@ -179,11 +172,7 @@ public record StepReference(String stepId, InvokerPath path) {
 
 	}
 
-	/**
-	 * The text is exactly 1 correct step reference.
-	 *
-	 * @param reference the step ID and the path
-	 */
+	/** The text is exactly 1 correct step reference. */
 	public record Found(StepReference reference) implements Reading {
 
 	}

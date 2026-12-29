@@ -47,8 +47,6 @@ final class ShortUserListController {
 	}
 
 	/**
-	 * @param id       the user ID
-	 * @param username the username
 	 * @param icon     the fingerprint of the icon of the OpenCelium user, or {@code null} without an icon; the item
 	 *                 holds the field in both cases
 	 */

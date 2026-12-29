@@ -101,7 +101,6 @@ enum Operator {
 		return Optional.empty();
 	}
 
-	/** @return the text of the operator that gives the comparison, for example {@code <=} */
 	static String textOf(ComparisonOperator comparison) {
 		return Arrays.stream(values())
 			.filter(operator -> operator.form instanceof Form.Between(ComparisonOperator own) && own == comparison)
@@ -110,12 +109,10 @@ enum Operator {
 			.text;
 	}
 
-	/** @return the text of the operator in an expression, without a {@code !} for its opposite */
 	String text() {
 		return text;
 	}
 
-	/** @return the number of characters of the operator */
 	int length() {
 		return text.length();
 	}
@@ -128,7 +125,6 @@ enum Operator {
 		return form;
 	}
 
-	/** @return {@code true} when {@code !} directly before the operator gives its opposite */
 	boolean hasOpposite() {
 		return isWord() && level == LEVEL_OF_NOT;
 	}
@@ -143,9 +139,6 @@ enum Operator {
 		/**
 		 * 2 values or more, with the operator between them. 1 part holds all of them, so a long chain does not make the
 		 * tree deeper.
-		 *
-		 * @param part gives the part of the tree from the start of each operator and from the values, both in the order of
-		 *             the text
 		 */
 		record Chain(BiFunction<List<Integer>, List<Expression>, Expression> part) implements Form {
 
@@ -161,11 +154,7 @@ enum Operator {
 
 		}
 
-		/**
-		 * Only 1 value, before the operator.
-		 *
-		 * @param part gives the part of the tree from the start of the operator and from the value
-		 */
+		/** Only 1 value, before the operator. */
 		record After(BiFunction<Integer, Expression, Expression> part) implements Form {
 
 		}

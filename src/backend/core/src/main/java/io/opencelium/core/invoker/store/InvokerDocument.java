@@ -15,14 +15,7 @@ import io.opencelium.core.tenant.TenantDocument;
  * uses.
  *
  * @param id       the invoker key: a random value that is unique in the tenant, does not change and gives no access
- * @param owner    the ID of the OpenCelium user who uploaded the invoker
- * @param name     the invoker name: the name of the file, or the name of the file with {@code _} and a number when
- *                 the owner used the name already; the parts hold the same name
- * @param nameKey  the invoker name in lower case without a locale, the form in which the invoker names of 1 owner
- *                 differ
- * @param revision the number of the version of the invoker: 1 at the first upload, and each replace adds 1
  * @param acl      the ACL entries of the invoker; none while only the owner has access
- * @param invoker  the parts of the invoker, in the stored form of the invoker model
  */
 @Document(InvokerDocument.COLLECTION)
 record InvokerDocument(@Id String id, String tenantId, String owner, String name, String nameKey, long revision,

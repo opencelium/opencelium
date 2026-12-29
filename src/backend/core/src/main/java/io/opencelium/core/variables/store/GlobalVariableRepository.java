@@ -54,9 +54,6 @@ class GlobalVariableRepository {
 		this.access = access;
 	}
 
-	/**
-	 * @throws org.springframework.dao.DuplicateKeyException when a global variable of the tenant has the name key
-	 */
 	void insert(GlobalVariableDocument variable) {
 		documents.insert(variable);
 	}
@@ -64,8 +61,6 @@ class GlobalVariableRepository {
 	/**
 	 * Counts the global variables of the current tenant that the OpenCelium user owns. The database reads only an index, so
 	 * the count stays fast also with large values.
-	 *
-	 * @param ownerId the ID of the OpenCelium user
 	 */
 	long countOfOwner(String ownerId) {
 		return documents.count(GlobalVariableDocument.class, where(StoredAclForm.OWNER).is(ownerId));
@@ -75,8 +70,6 @@ class GlobalVariableRepository {
 	 * Reads the global variable only when the access condition of the user matches. The caller still examines the access
 	 * level of the user on the owner and the ACL entries that this read gives.
 	 *
-	 * @param userId the ID of the OpenCelium user who reads
-	 * @param key    the global variable key
 	 * @return the global variable; nothing for a key that no global variable of the current tenant has and for a global
 	 *         variable without an access level for the user
 	 */
@@ -89,9 +82,6 @@ class GlobalVariableRepository {
 	 * Reads each global variable that the list condition of the user matches: the global variables that the user owns
 	 * and the global variables with an ACL entry for the user or for each OpenCelium user, also for the tenant admin.
 	 * The action gets them 1 at a time, because their values together can be too large for the memory.
-	 *
-	 * @param userId the ID of the OpenCelium user who lists
-	 * @param action gets each matching global variable of the current tenant, in no order
 	 */
 	void forEachListed(String userId, Consumer<GlobalVariableDocument> action) {
 		documents.forEach(GlobalVariableDocument.class, access.listCondition(userId), action);
@@ -101,8 +91,6 @@ class GlobalVariableRepository {
 	 * Reads each global variable of the current tenant, of each owner, without a condition of the access control. The
 	 * caller asks the access control for the access level on each of them. The action gets them 1 at a time, because their
 	 * values together can be too large for the memory.
-	 *
-	 * @param action gets each global variable of the current tenant, in no order
 	 */
 	void forEachOfTheTenant(Consumer<GlobalVariableDocument> action) {
 		documents.forEach(GlobalVariableDocument.class, new Criteria(), action);
@@ -115,11 +103,6 @@ class GlobalVariableRepository {
 	 * <p>
 	 * The action gets the summaries 1 at a time, because the values of all these global variables together can be too large
 	 * for the memory.
-	 *
-	 * @param names      the names to look for; no name makes no query
-	 * @param withValues {@code true} when the action also needs the stored values
-	 * @param action     gets the summary of each global variable of the current tenant with 1 of the names, in no order
-	 * @throws IllegalStateException when a stored ACL entry of 1 of these global variables is unreadable
 	 */
 	void forEachSummaryByNames(Set<String> names, boolean withValues, Consumer<GlobalVariableSummary> action) {
 		if (names.isEmpty()) {
@@ -139,8 +122,6 @@ class GlobalVariableRepository {
 	 * it. The database examines the access level, so an unreadable ACL entry does not stop the delete, and the value stays
 	 * in the database.
 	 *
-	 * @param userId the ID of the OpenCelium user who deletes
-	 * @param key    the global variable key
 	 * @return the name; nothing when no global variable of the current tenant has the key or the user has no access level
 	 *         of at least {@code delete} on it
 	 */
@@ -163,17 +144,11 @@ class GlobalVariableRepository {
 	 * both. The owner, the ACL entries and each other stored field stay. The unique index of the tenant refuses the name
 	 * key of another global variable, so a name in use needs no read before the write.
 	 *
-	 * @param userId      the ID of the OpenCelium user who changes
-	 * @param key         the global variable key
-	 * @param revision    the revision number that the caller read; the global variable gets the next one
-	 * @param fields      the fields after the change
 	 * @param newSecretId the ID of the new secret, which the secret storage holds already; {@code null} for a global
 	 *                    variable that is not secret, and for fields that keep the stored secret, whose secret ID stays
 	 * @return the global variable as it was before the update, when it matched the condition and now has the fields;
 	 *         nothing when no global variable of the current tenant has the key, the user has no access level of at least
 	 *         {@code edit} on it, or its stored revision number is not the given one
-	 * @throws org.springframework.dao.DuplicateKeyException when the global variable matches the condition and another
-	 *                                                       global variable of the tenant has the name key
 	 */
 	Optional<GlobalVariableDocument> updateWithAccessByKey(String userId, String key, long revision,
 			GlobalVariableFields fields, String newSecretId) {
@@ -208,8 +183,6 @@ class GlobalVariableRepository {
 	 * {@link AccessLevel#DELETE} on it. So the caller gets the secret ID that the document has at its delete, also when
 	 * a change replaces the secret at the same time.
 	 *
-	 * @param userId the ID of the OpenCelium user who deletes
-	 * @param key    the global variable key
 	 * @return the deleted global variable; nothing when no global variable of the current tenant has the key or the user
 	 *         has no access level of at least {@code delete} on it
 	 */
@@ -224,10 +197,8 @@ class GlobalVariableRepository {
 	 * the ACL entries as the database stores them, for {@link #replaceAcl}. The read has no condition of the access
 	 * control: the caller examines the access level.
 	 *
-	 * @param key the global variable key
 	 * @return the owner and the ACL entries as the model and as stored; nothing for a key that no global variable of the
 	 *         current tenant has
-	 * @throws IllegalStateException when a stored ACL entry is unreadable, as {@link StoredAclMapping#toRule} says
 	 */
 	Optional<StoredAcl> findStoredAccessByKey(String key) {
 		return documents
@@ -244,13 +215,8 @@ class GlobalVariableRepository {
 	 * each entry, each field and the order. So a write that changed the list in between, or an access level of the user
 	 * that dropped, makes the update match nothing. It never changes the revision number.
 	 *
-	 * @param userId   the ID of the OpenCelium user who changes the list
-	 * @param key      the global variable key
 	 * @param expected the stored entries that the caller read; empty for a global variable with no entry, also one that
 	 *                 has no stored list
-	 * @param entries  the new stored entries
-	 * @return {@code true} when the list is replaced; {@code false} when no global variable of the current tenant has the
-	 *         key, the user has no access level {@code admin} on it, or the stored list is not the expected one
 	 */
 	boolean replaceAcl(String userId, String key, List<Document> expected, List<Document> entries) {
 		Criteria unchanged = expected.isEmpty()
@@ -266,9 +232,6 @@ class GlobalVariableRepository {
 	 * Gives each global variable that the old owner owns to the new owner, and removes the ACL entry for the new owner
 	 * from it. Each global variable changes in 1 operation of the database, and it keeps each other field. No name can be
 	 * in use, because the unique index holds the tenant and the name key, and not the owner.
-	 *
-	 * @param ownerId    the ID of the OpenCelium user who owns the global variables
-	 * @param newOwnerId the ID of the new owner
 	 */
 	void moveToOwner(String ownerId, String newOwnerId) {
 		documents.update(GlobalVariableDocument.class, where(StoredAclForm.OWNER).is(ownerId),
@@ -280,8 +243,6 @@ class GlobalVariableRepository {
 	 * Removes the ACL entry for the OpenCelium user from each global variable of the current tenant that has one, of each
 	 * owner. The entry for each OpenCelium user and the entries of other OpenCelium users stay, and no revision number
 	 * changes.
-	 *
-	 * @param userId the ID of the OpenCelium user
 	 */
 	void removeUserEntries(String userId) {
 		documents.update(GlobalVariableDocument.class,

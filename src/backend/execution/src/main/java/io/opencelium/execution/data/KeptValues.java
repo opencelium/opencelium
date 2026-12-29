@@ -47,11 +47,7 @@ final class KeptValues {
 		this.plan = plan;
 	}
 
-	/**
-	 * Ends the reads of a node, and deletes each value that no other node can read.
-	 *
-	 * @throws IllegalStateException when the reads of the node have ended in these rounds
-	 */
+	/** Ends the reads of a node, and deletes each value that no other node can read. */
 	synchronized void endReads(String reader, List<Integer> rounds) {
 		OpenRound round = roundOf(reader, rounds);
 		round.endReads(reader);
@@ -61,8 +57,6 @@ final class KeptValues {
 	/**
 	 * Ends the reads of a node as {@link #endReads} does. For a LOOP that does not execute, it also ends the reads of each
 	 * node in the LOOP.
-	 *
-	 * @throws IllegalStateException when the reads of the node have ended in these rounds
 	 */
 	synchronized void endReadsWithoutResult(String alias, List<Integer> rounds) {
 		endReads(alias, rounds);
@@ -73,7 +67,6 @@ final class KeptValues {
 		plan.readsUntilLoop(loop).forEach(read -> around.resultsOf(read).endReads());
 	}
 
-	/** @param elements the element of each round: a JSON text, or the limit that the text went above */
 	synchronized void startLoop(String loop, List<Integer> rounds, List<PathValue> elements) {
 		if (closed) {
 			return;
@@ -83,33 +76,23 @@ final class KeptValues {
 			.forEach(read -> resultsOf(read, loop, rounds).startLoop(selectedRounds(read, rounds), elements.size()));
 	}
 
-	/**
-	 * Deletes all values that only the nodes in 1 round of a LOOP read, and the element of the round.
-	 *
-	 * @param rounds the rounds around the LOOP, and then the round that ends
-	 */
+	/** Deletes all values that only the nodes in 1 round of a LOOP read, and the element of the round. */
 	synchronized void endRound(String loop, List<Integer> rounds) {
 		int last = rounds.size() - 1;
 		roundOf(loop, rounds.subList(0, last)).endRound(loop, rounds.get(last));
 	}
 
-	/**
-	 * Deletes each value that only the nodes in the LOOP read.
-	 *
-	 * @throws IllegalStateException when the LOOP has ended or has not started
-	 */
+	/** Deletes each value that only the nodes in the LOOP read. */
 	synchronized void endLoop(String loop, List<Integer> rounds) {
 		OpenRound around = roundOf(loop, rounds);
 		around.endLoop(loop);
 		endReadsInLoop(loop, around);
 	}
 
-	/** @return the references to the request and to the response of a node that ends, for which a node can still ask */
 	synchronized List<NodeData> readsOf(String alias, List<Integer> rounds) {
 		return stillRead(plan.resultsOfNode(alias), alias, rounds);
 	}
 
-	/** @return the references to the result of a script node that ends, for which a node can still ask */
 	synchronized List<ScriptResult> readsOfScript(String alias, List<Integer> rounds) {
 		return stillRead(plan.resultsOfScript(alias), alias, rounds);
 	}
@@ -125,19 +108,13 @@ final class KeptValues {
 		}).toList();
 	}
 
-	/**
-	 * Keeps the values of the start data and of the global variables, which no node and no LOOP changes.
-	 *
-	 * @param results the result for each reference to these data, by its key
-	 */
+	/** Keeps the values of the start data and of the global variables, which no node and no LOOP changes. */
 	synchronized void keepFromStart(Map<DataKey, KeptResult> results) {
 		results.forEach((key, result) -> run.resultsOf(plan.readOf(key)).keep(List.of(), result));
 	}
 
 	/**
 	 * Keeps the results of a node, but no result whose last reader ended after {@link #readsOf} or {@link #readsOfScript}.
-	 *
-	 * @param results the result for each reference of that operation, by its key
 	 */
 	synchronized void keep(String alias, List<Integer> rounds, Map<DataKey, KeptResult> results) {
 		if (closed) {
@@ -151,13 +128,6 @@ final class KeptValues {
 		});
 	}
 
-	/**
-	 * @param reader    the alias of the node with the reference
-	 * @param reference the reference
-	 * @return what the run has for the reference in these rounds
-	 * @throws IllegalStateException when the reads of the node have ended in these rounds, or when the start of the run
-	 *                               did not name the reference for the node
-	 */
 	synchronized KeptResult read(String reader, List<Integer> rounds, WorkflowReference reference) {
 		checkOpen(reader, rounds);
 		if (!plan.names(reader, reference)) {
@@ -172,10 +142,6 @@ final class KeptValues {
 		};
 	}
 
-	/**
-	 * @param reader the alias of a node that asks for a value
-	 * @throws IllegalStateException when the reads of the node have ended in these rounds
-	 */
 	synchronized void checkOpen(String reader, List<Integer> rounds) {
 		roundOf(reader, rounds).checkOpen(reader);
 	}
@@ -186,7 +152,6 @@ final class KeptValues {
 		run.delete();
 	}
 
-	/** @throws IllegalStateException when the run has ended */
 	synchronized void checkNotClosed() {
 		if (closed) {
 			throw new IllegalStateException("The run has ended, so it has no value.");
@@ -205,17 +170,14 @@ final class KeptValues {
 		return roundOf(loop, aroundLoop).elementOf(loop, plan.roundOf(loop, reader, rounds));
 	}
 
-	/** @param alias the alias of the node with the result, of a reader, or of a LOOP with a selector */
 	private SelectedResults resultsOf(NodeRead read, String alias, List<Integer> rounds) {
 		return roundAt(plan.loopsAround(alias).subList(0, read.commonLoops()), rounds).resultsOf(read);
 	}
 
-	/** @return the rounds of the LOOPs that have a selector, as a copy: the caller can have a list that changes */
 	private static List<Integer> selectedRounds(NodeRead read, List<Integer> rounds) {
 		return List.copyOf(rounds.subList(read.commonLoops(), rounds.size()));
 	}
 
-	/** @return the round in which the node executes */
 	private OpenRound roundOf(String alias, List<Integer> rounds) {
 		List<String> loops = plan.loopsAround(alias);
 		if (loops.size() != rounds.size()) {

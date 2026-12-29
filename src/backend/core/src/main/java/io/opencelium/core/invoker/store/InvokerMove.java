@@ -18,7 +18,6 @@ final class InvokerMove implements OwnedResources {
 
 	private final OwnerMove ownerMove;
 
-	/** @param invokers the invokers of the current tenant */
 	InvokerMove(InvokerRepository invokers) {
 		this.ownerMove = new OwnerMove("invoker", invokers, InvokerNames.NUMBERED);
 	}

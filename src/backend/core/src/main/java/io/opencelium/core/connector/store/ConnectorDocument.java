@@ -27,18 +27,9 @@ import io.opencelium.core.tenant.TenantDocument;
  *
  * @param id                  the connector key: a random value that is unique in the tenant, does not change and gives
  *                            no access
- * @param owner               the ID of the OpenCelium user who owns the connector: the one who made it, or the new
- *                            owner after a move from a deleted OpenCelium user
- * @param name                the connector name
- * @param nameKey             the connector name in lower case without a locale, the form in which the connector names
- *                            of 1 owner differ
  * @param description         the description, or {@code null}
- * @param invoker             the invoker key
- * @param timeoutSeconds      the time limit of 1 request to the external system
- * @param tlsCertificateCheck {@code false} when the connector does not check the TLS certificate of the external system
  * @param proxy               the proxy of the connector; {@code null} for a connector that was made before the
  *                            connector had a proxy, which reads as {@code inherit}
- * @param values              1 entry for each value
  * @param addresses           the accepted addresses of the connector, each as {@code scheme://host:port}, each 1 time;
  *                            empty for a connector that was made before the connector had them
  * @param test                the result of the last test with the revision number of the invoker at its start;
@@ -48,7 +39,6 @@ import io.opencelium.core.tenant.TenantDocument;
  *                            the revision number of the invoker when they were kept; {@code null} for a connector
  *                            without a kept value, and after a change that removes the result of the last test
  * @param acl                 the ACL entries of the connector; none while only the owner has access
- * @param revision            the revision number: 1 at the make
  * @param moveMark            {@code true} for a connector that moved from a deleted OpenCelium user to a new owner who
  *                            did not give its kept credentials: the owner must give them again for a change of a
  *                            value, as each other OpenCelium user. A change of the values that gives each kept
@@ -123,25 +113,17 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 	/**
 	 * Whether an OpenCelium user controls the credentials of the connector, so that it gives no kept credential again
 	 * for a change of a value: only the owner does, and only of a connector without the move mark.
-	 *
-	 * @param userId the ID of the OpenCelium user
 	 */
 	boolean credentialsControlledBy(String userId) {
 		return userId.equals(owner) && !Boolean.TRUE.equals(moveMark);
 	}
 
-	/**
-	 * @param name a connector name
-	 * @return the name key of the connector name: the name in lower case without a locale
-	 */
 	static String nameKeyOf(String name) {
 		return name.toLowerCase(Locale.ROOT);
 	}
 
 	/**
 	 * @param stored the field {@code proxy} of a stored connector; {@code null} for a connector without one
-	 * @return the connector proxy of the read form; {@link ConnectorProxy#INHERIT} for a connector without a stored
-	 *         proxy
 	 * @throws IllegalStateException when the stored mode is none that core knows; the text names no stored value
 	 */
 	static ConnectorProxy proxyOf(StoredProxy stored) {
@@ -182,10 +164,7 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 		private static final String PASSWORD_SECRET_ID = "passwordSecretId";
 
-		/**
-		 * @param fields a document with the field {@code proxy} of a connector, as a read of a few fields gives it back
-		 * @return the proxy; {@code null} for a connector without the field
-		 */
+		/** @return the proxy; {@code null} for a connector without the field */
 		static StoredProxy of(org.bson.Document fields) {
 			org.bson.Document proxy = fields.get(PROXY, org.bson.Document.class);
 			return proxy == null ? null : new StoredProxy(proxy.getString(MODE), proxy.getString(URL),
@@ -204,13 +183,10 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 	 * The result of the last test of the connector. It holds no value, no header and no body of the external system.
 	 * The components have the names of the stored fields.
 	 *
-	 * @param status          the text of the status: {@code ok}, {@code auth-failed} or {@code down}
-	 * @param testedAt        the time of the test, to the millisecond
 	 * @param reason          the text of the reason; {@code null} for the status {@code ok}
 	 * @param statusCode      the status code of the response; {@code null} when no response came
 	 * @param step            the ID of the authentication step that failed; {@code null} when none failed
 	 * @param message         the fixed message of the reason; {@code null} for the status {@code ok}
-	 * @param invokerRevision the revision number of the invoker at the start of the test
 	 */
 	record StoredTest(String status, Instant testedAt, String reason, Integer statusCode, String step, String message,
 			long invokerRevision) {
@@ -229,10 +205,6 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 		private static final String INVOKER_REVISION = "invokerRevision";
 
-		/**
-		 * @param result          the result of a test
-		 * @param invokerRevision the revision number of the invoker at the start of the test
-		 */
 		static StoredTest of(TestResult result, long invokerRevision) {
 			return new StoredTest(result.status().text(), result.testedAt(),
 					result.reason() == null ? null : result.reason().text(), result.statusCode(), result.step(),
@@ -242,9 +214,7 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 		/**
 		 * @param stored the field {@code test} as a read of a few fields gives it back: a document with the stored
 		 *               fields; {@code null} for a connector without a test result
-		 * @return the result of the last test; {@link TestResult#NOT_TESTED} for a connector without a test result
-		 * @throws IllegalStateException when the status or the reason is none that core knows, as
-		 *                               {@link TestStatus#of} and {@link TestReason#of} say
+		 * @throws IllegalStateException when the status or the reason is none that core knows
 		 */
 		static TestResult resultOf(Object stored) {
 			if (!(stored instanceof Map<?, ?> fields)) {
@@ -270,7 +240,6 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 					? Long.valueOf(revision.longValue()) : null;
 		}
 
-		/** @return the result of the last test */
 		TestResult toResult() {
 			return new TestResult(TestStatus.of(status), testedAt, reason == null ? null : TestReason.of(reason),
 					statusCode, step, message);
@@ -293,7 +262,6 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 	 *
 	 * @param invokerRevision the revision number of the invoker when core kept the values; a connector session with
 	 *                        another revision number than the invoker has counts as none
-	 * @param values          1 entry for each kept value, 1 for each item name
 	 */
 	record StoredSession(long invokerRevision, List<StoredKept> values) {
 
@@ -324,7 +292,6 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 						.toList());
 		}
 
-		/** @return the secret ID of each kept value */
 		List<String> secretIds() {
 			return values.stream().map(StoredKept::secretId).toList();
 		}
@@ -335,7 +302,6 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 		 *
 		 * @param session         the stored connector session; {@code null} for a connector without one
 		 * @param invokerRevision the revision number of the invoker now; {@code null} when no invoker has the key
-		 * @param now             the time now
 		 * @return the end of each valid kept value, by item name; empty when no value is valid
 		 */
 		static Map<String, Instant> validEnds(StoredSession session, Long invokerRevision, Instant now) {
@@ -359,13 +325,7 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 	}
 
-	/**
-	 * The kept value of 1 step item: the secret ID of the value and the end of its lifetime.
-	 *
-	 * @param item      the item name
-	 * @param secretId  the ID of the secret that holds the value
-	 * @param expiresAt the end of the lifetime, to the millisecond
-	 */
+	/** The kept value of 1 step item: the secret ID of the value and the end of its lifetime. */
 	record StoredKept(String item, String secretId, Instant expiresAt) {
 
 		/** Without the secret ID: a log line can show the text of a record. */
@@ -379,7 +339,6 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 	/**
 	 * The value of 1 item: the text of a public item, or the secret ID of a protected item.
 	 *
-	 * @param item     the item name
 	 * @param text     the value of a public item; {@code null} for a protected item
 	 * @param secretId the ID of the secret of a protected item; {@code null} for a public item
 	 */
@@ -391,10 +350,7 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 		private static final String SECRET_ID = "secretId";
 
-		/**
-		 * @param fields a document with the field {@code values} of a connector, as a read of a few fields gives it back
-		 * @return the entry of each value, in their stored order; empty for a connector without a value
-		 */
+		/** @return the entry of each value, in their stored order; empty for a connector without a value */
 		static List<StoredValue> listOf(org.bson.Document fields) {
 			return fields.getList(ConnectorDocument.VALUES, org.bson.Document.class, List.of())
 				.stream()

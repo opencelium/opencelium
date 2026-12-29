@@ -16,9 +16,6 @@ import io.opencelium.execution.reference.ReferencePath;
  * @param usable            {@code true} when the OpenCelium user has the access level {@code execute} or a higher one
  *                          on the global variable; {@code false} also for a name that no global variable has, so that
  *                          the 2 cases look the same
- * @param insideLimit       {@code true} when the workflow limit permits the workflow of the check: the global variable has
- *                          no workflow limit, or its workflow limit has the workflow key; always {@code false} when the
- *                          OpenCelium user cannot use the global variable
  * @param secret            {@code true} for a secret global variable, also when the OpenCelium user cannot use it
  * @param addresses         the given addresses that a request can send the secret to, each as {@code scheme://host:port};
  *                          empty for a global variable that is not secret and when the OpenCelium user cannot use it

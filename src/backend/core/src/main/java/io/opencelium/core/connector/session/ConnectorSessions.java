@@ -41,8 +41,6 @@ public final class ConnectorSessions {
 	/**
 	 * The kept values of a connector for a test of it.
 	 *
-	 * @param sender          the OpenCelium user who tests the connector
-	 * @param connector       the connector as the test read it
 	 * @param invokerRevision the revision number of the invoker at the start of the test; a connector session that has
 	 *                        another revision number counts as none
 	 * @return the kept values of the connector; the object is for this test, and it keeps nothing of it after the test

@@ -14,11 +14,7 @@ sealed interface OidcLoginOutcome {
 	 */
 	URI target();
 
-	/**
-	 * Core started a session for the OpenCelium user of the ID token.
-	 *
-	 * @param loginCode the login code of the new session, which the HTTP client exchanges for the 2 tokens
-	 */
+	/** Core started a session for the OpenCelium user of the ID token. */
 	record LoginCode(String loginCode) implements OidcLoginOutcome {
 
 		private static final String CODE_PARAMETER = "#code=";
@@ -37,11 +33,7 @@ sealed interface OidcLoginOutcome {
 
 	}
 
-	/**
-	 * Core refused the answer of the IdP and started no session.
-	 *
-	 * @param error the error code for the frontend
-	 */
+	/** Core refused the answer of the IdP and started no session. */
 	record Refused(OidcLoginError error) implements OidcLoginOutcome {
 
 		@Override

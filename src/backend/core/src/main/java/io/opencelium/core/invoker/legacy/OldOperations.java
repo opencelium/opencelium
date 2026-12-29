@@ -52,7 +52,6 @@ final class OldOperations {
 
 	private final Set<String> stepIds = new HashSet<>();
 
-	/** @param root the root element of an old invoker file */
 	OldOperations(XmlElement root) {
 		FreeNames freeIds = new FreeNames(MAX_ID_LENGTH);
 		for (XmlElement operations : root.children(OPERATIONS)) {
@@ -67,12 +66,10 @@ final class OldOperations {
 		}
 	}
 
-	/** @return the ID of an old operation of the file */
 	String idOf(XmlElement operation) {
 		return ids.get(operation);
 	}
 
-	/** @return {@code true} when an item named the operation with the ID, so it is an authentication step */
 	boolean isStep(String id) {
 		return stepIds.contains(id);
 	}
@@ -81,7 +78,6 @@ final class OldOperations {
 	 * Reads the text between the braces of <code>%{...}</code> as a reference to an operation. When it is one, the
 	 * operation becomes an authentication step.
 	 *
-	 * @param reference the text between the braces, for example {@code login.body.access_token}
 	 * @return the step reference, for example <code>{#login.body.$.access_token}</code>; {@code null} when the text
 	 *         names no operation of the file, or names neither the body nor the header
 	 */
@@ -101,7 +97,6 @@ final class OldOperations {
 		return "{#" + id + SEPARATOR + kind + SEPARATOR + "$" + (path.isEmpty() ? "" : SEPARATOR + path) + "}";
 	}
 
-	/** @return the ID that the name gives before a number is added, at most {@value #MAX_ID_LENGTH} characters */
 	private static String baseId(String name) {
 		StringBuilder id = new StringBuilder(name.length() + ID_PREFIX.length());
 		name.codePoints().forEach(character -> id.append(isIdCharacter(character) ? (char) character : '_'));

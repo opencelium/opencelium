@@ -29,10 +29,6 @@ public final class RequestItemNames {
 	private RequestItemNames() {
 	}
 
-	/**
-	 * @param request the request of an operation or of an authentication step
-	 * @return the name of each item that a placeholder of the request names, each name 1 time, in the order of the texts
-	 */
 	public static Set<String> of(Request request) {
 		Set<String> names = new LinkedHashSet<>();
 		addValueNames(request.url(), names);
@@ -48,10 +44,6 @@ public final class RequestItemNames {
 		return names;
 	}
 
-	/**
-	 * @param text a text that can hold placeholders, for example the text of a computed item
-	 * @return the name of each item that a placeholder of the text names, each name 1 time, in the order of the text
-	 */
 	public static Set<String> of(String text) {
 		Set<String> names = new LinkedHashSet<>();
 		addValueNames(text, names);
@@ -66,7 +58,6 @@ public final class RequestItemNames {
 		addItemsNames(body.items(), names);
 	}
 
-	/** @param plainText {@code true} for the query of a GraphQL body, whose value is plain text */
 	private static void addFieldNames(Field field, boolean plainText, Set<String> names) {
 		if (!plainText) {
 			addValueNames(field.value(), names);

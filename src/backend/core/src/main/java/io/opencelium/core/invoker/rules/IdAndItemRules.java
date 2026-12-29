@@ -40,11 +40,6 @@ final class IdAndItemRules implements RuleSet {
 		}
 	}
 
-	/**
-	 * @param id the text of an ID in a file
-	 * @return {@code true} when the text is an ID: {@value #MAX_ID_LENGTH} characters or less and at least 1, an ASCII
-	 *         letter first, and then only ASCII letters, digits, {@code _} and {@code -}
-	 */
 	static boolean isId(String id) {
 		if (id.isEmpty() || id.length() > MAX_ID_LENGTH || !isAsciiLetter(id.charAt(0))) {
 			return false;
@@ -71,7 +66,6 @@ final class IdAndItemRules implements RuleSet {
 		}
 	}
 
-	/** @return {@code true} for a letter A to Z or a to z, and for no other character */
 	static boolean isAsciiLetter(char character) {
 		return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z';
 	}

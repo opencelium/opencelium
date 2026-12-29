@@ -93,7 +93,6 @@ final class ItemKindRules implements RuleSet {
 		}
 	}
 
-	/** @param item a step item with a lifetime: a {@link Integer} when the file has a whole number, else a text */
 	private static boolean isCorrectLifetime(ConfigItem item) {
 		if (item.lifetime() instanceof Integer seconds) {
 			return seconds >= MIN_LIFETIME;
@@ -101,12 +100,6 @@ final class ItemKindRules implements RuleSet {
 		return item.lifetime() instanceof String text && isReferenceToStepOf(item.value(), text);
 	}
 
-	/**
-	 * @param itemText     the text of the step item
-	 * @param lifetimeText the lifetime of the item, a text that is not a whole number
-	 * @return {@code true} when the lifetime is a correct step reference to the step of the text of the item, or when
-	 *         it is a correct step reference and the text of the item names no step, because that error is at the text
-	 */
 	private static boolean isReferenceToStepOf(String itemText, String lifetimeText) {
 		if (!(StepReference.read(lifetimeText) instanceof StepReference.Found lifetime)) {
 			return false;

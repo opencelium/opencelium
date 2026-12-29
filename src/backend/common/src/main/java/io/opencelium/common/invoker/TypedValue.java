@@ -26,7 +26,6 @@ import java.util.regex.Pattern;
  *
  * @param type   the type of the value; {@code null} when the file gives none, and then the value is a text
  * @param format the format of the type, for example {@link ValueFormat#INT64}; {@code null} when the file gives none
- * @param text   the text of the value in the file
  */
 public record TypedValue(ValueType type, ValueFormat format, String text) {
 
@@ -50,11 +49,6 @@ public record TypedValue(ValueType type, ValueFormat format, String text) {
 		valueOf(type, format, text);
 	}
 
-	/**
-	 * @return the value in its JSON type: a {@link java.math.BigDecimal} for an integer and for a number, a
-	 *         {@link Boolean} for a boolean, and the {@link String} of the file for a text; the {@link String} of the
-	 *         placeholder, without the spaces around it, for an integer, a number or a boolean that is 1 placeholder
-	 */
 	public Object value() {
 		return valueOf(type, format, text);
 	}

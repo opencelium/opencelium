@@ -64,10 +64,6 @@ final class LoginOptionsController {
 		return options;
 	}
 
-	/**
-	 * @param id          the provider ID, for the login endpoint of the OIDC provider
-	 * @param displayName the name that the login page shows
-	 */
 	@Schema(description = "An OIDC provider that the login page shows.")
 	record LoginOption(@Schema(description = "The provider ID, for the start of an OIDC login.") String id,
 			@Schema(description = "The name that the login page shows.") String displayName) {

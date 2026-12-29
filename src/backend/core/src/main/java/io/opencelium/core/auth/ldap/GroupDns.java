@@ -38,7 +38,6 @@ final class GroupDns {
 	 * escapes and the values of binary form of RFC 4514. The empty DN of the root entry is no DN of a group or of a
 	 * group search base.
 	 *
-	 * @param text a text, for example the group search base or a group of the role map
 	 * @return {@code true} when the text is a DN; never an exception, and no message that holds the text
 	 */
 	static boolean isDn(String text) {
@@ -48,10 +47,6 @@ final class GroupDns {
 	/**
 	 * Whether the 2 DNs name the same entry, as the description of the class says. A text that is not a DN names no
 	 * entry, so it is the same group as no other text and as itself; the comparison throws no exception for it.
-	 *
-	 * @param groupDn  the DN of a group that the group search found
-	 * @param mappedDn the DN of a group of the role map
-	 * @return {@code true} when both texts are DNs of the same entry
 	 */
 	static boolean sameGroup(String groupDn, String mappedDn) {
 		List<Set<Pair>> group = normalized(groupDn);

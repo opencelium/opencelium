@@ -124,9 +124,6 @@ public final class SetupContext {
 	/**
 	 * The connection that environment variables give. The host-style variables give no URI text, so the step keeps
 	 * the connection that the start resolves from them, and no file holds a copy.
-	 *
-	 * @param connection the MongoDB connection that environment variables give
-	 * @param variables  the names of these variables
 	 */
 	public void setMongoConnection(MongoConnection connection, List<String> variables) {
 		this.mongoConnection = Objects.requireNonNull(connection, "connection");
@@ -138,9 +135,6 @@ public final class SetupContext {
 	 * The MongoDB connection that the MongoDB step chose: from the environment, or from the URI that the user chose.
 	 * The first read parses the chosen URI and keeps the connection, so each later step gets the same one.
 	 * The master key step, the admin step and the admin marker use its database, which the first start uses too.
-	 *
-	 * @throws SetupFailedException  with exit code 1 when the start would not accept the chosen URI
-	 * @throws IllegalStateException when the MongoDB step did not run
 	 */
 	public MongoConnection mongoConnection() {
 		if (mongoConnection != null) {
@@ -174,10 +168,7 @@ public final class SetupContext {
 		return Optional.ofNullable(masterKeyFile);
 	}
 
-	/**
-	 * @param source where the master key comes from, in words for the summary
-	 * @param file   the key file that the user named, absolute; empty for the other sources
-	 */
+	/** @param file   the key file that the user named, absolute; empty for the other sources */
 	public void setMasterKey(String source, Optional<Path> file) {
 		this.masterKeySource = Objects.requireNonNull(source, "source");
 		this.masterKeyFile = file.orElse(null);
@@ -187,9 +178,6 @@ public final class SetupContext {
 	/**
 	 * The master key that an environment variable gives, itself or as its key file. application.yml then names no key
 	 * file, so the variable stays the only source.
-	 *
-	 * @param source   where the master key comes from, in words for the summary
-	 * @param variable the environment variable that gives the master key or its key file
 	 */
 	public void setMasterKeyFromVariable(String source, String variable) {
 		this.masterKeySource = Objects.requireNonNull(source, "source");

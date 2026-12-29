@@ -128,8 +128,6 @@ class ConnectorDeleteController {
 	/**
 	 * The form of the body of a delete of a list in the OpenAPI document; the endpoint reads the body as a
 	 * {@link DeleteRequest}.
-	 *
-	 * @param keys the connector keys
 	 */
 	@Schema(name = "ConnectorDelete", description = "The connectors of a delete.")
 	record DeleteForm(@ArraySchema(minItems = 1, maxItems = ConnectorBodyLimitAdvice.MAX_DELETE_KEYS,

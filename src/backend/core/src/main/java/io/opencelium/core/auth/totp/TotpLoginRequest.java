@@ -6,12 +6,7 @@ import jakarta.validation.constraints.Size;
 
 import io.opencelium.core.auth.AuthError;
 
-/**
- * The body of the end of a login with TOTP on.
- *
- * @param totpChallenge the TOTP challenge that the response of the login gave
- * @param code          the TOTP code of the authenticator app or a recovery code
- */
+/** The body of the end of a login with TOTP on. */
 @Schema(description = "The TOTP challenge and a code of the end of a login with TOTP.")
 record TotpLoginRequest(
 		@Schema(description = "The TOTP challenge that the response of the login gave.")

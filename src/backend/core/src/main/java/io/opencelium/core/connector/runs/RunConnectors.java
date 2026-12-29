@@ -67,12 +67,7 @@ public final class RunConnectors {
 	 * the data of a connector come from the same read. A connector that is deleted before this read is not usable. After the
 	 * limit of the data, the method still examines each connector, but it keeps no more data.
 	 *
-	 * @param run               the state of this turn, the same for each call
-	 * @param connectorKeys     the connector keys of some nodes, some hundreds or less; no key makes no query
 	 * @param maxNameCharacters the most characters that the names of the missing items of 1 connector can have together
-	 * @return the result of each connector key of the list, by connector key
-	 * @throws IllegalStateException when a stored ACL entry or the stored proxy of a connector, or the stored access of an
-	 *                               item of an invoker, is unreadable
 	 */
 	public Map<String, RunConnector> findForRun(RunGathering run, Collection<String> connectorKeys,
 			int maxNameCharacters) {
@@ -97,7 +92,6 @@ public final class RunConnectors {
 	 * The global proxy for the raw request nodes, which have no connector. It comes from the same read as the one of each
 	 * connector of this turn that inherits it, so a change of the setting during the turn never gives 1 run 2 versions.
 	 *
-	 * @param run the state of this turn, the same as for its connectors
 	 * @return the global proxy of the current tenant with the secret reference of its password; empty when the tenant has
 	 *         none
 	 */

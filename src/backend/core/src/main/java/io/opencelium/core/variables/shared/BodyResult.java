@@ -12,11 +12,7 @@ public sealed interface BodyResult {
 
 	}
 
-	/**
-	 * Core does not read the body.
-	 *
-	 * @param error the error that the response gives
-	 */
+	/** Core does not read the body. */
 	record Refused(GlobalVariableError error) implements BodyResult {
 
 	}

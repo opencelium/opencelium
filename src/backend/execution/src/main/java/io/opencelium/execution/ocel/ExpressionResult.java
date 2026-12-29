@@ -6,11 +6,7 @@ package io.opencelium.execution.ocel;
  */
 public sealed interface ExpressionResult {
 
-	/**
-	 * A correct expression.
-	 *
-	 * @param tree the parts of the expression in the order of their calculation
-	 */
+	/** A correct expression. */
 	record Correct(Expression tree) implements ExpressionResult {
 
 	}
@@ -18,7 +14,6 @@ public sealed interface ExpressionResult {
 	/**
 	 * An incorrect expression.
 	 *
-	 * @param error    the kind of the error
 	 * @param position the index of the first incorrect character, from 0; the length of the text for a missing end. For an
 	 *                 incorrect function, it is the start of the function, and for an incorrect pattern, it is the start
 	 *                 of the value after the operator. Above a limit, it is 0 for too many characters, and the start of

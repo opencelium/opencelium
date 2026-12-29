@@ -15,10 +15,6 @@ import io.opencelium.common.invoker.Invoker;
  */
 interface RuleSet {
 
-	/**
-	 * @param invoker the invoker model of a file whose structure is correct
-	 * @param errors  the collector that gets each error of the model
-	 */
 	void examine(Invoker invoker, RuleErrors errors);
 
 }

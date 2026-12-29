@@ -10,12 +10,6 @@ import io.opencelium.common.invoker.ConfigItem;
  * The parts of an invoker that the make and the change of the values of a connector need: the items of the config, and
  * the URL of each request of the invoker, which give the accepted addresses of the connector. An OpenCelium user with
  * the access level {@code view} on the invoker can read each of these parts in the invoker itself.
- *
- * @param items       the items of the config in the order of the invoker, with the default value of each public item
- *                    without its escapes
- * @param requestUrls the URL of the request of each authentication step, in the order of the file, and then of each
- *                    operation, in the order of the file, as the file gives it with its placeholders and escapes; an
- *                    address can repeat
  */
 @NamedInterface(name = "connectors", propagate = false)
 public record InvokerParts(List<InvokerItem> items, List<String> requestUrls) {

@@ -19,13 +19,7 @@ public final class AesGcm {
 	private AesGcm() {
 	}
 
-	/**
-	 * @param mode           {@link Cipher#ENCRYPT_MODE} or {@link Cipher#DECRYPT_MODE}
-	 * @param iv             12 bytes, which no second encryption with the same key uses
-	 * @param associatedData the data that the ciphertext proves and does not hold
-	 * @return a cipher that is ready for 1 text; its result for an encryption ends with the tag
-	 * @throws GeneralSecurityException when the key or the IV does not fit the algorithm
-	 */
+	/** @param iv 12 bytes, which no second encryption with the same key uses */
 	public static Cipher cipher(int mode, SecretKey key, byte[] iv, byte[] associatedData)
 			throws GeneralSecurityException {
 		Cipher cipher = Cipher.getInstance(TRANSFORMATION);

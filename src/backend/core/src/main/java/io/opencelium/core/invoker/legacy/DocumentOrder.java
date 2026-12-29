@@ -17,10 +17,6 @@ final class DocumentOrder {
 	private DocumentOrder() {
 	}
 
-	/**
-	 * @param root the root element of a tree whose elements can have any numbers
-	 * @return a copy of the tree with the numbers of the start tags in document order, from 0
-	 */
 	static XmlElement of(XmlElement root) {
 		return new DocumentOrder().number(root);
 	}

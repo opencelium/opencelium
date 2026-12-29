@@ -82,10 +82,6 @@ final class ComparedValues {
 	/** Jayway has converted 1 list since it read the last compared value. */
 	private boolean listConverted;
 
-	/**
-	 * @param path  the path
-	 * @param guard ends the evaluation at a value above a limit
-	 */
 	ComparedValues(InvokerPath path, EvaluationGuard guard) {
 		this.guard = guard;
 		this.hasFilter = path.jsonPath().contains(FILTER);
@@ -101,14 +97,7 @@ final class ComparedValues {
 		return upperCasePath.contains(CONTAINS) ? MAX_SEARCH_LENGTH_FOR_A_LITERAL : Integer.MAX_VALUE;
 	}
 
-	/**
-	 * Examines a value before a filter compares it.
-	 *
-	 * @param value a value of the document or the result of a function
-	 * @return the value; for a list and for an object that a filter compares, a view of it with a check in each
-	 *         comparison, and the view of a list examines each element that Jayway converts
-	 * @throws PathComparisonLimitException when the value is a number or a text above the limit
-	 */
+	/** Examines a value before a filter compares it. */
 	Object examined(Object value) {
 		if (!hasFilter) {
 			return value;
@@ -121,7 +110,6 @@ final class ComparedValues {
 		return viewOf(value);
 	}
 
-	/** @return the list or the object of the document when the value is a view of {@link #examined}; else the value */
 	static Object original(Object value) {
 		return switch (value) {
 			case ComparedList compared -> compared.list;

@@ -126,16 +126,6 @@ public final class SetupLauncher {
 
 	private final PrintWriter err;
 
-	/**
-	 * @param terminal         whether an interactive terminal is attached; asked once for each decision
-	 * @param environment      the environment variables ({@code System.getenv()} in production)
-	 * @param systemProperties the JVM system properties ({@code -D...})
-	 * @param locations        where a configuration file is looked for
-	 * @param steps            the steps of the wizard, in order; the template shows their questions
-	 * @param console          what the wizard reads and writes
-	 * @param out              standard output
-	 * @param err              standard error, for usage errors
-	 */
 	public SetupLauncher(BooleanSupplier terminal, Map<String, String> environment, Properties systemProperties,
 			ConfigLocations locations, List<SetupStep> steps, ConsoleIo console, PrintWriter out, PrintWriter err) {
 		this.terminal = terminal;
@@ -159,7 +149,6 @@ public final class SetupLauncher {
 	/**
 	 * Decides, then prints the usage, runs the wizard, or starts Spring Boot through {@code boot}.
 	 *
-	 * @param boot starts the application with the arguments meant for Spring Boot
 	 * @return the exit code when the process must end without the application; empty when the application started
 	 */
 	public OptionalInt launch(String[] args, Consumer<String[]> boot) {
@@ -191,9 +180,6 @@ public final class SetupLauncher {
 		return OptionalInt.empty();
 	}
 
-	/**
-	 * @throws SetupFailedException when the command line cannot be understood (exit code 2)
-	 */
 	public LaunchDecision decide(String... args) {
 		LaunchArguments arguments = LaunchArguments.parse(args);
 		List<String> springArguments = arguments.springArguments();
@@ -363,9 +349,6 @@ public final class SetupLauncher {
 	 * With setup, a bootstrap value comes from an environment variable only. An argument or a system property would
 	 * apply at the start of this process over an answer of the setup, and a later start would not have it. The
 	 * message names the variable to use in its place.
-	 *
-	 * @throws SetupFailedException with exit code 2 for the first bootstrap property in the arguments, then in the
-	 *                              system properties
 	 */
 	private void rejectBootstrapProperties(List<String> springArguments) {
 		for (String argument : springArguments) {

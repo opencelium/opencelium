@@ -72,25 +72,13 @@ final class OidcIdTokenCheck {
 
 	private final Clock clock;
 
-	/**
-	 * @param requestFactory the HTTP client of the calls to an IdP, with the timeout and without a redirect
-	 * @param clock          the clock of core, for the expiry of an ID token
-	 */
 	OidcIdTokenCheck(ClientHttpRequestFactory requestFactory, Clock clock) {
 		this.calls = new RestTemplate(requestFactory);
 		this.calls.setInterceptors(List.of(OidcIdTokenCheck::limitedCall));
 		this.clock = clock;
 	}
 
-	/**
-	 * @param request      the values of the login
-	 * @param code         the code that the IdP gave at the redirect URI
-	 * @param clientSecret the client secret of core at the IdP; the caller zeroes it after the call
-	 * @return the person of the checked ID token
-	 * @throws IdpErrorException       when the token request or the request of the public keys fails within the limits
-	 *                                 of a call
-	 * @throws InvalidIdTokenException when the ID token has a wrong issuer, audience, signature or nonce, or expired
-	 */
+	/** @param clientSecret the client secret of core at the IdP; the caller zeroes it after the call */
 	OidcIdentity exchange(OidcTokenRequest request, String code, byte[] clientSecret) {
 		return exchange(request, code, clientSecret, null).identity();
 	}
@@ -101,14 +89,8 @@ final class OidcIdTokenCheck {
 	 * whose items are all texts is its items. A claim of another form, a list that has an item that is not a text, and a
 	 * missing claim give no group: a list that is only partly valid is no proof of the groups of the person.
 	 *
-	 * @param request      the values of the login
-	 * @param code         the code that the IdP gave at the redirect URI
 	 * @param clientSecret the client secret of core at the IdP; the caller zeroes it after the call
 	 * @param groupClaim   the name of the claim of the groups, or {@code null} when the OIDC provider has no role mapping
-	 * @return the person of the checked ID token and its groups
-	 * @throws IdpErrorException       when the token request or the request of the public keys fails within the limits
-	 *                                 of a call
-	 * @throws InvalidIdTokenException when the ID token has a wrong issuer, audience, signature or nonce, or expired
 	 */
 	CheckedIdToken exchange(OidcTokenRequest request, String code, byte[] clientSecret, String groupClaim) {
 		OidcDiscoveryDocument document = request.document();

@@ -53,10 +53,8 @@ public final class ConnectorValues {
 	/**
 	 * Examines the values of the body of a make against the items of the invoker.
 	 *
-	 * @param items  the items of the invoker
 	 * @param values the values of the body, by item name, as the JSON form gives them: a {@link String} for a JSON
 	 *               text, and each other value, also {@code null}, is no text; empty when the body has none
-	 * @return the values that core keeps, or each item that breaks a rule
 	 */
 	public ValueCheck check(List<InvokerItem> items, Map<String, ?> values) {
 		Map<String, InvokerItem> itemsByName = new LinkedHashMap<>();
@@ -93,11 +91,6 @@ public final class ConnectorValues {
 	/**
 	 * The accepted addresses of a new connector: the address of each request of its invoker with the public values of
 	 * the make.
-	 *
-	 * @param invoker      the items and the request URLs of the invoker
-	 * @param publicValues the text of each public item of the connector, by item name, also a default of the invoker
-	 * @return the addresses as {@code scheme://host:port}, each 1 time, in the order of the requests: the
-	 *         authentication steps first, then the operations
 	 */
 	public List<String> addresses(InvokerParts invoker, Map<String, String> publicValues) {
 		return AcceptedAddresses.of(invoker, publicValues, Set.of());
@@ -108,10 +101,6 @@ public final class ConnectorValues {
 	 * storage is protected, also when the invoker marks it as public now, because the request puts that secret into the
 	 * request. A request of the connector uses this config, so that it sees the same public items as the make of the
 	 * accepted addresses.
-	 *
-	 * @param config      the items of the config of the invoker, with their access
-	 * @param secretItems the name of each item whose value of the connector the secret storage holds
-	 * @return the items in the order of the config
 	 */
 	public List<ConfigItem> addressConfig(List<ConfigItem> config, Set<String> secretItems) {
 		return AcceptedAddresses.configOf(config, secretItems);
@@ -125,9 +114,6 @@ public final class ConnectorValues {
 	 * the rule of a kept credential, as the end of the TLS certificate check and a change to another proxy do, because
 	 * a kept credential then goes to a new address or to a new party.
 	 *
-	 * @param invoker         the items that the invoker has now, with the default values, and its request URLs
-	 * @param stored          the values that core keeps for the connector before the change
-	 * @param storedAddresses the accepted addresses that the connector has before the change
 	 * @param body            the values of the body by item name, as the JSON form gives them: a {@link String} for a
 	 *                        text, {@code null} to remove the value, and each other value breaks a rule
 	 * @param controls        {@code true} when the sender of the change controls the kept credentials, so that it gives
@@ -135,8 +121,6 @@ public final class ConnectorValues {
 	 * @param reachesMore     {@code true} when the change makes a kept credential reach more than before, outside the
 	 *                        values and the addresses: the stored TLS certificate check is on and the change turns it
 	 *                        off, or the change sends the requests through another proxy
-	 * @param acceptAddresses {@code true} when the change sets the accepted addresses again
-	 * @return the place of each value and the accepted addresses after the change, or each item that breaks a rule
 	 */
 	public ValueChange change(InvokerParts invoker, StoredValues stored, List<String> storedAddresses,
 			Map<String, ?> body, boolean controls, boolean reachesMore, boolean acceptAddresses) {
@@ -167,9 +151,6 @@ public final class ConnectorValues {
 	 * stored values do not change: only the read form follows the invoker.
 	 *
 	 * @param items       the current items of the invoker, without default values; empty when the invoker is gone
-	 * @param texts       the stored text of each value of the connector, by item name
-	 * @param secretItems the name of each item whose value of the connector the secret storage holds
-	 * @return each stored value of a current public or protected item, and each current required item without a value
 	 */
 	public ShownValues show(List<InvokerItem> items, Map<String, String> texts, Set<String> secretItems) {
 		Map<String, String> shown = new LinkedHashMap<>();

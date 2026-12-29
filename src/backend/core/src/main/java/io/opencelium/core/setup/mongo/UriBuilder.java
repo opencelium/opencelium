@@ -22,14 +22,9 @@ public final class UriBuilder {
 	}
 
 	/**
-	 * @param host             a host name or an IP address; an IPv6 address in square brackets
-	 * @param port             the port as typed
-	 * @param database         the database that OpenCelium uses: the path of the URI
 	 * @param databaseUsername empty when the server needs no database login; the URI then has no database login and
 	 *                         no {@code authSource}
 	 * @param databasePassword the database password as typed; not empty when a database username is given
-	 * @param authSource       the database that holds the database user
-	 * @return the URI, for example {@code mongodb://oc:p%40ss@db.example:27017/opencelium?authSource=admin}
 	 */
 	public static String build(String host, String port, String database, String databaseUsername,
 			String databasePassword, String authSource) {

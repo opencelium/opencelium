@@ -43,12 +43,6 @@ final class LoginService {
 		this.totpChallenges = totpChallenges;
 	}
 
-	/**
-	 * @param name     a username or an email of a user of the current tenant
-	 * @param password the password of the user
-	 * @throws IllegalStateException when the login strategy cannot read the user, for example because the database
-	 *                               does not answer
-	 */
 	LoginResult login(String name, String password) {
 		Authentication login;
 		try {

@@ -85,7 +85,6 @@ final class EvaluationGuard {
 	/**
 	 * A guard for an operation of a request, with the memory limit of {@value #MAX_ALLOCATED_BYTES} bytes.
 	 *
-	 * @param timeLimit      the time limit of the request
 	 * @param allocatedBytes gives the bytes that the current thread allocated, or -1; the guard calls it on the thread
 	 *                       that evaluates the paths
 	 */
@@ -96,8 +95,6 @@ final class EvaluationGuard {
 	/**
 	 * A guard that counts the memory of each path alone.
 	 *
-	 * @param timeLimit         the time limit of all paths together
-	 * @param maxAllocatedBytes the memory that the evaluation of 1 path can allocate, in bytes
 	 * @param allocatedBytes    gives the bytes that the current thread allocated, or -1; the guard calls it on the thread
 	 *                          that evaluates the paths
 	 */
@@ -119,8 +116,6 @@ final class EvaluationGuard {
 	 * A guard that counts all that the current thread allocates from now on. So the thread that evaluates makes it, at the
 	 * start of the evaluation.
 	 *
-	 * @param timeLimit         the time limit of the evaluation
-	 * @param maxAllocatedBytes the memory that all parts of the evaluation together can allocate, in bytes
 	 * @param allocatedBytes    gives the bytes that the current thread allocated, or -1
 	 */
 	static EvaluationGuard ofAllParts(TimeLimit timeLimit, long maxAllocatedBytes, LongSupplier allocatedBytes) {
@@ -131,10 +126,6 @@ final class EvaluationGuard {
 	 * A guard as {@link #ofAllParts(TimeLimit, long, LongSupplier)} gives it, for an evaluation that can read JSON values
 	 * that other evaluations parsed.
 	 *
-	 * @param timeLimit          the time limit of the evaluation
-	 * @param maxAllocatedBytes  the memory that the thread can allocate, in bytes
-	 * @param maxBytesWithParses the memory that the thread can allocate together with the parses of these JSON values, in
-	 *                           bytes. It is the limit that the evaluation has when it parses the values itself.
 	 * @param allocatedBytes     gives the bytes that the current thread allocated, or -1
 	 */
 	static EvaluationGuard ofAllParts(TimeLimit timeLimit, long maxAllocatedBytes, long maxBytesWithParses,
@@ -145,10 +136,6 @@ final class EvaluationGuard {
 	/**
 	 * Counts the parse of a JSON value that another evaluation did, as if this evaluation did it. So the memory limit of an
 	 * evaluation does not depend on the evaluations before it.
-	 *
-	 * @param bytes the memory of the parse, in bytes
-	 * @throws PathTimeLimitException   when the time limit has ended
-	 * @throws PathMemoryLimitException when the evaluation is above its limit with this parse
 	 */
 	void countParse(long bytes) {
 		maxBytesWithParses -= bytes;
@@ -156,7 +143,6 @@ final class EvaluationGuard {
 		checkNow();
 	}
 
-	/** @return the bytes that the evaluation allocated until now; not correct when the JVM cannot give them */
 	long allocatedBytes() {
 		return allocatedBytes.getAsLong() - allocatedAtStart;
 	}
@@ -165,8 +151,6 @@ final class EvaluationGuard {
 	 * Starts 1 path or another part of the evaluation. When each path counts alone, it also starts the measure of the
 	 * memory. When the memory of the thread cannot be measured, it logs 1 warning for the JVM, and the caller gives no
 	 * result.
-	 *
-	 * @return {@code false} when the JVM cannot give the allocated memory of the current thread
 	 */
 	boolean startPath() {
 		if (!countsAllParts) {
@@ -217,10 +201,6 @@ final class EvaluationGuard {
 	/**
 	 * Reads the clock and the memory at every 256th call only, so that a check in each access of the walk costs
 	 * little. After {@link #checkEachCall()} it reads them in each call.
-	 *
-	 * @throws PathTimeLimitException       when the time limit has ended
-	 * @throws PathMemoryLimitException     when the evaluation has allocated more than its limit
-	 * @throws PathComparisonLimitException when {@link #endAtComparison()} has ended the evaluation of the path
 	 */
 	void check() {
 		if (timeEnded || memoryEnded || comparisonEnded || (++calls & intervalMask) == 0) {
@@ -228,23 +208,11 @@ final class EvaluationGuard {
 		}
 	}
 
-	/**
-	 * @throws PathTimeLimitException       when the time limit has ended
-	 * @throws PathMemoryLimitException     when the evaluation has allocated more than its limit
-	 * @throws PathComparisonLimitException when {@link #endAtComparison()} has ended the evaluation of the path
-	 */
 	void checkNow() {
 		checkBefore(0);
 	}
 
-	/**
-	 * Checks the limits before the evaluation allocates much memory in 1 step, which no check can stop.
-	 *
-	 * @param nextBytes the bytes that the step allocates; they count as allocated
-	 * @throws PathTimeLimitException       when the time limit has ended
-	 * @throws PathMemoryLimitException     when the evaluation would have allocated more than its limit
-	 * @throws PathComparisonLimitException when {@link #endAtComparison()} has ended the evaluation of the path
-	 */
+	/** Checks the limits before the evaluation allocates much memory in 1 step, which no check can stop. */
 	void checkBefore(long nextBytes) {
 		if (hasStopped(nextBytes)) {
 			if (comparisonEnded) {
@@ -257,20 +225,13 @@ final class EvaluationGuard {
 	/**
 	 * Ends the evaluation of the path before a comparison that no check can stop. Jayway can suppress the exception, so
 	 * the end stays until {@link #endPath()}, and each check gives the exception again.
-	 *
-	 * @throws PathComparisonLimitException in each call
 	 */
 	void endAtComparison() {
 		comparisonEnded = true;
 		throw new PathComparisonLimitException();
 	}
 
-	/**
-	 * Tells the same as {@link #checkBefore}, for a caller that cannot throw the exception of a limit.
-	 *
-	 * @param nextBytes the bytes that the next step allocates; they count as allocated
-	 * @return {@code true} when a limit has ended or would end in the next step, or the thread is interrupted; it stays
-	 */
+	/** Tells the same as {@link #checkBefore}, for a caller that cannot throw the exception of a limit. */
 	boolean hasStopped(long nextBytes) {
 		if (comparisonEnded) {
 			return true;
@@ -289,7 +250,6 @@ final class EvaluationGuard {
 		return memoryEnded;
 	}
 
-	/** @return {@code true} when the time limit has ended */
 	boolean hasTimeEnded() {
 		return timeEnded;
 	}

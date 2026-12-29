@@ -26,17 +26,11 @@ final class GuardedBuilder {
 
 	private long bytesOfACharacter = 1;
 
-	/** @param guard the limits of the evaluation that needs the text */
 	GuardedBuilder(EvaluationGuard guard) {
 		this.guard = guard;
 	}
 
-	/**
-	 * Appends the next part, but only in the limits.
-	 *
-	 * @return {@code false} when a limit has ended or would end with the part. The text does not get the part then, and
-	 *         each later check of the guard throws the exception of the limit.
-	 */
+	/** Appends the next part, but only in the limits. */
 	boolean append(char[] buffer, int offset, int length) {
 		boolean isFirstWith2Bytes = bytesOfACharacter == 1 && needs2Bytes(buffer, offset, length);
 		if (guard.hasStopped(bytesToAppend(length, isFirstWith2Bytes))) {
@@ -72,16 +66,10 @@ final class GuardedBuilder {
 		return bytes;
 	}
 
-	/** @return the number of characters */
 	int length() {
 		return text.length();
 	}
 
-	/**
-	 * @return the text of all parts
-	 * @throws PathMemoryLimitException when the copy of the text would be above the memory limit
-	 * @throws PathTimeLimitException   when the time limit has ended
-	 */
 	String complete() {
 		// The text is a new object, and its characters are another one.
 		guard.checkBefore(2 * BYTES_OF_AN_OBJECT + text.length() * bytesOfACharacter);

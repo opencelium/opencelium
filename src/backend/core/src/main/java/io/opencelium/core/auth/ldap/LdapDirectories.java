@@ -138,10 +138,6 @@ final class LdapDirectories implements SettingRule {
 		this.mode = mode;
 	}
 
-	/**
-	 * @param value the items of a change, whose form the list of the setting accepts
-	 * @return {@code true} when the item passes the rules of the LDAP login strategy in the deployment mode
-	 */
 	@Override
 	public boolean validate(Object value) {
 		if (!(value instanceof List<?> directories)) {
@@ -175,20 +171,11 @@ final class LdapDirectories implements SettingRule {
 				&& RoleMap.isValid(roleMap, GroupDns::isDn);
 	}
 
-	/**
-	 * @param item an item of the stored LDAP configurations, as the settings service reads it
-	 * @return {@code true} when the item has role mapping: the group search base, the group search filter and at least 1
-	 *         item of the role map
-	 */
 	static boolean hasRoleMapping(Map<String, Object> item) {
 		return item.get(GROUP_SEARCH_BASE) instanceof String && item.get(GROUP_SEARCH_FILTER) instanceof String
 				&& !RoleMap.of(item.get(RoleMap.FIELD)).items().isEmpty();
 	}
 
-	/**
-	 * @param directories the items of an LDAP configuration; a value of another form has no server URL
-	 * @return {@code true} when a server URL of an item uses {@code ldap}
-	 */
 	static boolean hasPlainServerUrl(Object directories) {
 		if (!(directories instanceof List<?> items)) {
 			return false;
@@ -241,10 +228,6 @@ final class LdapDirectories implements SettingRule {
 		}
 	}
 
-	/**
-	 * @return {@code true} when the text is a URL with a host and without a user name, a path, a query and a fragment;
-	 *         a path of 1 {@code /} holds no DN, so it is permitted
-	 */
 	private static boolean hasOnlyHostAndPort(String text) {
 		try {
 			URI url = new URI(text);

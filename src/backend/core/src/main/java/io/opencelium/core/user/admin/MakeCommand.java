@@ -10,7 +10,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * same here. The text of the value shows no field, because a username can be an email and Spring writes a body to the
  * log.
  *
- * @param username the username; no default
  * @param email    the email of the new OpenCelium user; {@code null} for a user without an email
  * @param roles    the roles of the new OpenCelium user; {@code null} for the default role, and an empty list for a user
  *                 without a role

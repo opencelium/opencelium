@@ -3,11 +3,7 @@ package io.opencelium.execution.path;
 /** What the read of a JSON text by the rules of a response body gives. */
 public sealed interface JsonReadResult {
 
-	/**
-	 * The full text is 1 JSON value.
-	 *
-	 * @param value the value, as {@link PathValue.Found} describes it, in new objects and arrays
-	 */
+	/** The full text is 1 JSON value. */
 	record Value(Object value) implements JsonReadResult {
 
 		/** No value: it can be a credential, and a log line shows a record. */

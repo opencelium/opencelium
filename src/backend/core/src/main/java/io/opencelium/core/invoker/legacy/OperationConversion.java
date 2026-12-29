@@ -70,17 +70,7 @@ final class OperationConversion {
 
 	private final List<Conversion.Change> changes = new ArrayList<>();
 
-	/**
-	 * @param operations     the old element {@code operations}
-	 * @param operationsPath the element path of the old element, in the XPath form
-	 * @param oldOperations  the IDs of the operations of the old file, and the operations that items name
-	 * @param requests       the conversion of the requests
-	 * @param responses      the conversion of the responses
-	 * @param rootPagination the old {@code pagination} of the root element; {@code null} when the old file has none
-	 * @param itemNames      the names of the items of the old file; a set that nobody changes
-	 * @param warnings       the collector of the warnings of the file
-	 * @param limit          the count of the bytes that the conversion adds to the XML form
-	 */
+	/** @param rootPagination the old {@code pagination} of the root element; {@code null} when the old file has none */
 	OperationConversion(XmlElement operations, String operationsPath, OldOperations oldOperations,
 			RequestConversion requests, ResponseConversion responses, OldPagination rootPagination,
 			Set<String> itemNames, ConversionWarnings warnings, SizeLimit limit) {

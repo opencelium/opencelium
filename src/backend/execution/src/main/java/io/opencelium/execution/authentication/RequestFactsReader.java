@@ -34,27 +34,14 @@ public final class RequestFactsReader {
 	private RequestFactsReader() {
 	}
 
-	/**
-	 * @param operation  the authentication step or the operation, with its request and its responses
-	 * @param valuePaths the paths that the run asked of the response
-	 * @param outcome    the outcome of the failed request; its reason and its status code select the paths
-	 * @param connector  the items of the invoker, with the access of each item
-	 * @param host       the host of the request from the public values alone; {@code null} when no host is known
-	 * @return the facts of the request
-	 */
+	/** @param host the host of the request from the public values alone; {@code null} when no host is known */
 	static RequestFacts of(Operation operation, List<InvokerPath> valuePaths, RequestOutcome outcome,
 			SharedConnector connector, String host) {
 		Used used = usedBy(RequestItemNames.of(operation.request()), connector);
 		return new RequestFacts(host, used.items(), pathsOf(operation, valuePaths, outcome, used));
 	}
 
-	/**
-	 * A computed item is read where it is used, so the items of its text come at its place.
-	 *
-	 * @param names     the name of each item that a request names, in the order of first use
-	 * @param connector the items of the invoker, with the access of each item
-	 * @return the name of each public and protected item that the request needs, in the order of first use
-	 */
+	/** A computed item is read where it is used, so the items of its text come at its place. */
 	public static List<String> itemsOf(Set<String> names, SharedConnector connector) {
 		return usedBy(names, connector).items();
 	}
@@ -110,12 +97,7 @@ public final class RequestFactsReader {
 		};
 	}
 
-	/**
-	 * What a request takes its values from.
-	 *
-	 * @param items     the name of each public and protected item
-	 * @param stepPaths the path of each step reference
-	 */
+	/** What a request takes its values from. */
 	private record Used(List<String> items, List<String> stepPaths) {
 
 		/** With only the number of the paths: a path can hold a credential in a filter. */

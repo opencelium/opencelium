@@ -42,36 +42,22 @@ final class PathValueReader {
 
 	private final EvaluationGuard guard;
 
-	/**
-	 * @param maxResponseBytes the largest body with a JSON media type that a path reads, in bytes of its text in UTF-8
-	 * @param guard            the limits of the time and of the memory, of the thread that uses this object
-	 */
 	PathValueReader(long maxResponseBytes, EvaluationGuard guard) {
 		this.maxResponseBytes = maxResponseBytes;
 		this.guard = guard;
 	}
 
-	/**
-	 * @param path     a path of the invoker format
-	 * @param response the received response
-	 * @return the value, or the reason why the path gives none
-	 */
+	/** @return the value, or the reason why the path gives none */
 	PathValue value(InvokerPath path, ReceivedResponse response) {
 		return inTheLimits(() -> valueIn(documentOf(path.source(), response), path));
 	}
 
-	/**
-	 * @param path     a path of the invoker format
-	 * @param response the received response
-	 * @return the JSON text of the value, or the reason why the path gives none
-	 */
+	/** @return the JSON text of the value, or the reason why the path gives none */
 	PathValue jsonText(InvokerPath path, ReceivedResponse response) {
 		return inTheLimits(() -> textIn(documentOf(path.source(), response), path));
 	}
 
 	/**
-	 * @param path   a path of the invoker format; its source has no meaning here
-	 * @param body   the kept body
 	 * @param memory the memory of the evaluation, from which the JSON value of the body gets its part; {@code null} when the
 	 *               JSON value cannot stay
 	 * @return the JSON text of the value, or the reason why the path gives none
@@ -84,8 +70,6 @@ final class PathValueReader {
 	 * Reads a JSON value as the body of a response with a JSON media type, or as the headers of a response. So the value
 	 * has the limits and the rules of a response, and the path never reads an object of the caller.
 	 *
-	 * @param json a JSON value; for a path of the headers, an object with the text of each header
-	 * @param path a path of the invoker format
 	 * @return the JSON text of the value that the path finds, or the reason why the path gives none
 	 */
 	PathValue jsonTextIn(Object json, InvokerPath path) {
@@ -102,8 +86,6 @@ final class PathValueReader {
 	 * Evaluates a path in a value that is a text. The JSON library does not get the text, because it does not clear its
 	 * buffers.
 	 *
-	 * @param text the value, whose size is the one of its bytes in UTF-8
-	 * @param path a path of the invoker format; its source has no meaning here
 	 * @return the value that the path finds, or the reason why the path gives none
 	 */
 	PathValue valueInText(String text, InvokerPath path) {
@@ -116,26 +98,15 @@ final class PathValueReader {
 		}));
 	}
 
-	/**
-	 * @param value a JSON value
-	 * @return its JSON text, or the limit that the text went above
-	 */
 	PathValue jsonText(Object value) {
 		return inTheLimits(() -> textOf(value));
 	}
 
-	/**
-	 * @param body   the kept body
-	 * @param memory as in {@link #jsonText(InvokerPath, KeptBody, Portion)}
-	 * @return the JSON text of the full body, or the reason why no path reads a part of the body
-	 */
 	PathValue bodyText(KeptBody body, Portion memory) {
 		return inTheLimits(() -> read(body, memory, this::bodyTextIn));
 	}
 
 	/**
-	 * @param path  a path of the invoker format; its source has no meaning here
-	 * @param texts JSON texts of {@link #jsonText}, of {@link #jsonTextIn} or of {@link #bodyText}
 	 * @return the value that the path finds in each text, or the reason why it gives none, in the order of the texts. The
 	 *         limits of the guard are for all of them together: after the end of the time or of the memory, each next text
 	 *         gives that limit.
@@ -144,11 +115,6 @@ final class PathValueReader {
 		return texts.stream().map(json -> inTheLimits(() -> valueIn(json, path))).toList();
 	}
 
-	/**
-	 * @param responses the responses of an operation of an invoker, each with its error conditions
-	 * @param response  the received response
-	 * @return what the error conditions for the status code of the response tell
-	 */
 	ConditionsResult conditions(List<Response> responses, ReceivedResponse response) {
 		return ResponsePath.conditionsInARun(responses, response.statusCode(),
 				ReadableResponse.inARun(response, maxResponseBytes, guard));
@@ -158,10 +124,6 @@ final class PathValueReader {
 	 * Reads a page of a list with 1 parse of its body. The error conditions come first, because they tell more about the
 	 * cause than the format of the body.
 	 *
-	 * @param responses         the responses of the operation, each with its error conditions
-	 * @param paths             the paths of the pagination
-	 * @param page              the received response
-	 * @param withTheOtherParts {@code true} to get also the JSON text around the page array
 	 * @return the values of the paths, or the reason why there are none
 	 */
 	PageReading page(List<Response> responses, PagePaths paths, ReceivedResponse page, boolean withTheOtherParts) {
@@ -179,9 +141,6 @@ final class PathValueReader {
 	}
 
 	/**
-	 * @param path   a path of the invoker format; its source has no meaning here
-	 * @param bodies the kept bodies
-	 * @param memory as in {@link #jsonText(InvokerPath, KeptBody, Portion)}
 	 * @return the value that the path finds in each body, in new objects and arrays, or the reason why it gives none. The
 	 *         limits of the guard are for all of them together, as in {@link #values}.
 	 */
@@ -191,12 +150,7 @@ final class PathValueReader {
 			.toList();
 	}
 
-	/**
-	 * Parses the body of a response in the limits of the guard.
-	 *
-	 * @throws PathTimeLimitException   when the time limit ends during the parse
-	 * @throws PathMemoryLimitException when the memory limit ends during the parse, and without a measure of the memory
-	 */
+	/** Parses the body of a response in the limits of the guard. */
 	Document bodyOf(ReceivedResponse response) {
 		return documentOf(PathSource.BODY, response);
 	}
@@ -233,7 +187,6 @@ final class PathValueReader {
 		return inTheLimits(evaluation, PathValue.AboveLimit::new);
 	}
 
-	/** @param aboveLimit gives the result of an evaluation that a limit ended */
 	private static <T> T inTheLimits(Supplier<T> evaluation, Function<ExceededLimit, T> aboveLimit) {
 		try {
 			return evaluation.get();
@@ -279,7 +232,6 @@ final class PathValueReader {
 		};
 	}
 
-	/** @param json the JSON text of the part that a path with the source reads */
 	private ReceivedResponse responseWith(PathSource source, String json) {
 		return switch (source) {
 			case BODY -> ReceivedResponse.withoutStatusCode(JSON_MEDIA_TYPE, json);
@@ -290,7 +242,6 @@ final class PathValueReader {
 		};
 	}
 
-	/** @param json an object with the text of each header */
 	private Map<String, List<String>> headersOf(Object json) {
 		Map<String, List<String>> headers = new LinkedHashMap<>();
 		((Map<?, ?>) json).forEach((name, text) -> {

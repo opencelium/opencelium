@@ -17,7 +17,6 @@ public enum PathSource {
 		this.prefix = prefix;
 	}
 
-	/** @return the text that starts a path of this source and ends before the {@code $}, for example {@code body.} */
 	String prefix() {
 		return prefix;
 	}

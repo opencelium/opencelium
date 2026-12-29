@@ -28,13 +28,6 @@ final class ValueSearch {
 
 	private final CalculationMeter meter;
 
-	/**
-	 * @param leftValue the left value, as {@link ValueAnswer.Value} describes it
-	 * @param left      the side with the left value
-	 * @param rightSide reads the right value; the search calls it 1 time or, after an error of the left value, not at all
-	 * @param right     the side with the right value
-	 * @param meter     counts each element of a list and each character that the search reads
-	 */
 	ValueSearch(Object leftValue, OperatorSide left, Supplier<Object> rightSide, OperatorSide right,
 			CalculationMeter meter) {
 		this.leftValue = leftValue;
@@ -95,11 +88,7 @@ final class ValueSearch {
 		throw FailedCalculationException.wrongType(right, "a list or `null`", ValueType.of(rightValue));
 	}
 
-	/**
-	 * Compares the 2 values as texts.
-	 *
-	 * @param accepted the values that the operator accepts on its left side, for the error of the type
-	 */
+	/** Compares the 2 values as texts. */
 	private boolean agrees(String accepted, Predicate<TextSearch> search) {
 		if (leftValue != null && !isTextOrNumber(leftValue)) {
 			throw FailedCalculationException.wrongType(left, accepted, ValueType.of(leftValue));

@@ -13,10 +13,6 @@ final class IncorrectExpressionException extends RuntimeException {
 
 	private final int position;
 
-	/**
-	 * @param error    the kind of the error
-	 * @param position the place of the error, as {@link ExpressionResult.Incorrect} describes it
-	 */
 	IncorrectExpressionException(ExpressionError error, int position) {
 		super(null, null, false, false);
 		this.error = error;

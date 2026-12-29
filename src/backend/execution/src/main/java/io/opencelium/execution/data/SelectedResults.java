@@ -70,10 +70,6 @@ final class SelectedResults {
 		results = Map.of();
 	}
 
-	/**
-	 * @param rounds the rounds of the node, or the rounds around a LOOP
-	 * @return {@code true} when a node can still read a result of these rounds
-	 */
 	boolean areRead(List<Integer> rounds) {
 		return openEnds > 0
 				&& IntStream.range(0, rounds.size()).allMatch(i -> isSelected(rounds.get(i), rounds.subList(0, i)));
@@ -98,15 +94,10 @@ final class SelectedResults {
 		}
 	}
 
-	/**
-	 * @param roundOf gives the number of the current round of a LOOP around the reader, by the alias of the LOOP
-	 * @return the result of the round that the selectors name, or the results of each round
-	 */
 	KeptResult select(ToIntFunction<String> roundOf) {
 		return select(List.of(), roundOf);
 	}
 
-	/** @param rounds the rounds that the first selectors selected; the next selector is for a LOOP in these rounds */
 	private KeptResult select(List<Integer> rounds, ToIntFunction<String> roundOf) {
 		if (rounds.size() == selectors.size()) {
 			return results.getOrDefault(rounds, NOT_EXECUTED);

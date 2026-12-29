@@ -7,7 +7,6 @@ import io.opencelium.execution.script.ScriptLimits;
  * A script after its compile.
  *
  * @param bytecode the script as QuickJS runs it. Only our own compile makes it: QuickJS does not examine it again.
- * @param limits   the limits of the run for the script
  */
 record QuickJsScript(byte[] bytecode, ScriptLimits limits) implements PreparedScript {
 

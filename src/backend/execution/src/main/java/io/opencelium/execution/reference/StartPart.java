@@ -18,7 +18,6 @@ public enum StartPart {
 		this.text = text;
 	}
 
-	/** @return the text of the part in a reference, for example {@code body} */
 	String text() {
 		return text;
 	}

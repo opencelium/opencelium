@@ -11,7 +11,6 @@ import org.springframework.stereotype.Service;
 
 import io.opencelium.common.connector.KeptValues;
 import io.opencelium.core.auth.UserPrincipal;
-import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.connector.session.ConnectorSessions;
 import io.opencelium.core.connector.shared.ConnectorTestSizes;
 import io.opencelium.core.connector.shared.TestReason;
@@ -126,13 +125,9 @@ final class ConnectorTestService {
 	/**
 	 * Tests the connector.
 	 *
-	 * @param sender the OpenCelium user who tests the connector
-	 * @param key    the connector key
 	 * @return what the test did; core kept a result only for {@link TestRunResult.Tested}, and sent no request for each
 	 *         other result, except for {@link TestRunResult.NoAddress} after an authentication step whose value moved
 	 *         the address of a later request: that step was sent, and core keeps no result
-	 * @throws ResourceAccessDeniedException without a key when the access level of the sender on the connector is below
-	 *                                       {@code execute}; core sends no request
 	 */
 	TestRunResult test(UserPrincipal sender, String key) {
 		Optional<ConnectorForTest> found = connectors.readForTest(sender, key);

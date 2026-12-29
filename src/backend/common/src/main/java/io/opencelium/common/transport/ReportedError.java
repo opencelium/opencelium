@@ -10,7 +10,6 @@ package io.opencelium.common.transport;
  *                   node, for example {@code /draft/nodes/loop_1}. An error in a setting of the workflow has the path of
  *                   the setting, for example {@code /settings/timeZone}, and no alias. {@code null} for each other error
  *                   of the full run.
- * @param code       the code of the error, for example {@code incorrect-value}; it does not change
  * @param position   only for an error in an expression, for example an unknown function, a secret at a place that does not
  *                   permit it, or a missing value: the index of the incorrect character or of the start of the incorrect
  *                   part in the text of the expression, from 0. {@code null} for each other error, and for a reference in an
@@ -27,7 +26,6 @@ package io.opencelium.common.transport;
  *                   step; {@code null} for each other error, and for a request without a response
  * @param errorId    only for the code {@code internal-error}: the ID that is also in the application log, together with
  *                   the cause; {@code null} for each other code
- * @param message    the cause and the repair, for the OpenCelium user
  */
 public record ReportedError(String alias, String path, String code, Integer position, Integer line, String error,
 		String reason, String step, Integer statusCode, String errorId, String message) {

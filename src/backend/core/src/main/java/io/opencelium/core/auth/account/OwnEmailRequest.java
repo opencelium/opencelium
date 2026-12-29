@@ -10,9 +10,6 @@ import io.opencelium.core.auth.AuthError;
  * The body of the change of the own email. The current password stays in the array that Jackson reads, without a copy
  * as a text, and the service zeroes it after use. The email has no length limit of its own: the limit of the body
  * holds.
- *
- * @param currentPassword the current password of the OpenCelium user
- * @param email           the new email
  */
 @Schema(description = "The current password of the current OpenCelium user and its new email.")
 record OwnEmailRequest(

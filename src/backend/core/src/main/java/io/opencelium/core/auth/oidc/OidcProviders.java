@@ -76,10 +76,6 @@ final class OidcProviders implements SettingRule {
 		this.mode = mode;
 	}
 
-	/**
-	 * @param value the items of a change, whose form the list of the setting accepts
-	 * @return {@code true} when each item passes the rules of the OIDC login strategy in the deployment mode
-	 */
 	@Override
 	public boolean validate(Object value) {
 		if (!(value instanceof List<?> providers)) {
@@ -114,15 +110,10 @@ final class OidcProviders implements SettingRule {
 		return groupClaim instanceof String && RoleMap.isValid(roleMap, group -> true);
 	}
 
-	/**
-	 * @param item an item of the stored OIDC providers, as the settings service reads it
-	 * @return {@code true} when the item has role mapping: the group claim and at least 1 item of the role map
-	 */
 	static boolean hasRoleMapping(Map<String, Object> item) {
 		return item.get(GROUP_CLAIM) instanceof String && !RoleMap.of(item.get(RoleMap.FIELD)).items().isEmpty();
 	}
 
-	/** @return {@code true} when the text has the form of a provider ID */
 	static boolean isProviderId(String text) {
 		return PROVIDER_ID.matcher(text).matches();
 	}

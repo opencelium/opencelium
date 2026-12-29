@@ -51,7 +51,6 @@ record ChangeCommand(
 	/**
 	 * The command of a JSON object. A field that is not 1 of the 3 fields is not read.
 	 *
-	 * @param body the JSON object of the request
 	 * @return the command; {@code null} when a field that the body has does not have the JSON type of its field: the
 	 *         email is a text, the roles are an array, and the lock state is a boolean, each also with the value
 	 *         {@code null}. A text or a number is no boolean, so core never reads {@code "true"} or {@code 1} as a lock.

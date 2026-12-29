@@ -25,9 +25,6 @@ public interface SetupStep {
 		return List.of();
 	}
 
-	/**
-	 * @throws io.opencelium.core.setup.exit.SetupCancelledException when the user cancels at one of the questions
-	 */
 	void run(SetupContext context, Prompter prompter);
 
 }

@@ -68,8 +68,6 @@ final class PaginationRules implements RuleSet {
 	 * Tells whether the pagination of an operation breaks a rule of this rule set, by the same rules that {@link #examine}
 	 * applies to a file, so the answer and the errors of the check always agree.
 	 *
-	 * @param model     the invoker model of a file whose structure is correct, with its origins
-	 * @param operation an operation of the model, not an authentication step
 	 * @return {@code true} when the operation has a pagination and the pagination breaks a rule; {@code false} when it
 	 *         has none
 	 */
@@ -149,7 +147,6 @@ final class PaginationRules implements RuleSet {
 		}
 	}
 
-	/** @param numeric {@code true} when the target has a start value, as for {@code offset} and {@code page} */
 	private static void examineTarget(Request request, Pagination pagination, Target target, boolean numeric,
 			RuleErrors errors) {
 		switch (target) {
@@ -220,7 +217,6 @@ final class PaginationRules implements RuleSet {
 		return INTEGER.equals(type) && value instanceof BigDecimal number && number.signum() >= 0;
 	}
 
-	/** @return {@code true} when the text has 1 or more characters, and only the digits 0 to 9; else {@code false} */
 	private static boolean isWholeNumber(String text) {
 		if (text == null || text.isEmpty()) {
 			return false;
@@ -277,7 +273,6 @@ final class PaginationRules implements RuleSet {
 			return next;
 		}
 
-		/** @return {@code true} when the next value is a number that counts from the start value */
 		boolean countsFromNumber() {
 			return this == OFFSET || this == PAGE;
 		}
@@ -315,12 +310,10 @@ final class PaginationRules implements RuleSet {
 			};
 		}
 
-		/** @return {@code false} for {@code next} of a paging kind that has no {@code next}; else {@code true} */
 		boolean isPermittedBy(PagingKind kind) {
 			return this != NEXT || kind.hasNext();
 		}
 
-		/** @return {@code true} when the path must read the body of the response, as the page array is in the body */
 		boolean readsBody() {
 			return this == ITEMS;
 		}

@@ -54,11 +54,6 @@ public final class PagedResponse {
 	/**
 	 * Makes the object for a paging kind whose next value is a number.
 	 *
-	 * @param operation   the operation of the invoker, with a pagination of the paging kind {@code offset} or
-	 *                    {@code page}, and with the error conditions of its responses
-	 * @param start       the value of the target in the request of the first page
-	 * @param limits      the limits of the run
-	 * @param evaluations evaluate the paths of the operation in each page
 	 * @throws IllegalArgumentException for another paging kind, and when a path of the pagination is not correct, which the
 	 *                                  check of an invoker refuses; the message holds no path
 	 */
@@ -81,12 +76,8 @@ public final class PagedResponse {
 	/**
 	 * Makes the object for the paging kind {@code cursor}.
 	 *
-	 * @param operation   the operation of the invoker, with a pagination of the paging kind {@code cursor}, and with the
-	 *                    error conditions of its responses
 	 * @param start       the JSON value of the target in the request of the first page; {@code null} when this request has
 	 *                    no value there
-	 * @param limits      the limits of the run
-	 * @param evaluations evaluate the paths of the operation in each page
 	 * @throws IllegalArgumentException when a path of the pagination is not correct, which the check of an invoker refuses;
 	 *                                  the message holds no path
 	 */
@@ -95,16 +86,7 @@ public final class PagedResponse {
 		return new PagedResponse(operation, new PageSequence.ByCursor(start), limits, evaluations);
 	}
 
-	/**
-	 * Makes the object for the paging kind {@code link}.
-	 *
-	 * @param operation   the operation of the invoker, with a pagination of the paging kind {@code link}, and with the
-	 *                    error conditions of its responses
-	 * @param first       the URL of the request of the first page, with its query
-	 * @param limits      the limits of the run
-	 * @param evaluations evaluate the paths of the operation in each page
-	 * @throws IllegalArgumentException as {@link #ofCursor} describes it
-	 */
+	/** Makes the object for the paging kind {@code link}. */
 	public static PagedResponse ofLink(Operation operation, URI first, PathLimits limits,
 			EvaluationThreads evaluations) {
 		return new PagedResponse(operation, new PageSequence.ByUrl(first), limits, evaluations);
@@ -123,12 +105,6 @@ public final class PagedResponse {
 		return text == null ? null : InvokerPath.parse(text);
 	}
 
-	/**
-	 * @param page the full response of the next page, with a status code {@code 2XX}; the caller gives the pages in
-	 *             their order
-	 * @return what the page gives; the caller gives another page only after {@link PageResult.Next},
-	 *         {@link PageResult.NextCursor} and {@link PageResult.NextUrl}
-	 */
 	public PageResult add(ReceivedResponse page) {
 		return switch (evaluations.page(responses, paths, page, body == null, limits)) {
 			case PageReading.Read read -> resultOf(page, read);

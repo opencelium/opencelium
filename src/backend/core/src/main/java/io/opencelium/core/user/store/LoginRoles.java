@@ -67,7 +67,6 @@ class LoginRoles {
 	/**
 	 * Sets the roles of a user that exists, in 1 conditional update, with the last admin rule.
 	 *
-	 * @param user   the user that the lookup found, for the login
 	 * @param mapped the roles of the role mapping, or {@code null} for a login without role mapping
 	 * @return the user with the roles that it has after the login; nothing when the user was deleted since the lookup, so
 	 *         that the caller looks up again

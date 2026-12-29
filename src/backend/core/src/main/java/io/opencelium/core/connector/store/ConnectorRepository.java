@@ -101,9 +101,6 @@ class ConnectorRepository implements MovableResources {
 		this.access = access;
 	}
 
-	/**
-	 * @throws org.springframework.dao.DuplicateKeyException when the owner has a connector with the name key already
-	 */
 	void insert(ConnectorDocument connector) {
 		documents.insert(connector);
 	}
@@ -117,16 +114,9 @@ class ConnectorRepository implements MovableResources {
 	 * certificate check stay. The unique index of the owner refuses the name key of another connector of the owner, so a
 	 * name in use needs no read before the write.
 	 *
-	 * @param userId    the ID of the OpenCelium user who changes
-	 * @param key       the connector key
-	 * @param revision  the revision number that the caller read; the connector gets the next one
-	 * @param fields    the fields after the change
-	 * @param resetTest {@code true} removes the result of the last test of the connector and its connector session
 	 * @return the connector as it was before the update, when a connector matched the condition and now has the fields;
 	 *         nothing when no connector of the current tenant has the key, the user has no access level of at least
 	 *         {@code edit} on it, or its stored revision number is not the given one
-	 * @throws org.springframework.dao.DuplicateKeyException when the connector matches the condition and the name key
-	 *                                                       is the name key of another connector of the owner
 	 */
 	Optional<ConnectorDocument> updateFields(String userId, String key, long revision, ConnectorFields fields,
 			boolean resetTest) {
@@ -157,16 +147,9 @@ class ConnectorRepository implements MovableResources {
 	 * is the given one and its stored revision number is the given one. With {@code endsMoveMark} the update also
 	 * removes the move mark.
 	 *
-	 * @param userId              the ID of the OpenCelium user who changes
-	 * @param key                 the connector key
-	 * @param revision            the revision number that the caller read; the connector gets the next one
-	 * @param values              the values after the change
-	 * @param tlsCertificateCheck the TLS certificate check after the change
-	 * @param addresses           the accepted addresses after the change, each as {@code scheme://host:port}
 	 * @param proxy               the proxy after the change; {@code null} keeps the stored proxy, and the update does
 	 *                            not set the field
 	 * @param owner               the ID of the owner that the caller read, for which it examined the kept credentials
-	 * @param endsMoveMark        {@code true} when the change gives each kept credential again
 	 * @return the connector as it was before the update, when a connector matched the condition and now has the values;
 	 *         nothing when no connector of the current tenant has the key, the user has no access level of at least
 	 *         {@code edit} on it, the connector moved to another owner, or its stored revision number is not the given
@@ -199,14 +182,6 @@ class ConnectorRepository implements MovableResources {
 	 * {@link AccessLevel#EXECUTE} on the connector and its stored revision number is the given one. The update keeps the
 	 * revision number, because the result is no change of the connector. A change of the connector adds 1 to the
 	 * revision number, so a change during the test makes this update match nothing.
-	 *
-	 * @param userId   the ID of the OpenCelium user who tested the connector
-	 * @param key      the connector key
-	 * @param revision the revision number of the connector when the test read it
-	 * @param test     the result of the test with the revision number of the invoker at its start
-	 * @return {@code true} when a connector matched the condition and now has the result; {@code false} when no
-	 *         connector of the current tenant has the key, the user has no access level of at least {@code execute} on
-	 *         it, or its stored revision number is not the given one
 	 */
 	boolean updateTest(String userId, String key, long revision, ConnectorDocument.StoredTest test) {
 		return documents.update(ConnectorDocument.class,
@@ -223,16 +198,8 @@ class ConnectorRepository implements MovableResources {
 	 * the connector. A change of the connector adds 1 to the revision number, so a change during the test makes this
 	 * update match nothing, and another write of the connector session makes it match nothing too.
 	 *
-	 * @param userId   the ID of the OpenCelium user who tested the connector
-	 * @param key      the connector key
-	 * @param revision the revision number of the connector when the test read it
 	 * @param expected the stored connector session that the caller read, as the document that its stored form gives;
 	 *                 {@code null} for a connector without a connector session
-	 * @param session  the connector session after the write, as the document that its stored form gives
-	 * @return {@code true} when a connector matched the condition and now has the connector session; {@code false} when
-	 *         no connector of the current tenant has the key, the user has no access level of at least {@code execute}
-	 *         on it, its stored revision number is not the given one, or its stored connector session is not the
-	 *         expected one
 	 */
 	boolean updateSession(String userId, String key, long revision, Document expected, Document session) {
 		return documents.update(ConnectorDocument.class,
@@ -248,13 +215,6 @@ class ConnectorRepository implements MovableResources {
 	 * keeps the revision number, as the write of the connector session does. It needs no revision number: a change that
 	 * keeps the connector session, for example of the name, does not stop it, and a change that removes the connector
 	 * session leaves nothing to match.
-	 *
-	 * @param userId   the ID of the OpenCelium user who tested the connector
-	 * @param key      the connector key
-	 * @param expected the stored connector session that the caller wrote, as the document that its stored form gives
-	 * @return {@code true} when the connector session is removed; {@code false} when no connector of the current tenant
-	 *         has the key, the user has no access level of at least {@code execute} on it, or its stored connector
-	 *         session is not the expected one
 	 */
 	boolean unsetSession(String userId, String key, Document expected) {
 		return documents.update(ConnectorDocument.class,
@@ -273,8 +233,6 @@ class ConnectorRepository implements MovableResources {
 	 * matches. The caller still examines the access level of the user on the owner and the ACL entries that this read
 	 * gives.
 	 *
-	 * @param userId the ID of the OpenCelium user who reads
-	 * @param key    the connector key
 	 * @return the connector with the key when the OpenCelium user has an access level on it; nothing for a key that no
 	 *         connector of the current tenant has and for a connector without an access level for the user
 	 */
@@ -287,8 +245,6 @@ class ConnectorRepository implements MovableResources {
 	 * Reads the whole connector only when the user has the access level {@link AccessLevel#EXECUTE} on it, with the same
 	 * condition that the write of the result of a test and the write of the connector session carry.
 	 *
-	 * @param userId the ID of the OpenCelium user who tests the connector
-	 * @param key    the connector key
 	 * @return the connector with the key; nothing for a key that no connector of the current tenant has and for a
 	 *         connector on which the user has no access level of at least {@code execute}
 	 */
@@ -302,12 +258,8 @@ class ConnectorRepository implements MovableResources {
 	 * invoker key. The query has no condition of the access control: the given condition decides on the access rule of
 	 * each connector.
 	 *
-	 * @param keys      the connector keys to look for; no key makes no query
-	 * @param condition decides from the owner and the ACL entries if the result has the connector
 	 * @return the invoker key of each connector of the current tenant among the keys that passes the condition, by
 	 *         connector key; empty when there is none
-	 * @throws IllegalStateException when a stored ACL entry of one of the connectors is unreadable, as
-	 *                               {@link StoredAclMapping#toRule} says
 	 */
 	Map<String, String> findInvokerKeysByAccess(Collection<String> keys, Predicate<AccessRule> condition) {
 		Map<String, String> invokerKeys = new HashMap<>();
@@ -326,11 +278,6 @@ class ConnectorRepository implements MovableResources {
 	 * Gives the fields that a run needs of the connectors with these keys to the action, 1 connector at a time and in no
 	 * order, because the values of 1 connector can have some megabytes. The read has no condition of the access control and
 	 * gives no owner and no ACL entry, so the caller must have examined the access to each connector before.
-	 *
-	 * @param keys   the connector keys; no key makes no query
-	 * @param action gets the key, the tenant ID, the values, the accepted addresses, the time limit, the TLS certificate
-	 *               check and the proxy of each connector of the current tenant among the keys, as the database gives them
-	 *               back
 	 */
 	void forEachRunFields(Collection<String> keys, Consumer<Document> action) {
 		if (keys.isEmpty()) {
@@ -346,10 +293,6 @@ class ConnectorRepository implements MovableResources {
 	 * the access condition of the user matches. A key that no connector has and the key of a connector without an
 	 * access level for the user give nothing. The caller still examines the access level on the access rule of each
 	 * connector that this read gives.
-	 *
-	 * @param userId the ID of the OpenCelium user who deletes
-	 * @param keys   the connector keys
-	 * @return the summary of each matching connector among the keys, in no fixed order
 	 */
 	List<ConnectorSummary> findSummariesWithAccessByKeys(String userId, Collection<String> keys) {
 		return documents
@@ -365,8 +308,6 @@ class ConnectorRepository implements MovableResources {
 	 * Reads only the connector keys of the list on which the user has the access level {@link AccessLevel#EXECUTE}. The
 	 * database examines the access level, so the owner, the ACL entries and each other field stay there.
 	 *
-	 * @param userId the ID of the OpenCelium user who uses the connectors
-	 * @param keys   the connector keys to look for
 	 * @return the keys of the list whose connector gives the user an access level of at least {@code execute}; empty
 	 *         when no connector of the current tenant does
 	 */
@@ -380,8 +321,6 @@ class ConnectorRepository implements MovableResources {
 	 * Reads only the connector key and the invoker key of each connector of the list on which the user has the access level
 	 * {@link AccessLevel#EXECUTE}. The database examines the access level, as {@link #findKeysWithExecuteIn} says.
 	 *
-	 * @param userId the ID of the OpenCelium user who uses the connectors
-	 * @param keys   the connector keys to look for
 	 * @return the invoker key of each connector that gives the user an access level of at least {@code execute}, by
 	 *         connector key; empty when no connector of the current tenant does
 	 */
@@ -407,10 +346,8 @@ class ConnectorRepository implements MovableResources {
 	 * ACL entries as the database stores them, for {@link #replaceAcl}. The read has no condition on the owner, because
 	 * the access rule of the connector decides who has access: the caller examines it.
 	 *
-	 * @param key the connector key
 	 * @return the owner and the ACL entries as the model and as stored; nothing for a key that no connector of the
 	 *         current tenant has
-	 * @throws IllegalStateException when a stored ACL entry is unreadable, as {@link StoredAclMapping#toRule} says
 	 */
 	Optional<StoredAcl> findStoredAccessByKey(String key) {
 		return documents
@@ -428,11 +365,8 @@ class ConnectorRepository implements MovableResources {
 	 * changed the list in between, or an access level of the user that dropped, makes the update match nothing. It
 	 * never changes the revision number.
 	 *
-	 * @param userId   the ID of the OpenCelium user who changes the list
-	 * @param key      the connector key
 	 * @param expected the stored entries that the caller read; empty for a connector with no entry, also a connector
 	 *                 that has no stored list
-	 * @param entries  the new stored entries
 	 * @return {@code true} when the list is replaced; {@code false} when no connector has the key, the access level of
 	 *         the user on it is below {@code admin} or missing, or the stored list is not the expected one
 	 */
@@ -451,8 +385,6 @@ class ConnectorRepository implements MovableResources {
 	 * Reads and deletes the connector in 1 operation, only when the user has the access level
 	 * {@link AccessLevel#DELETE} on it.
 	 *
-	 * @param userId the ID of the OpenCelium user who deletes
-	 * @param key    the connector key
 	 * @return the deleted connector, with the secret IDs of its values; nothing when no connector of the current tenant
 	 *         has the key or the user has no access level of at least {@code delete} on it
 	 */
@@ -466,7 +398,6 @@ class ConnectorRepository implements MovableResources {
 	 * access condition, so a connector of each owner counts, and it reads no other field of a connector, so a value, a
 	 * secret ID and an ACL entry stay in the database. The index of the tenant and the invoker key serves the read.
 	 *
-	 * @param invokerKeys the invoker keys to look for
 	 * @return the invoker keys of the list that a connector of the current tenant has, each 1 time; empty when no
 	 *         connector has one
 	 */
@@ -489,10 +420,7 @@ class ConnectorRepository implements MovableResources {
 	 * collation, so it compares the name keys by their code points. It does not order connectors with the same name key
 	 * of different owners; the caller does.
 	 *
-	 * @param userId the ID of the OpenCelium user who lists
 	 * @return the summary of each matching connector, in the order of the name keys; empty when no connector matches
-	 * @throws IllegalStateException when a stored ACL entry of a matching connector is unreadable, as
-	 *                               {@link StoredAclMapping#toRule} says
 	 */
 	List<ConnectorSummary> findListedSummariesOrderedByNameKey(String userId) {
 		return summariesMatching(access.listCondition(userId));
@@ -505,8 +433,6 @@ class ConnectorRepository implements MovableResources {
 	 *
 	 * @return the summary of each connector of the current tenant, in the order of the name keys; empty when the tenant
 	 *         has none
-	 * @throws IllegalStateException when a stored ACL entry of a connector is unreadable, as
-	 *                               {@link StoredAclMapping#toRule} says
 	 */
 	List<ConnectorSummary> findSummariesOrderedByNameKey() {
 		return summariesMatching(new Criteria());
@@ -519,11 +445,6 @@ class ConnectorRepository implements MovableResources {
 			.toList();
 	}
 
-	/**
-	 * @param ownerId the ID of the OpenCelium user
-	 * @param nameKey the name key of a connector name
-	 * @return {@code true} when a connector of the owner has the name key
-	 */
 	@Override
 	public boolean nameKeyInUse(String ownerId, String nameKey) {
 		return documents.count(ConnectorDocument.class,
@@ -535,7 +456,6 @@ class ConnectorRepository implements MovableResources {
 	 * OpenCelium user owns, without a condition of the access control, so that the values of the connectors stay in the
 	 * database.
 	 *
-	 * @param ownerId the ID of the OpenCelium user
 	 * @return the fields of each connector of the owner, in the order of the name keys; empty when the owner has none
 	 */
 	@Override
@@ -552,8 +472,6 @@ class ConnectorRepository implements MovableResources {
 	 * Reads only the connector key, the connector name, the name key and the revision number of the connector with the
 	 * key, only while the OpenCelium user owns it, without a condition of the access control.
 	 *
-	 * @param ownerId the ID of the OpenCelium user
-	 * @param key     the connector key
 	 * @return the fields of the connector; nothing when no connector of the current tenant has the key or another
 	 *         OpenCelium user owns it
 	 */
@@ -573,11 +491,6 @@ class ConnectorRepository implements MovableResources {
 	 * only while the old owner owns it. The update also puts the move mark on the connector and removes the ACL entry
 	 * for the new owner. It keeps each other ACL entry and each other field.
 	 *
-	 * @param key        the connector key
-	 * @param ownerId    the ID of the OpenCelium user who owns the connector
-	 * @param newOwnerId the ID of the new owner
-	 * @return {@code true} when the connector moved; {@code false} when no connector of the current tenant has the key
-	 *         or the old owner does not own it any more
 	 * @throws org.springframework.dao.DuplicateKeyException when the connector matches the condition and the new owner
 	 *                                                       has a connector with its name key; nothing changes
 	 */
@@ -594,14 +507,6 @@ class ConnectorRepository implements MovableResources {
 	 * number, puts the move mark on the connector and removes the ACL entry for the new owner. It keeps each other ACL
 	 * entry and each other field.
 	 *
-	 * @param key        the connector key
-	 * @param ownerId    the ID of the OpenCelium user who owns the connector
-	 * @param revision   the revision number that the caller read; the connector gets the next one
-	 * @param newOwnerId the ID of the new owner
-	 * @param name       the new connector name
-	 * @param nameKey    the name key of the new connector name
-	 * @return {@code true} when the connector moved; {@code false} when no connector of the current tenant has the key,
-	 *         the old owner does not own it any more, or its stored revision number is not the one that the caller read
 	 * @throws org.springframework.dao.DuplicateKeyException when the connector matches the condition and the new owner
 	 *                                                       has a connector with the new name key; nothing changes
 	 */
@@ -628,8 +533,6 @@ class ConnectorRepository implements MovableResources {
 	 * owner, in 1 update. The entry for each OpenCelium user and the entries of other OpenCelium users stay, and no
 	 * revision number changes. The condition is on the user IDs of the ACL entries, which the index of the ACL entries
 	 * holds.
-	 *
-	 * @param userId the ID of the OpenCelium user
 	 */
 	@Override
 	public void removeUserEntries(String userId) {

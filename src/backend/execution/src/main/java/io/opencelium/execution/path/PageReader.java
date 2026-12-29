@@ -32,11 +32,6 @@ final class PageReader {
 
 	private final EvaluationGuard guard;
 
-	/**
-	 * @param paths     the paths of the pagination
-	 * @param documents the body and the headers of the page
-	 * @param guard     the limits of the evaluation, of the thread that uses this object
-	 */
 	PageReader(PagePaths paths, ResponseDocuments documents, EvaluationGuard guard) {
 		this.paths = paths;
 		this.documents = documents;
@@ -48,8 +43,6 @@ final class PageReader {
 	 *
 	 * @param withTheOtherParts {@code true} to get also the JSON text around the page array. The document of the body then
 	 *                          has another value at the place of the page array after this call.
-	 * @throws PathTimeLimitException   when the time limit ends before the end of the read
-	 * @throws PathMemoryLimitException when the memory limit ends before the end of the read
 	 */
 	PageReading read(boolean withTheOtherParts) {
 		return switch (documents.of(PathSource.BODY)) {

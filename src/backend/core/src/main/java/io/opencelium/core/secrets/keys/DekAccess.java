@@ -34,10 +34,6 @@ public final class DekAccess {
 
 	private final RootKey rootKey;
 
-	/**
-	 * @param mongo      the template of the database that the yml file names, for the DEK of the installation
-	 * @param tenantDeks the part that keeps the DEK of a tenant
-	 */
 	DekAccess(MongoTemplate mongo, TenantDeks tenantDeks, DekWrapper wrapper, RootKey rootKey) {
 		this.mongo = mongo;
 		this.tenantDeks = tenantDeks;
@@ -48,10 +44,6 @@ public final class DekAccess {
 	/**
 	 * Runs the operation with the newest DEK of the owner. A tenant that has no DEK gets its first DEK here; the
 	 * installation has its DEK from the first start.
-	 *
-	 * @throws IllegalStateException    when the installation has no DEK
-	 * @throws IllegalArgumentException when the owner is a tenant other than the current tenant
-	 * @throws io.opencelium.core.tenant.NoCurrentTenantException when the owner is a tenant and no tenant is bound
 	 */
 	public <T> T use(TenantId owner, DekUse<T> operation) {
 		if (!TenantId.SYSTEM.equals(owner)) {
@@ -64,13 +56,7 @@ public final class DekAccess {
 		return use(wrapped, operation);
 	}
 
-	/**
-	 * Runs the operation with the DEK of the owner in the given version. It makes no DEK.
-	 *
-	 * @throws IllegalStateException    when the owner has no DEK in that version
-	 * @throws IllegalArgumentException when the owner is a tenant other than the current tenant
-	 * @throws io.opencelium.core.tenant.NoCurrentTenantException when the owner is a tenant and no tenant is bound
-	 */
+	/** Runs the operation with the DEK of the owner in the given version. It makes no DEK. */
 	public <T> T use(TenantId owner, int version, DekUse<T> operation) {
 		if (!TenantId.SYSTEM.equals(owner)) {
 			return use(tenantDeks.ofVersion(owner, version), operation);
@@ -114,10 +100,6 @@ public final class DekAccess {
 	@FunctionalInterface
 	public interface DekUse<T> {
 
-		/**
-		 * @param version the version of the DEK
-		 * @param dek     the 32 bytes of the DEK
-		 */
 		T apply(int version, byte[] dek);
 
 	}

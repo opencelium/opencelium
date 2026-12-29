@@ -12,9 +12,6 @@ import java.util.regex.Pattern;
  * <p>
  * The start is 1 line in ASCII: the format number, a space, the run ID, and a line feed. The line feed ends the run ID,
  * because the bytes after it can look like more characters of the run ID. A start has only 1 correct form.
- *
- * @param format the format number, which names the form of the data and of the bytes after the start; 1 to 999,999,999
- * @param run    the run ID, only lower-case letters and digits, 64 or less
  */
 public record JobMessageStart(int format, String run) {
 
@@ -23,7 +20,6 @@ public record JobMessageStart(int format, String run) {
 	/** The length of the longest start: 9 digits, the space, 64 characters and the line feed. */
 	private static final int MAX_LENGTH = 9 + 1 + 64 + 1;
 
-	/** @throws IllegalArgumentException when the format number or the run ID does not have its form */
 	public JobMessageStart {
 		Objects.requireNonNull(run, "run");
 		if (!FORM.matcher(textOf(format, run)).matches()) {
@@ -32,7 +28,6 @@ public record JobMessageStart(int format, String run) {
 		}
 	}
 
-	/** @return the bytes of the start, which are the first bytes of the job message */
 	public byte[] toBytes() {
 		return textOf(format, run).getBytes(StandardCharsets.US_ASCII);
 	}

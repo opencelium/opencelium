@@ -66,10 +66,7 @@ final class FieldRules implements RuleSet {
 		}
 	}
 
-	/**
-	 * @param body the body of a request or of a response
-	 * @param kind the kind of the body; empty when its media type is not correct
-	 */
+	/** @param kind the kind of the body; empty when its media type is not correct */
 	private static void examine(Body body, Optional<BodyKind> kind, RuleErrors errors) {
 		if (kind.isEmpty() || kind.get() == BodyKind.TEXT) {
 			return;

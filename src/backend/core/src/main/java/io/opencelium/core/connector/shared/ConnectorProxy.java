@@ -10,10 +10,8 @@ import io.opencelium.core.proxy.ProxyMode;
  * The text of the value shows only the mode and whether a proxy password is kept, because a log line can show the text
  * of a record, and the proxy URL is an address of the network of the owner.
  *
- * @param mode         the mode of the connector proxy
  * @param url          the proxy URL for the mode {@code own}; {@code null} for the other modes
  * @param username     the proxy username; {@code null} when the proxy has none
- * @param passwordKept {@code true} when the secret storage keeps a proxy password for the connector
  */
 public record ConnectorProxy(ProxyMode mode, String url, String username, boolean passwordKept) {
 

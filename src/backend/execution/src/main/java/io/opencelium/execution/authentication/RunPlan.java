@@ -43,9 +43,6 @@ import io.opencelium.execution.request.SharedConnector;
  * finds an item and a step by its name, so it reads only the ones that the last request needs. Many steps can name 1
  * computed item that names many step items, so the plan never makes a list of the step items for each step: its time and
  * its memory grow with the number of the references.
- *
- * @param requests  each request of the run in the order to send it; the last one is the last request, which has no step
- * @param keptItems the kept step items that the requests of the run name, directly or through a computed item
  */
 record RunPlan(List<Planned> requests, Set<String> keptItems) {
 
@@ -58,10 +55,7 @@ record RunPlan(List<Planned> requests, Set<String> keptItems) {
 	/**
 	 * The work depends on the items and the steps that the last request needs, and not on the number of all of them.
 	 *
-	 * @param itemNames the name of each item that a placeholder of the last request names
-	 * @param connector the items and the authentication steps of the invoker
 	 * @param kept      the names of the step items whose values the run already has: a request needs no step for them
-	 * @return the plan of the run without the steps that only the kept items need
 	 */
 	static RunPlan of(Set<String> itemNames, SharedConnector connector, Set<String> kept) {
 		Discovery discovery = new Discovery(connector, kept);
@@ -69,12 +63,10 @@ record RunPlan(List<Planned> requests, Set<String> keptItems) {
 		return new RunPlan(discovery.inOrder(), discovery.namedKeptItems());
 	}
 
-	/** @return each request of the run except the last one: the authentication steps in the order to send them */
 	List<Planned> steps() {
 		return requests.subList(0, requests.size() - 1);
 	}
 
-	/** @return the last request: the operation of a connector test or the request of a node */
 	Planned last() {
 		return requests.getLast();
 	}
@@ -83,10 +75,6 @@ record RunPlan(List<Planned> requests, Set<String> keptItems) {
 	 * Finds the steps that a kept value made unnecessary. A step is such a step when this plan, which has kept step
 	 * items, has no request for it, and a request of this plan names a kept step item of it. A step that only another
 	 * kept step needs is none of them, because no request of this plan needs it.
-	 *
-	 * @param withoutKept the plan of the same last request, steps and config without kept step items
-	 * @return the steps that the plan without kept items sends and this plan does not, which a kept value stands in for,
-	 *         in the order of the plan without kept items
 	 */
 	List<Planned> keptSteps(RunPlan withoutKept) {
 		if (keptItems.isEmpty()) {
@@ -102,10 +90,6 @@ record RunPlan(List<Planned> requests, Set<String> keptItems) {
 			.toList();
 	}
 
-	/**
-	 * @return the name of each step item with a lifetime that a request of the run names and that is not kept: the items
-	 *         whose values a new response of a step can give to the connector session
-	 */
 	Set<String> lifetimeItems() {
 		Set<String> names = new LinkedHashSet<>();
 		requests.forEach(planned -> names.addAll(planned.lifetimes().keySet()));
@@ -119,9 +103,6 @@ record RunPlan(List<Planned> requests, Set<String> keptItems) {
 	 * @param step          the authentication step, with its request and its responses; {@code null} for the last request
 	 * @param itemPaths     the path of the step reference of each step item of this step that a request of the run names
 	 *                      and that is not kept, by item name; empty for the last request
-	 * @param lifetimes     the lifetime of each step item of {@code itemPaths} that has one, by item name
-	 * @param namesKeptItem {@code true} when this request names a kept step item itself, directly or through a computed
-	 *                      item; {@code false} when only another request names one
 	 */
 	record Planned(String stepId, Operation step, Map<String, InvokerPath> itemPaths,
 			Map<String, ItemLifetime> lifetimes, boolean namesKeptItem) {
@@ -131,15 +112,10 @@ record RunPlan(List<Planned> requests, Set<String> keptItems) {
 			lifetimes = Collections.unmodifiableMap(new LinkedHashMap<>(lifetimes));
 		}
 
-		/** @return each path 1 time, in the order of the items: the paths that the request client reads */
 		List<InvokerPath> valuePaths() {
 			return List.copyOf(new LinkedHashSet<>(itemPaths.values()));
 		}
 
-		/**
-		 * @return each path of a lifetime that the response gives, 1 time: the optional paths that the request client
-		 *         reads, because a response without a lifetime fails no step
-		 */
 		List<InvokerPath> lifetimePaths() {
 			Set<InvokerPath> paths = new LinkedHashSet<>();
 			lifetimes.values().forEach(lifetime -> {
@@ -205,16 +181,11 @@ record RunPlan(List<Planned> requests, Set<String> keptItems) {
 			}
 		}
 
-		/** @return the kept step items that a request of the run names */
 		Set<String> namedKeptItems() {
 			return namedKeptItems;
 		}
 
-		/**
-		 * Reads the items that a request names, and each computed item behind them that no earlier request needed.
-		 *
-		 * @param itemNames the name of each item that a placeholder of the request names
-		 */
+		/** Reads the items that a request names, and each computed item behind them that no earlier request needed. */
 		private void explore(Node request, Set<String> itemNames) {
 			Deque<String> unread = new ArrayDeque<>();
 			read(request, itemNames, unread);
@@ -228,8 +199,6 @@ record RunPlan(List<Planned> requests, Set<String> keptItems) {
 		 * Notes what the request or the text of a node names: the steps of its step items, and then its computed items. A
 		 * private item whose text is not 1 step reference is a computed item, and the placeholders of its text name the
 		 * items that it needs.
-		 *
-		 * @param unread gets the name of each computed item that has no node yet
 		 */
 		private void read(Node node, Set<String> itemNames, Deque<String> unread) {
 			List<Node> computed = new ArrayList<>();

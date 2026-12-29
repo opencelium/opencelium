@@ -34,9 +34,6 @@ import com.jayway.jsonpath.internal.path.PropertyPathToken;
  * <p>
  * An OpenCelium user can choose many paths with 1 hash code. A {@link java.util.HashMap} still finds a path in a short
  * time, but only because the paths have an order. A map of {@link java.util.Map#copyOf} does not use the order.
- *
- * @param source   the part of the response that the path reads
- * @param jsonPath the JSONPath after the prefix, from its {@code $}
  */
 public record InvokerPath(PathSource source, String jsonPath) implements Comparable<InvokerPath> {
 
@@ -96,10 +93,7 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 		.options(Option.AS_PATH_LIST, Option.SUPPRESS_EXCEPTIONS)
 		.build();
 
-	/**
-	 * @throws NullPointerException     when a component is {@code null}
-	 * @throws IllegalArgumentException when the path is outside the dialect; the message holds no part of the path
-	 */
+	/** @throws NullPointerException when a component is {@code null} */
 	public InvokerPath {
 		Objects.requireNonNull(source, "source");
 		Objects.requireNonNull(jsonPath, "jsonPath");
@@ -130,11 +124,6 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 		}
 	}
 
-	/**
-	 * @param text the text of a path, for example {@code body.$.items[0].id}
-	 * @return the path
-	 * @throws IllegalArgumentException when the text is outside the dialect; the message holds no part of the text
-	 */
 	public static InvokerPath parse(String text) {
 		Objects.requireNonNull(text, "text");
 		for (PathSource source : PathSource.values()) {
@@ -145,10 +134,6 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 		throw refusal(NO_SOURCE);
 	}
 
-	/**
-	 * @return the text of the path as the invoker gives it: the prefix of its source and the JSONPath, for example
-	 *         {@code body.$.items[0].id}
-	 */
 	public String text() {
 		return source.prefix() + jsonPath;
 	}
@@ -159,9 +144,6 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 	 * step after the root is 1 name or 1 index, and a step of another kind makes the path indefinite: a wildcard, a deep
 	 * scan, a filter, a slice, a list of names or of indexes, and a function. A name in quotes is 1 name, whatever
 	 * characters it has, because the answer reads the steps that the reader of Jayway made and never the text.
-	 *
-	 * @return {@code true} when the path has no wildcard, no deep scan, no filter, no slice, no list of names or
-	 *         indexes and no function; else {@code false}
 	 */
 	public boolean isDefinite() {
 		return steps().stream().allMatch(InvokerPath::namesOnePlace);
@@ -171,8 +153,6 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 	 * Counts the steps from the root that name 1 place together, as {@link #isDefinite()} reads a step. The other steps find
 	 * the same values when they start at that place. A filter that reads the root, for example
 	 * {@code $.items[?(@.id == $.wanted)]}, needs the full document, so a path with such a filter has no place to start at.
-	 *
-	 * @return the number of steps before the first step that can name more than 1 place; 0 when a filter reads the root
 	 */
 	public int definiteSteps() {
 		List<PathToken> steps = steps();
@@ -189,7 +169,6 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 		return bySource != 0 ? bySource : jsonPath.compareTo(other.jsonPath);
 	}
 
-	/** @return {@code true} when the path is only the root, so that it gives the full document */
 	boolean namesTheFullDocument() {
 		return ROOT.equals(jsonPath);
 	}
@@ -199,10 +178,6 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 	 * function as a step, for example {@code $.items.length()}, and in a filter each function other than
 	 * {@code length()} without arguments. Such a function in a filter can join or copy the values of the body many times
 	 * in 1 step, which no limit of the evaluation can stop.
-	 *
-	 * @return {@code true} when a step of the path is a function, or when a filter has another function than
-	 *         {@code length()}, also when a quoted text of a path with a filter looks like it, for example
-	 *         {@code 'a.sum(x)'}
 	 */
 	public boolean hasFunctionThatARunRefuses() {
 		return jsonPath.contains(FILTER) && OTHER_FUNCTION_THAN_LENGTH.matcher(jsonPath).find()
@@ -217,8 +192,6 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 	 *
 	 * @param json the JSON value: a {@link java.util.Map} for an object, a {@link List} for an array, a text, a number, a
 	 *             boolean, or {@code null} for a JSON {@code null}
-	 * @return {@code true} when the path names 1 place and the JSON value has no such place; {@code false} when the path
-	 *         finds a value, and for each path that is not definite, as {@link #isDefinite()} says
 	 */
 	public boolean findsNothingIn(Object json) {
 		if (!isDefinite()) {
@@ -232,7 +205,6 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 		return places.isEmpty();
 	}
 
-	/** @return each step after the root, as the reader of Jayway made it */
 	private List<PathToken> steps() {
 		// The constructor has accepted this text with the same reader, so the reader gives a path again.
 		CompiledPath compiled = (CompiledPath) PathCompiler.compile(jsonPath);
@@ -243,7 +215,6 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 		return steps;
 	}
 
-	/** @return {@code true} when the step is 1 name or 1 index; a step of an unknown kind names more than 1 place */
 	private static boolean namesOnePlace(PathToken step) {
 		return switch (step) {
 			case PropertyPathToken names -> names.singlePropertyCase();

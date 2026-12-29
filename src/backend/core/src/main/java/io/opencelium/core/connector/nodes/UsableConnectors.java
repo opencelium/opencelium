@@ -40,8 +40,6 @@ public final class UsableConnectors {
 	 * with only {@code view} are not in the result, so the caller cannot tell these 3 cases apart. The result holds
 	 * only connector keys and no other field of a connector. The read is 1 query for all keys.
 	 *
-	 * @param sender        the OpenCelium user who sends the request
-	 * @param connectorKeys the connector keys of the nodes
 	 * @return each key of the list with {@code execute} for the sender; empty when there is none
 	 */
 	public Set<String> keysWithExecute(UserPrincipal sender, Collection<String> connectorKeys) {
@@ -57,12 +55,9 @@ public final class UsableConnectors {
 	 * names among them, because the items of all invokers together can be too large for the memory. The queries hold no
 	 * item name: a name is a part of an expression, and the database can write its queries to its own log.
 	 *
-	 * @param sender               the OpenCelium user who sends the request
-	 * @param itemNamesByConnector the item names in the expressions of the nodes of each connector, by connector key
 	 * @return the given names that are public items, by connector key, for each connector of the map with {@code execute} for
 	 *         the sender; empty names for a connector without a public item among them. A key that no connector of the
 	 *         current tenant has and a connector without {@code execute} are not in the map.
-	 * @throws IllegalStateException when the stored access of an item of an invoker is unreadable
 	 */
 	public Map<String, Set<String>> publicItemsWithExecute(UserPrincipal sender,
 			Map<String, Set<String>> itemNamesByConnector) {

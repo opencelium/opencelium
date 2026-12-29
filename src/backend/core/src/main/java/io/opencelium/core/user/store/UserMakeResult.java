@@ -3,11 +3,7 @@ package io.opencelium.core.user.store;
 /** The result of the make of a local OpenCelium user by an admin. */
 public sealed interface UserMakeResult {
 
-	/**
-	 * The store made the OpenCelium user.
-	 *
-	 * @param user the new OpenCelium user
-	 */
+	/** The store made the OpenCelium user. */
 	record Made(ManagedUser user) implements UserMakeResult {
 
 	}

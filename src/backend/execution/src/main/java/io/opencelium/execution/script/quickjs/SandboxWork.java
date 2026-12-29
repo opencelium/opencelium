@@ -14,8 +14,6 @@ import io.opencelium.execution.path.MemoryBudget.Portion;
  * <p>
  * The memory comes back exactly 1 time. A sandbox that nobody waits for any more still needs its memory until it has really
  * ended, so its thread gives the memory back. Work that no thread started gives it back in {@link #stop()}.
- *
- * @param <T> the type of the result of the sandbox
  */
 final class SandboxWork<T> extends FutureTask<T> {
 
@@ -25,10 +23,6 @@ final class SandboxWork<T> extends FutureTask<T> {
 	/** The one that takes the memory out of this reference gives it back. */
 	private final AtomicReference<Portion> memory = new AtomicReference<>();
 
-	/**
-	 * @param preparation the work of the thread before the sandbox, which is a part of the wait of the caller
-	 * @param sandbox     the work in the sandbox
-	 */
 	SandboxWork(Runnable preparation, Callable<T> sandbox) {
 		this(preparation, sandbox, new CountDownLatch(1));
 	}
@@ -42,23 +36,13 @@ final class SandboxWork<T> extends FutureTask<T> {
 		this.startOrEnd = startOrEnd;
 	}
 
-	/**
-	 * Waits for the memory of the sandbox. The caller calls it before it gives the work to a thread.
-	 *
-	 * @param nanos the longest wait, in nanoseconds; 0 for no wait
-	 * @return {@code false} when the memory was not free in this time
-	 */
+	/** Waits for the memory of the sandbox. The caller calls it before it gives the work to a thread. */
 	boolean getsMemory(MemoryBudget budget, long bytes, long nanos) throws InterruptedException {
 		memory.set(budget.take(bytes, nanos).orElse(null));
 		return memory.get() != null;
 	}
 
-	/**
-	 * Waits for the start of the sandbox on a thread.
-	 *
-	 * @param nanos the longest wait, in nanoseconds
-	 * @return {@code false} when no thread was free in this time; {@code true} also for work that ended without a start
-	 */
+	/** Waits for the start of the sandbox on a thread. */
 	boolean startsOrEnds(long nanos) throws InterruptedException {
 		return startOrEnd.await(nanos, TimeUnit.NANOSECONDS);
 	}

@@ -59,7 +59,6 @@ final class InvokerStructure {
 	}
 
 	/**
-	 * @param root the root element of a file that is safe and well-formed XML
 	 * @return the errors of the structure, at most {@value CheckResult#MAX_ERRORS}; empty when the structure is correct
 	 */
 	List<CheckError> examine(XmlElement root) {

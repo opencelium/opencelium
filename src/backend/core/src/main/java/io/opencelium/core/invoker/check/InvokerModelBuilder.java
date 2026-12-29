@@ -41,10 +41,6 @@ final class InvokerModelBuilder {
 	private InvokerModelBuilder() {
 	}
 
-	/**
-	 * @param root the root element of a file whose structure is correct
-	 * @return the invoker model of the file with the origin of each of its records
-	 */
 	static LocatedInvoker build(XmlElement root) {
 		InvokerModelBuilder builder = new InvokerModelBuilder();
 		Invoker invoker = builder.invoker(root);

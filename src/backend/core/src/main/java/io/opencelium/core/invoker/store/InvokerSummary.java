@@ -10,14 +10,10 @@ import io.opencelium.common.acl.AccessRule;
  * the list shows. The text of the value shows no invoker name, description or tag, because a log line can show it and
  * these texts can hold a value of the file.
  *
- * @param key         the invoker key
- * @param name        the invoker name
- * @param rule        the ID of the owner of the invoker and the ACL entries of the invoker
  * @param description the description of the invoker, or {@code null} when the invoker has none; of a longer one the
  *                    first {@value #MAX_DESCRIPTION_LENGTH} characters and then {@code …}
  * @param tags        the first {@value #MAX_TAGS} tags of the invoker, with the first {@value #MAX_TAG_LENGTH}
  *                    characters of each; empty when the invoker has none
- * @param operations  the number of operations of the invoker; the authentication steps are not operations
  */
 record InvokerSummary(String key, String name, AccessRule rule, String description, List<String> tags,
 		int operations) {

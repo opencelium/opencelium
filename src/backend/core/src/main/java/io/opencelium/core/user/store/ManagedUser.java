@@ -7,13 +7,9 @@ import java.util.Set;
  * An OpenCelium user of the current tenant as an admin manages it: the data of the user document that an admin sees,
  * and no password hash, no link of an IdP or of an LDAP directory and no secret reference of TOTP.
  *
- * @param id            the user ID
- * @param username      the username
  * @param email         the email in lower case, or {@code null} when the user has none
  * @param roles         the roles of the user; empty for a user without a role
  * @param locked        whether the user starts no session: it is locked, or a delete of it is running or stopped
- * @param totpOn        whether the user confirmed a TOTP setup: false without TOTP data and during an unconfirmed setup
- * @param loginStrategy the login strategy of the user
  */
 public record ManagedUser(String id, String username, String email, Set<String> roles, boolean locked, boolean totpOn,
 		LoginStrategy loginStrategy) {

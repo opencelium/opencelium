@@ -34,8 +34,6 @@ import java.util.function.Function;
  * placeholders of a text that can also hold other braces, for example a header of a node of a workflow. The static
  * {@link #endOfItemName(String, int)} finds the end of 1 item name, for a reader of a text in which a placeholder is only
  * a part.
- *
- * @param text the text as the file gives it
  */
 public record PlaceholderText(String text) {
 
@@ -86,13 +84,6 @@ public record PlaceholderText(String text) {
 	 * Examines a text with 1 scan, in 1 pass over the text: it builds no list and throws no exception. It stops at the
 	 * first incorrect placeholder and at the start of the first step reference, and else it goes to the end of the
 	 * text, because a later placeholder can still be incorrect, and an incorrect placeholder decides the result.
-	 *
-	 * @param text      a text of an invoker file
-	 * @param itemNames the names of the items of the config
-	 * @return {@link Outcome#INCORRECT_PLACEHOLDER} when a placeholder before the first step reference is incorrect,
-	 *         else {@link Outcome#STEP_REFERENCE} when the text has a step reference, else
-	 *         {@link Outcome#UNKNOWN_ITEM} when a placeholder names an item that {@code itemNames} lacks, else
-	 *         {@link Outcome#CORRECT}
 	 */
 	public static Outcome examine(String text, Set<String> itemNames) {
 		Objects.requireNonNull(itemNames, "itemNames");
@@ -100,7 +91,6 @@ public record PlaceholderText(String text) {
 	}
 
 	/**
-	 * @param name a text that a placeholder can hold between its braces
 	 * @return {@code true} when the text is an item name: it is not empty, has no brace and no white space character,
 	 *         and does not start with {@code #}. A white space character is a space, a tab, a line break, a no-break
 	 *         space or any other character that Unicode counts as white space.
@@ -113,9 +103,6 @@ public record PlaceholderText(String text) {
 	 * The form of a text that stands for 1 value, for example for a number: an opening brace, characters without a
 	 * brace, and a closing brace, and nothing around them. The characters between the braces are not examined, so an
 	 * incorrect item name is also of this form, and the constructor of this record gives the error for it.
-	 *
-	 * @param text a text without spaces around it
-	 * @return {@code true} when the text has the form of 1 placeholder
 	 */
 	static boolean isOnePlaceholderForm(String text) {
 		int last = text.length() - 1;
@@ -139,10 +126,6 @@ public record PlaceholderText(String text) {
 	 * {@link Outcome#UNKNOWN_ITEM} for it. For another text the method throws an {@link IllegalArgumentException} whose
 	 * message holds no part of the text. The reader stops at the first incorrect placeholder or at the start of the
 	 * first step reference, so the action can already have got the names of the placeholders before it.
-	 *
-	 * @param text   a text of an invoker file
-	 * @param action the action that gets the item name of each placeholder
-	 * @throws IllegalArgumentException when the text has an incorrect placeholder or a step reference
 	 */
 	public static void forEachName(String text, Consumer<String> action) {
 		Objects.requireNonNull(text, "text");
@@ -160,12 +143,8 @@ public record PlaceholderText(String text) {
 	 * gives that character, a backslash before another character stays, and the replacement of a placeholder is not
 	 * read again, so a brace in a value is plain text.
 	 *
-	 * @param text        a text of an invoker file
 	 * @param replacement gives the text for the item name of a placeholder; it is called once for each placeholder, in
 	 *                    the order of the text, and it must not give {@code null}
-	 * @return the text with the replacements
-	 * @throws IllegalArgumentException when the text has an incorrect placeholder or a step reference; the message
-	 *                                  holds no part of the text
 	 * @throws NullPointerException     when the replacement gives {@code null}
 	 */
 	public static String replacePlaceholders(String text, Function<String, String> replacement) {
@@ -183,9 +162,6 @@ public record PlaceholderText(String text) {
 	 * The text without its escapes, for example the default value of a public item as a connector keeps it. A
 	 * backslash before an opening brace or a colon gives that character. A backslash before another character, and a
 	 * backslash at the end, are plain text and stay. The reader goes from left to right, as {@link #examine} does.
-	 *
-	 * @param text a text of an invoker file
-	 * @return the text with each escaped character in place of its escape
 	 */
 	public static String withoutEscapes(String text) {
 		Objects.requireNonNull(text, "text");
@@ -212,7 +188,6 @@ public record PlaceholderText(String text) {
 	 * the reader goes past that brace and continues. Each other rule is the one of {@link #examine(String, Set)}, also
 	 * the rule of an escape. The reader goes from left to right and reads each character a fixed number of times.
 	 *
-	 * @param text a text that can hold placeholders
 	 * @return the index of each character of each placeholder, with its 2 braces; empty when the text has no
 	 *         placeholder
 	 */
@@ -243,8 +218,6 @@ public record PlaceholderText(String text) {
 	 * Finds the end of 1 item name, for a reader of a text in which a placeholder is only a part. A correct placeholder
 	 * has its closing brace there, and an incorrect one has its first incorrect character there.
 	 *
-	 * @param text  a text with a placeholder
-	 * @param start the index after the opening brace of the placeholder
 	 * @return the index of the first character that an item name cannot have there: a brace, a white space character as
 	 *         {@link #isItemName(String)} describes it, or a {@code #} at the start; the length of the text when it has
 	 *         none. It is the start when no item name starts there.
@@ -325,20 +298,11 @@ public record PlaceholderText(String text) {
 		return outcome;
 	}
 
-	/**
-	 * The text that {@link #scan} builds.
-	 *
-	 * @param text   the text so far
-	 * @param values gives the replacement of a placeholder by its item name
-	 */
+	/** The text that {@link #scan} builds. */
 	private record Replacing(StringBuilder text, Function<String, String> values) {
 
 	}
 
-	/**
-	 * @return the index of the closing brace of the placeholder that opens at the index; -1 when the text has no
-	 *         closing brace after it, or has an opening brace before the closing brace
-	 */
 	private static int closingBrace(String text, int open) {
 		for (int i = open + 1; i < text.length(); i++) {
 			char character = text.charAt(i);
@@ -357,10 +321,6 @@ public record PlaceholderText(String text) {
 		return from < to && endOfItemName(text, from, to) == to;
 	}
 
-	/**
-	 * @return the index of the first character, from the index {@code from}, that an item name cannot have there;
-	 *         {@code to} when no character before it is incorrect
-	 */
 	private static int endOfItemName(String text, int from, int to) {
 		if (from < to && text.charAt(from) == RESERVED_START) {
 			return from;

@@ -32,9 +32,6 @@ final class RecoveryCodeLookup {
 	 * The secret reference of the unused recovery code of the user that is the code. Core compares the code with each
 	 * unused recovery code, without a stop at a match, so that the time does not show the place of a match. The
 	 * recovery code is a random value and no key, so {@link MessageDigest#isEqual} compares the bytes in constant time.
-	 *
-	 * @param user the user with TOTP on, as the caller read it
-	 * @param code the code of the request, a text of the form of a recovery code
 	 */
 	Optional<SecretReference> unusedRecoveryCode(UserAccount user, String code) {
 		byte[] given = code.getBytes(StandardCharsets.US_ASCII);

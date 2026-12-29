@@ -15,11 +15,6 @@ sealed interface UploadResult {
 	/**
 	 * Core keeps a new invoker.
 	 *
-	 * @param file      the name of the invoker file
-	 * @param key       the invoker key of the new invoker
-	 * @param name      the invoker name of the new invoker; it differs from the name in the file when the owner used the
-	 *                  name already
-	 * @param converted {@code true} when the file is an old invoker file that core converted
 	 * @param warnings  what core changed in the file, in the order of the changes: the conversion warnings, then the
 	 *                  warning about the invoker name; empty when core changed nothing
 	 */
@@ -40,10 +35,6 @@ sealed interface UploadResult {
 	/**
 	 * Core replaced the parts of an invoker of the owner with the parts of the file. The invoker keeps its invoker key.
 	 *
-	 * @param file      the name of the invoker file
-	 * @param key       the invoker key of the replaced invoker
-	 * @param name      the invoker name of the file, which is now the invoker name of the invoker
-	 * @param converted {@code true} when the file is an old invoker file that core converted
 	 * @param warnings  the conversion warnings; empty when core did not convert the file or changed nothing
 	 */
 	record Replaced(String file, String key, String name, boolean converted, List<InvokerWarning> warnings)
@@ -63,10 +54,7 @@ sealed interface UploadResult {
 	/**
 	 * Core keeps nothing, because the check found errors in the file.
 	 *
-	 * @param file      the name of the invoker file
-	 * @param converted {@code true} when the file is an old invoker file that core converted
 	 * @param warnings  the conversion warnings; empty when core did not convert the file or changed nothing
-	 * @param errors    the errors of the file, in the order of the file
 	 */
 	record Invalid(String file, boolean converted, List<InvokerWarning> warnings, List<CheckError> errors)
 			implements UploadResult {

@@ -186,10 +186,6 @@ final class SessionController {
 		return (Jwt) login.getCredentials();
 	}
 
-	/**
-	 * @param loginVerifier the login verifier of the HTTP client that started the login, of the form
-	 *                      {@value SessionController#LOGIN_VERIFIER_FORM}. {@link #toString()} does not show it.
-	 */
 	@Schema(description = "The login verifier of the exchange of a login code.")
 	record ExchangeRequest(
 			@Schema(description = "The login verifier of the HTTP client that started the OIDC login. Core compares"
@@ -205,7 +201,6 @@ final class SessionController {
 
 	/**
 	 * @param email  the email in lower case, or {@code null} when the user has none
-	 * @param totpOn whether the user confirmed a TOTP setup: false without TOTP data and during an unconfirmed setup
 	 * @param icon   the fingerprint of the icon of the user, or {@code null} without an icon; the body holds the field
 	 *               in both cases
 	 */

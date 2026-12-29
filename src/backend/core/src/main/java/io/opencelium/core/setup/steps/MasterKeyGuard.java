@@ -39,25 +39,13 @@ public final class MasterKeyGuard {
 		this(new MongoStartupPing()::check, WrappedDekProbe::existsAny);
 	}
 
-	/**
-	 * @param ping             the cause why MongoDB at a connection cannot be used; empty when it answers
-	 * @param wrappedDeksExist whether the database of a connection holds encrypted data keys
-	 */
+	/** @param ping             the cause why MongoDB at a connection cannot be used; empty when it answers */
 	public MasterKeyGuard(Function<MongoConnection, Optional<String>> ping,
 			Predicate<MongoConnection> wrappedDeksExist) {
 		this.ping = Objects.requireNonNull(ping, "ping");
 		this.wrappedDeksExist = Objects.requireNonNull(wrappedDeksExist, "wrappedDeksExist");
 	}
 
-	/**
-	 * @param connection  the MongoDB connection that the MongoDB step chose
-	 * @param dataDir     the data directory that the data directory step chose
-	 * @param environment the environment variables of the setup, which the start reads too
-	 * @return whether the database holds encrypted data keys; then a master key is found, and the step must not
-	 *         offer to generate one
-	 * @throws SetupFailedException with exit code 1 when the database does not answer, and when it holds encrypted
-	 *                              data keys but no master key is found, or a found master key is in a bad form
-	 */
 	public boolean run(MongoConnection connection, Path dataDir, EnvironmentSnapshot environment) {
 		ping.apply(connection).ifPresent(cause -> {
 			throw unreadable(connection, cause);

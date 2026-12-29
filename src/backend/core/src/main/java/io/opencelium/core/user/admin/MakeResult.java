@@ -8,7 +8,6 @@ sealed interface MakeResult {
 	/**
 	 * Core made the OpenCelium user.
 	 *
-	 * @param user     the user data of the new OpenCelium user
 	 * @param password the generated password of the new OpenCelium user, which only the response of the make shows. The
 	 *                 caller zeroes it after the response.
 	 */
@@ -16,11 +15,7 @@ sealed interface MakeResult {
 
 	}
 
-	/**
-	 * A field of the make breaks a rule. Core made no OpenCelium user.
-	 *
-	 * @param errors each field that breaks a rule, in the order username, email, roles
-	 */
+	/** A field of the make breaks a rule. Core made no OpenCelium user. */
 	record Invalid(List<FieldError> errors) implements MakeResult {
 
 		public Invalid {

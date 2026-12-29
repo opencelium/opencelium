@@ -22,10 +22,6 @@ final class SessionAuthentication {
 		this.signature = signature;
 	}
 
-	/**
-	 * @return the provider of the session JWT: the principal has the roles of the token, and each role is an authority
-	 *         of the access control
-	 */
 	AuthenticationProvider sessionJwts() {
 		var provider = new JwtAuthenticationProvider(
 				signature.decoder(SessionTokens.SESSION_JWT_TYPE, SessionTokens.ISSUER));
@@ -33,10 +29,6 @@ final class SessionAuthentication {
 		return provider;
 	}
 
-	/**
-	 * @return the provider of the refresh token: the principal has no roles, and the credentials are the refresh token,
-	 *         which the refresh and the logout give to the session service
-	 */
 	AuthenticationProvider refreshTokens() {
 		var provider = new JwtAuthenticationProvider(
 				signature.decoder(SessionTokens.REFRESH_TOKEN_TYPE, SessionTokens.ISSUER));
@@ -44,10 +36,6 @@ final class SessionAuthentication {
 		return provider;
 	}
 
-	/**
-	 * @return the provider of the login code: the principal has no roles, and the credentials are the login code, which
-	 *         the exchange gives to the session service
-	 */
 	AuthenticationProvider loginCodes() {
 		var provider = new JwtAuthenticationProvider(
 				signature.decoder(LoginCodes.LOGIN_CODE_TYPE, SessionTokens.ISSUER));

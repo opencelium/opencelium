@@ -37,8 +37,6 @@ final class JsonFormMerge {
 	}
 
 	/**
-	 * @param jsonForm the fields of the JSON object of the stored invoker
-	 * @param body     the fields of the JSON object of the {@code PATCH} body
 	 * @return the JSON form with the parts of the body, as a JSON object body whose text hides each value; nothing when
 	 *         the body has another field than the 5 parts, or {@code null} for the name, which an invoker must have
 	 */
@@ -61,11 +59,6 @@ final class JsonFormMerge {
 	/**
 	 * A body without the field {@code id}, or with {@code null} for it, gives no other operation ID: the merged JSON
 	 * form has the operation without an ID, and the check gives the error at its JSONPath.
-	 *
-	 * @param jsonForm    the fields of the JSON object of the stored invoker
-	 * @param operationId the operation ID of the path
-	 * @param operation   the fields of the JSON object of the body, the JSON form of 1 operation
-	 * @return the JSON form with the body as the operation, or the reason why the body cannot replace an operation
 	 */
 	static OperationMerge replaceOperation(Map<String, Object> jsonForm, String operationId,
 			Map<String, Object> operation) {

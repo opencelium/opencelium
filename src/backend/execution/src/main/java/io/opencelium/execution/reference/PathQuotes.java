@@ -17,7 +17,6 @@ final class PathQuotes {
 
 	private int openBrackets;
 
-	/** @return {@code true} when the next character of the path is in a quoted text or is a quote of it */
 	boolean next(char character) {
 		if (quote != 0) {
 			if (escaped) {

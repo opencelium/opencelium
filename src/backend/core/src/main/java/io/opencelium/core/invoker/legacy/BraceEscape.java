@@ -20,18 +20,11 @@ final class BraceEscape {
 	private BraceEscape() {
 	}
 
-	/**
-	 * @param text      a text of the old file
-	 * @param itemNames the names of the items of the old file
-	 * @return the text with each placeholder of an item as it is and each other <code>{</code> as <code>\{</code>
-	 */
 	static String escaped(String text, Set<String> itemNames) {
 		return escaped(text, itemNames, UnaryOperator.identity());
 	}
 
 	/**
-	 * @param text      a text of the old file
-	 * @param itemNames the names of the items of the old file
 	 * @param plain     changes each part of the text that stands between the placeholders, for example it decodes it; a
 	 *                  placeholder is read in the old text and never in the changed one. A {@code null} result means that
 	 *                  the part cannot be changed.
@@ -59,10 +52,6 @@ final class BraceEscape {
 		return appendPlain(escaped, text.substring(plainStart), plain) ? escaped.toString() : null;
 	}
 
-	/**
-	 * @return the index of the closing brace of the placeholder that opens at the index; -1 when the text has no closing
-	 *         brace after it, or has an opening brace before the closing brace
-	 */
 	static int closingBrace(String text, int open) {
 		for (int i = open + 1; i < text.length(); i++) {
 			char character = text.charAt(i);

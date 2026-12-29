@@ -22,7 +22,6 @@ public final class WorkflowLimitRules {
 	 * each workflow can use the global variable.
 	 *
 	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
-	 * @param errors the list that receives 1 error for a value that breaks a rule
 	 * @return each workflow key 1 time, in the order of its first place in the value; {@code null} for no workflow limit
 	 *         and when the value breaks a rule
 	 */

@@ -13,7 +13,6 @@ import org.springframework.stereotype.Service;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.authz.Roles;
 import io.opencelium.core.tenant.CurrentTenant;
-import io.opencelium.core.tenant.NoCurrentTenantException;
 import io.opencelium.core.user.RoleMappingLinks;
 import io.opencelium.core.user.UserAccount;
 
@@ -50,11 +49,6 @@ public final class ManagedUsers {
 
 	private final List<RoleMappingLinks> roleMappingLinks;
 
-	/**
-	 * @param roleMappingLinks the implementations of the contract of role mapping, each for the links of its own kind;
-	 *                         the authentication gives 1 for the LDAP links and 1 for the OIDC links in each deployment
-	 *                         mode
-	 */
 	ManagedUsers(UserRepository users, CurrentTenant currentTenant, Clock clock,
 			List<RoleMappingLinks> roleMappingLinks) {
 		this.users = users;
@@ -67,9 +61,6 @@ public final class ManagedUsers {
 	 * Reads the user ID and the username of each OpenCelium user of the current tenant in 1 query, also of a locked
 	 * OpenCelium user and of an OpenCelium user without a password, and nothing else of the users. An OpenCelium user of
 	 * another tenant is not in the result.
-	 *
-	 * @return the OpenCelium users of the current tenant, in no defined order
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	public List<NamedUser> readNamed() {
 		return users.findAllNamed();
@@ -78,9 +69,6 @@ public final class ManagedUsers {
 	/**
 	 * Reads each OpenCelium user of the current tenant, also a locked one and one without a password. An OpenCelium user
 	 * of another tenant is not in the result.
-	 *
-	 * @return the OpenCelium users of the current tenant, in no defined order
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	public List<ManagedUser> readAll() {
 		return users.findAll().stream().map(ManagedUser::of).toList();
@@ -96,9 +84,6 @@ public final class ManagedUsers {
 	 * 2 makes at the same time can pass the check with the same username or the same email. The unique indexes of the
 	 * users refuse the second, and the make then checks again, so that it reports the value in use and never fails with
 	 * the error of the index. The index error holds the value, so the make does not write it anywhere.
-	 *
-	 * @return the new user, or the value that another user has already
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	public UserMakeResult make(NewUser user) {
 		String email = UserDocument.lowerCaseEmail(user.email());
@@ -147,10 +132,6 @@ public final class ManagedUsers {
 	 * whose role mapping exists, gets its roles from each login. A change with roles that differ from the stored roles, as
 	 * a set, gives {@link UserChangeResult.RolesSetByLogin} and writes nothing. Roles that equal the stored roles are no
 	 * change of the roles, so the store writes the other fields of the change.
-	 *
-	 * @param id the user ID of the OpenCelium user; a text that is no user ID of the current tenant gives
-	 *           {@link UserChangeResult.NotFound}
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	public UserChangeResult change(String id, UserChange change) {
 		if (change.isEmpty()) {
@@ -211,11 +192,6 @@ public final class ManagedUsers {
 	 * the user before the write back, and writes 1 warning to the application log. The warning names the cause that the
 	 * caller gives, which holds the user ID, says what the undo did, and holds no other data of the user. The classes of
 	 * the store that write the roles at a login use it, so that the rule has 1 place.
-	 *
-	 * @param before  the user as it was before the write
-	 * @param written the change that the write made
-	 * @param cause   the start of the warning: what the write was, with the user ID
-	 * @return {@code true} when the rule refused the write and the store undid it as far as it can
 	 */
 	boolean undoWhenLastAdminLeft(UserDocument before, UserChange written, String cause) {
 		UserDocument after = before.changedBy(written);
@@ -247,11 +223,6 @@ public final class ManagedUsers {
 	 * hash and no link to an LDAP directory or to an IdP; the update applies only to such a user, so that a link that
 	 * another write adds in between never gets a password. The store does not end the sessions of the user: the caller
 	 * does that after this write.
-	 *
-	 * @param id           the user ID of the OpenCelium user; a text that is no user ID of the current tenant gives
-	 *                     {@link UserPasswordResult.NotFound}
-	 * @param passwordHash the new password hash in the format of the password encoder
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	public UserPasswordResult replacePassword(String id, String passwordHash) {
 		Optional<UserDocument> before = users.replacePasswordHashIfLocal(id, passwordHash);
@@ -268,10 +239,6 @@ public final class ManagedUsers {
 	 * login uses a recovery code or a setup starts at the same time. The store deletes no secret: the caller does that
 	 * after this write, so that a failed delete leaves a secret without a reference and never a reference without a
 	 * secret.
-	 *
-	 * @param id the user ID of the OpenCelium user; a text that is no user ID of the current tenant gives
-	 *           {@link UserTotpResult.NotFound}
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	public UserTotpResult removeTotp(String id) {
 		Optional<UserDocument> before = users.unsetTotp(id);
@@ -286,9 +253,7 @@ public final class ManagedUsers {
 	 * delete mark, and nothing else of the user. The user ID of the result is the one that the user document holds, which
 	 * can differ in letter case from the text that the caller gave.
 	 *
-	 * @param id the text of a user ID; a text that is no user ID of the current tenant gives no user
 	 * @return the OpenCelium user; nothing when the current tenant has no OpenCelium user with this ID
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	public Optional<NamedUser> findNamed(String id) {
 		return users.findNamedById(id);
@@ -298,10 +263,8 @@ public final class ManagedUsers {
 	 * Reads the user ID and the username of 1 OpenCelium user of the current tenant, like {@link #findNamed}, but an
 	 * OpenCelium user with a delete mark counts as a deleted user and is not found.
 	 *
-	 * @param id the text of a user ID; a text that is no user ID of the current tenant gives no user
 	 * @return the OpenCelium user; nothing when the current tenant has no OpenCelium user with this ID, or the user has a
 	 *         delete mark
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	public Optional<NamedUser> findNamedWithoutDeleteMark(String id) {
 		return users.findNamedWithoutDeleteMarkById(id);
@@ -313,12 +276,6 @@ public final class ManagedUsers {
 	 * setup, and as a locked OpenCelium user for a login and for the last admin rule. An OpenCelium user that has the mark
 	 * keeps it, so that a delete that stopped stays visible and a refusal of this delete cannot remove a mark that it did
 	 * not put. A delete that goes on takes the mark with {@link #claimDeleteMark}.
-	 *
-	 * @param id       the user ID of the OpenCelium user, as {@link #findNamed} gives it
-	 * @param senderId the user ID of the OpenCelium user that deletes the user
-	 * @return {@code true} when this call put the mark; {@code false} when the user has the mark already, or the user
-	 *         does not exist
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	public boolean markDeleted(String id, String senderId) {
 		return users.putDeleteMark(id, senderId) == 1;
@@ -330,10 +287,6 @@ public final class ManagedUsers {
 	 * 2 deletes of the same user can share 1 mark, and the refusal of the delete that put the mark must not remove it
 	 * while the other delete removes the data. After this call that refusal finds another user ID in the mark and removes
 	 * nothing. An OpenCelium user that does not exist is no error.
-	 *
-	 * @param id       the user ID of the OpenCelium user, as {@link #findNamed} gives it
-	 * @param senderId the user ID of the OpenCelium user that deletes the user
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	public void claimDeleteMark(String id, String senderId) {
 		users.setDeleteMark(id, senderId);
@@ -342,10 +295,6 @@ public final class ManagedUsers {
 	/**
 	 * Removes the delete mark that {@link #markDeleted} put for the sender, and writes no other field, so that the user
 	 * document holds exactly the data that it held before the mark. A mark of another sender stays.
-	 *
-	 * @param id       the user ID of the OpenCelium user, as {@link #findNamed} gives it
-	 * @param senderId the user ID that the mark holds
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	public void removeDeleteMark(String id, String senderId) {
 		users.removeDeleteMark(id, senderId);
@@ -355,15 +304,11 @@ public final class ManagedUsers {
 	 * Deletes the user document of an OpenCelium user of the current tenant, with its LDAP link and its OIDC links. The
 	 * caller deletes the other data of the OpenCelium user first, so that a delete that stops leaves the user document
 	 * with its delete mark and a second delete completes it. An OpenCelium user that does not exist is no error.
-	 *
-	 * @param id the user ID of the OpenCelium user, as {@link #findNamed} gives it
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	public void delete(String id) {
 		users.deleteById(id);
 	}
 
-	/** @return the TOTP secret and each unused recovery code of the TOTP data, as the references of their secrets */
 	private static List<SecretReference> secretsOf(UserDocument.Totp totp) {
 		List<SecretReference> secrets = new ArrayList<>(totp.recoveryCodes());
 		if (totp.secret() != null) {
@@ -384,10 +329,6 @@ public final class ManagedUsers {
 	 * write.</li>
 	 * </ul>
 	 * No error of the index leaves here, because it holds the email.
-	 *
-	 * @param written the change that the store wrote
-	 * @param before  the user as it was before that write
-	 * @return the text for the log line that says what the undo did
 	 */
 	private String undo(UserChange written, UserDocument before) {
 		UserChange remaining = written;
@@ -420,10 +361,7 @@ public final class ManagedUsers {
 	 * The database compares usernames case-sensitively, so this method reads the usernames of the tenant and compares
 	 * them in the form in which core keeps an email.
 	 *
-	 * @param users  the repository that holds the users
 	 * @param userId the user ID of the user that gets the email, as the stored user has it; {@code null} for a new user
-	 * @param email  the email in lower case
-	 * @return whether a user other than this one has the text as its email, or as its username
 	 */
 	static boolean heldByAnotherUser(UserRepository users, String userId, String email) {
 		return users.findIdsByUsernameOrEmail(email, email).stream().anyMatch(holder -> !holder.equals(userId))
@@ -435,10 +373,6 @@ public final class ManagedUsers {
 		return !user.isLoginRefused() && user.roles().contains(Roles.ADMIN);
 	}
 
-	/**
-	 * @param username the text that no user may have as its username
-	 * @param email    the text that no user may have as its email, in lower case
-	 */
 	private boolean inUse(String username, String email) {
 		return !users.findIdsByUsernameOrEmail(username, email).isEmpty();
 	}

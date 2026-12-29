@@ -80,13 +80,7 @@ public final class ItemValues {
 	 */
 	private int sequenceBelow;
 
-	/**
-	 * @param connector       the items and the public values of the connector; the access of each item decides where its
-	 *                        value comes from, and the text and the encode of a private item give its value
-	 * @param protectedValues the text of each protected item of the connector, by item name; an item that the connector
-	 *                        lacks takes its text from here
-	 * @param stepValues      the value of each step item, by item name; a step item that it lacks has an empty text
-	 */
+	/** @param stepValues the value of each step item, by item name; a step item that it lacks has an empty text */
 	public ItemValues(SharedConnector connector, Map<String, String> protectedValues, Map<String, String> stepValues) {
 		this(connector, protectedValues, stepValues, RequestLimits.MAX_CHARACTERS);
 	}
@@ -94,8 +88,6 @@ public final class ItemValues {
 	/**
 	 * The values with another limit of the characters. The other parameters are the ones of
 	 * {@link #ItemValues(SharedConnector, Map, Map)}.
-	 *
-	 * @param maxCharacters the most characters that the class counts
 	 */
 	ItemValues(SharedConnector connector, Map<String, String> protectedValues, Map<String, String> stepValues,
 			long maxCharacters) {
@@ -105,15 +97,7 @@ public final class ItemValues {
 		this.maxCharacters = maxCharacters;
 	}
 
-	/**
-	 * @param name the item name of a placeholder
-	 * @return the value of the item; an empty text when the item has none
-	 * @throws ItemLimitException       when a sequence of computed items is longer than the limit, and when the characters
-	 *                                  that the class counts are above the limit
-	 * @throws IllegalArgumentException when the text of a computed item has an incorrect placeholder, or when its
-	 *                                  {@code encode} is not {@code base64}; the message holds no part of a value or of a
-	 *                                  text
-	 */
+	/** @return the value of the item; an empty text when the item has none */
 	public String valueOf(String name) {
 		return counted(textOf(name));
 	}
@@ -121,10 +105,6 @@ public final class ItemValues {
 	/**
 	 * Counts a text that goes into the request: the value that a placeholder gets, or a copy of the value of a path
 	 * parameter, as it goes into the URL. The count is the same for both, and it comes before the text goes anywhere.
-	 *
-	 * @param text the text; it is not changed
-	 * @return the same text
-	 * @throws ItemLimitException when the characters that the class counted, with this text, are above the limit
 	 */
 	String counted(String text) {
 		characters += text.length();
@@ -207,8 +187,6 @@ public final class ItemValues {
 	 *
 	 * @param value    the value; the step value of a step item, empty for a step item without one and for an item
 	 *                 without a text
-	 * @param sequence the number of computed items in the longest sequence that starts with this item; 0 for a step
-	 *                 item and for an item without a text, which are no computed items
 	 */
 	private record MadeValue(String value, int sequence) {
 

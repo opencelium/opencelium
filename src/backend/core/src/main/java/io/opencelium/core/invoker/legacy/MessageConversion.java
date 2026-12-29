@@ -26,24 +26,12 @@ final class MessageConversion {
 
 	private final ConversionWarnings warnings;
 
-	/**
-	 * @param itemNames the names of the items of the old file
-	 * @param warnings  the collector of the warnings of the file
-	 * @param limit     the count of the bytes that the conversion adds to the XML form
-	 */
 	MessageConversion(Set<String> itemNames, ConversionWarnings warnings, SizeLimit limit) {
 		this.headers = new HeaderConversion(itemNames);
 		this.bodies = new BodyConversion(itemNames, warnings, limit);
 		this.warnings = warnings;
 	}
 
-	/**
-	 * @param old     the old element {@code request}, {@code success} or {@code fail}
-	 * @param oldPath the element path of the old element, in the XPath form
-	 * @param request {@code true} for the old {@code request}, which has no header {@code Content-Type} in the converted
-	 *                invoker when it has no body
-	 * @return the converted headers and body, with the old elements that they replace
-	 */
 	Message convert(XmlElement old, String oldPath, boolean request) {
 		XmlElement oldHeader = old.child(HEADER);
 		XmlElement oldBody = old.child(BODY);
@@ -69,15 +57,11 @@ final class MessageConversion {
 	 */
 	record Message(XmlElement oldHeader, XmlElement headers, XmlElement oldBody, XmlElement body) {
 
-		/** @return {@code true} when the old child element is one that this message converts */
 		boolean replaces(XmlElement child) {
 			return child == oldHeader || child == oldBody;
 		}
 
-		/**
-		 * @param child an old child element that {@link #replaces} accepts
-		 * @return the converted element in its place; {@code null} when the old element gives none
-		 */
+		/** @return the converted element in its place; {@code null} when the old element gives none */
 		XmlElement replacement(XmlElement child) {
 			return child == oldHeader ? headers : body;
 		}

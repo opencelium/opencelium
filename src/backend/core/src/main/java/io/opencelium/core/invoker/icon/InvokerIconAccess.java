@@ -20,10 +20,6 @@ final class InvokerIconAccess implements IconAccess {
 
 	private final InvokerService invokers;
 
-	/**
-	 * @param invokers the invokers of the current tenant, which examine the access level of an OpenCelium user on an
-	 *                 invoker
-	 */
 	InvokerIconAccess(InvokerService invokers) {
 		this.invokers = invokers;
 	}

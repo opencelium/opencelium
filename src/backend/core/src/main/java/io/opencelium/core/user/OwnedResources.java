@@ -2,7 +2,6 @@ package io.opencelium.core.user;
 
 import org.springframework.modulith.NamedInterface;
 
-import io.opencelium.core.tenant.NoCurrentTenantException;
 
 /**
  * The resources that an OpenCelium user owns in a feature above the users, for example the invokers and the
@@ -21,10 +20,6 @@ public interface OwnedResources {
 	 * owner has a resource with the name of a moved resource already, the moved resource gets the name with {@code _}
 	 * and the lowest free number, and only a new name gives a new revision number. A second call with the same 2 user
 	 * IDs completes a call that stopped. The call gives no field of a resource to the user feature.
-	 *
-	 * @param userId     the user ID of the OpenCelium user that the delete removes
-	 * @param newOwnerId the user ID of the new owner, an OpenCelium user of the current tenant
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	void move(String userId, String newOwnerId);
 

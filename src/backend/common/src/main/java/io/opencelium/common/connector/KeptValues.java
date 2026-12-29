@@ -35,8 +35,6 @@ public interface KeptValues {
 	 *
 	 * @param items the names of the step items with a lifetime that the request can use; the implementation gives no
 	 *              value of another item
-	 * @param send  sends the authentication steps that the valid kept values do not make unnecessary
-	 * @param <T>   what the send gives back
 	 * @return what the send gives back, after the implementation kept the values that the send gave to its
 	 *         {@link Keep}, also when a later step of the send failed, because a step that succeeded gave a valid
 	 *         value. The implementation keeps nothing when the send called {@link Keep#drop()} and when it throws an
@@ -86,19 +84,10 @@ public interface KeptValues {
 		};
 	}
 
-	/**
-	 * The code that sends the authentication steps of a request.
-	 *
-	 * @param <T> what the send gives back to its caller
-	 */
+	/** The code that sends the authentication steps of a request. */
 	@FunctionalInterface
 	interface Send<T> {
 
-		/**
-		 * @param kept the valid kept values by item name; only items that {@link KeptValues#use} named
-		 * @param keep takes each value that a sent step gave to an item with a lifetime
-		 * @return what the caller of {@link KeptValues#use} gets
-		 */
 		T send(Map<String, String> kept, Keep keep);
 
 	}
@@ -109,10 +98,6 @@ public interface KeptValues {
 		/**
 		 * Takes a value. The send calls it as soon as the full response of the step is there, because the lifetime of the
 		 * value starts at that time. A call after {@link #drop()} changes nothing.
-		 *
-		 * @param item            the name of the step item
-		 * @param value           the value that the response of the step gave to the item
-		 * @param lifetimeSeconds the number of seconds from now that the value stays valid, from 1 to 2147483647
 		 */
 		void value(String item, String value, int lifetimeSeconds);
 

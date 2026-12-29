@@ -1,27 +1,14 @@
 package io.opencelium.execution.authentication;
 
-/**
- * The end of a run of the authentication steps with a last request of its caller.
- *
- * @param <R> what the last request gives
- */
+/** The end of a run of the authentication steps with a last request of its caller. */
 public sealed interface RunEnd<R> {
 
-	/**
-	 * Each needed step succeeded, and the last request ended the run.
-	 *
-	 * @param result          the result of the last request, also when it was not sent
-	 * @param afterAnotherOne {@code true} when another request of the run went out before
-	 */
+	/** Each needed step succeeded, and the last request ended the run. */
 	record Last<R>(R result, boolean afterAnotherOne) implements RunEnd<R> {
 
 	}
 
-	/**
-	 * An authentication step went out and failed. The run sent no request after it.
-	 *
-	 * @param step the step with its reason
-	 */
+	/** An authentication step went out and failed. The run sent no request after it. */
 	record FailedStep<R>(SentRequest step) implements RunEnd<R> {
 
 	}
@@ -31,8 +18,6 @@ public sealed interface RunEnd<R> {
 	 *
 	 * @param stepId          the ID of the authentication step; {@code null} for the last request, whose address the run
 	 *                        examines before the first request
-	 * @param reason          the reason
-	 * @param afterAnotherOne {@code true} when another request of the run went out before
 	 */
 	record Refused<R>(String stepId, Refusal reason, boolean afterAnotherOne) implements RunEnd<R> {
 

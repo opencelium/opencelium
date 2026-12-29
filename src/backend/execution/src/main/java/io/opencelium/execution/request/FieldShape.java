@@ -26,10 +26,7 @@ final class FieldShape {
 		return Boolean.TRUE.equals(field.required());
 	}
 
-	/**
-	 * @param fields the child fields of an array; {@code null} when there is none
-	 * @return the indexed fields in the order of their indexes
-	 */
+	/** @param fields the child fields of an array; {@code null} when there is none */
 	static List<Field> indexed(List<Field> fields) {
 		if (fields == null) {
 			return List.of();
@@ -40,10 +37,7 @@ final class FieldShape {
 			.toList();
 	}
 
-	/**
-	 * @param fields the child fields of an object or of the body; {@code null} when there is none
-	 * @return the fields with a name whose type is no object and no array, in the order of the file
-	 */
+	/** @param fields the child fields of an object or of the body; {@code null} when there is none */
 	static List<Field> namedScalars(List<Field> fields) {
 		if (fields == null) {
 			return List.of();

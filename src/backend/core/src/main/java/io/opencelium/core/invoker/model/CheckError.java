@@ -9,11 +9,9 @@ package io.opencelium.core.invoker.model;
  * @param path the element path of the error in the XPath form, for example {@code /invoker/name}: for a syntax
  *             error the innermost element that is open at the error. {@code null} for an error where no element is
  *             open, for example a document type definition before the root element, or a second root element
- * @param code the error code
  */
 public record CheckError(Integer line, String path, CheckErrorCode code) {
 
-	/** @return an error about the whole file, without a line number and without an element path */
 	public static CheckError ofFile(CheckErrorCode code) {
 		return new CheckError(null, null, code);
 	}

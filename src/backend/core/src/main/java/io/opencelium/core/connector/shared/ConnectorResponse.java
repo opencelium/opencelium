@@ -11,19 +11,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * without a value: {@code description} is {@code null} then, and {@code missing} and {@code addresses} are an empty
  * array. The revision number is not in the body: the header {@code ETag} gives it.
  *
- * @param key                 the connector key
- * @param name                the connector name
  * @param description         the description, or {@code null}
- * @param invoker             the invoker key
- * @param timeoutSeconds      the time limit of 1 request to the external system, in seconds
- * @param tlsCertificateCheck {@code false} when the connector does not check the TLS certificate
- * @param proxy               the proxy of the connector, with {@code ****} in place of a kept proxy password
  * @param owner               the username of the owner, or {@code null} when the owner does not exist any more
- * @param values              each stored value by item name, with {@code ****} for a protected item
  * @param missing             the name of each required item without a value
- * @param addresses           the accepted addresses of the connector, each as {@code scheme://host:port}
- * @param test                the result of the last test of the connector
- * @param session             the connector session of the connector
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(name = "Connector", description = "The read form of a connector. Each field is in the body, also a field"

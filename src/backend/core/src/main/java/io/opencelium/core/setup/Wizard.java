@@ -69,7 +69,6 @@ public final class Wizard {
 	private volatile boolean written;
 
 	/**
-	 * @param values  where the steps get their values
 	 * @param start   starts the application once the files are written, with the entries of the env file: this
 	 *                process does not have them in its environment
 	 * @param version the product version for the banner; empty when unknown
@@ -79,9 +78,6 @@ public final class Wizard {
 		this(prompter, values, steps, start, version, Wizard::portListensOnThisHost);
 	}
 
-	/**
-	 * @param portListens whether the application answers on a port of this host, after the start
-	 */
 	public Wizard(Prompter prompter, ValueSource values, List<SetupStep> steps,
 			Consumer<SequencedMap<String, String>> start, Optional<String> version, IntPredicate portListens) {
 		this.prompter = Objects.requireNonNull(prompter, "prompter");
@@ -104,7 +100,6 @@ public final class Wizard {
 	}
 
 	/**
-	 * @param reason why the wizard runs, in the words of the launch decision; the banner starts with it
 	 * @return the exit code when the process must end: 0 after a cancel, and when no step planned a file. Empty when
 	 * the application started.
 	 * @throws SetupFailedException with exit code 1 after a missing or bad value in batch mode, a bad value or a

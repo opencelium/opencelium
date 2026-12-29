@@ -7,7 +7,6 @@ package io.opencelium.core.invoker.model;
  * @param line the line number of the changed part in the file, from 1; {@code null} for a warning about the whole file
  * @param path the element path of the changed part in the XPath form, for example {@code /invoker/icon};
  *             {@code null} for a warning about the whole file
- * @param code the warning code
  */
 public record InvokerWarning(Integer line, String path, WarningCode code) {
 

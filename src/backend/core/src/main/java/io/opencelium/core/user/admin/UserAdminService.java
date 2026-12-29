@@ -18,7 +18,6 @@ import io.opencelium.core.authz.Roles;
 import io.opencelium.core.authz.StoredTenantAdmin;
 import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.icon.SubjectIconService;
-import io.opencelium.core.tenant.NoCurrentTenantException;
 import io.opencelium.core.user.EmailForm;
 import io.opencelium.core.user.UserSessions;
 import io.opencelium.core.user.store.ManagedUser;
@@ -78,10 +77,6 @@ final class UserAdminService {
 	/**
 	 * Reads the user data of each OpenCelium user of the current tenant with 1 query, and the icon fingerprints with 1
 	 * more. An admin sees each OpenCelium user of the tenant, also a locked one and one without a password.
-	 *
-	 * @return 1 item for each OpenCelium user of the current tenant, sorted by username for the screens; the order is
-	 *         not part of the contract of the endpoint
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	List<UserData> list() {
 		List<ManagedUser> all = users.readAll();
@@ -96,12 +91,6 @@ final class UserAdminService {
 	 * email. The service holds the password only as its characters, and core keeps only its hash. The service zeroes the
 	 * characters when it makes no user, also when the make fails; the caller of a made user zeroes them after the
 	 * response.
-	 *
-	 * @param adminId the user ID of the admin who makes the OpenCelium user, for the log line
-	 * @throws NoCurrentTenantException when no tenant is current
-	 * @throws org.springframework.security.access.AccessDeniedException when the stored sender is locked now or has no
-	 *                                  role {@code ADMIN} any more; the refusal of a sender that is deleted now is the
-	 *                                  one of {@link StoredTenantAdmin#require}
 	 */
 	MakeResult make(String adminId, MakeCommand command) {
 		List<FieldError> errors = new ArrayList<>();
@@ -148,11 +137,6 @@ final class UserAdminService {
 	 * so that a second lock ends the sessions when the end of the first one failed. When the end fails, the user keeps the
 	 * lock, and the next refresh of the user stops, because a refresh refuses a locked user. A changed role applies to the
 	 * session JWT of the user at its next refresh.
-	 *
-	 * @param adminId the user ID of the admin who makes the change, for the log line
-	 * @param userId  the user ID of the OpenCelium user to change, also a text that is no user ID
-	 * @throws NoCurrentTenantException when no tenant is current
-	 * @throws org.springframework.security.access.AccessDeniedException as for {@link #make}
 	 */
 	ChangeResult change(String adminId, String userId, ChangeCommand command) {
 		List<FieldError> errors = new ArrayList<>();
@@ -193,10 +177,6 @@ final class UserAdminService {
 	 * When the end of the sessions fails, the user keeps its new password, the service writes a warning, and the failure
 	 * leaves the service, so that the admin sees that the sessions are still open and resets the password again. No
 	 * response shows the generated password of the failed reset.
-	 *
-	 * @param adminId the user ID of the admin who resets the password, for the log line
-	 * @param userId  the user ID of the OpenCelium user, also a text that is no user ID
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	PasswordResetResult resetPassword(String adminId, String userId) {
 		GeneratedPassword password = GeneratedPassword.generate(random);
@@ -233,11 +213,8 @@ final class UserAdminService {
 	 * secret reference, and the ciphertext stays without a reference. An OpenCelium user without TOTP data stays as it
 	 * is, and the service writes no log line for it. The reset ends no session.
 	 *
-	 * @param adminId the user ID of the admin who resets the TOTP data, for the log line
-	 * @param userId  the user ID of the OpenCelium user, also a text that is no user ID
 	 * @return {@code true} when the OpenCelium user exists and has no TOTP data any more: core removed them, or the
 	 *         OpenCelium user had none; {@code false} when the current tenant has no OpenCelium user with the user ID
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	boolean resetTotp(String adminId, String userId) {
 		return switch (users.removeTotp(userId)) {

@@ -57,7 +57,6 @@ final class SigningKeyLoader implements SmartInitializingSingleton, AutoCloseabl
 
 	private volatile SigningKey signingKey;
 
-	/** @param mongo the template of the database that the yml file names */
 	SigningKeyLoader(MongoTemplate mongo, DekWrapper wrapper, SigningKeyCipher cipher, RootKey rootKey,
 			KeyStartupCanary canary, DekAccess dekAccess, Clock clock) {
 		this.mongo = mongo;
@@ -103,7 +102,6 @@ final class SigningKeyLoader implements SmartInitializingSingleton, AutoCloseabl
 	 * Reads the system data key and the newest signing key, and generates and stores each one that does not exist.
 	 *
 	 * @return a new in-memory copy of the stored signing key; the caller closes it
-	 * @throws KeyStartupException when a stored key does not decrypt or is damaged
 	 */
 	SigningKey load() {
 		createIndexes();

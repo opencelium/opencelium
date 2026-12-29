@@ -48,7 +48,6 @@ public final class ConnectorProxyRules {
 	 * The connector proxy of a make. A JSON {@code null} or no field gives {@code inherit}.
 	 *
 	 * @param value  the JSON form of the field {@code proxy}; {@code null} for a JSON {@code null} or no field
-	 * @param errors the list that receives the errors of a value that breaks a rule
 	 * @return the connector proxy of the new connector; {@code null} when the value breaks a rule
 	 */
 	public static ProxyChange forMake(Object value, List<FieldError> errors) {
@@ -60,9 +59,6 @@ public final class ConnectorProxyRules {
 	 * with the rule of the kept proxy password against the stored connector proxy. A JSON {@code null} is
 	 * {@code inherit}.
 	 *
-	 * @param value  the JSON form of the field {@code proxy}
-	 * @param stored the connector proxy before the change
-	 * @param errors the list that receives the errors of a value that breaks a rule
 	 * @return the connector proxy after the change; {@code null} when the value breaks a rule
 	 */
 	public static ProxyChange forChange(Object value, ConnectorProxy stored, List<FieldError> errors) {
@@ -75,10 +71,6 @@ public final class ConnectorProxyRules {
 	 * {@code own}, compared exactly. A new proxy username or proxy password at the same proxy URL, and a change to
 	 * {@code none}, give no new proxy a request. A change of an OpenCelium user who is not the owner that sends the
 	 * requests through another proxy must give each kept credential again.
-	 *
-	 * @param stored the connector proxy before the change
-	 * @param after  the connector proxy after the change, as {@link #forChange} accepted it
-	 * @return {@code true} when the requests go through another proxy after the change
 	 */
 	public static boolean sendsThroughAnotherProxy(ConnectorProxy stored, ProxyChange after) {
 		return switch (after.mode()) {

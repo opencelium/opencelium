@@ -12,16 +12,11 @@ import org.springframework.http.ResponseEntity;
  * The JSON form of the read form of 1 global variable, as the body of a response. Each field is in the body, also a
  * field with {@code null}. The revision number is not in the body: the header {@code ETag} gives it.
  *
- * @param key         the global variable key
- * @param name        the name
- * @param value       the value, a JSON value, or the mask for a secret global variable
  * @param description the description, or {@code null}
  * @param workflows   the workflow keys of the workflow limit, or {@code null} when each workflow can use the global
  *                    variable
- * @param secret      {@code true} for a secret global variable
  * @param addresses   the addresses of the secret, or {@code null} for a global variable that is not secret
  * @param owner       the username of the owner, or {@code null} when the owner does not exist any more
- * @param access      the access level of the OpenCelium user who reads, in lower case
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(name = "GlobalVariable", description = "The read form of a global variable. Each field is in the body, also a"
@@ -45,12 +40,6 @@ public record GlobalVariableResponse(@Schema(description = "The global variable 
 		@Schema(description = "The access level of the OpenCelium user who reads: view, execute, edit, delete or"
 				+ " admin.") String access) {
 
-	/**
-	 * @param status   the status code of the response
-	 * @param variable the read form of the global variable
-	 * @return the response with the read form as its body and the revision number as a strong entity tag in the header
-	 *         {@code ETag}
-	 */
 	public static ResponseEntity<GlobalVariableResponse> of(HttpStatus status, GlobalVariableView variable) {
 		// Spring keeps a value that starts and ends with a quote as it is, so the header gets exactly this text.
 		return ResponseEntity.status(status)

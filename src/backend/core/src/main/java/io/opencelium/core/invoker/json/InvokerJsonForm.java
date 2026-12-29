@@ -44,19 +44,10 @@ public final class InvokerJsonForm {
 	private InvokerJsonForm() {
 	}
 
-	/**
-	 * @param invoker the invoker model of a valid file
-	 * @return the fields of the JSON object of the invoker
-	 */
 	public static Map<String, Object> of(Invoker invoker) {
 		return object(invoker);
 	}
 
-	/**
-	 * @param operation an operation of the model of a valid invoker
-	 * @return the fields of the JSON object of the operation, as the JSON form of the invoker has it in the array
-	 *         {@code operations}
-	 */
 	public static Map<String, Object> of(Operation operation) {
 		return object(operation);
 	}
@@ -68,17 +59,11 @@ public final class InvokerJsonForm {
 	 *
 	 * @param jsonForm the fields of the JSON object of an invoker, as a JSON parser gives them: maps, lists, texts,
 	 *                 numbers that are exact decimals, booleans and {@code null}
-	 * @return the root element of the tree
 	 */
 	public static XmlElement read(Map<String, Object> jsonForm) {
 		return InvokerJsonReader.read(InvokerFormat.version1(), jsonForm);
 	}
 
-	/**
-	 * @param elementPath the element path of an error of the check of a tree that {@link #read} made, in the XPath form
-	 * @return the JSONPath of the part in the JSON form, with array indexes from 0, for example
-	 *         {@code $.operations[1].id}
-	 */
 	public static String jsonPath(String elementPath) {
 		return JsonPaths.of(InvokerFormat.version1(), elementPath);
 	}
@@ -86,9 +71,6 @@ public final class InvokerJsonForm {
 	/**
 	 * The error field of an error of the check of a tree that {@link #read} made: the JSONPath of its part in the JSON
 	 * form, and no line, because a JSON form has no lines.
-	 *
-	 * @param error an error of the check of a JSON form
-	 * @return the error field for an error response
 	 */
 	public static ErrorField errorField(CheckError error) {
 		return new ErrorField(null, error.path() == null ? null : jsonPath(error.path()), error.code().code(),

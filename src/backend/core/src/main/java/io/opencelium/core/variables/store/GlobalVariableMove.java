@@ -29,7 +29,6 @@ final class GlobalVariableMove implements OwnedResources {
 
 	private final GlobalVariableRepository variables;
 
-	/** @param variables the global variables of the current tenant */
 	GlobalVariableMove(GlobalVariableRepository variables) {
 		this.variables = variables;
 	}

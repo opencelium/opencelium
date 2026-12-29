@@ -15,9 +15,6 @@ import io.opencelium.core.tenant.TenantDocument;
  *
  * @param id          the global variable key: a random value that is unique in the tenant, does not change and gives no
  *                    access
- * @param owner       the ID of the OpenCelium user who owns the global variable
- * @param name        the name
- * @param nameKey     the name in lower case, the form in which the names of a tenant differ
  * @param value       the value, a JSON value; the database holds it in the stored form of {@link StoredValueForm}, and
  *                    it holds no field for a JSON {@code null} and for a secret global variable
  * @param secretId    the ID of the secret of the tenant that is the value of a secret global variable; {@code null} for
@@ -29,7 +26,6 @@ import io.opencelium.core.tenant.TenantDocument;
  *                    a workflow that was deleted later; {@code null} when each workflow can use it, whose document has no
  *                    such field
  * @param acl         the ACL entries; none while only the owner has access
- * @param revision    the revision number: 1 at the make, and 1 more after each change
  */
 @Document(GlobalVariableDocument.COLLECTION)
 record GlobalVariableDocument(@Id String id, String tenantId, String owner, String name, String nameKey,
@@ -63,21 +59,15 @@ record GlobalVariableDocument(@Id String id, String tenantId, String owner, Stri
 		acl = acl == null ? List.of() : List.copyOf(acl);
 	}
 
-	/**
-	 * @param name a name of a global variable
-	 * @return the name key: the name in lower case without a locale
-	 */
 	static String nameKeyOf(String name) {
 		return name.toLowerCase(Locale.ROOT);
 	}
 
-	/** @return a copy without the value and the ACL entries, for a list that must hold no large value */
 	GlobalVariableDocument withoutValueAndAcl() {
 		return new GlobalVariableDocument(id, tenantId, owner, name, nameKey, null, secretId, addresses, description,
 				workflows, null, revision);
 	}
 
-	/** @return {@code true} for a secret global variable: its value is in the secret storage */
 	boolean hasSecret() {
 		return secretId != null;
 	}

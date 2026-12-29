@@ -38,12 +38,6 @@ final class RequestConversion {
 
 	private final SizeLimit limit;
 
-	/**
-	 * @param itemNames the names of the items of the old file; a set that nobody changes
-	 * @param messages  the conversion of the headers and the bodies
-	 * @param warnings  the collector of the warnings of the file
-	 * @param limit     the count of the bytes that the conversion adds to the XML form
-	 */
 	RequestConversion(Set<String> itemNames, MessageConversion messages, ConversionWarnings warnings,
 			SizeLimit limit) {
 		this.itemNames = itemNames;
@@ -52,11 +46,6 @@ final class RequestConversion {
 		this.limit = limit;
 	}
 
-	/**
-	 * @param old     the old element {@code request}
-	 * @param oldPath the element path of the old request
-	 * @return the element {@code request} of the converted invoker; incomplete when the count passed the size limit
-	 */
 	XmlElement convert(XmlElement old, String oldPath) {
 		XmlElement method = old.child(METHOD);
 		XmlElement endpoint = old.child(ENDPOINT);

@@ -128,11 +128,7 @@ public final class JobMessageForm {
 	private JobMessageForm() {
 	}
 
-	/**
-	 * Writes the JSON text and leaves the stream open.
-	 *
-	 * @throws IOException when the stream refuses the bytes
-	 */
+	/** Writes the JSON text and leaves the stream open. */
 	public static void write(JobMessage message, OutputStream json) throws IOException {
 		JSON.writeValue(json, new Parts(message.run(), message.tenant().value(), message.startedBy(),
 				message.startBefore().toString(),
@@ -169,7 +165,6 @@ public final class JobMessageForm {
 	 *
 	 * @return the job message; nothing when the text is not exactly 1 job message in this form, also when it has a field
 	 *         that the form does not have
-	 * @throws IOException when the stream gives no more bytes because of an error
 	 */
 	public static Optional<JobMessage> read(InputStream json) throws IOException {
 		try {

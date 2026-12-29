@@ -1,11 +1,6 @@
 package io.opencelium.core.connector.values;
 
-/**
- * 1 item that breaks a value rule.
- *
- * @param item    the item name, as the invoker or the body gives it
- * @param problem the rule that the item breaks
- */
+/** 1 item that breaks a value rule. */
 public record ValueError(String item, ValueProblem problem) {
 
 }

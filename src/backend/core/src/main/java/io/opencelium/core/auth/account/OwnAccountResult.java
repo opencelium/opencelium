@@ -11,7 +11,6 @@ sealed interface OwnAccountResult {
 	/**
 	 * Core refused the change: the user document and the sessions stay.
 	 *
-	 * @param refusal why core refused it
 	 * @param reason  the reason for the log, with the ID of the OpenCelium user when core knows it; never a password, an
 	 *                email or a token
 	 */

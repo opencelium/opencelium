@@ -200,14 +200,6 @@ public final class InvokerService implements SharedResource {
 	 * it. The check of an old file reads the setting again for the size of its converted invoker. The files are read
 	 * once, 1 at a time, and the service keeps none of them after its result: the files of a ZIP file are in memory
 	 * 1 at a time.
-	 *
-	 * @param owner   the OpenCelium user who uploads; the owner of each new invoker
-	 * @param files   the invoker files in the order of the upload
-	 * @param replace {@code true} permits a file to replace the invoker of the owner with its name key
-	 * @return 1 result for each file, in the same order
-	 * @throws UploadRefusedException with {@link InvokerError#INVOKER_NAME_CONFLICT} when a file meets other writes of
-	 *                                the invoker that it replaces in {@value #MAX_REPLACE_TRIES} replaces; the invokers
-	 *                                of the files before it stay
 	 */
 	List<UploadResult> upload(UserPrincipal owner, Iterable<InvokerFile> files, boolean replace) {
 		long maxFileBytes = checks.maxFileBytes();
@@ -228,7 +220,6 @@ public final class InvokerService implements SharedResource {
 	 * gives the OpenCelium user, and an invoker without an access level is no item, so that the list never shows an
 	 * invoker that a read refuses. Each item has the fingerprint of the icon of its invoker, or none without an icon.
 	 *
-	 * @param reader the OpenCelium user who lists
 	 * @return the invokers of the list; empty when the OpenCelium user has none
 	 */
 	List<InvokerListItem> list(UserPrincipal reader) {
@@ -242,7 +233,6 @@ public final class InvokerService implements SharedResource {
 	 * lets no other OpenCelium user call it, and the access control would give another user no item for an invoker
 	 * without an access level.
 	 *
-	 * @param reader the tenant admin who lists
 	 * @return the invokers of the current tenant; empty when the tenant has none
 	 */
 	List<InvokerListItem> listAll(UserPrincipal reader) {
@@ -276,13 +266,9 @@ public final class InvokerService implements SharedResource {
 	 * {@code edit} or more, and an OpenCelium user with such an ACL entry for each OpenCelium user. The read works as
 	 * {@link #readForView} does, with the other access level.
 	 *
-	 * @param sender the OpenCelium user who changes the invoker
-	 * @param key    the invoker key
 	 * @return the invoker model with the revision number of the stored invoker; nothing when no invoker of the current
 	 *         tenant has the key and when the sender has no access level on the invoker, so that the caller cannot tell
 	 *         the 2 cases apart
-	 * @throws ResourceAccessDeniedException when the access level of the sender on the invoker is below
-	 *                                       {@link AccessLevel#EDIT}
 	 */
 	public Optional<InvokerWithRevision> readForEdit(UserPrincipal sender, String key) {
 		return readWithAccess(sender, key, AccessLevel.EDIT);
@@ -294,8 +280,6 @@ public final class InvokerService implements SharedResource {
 	 * of the read carries the access condition, so the database gives nothing for an invoker without an access level.
 	 * The read then takes the owner and the ACL entries of the stored invoker once and asks the access control.
 	 *
-	 * @param reader the OpenCelium user who reads
-	 * @param key    the invoker key
 	 * @return the invoker model with the revision number of the stored invoker; nothing when no invoker of the current
 	 *         tenant has the key and when the reader has no access level on the invoker, so that the caller cannot tell
 	 *         the 2 cases apart
@@ -309,8 +293,6 @@ public final class InvokerService implements SharedResource {
 	 * caller that has only the user ID of the sender. The read gives the owner, the ACL entries and the config, and no
 	 * other part of the invoker, so that a large invoker does not make each read slow.
 	 *
-	 * @param userId the ID of the OpenCelium user who sends the request
-	 * @param key    the invoker key
 	 * @return the items of the config in the order of the invoker; nothing when no invoker of the current tenant has the
 	 *         key and when the user has no access level on the invoker, so that the caller cannot tell the 2 cases
 	 *         apart
@@ -328,7 +310,6 @@ public final class InvokerService implements SharedResource {
 	 * other part of the invoker, so that a large invoker does not make each read slow, and it reads no owner and no ACL
 	 * entry. The caller must not give the result to a request that needs an access level on the invoker.
 	 *
-	 * @param key the invoker key
 	 * @return the items of the config in the order of the invoker; empty when no invoker of the current tenant has the
 	 *         key
 	 */
@@ -345,7 +326,6 @@ public final class InvokerService implements SharedResource {
 	 * the items of all invokers together can be too large for the memory, so it must keep only what it needs of them. The
 	 * caller must not give the items to a request that needs an access level on the invoker.
 	 *
-	 * @param keys   the invoker keys
 	 * @param action gets the invoker key and the items of the config of each invoker among the keys, the items in the order
 	 *               of the invoker; it gets nothing for a key that no invoker of the current tenant has
 	 */
@@ -360,7 +340,6 @@ public final class InvokerService implements SharedResource {
 	 * other operation, no owner and no ACL entry. The caller must not give the result to a request that needs an access
 	 * level on the invoker.
 	 *
-	 * @param key the invoker key of the connector
 	 * @return the parts for a connector test; nothing when no invoker of the current tenant has the key
 	 */
 	public Optional<InvokerTestSource> readTestSourceWithoutAccessLevel(String key) {
@@ -372,7 +351,6 @@ public final class InvokerService implements SharedResource {
 	 * has the access level {@code execute} on the connector and can have none on its invoker. The caller must not give the
 	 * result to a request that needs an access level on the invoker.
 	 *
-	 * @param key the invoker key of the connector
 	 * @return the invoker; nothing when no invoker of the current tenant has the key
 	 */
 	public Optional<Invoker> readForRunWithoutAccessLevel(String key) {
@@ -385,10 +363,6 @@ public final class InvokerService implements SharedResource {
 	 * test: their reader has an access level on the connector and can have none on the invoker. The read gives the
 	 * revision number of each invoker and no other part of it, with 1 query for all keys, and it reads no owner and no
 	 * ACL entry. The caller must not give the result to a request that needs an access level on the invoker.
-	 *
-	 * @param keys the invoker keys
-	 * @return the revision number of each invoker among the keys, by invoker key; a key that no invoker of the current
-	 *         tenant has is not in the map
 	 */
 	public Map<String, Long> readRevisionsWithoutAccessLevel(Collection<String> keys) {
 		return invokers.findRevisionsByKeys(keys);
@@ -399,8 +373,6 @@ public final class InvokerService implements SharedResource {
 	 * a caller that has only the user ID of the sender. The read gives the owner and the ACL entries and no part of the
 	 * invoker.
 	 *
-	 * @param userId the ID of the OpenCelium user who sends the request
-	 * @param key    the invoker key
 	 * @return {@code true} when the user has an access level on the invoker; {@code false} when no invoker of the
 	 *         current tenant has the key and when the user has no access level on the invoker, so that the caller
 	 *         cannot tell the 2 cases apart
@@ -414,13 +386,9 @@ public final class InvokerService implements SharedResource {
 	 * a caller that has only the user ID of the sender. The read gives the owner and the ACL entries and no part of the
 	 * invoker.
 	 *
-	 * @param userId the ID of the OpenCelium user who sends the request
-	 * @param key    the invoker key
 	 * @return {@code true} when the access level of the user on the invoker contains {@link AccessLevel#EDIT};
 	 *         {@code false} when no invoker of the current tenant has the key and when the user has no access level on
 	 *         the invoker, so that the caller cannot tell the 2 cases apart
-	 * @throws ResourceAccessDeniedException when the access level of the user on the invoker is below
-	 *                                       {@link AccessLevel#EDIT}
 	 */
 	public boolean existsForEdit(String userId, String key) {
 		return findWithLevel(userId, key, AccessLevel.EDIT).isPresent();
@@ -430,8 +398,6 @@ public final class InvokerService implements SharedResource {
 	 * Reads 1 invoker as {@link #readForView} does, with the fingerprint of its icon. The read of the icon follows the
 	 * read of the invoker and gives no PNG, so an invoker that the reader cannot see shows nothing about its icon.
 	 *
-	 * @param reader the OpenCelium user who reads
-	 * @param key    the invoker key
 	 * @return the invoker model with the revision number of the stored invoker and the fingerprint of its icon, which
 	 *         is {@code null} without an icon; nothing when no invoker of the current tenant has the key and when the
 	 *         reader has no access level on the invoker, so that the caller cannot tell the 2 cases apart
@@ -488,12 +454,8 @@ public final class InvokerService implements SharedResource {
 	 * {@link AccessLevel#EDIT}. The read gives the owner, the ACL entries and the revision number and no part of the
 	 * invoker.
 	 *
-	 * @param sender the OpenCelium user who changes the invoker
-	 * @param key    the invoker key
 	 * @return the revision number of the stored invoker; nothing when no invoker of the current tenant has the key and
 	 *         when the sender has no access level on the invoker, so that the caller cannot tell the 2 cases apart
-	 * @throws ResourceAccessDeniedException when the access level of the sender on the invoker is below
-	 *                                       {@link AccessLevel#EDIT}
 	 */
 	public OptionalLong revisionForEdit(UserPrincipal sender, String key) {
 		return findWithLevel(sender.userId(), key, AccessLevel.EDIT).stream()
@@ -510,10 +472,6 @@ public final class InvokerService implements SharedResource {
 	 * has no access level on it any more, its access level is below {@link AccessLevel#EDIT}, or another write changed
 	 * it.
 	 *
-	 * @param sender   the OpenCelium user who changes the invoker
-	 * @param key      the invoker key
-	 * @param revision the revision number that the caller read
-	 * @param model    the invoker model of a valid change
 	 * @return what the replace did; nothing is replaced for any result but {@link ReplaceResult.Replaced}
 	 * @throws ResourceAccessDeniedException when the replace matched nothing and the access level of the sender on the
 	 *                                       invoker is below {@link AccessLevel#EDIT}
@@ -538,10 +496,7 @@ public final class InvokerService implements SharedResource {
 	 * number and no ACL entries. The endpoint gives only a body with the media type JSON. The fields {@code key},
 	 * {@code owner} and {@code icon} and the sample body of each request and response are not read.
 	 *
-	 * @param owner the OpenCelium user who makes the invoker; its owner
-	 * @param body  the body of the request, the JSON form of the invoker
 	 * @return what the make did; core keeps nothing for {@link MakeResult.Invalid} and {@link MakeResult.Refused}
-	 * @throws IOException when the stream of the body cannot be read
 	 */
 	MakeResult make(UserPrincipal owner, InputStream body) throws IOException {
 		long limit = checks.maxFileBytes();
@@ -573,8 +528,6 @@ public final class InvokerService implements SharedResource {
 	/**
 	 * The access rule and the revision number of the invoker for an OpenCelium user who needs an access level; nothing
 	 * when the user has no access level on the invoker.
-	 *
-	 * @throws ResourceAccessDeniedException when the access level of the user on the invoker is below the needed one
 	 */
 	private Optional<InvokerAccessRevision> findWithLevel(String userId, String key, AccessLevel needed) {
 		return invokers.findAccessRevisionByKey(userId, key)
@@ -590,10 +543,6 @@ public final class InvokerService implements SharedResource {
 	 * or the sender has no access level on it any more, or its access level dropped below {@code delete}. After the
 	 * invoker, it deletes the icon of the invoker.
 	 *
-	 * @param sender the OpenCelium user who deletes
-	 * @param key    the invoker key
-	 * @return {@code true} when the service deleted the invoker; {@code false} when no invoker of the current tenant
-	 *         has the key, when the sender has no access level on it, and when another delete removed it first
 	 * @throws ResourceAccessDeniedException without a key when the access level of the sender on the invoker is below
 	 *                                       {@link AccessLevel#DELETE}, also when it dropped below it after the first
 	 *                                       examination; the service deletes nothing
@@ -631,8 +580,6 @@ public final class InvokerService implements SharedResource {
 	 * keys an invoker of the tenant still has, of any owner, and deletes only the icons of the other keys. An invoker
 	 * that stays keeps its icon.
 	 *
-	 * @param sender the OpenCelium user who deletes
-	 * @param keys   the invoker keys
 	 * @return the keys that no invoker has or that the sender has no access level on, each 1 time, in the order of the
 	 *         list; empty when the service deleted each invoker
 	 * @throws ResourceAccessDeniedException with the keys of the invokers whose access level for the sender is below
@@ -659,9 +606,6 @@ public final class InvokerService implements SharedResource {
 	/**
 	 * Asks each {@link InvokerUse} for the invoker keys of the list that a resource uses, and refuses when there are
 	 * some. The refusal names the keys in the order of the list, whatever the order of the answers is.
-	 *
-	 * @param keys the invoker keys of a delete, each 1 time, that the sender may delete
-	 * @throws InvokerInUseException when a resource uses at least 1 invoker of the list
 	 */
 	private void refuseWhenInUse(List<String> keys) {
 		Set<String> inUse = new HashSet<>();
@@ -683,8 +627,6 @@ public final class InvokerService implements SharedResource {
 	/**
 	 * Sorts the keys by what the access control says about the sender: no access level on the invoker, or an access
 	 * level below {@link AccessLevel#DELETE}. A key that no invoker of the current tenant has counts as no access level.
-	 *
-	 * @param keys the invoker keys, each 1 time
 	 */
 	private DeleteExamination examineDelete(UserPrincipal sender, List<String> keys) {
 		Map<String, AccessLevel> levels = new HashMap<>();
@@ -697,12 +639,6 @@ public final class InvokerService implements SharedResource {
 					.toList());
 	}
 
-	/**
-	 * @param withoutAccess the keys that no invoker of the current tenant has, or that the sender has no access level
-	 *                      on
-	 * @param tooLow        the keys of the invokers that the sender has an access level on that is below
-	 *                      {@link AccessLevel#DELETE}
-	 */
 	private record DeleteExamination(List<String> withoutAccess, List<String> tooLow) {
 
 	}
@@ -720,8 +656,6 @@ public final class InvokerService implements SharedResource {
 	 * file at all, and the result names each such key 1 time. A read of a model that fails, here for 1 invoker or later
 	 * in the sequence, gives the failure to the caller.
 	 *
-	 * @param reader  the OpenCelium user who downloads
-	 * @param request the invoker keys, or all invokers of the list
 	 * @return the files; the keys without an invoker for the reader when some key has none; no invoker when the request
 	 *         is for all invokers and the list is empty
 	 */
@@ -769,10 +703,6 @@ public final class InvokerService implements SharedResource {
 		});
 	}
 
-	/**
-	 * @throws NoSuchElementException when the invoker is gone, or the reader has no access level on it, since the first
-	 *                                read
-	 */
 	private DownloadFile fileOf(UserPrincipal reader, InvokerIdentity identity, String fileName) {
 		return new DownloadFile(fileName, readForView(reader, identity.key()).orElseThrow().invoker());
 	}
@@ -799,9 +729,6 @@ public final class InvokerService implements SharedResource {
 	 * each refusal adds a name key to those in use, and the next insert has another name. The file keeps these name
 	 * keys for its next tries. If it looked them up again, it would stay 1 step behind an upload that keeps many files
 	 * with the name, and lose each number to it.
-	 *
-	 * @param writtenNameKeys the name keys that the files of this upload wrote already; a key is added when the file
-	 *                        is kept
 	 */
 	private UploadResult keep(UserPrincipal owner, String fileName, CheckResult checked, boolean replace,
 			Set<String> writtenNameKeys) {
@@ -847,8 +774,6 @@ public final class InvokerService implements SharedResource {
 	 * Inserts a new invoker with the name of the file, or with the lowest available number when the owner uses the
 	 * name already. The name is the same in the document and in its parts, so that a read gives the stored name.
 	 *
-	 * @param usedNameKeys the name keys that this file found in use; the insert adds each name key that a lookup finds
-	 *                     in use, and the name key that the database refuses
 	 * @return the result; nothing when another upload kept the name between the lookup and the insert
 	 */
 	private Optional<UploadResult> tryInsert(UserPrincipal owner, String fileName, CheckResult checked,

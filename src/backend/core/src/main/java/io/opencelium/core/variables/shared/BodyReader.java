@@ -57,9 +57,6 @@ public final class BodyReader {
 	 * The read stops after 1 byte more than the limit, so a large body never fills the memory.
 	 *
 	 * @param mediaType the header {@code Content-Type}; {@code null} for a request without it
-	 * @param body      the body of the request
-	 * @return the body, or the error of a body that core refuses
-	 * @throws IOException when the connection to the HTTP client fails during the read
 	 */
 	public static BodyResult readRequest(String mediaType, InputStream body) throws IOException {
 		if (!isJson(mediaType)) {
@@ -78,7 +75,6 @@ public final class BodyReader {
 	 * reader that keeps only the last value loses a part of a value without a message. The text of the parser can quote
 	 * a part of the body, so it goes to no caller and to no log line.
 	 *
-	 * @param body the bytes of the body of a request
 	 * @return the body; nothing when the bytes are not exactly 1 JSON object, when an object in it repeats a key, or
 	 *         when it has more than {@value #MAX_PARSER_LEVELS} levels
 	 */

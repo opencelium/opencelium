@@ -34,7 +34,6 @@ enum FieldProblem {
 		return code;
 	}
 
-	/** @return the problem of the field of the same rule for a username that breaks a username rule */
 	static FieldProblem of(UsernameProblem problem) {
 		return switch (problem) {
 			case OUTSIDE_LIMITS -> OUTSIDE_LIMITS;

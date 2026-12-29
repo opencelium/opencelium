@@ -16,11 +16,6 @@ import io.opencelium.execution.reference.WorkflowReference;
  * objects of the caller and no copy, so the caller changes them only after the constructor of {@link ExecutionData} has
  * ended. A later change of a global variable or of a connector changes no answer of the run.
  *
- * @param limits          the limits of an evaluation for this run
- * @param order           the order of the workflow, which gives the LOOPs around each node
- * @param references      the references of each node, also in its expressions, by the alias of the node; a node that is
- *                        not in the map has no reference. The check of the workflow examined that each reader can read its
- *                        data.
  * @param webhook         the start data; empty for a run that no webhook started
  * @param globalVariables the JSON value of each global variable that is not secret, by its name; the names are
  *                        case-sensitive, and a value can be {@code null}
@@ -40,7 +35,6 @@ public record RunStart(PathLimits limits, List<OrderEntry> order, Map<String, Li
 		Optional<WebhookRequest> webhook, Map<String, ?> globalVariables,
 		Map<String, Supplier<String>> secretVariables, Map<String, Map<String, String>> publicValues) {
 
-	/** @throws IllegalArgumentException when 1 name is in the 2 maps of the global variables */
 	public RunStart {
 		Objects.requireNonNull(limits, "limits");
 		Objects.requireNonNull(order, "order");

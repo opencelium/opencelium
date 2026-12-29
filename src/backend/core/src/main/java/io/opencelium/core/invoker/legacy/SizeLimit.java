@@ -16,7 +16,6 @@ final class SizeLimit {
 
 	private boolean passed;
 
-	/** @param maxBytes the largest size of the XML form of the converted invoker in bytes */
 	SizeLimit(long maxBytes) {
 		this.maxBytes = maxBytes;
 	}
@@ -24,9 +23,6 @@ final class SizeLimit {
 	/**
 	 * Adds bytes to the count. The count passes the limit only when it is larger than the limit; a count that is the
 	 * limit does not pass it. After the count passed the limit, a later call adds nothing.
-	 *
-	 * @param bytes the number of bytes that the converter adds to the XML form
-	 * @return {@code true} when the count is still at most the limit
 	 */
 	boolean add(long bytes) {
 		if (bytes > maxBytes - counted) {
@@ -38,12 +34,10 @@ final class SizeLimit {
 		return !passed;
 	}
 
-	/** @return {@code true} when the count passed the limit */
 	boolean passed() {
 		return passed;
 	}
 
-	/** @return the number of bytes of the text in UTF-8, as the XML form holds it, without an escape */
 	static long bytesOf(String text) {
 		return text.getBytes(StandardCharsets.UTF_8).length;
 	}

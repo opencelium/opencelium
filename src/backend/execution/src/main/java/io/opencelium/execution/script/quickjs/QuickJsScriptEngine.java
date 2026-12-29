@@ -96,19 +96,12 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 		this(Runtime.getRuntime().availableProcessors(), Runtime.getRuntime().maxMemory());
 	}
 
-	/**
-	 * Makes the script engine for a process with this size.
-	 *
-	 * @param processors   the number of processors of the process
-	 * @param maxHeapBytes the largest memory of the process. All scripts and all checks at the same time use an eighth of it
-	 *                     or less, also with higher limits, but 1 script can always use 32 MB.
-	 */
+	/** Makes the script engine for a process with this size. */
 	QuickJsScriptEngine(int processors, long maxHeapBytes) {
 		this(fixedPool(poolSize(processors, maxHeapBytes)), System::nanoTime,
 				Math.max(maxHeapBytes / PART_OF_THE_MEMORY, MEMORY_OF_A_CHECK_BYTES));
 	}
 
-	/** @param threads the number of checks that run at the same time; each of them has its memory */
 	QuickJsScriptEngine(int threads) {
 		this(fixedPool(threads), System::nanoTime);
 	}
@@ -117,9 +110,6 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 	 * Makes a script engine that has the memory of 1 check for each thread.
 	 *
 	 * @param threads  the threads of all sandboxes, a pool of {@link #fixedPool}. {@link #close()} closes it.
-	 * @param nanoTime the clock that measures how long a caller waits, which gives nanoseconds as {@link System#nanoTime()}
-	 *                 does. Each check reads it 2 times for its wait for a thread: at the start and at the end. Only a check
-	 *                 whose memory is not free reads it 2 times more.
 	 */
 	QuickJsScriptEngine(ThreadPoolExecutor threads, LongSupplier nanoTime) {
 		this(threads, nanoTime, threads.getMaximumPoolSize() * MEMORY_OF_A_CHECK_BYTES);
@@ -135,8 +125,6 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 	/**
 	 * Makes a pool of daemon platform threads {@code script-N} with the stack that a sandbox needs. The pool stops work that
 	 * comes after its close, so that the caller of this work does not wait.
-	 *
-	 * @param threads the largest number of threads at the same time
 	 */
 	static ThreadPoolExecutor fixedPool(int threads) {
 		// A thread keeps nothing of the request that starts it, for example its OpenCelium user.
@@ -152,12 +140,6 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 		return pool;
 	}
 
-	/**
-	 * @param processors   the number of processors of the process
-	 * @param maxHeapBytes the largest memory of the process
-	 * @return the number of threads: as many as the checks that can have their memory at the same time, with 1 thread as
-	 *         the minimum and 1 thread for each processor as the maximum. No sandbox has less memory than a check.
-	 */
 	static int poolSize(int processors, long maxHeapBytes) {
 		return Math.clamp(maxHeapBytes / PART_OF_THE_MEMORY / MEMORY_OF_A_CHECK_BYTES, 1, processors);
 	}
@@ -223,15 +205,7 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 		return Math.min(limits.maxScriptMemoryBytes(), memoryBytes);
 	}
 
-	/**
-	 * Does work in a sandbox and waits for its end.
-	 *
-	 * @param sandbox   the work, on a thread of the pool
-	 * @param bytes     the memory that the work takes from the memory of all sandboxes, {@link #memoryBytes} or less
-	 * @param timeLimit the longest time of the work
-	 * @param wait      the time that the caller can wait for the memory and for a thread; the method takes both waits from
-	 *                  it
-	 */
+	/** Does work in a sandbox and waits for its end. */
 	private <T> WorkResult<T> inASandbox(Callable<T> sandbox, long bytes, Duration timeLimit, WaitBudget wait) {
 		// The work exists before its memory: a failure between the two would lose the memory for ever.
 		SandboxWork<T> work = new SandboxWork<>(LocalDateModule::bytecode, sandbox);
@@ -323,10 +297,6 @@ public final class QuickJsScriptEngine implements ScriptEngine, RunScriptEngine,
 	@FunctionalInterface
 	private interface Wait {
 
-		/**
-		 * @param nanos the longest wait, in nanoseconds
-		 * @return {@code false} when the wait was not successful in this time
-		 */
 		boolean endsIn(long nanos) throws InterruptedException;
 
 	}

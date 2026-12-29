@@ -32,7 +32,6 @@ final class OidcProvidersDiscoveryRule implements SettingRule {
 	/**
 	 * @param forms     the rules of the form of the OIDC providers, which also refuse each OIDC provider in the cloud
 	 *                  mode, before a request to an IdP
-	 * @param discovery reads the discovery document of an issuer URL
 	 */
 	OidcProvidersDiscoveryRule(OidcProviders forms, OidcDiscovery discovery) {
 		this.forms = forms;
@@ -45,7 +44,6 @@ final class OidcProvidersDiscoveryRule implements SettingRule {
 	}
 
 	/**
-	 * @param value  the items of a change, whose form the list of the setting accepts
 	 * @param stored the stored OIDC providers as the feature reads them, with the defaults and the secret reference of
 	 *               the client secret, or {@code null}; the rule reads only their provider IDs and issuer URLs
 	 */

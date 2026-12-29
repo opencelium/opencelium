@@ -34,7 +34,6 @@ public final class ItemLimitException extends IllegalArgumentException {
 		this.limit = limit;
 	}
 
-	/** @return the limit that the values are above */
 	public Limit limit() {
 		return limit;
 	}

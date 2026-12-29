@@ -64,10 +64,6 @@ final class LoginController {
 		this.logins = logins;
 	}
 
-	/**
-	 * @throws IllegalStateException when the login cannot read the user, for example because the database does not
-	 *                               answer
-	 */
 	@PostMapping(PATH)
 	@Operation(summary = "Log in with a name and a password",
 			description = "The name is the username or the email of an OpenCelium user of the current tenant. A correct"
@@ -176,7 +172,6 @@ final class LoginController {
 	}
 
 	/**
-	 * @param username a username or an email of a user of the current tenant
 	 * @param password the password; {@link #toString()} shows neither value, because a person can type a password into
 	 *                 the field of the name
 	 */

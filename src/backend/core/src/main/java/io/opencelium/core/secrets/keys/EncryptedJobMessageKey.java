@@ -11,9 +11,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
  * file names, in a collection of its own, so that no other loader reads it as a key of another kind.
  *
  * @param version    the version of the key pair, from 1; a unique index accepts 1 document for each purpose and version
- * @param publicKey  the public key in its X.509 form, readable
  * @param iv         12-byte GCM nonce, new for each encryption
- * @param ciphertext the encrypted 32-byte private key followed by the 16-byte GCM tag
  */
 @Document(EncryptedJobMessageKey.COLLECTION)
 record EncryptedJobMessageKey(@Id String id, JobMessageKeyPurpose purpose, int version, byte[] publicKey, byte[] iv,

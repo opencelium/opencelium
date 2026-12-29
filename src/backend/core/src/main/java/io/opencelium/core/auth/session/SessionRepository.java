@@ -24,9 +24,6 @@ class SessionRepository {
 		this.documents = documents;
 	}
 
-	/**
-	 * @throws IllegalArgumentException when the session is not of the current tenant
-	 */
 	void insert(SessionRecord session) {
 		documents.insert(session);
 	}
@@ -35,24 +32,14 @@ class SessionRepository {
 		return documents.findOne(SessionRecord.class, where(SessionRecord.ID).is(sessionId));
 	}
 
-	/**
-	 * Replaces the token ID of the current refresh token, if it is still {@code currentTokenId}.
-	 *
-	 * @return {@code true} when this call replaced it; {@code false} when the session does not exist or has another
-	 *         token ID
-	 */
+	/** Replaces the token ID of the current refresh token, if it is still {@code currentTokenId}. */
 	boolean replaceTokenId(String sessionId, String currentTokenId, String newTokenId) {
 		return documents.update(SessionRecord.class,
 				where(SessionRecord.ID).is(sessionId).and(SessionRecord.TOKEN_ID).is(currentTokenId),
 				new Update().set(SessionRecord.TOKEN_ID, newTokenId)) == 1;
 	}
 
-	/**
-	 * Uses the login code of the session: clears its code ID, if it is still {@code codeId}.
-	 *
-	 * @return {@code true} when this call used the login code; {@code false} when the session does not exist or has
-	 *         another code ID, which means that another exchange used the login code first
-	 */
+	/** Uses the login code of the session: clears its code ID, if it is still {@code codeId}. */
 	boolean useLoginCode(String sessionId, String codeId) {
 		return documents.update(SessionRecord.class,
 				where(SessionRecord.ID).is(sessionId).and(SessionRecord.CODE_ID).is(codeId),

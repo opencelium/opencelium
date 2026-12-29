@@ -40,10 +40,6 @@ record FieldsChangeBody(Map<String, ?> fields) {
 	 * the connector before the change. A field that the body does not name keeps its value. The rules of the name, the
 	 * description and the time limit are those of the make, so a JSON {@code null} for the name is a missing name, for
 	 * the description it removes the description, and for the time limit it gives the default.
-	 *
-	 * @param current the read form of the connector before the change
-	 * @return the name, the description and the time limit after the change, or each field of the body that breaks a
-	 *         rule: first the name, the description and the time limit, then each other field in the order of the body
 	 */
 	Examined examine(ConnectorView current) {
 		List<FieldError> errors = new ArrayList<>();
@@ -75,19 +71,13 @@ record FieldsChangeBody(Map<String, ?> fields) {
 		/**
 		 * Each field of the body obeys its rule.
 		 *
-		 * @param name           the connector name after the change
 		 * @param description    the description after the change, or {@code null}
-		 * @param timeoutSeconds the time limit after the change, in seconds
 		 */
 		record Accepted(String name, String description, int timeoutSeconds) implements Examined {
 
 		}
 
-		/**
-		 * At least 1 field of the body breaks a rule.
-		 *
-		 * @param errors 1 error for each field that breaks a rule
-		 */
+		/** At least 1 field of the body breaks a rule. */
 		record Refused(List<FieldError> errors) implements Examined {
 
 			public Refused {

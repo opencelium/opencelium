@@ -40,12 +40,8 @@ import io.opencelium.core.invoker.shared.UploadRefusedException;
 public final class UploadReader {
 
 	/**
-	 * @param request a request of an upload
 	 * @return the invoker files of the request, in the order of the request; never empty. The files of a ZIP file come
 	 *         1 at a time while the caller reads them, so the caller reads the result once and keeps no file.
-	 * @throws UploadRefusedException when the request breaks a limit of an upload or is not a multipart request
-	 * @throws ServletException       when the container fails in a way that is no limit of an upload
-	 * @throws IOException            when the container cannot read a part
 	 */
 	public Iterable<InvokerFile> read(HttpServletRequest request) throws IOException, ServletException {
 		if (!isMultipartForm(request)) {

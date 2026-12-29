@@ -11,11 +11,6 @@ public final class XmlCharacters {
 	private XmlCharacters() {
 	}
 
-	/**
-	 * @param text a text
-	 * @return {@code true} when each character of the text is a character that XML 1.0 can hold; a surrogate that has
-	 *         no partner is no character
-	 */
 	public static boolean holdsOnly(String text) {
 		int index = 0;
 		while (index < text.length()) {

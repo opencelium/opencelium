@@ -8,20 +8,12 @@ import io.opencelium.core.connector.values.ValueError;
 /** The result of the change of the values of a connector. Core keeps the change only for {@link Changed}. */
 public sealed interface ValuesChangeResult {
 
-	/**
-	 * Core kept the change.
-	 *
-	 * @param connector the read form of the changed connector, with the next revision number
-	 */
+	/** Core kept the change. */
 	record Changed(ConnectorView connector) implements ValuesChangeResult {
 
 	}
 
-	/**
-	 * A value breaks a value rule, or the change does not give a kept credential again.
-	 *
-	 * @param errors 1 error for each item that breaks a rule
-	 */
+	/** A value breaks a value rule, or the change does not give a kept credential again. */
 	record Invalid(List<ValueError> errors) implements ValuesChangeResult {
 
 		public Invalid {
@@ -32,8 +24,6 @@ public sealed interface ValuesChangeResult {
 
 	/**
 	 * No invoker of the current tenant has the invoker key of the connector, or the sender has no access level on it.
-	 *
-	 * @param invokerKey the invoker key of the connector
 	 */
 	record InvokerNotFound(String invokerKey) implements ValuesChangeResult {
 

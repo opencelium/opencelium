@@ -52,10 +52,7 @@ final class ReferenceForm {
 	private ReferenceForm() {
 	}
 
-	/**
-	 * @param inside the text between the opening <code>{#</code> and the closing brace
-	 * @return the reference; empty when the text has a wrong form
-	 */
+	/** @return the reference; empty when the text has a wrong form */
 	static Optional<WorkflowReference> read(String inside) {
 		boolean optional = inside.endsWith(OPTIONAL_END);
 		String text = optional ? inside.substring(0, inside.length() - OPTIONAL_END.length()) : inside;
@@ -96,7 +93,6 @@ final class ReferenceForm {
 		return i;
 	}
 
-	/** @param text the text between the brackets of a round selector */
 	private static Optional<RoundSelector> roundSelector(String text) {
 		if (text.equals(EACH_ROUND)) {
 			return Optional.of(new EachRound());
@@ -171,7 +167,6 @@ final class ReferenceForm {
 		return data.length() > word.length() && data.startsWith(word) && data.charAt(word.length()) == SEPARATOR;
 	}
 
-	/** @param word the text at the start of the data, with a dot after it */
 	private static Optional<ReferencePath> pathAfter(String word, String data) {
 		return ReferencePath.read(data.substring(word.length() + 1));
 	}

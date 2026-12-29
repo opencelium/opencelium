@@ -22,8 +22,6 @@ import io.opencelium.core.invoker.model.InvokerConfig;
  * constructor refuses a list without an invoker key and a list with more than {@value InvokerConfig#MAX_DELETE_KEYS}
  * invoker keys with an {@link IllegalArgumentException}, so that code that makes a request has the same limits as the
  * reader.
- *
- * @param keys the invoker keys in the order of the body; 1 key can stand there 2 times
  */
 record DeleteRequest(List<String> keys) {
 
@@ -40,10 +38,6 @@ record DeleteRequest(List<String> keys) {
 		.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
 		.build();
 
-	/**
-	 * @throws IllegalArgumentException when the number of invoker keys is not 1 to
-	 *                                  {@value InvokerConfig#MAX_DELETE_KEYS}; the text names no invoker key
-	 */
 	DeleteRequest {
 		keys = List.copyOf(keys);
 		if (keys.isEmpty() || keys.size() > InvokerConfig.MAX_DELETE_KEYS) {
@@ -53,10 +47,8 @@ record DeleteRequest(List<String> keys) {
 	}
 
 	/**
-	 * @param body the body of the request
 	 * @return the delete request; nothing when the body is no delete request, also when it is longer than
 	 *         {@value #MAX_BODY_BYTES} bytes
-	 * @throws IOException when the stream cannot be read
 	 */
 	static Optional<DeleteRequest> read(InputStream body) throws IOException {
 		byte[] json = body.readNBytes(MAX_BODY_BYTES + 1);

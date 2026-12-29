@@ -25,22 +25,15 @@ final class TimeLimit {
 		this.nanoTime = nanoTime;
 	}
 
-	/** @return the time limit without an end */
 	static TimeLimit none() {
 		return NONE;
 	}
 
-	/** @param deadlineNanos the end of the time as a value of {@link System#nanoTime()} */
 	static TimeLimit until(long deadlineNanos) {
 		return new TimeLimit(deadlineNanos, true, System::nanoTime);
 	}
 
-	/**
-	 * A time limit that starts now.
-	 *
-	 * @param time     the time to the end
-	 * @param nanoTime the clock of the time limit, which gives nanoseconds as {@link System#nanoTime()} does
-	 */
+	/** A time limit that starts now. */
 	static TimeLimit after(Duration time, LongSupplier nanoTime) {
 		return new TimeLimit(nanoTime.getAsLong() + time.toNanos(), true, nanoTime);
 	}
@@ -50,10 +43,6 @@ final class TimeLimit {
 		return limited && nanoTime.getAsLong() - deadlineNanos >= 0;
 	}
 
-	/**
-	 * @return the nanoseconds to the end; 0 or less when the time has ended; {@link Long#MAX_VALUE} for the time limit
-	 *         without an end
-	 */
 	long remainingNanos() {
 		return limited ? deadlineNanos - nanoTime.getAsLong() : Long.MAX_VALUE;
 	}

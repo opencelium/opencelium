@@ -46,8 +46,6 @@ public final class ResponsePath {
 	 * measures the memory of a platform thread only, so this method is for a platform thread and for tests; the
 	 * evaluation in the engine runs through {@link EvaluationThreads}.
 	 *
-	 * @param path     the path
-	 * @param response the received response
 	 * @return the text of each value that the path finds, without the nulls, in the order that the path finds them;
 	 *         empty when it finds none, also when the path gives no result: the evaluation failed, or it reached the
 	 *         memory limit of 128 MB, or the memory cannot be measured. The value of a function is its result and not
@@ -74,26 +72,13 @@ public final class ResponsePath {
 	 * fails, for example for a function that gets a value of another type, or when it reaches the memory limit of 128
 	 * MB, or when the memory cannot be measured, the path gives no result, and the condition does not apply, also not
 	 * with {@code exists="false"}.
-	 *
-	 * @param responses the responses of the operation, each with its error conditions
-	 * @param response  the received response
-	 * @return {@code true} when at least 1 error condition of the response of the operation that applies to the status
-	 *         code applies; {@code false} when no response of the operation applies
 	 */
 	static boolean errorConditionApplies(List<Response> responses, ReceivedResponse response) {
 		List<ErrorCondition> conditions = conditionsOf(responses, response.statusCode());
 		return !conditions.isEmpty() && anyApplies(conditions, response, guardWithoutTimeLimit());
 	}
 
-	/**
-	 * Evaluates the error conditions on the current thread. The thread must be the thread that the guard measures.
-	 *
-	 * @param conditions the error conditions of the response that applies to the status code
-	 * @param response   the received response
-	 * @param guard      the limits of the evaluation
-	 * @return {@code true} when at least 1 error condition applies
-	 * @throws PathTimeLimitException when the time limit of the guard ends
-	 */
+	/** Evaluates the error conditions on the current thread. The thread must be the thread that the guard measures. */
 	static boolean anyApplies(List<ErrorCondition> conditions, ReceivedResponse response, EvaluationGuard guard) {
 		return anyApplies(conditions, new ReadableResponse(response, guard));
 	}
@@ -101,11 +86,6 @@ public final class ResponsePath {
 	/**
 	 * Evaluates the error conditions of an operation in the limits of a run, on the current thread. The thread must be the
 	 * thread that the guard measures. The conditions share 1 parse of the body.
-	 *
-	 * @param responses  the responses of the operation, each with its error conditions
-	 * @param statusCode the status code of the received response
-	 * @param response   the received response with the limits of the run, which other paths can read after the conditions
-	 * @return a condition that applies counts more than another one that is above a limit
 	 */
 	static ConditionsResult conditionsInARun(List<Response> responses, int statusCode, ReadableResponse response) {
 		try {
@@ -128,13 +108,9 @@ public final class ResponsePath {
 	 * gives the text of the first value that it finds that is a text, a number, {@code true} or {@code false}, or the
 	 * cookies of {@code header.$.cookies}; a number or a boolean gives its JSON text.
 	 *
-	 * @param paths    the paths of the invoker format; a path that is in the list more than once is read once
-	 * @param response the received response
-	 * @param guard    the limits of the evaluation
 	 * @return the text of each path; empty when at least 1 path finds no such value, also when it finds an object, an
 	 *         array or null, when its body is no JSON body that a path reads, and when its evaluation gives no result;
 	 *         also empty when the texts have more than {@value #MAX_VALUE_CHARACTERS} characters together
-	 * @throws PathTimeLimitException when the time limit of the guard ends
 	 */
 	static Optional<Map<InvokerPath, String>> valueTexts(List<InvokerPath> paths, ReceivedResponse response,
 			EvaluationGuard guard) {
@@ -148,13 +124,8 @@ public final class ResponsePath {
 	 * optional path whose text would give more than {@value #MAX_VALUE_CHARACTERS} characters together with the texts
 	 * before it.
 	 *
-	 * @param paths         the paths that must find a value
-	 * @param optionalPaths the paths whose text the caller uses when they find a value
-	 * @param response      the received response
-	 * @param guard         the limits of the evaluation
 	 * @return the text of each path of the first list and of each optional path that finds a value; empty when a path of
 	 *         the first list finds no value, and when the texts of the first list are above the limit
-	 * @throws PathTimeLimitException when the time limit of the guard ends
 	 */
 	static Optional<Map<InvokerPath, String>> valueTexts(List<InvokerPath> paths, List<InvokerPath> optionalPaths,
 			ReceivedResponse response, EvaluationGuard guard) {
@@ -164,8 +135,6 @@ public final class ResponsePath {
 	/**
 	 * Reads the texts as {@link #valueTexts(List, List, ReceivedResponse, EvaluationGuard)} does, with another limit of
 	 * their characters.
-	 *
-	 * @param maxCharacters the most characters that the texts have together, in place of {@value #MAX_VALUE_CHARACTERS}
 	 */
 	static Optional<Map<InvokerPath, String>> valueTexts(List<InvokerPath> paths, List<InvokerPath> optionalPaths,
 			ReceivedResponse response, long maxCharacters, EvaluationGuard guard) {
@@ -203,12 +172,6 @@ public final class ResponsePath {
 	/**
 	 * Tells if the evaluation of the error conditions reads the body, so that a client keeps the body only when it
 	 * must.
-	 *
-	 * @param responses  the responses of the operation, each with its error conditions
-	 * @param statusCode the status code of the response
-	 * @return {@code true} when the response of the operation that applies to the status code has an error condition
-	 *         with a path {@code body.$} or a {@code contains} without a path; {@code false} for an error condition
-	 *         with a path {@code header.$} alone, for a path outside the dialect, and when no response applies
 	 */
 	public static boolean needsBody(List<Response> responses, int statusCode) {
 		return conditionsOf(responses, statusCode).stream().anyMatch(ResponsePath::readsBody);
@@ -217,8 +180,6 @@ public final class ResponsePath {
 	/**
 	 * Gives the paths of the error conditions that a message about an error can name.
 	 *
-	 * @param responses  the responses of the operation, each with its error conditions
-	 * @param statusCode the status code of the response
 	 * @return the path of each error condition of the response that applies to the status code, each path 1 time, in the
 	 *         order of the conditions, as the invoker gives it; a condition without a path has none; empty when no
 	 *         response applies

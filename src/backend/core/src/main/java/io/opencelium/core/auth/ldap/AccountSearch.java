@@ -5,14 +5,7 @@ import java.util.Optional;
 import javax.naming.InvalidNameException;
 import javax.naming.ldap.LdapName;
 
-/**
- * The search for the LDAP account of a username, from the LDAP configuration.
- *
- * @param base              the user search base: the search finds an LDAP account below it
- * @param filter            the user search filter, with {@code {0}} for the username
- * @param usernameAttribute the attribute of an LDAP account that holds its username
- * @param emailAttribute    the attribute of an LDAP account that holds its email
- */
+/** The search for the LDAP account of a username, from the LDAP configuration. */
 record AccountSearch(String base, String filter, String usernameAttribute, String emailAttribute) {
 
 	/** The part of the user search filter that the encoded username of a login replaces. */

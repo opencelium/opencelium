@@ -48,22 +48,12 @@ final class ResponseConversion {
 
 	private final SizeLimit limit;
 
-	/**
-	 * @param messages the conversion of the headers and the bodies
-	 * @param warnings the collector of the warnings of the file
-	 * @param limit    the count of the bytes that the conversion adds to the XML form
-	 */
 	ResponseConversion(MessageConversion messages, ConversionWarnings warnings, SizeLimit limit) {
 		this.messages = messages;
 		this.warnings = warnings;
 		this.limit = limit;
 	}
 
-	/**
-	 * @param old     the old element {@code response}
-	 * @param oldPath the element path of the old element, in the XPath form
-	 * @return the element {@code responses}; incomplete when the count passed the size limit
-	 */
 	XmlElement convert(XmlElement old, String oldPath) {
 		XmlElement success = old.child(SUCCESS);
 		XmlElement fail = old.child(FAIL);
@@ -91,10 +81,8 @@ final class ResponseConversion {
 	}
 
 	/**
-	 * @param old      the old {@code success} or {@code fail}
 	 * @param fail     the old {@code fail} that shares the response of the old {@code success}; {@code null} for a
 	 *                 response that has no old {@code fail} to share
-	 * @param failPath the element path of that {@code fail}
 	 */
 	private XmlElement response(XmlElement old, String oldPath, XmlElement fail, String failPath) {
 		MessageConversion.Message message = messages.convert(old, oldPath, false);
@@ -130,7 +118,6 @@ final class ResponseConversion {
 		}
 	}
 
-	/** @return {@code true} for a status of 3 characters that starts with 2: a code from 200 to 299, and {@code 2XX} */
 	private static boolean isSuccessStatus(String status) {
 		return status.length() == STATUS_LENGTH && status.charAt(0) == '2';
 	}

@@ -12,8 +12,6 @@ import io.opencelium.core.tenant.TenantDocument;
  * gives no access without the signature of core. MongoDB removes a record after its end, and an index serves the
  * delete of each record of 1 user ({@link SessionIndexes}).
  *
- * @param id        the session ID, the claim {@code sid} of the 2 tokens of the session
- * @param userId    the ID of the OpenCelium user of the session
  * @param tokenId   the claim {@code jti} of the current refresh token of the session; a refresh token with another ID
  *                  is an old one. A session that waits for the exchange of its login code has no refresh token yet:
  *                  its token ID is one that no token holds.
@@ -21,7 +19,6 @@ import io.opencelium.core.tenant.TenantDocument;
  *                  code uses it; {@code null} for a session that no login code opens, and for a session whose login
  *                  code was used. It is no secret: it gives no access without the signature of core, and the record
  *                  holds neither the login code nor the hash of the login verifier.
- * @param startedAt the time of the login
  * @param endsAt    the end of the session, 24 hours after its start; a refresh does not move it
  */
 @Document(SessionRecord.COLLECTION)

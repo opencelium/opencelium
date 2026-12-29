@@ -198,8 +198,6 @@ public final class RequestClient implements AutoCloseable {
 	/**
 	 * The client of the application: its timer has 1 daemon platform thread {@code request-time-limit}, which ends when
 	 * it is idle, and it removes the close of a request from its queue when the request ends before its time limit.
-	 *
-	 * @param evaluationThreads evaluates the error conditions of a response, with the time limit of the request
 	 */
 	@Autowired
 	public RequestClient(EvaluationThreads evaluationThreads) {
@@ -207,7 +205,6 @@ public final class RequestClient implements AutoCloseable {
 	}
 
 	/**
-	 * @param evaluationThreads evaluates the error conditions of a response, with the time limit of the request
 	 * @param timer             closes the HTTP client of a request at its time limit; a cancelled close must leave its
 	 *                          queue, so that the timer holds no HTTP client after its request
 	 */
@@ -231,16 +228,7 @@ public final class RequestClient implements AutoCloseable {
 		timer.shutdownNow();
 	}
 
-	/**
-	 * Sends the request without error conditions: a {@code 2XX} response with a complete body is a success.
-	 *
-	 * @param request the prepared request
-	 * @param limits  the limits of the request
-	 * @return the outcome of {@link #send(PreparedRequest, RequestLimits, List)} for an operation without error
-	 *         conditions
-	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
-	 *                               message has no part of the request
-	 */
+	/** Sends the request without error conditions: a {@code 2XX} response with a complete body is a success. */
 	public RequestOutcome send(PreparedRequest request, RequestLimits limits) {
 		return send(request, limits, List.of());
 	}
@@ -250,9 +238,6 @@ public final class RequestClient implements AutoCloseable {
 	 * whose body comes in full in the time limit and is not larger than the size limit. The time limit also limits the
 	 * evaluation of the error conditions.
 	 *
-	 * @param request   the prepared request
-	 * @param limits    the limits of the request
-	 * @param responses the responses of the operation, each with its error conditions
 	 * @return the reason and the status code of the response: no reason for a {@code 2XX} status code with a body that
 	 *         comes in full in the time limit and is not larger than the size limit, and with no error condition that
 	 *         applies; the reason {@link RequestOutcome.Reason#STATUS_CODE} for each other status code, also a
@@ -263,8 +248,6 @@ public final class RequestClient implements AutoCloseable {
 	 *         {@link RequestOutcome.Reason#ERROR_CONDITION} for a {@code 2XX} status code with a complete body when an
 	 *         error condition applies. The status code is in each of these outcomes; it is {@code null} only when the
 	 *         status line did not come
-	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
-	 *                               message has no part of the request
 	 */
 	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses) {
 		return send(request, limits, responses, List.of());
@@ -278,17 +261,6 @@ public final class RequestClient implements AutoCloseable {
 	 * username and the proxy password; the external system never gets them. The time limit also limits the connection
 	 * to the proxy. The client zeroes the bytes of the proxy password before it returns, also after a failure and also
 	 * when the request goes without the proxy.
-	 *
-	 * @param request   the prepared request
-	 * @param limits    the limits of the request
-	 * @param responses the responses of the operation, each with its error conditions
-	 * @param proxy     the proxy of the request
-	 * @return the outcome of {@link #send(PreparedRequest, RequestLimits, List)}; the reason
-	 *         {@link RequestOutcome.Reason#PROXY} without a status code when the client cannot connect to the proxy,
-	 *         when the proxy answers {@code 407} to an {@code http} request, or when the proxy does not open the tunnel
-	 *         of an {@code https} request, also when the status line of the proxy came
-	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
-	 *                               message has no part of the request
 	 */
 	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
 			RequestProxy proxy) {
@@ -302,17 +274,10 @@ public final class RequestClient implements AutoCloseable {
 	 * value paths after the error conditions, with the time limit of the request and the memory limit of a path. A
 	 * number, {@code true} and {@code false} give their JSON text.
 	 *
-	 * @param request    the prepared request
-	 * @param limits     the limits of the request
-	 * @param responses  the responses of the operation, each with its error conditions
-	 * @param valuePaths the paths whose texts the caller needs, for example the paths of the step references of an
-	 *                   authentication step
 	 * @return the outcome of {@link #send(PreparedRequest, RequestLimits, List)} with the text of each value path; the
 	 *         reason {@link RequestOutcome.Reason#NO_VALUE} with the status code when a value path finds no text,
 	 *         number, {@code true} or {@code false}, or when the texts are above the limit of the characters; no value
 	 *         for a failed request
-	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
-	 *                               message has no part of the request
 	 */
 	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
 			List<InvokerPath> valuePaths) {
@@ -323,17 +288,6 @@ public final class RequestClient implements AutoCloseable {
 	 * Sends the request as {@link #send(PreparedRequest, RequestLimits, List, List)} does, and also gives the text of
 	 * each optional path that finds a text, a number, {@code true} or {@code false}. An optional path that finds no such
 	 * value gives no reason: its text is not in the outcome, and the outcome has the other texts.
-	 *
-	 * @param request       the prepared request
-	 * @param limits        the limits of the request
-	 * @param responses     the responses of the operation, each with its error conditions
-	 * @param valuePaths    the paths whose texts the caller needs
-	 * @param optionalPaths the paths whose texts the caller uses when they exist, for example the path of the lifetime
-	 *                      of a step item
-	 * @return the outcome of {@link #send(PreparedRequest, RequestLimits, List, List)} with the text of each optional
-	 *         path that finds one
-	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
-	 *                               message has no part of the request
 	 */
 	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
 			List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths) {
@@ -344,16 +298,6 @@ public final class RequestClient implements AutoCloseable {
 	 * Sends the request through the proxy as {@link #send(PreparedRequest, RequestLimits, List, RequestProxy)} does,
 	 * and gives the text of each value path as {@link #send(PreparedRequest, RequestLimits, List, List)} does. The
 	 * client zeroes the bytes of the proxy password before it returns.
-	 *
-	 * @param request    the prepared request
-	 * @param limits     the limits of the request
-	 * @param responses  the responses of the operation, each with its error conditions
-	 * @param proxy      the proxy of the request
-	 * @param valuePaths the paths whose texts the caller needs
-	 * @return the outcome of {@link #send(PreparedRequest, RequestLimits, List, RequestProxy)} with the text of each
-	 *         value path, or the reason {@link RequestOutcome.Reason#NO_VALUE}
-	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
-	 *                               message has no part of the request
 	 */
 	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
 			RequestProxy proxy, List<InvokerPath> valuePaths) {
@@ -364,17 +308,6 @@ public final class RequestClient implements AutoCloseable {
 	 * Sends the request through the proxy as {@link #send(PreparedRequest, RequestLimits, List, RequestProxy, List)}
 	 * does, and gives the text of each optional path as {@link #send(PreparedRequest, RequestLimits, List, List, List)}
 	 * does. The client zeroes the bytes of the proxy password before it returns.
-	 *
-	 * @param request       the prepared request
-	 * @param limits        the limits of the request
-	 * @param responses     the responses of the operation, each with its error conditions
-	 * @param proxy         the proxy of the request
-	 * @param valuePaths    the paths whose texts the caller needs
-	 * @param optionalPaths the paths whose texts the caller uses when they exist
-	 * @return the outcome of {@link #send(PreparedRequest, RequestLimits, List, RequestProxy, List)} with the text of
-	 *         each optional path that finds one
-	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
-	 *                               message has no part of the request
 	 */
 	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
 			RequestProxy proxy, List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths) {
@@ -387,16 +320,12 @@ public final class RequestClient implements AutoCloseable {
 	 * condition. The limits, the proxy, the reasons and their order are the ones of the other operations. The client
 	 * zeroes the bytes of the proxy password before it returns.
 	 *
-	 * @param request the prepared request
-	 * @param limits  the limits of the request
 	 * @param proxy   the proxy of the request; empty for a request without a proxy
 	 * @return the full response, or the reason of the failed request. A status code outside {@code 2XX} gives the reason
 	 *         {@link RequestOutcome.Reason#STATUS_CODE} also when its body does not come in full, for any reason: the
 	 *         time limit, the size limit or a connection that breaks. The response is there only with a body that came
 	 *         in full. It is also not there for a status code outside {@code 2XX} to an {@code http} request with proxy
 	 *         credentials, because the proxy can write such a response itself and repeat the credentials in it.
-	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
-	 *                               message has no part of the request
 	 */
 	public FullOutcome sendForFullResponse(PreparedRequest request, RequestLimits limits,
 			Optional<RequestProxy> proxy) {
@@ -585,7 +514,6 @@ public final class RequestClient implements AutoCloseable {
 	 *
 	 * @param reader  reads each response of the external system, and never an answer that surely comes from the proxy
 	 * @param proxy   the proxy of the request; {@code null} for a request without a proxy
-	 * @param context the context of the request, which the HTTP client of the request uses
 	 */
 	private static <T> T exchange(RestClient client, PreparedRequest request, ResponseReader<T> reader, long deadline,
 			ProxyRoute proxy, HttpClientContext context) {
@@ -691,9 +619,6 @@ public final class RequestClient implements AutoCloseable {
 	 * failure of the connection with the status code of the response.
 	 *
 	 * @param keptAs the charset to decode the body with; {@code null} when the caller reads no part of the body
-	 * @return the failure {@link RequestOutcome.Reason#TIMEOUT} when the body does not end in the time limit, else
-	 *         {@link RequestOutcome.Reason#TOO_LARGE} when it is larger than the size limit, else the reason of the
-	 *         failure of the read; no failure and the text of the body otherwise
 	 */
 	private static BodyRead read(InputStream body, long maxBodyBytes, long deadline, Charset keptAs) {
 		byte[] buffer = new byte[READ_BUFFER_BYTES];
@@ -801,11 +726,7 @@ public final class RequestClient implements AutoCloseable {
 
 	}
 
-	/**
-	 * A request body that writes itself.
-	 *
-	 * @param bytes the body in UTF-8
-	 */
+	/** A request body that writes itself. */
 	private record BodyBytes(byte[] bytes) implements StreamingHttpOutputMessage.Body {
 
 		@Override
@@ -830,7 +751,6 @@ public final class RequestClient implements AutoCloseable {
 	/**
 	 * The proxy that 1 request goes to, with the proxy credentials as the HTTP client needs them.
 	 *
-	 * @param host     the proxy
 	 * @param username the proxy username; {@code null} for a proxy without proxy authentication
 	 * @param password the characters of the proxy password; empty for a proxy username without a proxy password;
 	 *                 {@code null} without a proxy username. The caller zeroes them after the request
@@ -849,13 +769,7 @@ public final class RequestClient implements AutoCloseable {
 
 	}
 
-	/**
-	 * Makes the outcome of 1 operation of the client. The operations differ only in this part of the send.
-	 *
-	 * @param <T>             the outcome
-	 * @param withoutResponse gives the outcome of a request without a response of the external system, by its reason
-	 * @param ofResponse      gives the outcome of a response of the external system
-	 */
+	/** Makes the outcome of 1 operation of the client. The operations differ only in this part of the send. */
 	private record ResponseReader<T>(Function<RequestOutcome.Reason, T> withoutResponse, ResponseRead<T> ofResponse) {
 
 	}
@@ -865,7 +779,6 @@ public final class RequestClient implements AutoCloseable {
 	private interface ResponseRead<T> {
 
 		/**
-		 * @param deadline            the end of the time limit as a value of {@link System#nanoTime()}
 		 * @param proxyGotCredentials {@code true} when a proxy got its credentials in the headers of this request, so that a
 		 *                            page of the proxy can repeat them. {@code false} for a request in a tunnel, which has
 		 *                            no such header.

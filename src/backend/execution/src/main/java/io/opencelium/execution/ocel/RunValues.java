@@ -12,7 +12,6 @@ package io.opencelium.execution.ocel;
 public interface RunValues {
 
 	/**
-	 * @param question the reference or the placeholder whose value the node needs
 	 * @return the value, a missing value with its reason, or an error
 	 * @throws java.util.concurrent.CancellationException when the thread of the node is interrupted while it waits for
 	 *                                                    the answer, because the node is cancelled. The thread keeps its

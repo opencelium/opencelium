@@ -27,10 +27,7 @@ public enum ValueType {
 	/** An array with the shape of its elements. */
 	ARRAY;
 
-	/**
-	 * @param typeName the name of a type in an invoker file, for example {@code integer}
-	 * @return the type with the name; empty when no type has this name
-	 */
+	/** @return the type with the name; empty when no type has this name */
 	public static Optional<ValueType> of(String typeName) {
 		for (ValueType type : values()) {
 			if (type.typeName().equals(typeName)) {
@@ -40,7 +37,6 @@ public enum ValueType {
 		return Optional.empty();
 	}
 
-	/** @return the name of the type in the invoker file and in the JSON form, in lower case: {@code integer} */
 	public String typeName() {
 		return name().toLowerCase(Locale.ROOT);
 	}

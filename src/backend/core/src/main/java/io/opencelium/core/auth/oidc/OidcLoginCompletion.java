@@ -99,12 +99,9 @@ class OidcLoginCompletion {
 	}
 
 	/**
-	 * @param providerId  the provider ID of the path of the redirect URI
 	 * @param state       the state of the answer, or {@code null} when the answer has none
 	 * @param code        the code of the IdP, or {@code null} when the answer has none
 	 * @param error       the error code of the IdP, or {@code null} when the answer has none
-	 * @param redirectUri the redirect URI at which the IdP answered, for the token request
-	 * @return the login code of the new session, or the error that refuses the answer
 	 */
 	OidcLoginOutcome complete(String providerId, String state, String code, String error, String redirectUri) {
 		return switch (mode) {
@@ -183,10 +180,6 @@ class OidcLoginCompletion {
 	/**
 	 * The person of the ID token that the IdP gives for the code. This part of the login has each request to the IdP: the
 	 * read of the discovery document, the token request and the request of the public keys.
-	 *
-	 * @throws NoDiscoveryDocumentException when the IdP gives no discovery document
-	 * @throws IdpErrorException            when the token request or the request of the public keys fails
-	 * @throws InvalidIdTokenException      when the ID token does not pass its checks
 	 */
 	private Person personOf(OidcProvider provider, String providerId, OidcLoginRecord login, String code,
 			String redirectUri) {

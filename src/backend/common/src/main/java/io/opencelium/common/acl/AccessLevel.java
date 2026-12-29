@@ -23,10 +23,6 @@ public enum AccessLevel {
 	/** Read and change the ACL entries of the resource. */
 	ADMIN;
 
-	/**
-	 * @param other another access level, for example the access level that an operation needs
-	 * @return {@code true} when this access level is the other one or higher in the order of the access levels
-	 */
 	public boolean contains(AccessLevel other) {
 		return compareTo(other) >= 0;
 	}

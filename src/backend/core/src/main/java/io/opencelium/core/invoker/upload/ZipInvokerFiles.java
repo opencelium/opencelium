@@ -74,10 +74,7 @@ final class ZipInvokerFiles implements Iterable<InvokerFile> {
 
 	private final byte[] zip;
 
-	/**
-	 * @param zip the bytes of a ZIP file; the array is not copied and nobody changes it
-	 * @throws UploadRefusedException when the ZIP file breaks a limit or is unreadable
-	 */
+	/** @param zip the bytes of a ZIP file; the array is not copied and nobody changes it */
 	ZipInvokerFiles(byte[] zip) {
 		if (!hasEndRecord(zip)) {
 			throw new UploadRefusedException(InvokerError.ZIP_UNREADABLE);
@@ -86,7 +83,6 @@ final class ZipInvokerFiles implements Iterable<InvokerFile> {
 		examine();
 	}
 
-	/** @return {@code true} when a part with this file name is a ZIP file, whatever its media type and content */
 	static boolean isZipFileName(String fileName) {
 		return hasExtension(fileName, ZIP_EXTENSION);
 	}

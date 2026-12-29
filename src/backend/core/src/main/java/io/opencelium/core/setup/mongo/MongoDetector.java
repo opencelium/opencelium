@@ -32,10 +32,6 @@ public final class MongoDetector {
 		this(DEFAULT_HOST, DEFAULT_PORT);
 	}
 
-	/**
-	 * @param host the host of the probed address
-	 * @param port the port of the probed address
-	 */
 	public MongoDetector(String host, int port) {
 		this.host = Objects.requireNonNull(host, "host");
 		this.port = port;

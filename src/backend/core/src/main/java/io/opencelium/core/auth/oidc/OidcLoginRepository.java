@@ -21,10 +21,6 @@ class OidcLoginRepository {
 		this.documents = documents;
 	}
 
-	/**
-	 * @return the ID that the database gave the login record
-	 * @throws IllegalArgumentException when the login record is not of the current tenant
-	 */
 	String insert(OidcLoginRecord login) {
 		return documents.insert(login).id();
 	}
@@ -39,8 +35,6 @@ class OidcLoginRepository {
 	 * state, only 1 gets the login record. A login record of another OIDC provider is not the record of the state, and
 	 * it stays.
 	 *
-	 * @param providerId the provider ID of the OIDC provider whose redirect URI the IdP answered at
-	 * @param state      the state of the answer of the IdP
 	 * @return the deleted login record, or nothing when the current tenant has no login record of the OIDC provider
 	 *         with this state
 	 */

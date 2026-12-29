@@ -83,11 +83,6 @@ final class OldPagination {
 
 	private XmlElement hasMore;
 
-	/**
-	 * @param element   the old element {@code pagination}
-	 * @param path      the element path of the old element, in the XPath form
-	 * @param itemNames the names of the items of the old file; a set that nobody changes
-	 */
 	OldPagination(XmlElement element, String path, Set<String> itemNames) {
 		this.element = element;
 		this.path = path;
@@ -122,26 +117,18 @@ final class OldPagination {
 		this.more = hasMore == null ? null : responsePath(hasMore.attribute(REF));
 	}
 
-	/** @return the old element {@code pagination} */
 	XmlElement element() {
 		return element;
 	}
 
-	/** @return the element path of the old element */
 	String path() {
 		return path;
 	}
 
-	/**
-	 * @return {@code true} when the old pagination can be a pagination of the invoker format: it has exactly 1 element of
-	 *         a paging kind and a {@code result} with a {@code ref}. The rules of the check decide the other rules of
-	 *         the pagination.
-	 */
 	boolean hasForm() {
 		return kinds.size() == 1 && result != null && result.attribute(REF) != null;
 	}
 
-	/** @return the name of the element of the paging kind, which is the paging kind; for a pagination with a form */
 	String kind() {
 		return kinds.getFirst().name();
 	}
@@ -157,11 +144,6 @@ final class OldPagination {
 		return requestPartGroups;
 	}
 
-	/**
-	 * @return the default value that the place of the placeholder <code>@{name}</code> gets, for the name of each element
-	 *         that is no element with a path of the response; the first element with a name gives the value. The map is a
-	 *         view that nobody can change, because 1 old pagination of the root element serves all operations.
-	 */
 	Map<String, DefaultValue> values() {
 		return valuesView;
 	}
@@ -206,9 +188,6 @@ final class OldPagination {
 	/**
 	 * The default value that a place gets, with its bytes in UTF-8, which the class computes once, because a text can
 	 * have millions of characters and a request can have many places for it.
-	 *
-	 * @param text  the default value, with the brace rule applied
-	 * @param bytes the number of bytes of the text in UTF-8
 	 */
 	record DefaultValue(String text, long bytes) {
 

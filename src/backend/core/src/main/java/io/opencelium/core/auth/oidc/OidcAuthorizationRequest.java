@@ -22,11 +22,6 @@ import org.springframework.security.oauth2.core.oidc.endpoint.OidcParameterNames
  * The state, the nonce and the PKCE verifier are new random values for each request: 32 random bytes of
  * {@link SecureRandom} in the base64url form without padding, which has 43 characters and only the characters that a
  * PKCE verifier permits. They are random values and no key material, and the SHA-256 hash of the verifier uses no key.
- *
- * @param uri          the address of the login page of the IdP, with the parameters of the request, each once
- * @param state        the value that the IdP gives back at the redirect URI, which ties the answer to this request
- * @param nonce        the value that the IdP puts into the ID token, which ties the ID token to this request
- * @param codeVerifier the PKCE verifier: the code challenge in the address is its S256 hash
  */
 record OidcAuthorizationRequest(URI uri, String state, String nonce, String codeVerifier) {
 
@@ -39,12 +34,6 @@ record OidcAuthorizationRequest(URI uri, String state, String nonce, String code
 
 	private static final SecureRandom RANDOM = new SecureRandom();
 
-	/**
-	 * @param document    the discovery document of the IdP, whose authorization endpoint is the page to open
-	 * @param clientId    the client ID of core at the IdP
-	 * @param redirectUri the address to which the IdP sends the browser with its answer
-	 * @return a new request with a new state, a new nonce and a new PKCE verifier
-	 */
 	static OidcAuthorizationRequest create(OidcDiscoveryDocument document, String clientId,
 			String redirectUri) {
 		String state = randomValue();
@@ -67,7 +56,6 @@ record OidcAuthorizationRequest(URI uri, String state, String nonce, String code
 	}
 
 	/**
-	 * @param state a value that came in an answer of an IdP
 	 * @return {@code true} when the value has the form of a state that this class makes; any other value names no
 	 *         login, so the caller needs no read of the database to refuse it
 	 */

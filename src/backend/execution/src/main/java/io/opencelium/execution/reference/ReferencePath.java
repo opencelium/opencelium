@@ -20,10 +20,6 @@ import io.opencelium.execution.path.PathSource;
  * An HTTP client can choose many paths with 1 hash code. A {@link java.util.HashSet} still finds a path in a short time,
  * but only because the paths have an order. A set of {@link java.util.Set#copyOf} does not use the order, so its time
  * grows with the square of the number of such paths.
- *
- * @param text       the path from its {@code $}, as the reference gives it, without the {@code ?} at the end of the
- *                   reference
- * @param indexLoops the alias of the LOOP of each index in a bracket, in the order of the text
  */
 public record ReferencePath(String text, List<String> indexLoops) implements Comparable<ReferencePath> {
 
@@ -61,7 +57,6 @@ public record ReferencePath(String text, List<String> indexLoops) implements Com
 	 * because the path dialect has no index. A path has no other reference: a <code>{#</code> outside a quoted text
 	 * that is no full bracket is a wrong form, also where the dialect reads it as a name.
 	 *
-	 * @param text the path from its {@code $}
 	 * @return the path; empty when the text is outside the path dialect, has a function that no reference can have, or
 	 *         has an incorrect index
 	 */
@@ -76,12 +71,7 @@ public record ReferencePath(String text, List<String> indexLoops) implements Com
 		}).filter(ReferencePath::namesAValue).map(_ -> new ReferencePath(text, indexLoops));
 	}
 
-	/**
-	 * Gives the path for 1 round, for example {@code $.result[2].id}.
-	 *
-	 * @param roundOf gives the number of the current round of a LOOP by the alias of the LOOP
-	 * @return the JSONPath with a number in place of each index
-	 */
+	/** Gives the path for 1 round, for example {@code $.result[2].id}. */
 	public String inRound(ToIntFunction<String> roundOf) {
 		return withNumbers(text, roundOf)
 			.orElseThrow(() -> new IllegalStateException("The path of a reference has an incorrect index."));
@@ -92,18 +82,11 @@ public record ReferencePath(String text, List<String> indexLoops) implements Com
 	 * {@code $.result} for <code>$.result[{#loop_1.index}].id</code>. It ends before the first index, and before the first
 	 * step that can name more than 1 place. The value at this place is sufficient for all rounds: {@link #fromDefinitePart()}
 	 * reads the rest.
-	 *
-	 * @return a path without an index; {@code $} when only the full value is sufficient, for example for a filter that reads
-	 *         the root
 	 */
 	public ReferencePath definitePart() {
 		return new ReferencePath(text.substring(0, endOfDefinitePart()), List.of());
 	}
 
-	/**
-	 * @return the path from the value at {@link #definitePart()} to the value of 1 round, for example
-	 *         <code>$[{#loop_1.index}].id</code>; it has all indexes of this path
-	 */
 	public ReferencePath fromDefinitePart() {
 		return new ReferencePath(ROOT + text.substring(endOfDefinitePart()), indexLoops);
 	}
@@ -166,10 +149,7 @@ public record ReferencePath(String text, List<String> indexLoops) implements Com
 		return Optional.of(withNumbers.toString());
 	}
 
-	/**
-	 * @param text the text in a bracket
-	 * @return the alias of the LOOP when the text is an index, for example <code>{#loop_1.index}</code>; else empty
-	 */
+	/** @return the alias of the LOOP when the text is an index, for example <code>{#loop_1.index}</code>; else empty */
 	static Optional<String> loopOfIndex(String text) {
 		if (!text.startsWith(INDEX_START) || !text.endsWith(INDEX_END)) {
 			return Optional.empty();

@@ -45,18 +45,7 @@ public final class JobMessageParts {
 		this.startLength = start.toBytes().length;
 	}
 
-	/**
-	 * Joins the parts to the bytes of a job message.
-	 *
-	 * @param start        the start with the format number {@value #FORMAT}
-	 * @param senderKey    the public key of the sender
-	 * @param encryptedKey the encrypted key of the run with its tag
-	 * @param iv           the IV of the data
-	 * @param data         the encrypted data with its tag
-	 * @param signer       makes the signature of the bytes that it gets
-	 * @return the complete bytes
-	 * @throws IllegalArgumentException when the start has another format number, or a part has not its length
-	 */
+	/** Joins the parts to the bytes of a job message. */
 	public static byte[] join(JobMessageStart start, byte[] senderKey, byte[] encryptedKey, byte[] iv, byte[] data,
 			Function<ByteBuffer, byte[]> signer) {
 		if (start.format() != FORMAT) {
@@ -110,7 +99,6 @@ public final class JobMessageParts {
 		return bytes(dataStart(), signatureStart() - dataStart());
 	}
 
-	/** @return the bytes that the signature proves: each part before it */
 	public ByteBuffer signedBytes() {
 		return ByteBuffer.wrap(jobMessage, 0, signatureStart()).asReadOnlyBuffer();
 	}

@@ -35,15 +35,10 @@ final class HeaderConversion {
 
 	private final Set<String> itemNames;
 
-	/** @param itemNames the names of the items of the old file; a set that nobody changes */
 	HeaderConversion(Set<String> itemNames) {
 		this.itemNames = itemNames;
 	}
 
-	/**
-	 * @param old the old element {@code header}
-	 * @return the converted headers, the media type of the item {@code Content-Type}, and that item
-	 */
 	Headers convert(XmlElement old) {
 		ElementBuilder headers = new ElementBuilder(HEADERS, old.line()).attributesOf(old, UnaryOperator.identity())
 			.text(old.text());
@@ -82,7 +77,6 @@ final class HeaderConversion {
 	 *
 	 * @param element          the element {@code headers}; {@code null} when no header is left
 	 * @param mediaType        the text of the first item {@code Content-Type} with a text; {@code null} when there is none
-	 * @param contentTypeItems each item {@code Content-Type}, in the order of the file
 	 */
 	record Headers(XmlElement element, String mediaType, List<ContentTypeItem> contentTypeItems) {
 
@@ -98,16 +92,9 @@ final class HeaderConversion {
 	/**
 	 * An old item {@code Content-Type}. It keeps its position and no path, because a request with many such items would
 	 * keep many paths, and only the first warnings of a file are kept.
-	 *
-	 * @param item     the old item
-	 * @param position the position of the item among the child elements {@code item} of the old {@code header}, from 1
 	 */
 	record ContentTypeItem(XmlElement item, int position) {
 
-		/**
-		 * @param headerPath the element path of the old element {@code header}, in the XPath form
-		 * @return the element path of the old item
-		 */
 		String path(String headerPath) {
 			return OldPath.child(headerPath, ITEM, position);
 		}

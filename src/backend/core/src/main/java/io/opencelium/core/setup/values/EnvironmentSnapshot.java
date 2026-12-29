@@ -52,10 +52,6 @@ public final class EnvironmentSnapshot {
 
 	private final Binder binder;
 
-	/**
-	 * @param variables the environment variables of the setup ({@code System.getenv()} in production); copied, so
-	 *                  a later change has no effect
-	 */
 	public EnvironmentSnapshot(Map<String, String> variables) {
 		this.variables = Map.copyOf(variables);
 		var propertySource = new SystemEnvironmentPropertySource(
@@ -125,7 +121,6 @@ public final class EnvironmentSnapshot {
 	/**
 	 * The value of a bootstrap property as the start reads it, with the name of its variable.
 	 *
-	 * @param property the name of the property, for example {@code server.port}
 	 * @return empty when no variable gives the property
 	 */
 	public Optional<Value> value(String property) {
@@ -165,7 +160,6 @@ public final class EnvironmentSnapshot {
 	 * The name of the variable that gives a bootstrap property, for a message; the name only, because the value can
 	 * be a secret.
 	 *
-	 * @param property the name of the property, for example {@code spring.mongodb.password}
 	 * @return empty when no variable gives the property
 	 */
 	public Optional<String> variableOf(String property) {
@@ -185,12 +179,7 @@ public final class EnvironmentSnapshot {
 		return propertySourceOrigin.getPropertyName();
 	}
 
-	/**
-	 * A bootstrap value from the environment.
-	 *
-	 * @param variable the name of the environment variable that gives it, for example {@code SERVER_PORT}
-	 * @param text     the value as the start reads it
-	 */
+	/** A bootstrap value from the environment. */
 	public record Value(String variable, String text) {
 
 		public Value {

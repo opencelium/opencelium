@@ -27,7 +27,6 @@ public final class JobMessageOpen {
 
 	private final EngineKeys keys;
 
-	/** @param keys the keys of the engine; each open asks for them again */
 	public JobMessageOpen(EngineKeys keys) {
 		this.keys = keys;
 	}

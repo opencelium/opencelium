@@ -9,10 +9,7 @@ import io.opencelium.core.connector.shared.TestResultResponse;
  * The JSON form of 1 request of a connector test: an entry of the list {@code steps} of the response to a test. Each
  * field is in the body, also a field without a value: it is {@code null} then.
  *
- * @param kind       {@code step} for an authentication step, {@code test} for the test request
- * @param id         the step ID, or the ID of the test operation
  * @param name       the name, or {@code null}
- * @param outcome    {@code ok}, {@code kept} or {@code failed}
  * @param statusCode the status code, or {@code null}
  * @param durationMs the time until the full response in milliseconds, or {@code null}
  * @param reason     the reason of a failed request, or {@code null}
@@ -40,7 +37,6 @@ record TestStepResponse(
 		@Schema(description = "The fixed message of the reason, as the field message of the result gives it; null for ok"
 				+ " and kept.") String message) {
 
-	/** @param step the request of the test */
 	static TestStepResponse of(TestStep step) {
 		return new TestStepResponse(step.kind().text(), step.id(), step.name(), step.outcome().text(),
 				step.statusCode(), step.durationMs(), step.reason() == null ? null : step.reason().text(),

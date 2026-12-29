@@ -18,11 +18,7 @@ public sealed interface DeleteResult {
 
 	}
 
-	/**
-	 * A workflow of the current tenant uses the global variable.
-	 *
-	 * @param workflows each workflow that uses it: named when the sender can read it, or only counted
-	 */
+	/** A workflow of the current tenant uses the global variable. */
 	record InUse(UsingWorkflows workflows) implements DeleteResult {
 
 	}

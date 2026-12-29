@@ -97,13 +97,6 @@ final class FieldConversion {
 
 	private final SizeLimit limit;
 
-	/**
-	 * @param itemNames the names of the items of the old file
-	 * @param xml       {@code true} for an XML body, which has the fields {@code __oc__attributes} and {@code __oc__value}
-	 * @param graphql   {@code true} for a GraphQL request body
-	 * @param warnings  the collector of the warnings of the file
-	 * @param limit     the count of the bytes that the conversion adds to the XML form
-	 */
 	FieldConversion(Set<String> itemNames, boolean xml, boolean graphql, ConversionWarnings warnings,
 			SizeLimit limit) {
 		this.itemNames = itemNames;
@@ -113,12 +106,7 @@ final class FieldConversion {
 		this.limit = limit;
 	}
 
-	/**
-	 * @param old     the old body or field
-	 * @param oldPath the element path of the old part, in the XPath form
-	 * @param body    {@code true} when the old part is the body, so that its child fields are the top-level fields
-	 * @return the converted child fields, in the order of the file; incomplete when the count passed the size limit
-	 */
+	/** @return the converted child fields, in the order of the file; incomplete when the count passed the size limit */
 	List<XmlElement> fields(XmlElement old, String oldPath, boolean body) {
 		return fields(old, new Place(null, oldPath, 0), body);
 	}
@@ -189,11 +177,6 @@ final class FieldConversion {
 		}
 	}
 
-	/**
-	 * @return the indexes of the fields that have a later field with the same converted name in the list: the fields to
-	 *         remove. A field without a name has no duplicate. The list is read from its end, with 1 set of the names
-	 *         that a later field has, so the cost is linear.
-	 */
 	private static BitSet duplicates(List<Part> parts) {
 		BitSet duplicates = new BitSet(parts.size());
 		Set<String> later = new HashSet<>();
@@ -207,10 +190,6 @@ final class FieldConversion {
 
 	/**
 	 * Gives the converted array, a field or a body, its {@code items}, which hold the child fields of the old array.
-	 *
-	 * @param array    the builder of the converted array
-	 * @param old      the old array
-	 * @param children the converted child fields of the old array
 	 */
 	void items(ElementBuilder array, XmlElement old, List<XmlElement> children) {
 		ElementBuilder items = new ElementBuilder(ITEMS, old.line());
@@ -222,10 +201,7 @@ final class FieldConversion {
 		}
 	}
 
-	/**
-	 * @param name the name of the converted field; {@code null} for a field without a name
-	 * @param body {@code true} for a top-level field of a body
-	 */
+	/** @param name the name of the converted field; {@code null} for a field without a name */
 	private XmlElement field(XmlElement old, Place place, String name, boolean body) {
 		boolean query = body && graphql && GRAPHQL_QUERY.equals(name);
 		String type = old.attribute(InvokerFormat.TYPE_ATTRIBUTE);
@@ -312,7 +288,6 @@ final class FieldConversion {
 	 * An old field, which the conversion converts unless a later field has its name.
 	 *
 	 * @param name     the name of the converted field; {@code null} for a field without a name
-	 * @param topLevel {@code true} for a top-level field of a body
 	 */
 	private record FieldPart(XmlElement element, Place place, String name, boolean topLevel) implements Part {
 
@@ -323,15 +298,9 @@ final class FieldConversion {
 
 	}
 
-	/**
-	 * A child element of a field that is no field, which goes away.
-	 *
-	 * @param owner    the place of the field that has the child element
-	 * @param position the position of the child element among the child elements of its parent with its name, from 1
-	 */
+	/** A child element of a field that is no field, which goes away. */
 	private record StrayPart(XmlElement element, Place owner, int position) implements Part {
 
-		/** @return the element path of the child element, in the XPath form of the old file */
 		String path() {
 			return OldPath.child(owner.path(), element.name(), position);
 		}
@@ -346,11 +315,9 @@ final class FieldConversion {
 	 * @param parent   the place of the parent; {@code null} for the place of the body or of the field that the conversion
 	 *                 starts at
 	 * @param basePath the element path of that first place; {@code null} for the other places
-	 * @param position the position of the field among the child fields of its parent, from 1; unused for the first place
 	 */
 	private record Place(Place parent, String basePath, int position) {
 
-		/** @return the element path of the field, in the XPath form of the old file */
 		String path() {
 			Deque<Integer> positions = new ArrayDeque<>();
 			Place place = this;

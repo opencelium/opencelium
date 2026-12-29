@@ -9,7 +9,6 @@ import io.opencelium.core.user.OidcIdentity;
  * claim of the OIDC provider. The groups never leave the login strategy. The value shows neither the person nor a
  * group, only the number of the groups.
  *
- * @param identity the person of the ID token
  * @param groups   the groups of the person; empty when the OIDC provider has no group claim, the ID token has no such
  *                 claim, or the claim is not a text or a list of texts
  */

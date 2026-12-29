@@ -9,7 +9,6 @@ import java.util.Objects;
  * ones of a response.
  *
  * @param query   the JSON value of each query parameter, by its name; empty for a request without a query parameter
- * @param headers each header by its name as the sender gave it, with each of its values
  * @param body    the body as text; empty for a request without a body. The header {@code Content-Type} says if a path can
  *                read it.
  */

@@ -359,13 +359,8 @@ class UserAdminController {
 	/**
 	 * The JSON form of the user data. Each field is in the item, also a field with {@code null}.
 	 *
-	 * @param id            the user ID
-	 * @param username      the username
 	 * @param email         the email in lower case, or {@code null} without an email
 	 * @param roles         the roles in alphabetical order; empty without a role
-	 * @param locked        whether the OpenCelium user is locked
-	 * @param totpOn        whether the OpenCelium user confirmed a TOTP setup
-	 * @param loginStrategy {@code local}, {@code ldap} or {@code oidc}
 	 * @param icon          the fingerprint of the icon, or {@code null} without an icon
 	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)

@@ -8,7 +8,6 @@ import org.springframework.stereotype.Service;
 
 import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.icon.SubjectIconService;
-import io.opencelium.core.tenant.NoCurrentTenantException;
 import io.opencelium.core.user.store.ManagedUsers;
 import io.opencelium.core.user.store.NamedUser;
 
@@ -37,10 +36,6 @@ final class ShortUserListService {
 	/**
 	 * Reads the OpenCelium users of the current tenant with 1 query, and their icon fingerprints with 1 more. Each caller
 	 * sees each OpenCelium user of the tenant, also a locked one and one without a password.
-	 *
-	 * @return 1 item for each OpenCelium user of the current tenant, sorted by username for the screens; the order is
-	 *         not part of the contract of the endpoint
-	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	List<ShortUser> list() {
 		List<NamedUser> named = users.readNamed();

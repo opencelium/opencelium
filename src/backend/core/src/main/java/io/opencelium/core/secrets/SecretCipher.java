@@ -46,10 +46,7 @@ final class SecretCipher {
 		}
 	}
 
-	/**
-	 * @return the value; the caller zeroes it
-	 * @throws SecretDecryptionException when the DEK or the associated data does not fit the ciphertext
-	 */
+	/** @return the value; the caller zeroes it */
 	byte[] decrypt(byte[] dek, SecretDocument stored) {
 		if (stored.iv() == null || stored.iv().length != IV_LENGTH || stored.ciphertext() == null
 				|| stored.ciphertext().length < TAG_BITS / 8) {

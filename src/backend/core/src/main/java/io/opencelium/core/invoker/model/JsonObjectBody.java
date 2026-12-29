@@ -38,10 +38,7 @@ public record JsonObjectBody(Map<String, Object> fields) {
 		fields = Collections.unmodifiableMap(new LinkedHashMap<>(fields));
 	}
 
-	/**
-	 * @param body the bytes of the body of a request
-	 * @return the body; nothing when the bytes are no JSON object
-	 */
+	/** @return the body; nothing when the bytes are no JSON object */
 	public static Optional<JsonObjectBody> parse(byte[] body) {
 		try {
 			return Optional.ofNullable(JSON.readValue(body, OBJECT)).map(JsonObjectBody::new);

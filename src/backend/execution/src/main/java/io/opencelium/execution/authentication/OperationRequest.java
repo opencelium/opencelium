@@ -16,10 +16,6 @@ final class OperationRequest implements LastRequest<Attempt> {
 
 	private final InvokerRequests requests;
 
-	/**
-	 * @param operation the operation, with its request and its responses
-	 * @param requests  builds and sends the request
-	 */
 	OperationRequest(Operation operation, InvokerRequests requests) {
 		this.operation = operation;
 		this.requests = requests;

@@ -13,7 +13,6 @@ final class UserLineBusyException extends Exception {
 
 	private final ProblemDetail problem;
 
-	/** @param problem the body of the response */
 	UserLineBusyException(ProblemDetail problem) {
 		super("The request got no place in the line.");
 		this.problem = problem;

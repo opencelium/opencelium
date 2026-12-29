@@ -58,33 +58,17 @@ final class SessionTokens {
 
 	private final Clock clock;
 
-	/**
-	 * @param sessionJwtEncoder   the encoder of the session JWT type; it signs the token
-	 * @param refreshTokenEncoder the encoder of the refresh token type; it signs the token
-	 * @param clock               the clock of core
-	 */
 	SessionTokens(JwtEncoder sessionJwtEncoder, JwtEncoder refreshTokenEncoder, Clock clock) {
 		this.sessionJwtEncoder = sessionJwtEncoder;
 		this.refreshTokenEncoder = refreshTokenEncoder;
 		this.clock = clock;
 	}
 
-	/**
-	 * @param principal  the OpenCelium user, with the roles, and the session
-	 * @param tokenId    the token ID of the new refresh token
-	 * @param sessionEnd the end of the session; no token expires after it
-	 * @return a new session JWT and a new refresh token of the session
-	 */
 	IssuedTokens issue(UserPrincipal principal, String tokenId, Instant sessionEnd) {
 		return new IssuedTokens(issueSessionJwt(principal, sessionEnd),
 				issueRefreshToken(principal, tokenId, sessionEnd));
 	}
 
-	/**
-	 * @param principal  the OpenCelium user and the session
-	 * @param sessionEnd the end of the session; the session JWT does not expire after it
-	 * @return the signed session JWT, with its claims and its expiry
-	 */
 	Jwt issueSessionJwt(UserPrincipal principal, Instant sessionEnd) {
 		Instant now = now();
 		JwtClaimsSet claims = claimsOf(principal, now, expiry(now, SESSION_JWT_LIFETIME, sessionEnd))
@@ -103,9 +87,6 @@ final class SessionTokens {
 	 * The login of a request with a valid session JWT: its principal is the {@link UserPrincipal} of the token, and
 	 * each role of the token is its authority of {@link Roles}. The permission rules of the access control read these
 	 * authorities.
-	 *
-	 * @throws InvalidBearerTokenException when the token lacks a claim of a session JWT, so the request gets the
-	 *                                     status code 401
 	 */
 	static UsernamePasswordAuthenticationToken authenticationOf(Jwt sessionJwt) {
 		List<String> roles = sessionJwt.getClaimAsStringList(ROLES_CLAIM);
@@ -125,9 +106,6 @@ final class SessionTokens {
 	/**
 	 * The login of a request with a valid refresh token: its principal is the {@link UserPrincipal} of the token,
 	 * without roles, and its credentials are the token itself, which the session service reads.
-	 *
-	 * @throws InvalidBearerTokenException when the token lacks a claim of a refresh token, so the request gets the
-	 *                                     status code 401
 	 */
 	static UsernamePasswordAuthenticationToken authenticationOfRefreshToken(Jwt refreshToken) {
 		if (refreshToken.getId() == null) {
@@ -141,9 +119,6 @@ final class SessionTokens {
 	 * The login of an exchange with a valid login code: its principal is the {@link UserPrincipal} of the login code,
 	 * without roles, and its credentials are the login code itself, whose code ID and hash of the login verifier the
 	 * session service reads.
-	 *
-	 * @throws InvalidBearerTokenException when the login code lacks a claim of a login code, so the request gets the
-	 *                                     status code 401
 	 */
 	static UsernamePasswordAuthenticationToken authenticationOfLoginCode(Jwt loginCode) {
 		if (loginCode.getId() == null || loginCode.getClaimAsString(LoginCodes.LOGIN_VERIFIER_HASH_CLAIM) == null) {

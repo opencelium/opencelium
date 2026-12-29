@@ -16,17 +16,11 @@ public final class ScriptForm {
 	private ScriptForm() {
 	}
 
-	/** @return {@code true} only for the object of a script itself, and not for a value with a script in it */
 	public static boolean isScript(Object value) {
 		return value instanceof Map<?, ?> object && object.containsKey(KEY);
 	}
 
-	/**
-	 * A save limits the levels of a workflow, so the recursion has a limit too.
-	 *
-	 * @param value a JSON value of a node, or the JSON object of the node itself
-	 * @return {@code true} when the value is a script or has one in it, at each depth
-	 */
+	/** A save limits the levels of a workflow, so the recursion has a limit too. */
 	public static boolean isIn(Object value) {
 		return isScript(value) || switch (value) {
 			case Map<?, ?> object -> object.values().stream().anyMatch(ScriptForm::isIn);

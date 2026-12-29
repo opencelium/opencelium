@@ -19,7 +19,6 @@ public interface InvokerUse {
 	 * resource that the sender of the delete cannot see. The result holds only invoker keys and no other field of a
 	 * resource, because the resource can belong to another OpenCelium user.
 	 *
-	 * @param invokerKeys the invoker keys of a delete
 	 * @return each key of the list that a resource of the current tenant uses; empty when no resource uses a key of the
 	 *         list
 	 */
