@@ -59,9 +59,8 @@ class RunController {
 					+ " run-too-long. The time starts with startedAt. A stop that prevents nothing, for example because the last"
 					+ " request is already open, does not change the state of the run."
 					+ " The concurrency of a loop is the largest number of its rounds that are open at the same time. Without"
-					+ " it, only 1 round is open. The engine runs no script as the items of a loop, and it runs each other"
-					+ " script only with a script engine in the installation. A run of a workflow with a script that the"
-					+ " engine cannot run is failed before its first request."
+					+ " it, only 1 round is open. The engine runs a script only with a script engine in the installation."
+					+ " Without one, a run of a workflow with a script is failed before its first request."
 					+ " After the delete of the workflow, its run records do not exist for"
 					+ " any OpenCelium user.")
 	@ApiResponse(responseCode = "200", description = "The run record.",

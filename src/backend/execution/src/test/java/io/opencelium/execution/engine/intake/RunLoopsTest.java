@@ -281,7 +281,8 @@ class RunLoopsTest {
 	}
 
 	private static ReadyItems readyItems(String loop, String items, int concurrency) {
-		return new ReadyItems(CalculationFixture.prepared(items), "/draft/nodes/" + loop + "/items", concurrency);
+		return new ReadyItems.OfExpression(CalculationFixture.prepared(items), "/draft/nodes/" + loop + "/items",
+				concurrency);
 	}
 
 	private static ValueAnswer ask(ExecutionData data, String reader, List<Integer> rounds, String reference) {

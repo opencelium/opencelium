@@ -213,6 +213,42 @@ class RunLoopIntegrationTest {
 	}
 
 	@Test
+	void readGives1RoundForEachOpenTicketWhenTheScriptOfTheItemsReturnsOnlyTheOpenTickets() {
+		answerWith("""
+				{ "result": [ { "id": 1, "title": "Printer", "state": "open" },
+				              { "id": 2, "title": "Screen", "state": "closed" },
+				              { "id": 3, "title": "Mouse", "state": "open" } ] }
+				""");
+
+		Map<String, Object> completed = RunRequests.awaitTheEnd(mvc,
+				start(aLoopWithTheScript("return tickets.filter(ticket => ticket.state === 'open');")));
+
+		assertThat(completed).as("the run record").containsEntry("state", "completed").containsEntry("errors", List.of());
+		assertNodes(completed, Map.of("getTickets_1", DONE_REQUEST, "loop_1", aLoop("done", 2, 2), "createCI_1",
+				inTheLoop("done", 2, 0), "notify_1", inTheLoop("done", 2, 0), "sendReport_1", DONE_REQUEST));
+		assertTheObject(1, "{ \"title\": \"Printer\", \"round\": 0 }");
+		assertNumberOfRequests(objectOf(2), 0);
+		assertTheObject(3, "{ \"title\": \"Mouse\", \"round\": 1 }");
+		assertARequestTo(REPORTS, "{ \"cis\": [ 9001, 9003 ] }");
+	}
+
+	@Test
+	void readGivesWrongResultAtTheLoopAndNoStartedNodeInItWhenTheScriptOfTheItemsReturnsAText() {
+		Map<String, Object> failed = RunRequests.awaitTheEnd(mvc, start(aLoopWithTheScript("return tickets[0].title;")));
+
+		assertThat(failed).as("the run record").containsEntry("state", "failed");
+		assertThat(singleErrorOf(failed)).containsOnlyKeys("alias", "path", "code", "message")
+			.containsEntry("alias", "loop_1")
+			.containsEntry("path", "/draft/nodes/loop_1/items/$oc_script")
+			.containsEntry("code", "wrong-result");
+		assertThat(failed.toString()).as("the run record").doesNotContain("Printer");
+		assertNodes(failed,
+				Map.of("getTickets_1", DONE_REQUEST, "loop_1",
+						Map.of("state", "failed", "startedAt", START, "endedAt", START), "createCI_1", NOT_STARTED, "notify_1",
+						NOT_STARTED, "sendReport_1", NOT_STARTED));
+	}
+
+	@Test
 	void readGivesTheStoppedLoopAndTheThirdTicketGetsNoRequestWhenTheSecondRequestFails() {
 		refuse(2);
 
@@ -345,6 +381,16 @@ class RunLoopIntegrationTest {
 				inTheLoop("failed", 1, 1), "notify_1", NOT_STARTED, "sendReport_1", NOT_STARTED));
 		assertNumberOfRequests(objectOf(3), 0);
 		assertNumberOfRequests(MESSAGES, 0);
+	}
+
+	private static ObjectNode aLoopWithTheScript(String code) {
+		ObjectNode workflow = WorkflowFixture.withALoop();
+		((ObjectNode) workflow.at("/draft/nodes/loop_1")).putObject("items")
+			.putObject("$oc_script")
+			.put("code", code)
+			.putObject("inputs")
+			.put("tickets", "{#getTickets_1.rs.body.$.result}");
+		return workflow;
 	}
 
 	private static ObjectNode aLoopWithTheConcurrency(int concurrency) {

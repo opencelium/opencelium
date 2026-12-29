@@ -44,6 +44,7 @@ import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.STAR
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -57,10 +58,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * because each further one could need the full time too. The inputs of the later scripts are still examined.</li>
  * <li>The script engine gets each code 1 time, with the names of its inputs and with the limits of the run.</li>
  * <li>A script node without a mistake gives no error, because the engine can run it. The same is true for a script that
- * gives a value of a request, the full URL or the condition of an IF.</li>
- * <li>This version of the engine runs no script that gives the items of a LOOP. Such a script without a mistake gives the
- * run {@code script-not-supported}. This error is for the full run and has no alias and no path.</li>
- * <li>Without a script engine, each script gives this error, and the engine still examines the inputs.</li>
+ * gives a value of a request, the full URL, the condition of an IF or the items of a LOOP.</li>
+ * <li>Without a script engine, each script gives the run {@code script-not-supported}, and the engine still examines the
+ * inputs. This error is for the full run and has no alias and no path.</li>
  * <li>A time zone that the Java of the engine does not know gives {@code incorrect-value} at the setting of the workflow, 1
  * time for all scripts and without an alias. Only a workflow with a script needs the time zone, for its dates.</li>
  * <li>A script waits for the script engine only until the latest start time of its run. At this time, the examination ends
@@ -184,10 +184,19 @@ class RunScriptPreparationTest {
 	}
 
 	@Test
-	void errorsOfGivesOnlyScriptNotSupportedWhenAScriptWithoutAMistakeGivesTheItems() {
-		assertErrors(errorsOf(WorkflowFixture.withALoop().withNode("loop_1", """
-				{ "type": "loop", "items": { "$oc_script": { "code": "return [ 1, 2 ];" } } }"""),
-				FakeRunScriptEngine.thatGives(PREPARED)), SCRIPT_NOT_SUPPORTED);
+	void errorsOfGivesNoErrorWhenAScriptWithoutAMistakeGivesTheItems() {
+		assertErrors(errorsOf(aLoopWithAScript(), FakeRunScriptEngine.thatGives(PREPARED)));
+	}
+
+	/** A script engine can run a script at each place, so the message must not name the LOOP as the reason. */
+	@Test
+	void errorsOfNamesOnlyTheScriptEngineInTheMessageWhenAScriptGivesTheItemsAndTheEngineHasNoScriptEngine() {
+		List<ReportedError> errors = errorsOf(aLoopWithAScript(), Optional.empty());
+
+		assertErrors(errors, SCRIPT_NOT_SUPPORTED);
+		String message = errors.getFirst().message();
+		assertTrue(message.contains("script engine"), message);
+		assertFalse(message.contains("loop"), message);
 	}
 
 	/** The run fails also for its scripts then, because no script engine can run them. */
@@ -496,6 +505,12 @@ class RunScriptPreparationTest {
 			.withConnector("tickets", aConnector(TICKETS).data())
 			.withSecretVariable("token", MAIL, TICKETS)
 			.withNode(alias, node.replace("SCRIPT", "{ \"$oc_script\": " + script + " }"));
+	}
+
+	private static WorkflowFixture aLoopWithAScript() {
+		return WorkflowFixture.withALoop().withNode("loop_1", """
+				{ "type": "loop", "items": { "$oc_script": {
+				  "inputs": { "tickets": "{#getTickets_1.rs.body.$.result}" }, "code": "return tickets;" } } }""");
 	}
 
 	/** @return a workflow with a correct request and then the script node */

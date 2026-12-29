@@ -38,6 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <li>A node that waits during an error does not start, also when the error is a fault outside the action of a node. The run
  * still comes to its end. The same applies to a stop by an OpenCelium user, and the run is then stopped.</li>
  * <li>A Parallel is no open node. So the branches of many Parallels cannot wait for each other for all time.</li>
+ * <li>A LOOP whose items are a script is an open node only until its list is ready. So the nodes in its rounds get their
+ * places.</li>
  * </ul>
  */
 class OpenNodesTest {
@@ -230,6 +232,70 @@ class OpenNodesTest {
 
 		assertEquals(COMPLETED, flow.end());
 		assertEquals(25, startedInTheLoop().size(), "the nodes that started");
+	}
+
+	/** A LOOP that keeps its place after its list would wait here for the node in its round for all time. */
+	@Test
+	void walkOpensTheNextListOnlyAfterTheEndOfAnOpenOneAndCompletesWhen25LoopsHaveAScriptAsTheirItems()
+			throws Exception {
+		flow.start(List.of(new Parallel("parallel_1",
+				IntStream.range(0, 25).mapToObj(i -> List.of(aLoopWithAnOpenScript(i))).toList())));
+		flow.awaitTheRest();
+
+		Set<String> open = openNodes();
+		assertEquals(20, open.size(), "the open lists");
+		assertEquals(open, startedOutsideALoop(), "the LOOPs with a report of their start");
+
+		points.get(open.iterator().next()).letItGoOn();
+		until(() -> openNodes().size() >= 21, "the next list is open");
+		flow.awaitTheRest();
+		assertEquals(21, openNodes().size(), "the lists that were open until the end of 1 list");
+
+		points.values().forEach(StopPoint::letItGoOn);
+		assertEquals(COMPLETED, flow.end());
+		assertEquals(25, flow.steps()
+			.stream()
+			.filter(step -> step.matches("node-ended closeTicket_\\d+ done 200 loop_\\d+\\[0]"))
+			.count(), "the done nodes in the LOOPs");
+	}
+
+	@Test
+	void walkGivesStoppedAndStartsNoWaitingEntryWhenTheUserStopsARunWithNodesAndLoopsWithAScript() throws Exception {
+		StopSign stop = flow.stopSign();
+		flow.start(List.of(new Parallel("parallel_1",
+				IntStream.range(0, 25)
+					.mapToObj(i -> List.of(i % 2 == 0 ? aLoopWithAnOpenScript(i) : anOpenNode(i)))
+					.toList())));
+		flow.awaitTheRest();
+		Set<String> open = openNodes();
+		assertEquals(20, open.size(), "the open lists and nodes");
+
+		stop.stopByUser();
+		points.values().forEach(StopPoint::letItGoOn);
+
+		assertEquals(new FlowEnd(RunEndState.STOPPED, List.of()), flow.end());
+		assertEquals(open, startedOutsideALoop(), "the LOOPs and the nodes that started");
+		assertEquals(List.of(), flow.steps().stream().filter(step -> step.contains("[")).toList(), "the steps in a LOOP");
+	}
+
+	private OrderEntry aLoopWithAnOpenScript(int number) {
+		String alias = "loop_" + number;
+		points.put(alias, flow.loops().withAScript(alias).hold(alias, () -> new LoopStart.Rounds(1, 1)));
+		return new Loop(alias, List.of(new Step("closeTicket_" + number)));
+	}
+
+	private OrderEntry anOpenNode(int number) {
+		String alias = "notify_" + number;
+		points.put(alias, flow.nodes().hold(alias));
+		return new Step(alias);
+	}
+
+	private Set<String> startedOutsideALoop() {
+		return flow.steps()
+			.stream()
+			.filter(step -> step.startsWith("node-started ") && !step.contains("[") && !step.endsWith(" parallel_1"))
+			.map(step -> step.substring("node-started ".length()))
+			.collect(Collectors.toSet());
 	}
 
 	private void startWithOpenRounds(int rounds, Function<String, NodeOutcome> outcome) {

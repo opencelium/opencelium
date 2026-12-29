@@ -8,9 +8,13 @@ import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.engine.flow.LoopExecution;
 import io.opencelium.execution.engine.flow.LoopStart;
 import io.opencelium.execution.node.BlockErrors;
+import io.opencelium.execution.node.IncorrectNode;
+import io.opencelium.execution.node.LoopScriptResult;
 import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.ocel.CalculationLimits;
 import io.opencelium.execution.ocel.CalculationResult;
+import io.opencelium.execution.ocel.PreparedExpression;
+import io.opencelium.execution.ocel.RunValues;
 
 final class RunLoops implements LoopExecution {
 
@@ -34,20 +38,37 @@ final class RunLoops implements LoopExecution {
 	}
 
 	@Override
+	public boolean runsAScript(String loop) {
+		return items.get(loop) instanceof ReadyItems.OfScript;
+	}
+
+	@Override
 	public LoopStart start(String loop, List<Integer> rounds) {
 		return stop.resultBeforeTheStop(() -> startOf(loop, rounds)).orElseGet(LoopStart.Stopped::new);
 	}
 
 	private LoopStart startOf(String loop, List<Integer> rounds) {
-		ReadyItems ofTheLoop = items.get(loop);
-		return switch (calculation.items(ofTheLoop.expression(), data.viewOf(loop, rounds), limits)) {
-			case CalculationResult.Calculated<List<?>>(List<?> list, _) -> {
-				data.loopStarted(loop, rounds, list);
-				yield new LoopStart.Rounds(list.size(), ofTheLoop.concurrency());
-			}
-			case CalculationResult.Failed<List<?>> failed -> new LoopStart.Failed(
-					List.of(PartErrors.of(BlockErrors.itemsWithoutResult(loop, ofTheLoop.path(), failed))));
+		RunValues values = data.viewOf(loop, rounds);
+		return switch (items.get(loop)) {
+			case ReadyItems.OfExpression(PreparedExpression expression, String path, int concurrency) ->
+				switch (calculation.items(expression, values, limits)) {
+					case CalculationResult.Calculated<List<?>>(List<?> list, _) ->
+						withTheList(list, concurrency, loop, rounds);
+					case CalculationResult.Failed<List<?>> failed -> new LoopStart.Failed(
+							List.of(PartErrors.of(BlockErrors.itemsWithoutResult(loop, path, failed))));
+				};
+			case ReadyItems.OfScript script ->
+				switch (script.action().execute(script.prepared(), rounds, values)) {
+					case LoopScriptResult.Items(List<?> list) -> withTheList(list, script.concurrency(), loop, rounds);
+					case IncorrectNode incorrect -> new LoopStart.Failed(
+							incorrect.errors().stream().map(PartErrors::of).toList());
+				};
 		};
+	}
+
+	private LoopStart withTheList(List<?> list, int concurrency, String loop, List<Integer> rounds) {
+		data.loopStarted(loop, rounds, list);
+		return new LoopStart.Rounds(list.size(), concurrency);
 	}
 
 	@Override

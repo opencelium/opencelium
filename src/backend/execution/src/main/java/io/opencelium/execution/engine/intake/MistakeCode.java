@@ -11,9 +11,9 @@ import io.opencelium.execution.reference.ReaderError;
  */
 enum MistakeCode {
 
-	SCRIPT_NOT_SUPPORTED("script-not-supported", "The engine cannot run a script of the workflow. It runs no script as the"
-			+ " items of a loop, which is an object with the key $oc_script. It runs each other script only when the"
-			+ " installation has a script engine. Remove each script that the engine cannot run from the workflow."),
+	SCRIPT_NOT_SUPPORTED("script-not-supported", "The workflow has a script, and the installation has no script engine"
+			+ " that can run it. Remove each script from the workflow, or start the workflow in an installation with a script"
+			+ " engine."),
 
 	/** The result of the script could show the secret at any place. */
 	SECRET_IN_SCRIPT(NodeErrorCode.SECRET_PLACE.text(), "An input of a script has a reference to a secret global variable."

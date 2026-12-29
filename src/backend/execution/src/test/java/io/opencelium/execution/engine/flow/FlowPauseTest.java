@@ -95,6 +95,11 @@ class FlowPauseTest {
 		LoopExecution loops = new LoopExecution() {
 
 			@Override
+			public boolean runsAScript(String loop) {
+				return false;
+			}
+
+			@Override
 			public LoopStart start(String loop, List<Integer> rounds) {
 				return new LoopStart.Rounds(Integer.MAX_VALUE, 2);
 			}

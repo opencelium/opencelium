@@ -56,8 +56,6 @@ final class WorkflowExamination {
 
 	private boolean isTooLate;
 
-	private boolean scriptsAreRefused;
-
 	private boolean aCodeWasAboveALimit;
 
 	private WorkflowExamination(NodeAction nodes, Optional<ScriptRunner> scripts, JobMessage message, Clock clock) {
@@ -76,12 +74,13 @@ final class WorkflowExamination {
 		boolean isUnknownTimeZone = RunTimeZone.of(message).isEmpty();
 		// Before the nodes, so that many other mistakes do not end the examination before the error of the scripts.
 		if ((isUnknownTimeZone || scripts.isEmpty()) && examination.hasAScript(workflow)) {
+			if (scripts.isEmpty()) {
+				examination.add(new ReportedError(null, null, MistakeCode.SCRIPT_NOT_SUPPORTED.text(), null,
+						MistakeCode.SCRIPT_NOT_SUPPORTED.message()));
+			}
 			if (isUnknownTimeZone) {
 				examination.add(new ReportedError(null, TIME_ZONE_PATH, MistakeCode.UNKNOWN_TIME_ZONE.text(), null,
 						MistakeCode.UNKNOWN_TIME_ZONE.message()));
-			}
-			if (scripts.isEmpty()) {
-				examination.refuseTheScripts();
 			}
 		}
 		for (WorkflowNode node : workflow) {
@@ -102,15 +101,6 @@ final class WorkflowExamination {
 			pauses.letOtherRunsWork();
 		}
 		return false;
-	}
-
-	private void refuseTheScripts() {
-		if (!scriptsAreRefused) {
-			scriptsAreRefused = true;
-			// The first error, so that the errors of the nodes do not hide it.
-			errors.addFirst(new ReportedError(null, null, MistakeCode.SCRIPT_NOT_SUPPORTED.text(), null,
-					MistakeCode.SCRIPT_NOT_SUPPORTED.message()));
-		}
 	}
 
 	private void examineNode(WorkflowNode node) {
@@ -148,7 +138,6 @@ final class WorkflowExamination {
 	}
 
 	private void examineScript(WorkflowNode node, PlacedScript script) {
-		int earlierErrors = errors.size();
 		examineParts(node, script.inputs(), true);
 		if (scripts.isEmpty() || aCodeWasAboveALimit || isComplete()) {
 			return;
@@ -163,9 +152,6 @@ final class WorkflowExamination {
 		WaitBudget untilTheLatestStart = new WaitBudget(Duration.between(now, startBefore));
 		switch (scripts.get().prepare(script.code(), script.inputNames(), untilTheLatestStart)) {
 			case ScriptPreparation.Prepared _ -> {
-				if (!canRunTheScriptsOf(node.type()) && errors.size() == earlierErrors) {
-					refuseTheScripts();
-				}
 			}
 			case ScriptPreparation.Incorrect(Integer line) ->
 				add(PartErrors.ofCode(node.alias(), script.codePath(), MistakeCode.SCRIPT_SYNTAX, line));
@@ -176,13 +162,6 @@ final class WorkflowExamination {
 			}
 			case ScriptPreparation.NoFreeThread _ -> isTooLate = true;
 		}
-	}
-
-	private static boolean canRunTheScriptsOf(NodeType type) {
-		return switch (type) {
-			case SCRIPT, OPERATION, REQUEST, IF -> true;
-			case LOOP, PARALLEL -> false;
-		};
 	}
 
 	private void examineText(WorkflowNode node, PlacedText text, boolean inAScript) {

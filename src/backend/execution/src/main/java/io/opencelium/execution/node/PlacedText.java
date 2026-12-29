@@ -11,7 +11,7 @@ public final class PlacedText implements PlacedPart {
 
 	static final String CONDITION = "condition";
 
-	private static final String ITEMS = "items";
+	static final String ITEMS = "items";
 
 	private static final JsonPlace FULL_NODE = JsonPlace.ofFull(new NodeField("", "node"));
 

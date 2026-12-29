@@ -62,9 +62,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The run then fails before its first request, and the run record shows each mistake at its place: {@code secret-place} at an
  * input, {@code script-syntax} at a code, with the line, and {@code script-outside-limits} at a code that needs more memory
  * than the setting permits.</li>
- * <li>The engine cannot run a script that gives the items of a LOOP yet. Such a script without a mistake fails the run
- * before its first request too, with the code {@code script-not-supported}. This reason is for the full run, so it has no
- * alias and no path.</li>
+ * <li>A script can give the items of a LOOP. When it returns {@code null}, no node in the LOOP starts, and the run is
+ * completed.</li>
  * <li>After a change that removes an incorrect script, the next run of the same workflow is completed.</li>
  * </ul>
  * The response to the start shows the run record from before the engine got the run, so each test reads the run record
@@ -205,23 +204,24 @@ class RunScriptIntegrationTest {
 		assertNoMessage();
 	}
 
+	/** The response has no list, so the code reads {@code null} and returns it. */
 	@Test
-	void readGivesTheFailedRunWithoutAStartedNodeWhenTheItemsOfALoopAreAScript() {
-		ObjectNode workflow = WorkflowFixture.withEachBlock();
+	void readGivesTheCompletedRunWithoutARoundWhenTheScriptOfTheItemsOfALoopReturnsNull() {
+		ObjectNode workflow = WorkflowFixture.withALoop();
 		((ObjectNode) workflow.at("/draft/nodes/loop_1")).putObject("items")
 			.putObject("$oc_script")
-			.put("code", "return all;")
+			.put("code", "return tickets;")
 			.putObject("inputs")
-			.put("all", "{#getTickets_1.rs.body.$.result}");
+			.put("tickets", "{#getTickets_1.rs.body.$.result?}");
 
-		Map<String, Object> failed = RunRequests.awaitTheEnd(mvc, start(make(workflow)));
+		Map<String, Object> completed = RunRequests.awaitTheEnd(mvc, start(make(workflow)));
 
-		assertThat(failed).as("the run record").containsEntry("state", "failed").containsEntry("startedAt", null);
-		assertThat(statesOf(failed).values()).as("the states of the nodes").containsOnly("not-started");
-		assertThat(errorsOf(failed)).as("the errors")
-			.singleElement()
-			.satisfies(RunScriptIntegrationTest::assertScriptNotSupported);
-		assertNoRequest();
+		assertThat(completed).as("the run record").containsEntry("state", "completed").containsEntry("errors", List.of());
+		assertThat(statesOf(completed)).as("the states of the nodes")
+			.isEqualTo(Map.of("getTickets_1", "done", "loop_1", "done", "createCI_1", "not-started", "notify_1",
+					"not-started", "sendReport_1", "done"));
+		external.server().verify(1,
+				postRequestedFor(urlPathEqualTo("/reports")).withRequestBody(equalToJson("{ \"cis\": [] }")));
 	}
 
 	@Test
@@ -417,12 +417,6 @@ class RunScriptIntegrationTest {
 			.containsEntry("startedAt", null)
 			.containsEntry("nodes", Map.of("getTickets_1", NOT_STARTED, "script_1", NOT_STARTED));
 		assertNoRequest();
-	}
-
-	/** The error has only the code and a message, thus no alias and no path. */
-	private static void assertScriptNotSupported(Map<String, Object> error) {
-		assertThat(error).containsOnlyKeys("code", "message").containsEntry("code", "script-not-supported");
-		assertThat((String) error.get("message")).as("the message").isNotBlank();
 	}
 
 	private static void assertNoRequest() {
