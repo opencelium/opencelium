@@ -237,8 +237,9 @@ class ConnectorEditController {
 			+ " is. The body has no other field.")
 	record ValuesForm(@Schema(description = "1 text with 1 character or more for each public or protected item of the"
 			+ " invoker that changes, by item name, or null to remove the value of the item. A private item gets no"
-			+ " value. A public item without a value gets the default value of the invoker. A protected value is not"
-			+ " ****. An item that is not in the object keeps its value.") Map<String, String> values,
+			+ " value. A public item without a value gets the default value of the invoker. The text **** is not"
+			+ " permitted for a protected item, and for an item whose value the secret storage holds. An item that"
+			+ " is not in the object keeps its value.") Map<String, String> values,
 			@Schema(description = "False stops the check of the TLS certificate of the external system. Null gives the"
 					+ " default true.", defaultValue = "true") Boolean tlsCertificateCheck,
 			@Schema(description = "True sets the accepted addresses of the connector again, from the requests of the"

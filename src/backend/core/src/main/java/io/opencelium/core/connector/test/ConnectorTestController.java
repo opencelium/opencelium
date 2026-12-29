@@ -55,11 +55,14 @@ class ConnectorTestController {
 			+ " execute on the connector.")
 	@ApiResponse(responseCode = "404", description = "connector-not-found: no connector has the key, or the"
 			+ " OpenCelium user has no access level on it.")
-	@ApiResponse(responseCode = "409", description = "Core sends no request and keeps the stored result."
-			+ " no-test-operation: the invoker has no test operation. values-missing: a required item has no value;"
-			+ " the field missing names each such item. no-address: the URL of a request of the test, of the test"
-			+ " operation or of a needed authentication step, has no address. new-address: the address of such a"
-			+ " request is not an accepted address; the field address gives it.")
+	@ApiResponse(responseCode = "409", description = "The test gives no result, and core keeps the stored"
+			+ " result. With each code except no-address, core sends no request. no-test-operation: the invoker has"
+			+ " no test operation. values-missing: a required item has no value; the field missing names each such"
+			+ " item. no-address: the URL of a request of the test, of the test operation or of a needed"
+			+ " authentication step, has no address. Core does not send this request, but it can have sent other"
+			+ " requests of the test before, because a protected value or the value of a step can change the address"
+			+ " of a later request. new-address: the address of a request of the test is not an accepted address;"
+			+ " the field address gives it.")
 	@ApiResponse(responseCode = "503", description = "tests-busy: core does only " + ConnectorTestLine.TESTS_OF_A_USER
 			+ " tests at the same time for each OpenCelium user, and this test waited 5 seconds for the end of another"
 			+ " one. Core gives this response at once when too many tests of the user wait already, or when too many tests"

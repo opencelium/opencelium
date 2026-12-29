@@ -19,7 +19,7 @@ Each rule of this feature applies to each request that core sends for a connecto
 
 1. Core sends only the authentication steps whose step items the request uses, also through a computed item. The step references give the order (invokers-authentication spec).
 2. An authentication step follows each rule of the test request (connectors-test spec) and uses the effective proxy (proxy spec). Thus `timeoutSeconds` limits each request.
-3. Before the first request, core examines the address of each request that the test can send. When 1 address is not an accepted address, core sends no request (connectors-test spec).
+3. Before the first request, core examines the address of each request that the test can send. When 1 address is not an accepted address, core sends no request (connectors-test spec). A `protected` value or a step value can change the address of a later request. Core then does not send that request, and the test gives `no-address`.
 
 **The connector session.** The connector session holds the kept values of 1 connector:
 

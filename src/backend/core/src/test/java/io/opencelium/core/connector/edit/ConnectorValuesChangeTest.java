@@ -273,6 +273,26 @@ class ConnectorValuesChangeTest {
 				arguments("an empty value", "team", "", "empty-value"));
 	}
 
+	@Test
+	void changeValuesGivesMaskValueAndKeepsTheSecretWhenItsItemIsPublicNowAndTheOwnerSendsTheMaskOfTheReadBack()
+			throws JSONException {
+		Owner owner = anOwnerWithTheConnectorInvoker();
+		String secret = secretValue();
+		String key = make(owner, Map.of("apiKey", secretValue(), "$secret", secret));
+		replaceTheInvoker(owner, invokerWithThePublicSecretItem());
+		Read before = read(owner.sessionJwt(), key);
+		String shown = JsonPath.read(before.body(), "$.values['$secret']");
+		assertThat(shown).as("the value of $secret in the read").isEqualTo("****");
+		Set<String> secretsBefore = secretIds();
+
+		MvcTestResult change = ConnectorRequests.changeValues(mvc, owner.sessionJwt(), key, FIRST_ETAG,
+				valuesBody("$secret", shown).toString());
+
+		assertItemErrors(change, "[{\"item\": \"$secret\", \"problem\": \"mask-value\"}]");
+		assertKeptNothing(owner, key, before, secretsBefore);
+		assertThat(readSecret(secretIdOf(key, "$secret"))).as("the kept secret").isEqualTo(secret);
+	}
+
 	/**
 	 * The owner of the connector has the access level view on the invoker of another OpenCelium user at the make, and
 	 * the owner of the invoker then removes the share. The 404 of the invoker comes before the header.
@@ -881,6 +901,21 @@ class ConnectorValuesChangeTest {
 	private String make(Owner owner, Map<String, String> values) {
 		return ConnectorRequests.keyOf(ConnectorRequests.make(mvc, owner.sessionJwt(),
 				ConnectorRequests.body("Desk Prod", owner.invokerKey(), values).toString()));
+	}
+
+	private void replaceTheInvoker(Owner owner, String file) {
+		MvcTestResult replace = InvokerRequests.uploadWithReplace(mvc, owner.sessionJwt(),
+				InvokerRequests.xmlFile("connector-desk.xml", file));
+		assertThat(InvokerRequests.keysOf(replace)).as("the invoker keys of the upload")
+			.containsExactly(owner.invokerKey());
+	}
+
+	private static String invokerWithThePublicSecretItem() {
+		String file = InvokerFiles.connectorExample();
+		String changed = file.replace("<item name=\"$secret\" access=\"protected\"/>",
+				"<item name=\"$secret\" access=\"public\"/>");
+		assertThat(changed).as("the changed invoker file").isNotEqualTo(file);
+		return changed;
 	}
 
 	/** The owner of the invoker gives the other OpenCelium user the access level on it, or removes it with none. */

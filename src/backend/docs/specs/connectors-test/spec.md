@@ -76,7 +76,7 @@ A test result is not a change of the connector, so it keeps the revision number.
 
 For all OpenCelium users together, each core instance does a maximum of 20 tests at the same time. The next one gets the same response immediately. Core then sends no request and keeps the stored result. Core examines these limits before the access. Other requests of the user do not wait for a test.
 
-**A test without a request.** In these cases, core sends no request and keeps the stored result. The status code is 409, and the first row that applies gives the error code:
+**A test without a request.** In these cases, core sends no request and keeps the stored result. The connectors-authentication spec gives the exception for `no-address`. The status code is 409, and the first row that applies gives the error code:
 
 | Error code | Case |
 |---|---|

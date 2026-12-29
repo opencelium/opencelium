@@ -26,9 +26,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * value.
  * <p>
  * A body entry obeys the rules of a make: its name is a public or a protected item, its value is a text with 1
- * character or more, and the value of a protected item is not {@code ****}. A JSON {@code null} is valid for a public
- * or a protected item: it removes the value. The errors name first the entries of the body in the order of the body,
- * then each required item without a value in the order of the invoker.
+ * character or more, and the value of a protected item is not {@code ****}. Only a change also refuses {@code ****}
+ * for a public item whose value is in the secret storage. A JSON {@code null} is valid for a public or a protected
+ * item: it removes the value. The errors name first the entries of the body in the order of the body, then each
+ * required item without a value in the order of the invoker.
  * <p>
  * The result puts each value where core keeps it. A value in the secret storage stays there, also when its item is
  * public now. A new text follows the access that its item has now, and the old secret of that item is not kept. The
@@ -232,6 +233,37 @@ class ChangeRulesTest {
 			assertThat(accepted.keptSecrets()).as("the kept secrets").isEqualTo(Set.of("apiKey"));
 			assertThat(accepted.newSecrets()).as("the new secrets").isEmpty();
 		});
+	}
+
+	/** A read shows the mask for the kept secret, so a client that sends the read back must not replace the secret. */
+	@Test
+	void applyGivesMaskValueWhenTheItemWithAKeptSecretIsPublicNowAndTheBodyGivesTheMaskForIt() {
+		List<InvokerItem> items = List.of(URL, API_KEY, LABEL, TEAM, VERSION, publicNow(SECRET), AUTHORIZATION);
+
+		ValueChange change = ChangeRules.apply(items, STORED, body("$secret", "****"));
+
+		assertThat(change).isEqualTo(
+				new ValueChange.Refused(List.of(new ValueError("$secret", ValueProblem.MASK_VALUE))));
+	}
+
+	/** A read shows the mask also for a stored text whose item is protected now. */
+	@Test
+	void applyGivesMaskValueWhenTheItemWithAStoredTextIsProtectedNowAndTheBodyGivesTheMaskForIt() {
+		List<InvokerItem> items = List.of(URL, API_KEY, LABEL, protectedNow(TEAM), VERSION, SECRET, AUTHORIZATION);
+
+		ValueChange change = ChangeRules.apply(items, STORED, body("team", "****"));
+
+		assertThat(change).isEqualTo(
+				new ValueChange.Refused(List.of(new ValueError("team", ValueProblem.MASK_VALUE))));
+	}
+
+	@Test
+	void applyTakesTheMaskAsATextWhenTheItemIsPublicAndHasNoKeptSecret() {
+		ValueChange change = ChangeRules.apply(ITEMS, STORED, body("team", "****"));
+
+		assertThat(change).isInstanceOfSatisfying(ValueChange.Accepted.class,
+				accepted -> assertThat(accepted.publicValues()).as("the public values")
+					.isEqualTo(with(TEXTS, "team", "****")));
 	}
 
 	/**
