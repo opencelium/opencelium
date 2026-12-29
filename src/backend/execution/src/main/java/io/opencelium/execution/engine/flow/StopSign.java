@@ -144,10 +144,11 @@ public final class StopSign {
 		return endWith(RunEndState.FAILED, Stream.concat(Stream.of(stoppedWith), laterErrors.stream()).toList());
 	}
 
-	/** The accepted errors come last, so that the most errors of a run never hide its reason. */
+	/** The limit cuts the accepted errors first, so that the most errors of a run never hide its reason. */
 	private FlowEnd endWith(RunEndState state, List<ReportedError> otherErrors) {
-		return new FlowEnd(state,
-				Stream.concat(otherErrors.stream(), acceptedErrors.stream()).limit(RunEndReport.MAX_ERRORS).toList());
+		List<ReportedError> reasons = otherErrors.stream().limit(RunEndReport.MAX_ERRORS).toList();
+		return new FlowEnd(state, reasons,
+				acceptedErrors.stream().limit(RunEndReport.MAX_ERRORS - reasons.size()).toList());
 	}
 
 	public synchronized FlowEnd endWithOpenNodes() {

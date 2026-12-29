@@ -31,6 +31,7 @@ import static io.opencelium.execution.testsupport.assertion.MemoryAssertions.ass
 import static io.opencelium.execution.testsupport.assertion.ReportedErrorAssertions.assertErrors;
 import static io.opencelium.execution.testsupport.fixture.FlowFixture.statusCode404;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -38,11 +39,11 @@ class FlowLoopTest {
 
 	private static final int LONGEST_WAIT_SECONDS = 10;
 
+	private static final List<Integer> NO_ROUND = List.of();
+
 	private static final FlowEnd COMPLETED = new FlowEnd(RunEndState.COMPLETED, List.of());
 
 	private static final FlowEnd STOPPED = new FlowEnd(RunEndState.STOPPED, List.of());
-
-	private static final FlowEnd FAILED_WITH_404 = new FlowEnd(RunEndState.FAILED, List.of(statusCode404("createCI_1")));
 
 	/// No entry comes after the LOOP. So only the LOOP itself can tell the run that the stop prevented some of its rounds.
 	private static final List<OrderEntry> ONLY_A_LOOP = List.of(new Loop("loop_1", List.of(new Step("createCI_1"))));
@@ -211,7 +212,7 @@ class FlowLoopTest {
 		flow.loops().with("loop_1", 3);
 		failWith404("createCI_1", List.of(1));
 
-		assertEquals(FAILED_WITH_404, flow.walk(TWO_NODES));
+		assertEquals(failedWith404("createCI_1", List.of(1)), flow.walk(TWO_NODES));
 
 		assertSteps("""
 				node-started loop_1
@@ -257,32 +258,34 @@ class FlowLoopTest {
 			stop.stopByUser();
 			return new NodeOutcome.Stopped(null);
 		};
-		return Stream.of(arguments("a node that fails", node, fails, FAILED_WITH_404, """
+		return Stream.of(arguments("a node that fails", node, fails, failedWith404("createCI_1", List.of(0)), """
 				node-started createCI_1 loop_1[0]
 				node-ended createCI_1 failed 404 loop_1[0]
 				"""), arguments("a node that the user stops", node, stops, STOPPED, """
 				node-started createCI_1 loop_1[0]
 				node-ended createCI_1 stopped null loop_1[0]
 				"""), arguments("a Parallel with the failed node in its first branch",
-				new Parallel("parallel_1", List.of(List.of(node), List.of())), fails, FAILED_WITH_404, """
+				new Parallel("parallel_1", List.of(List.of(node), List.of())), fails,
+				failedWith404("createCI_1", List.of(0)), """
 						node-started parallel_1 loop_1[0]
 						node-ended parallel_1 done null loop_1[0]
 						node-started createCI_1 loop_1[0]
 						node-ended createCI_1 failed 404 loop_1[0]
 						"""), arguments("a Parallel with the failed node in its last branch",
-				new Parallel("parallel_1", List.of(List.of(), List.of(node))), fails, FAILED_WITH_404, """
+				new Parallel("parallel_1", List.of(List.of(), List.of(node))), fails,
+				failedWith404("createCI_1", List.of(0)), """
 						node-started parallel_1 loop_1[0]
 						node-ended parallel_1 done null loop_1[0]
 						node-started createCI_1 loop_1[0]
 						node-ended createCI_1 failed 404 loop_1[0]
 						"""), arguments("an IF with the failed node in its branch",
-				new If("if_1", List.of(node), List.of()), fails, FAILED_WITH_404, """
+				new If("if_1", List.of(node), List.of()), fails, failedWith404("createCI_1", List.of(0)), """
 						node-started if_1 loop_1[0]
 						node-ended if_1 done null then loop_1[0]
 						node-started createCI_1 loop_1[0]
 						node-ended createCI_1 failed 404 loop_1[0]
 						"""), arguments("a LOOP with the failed node in its round", new Loop("loop_2", List.of(node)), fails,
-				FAILED_WITH_404, """
+				failedWith404("createCI_1", List.of(0, 0)), """
 						node-started loop_2 loop_1[0]
 						loop-has-rounds loop_2 1 loop_1[0]
 						node-started createCI_1 loop_1[0, 0]
@@ -296,12 +299,11 @@ class FlowLoopTest {
 	@MethodSource("blocksWithANode")
 	void walkStopsTheLoopWithoutTheEndOfTheRoundWhenTheLastEntryOfTheOnlyRoundIsABlockThatFails(OrderEntry block)
 			throws Exception {
-		ReportedError error = new ReportedError(block.alias(), "/draft/nodes/" + block.alias(), "missing-value", 0,
-				"The run has no value here.");
+		ReportedError error = aMissingValue(block.alias(), NO_ROUND);
 		flow.loops().with("loop_1", 1).with("loop_2", () -> new LoopStart.Failed(List.of(error)));
 		flow.conditions().with("if_1", () -> new ConditionOutcome.Failed(error));
 
-		assertEquals(new FlowEnd(RunEndState.FAILED, List.of(error)),
+		assertEquals(new FlowEnd(RunEndState.FAILED, List.of(aMissingValue(block.alias(), List.of(0)))),
 				flow.walk(List.of(new Loop("loop_1", List.of(block)))));
 
 		assertSteps("""
@@ -325,8 +327,7 @@ class FlowLoopTest {
 		flow.loops().with("loop_1", 2).with("loop_2", 2);
 		failWith404("createPort_1", List.of(0, 1));
 
-		assertEquals(new FlowEnd(RunEndState.FAILED, List.of(statusCode404("createPort_1"))),
-				flow.walk(A_LOOP_IN_A_LOOP));
+		assertEquals(failedWith404("createPort_1", List.of(0, 1)), flow.walk(A_LOOP_IN_A_LOOP));
 
 		assertSteps("""
 				node-started loop_1
@@ -405,11 +406,9 @@ class FlowLoopTest {
 	@Test
 	void walkExecutesTheNextEntryAndEachOtherRoundWhenANodeContinuesInTheSecondRound() throws Exception {
 		flow.loops().with("loop_1", 3);
-		flow.nodes()
-			.with("createCI_1", List.of(1),
-					() -> new NodeOutcome.FailedAndContinues(404, statusCode404("createCI_1")));
+		continueAfter404("createCI_1", List.of(1));
 
-		assertEquals(new FlowEnd(RunEndState.COMPLETED, List.of(statusCode404("createCI_1"))), flow.walk(TWO_NODES));
+		assertEquals(completedWith(statusCode404("createCI_1", List.of(1))), flow.walk(TWO_NODES));
 
 		assertSteps("""
 				node-started loop_1
@@ -433,6 +432,46 @@ class FlowLoopTest {
 				node-started sendReport_1
 				node-ended sendReport_1 done 200
 				""", flow.steps());
+	}
+
+	@Test
+	void walkGivesBothNumbersInTheErrorOfEachRoundWhenANodeInALoopInALoopContinuesIn2Rounds() throws Exception {
+		flow.loops().with("loop_1", 2).with("loop_2", 2);
+		continueAfter404("createPort_1", List.of(0, 1));
+		continueAfter404("createPort_1", List.of(1, 0));
+
+		assertEquals(completedWith(statusCode404("createPort_1", List.of(0, 1)),
+				statusCode404("createPort_1", List.of(1, 0))), flow.walk(A_LOOP_IN_A_LOOP));
+	}
+
+	@Test
+	void walkGivesTheMistakesAsTheReasonAndKeepsEachFieldOfTheErrorsWhenANodeContinuesInAnEarlierRound()
+			throws Exception {
+		flow.loops().with("loop_1", 4);
+		flow.nodes()
+			.with("createCI_1", List.of(1), () -> new NodeOutcome.FailedAndContinues(200, aFailedLogin(NO_ROUND)))
+			.with("createCI_1", List.of(2), () -> new NodeOutcome.Failed(null,
+					List.of(aMissingValue("createCI_1", NO_ROUND), aFailedScript(NO_ROUND))));
+
+		assertEquals(
+				new FlowEnd(RunEndState.FAILED,
+						List.of(aMissingValue("createCI_1", List.of(2)), aFailedScript(List.of(2))),
+						List.of(aFailedLogin(List.of(1)))),
+				flow.walk(ONE_NODE));
+	}
+
+	@Test
+	void walkGivesTheRoundInTheInternalErrorWhenANodeHasADefectInTheSecondRound() throws Exception {
+		flow.loops().with("loop_1", 3);
+		flow.nodes().with("createCI_1", List.of(1), () -> {
+			throw new IllegalStateException("A defect of the test.");
+		});
+
+		FlowEnd end = flow.walk(ONE_NODE);
+
+		assertErrors(end.errors(), "createCI_1 /draft/nodes/createCI_1 internal-error");
+		assertEquals(List.of(1), end.errors().getFirst().rounds());
+		assertNotNull(end.errors().getFirst().errorId(), "the error ID");
 	}
 
 	@Test
@@ -584,6 +623,33 @@ class FlowLoopTest {
 
 	private void failWith404(String alias, List<Integer> rounds) {
 		flow.nodes().with(alias, rounds, () -> new NodeOutcome.Failed(404, List.of(statusCode404(alias))));
+	}
+
+	private void continueAfter404(String alias, List<Integer> rounds) {
+		flow.nodes().with(alias, rounds, () -> new NodeOutcome.FailedAndContinues(404, statusCode404(alias)));
+	}
+
+	private static FlowEnd failedWith404(String alias, List<Integer> rounds) {
+		return new FlowEnd(RunEndState.FAILED, List.of(statusCode404(alias, rounds)));
+	}
+
+	private static FlowEnd completedWith(ReportedError... acceptedErrors) {
+		return new FlowEnd(RunEndState.COMPLETED, List.of(), List.of(acceptedErrors));
+	}
+
+	private static ReportedError aMissingValue(String alias, List<Integer> rounds) {
+		return new ReportedError(alias, "/draft/nodes/" + alias, "missing-value", 4, null, null, "no-place", null, null,
+				null, "The run has no value here.", rounds);
+	}
+
+	private static ReportedError aFailedScript(List<Integer> rounds) {
+		return new ReportedError("createCI_1", "/draft/nodes/createCI_1/request/body/$oc_script", "script-failed", null, 3,
+				"TypeError", null, null, null, null, "The script stopped with an error.", rounds);
+	}
+
+	private static ReportedError aFailedLogin(List<Integer> rounds) {
+		return new ReportedError("createCI_1", "/draft/nodes/createCI_1", "status-code", null, null, null, null, "login",
+				401, null, "An authentication step got the status code 401.", rounds);
 	}
 
 	private List<String> stepsWith(String loop) {

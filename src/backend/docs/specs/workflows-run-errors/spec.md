@@ -50,7 +50,7 @@ After a failure in the second page or a later page of a list, a later node gets 
 - The node shows `failed`, and `errors` holds its error at the end of the run.
 - If no other reason stops the run, the run shows `completed`. The reason: the OpenCelium user selected `continue`, so this failure is not a failure of the run.
 - During the stop procedure, an open request of a node with `continue` can fail. The node shows `failed`, `errors` holds its error, and its next entry does not start.
-- The errors of the nodes that continued come after all other errors, in the order in which their nodes ended. Thus the limit of 100 errors never hides the reason of a failed run.
+- The errors of the nodes that continued come after all other errors, in the order in which their executions ended. Thus the limit of 100 errors never hides the reason of a failed run.
 - In a LOOP, `errors` holds 1 error for each failed execution of the node (workflows-run-loop spec).
 - Above this limit, `errors` does not hold the last errors. `nodes` still shows `failed` for each of these nodes.
 

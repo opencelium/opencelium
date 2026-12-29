@@ -172,21 +172,23 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	}
 
 	record StoredError(String code, String message, String alias, String path, Integer position, Integer line,
-			String error, String reason, String step, Integer statusCode, String errorId, List<String> missing) {
+			String error, String reason, String step, Integer statusCode, String errorId, List<String> missing,
+			List<Integer> rounds) {
 
 		StoredError {
 			missing = missing == null ? List.of() : List.copyOf(missing);
+			rounds = rounds == null ? List.of() : List.copyOf(rounds);
 		}
 
 		static StoredError of(RunError error) {
 			return new StoredError(error.code(), error.message(), error.alias(), error.path(), error.position(),
 					error.line(), error.error(), error.reason(), error.step(), error.statusCode(), error.errorId(),
-					error.missing());
+					error.missing(), error.rounds());
 		}
 
 		RunError toError() {
 			return new RunError(code, message, alias, path, position, line, error, reason, step, statusCode, errorId,
-					missing);
+					missing, rounds);
 		}
 
 	}

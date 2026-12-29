@@ -133,7 +133,7 @@ class StartedRunTest {
 
 		run.nodeStarted("getTickets_1", START);
 		assertThat(run.write(runs)).as("an open run is complete").isFalse();
-		run.end(RunState.COMPLETED, LATER, List.of());
+		run.end(RunState.COMPLETED, LATER, List.of(), List.of());
 
 		assertThat(run.write(runs)).as("the ended run is complete").isTrue();
 		verify(runs, times(1)).keepRunning(any(), any(), any());
@@ -262,6 +262,59 @@ class StartedRunTest {
 					tuple("process-ended", "createCI_1"));
 	}
 
+	/** The mistake stopped the LOOP, and a node of another branch is open at the end of the process. */
+	@Test
+	void endGivesTheMistakeThenTheOpenNodeThenTheAcceptedErrorWhen1NodeHasBothKindsOfErrors() {
+		withALoop.nodeStarted("sendReport_1", START);
+		withALoop.nodeStarted("loop_1", START);
+		withALoop.loopHasRounds("loop_1", 4);
+		execute("createCI_1", NodeState.DONE);
+		execute("createCI_1", NodeState.FAILED);
+		execute("createCI_1", NodeState.FAILED);
+		withALoop.nodeEnded("loop_1", NodeState.STOPPED, null, null, LATER);
+		withALoop.end(RunState.FAILED, END, List.of(anErrorInRound(2, "missing-value")),
+				List.of(anErrorInRound(1, "status-code")));
+		withALoop.write(runs);
+
+		assertThat(errorsAtTheEnd()).extracting(RunError::code, RunError::alias, RunError::rounds)
+			.containsExactly(tuple("missing-value", "createCI_1", List.of(2)),
+					tuple("process-ended", "sendReport_1", List.of()), tuple("status-code", "createCI_1", List.of(1)));
+	}
+
+	@Test
+	void endGivesTheErrorsOfTheProcessWithoutARoundBeforeTheAcceptedErrorWhenTheSameNodeIsOpenInALaterRound() {
+		endAfterAnAcceptedError(List.of(ProcessEnded.OF_THE_FULL_RUN), List.of(anErrorInRound(0, "status-code")));
+
+		assertThat(errorsAtTheEnd()).extracting(RunError::code, RunError::alias, RunError::rounds)
+			.startsWith(tuple("process-ended", null, List.of()))
+			.endsWith(tuple("status-code", "createCI_1", List.of(0)))
+			.containsExactlyInAnyOrder(tuple("process-ended", null, List.of()), tuple("process-ended", "loop_1", List.of()),
+					tuple("process-ended", "createCI_1", List.of()), tuple("status-code", "createCI_1", List.of(0)));
+	}
+
+	/** The open nodes get no error, because the defect possibly ended them. */
+	@Test
+	void endGivesOnlyTheInternalErrorAndThenTheAcceptedErrorWhenTheFullRunHasADefect() {
+		endAfterAnAcceptedError(List.of(new RunError("internal-error", "The engine has a defect.")),
+				List.of(anErrorInRound(0, "status-code")));
+
+		assertThat(errorsAtTheEnd()).extracting(RunError::code, RunError::alias, RunError::rounds)
+			.containsExactly(tuple("internal-error", null, List.of()), tuple("status-code", "createCI_1", List.of(0)));
+	}
+
+	@Test
+	void endCutsTheLastAcceptedErrorsWhenTheErrorsOfTheOpenNodesComeToAFullList() {
+		endAfterAnAcceptedError(List.of(ProcessEnded.OF_THE_FULL_RUN),
+				IntStream.range(0, 99).mapToObj(round -> anErrorInRound(round, "status-code")).toList());
+
+		List<RunError> errors = errorsAtTheEnd();
+		assertThat(errors).as("the errors of the run").hasSize(100);
+		assertThat(errors.subList(0, 3)).as("the errors of the process").extracting(RunError::code)
+			.containsOnly("process-ended");
+		assertThat(errors.subList(3, 100)).as("the accepted errors").extracting(RunError::rounds)
+			.containsExactlyElementsOf(IntStream.range(0, 97).mapToObj(List::of).toList());
+	}
+
 	/** At the end of its process, a node can report later than its run. */
 	@Test
 	void writeKeepsTheStatesOfTheEndWhenALoopReportsLaterThanItsRun() {
@@ -288,7 +341,23 @@ class StartedRunTest {
 		execute("notify_1", NodeState.DONE);
 		withALoop.roundEnded("loop_1");
 		withALoop.executionStarted("createCI_1", "loop_1", LATER);
-		withALoop.end(RunState.FAILED, END, List.of(ProcessEnded.OF_THE_FULL_RUN));
+		withALoop.end(RunState.FAILED, END, List.of(ProcessEnded.OF_THE_FULL_RUN), List.of());
+	}
+
+	/** The first execution of the node failed and continued. The LOOP and the second execution are open at the end. */
+	private void endAfterAnAcceptedError(List<RunError> errors, List<RunError> acceptedErrors) {
+		withALoop.nodeStarted("loop_1", START);
+		withALoop.loopHasRounds("loop_1", 200);
+		execute("createCI_1", NodeState.FAILED);
+		withALoop.roundEnded("loop_1");
+		withALoop.executionStarted("createCI_1", "loop_1", LATER);
+		withALoop.end(RunState.FAILED, END, errors, acceptedErrors);
+		withALoop.write(runs);
+	}
+
+	private static RunError anErrorInRound(int round, String code) {
+		return new RunError(code, "An error of the test.", "createCI_1", "/draft/nodes/createCI_1", null, null, null, null,
+				null, null, null, List.of(), List.of(round));
 	}
 
 	private void execute(String alias, NodeState state) {

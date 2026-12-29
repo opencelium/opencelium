@@ -39,8 +39,8 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 		Map<String, Node> nodes,
 		@Schema(description = "The reasons of a failed run, or the errors of a stopped run after its stop. After them,"
 				+ " also for a completed run, the errors of the nodes that failed with the onError continue, in the order in"
-				+ " which these nodes ended. All together are 100 or less, and the last errors above it are not here. Empty"
-				+ " for a run that did not end.")
+				+ " which their executions ended. A node in a loop can have an error for each of its executions. All"
+				+ " together are 100 or less, and the last errors above it are not here. Empty for a run that did not end.")
 		List<Reason> errors) {
 
 	public static RunResponse of(RunView run) {
@@ -266,12 +266,16 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 					+ " without a value, in the order of the invoker. The names in all reasons of the run together have"
 					+ " 10,000 characters or less. After this limit, a reason has fewer names, or it does not have this"
 					+ " field.")
-			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> missing) {
+			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> missing,
+			@Schema(description = "Only for an error in a loop: the number of the round of each loop around the node, from"
+					+ " the outer loop to the inner loop, for example [3, 1]. The first round is 0. An error in the list of an"
+					+ " inner loop has only the numbers of the outer rounds. The code process-ended never has this field.")
+			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<Integer> round) {
 
 		static Reason of(RunError error) {
 			return new Reason(error.code(), error.message(), error.alias(), error.path(), error.position(),
 					error.line(), error.error(), error.reason(), error.step(), error.statusCode(), error.errorId(),
-					error.missing());
+					error.missing(), error.rounds());
 		}
 
 	}

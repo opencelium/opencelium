@@ -9,18 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WLO-01, WLO-03, WLO-04, WLO-05, WLO-06, WLO-07, WLO-08. **Status:** done
 
 ## Task 2: feat(execution): name the round of an error in a loop
-- **Criteria:** WLO-03, WLO-06, WLO-07, for `round` in an error
-- **Read:** plan: Interfaces and contracts (the reports), Test strategy (the 2 groups of errors), decision 3; engine document: 9; architecture: decision 75
-- **Function:** Each error in a LOOP shows the number of its round, also in a LOOP in a LOOP. The reason of a failed run comes before the errors of the rounds that continued, also when 1 node has the 2 kinds of errors.
-- **Tests:** `FlowLoopTest`, `StopSignTest`, `OpenRunTest`, `RunLoopsTest`, `StartedRunTest` (unit); `EngineReportsIntegrationTest`, `RunLoopIntegrationTest` (full application)
-- **Hand test:**
-  1. Let the test server answer the second ticket with the status code 404.
-  2. Set `continue` at the node in the LOOP, start the workflow and read its run record.
-  3. Remove `continue`, start the workflow again and read its run record.
-  4. The 2 runs show an error with `"round": [1]`. The first run is `completed`, and the second run is `failed`.
-- **Size:** approximately 350 lines
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** WLO-03, WLO-06, WLO-07, for `round` in an error. **Status:** done
 
 ## Task 3: feat(execution): open more than 1 round of a loop at a time
 - **Criteria:** WLO-02, and WLO-06 for an open request in another round

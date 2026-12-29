@@ -103,7 +103,8 @@ public final class RunExecution {
 			end = started ? stop.endWithADefect(error) : stop.endBeforeTheFlow(List.of(error));
 		}
 		// After the close of the execution data: with this report, core gives the place of the run to another run.
-		reports.runEnded(new RunEndReport(message.run(), end.state(), end.errors(), started ? List.of() : aliases));
+		reports.runEnded(new RunEndReport(message.run(), end.state(), end.errors(), end.acceptedErrors(),
+				started ? List.of() : aliases));
 	}
 
 	private Map<String, ReadyNode> prepare(List<WorkflowNode> workflow, NodeInputs inputs, NodeSecrets ofRequestNodes,

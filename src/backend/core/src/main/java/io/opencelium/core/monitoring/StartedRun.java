@@ -40,8 +40,6 @@ final class StartedRun {
 	/** By the outermost LOOP around the nodes, because these nodes get their last state only at its end. */
 	private final Map<String, Set<String>> nodesOfOpenLoops = new HashMap<>();
 
-	private final Set<String> acceptedFailures = new HashSet<>();
-
 	private End end;
 
 	private boolean startIsStored;
@@ -104,17 +102,13 @@ final class StartedRun {
 		}
 	}
 
-	synchronized void failureIsAccepted(String alias) {
-		acceptedFailures.add(alias);
-	}
-
 	/**
 	 * With an internal error of the full run, an open node fails without an error of its own: the run record does not
 	 * know if the defect or the end of the process ended it.
 	 */
-	synchronized void end(RunState state, Instant endedAt, List<RunError> errors) {
-		List<RunError> allErrors = hasADefect(errors) ? errors
-				: ProcessEnded.withEachOpenNode(errors, nodes, acceptedFailures);
+	synchronized void end(RunState state, Instant endedAt, List<RunError> errors, List<RunError> acceptedErrors) {
+		List<RunError> allErrors = ProcessEnded.withEachOpenNode(errors, hasADefect(errors) ? Map.of() : nodes,
+				acceptedErrors);
 		nodes.replaceAll((alias, node) -> {
 			RunNode ended = node.afterTheRun(endedAt);
 			if (ended != node) {

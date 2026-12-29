@@ -403,8 +403,11 @@ class RunExecutionTest {
 			.withNode("script_2", aScript("{ \"titles\": \"{#createCI_1[*].rq.body.$.title}\" }")), engine);
 
 		RunEndReport end = singleEnd();
-		assertErrors(end.errors(), "createCI_1 /draft/nodes/createCI_1 no-connection",
+		assertEquals(List.of(), end.errors());
+		assertErrors(end.acceptedErrors(), "createCI_1 /draft/nodes/createCI_1 no-connection",
 				"createCI_1 /draft/nodes/createCI_1 no-connection");
+		assertEquals(List.of(List.of(0), List.of(1)),
+				end.acceptedErrors().stream().map(ReportedError::rounds).toList());
 		assertEquals(RunEndState.COMPLETED, end.state());
 		assertInputs(engine, "{\"title\":\"Printer\",\"failed\":true}", "{\"title\":\"Screen\",\"failed\":true}",
 				"{\"titles\":[\"Printer\",\"Screen\"]}");
