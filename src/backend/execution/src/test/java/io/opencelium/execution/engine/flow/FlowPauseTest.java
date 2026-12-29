@@ -3,6 +3,8 @@ package io.opencelium.execution.engine.flow;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -14,11 +16,14 @@ import org.junit.jupiter.api.Test;
 
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.workflow.OrderEntry.If;
+import io.opencelium.common.workflow.OrderEntry.Loop;
+import io.opencelium.execution.testsupport.fake.FakeConditions;
 import io.opencelium.execution.testsupport.fake.FakeLoops;
 import io.opencelium.execution.testsupport.fake.FakeNodes;
 import io.opencelium.execution.testsupport.fake.NoReports;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -75,6 +80,60 @@ class FlowPauseTest {
 			}
 		}
 		assertTrue(seenDuringTheWalk.get(), "the other run waited for the end of the walk");
+	}
+
+	/** The bodies are empty, so only the pauses between 2 rounds let the other threads work. */
+	@Test
+	void walkLetsAnotherRunAndTheOtherOpenRoundWorkWhenALoopHasVeryManyEmptyRounds() throws Exception {
+		AtomicBoolean released = new AtomicBoolean();
+		AtomicBoolean otherRunWorked = new AtomicBoolean();
+		AtomicBoolean seenDuringTheWalk = new AtomicBoolean();
+		Set<Thread> threadsOfTheRounds = ConcurrentHashMap.newKeySet();
+		CountDownLatch walkStarted = new CountDownLatch(1);
+		long latestEnd = System.nanoTime() + Duration.ofSeconds(LONGEST_WAIT_SECONDS / 2).toNanos();
+		StopSign stop = new StopSign();
+		LoopExecution loops = new LoopExecution() {
+
+			@Override
+			public LoopStart start(String loop, List<Integer> rounds) {
+				return new LoopStart.Rounds(Integer.MAX_VALUE, 2);
+			}
+
+			@Override
+			public void roundEnded(String loop, List<Integer> rounds) {
+				walkStarted.countDown();
+				threadsOfTheRounds.add(Thread.currentThread());
+				if (otherRunWorked.get()) {
+					seenDuringTheWalk.set(true);
+				}
+				if (seenDuringTheWalk.get() && threadsOfTheRounds.size() == 2 || System.nanoTime() > latestEnd) {
+					stop.stopByUser();
+				}
+			}
+
+			@Override
+			public void ended(String loop, List<Integer> rounds) {
+			}
+
+		};
+		try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
+			try {
+				keepAllCarriersButOneBusy(threads, released);
+				Future<FlowEnd> walk = threads.submit(() -> new Flow("r-81f2", new FakeNodes(new RecordedReports()),
+						new FakeConditions(), loops, new NoReports(), Thread.ofVirtual().factory(), stop)
+					.walk(List.of(new Loop("loop_1", List.of()))));
+				assertTrue(walkStarted.await(LONGEST_WAIT_SECONDS, TimeUnit.SECONDS), "the first round ended");
+				threads.execute(() -> otherRunWorked.set(true));
+
+				walk.get(LONGEST_WAIT_SECONDS, TimeUnit.SECONDS);
+			}
+			finally {
+				// The close of the executor waits for each thread, also after a failed assertion.
+				released.set(true);
+			}
+		}
+		assertTrue(seenDuringTheWalk.get(), "the other run waited for the end of the walk");
+		assertEquals(2, threadsOfTheRounds.size(), "the threads that executed a round during the walk");
 	}
 
 	/** An error stops the walk, so it is the way out of an order without an end. */

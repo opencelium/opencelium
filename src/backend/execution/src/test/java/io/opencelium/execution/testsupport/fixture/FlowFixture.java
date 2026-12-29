@@ -1,9 +1,12 @@
 package io.opencelium.execution.testsupport.fixture;
 
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
+import java.util.function.BooleanSupplier;
 
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.workflow.OrderEntry;
@@ -23,8 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * does while nodes are open, and a flow that never ends fails the test and does not stop the build. A test uses an object
  * for 1 run.
  * <p>
- * The branches get platform threads, so that {@link #awaitTheWait()} is sure. A virtual thread stops to show its wait in
- * the same step that wakes it, and the end of a platform thread wakes each thread that waits for it before
+ * The branches and the rounds get platform threads, so that {@link #awaitTheWait()} is sure. A virtual thread stops to show
+ * its wait in the same step that wakes it, and the end of a platform thread wakes each thread that waits for it before
  * {@link StopPoint#letItGoOnToItsEnd()} returns.
  */
 public final class FlowFixture {
@@ -43,6 +46,9 @@ public final class FlowFixture {
 
 	private ThreadFactory branches = Thread.ofPlatform().daemon().factory();
 
+	/** In the order in which the flow made them, so a thread comes before each one that it made. */
+	private final List<Thread> threads = new CopyOnWriteArrayList<>();
+
 	private final StopSign stop = new StopSign();
 
 	private FutureTask<FlowEnd> end;
@@ -51,7 +57,7 @@ public final class FlowFixture {
 
 	private int stepsAtTheOpenPoints;
 
-	/** @param branches makes the thread of each branch of a Parallel; without this call, each one gets a platform thread */
+	/** Also makes the threads of the rounds. Without this call, each thread is a platform thread. */
 	public FlowFixture withThreadsOfTheBranches(ThreadFactory branches) {
 		this.branches = branches;
 		return this;
@@ -100,8 +106,15 @@ public final class FlowFixture {
 
 	/** Starts the walk through the order, and does not wait for its end. */
 	public void start(List<OrderEntry> order) {
-		end = new FutureTask<>(() -> new Flow(RUN, nodes, conditions, loops, reports, branches, stop).walk(order));
+		end = new FutureTask<>(
+				() -> new Flow(RUN, nodes, conditions, loops, reports, this::newThread, stop).walk(order));
 		run = Thread.ofVirtual().start(end);
+	}
+
+	private Thread newThread(Runnable work) {
+		Thread thread = branches.newThread(work);
+		threads.add(thread);
+		return thread;
 	}
 
 	/** Returns when all points hold a thread at the same time. A walk that ends before that fails the test. */
@@ -133,6 +146,49 @@ public final class FlowFixture {
 		while (run.getState() != Thread.State.WAITING) {
 			assertFalse(end.isDone(), "the flow ended without a wait");
 			assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(LONGEST_WAIT_SECONDS), "the flow waits");
+			Thread.onSpinWait();
+		}
+	}
+
+	public void awaitTheStep(String step) {
+		until(() -> steps().contains(step), step);
+	}
+
+	public void awaitTheStop() {
+		until(stop::isSet, "the flow stops");
+	}
+
+	/**
+	 * After this call, the flow starts nothing until the test lets a node go on. A thread that the test let go on can still
+	 * look like one that waits, so wait for a step of this thread first.
+	 */
+	public void awaitTheRest() {
+		until(() -> isAtRest(run) && isEachThreadAtRest(), "each thread of the flow waits");
+	}
+
+	/** By the index, because a stream does not see a thread that another one makes during the look. */
+	private boolean isEachThreadAtRest() {
+		for (int i = 0; i < threads.size(); i++) {
+			if (!isAtRest(threads.get(i))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** A pause of the flow has no blocker, so it is no wait. */
+	private static boolean isAtRest(Thread thread) {
+		return switch (thread.getState()) {
+			case NEW, TERMINATED -> true;
+			case WAITING, TIMED_WAITING -> LockSupport.getBlocker(thread) != null;
+			case RUNNABLE, BLOCKED -> false;
+		};
+	}
+
+	private static void until(BooleanSupplier condition, String description) {
+		long start = System.nanoTime();
+		while (!condition.getAsBoolean()) {
+			assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(LONGEST_WAIT_SECONDS), description);
 			Thread.onSpinWait();
 		}
 	}

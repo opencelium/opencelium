@@ -10,8 +10,8 @@ public interface ConditionCalculation {
 
 	/**
 	 * Must also end the reads of the nodes in the branch that does not execute, so that the run keeps no values for
-	 * them. The IFs of 2 branches of a Parallel can call it at the same time. {@code rounds} goes from the outermost
-	 * LOOP to the innermost one.
+	 * them. 2 branches of a Parallel or 2 rounds of a LOOP can call it at the same time. {@code rounds} goes from the
+	 * outermost LOOP to the innermost one.
 	 */
 	ConditionOutcome calculate(OrderEntry.If entry, List<Integer> rounds);
 

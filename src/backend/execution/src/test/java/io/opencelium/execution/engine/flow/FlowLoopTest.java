@@ -1,10 +1,12 @@
 package io.opencelium.execution.engine.flow;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndState;
@@ -198,10 +201,10 @@ class FlowLoopTest {
 	static Stream<Arguments> startsAfterAStop() {
 		return Stream.of(arguments(new LoopStart.Stopped(), STOPPED, """
 				node-ended loop_1 stopped null
-				""", List.of("start loop_1 []")), arguments(new LoopStart.Rounds(3), STOPPED, """
+				""", List.of("start loop_1 []")), arguments(new LoopStart.Rounds(3, 2), STOPPED, """
 				loop-has-rounds loop_1 3
 				node-ended loop_1 stopped null
-				""", List.of("start loop_1 []", "ended loop_1 []")), arguments(new LoopStart.Rounds(0), COMPLETED, """
+				""", List.of("start loop_1 []", "ended loop_1 []")), arguments(new LoopStart.Rounds(0, 2), COMPLETED, """
 				loop-has-rounds loop_1 0
 				node-ended loop_1 done null
 				""", List.of("start loop_1 []", "ended loop_1 []")));
@@ -553,7 +556,7 @@ class FlowLoopTest {
 		IntStream.range(0, 20).forEach(i -> flow.loops().with("loop_" + i, () -> {
 			open.countDown();
 			await(open);
-			return new LoopStart.Rounds(1);
+			return new LoopStart.Rounds(1, 1);
 		}));
 
 		assertEquals(COMPLETED, flow.walk(List.of(new Parallel("parallel_1", branches))));
@@ -563,19 +566,23 @@ class FlowLoopTest {
 	}
 
 	/// 1 object for each ended round needs 1.6 MB or more.
-	@Test
-	void walkKeepsNoObjectOfAnEndedRoundWhenTheListHas100000Elements() throws Exception {
-		StopPoint lastRound = new StopPoint();
+	@ParameterizedTest(name = "concurrency {0}")
+	@ValueSource(ints = { 1, 3 })
+	void walkKeepsNoObjectOfAnEndedRoundWhenTheListHas100000Elements(int concurrency) throws Exception {
+		Map<Integer, StopPoint> lastRounds = IntStream.range(100_000 - concurrency, 100_000)
+			.boxed()
+			.collect(Collectors.toMap(Function.identity(), _ -> new StopPoint()));
 		LoopExecution loops = new LoopExecution() {
 
 			@Override
 			public LoopStart start(String loop, List<Integer> rounds) {
-				return new LoopStart.Rounds(100_000);
+				return new LoopStart.Rounds(100_000, concurrency);
 			}
 
 			@Override
 			public void roundEnded(String loop, List<Integer> rounds) {
-				if (rounds.equals(List.of(99_999))) {
+				StopPoint lastRound = lastRounds.get(rounds.getFirst());
+				if (lastRound != null) {
 					lastRound.run();
 				}
 			}
@@ -594,20 +601,20 @@ class FlowLoopTest {
 
 		assertKeepsLessThan(1_000_000, () -> {
 			Thread.ofVirtual().start(walk);
-			awaitTheLastRoundOrTheEnd(lastRound, walk);
+			lastRounds.values().forEach(lastRound -> awaitTheRoundOrTheEnd(lastRound, walk));
 			return walk;
 		});
 
-		assertTrue(lastRound.isReached(), "the flow comes to the last round");
-		lastRound.letItGoOn();
+		assertTrue(lastRounds.values().stream().allMatch(StopPoint::isReached), "the last rounds are open together");
+		lastRounds.values().forEach(StopPoint::letItGoOn);
 		assertEquals(COMPLETED, walk.get(LONGEST_WAIT_SECONDS, TimeUnit.SECONDS));
 	}
 
-	private static void awaitTheLastRoundOrTheEnd(StopPoint lastRound, FutureTask<FlowEnd> walk) {
+	private static void awaitTheRoundOrTheEnd(StopPoint round, FutureTask<FlowEnd> walk) {
 		long start = System.nanoTime();
-		while (!lastRound.isReached() && !walk.isDone()) {
+		while (!round.isReached() && !walk.isDone()) {
 			assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(LONGEST_WAIT_SECONDS),
-					"the flow comes to the last round");
+					"the flow comes to the last rounds");
 			Thread.onSpinWait();
 		}
 	}

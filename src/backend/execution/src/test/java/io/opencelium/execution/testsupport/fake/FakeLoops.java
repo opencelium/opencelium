@@ -17,7 +17,11 @@ public final class FakeLoops implements LoopExecution {
 	private final List<String> calls = new CopyOnWriteArrayList<>();
 
 	public FakeLoops with(String alias, int rounds) {
-		return with(alias, () -> new LoopStart.Rounds(rounds));
+		return with(alias, rounds, 1);
+	}
+
+	public FakeLoops with(String alias, int rounds, int concurrency) {
+		return with(alias, () -> new LoopStart.Rounds(rounds, concurrency));
 	}
 
 	public FakeLoops with(String alias, Supplier<LoopStart> start) {

@@ -1,11 +1,14 @@
 package io.opencelium.execution.engine.flow;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import io.opencelium.common.transport.CurrentRounds;
@@ -60,13 +63,13 @@ public final class Flow {
 	}
 
 	public FlowEnd walk(List<OrderEntry> order) {
-		walkOnThisThread(order, CurrentRounds.NONE);
+		walkOnThisThread(pauses -> execute(order, CurrentRounds.NONE, pauses));
 		return stop.end();
 	}
 
-	private boolean walkOnThisThread(List<OrderEntry> entries, CurrentRounds rounds) {
+	private boolean walkOnThisThread(Predicate<Pauses> walk) {
 		try {
-			return execute(entries, rounds, new Pauses());
+			return walk.test(new Pauses());
 		}
 		catch (RuntimeException | Error defect) {
 			failTheRun(defect);
@@ -164,32 +167,40 @@ public final class Flow {
 	private boolean executeParallel(OrderEntry.Parallel parallel, CurrentRounds rounds, Pauses pauses) {
 		reports.nodeStarted(run, parallel.alias(), rounds);
 		reportTheEnd(parallel.alias(), NodeEndState.DONE, null, rounds);
-		List<BranchThread> branches = new ArrayList<>(parallel.branches().size());
+		List<Predicate<Pauses>> branches = new ArrayList<>(parallel.branches().size());
+		for (List<OrderEntry> entries : parallel.branches()) {
+			branches.add(ownPauses -> execute(entries, rounds, ownPauses));
+		}
+		return walkTogether(branches, pauses);
+	}
+
+	private boolean walkTogether(List<Predicate<Pauses>> walks, Pauses pauses) {
+		List<WalkThread> open = new ArrayList<>(walks.size());
 		boolean complete = true;
 		try {
-			for (List<OrderEntry> entries : parallel.branches()) {
-				BranchThread branch = new BranchThread(() -> walkOnThisThread(entries, rounds));
-				// Before the start, so that the wait knows each branch that executes.
-				branches.add(branch);
-				branch.start(threads);
+			for (Predicate<Pauses> walk : walks) {
+				WalkThread thread = new WalkThread(() -> walkOnThisThread(walk));
+				// Before the start, so that the wait knows each walk that executes.
+				open.add(thread);
+				thread.start(threads);
 				pauses.letOtherRunsWork();
 			}
 		}
 		catch (RuntimeException | Error noThread) {
 			complete = false;
-			// Before the wait, so that the branches that started begin no new node.
+			// Before the wait, so that the walks that started begin no new node and no new round.
 			failTheRun(noThread);
 		}
 		finally {
-			// By the index, because an iterator needs memory, and each branch must get its wait.
-			for (int i = 0; i < branches.size(); i++) {
-				branches.get(i).awaitTheEnd();
+			// By the index, because an iterator needs memory, and each walk must get its wait.
+			for (int i = 0; i < open.size(); i++) {
+				open.get(i).awaitTheEnd();
 			}
 		}
-		for (BranchThread branch : branches) {
-			complete &= branch.isComplete();
-			// A branch has an exception only when the JVM had no memory for the internal error of the branch.
-			branch.failure().ifPresent(this::failTheRun);
+		for (WalkThread thread : open) {
+			complete &= thread.isComplete();
+			// A walk has an exception only when the JVM had no memory for the internal error of the walk.
+			thread.failure().ifPresent(this::failTheRun);
 		}
 		return complete;
 	}
@@ -198,9 +209,9 @@ public final class Flow {
 		String alias = loop.alias();
 		reports.nodeStarted(run, alias, around);
 		switch (startOf(alias, around)) {
-			case LoopStart.Rounds(int number) -> {
-				reports.loopHasRounds(run, alias, around, number);
-				boolean complete = executeRounds(loop, number, around, pauses);
+			case LoopStart.Rounds rounds -> {
+				reports.loopHasRounds(run, alias, around, rounds.number());
+				boolean complete = executeRounds(loop, rounds, around, pauses);
 				loops.ended(alias, around.numbers());
 				reportTheEnd(alias, complete ? NodeEndState.DONE : NodeEndState.STOPPED, null, around);
 				return complete;
@@ -211,10 +222,18 @@ public final class Flow {
 		return false;
 	}
 
-	private boolean executeRounds(OrderEntry.Loop loop, int rounds, CurrentRounds around, Pauses pauses) {
+	private boolean executeRounds(OrderEntry.Loop loop, LoopStart.Rounds rounds, CurrentRounds around, Pauses pauses) {
+		AtomicInteger next = new AtomicInteger();
+		Predicate<Pauses> walk = ownPauses -> executeTheNextRounds(loop, rounds.number(), next, around, ownPauses);
+		return walkTogether(Collections.nCopies(Math.min(rounds.number(), rounds.concurrency()), walk), pauses);
+	}
+
+	private boolean executeTheNextRounds(OrderEntry.Loop loop, int rounds, AtomicInteger next, CurrentRounds around,
+			Pauses pauses) {
 		boolean complete = true;
-		for (int number = 0; number < rounds; number++) {
+		for (int number = next.getAndIncrement(); number < rounds; number = next.getAndIncrement()) {
 			// Without this call, a run whose last entry is the LOOP would not know that the stop prevented a round.
+			// Only when a round remains, because a stop that prevents nothing does not change the end state of the run.
 			if (stop.preventsTheNextEntry()) {
 				return false;
 			}
