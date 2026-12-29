@@ -18,10 +18,6 @@ final class InvokerNames {
 	private InvokerNames() {
 	}
 
-	/**
-	 * @param name an invoker name
-	 * @return the form in which the invoker names of 1 owner differ: the name in lower case, the same in each locale
-	 */
 	static String nameKey(String name) {
 		return name.toLowerCase(Locale.ROOT);
 	}

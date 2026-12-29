@@ -21,7 +21,6 @@ public final class PageStepValues {
 	/**
 	 * @param kept the valid kept values by item name. A kept value comes before a value of this object, because another
 	 *             execution can have a newer one.
-	 * @return the value of each step item that needs no authentication step, by item name
 	 */
 	Map<String, String> with(Map<String, String> kept) {
 		Map<String, String> all = new HashMap<>(values);
@@ -29,7 +28,6 @@ public final class PageStepValues {
 		return all;
 	}
 
-	/** @param value the value that the response to an authentication step gave to the item, without a lifetime */
 	void add(String item, String value) {
 		values.put(item, value);
 	}

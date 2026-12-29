@@ -134,11 +134,7 @@ public enum GlobalVariableError {
 		return ResponseEntity.status(status).body(problem());
 	}
 
-	/**
-	 * The response as {@link #response()} gives it, with the more field {@value #ERRORS_FIELD}.
-	 *
-	 * @param errors the fields that break a rule
-	 */
+	/** The response as {@link #response()} gives it, with the more field {@value #ERRORS_FIELD}. */
 	public ResponseEntity<ProblemDetail> responseWithErrors(List<FieldError> errors) {
 		ProblemDetail problem = problem();
 		problem.setProperty(ERRORS_FIELD, GlobalVariableErrors.of(errors).errors());
@@ -148,8 +144,6 @@ public enum GlobalVariableError {
 	/**
 	 * The response as {@link #response()} gives it, with the more fields {@value #WORKFLOWS_FIELD} and
 	 * {@value #HIDDEN_FIELD}.
-	 *
-	 * @param inUse the workflows that stop the request
 	 */
 	public ResponseEntity<ProblemDetail> responseWithWorkflows(GlobalVariableInUse inUse) {
 		ProblemDetail problem = problem();

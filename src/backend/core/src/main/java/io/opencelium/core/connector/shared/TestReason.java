@@ -42,16 +42,10 @@ public enum TestReason {
 		this.text = text;
 	}
 
-	/** @return the text of the reason in the API and in the stored result, for example {@code status-code} */
 	public String text() {
 		return text;
 	}
 
-	/**
-	 * @param text the text of a reason as the stored result gives it
-	 * @return the reason with the text
-	 * @throws IllegalStateException when no reason has the text; the message holds no part of the text
-	 */
 	public static TestReason of(String text) {
 		for (TestReason reason : values()) {
 			if (reason.text.equals(text)) {

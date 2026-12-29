@@ -23,12 +23,10 @@ public final class PatternBudget {
 
 	private long characters;
 
-	/** @return {@code true} when the patterns are above one of their limits together */
 	public boolean isExceeded() {
 		return size > MAX_SIZE || characters > MAX_CHARACTERS;
 	}
 
-	/** @param pattern the text of a pattern, also a text that is not correct */
 	void add(String pattern) {
 		size += PatternSize.of(pattern);
 		characters += pattern.length();

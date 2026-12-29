@@ -43,9 +43,6 @@ public final class TotpCodes {
 	}
 
 	/**
-	 * @param secret the secret reference of the TOTP secret
-	 * @param code   the TOTP code that the person gives
-	 * @param at     the instant of the comparison
 	 * @return the time step whose TOTP code is the code: the step of the instant, the step before it or the step after
 	 *         it; nothing when no step of these 3 has the code, or the code is not 6 digits. When the codes of 2 of the
 	 *         steps are the same, the later step is the result, so that a caller that accepts only a step after the

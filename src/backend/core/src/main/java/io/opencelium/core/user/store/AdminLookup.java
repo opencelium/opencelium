@@ -25,10 +25,6 @@ public final class AdminLookup {
 	private AdminLookup() {
 	}
 
-	/**
-	 * @throws com.mongodb.MongoException when the server does not answer within the timeout of the startup ping, or
-	 *                                    refuses the read
-	 */
 	public static boolean exists(MongoConnection connection, TenantId tenant) {
 		try (MongoClient client = MongoClients.create(MongoStartupPing.checkSettings(connection))) {
 			return client.getDatabase(connection.databaseName()).getCollection(UserDocument.COLLECTION)

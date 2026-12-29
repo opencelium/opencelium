@@ -14,7 +14,6 @@ public final class LocalTransport implements JobMessageTransport {
 
 	private final RunIntake intake;
 
-	/** @param intake the run intake of the engine in this process */
 	public LocalTransport(RunIntake intake) {
 		this.intake = intake;
 	}

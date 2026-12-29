@@ -11,11 +11,7 @@ import java.util.Optional;
  * can differ from the command line: the setup's own arguments are removed, and a configuration file in the system
  * directory is added as a location.
  *
- * @param kind            what runs
- * @param reason          why, in words for the terminal, for example "no configuration was found"
  * @param batch           for the wizard: ask nothing, because of {@code --batch} or a missing terminal
- * @param setupFile     for the wizard: the setup file behind {@code --file}, when one was given
- * @param springArguments the arguments for Spring Boot
  */
 public record LaunchDecision(Kind kind, String reason, boolean batch, Optional<Path> setupFile,
 		List<String> springArguments) {

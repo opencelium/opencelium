@@ -155,7 +155,6 @@ public enum ConnectorError {
 		this.detail = detail;
 	}
 
-	/** @return the error code of the response, for a log line */
 	String code() {
 		return code;
 	}
@@ -165,44 +164,28 @@ public enum ConnectorError {
 		return ResponseEntity.status(status).body(problem());
 	}
 
-	/**
-	 * The response as {@link #response()} gives it, with the more field {@value #KEYS_FIELD}.
-	 *
-	 * @param keys the keys of the request that the error names: the invoker key, or each unknown connector key
-	 */
+	/** The response as {@link #response()} gives it, with the more field {@value #KEYS_FIELD}. */
 	public ResponseEntity<ProblemDetail> response(List<String> keys) {
 		ProblemDetail problem = problem();
 		problem.setProperty(KEYS_FIELD, keys);
 		return ResponseEntity.status(status).body(problem);
 	}
 
-	/**
-	 * The response as {@link #response()} gives it, with the more field {@value #ERRORS_FIELD}.
-	 *
-	 * @param errors the fields and the items that break a rule: first the fields, then the items
-	 */
+	/** The response as {@link #response()} gives it, with the more field {@value #ERRORS_FIELD}. */
 	public ResponseEntity<ProblemDetail> responseWithErrors(List<Entry> errors) {
 		ProblemDetail problem = problem();
 		problem.setProperty(ERRORS_FIELD, errors);
 		return ResponseEntity.status(status).body(problem);
 	}
 
-	/**
-	 * The response as {@link #response()} gives it, with the more field {@value #MISSING_FIELD}.
-	 *
-	 * @param items the name of each required item of the invoker without a value
-	 */
+	/** The response as {@link #response()} gives it, with the more field {@value #MISSING_FIELD}. */
 	public ResponseEntity<ProblemDetail> responseWithMissing(List<String> items) {
 		ProblemDetail problem = problem();
 		problem.setProperty(MISSING_FIELD, items);
 		return ResponseEntity.status(status).body(problem);
 	}
 
-	/**
-	 * The response as {@link #response()} gives it, with the more field {@value #ADDRESS_FIELD}.
-	 *
-	 * @param address the address of the request of the test as {@code scheme://host:port}; it holds no secret
-	 */
+	/** The response as {@link #response()} gives it, with the more field {@value #ADDRESS_FIELD}. */
 	public ResponseEntity<ProblemDetail> responseWithAddress(String address) {
 		ProblemDetail problem = problem();
 		problem.setProperty(ADDRESS_FIELD, address);
@@ -221,7 +204,6 @@ public enum ConnectorError {
 	 *
 	 * @param field   the name of the field of the body that breaks a rule of the body table; {@code null} for an item
 	 * @param item    the name of the item that breaks a value rule; {@code null} for a field
-	 * @param problem the problem code
 	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	@Schema(name = "ConnectorErrorEntry", description = "1 field of the body or 1 item of the values that breaks a"

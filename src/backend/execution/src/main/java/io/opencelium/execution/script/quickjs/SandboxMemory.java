@@ -20,7 +20,6 @@ final class SandboxMemory implements Memory {
 
 	private final Runnable refusal;
 
-	/** @param refusal runs each time when the sandbox does not get the memory that it asks for */
 	SandboxMemory(MemoryLimits limits, Runnable refusal) {
 		this.memory = new ByteArrayMemory(limits);
 		this.refusal = refusal;

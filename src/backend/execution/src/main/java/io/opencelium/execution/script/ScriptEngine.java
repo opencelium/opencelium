@@ -18,11 +18,6 @@ public interface ScriptEngine {
 	 * The caller waits until the script engine has the memory for the check and a free thread. The check has its own limits
 	 * of time and memory, which start when a thread starts with it.
 	 *
-	 * @param code   the code as the OpenCelium user wrote it
-	 * @param inputs the names of the inputs of the script, each 1 time
-	 * @param wait   the time that the caller can still wait for the memory and for a free thread; the method takes only its
-	 *               waits from it, and not the time of the check
-	 * @return the result of the check
 	 * @throws CancellationException when the thread of the caller is interrupted before the end of the call. The thread
 	 *                               keeps its interrupt flag, and the exception has no cause. Also when the script engine
 	 *                               closes before the end of the call, and for each call after that.

@@ -33,8 +33,6 @@ public final class InvokerRules {
 	}
 
 	/**
-	 * @param root  the root element of a file whose structure is correct
-	 * @param model the invoker model of the file with its origins
 	 * @return the errors of the model, at most {@value CheckResult#MAX_ERRORS}, in the order of the file; empty
 	 *         when the model keeps the rules
 	 */
@@ -50,11 +48,6 @@ public final class InvokerRules {
 	 * Tells whether a connector test can execute an operation as the test operation. The rule is the one that
 	 * {@link #examine} applies to the test operation of a file, so a caller that chooses a test operation gets the same
 	 * answer as the check of the file that it makes.
-	 *
-	 * @param model     the invoker model of a file whose structure is correct, with its origins
-	 * @param operation an operation of the model, not an authentication step
-	 * @return {@code true} when the check accepts the operation as the test operation, as far as the default values of
-	 *         its required parameters, headers and fields go
 	 */
 	public boolean canBeTestOperation(LocatedInvoker model, Operation operation) {
 		return TestOperationRules.canBeTestOperation(model, operation);
@@ -64,10 +57,6 @@ public final class InvokerRules {
 	 * Tells whether the pagination of an operation breaks a rule of the pagination. The rule is the one that
 	 * {@link #examine} applies to the pagination of a file, so a caller that removes a pagination that breaks a rule
 	 * gets the same answer as the check of the file that it makes.
-	 *
-	 * @param model     the invoker model of a file whose structure is correct, with its origins
-	 * @param operation an operation of the model, not an authentication step
-	 * @return {@code true} when the operation has a pagination and the pagination breaks a rule
 	 */
 	public boolean paginationBreaksARule(LocatedInvoker model, Operation operation) {
 		return PaginationRules.breaksARule(model, operation);

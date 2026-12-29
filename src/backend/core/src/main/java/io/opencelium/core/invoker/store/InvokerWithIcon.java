@@ -7,8 +7,6 @@ import io.opencelium.common.invoker.Invoker;
  * The text of the value shows no model, because a log line can show it and the model holds each value of the file,
  * which can be a credential.
  *
- * @param invoker  the invoker model
- * @param revision the revision number of the stored invoker
  * @param icon     the fingerprint of the icon of the invoker, or {@code null} when the invoker has no icon
  */
 record InvokerWithIcon(Invoker invoker, long revision, String icon) {

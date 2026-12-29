@@ -42,7 +42,6 @@ public final class RequestUrl {
 	}
 
 	/**
-	 * @param url the URL of a request, with its placeholders and escapes
 	 * @return the name of each {@code :name} in the path, each name 1 time, in the order of the path; empty when the
 	 *         path has none
 	 */
@@ -50,10 +49,6 @@ public final class RequestUrl {
 		return pathCopies(url).keySet();
 	}
 
-	/**
-	 * @param url the URL of a request, with its placeholders and escapes
-	 * @return how many times the path has each {@code :name}, by name, in the order of the path
-	 */
 	static Map<String, Integer> pathCopies(String url) {
 		Map<String, Integer> copies = new LinkedHashMap<>();
 		int colon = nextName(url, endOfHost(url));
@@ -65,17 +60,6 @@ public final class RequestUrl {
 		return copies;
 	}
 
-	/**
-	 * @param url        the URL of a request, or its part from the path on, with its placeholders and escapes
-	 * @param otherText  takes each piece of the URL around the path parameters, with its placeholders and escapes, and
-	 *                   gives the text that goes into the URL
-	 * @param pathValues the text of each path parameter that has a value, by parameter name
-	 * @param pathCopy   takes the text of a path parameter before each copy of it goes into the URL, and gives the text
-	 *                   that goes in, encoded for a URL path; the path can name 1 parameter many times, so the caller can
-	 *                   refuse a copy here
-	 * @return the URL with the values of the path parameters
-	 * @throws IllegalArgumentException when {@code otherText} refuses a piece, or when {@code pathCopy} refuses a copy
-	 */
 	static String fill(String url, UnaryOperator<String> otherText, Map<String, String> pathValues,
 			UnaryOperator<String> pathCopy) {
 		StringBuilder filled = new StringBuilder(url.length());
@@ -94,7 +78,6 @@ public final class RequestUrl {
 	}
 
 	/**
-	 * @param url the URL of a request, with its placeholders and escapes
 	 * @return the index of the slash that starts the path, or else of the question mark that starts the query; the length
 	 *         of a URL that has none of them. The value of a placeholder before it can also have a path.
 	 */
@@ -114,10 +97,6 @@ public final class RequestUrl {
 		return i;
 	}
 
-	/**
-	 * @param from the index of the end of the host, or an index in the path
-	 * @return the index of the colon of the first {@code :name} from the index to the end of the path; -1 without one
-	 */
 	private static int nextName(String url, int from) {
 		int i = from;
 		while (i < url.length() && url.charAt(i) != QUESTION_MARK) {
@@ -129,10 +108,6 @@ public final class RequestUrl {
 		return -1;
 	}
 
-	/**
-	 * @return the index after the escape, the placeholder or the other character at the index; the length of the URL
-	 *         for a placeholder without a closing brace
-	 */
 	private static int next(String url, int i) {
 		char character = url.charAt(i);
 		if (character == ESCAPE && i + 1 < url.length() && isEscapable(url.charAt(i + 1))) {
@@ -145,7 +120,6 @@ public final class RequestUrl {
 		return i + 1;
 	}
 
-	/** @return the index after the longest run of ASCII letters, digits and {@code _} that starts at the index */
 	private static int endOfName(String url, int from) {
 		int end = from;
 		while (end < url.length() && isNameCharacter(url.charAt(end))) {

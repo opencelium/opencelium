@@ -10,11 +10,7 @@ import java.util.List;
  */
 sealed interface InvokerDownload {
 
-	/**
-	 * The download is 1 invoker.
-	 *
-	 * @param file the file of the invoker, with its model
-	 */
+	/** The download is 1 invoker. */
 	record Single(DownloadFile file) implements InvokerDownload {
 	}
 
@@ -23,9 +19,6 @@ sealed interface InvokerDownload {
 	 * sequence reads the model of an invoker only when it reaches the file of that invoker, so that only 1 model is in
 	 * memory at a time. Each pass over the sequence reads the invokers again. A read that fails, for example because
 	 * the invoker is gone, stops the pass with an exception.
-	 *
-	 * @param files the files in the order of the entries, each with a file name that no other file has, not
-	 *              case-sensitive
 	 */
 	record Many(Iterable<DownloadFile> files) implements InvokerDownload {
 
@@ -36,11 +29,7 @@ sealed interface InvokerDownload {
 
 	}
 
-	/**
-	 * The download names invoker keys that no invoker of the OpenCelium user has.
-	 *
-	 * @param keys the unknown invoker keys, each 1 time, in the order of the request
-	 */
+	/** The download names invoker keys that no invoker of the OpenCelium user has. */
 	record NotFound(List<String> keys) implements InvokerDownload {
 
 		public NotFound {

@@ -24,7 +24,6 @@ final class CursorText {
 	}
 
 	/**
-	 * @param cursor a JSON value
 	 * @return the text; empty when the JSON text of the cursor has more than {@value PageSequence#MAX_CHARACTERS}
 	 *         characters, and for a value with more levels than the body of a page can have
 	 */

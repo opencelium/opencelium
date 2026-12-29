@@ -34,9 +34,7 @@ public final class RunSecretCipher {
 	/**
 	 * Each call gives another ciphertext, also for the same secret.
 	 *
-	 * @param run       the run ID
 	 * @param plaintext the secret; the caller zeroes it
-	 * @return the ciphertext as a Base64 text
 	 */
 	public static String encrypt(SecretKey key, String run, CiphertextPlace place, byte[] plaintext) {
 		byte[] iv = new byte[IV_LENGTH];
@@ -53,11 +51,8 @@ public final class RunSecretCipher {
 	}
 
 	/**
-	 * @param run        the run ID
 	 * @param ciphertext the text of {@link #encrypt}, which can be changed or damaged
 	 * @return the secret, a new array that the caller zeroes after use
-	 * @throws GeneralSecurityException when the text is no ciphertext, and when the key, the run or the place is not the one
-	 *                                  of the encryption
 	 */
 	public static byte[] decrypt(SecretKey key, String run, CiphertextPlace place, String ciphertext)
 			throws GeneralSecurityException {
@@ -69,12 +64,7 @@ public final class RunSecretCipher {
 			.doFinal(bytes, IV_LENGTH, bytes.length - IV_LENGTH);
 	}
 
-	/**
-	 * Gives the size of a ciphertext before the encryption, for a limit.
-	 *
-	 * @param plaintextLength the number of bytes of the secret; 0 gives the shortest ciphertext
-	 * @return the number of characters of the ciphertext
-	 */
+	/** Gives the size of a ciphertext before the encryption, for a limit. */
 	public static long lengthOf(int plaintextLength) {
 		return (IV_LENGTH + (long) plaintextLength + TAG_LENGTH + 2) / 3 * 4;
 	}

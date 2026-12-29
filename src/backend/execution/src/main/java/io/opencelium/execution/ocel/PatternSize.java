@@ -102,10 +102,6 @@ final class PatternSize {
 		this.pattern = pattern;
 	}
 
-	/**
-	 * @param pattern the text of a pattern, also a text that is not correct
-	 * @return the number of parts, and 1,000,000 for each larger number
-	 */
 	static long of(String pattern) {
 		return new PatternSize(pattern).count();
 	}
@@ -221,7 +217,6 @@ final class PatternSize {
 		position = part.end();
 	}
 
-	/** @param character 1 character, or its escape */
 	private static int codePointOf(String character) {
 		if (character.length() == 1 || character.charAt(0) != '\\') {
 			return character.codePointAt(0);
@@ -239,7 +234,6 @@ final class PatternSize {
 		};
 	}
 
-	/** @return the number that the digits of the escape make, and the largest code point for each larger number */
 	private static int valueOf(String escape, int radix) {
 		int value = 0;
 		for (int index = 1; index < escape.length(); index++) {
@@ -262,7 +256,6 @@ final class PatternSize {
 		return Math.min(beforeTheLastPart + inTheLastPart, MAX_COUNT);
 	}
 
-	/** @return the index after the text of the form at the position; the position when no such text is there */
 	private int endOf(Pattern form) {
 		Matcher text = matcherOf(form);
 		return text.lookingAt() ? text.end() : position;

@@ -14,14 +14,7 @@ final class OidcUsername {
 	private OidcUsername() {
 	}
 
-	/**
-	 * @param providerId    the provider ID of the OIDC provider of the login
-	 * @param subject       the claim {@code sub} of the ID token
-	 * @param email         the claim {@code email} of the ID token, or {@code null} when it has none
-	 * @param emailVerified the claim {@code email_verified} of the ID token
-	 * @param taken         tells whether an OpenCelium user of the tenant has a username
-	 * @return a username that no OpenCelium user of the tenant has
-	 */
+	/** @param email         the claim {@code email} of the ID token, or {@code null} when it has none */
 	static String of(String providerId, String subject, String email, boolean emailVerified,
 			Predicate<String> taken) {
 		String base = emailVerified && email != null && !email.isBlank() ? email : providerId + SEPARATOR + subject;

@@ -103,10 +103,6 @@ public final class MasterKeyStep implements SetupStep {
 		this(new MasterKeyGuard(), System.err::println, Path.of(System.getProperty("user.home")));
 	}
 
-	/**
-	 * @param standardError where the backup warning goes in batch mode, one line at a time
-	 * @param home          the home directory for a typed {@code ~}
-	 */
 	public MasterKeyStep(MasterKeyGuard guard, Consumer<String> standardError, Path home) {
 		this.guard = Objects.requireNonNull(guard, "guard");
 		this.standardError = Objects.requireNonNull(standardError, "standardError");

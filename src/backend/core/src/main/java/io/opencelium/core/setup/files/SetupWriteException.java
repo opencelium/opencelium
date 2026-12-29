@@ -28,22 +28,11 @@ public final class SetupWriteException extends RuntimeException {
 
 	private final List<String> notUndone;
 
-	/**
-	 * @param path        the target that failed
-	 * @param touched     how many files this run staged or moved before the failure
-	 * @param rolledBack  how many of them the rollback removed or put back again
-	 * @param keptBackups the backup of each replaced file that could not be put back, by its target
-	 */
 	SetupWriteException(Path path, IOException cause, int touched, int rolledBack, Map<Path, Path> keptBackups) {
 		this("Cannot write " + path + ": " + describe(cause), path, cause, touched, rolledBack, keptBackups,
 				List.of());
 	}
 
-	/**
-	 * @param message   the message of the file or of the action that failed
-	 * @param path      the target that failed; for a failed action, the first file of the plan
-	 * @param notUndone what the undo of the actions could not remove, 1 sentence for each
-	 */
 	SetupWriteException(String message, Path path, Exception cause, int touched, int rolledBack,
 			Map<Path, Path> keptBackups, List<String> notUndone) {
 		super(message, cause);

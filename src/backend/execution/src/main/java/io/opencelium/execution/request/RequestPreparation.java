@@ -3,11 +3,7 @@ package io.opencelium.execution.request;
 /** The result of the preparation of a request: the prepared request, no address, or a new address. */
 public sealed interface RequestPreparation {
 
-	/**
-	 * The address of the request is an accepted address.
-	 *
-	 * @param request the request with each value
-	 */
+	/** The address of the request is an accepted address. */
 	record Prepared(PreparedRequest request) implements RequestPreparation {
 
 	}
@@ -17,11 +13,7 @@ public sealed interface RequestPreparation {
 
 	}
 
-	/**
-	 * The address of the request is not an accepted address.
-	 *
-	 * @param address the address of the request
-	 */
+	/** The address of the request is not an accepted address. */
 	record NewAddress(RequestAddress address) implements RequestPreparation {
 
 	}

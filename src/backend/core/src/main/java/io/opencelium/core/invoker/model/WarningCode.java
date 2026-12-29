@@ -118,12 +118,10 @@ public enum WarningCode {
 		this.message = message;
 	}
 
-	/** @return the warning code in the result */
 	public String code() {
 		return code;
 	}
 
-	/** @return the fixed message of the warning code */
 	public String message() {
 		return message;
 	}

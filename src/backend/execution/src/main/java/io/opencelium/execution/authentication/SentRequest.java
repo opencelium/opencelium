@@ -9,10 +9,7 @@ import io.opencelium.execution.request.RequestOutcome;
  * makes incorrect is also here, as a failed one, but the run did not send it. It holds no value, no header and no body.
  *
  * @param stepId      the ID of the authentication step; {@code null} for the request of the operation
- * @param operationId the ID of the operation of the request: the step ID for an authentication step, and the ID of the
- *                    operation for the request of the operation
  * @param name        the name of the authentication step or of the operation; {@code null} when the invoker gives none
- * @param kept        {@code true} for an authentication step that the run did not send because of the kept values
  * @param reason      the reason of a failed request; {@code null} for a successful request and for a kept step
  * @param statusCode  the status code of the response of the external system; {@code null} when the status line did not
  *                    come, for a request that a value makes incorrect, and for a kept step

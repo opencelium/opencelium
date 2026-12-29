@@ -7,10 +7,6 @@ package io.opencelium.core.auth.oidc;
  */
 final class IdpErrorException extends RuntimeException {
 
-	/**
-	 * @param providerId the provider ID of the OIDC provider
-	 * @param reason     a fixed text that says why the call failed; it holds no part of the answer
-	 */
 	IdpErrorException(String providerId, String reason) {
 		super("The IdP of the OIDC provider " + providerId + " gave no usable answer: " + reason + ".");
 	}

@@ -44,13 +44,8 @@ public final class GlobalVariableFacts {
 	 * a time and keeps none, because a workflow can name so many large values that they do not fit into the memory. For the
 	 * same reason, it keeps no stored address: the facts of all secrets hold the texts of the given addresses.
 	 *
-	 * @param sender      the OpenCelium user who sends the request
 	 * @param workflowKey the key of the workflow; {@code null} for the make of a workflow, which has no workflow key yet,
 	 *                    so each workflow limit refuses it
-	 * @param pathsByName the paths of the references to each name
-	 * @param addresses   the addresses to look for in each secret global variable, each as {@code scheme://host:port}
-	 * @return the facts of each given name, also of a name that no global variable of the current tenant has
-	 * @throws IllegalStateException when a stored ACL entry or a stored value of a named global variable is unreadable
 	 */
 	public Map<String, VariableFacts> factsOf(UserPrincipal sender, String workflowKey,
 			Map<String, Set<ReferencePath>> pathsByName, Set<String> addresses) {

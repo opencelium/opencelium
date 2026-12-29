@@ -49,12 +49,7 @@ final class JobMessageKeyCipher {
 		}
 	}
 
-	/**
-	 * @return the key pair; the caller closes it
-	 * @throws WrongKeyException        when {@code systemDek} did not encrypt this private key, or the document was
-	 *                                  changed
-	 * @throws IllegalArgumentException when the document lacks fields or has fields of the wrong length
-	 */
+	/** @return the key pair; the caller closes it */
 	JobMessageKeyPair decrypt(byte[] systemDek, EncryptedJobMessageKey stored) {
 		requireComplete(stored);
 		byte[] privateKey = decryptPrivateKey(systemDek, stored);
@@ -67,12 +62,7 @@ final class JobMessageKeyCipher {
 		}
 	}
 
-	/**
-	 * Examines the form of the document, without a key.
-	 *
-	 * @throws IllegalArgumentException when the document lacks fields or has fields of the wrong length; the message
-	 *                                  names the field and shows no content of it
-	 */
+	/** Examines the form of the document, without a key. */
 	void requireComplete(EncryptedJobMessageKey stored) {
 		if (stored.purpose() == null) {
 			throw damaged(stored, "it has no purpose");

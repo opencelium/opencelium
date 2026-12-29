@@ -12,7 +12,6 @@ import io.opencelium.core.config.mongo.MongoConnection;
  * The values the application needs before it can reach its database, as the wizard collected them: what
  * application.yml will say.
  *
- * @param dataDir       absolute
  * @param mongoUri      the whole connection URI that the user chose, which the env file holds and application.yml
  *                      refers to; empty when environment variables give the connection, so that no file gets a copy
  * @param masterKeyFile absolute; the key file that the user named, empty when the master key comes from the data

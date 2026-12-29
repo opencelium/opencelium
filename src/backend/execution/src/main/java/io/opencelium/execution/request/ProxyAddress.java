@@ -23,9 +23,6 @@ import java.util.regex.Pattern;
  * <p>
  * The form of a host is {@link #isHost(String)}: it is also the rule of the host type of the runtime settings, so that
  * a setting, a proxy URL and a no-proxy host accept the same hosts. The reader does no DNS lookup.
- *
- * @param host the host name or the IPv4 address of the proxy
- * @param port the port of the proxy
  */
 public record ProxyAddress(String host, int port) {
 
@@ -53,7 +50,6 @@ public record ProxyAddress(String host, int port) {
 	private static final Pattern IPV4_PART = Pattern.compile("25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9]");
 
 	/**
-	 * @param proxyUrl a proxy URL as a body or a setting gives it
 	 * @return the host and the port of the proxy URL, with the port 80 when the URL has none; empty when the text does
 	 *         not have the form of a proxy URL
 	 */
@@ -66,11 +62,6 @@ public record ProxyAddress(String host, int port) {
 		return port >= 1 && port <= MAX_PORT ? Optional.of(new ProxyAddress(parts.group(1), port)) : Optional.empty();
 	}
 
-	/**
-	 * @param text a no-proxy host as a setting gives it
-	 * @return {@code true} when the text is a host name, an IPv4 address, an IPv6 address without brackets, or
-	 *         {@code *.} and a host name
-	 */
 	public static boolean isNoProxyHost(String text) {
 		return isHost(text.startsWith(WILDCARD) ? text.substring(WILDCARD.length()) : text);
 	}
@@ -86,21 +77,11 @@ public record ProxyAddress(String host, int port) {
 	 * <li>An IPv6 address has no brackets and no zone.</li>
 	 * <li>The text has 253 characters or less.</li>
 	 * </ul>
-	 *
-	 * @param host a text that must be a host
-	 * @return {@code true} when the text is a host name, an IPv4 address, or an IPv6 address without brackets and
-	 *         without a zone, with at most 253 characters
 	 */
 	public static boolean isHost(String host) {
 		return host.length() <= MAX_HOST_LENGTH && (isHostNameOrIpv4Address(host) || isIpv6Address(host));
 	}
 
-	/**
-	 * @param requestHost  the host of a request URL as {@link java.net.URI#getHost()} gives it, an IPv6 address in
-	 *                     brackets
-	 * @param noProxyHosts the no-proxy hosts of the proxy
-	 * @return {@code true} when the host matches a no-proxy host, so that the request goes without the proxy
-	 */
 	public static boolean bypasses(String requestHost, List<String> noProxyHosts) {
 		if (requestHost == null) {
 			return false;

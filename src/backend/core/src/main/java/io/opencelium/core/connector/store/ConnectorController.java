@@ -233,13 +233,8 @@ class ConnectorController {
 	 * The JSON form of an entry of the list. Each field is in the entry, also a field without a value: {@code description}
 	 * is {@code null} then.
 	 *
-	 * @param key         the connector key
-	 * @param name        the connector name
 	 * @param description the description, or {@code null}
-	 * @param invoker     the invoker key
 	 * @param owner       the username of the owner, or {@code null} when the owner does not exist any more
-	 * @param access      the access level of the OpenCelium user who lists
-	 * @param test        the result of the last test of the connector
 	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "ConnectorListItem", description = "A connector of the list. Each field is in the entry, also a"
@@ -270,17 +265,7 @@ class ConnectorController {
 
 	}
 
-	/**
-	 * The form of the body of a make in the OpenAPI document; the endpoint reads the body as a {@link MakeBody}.
-	 *
-	 * @param name                the connector name
-	 * @param description         the description
-	 * @param invoker             the invoker key
-	 * @param timeoutSeconds      the time limit of 1 request
-	 * @param tlsCertificateCheck {@code false} stops the check of the TLS certificate
-	 * @param proxy               the proxy of the connector
-	 * @param values              1 text for each item name
-	 */
+	/** The form of the body of a make in the OpenAPI document; the endpoint reads the body as a {@link MakeBody}. */
 	@Schema(name = "ConnectorMake", description = "The body of the make of a connector. The body has no other field.")
 	record MakeForm(@Schema(description = "The connector name: " + FieldRules.NAME_MAX_LENGTH + " characters or less,"
 			+ " without a control character. It is unique for each owner, and the comparison is not case-sensitive.",

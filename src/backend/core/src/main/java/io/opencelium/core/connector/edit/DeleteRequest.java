@@ -23,8 +23,6 @@ import io.opencelium.core.connector.shared.ConnectorBodyLimitAdvice;
  * <p>
  * The reader takes the bytes that the endpoint read under the body limit of the connector endpoints, so it adds no
  * limit of its own on the length of the body.
- *
- * @param keys the connector keys in the order of the body; 1 key can stand there 2 times
  */
 record DeleteRequest(List<String> keys) {
 
@@ -36,11 +34,6 @@ record DeleteRequest(List<String> keys) {
 		.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
 		.build();
 
-	/**
-	 * @throws IllegalArgumentException when the number of connector keys is not 1 to
-	 *                                  {@value ConnectorBodyLimitAdvice#MAX_DELETE_KEYS}; the text names no connector
-	 *                                  key
-	 */
 	DeleteRequest {
 		keys = List.copyOf(keys);
 		if (keys.isEmpty() || keys.size() > ConnectorBodyLimitAdvice.MAX_DELETE_KEYS) {
@@ -49,10 +42,7 @@ record DeleteRequest(List<String> keys) {
 		}
 	}
 
-	/**
-	 * @param body the body of the request
-	 * @return the delete request; nothing when the body is no delete request
-	 */
+	/** @return the delete request; nothing when the body is no delete request */
 	static Optional<DeleteRequest> read(byte[] body) {
 		try {
 			return of(JSON.readTree(body));

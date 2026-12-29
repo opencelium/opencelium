@@ -10,8 +10,6 @@ import java.util.regex.Pattern;
  * A tenant ID has 1 to 64 characters: the letters a to z, the digits and the hyphen, and no hyphen first or last. The
  * reserved IDs have this form too. A value from outside core, for example from the Service Portal, goes through
  * {@link #fromOutside}, which also refuses the reserved IDs.
- *
- * @param value the identifier, in the form above
  */
 public record TenantId(String value) {
 
@@ -48,8 +46,6 @@ public record TenantId(String value) {
 	 * A tenant ID that core gets from outside, for example from the Service Portal at a login or in a catalog entry.
 	 * Only core gives a reserved ID, so a value from outside that names one would reach the data of the self-host
 	 * installation or of the installation itself.
-	 *
-	 * @throws IllegalArgumentException when the value does not have the form of a tenant ID, or is a reserved ID
 	 */
 	public static TenantId fromOutside(String value) {
 		TenantId tenant = of(value);

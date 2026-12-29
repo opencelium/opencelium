@@ -37,11 +37,7 @@ final class BodyTable {
 	 * component {@code errors} names it. A field that the body does not give, or gives as a JSON {@code null}, and that
 	 * is optional has its default or no value, so it breaks no rule.
 	 *
-	 * @param errors              1 error for each field that breaks a rule: first the fields of the body table in their
-	 *                            order, then the fields that the body table does not have, in the order of the body
-	 * @param name                the connector name
 	 * @param description         the description; {@code null} when the body gives none
-	 * @param invoker             the invoker key
 	 * @param timeoutSeconds      the time limit in seconds, 30 when the body gives none
 	 * @param tlsCertificateCheck the TLS certificate check, {@code true} when the body gives none
 	 * @param proxy               the connector proxy of the new connector, {@code inherit} when the body gives none

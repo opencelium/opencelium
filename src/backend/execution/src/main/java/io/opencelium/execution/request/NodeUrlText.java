@@ -68,10 +68,6 @@ public final class NodeUrlText {
 		this.parts = parts;
 	}
 
-	/**
-	 * @param placeholders the index of each character of the URL that is in the form of a placeholder
-	 * @param items        the name of each item; another name in the form of a placeholder is a text
-	 */
 	private static NodeUrlText of(String url, BitSet placeholders, Set<String> items) {
 		StringBuilder readable = new StringBuilder(url.length());
 		List<Part> parts = new ArrayList<>();
@@ -146,20 +142,14 @@ public final class NodeUrlText {
 		return end;
 	}
 
-	/** @param url the URL of a {@code request} node, which has no placeholder. Each reference in it has a closing brace. */
 	public static NodeUrlText ofRequestNode(String url) {
 		return of(url, new BitSet(), Set.of());
 	}
 
-	/**
-	 * @param url   the URL of an {@code operation} node. Each reference in it has a closing brace.
-	 * @param items the name of each item of its connector
-	 */
 	public static NodeUrlText ofOperationNode(String url, Set<String> items) {
 		return of(url, PlaceholderText.positionsIn(url), items);
 	}
 
-	/** @return a full URL that only a run can give, for example as the result of a script. {@link #withValues} gets it. */
 	public static NodeUrlText ofAValueOfTheRun() {
 		StringBuilder readable = new StringBuilder();
 		List<Part> parts = new ArrayList<>();
@@ -176,11 +166,6 @@ public final class NodeUrlText {
 		return parts.stream().anyMatch(Part.OfReference.class::isInstance);
 	}
 
-	/**
-	 * @param values the text of the value of each reference, in the order of the URL; only the full URL for
-	 *               {@link #ofAValueOfTheRun}
-	 * @return the same URL with these texts. It is not open.
-	 */
 	public NodeUrlText withValues(List<String> values) {
 		Iterator<String> next = values.iterator();
 		List<Part> filled = parts.stream()
@@ -189,10 +174,6 @@ public final class NodeUrlText {
 		return new NodeUrlText(text, textOfTheRequest, filled);
 	}
 
-	/**
-	 * @return the name of each item that a placeholder of the request URL names, in the order of the URL; not the ones of
-	 *         the fragment
-	 */
 	public Set<String> itemNames() {
 		Set<String> names = new LinkedHashSet<>();
 		for (String index : RequestItemNames.of(textOfTheRequest)) {
@@ -203,7 +184,6 @@ public final class NodeUrlText {
 		return names;
 	}
 
-	/** @return the name of each {@code :name} part in the path, each name 1 time, also of a part that is in the fragment */
 	public Set<String> pathNames() {
 		return RequestUrl.pathNames(text);
 	}
@@ -211,9 +191,6 @@ public final class NodeUrlText {
 	/**
 	 * A small URL can name 1 path parameter very many times. The caller can thus find the size of the request URL before
 	 * it makes the URL.
-	 *
-	 * @return how many times the text of each path parameter goes into the request URL, by name; a name that is only in
-	 *         the fragment is not in the map
 	 */
 	public Map<String, Integer> pathCopies() {
 		return RequestUrl.pathCopies(textOfTheRequest);
@@ -224,11 +201,9 @@ public final class NodeUrlText {
 	 * value of another item in the user information can still change the host, so the caller compares the address of the
 	 * filled URL with this one before it sends a request.
 	 *
-	 * @param connector gives the access of each item and the text of each public item that has a value
 	 * @return the address; empty when {@link #filledWith} gives no URL for the public values, when an item that is not
 	 *         public is in the scheme, the host or the port, and when the public values before the path have more than
 	 *         {@value RequestLimits#MAX_CHARACTERS} characters
-	 * @throws IllegalStateException when the URL {@link #isOpen}
 	 */
 	public Optional<RequestAddress> address(SharedConnector connector) {
 		try {
@@ -245,14 +220,8 @@ public final class NodeUrlText {
 	 * does, and no part of it is read as a placeholder, as an escape, as a {@code :name} or as the start of the fragment.
 	 * After the end of the host, each character that a URL does not permit is then encoded, also the {@code #} of a value.
 	 *
-	 * @param valueOf gives the value of an item by its name; the method calls it 1 time for each placeholder, in the order
-	 *                of the URL
 	 * @return the URL with its values; empty when it has no address: when the scheme is not {@code http} or {@code https},
 	 *         when the URL has no host, and when a character is not permitted before the path
-	 * @throws ItemLimitException    when the encoded path and query have more than {@value RequestLimits#MAX_CHARACTERS}
-	 *                               characters together. The name of a path parameter counts, and its text does not.
-	 * @throws IllegalStateException when the URL {@link #isOpen}
-	 * @throws RuntimeException      the exception of {@code valueOf}, as it is
 	 */
 	public Optional<RequestNodeUrl> filledWith(UnaryOperator<String> valueOf) {
 		UnaryOperator<String> texts = textsOfTheParts(valueOf);
@@ -277,10 +246,6 @@ public final class NodeUrlText {
 				textOfTheRequest.substring(0, RequestUrl.endOfHost(textOfTheRequest)), texts);
 	}
 
-	/**
-	 * @param valueOf gives the value of an item by its name
-	 * @return gives the text of a part by its index in the text of the URL
-	 */
 	private UnaryOperator<String> textsOfTheParts(UnaryOperator<String> valueOf) {
 		return index -> switch (partAt(index)) {
 			case Part.OfItem(String name) -> valueOf.apply(name);
@@ -296,21 +261,15 @@ public final class NodeUrlText {
 	/** A part of the URL whose text is not in the text of the URL. */
 	private sealed interface Part {
 
-		/** @param name the name of the item of a placeholder */
 		record OfItem(String name) implements Part {
 
 		}
 
-		/**
-		 * A reference without its value, or the full URL that only a run can give.
-		 *
-		 * @param before the backslashes directly before the reference
-		 */
+		/** A reference without its value, or the full URL that only a run can give. */
 		record OfReference(String before) implements Part {
 
 		}
 
-		/** @param text the text of the value of a reference, with the backslashes before the reference */
 		record OfValue(String text) implements Part {
 
 			/** Without the text: a log line shows a record, and a value of the run can be a credential. */

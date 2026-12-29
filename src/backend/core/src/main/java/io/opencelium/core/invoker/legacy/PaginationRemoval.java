@@ -27,12 +27,6 @@ final class PaginationRemoval {
 	private PaginationRemoval() {
 	}
 
-	/**
-	 * @param invoker      the root element of a converted invoker
-	 * @param operationIds the IDs of the operations that lose their pagination
-	 * @return a copy of the invoker without the element {@code pagination} of each of these operations, with the numbers
-	 *         of the start tags in document order
-	 */
 	static XmlElement without(XmlElement invoker, Set<String> operationIds) {
 		return DocumentOrder.of(copy(invoker,
 				child -> child.name().equals(OPERATIONS) ? operations(child, operationIds) : child));
@@ -50,10 +44,7 @@ final class PaginationRemoval {
 		return copy(operation, part -> part.name().equals(PAGINATION) ? null : part);
 	}
 
-	/**
-	 * @param change gives the element that takes the place of a child element; {@code null} drops the child element
-	 * @return a copy of the element with the elements that {@code change} gives in place of its child elements
-	 */
+	/** @param change gives the element that takes the place of a child element; {@code null} drops the child element */
 	private static XmlElement copy(XmlElement element, UnaryOperator<XmlElement> change) {
 		ElementBuilder copy = new ElementBuilder(element.name(), element.line())
 			.attributesOf(element, UnaryOperator.identity())

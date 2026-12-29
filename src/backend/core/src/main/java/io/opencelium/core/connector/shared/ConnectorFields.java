@@ -10,9 +10,7 @@ import java.util.stream.Collectors;
  * <p>
  * The text of the value shows only the time limit, because a log line can show the text of a record.
  *
- * @param name           the connector name: 1 to 100 characters without a control character
  * @param description    the description of at most 1,000 characters, or {@code null}
- * @param timeoutSeconds the time limit of 1 request to the external system, a whole number from 1 to 300
  */
 public record ConnectorFields(String name, String description, int timeoutSeconds) {
 

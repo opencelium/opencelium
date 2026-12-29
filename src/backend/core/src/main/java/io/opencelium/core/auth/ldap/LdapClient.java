@@ -123,9 +123,6 @@ final class LdapClient {
 	 * A bind without a total wait: the timeout alone limits the wait at each server URL. An interrupt of the calling
 	 * thread ends the bind: the server URLs after the current one get no request, and the interrupt flag stays set.
 	 *
-	 * @param serverUrls the server URLs with {@code ldap} or {@code ldaps}, in the order of the tries
-	 * @param timeout    the longest wait for 1 answer of 1 server
-	 * @param bindDn     the DN of the bind
 	 * @param password   the password of the bind; the caller owns the bytes and zeroes them after the call
 	 * @return {@link BindResult.Bound} when a server accepts the DN and the password, {@link BindResult.Refused} when
 	 *         a server answers with another result code or the password is empty, {@link BindResult.NoServer} when no
@@ -140,14 +137,7 @@ final class LdapClient {
 	 * each server URL ends at the timeout or at the end of the total wait, and a server URL after the end of the total
 	 * wait gets no request.
 	 *
-	 * @param serverUrls the server URLs with {@code ldap} or {@code ldaps}, in the order of the tries
-	 * @param timeout    the longest wait for 1 answer of 1 server
-	 * @param totalWait  the longest wait of the whole bind, for all server URLs together; a wait that is not positive
-	 *                   sends no request
-	 * @param bindDn     the DN of the bind
 	 * @param password   the password of the bind; the caller owns the bytes and zeroes them after the call
-	 * @return the results of {@link #bind(List, Duration, String, byte[])}; {@link BindResult.NoServer} also when the
-	 *         total wait ends before an LDAP answer
 	 */
 	BindResult bind(List<String> serverUrls, Duration timeout, Duration totalWait, String bindDn, byte[] password) {
 		long start = System.nanoTime();
@@ -174,12 +164,7 @@ final class LdapClient {
 	 * attribute and the email attribute of the LDAP account. The search has no total wait: the timeouts alone limit the
 	 * wait at each server URL. An interrupt of the calling thread ends the search as it ends a bind.
 	 *
-	 * @param serverUrls   the server URLs with {@code ldap} or {@code ldaps}, in the order of the tries
-	 * @param timeout      the longest wait for 1 answer of 1 server
-	 * @param bindDn       the bind DN of the LDAP configuration
 	 * @param bindPassword the bind password; the caller owns the bytes and zeroes them after the call
-	 * @param search       the search base, the user search filter and the attributes of the LDAP configuration
-	 * @param username     the username of the login
 	 * @return {@link SearchResult.Found} when exactly 1 LDAP account with the username attribute matches,
 	 *         {@link SearchResult.NoAccount} for 0 or more than 1, {@link SearchResult.Refused} when a server refuses
 	 *         the bind, when the bind password is empty, when a server answers the search with an error result, when
@@ -196,16 +181,7 @@ final class LdapClient {
 	 * its server URLs: the wait at each server URL ends at its timeouts or at the end of the total wait, and a server
 	 * URL after the end of the total wait gets no request.
 	 *
-	 * @param serverUrls   the server URLs with {@code ldap} or {@code ldaps}, in the order of the tries
-	 * @param timeout      the longest wait for 1 answer of 1 server
-	 * @param totalWait    the longest wait of the whole search, for all server URLs together; a wait that is not
-	 *                     positive sends no request
-	 * @param bindDn       the bind DN of the LDAP configuration
 	 * @param bindPassword the bind password; the caller owns the bytes and zeroes them after the call
-	 * @param search       the search base, the user search filter and the attributes of the LDAP configuration
-	 * @param username     the username of the login
-	 * @return the results of {@link #search(List, Duration, String, byte[], AccountSearch, String)};
-	 *         {@link SearchResult.NoServer} also when the total wait ends before an LDAP answer
 	 */
 	SearchResult search(List<String> serverUrls, Duration timeout, Duration totalWait, String bindDn,
 			byte[] bindPassword, AccountSearch search, String username) {
@@ -240,17 +216,7 @@ final class LdapClient {
 	 * and gives the DN of each group that it finds. The same rules of the server URLs, of the timeout and of the total
 	 * wait apply as for {@link #search(List, Duration, Duration, String, byte[], AccountSearch, String)}.
 	 *
-	 * @param serverUrls   the server URLs with {@code ldap} or {@code ldaps}, in the order of the tries
-	 * @param timeout      the longest wait for 1 answer of 1 server
-	 * @param totalWait    the longest wait of the whole search, for all server URLs together; a wait that is not
-	 *                     positive sends no request
-	 * @param bindDn       the bind DN of the LDAP configuration
 	 * @param bindPassword the bind password; the caller owns the bytes and zeroes them after the call
-	 * @param search       the group search base and the group search filter of the LDAP configuration
-	 * @param accountDn    the DN of the LDAP account whose groups the search finds
-	 * @return {@link GroupSearchResult.Groups} when a server answers the search, {@link GroupSearchResult.Refused} when
-	 *         a server refuses the bind or answers the search with an error result, {@link GroupSearchResult.NoServer}
-	 *         when no server URL gives an LDAP answer, also when the total wait ends before an LDAP answer
 	 */
 	GroupSearchResult searchGroups(List<String> serverUrls, Duration timeout, Duration totalWait, String bindDn,
 			byte[] bindPassword, GroupSearch search, String accountDn) {
@@ -283,11 +249,6 @@ final class LdapClient {
 	/**
 	 * The wait of the guard at the next server URL: the wait of that server URL, or the rest of the total wait when it
 	 * is shorter. The rest is the total wait less the time since the start of the call, so that no sum can overflow.
-	 *
-	 * @param serverWait the longest wait of the requests at 1 server URL
-	 * @param totalWait  the longest wait of the whole call
-	 * @param start      the value of {@link System#nanoTime()} at the start of the call
-	 * @return the wait in nanoseconds; 0 or less when the total wait has ended
 	 */
 	private static long waitAtNextServer(Duration serverWait, Duration totalWait, long start) {
 		long rest = totalWait.toNanos() - (System.nanoTime() - start);
@@ -298,10 +259,6 @@ final class LdapClient {
 	 * The requests at 1 server URL on a thread of the thread source, with the guard: after the wait the caller stops
 	 * the wait and interrupts the requests.
 	 *
-	 * @param waitNanos the wait in nanoseconds
-	 * @param noAnswer  the result when the server gave no LDAP answer within the wait, or when the calling thread is
-	 *                  interrupted during the wait; its interrupt flag then stays set
-	 * @return the result of the requests
 	 * @throws IllegalStateException when the requests end with an error that is not an error of the provider; the
 	 *                               message names only the type of that error
 	 */
@@ -340,12 +297,7 @@ final class LdapClient {
 		return new BindResult.Bound();
 	}
 
-	/**
-	 * 1 bind with the bind DN and 1 search at 1 server URL, on a new connection that the search closes again.
-	 *
-	 * @param base   the search base as a DN; the search only reads it
-	 * @param filter the user search filter with the encoded username in place of {@code {0}}
-	 */
+	/** 1 bind with the bind DN and 1 search at 1 server URL, on a new connection that the search closes again. */
 	private static SearchResult searchOnce(String serverUrl, Duration timeout, String bindDn, byte[] bindPassword,
 			LdapName base, AccountSearch search, String filter) {
 		DirContext context;
@@ -375,12 +327,7 @@ final class LdapClient {
 		}
 	}
 
-	/**
-	 * 1 bind with the bind DN and 1 group search at 1 server URL, on a new connection that the search closes again.
-	 *
-	 * @param base   the group search base as a DN; the search only reads it
-	 * @param filter the group search filter with the encoded DN of the LDAP account in place of {@code {0}}
-	 */
+	/** 1 bind with the bind DN and 1 group search at 1 server URL, on a new connection that the search closes again. */
 	private static GroupSearchResult groupsOnce(String serverUrl, Duration timeout, String bindDn,
 			byte[] bindPassword, LdapName base, String filter) {
 		DirContext context;
@@ -407,13 +354,7 @@ final class LdapClient {
 		}
 	}
 
-	/**
-	 * The DN of each entry that the group search finds on a bound connection. The search asks for no attribute.
-	 *
-	 * @throws SizeLimitExceededException   when the server stops the search at its limit of entries
-	 * @throws InvalidSearchFilterException when the provider cannot parse the group search filter
-	 * @throws NamingException              when the server answers the search with an error, or gives no answer
-	 */
+	/** The DN of each entry that the group search finds on a bound connection. The search asks for no attribute. */
 	private static List<String> groupDnsOf(DirContext context, LdapName base, String filter) throws NamingException {
 		SearchControls controls = new SearchControls();
 		controls.setSearchScope(SearchControls.SUBTREE_SCOPE);
@@ -437,10 +378,6 @@ final class LdapClient {
 	/**
 	 * The LDAP account of the search on a bound connection. An LDAP account without a text in the username attribute
 	 * is no LDAP account that a login can use, because a new OpenCelium user gets its username from it.
-	 *
-	 * @throws SizeLimitExceededException   when the server stops the search at the limit of the LDAP accounts
-	 * @throws InvalidSearchFilterException when the provider cannot parse the user search filter
-	 * @throws NamingException              when the server answers the search with an error, or gives no answer
 	 */
 	private static SearchResult accountOf(DirContext context, LdapName base, AccountSearch search, String filter)
 			throws NamingException {
@@ -480,8 +417,6 @@ final class LdapClient {
 	 * end of a successful search are no error, and the results before them stand: Microsoft Active Directory sends them
 	 * in a search from the root of a domain. The client follows neither, so that the password goes only to the server
 	 * URL of the request.
-	 *
-	 * @throws PartialResultException the given error, when a result code in the answer of the server made it
 	 */
 	private static void throwWhenTheSearchFailed(PartialResultException ex) throws PartialResultException {
 		if (isAnswerOfTheServer(ex)) {

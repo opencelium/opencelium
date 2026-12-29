@@ -24,9 +24,7 @@ final class DefaultValue {
 
 	/**
 	 * @param value     the default value; {@code null} when the model has none
-	 * @param fill      gives a text of the invoker with the value of each placeholder
 	 * @return the value as text, a decimal in its plain form; empty for a value that has no text form
-	 * @throws IllegalArgumentException when a text has an incorrect placeholder; the message holds no part of the text
 	 */
 	static Optional<String> text(Object value, UnaryOperator<String> fill) {
 		if (value instanceof String text) {
@@ -43,12 +41,9 @@ final class DefaultValue {
 	}
 
 	/**
-	 * @param field     a field with a scalar type
-	 * @param fill      gives a text of the invoker with the value of each placeholder
 	 * @return the default value in its JSON type: a decimal, a boolean or a text. A value of an integer, a number or a
 	 *         boolean that is 1 placeholder is the replaced text in that type when the text has the type, else the
 	 *         text. Empty when the field has no default value.
-	 * @throws IllegalArgumentException when a text has an incorrect placeholder; the message holds no part of the text
 	 */
 	static Optional<Object> typed(Field field, UnaryOperator<String> fill) {
 		Object value = field.value();

@@ -13,8 +13,6 @@ sealed interface OperationMerge {
 	 * The body stands at the place of the operation with the operation ID of the path. The JSON form is a JSON object
 	 * body, the same input of the check as the body of a change of the full invoker, and its text hides each value,
 	 * because the JSON form holds each value of the invoker, which can be a credential.
-	 *
-	 * @param jsonForm the JSON object of the invoker with the body as the operation
 	 */
 	record Merged(JsonObjectBody jsonForm) implements OperationMerge {
 

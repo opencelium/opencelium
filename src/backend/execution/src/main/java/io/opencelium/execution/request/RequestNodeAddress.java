@@ -38,7 +38,6 @@ public final class RequestNodeAddress {
 	 * The address is the one of the URL without the values of its references. The value of a reference in the user
 	 * information can still change the host at a run, so this address alone does not permit a run to send a secret.
 	 *
-	 * @param url the URL of a raw request node, with its references, its {@code :name} parts and its escapes
 	 * @return the address; nothing when a reference or a {@code :name} part is in the scheme, the host or the port, when
 	 *         the user information, the host or the port has a character that is not permitted there, when the scheme is
 	 *         not {@code http} or {@code https}, and when the URL has no host
@@ -68,9 +67,6 @@ public final class RequestNodeAddress {
 	/**
 	 * A character in a reference divides no URL, for example the slash in <code>{#webhook.body.$['a/b']}</code>. So the
 	 * search for the parts of the URL reads a text without the references.
-	 *
-	 * @return the URL with 1 {@link RequestAddress#HIDDEN_VALUE} in place of each reference or of references without a
-	 *         character between them
 	 */
 	private static String withoutReferences(String url) {
 		BitSet references = WorkflowReference.positionsIn(url);
@@ -86,7 +82,6 @@ public final class RequestNodeAddress {
 	}
 
 	/**
-	 * @param url a URL without a reference
 	 * @return the index of the first character after the host and the port, where the path, the query or the fragment
 	 *         starts; the length of a URL that has none of them, and -1 for a URL without <code>://</code>
 	 */

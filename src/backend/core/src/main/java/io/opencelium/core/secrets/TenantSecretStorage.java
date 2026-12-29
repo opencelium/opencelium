@@ -50,11 +50,7 @@ final class TenantSecretStorage {
 		return new SecretReference(owner, id);
 	}
 
-	/**
-	 * Decrypts the secret with the DEK version that encrypted it.
-	 *
-	 * @throws IllegalStateException when the current tenant has no secret with the ID of the reference
-	 */
+	/** Decrypts the secret with the DEK version that encrypted it. */
 	byte[] read(SecretReference reference) {
 		requireCurrentTenant(reference.owner());
 		TenantSecretDocument document = documents
@@ -70,10 +66,6 @@ final class TenantSecretStorage {
 		documents.delete(TenantSecretDocument.class, where(TenantSecretDocument.ID).is(reference.id()));
 	}
 
-	/**
-	 * @throws io.opencelium.core.tenant.NoCurrentTenantException when no tenant is bound
-	 * @throws IllegalArgumentException                           when the owner is not the current tenant
-	 */
 	private void requireCurrentTenant(TenantId owner) {
 		TenantId current = currentTenant.get();
 		if (!current.equals(owner)) {

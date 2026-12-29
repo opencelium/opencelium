@@ -11,36 +11,20 @@ package io.opencelium.execution.path;
 @FunctionalInterface
 public interface JsonReadCheck {
 
-	/**
-	 * The value gets a text, which the reader makes after this call. The name of a member is no such text.
-	 *
-	 * @param characters the length of the text
-	 */
+	/** The value gets a text, which the reader makes after this call. The name of a member is no such text. */
 	void text(int characters);
 
-	/**
-	 * The value gets a number, an array or an object.
-	 *
-	 * @param value the number, or the array or the object before its first element or member
-	 */
+	/** The value gets a number, an array or an object. */
 	default void value(Object value) {
 		// Only for a check that adds up the memory.
 	}
 
-	/**
-	 * An array gets its next element.
-	 *
-	 * @param elements the number of the elements before it
-	 */
+	/** An array gets its next element. */
 	default void element(int elements) {
 		// Only for a check that adds up the memory.
 	}
 
-	/**
-	 * An object gets its next member, also when it has a member with the name already.
-	 *
-	 * @param name the name of the member, which can be long
-	 */
+	/** An object gets its next member, also when it has a member with the name already. */
 	default void member(String name) {
 		// Only for a check that adds up the memory.
 	}

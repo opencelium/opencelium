@@ -49,11 +49,7 @@ final class ConnectorChangeService {
 	}
 
 	/**
-	 * @param sender  the OpenCelium user who changes the connector
-	 * @param key     the connector key
-	 * @param ifMatch the revision number that the request gives
 	 * @param body    the body of the request, not examined yet
-	 * @return what the change did
 	 * @throws ResourceAccessDeniedException without a key when the access level of the sender on the connector is
 	 *                                       below {@code edit}, also when it dropped below it after the first read; core
 	 *                                       keeps nothing
@@ -75,11 +71,7 @@ final class ConnectorChangeService {
 	}
 
 	/**
-	 * @param sender  the OpenCelium user who changes the values of the connector
-	 * @param key     the connector key
-	 * @param ifMatch the revision number that the request gives
 	 * @param body    the body of the request, not examined yet
-	 * @return what the change did
 	 * @throws ResourceAccessDeniedException without a key when the access level of the sender on the connector is
 	 *                                       below {@code edit}, also when it dropped below it after the first read; core
 	 *                                       keeps nothing

@@ -8,21 +8,12 @@ import io.opencelium.execution.path.ReceivedResponse;
 /** What the response of 1 page of a list gives. */
 public sealed interface PageResult {
 
-	/**
-	 * The page is not the last one, and the paging kind counts the pages or their elements.
-	 *
-	 * @param number the value of the target in the request of the next page
-	 */
+	/** The page is not the last one, and the paging kind counts the pages or their elements. */
 	record Next(long number) implements PageResult {
 
 	}
 
-	/**
-	 * The page is not the last one, and it gives the cursor of the next page.
-	 *
-	 * @param value the JSON value of the target in the request of the next page. It is a value of the external system, so
-	 *              no part of it is a placeholder or a reference.
-	 */
+	/** The page is not the last one, and it gives the cursor of the next page. */
 	record NextCursor(Object value) implements PageResult {
 
 		/** No value: a cursor can hold data of the external system, and a log line shows a record. */
@@ -33,12 +24,7 @@ public sealed interface PageResult {
 
 	}
 
-	/**
-	 * The page is not the last one, and it gives the URL of the next page.
-	 *
-	 * @param url the full URL of the request of the next page, with the address of the first request. It has an escape
-	 *            sequence for each character that a URL does not permit, for example for a brace.
-	 */
+	/** The page is not the last one, and it gives the URL of the next page. */
 	record NextUrl(URI url) implements PageResult {
 
 		/** No URL: it can hold a credential, and a log line shows a record. */
@@ -70,21 +56,12 @@ public sealed interface PageResult {
 
 	}
 
-	/**
-	 * The page is the last one.
-	 *
-	 * @param response the 1 response of the list: the body of the first page with the array elements of all pages, and
-	 *                 the status code and the headers of the last page
-	 */
+	/** The page is the last one. */
 	record Last(ReceivedResponse response) implements PageResult {
 
 	}
 
-	/**
-	 * At least 1 error condition of the operation applies to the page.
-	 *
-	 * @param conditions the paths of the error conditions, for a message
-	 */
+	/** At least 1 error condition of the operation applies to the page. */
 	record ConditionApplies(ConditionsResult.Applies conditions) implements PageResult {
 
 	}

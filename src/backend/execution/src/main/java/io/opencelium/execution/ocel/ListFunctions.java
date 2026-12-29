@@ -145,11 +145,7 @@ final class ListFunctions {
 		return entries.complete();
 	}
 
-	/**
-	 * Reads the list for a function that accepts only a list.
-	 *
-	 * @throws FailedCalculationException when the argument has another type
-	 */
+	/** Reads the list for a function that accepts only a list. */
 	static List<?> listOf(Object argument, FunctionArgument place) {
 		if (argument instanceof List<?> list) {
 			return list;

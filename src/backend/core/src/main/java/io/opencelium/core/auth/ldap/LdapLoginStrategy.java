@@ -112,28 +112,12 @@ public final class LdapLoginStrategy {
 
 	private final Duration totalWait;
 
-	/**
-	 * A strategy with the total wait of the code for each login.
-	 *
-	 * @param settings reads the LDAP configuration at each login
-	 * @param secrets  reads the plaintext of the bind password at the moment of the search
-	 * @param client   binds and searches at the server URLs
-	 * @param users    finds or makes the LDAP OpenCelium user of an LDAP account
-	 * @param places   the places of the logins that wait for the LDAP servers
-	 */
+	/** A strategy with the total wait of the code for each login. */
 	LdapLoginStrategy(SettingReader settings, SecretProvider secrets, LdapClient client, LdapUserService users,
 			LoginPlaces places) {
 		this(settings, secrets, client, users, places, TOTAL_WAIT);
 	}
 
-	/**
-	 * @param settings  reads the LDAP configuration at each login
-	 * @param secrets   reads the plaintext of the bind password at the moment of the search
-	 * @param client    binds and searches at the server URLs
-	 * @param users     finds or makes the LDAP OpenCelium user of an LDAP account
-	 * @param places    the places of the logins that wait for the LDAP servers
-	 * @param totalWait the longest wait of 1 login for the LDAP servers, for the search and the bind together
-	 */
 	LdapLoginStrategy(SettingReader settings, SecretProvider secrets, LdapClient client, LdapUserService users,
 			LoginPlaces places, Duration totalWait) {
 		this.settings = settings;
@@ -148,9 +132,6 @@ public final class LdapLoginStrategy {
 	 * The LDAP login strategy as an authentication provider, for the selection of the login strategies. Each call gives
 	 * a new provider. The provider is no bean: Spring Security builds a global authentication manager from an
 	 * authentication provider bean, and that manager would log in a person past the selection.
-	 *
-	 * @return a provider that takes the name and the password of the login, and for an OpenCelium user with an LDAP
-	 *         link its {@link LdapLinkedUser} as the details. The principal of its result is the {@link LdapUser}.
 	 */
 	public AuthenticationProvider authenticationProvider() {
 		return new AuthenticationProvider() {
@@ -168,19 +149,6 @@ public final class LdapLoginStrategy {
 		};
 	}
 
-	/**
-	 * @param attempt the name and the password of the login, and for an OpenCelium user with an LDAP link its
-	 *                {@link LdapLinkedUser} as the details
-	 * @return the LDAP OpenCelium user of the login
-	 * @throws BadCredentialsException    for a wrong name or LDAP password, without an LDAP configuration, and without
-	 *                                    the LDAP configuration of the directory ID of an LDAP link
-	 * @throws LdapBusyException          when the login got no place, before a request to an LDAP server
-	 * @throws LdapUnavailableException   when the login fails after an LDAP configuration without an answer, also at
-	 *                                    the end of the total wait
-	 * @throws LockedException            when the login with a name finds a locked OpenCelium user by its LDAP link
-	 * @throws LdapUsernameTakenException when the new OpenCelium user would get the username of another one
-	 * @throws LdapEmailTakenException    when the new OpenCelium user would get the email of another one
-	 */
 	private LdapUser logIn(Authentication attempt) {
 		if (!(attempt.getCredentials() instanceof String password) || password.isEmpty()) {
 			throw wrongNameOrPassword();
@@ -272,8 +240,6 @@ public final class LdapLoginStrategy {
 	 * The LDAP OpenCelium user of the directory ID of the LDAP configuration and the DN of the LDAP account, after the
 	 * bind of the LDAP account. With role mapping, the user feature also sets the roles of the groups of the LDAP
 	 * account.
-	 *
-	 * @param wait the longest wait of the group search for the LDAP servers
 	 */
 	private LdapUser userOf(Directory directory, LdapAccount account, Duration wait) {
 		var identity = new LdapIdentity(directory.id(), account.dn(), account.username(), account.email());
@@ -307,11 +273,6 @@ public final class LdapLoginStrategy {
 	/**
 	 * The roles of the person of the LDAP account from the groups that the group search finds, with the bind DN and the
 	 * bind password of the LDAP configuration. The groups stay in this method: only the roles leave it.
-	 *
-	 * @param accountDn the DN of the LDAP account whose groups the search finds
-	 * @param wait      the longest wait of the group search for the LDAP servers
-	 * @throws BadCredentialsException  when an LDAP server refuses the group search; the warning names the directory ID
-	 * @throws LdapUnavailableException when no LDAP server answers the group search
 	 */
 	private MappedRoles rolesOf(Directory directory, String accountDn, Duration wait) {
 		byte[] bindPassword = secrets.read(directory.bindPassword());
@@ -341,8 +302,6 @@ public final class LdapLoginStrategy {
 
 	/**
 	 * The search for the LDAP account of the name at the LDAP configuration, with its bind DN and its bind password.
-	 *
-	 * @param wait the longest wait of the search for the LDAP servers
 	 */
 	private SearchResult search(Directory directory, String name, Duration wait) {
 		byte[] bindPassword = secrets.read(directory.bindPassword());
@@ -355,11 +314,7 @@ public final class LdapLoginStrategy {
 		}
 	}
 
-	/**
-	 * The bind with the DN of the LDAP account and the LDAP password at the LDAP configuration.
-	 *
-	 * @param wait the longest wait of the bind for the LDAP servers; a wait that is not positive sends no request
-	 */
+	/** The bind with the DN of the LDAP account and the LDAP password at the LDAP configuration. */
 	private BindResult bind(Directory directory, String dn, String password, Duration wait) {
 		byte[] passwordBytes = password.getBytes(StandardCharsets.UTF_8);
 		try {
@@ -378,10 +333,7 @@ public final class LdapLoginStrategy {
 	/**
 	 * The values of the stored LDAP configuration that a login uses.
 	 *
-	 * @param id           the directory ID of the LDAP configuration
-	 * @param bindPassword the secret reference of the bind password, never its plaintext
 	 * @param groupSearch  the group search, or {@code null} when the LDAP configuration has no role mapping
-	 * @param roleMap      the role map; without items when the LDAP configuration has no role mapping
 	 */
 	private record Directory(String id, List<String> serverUrls, Duration timeout, String bindDn,
 			SecretReference bindPassword, AccountSearch search, GroupSearch groupSearch, RoleMap roleMap) {

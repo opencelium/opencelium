@@ -173,14 +173,10 @@ final class XmlBodyWriter implements BodyWriter {
 	/**
 	 * An element of the document.
 	 *
-	 * @param name       the name of the element
-	 * @param attributes the attributes in the order of the file
 	 * @param text       the text of the element; {@code null} when it has none
-	 * @param children   the child elements
 	 */
 	private record Element(String name, List<Attribute> attributes, String text, List<Element> children) {
 
-		/** @return {@code true} when the element has an attribute, a text or a child element */
 		boolean hasContent() {
 			return !attributes.isEmpty() || text != null || !children.isEmpty();
 		}
@@ -193,12 +189,7 @@ final class XmlBodyWriter implements BodyWriter {
 
 	}
 
-	/**
-	 * An attribute of an element.
-	 *
-	 * @param name  the name of the attribute
-	 * @param value the value of the attribute
-	 */
+	/** An attribute of an element. */
 	private record Attribute(String name, String value) {
 
 		/** Only the name: the value can hold a credential, and a log line shows a record. */

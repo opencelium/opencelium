@@ -12,11 +12,7 @@ import io.opencelium.core.connector.values.ValueError;
  */
 sealed interface ChangeResult {
 
-	/**
-	 * Core kept the change.
-	 *
-	 * @param connector the read form of the changed connector, with the next revision number
-	 */
+	/** Core kept the change. */
 	record Changed(ConnectorView connector) implements ChangeResult {
 
 	}
@@ -36,11 +32,7 @@ sealed interface ChangeResult {
 
 	}
 
-	/**
-	 * A field of the body breaks a rule, or the body has a field outside the change.
-	 *
-	 * @param errors 1 error for each field that breaks a rule
-	 */
+	/** A field of the body breaks a rule, or the body has a field outside the change. */
 	record Invalid(List<FieldError> errors) implements ChangeResult {
 
 		public Invalid {
@@ -49,11 +41,7 @@ sealed interface ChangeResult {
 
 	}
 
-	/**
-	 * A value of the body breaks a value rule of its item, or the change does not give a kept credential again.
-	 *
-	 * @param errors 1 error for each item that breaks a rule
-	 */
+	/** A value of the body breaks a value rule of its item, or the change does not give a kept credential again. */
 	record InvalidValues(List<ValueError> errors) implements ChangeResult {
 
 		public InvalidValues {
@@ -64,8 +52,6 @@ sealed interface ChangeResult {
 
 	/**
 	 * No invoker of the current tenant has the invoker key of the connector, or the sender has no access level on it.
-	 *
-	 * @param invokerKey the invoker key of the connector
 	 */
 	record InvokerNotFound(String invokerKey) implements ChangeResult {
 

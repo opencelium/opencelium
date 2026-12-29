@@ -10,7 +10,6 @@ import java.util.Optional;
  * entry changes this. An ACL entry gives its access level to its subject. The highest of these access levels applies.
  * Without an access level, the OpenCelium user has no access, and the resource does not exist for that user.
  *
- * @param owner   the ID of the OpenCelium user who owns the resource
  * @param entries the ACL entries of the resource; empty while only the owner has access
  */
 public record AccessRule(String owner, List<AclEntry> entries) {
@@ -21,7 +20,8 @@ public record AccessRule(String owner, List<AclEntry> entries) {
 	}
 
 	/**
-	 * @param userId the ID of an OpenCelium user of the tenant of the resource
+	 * @param userId an OpenCelium user of the tenant of the resource. The caller must make sure of it, because an entry
+	 *               for everyone matches each ID.
 	 * @return the highest access level that the owner and the ACL entries give to the OpenCelium user; nothing when
 	 *         the OpenCelium user is not the owner and no ACL entry names that user or each OpenCelium user
 	 */

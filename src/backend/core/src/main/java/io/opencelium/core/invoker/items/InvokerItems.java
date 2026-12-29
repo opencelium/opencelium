@@ -52,8 +52,6 @@ public final class InvokerItems {
 	 * The items of the invoker for an OpenCelium user with the access level {@code view} or higher on it, in the order
 	 * of the invoker. A public item gives its default value without its escapes.
 	 *
-	 * @param userId     the ID of the OpenCelium user who sends the request
-	 * @param invokerKey the invoker key
 	 * @return the items of the invoker; nothing when no invoker of the current tenant has the key and when the user has
 	 *         no access level on the invoker, so that the caller cannot tell the 2 cases apart
 	 */
@@ -67,8 +65,6 @@ public final class InvokerItems {
 	 * {@code view} or higher on it. The items are those of {@link #itemsForView}. The read of the invoker is 1 read, so
 	 * the items and the URLs are of the same version of the invoker.
 	 *
-	 * @param reader     the OpenCelium user who sends the request
-	 * @param invokerKey the invoker key
 	 * @return the items and the request URLs of the invoker; nothing when no invoker of the current tenant has the key
 	 *         and when the user has no access level on the invoker, so that the caller cannot tell the 2 cases apart
 	 * @throws IllegalStateException when the stored access of an item is none of the 3 that the invoker format has
@@ -82,7 +78,6 @@ public final class InvokerItems {
 	 * connector can have no access level on its invoker. Each item gives only its name, its access and its required
 	 * flag, and no default value, so the result holds no value and no other part of the invoker.
 	 *
-	 * @param invokerKey the invoker key of the connector
 	 * @return the items of the invoker in the order of the invoker; empty when no invoker of the current tenant has the
 	 *         key
 	 */
@@ -98,7 +93,6 @@ public final class InvokerItems {
 	 * keys. The action gets 1 invoker at a time, because the items of all invokers together can be too large for the
 	 * memory, so it must keep only what it needs of them.
 	 *
-	 * @param invokerKeys the invoker keys of the connectors
 	 * @param action      gets the invoker key and the items of each invoker among the keys, the items in the order of the
 	 *                    invoker; it gets nothing for a key that no invoker of the current tenant has
 	 * @throws IllegalStateException when the stored access of an item is none of the 3 that the invoker format has; the
@@ -118,7 +112,6 @@ public final class InvokerItems {
 	 * kept value of a step item stays valid, and the revision number of the invoker, and no other operation. Only the
 	 * connector test may use it.
 	 *
-	 * @param invokerKey the invoker key of the connector
 	 * @return the parts of the invoker; nothing when no invoker of the current tenant has the key
 	 * @throws IllegalStateException when the stored access of an item is none of the 3 that the invoker format has
 	 */
@@ -131,10 +124,6 @@ public final class InvokerItems {
 	 * has the access level {@code execute} on the connector and can have none on its invoker. Only the start of a run may
 	 * use it.
 	 *
-	 * @param invokerKey   the invoker key of the connector
-	 * @param operationIds the IDs of the operations that the nodes of the connectors of this invoker name
-	 * @return the parts of the invoker, from 1 read; without an item, a step and an operation when no invoker of the
-	 *         current tenant has the key
 	 * @throws IllegalStateException when the stored access of an item is none of the 3 that the invoker format has
 	 */
 	public InvokerRunParts runPartsWithoutAccessLevel(String invokerKey, Set<String> operationIds) {
@@ -157,10 +146,6 @@ public final class InvokerItems {
 	 * of an invoker adds 1 to its revision number, and a change of an ACL entry does not. The result holds the revision
 	 * number and no other part of the invoker, so that the connector feature can only compare it with the revision
 	 * number of a test. The read is 1 query for all keys.
-	 *
-	 * @param invokerKeys the invoker keys of the connectors
-	 * @return the revision number of each invoker among the keys, by invoker key; a key that no invoker of the current
-	 *         tenant has is not in the map
 	 */
 	public Map<String, Long> revisionsWithoutAccessLevel(Collection<String> invokerKeys) {
 		return invokers.readRevisionsWithoutAccessLevel(invokerKeys);

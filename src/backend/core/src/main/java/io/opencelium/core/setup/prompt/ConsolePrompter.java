@@ -231,11 +231,7 @@ public final class ConsolePrompter implements Prompter {
 		return MARGIN + Screen.padded(question) + brackets + ": ";
 	}
 
-	/**
-	 * Prints the prompt on the same line and reads the answer, stripped of surrounding whitespace.
-	 *
-	 * @throws SetupCancelledException on {@code q} (any case) and at the end of the input
-	 */
+	/** Prints the prompt on the same line and reads the answer, stripped of surrounding whitespace. */
 	private String ask(String prompt) {
 		PrintWriter out = console.writer();
 		out.print(TerminalText.printable(prompt));

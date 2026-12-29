@@ -12,12 +12,9 @@ import java.util.Objects;
  * that zeroes it use the same bytes. The text of the value shows neither the address of the proxy, nor the proxy
  * username, nor the proxy password, nor a no-proxy host, because a log line can show the text of a record.
  *
- * @param address      the address of the proxy
  * @param username     the proxy username; {@code null} for a proxy without proxy authentication
  * @param password     the proxy password as UTF-8 bytes; {@code null} without a proxy username, and for a proxy
  *                     username without a proxy password
- * @param noProxyHosts the hosts that the request reaches without the proxy, in the form of
- *                     {@link ProxyAddress#isNoProxyHost(String)}
  */
 public record RequestProxy(ProxyAddress address, String username, byte[] password, List<String> noProxyHosts) {
 

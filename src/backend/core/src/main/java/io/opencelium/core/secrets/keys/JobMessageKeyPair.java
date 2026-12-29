@@ -36,11 +36,7 @@ final class JobMessageKeyPair implements AutoCloseable {
 
 	private boolean closed;
 
-	/**
-	 * Takes ownership of {@code privateKey}: the caller must not keep or reuse the array.
-	 *
-	 * @param privateKey the 32 bytes of the private key, without the bytes that a key format puts around them
-	 */
+	/** Takes ownership of {@code privateKey}: the caller must not keep or reuse the array. */
 	JobMessageKeyPair(JobMessageKeyPurpose purpose, int version, PublicKey publicKey, byte[] privateKey) {
 		if (privateKey.length != PRIVATE_KEY_LENGTH) {
 			throw new IllegalArgumentException("A private key of the job messages has " + PRIVATE_KEY_LENGTH
@@ -78,8 +74,6 @@ final class JobMessageKeyPair implements AutoCloseable {
 	/**
 	 * A new key object for one operation. Synchronized with {@link #close()}, so an operation that runs while core
 	 * stops never gets a key that is partly zeroes.
-	 *
-	 * @throws IllegalStateException when the key pair is closed
 	 */
 	synchronized PrivateKey privateKey() {
 		requireOpen();
@@ -91,12 +85,7 @@ final class JobMessageKeyPair implements AutoCloseable {
 		}
 	}
 
-	/**
-	 * Encrypts the 32 bytes of the private key. The bytes go into the cipher here, so no caller gets them.
-	 *
-	 * @param cipher a cipher that is ready to encrypt
-	 * @throws IllegalStateException when the key pair is closed
-	 */
+	/** Encrypts the 32 bytes of the private key. The bytes go into the cipher here, so no caller gets them. */
 	synchronized byte[] encryptPrivateKey(Cipher cipher) throws GeneralSecurityException {
 		requireOpen();
 		return cipher.doFinal(privateKey);

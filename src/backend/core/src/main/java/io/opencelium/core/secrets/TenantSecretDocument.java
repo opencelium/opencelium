@@ -13,11 +13,7 @@ import io.opencelium.core.tenant.TenantDocument;
  * for the current tenant. It has the fields of {@link SecretDocument}, which is the form that {@link SecretCipher}
  * gives and takes.
  *
- * @param id         the secret ID, which the secret reference names
- * @param tenantId   the tenant that owns the secret
- * @param dekVersion the version of the DEK of the tenant that encrypted the secret
  * @param iv         the 12-byte GCM nonce, new for each encryption
- * @param ciphertext the encrypted value followed by the 16-byte GCM tag
  */
 @Document(TenantSecretDocument.COLLECTION)
 record TenantSecretDocument(@Id String id, String tenantId, int dekVersion, byte[] iv, byte[] ciphertext,

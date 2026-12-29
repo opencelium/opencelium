@@ -40,7 +40,6 @@ final class ConnectorBodyRefusalAdvice {
 		return refuse(ConnectorError.UNSUPPORTED_MEDIA_TYPE);
 	}
 
-	/** @return {@code true} when an {@link IOException} is the cause of the refusal or of one of its causes */
 	private static boolean readFailed(Throwable refusal) {
 		for (Throwable cause = refusal.getCause(); cause != null; cause = cause.getCause()) {
 			if (cause instanceof IOException) {

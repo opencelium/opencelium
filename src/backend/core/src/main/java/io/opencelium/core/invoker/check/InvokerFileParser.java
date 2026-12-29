@@ -36,10 +36,7 @@ class InvokerFileParser {
 	/** The deepest level of an element. The root element is at the level 1. */
 	static final int MAX_DEPTH = 64;
 
-	/**
-	 * @param file the bytes of 1 invoker file
-	 * @return the errors of the file; empty when the file is safe and well-formed XML
-	 */
+	/** @return the errors of the file; empty when the file is safe and well-formed XML */
 	List<CheckError> parse(byte[] file) {
 		return switch (read(file)) {
 			case ParsedFile.Tree _ -> List.of();
@@ -47,10 +44,6 @@ class InvokerFileParser {
 		};
 	}
 
-	/**
-	 * @param file the bytes of 1 invoker file
-	 * @return the element tree of the file; the error when the file is not safe and well-formed XML
-	 */
 	ParsedFile read(byte[] file) {
 		OpenElements open = new OpenElements();
 		try {

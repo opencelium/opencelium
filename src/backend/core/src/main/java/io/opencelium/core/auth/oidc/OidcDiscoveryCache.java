@@ -30,10 +30,6 @@ final class OidcDiscoveryCache {
 
 	private final Map<String, Kept> kept = new ConcurrentHashMap<>();
 
-	/**
-	 * @param discovery reads the discovery document of an issuer URL
-	 * @param clock     gives the time of a read and the age of a kept document
-	 */
 	OidcDiscoveryCache(OidcDiscovery discovery, Clock clock) {
 		this.discovery = discovery;
 		this.clock = clock;
@@ -42,10 +38,7 @@ final class OidcDiscoveryCache {
 	/**
 	 * Never calls the IdP, so a caller learns here if {@link #discover} must wait for the IdP.
 	 *
-	 * @param providerId the provider ID, for the message of an error
-	 * @param issuerUrl  the issuer URL of the OIDC provider
 	 * @return the kept discovery document when it is younger than 5 minutes, else nothing
-	 * @throws NoDiscoveryDocumentException when a read of the document failed less than 10 seconds ago
 	 */
 	Optional<OidcDiscoveryDocument> kept(String providerId, String issuerUrl) {
 		Kept found = kept.get(issuerUrl);
@@ -59,14 +52,6 @@ final class OidcDiscoveryCache {
 		};
 	}
 
-	/**
-	 * @param providerId the provider ID, for the message of an error
-	 * @param issuerUrl  the issuer URL of the OIDC provider
-	 * @return the kept discovery document when it is younger than 5 minutes, else a document that was just read
-	 * @throws NoDiscoveryDocumentException when a read of the document failed less than 10 seconds ago, or when the
-	 *                                      document must be read, and the issuer URL has no HTTPS or the IdP gives no
-	 *                                      discovery document of the issuer URL within the limits of a call
-	 */
 	OidcDiscoveryDocument discover(String providerId, String issuerUrl) {
 		return kept(providerId, issuerUrl).orElseGet(() -> read(providerId, issuerUrl));
 	}

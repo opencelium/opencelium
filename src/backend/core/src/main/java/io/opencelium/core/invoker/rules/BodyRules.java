@@ -62,17 +62,13 @@ final class BodyRules implements RuleSet {
 	}
 
 	/**
-	 * @param body the body of a request
 	 * @return the kind of the body; empty when its media type is not correct or has a character that a header cannot have
 	 */
 	static Optional<BodyKind> kindOfRequest(Body body) {
 		return RequestHeaders.isValue(body.contentType()) ? BodyKind.of(body.contentType()) : Optional.empty();
 	}
 
-	/**
-	 * @param body  the body of a request or of a response
-	 * @param found the kind of the body; empty when its media type is not correct
-	 */
+	/** @param found the kind of the body; empty when its media type is not correct */
 	private static void examine(Body body, Optional<BodyKind> found, RuleErrors errors) {
 		if (found.isEmpty()) {
 			errors.add(body, CONTENT_TYPE, CheckErrorCode.INVALID_MEDIA_TYPE);
@@ -93,7 +89,6 @@ final class BodyRules implements RuleSet {
 		}
 	}
 
-	/** @return {@code true} when a top-level field has the name {@code query} and a text as its type */
 	private static boolean hasQuery(List<Field> fields) {
 		if (fields == null) {
 			return false;

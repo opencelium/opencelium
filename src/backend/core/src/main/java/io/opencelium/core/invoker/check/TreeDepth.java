@@ -33,7 +33,6 @@ final class TreeDepth {
 	}
 
 	/**
-	 * @param root the root element of a tree that the XML reader did not read
 	 * @return the error of the first element deeper than the limit, with the root element at the level 1; empty when no
 	 *         element is that deep
 	 */
@@ -48,10 +47,6 @@ final class TreeDepth {
 	/**
 	 * Goes through the tree in document order and stops at the first element below the limit. The recursion has the depth
 	 * of the limit at most, because it stops at that element.
-	 *
-	 * @param chain the elements from the root to the element that is visited; at the end, the chain to the first element
-	 *              that is too deep
-	 * @return {@code true} when an element of the tree is too deep
 	 */
 	private static boolean findFirstTooDeep(XmlElement element, int level, List<XmlElement> chain) {
 		chain.add(element);
@@ -67,7 +62,6 @@ final class TreeDepth {
 		return false;
 	}
 
-	/** @return the element path of the last element of the chain, which starts with the root element */
 	private String path(List<XmlElement> chain) {
 		String path = "/" + chain.getFirst().name();
 		Element description = format.rootElement();
@@ -82,7 +76,6 @@ final class TreeDepth {
 		return path;
 	}
 
-	/** @return the position, from 1, of the child among the child elements of the parent with its name */
 	private static int position(XmlElement parent, XmlElement child) {
 		int position = 0;
 		for (XmlElement sibling : parent.children()) {

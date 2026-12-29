@@ -23,11 +23,6 @@ final class SecretReads {
 	/**
 	 * Reads and decrypts each secret as a text. The bytes of each secret are zeroed after the text, also when the
 	 * conversion fails.
-	 *
-	 * @param secrets         the secret provider
-	 * @param tenant          the owner of the secrets
-	 * @param secretIdsByItem the secret ID of each value, by item name
-	 * @return the text of each value, by item name
 	 */
 	static Map<String, String> texts(SecretProvider secrets, TenantId tenant, Map<String, String> secretIdsByItem) {
 		Map<String, String> texts = new LinkedHashMap<>();
@@ -39,10 +34,6 @@ final class SecretReads {
 	 * Reads and decrypts the secrets as {@link #texts} does, only while the texts are in the limit: the call decrypts no
 	 * further secret after the text that goes above it.
 	 *
-	 * @param secrets         the secret provider
-	 * @param tenant          the owner of the secrets
-	 * @param secretIdsByItem the secret ID of each value, by item name
-	 * @param maxCharacters   the most characters that the texts have together
 	 * @return the text of each value, by item name; empty when the texts have more characters together
 	 */
 	static Optional<Map<String, String>> textsUpTo(SecretProvider secrets, TenantId tenant,

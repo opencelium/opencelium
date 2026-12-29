@@ -62,10 +62,6 @@ final class ReadableResponse {
 	/** A path gave no result because of a limit. */
 	private boolean aboveALimit;
 
-	/**
-	 * @param response the received response
-	 * @param guard    the limits of the evaluation, of the thread that uses this object
-	 */
 	ReadableResponse(ReceivedResponse response, EvaluationGuard guard) {
 		this(response, MAX_JSON_BYTES, JSON.getFactory(), guard);
 	}
@@ -79,12 +75,6 @@ final class ReadableResponse {
 				guard);
 	}
 
-	/**
-	 * @param response     the received response
-	 * @param maxJsonBytes the largest body with a JSON media type that a path of the run reads, in bytes of its text in
-	 *                     UTF-8
-	 * @param guard        the limits of the evaluation, of the thread that uses this object
-	 */
 	static ReadableResponse inARun(ReceivedResponse response, long maxJsonBytes, EvaluationGuard guard) {
 		return new ReadableResponse(response, maxJsonBytes, RunJson.BODIES, guard);
 	}
@@ -97,26 +87,21 @@ final class ReadableResponse {
 		return aboveALimit;
 	}
 
-	/** @return the documents of the response, for a caller that reads more than texts with the same parse */
 	ResponseDocuments documents() {
 		return documents;
 	}
 
-	/** @return the body of the response as text */
 	String bodyText() {
 		return response.body();
 	}
 
-	/** @throws PathTimeLimitException when the time limit has ended */
 	void checkTimeLimit() {
 		guard.checkNow();
 	}
 
 	/**
-	 * @param path a path of the invoker format
 	 * @return the text of each value that the path finds, without the nulls, in the order that the path finds them;
 	 *         empty when it finds none, and also when the path gives no result
-	 * @throws PathTimeLimitException when the time limit ends during the evaluation
 	 */
 	List<String> values(InvokerPath path) {
 		List<String> texts = new ArrayList<>();
@@ -129,11 +114,9 @@ final class ReadableResponse {
 	}
 
 	/**
-	 * @param path a path of the invoker format
 	 * @return {@link Existence#FOUND} when the path finds a value that is not null; the evaluation stops at the first
 	 *         one and writes no text. {@link Existence#ABSENT} when the path found none, and
 	 *         {@link Existence#UNKNOWN} when the path gives no result.
-	 * @throws PathTimeLimitException when the time limit ends during the evaluation
 	 */
 	Existence existence(InvokerPath path) {
 		return switch (examine(path, null)) {
@@ -143,24 +126,15 @@ final class ReadableResponse {
 		};
 	}
 
-	/**
-	 * @param path a path of the invoker format
-	 * @param test the test of the text of a value
-	 * @return {@code true} when the text of a value that the path finds satisfies the test; the values come to the test
-	 *         in the order that the path finds them, and the evaluation stops at the first that satisfies it
-	 * @throws PathTimeLimitException when the time limit ends during the evaluation
-	 */
 	boolean anyValue(InvokerPath path, Predicate<String> test) {
 		return examine(path, Objects.requireNonNull(test, "test")) == Examined.DECIDED;
 	}
 
 	/**
-	 * @param path a path of the invoker format
 	 * @return the text of the first value that the path finds that is a text, a number, {@code true} or {@code false},
 	 *         or the text of {@code header.$.cookies} or {@code header.$.link}, in the order that the path finds the
 	 *         values; a value that is null, an object or an array is skipped, and its text is never written. Empty when
 	 *         the path finds no such value, also when it gives no result.
-	 * @throws PathTimeLimitException when the time limit ends during the evaluation
 	 */
 	Optional<String> firstScalarText(InvokerPath path) {
 		List<String> found = new ArrayList<>(1);
@@ -180,18 +154,12 @@ final class ReadableResponse {
 	 *
 	 * @param test the test of the text of a value; {@code null} when the first value that is not null decides, which
 	 *             needs no text
-	 * @throws PathTimeLimitException when the time limit ends during the evaluation
 	 */
 	private Examined examine(InvokerPath path, Predicate<String> test) {
 		return examineValues(path, test == null ? value -> true : value -> test.test(textOf(value)));
 	}
 
-	/**
-	 * Evaluates the path, and gives each value that is not null to the test, in the order that the path finds them.
-	 *
-	 * @param decides the test of a value; the evaluation stops at the first value that it accepts
-	 * @throws PathTimeLimitException when the time limit ends during the evaluation
-	 */
+	/** Evaluates the path, and gives each value that is not null to the test, in the order that the path finds them. */
 	private Examined examineValues(InvokerPath path, Predicate<Object> decides) {
 		guard.checkNow();
 		// The parse is no part of the memory of the path: the limit of 1 MB for the body bounds it, and a later path
@@ -241,9 +209,6 @@ final class ReadableResponse {
 	/**
 	 * The text of a value: a text as it is, the cookies and the links as the text of the header, a number or a boolean as
 	 * its JSON text, and an object or an array as compact JSON.
-	 *
-	 * @throws PathMemoryLimitException when the memory limit ends while the text is written
-	 * @throws PathTimeLimitException   when the time limit ends while the text is written
 	 */
 	private String textOf(Object value) {
 		if (value instanceof String text) {
@@ -325,11 +290,6 @@ final class ReadableResponse {
 		public void close() {
 		}
 
-		/**
-		 * @return the text that the writer has kept
-		 * @throws PathMemoryLimitException when the copy of the text would be above the memory limit
-		 * @throws PathTimeLimitException   when the time limit has ended
-		 */
 		String text() {
 			return text.complete();
 		}

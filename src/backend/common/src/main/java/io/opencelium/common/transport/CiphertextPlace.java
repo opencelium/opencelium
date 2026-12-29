@@ -12,32 +12,18 @@ package io.opencelium.common.transport;
  */
 public record CiphertextPlace(String text) {
 
-	/**
-	 * @param connector the connector key
-	 * @param item      the item name, which can have each character
-	 * @return the place of the value of a protected item
-	 */
 	public static CiphertextPlace ofItem(String connector, String item) {
 		return new CiphertextPlace("item:" + connector + ":" + item);
 	}
 
-	/**
-	 * @param connector the key of the connector that uses the proxy, also when it uses the global proxy
-	 * @return the place of the proxy password in the data of the connector
-	 */
 	public static CiphertextPlace ofProxyPassword(String connector) {
 		return new CiphertextPlace("proxy-password:" + connector);
 	}
 
-	/**
-	 * @param name the name of the global variable
-	 * @return the place of the value of a secret global variable
-	 */
 	public static CiphertextPlace ofGlobalVariable(String name) {
 		return new CiphertextPlace("global-variable:" + name);
 	}
 
-	/** @return the place of the password of the global proxy, which the raw request nodes use without a connector */
 	public static CiphertextPlace ofGlobalProxyPassword() {
 		return new CiphertextPlace("global-proxy-password");
 	}

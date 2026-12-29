@@ -24,8 +24,6 @@ import io.opencelium.common.invoker.PlaceholderText;
  * An OpenCelium user can choose many hosts with 1 hash code. A {@link java.util.HashSet} still finds an address in a short
  * time, but only because the addresses have an order. A set of {@link java.util.Set#copyOf} does not use the order.
  *
- * @param scheme the scheme in lower case: {@code http} or {@code https}
- * @param host   the host in lower case
  * @param port   the port of the URL, or the default port of the scheme when the URL gives none
  */
 public record RequestAddress(String scheme, String host, int port) implements Comparable<RequestAddress> {
@@ -80,9 +78,6 @@ public record RequestAddress(String scheme, String host, int port) implements Co
 	 * not count. The count comes before a text goes into the URL, so the method never builds a text longer than the URL
 	 * and the limit.
 	 *
-	 * @param url    the URL of a request as the invoker gives it, with its placeholders and escapes
-	 * @param config the items of the config of the invoker; only the access of each item counts
-	 * @param texts  the text of each item of the connector that core keeps as a text, by item name
 	 * @return the address; nothing when the scheme is not {@code http} or {@code https}, when the URL has no host or
 	 *         a host with a percent sign, when the URL does not parse, when it has an incorrect placeholder or a step
 	 *         reference, when the texts of the public items that its placeholders give are above the limit, or when an
@@ -97,8 +92,6 @@ public record RequestAddress(String scheme, String host, int port) implements Co
 	 * Gives the address as {@link #of(String, List, Map)} does, for a caller that asks for many URLs of 1 connector. The
 	 * work depends only on the URL, and not on the number of the items.
 	 *
-	 * @param url       the URL of a request as the invoker gives it, with its placeholders and escapes
-	 * @param connector the items and the public values of the connector
 	 * @return the address; nothing in the same cases
 	 */
 	public static Optional<RequestAddress> of(String url, SharedConnector connector) {
@@ -111,11 +104,6 @@ public record RequestAddress(String scheme, String host, int port) implements Co
 	 * together, in the order of the list. The URL whose texts take the count above the limit has no address, and each
 	 * URL after it has none either, so the method stops there. Thus thousands of URLs give no more work and no more
 	 * address texts than the URLs and the limit.
-	 *
-	 * @param urls   the URLs of the requests as the invoker gives them, with their placeholders and escapes
-	 * @param config the items of the config of the invoker; only the access of each item counts
-	 * @param texts  the text of each item of the connector that core keeps as a text, by item name
-	 * @return the address of each URL that has one, each address 1 time, in the order of its first URL
 	 */
 	public static List<RequestAddress> allOf(List<String> urls, List<ConfigItem> config, Map<String, String> texts) {
 		Objects.requireNonNull(urls, "urls");
@@ -142,7 +130,6 @@ public record RequestAddress(String scheme, String host, int port) implements Co
 		return ORDER.compare(this, other);
 	}
 
-	/** @return the address as {@code scheme://host:port}, with the port also when it is the default port */
 	public String text() {
 		return scheme + "://" + host + ":" + port;
 	}
@@ -204,15 +191,10 @@ public record RequestAddress(String scheme, String host, int port) implements Co
 		/** The characters of the texts of the public items that the replacement gave until now. */
 		private long characters;
 
-		/** @param connector gives the access of each item and the text of each public item */
 		Replacement(SharedConnector connector) {
 			this.connector = connector;
 		}
 
-		/**
-		 * @throws IllegalArgumentException when the characters that the replacement counted, with this text, are above
-		 *                                  the limit; the message holds no part of a text
-		 */
 		@Override
 		public String apply(String name) {
 			if (!connector.isPublic(name)) {
@@ -230,7 +212,6 @@ public record RequestAddress(String scheme, String host, int port) implements Co
 			return text;
 		}
 
-		/** @return {@code true} when the characters that the replacement counted until now are above the limit */
 		boolean isAboveTheLimit() {
 			return characters > RequestLimits.MAX_CHARACTERS;
 		}

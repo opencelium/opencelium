@@ -49,11 +49,6 @@ final class MemoryEstimate {
 	private MemoryEstimate() {
 	}
 
-	/**
-	 * @param value a JSON value as {@link ValueAnswer.Value} describes it
-	 * @return the bytes of the value, without the elements of a list, and without the names and the values of the fields of
-	 *         an object
-	 */
 	static long of(Object value) {
 		return switch (value) {
 			case String text -> ofText(text.length());
@@ -69,37 +64,30 @@ final class MemoryEstimate {
 		};
 	}
 
-	/** @return the bytes of a text with this number of characters */
 	static long ofText(int characters) {
 		return TEXT + ofCharacters(characters);
 	}
 
-	/** @return the bytes that this number of characters adds to a text */
 	static long ofCharacters(int characters) {
 		return CHARACTER * characters;
 	}
 
-	/** @return the bytes of a list with this number of elements, without the elements */
 	static long ofList(int elements) {
 		return elements == 0 ? LIST : LIST + SPACE_OF_A_FILLED_LIST + ELEMENT * elements;
 	}
 
-	/** @return the bytes that the next element adds to a list with this number of elements, without the element */
 	static long ofNextElement(int elements) {
 		return ofList(elements + 1) - ofList(elements);
 	}
 
-	/** @return the bytes that a field adds to an object, with its name and without its value */
 	static long ofField(String name) {
 		return FIELD + ofText(name.length());
 	}
 
-	/** @return the bytes for the place of 1 text in a table that finds equal texts, without the text */
 	static long ofPlaceInATable() {
 		return FIELD;
 	}
 
-	/** @return the bytes for the digits of a number; 0 when they fit in 64 bits, because the number itself has them */
 	private static long ofDigits(BigInteger digits) {
 		int bits = digits.bitLength();
 		return bits < Long.SIZE ? 0 : LARGE_NUMBER + bits / Byte.SIZE;

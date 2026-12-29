@@ -1,7 +1,6 @@
 package io.opencelium.core.user;
 
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Optional;
 
 import io.opencelium.common.secret.SecretReference;
@@ -28,11 +27,8 @@ public interface UserTotpService {
 	 * second setup of the same user ran at the same time. The caller deletes the replaced secret after a change, and
 	 * the new secret after no change.
 	 *
-	 * @param userId   the ID of the user
 	 * @param replaced the secret reference of the unconfirmed setup that the caller read, or {@code null} when the user
 	 *                 had no TOTP data
-	 * @param secret   the secret reference of the new TOTP secret
-	 * @return whether the user document holds the new secret reference
 	 */
 	boolean startTotpSetup(String userId, SecretReference replaced, SecretReference secret);
 
@@ -43,12 +39,6 @@ public interface UserTotpService {
 	 * another TOTP secret than the one that the caller read, for example because a second setup or a second
 	 * confirmation of the same user ran at the same time. The caller deletes the secrets of the recovery codes after no
 	 * change.
-	 *
-	 * @param userId        the ID of the user
-	 * @param setupSecret   the secret reference of the TOTP secret that the caller compared the TOTP code with
-	 * @param recoveryCodes the secret references of the new recovery codes
-	 * @param timeStep      the time step of the accepted TOTP code
-	 * @return whether the user document holds the recovery codes and has TOTP on
 	 */
 	boolean turnOnTotp(String userId, SecretReference setupSecret, List<SecretReference> recoveryCodes, long timeStep);
 
@@ -59,12 +49,6 @@ public interface UserTotpService {
 	 * 1 time, also when 2 requests with the same code run at the same time. It does nothing for a user without TOTP on,
 	 * for a user whose TOTP secret is not the one that the caller compared the TOTP code with, so that a TOTP code of an
 	 * old TOTP secret cannot pass after the user got a new one, and for a user whose TOTP block is on.
-	 *
-	 * @param userId         the ID of the user
-	 * @param comparedSecret the secret reference of the TOTP secret that the caller compared the TOTP code with
-	 * @param timeStep       the time step of the TOTP code that the caller accepted
-	 * @return whether the time step was later than the last accepted one for that TOTP secret and the TOTP block was
-	 *         off, so that the user document holds the time step now
 	 */
 	boolean useTotpTimeStep(String userId, SecretReference comparedSecret, long timeStep);
 
@@ -74,10 +58,6 @@ public interface UserTotpService {
 	 * when the user no longer holds the secret reference, so that a recovery code has 1 use, also when 2 requests with
 	 * the same recovery code run at the same time. It does nothing for a user without TOTP on and for a user whose TOTP
 	 * block is on. The caller deletes the secret of the recovery code after a change.
-	 *
-	 * @param userId       the ID of the user
-	 * @param recoveryCode the secret reference of the recovery code that the caller compared the code with
-	 * @return whether this call removed the secret reference
 	 */
 	boolean useRecoveryCode(String userId, SecretReference recoveryCode);
 
@@ -88,11 +68,6 @@ public interface UserTotpService {
 	 * also when 2 requests with the same code run at the same time. It does nothing for a user without TOTP on, for a user
 	 * whose TOTP secret is not the one that the caller compared the TOTP code with, and for a user whose TOTP block is
 	 * on. The caller deletes the secrets of the TOTP data that it read after a change.
-	 *
-	 * @param userId         the ID of the user
-	 * @param comparedSecret the secret reference of the TOTP secret that the caller compared the TOTP code with
-	 * @param timeStep       the time step of the TOTP code that the caller accepted
-	 * @return whether this call deleted the TOTP data
 	 */
 	boolean turnOffTotpWithTimeStep(String userId, SecretReference comparedSecret, long timeStep);
 
@@ -100,11 +75,6 @@ public interface UserTotpService {
 	 * Turns off TOTP for a user of the current tenant who has TOTP on, like {@link #turnOffTotpWithTimeStep}, for a
 	 * recovery code. The change does nothing when the user no longer holds the secret reference of the recovery code, so
 	 * that a recovery code has 1 use, also when 2 requests with the same recovery code run at the same time.
-	 *
-	 * @param userId         the ID of the user
-	 * @param comparedSecret the secret reference of the TOTP secret of the TOTP data that the caller read
-	 * @param recoveryCode   the secret reference of the recovery code that the caller compared the code with
-	 * @return whether this call deleted the TOTP data
 	 */
 	boolean turnOffTotpWithRecoveryCode(String userId, SecretReference comparedSecret, SecretReference recoveryCode);
 
@@ -116,12 +86,8 @@ public interface UserTotpService {
 	 * limit of codes of the user before a block, also when the requests run at the same time. The change is 1
 	 * conditional update on the TOTP block that the call read, tried again after a change of another request.
 	 *
-	 * @param userId the ID of the user
-	 * @param limit  the number of wrong codes that starts the block, from the setting of the installation
 	 * @return the state of the TOTP block that holds the attempt, for {@link #endTotpAttemptWithWrongCode}; empty when
 	 *         the request gets no attempt
-	 * @throws NoSuchElementException when the user does not exist or has TOTP off
-	 * @throws IllegalStateException  when the requests that run at the same time change the TOTP block on each try
 	 */
 	Optional<TotpBlock> takeTotpAttempt(String userId, int limit);
 
@@ -131,10 +97,7 @@ public interface UserTotpService {
 	 * writes nothing. The wrong code of the attempt that reached the limit writes the start of the block, in 1 update that
 	 * can overwrite a newer TOTP block. Thus of wrong codes that run at the same time, only 1 starts the block.
 	 *
-	 * @param userId  the ID of the user
 	 * @param attempt the state that {@link #takeTotpAttempt} gave the request, not a new read
-	 * @param limit   the number of wrong codes that starts the block
-	 * @return whether the wrong code started the TOTP block
 	 */
 	boolean endTotpAttemptWithWrongCode(String userId, TotpBlock attempt, int limit);
 
@@ -143,9 +106,6 @@ public interface UserTotpService {
 	 * refuses for another reason than the code, for example a locked user: the attempt of the request does not stay
 	 * counted as a wrong code. The change is 1 conditional update. It does nothing for a user without TOTP on and for a
 	 * user whose TOTP block is on.
-	 *
-	 * @param userId the ID of the user
-	 * @return whether the user has TOTP on and no TOTP block, so that the count is 0 now
 	 */
 	boolean resetWrongTotpCodes(String userId);
 

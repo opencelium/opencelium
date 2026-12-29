@@ -20,17 +20,14 @@ final class BodyTexts {
 
 	private final EvaluationGuard guard;
 
-	/** @param guard the limits of the evaluation that reads the body */
 	BodyTexts(EvaluationGuard guard) {
 		this.guard = guard;
 	}
 
-	/** @return a new object without a name */
 	Map<String, Object> newObject() {
 		return new TextObject();
 	}
 
-	/** @return a new array without an element */
 	List<Object> newArray() {
 		return new TextArray();
 	}

@@ -29,8 +29,6 @@ final class OffsetPeriod {
 	}
 
 	/**
-	 * @param time     a time as the sandbox writes it: a whole number of milliseconds from 1970 in UTC
-	 * @param timeZone the time zone of the script
 	 * @return a JSON object with the {@code offset} of the period around the time, its {@code start} and its {@code end},
 	 *         in milliseconds. The end is the first time after the period. An empty text for a text that is no such number,
 	 *         and for a time that no date can need.

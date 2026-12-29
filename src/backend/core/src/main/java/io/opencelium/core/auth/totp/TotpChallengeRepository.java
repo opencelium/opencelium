@@ -21,9 +21,6 @@ class TotpChallengeRepository {
 		this.documents = documents;
 	}
 
-	/**
-	 * @throws IllegalArgumentException when the challenge record is not of the current tenant
-	 */
 	void insert(TotpChallengeRecord challenge) {
 		documents.insert(challenge);
 	}
@@ -37,8 +34,6 @@ class TotpChallengeRepository {
 	/**
 	 * Deletes the challenge record with this hash in 1 operation of the database: of 2 calls for 1 challenge record, only
 	 * 1 deletes it.
-	 *
-	 * @return whether this call deleted the challenge record
 	 */
 	boolean deleteByHash(String challengeHash) {
 		return documents.delete(TotpChallengeRecord.class,

@@ -16,7 +16,6 @@ final class ConnectorInvokerUse implements InvokerUse {
 
 	private final ConnectorRepository connectors;
 
-	/** @param connectors the connectors of the current tenant */
 	ConnectorInvokerUse(ConnectorRepository connectors) {
 		this.connectors = connectors;
 	}

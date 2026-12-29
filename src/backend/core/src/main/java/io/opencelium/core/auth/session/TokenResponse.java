@@ -7,9 +7,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 /**
  * The response of a login, of a refresh and of the exchange of a login code: the 2 tokens of the session and their
  * expiry, in UTC.
- *
- * @param sessionJwtExpiresAt   the claim {@code exp} of the session JWT
- * @param refreshTokenExpiresAt the claim {@code exp} of the refresh token
  */
 @Schema(description = "The tokens of a session and their expiry, in UTC.")
 public record TokenResponse(

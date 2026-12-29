@@ -10,8 +10,6 @@ import io.opencelium.common.invoker.Invoker;
  *
  * @param errors    the errors of the file, in the order of the file; empty when the file is valid
  * @param invoker   the invoker model of the file; {@code null} when the file has errors
- * @param converted {@code true} when the file is an old invoker file and the result is the result of its converted
- *                  invoker
  * @param warnings  the conversion warnings; empty when the file is not converted
  */
 public record CheckResult(List<CheckError> errors, Invoker invoker, boolean converted,
@@ -31,25 +29,18 @@ public record CheckResult(List<CheckError> errors, Invoker invoker, boolean conv
 		}
 	}
 
-	/** @return the result of a file without an error that core did not convert */
 	public static CheckResult valid(Invoker invoker) {
 		return new CheckResult(List.of(), invoker, false, List.of());
 	}
 
-	/** @return the result of a file with errors that core did not convert */
 	public static CheckResult invalid(List<CheckError> errors) {
 		return new CheckResult(errors, null, false, List.of());
 	}
 
-	/**
-	 * @param conversionWarnings the warnings of the conversion that gave the file of this result
-	 * @return this result for a file that core converted: the same errors or model, with the warnings
-	 */
 	public CheckResult convertedWith(List<InvokerWarning> conversionWarnings) {
 		return new CheckResult(errors, invoker, true, conversionWarnings);
 	}
 
-	/** @return {@code true} when the file has no error */
 	public boolean valid() {
 		return errors.isEmpty();
 	}

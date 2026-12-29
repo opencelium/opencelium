@@ -18,9 +18,6 @@ import io.opencelium.core.invoker.items.ItemAccess;
  * config marks as protected belongs to the protected values. An item that the config marks as private has no stored
  * value: the Request Builder makes its value from the text that the config gives it.
  *
- * @param config          the items of the config of the invoker, with the access that the request applies and the
- *                        encode and the text of each private item
- * @param publicValues    the stored text of each item that is public, by item name
  * @param protectedValues gives the text of each protected item, by item name, and decrypts the secrets of the connector
  *                        only when it is called
  */
@@ -33,12 +30,7 @@ record RequestValues(List<ConfigItem> config, Map<String, String> publicValues,
 		publicValues = Collections.unmodifiableMap(new HashMap<>(publicValues));
 	}
 
-	/**
-	 * @param config    the items of the config of the invoker with the access that the accepted addresses use, as
-	 *                  {@code ConnectorValues.addressConfig} gives it
-	 * @param connector the connector with its stored values
-	 * @return the values for the Request Builder; it decrypts no secret
-	 */
+	/** @return the values for the Request Builder; it decrypts no secret */
 	static RequestValues of(List<ConfigItem> config, ConnectorForTest connector) {
 		Map<String, String> texts = connector.values().texts();
 		Map<String, String> publicValues = new HashMap<>();

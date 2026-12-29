@@ -21,8 +21,6 @@ public final class StepAddresses {
 	}
 
 	/**
-	 * @param itemNames the name of each item that the request names
-	 * @param connector the items, the authentication steps, the public values and the accepted addresses of the connector
 	 * @return the first step in the order of the run that has no address or a new address; empty when the address of each
 	 *         needed step is an accepted address
 	 */
@@ -51,12 +49,7 @@ public final class StepAddresses {
 				: Optional.of(new RunOutcome.NewAddress(address.get()));
 	}
 
-	/**
-	 * An authentication step that cannot go out.
-	 *
-	 * @param stepId the ID of the step
-	 * @param reason the reason
-	 */
+	/** An authentication step that cannot go out. */
 	public record RefusedStep(String stepId, Refusal reason) {
 
 	}

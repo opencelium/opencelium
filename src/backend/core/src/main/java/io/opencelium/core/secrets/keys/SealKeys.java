@@ -16,12 +16,10 @@ public final class SealKeys {
 		this.loader = loader;
 	}
 
-	/** @return the public key of the engine, for X25519, which encrypts the key of a run */
 	public PublicKey engineKey() {
 		return loader.keyPair(JobMessageKeyPurpose.ENGINE).publicKey();
 	}
 
-	/** @return the private key of core, for Ed25519, which signs a job message: a new key object for 1 operation */
 	public PrivateKey coreKey() {
 		return loader.keyPair(JobMessageKeyPurpose.SIGNATURE).privateKey();
 	}

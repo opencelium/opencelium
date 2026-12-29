@@ -65,10 +65,6 @@ public final class SessionService {
 		this.clock = clock;
 	}
 
-	/**
-	 * @param user the OpenCelium user of the login, of the current tenant
-	 * @return the session JWT and the refresh token of the new session
-	 */
 	public IssuedTokens start(AuthenticatedUser user) {
 		SessionRecord session = newSession(user, null);
 		var principal = new UserPrincipal(user.userId(), user.tenantId(), session.id(), user.roles());
@@ -78,10 +74,6 @@ public final class SessionService {
 	/**
 	 * Starts the session of a redirect login for the OpenCelium user and issues its login code. The session has no
 	 * token yet: the exchange of the login code gives them. Until then no refresh token has the token ID of the record.
-	 *
-	 * @param user              the OpenCelium user of the login, of the current tenant
-	 * @param loginVerifierHash the hash of the login verifier of the HTTP client that started the login
-	 * @return the login code
 	 */
 	public String startForLoginCode(AuthenticatedUser user, String loginVerifierHash) {
 		String codeId = randomId();
@@ -94,12 +86,6 @@ public final class SessionService {
 	 * login code holds; an exchange with a wrong one uses nothing and ends nothing. The refresh token has the token ID
 	 * that the session record held already, and that no token held before. The session JWT has the roles that the
 	 * OpenCelium user has now.
-	 *
-	 * @param loginCode     a login code that the decoder of its type accepted
-	 * @param loginVerifier the login verifier that the HTTP client gives with the login code
-	 * @throws InvalidLoginVerifierException when the hash of the login verifier is not the hash of the login code
-	 * @throws SessionEndedException         when the session does not exist or reached its end, when the login code
-	 *                                       was used already, or when the OpenCelium user is locked or deleted
 	 */
 	public IssuedTokens exchange(Jwt loginCode, String loginVerifier) {
 		if (!hashMatches(loginVerifier, loginCode.getClaimAsString(LoginCodes.LOGIN_VERIFIER_HASH_CLAIM))) {
@@ -117,13 +103,7 @@ public final class SessionService {
 		return tokens.issue(principal, session.tokenId(), session.endsAt());
 	}
 
-	/**
-	 * Gives 2 new tokens for the session of a valid refresh token, and the old refresh token stops.
-	 *
-	 * @param refreshToken a refresh token that the decoder of its type accepted
-	 * @throws SessionEndedException when the session does not exist or reached its end, when the refresh token is an
-	 *                               old one, or when the OpenCelium user is locked or deleted
-	 */
+	/** Gives 2 new tokens for the session of a valid refresh token, and the old refresh token stops. */
 	public IssuedTokens refresh(Jwt refreshToken) {
 		String tokenId = refreshToken.getId();
 		SessionRecord session = liveSession(refreshToken);
@@ -141,8 +121,6 @@ public final class SessionService {
 	/**
 	 * Ends the session of a valid refresh token. Its session JWT stays valid until it expires. A session that ended
 	 * already is no error.
-	 *
-	 * @param refreshToken a refresh token that the decoder of its type accepted
 	 */
 	public void end(Jwt refreshToken) {
 		sessions.delete(refreshToken.getClaimAsString(SessionTokens.SESSION_ID_CLAIM));
@@ -184,8 +162,6 @@ public final class SessionService {
 	/**
 	 * The record of the session of the token. MongoDB removes a record after its end only approximately each 60
 	 * seconds, so the end is checked here too.
-	 *
-	 * @throws SessionEndedException when the record does not exist or the session reached its end
 	 */
 	private SessionRecord liveSession(Jwt token) {
 		SessionRecord session = sessions.findById(token.getClaimAsString(SessionTokens.SESSION_ID_CLAIM))
@@ -196,11 +172,7 @@ public final class SessionService {
 		return session;
 	}
 
-	/**
-	 * The principal of the session with the roles that its OpenCelium user has now.
-	 *
-	 * @throws SessionEndedException after it ended the session, when the user is locked or deleted
-	 */
+	/** The principal of the session with the roles that its OpenCelium user has now. */
 	private UserPrincipal principalOf(SessionRecord session) {
 		UserAccount user = users.findById(session.userId()).filter(found -> !found.locked())
 				.orElseThrow(() -> endSession(session, "the OpenCelium user is locked or deleted"));

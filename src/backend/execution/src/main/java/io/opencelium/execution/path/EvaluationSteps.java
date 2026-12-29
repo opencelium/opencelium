@@ -3,7 +3,6 @@ package io.opencelium.execution.path;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.FutureTask;
@@ -77,9 +76,6 @@ final class EvaluationSteps implements AutoCloseable {
 
 	/**
 	 * @param executor       a fixed number of platform threads: a {@link ThreadPoolExecutor}, or an executor with 1 thread
-	 * @param allocatedBytes gives the bytes that the current thread allocated, or -1 when the JVM cannot give them
-	 * @param nanoTime       the clock of the time limit of a run, in nanoseconds
-	 * @param memory         the memory of all evaluations
 	 */
 	EvaluationSteps(ExecutorService executor, LongSupplier allocatedBytes, LongSupplier nanoTime, MemoryBudget memory) {
 		this.executor = executor;
@@ -97,14 +93,10 @@ final class EvaluationSteps implements AutoCloseable {
 	 * Runs an evaluation of a run, and waits for its answer without a limit of the wait. The time limit of the run starts
 	 * with each step, on the thread of the pool, so no wait counts.
 	 *
-	 * @param limits     the limits of the run; the memory limit is for all parts of the evaluation together
 	 * @param bodies     the kept bodies that the evaluation reads; empty for another evaluation
 	 * @param evaluation the evaluation; it gets the guard of the thread that runs it, and the memory of the second step, or
 	 *                   {@code null} in the first step. It can run more than 1 time.
 	 * @return the answer; never {@code null}
-	 * @throws InterruptedException  when the waiting thread is interrupted, also when the evaluation has ended before
-	 * @throws ExecutionException    when the evaluation fails; its cause is the failure
-	 * @throws CancellationException when {@link #close()} comes before the end of the evaluation
 	 */
 	<T> T evaluateForRun(PathLimits limits, List<KeptBody> bodies, BiFunction<EvaluationGuard, Portion, T> evaluation)
 			throws InterruptedException, ExecutionException {
@@ -143,10 +135,6 @@ final class EvaluationSteps implements AutoCloseable {
 				evaluation);
 	}
 
-	/**
-	 * @param maxBytes  the memory that the thread can allocate
-	 * @param largePart the memory limit of the evaluation, which also counts the parse of a kept body by another evaluation
-	 */
 	private EvaluationGuard guardOfRun(PathLimits limits, long maxBytes, long largePart) {
 		return EvaluationGuard.ofAllParts(TimeLimit.after(limits.maxPathTime(), nanoTime), maxBytes, largePart,
 				allocatedBytes);
@@ -157,13 +145,8 @@ final class EvaluationSteps implements AutoCloseable {
 	 * second step, each path can allocate {@value EvaluationGuard#MAX_ALLOCATED_BYTES} bytes, also in an application whose
 	 * budget is smaller.
 	 *
-	 * @param timeLimit  the time limit of the request, for all waits and for both steps
 	 * @param evaluation the evaluation; it gets the guard of the thread that runs it. It can run 2 times.
 	 * @return the answer; never {@code null}
-	 * @throws PathTimeLimitException when the time limit ends before the evaluation ends
-	 * @throws InterruptedException   as {@link #evaluateForRun} does
-	 * @throws ExecutionException     as {@link #evaluateForRun} does
-	 * @throws CancellationException  as {@link #evaluateForRun} does
 	 */
 	<T> T evaluateForRequest(TimeLimit timeLimit, Function<EvaluationGuard, T> evaluation)
 			throws InterruptedException, ExecutionException {
@@ -177,8 +160,6 @@ final class EvaluationSteps implements AutoCloseable {
 	/**
 	 * Does the first step.
 	 *
-	 * @param wait  the time limit of the wait for a thread
-	 * @param guard makes the guard of the evaluation, on its thread
 	 * @return the answer; empty when the evaluation needs more than the small part
 	 */
 	private <T> Optional<T> evaluateInSmallPart(TimeLimit wait, Supplier<EvaluationGuard> guard,
@@ -186,13 +167,7 @@ final class EvaluationSteps implements AutoCloseable {
 		return resultOf(new Task<>(() -> answerInSmallPart(guard.get(), evaluation), new AtomicReference<>()), wait);
 	}
 
-	/**
-	 * Does the second step.
-	 *
-	 * @param wait      the time limit of the waits for memory and for a thread
-	 * @param largePart the memory that the evaluation can use
-	 * @param guard     makes the guard of the evaluation, on its thread
-	 */
+	/** Does the second step. */
 	private <T> T evaluateInLargePart(TimeLimit wait, long largePart, Supplier<EvaluationGuard> guard,
 			BiFunction<EvaluationGuard, Portion, T> evaluation) throws InterruptedException, ExecutionException {
 		// The task exists before the memory, and then gets it without a new object. An OutOfMemoryError between the two

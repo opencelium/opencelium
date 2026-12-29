@@ -15,25 +15,17 @@ import io.opencelium.common.workflow.OrderEntry;
  * The data that core gives the engine for 1 run, 1 time, at the turn of the run. The engine asks core for nothing after
  * it, so a later change of the workflow, of a connector, of a global variable or of a setting changes no open run.
  *
- * @param run             the run ID, the same as in the {@link JobMessageStart} of the bytes
- * @param tenant          the tenant of the workflow
  * @param startedBy       the kind of the sender, as the run record has it, for example {@code user}; never the name of
  *                        a person
- * @param startBefore     the latest start time: at this time and after it, no engine starts the run
  * @param nodes           the JSON object of each node, by its alias, as the workflow holds it. A value in it is a
  *                        {@link Map}, a {@link List}, a {@link String}, a {@link Number}, a {@link Boolean} or
  *                        {@code null}
- * @param order           the order of the workflow
- * @param connectors      the data of each connector that a node uses, by connector key
  * @param operations      the operation of the invoker that a node names, by the alias of the node, for its pagination
  *                        with the start value and for its error conditions; nothing for a node without such an
  *                        operation
- * @param globalVariables the data of each global variable that a node names, by the name of the global variable
  * @param globalProxy     the global proxy of the tenant for the raw request nodes, with its password for the place
  *                        {@link CiphertextPlace#ofGlobalProxyPassword}; {@code null} when the tenant has none, and
  *                        when the workflow has no raw request node, not even in a block of another node
- * @param settings        the applied settings of the workflow
- * @param limits          the limits of the run
  */
 public record JobMessage(String run, TenantId tenant, String startedBy, Instant startBefore, Map<String, Object> nodes,
 		List<OrderEntry> order, Map<String, ConnectorData> connectors, Map<String, Operation> operations,

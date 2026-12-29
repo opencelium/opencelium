@@ -134,7 +134,6 @@ final class TextFunctions {
 		return texts.complete();
 	}
 
-	/** @return the characters from the start to the end, without the one at the end, in a new text */
 	private static String partOf(String text, int start, int end, int position, CalculationMeter meter) {
 		meter.addBytes(MemoryEstimate.ofText(end - start), position);
 		return text.substring(start, end);

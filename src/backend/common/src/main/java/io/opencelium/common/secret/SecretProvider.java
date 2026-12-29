@@ -12,9 +12,7 @@ public interface SecretProvider {
 	/**
 	 * Encrypts and keeps a new secret.
 	 *
-	 * @param owner     the owner of the secret
 	 * @param plaintext the value; the provider does not keep the array, and the caller zeroes it
-	 * @return the reference of the new secret
 	 */
 	SecretReference store(TenantId owner, byte[] plaintext);
 

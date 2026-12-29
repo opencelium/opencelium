@@ -33,7 +33,6 @@ public enum NodePart {
 		this.text = text;
 	}
 
-	/** @return the text of the part in a reference, for example {@code rs.body} */
 	String text() {
 		return text;
 	}

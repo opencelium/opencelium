@@ -17,8 +17,6 @@ public interface RoleMappingLinks {
 	/**
 	 * @param ldapLink    the LDAP link of the OpenCelium user, or {@code null} when it has none
 	 * @param oidcIssuers the issuer URL of each OIDC link of the OpenCelium user; empty when it has none
-	 * @return {@code true} when this implementation has a link in the arguments of its kind whose LDAP configuration or
-	 *         OIDC provider has role mapping now
 	 */
 	boolean hasRoleMapping(UserAccount.LdapLink ldapLink, Collection<String> oidcIssuers);
 

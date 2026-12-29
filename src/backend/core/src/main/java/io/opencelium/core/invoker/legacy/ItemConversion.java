@@ -71,11 +71,6 @@ final class ItemConversion {
 
 	private final FreeNames names = new FreeNames(Integer.MAX_VALUE);
 
-	/**
-	 * @param requiredData the element {@code requiredData} of an old invoker file
-	 * @param limit        the count of the bytes that the conversion adds to the XML form
-	 * @param operations   the operations of the old file, which a reference in a text names
-	 */
 	ItemConversion(XmlElement requiredData, SizeLimit limit, OldOperations operations) {
 		this.requiredData = requiredData;
 		this.limit = limit;
@@ -88,7 +83,6 @@ final class ItemConversion {
 		}
 	}
 
-	/** @return the element {@code config} of the converted invoker; incomplete when the count passed the size limit */
 	XmlElement convert() {
 		ElementBuilder config = new ElementBuilder("config", requiredData.line())
 			.attributesOf(requiredData, UnaryOperator.identity())
@@ -173,10 +167,7 @@ final class ItemConversion {
 		return placeholder;
 	}
 
-	/**
-	 * @param encode the value of the attribute {@code encode}; {@code null} for an item without it
-	 * @return the private item with the name and the text, with the line of the old item
-	 */
+	/** @param encode the value of the attribute {@code encode}; {@code null} for an item without it */
 	private static XmlElement addedItem(XmlElement old, String name, String text, String encode) {
 		ElementBuilder item = new ElementBuilder(ITEM, old.line()).attribute(NAME, name).attribute(ACCESS, PRIVATE);
 		if (encode != null) {

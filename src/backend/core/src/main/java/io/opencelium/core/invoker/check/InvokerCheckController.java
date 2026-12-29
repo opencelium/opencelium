@@ -62,7 +62,6 @@ class InvokerCheckController {
 	/**
 	 * @param contentType   the media type of the body; {@code null} for a request without it
 	 * @param contentLength the length of the body in bytes; {@code null} for a body in chunks
-	 * @param body          the body of the request, the invoker file
 	 */
 	@InUserLine
 	@PostMapping(PATH)
@@ -129,12 +128,6 @@ class InvokerCheckController {
 	 * The JSON form of a check result: {@code invoker} is only in the result of a valid file, {@code errors} is only in
 	 * the result of a file with errors, {@code converted} is only in the result of an old invoker file that core
 	 * converted, and {@code warnings} is only in the result of a converted file that has conversion warnings.
-	 *
-	 * @param valid     {@code true} when the file has no error
-	 * @param converted {@code true} when the file is an old invoker file and the result is about its converted invoker
-	 * @param invoker   the JSON form of the invoker
-	 * @param warnings  the conversion warnings
-	 * @param errors    the errors of the file
 	 */
 	@Schema(name = "InvokerCheckResult", description = "The check result of an invoker file.")
 	record CheckResponse(@Schema(description = "True when the file has no error.") boolean valid,

@@ -22,13 +22,6 @@ final class ValueJson {
 	private ValueJson() {
 	}
 
-	/**
-	 * @param value the JSON value, as {@link ValueAnswer.Value} describes it
-	 * @param place the place that reads the value
-	 * @param meter counts the memory and the characters of the text
-	 * @throws FailedCalculationException when the value has too many levels, when the text of a number has too many digits,
-	 *                                    or above a limit of the calculation
-	 */
 	static String textOf(Object value, ReadingPlace place, CalculationMeter meter) {
 		CountedText text = new CountedText(place.position(), meter);
 		if (!RunJson.write(value, new PartsWriter(text), number -> textOfNumber(number, place))) {
@@ -37,11 +30,6 @@ final class ValueJson {
 		return text.complete();
 	}
 
-	/**
-	 * @param number the number
-	 * @param place  the place that reads the number, which can also be in a list or in an object
-	 * @throws FailedCalculationException when the text has too many digits
-	 */
 	static String textOfNumber(Number number, ReadingPlace place) {
 		BigDecimal exact = NumberReader.exactOf(number);
 		if (hasTooManyDigits(exact)) {
@@ -50,7 +38,6 @@ final class ValueJson {
 		return exact.toPlainString();
 	}
 
-	/** @return {@code true} when the text of the number, which has no exponent, goes above the limit of the digits */
 	static boolean hasTooManyDigits(BigDecimal number) {
 		return digitsOf(number) > NumberReader.MAX_DIGITS;
 	}
@@ -64,16 +51,7 @@ final class ValueJson {
 		return number.signum() == 0 ? 1 : number.precision() - (long) number.scale();
 	}
 
-	/**
-	 * Reads a JSON text by the rules of the body of a response.
-	 *
-	 * @param text  the text, also a text that is no JSON
-	 * @param place the place that reads the text
-	 * @param meter counts the memory of the value and the characters of the text
-	 * @return the value, in new objects and lists
-	 * @throws FailedCalculationException when the text is not exactly 1 JSON value, when it is above a limit of a body, or
-	 *                                    above a limit of the calculation
-	 */
+	/** Reads a JSON text by the rules of the body of a response. */
 	static Object valueOf(String text, ReadingPlace place, CalculationMeter meter) {
 		TextWithSteps parts = new TextWithSteps(text, place.position(), meter);
 		return switch (RunJson.read(parts, new CountedValue(place.position(), meter))) {

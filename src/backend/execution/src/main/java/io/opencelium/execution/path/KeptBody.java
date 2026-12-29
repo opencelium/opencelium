@@ -26,10 +26,6 @@ public final class KeptBody implements AutoCloseable {
 
 	private final Lock parsing = new ReentrantLock();
 
-	/**
-	 * @param parse  parses the body in the limits of the reader, on its thread
-	 * @param parsed the place in the memory budget for the JSON value
-	 */
 	KeptBody(Function<PathValueReader, Document> parse, SharedValue<ParsedBody> parsed) {
 		this.parse = parse;
 		this.parsed = parsed;
@@ -43,18 +39,15 @@ public final class KeptBody implements AutoCloseable {
 		return parsing;
 	}
 
-	/** @return {@code true} when a path can use the JSON value now */
 	boolean isParsed() {
 		return parsed.isPresent();
 	}
 
-	/** @return the body as a path reads it, in new objects and arrays */
 	Document parse(PathValueReader reader) {
 		return parse.apply(reader);
 	}
 
 	/**
-	 * @param maxResponseBytes the size limit of the path
 	 * @return the parsed body, until the caller calls {@link #release()}; empty when it is not in the budget, or when an
 	 *         evaluation waits for its memory. Also when a path with another size limit parsed it, because the size limit can
 	 *         change the result.
@@ -72,8 +65,6 @@ public final class KeptBody implements AutoCloseable {
 	 * Keeps the parsed body for the next paths, when this object is not closed and no path uses a JSON value of it from
 	 * before. The evaluation that parsed the body uses it until its memory comes back, without a call of
 	 * {@link #release()}.
-	 *
-	 * @param memory the memory of the evaluation that parsed the body
 	 */
 	void keep(ParsedBody body, Portion memory) {
 		parsed.keep(body, body.bytes(), memory);
@@ -94,13 +85,7 @@ public final class KeptBody implements AutoCloseable {
 		parsed.close();
 	}
 
-	/**
-	 * The result of a parse, which can also be a text or a limit.
-	 *
-	 * @param document         the body as a path reads it
-	 * @param bytes            the memory that the parse allocated
-	 * @param maxResponseBytes the size limit of the path that parsed the body
-	 */
+	/** The result of a parse, which can also be a text or a limit. */
 	record ParsedBody(Document document, long bytes, long maxResponseBytes) {
 
 	}

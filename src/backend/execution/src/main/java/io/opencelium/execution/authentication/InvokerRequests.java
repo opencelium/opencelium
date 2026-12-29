@@ -31,11 +31,6 @@ final class InvokerRequests {
 
 	private final ConnectorParts connector;
 
-	/**
-	 * @param builder   builds each request
-	 * @param client    sends each request
-	 * @param connector the items, the values, the accepted addresses, the limits and the proxy of the connector
-	 */
 	InvokerRequests(RequestBuilder builder, RequestClient client, ConnectorParts connector) {
 		this.builder = builder;
 		this.client = client;
@@ -47,7 +42,6 @@ final class InvokerRequests {
 		return RequestAddress.of(operation.request().url(), connector.shared());
 	}
 
-	/** @return the most characters that the values of all step items have together */
 	long maxStepValueCharacters() {
 		return connector.limits().held().valueCharacters();
 	}
@@ -55,11 +49,6 @@ final class InvokerRequests {
 	/**
 	 * Builds the request with the step values and sends it 1 time. A request with an incorrect header, with an item above
 	 * a limit, or above its largest size does not go out, and the proxy is not read for it.
-	 *
-	 * @param operation     the authentication step or the operation, with its request and its responses
-	 * @param valuePaths    the paths that the response must have a value for
-	 * @param optionalPaths the paths that the response can have a value for
-	 * @param stepValues    the value of each step item that the request can need
 	 */
 	Attempt attempt(Operation operation, List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths,
 			StepItemValues stepValues) {
@@ -87,7 +76,6 @@ final class InvokerRequests {
 	 * request gets facts: a successful one has no message, and the run keeps each request until its end.
 	 *
 	 * @param stepId     the ID of the authentication step; {@code null} for the operation of a connector test
-	 * @param valuePaths the paths that the response must have a value for
 	 */
 	SentRequest sentOf(String stepId, Operation operation, List<InvokerPath> valuePaths, Attempt.Made made) {
 		RequestOutcome outcome = made.outcome();
@@ -129,12 +117,6 @@ final class InvokerRequests {
 		return new Attempt.Made(outcome, gotAFullResponse(outcome) ? TimeUnit.NANOSECONDS.toMillis(elapsed) : null);
 	}
 
-	/**
-	 * @return {@code true} when the full response came: the response of a status code outside {@code 2XX} counts when
-	 *         its status line came, and the response of a {@code 2XX} status code counts when its body came in the time
-	 *         limit and within the size limit. A failed connection, TLS or proxy, a time limit and a body above the
-	 *         size limit give {@code false}.
-	 */
 	private static boolean gotAFullResponse(RequestOutcome outcome) {
 		RequestOutcome.Reason reason = outcome.reason();
 		return reason == null || switch (reason) {

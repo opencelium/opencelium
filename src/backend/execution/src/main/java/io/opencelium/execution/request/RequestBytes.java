@@ -12,17 +12,11 @@ final class RequestBytes {
 	/** The bytes that the request can still get. */
 	private long remaining;
 
-	/** @param max the most bytes of the request */
 	RequestBytes(long max) {
 		this.remaining = max;
 	}
 
-	/**
-	 * Counts a part of the request.
-	 *
-	 * @param part the part as it goes into the request
-	 * @throws RequestSizeException when the request is too large with this part
-	 */
+	/** Counts a part of the request. */
 	void add(CharSequence part) {
 		// Each character has 1 byte or more, so a part with too many characters needs no count.
 		if (part.length() > remaining) {
@@ -35,11 +29,7 @@ final class RequestBytes {
 		take(bytes);
 	}
 
-	/**
-	 * Counts 1 character.
-	 *
-	 * @throws RequestSizeException when the request is too large with this character
-	 */
+	/** Counts 1 character. */
 	void add(char character) {
 		take(bytesOf(character));
 	}
@@ -53,11 +43,7 @@ final class RequestBytes {
 		take(bytes);
 	}
 
-	/**
-	 * Counts a header: its name, its value and {@value #BYTES_OF_A_HEADER} bytes.
-	 *
-	 * @throws RequestSizeException when the request is too large with this header
-	 */
+	/** Counts a header: its name, its value and {@value #BYTES_OF_A_HEADER} bytes. */
 	void addHeader(String name, String value) {
 		add(name);
 		add(value);

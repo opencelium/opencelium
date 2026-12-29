@@ -32,12 +32,6 @@ final class JsonPaths {
 	private JsonPaths() {
 	}
 
-	/**
-	 * @param format      the description of the format of the invoker
-	 * @param elementPath the element path of a part, for example {@code /invoker/operations/operation[2]/@id}
-	 * @return the JSONPath of the part in the JSON form, with array indexes from 0, for example
-	 *         {@code $.operations[1].id}
-	 */
 	static String of(InvokerFormat format, String elementPath) {
 		String[] segments = elementPath.split("/", -1);
 		String content = "$";

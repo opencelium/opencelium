@@ -20,8 +20,6 @@ import io.opencelium.core.settings.SettingList.ItemField;
  * The role map is an optional field of an item of a setting, a list of sub-items with the text fields {@value #GROUP}
  * and {@value #ROLE}. The form of the field, and the rule for a valid role map, are here, so that both settings refuse
  * the same faults.
- *
- * @param items the pairs of the role map, in the order of the setting
  */
 public record RoleMap(List<Item> items) {
 
@@ -47,10 +45,6 @@ public record RoleMap(List<Item> items) {
 	/**
 	 * The field of the role map for the list of an LDAP configuration or of an OIDC provider: an optional list of 1 to
 	 * {@value #MAX_ITEMS} items.
-	 *
-	 * @param exampleGroup a group of the example, which the template of the settings API shows with the role
-	 *                     {@code ADMIN}
-	 * @return the field
 	 */
 	public static ItemField field(String exampleGroup) {
 		return ItemField.subItemList(FIELD, List.of(GROUP, ROLE), 1, MAX_TEXT, 1, MAX_ITEMS)
@@ -82,10 +76,6 @@ public record RoleMap(List<Item> items) {
 	/**
 	 * The rule for a valid role map in a change: the value is a list of at least 1 item, each item has a group that the
 	 * rule of the caller accepts and the role {@code ADMIN} or {@code MEMBER}.
-	 *
-	 * @param value     the value of the field {@value #FIELD} of an item of a change
-	 * @param groupRule the rule of the caller for the group of an item, for example that it is a DN
-	 * @return {@code true} when the value is a valid role map
 	 */
 	public static boolean isValid(Object value, Predicate<String> groupRule) {
 		return value instanceof List<?> entries && !entries.isEmpty() && entries.stream()
@@ -97,9 +87,6 @@ public record RoleMap(List<Item> items) {
 	 * The roles of a person from its groups: the role of each item whose group is a group of the person. A person
 	 * without a mapped group, also a person without a group, gets only the role {@code MEMBER}.
 	 *
-	 * @param groups    the groups of the person
-	 * @param sameGroup tells whether a group of the person, the first argument, and the group of an item, the second
-	 *                  argument, are the same group
 	 * @return the roles of the person, never empty
 	 */
 	public Set<String> rolesOf(Collection<String> groups, BiPredicate<String, String> sameGroup) {
@@ -115,12 +102,7 @@ public record RoleMap(List<Item> items) {
 		return Set.copyOf(roles);
 	}
 
-	/**
-	 * 1 pair of the role map.
-	 *
-	 * @param group the group of the LDAP directory or of the IdP
-	 * @param role  the role that the group gives, {@code ADMIN} or {@code MEMBER}
-	 */
+	/** 1 pair of the role map. */
 	public record Item(String group, String role) {
 
 	}

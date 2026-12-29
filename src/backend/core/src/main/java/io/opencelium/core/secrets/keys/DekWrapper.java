@@ -51,11 +51,7 @@ public final class DekWrapper {
 		}
 	}
 
-	/**
-	 * @return the 32-byte data key; the caller zeroes it after use
-	 * @throws WrongKeyException        when {@code rootKey} did not wrap this key, or the document was changed
-	 * @throws IllegalArgumentException when the document lacks fields or has fields of the wrong length
-	 */
+	/** @return the 32-byte data key; the caller zeroes it after use */
 	public byte[] unwrap(RootKey rootKey, WrappedDek wrapped) {
 		requireComplete(wrapped);
 		try {

@@ -6,12 +6,7 @@ import jakarta.validation.constraints.Size;
 
 import io.opencelium.core.auth.AuthError;
 
-/**
- * The body of the end of TOTP for the current user.
- *
- * @param password the password of the current user
- * @param code     a TOTP code of the authenticator app or a recovery code
- */
+/** The body of the end of TOTP for the current user. */
 @Schema(description = "The password and a code of the end of TOTP.")
 record TotpDisableRequest(
 		@Schema(description = "The password of the current OpenCelium user.")

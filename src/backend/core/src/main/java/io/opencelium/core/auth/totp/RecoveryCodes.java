@@ -21,7 +21,6 @@ final class RecoveryCodes {
 
 	private final SecureRandom random = new SecureRandom();
 
-	/** @return 10 new distinct recovery codes, each a text of 10 digits */
 	List<String> generate() {
 		Set<String> codes = new LinkedHashSet<>();
 		while (codes.size() < CODES) {

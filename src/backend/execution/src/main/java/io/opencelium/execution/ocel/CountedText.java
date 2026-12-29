@@ -18,7 +18,6 @@ final class CountedText {
 
 	private final CalculationMeter meter;
 
-	/** @param position the start of the part of the expression that makes the text, for an error */
 	CountedText(int position, CalculationMeter meter) {
 		this.position = position;
 		this.meter = meter;
@@ -40,13 +39,11 @@ final class CountedText {
 		}
 	}
 
-	/** @param length the number of characters, which is some thousand or less */
 	void append(char[] characters, int offset, int length) {
 		count(length);
 		text.append(characters, offset, length);
 	}
 
-	/** @return the text with all parts */
 	String complete() {
 		return text.toString();
 	}

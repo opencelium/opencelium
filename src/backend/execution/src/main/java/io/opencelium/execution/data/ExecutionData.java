@@ -111,10 +111,6 @@ public final class ExecutionData implements AutoCloseable {
 	 * above a limit has no effect until a node asks for it. After that, the run holds no object of the caller except the
 	 * operations of the secret global variables that a node reads.
 	 *
-	 * @param evaluations evaluates the path of each reference
-	 * @param start       all data of the run from its start
-	 * @throws IllegalArgumentException                   when the order of the workflow does not name a node of the
-	 *                                                    references
 	 * @throws java.util.concurrent.CancellationException when the thread is interrupted while the run evaluates a path,
 	 *                                                    because the run is cancelled. The thread keeps its interrupt
 	 *                                                    flag, and the exception shows no value.
@@ -147,14 +143,11 @@ public final class ExecutionData implements AutoCloseable {
 	 * The run keeps each element as a JSON text, and not the list of the caller. An element above a limit has no effect
 	 * until a node asks for it.
 	 *
-	 * @param loop   the alias of the LOOP
 	 * @param rounds the number of the current round of each LOOP around this LOOP, from the outer LOOP to the inner LOOP;
 	 *               empty when no LOOP is around it. The first round of a LOOP is 0.
 	 * @param items  the element of each round, which is a JSON value as {@link Value} describes it; empty for a LOOP with
 	 *               0 rounds. A value with the secret mark is not permitted as the list: the run keeps each element as a
 	 *               text, so the caller refuses such a list before this call.
-	 * @throws IllegalStateException                      when the reads of the LOOP node have ended in these rounds: the
-	 *                                                    engine wrote the start 2 times. The first list stays.
 	 * @throws java.util.concurrent.CancellationException when the thread is interrupted while the run writes the text of
 	 *                                                    an element, because the LOOP is cancelled. The thread keeps its
 	 *                                                    interrupt flag, the exception shows no value, and the LOOP does
@@ -171,23 +164,12 @@ public final class ExecutionData implements AutoCloseable {
 	/**
 	 * Ends the reads of each node in 1 round of a LOOP, and deletes the element of the round. Only the values for a node
 	 * after the LOOP stay.
-	 *
-	 * @param loop   the alias of the LOOP
-	 * @param rounds the number of the round of each LOOP from the outer LOOP to this LOOP; the last number is the round
-	 *               that ended
-	 * @throws IllegalStateException when the round has ended: the engine wrote its end 2 times
 	 */
 	public void roundEnded(String loop, List<Integer> rounds) {
 		values.endRound(loop, rounds);
 	}
 
-	/**
-	 * Ends the reads of all nodes in a LOOP after its last round, also of the values from outside the LOOP.
-	 *
-	 * @param loop   the alias of the LOOP
-	 * @param rounds the number of the current round of each LOOP around this LOOP, from the outer LOOP to the inner LOOP
-	 * @throws IllegalStateException when the LOOP has ended in these rounds: the engine wrote its end 2 times
-	 */
+	/** Ends the reads of all nodes in a LOOP after its last round, also of the values from outside the LOOP. */
 	public void loopEnded(String loop, List<Integer> rounds) {
 		values.endLoop(loop, rounds);
 	}
@@ -196,13 +178,8 @@ public final class ExecutionData implements AutoCloseable {
 	 * Ends the reads of a node whose request was correct in its current rounds, and keeps the values of its request and of
 	 * the response that other nodes can still read.
 	 *
-	 * @param alias    the alias of the node
 	 * @param rounds   the number of the current round of each LOOP around the node, from the outer LOOP to the inner
 	 *                 LOOP; empty when no LOOP is around it
-	 * @param request  the request that the node sent
-	 * @param response the response that the node got
-	 * @throws IllegalStateException                      when the node has ended in these rounds, or when the round has
-	 *                                                    ended. The first result stays.
 	 * @throws java.util.concurrent.CancellationException when the thread of the node is interrupted while the run
 	 *                                                    evaluates a path, because the node is cancelled. The thread
 	 *                                                    keeps its interrupt flag, the exception shows no value, and the
@@ -219,12 +196,8 @@ public final class ExecutionData implements AutoCloseable {
 	 * example at a time limit or in the second page of a list. Keeps the values of the request that other nodes can still
 	 * read. Each part of the response is then a missing value, as for a node that did not execute.
 	 *
-	 * @param alias   the alias of the node
 	 * @param rounds  the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
 	 *                empty when no LOOP is around it
-	 * @param request the request that the node sent
-	 * @throws IllegalStateException                      when the node has ended in these rounds, or when the round has
-	 *                                                    ended. The first result stays.
 	 * @throws java.util.concurrent.CancellationException when the thread of the node is interrupted while the run
 	 *                                                    evaluates a path, because the node is cancelled. The thread
 	 *                                                    keeps its interrupt flag, the exception shows no value, and the
@@ -239,14 +212,8 @@ public final class ExecutionData implements AutoCloseable {
 	 * Ends the reads of a node whose request failed in its current rounds, although it got a full response, for example with
 	 * the status code 404. Keeps the values of its request and of the response that other nodes can still read.
 	 *
-	 * @param alias    the alias of the node
 	 * @param rounds   the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
 	 *                 empty when no LOOP is around it
-	 * @param request  the request that the node sent
-	 * @param response the full response that the node got
-	 * @throws IllegalStateException                      when the node has ended in these rounds, or when the round has
-	 *                                                    ended. The first result stays.
-	 * @throws java.util.concurrent.CancellationException as {@link #nodeEnded} throws it
 	 */
 	public void nodeFailedWithResponse(String alias, List<Integer> rounds, NodeRequest request,
 			ReceivedResponse response) {
@@ -258,13 +225,8 @@ public final class ExecutionData implements AutoCloseable {
 	 * A script node ended with a result. The reads of the node have ended too. The later nodes read the result as a JSON
 	 * body, with the limits of a body.
 	 *
-	 * @param alias  the alias of the script node
 	 * @param rounds the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
 	 *               empty when no LOOP is around it
-	 * @param result the result as a JSON text
-	 * @throws IllegalStateException                      when the node has ended in these rounds, or when the round has
-	 *                                                    ended. The first result stays.
-	 * @throws java.util.concurrent.CancellationException as {@link #nodeEnded} throws it
 	 */
 	public void scriptEnded(String alias, List<Integer> rounds, String result) {
 		Objects.requireNonNull(result, "result");
@@ -284,10 +246,8 @@ public final class ExecutionData implements AutoCloseable {
 	 * does not execute. The end of each other node also ends its reads. For a LOOP that does not execute, it also ends the
 	 * reads of each node in the LOOP, because these nodes have no round.
 	 *
-	 * @param alias  the alias of the node
 	 * @param rounds the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
 	 *               empty when no LOOP is around it
-	 * @throws IllegalStateException when the reads of the node have ended in these rounds, or when the round has ended
 	 */
 	public void readsEnded(String alias, List<Integer> rounds) {
 		values.endReadsWithoutResult(alias, rounds);
@@ -306,10 +266,8 @@ public final class ExecutionData implements AutoCloseable {
 	}
 
 	/**
-	 * @param reader the alias of the node with the references
 	 * @param rounds the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
 	 *               empty when no LOOP is around it
-	 * @return the values that this node reads in these rounds, until the end of its reads
 	 */
 	public RunValues viewOf(String reader, List<Integer> rounds) {
 		Objects.requireNonNull(reader, "reader");
@@ -383,7 +341,6 @@ public final class ExecutionData implements AutoCloseable {
 	}
 
 	/**
-	 * @param found the result of the path in each text or in each part of {@link #addTexts}, in the same order
 	 * @param path  the path, for the plaintext of a secret global variable, which the run gets only here, and for a definite
 	 *              part without a value
 	 */

@@ -29,8 +29,6 @@ final class TestOperationChoice {
 	}
 
 	/**
-	 * @param model the invoker model of the converted invoker, with its origins
-	 * @param rules the rules of the check
 	 * @return the first operation of the converted invoker that a connector test can execute; empty when there is none
 	 */
 	static Optional<Operation> replacement(LocatedInvoker model, InvokerRules rules) {
@@ -46,8 +44,6 @@ final class TestOperationChoice {
 	 * element keeps its number among the start tags, and the path writer of the check finds the elements of the new tree
 	 * as it finds those of the old one. So the copy holds only the invoker and the element {@code operations}, and the
 	 * other elements are shared with the old tree: nothing changes an element after its constructor.
-	 *
-	 * @return a copy of the invoker whose element {@code operations} has the test operation with the ID
 	 */
 	static XmlElement withTestOperation(XmlElement invoker, String id) {
 		List<XmlElement> children = invoker.children();
@@ -68,10 +64,7 @@ final class TestOperationChoice {
 				attributes.toArray(new String[0]), operations.text(), operations.children().toArray(new XmlElement[0]));
 	}
 
-	/**
-	 * @param except the name of an attribute to leave out; {@code null} leaves out none
-	 * @return the name and the value of each attribute of the element in the order of the file, as 1 list
-	 */
+	/** @param except the name of an attribute to leave out; {@code null} leaves out none */
 	private static List<String> attributes(XmlElement element, String except) {
 		List<String> attributes = new ArrayList<>();
 		for (int i = 0; i < element.attributeCount(); i++) {

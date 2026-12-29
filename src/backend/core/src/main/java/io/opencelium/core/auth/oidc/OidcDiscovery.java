@@ -50,20 +50,10 @@ final class OidcDiscovery {
 
 	private final ClientHttpRequestFactory requestFactory;
 
-	/**
-	 * @param requestFactory the HTTP client of the calls to an IdP, with the timeout and without a redirect
-	 */
 	OidcDiscovery(ClientHttpRequestFactory requestFactory) {
 		this.requestFactory = requestFactory;
 	}
 
-	/**
-	 * @param providerId the provider ID, for the message of an error
-	 * @param issuerUrl  the issuer URL of the OIDC provider
-	 * @return the discovery document, whose issuer is the issuer URL
-	 * @throws NoDiscoveryDocumentException when the issuer URL has no HTTPS, or the IdP gives no discovery document
-	 *                                      of the issuer URL within the limits of a call
-	 */
 	OidcDiscoveryDocument discover(String providerId, String issuerUrl) {
 		URI address = addressOf(providerId, issuerUrl);
 		byte[] body = fetch(providerId, address);

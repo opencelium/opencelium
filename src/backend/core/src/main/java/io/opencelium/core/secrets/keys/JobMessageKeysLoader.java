@@ -45,7 +45,6 @@ final class JobMessageKeysLoader implements SmartInitializingSingleton, AutoClos
 
 	private volatile Map<JobMessageKeyPurpose, JobMessageKeyPair> keyPairs = Map.of();
 
-	/** @param mongo the template of the database that the yml file names */
 	JobMessageKeysLoader(MongoTemplate mongo, JobMessageKeyCipher cipher, SigningKeyLoader signingKeyLoader,
 			DekAccess dekAccess, Clock clock) {
 		this.mongo = mongo;
@@ -79,7 +78,6 @@ final class JobMessageKeysLoader implements SmartInitializingSingleton, AutoClos
 	 * Reads the newest key pair of each purpose, and generates and stores each one that does not exist.
 	 *
 	 * @return a new in-memory copy of each stored key pair; the caller closes them
-	 * @throws KeyStartupException when a stored private key does not decrypt or a document is damaged
 	 */
 	Map<JobMessageKeyPurpose, JobMessageKeyPair> load() {
 		mongo.indexOps(EncryptedJobMessageKey.class)

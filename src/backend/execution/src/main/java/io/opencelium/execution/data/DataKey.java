@@ -33,15 +33,12 @@ import io.opencelium.execution.reference.WorkflowReference.StartData;
  *
  * @param source    the data before the path, for example {@code createCI_1[0].RESPONSE_BODY}. No alias and no name of a
  *                  global variable has a point or a bracket, so each source has its own text.
- * @param path      the place in the data
- * @param forRounds the value is the one at the definite part of paths with the number of a round
  */
 record DataKey(String source, ReferencePath path, boolean forRounds) implements Comparable<DataKey> {
 
 	/** The path of data without a place in it. */
 	private static final ReferencePath FULL_VALUE = new ReferencePath("$", List.of());
 
-	/** @return the key of the data that the reference names */
 	static DataKey of(WorkflowReference reference) {
 		return switch (reference) {
 			case NodeData data ->
@@ -55,7 +52,6 @@ record DataKey(String source, ReferencePath path, boolean forRounds) implements 
 		};
 	}
 
-	/** @return the key of the value that the run keeps for a reference to a node, to the start data or to a global variable */
 	static DataKey ofKeptValue(WorkflowReference reference) {
 		DataKey key = of(reference);
 		return pathWithARound(reference).map(path -> new DataKey(key.source(), path.definitePart(), true)).orElse(key);
@@ -65,7 +61,6 @@ record DataKey(String source, ReferencePath path, boolean forRounds) implements 
 	 * Gives the path of a reference whose value is another one in each round. The headers have no array, so a path to them
 	 * finds the same with each number of a round.
 	 *
-	 * @param reference a reference to a node, to the start data or to a global variable
 	 * @return the path when it has the number of a round and does not read the headers; else empty
 	 */
 	static Optional<ReferencePath> pathWithARound(WorkflowReference reference) {

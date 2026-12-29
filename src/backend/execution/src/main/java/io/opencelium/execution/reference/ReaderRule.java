@@ -45,9 +45,6 @@ public final class ReaderRule {
 	/**
 	 * The order can break its own rules, because the check of a workflow names each error of it: it can name an alias 2
 	 * times, and then the first entry is the place of the node. It can also not name a node.
-	 *
-	 * @param aliases the aliases of the nodes of the workflow
-	 * @param order   the order of the workflow
 	 */
 	public static ReaderRule of(Set<String> aliases, List<OrderEntry> order) {
 		ReaderRule rule = new ReaderRule(aliases);
@@ -59,8 +56,6 @@ public final class ReaderRule {
 	 * Examines a reference, and also each index in its round selectors and in the brackets of its path, which is a
 	 * reference to the number of a round. The start data and a Global Param have no rule for the reader.
 	 *
-	 * @param reader    the alias of the node with the reference
-	 * @param reference a reference of that node
 	 * @return the reasons why the reader cannot read the data; empty when it can read them. When the order does not name
 	 *         the reader or the node, the place gives no reason, because the order has the error.
 	 */
@@ -79,7 +74,6 @@ public final class ReaderRule {
 		return errors;
 	}
 
-	/** @return the alias of each LOOP whose current round the reference reads */
 	private static Stream<String> loopsOf(WorkflowReference reference) {
 		return switch (reference) {
 			case NodeData data -> loopsOf(data.rounds(), data.path());
@@ -103,13 +97,7 @@ public final class ReaderRule {
 		};
 	}
 
-	/**
-	 * @param alias         the alias of the node with the data
-	 * @param rounds        the round selectors of the reference
-	 * @param kind          the kind of the entries whose nodes have such data
-	 * @param ofAnotherKind the error for a node with an entry of another kind
-	 * @param reader        the place of the reader; {@code null} when the order does not name it
-	 */
+	/** @param reader the place of the reader; {@code null} when the order does not name it */
 	private Optional<ReaderError> errorOfTheNode(String alias, List<RoundSelector> rounds,
 			Class<? extends OrderEntry> kind, ReaderError ofAnotherKind, Place reader) {
 		if (!aliases.contains(alias)) {
@@ -159,7 +147,6 @@ public final class ReaderRule {
 	 * deep as the blocks of the order.
 	 *
 	 * @param block the place of the entry that holds the list; {@code null} for the order itself
-	 * @param list  the number of the list in that entry
 	 */
 	private void addPlaces(List<OrderEntry> entries, Place block, int list) {
 		int level = block == null ? 0 : block.level() + 1;
@@ -188,9 +175,6 @@ public final class ReaderRule {
 	 * The place of 1 entry in the order.
 	 *
 	 * @param block the place of the entry that holds this one; {@code null} at the top of the order
-	 * @param list  the number of the list in that entry
-	 * @param index the index in the list
-	 * @param level the number of blocks around the entry
 	 */
 	private record Place(OrderEntry entry, Place block, int list, int index, int level) {
 

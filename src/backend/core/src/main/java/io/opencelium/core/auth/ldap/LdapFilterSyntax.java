@@ -20,10 +20,6 @@ final class LdapFilterSyntax {
 		this.text = text;
 	}
 
-	/**
-	 * @param text a text for a search filter
-	 * @return {@code true} when the whole text is 1 filter of the syntax of RFC 4515
-	 */
 	static boolean isFilter(String text) {
 		LdapFilterSyntax syntax = new LdapFilterSyntax(text);
 		return syntax.filter() && syntax.position == text.length();
@@ -167,8 +163,6 @@ final class LdapFilterSyntax {
 	/**
 	 * {@code valueencoding}: each character is a normal character or an escape of 2 hexadecimal digits. The value ends
 	 * before the next {@code )}.
-	 *
-	 * @param allowStar whether an unescaped {@code *} is part of the value, as in a substring item
 	 */
 	private boolean value(boolean allowStar) {
 		while (position < text.length() && peek() != ')') {

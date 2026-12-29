@@ -13,13 +13,10 @@ import io.opencelium.core.connector.shared.TestResultResponse;
  * the requests of the test. Each field is in the body, also a field without a value: it is {@code null} then. The time
  * is in ISO 8601 and in UTC.
  *
- * @param status     the status: {@code ok}, {@code auth-failed} or {@code down}
- * @param testedAt   the time of the test, for example {@code 2026-12-16T08:30:00Z}
  * @param reason     the reason, or {@code null}
  * @param statusCode the status code of the response of the external system, or {@code null}
  * @param step       the ID of the authentication step that failed, or {@code null}
  * @param message    the fixed message of the reason, or {@code null}
- * @param steps      each request of the test in its order
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(name = "ConnectorTestResponse", description = "The response to a test of a connector: the result of the test"
@@ -37,10 +34,6 @@ record ConnectorTestResponse(@Schema(description = TestResultResponse.STATUS_DES
 				+ " requests of the repeat follow. The read and the list do not show this field.")
 		List<TestStepResponse> steps) {
 
-	/**
-	 * @param result the result of the test
-	 * @param steps  each request of the test in its order
-	 */
 	static ConnectorTestResponse of(TestResult result, List<TestStep> steps) {
 		TestResultResponse shared = TestResultResponse.of(result);
 		return new ConnectorTestResponse(shared.status(), shared.testedAt(), shared.reason(), shared.statusCode(),

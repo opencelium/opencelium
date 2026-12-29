@@ -65,12 +65,7 @@ public final class RootKeyResolver {
 
 	private final RootKeyGenerator generator;
 
-	/**
-	 * @param mode          the deployment mode; only {@link DeploymentMode#SELF_HOST} may generate a key
-	 * @param environment   looks up environment variables ({@code System::getenv} outside Spring)
-	 * @param masterKeyFile {@code opencelium.master-key-file}
-	 * @param dataDir       the data directory; exists and is writable
-	 */
+	/** @param mode          the deployment mode; only {@link DeploymentMode#SELF_HOST} may generate a key */
 	public RootKeyResolver(DeploymentMode mode, Function<String, String> environment, Optional<Path> masterKeyFile,
 			Path dataDir, RootKeyGenerator generator) {
 		this.mode = mode;
@@ -80,11 +75,7 @@ public final class RootKeyResolver {
 		this.generator = generator;
 	}
 
-	/**
-	 * @param wrappedDeksExist asked only when no source has a key: whether the database holds wrapped data keys
-	 * @throws BootstrapPropertyException when both sources are set, or a key is missing or malformed
-	 * @throws KeyStartupException        when no source has a key and the database holds wrapped data keys
-	 */
+	/** @throws BootstrapPropertyException when both sources are set, or a key is missing or malformed */
 	RootKey resolve(BooleanSupplier wrappedDeksExist) {
 		Optional<RootKey> found = load();
 		if (found.isPresent()) {
@@ -114,7 +105,6 @@ public final class RootKeyResolver {
 	 * without a write: the setup wizard asks this before it offers to generate a key.
 	 *
 	 * @return empty when no source has a key
-	 * @throws BootstrapPropertyException when both sources are set, or a key is malformed or cannot be read
 	 */
 	public Optional<RootKeySource> probe() {
 		return load().map(key -> {
@@ -127,7 +117,6 @@ public final class RootKeyResolver {
 	/**
 	 * Why {@code value} is not a master key in the text form, without a quote of the value.
 	 *
-	 * @param what names the value in the message, for example "OC_MASTER_KEY"
 	 * @return empty when the value is the base64 of exactly 32 bytes
 	 */
 	public static Optional<String> textProblem(String value, String what) {
@@ -240,7 +229,6 @@ public final class RootKeyResolver {
 	 * Decodes the text form: standard base64 of exactly 32 bytes, as {@code openssl rand -base64 32} prints it,
 	 * ignoring surrounding whitespace such as a trailing newline in a file. Errors never quote the input.
 	 *
-	 * @param what names the input in the error message, for example "OC_MASTER_KEY"
 	 * @throws IllegalArgumentException when the input is empty, not base64, or not 32 bytes long
 	 */
 	private static byte[] decode(byte[] text, String what) {

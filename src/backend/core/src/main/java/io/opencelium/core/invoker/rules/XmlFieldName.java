@@ -24,19 +24,11 @@ final class XmlFieldName {
 	private XmlFieldName() {
 	}
 
-	/**
-	 * @param name the name of a field; {@code null} when the field has none
-	 * @return {@code true} for the name of an attribute, that starts with {@code @}, and for {@code #text}; the name
-	 *         does not need to be correct
-	 */
+	/** @param name the name of a field; {@code null} when the field has none */
 	static boolean isAttributeOrText(String name) {
 		return name != null && (name.equals(TEXT) || !name.isEmpty() && name.charAt(0) == ATTRIBUTE_MARK);
 	}
 
-	/**
-	 * @param name the name of a field of an XML body
-	 * @return {@code true} when the name is the name of an element, of an attribute or {@code #text}
-	 */
 	static boolean isValid(String name) {
 		if (name.equals(TEXT)) {
 			return true;
@@ -49,7 +41,6 @@ final class XmlFieldName {
 		return isNameWithoutColon(name, start, colon) && isNameWithoutColon(name, colon + 1, name.length());
 	}
 
-	/** @return {@code true} when the characters from the start to the end are an XML name without a colon */
 	private static boolean isNameWithoutColon(String text, int start, int end) {
 		if (start >= end) {
 			return false;

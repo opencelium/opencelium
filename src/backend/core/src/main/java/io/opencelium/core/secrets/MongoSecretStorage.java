@@ -35,10 +35,6 @@ final class MongoSecretStorage implements SecretProvider {
 
 	private final Clock clock;
 
-	/**
-	 * @param mongo         the template of the database that the yml file names, for the secrets of the installation
-	 * @param tenantSecrets the part that keeps the secrets of a tenant
-	 */
 	MongoSecretStorage(MongoTemplate mongo, TenantSecretStorage tenantSecrets, DekAccess dekAccess,
 			SecretCipher cipher, Clock clock) {
 		this.mongo = mongo;
@@ -48,9 +44,6 @@ final class MongoSecretStorage implements SecretProvider {
 		this.clock = clock;
 	}
 
-	/**
-	 * @throws IllegalArgumentException when the owner is a tenant other than the current tenant
-	 */
 	@Override
 	public SecretReference store(TenantId owner, byte[] plaintext) {
 		if (!isInstallation(owner)) {
@@ -63,10 +56,6 @@ final class MongoSecretStorage implements SecretProvider {
 		return new SecretReference(owner, id);
 	}
 
-	/**
-	 * @throws IllegalStateException    when the reference names no secret of its owner
-	 * @throws IllegalArgumentException when the owner is a tenant other than the current tenant
-	 */
 	@Override
 	public byte[] read(SecretReference reference) {
 		if (!isInstallation(reference.owner())) {
@@ -80,9 +69,6 @@ final class MongoSecretStorage implements SecretProvider {
 		return dekAccess.use(reference.owner(), document.dekVersion(), (dekVersion, dek) -> cipher.decrypt(dek, document));
 	}
 
-	/**
-	 * @throws IllegalArgumentException when the owner is a tenant other than the current tenant
-	 */
 	@Override
 	public void delete(SecretReference reference) {
 		if (!isInstallation(reference.owner())) {

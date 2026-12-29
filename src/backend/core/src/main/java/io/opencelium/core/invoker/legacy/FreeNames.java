@@ -40,10 +40,6 @@ final class FreeNames {
 	 */
 	private final List<Map<String, Long>> counters = new ArrayList<>();
 
-	/**
-	 * @param maxLength the largest number of characters of a name; a base name with a number is cut at its end so that
-	 *                  the name with its number has this length at most
-	 */
 	FreeNames(int maxLength) {
 		this.maxLength = maxLength;
 	}
@@ -53,11 +49,6 @@ final class FreeNames {
 		inUse.add(name);
 	}
 
-	/**
-	 * @param base a name with at most the largest length
-	 * @return the base, or else the base, cut when it is too long for its number, with {@code _} and the lowest number
-	 *         from 2 that no name has; the name is in use from now on
-	 */
 	String claim(String base) {
 		if (inUse.add(base)) {
 			return base;
@@ -87,7 +78,6 @@ final class FreeNames {
 		return counters.get(digits - 1);
 	}
 
-	/** @return the part of the base that a name with a number of this many digits keeps */
 	private String stem(String base, int digits) {
 		int suffixLength = 1 + digits;
 		return base.substring(0, Math.max(0, Math.min(base.length(), maxLength - suffixLength)));

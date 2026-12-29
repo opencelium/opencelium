@@ -17,9 +17,6 @@ final class ValueText {
 	 *
 	 * @param value the JSON value, as {@link ValueAnswer.Value} describes it. An operator has its own result for
 	 *              {@code null}, so it does not ask for the text of {@code null}.
-	 * @param place the place that reads the value
-	 * @throws FailedCalculationException when the value is no text and no number, or when the text of a number has too many
-	 *                                    digits
 	 */
 	static String of(Object value, ReadingPlace place) {
 		return switch (value) {
@@ -34,15 +31,7 @@ final class ValueText {
 		return place instanceof FunctionArgument ? "a text or a number" : "a text, a number or `null`";
 	}
 
-	/**
-	 * Gives the text of a value of each type. A value that is no text gives its JSON text.
-	 *
-	 * @param value the JSON value, as {@link ValueAnswer.Value} describes it
-	 * @param place the place that reads the value
-	 * @param meter counts the memory and the characters of a JSON text
-	 * @throws FailedCalculationException for {@code null}, which has no text here, and in each case of
-	 *                                    {@link ValueJson#textOf}
-	 */
+	/** Gives the text of a value of each type. A value that is no text gives its JSON text. */
 	static String ofEachType(Object value, ReadingPlace place, CalculationMeter meter) {
 		return switch (value) {
 			case null -> throw FailedCalculationException.wrongType(place, "a value other than `null`", ValueType.NULL);

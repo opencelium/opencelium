@@ -14,7 +14,6 @@ public final class LimitedOutputStream extends FilterOutputStream {
 
 	private long size;
 
-	/** @param maxBytes the most bytes that the target gets; the write that goes above it gets a {@link LimitException} */
 	public LimitedOutputStream(OutputStream target, long maxBytes) {
 		super(target);
 		this.maxBytes = maxBytes;

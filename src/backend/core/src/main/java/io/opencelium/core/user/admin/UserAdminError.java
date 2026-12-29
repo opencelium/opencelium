@@ -83,11 +83,7 @@ enum UserAdminError {
 		return ResponseEntity.status(status).body(problem());
 	}
 
-	/**
-	 * The response as {@link #response()} gives it, with the more field {@value #ERRORS_FIELD}.
-	 *
-	 * @param errors each field of the body that breaks a rule
-	 */
+	/** The response as {@link #response()} gives it, with the more field {@value #ERRORS_FIELD}. */
 	ResponseEntity<ProblemDetail> responseWithErrors(List<FieldError> errors) {
 		ProblemDetail problem = problem();
 		problem.setProperty(ERRORS_FIELD, errors.stream().map(Item::of).toList());
@@ -103,9 +99,6 @@ enum UserAdminError {
 	/**
 	 * 1 item of the field {@value #ERRORS_FIELD}: the name of a field of the body and a fixed problem code, never a value
 	 * of the body.
-	 *
-	 * @param field   the name of the field of the body that breaks a rule
-	 * @param problem the problem code
 	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "UserErrorItem", description = "1 field of the body of a make or of a change that breaks a rule. The"
@@ -121,11 +114,7 @@ enum UserAdminError {
 
 	}
 
-	/**
-	 * The more field of the error {@code invalid-user} in the OpenAPI document; no endpoint returns this type.
-	 *
-	 * @param errors each field of the body that breaks a rule
-	 */
+	/** The more field of the error {@code invalid-user} in the OpenAPI document; no endpoint returns this type. */
 	@Schema(name = "UserErrors", description = "The more field of the error invalid-user.")
 	record Errors(@Schema(description = "Only in the error invalid-user: each field of the body that breaks a rule,"
 			+ " with its problem.") List<Item> errors) {

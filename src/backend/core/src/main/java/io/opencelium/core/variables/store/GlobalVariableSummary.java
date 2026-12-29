@@ -14,8 +14,6 @@ import io.opencelium.core.authz.StoredAclMapping;
  * The fields of a stored global variable that the check of a workflow and a run need. A read of these fields leaves the
  * description in the database, and also the value when no path of a reference goes into it.
  *
- * @param name        the name
- * @param rule        the owner and the ACL entries
  * @param workflows   the workflow keys of the workflow limit; {@code null} when each workflow can use the global variable
  * @param secret      the secret reference of the value of a secret global variable; {@code null} for one that is not secret
  * @param addresses   the addresses that a request can send the secret to, each as {@code scheme://host:port}; empty for
@@ -26,10 +24,6 @@ import io.opencelium.core.authz.StoredAclMapping;
 record GlobalVariableSummary(String name, AccessRule rule, List<String> workflows, SecretReference secret,
 		List<String> addresses, Object storedValue) {
 
-	/**
-	 * @param withValue {@code true} for a read that also gives the value
-	 * @return the names of the stored fields that {@link #of} reads
-	 */
 	static String[] fields(boolean withValue) {
 		List<String> fields = new ArrayList<>(List.of(StoredAclMapping.fields()));
 		fields.add(GlobalVariableDocument.TENANT_ID);
@@ -43,10 +37,6 @@ record GlobalVariableSummary(String name, AccessRule rule, List<String> workflow
 		return fields.toArray(String[]::new);
 	}
 
-	/**
-	 * @param fields a document with the fields of {@link #fields} as the database gives them back
-	 * @throws IllegalStateException when a stored ACL entry is unreadable, as {@link StoredAclMapping#toRule} says
-	 */
 	static GlobalVariableSummary of(Document fields) {
 		String secretId = fields.getString(GlobalVariableDocument.SECRET_ID);
 		return new GlobalVariableSummary(fields.getString(GlobalVariableDocument.NAME), StoredAclMapping.toRule(fields),
@@ -60,8 +50,6 @@ record GlobalVariableSummary(String name, AccessRule rule, List<String> workflow
 	/**
 	 * @param workflowKey the key of a workflow; {@code null} for a workflow that has no key yet, which is in no workflow
 	 *                    limit
-	 * @return {@code true} when the workflow can use the global variable: it has no workflow limit, or the workflow limit
-	 *         has the workflow key
 	 */
 	boolean permits(String workflowKey) {
 		return workflows == null || workflowKey != null && workflows.contains(workflowKey);

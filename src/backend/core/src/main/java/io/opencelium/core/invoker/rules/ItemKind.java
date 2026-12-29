@@ -30,7 +30,6 @@ enum ItemKind {
 	private static final Set<String> NO_ITEMS = Set.of();
 
 	/**
-	 * @param item an item of the config of a file whose structure is correct
 	 * @return the kind of the item: a private item is a step item when its text has a step reference, whether the
 	 *         reference is complete or not, because the incorrect reference is an error of a step item. The decision
 	 *         is the outcome of {@link PlaceholderText#examine}, which stops at the first incorrect placeholder. So a

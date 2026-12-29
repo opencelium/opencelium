@@ -49,15 +49,8 @@ final class QuickJsRun {
 	 * memory of the process until the end of the script. So it is a part of the memory of the script, and the sandbox gets the
 	 * rest.
 	 *
-	 * @param bytecode    the script, as {@link QuickJsCompiler} gives it
-	 * @param timeZone    the local time zone of {@code Date}
 	 * @param inputs      gives the JSON object with the value of each input, or nothing when the text would have more
 	 *                    characters than the number that it gets
-	 * @param stopped     gives {@code true} when the workflow run is stopped, so that the script must not start
-	 * @param memoryBytes the memory of the script
-	 * @return the result or the error as the sandbox gives it, that the memory is not sufficient, or that the script did not
-	 *         start
-	 * @throws CancellationException when the thread is interrupted before the start of the sandbox
 	 */
 	static RunResult of(byte[] bytecode, ZoneId timeZone, LongFunction<Optional<String>> inputs, BooleanSupplier stopped,
 			long memoryBytes) {
@@ -143,9 +136,6 @@ final class QuickJsRun {
 	 * Gives the result of a script whose sandbox failed. A sandbox without memory comes first, because it can fail with an
 	 * address below zero, as too many calls do. For example, the library does not see that the inputs have no memory, and it
 	 * writes them to the address 0, over the data of QuickJS. QuickJS then reads an address from this text at its next step.
-	 *
-	 * @param failure      its message can hold a text of the script
-	 * @param noMoreMemory {@code true} when the sandbox did not get more memory
 	 */
 	private static RunResult resultOf(RuntimeException failure, boolean noMoreMemory) {
 		if (noMoreMemory) {

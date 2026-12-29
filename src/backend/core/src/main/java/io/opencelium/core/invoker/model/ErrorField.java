@@ -7,11 +7,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 /**
  * The JSON form of 1 error of a check result: in the response of the check endpoint and in the item of a file with
  * errors in an upload result.
- *
- * @param line    the line number of the error, from 1; not in the JSON form for an error about the whole file
- * @param path    the element path of the error; not in the JSON form when no element is open at the error
- * @param code    the error code
- * @param message the fixed message of the error code
  */
 @Schema(name = "InvokerFileError", description = "An error of an invoker file or of the JSON form of an invoker.")
 public record ErrorField(

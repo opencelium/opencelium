@@ -8,8 +8,6 @@ import java.util.Objects;
  * whitespace. Each other character is permitted, for example a letter outside ASCII or the characters of an email. The
  * constructor throws a {@link NullPointerException} for {@code null} and an {@link InvalidUsernameException} with the
  * broken rule for a value that breaks a username rule; the message does not repeat the value.
- *
- * @param value the username
  */
 record Username(String value) {
 

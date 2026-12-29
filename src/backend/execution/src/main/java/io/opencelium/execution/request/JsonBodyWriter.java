@@ -55,7 +55,6 @@ final class JsonBodyWriter implements BodyWriter {
 		}
 	}
 
-	/** @param graphql {@code true} for the top level of a GraphQL body, where the text of {@code query} stays as is */
 	private static Map<String, Object> object(List<Field> fields, boolean graphql, UnaryOperator<String> fill) {
 		Map<String, Object> object = new LinkedHashMap<>();
 		if (fields != null) {

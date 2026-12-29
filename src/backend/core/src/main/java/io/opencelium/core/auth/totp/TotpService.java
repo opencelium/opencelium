@@ -156,11 +156,6 @@ final class TotpService {
 	 * <li>A correct recovery code is used in 1 conditional update of the user, and then core deletes its secret. Of 2
 	 * requests with the same recovery code, only 1 uses it; the other gets the result of a wrong code.</li>
 	 * </ol>
-	 *
-	 * @param totpChallenge the TOTP challenge that the login with the password gave
-	 * @param code          a TOTP code or a recovery code
-	 * @throws IllegalStateException when the requests that run at the same time change the TOTP block of the user on
-	 *                               each try for an attempt
 	 */
 	TotpLoginResult login(String totpChallenge, String code) {
 		if (mode == DeploymentMode.CLOUD) {
@@ -299,9 +294,6 @@ final class TotpService {
 	 * {@link SetupRefusal#TOTP_NOT_AVAILABLE}.</li>
 	 * <li>A user with TOTP on gets {@link SetupRefusal#TOTP_ON}.</li>
 	 * </ol>
-	 *
-	 * @param principal the user of the session
-	 * @throws IllegalStateException when each try finds other TOTP data of the user than the one before it
 	 */
 	TotpSetupResult startSetup(UserPrincipal principal) {
 		if (mode == DeploymentMode.CLOUD) {
@@ -376,10 +368,6 @@ final class TotpService {
 	 * <li>A TOTP code that is wrong for the TOTP secret of the setup, also a code of another form than 6 digits, gets
 	 * {@link ConfirmRefusal#WRONG_CODE}.</li>
 	 * </ul>
-	 *
-	 * @param principal the user of the session
-	 * @param code      the TOTP code of the authenticator app
-	 * @throws IllegalStateException when each try finds other TOTP data of the user than the one before it
 	 */
 	TotpConfirmResult confirmSetup(UserPrincipal principal, String code) {
 		for (int attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt++) {
@@ -426,9 +414,6 @@ final class TotpService {
 	 * An update that stops with an error can have changed the user before the error, so its secrets stay: a delete
 	 * would leave a user with references to secrets that do not exist. A secret without a reference holds no plaintext
 	 * and gives access to nothing.
-	 *
-	 * @param codes the new recovery codes
-	 * @return whether TOTP is on now; false when the user changed since the read
 	 */
 	private boolean turnOn(TenantId tenant, String userId, SecretReference setupSecret, List<String> codes,
 			long timeStep) {
@@ -509,12 +494,6 @@ final class TotpService {
 	 * is still unused. Then core deletes the secrets of the TOTP data that it read. The user document holds no TOTP
 	 * block any more, so a new TOTP setup starts with a count of 0.</li>
 	 * </ol>
-	 *
-	 * @param principal the user of the session
-	 * @param password  the password of the user
-	 * @param code      a TOTP code or a recovery code
-	 * @throws IllegalStateException when the requests that run at the same time change the TOTP block of the user on
-	 *                               each try for an attempt
 	 */
 	TotpDisableResult turnOff(UserPrincipal principal, String password, String code) {
 		Optional<UserAccount> found = users.findById(principal.userId());
@@ -635,7 +614,6 @@ final class TotpService {
 	/**
 	 * Deletes a secret that no user document holds any more. A delete that fails stops nothing and writes a warning.
 	 *
-	 * @param reference the secret reference of the secret
 	 * @param name      the start of the warning: the kind of the secret with its reference, and no plaintext
 	 */
 	private void deleteQuietly(SecretReference reference, String name) {
@@ -650,12 +628,6 @@ final class TotpService {
 	/**
 	 * The state of 1 end of a login after its attempt: the code is sensitive, so {@link #toString()} shows none of the
 	 * values.
-	 *
-	 * @param challenge the challenge record of the TOTP challenge
-	 * @param user      the user of the TOTP challenge, with TOTP on
-	 * @param code      the code of the request
-	 * @param attempt   the state of the TOTP block that holds the attempt of the request
-	 * @param limit     the limit of the wrong codes that the request read, for the end of its attempt
 	 */
 	private record CodeLogin(TotpChallengeRecord challenge, UserAccount user, String code, TotpBlock attempt,
 			int limit) {
@@ -670,11 +642,6 @@ final class TotpService {
 	/**
 	 * The state of 1 end of TOTP after its attempt: the code is sensitive, so {@link #toString()} shows none of the
 	 * values.
-	 *
-	 * @param user    the user of the session, with TOTP on
-	 * @param code    the code of the request
-	 * @param attempt the state of the TOTP block that holds the attempt of the request
-	 * @param limit   the limit of the wrong codes that the request read, for the end of its attempt
 	 */
 	private record CodeDisable(UserAccount user, String code, TotpBlock attempt, int limit) {
 

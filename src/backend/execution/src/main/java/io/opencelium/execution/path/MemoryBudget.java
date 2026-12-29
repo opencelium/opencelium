@@ -53,13 +53,11 @@ public final class MemoryBudget implements AutoCloseable {
 
 	private boolean closed;
 
-	/** @param maxBytes the most memory that all callers have at the same time, in bytes */
 	public MemoryBudget(long maxBytes) {
 		this.maxBytes = maxBytes;
 		this.freeBytes = maxBytes;
 	}
 
-	/** @return the most memory that 1 call of {@link #take} can get: the full budget without the reserved memory */
 	long maxBytes() {
 		lock.lock();
 		try {
@@ -72,9 +70,6 @@ public final class MemoryBudget implements AutoCloseable {
 
 	/**
 	 * Tells how much memory the callers have now, for example to see that nothing holds memory after the end of a run.
-	 *
-	 * @return the memory of all calls of {@link #take} that did not come back, in bytes, also the memory of the JSON values
-	 *         that stay for later paths. The reserved memory does not count.
 	 */
 	public long usedBytes() {
 		lock.lock();
@@ -90,8 +85,6 @@ public final class MemoryBudget implements AutoCloseable {
 	 * Reserves memory for the caller until the end of the budget. No call of {@link #take} gets it, so the caller uses it
 	 * without a wait. The rest is the full budget for the calls of {@link #take}. A caller reserves before the first
 	 * {@link #take}, because a user of the budget can read {@link #maxBytes()} only 1 time and keep the number.
-	 *
-	 * @param bytes the memory, in bytes
 	 */
 	void reserve(long bytes) {
 		lock.lock();
@@ -114,13 +107,8 @@ public final class MemoryBudget implements AutoCloseable {
 	 * ends shared values, first the ones that no work uses. A call that ends without memory is no longer in the order of the
 	 * calls.
 	 *
-	 * @param bytes        the memory, in bytes
-	 * @param timeoutNanos the longest wait, in nanoseconds; 0 for no wait, {@link Long#MAX_VALUE} for no limit of the
-	 *                     wait
 	 * @return the memory, which the caller gives back with {@link Portion#close()}; empty when the wait has ended
 	 *         before the memory was free, and at once when the memory is more than the full budget
-	 * @throws InterruptedException  when the waiting thread is interrupted
-	 * @throws CancellationException when {@link #close()} ends the wait, and for each call after it
 	 */
 	public Optional<Portion> take(long bytes, long timeoutNanos) throws InterruptedException {
 		Condition call = lock.newCondition();
@@ -243,8 +231,6 @@ public final class MemoryBudget implements AutoCloseable {
 	 * {@link MemoryBudget#take} needs the memory. After that, later work gets no value and makes it again. The memory comes
 	 * back when no work uses the value any more, and nothing takes it before that. The work that made the value uses it
 	 * until its portion comes back, so the budget never gives a part of this portion to other work before its end.
-	 *
-	 * @param <V> the type of the value, which does not change
 	 */
 	final class SharedValue<V> implements AutoCloseable {
 
@@ -292,9 +278,6 @@ public final class MemoryBudget implements AutoCloseable {
 		 * Keeps a new value for later work. The caller calls no {@link #release()} for it, because the close of the portion
 		 * ends this use.
 		 *
-		 * @param newValue the value
-		 * @param newBytes the memory of the value, in bytes, which goes from the portion to the value
-		 * @param maker    the memory of the work that made the value, which that work still has
 		 * @return {@code false} when the place is closed, when a value still has memory here, also one that no later work
 		 *         gets, and when the portion does not have this memory. The portion then keeps all its memory.
 		 */

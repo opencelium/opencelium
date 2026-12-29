@@ -40,10 +40,7 @@ final class SampleBody {
 	private SampleBody() {
 	}
 
-	/**
-	 * @param body a body of a valid invoker model
-	 * @return the sample body: a map or a list; empty for a text or binary body
-	 */
+	/** @return the sample body: a map or a list; empty for a text or binary body */
 	static Optional<Object> of(Body body) {
 		Optional<BodyKind> kind = BodyKind.of(body.contentType());
 		if (kind.isEmpty() || kind.get() == BodyKind.TEXT) {

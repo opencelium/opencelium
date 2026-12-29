@@ -78,17 +78,7 @@ final class OperationPagination {
 
 	private boolean converted;
 
-	/**
-	 * @param operationId the ID of the converted operation
-	 * @param old         the old operation
-	 * @param oldPath     the element path of the old operation
-	 * @param page        {@code true} when the old operation has {@code type="page"} and is no authentication step
-	 * @param root        the old {@code pagination} of the root element; {@code null} when the old file has none
-	 * @param itemNames   the names of the items of the old file; a set that nobody changes
-	 * @param warnings    the collector of the warnings of the file
-	 * @param limit       the count of the bytes that the conversion adds to the XML form
-	 * @param changes     the list that gets the pagination that the second pass still has to examine
-	 */
+	/** @param root        the old {@code pagination} of the root element; {@code null} when the old file has none */
 	OperationPagination(String operationId, XmlElement old, String oldPath, boolean page, OldPagination root,
 			Set<String> itemNames, ConversionWarnings warnings, SizeLimit limit, List<Conversion.Change> changes) {
 		XmlElement own = old.child(PAGINATION);
@@ -107,9 +97,6 @@ final class OperationPagination {
 	/**
 	 * Gives the operation the converted request, with the default values of the old pagination, and the pagination when
 	 * it comes after the request.
-	 *
-	 * @param request   the converted request
-	 * @param operation the builder of the converted operation
 	 */
 	void request(XmlElement request, ElementBuilder operation) {
 		operation.child(places == null ? request : places.rewrite(request));
@@ -122,9 +109,6 @@ final class OperationPagination {
 	/**
 	 * Handles an old {@code pagination} child of the operation: it converts the one that applies, as soon as the request
 	 * is converted, and it removes each other, with a warning.
-	 *
-	 * @param old     the old element {@code pagination}
-	 * @param oldPath the element path of that element
 	 */
 	void pagination(XmlElement old, String oldPath, ElementBuilder operation) {
 		if (source == null || old != source.element()) {
@@ -147,7 +131,6 @@ final class OperationPagination {
 		}
 	}
 
-	/** @param slot the place of the warnings of the pagination in the order of the file */
 	private void convert(ElementBuilder operation, ConversionWarnings.Slot slot) {
 		if (converted || limit.passed()) {
 			return;
@@ -227,7 +210,6 @@ final class OperationPagination {
 		}
 	}
 
-	/** @return the bytes that the element has in the XML form at least: its tags, and its attributes without an escape */
 	private static long bytesOf(XmlElement pagination) {
 		long bytes = TAG_BYTES;
 		for (int i = 0; i < pagination.attributeCount(); i++) {

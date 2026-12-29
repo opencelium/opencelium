@@ -37,14 +37,6 @@ public final class RunGlobalVariables {
 	 * connector. Each value inside a list or an object, at each level, counts 100 bytes more too, because a JSON value with
 	 * many small parts needs far more memory than its text. A secret counts with the shortest ciphertext, because core
 	 * decrypts it only after all checks. After the limit, the method still examines each name, but it keeps no more data.
-	 *
-	 * @param owner       the owner of the workflow, as the access control read it for this run
-	 * @param workflowKey the key of the workflow, for the workflow limits
-	 * @param names       the names of the global variables in the nodes; no name makes no query
-	 * @param maxBytes    the most bytes that the data can have: the rest that the connectors of the run left of its limit,
-	 *                    which is below 0 when they are already above it
-	 * @return the result of each given name, by name
-	 * @throws IllegalStateException when a stored ACL entry or a stored value of a global variable is unreadable
 	 */
 	public Map<String, RunGlobalVariable> findForRun(RunOwner owner, String workflowKey, Collection<String> names,
 			long maxBytes) {
@@ -87,10 +79,6 @@ public final class RunGlobalVariables {
 			this.freeBytes = maxBytes;
 		}
 
-		/**
-		 * @return {@code false} for the global variable that goes above the limit and for each later one, so that core keeps
-		 *         no more data than the limit
-		 */
 		boolean takes(long bytes) {
 			if (freeBytes >= 0) {
 				freeBytes -= bytes;

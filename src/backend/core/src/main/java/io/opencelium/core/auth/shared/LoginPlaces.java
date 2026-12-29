@@ -34,11 +34,6 @@ public final class LoginPlaces {
 		this(LOGINS, WAITING_LOGINS, MAX_WAIT);
 	}
 
-	/**
-	 * @param logins        how many logins can have a place at the same time
-	 * @param waitingLogins how many more logins can wait for a place at the same time
-	 * @param maxWait       the longest wait of a login for a place
-	 */
 	LoginPlaces(int logins, int waitingLogins, Duration maxWait) {
 		this.admitted = new Semaphore(logins + waitingLogins);
 		this.free = new Semaphore(logins, true);
@@ -49,10 +44,6 @@ public final class LoginPlaces {
 	 * Does the part of a login that waits for the external login server in a place, and gives the place back at the end of
 	 * that part, also after an exception. That part must not ask for a second place: it would wait for the logins that wait
 	 * for it.
-	 *
-	 * @return the result of that part
-	 * @throws LoginPlacesBusyException when no place got free in time, when too many logins wait already, or when the
-	 *                                  thread was interrupted during the wait; that part of the login did not run
 	 */
 	public <T> T inAPlace(Supplier<T> login) {
 		if (!admitted.tryAcquire()) {

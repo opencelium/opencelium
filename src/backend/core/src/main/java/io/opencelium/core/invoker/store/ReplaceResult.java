@@ -6,12 +6,7 @@ package io.opencelium.core.invoker.store;
  */
 public sealed interface ReplaceResult {
 
-	/**
-	 * The stored invoker had the revision number, and the replace kept the new parts.
-	 *
-	 * @param revision the revision number of the replaced invoker: 1 more than the revision number that the replace
-	 *                 needed
-	 */
+	/** The stored invoker had the revision number, and the replace kept the new parts. */
 	record Replaced(long revision) implements ReplaceResult {
 
 	}

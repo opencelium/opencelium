@@ -45,11 +45,7 @@ final class SigningKeyCipher {
 		}
 	}
 
-	/**
-	 * @return the 32-byte signing key; the caller zeroes it or hands it to a {@link SigningKey}
-	 * @throws WrongKeyException        when {@code systemDek} did not encrypt this key, or the document was changed
-	 * @throws IllegalArgumentException when the document lacks fields or has fields of the wrong length
-	 */
+	/** @return the 32-byte signing key; the caller zeroes it or hands it to a {@link SigningKey} */
 	byte[] decrypt(byte[] systemDek, EncryptedSigningKey stored) {
 		requireComplete(stored);
 		try {

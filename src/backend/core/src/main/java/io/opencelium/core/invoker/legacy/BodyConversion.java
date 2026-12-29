@@ -56,11 +56,6 @@ final class BodyConversion {
 
 	private final SizeLimit limit;
 
-	/**
-	 * @param itemNames the names of the items of the old file
-	 * @param warnings  the collector of the warnings of the file
-	 * @param limit     the count of the bytes that the conversion adds to the XML form
-	 */
 	BodyConversion(Set<String> itemNames, ConversionWarnings warnings, SizeLimit limit) {
 		this.itemNames = itemNames;
 		this.warnings = warnings;
@@ -68,10 +63,7 @@ final class BodyConversion {
 	}
 
 	/**
-	 * @param old       the old element {@code body}
-	 * @param oldPath   the element path of the old body, in the XPath form
 	 * @param mediaType the text of the old header item {@code Content-Type}; {@code null} when the header has none
-	 * @param request   {@code true} for the body of a request
 	 * @return the element {@code body} of the converted invoker, incomplete when the count passed the size limit;
 	 *         {@code null} when the old body has no child element and no text
 	 */
@@ -111,12 +103,6 @@ final class BodyConversion {
 		return body.build();
 	}
 
-	/**
-	 * @param body    the builder of the converted body, with its attributes
-	 * @param old     the old body, whose media type is a text or binary media type
-	 * @param oldPath the element path of the old body
-	 * @return the converted body without the fields of the old one, which gives 1 warning when it has a field
-	 */
 	private XmlElement textBody(ElementBuilder body, XmlElement old, String oldPath) {
 		boolean removed = false;
 		for (XmlElement part : old.children()) {

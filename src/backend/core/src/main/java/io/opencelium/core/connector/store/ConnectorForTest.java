@@ -16,17 +16,7 @@ import io.opencelium.core.connector.values.StoredValues;
  * only when it needs them. The kept values of the connector session are not in it either: a test reads the stored
  * connector session when it needs the kept values, because another test can keep values while this test waits.
  *
- * @param key                 the connector key
- * @param invoker             the invoker key
- * @param timeoutSeconds      the time limit of 1 request to the external system
- * @param tlsCertificateCheck {@code false} when the connector does not check the TLS certificate of the external system
- * @param values              the stored text of each public value, and the name of each item whose value is in the
- *                            secret storage
- * @param addresses           the accepted addresses of the connector, each as {@code scheme://host:port}
- * @param revision            the revision number of the connector when the test read it
  * @param secrets             reads and decrypts each value that the secret storage holds, by item name, at each call
- * @param proxy               the stored proxy of the connector: its mode and, for the mode {@code own}, its proxy URL
- *                            and its proxy username
  * @param proxyPassword       reads and decrypts the proxy password at each call and gives it as UTF-8 bytes, which
  *                            the caller zeroes after use; gives {@code null} when the proxy has no proxy password
  */

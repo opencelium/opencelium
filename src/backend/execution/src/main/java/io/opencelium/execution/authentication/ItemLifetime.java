@@ -22,9 +22,6 @@ sealed interface ItemLifetime {
 	/**
 	 * The lifetime of a step item.
 	 *
-	 * @param item   the item; its {@code lifetime} is an {@link Integer} for a whole number, else a text such as a step
-	 *               reference
-	 * @param stepId the ID of the step of the item
 	 * @return the lifetime; nothing for an item without one, and for a lifetime that the invoker check refuses: a number
 	 *         below 1, a text that is no step reference, a step reference to another step
 	 */
@@ -41,16 +38,11 @@ sealed interface ItemLifetime {
 	}
 
 	/**
-	 * @param outcome the outcome of the request of the step
 	 * @return the number of seconds from 1 to 2147483647; nothing when the response gives no whole number in that range
 	 */
 	OptionalInt secondsIn(RequestOutcome outcome);
 
-	/**
-	 * A fixed number of seconds.
-	 *
-	 * @param seconds the number of seconds, from 1
-	 */
+	/** A fixed number of seconds. */
 	record Seconds(int seconds) implements ItemLifetime {
 
 		@Override
@@ -60,11 +52,7 @@ sealed interface ItemLifetime {
 
 	}
 
-	/**
-	 * The number of seconds that the response of the step gives.
-	 *
-	 * @param path the path of the step reference in the response of the step
-	 */
+	/** The number of seconds that the response of the step gives. */
 	record FromResponse(InvokerPath path) implements ItemLifetime {
 
 		/**

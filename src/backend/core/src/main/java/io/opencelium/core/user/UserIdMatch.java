@@ -10,11 +10,7 @@ import org.springframework.modulith.NamedInterface;
 @NamedInterface(name = "username-lookup", propagate = false)
 public sealed interface UserIdMatch {
 
-	/**
-	 * 1 OpenCelium user of the current tenant has the text as its username or as its email.
-	 *
-	 * @param userId the ID of the OpenCelium user
-	 */
+	/** 1 OpenCelium user of the current tenant has the text as its username or as its email. */
 	@NamedInterface(name = "username-lookup", propagate = false)
 	record Found(String userId) implements UserIdMatch {
 

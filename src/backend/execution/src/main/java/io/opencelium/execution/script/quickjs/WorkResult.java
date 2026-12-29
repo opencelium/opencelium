@@ -1,10 +1,6 @@
 package io.opencelium.execution.script.quickjs;
 
-/**
- * What the caller of a sandbox gets at the end of its wait.
- *
- * @param <T> the type of the result of the sandbox
- */
+/** What the caller of a sandbox gets at the end of its wait. */
 sealed interface WorkResult<T> {
 
 	/** The sandbox ended in its time limit. */

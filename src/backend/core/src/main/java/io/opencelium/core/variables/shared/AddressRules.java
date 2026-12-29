@@ -34,8 +34,6 @@ public final class AddressRules {
 	 * {@link #addresses(Object, List)}, and one that is not secret has no address.
 	 *
 	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
-	 * @param secret {@code true} for a secret global variable
-	 * @param errors the list that receives 1 error for a value that breaks a rule
 	 * @return the addresses of a secret global variable; {@code null} for one that is not secret and when the value
 	 *         breaks a rule
 	 */
@@ -48,8 +46,6 @@ public final class AddressRules {
 	 * address needs that limit: a stored address above it stays, and it does not refuse a change of another field.
 	 *
 	 * @param stored the addresses of the global variable that core keeps; {@code null} when it has none
-	 * @param secret {@code true} for a secret global variable
-	 * @param errors the list that receives 1 error for a value that breaks a rule
 	 * @return the addresses of a secret global variable; {@code null} for one that is not secret and when the value
 	 *         breaks a rule
 	 */
@@ -76,7 +72,6 @@ public final class AddressRules {
 	 * field, because a secret global variable always has an address.
 	 *
 	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
-	 * @param errors the list that receives 1 error for a value that breaks a rule
 	 * @return each address 1 time as {@code scheme://host:port}, in the order of its first place in the value, with the
 	 *         scheme and the host in lower case and always with the port; {@code null} when the value breaks a rule
 	 */

@@ -138,20 +138,10 @@ final class InvokerStorageMapping {
 	private InvokerStorageMapping() {
 	}
 
-	/**
-	 * @param invoker the invoker model of a valid file
-	 * @return the document of the parts of the invoker, with the invoker name of the model
-	 */
 	static Document toDocument(Invoker invoker) {
 		return toDocument(invoker, invoker.name());
 	}
 
-	/**
-	 * @param invoker the invoker model of a valid file
-	 * @param name    the invoker name to store in place of the name of the model, for an invoker that core names with a
-	 *                number
-	 * @return the document of the parts of the invoker, with the given invoker name
-	 */
 	static Document toDocument(Invoker invoker, String name) {
 		return new Fields().put(FORMAT_VERSION, invoker.formatVersion())
 			.put(NAME, name)
@@ -166,10 +156,6 @@ final class InvokerStorageMapping {
 			.document();
 	}
 
-	/**
-	 * @param document a document that {@link #toDocument(Invoker)} gave, as the database gives it back
-	 * @return the invoker model of the document
-	 */
 	static Invoker toInvoker(Document document) {
 		Stored stored = new Stored(document);
 		return new Invoker(stored.integer(FORMAT_VERSION), stored.text(NAME), stored.text(DESCRIPTION),
@@ -179,11 +165,7 @@ final class InvokerStorageMapping {
 				stored.list(OPERATIONS, InvokerStorageMapping::operation));
 	}
 
-	/**
-	 * The stored fields that {@link #toSummary} reads as they are: the invoker name, the owner and the ACL entries.
-	 *
-	 * @return the names, for a read of a few fields of an invoker document
-	 */
+	/** The stored fields that {@link #toSummary} reads as they are: the invoker name, the owner and the ACL entries. */
 	static String[] summaryFields() {
 		return new String[] { InvokerDocument.NAME, InvokerDocument.OWNER, InvokerDocument.ACL };
 	}
@@ -194,8 +176,6 @@ final class InvokerStorageMapping {
 	 * the start of each, and the number of operations. An invoker without a description gets no such field. The
 	 * description has 1 character more than the summary shows, so that {@link #toSummary} knows that the database cut
 	 * it. The operations and the authentication steps are 2 lists, so the steps are never counted.
-	 *
-	 * @return the expression of the database for each field, by its path in the invoker document
 	 */
 	static Map<String, Document> calculatedSummaryFields() {
 		String parts = InvokerDocument.INVOKER + ".";
@@ -223,12 +203,6 @@ final class InvokerStorageMapping {
 		return new Document("$cond", List.of(new Document("$isArray", "$" + path), "$" + path, List.of()));
 	}
 
-	/**
-	 * @param fields a document with the fields of {@link #summaryFields()} and of {@link #calculatedSummaryFields()} as
-	 *               the database gives them back, and the invoker key
-	 * @return the summary of the invoker; a description that the database cut ends with {@code …}
-	 * @throws IllegalStateException when a stored ACL entry is unreadable, as {@link StoredAclMapping#toRule} says
-	 */
 	static InvokerSummary toSummary(Document fields) {
 		Stored parts = new Stored((Map<?, ?>) fields.get(InvokerDocument.INVOKER));
 		return new InvokerSummary(fields.getString(InvokerDocument.ID), fields.getString(InvokerDocument.NAME),
@@ -244,34 +218,20 @@ final class InvokerStorageMapping {
 		return description.substring(0, description.offsetByCodePoints(0, length)) + "…";
 	}
 
-	/**
-	 * @return the path of the invoker name in the parts of the invoker, for a write of a new name that leaves the other
-	 *         parts as they are: the read of an invoker gives the name of its parts
-	 */
 	static String nameField() {
 		return InvokerDocument.INVOKER + "." + NAME;
 	}
 
-	/**
-	 * @return the path of the stored field that {@link #toConfig} reads: the config in the parts of the invoker, for a
-	 *         read that leaves the operations and the authentication steps in the database
-	 */
 	static String configField() {
 		return InvokerDocument.INVOKER + "." + CONFIG;
 	}
 
-	/**
-	 * @return the paths of the name, the access and the required flag of each item of the config, for a read that leaves
-	 *         the default values and the other texts of the items in the database too
-	 */
 	static String[] itemAccessFields() {
 		String item = configField() + ".";
 		return new String[] { item + NAME, item + ACCESS, item + REQUIRED };
 	}
 
 	/**
-	 * @param fields a document with the field of {@link #configField()} or with the fields of {@link #itemAccessFields()},
-	 *               as the database gives it back
 	 * @return the items of the config in their stored order, with {@code null} for each field that the read left out; empty
 	 *         when the document has no config
 	 */
@@ -285,8 +245,6 @@ final class InvokerStorageMapping {
 	 * The paths of the stored fields that {@link #toTestSource} reads: the revision number of the invoker document, and
 	 * the config, the authentication steps, the ID of the test operation and the operations of the parts of the
 	 * invoker. The operations are read to find the test operation, and {@link #toTestSource} keeps only that one.
-	 *
-	 * @return the paths, for a read of a few fields of an invoker document
 	 */
 	static String[] testSourceFields() {
 		String parts = InvokerDocument.INVOKER + ".";
@@ -295,7 +253,6 @@ final class InvokerStorageMapping {
 	}
 
 	/**
-	 * @param fields a document with the fields of {@link #testSourceFields()} as the database gives them back
 	 * @return the config, the authentication steps, the test operation and the revision number; the test operation is
 	 *         {@code null} when the parts name no test operation or name an operation that the parts do not have
 	 */

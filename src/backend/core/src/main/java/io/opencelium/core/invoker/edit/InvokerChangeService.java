@@ -71,46 +71,21 @@ final class InvokerChangeService {
 		this.checks = checks;
 	}
 
-	/**
-	 * @param sender  the OpenCelium user who changes the invoker
-	 * @param key     the invoker key
-	 * @param ifMatch the revision number that the request gives
-	 * @param json    {@code true} when the media type of the body is JSON
-	 * @param body    the body of the request, read only when the first steps pass
-	 * @return the result of the change
-	 * @throws IOException when the stream of the body cannot be read
-	 */
+	/** @param body    the body of the request, read only when the first steps pass */
 	ChangeResult change(UserPrincipal sender, String key, IfMatch ifMatch, boolean json, InputStream body)
 			throws IOException {
 		return examine(sender, key, ifMatch, json, InvokerError.CHANGE_NOT_JSON, body,
 				admitted -> keepFullInvoker(sender, key, admitted));
 	}
 
-	/**
-	 * @param sender      the OpenCelium user who changes the invoker
-	 * @param key         the invoker key
-	 * @param operationId the operation ID of the path: the operation that the body replaces
-	 * @param ifMatch     the revision number that the request gives
-	 * @param json        {@code true} when the media type of the body is JSON
-	 * @param body        the body of the request, the JSON form of 1 operation, read only when the first steps pass
-	 * @return the result of the change; the changed operation is the operation of the model with the operation ID
-	 * @throws IOException when the stream of the body cannot be read
-	 */
+	/** @param body        the body of the request, the JSON form of 1 operation, read only when the first steps pass */
 	ChangeResult changeOperation(UserPrincipal sender, String key, String operationId, IfMatch ifMatch, boolean json,
 			InputStream body) throws IOException {
 		return examine(sender, key, ifMatch, json, InvokerError.OPERATION_NOT_JSON, body,
 				admitted -> keepOperation(sender, key, operationId, admitted));
 	}
 
-	/**
-	 * @param sender      the OpenCelium user who changes the invoker
-	 * @param key         the invoker key
-	 * @param ifMatch     the revision number that the request gives
-	 * @param mergePatch  {@code true} when the media type of the body is a JSON merge patch or JSON
-	 * @param body        the body of the request, the parts that change, read only when the first steps pass
-	 * @return the result of the change
-	 * @throws IOException when the stream of the body cannot be read
-	 */
+	/** @param body        the body of the request, the parts that change, read only when the first steps pass */
 	ChangeResult patch(UserPrincipal sender, String key, IfMatch ifMatch, boolean mergePatch, InputStream body)
 			throws IOException {
 		return examine(sender, key, ifMatch, mergePatch, InvokerError.PATCH_NOT_JSON, body,
@@ -121,10 +96,6 @@ final class InvokerChangeService {
 	 * The first 4 steps of each change, which differ only in the media type that the body can have and in the error of
 	 * another media type, and then the rest of the change. A refusal of the access control in any step, also in the
 	 * rest, is the result of the change and no exception, so that the endpoint gives it to the access-denied handler.
-	 *
-	 * @param acceptedType {@code true} when the media type of the body is one that the change accepts
-	 * @param notAccepted  the error for a body of another media type
-	 * @param rest         the rest of the change, for a request that passes the 4 steps
 	 */
 	private ChangeResult examine(UserPrincipal sender, String key, IfMatch ifMatch, boolean acceptedType,
 			InvokerError notAccepted, InputStream body, Function<Admitted, ChangeResult> rest) throws IOException {
@@ -196,9 +167,6 @@ final class InvokerChangeService {
 	 * Reads the stored invoker for a merge. The merge and the replace both use the revision number of the request, which
 	 * the read must have: another revision number means that another write changed the invoker after the examination of
 	 * the header, so the change is refused as it is for any other old revision number.
-	 *
-	 * @param revision the revision number of the request, which the examination of the header found to be the stored one
-	 * @param change   the change of the JSON form of the stored invoker, with its result
 	 */
 	private ChangeResult onStoredForm(UserPrincipal sender, String key, long revision,
 			Function<Map<String, Object>, ChangeResult> change) {
@@ -242,12 +210,7 @@ final class InvokerChangeService {
 		return new ChangeResult.Refused(error);
 	}
 
-	/**
-	 * A request that passed the first 3 steps.
-	 *
-	 * @param revision the revision number of the request, which is the stored one when the header was examined
-	 * @param bytes    the bytes of the body, at most the size limit
-	 */
+	/** A request that passed the first 3 steps. */
 	private record Admitted(long revision, byte[] bytes) {
 
 		@Override

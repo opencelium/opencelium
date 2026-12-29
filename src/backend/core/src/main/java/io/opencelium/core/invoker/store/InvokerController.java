@@ -469,8 +469,6 @@ class InvokerController {
 	/**
 	 * Logs the class of the failure, and gives the error response when no part of the response is out yet: the response
 	 * has no header and no byte of a file after the reset.
-	 *
-	 * @throws IOException with a fixed text and no cause, when the response has its status code already
 	 */
 	private ResponseEntity<?> downloadFailed(RuntimeException failure, HttpServletResponse response)
 			throws IOException {
@@ -526,14 +524,6 @@ class InvokerController {
 	 * The item of an upload result in the JSON form: {@code key} and {@code name} are only in the item of a kept
 	 * invoker, {@code converted} is only in the item of an old invoker file that core converted, {@code warnings} is
 	 * only in the item of a file that core changed, and {@code errors} is only in the item of a file with errors.
-	 *
-	 * @param file      the name of the invoker file
-	 * @param key       the invoker key of the new or the replaced invoker
-	 * @param name      the invoker name of the new or the replaced invoker
-	 * @param result    {@code created}, {@code replaced} or {@code invalid}
-	 * @param converted {@code true} when the file is an old invoker file that core converted
-	 * @param warnings  what core changed in the file: the conversion warnings, then the warning about the invoker name
-	 * @param errors    the errors of the file in the form of the check result
 	 */
 	@Schema(name = "InvokerUploadItem", description = "The result of 1 invoker file of an upload.")
 	record UploadItem(@Schema(description = "The file name, or the path of the entry in the ZIP file.") String file,
@@ -581,13 +571,7 @@ class InvokerController {
 	 * The item of the list in the JSON form. Each field is in the item, also a field without a value: {@code description}
 	 * and {@code icon} are {@code null} then, and {@code tags} is an empty array.
 	 *
-	 * @param key         the invoker key
-	 * @param name        the invoker name
 	 * @param description the description of the invoker, or {@code null}
-	 * @param tags        the tags of the invoker
-	 * @param operations  the number of operations of the invoker
-	 * @param owner       the username of the owner
-	 * @param access      the access level of the OpenCelium user who lists
 	 * @param icon        the fingerprint of the icon of the invoker, or {@code null} when the invoker has no icon
 	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
@@ -623,15 +607,12 @@ class InvokerController {
 	 * The JSON form of an invoker and the field {@code icon} as the body of a response: the fields of the map are the
 	 * JSON object. It is no bare map, because Spring writes the text form of a body to the log, and the JSON form holds
 	 * the values of the file, which can be credentials.
-	 *
-	 * @param invoker the fields of the JSON object of the invoker, with the field {@code icon}
 	 */
 	record ReadResponse(@JsonValue Map<String, Object> invoker) {
 
 		/** The name of the field with the fingerprint of the icon. */
 		private static final String ICON = "icon";
 
-		/** @return the response with the JSON form of the invoker, and the field {@code icon} after its fields */
 		static ReadResponse of(InvokerWithIcon found) {
 			Map<String, Object> fields = new LinkedHashMap<>(InvokerJsonForm.of(found.invoker()));
 			fields.put(ICON, found.icon());
@@ -649,8 +630,6 @@ class InvokerController {
 	 * The JSON form of a new invoker with the field {@code key} before its other fields, as the body of the response to
 	 * a make. It is no bare map, because Spring writes the text form of a body to the log, and the JSON form holds the
 	 * values of the invoker, which can be credentials.
-	 *
-	 * @param invoker the fields of the JSON object of the invoker, after the field {@code key}
 	 */
 	record MadeResponse(@JsonValue Map<String, Object> invoker) {
 
@@ -671,11 +650,7 @@ class InvokerController {
 
 	}
 
-	/**
-	 * The form of the body of an upload in the OpenAPI document; no endpoint reads this type.
-	 *
-	 * @param files the invoker files
-	 */
+	/** The form of the body of an upload in the OpenAPI document; no endpoint reads this type. */
 	@Schema(name = "InvokerUpload", description = "The parts of an upload: each part is 1 invoker file.")
 	record UploadForm(@ArraySchema(schema = @Schema(type = "string", format = "binary"),
 			arraySchema = @Schema(description = "XML invoker files, or 1 ZIP file of invoker files. The name of a"
@@ -686,9 +661,6 @@ class InvokerController {
 	/**
 	 * The form of the body of a download in the OpenAPI document; the endpoint reads the body as a
 	 * {@link DownloadRequest}.
-	 *
-	 * @param keys the invoker keys
-	 * @param all  {@code true} for each invoker of the list
 	 */
 	@Schema(name = "InvokerDownload", description = "The invokers of a download: only the field keys, or only the"
 			+ " field all with the value true.")

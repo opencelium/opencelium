@@ -25,8 +25,6 @@ final class InputsText {
 	}
 
 	/**
-	 * @param inputs         the value of each input by its name, as {@link ScriptRunner#run} describes it
-	 * @param mostCharacters the most characters that the text can have
 	 * @return the text; empty when it is longer, when an input has more levels than a value of a run can have, and when the
 	 *         thread is interrupted
 	 */

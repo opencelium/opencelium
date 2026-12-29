@@ -48,11 +48,7 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 	/** The characters that the functions of the path can join, of all values that they have read until now. */
 	private long charactersToJoin;
 
-	/**
-	 * @param newObject makes an empty object of the type that the objects of the body have
-	 * @param guard     the limits of the evaluation of 1 path
-	 * @param compared  the limits of the values that the filters of the path compare
-	 */
+	/** @param newObject makes an empty object of the type that the objects of the body have */
 	GuardedJsonProvider(Supplier<? extends Map<String, Object>> newObject, EvaluationGuard guard,
 			ComparedValues compared) {
 		this.newObject = newObject;
@@ -117,7 +113,6 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 		}
 	}
 
-	/** @return approximately the characters of a text or of a number that can have many digits; 0 for each other value */
 	private static long charactersOf(Object value) {
 		return switch (value) {
 			case String text -> text.length();
@@ -153,8 +148,6 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 	 * <p>
 	 * Only the function {@code append()} writes into an array of the body. All paths of a response read the same body, so
 	 * the write would change the values of the next paths, and a few such paths could use all the memory of the JVM.
-	 *
-	 * @throws UnsupportedOperationException when a function writes into the body; the path then gives no result
 	 */
 	@Override
 	public void setArrayIndex(Object array, int index, Object newValue) {

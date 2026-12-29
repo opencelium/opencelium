@@ -59,14 +59,7 @@ public final class RequestNodeUrl {
 		this.pathAndQuery = pathAndQuery;
 	}
 
-	/**
-	 * @param start        the text of the URL before the path in the workflow. Each character stands for itself. A value of
-	 *                     an item can also give the start of the path there, for example {@code https://example.com/api}.
-	 * @param pathAndQuery the text after it, already encoded, with the name of each path parameter in braces
-	 * @return the URL; empty when it has no address
-	 * @throws ItemLimitException when the encoded path and query have more than {@value RequestLimits#MAX_CHARACTERS}
-	 *                            characters together, with the names of the path parameters in braces
-	 */
+	/** @return the URL; empty when it has no address */
 	static Optional<RequestNodeUrl> of(String start, String pathAndQuery) {
 		return addressOf(start).map(address -> {
 			int endOfHost = RequestNodeAddress.endOfHost(start);
@@ -76,18 +69,11 @@ public final class RequestNodeUrl {
 		});
 	}
 
-	/**
-	 * @param url the URL of a request that {@link PageUrl} gave. It is encoded, and it has no path parameter, so it stays
-	 *            as it is.
-	 */
 	public static RequestNodeUrl ofAPage(URI url) {
 		return of(url.toString(), "").orElseThrow();
 	}
 
-	/**
-	 * @param start as in {@link #of}
-	 * @return the address of the URL; empty when it has none
-	 */
+	/** @return the address of the URL; empty when it has none */
 	static Optional<RequestAddress> addressOf(String start) {
 		int endOfHost = RequestNodeAddress.endOfHost(start);
 		// The fragment of the node is not in the text. This number sign is the one of a value, and it would end the host.
@@ -97,7 +83,6 @@ public final class RequestNodeUrl {
 		return RequestNodeAddress.ofPlainText(start.substring(0, endOfHost));
 	}
 
-	/** @return the scheme, the host and the port that the request goes to */
 	public RequestAddress address() {
 		return address;
 	}
@@ -107,11 +92,6 @@ public final class RequestNodeUrl {
 		return beforeThePath.indexOf(AT) >= 0;
 	}
 
-	/**
-	 * @param name the name of a query parameter, not encoded
-	 * @return {@code true} when the query of the URL has a parameter with this name, also without a value. An external
-	 *         system decodes a name, so {@code start%41t} has the name {@code startAt}. The case of a name is important.
-	 */
 	public boolean hasQueryParameter(String name) {
 		int queryStart = pathAndQuery.indexOf(QUERY_START);
 		int start = queryStart < 0 ? pathAndQuery.length() : queryStart + 1;
@@ -130,13 +110,10 @@ public final class RequestNodeUrl {
 	}
 
 	/**
-	 * @param pathTexts the text of each path parameter, by the name of its {@code :name} part. Each one is encoded as 1
-	 *                  part of a path, so it has no slash and no question mark that divides the URL.
+	 * @param pathTexts the text of each path parameter by its name, already encoded as 1 part of a path. This method
+	 *                  does not encode it: a slash or a question mark in it would change the path or the query.
 	 * @param query     the query parameters, already encoded, for example {@code state=new&page=2}; they come after the
 	 *                  query of the URL. An empty text adds nothing.
-	 * @return the request URL
-	 * @throws IllegalStateException when the request URL does not have the address of this URL; the message shows no part
-	 *                               of the URL
 	 */
 	public URI with(Map<String, String> pathTexts, String query) {
 		StringBuilder url = new StringBuilder(beforeThePath)
@@ -155,9 +132,6 @@ public final class RequestNodeUrl {
 	/**
 	 * The text with each character encoded in UTF-8 that a URL does not permit in its path and its query. Half of a
 	 * surrogate pair has no form in UTF-8. It gives an encoded question mark, which starts no query.
-	 *
-	 * @param maxCharacters the most characters that the encoded text can have; 1 character can become 9
-	 * @throws ItemLimitException when the encoded text has more characters; the work stops before it writes them
 	 */
 	static String withEachCharacterPermitted(String text, long maxCharacters) {
 		refuseAbove(maxCharacters, text.length());
@@ -191,7 +165,6 @@ public final class RequestNodeUrl {
 		}
 	}
 
-	/** @return {@code true} when a URL permits the character at the index; a percent sign only as the start of an escape */
 	private static boolean isPermitted(String text, int i) {
 		char character = text.charAt(i);
 		return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z'
@@ -199,7 +172,6 @@ public final class RequestNodeUrl {
 				|| character == PERCENT && isEscapeSequence(text, i);
 	}
 
-	/** @return {@code true} when 2 hexadecimal digits come after the percent sign at the index */
 	private static boolean isEscapeSequence(String text, int percent) {
 		return percent + 2 < text.length() && HexFormat.isHexDigit(text.charAt(percent + 1))
 				&& HexFormat.isHexDigit(text.charAt(percent + 2));

@@ -5,20 +5,12 @@ import java.util.List;
 /** The result of the change of an OpenCelium user by an admin. */
 sealed interface ChangeResult {
 
-	/**
-	 * Core kept the change.
-	 *
-	 * @param user the user data of the OpenCelium user with the new values
-	 */
+	/** Core kept the change. */
 	record Changed(UserData user) implements ChangeResult {
 
 	}
 
-	/**
-	 * A field of the change breaks a rule. Core changed nothing.
-	 *
-	 * @param errors each field that breaks a rule, in the order email, roles, locked
-	 */
+	/** A field of the change breaks a rule. Core changed nothing. */
 	record Invalid(List<FieldError> errors) implements ChangeResult {
 
 		public Invalid {

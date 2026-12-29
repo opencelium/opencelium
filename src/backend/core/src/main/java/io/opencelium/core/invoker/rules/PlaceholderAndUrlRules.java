@@ -119,10 +119,6 @@ final class PlaceholderAndUrlRules implements RuleSet {
 			}
 		}
 
-		/**
-		 * @param queryText {@code true} for the field that holds the query of a GraphQL body: its value is plain text,
-		 *                  and the fields and the items below it are read as always
-		 */
 		private void field(Field field, boolean queryText) {
 			if (!queryText) {
 				value(field, field.value());

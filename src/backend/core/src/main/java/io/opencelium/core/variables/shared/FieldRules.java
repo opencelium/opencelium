@@ -50,7 +50,6 @@ public final class FieldRules {
 	 * {@code _} and {@code -}. A JSON {@code null} is a missing name, because a global variable always has one.
 	 *
 	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
-	 * @param errors the list that receives the error of a value that breaks a rule
 	 * @return the name; {@code null} when it breaks a rule
 	 */
 	public static String name(Object value, List<FieldError> errors) {
@@ -76,7 +75,6 @@ public final class FieldRules {
 	 * no key with the character U+0000. So a read always gives the value as the body gave it.
 	 *
 	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
-	 * @param errors the list that receives the error of a value that breaks a rule
 	 */
 	public static void value(Object value, List<FieldError> errors) {
 		ValueLimits.firstProblem(value).ifPresent(problem -> refuse(errors, VALUE, problem));
@@ -88,8 +86,6 @@ public final class FieldRules {
 	 * surrogate pair, which the UTF-8 bytes of the secret cannot keep, and it is not {@value #SECRET_MASK}.
 	 *
 	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
-	 * @param secret {@code true} for a secret global variable
-	 * @param errors the list that receives the error of a value that breaks a rule
 	 */
 	public static void value(Object value, boolean secret, List<FieldError> errors) {
 		if (!secret) {
@@ -114,7 +110,6 @@ public final class FieldRules {
 	 * is a Unicode code point. A JSON {@code null} is no description.
 	 *
 	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
-	 * @param errors the list that receives the error of a value that breaks a rule
 	 * @return the description; {@code null} when there is none or when the value breaks a rule
 	 */
 	public static String description(Object value, List<FieldError> errors) {
@@ -137,7 +132,6 @@ public final class FieldRules {
 	 * A boolean: {@code true} for a secret global variable. A JSON {@code null} gives the default {@code false}.
 	 *
 	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
-	 * @param errors the list that receives the error of a value that breaks a rule
 	 * @return if the global variable is secret; nothing when the value breaks a rule, because core then does not know
 	 *         which rules the value and the addresses have
 	 */
@@ -152,12 +146,7 @@ public final class FieldRules {
 		};
 	}
 
-	/**
-	 * Each field of a body that a global variable does not have breaks this rule, also with a JSON {@code null}.
-	 *
-	 * @param fields the names of the fields of a body
-	 * @param errors the list that receives 1 error for each unknown field, in the order of the names
-	 */
+	/** Each field of a body that a global variable does not have breaks this rule, also with a JSON {@code null}. */
 	public static void unknownFields(Set<String> fields, List<FieldError> errors) {
 		fields.stream()
 			.filter(field -> !FIELDS.contains(field))

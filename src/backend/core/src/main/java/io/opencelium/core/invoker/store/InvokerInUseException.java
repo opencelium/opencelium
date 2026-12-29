@@ -14,7 +14,6 @@ public final class InvokerInUseException extends RuntimeException {
 	private final List<String> keys;
 
 	/**
-	 * @param keys the invoker keys of the request that a resource uses, each 1 time, in the order of the request
 	 * @throws IllegalArgumentException when the list is empty, because a refusal without an invoker in use is no refusal
 	 */
 	InvokerInUseException(Collection<String> keys) {
@@ -25,7 +24,6 @@ public final class InvokerInUseException extends RuntimeException {
 		this.keys = List.copyOf(keys);
 	}
 
-	/** @return the invoker keys in use, each 1 time, in the order of the request */
 	public List<String> keys() {
 		return keys;
 	}

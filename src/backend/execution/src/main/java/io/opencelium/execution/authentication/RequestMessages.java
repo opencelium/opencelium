@@ -50,11 +50,7 @@ public final class RequestMessages {
 	private RequestMessages() {
 	}
 
-	/**
-	 * @param request        a request of the run, with the facts that the message can name
-	 * @param timeoutSeconds the time limit of the connector in seconds
-	 * @return the message of the reason of the request; {@code null} for a successful request and for a kept step
-	 */
+	/** @return the message of the reason of the request; {@code null} for a successful request and for a kept step */
 	public static String of(SentRequest request, int timeoutSeconds) {
 		if (request.kept() || request.reason() == null) {
 			return null;
@@ -66,16 +62,11 @@ public final class RequestMessages {
 	 * The message for a failed authentication step of an {@code operation} node. It is the one of {@link #of}, but it never
 	 * names the host: a value of the connector gives the host, and an OpenCelium user who reads the run possibly has no
 	 * access to the connector.
-	 *
-	 * @param step           the failed authentication step
-	 * @param timeoutSeconds the time limit of the connector in seconds
-	 * @return the message of the reason of the step
 	 */
 	public static String ofStepOfANode(SentRequest step, int timeoutSeconds) {
 		return ofAFailed(step, new RequestFacts(null, step.facts().items(), step.facts().paths()), timeoutSeconds);
 	}
 
-	/** @param facts the facts that the message can name */
 	private static String ofAFailed(SentRequest request, RequestFacts facts, int timeoutSeconds) {
 		return cut(causeOf(request.reason(), nameOf(request), request.statusCode(), facts, timeoutSeconds) + " "
 				+ adviceOf(request.reason(), examineValues(request.reason(), facts), EXAMINE_THE_REQUEST));
@@ -85,11 +76,7 @@ public final class RequestMessages {
 	 * The message for a {@code request} node, which has no connector and no invoker. It names only the alias of the node,
 	 * the status code and the time limit. It never names the host, because a value of the run can give the host.
 	 *
-	 * @param alias          the alias of the node
-	 * @param reason         the reason of the failed request
 	 * @param statusCode     the status code of the response; {@code null} when the status line did not come
-	 * @param timeoutSeconds the time limit of the request in seconds
-	 * @return the message of the reason
 	 * @throws IllegalArgumentException for the reasons {@code ERROR_CONDITION} and {@code NO_VALUE}: a {@code request}
 	 *                                  node has no error condition and no value path; and for {@code INCORRECT_VALUE}: a
 	 *                                  value that makes its request incorrect is an error of a field of the node
@@ -112,13 +99,7 @@ public final class RequestMessages {
 	 * The message for the request of an {@code operation} node. It names only the alias of the node, the status code, the
 	 * time limit, the items and the paths. It never names the host, because a value of the workflow can give the host.
 	 *
-	 * @param alias          the alias of the node
-	 * @param reason         the reason of the failed request
 	 * @param statusCode     the status code of the response; {@code null} when the status line did not come
-	 * @param items          the name of each public and protected item that the request needs, in the order of first use
-	 * @param paths          the path of each error condition for the status code, for the reason {@code ERROR_CONDITION}
-	 * @param timeoutSeconds the time limit of the connector in seconds
-	 * @return the message of the reason
 	 */
 	public static String ofOperationNode(String alias, RequestOutcome.Reason reason, Integer statusCode,
 			List<String> items, List<String> paths, int timeoutSeconds) {
@@ -131,8 +112,6 @@ public final class RequestMessages {
 
 	/**
 	 * The message for an {@code operation} node whose error conditions cannot read the response in the limits of the run.
-	 *
-	 * @param alias the alias of the node
 	 */
 	public static String ofUnreadableResponse(String alias) {
 		return cut("The error conditions cannot read the response to the request " + ofTheNode(alias)
@@ -140,20 +119,12 @@ public final class RequestMessages {
 				+ " invoker.");
 	}
 
-	/**
-	 * The message for an {@code operation} node whose pagination cannot read a page in the limits of the run.
-	 *
-	 * @param alias the alias of the node
-	 */
+	/** The message for an {@code operation} node whose pagination cannot read a page in the limits of the run. */
 	public static String ofPageAboveALimit(String alias) {
 		return ofUnreadablePage(alias, "it is above a limit.");
 	}
 
-	/**
-	 * The message for an {@code operation} node whose pagination got a page that is no JSON.
-	 *
-	 * @param alias the alias of the node
-	 */
+	/** The message for an {@code operation} node whose pagination got a page that is no JSON. */
 	public static String ofPageWithoutJson(String alias) {
 		return ofUnreadablePage(alias, "it is not JSON. A list in pages must be JSON.");
 	}
@@ -165,9 +136,6 @@ public final class RequestMessages {
 
 	/**
 	 * The message for an {@code operation} node whose list has a next page after the last page that the run permits.
-	 *
-	 * @param alias    the alias of the node
-	 * @param maxPages the limit of the run for the pages of 1 list
 	 */
 	public static String ofTooManyPages(String alias, int maxPages) {
 		return cut("The list " + ofTheNode(alias) + " has more pages than the limit " + maxPages
@@ -177,8 +145,6 @@ public final class RequestMessages {
 	/**
 	 * The message for an {@code operation} node whose list gives a cursor or a next URL that a request of the list already
 	 * had.
-	 *
-	 * @param alias the alias of the node
 	 */
 	public static String ofARepeatedPage(String alias) {
 		return ofTheNextValue(alias, "gives a next value that a request already used, so its pages would repeat.");
@@ -187,8 +153,6 @@ public final class RequestMessages {
 	/**
 	 * The message for an {@code operation} node whose list gives a next URL that does not go to the address of the first
 	 * request.
-	 *
-	 * @param alias the alias of the node
 	 */
 	public static String ofAnotherNextAddress(String alias) {
 		return ofTheNextValue(alias, "gives a next URL with another address than the first request.");
@@ -197,8 +161,6 @@ public final class RequestMessages {
 	/**
 	 * The message for an {@code operation} node whose list gives a cursor that its place in the request does not accept, or
 	 * a cursor or a next URL that is too long.
-	 *
-	 * @param alias the alias of the node
 	 */
 	public static String ofAnIncorrectNextValue(String alias) {
 		return ofTheNextValue(alias, "gives a next value that a request cannot have.");
@@ -215,8 +177,6 @@ public final class RequestMessages {
 
 	/**
 	 * What occurred. The sentence is the same for a connector test, a {@code request} node and an {@code operation} node.
-	 *
-	 * @param name the name of the request, as the sentence has it after "the request"
 	 */
 	private static String causeOf(RequestOutcome.Reason reason, String name, Integer statusCode, RequestFacts facts,
 			int timeoutSeconds) {
@@ -235,12 +195,7 @@ public final class RequestMessages {
 		};
 	}
 
-	/**
-	 * What the OpenCelium user can examine for a request of a connector.
-	 *
-	 * @param examineItems   the advice for a reason that a value of an item can cause
-	 * @param examineRequest the advice for a response that is too large
-	 */
+	/** What the OpenCelium user can examine for a request of a connector. */
 	private static String adviceOf(RequestOutcome.Reason reason, String examineItems, String examineRequest) {
 		return switch (reason) {
 			case INCORRECT_VALUE, STATUS_CODE, ERROR_CONDITION, NO_VALUE -> examineItems;

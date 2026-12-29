@@ -44,12 +44,6 @@ final class LinkHeaderReader {
 		this.guard = guard;
 	}
 
-	/**
-	 * @param value the value of 1 header {@code Link}
-	 * @param urls  gets the URL of each link by its relation types, as the header has it. A URL that is there stays, so the
-	 *              first link with a relation type counts.
-	 * @param guard the limits of the evaluation, of the thread that calls the method
-	 */
 	static void read(String value, Map<String, Object> urls, EvaluationGuard guard) {
 		new LinkHeaderReader(value, guard).addTo(urls);
 	}
@@ -98,7 +92,6 @@ final class LinkHeaderReader {
 		return accept(QUOTE) ? quotedText() : textUntil("" + PARAMETER_START + LINK_END);
 	}
 
-	/** @return the text up to its closing quote, or up to the end of the header without one */
 	private String quotedText() {
 		StringBuilder text = new StringBuilder();
 		while (hasNext() && !accept(QUOTE)) {
@@ -110,7 +103,6 @@ final class LinkHeaderReader {
 		return text.toString();
 	}
 
-	/** @return the text before the first of these characters, or before the end of the header */
 	private String textUntil(String ends) {
 		int start = next;
 		while (hasNext() && ends.indexOf(value.charAt(next)) < 0) {

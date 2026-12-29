@@ -41,7 +41,6 @@ public enum BodyKind {
 	private static final String TOKEN_SYMBOLS = "!#$%&'+-.^_`|~";
 
 	/**
-	 * @param contentType the text of the attribute {@code contentType} of a body
 	 * @return the kind of the body; empty when the text is no media type of a type and a subtype, has a wildcard, or
 	 *         has a control character
 	 */
@@ -85,18 +84,15 @@ public enum BodyKind {
 		return TEXT;
 	}
 
-	/** @return {@code true} when the characters from the start to the end are the literal, in any case */
 	private static boolean isCaseless(String text, int start, int end, String literal) {
 		return end - start == literal.length() && text.regionMatches(true, start, literal, 0, literal.length());
 	}
 
-	/** @return {@code true} when the characters from the start to the end finish with the suffix, in any case */
 	private static boolean endsCaseless(String text, int start, int end, String suffix) {
 		return end - start >= suffix.length()
 				&& text.regionMatches(true, end - suffix.length(), suffix, 0, suffix.length());
 	}
 
-	/** @return {@code true} when the characters from the start to the end are at least 1, all token characters */
 	private static boolean isToken(String text, int start, int end) {
 		if (start >= end) {
 			return false;
@@ -112,10 +108,6 @@ public enum BodyKind {
 		return true;
 	}
 
-	/**
-	 * @return {@code true} when a character of the text is a control character of Unicode, U+0000 to U+001F or U+007F
-	 *         to U+009F, other than the tab
-	 */
 	private static boolean hasControlCharacter(String text) {
 		for (int i = 0; i < text.length(); i++) {
 			char character = text.charAt(i);
@@ -130,7 +122,6 @@ public enum BodyKind {
 		return character == ' ' || character == '\t';
 	}
 
-	/** @return {@code true} for a letter A to Z or a to z, and for no other character */
 	private static boolean isAsciiLetter(char character) {
 		return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z';
 	}

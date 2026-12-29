@@ -132,7 +132,6 @@ public class GlobalVariableService implements SharedResource {
 
 	private final JsonMapper json;
 
-	/** @param json the JSON writer of the responses, so that a list gives a value in the same form as a read */
 	GlobalVariableService(GlobalVariableRepository variables, GlobalVariableSecrets secrets, UsernameLookup users,
 			ResourceAccess access, GlobalVariableUse use, WorkflowKeyAccess workflowAccess, JsonMapper json) {
 		this.variables = variables;
@@ -148,7 +147,6 @@ public class GlobalVariableService implements SharedResource {
 	 * Makes a new global variable without an ACL entry. For a secret one, the value goes into the secret storage before
 	 * the document that names it, and it is deleted again when the write of the document keeps nothing.
 	 *
-	 * @param owner the OpenCelium user who makes the global variable; its owner
 	 * @param body  the body of the make, not examined yet
 	 * @return what the make did; core keeps nothing for each result other than {@link MakeResult.Made}
 	 * @throws IllegalStateException when the owner is no user of the current tenant; core keeps nothing
@@ -194,11 +192,8 @@ public class GlobalVariableService implements SharedResource {
 	/**
 	 * Reads 1 global variable of the current tenant for an OpenCelium user with an access level on it.
 	 *
-	 * @param reader the OpenCelium user who reads
-	 * @param key    the global variable key
 	 * @return the read form with the revision number; nothing when no global variable of the current tenant has the key
 	 *         and when the reader has no access level on it, so that the caller cannot tell the 2 cases apart
-	 * @throws IllegalStateException when a stored ACL entry of the global variable is unreadable
 	 */
 	Optional<GlobalVariableView> read(UserPrincipal reader, String key) {
 		return readWithLevel(reader, key, AccessLevel.VIEW);
@@ -207,13 +202,8 @@ public class GlobalVariableService implements SharedResource {
 	/**
 	 * Reads 1 global variable of the current tenant for a change, with the revision number that {@link #update} takes.
 	 *
-	 * @param sender the OpenCelium user who changes the global variable
-	 * @param key    the global variable key
 	 * @return the read form before the change; nothing when no global variable of the current tenant has the key and
 	 *         when the sender has no access level on it, so that the caller cannot tell the 2 cases apart
-	 * @throws ResourceAccessDeniedException without a key when the access level of the sender is below
-	 *                                       {@link AccessLevel#EDIT}
-	 * @throws IllegalStateException         when a stored ACL entry of the global variable is unreadable
 	 */
 	public Optional<GlobalVariableView> readForChange(UserPrincipal sender, String key) {
 		return readWithLevel(sender, key, AccessLevel.EDIT);
@@ -229,9 +219,6 @@ public class GlobalVariableService implements SharedResource {
 	 * A new secret goes into the secret storage before the update, and it is deleted again when the update keeps nothing.
 	 * After the update, the service deletes the secret that the global variable does not name any more.
 	 *
-	 * @param sender   the OpenCelium user who changes the global variable
-	 * @param key      the global variable key
-	 * @param revision the revision number that the caller read
 	 * @param fields   the fields after the change, which the caller examined against the global variable with the revision
 	 *                 number, also for the workflows that use it; they keep the stored secret only when the global variable
 	 *                 is secret already
@@ -270,9 +257,7 @@ public class GlobalVariableService implements SharedResource {
 	 * each OpenCelium user. The tenant admin gets this list too, and not each global variable of the tenant, see
 	 * {@link #listAll}. The order is the order of the names, not case-sensitive.
 	 *
-	 * @param reader the OpenCelium user who lists
 	 * @return the entries of the list; empty when the OpenCelium user has no global variable
-	 * @throws IllegalStateException when a stored ACL entry of a global variable of the list is unreadable
 	 */
 	List<GlobalVariableListItem> list(UserPrincipal reader) {
 		List<ListedVariable> found = new ArrayList<>();
@@ -285,9 +270,7 @@ public class GlobalVariableService implements SharedResource {
 	 * entries of {@link #list}. The endpoint lets no other OpenCelium user call it, and the access control would give
 	 * another user no entry for a global variable without an access level.
 	 *
-	 * @param reader the tenant admin who lists
 	 * @return the entries for the global variables of the current tenant; empty when the tenant has none
-	 * @throws IllegalStateException when a stored ACL entry of a global variable of the tenant is unreadable
 	 */
 	List<GlobalVariableListItem> listAll(UserPrincipal reader) {
 		List<ListedVariable> found = new ArrayList<>();
@@ -300,8 +283,6 @@ public class GlobalVariableService implements SharedResource {
 	 * access level {@link AccessLevel#DELETE} on it. The access comes before the use, so that a sender who cannot delete
 	 * the global variable does not learn that a workflow uses it.
 	 *
-	 * @param sender the OpenCelium user who deletes
-	 * @param key    the global variable key
 	 * @return what the delete did; the service deletes nothing for each result other than {@link DeleteResult.Deleted}
 	 * @throws ResourceAccessDeniedException without a key when the access level of the sender is below
 	 *                                       {@link AccessLevel#DELETE}; the service deletes nothing
@@ -331,14 +312,9 @@ public class GlobalVariableService implements SharedResource {
 	 * and it decrypts no secret. A name is case-sensitive. The values of all global variables together can be too large
 	 * for the memory, so the action must keep no value.
 	 *
-	 * @param user        the OpenCelium user whose access level counts
 	 * @param workflowKey the key of the workflow, for the workflow limits; {@code null} for a workflow that has no key yet
-	 * @param names       the names in the workflow; no name makes no query
-	 * @param withValues  {@code true} when the action needs the values; without them, the values stay in the database
 	 * @param action      gets each global variable with 1 of these names; it gets nothing for a name that no global
 	 *                    variable of the current tenant has
-	 * @throws IllegalStateException when a stored ACL entry or a stored value of 1 of these global variables is
-	 *                               unreadable
 	 */
 	public void forEachForCheck(UserPrincipal user, String workflowKey, Set<String> names, boolean withValues,
 			Consumer<GlobalVariableForCheck> action) {
@@ -351,14 +327,9 @@ public class GlobalVariableService implements SharedResource {
 	 * name is case-sensitive. The values of all global variables together can be too large for the memory, so the action
 	 * must limit what it keeps.
 	 *
-	 * @param owner       the owner of the workflow, whose access levels the run uses
-	 * @param workflowKey the key of the workflow, for the workflow limits
-	 * @param names       the names in the workflow; no name makes no query
 	 * @param action      gets each global variable of the current tenant among the names on which the owner has the access
 	 *                    level {@link AccessLevel#EXECUTE} or a higher one and whose workflow limit permits the workflow. It
 	 *                    gets nothing for each other name.
-	 * @throws IllegalStateException when a stored ACL entry or a stored value of 1 of these global variables is
-	 *                               unreadable
 	 */
 	public void forEachForRun(RunOwner owner, String workflowKey, Collection<String> names,
 			Consumer<GlobalVariableForRun> action) {
@@ -406,10 +377,7 @@ public class GlobalVariableService implements SharedResource {
 				.map(level -> viewOf(stored, usernameOf(stored.owner()), level)));
 	}
 
-	/**
-	 * @param level the access level of an OpenCelium user on a global variable; nothing without access
-	 * @return {@code true} when a node of a workflow of the OpenCelium user can name the global variable
-	 */
+	/** @param level the access level of an OpenCelium user on a global variable; nothing without access */
 	private static boolean canUse(Optional<AccessLevel> level) {
 		return level.filter(found -> found.contains(AccessLevel.EXECUTE)).isPresent();
 	}
@@ -474,7 +442,6 @@ public class GlobalVariableService implements SharedResource {
 				stored.revision());
 	}
 
-	/** @return the value as each response shows it: the mask for a secret */
 	private static Object shownValueOf(boolean secret, Object value) {
 		return secret ? FieldRules.SECRET_MASK : value;
 	}
@@ -488,9 +455,7 @@ public class GlobalVariableService implements SharedResource {
 	/**
 	 * An entry of a list before the read of the usernames.
 	 *
-	 * @param fields    the stored global variable without its value and its ACL entries
 	 * @param valueJson the JSON text of the value; {@code null} when it is too large for a list
-	 * @param level     the access level of the OpenCelium user who lists
 	 */
 	private record ListedVariable(GlobalVariableDocument fields, String valueJson, AccessLevel level) {
 

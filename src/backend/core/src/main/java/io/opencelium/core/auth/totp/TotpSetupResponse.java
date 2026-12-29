@@ -4,12 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import io.opencelium.core.secrets.NewTotpSecret;
 
-/**
- * The response to the start of a TOTP setup.
- *
- * @param totpSecret the Base32 text of the TOTP secret
- * @param otpauthUri the otpauth URI of the TOTP secret
- */
+/** The response to the start of a TOTP setup. */
 @Schema(description = "The new TOTP secret of a setup, which core shows 1 time.")
 record TotpSetupResponse(@Schema(description = "The TOTP secret as a Base32 text, for a manual entry in the"
 		+ " authenticator app.") String totpSecret,

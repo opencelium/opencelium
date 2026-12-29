@@ -25,11 +25,7 @@ final class QuickJsCompiler {
 	private QuickJsCompiler() {
 	}
 
-	/**
-	 * The check at a save and the preparation of a run use this method, so they accept the same code.
-	 *
-	 * @param memoryBytes the largest memory of a sandbox
-	 */
+	/** The check at a save and the preparation of a run use this method, so they accept the same code. */
 	static CompileResult compile(String code, List<InputName> inputs, long memoryBytes) {
 		CompileResult function = compiled(ScriptModule.asFunction(code, inputs), code, memoryBytes);
 		if (!(function instanceof CompileResult.Compiled)) {
@@ -39,11 +35,7 @@ final class QuickJsCompiler {
 		return method instanceof CompileResult.Compiled ? function : method;
 	}
 
-	/**
-	 * Compiles a module that is only our own code.
-	 *
-	 * @throws IllegalStateException when QuickJS refuses the module, so it has a defect
-	 */
+	/** Compiles a module that is only our own code. */
 	static byte[] compileOwnModule(String module, long memoryBytes) {
 		if (compiled(module, module, memoryBytes) instanceof CompileResult.Compiled(byte[] bytecode)) {
 			return bytecode;

@@ -33,13 +33,6 @@ final class LoginStrategies {
 
 	private final AuthenticationProvider ldapLoginStrategy;
 
-	/**
-	 * @param userLookup        finds the OpenCelium user of the name of a login
-	 * @param passwordEncoder   compares the password of a login with the password hash of the user
-	 * @param ldapLoginStrategy the LDAP login strategy, for an unknown name and for a user with an LDAP link; the
-	 *                          principal of its authenticated result is the {@link io.opencelium.core.user.LdapUser}
-	 *                          value of the OpenCelium user
-	 */
 	LoginStrategies(DeploymentMode mode, UserDetailsService userLookup, PasswordEncoder passwordEncoder,
 			AuthenticationProvider ldapLoginStrategy) {
 		this.mode = mode;

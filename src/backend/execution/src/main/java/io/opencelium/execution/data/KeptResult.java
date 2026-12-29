@@ -25,7 +25,6 @@ sealed interface KeptResult {
 	 * The value at the definite part of paths with the number of a round. Each answer evaluates the rest of its path from
 	 * this value, and all answers together need 1 parse of a large value.
 	 *
-	 * @param text the JSON text of the value
 	 * @param body the value for the evaluations. The end of its last reader closes it.
 	 */
 	record DefinitePart(JsonText text, KeptBody body) implements KeptResult {
@@ -63,11 +62,7 @@ sealed interface KeptResult {
 
 	}
 
-	/**
-	 * A result for each round of a LOOP.
-	 *
-	 * @param rounds the results in the order of the rounds
-	 */
+	/** A result for each round of a LOOP. */
 	record EachRound(List<KeptResult> rounds) implements KeptResult {
 
 		public EachRound {

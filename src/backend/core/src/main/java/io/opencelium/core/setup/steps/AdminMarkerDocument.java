@@ -8,8 +8,6 @@ import org.springframework.data.mongodb.core.mapping.Document;
  * makes that admin. It is data that the application owns for 1 start, not a configuration value, and it holds no
  * secret. The tenant ID is the document ID, so a tenant has at most 1 marker, also when the wizard writes it with the
  * plain driver before Spring makes any index.
- *
- * @param adminUsername the admin that the next start makes
  */
 @Document(AdminMarkerDocument.COLLECTION)
 public record AdminMarkerDocument(@Id String tenantId, String adminUsername) {

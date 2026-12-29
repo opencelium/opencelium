@@ -24,16 +24,10 @@ public enum TestStatus {
 		this.text = text;
 	}
 
-	/** @return the text of the status in the API and in the stored result, for example {@code auth-failed} */
 	public String text() {
 		return text;
 	}
 
-	/**
-	 * @param text the text of a status as the stored result gives it
-	 * @return the status with the text
-	 * @throws IllegalStateException when no status has the text; the message holds no part of the text
-	 */
 	public static TestStatus of(String text) {
 		for (TestStatus status : values()) {
 			if (status.text.equals(text)) {

@@ -72,21 +72,12 @@ final class ResultReader {
 
 	private final PathLimits limits;
 
-	/**
-	 * @param evaluations evaluates the path of each reference
-	 * @param limits      the limits of an evaluation for the run
-	 */
 	ResultReader(EvaluationThreads evaluations, PathLimits limits) {
 		this.evaluations = evaluations;
 		this.limits = limits;
 	}
 
-	/**
-	 * @param reads    1 reference for each value that the run keeps
-	 * @param response the response of the node that a later node can read; empty when there is none
-	 * @param failed   {@code true} when the request of the node failed
-	 * @return the result for each reference, by the key of the kept value
-	 */
+	/** @param response the response of the node that a later node can read; empty when there is none */
 	Map<DataKey, KeptResult> read(Collection<NodeData> reads, NodeRequest request, Optional<ReceivedResponse> response,
 			boolean failed) {
 		Map<DataKey, KeptResult> results = new HashMap<>();
@@ -97,11 +88,7 @@ final class ResultReader {
 		return results;
 	}
 
-	/**
-	 * @param reads   1 reference for each value that the run keeps
-	 * @param webhook the start data; empty for a run that no webhook started
-	 * @return the result for each reference, by the key of the kept value
-	 */
+	/** @param webhook the start data; empty for a run that no webhook started */
 	Map<DataKey, KeptResult> read(Collection<StartData> reads, Optional<WebhookRequest> webhook) {
 		Map<DataKey, KeptResult> results = new HashMap<>();
 		ReceivedResponse message = webhook
@@ -114,11 +101,6 @@ final class ResultReader {
 		return results;
 	}
 
-	/**
-	 * @param reads  1 reference for each value that the run keeps
-	 * @param result the result of a script node as a JSON text
-	 * @return the result for each reference, by the key of the kept value
-	 */
 	Map<DataKey, KeptResult> read(Collection<ScriptResult> reads, String result) {
 		Map<DataKey, KeptResult> results = new HashMap<>();
 		ReceivedResponse message = ReceivedResponse.withoutStatusCode(JSON, result);
@@ -128,7 +110,6 @@ final class ResultReader {
 		return results;
 	}
 
-	/** @param body the body of the response, for all references of the node */
 	private KeptResult read(NodeData data, NodeRequest request, Optional<ReceivedResponse> response, KeptBody body,
 			boolean failed) {
 		ReferencePath path = data.path();
@@ -150,7 +131,6 @@ final class ResultReader {
 	 *
 	 * @param globalVariables the value of each global variable that is not secret, by its name; a value can be
 	 *                        {@code null}
-	 * @param secretVariables the operation that gives the plaintext of each secret global variable, by its name
 	 */
 	KeptResult read(GlobalParam param, Map<String, ?> globalVariables, Map<String, Supplier<String>> secretVariables) {
 		if (secretVariables.containsKey(param.name())) {
@@ -163,11 +143,9 @@ final class ResultReader {
 	/**
 	 * Gives the value of a secret global variable for 1 answer. It has the limits of a global variable that is not secret.
 	 *
-	 * @param plaintext the operation of the engine
 	 * @param fullPath  the full path of the reference, with the number of the round in each bracket; empty when it is too
 	 *                  long
 	 * @return the value, or the reason why the path gives none; never a {@link JsonText}
-	 * @throws IllegalStateException when the operation fails or gives no text, which is an error of the engine
 	 */
 	PathValue valueInPlaintext(Supplier<String> plaintext, Optional<InvokerPath> fullPath) {
 		String text = textOf(plaintext);
@@ -175,7 +153,6 @@ final class ResultReader {
 	}
 
 	/**
-	 * @param kept what the run has for the reference
 	 * @return the path that gives the value from the kept text, when the run keeps the value at the definite part for the
 	 *         reference or the element of a round, or in the plaintext of a secret global variable; empty when the kept
 	 *         text is the value
@@ -211,10 +188,6 @@ final class ResultReader {
 		};
 	}
 
-	/**
-	 * @param message the headers and the body of the webhook
-	 * @param body    the same body, for all references of the run
-	 */
 	private KeptResult partOf(WebhookRequest webhook, StartPart part, ReferencePath path, ReceivedResponse message,
 			KeptBody body) {
 		return switch (part) {
@@ -250,7 +223,6 @@ final class ResultReader {
 			.orElseGet(PathValue.NoPlace::new));
 	}
 
-	/** @param body the body of the response, for all paths */
 	private KeptResult bodyOf(ReceivedResponse response, KeptBody body, ReferencePath path) {
 		if (response.body().isEmpty()) {
 			return NO_PART;
@@ -303,7 +275,6 @@ final class ResultReader {
 		return !path.indexLoops().isEmpty();
 	}
 
-	/** @return the JSONPath; the path has a number of a round only for the headers, where each number finds the same */
 	private static String withAnyRound(ReferencePath path) {
 		return path.inRound(_ -> 0);
 	}

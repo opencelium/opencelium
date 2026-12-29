@@ -5,12 +5,7 @@ import java.util.List;
 /** The result of the confirmation of the TOTP setup of an OpenCelium user. */
 sealed interface TotpConfirmResult {
 
-	/**
-	 * The TOTP code was correct: the user has TOTP on.
-	 *
-	 * @param recoveryCodes the new recovery codes, each a text of 10 digits, which the caller shows 1 time;
-	 *                      {@link #toString()} does not show them
-	 */
+	/** The TOTP code was correct: the user has TOTP on. */
 	record TurnedOn(List<String> recoveryCodes) implements TotpConfirmResult {
 
 		public TurnedOn {
@@ -27,7 +22,6 @@ sealed interface TotpConfirmResult {
 	/**
 	 * Core refused the confirmation: the user document did not change, and a new try is possible.
 	 *
-	 * @param refusal why core refused it
 	 * @param reason  the reason for the log, with the ID of the OpenCelium user; never a TOTP code, a recovery code or
 	 *                a TOTP secret
 	 */

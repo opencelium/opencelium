@@ -17,10 +17,6 @@ final class XmlFormSize {
 	private XmlFormSize() {
 	}
 
-	/**
-	 * @param invoker the invoker model of a valid file
-	 * @return the number of bytes of the XML form of the invoker
-	 */
 	static long of(Invoker invoker) {
 		ByteCount count = new ByteCount();
 		try {

@@ -34,23 +34,11 @@ final class LoginCodes {
 
 	private final Clock clock;
 
-	/**
-	 * @param encoder the encoder of the login code type; it signs the token
-	 * @param clock   the clock of core
-	 */
 	LoginCodes(JwtEncoder encoder, Clock clock) {
 		this.encoder = encoder;
 		this.clock = clock;
 	}
 
-	/**
-	 * @param userId            the ID of the OpenCelium user of the session
-	 * @param tenantId          the tenant of the session
-	 * @param sessionId         the ID of the session that the login code opens
-	 * @param codeId            the ID of the login code: the session record keeps it until the exchange
-	 * @param loginVerifierHash the SHA-256 hash of the login verifier that the HTTP client gave at the start
-	 * @return the signed login code
-	 */
 	Jwt issue(String userId, TenantId tenantId, String sessionId, String codeId, String loginVerifierHash) {
 		Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
 		JwtClaimsSet claims = JwtClaimsSet.builder()

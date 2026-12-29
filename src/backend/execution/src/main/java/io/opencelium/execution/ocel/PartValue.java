@@ -10,15 +10,10 @@ sealed interface PartValue {
 	 * A value.
 	 *
 	 * @param value  the JSON value as {@link ValueAnswer.Value} describes it, which can be {@code null}
-	 * @param secret {@code true} when the value comes from a value with the secret mark
 	 */
 	record Present(Object value, boolean secret) implements PartValue {
 
-		/**
-		 * Gives the value to a place that does not copy it with its secret mark.
-		 *
-		 * @throws FailedCalculationException when the value has the mark. The error is the same for each content.
-		 */
+		/** Gives the value to a place that does not copy it with its secret mark. */
 		Object valueWithoutSecret(ReadingPlace place) {
 			if (secret) {
 				throw FailedCalculationException.secretNotPermitted(place);
@@ -38,7 +33,6 @@ sealed interface PartValue {
 	 * No value.
 	 *
 	 * @param reason   why the run has no value
-	 * @param position the index of the first character of the reference or of the placeholder
 	 */
 	record Missing(MissingReason reason, int position) implements PartValue {
 

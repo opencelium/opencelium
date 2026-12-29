@@ -54,20 +54,13 @@ public final class TokenSignature {
 
 	private final Clock clock;
 
-	/**
-	 * @param signingKey the signing key of the installation; it is read at each call, and never closed here
-	 * @param clock      the clock of core, for the expiry of a token
-	 */
+	/** @param signingKey the signing key of the installation; it is read at each call, and never closed here */
 	TokenSignature(Supplier<SigningKey> signingKey, Clock clock) {
 		this.signingKey = signingKey;
 		this.clock = clock;
 	}
 
-	/**
-	 * The encoder of 1 token type. The caller gives the claims only: the encoder writes the header.
-	 *
-	 * @param type the value of the header {@code typ}, for example {@code oc-session+jwt}
-	 */
+	/** The encoder of 1 token type. The caller gives the claims only: the encoder writes the header. */
 	public JwtEncoder encoder(String type) {
 		JOSEObjectType tokenType = new JOSEObjectType(type);
 		return parameters -> {
@@ -88,12 +81,7 @@ public final class TokenSignature {
 		};
 	}
 
-	/**
-	 * The decoder of 1 token type.
-	 *
-	 * @param type   the only value of the header {@code typ} that the decoder accepts
-	 * @param issuer the only value of the claim {@code iss} that the decoder accepts
-	 */
+	/** The decoder of 1 token type. */
 	public JwtDecoder decoder(String type, String issuer) {
 		var processor = new DefaultJWTProcessor<SecurityContext>();
 		processor.setJWSTypeVerifier(new DefaultJOSEObjectTypeVerifier<>(new JOSEObjectType(type)));

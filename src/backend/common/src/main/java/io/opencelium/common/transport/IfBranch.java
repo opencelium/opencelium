@@ -23,10 +23,7 @@ public enum IfBranch {
 		return text;
 	}
 
-	/**
-	 * @param text the name of a branch, for example {@code then}; the comparison is exact
-	 * @return the branch with the name; empty when no branch has it
-	 */
+	/** @return the branch with the name; empty when no branch has it */
 	public static Optional<IfBranch> of(String text) {
 		return Arrays.stream(values()).filter(branch -> branch.text.equals(text)).findFirst();
 	}

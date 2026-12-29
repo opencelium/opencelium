@@ -4,12 +4,7 @@ import java.util.List;
 
 import org.springframework.modulith.NamedInterface;
 
-/**
- * The workflows that use a global variable, as 1 OpenCelium user sees them.
- *
- * @param readable each such workflow that the OpenCelium user can read
- * @param hidden   the number of the other ones
- */
+/** The workflows that use a global variable, as 1 OpenCelium user sees them. */
 @NamedInterface(name = "in-use", propagate = false)
 public record UsingWorkflows(List<UsingWorkflow> readable, int hidden) {
 
@@ -20,7 +15,6 @@ public record UsingWorkflows(List<UsingWorkflow> readable, int hidden) {
 		readable = List.copyOf(readable);
 	}
 
-	/** @return {@code true} when no workflow uses the global variable */
 	public boolean isEmpty() {
 		return readable.isEmpty() && hidden == 0;
 	}

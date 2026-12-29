@@ -27,7 +27,6 @@ import io.opencelium.core.user.UserAccount;
  * @param email     the email of the user in lower case, or {@code null} when the user has none. The constructor
  *                  turns each email into lower case, so that each writer keeps it in the form that a login compares
  *                  without a difference between upper case and lower case.
- * @param locked    login refused
  * @param oidcLinks the accounts at an IdP that log in as this user; none for a user that logs in with a password
  *                  only. A pair of issuer and subject is the link of 1 user of the tenant ({@link UserIndexes}).
  * @param totp      the TOTP second factor of the user, or {@code null} when the user has no TOTP data
@@ -217,23 +216,12 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 				link, accountTotp);
 	}
 
-	/**
-	 * The account of a person at an IdP: the claims {@code iss} and {@code sub} of its ID tokens.
-	 *
-	 * @param issuer  the issuer URL of the IdP
-	 * @param subject the account of the person at the IdP
-	 */
+	/** The account of a person at an IdP: the claims {@code iss} and {@code sub} of its ID tokens. */
 	public record OidcLink(String issuer, String subject) {
 
 	}
 
-	/**
-	 * The account of a person in 1 LDAP directory of the installation.
-	 *
-	 * @param directoryId the ID of the LDAP configuration of the LDAP directory that holds the LDAP account
-	 * @param dn          the DN of the LDAP account; the constructor turns it into the form of {@link #standardDn}
-	 * @throws IllegalArgumentException when the DN is not a valid DN
-	 */
+	/** The account of a person in 1 LDAP directory of the installation. */
 	public record LdapLink(String directoryId, String dn) {
 
 		public LdapLink {
@@ -251,8 +239,6 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 	/**
 	 * The TOTP second factor of a user. It holds secret references, never a TOTP secret and never a recovery code.
 	 *
-	 * @param state         the state of the TOTP second factor
-	 * @param secret        the secret reference of the TOTP secret, a secret of the tenant of the user
 	 * @param recoveryCodes the secret references of the recovery codes that are still unused, each a secret of the
 	 *                      tenant of the user; empty while the setup is not confirmed
 	 * @param lastTimeStep  the time step of the newest TOTP code that core accepted, so that core accepts no TOTP

@@ -19,14 +19,11 @@ sealed interface PageSequence {
 	 */
 	int MAX_CHARACTERS = 65_536;
 
-	/** @return the number of the array elements of the list that are before the first page */
 	default long elementsBeforeTheFirstPage() {
 		return 0;
 	}
 
 	/**
-	 * @param page the next page, which has an array element, and which {@code more} and {@code total} do not make the last
-	 *             one
 	 * @return what the page gives for the next request; empty when the page is the last one, because it gives no next value
 	 */
 	Optional<PageResult> after(PageReading.Read page);
@@ -38,7 +35,6 @@ sealed interface PageSequence {
 
 		private long offset;
 
-		/** @param start the offset of the first page */
 		ByOffset(long start) {
 			this.start = start;
 			this.offset = start;
@@ -62,7 +58,6 @@ sealed interface PageSequence {
 
 		private long number;
 
-		/** @param start the number of the first page */
 		ByPageNumber(long start) {
 			this.number = start;
 		}
@@ -111,7 +106,6 @@ sealed interface PageSequence {
 		/** The URL of the request that gave the next page. */
 		private URI url;
 
-		/** @param first the URL of the request of the first page */
 		ByUrl(URI first) {
 			this.url = first;
 			used.add(withoutTheAddress(first));

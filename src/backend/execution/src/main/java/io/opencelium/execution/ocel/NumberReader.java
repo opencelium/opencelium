@@ -32,15 +32,7 @@ final class NumberReader {
 	private NumberReader() {
 	}
 
-	/**
-	 * Reads a value for an operator or a function that reads a number.
-	 *
-	 * @param value the JSON value, as {@link ValueAnswer.Value} describes it
-	 * @param place the place that reads the value
-	 * @param meter counts the characters that the read of a text reads
-	 * @throws FailedCalculationException when the value is no number and no text with a number, or when its text has too
-	 *                                    many digits
-	 */
+	/** Reads a value for an operator or a function that reads a number. */
 	static BigDecimal numberOf(Object value, ReadingPlace place, CalculationMeter meter) {
 		return switch (value) {
 			case Number number -> exactOf(number);
@@ -54,7 +46,6 @@ final class NumberReader {
 		};
 	}
 
-	/** @return the number with each of its digits; a run gives numbers of different Java types */
 	static BigDecimal exactOf(Number number) {
 		return switch (number) {
 			case BigDecimal decimal -> decimal;
@@ -64,12 +55,7 @@ final class NumberReader {
 		};
 	}
 
-	/**
-	 * Reads the number in a text. The count of the digits comes before the read of the number, which it limits.
-	 *
-	 * @param place the place that reads the text, for the error of the time limit in a large text
-	 * @param meter counts each character that the search for the form of a number reads
-	 */
+	/** Reads the number in a text. The count of the digits comes before the read of the number, which it limits. */
 	static TextNumber read(String text, ReadingPlace place, CalculationMeter meter) {
 		Matcher form = JSON_NUMBER.matcher(meter.withSteps(text, place.position()));
 		if (!form.matches()) {

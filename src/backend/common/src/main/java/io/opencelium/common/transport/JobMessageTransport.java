@@ -18,8 +18,6 @@ public interface JobMessageTransport {
 	 * Gives the stop of 1 run by an OpenCelium user to the engine that has the run. The call does not wait for the end of the
 	 * run, which the engine reports through {@link RunReports}. A stop of a run that no engine has, or not any more, has no
 	 * effect.
-	 *
-	 * @param run the run ID of a job message that {@link #send} got before
 	 */
 	void stop(String run);
 

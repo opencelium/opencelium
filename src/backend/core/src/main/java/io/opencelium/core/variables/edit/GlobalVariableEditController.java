@@ -91,7 +91,6 @@ class GlobalVariableEditController {
 	 * @param ifMatch   the header {@code If-Match}; {@code null} for a request without it
 	 * @param mediaType the media type of the body; {@code null} for a request without it
 	 * @param body      the body of the request, which the service reads only after the access and the revision number
-	 * @throws IOException when the connection to the HTTP client fails during the read of the body
 	 */
 	@PatchMapping(KEY_PATH)
 	@Operation(summary = "Change a global variable",
@@ -214,13 +213,6 @@ class GlobalVariableEditController {
 	/**
 	 * The form of the body of a change in the OpenAPI document; the endpoint reads the body as a map, so that it can
 	 * tell a field with {@code null} from a field that the body does not have.
-	 *
-	 * @param name        the new name
-	 * @param value       the new value
-	 * @param description the new description
-	 * @param workflows   the workflow keys of the new workflow limit
-	 * @param secret      {@code true} to make the global variable secret
-	 * @param addresses   the new addresses of the secret
 	 */
 	@Schema(name = "GlobalVariableChange", description = "The fields of a global variable that change, 1 or more. A"
 			+ " field that is not in the body stays as it is. The body has no other field.")

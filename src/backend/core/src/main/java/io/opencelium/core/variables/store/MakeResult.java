@@ -8,20 +8,12 @@ import io.opencelium.core.variables.shared.GlobalVariableView;
 /** The result of the make of a global variable. Core keeps nothing for each result other than {@link Made}. */
 sealed interface MakeResult {
 
-	/**
-	 * Core kept the new global variable.
-	 *
-	 * @param variable the read form of the new global variable for its owner
-	 */
+	/** Core kept the new global variable. */
 	record Made(GlobalVariableView variable) implements MakeResult {
 
 	}
 
-	/**
-	 * A field of the body breaks a rule.
-	 *
-	 * @param errors 1 error for each field that breaks a rule
-	 */
+	/** A field of the body breaks a rule. */
 	record Invalid(List<FieldError> errors) implements MakeResult {
 
 		public Invalid {

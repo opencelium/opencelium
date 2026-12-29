@@ -55,7 +55,6 @@ final class ResponseRules implements RuleSet {
 		}
 	}
 
-	/** @return {@code true} for a code from 100 to 599, a range from 1XX to 5XX, and {@code default} */
 	private static boolean isStatus(String status) {
 		if (DEFAULT.equals(status)) {
 			return true;
@@ -67,10 +66,6 @@ final class ResponseRules implements RuleSet {
 				|| status.regionMatches(1, RANGE_END, 0, RANGE_END.length());
 	}
 
-	/**
-	 * @param status a correct status
-	 * @return {@code true} for {@code default} and for a success status: a code from 200 to 299 and {@code 2XX}
-	 */
 	private static boolean permitsErrorConditions(String status) {
 		return DEFAULT.equals(status) || status.charAt(0) == '2';
 	}

@@ -28,11 +28,6 @@ final class LoginLookup implements UserDetailsService {
 		this.users = users;
 	}
 
-	/**
-	 * @throws UsernameNotFoundException when no user of the current tenant has this name
-	 * @throws IllegalStateException     when the stored user is damaged: it lacks fields or has fields of the wrong
-	 *                                   type
-	 */
 	@Override
 	public UserDetails loadUserByUsername(String name) {
 		try {

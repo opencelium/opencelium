@@ -24,9 +24,6 @@ public sealed interface RunConnector {
 	 *
 	 * @param data          the data of the connector for the engine, without a ciphertext: the 3 last components name what
 	 *                      the caller must encrypt for it
-	 * @param operations    the pagination and the error conditions of each operation that a node with this connector names,
-	 *                      by operation ID; no operation without one of these 2
-	 * @param secrets       the secret reference of each protected item whose value is in the secret storage, by item name
 	 * @param secretTexts   the value of each protected item that core keeps as a text, by item name: the item was public
 	 *                      when the connector got the value, and the value is a secret now
 	 * @param proxyPassword the secret reference of the password of the proxy in the data; {@code null} for none
@@ -85,7 +82,6 @@ public sealed interface RunConnector {
 		/**
 		 * Limits the names, because an invoker can have very many items.
 		 *
-		 * @param maxCharacters the most characters that the names can have together
 		 * @return the same result with only the first names: the first name that does not fit ends the list, so a very
 		 *         long name can give an empty list
 		 */

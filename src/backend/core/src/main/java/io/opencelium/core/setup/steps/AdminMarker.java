@@ -40,10 +40,6 @@ public final class AdminMarker implements PlannedAction {
 	/** The marker that this one took the place of; null when there was none. */
 	private Document replaced;
 
-	/**
-	 * @param connection    the database that the MongoDB step chose
-	 * @param adminUsername the username of the admin that the start makes
-	 */
 	public AdminMarker(MongoConnection connection, String adminUsername) {
 		this.connection = Objects.requireNonNull(connection, "connection");
 		this.adminUsername = Objects.requireNonNull(adminUsername, "adminUsername");

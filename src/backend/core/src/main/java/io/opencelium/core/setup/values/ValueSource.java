@@ -38,17 +38,12 @@ public final class ValueSource {
 	 * No value from the environment.
 	 *
 	 * @param file           the setup file, for the messages; empty when none was given
-	 * @param batch never ask: {@code --batch}, or no terminal
 	 */
 	public ValueSource(SetupValues values, Optional<Path> file, boolean batch) {
 		this(values, file, batch, EnvironmentSnapshot.NONE);
 	}
 
-	/**
-	 * @param file        the setup file, for the messages; empty when none was given
-	 * @param batch       never ask: {@code --batch}, or no terminal
-	 * @param environment the bootstrap values of the environment variables; they come before the setup file
-	 */
+	/** @param file        the setup file, for the messages; empty when none was given */
 	public ValueSource(SetupValues values, Optional<Path> file, boolean batch, EnvironmentSnapshot environment) {
 		this.values = Objects.requireNonNull(values, "values");
 		this.file = Objects.requireNonNull(file, "file");
@@ -68,9 +63,6 @@ public final class ValueSource {
 	/**
 	 * The value of a question: from the environment, else from the file, else from the prompter. The validator is
 	 * the one the prompt would use. A value from both the environment and the file must be the same text.
-	 *
-	 * @throws SetupFailedException when the value from the environment or from the file is rejected by the
-	 *                              validator, when the two differ, or when the value is absent in batch mode
 	 */
 	public String text(Question question, Function<String, Optional<String>> validator, Prompter prompter) {
 		return text(question, validator, Function.identity(), prompter);
@@ -80,12 +72,6 @@ public final class ValueSource {
 	 * The value of a question: from the environment, else from the file, else from the prompter. The validator is
 	 * the one the prompt would use. The environment gives a value when the key of the question names a bootstrap
 	 * property and a variable gives that property.
-	 *
-	 * @param value the value of a text that the validator accepts, for example the port as a number or a path as an
-	 *              absolute path; the setup file and the environment agree when they give equal values
-	 * @throws SetupFailedException when the value from the environment or from the file is rejected by the
-	 *                              validator, when the two give different values, or when the value is absent in
-	 *                              batch mode
 	 */
 	public String text(Question question, Function<String, Optional<String>> validator, Function<String, ?> value,
 			Prompter prompter) {
@@ -136,7 +122,6 @@ public final class ValueSource {
 	 * The stop for a value of the environment that the start would not accept. The setup does not ask again, because
 	 * each start reads the variable.
 	 *
-	 * @param variables the variable, or the variables that give the value together
 	 * @param problem   why the value is bad, without a quote of a secret
 	 */
 	public static SetupFailedException badVariable(List<String> variables, String problem) {
@@ -179,8 +164,6 @@ public final class ValueSource {
 	 *
 	 * @param shown how the value is printed, for example without the password that it holds
 	 * @return empty when the file does not have the value and a terminal can ask it
-	 * @throws SetupFailedException when the file's value is rejected by the validator, or when the value is absent
-	 *                              in batch mode
 	 */
 	public Optional<String> given(Question question, Function<String, Optional<String>> validator,
 			UnaryOperator<String> shown, Prompter prompter) {

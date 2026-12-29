@@ -8,11 +8,7 @@ import java.util.Objects;
  */
 public sealed interface AclSubject {
 
-	/**
-	 * 1 OpenCelium user.
-	 *
-	 * @param userId the ID of the OpenCelium user
-	 */
+	/** 1 OpenCelium user. */
 	record User(String userId) implements AclSubject {
 
 		public User {

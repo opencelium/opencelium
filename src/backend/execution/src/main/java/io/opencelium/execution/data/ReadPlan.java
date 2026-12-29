@@ -54,22 +54,11 @@ final class ReadPlan {
 
 	private final Map<String, Set<DataKey>> readsOfRounds = new HashMap<>();
 
-	/**
-	 * @param order      the order of the workflow
-	 * @param references the references of each node, by the alias of the node; a node can have 1 reference 2 times. Each
-	 *                   reference follows the rule for the reader, which the check of the workflow examined.
-	 * @throws IllegalArgumentException when the order does not name a node of the references
-	 */
 	ReadPlan(List<OrderEntry> order, Map<String, List<WorkflowReference>> references) {
 		addLoops(order, List.of());
 		references.forEach((reader, ofReader) -> ofReader.forEach(reference -> add(reader, reference)));
 	}
 
-	/**
-	 * @param alias the alias of a node
-	 * @return the alias of each LOOP around the node, from the outer LOOP to the inner LOOP
-	 * @throws IllegalArgumentException when the order does not name the node
-	 */
 	List<String> loopsAround(String alias) {
 		List<String> loops = loopsAround.get(alias);
 		if (loops == null) {
@@ -78,61 +67,42 @@ final class ReadPlan {
 		return loops;
 	}
 
-	/**
-	 * @param loop   the alias of a LOOP around the reader
-	 * @param reader the alias of a node
-	 * @param rounds the current rounds of the node
-	 * @return the number of the current round of the LOOP
-	 */
 	int roundOf(String loop, String reader, List<Integer> rounds) {
 		return rounds.get(loopsAround(reader).indexOf(loop));
 	}
 
-	/** @return {@code true} when the start of the run named the reference for the node */
 	boolean names(String reader, WorkflowReference reference) {
 		return dataOfReader.getOrDefault(reader, Set.of()).contains(DataKey.of(reference));
 	}
 
-	/**
-	 * @param key the key of the kept value for a reference that the start of the run named; the reference is to the result
-	 *            of a node, to the start data or to a global variable
-	 * @return the read of the value
-	 */
 	NodeRead readOf(DataKey key) {
 		return reads.get(key);
 	}
 
-	/** @return 1 reference for each value that the run keeps of the request and of the response of the node */
 	Collection<NodeData> resultsOfNode(String alias) {
 		return Collections.unmodifiableCollection(resultsOfNode.getOrDefault(alias, Map.of()).values());
 	}
 
-	/** @return 1 reference for each value that the run keeps of the result of the script node */
 	Collection<ScriptResult> resultsOfScript(String alias) {
 		return Collections.unmodifiableCollection(resultsOfScript.getOrDefault(alias, Map.of()).values());
 	}
 
-	/** @return 1 reference for each value that the run keeps of the start data */
 	Collection<StartData> startData() {
 		return Collections.unmodifiableCollection(startData.values());
 	}
 
-	/** @return 1 reference for each value that the run keeps of a global variable */
 	Collection<GlobalParam> globalVariables() {
 		return Collections.unmodifiableCollection(globalVariables.values());
 	}
 
-	/** @return the reads of the node that end with the node in its round */
 	List<NodeRead> readsUntilNode(String reader) {
 		return readsIn(readsUntilNode, reader);
 	}
 
-	/** @return the reads of the nodes in the LOOP that end with the LOOP: the values are from outside the LOOP */
 	List<NodeRead> readsUntilLoop(String loop) {
 		return readsIn(readsUntilLoop, loop);
 	}
 
-	/** @return the reads that select a round of the LOOP */
 	List<NodeRead> readsOfRounds(String loop) {
 		return readsIn(readsOfRounds, loop);
 	}
@@ -188,10 +158,6 @@ final class ReadPlan {
 		}
 	}
 
-	/**
-	 * @param alias  the alias of the node with the value
-	 * @param rounds the round selectors of the reference, 1 for each LOOP around the node that is not around the reader
-	 */
 	private void addReadOfNode(String reader, DataKey key, String alias, List<RoundSelector> rounds) {
 		List<String> ofNode = loopsAround(alias);
 		int commonLoops = ofNode.size() - rounds.size();
@@ -199,7 +165,6 @@ final class ReadPlan {
 		addRead(reader, new NodeRead(key, rounds, commonLoops, 1));
 	}
 
-	/** @param read the read with 1 end, which is the end of this reader or of a LOOP around it */
 	private void addRead(String reader, NodeRead read) {
 		List<String> ofReader = loopsAround(reader);
 		boolean isAnEnd = ofReader.size() == read.commonLoops() ? add(readsUntilNode, reader, read.key())
@@ -209,7 +174,6 @@ final class ReadPlan {
 		}
 	}
 
-	/** @return {@code false} when the node or the LOOP has the key already */
 	private static boolean add(Map<String, Set<DataKey>> keys, String alias, DataKey key) {
 		return keys.computeIfAbsent(alias, _ -> new HashSet<>()).add(key);
 	}

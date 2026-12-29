@@ -12,12 +12,10 @@ final class RequestText extends Writer {
 
 	private final RequestBytes size;
 
-	/** @param size counts the bytes of the request, also of its other parts */
 	RequestText(RequestBytes size) {
 		this.size = size;
 	}
 
-	/** @throws RequestSizeException when the request is too large with this piece */
 	@Override
 	public RequestText append(CharSequence piece) {
 		size.add(piece);
@@ -25,7 +23,6 @@ final class RequestText extends Writer {
 		return this;
 	}
 
-	/** @throws RequestSizeException when the request is too large with this character */
 	@Override
 	public RequestText append(char character) {
 		size.add(character);
@@ -33,13 +30,11 @@ final class RequestText extends Writer {
 		return this;
 	}
 
-	/** @throws RequestSizeException when the request is too large with this character */
 	RequestText appendCodePoint(int codePoint) {
 		return Character.isBmpCodePoint(codePoint) ? append((char) codePoint)
 				: append(Character.highSurrogate(codePoint)).append(Character.lowSurrogate(codePoint));
 	}
 
-	/** @throws RequestSizeException when the request is too large with these characters */
 	@Override
 	public void write(char[] characters, int offset, int length) {
 		size.add(characters, offset, length);
@@ -56,7 +51,6 @@ final class RequestText extends Writer {
 		// The text stays, and nothing else is open.
 	}
 
-	/** @return the text with each piece until now */
 	String text() {
 		return text.toString();
 	}

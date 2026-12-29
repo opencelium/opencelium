@@ -16,19 +16,10 @@ public final class ElementPaths {
 	private ElementPaths() {
 	}
 
-	/** @return the path of the attribute of the element with the path */
 	public static String attribute(String elementPath, String attributeName) {
 		return elementPath + "/@" + attributeName;
 	}
 
-	/**
-	 * @param parentPath the path of the parent element
-	 * @param childName  the name of the child element
-	 * @param repeats    {@code true} when the format permits more than 1 child element with this name in the parent
-	 * @param position   the position of the child among the child elements with its name, from 1; used only when the
-	 *                   child element repeats
-	 * @return the path of the child element
-	 */
 	public static String child(String parentPath, String childName, boolean repeats, int position) {
 		return repeats ? parentPath + "/" + childName + "[" + position + "]" : parentPath + "/" + childName;
 	}
@@ -40,11 +31,6 @@ public final class ElementPaths {
 	 * and it writes the paths of those elements only. The cost is the depth of the element, and for each level the
 	 * logarithm of the number of children and a count of the earlier children with the same name. The description of
 	 * each child is the one that its parent gives it, for example the operation in the element {@code authentication}.
-	 *
-	 * @param format the description of the format of the file
-	 * @param root   the root element of the tree
-	 * @param target an element of the tree
-	 * @return the path of the target element
 	 */
 	public static String of(InvokerFormat format, XmlElement root, XmlElement target) {
 		String path = "/" + root.name();
@@ -83,7 +69,6 @@ public final class ElementPaths {
 		return found;
 	}
 
-	/** @return the position, from 1, of the child at the index among the children with the same name */
 	private static int positionAmongSameName(List<XmlElement> children, int index) {
 		String name = children.get(index).name();
 		int position = 0;

@@ -71,17 +71,11 @@ public final class InvokerCheckService {
 	/**
 	 * The limit is read from the database at each call, so a change of the setting applies to the next check. A caller
 	 * must not give {@link #check} a file that is larger.
-	 *
-	 * @return the largest size of 1 invoker file in bytes
 	 */
 	public long maxFileBytes() {
 		return settings.integer(InvokerConfig.MAX_SIZE_MB) * BYTES_PER_MB;
 	}
 
-	/**
-	 * @param file the bytes of 1 invoker file, at most {@link #maxFileBytes()}
-	 * @return the check result of the file
-	 */
 	public CheckResult check(byte[] file) {
 		return switch (parser.read(file)) {
 			case ParsedFile.Refused refused -> CheckResult.invalid(List.of(refused.error()));
@@ -95,9 +89,6 @@ public final class InvokerCheckService {
 	 * depth limit of the XML reader before the structure, then the structure, the rules, and the size limit of the XML
 	 * form of a valid model. A tree that is too deep has the error {@code too-deep} and no other error. The limit is read
 	 * from the database at each call. An element of a JSON form has no line, so the line of an error means nothing.
-	 *
-	 * @param root the root element of the tree
-	 * @return the check result of the tree
 	 */
 	public CheckResult check(XmlElement root) {
 		Optional<CheckError> tooDeep = depth.examine(root);
@@ -143,7 +134,6 @@ public final class InvokerCheckService {
 		return CheckResult.invalid(List.of(CheckError.ofFile(CheckErrorCode.INVOKER_TOO_LARGE)));
 	}
 
-	/** @return the check result of the tree, and its model when its structure is correct */
 	private Examination examination(XmlElement root) {
 		List<CheckError> errors = structure.examine(root);
 		if (!errors.isEmpty()) {
@@ -158,7 +148,6 @@ public final class InvokerCheckService {
 	/**
 	 * The check result of 1 tree.
 	 *
-	 * @param result the check result
 	 * @param model  the invoker model of the tree with its origins; {@code null} when the structure has an error
 	 */
 	private record Examination(CheckResult result, LocatedInvoker model) {

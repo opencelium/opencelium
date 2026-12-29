@@ -35,10 +35,6 @@ final class RuleErrors {
 
 	private long reports;
 
-	/**
-	 * @param model the model whose parts the rule sets report
-	 * @param limit the largest number of errors to keep, at least 1
-	 */
 	RuleErrors(LocatedInvoker model, int limit) {
 		if (limit < 1) {
 			throw new IllegalArgumentException("The limit must be at least 1.");
@@ -48,13 +44,7 @@ final class RuleErrors {
 		this.kept = new PriorityQueue<>(limit + 1, byFileOrder().reversed());
 	}
 
-	/**
-	 * Reports an error of a part as a whole, for example of its text.
-	 *
-	 * @param part a record of the invoker model that the model builder made, found by identity, or
-	 *             {@link LocatedInvoker#OPERATIONS}
-	 * @param code the error code
-	 */
+	/** Reports an error of a part as a whole, for example of its text. */
 	void add(Object part, CheckErrorCode code) {
 		add(part, null, code);
 	}
@@ -62,10 +52,7 @@ final class RuleErrors {
 	/**
 	 * Reports an error of a part, and of 1 attribute of it when the name is given.
 	 *
-	 * @param part      a record of the invoker model that the model builder made, found by identity, or
-	 *                  {@link LocatedInvoker#OPERATIONS}
 	 * @param attribute the name of the attribute that breaks the rule; {@code null} for the part as a whole
-	 * @param code      the error code
 	 */
 	void add(Object part, String attribute, CheckErrorCode code) {
 		Objects.requireNonNull(code, "code");
@@ -80,7 +67,6 @@ final class RuleErrors {
 		kept.add(new Reported(element, attribute, code, sequence));
 	}
 
-	/** @return the kept errors in the order of the file; at most the limit */
 	List<Reported> inFileOrder() {
 		List<Reported> errors = new ArrayList<>(kept);
 		errors.sort(byFileOrder());
@@ -95,10 +81,7 @@ final class RuleErrors {
 	/**
 	 * A reported error: where it is and what it is.
 	 *
-	 * @param element   the element that the part of the model comes from
 	 * @param attribute the name of the attribute that breaks the rule; {@code null} for the element as a whole
-	 * @param code      the error code
-	 * @param sequence  the number of the report among the reports of the file, from 0
 	 */
 	record Reported(XmlElement element, String attribute, CheckErrorCode code, long sequence) {
 

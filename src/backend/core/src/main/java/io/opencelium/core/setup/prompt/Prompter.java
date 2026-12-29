@@ -5,7 +5,6 @@ import java.util.Optional;
 import java.util.SequencedMap;
 import java.util.function.Function;
 
-import io.opencelium.core.setup.exit.SetupCancelledException;
 
 /**
  * The questions the setup wizard asks and the screens it shows, apart from where they go: the console in
@@ -17,28 +16,16 @@ import io.opencelium.core.setup.exit.SetupCancelledException;
  */
 public interface Prompter {
 
-	/**
-	 * A numbered list; the user types a number and Enter, or only Enter for the default.
-	 *
-	 * @return the index of the chosen option in {@code options}
-	 * @throws SetupCancelledException when the user types {@code q} or the input ends
-	 */
+	/** A numbered list; the user types a number and Enter, or only Enter for the default. */
 	int choice(String question, List<Choice> options, int defaultIndex);
 
 	/**
 	 * A free text with the default shown in brackets; Enter takes the default. The validator returns the message to
 	 * print when a value is not acceptable, the default included, and the question is asked again.
-	 *
-	 * @return the accepted value, without surrounding whitespace
-	 * @throws SetupCancelledException when the user types {@code q} or the input ends
 	 */
 	String text(String question, String help, String defaultValue, Function<String, Optional<String>> validator);
 
-	/**
-	 * A yes/no question with the default shown as {@code [Y/n]} or {@code [y/N]}; Enter takes the default.
-	 *
-	 * @throws SetupCancelledException when the user types {@code q} or the input ends
-	 */
+	/** A yes/no question with the default shown as {@code [Y/n]} or {@code [y/N]}; Enter takes the default. */
 	boolean yesNo(String question, String help, boolean defaultYes);
 
 	/**
@@ -47,7 +34,6 @@ public interface Prompter {
 	 * {@code q} and {@code ?}. An empty answer is asked again.
 	 *
 	 * @return the typed text, never empty
-	 * @throws SetupCancelledException when the input ends
 	 */
 	String secret(String question);
 

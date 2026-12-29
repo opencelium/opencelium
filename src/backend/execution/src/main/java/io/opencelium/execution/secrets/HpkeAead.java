@@ -18,12 +18,10 @@ enum HpkeAead {
 		this.keyLength = keyLength;
 	}
 
-	/** @return the number of the algorithm in the standard */
 	byte id() {
 		return id;
 	}
 
-	/** @return the length of the key in bytes */
 	int keyLength() {
 		return keyLength;
 	}

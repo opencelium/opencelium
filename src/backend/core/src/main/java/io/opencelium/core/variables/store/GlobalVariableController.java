@@ -75,11 +75,7 @@ class GlobalVariableController {
 		this.variables = variables;
 	}
 
-	/**
-	 * @param mediaType the media type of the body; {@code null} for a request without it
-	 * @param body      the body of the request, which {@link BodyReader} reads up to its size limit
-	 * @throws IOException when the connection to the HTTP client fails during the read of the body
-	 */
+	/** @param mediaType the media type of the body; {@code null} for a request without it */
 	@MemberOnly
 	@PostMapping(PATH)
 	@Operation(summary = "Make a global variable",
@@ -209,17 +205,13 @@ class GlobalVariableController {
 	 * The JSON form of an entry of the list. Each field is in the entry, also a field with {@code null}, but not a value
 	 * that is too large for a list.
 	 *
-	 * @param key         the global variable key
-	 * @param name        the name
 	 * @param value       the JSON text of the value, which goes into the entry as it is; {@code null} for an entry
 	 *                    without the field
 	 * @param description the description, or {@code null}
 	 * @param workflows   the workflow keys of the workflow limit, or {@code null} when each workflow can use the global
 	 *                    variable
-	 * @param secret      {@code true} for a secret global variable
 	 * @param addresses   the addresses of the secret, or {@code null} for a global variable that is not secret
 	 * @param owner       the username of the owner, or {@code null} when the owner does not exist any more
-	 * @param access      the access level of the OpenCelium user who lists, in lower case
 	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "GlobalVariableListItem", description = "A global variable of the list. Each field is in the entry,"
@@ -263,13 +255,6 @@ class GlobalVariableController {
 	/**
 	 * The form of the body of a make in the OpenAPI document; the endpoint reads the body as a map, so that it can name
 	 * each incorrect field.
-	 *
-	 * @param name        the name
-	 * @param value       the value
-	 * @param description the description
-	 * @param workflows   the workflow keys of the workflow limit
-	 * @param secret      {@code true} for a secret global variable
-	 * @param addresses   the addresses of the secret
 	 */
 	@Schema(name = "GlobalVariableMake", description = "The body of the make of a global variable. The body has no other"
 			+ " field.")

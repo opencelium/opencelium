@@ -32,10 +32,6 @@ record ChangeBody(GlobalVariableBody body) {
 	 * {@code secret} selects the rules of the value and of the addresses, so an incorrect {@code secret} leaves these 2
 	 * fields without an examination. The examination reads no workflow, so the access to the workflow keys is not a part
 	 * of it.
-	 *
-	 * @param current the read form of the global variable before the change
-	 * @return the fields of the global variable after the change, or each field of the body that breaks a rule: first
-	 *         the fields of a global variable, then each other field in the order of the body
 	 */
 	Examined examine(GlobalVariableView current) {
 		Map<String, Object> fields = body.fields();
@@ -57,7 +53,6 @@ record ChangeBody(GlobalVariableBody body) {
 	}
 
 	/**
-	 * @param secret {@code true} when the global variable is secret after the change
 	 * @return the addresses after the change; {@code null} for a global variable that is not secret, and when they break
 	 *         a rule
 	 */
@@ -71,7 +66,6 @@ record ChangeBody(GlobalVariableBody body) {
 	}
 
 	/**
-	 * @param secret    {@code true} when the global variable is secret after the change
 	 * @param addresses the addresses after the change; {@code null} when there is none or when they break a rule
 	 * @return the value after the change; {@code null} for a JSON {@code null}, and for a secret that stays
 	 */
@@ -107,13 +101,11 @@ record ChangeBody(GlobalVariableBody body) {
 		/**
 		 * Each field of the body obeys its rule.
 		 *
-		 * @param name        the name after the change
 		 * @param value       the value after the change, a JSON value; {@code null} for a JSON {@code null}. For a secret
 		 *                    global variable, the text of the new secret, or {@code null} when the stored secret stays
 		 * @param description the description after the change, or {@code null}
 		 * @param workflows   the workflow limit after the change; {@code null} when each workflow can use the global
 		 *                    variable
-		 * @param secret      {@code true} when the global variable is secret after the change
 		 * @param addresses   the addresses after the change, each as {@code scheme://host:port}; {@code null} for a
 		 *                    global variable that is not secret
 		 */
@@ -128,11 +120,7 @@ record ChangeBody(GlobalVariableBody body) {
 
 		}
 
-		/**
-		 * At least 1 field of the body breaks a rule.
-		 *
-		 * @param errors 1 error for each field that breaks a rule
-		 */
+		/** At least 1 field of the body breaks a rule. */
 		record Refused(List<FieldError> errors) implements Examined {
 
 			public Refused {

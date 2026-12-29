@@ -5,21 +5,12 @@ import io.opencelium.core.auth.session.IssuedTokens;
 /** The result of a login with a name and a password. */
 sealed interface LoginResult {
 
-	/**
-	 * The name and the password were correct, and the OpenCelium user has no second factor: a session started.
-	 *
-	 * @param tokens the session JWT and the refresh token of the new session
-	 */
+	/** The name and the password were correct, and the OpenCelium user has no second factor: a session started. */
 	record SessionStarted(IssuedTokens tokens) implements LoginResult {
 
 	}
 
-	/**
-	 * The name and the password were correct, and the OpenCelium user has TOTP on: no session started yet.
-	 *
-	 * @param totpChallenge the TOTP challenge, which the HTTP client gives back with a code at the end of the login;
-	 *                      {@link #toString()} does not show it
-	 */
+	/** The name and the password were correct, and the OpenCelium user has TOTP on: no session started yet. */
 	record TotpRequired(String totpChallenge) implements LoginResult {
 
 		@Override

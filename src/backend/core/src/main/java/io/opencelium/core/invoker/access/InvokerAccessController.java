@@ -118,12 +118,7 @@ class InvokerAccessController {
 		};
 	}
 
-	/**
-	 * The body of the response. Each field is in the body, also {@code owner} when it is {@code null}.
-	 *
-	 * @param owner   the username of the owner
-	 * @param entries the ACL entries
-	 */
+	/** The body of the response. Each field is in the body, also {@code owner} when it is {@code null}. */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "InvokerAccess", description = "The access of an invoker.")
 	record AccessResponse(@Schema(description = "The username of the owner, or null when the owner does not exist any"
@@ -145,10 +140,6 @@ class InvokerAccessController {
 	/**
 	 * An ACL entry in the JSON form: {@code user} is only in the item of an entry for 1 OpenCelium user, and
 	 * {@code everyone} is only in the item of an entry for each OpenCelium user of the tenant.
-	 *
-	 * @param user     the username of the OpenCelium user
-	 * @param everyone {@code true} for an entry for each OpenCelium user of the tenant
-	 * @param level    the access level in lower case
 	 */
 	@Schema(name = "InvokerAccessEntry", description = "An ACL entry: only the field user or only the field everyone,"
 			+ " and the field level.")
@@ -171,13 +162,7 @@ class InvokerAccessController {
 
 	}
 
-	/**
-	 * The form of the body of a change of 1 ACL entry in the OpenAPI document; the share service reads the body.
-	 *
-	 * @param user     the username or the email of 1 OpenCelium user
-	 * @param everyone {@code true} for each OpenCelium user of the tenant
-	 * @param level    the access level
-	 */
+	/** The form of the body of a change of 1 ACL entry in the OpenAPI document; the share service reads the body. */
 	@Schema(name = "InvokerAccessChange", description = "The change of 1 ACL entry.")
 	record AccessForm(
 			@Schema(description = "The username or the email of 1 OpenCelium user of the tenant.") String user,

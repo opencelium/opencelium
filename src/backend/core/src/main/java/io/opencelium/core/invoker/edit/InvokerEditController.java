@@ -283,9 +283,6 @@ class InvokerEditController {
 	 * change, or of the form of its response, is the response {@code change-failed}. Only the refusal of the access
 	 * control, which the result holds, leaves the handling of that error: the access-denied handler of the security
 	 * chain writes its response.
-	 *
-	 * @param changed the JSON form of the changed invoker, or of a part of it, for a result that core kept
-	 * @throws ResourceAccessDeniedException for a change that the access control refused
 	 */
 	private static ResponseEntity<?> answer(ChangeCall change, Function<Invoker, Map<String, Object>> changed) {
 		try {
@@ -299,11 +296,6 @@ class InvokerEditController {
 		}
 	}
 
-	/**
-	 * @param changed the JSON form of the changed invoker, or of a part of it, for a result that core kept
-	 * @throws ResourceAccessDeniedException for a change that the access control refused: the access-denied handler of
-	 *                                       the security chain writes the response
-	 */
 	private static ResponseEntity<?> respond(ChangeResult result, Function<Invoker, Map<String, Object>> changed) {
 		return switch (result) {
 			case ChangeResult.Changed kept -> ResponseEntity.ok()
@@ -424,8 +416,6 @@ class InvokerEditController {
 	 * The JSON form of the changed invoker, or of the changed operation, as the body of a response: the fields of the map
 	 * are the JSON object. It is no bare map, because Spring writes the text form of a body to the log, and the JSON form
 	 * holds the values of the body, which can be credentials.
-	 *
-	 * @param form the fields of the JSON object
 	 */
 	record ChangedForm(@JsonValue Map<String, Object> form) {
 
@@ -439,12 +429,6 @@ class InvokerEditController {
 	/**
 	 * The form of the body of a change of some parts in the OpenAPI document; the endpoint reads the body as a JSON merge
 	 * patch.
-	 *
-	 * @param name        the invoker name
-	 * @param description the description
-	 * @param hint        the hint
-	 * @param license     the license text
-	 * @param tags        the tags
 	 */
 	@Schema(name = "InvokerPatch", description = "The parts of an invoker that change. A field that is not in the body"
 			+ " stays as it is.")
@@ -459,8 +443,6 @@ class InvokerEditController {
 	/**
 	 * The form of the body of a delete of a list in the OpenAPI document; the endpoint reads the body as a
 	 * {@link DeleteRequest}.
-	 *
-	 * @param keys the invoker keys
 	 */
 	@Schema(name = "InvokerDelete", description = "The invokers of a delete.")
 	record DeleteForm(@ArraySchema(minItems = 1, maxItems = InvokerConfig.MAX_DELETE_KEYS,

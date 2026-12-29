@@ -27,26 +27,22 @@ final class OpenRound {
 
 	private final Map<DataKey, SelectedResults> results = new HashMap<>();
 
-	/** @throws IllegalStateException when the reads of the node have ended in this round */
 	void endReads(String reader) {
 		if (!endedReaders.add(reader)) {
 			throw new IllegalStateException("A node ends 1 time in its rounds, and the engine wrote a second end.");
 		}
 	}
 
-	/** @throws IllegalStateException when the reads of the node have ended in this round */
 	void checkOpen(String reader) {
 		if (endedReaders.contains(reader)) {
 			throw new IllegalStateException("The reads of this node have ended.");
 		}
 	}
 
-	/** @param elements the element of each round of the LOOP: a JSON text, or the limit that the text went above */
 	void startLoop(String loop, List<PathValue> elements) {
 		loops.put(loop, new OpenLoop(elements));
 	}
 
-	/** @throws IllegalStateException when the LOOP has no round now */
 	void endLoop(String loop) {
 		loop(loop).deleteRounds();
 		loops.remove(loop);
@@ -60,22 +56,14 @@ final class OpenRound {
 		loops.clear();
 	}
 
-	/**
-	 * @param loop   the alias of a LOOP in this round
-	 * @param number the number of a round of the LOOP
-	 * @return the round
-	 * @throws IllegalStateException when the LOOP does not have the round now
-	 */
 	OpenRound roundOf(String loop, int number) {
 		return loop(loop).round(number);
 	}
 
-	/** @throws IllegalStateException when the LOOP does not have the round now */
 	void endRound(String loop, int number) {
 		loop(loop).endRound(number);
 	}
 
-	/** @throws IllegalStateException when the LOOP does not have the round now */
 	PathValue elementOf(String loop, int number) {
 		return loop(loop).element(number);
 	}
@@ -88,7 +76,6 @@ final class OpenRound {
 		return loop;
 	}
 
-	/** @return the results for the readers of which this is the round of the common LOOPs */
 	SelectedResults resultsOf(NodeRead read) {
 		return results.computeIfAbsent(read.key(), _ -> new SelectedResults(read));
 	}

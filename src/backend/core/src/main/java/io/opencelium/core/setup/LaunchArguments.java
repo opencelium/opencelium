@@ -19,12 +19,8 @@ import io.opencelium.core.setup.exit.SetupFailedException;
  * else is passed on unchanged and in its original order, so {@code --server.port=9091} works as it does with Boot
  * alone. Parsed by hand: a handful of flags does not justify a command line library.
  *
- * @param subcommand      the bare word that selects what runs, when one is given
- * @param setupFile     the path behind {@code --file}, as typed, when the flag is given
- * @param batch           {@code --batch}: never ask a question
  * @param template        {@code --template}: print the template of the setup file and do nothing else
  * @param help            {@code --help}, {@code -h} or {@code help}: print the usage and do nothing else
- * @param springArguments the arguments for Spring Boot, without the setup's own
  */
 public record LaunchArguments(Optional<Subcommand> subcommand, Optional<Path> setupFile, boolean batch,
 		boolean template, boolean help, List<String> springArguments) {
@@ -51,10 +47,6 @@ public record LaunchArguments(Optional<Subcommand> subcommand, Optional<Path> se
 		springArguments = List.copyOf(springArguments);
 	}
 
-	/**
-	 * @throws SetupFailedException with exit code 2 when a bare word is not a known command, or {@code --file}
-	 *                              has no file path
-	 */
 	public static LaunchArguments parse(String... args) {
 		Subcommand subcommand = null;
 		Path setupFile = null;
@@ -102,7 +94,6 @@ public record LaunchArguments(Optional<Subcommand> subcommand, Optional<Path> se
 	 * like a mistyped command.
 	 *
 	 * @param before          the argument before the word; empty when the word is the first one
-	 * @param springArguments the options before the word that go to Spring Boot
 	 */
 	private static String unknownCommand(String word, String before, List<String> springArguments) {
 		String option = before.startsWith("--") && springArguments.contains(before) ? propertyName(before.substring(2))

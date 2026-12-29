@@ -15,7 +15,6 @@ public enum SessionStatus {
 		this.text = text;
 	}
 
-	/** @return the text of the status in the API, for example {@code active} */
 	public String text() {
 		return text;
 	}

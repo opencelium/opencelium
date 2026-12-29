@@ -29,7 +29,6 @@ enum ValueType {
 		this.description = description;
 	}
 
-	/** @param value a JSON value as {@link ValueAnswer.Value} describes it */
 	static ValueType of(Object value) {
 		return switch (value) {
 			case null -> NULL;
@@ -42,12 +41,10 @@ enum ValueType {
 		};
 	}
 
-	/** @return the name of the type in an expression */
 	String text() {
 		return text;
 	}
 
-	/** @return the type in the sentence of an error */
 	String description() {
 		return description;
 	}

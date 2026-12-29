@@ -15,10 +15,6 @@ sealed interface TestRunResult {
 	 * Core has the result of the requests: each authentication step that the test request needs, up to the first that
 	 * failed, and the test request when no step failed. Core did not send a request that a value makes incorrect, so it
 	 * can have a result without a sent request.
-	 *
-	 * @param result the result of the test, with the ID of the authentication step that failed and the message
-	 * @param steps  each request of the test in its order, also each step that a kept value made unnecessary; the last
-	 *               one decides the result
 	 */
 	record Tested(TestResult result, List<TestStep> steps) implements TestRunResult {
 
@@ -38,11 +34,7 @@ sealed interface TestRunResult {
 
 	}
 
-	/**
-	 * A required item of the invoker has no value.
-	 *
-	 * @param items the name of each such item
-	 */
+	/** A required item of the invoker has no value. */
 	record ValuesMissing(List<String> items) implements TestRunResult {
 
 		public ValuesMissing {
@@ -59,8 +51,6 @@ sealed interface TestRunResult {
 	/**
 	 * The address of a request of the test, of the test operation or of a needed authentication step, is not an accepted
 	 * address of the connector.
-	 *
-	 * @param address the address as {@code scheme://host:port}; it holds no secret
 	 */
 	record NewAddress(String address) implements TestRunResult {
 

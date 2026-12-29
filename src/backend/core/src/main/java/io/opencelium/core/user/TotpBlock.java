@@ -13,7 +13,6 @@ import java.time.Instant;
  * <p>
  * The block of a user that never gave a wrong code is {@link #NONE}.
  *
- * @param wrongCodes the number of attempts since the last correct code or the start of the last block
  * @param end        the end of the last block, or {@code null} when no block started
  */
 public record TotpBlock(int wrongCodes, Instant end) {
@@ -35,9 +34,6 @@ public record TotpBlock(int wrongCodes, Instant end) {
 	 * count at the limit gives no attempt and starts a block, with the count 0: the count is at the limit when the
 	 * attempts in flight used the limit, when an admin lowered the limit, or when a request stopped after its attempt,
 	 * and a count that stays at the limit would refuse each later request without an end. Else the attempt counts 1.
-	 *
-	 * @param limit the number of wrong codes that starts the block, 1 or more
-	 * @param at    the instant of the request
 	 */
 	public TotpBlock afterAttempt(int limit, Instant at) {
 		if (isBlockedAt(at)) {
@@ -51,9 +47,6 @@ public record TotpBlock(int wrongCodes, Instant end) {
 	 * request whose attempt reached the limit starts the block, with the count 0; the state of an attempt below the limit
 	 * stays, because its count is already in the state. Thus of wrong codes that run at the same time, only the one with
 	 * the last attempt of the limit starts the block.
-	 *
-	 * @param limit the number of wrong codes that starts the block, 1 or more
-	 * @param at    the instant of the wrong code
 	 */
 	public TotpBlock afterWrongCode(int limit, Instant at) {
 		return wrongCodes >= limit ? startedAt(at) : this;

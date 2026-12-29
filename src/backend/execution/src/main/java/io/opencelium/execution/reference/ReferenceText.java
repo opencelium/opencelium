@@ -32,7 +32,6 @@ final class ReferenceText implements Iterator<Part> {
 	/** The index of the first character that is in no part yet. */
 	private int position;
 
-	/** @param text a text of a node, as {@link WorkflowReference#readText(String)} describes it */
 	ReferenceText(String text) {
 		this.text = text;
 	}
@@ -90,7 +89,6 @@ final class ReferenceText implements Iterator<Part> {
 		return new Text(plain.toString());
 	}
 
-	/** @param inside the index of the first character after the start of the reference */
 	private Part reference(int inside) {
 		int close = closingBrace(text, inside);
 		if (close < 0) {
@@ -101,7 +99,6 @@ final class ReferenceText implements Iterator<Part> {
 		return ReferenceForm.read(text.substring(inside, close)).<Part>map(Found::new).orElseGet(Incorrect::new);
 	}
 
-	/** @param inside the index of the first character after the start of a reference */
 	private static boolean isEscaped(String text, int inside) {
 		return inside < text.length() && text.charAt(inside) == ESCAPE;
 	}
@@ -110,7 +107,6 @@ final class ReferenceText implements Iterator<Part> {
 	 * Finds the brace that closes a reference. An opening brace raises the depth, for example the brace of an index, and
 	 * a closing brace lowers it. A brace in a quoted text of the path does not count.
 	 *
-	 * @param inside the index of the first character after the start of the reference
 	 * @return the index of the closing brace; -1 when the text has none
 	 */
 	private static int closingBrace(String text, int inside) {

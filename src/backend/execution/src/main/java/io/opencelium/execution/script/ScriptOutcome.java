@@ -11,11 +11,7 @@ public sealed interface ScriptOutcome {
 
 	}
 
-	/**
-	 * The script gave a value.
-	 *
-	 * @param json the value as a JSON text
-	 */
+	/** The script gave a value. */
 	record Returned(String json) implements ScriptOutcome {
 
 		/** Without the value: it can be a credential, and a log line shows a record. */
@@ -32,8 +28,6 @@ public sealed interface ScriptOutcome {
 	 * Only the outcome of {@link ScriptRunner} always has a standard name of JavaScript, and a line that the code has or
 	 * none. A script engine can give the name as the code wrote it, and the code can put a value of the run into a name.
 	 *
-	 * @param error the name of the error, for example {@code TypeError}. The script runner gives {@code Error} for each name
-	 *              that is no standard name.
 	 * @param line  the number of the line in the code, from 1; {@code null} when the script engine gives none. The script
 	 *              runner also gives {@code null} for a line that the code does not have.
 	 */
@@ -53,11 +47,8 @@ public sealed interface ScriptOutcome {
 	}
 
 	/**
-	 * The script was above a limit, so the script engine stopped it before its end.
-	 *
-	 * @param limit the limit that stopped the script
-	 * @param value the value of this limit, in the unit of its installation setting: seconds for the time, and MB for the
-	 *              memory
+	 * The script was above a limit, so the script engine stopped it before its end. The value is the limit: in seconds
+	 * for the time, and in MB for the 2 limits of the memory.
 	 */
 	record AboveLimit(Limit limit, int value) implements NoValue {
 

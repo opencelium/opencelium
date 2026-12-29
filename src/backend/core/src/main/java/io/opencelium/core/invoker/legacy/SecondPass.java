@@ -41,9 +41,6 @@ final class SecondPass {
 	}
 
 	/**
-	 * @param conversion a conversion that made an invoker
-	 * @param model      the invoker model of the converted invoker of the conversion, with its origins
-	 * @param rules      the rules of the check
 	 * @return the conversion itself when the first pass left nothing to decide; else a conversion with the warnings of
 	 *         the decisions and the converted invoker without the paginations that break a rule and with the test
 	 *         operation, which is the invoker of the conversion itself when no decision changes it

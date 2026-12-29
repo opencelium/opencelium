@@ -33,8 +33,6 @@ import io.opencelium.execution.script.ScriptOutcome;
  *
  * The cause and the name of a function can hold a word of the code, so the text form of this record does not show the
  * output.
- *
- * @param output the full error output
  */
 record QuickJsErrorText(String output) {
 
@@ -63,11 +61,6 @@ record QuickJsErrorText(String output) {
 	/** The number of lines before the code in the text that QuickJS reads. */
 	private static final int LINES_BEFORE_THE_CODE = 1;
 
-	/**
-	 * @param code the code that QuickJS refused, as the OpenCelium user wrote it
-	 * @return {@link CompileResult.AboveLimit} when the memory was not sufficient; for an output of an unknown form,
-	 *         {@link CompileResult.Incorrect} without a cause
-	 */
 	CompileResult resultFor(String code) {
 		if (output.startsWith(NO_MORE_MEMORY)) {
 			return new CompileResult.AboveLimit();

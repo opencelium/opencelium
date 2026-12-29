@@ -71,17 +71,10 @@ public final class ConnectorSessionService {
 	/**
 	 * Keeps the values that a test got from its authentication steps as the connector session of the connector.
 	 *
-	 * @param sender          the OpenCelium user who tests the connector
-	 * @param tested          the connector as {@link ConnectorService#readForTest} gave it to the test
-	 * @param invokerRevision the revision number of the invoker when the test started
-	 * @param values          the new value of each item, by item name, with the end of its lifetime
 	 * @return the connector session that the write stored; nothing when no connector of the current tenant has the key,
 	 *         the sender has no access level of at least {@code execute} on it now, its revision number is no longer the
 	 *         one that the test read, or another write of the connector session came first: core keeps no value and no
 	 *         new secret then
-	 * @throws IllegalStateException when a secret write fails; the secrets that this call wrote are deleted, and the
-	 *                               connector session stays as it was. Another exception of a write goes on in the same
-	 *                               way.
 	 */
 	public Optional<WrittenSession> keep(UserPrincipal sender, ConnectorForTest tested, long invokerRevision,
 			Map<String, KeptValue> values) {
@@ -129,8 +122,6 @@ public final class ConnectorSessionService {
 	 * another test of the connector kept after this test read the connector. The read decrypts no secret: the reader of
 	 * the kept values does it when it is called.
 	 *
-	 * @param sender the OpenCelium user who tests the connector
-	 * @param tested the connector as {@link ConnectorService#readForTest} gave it to the test
 	 * @return the stored connector session with its reader of the kept values; nothing when no connector of the current
 	 *         tenant has the key, the sender has no access level of at least {@code execute} on it now, or its revision
 	 *         number is no longer the one that the test read
@@ -145,9 +136,6 @@ public final class ConnectorSessionService {
 	 * Ends the connector session that {@link #keep} stored or that {@link #readSession} gave: removes it from the
 	 * connector and deletes its secrets, only while it is still the stored one.
 	 *
-	 * @param sender  the OpenCelium user who tested the connector
-	 * @param key     the connector key
-	 * @param written what {@link #keep} gave, or {@link KeptSession#endToken()}
 	 * @return {@code true} when the connector session is removed and its secrets are deleted; {@code false} when the
 	 *         stored connector session is another one or none: a newer write or a change of the connector has taken the
 	 *         place of the connector session, and that write or change handles its own secrets

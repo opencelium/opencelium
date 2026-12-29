@@ -15,9 +15,6 @@ public final class FilePlan {
 
 	private final List<PlannedAction> actions = new ArrayList<>();
 
-	/**
-	 * @throws IllegalArgumentException when a file with the same path is already planned
-	 */
 	public void add(PlannedFile file) {
 		requireNew(file.path());
 		files.add(file);

@@ -39,10 +39,6 @@ class UserRepository {
 		this.documents = documents;
 	}
 
-	/**
-	 * @return the stored user with its new ID
-	 * @throws IllegalArgumentException when the user is not of the current tenant
-	 */
 	UserDocument insert(UserDocument user) {
 		return documents.insert(user);
 	}
@@ -89,10 +85,6 @@ class UserRepository {
 	 * ended the sessions. The user must also have the email from an admin, an IdP or an LDAP directory: an email that
 	 * the user set itself since the read does not give the link. A link that the user holds already stays once in the
 	 * list.
-	 *
-	 * @param email the email of the user in the form of {@link UserDocument#lowerCaseEmail}
-	 * @return 1 if the user exists, is not locked, has no delete mark, has the email and did not set it itself
-	 * @throws org.springframework.dao.DuplicateKeyException when another user of the tenant has the link
 	 */
 	long addOidcLinkIfUnlocked(String id, String email, UserDocument.OidcLink link) {
 		return documents.update(UserDocument.class,
@@ -116,8 +108,6 @@ class UserRepository {
 	 *
 	 * @param replaced the secret reference of the unconfirmed setup that the caller read, or {@code null} when the user
 	 *                 had no TOTP data
-	 * @param secret   the secret reference of the new TOTP secret
-	 * @return 1 if the user exists, is a local user and has the TOTP data that the caller read, else 0
 	 */
 	long startTotpSetupIfUnchanged(String id, SecretReference replaced, SecretReference secret) {
 		Criteria unchangedTotp = replaced == null ? where(UserDocument.TOTP).is(null)
@@ -140,11 +130,6 @@ class UserRepository {
 	 * the same time, only 1 changes the user, and the TOTP code that the caller accepted belongs to the TOTP secret
 	 * that the user keeps. The update keeps the TOTP secret and writes the recovery codes and the accepted time step
 	 * with the new state.
-	 *
-	 * @param setupSecret   the secret reference of the TOTP secret of the unconfirmed setup that the caller read
-	 * @param recoveryCodes the secret references of the new recovery codes
-	 * @param timeStep      the time step of the TOTP code that the caller accepted
-	 * @return 1 if the user exists and has the unconfirmed setup with that TOTP secret, else 0
 	 */
 	long turnOnTotpIfSetupUnchanged(String id, SecretReference setupSecret, List<SecretReference> recoveryCodes,
 			long timeStep) {
@@ -166,12 +151,6 @@ class UserRepository {
 	 * time, each time step is accepted once. A TOTP code that is not later than the last accepted one is a code that core
 	 * accepted already, a TOTP code of an old TOTP secret cannot pass after the user got a new TOTP secret, and a TOTP
 	 * code cannot pass after a block started since the caller read the user.
-	 *
-	 * @param comparedSecret the secret reference of the TOTP secret that the caller compared the TOTP code with
-	 * @param timeStep       the time step of the TOTP code that the caller accepted
-	 * @param now            the instant of the TOTP code
-	 * @return 1 if the user exists, has TOTP on with the TOTP secret {@code comparedSecret}, had an older last accepted
-	 *         time step and has no TOTP block on at the instant, else 0
 	 */
 	long useTotpTimeStepIfLater(String id, SecretReference comparedSecret, long timeStep, Instant now) {
 		return documents.update(UserDocument.class,
@@ -190,11 +169,6 @@ class UserRepository {
 	 * in 1 conditional update: the user must have TOTP on, the recovery code must still be one of the unused recovery
 	 * codes, and no TOTP block may be on at the instant. Thus of 2 logins with the same recovery code that run at the same
 	 * time, only 1 uses it, and a recovery code cannot pass after a block started since the caller read the user.
-	 *
-	 * @param used the secret reference of the recovery code that the caller compared the code with
-	 * @param now  the instant of the code
-	 * @return 1 if the user exists, has TOTP on, still holds the secret reference and has no TOTP block on at the
-	 *         instant, else 0
 	 */
 	long useRecoveryCodeIfUnused(String id, SecretReference used, Instant now) {
 		return documents.update(UserDocument.class,
@@ -213,12 +187,6 @@ class UserRepository {
 	 * be later than the last accepted one, and no TOTP block may be on at the instant. Thus a TOTP code that core
 	 * accepted before, a TOTP code of an old TOTP secret and a TOTP code after a block started since the caller read the
 	 * user turn off nothing, and of 2 requests at the same time, only 1 changes the user.
-	 *
-	 * @param comparedSecret the secret reference of the TOTP secret that the caller compared the TOTP code with
-	 * @param timeStep       the time step of the TOTP code that the caller accepted
-	 * @param now            the instant of the TOTP code
-	 * @return 1 if the user exists, has TOTP on with the TOTP secret {@code comparedSecret}, had an older last accepted
-	 *         time step and has no TOTP block on at the instant, else 0
 	 */
 	long unsetTotpIfTimeStepLater(String id, SecretReference comparedSecret, long timeStep, Instant now) {
 		return documents.update(UserDocument.class,
@@ -232,12 +200,6 @@ class UserRepository {
 	 * have TOTP on, the TOTP secret must still be the one that the caller read, the recovery code must still be one of the
 	 * unused recovery codes, and no TOTP block may be on at the instant. Thus of 2 requests with the same recovery code,
 	 * or with a recovery code and a TOTP code, that run at the same time, only 1 changes the user.
-	 *
-	 * @param comparedSecret the secret reference of the TOTP secret of the TOTP data that the caller read
-	 * @param used           the secret reference of the recovery code that the caller compared the code with
-	 * @param now            the instant of the code
-	 * @return 1 if the user exists, has TOTP on with the TOTP secret {@code comparedSecret}, still holds the secret
-	 *         reference of the recovery code and has no TOTP block on at the instant, else 0
 	 */
 	long unsetTotpIfRecoveryCodeUnused(String id, SecretReference comparedSecret, SecretReference used, Instant now) {
 		return documents.update(UserDocument.class,
@@ -252,10 +214,6 @@ class UserRepository {
 	 * 1 conditional update. Thus of requests that take an attempt at the same time, each one gets its own count, 1 after
 	 * the other, and only the requests that the limit allows get an attempt. A user document without a TOTP block holds
 	 * the count 0 and no end.
-	 *
-	 * @param read    the TOTP block that the caller read
-	 * @param changed the new TOTP block
-	 * @return 1 if the user exists, has TOTP on and has the TOTP block that the caller read, else 0
 	 */
 	long replaceTotpBlockIfUnchanged(String id, TotpBlock read, TotpBlock changed) {
 		Criteria wrongCodes = where(blockField(UserDocument.BLOCK_WRONG_CODES));
@@ -271,8 +229,6 @@ class UserRepository {
 	 * Replaces the TOTP block of a user that has TOTP on, whatever the TOTP block holds now. It writes the start of a
 	 * block after a wrong code that reached the limit. It can overwrite a newer TOTP block, for example the count 0 of a
 	 * correct code that came in between.
-	 *
-	 * @return 1 if the user exists and has TOTP on, else 0
 	 */
 	long replaceTotpBlock(String id, TotpBlock changed) {
 		return documents.update(UserDocument.class,
@@ -284,8 +240,6 @@ class UserRepository {
 	/**
 	 * Sets the wrong-code count of the TOTP block of a user to 0, in 1 conditional update: the user must have TOTP on and
 	 * no TOTP block may be on at the instant.
-	 *
-	 * @return 1 if the user exists, has TOTP on and has no TOTP block on at the instant, else 0
 	 */
 	long resetWrongCodesIfNoBlock(String id, Instant now) {
 		return documents.update(UserDocument.class,
@@ -331,9 +285,6 @@ class UserRepository {
 	/**
 	 * Puts the delete mark on a user that has none, in 1 conditional update: of 2 deletes of the same user at the same time,
 	 * only 1 puts its mark, and the mark of a delete that stopped stays.
-	 *
-	 * @param senderId the user ID of the OpenCelium user that deletes the user
-	 * @return 1 if the user exists and had no delete mark, else 0
 	 */
 	long putDeleteMark(String id, String senderId) {
 		return documents.update(UserDocument.class, where(UserDocument.ID).is(id).and(UserDocument.DELETE_MARK).is(null),
@@ -343,9 +294,6 @@ class UserRepository {
 	/**
 	 * Sets the delete mark of the user to the sender, whatever the user document holds now, also no mark. A refusal of
 	 * another delete that put its mark earlier then removes nothing, because the mark holds another user ID.
-	 *
-	 * @param senderId the user ID of the OpenCelium user that deletes the user
-	 * @return 1 if the user exists, else 0
 	 */
 	long setDeleteMark(String id, String senderId) {
 		return documents.update(UserDocument.class, where(UserDocument.ID).is(id),
@@ -355,9 +303,6 @@ class UserRepository {
 	/**
 	 * Removes the delete mark that the sender put, in 1 conditional update, and writes no other field: the document is
 	 * the same as before the mark, also with the field order. A mark of another sender stays.
-	 *
-	 * @param senderId the user ID that the mark holds
-	 * @return 1 if the user exists and its delete mark holds this user ID, else 0
 	 */
 	long removeDeleteMark(String id, String senderId) {
 		return documents.update(UserDocument.class,
@@ -374,10 +319,6 @@ class UserRepository {
 	 * Reads only the ID and the username of each user with one of the IDs, in 1 query, so that the other fields of the
 	 * users, for example the password hash, stay in the database. The database compares an ID that is no valid ID of the
 	 * database as a text, so it finds no user for it and raises no error.
-	 *
-	 * @param ids the user IDs
-	 * @return the username of each user among the IDs, by its user ID; an ID without a user of the current tenant has no
-	 *         entry
 	 */
 	Map<String, String> findUsernamesByIds(Collection<String> ids) {
 		Map<String, String> usernames = new HashMap<>();
@@ -391,8 +332,6 @@ class UserRepository {
 	/**
 	 * Reads only the ID and the username of each user of the current tenant, in 1 query, so that the other fields of
 	 * the users, for example the password hash and the email, stay in the database.
-	 *
-	 * @return the user ID and the username of each user of the current tenant, in no defined order
 	 */
 	List<NamedUser> findAllNamed() {
 		List<NamedUser> users = new ArrayList<>();
@@ -409,8 +348,6 @@ class UserRepository {
 	 * in the database. A username and an email are each unique in a tenant, so the result has the ID of 1 user, or the
 	 * IDs of 2 users when the username of 1 user is the email of another.
 	 *
-	 * @param username the text that a user has as its username
-	 * @param email    the text that a user has as its email, in the form of {@link UserDocument#lowerCaseEmail}
 	 * @return the user IDs of the users of the current tenant that match; empty when no user matches
 	 */
 	Set<String> findIdsByUsernameOrEmail(String username, String email) {
@@ -459,7 +396,6 @@ class UserRepository {
 	 * the email by an admin also clears the mark of an email that the user set itself.
 	 *
 	 * @return the user before the change; nothing when the current tenant has no user with this ID
-	 * @throws org.springframework.dao.DuplicateKeyException when another user of the tenant has the new email
 	 */
 	Optional<UserDocument> changeFields(String id, UserChange change) {
 		Update update = new Update();
@@ -500,10 +436,6 @@ class UserRepository {
 	 * with the mark of an email that the user set itself when the change wrote the email:
 	 * each of these fields must still hold the value that the change wrote. A field that another write changed since then
 	 * keeps that write, and so does the document as a whole, because the condition then does not match.
-	 *
-	 * @param written the change that the caller wrote
-	 * @param before  the user as it was before that write
-	 * @return 1 if the user still holds each value that the change wrote, else 0
 	 */
 	long restoreFieldsIfUnchanged(String id, UserChange written, UserDocument before) {
 		List<Criteria> conditions = new ArrayList<>();
@@ -559,7 +491,6 @@ class UserRepository {
 	 * the user stays, in contrast to {@link #setChosenPassword}. The conditional update applies the condition and the
 	 * write in 1 operation of the database, so a user that is not local never gets a password hash.
 	 *
-	 * @param passwordHash the new password hash
 	 * @return the user before the write; nothing when the current tenant has no user with this ID, or the user is not
 	 *         local
 	 */
@@ -575,11 +506,6 @@ class UserRepository {
 	 * that compared the old password cannot write after an admin replaced the password or locked the user since the
 	 * read, and the condition and the write are 1 operation of the database. In contrast to
 	 * {@link #replacePasswordHashIfLocal}, which the reset of an admin uses, it refuses a locked user.
-	 *
-	 * @param comparedHash the password hash that the caller compared the current password with
-	 * @param passwordHash the new password hash
-	 * @return 1 if the current tenant has the user and it is local, not locked and still has the compared password hash,
-	 *         else 0
 	 */
 	long replaceOwnPasswordHash(String id, String comparedHash, String passwordHash) {
 		return documents.update(UserDocument.class, ownAccount(id, comparedHash),
@@ -591,12 +517,6 @@ class UserRepository {
 	 * of {@link #replaceOwnPasswordHash}: the user must still be local, must not be locked, and must still have the
 	 * password hash that the caller compared the current password with. It also marks the email as an email that the user
 	 * set itself, which the email link of an OIDC login does not trust, and it writes no other field.
-	 *
-	 * @param comparedHash the password hash that the caller compared the current password with
-	 * @param email        the new email in the form of {@link UserDocument#lowerCaseEmail}
-	 * @return 1 if the current tenant has the user and it is local, not locked and still has the compared password hash,
-	 *         also when it held the email already, else 0
-	 * @throws org.springframework.dao.DuplicateKeyException when another user of the tenant has the email
 	 */
 	long replaceOwnEmail(String id, String comparedHash, String email) {
 		return documents.update(UserDocument.class, ownAccount(id, comparedHash),

@@ -100,23 +100,12 @@ public final class ExpressionReader {
 		this.patterns = patterns;
 	}
 
-	/**
-	 * Reads 1 expression whose patterns have their limits alone.
-	 *
-	 * @param text the full text of 1 expression, also a text that is not correct
-	 * @return the tree of the expression, or its first error
-	 */
+	/** Reads 1 expression whose patterns have their limits alone. */
 	public static ExpressionResult read(String text) {
 		return read(text, new PatternBudget());
 	}
 
-	/**
-	 * Reads 1 of several expressions whose patterns have their limits together.
-	 *
-	 * @param text   the full text of 1 expression, also a text that is not correct
-	 * @param budget the counter of the patterns, which gets each pattern of the expression
-	 * @return the tree of the expression, or its first error
-	 */
+	/** Reads 1 of several expressions whose patterns have their limits together. */
 	public static ExpressionResult read(String text, PatternBudget budget) {
 		if (text.length() > MAX_CHARACTERS) {
 			return new ExpressionResult.Incorrect(ExpressionError.OUTSIDE_LIMITS, 0);
@@ -143,8 +132,6 @@ public final class ExpressionReader {
 	 * The operators of 1 part have a level that increases from left to right, because each value after an operator takes
 	 * the operators of the earlier levels. So an operator with the level of the operator before it, or with an earlier
 	 * level, cannot follow it without parentheses.
-	 *
-	 * @param lastLevel the last level of an operator of the part; 0 for 1 value without an operator
 	 */
 	private Expression part(int lastLevel) {
 		skipWhiteSpace();
@@ -170,10 +157,6 @@ public final class ExpressionReader {
 		return left;
 	}
 
-	/**
-	 * @param current the operator after the value, which is also {@link #next}
-	 * @param left    the value before the operator
-	 */
 	private Expression partOf(NextOperator current, Expression left) {
 		Operator operator = current.operator();
 		Expression part = switch (operator.form()) {
@@ -258,8 +241,6 @@ public final class ExpressionReader {
 	/**
 	 * Reads the elements of a list or the arguments of a function, with a comma between 2 of them.
 	 *
-	 * @param end   the closing character
-	 * @param start the index of the list or of the function
 	 * @return the values in the order of the text; empty when nothing is before the closing character
 	 */
 	private List<Expression> valuesUpTo(char end, int start) {
@@ -277,11 +258,7 @@ public final class ExpressionReader {
 		return values;
 	}
 
-	/**
-	 * Goes into the parentheses, the list or the function whose opening character is at the position.
-	 *
-	 * @param start the index of the first character of that part, which is the name for a function
-	 */
+	/** Goes into the parentheses, the list or the function whose opening character is at the position. */
 	private void open(int start) {
 		if (openParts == MAX_NESTED_PARTS) {
 			throw outsideLimits(start);
@@ -380,11 +357,7 @@ public final class ExpressionReader {
 		return new NumberValue(new BigDecimal(text.substring(start, position)));
 	}
 
-	/**
-	 * Reads 1 digit or more.
-	 *
-	 * @return the number of digits
-	 */
+	/** Reads 1 digit or more. */
 	private int digits() {
 		int start = position;
 		while (isAtADigit()) {
@@ -413,7 +386,6 @@ public final class ExpressionReader {
 	 * language.
 	 *
 	 * @param name  the word before the position; empty when another character is there
-	 * @param start the index of the word
 	 */
 	private FunctionCall function(String name, int start) {
 		skipWhiteSpace();
@@ -460,27 +432,19 @@ public final class ExpressionReader {
 		return new IncorrectExpressionException(ExpressionError.SYNTAX, place);
 	}
 
-	/** @param place the start of the function */
 	private static IncorrectExpressionException incorrectFunction(int place) {
 		return new IncorrectExpressionException(ExpressionError.FUNCTION, place);
 	}
 
-	/** @param place the start of the value after the operator */
 	private static IncorrectExpressionException incorrectPattern(int place) {
 		return new IncorrectExpressionException(ExpressionError.PATTERN, place);
 	}
 
-	/** @param place the start of the part above the limit */
 	private static IncorrectExpressionException outsideLimits(int place) {
 		return new IncorrectExpressionException(ExpressionError.OUTSIDE_LIMITS, place);
 	}
 
-	/**
-	 * An operator that the reader has read, and that no part of the tree has yet.
-	 *
-	 * @param opposite {@code true} when {@code !} is directly before the operator
-	 * @param start    the index of the first character of the operator, with the {@code !}
-	 */
+	/** An operator that the reader has read, and that no part of the tree has yet. */
 	private record NextOperator(Operator operator, boolean opposite, int start) {
 
 	}

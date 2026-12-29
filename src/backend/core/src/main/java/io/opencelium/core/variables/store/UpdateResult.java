@@ -5,11 +5,7 @@ import io.opencelium.core.variables.shared.GlobalVariableView;
 /** The result of the write of a changed global variable. Core keeps the change only for {@link Updated}. */
 public sealed interface UpdateResult {
 
-	/**
-	 * Core kept the change.
-	 *
-	 * @param variable the read form of the changed global variable for the sender, with the next revision number
-	 */
+	/** Core kept the change. */
 	record Updated(GlobalVariableView variable) implements UpdateResult {
 
 	}

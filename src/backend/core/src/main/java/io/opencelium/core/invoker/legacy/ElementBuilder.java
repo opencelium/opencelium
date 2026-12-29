@@ -32,10 +32,6 @@ final class ElementBuilder {
 
 	private String text = "";
 
-	/**
-	 * @param name the name of the converted element
-	 * @param line the line of the old part that the element comes from
-	 */
 	ElementBuilder(String name, int line) {
 		this.name = name;
 		this.line = line;
@@ -57,7 +53,6 @@ final class ElementBuilder {
 	 * Gives the element the attributes of its old part in the order of the file. When the names that {@code rename}
 	 * gives are not different, the first attribute keeps its name and the later ones are dropped.
 	 *
-	 * @param old    the old part
 	 * @param rename gives the name that the attribute has in the converted element; {@code null} drops the attribute
 	 */
 	ElementBuilder attributesOf(XmlElement old, UnaryOperator<String> rename) {
@@ -88,7 +83,6 @@ final class ElementBuilder {
 		return this;
 	}
 
-	/** @return the element, with the number 0 among the start tags */
 	XmlElement build() {
 		return new XmlElement(name, line, 0, attributes.toArray(new String[0]), text,
 				children.toArray(new XmlElement[0]));

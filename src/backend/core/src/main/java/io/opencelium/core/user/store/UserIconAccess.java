@@ -28,11 +28,6 @@ final class UserIconAccess implements IconAccess {
 
 	private final ResourceAccess access;
 
-	/**
-	 * @param users  finds the OpenCelium user of a user ID in the current tenant
-	 * @param access the access control, which refuses the change of an icon by a deleted sender, and the change of the
-	 *               icon of another OpenCelium user
-	 */
 	UserIconAccess(UserService users, ResourceAccess access) {
 		this.users = users;
 		this.access = access;

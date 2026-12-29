@@ -37,11 +37,6 @@ final class EqualityForm {
 		this.form = new CountedText(position, meter);
 	}
 
-	/**
-	 * @param value    the JSON value, as {@link ValueAnswer.Value} describes it
-	 * @param position the start of the function that compares the values, for an error
-	 * @param meter    counts the memory of the text, and each element and each field
-	 */
 	static String of(Object value, int position, CalculationMeter meter) {
 		return new EqualityForm(position, meter).formOf(value);
 	}

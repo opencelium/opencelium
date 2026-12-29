@@ -12,7 +12,6 @@ public sealed interface ValueAnswer {
 	 *
 	 * @param value  the JSON value: a {@link java.util.Map} for an object, a {@link java.util.List} for an array, a
 	 *               {@link String}, a {@link Number}, a {@link Boolean}, or {@code null} for a JSON {@code null}
-	 * @param secret {@code true} when the value comes from a secret global variable, so that no log shows it
 	 */
 	record Value(Object value, boolean secret) implements ValueAnswer {
 
@@ -41,8 +40,6 @@ public sealed interface ValueAnswer {
 	/**
 	 * An error: the evaluation of the path goes above a limit. It is not a missing value, so nothing that permits a
 	 * missing value hides it.
-	 *
-	 * @param limit the limit
 	 */
 	record AboveLimit(ExceededLimit limit) implements ValueAnswer {
 

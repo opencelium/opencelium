@@ -1,6 +1,5 @@
 package io.opencelium.core.secrets.keys;
 
-import com.mongodb.MongoException;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.model.Projections;
@@ -20,10 +19,6 @@ public final class WrappedDekProbe {
 	private WrappedDekProbe() {
 	}
 
-	/**
-	 * @throws MongoException when the server does not answer within the timeout of the startup ping, or refuses the
-	 *                        read
-	 */
 	public static boolean existsAny(MongoConnection connection) {
 		try (MongoClient client = MongoClients.create(MongoStartupPing.checkSettings(connection))) {
 			return client.getDatabase(connection.databaseName()).getCollection(WrappedDek.COLLECTION).find()

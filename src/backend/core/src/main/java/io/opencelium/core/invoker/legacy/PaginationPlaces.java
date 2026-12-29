@@ -79,10 +79,8 @@ final class PaginationPlaces {
 	private FieldPath targetFields;
 
 	/**
-	 * @param values            the default value of the place of each placeholder name; a map that nobody changes
 	 * @param targetPlaceholder the name of the placeholder whose first place is the target of the pagination; {@code null}
 	 *                          when the pagination needs no target
-	 * @param limit             the count of the bytes that the conversion adds to the XML form
 	 */
 	PaginationPlaces(Map<String, OldPagination.DefaultValue> values, String targetPlaceholder, SizeLimit limit) {
 		this.values = values;
@@ -90,12 +88,7 @@ final class PaginationPlaces {
 		this.limit = limit;
 	}
 
-	/**
-	 * Gives each place of a placeholder that has a value its default value.
-	 *
-	 * @param request the converted element {@code request}
-	 * @return the request with the default values; the request itself when it has no place
-	 */
+	/** Gives each place of a placeholder that has a value its default value. */
 	XmlElement rewrite(XmlElement request) {
 		if (values.isEmpty()) {
 			return request;
@@ -108,7 +101,6 @@ final class PaginationPlaces {
 		});
 	}
 
-	/** @return {@code true} when the request had a place for the placeholder with the name */
 	boolean has(String name) {
 		return found.contains(name);
 	}
@@ -141,10 +133,8 @@ final class PaginationPlaces {
 	}
 
 	/**
-	 * @param target the attribute of the pagination that names a place of this kind
 	 * @param name   the name of the parameter or the header; {@code null} for a field
 	 * @param fields the names of the field and of its parent fields; {@code null} for a parameter and a header
-	 * @return the element with its default value when its text is a placeholder that has a value, else the element
 	 */
 	private XmlElement place(XmlElement element, String target, String name, FieldPath fields) {
 		if (limit.passed()) {
@@ -209,11 +199,9 @@ final class PaginationPlaces {
 	 * dotted name, whose length is the sum of the names, is written for the target only.
 	 *
 	 * @param parent the names of the parent fields; {@code null} for a top-level field
-	 * @param name   the name of the field
 	 */
 	private record FieldPath(FieldPath parent, String name) {
 
-		/** @return the names from the body down to the field, with a {@code .} between them */
 		String dotted() {
 			Deque<String> names = new ArrayDeque<>();
 			for (FieldPath path = this; path != null; path = path.parent) {
@@ -224,13 +212,7 @@ final class PaginationPlaces {
 
 	}
 
-	/**
-	 * The place of a pagination target in a converted request.
-	 *
-	 * @param attribute the attribute of the pagination that names the place: {@code param}, {@code header} or
-	 *                  {@code field}
-	 * @param name      the value of that attribute
-	 */
+	/** The place of a pagination target in a converted request. */
 	record Target(String attribute, String name) {
 
 	}

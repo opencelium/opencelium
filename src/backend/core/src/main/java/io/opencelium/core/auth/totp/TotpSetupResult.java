@@ -5,11 +5,7 @@ import io.opencelium.core.secrets.NewTotpSecret;
 /** The result of the start of the TOTP setup of an OpenCelium user. */
 sealed interface TotpSetupResult {
 
-	/**
-	 * The user has an unconfirmed setup with a new TOTP secret.
-	 *
-	 * @param secret the new TOTP secret, which the caller shows 1 time; its text shows no TOTP secret
-	 */
+	/** The user has an unconfirmed setup with a new TOTP secret. */
 	record Started(NewTotpSecret secret) implements TotpSetupResult {
 
 	}
@@ -17,7 +13,6 @@ sealed interface TotpSetupResult {
 	/**
 	 * Core refused the start of the setup: the TOTP data of the user stays.
 	 *
-	 * @param refusal why core refused it
 	 * @param reason  the reason for the log, with the ID of the OpenCelium user; never a TOTP secret
 	 */
 	record Refused(SetupRefusal refusal, String reason) implements TotpSetupResult {

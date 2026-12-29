@@ -11,10 +11,6 @@ import io.opencelium.common.invoker.Invoker;
  * <p>
  * The parts are records, which are equal when their components are equal, so the origins are found by the identity of
  * the part: 2 equal headers in 2 places are 2 parts.
- *
- * @param invoker the invoker model
- * @param origins the element of each record of the model, and of the element {@code operations}, found by the identity
- *                of the record or of {@link #OPERATIONS}; the model builder gives up the map
  */
 public record LocatedInvoker(Invoker invoker, Map<Object, XmlElement> origins) {
 
@@ -35,11 +31,6 @@ public record LocatedInvoker(Invoker invoker, Map<Object, XmlElement> origins) {
 		return "LocatedInvoker[parts=" + origins.size() + "]";
 	}
 
-	/**
-	 * @param part a record of the invoker model, or {@link #OPERATIONS}
-	 * @return the element that the part comes from
-	 * @throws IllegalArgumentException when the part is not a part of this model
-	 */
 	public XmlElement originOf(Object part) {
 		XmlElement origin = origins.get(part);
 		if (origin == null) {

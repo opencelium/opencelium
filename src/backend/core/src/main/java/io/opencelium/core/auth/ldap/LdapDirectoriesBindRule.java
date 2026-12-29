@@ -46,8 +46,6 @@ final class LdapDirectoriesBindRule implements SettingRule {
 	/**
 	 * @param forms   the rules of the form of the LDAP configuration, which also refuse each LDAP configuration in the
 	 *                cloud mode, before a bind
-	 * @param client  binds at the server URLs
-	 * @param secrets reads the plaintext of a kept bind password
 	 */
 	LdapDirectoriesBindRule(LdapDirectories forms, LdapClient client, SecretProvider secrets) {
 		this.forms = forms;
@@ -61,7 +59,6 @@ final class LdapDirectoriesBindRule implements SettingRule {
 	}
 
 	/**
-	 * @param value  the items of a change with the default of each field that an item does not give
 	 * @param stored the stored LDAP configurations as a feature reads them, with the secret reference object of the
 	 *               bind password, or {@code null}
 	 */
@@ -113,9 +110,6 @@ final class LdapDirectoriesBindRule implements SettingRule {
 	/**
 	 * The bytes of the bind password of an item: the bind password of the change, or the plaintext of the stored bind
 	 * password of the item with the same ID. The caller zeroes them.
-	 *
-	 * @throws IllegalStateException when the item has no bind password and no stored item with its ID has one: the
-	 *                               settings service refuses such an item before it applies the rule
 	 */
 	private byte[] passwordOf(Map<?, ?> directory, Object stored) {
 		if (directory.get(LdapDirectories.BIND_PASSWORD) instanceof String password) {

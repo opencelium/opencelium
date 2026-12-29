@@ -15,10 +15,6 @@ final class Base32 {
 	private Base32() {
 	}
 
-	/**
-	 * @param bytes the bytes to encode; the method does not change them
-	 * @return the Base32 text of the bytes with the alphabet and the padding of RFC 4648
-	 */
 	static String encode(byte[] bytes) {
 		StringBuilder text = new StringBuilder((bytes.length + 4) / 5 * GROUP_LENGTH);
 		int buffer = 0;

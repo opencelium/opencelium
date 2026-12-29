@@ -84,31 +84,17 @@ class InvokerRepository implements MovableResources {
 		this.access = access;
 	}
 
-	/**
-	 * @throws IllegalArgumentException                      when the invoker is not of the current tenant
-	 * @throws org.springframework.dao.DuplicateKeyException when the owner has an invoker with the name key already,
-	 *                                                       also one that another upload kept a moment before
-	 */
 	void insert(InvokerDocument invoker) {
 		documents.insert(invoker);
 	}
 
-	/**
-	 * @param ownerId the ID of the OpenCelium user
-	 * @param nameKey the name key of an invoker name
-	 * @return {@code true} when an invoker of the owner has the name key
-	 */
 	@Override
 	public boolean nameKeyInUse(String ownerId, String nameKey) {
 		return documents.count(InvokerDocument.class,
 				where(InvokerDocument.OWNER).is(ownerId).and(InvokerDocument.NAME_KEY).is(nameKey)) > 0;
 	}
 
-	/**
-	 * @param ownerId the ID of the OpenCelium user
-	 * @param nameKey the name key of an invoker name
-	 * @return the invoker of the owner with the name key; nothing when the owner has none
-	 */
+	/** @return the invoker of the owner with the name key; nothing when the owner has none */
 	Optional<InvokerDocument> findOfOwnerByNameKey(String ownerId, String nameKey) {
 		return documents.findOne(InvokerDocument.class,
 				where(InvokerDocument.OWNER).is(ownerId).and(InvokerDocument.NAME_KEY).is(nameKey));
@@ -119,9 +105,6 @@ class InvokerRepository implements MovableResources {
 	 * replacement, in 1 conditional update: only when the owner of the replacement is its owner and its stored revision
 	 * is 1 less than the revision of the replacement. The ACL entries stay.
 	 *
-	 * @param replacement the invoker with the key of the stored invoker and the next revision
-	 * @return {@code true} when the invoker is replaced; {@code false} when no invoker matches the condition, for
-	 *         example after another replace of the same invoker
 	 * @throws org.springframework.dao.DuplicateKeyException when the invoker matches the condition and the name key of
 	 *                                                       the replacement is the name key of another invoker of the
 	 *                                                       owner; nothing is replaced
@@ -142,12 +125,6 @@ class InvokerRepository implements MovableResources {
 	 * is what refuses an ACL entry that another write lowered after the examination. The owner and the ACL entries
 	 * stay, so that the invoker names of its owner stay unique.
 	 *
-	 * @param userId   the ID of the OpenCelium user who changes the invoker
-	 * @param key      the invoker key
-	 * @param revision the revision number that the caller read; the invoker gets the next one
-	 * @param name     the new invoker name
-	 * @param nameKey  the name key of the new invoker name
-	 * @param parts    the new parts of the invoker, in the stored form of the invoker model
 	 * @return {@code true} when the invoker is replaced; {@code false} when no invoker has the key, when the access
 	 *         level of the user on it is below {@code edit} or missing, and when its stored revision is not the
 	 *         revision that the caller read
@@ -176,8 +153,6 @@ class InvokerRepository implements MovableResources {
 	 * model of such an invoker never leaves the database. The caller still examines the access level of the user on
 	 * the owner and the ACL entries that this read gives.
 	 *
-	 * @param userId the ID of the OpenCelium user who reads
-	 * @param key    the invoker key
 	 * @return the invoker with the key when the OpenCelium user has an access level on it; nothing for a key that no
 	 *         invoker of the current tenant has and for an invoker without an access level for the user
 	 */
@@ -192,7 +167,6 @@ class InvokerRepository implements MovableResources {
 	 * without the access condition, so that no part of an invoker is read. The caller uses it to find the invokers that
 	 * a conditional delete did not remove.
 	 *
-	 * @param keys the invoker keys
 	 * @return the keys among them that an invoker of the current tenant has; empty when no invoker has one
 	 */
 	Set<String> findExistingKeys(Collection<String> keys) {
@@ -209,7 +183,6 @@ class InvokerRepository implements MovableResources {
 	 * entries as the database stores them, for {@link #replaceAcl}. The read has no condition on the owner, because the
 	 * access rule of the invoker decides who has access: the caller examines it.
 	 *
-	 * @param key the invoker key
 	 * @return the owner and the ACL entries as the model and as stored; nothing for a key that no invoker of the current
 	 *         tenant has
 	 */
@@ -229,11 +202,8 @@ class InvokerRepository implements MovableResources {
 	 * changed the list in between, or an access level of the user that dropped, makes the update match nothing. It
 	 * never changes the revision number.
 	 *
-	 * @param userId   the ID of the OpenCelium user who changes the list
-	 * @param key      the invoker key
 	 * @param expected the stored entries that the caller read; empty for an invoker with no entry, also an invoker that
 	 *                 has no stored list
-	 * @param entries  the new stored entries
 	 * @return {@code true} when the list is replaced; {@code false} when no invoker has the key, the access level of the
 	 *         user on it is below {@code admin} or missing, or the stored list is not the expected one
 	 */
@@ -253,8 +223,6 @@ class InvokerRepository implements MovableResources {
 	 * matches, so that the parts of the invoker stay in the database. The caller still examines the access level of the
 	 * user on the access rule that this read gives.
 	 *
-	 * @param userId the ID of the OpenCelium user who reads
-	 * @param key    the invoker key
 	 * @return the access rule and the revision number of the invoker with the key when the OpenCelium user has an
 	 *         access level on it; nothing for a key that no invoker of the current tenant has and for an invoker
 	 *         without an access level for the user
@@ -274,8 +242,6 @@ class InvokerRepository implements MovableResources {
 	 * the operations and the authentication steps of the invoker stay in the database. The caller still examines the
 	 * access level of the user on the access rule that this read gives.
 	 *
-	 * @param userId the ID of the OpenCelium user who reads
-	 * @param key    the invoker key
 	 * @return the access rule and the config of the invoker with the key when the OpenCelium user has an access level
 	 *         on it; nothing for a key that no invoker of the current tenant has and for an invoker without an access
 	 *         level for the user
@@ -295,7 +261,6 @@ class InvokerRepository implements MovableResources {
 	 * operations and the authentication steps of the invoker stay in the database. The caller must be sure that its
 	 * request needs no access level on the invoker.
 	 *
-	 * @param key the invoker key
 	 * @return the items of the config in their stored order; empty for a key that no invoker of the current tenant has,
 	 *         and for an invoker without a config
 	 */
@@ -315,7 +280,6 @@ class InvokerRepository implements MovableResources {
 	 * gets 1 invoker at a time, because nothing limits the number of the invokers, and the items of all of them together
 	 * can be too large for the memory. The caller must be sure that its request needs no access level on the invokers.
 	 *
-	 * @param keys   the invoker keys; no key makes no query
 	 * @param action gets the invoker key and the items of each invoker of the current tenant among the keys, in no order of
 	 *               the invokers: the items with only these 3 fields and in their stored order, and no item for an invoker
 	 *               without a config. It gets nothing for a key that no invoker has.
@@ -335,7 +299,6 @@ class InvokerRepository implements MovableResources {
 	 * test operation and the revision number. The caller must be sure that its request needs no access level on the
 	 * invoker, and must not give the other operations of the invoker to anybody.
 	 *
-	 * @param key the invoker key
 	 * @return the parts for a connector test; nothing for a key that no invoker of the current tenant has
 	 */
 	Optional<InvokerTestSource> findTestSourceByKey(String key) {
@@ -351,7 +314,6 @@ class InvokerRepository implements MovableResources {
 	 * Reads the model of an invoker for a run, without a condition of the access control. The caller must be sure that its
 	 * request needs no access level on the invoker.
 	 *
-	 * @param key the invoker key
 	 * @return the model of the invoker; nothing for a key that no invoker of the current tenant has
 	 */
 	Optional<Invoker> findModelByKey(String key) {
@@ -365,7 +327,6 @@ class InvokerRepository implements MovableResources {
 	 * request needs no access level on the invoker, and that it gives no more than a comparison of the revision numbers
 	 * to anybody.
 	 *
-	 * @param keys the invoker keys
 	 * @return the revision number of each invoker of the current tenant among the keys, by invoker key; a key that no
 	 *         invoker has is not in the map, and the map is empty for no key
 	 */
@@ -388,7 +349,6 @@ class InvokerRepository implements MovableResources {
 	 * case-sensitive: without a collation it compares the name keys by their code points. The invoker key breaks a tie
 	 * between 2 invokers with the same name key of different owners.
 	 *
-	 * @param userId the ID of the OpenCelium user who lists
 	 * @return the invoker key and the invoker name of each matching invoker, in the order of the name keys; empty when
 	 *         no invoker matches
 	 */
@@ -404,7 +364,6 @@ class InvokerRepository implements MovableResources {
 	 * Reads only the fields of the summary of each invoker that the list condition of the user matches, with the owner
 	 * and the ACL entries. The order is the same as in {@link #findListedIdentitiesOrderedByName}.
 	 *
-	 * @param userId the ID of the OpenCelium user who lists
 	 * @return the summary of each matching invoker, in the order of the name keys; empty when no invoker matches
 	 */
 	List<InvokerSummary> findListedSummariesOrderedByName(String userId) {
@@ -454,11 +413,6 @@ class InvokerRepository implements MovableResources {
 	 * keys that the access condition of the user matches. A key that no invoker has and the key of an invoker without
 	 * an access level for the user give nothing. The caller still examines the access level on the access rule of each
 	 * invoker that this read gives.
-	 *
-	 * @param userId the ID of the OpenCelium user who downloads or deletes
-	 * @param keys   the invoker keys
-	 * @return the invoker key, the invoker name and the access rule of each matching invoker among the keys, in no
-	 *         fixed order
 	 */
 	List<InvokerAccessIdentity> findAccessIdentitiesByKeys(String userId, Collection<String> keys) {
 		return documents
@@ -475,8 +429,6 @@ class InvokerRepository implements MovableResources {
 	 * conditional delete: the invokers with a lower access level or none for the user and the keys that no invoker has
 	 * stay out of it.
 	 *
-	 * @param userId the ID of the OpenCelium user who deletes
-	 * @param keys   the invoker keys
 	 * @return the number of deleted invokers; less than the number of keys for a key that no invoker has, for an
 	 *         invoker on which the access level of the user is below {@code delete} or missing, and for an invoker that
 	 *         another delete removed first
@@ -491,7 +443,6 @@ class InvokerRepository implements MovableResources {
 	 * OpenCelium user owns, without a condition of the access control, so that the parts of the invokers stay in the
 	 * database. The order is the order of the name keys, and the invoker key breaks a tie.
 	 *
-	 * @param ownerId the ID of the OpenCelium user
 	 * @return the fields of each invoker of the owner, in the order of the name keys; empty when the owner has none
 	 */
 	@Override
@@ -508,8 +459,6 @@ class InvokerRepository implements MovableResources {
 	 * Reads only the invoker key, the invoker name, the name key and the revision number of the invoker with the key,
 	 * only while the OpenCelium user owns it, without a condition of the access control.
 	 *
-	 * @param ownerId the ID of the OpenCelium user
-	 * @param key     the invoker key
 	 * @return the fields of the invoker; nothing when no invoker of the current tenant has the key or another
 	 *         OpenCelium user owns it
 	 */
@@ -529,11 +478,6 @@ class InvokerRepository implements MovableResources {
 	 * while the old owner owns it. The update also removes the ACL entry for the new owner, and it keeps each other
 	 * ACL entry and the parts.
 	 *
-	 * @param key        the invoker key
-	 * @param ownerId    the ID of the OpenCelium user who owns the invoker
-	 * @param newOwnerId the ID of the new owner
-	 * @return {@code true} when the invoker moved; {@code false} when no invoker of the current tenant has the key or
-	 *         the old owner does not own it any more
 	 * @throws org.springframework.dao.DuplicateKeyException when the invoker matches the condition and the new owner
 	 *                                                       has an invoker with its name key; nothing changes
 	 */
@@ -550,14 +494,6 @@ class InvokerRepository implements MovableResources {
 	 * in the parts, so that a read gives the new name, adds 1 to the revision number, and removes the ACL entry for the
 	 * new owner. It keeps each other ACL entry and each other part.
 	 *
-	 * @param key        the invoker key
-	 * @param ownerId    the ID of the OpenCelium user who owns the invoker
-	 * @param revision   the revision number that the caller read; the invoker gets the next one
-	 * @param newOwnerId the ID of the new owner
-	 * @param name       the new invoker name
-	 * @param nameKey    the name key of the new invoker name
-	 * @return {@code true} when the invoker moved; {@code false} when no invoker of the current tenant has the key, the
-	 *         old owner does not own it any more, or its stored revision is not the revision that the caller read
 	 * @throws org.springframework.dao.DuplicateKeyException when the invoker matches the condition and the new owner
 	 *                                                       has an invoker with the new name key; nothing changes
 	 */
@@ -583,8 +519,6 @@ class InvokerRepository implements MovableResources {
 	 * Removes the ACL entry for the OpenCelium user from each invoker of the current tenant that has one, of each owner,
 	 * in 1 update. The entry for each OpenCelium user and the entries of other OpenCelium users stay, and no revision
 	 * number changes. The condition is on the user IDs of the ACL entries, which the index of the ACL entries holds.
-	 *
-	 * @param userId the ID of the OpenCelium user
 	 */
 	@Override
 	public void removeUserEntries(String userId) {

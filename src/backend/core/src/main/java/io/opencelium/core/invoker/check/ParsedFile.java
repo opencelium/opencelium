@@ -11,9 +11,6 @@ import io.opencelium.core.invoker.model.XmlElement;
  */
 sealed interface ParsedFile {
 
-	/**
-	 * @param root the root element of the file
-	 */
 	record Tree(XmlElement root) implements ParsedFile {
 
 		public Tree {
@@ -22,9 +19,6 @@ sealed interface ParsedFile {
 
 	}
 
-	/**
-	 * @param error the document type definition, the depth or the syntax that the reader refused
-	 */
 	record Refused(CheckError error) implements ParsedFile {
 
 	}

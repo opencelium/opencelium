@@ -12,8 +12,6 @@ import io.opencelium.common.workflow.Alias;
  * An input name has 1 to 100 characters: an ASCII letter first, and then ASCII letters, digits and {@code _}. It is not a
  * reserved word of the strict mode of JavaScript, and it is not {@code eval}, {@code arguments} or {@code await}. Capital
  * letters and small letters are different.
- *
- * @param text the name, as the code of the script has it
  */
 public record InputName(String text) {
 
@@ -32,17 +30,13 @@ public record InputName(String text) {
 			"implements", "interface", "let", "package", "private", "protected", "public", "static", "yield",
 			"eval", "arguments", "await");
 
-	/** @throws IllegalArgumentException when the text is no input name; the message does not show the text */
 	public InputName {
 		if (!isInputName(text)) {
 			throw new IllegalArgumentException("The text is not the name of an input of a script.");
 		}
 	}
 
-	/**
-	 * @param text a text from outside, for example a key of the field {@code inputs} of a script node
-	 * @return the input name; empty when the text is no input name
-	 */
+	/** @return the input name; empty when the text is no input name */
 	public static Optional<InputName> of(String text) {
 		return isInputName(text) ? Optional.of(new InputName(text)) : Optional.empty();
 	}

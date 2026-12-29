@@ -19,7 +19,6 @@ public final class WholeNumber {
 	}
 
 	/**
-	 * @param value a JSON value
 	 * @return the number, also for a text that has the digits 0 to 9 and no other character; empty for each other value,
 	 *         and for a number that has more than {@value #MAX_DIGITS} digits without the zeros before it
 	 */

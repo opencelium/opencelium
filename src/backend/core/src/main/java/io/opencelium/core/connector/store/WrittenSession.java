@@ -15,7 +15,6 @@ public final class WrittenSession {
 		this.session = session;
 	}
 
-	/** @return the stored connector session that the write kept */
 	StoredSession session() {
 		return session;
 	}

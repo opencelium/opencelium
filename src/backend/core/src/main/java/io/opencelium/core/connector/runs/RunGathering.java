@@ -31,10 +31,8 @@ public final class RunGathering {
 	private Optional<ProxyForRun> globalProxy;
 
 	/**
-	 * @param owner        the owner of the workflow, as the access control read it for this run
 	 * @param operationIds the IDs of the operations that the nodes with a connector name, by connector key; {@code null} in
 	 *                     a set stands for a node that names none
-	 * @param maxBytes     the most bytes that the data of the run can have as JSON; the connectors count first
 	 */
 	public RunGathering(RunOwner owner, Map<String, Set<String>> operationIds, long maxBytes) {
 		this.owner = owner;
@@ -50,7 +48,6 @@ public final class RunGathering {
 		return operationIds.get(connectorKey);
 	}
 
-	/** @param read reads the global proxy, only at the first call for this turn */
 	Optional<ProxyForRun> globalProxy(Supplier<Optional<ProxyForRun>> read) {
 		if (globalProxy == null) {
 			globalProxy = read.get();
@@ -62,9 +59,6 @@ public final class RunGathering {
 	 * Counts the data as the job message has it: the authentication steps of an invoker again for each connector. An accepted
 	 * address, a public value and a secret count {@value JobMessageForm#EXTRA_BYTES_IN_MEMORY} bytes more, because they need
 	 * more memory than their text.
-	 *
-	 * @return {@code false} for the connector that goes above the limit and for each later one, so that core keeps no more
-	 *         data than the limit
 	 */
 	boolean takes(RunConnector.Usable connector) {
 		if (freeBytes >= 0) {
@@ -79,8 +73,6 @@ public final class RunGathering {
 	/**
 	 * The rest of the limit of this turn. The connectors and the other data of the run have 1 limit together, so the caller
 	 * gives this rest to the part that gathers the other data.
-	 *
-	 * @return the number of bytes that are still free; below 0 after a connector went above the limit
 	 */
 	public long freeBytes() {
 		return freeBytes;

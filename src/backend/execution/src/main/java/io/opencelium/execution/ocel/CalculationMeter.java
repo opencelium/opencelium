@@ -61,13 +61,7 @@ final class CalculationMeter {
 
 	private int stepsToNextLook = STEPS_BETWEEN_LOOKS;
 
-	/**
-	 * The time of the calculation starts now.
-	 *
-	 * @param limits   the limits of the run
-	 * @param maxBytes the memory that the calculation can use now, in bytes: the memory limit of the run or less
-	 * @param nanoTime the clock, which gives nanoseconds as {@link System#nanoTime()} does
-	 */
+	/** The time of the calculation starts now. */
 	CalculationMeter(CalculationLimits limits, long maxBytes, LongSupplier nanoTime) {
 		this.nanoTime = nanoTime;
 		this.maxNanos = limits.maxExpressionTime().toNanos();
@@ -87,9 +81,6 @@ final class CalculationMeter {
 	/**
 	 * Counts the memory of a value with all of its elements and fields. It stops at the first part above the limit. The
 	 * method calls itself for each level, and the levels of a value of a run have a limit.
-	 *
-	 * @param value    the JSON value, as {@link ValueAnswer.Value} describes it
-	 * @param position the start of the part of the expression with the value, for an error
 	 */
 	void addValue(Object value, int position) {
 		addBytes(MemoryEstimate.of(value), position);
@@ -108,11 +99,7 @@ final class CalculationMeter {
 		}
 	}
 
-	/**
-	 * Counts memory that the calculation uses next.
-	 *
-	 * @param position the start of the part of the expression that uses it, for an error
-	 */
+	/** Counts memory that the calculation uses next. */
 	void addBytes(long nextBytes, int position) {
 		bytes += nextBytes;
 		if (isAboveMemory()) {
@@ -121,7 +108,6 @@ final class CalculationMeter {
 		}
 	}
 
-	/** @return {@code true} when the calculation ended because it needs more memory than this meter permits */
 	boolean isAboveMemory() {
 		return bytes > maxBytes;
 	}
@@ -129,8 +115,6 @@ final class CalculationMeter {
 	/**
 	 * Counts 1 step of the work, for example 1 element of a list. Each loop over a value of the run calls it, because only
 	 * these calls end the calculation at its time limit, let the other runs continue, and see an interrupt.
-	 *
-	 * @param position the start of the part of the expression that works, for an error
 	 */
 	void step(int position) {
 		steps(1, position);
@@ -139,8 +123,6 @@ final class CalculationMeter {
 	/**
 	 * Counts the steps of a part of the work that nothing can interrupt, for example 1 step for each character of some
 	 * thousand characters. There is 1 look at the clock or none, so the part must need less than a millisecond.
-	 *
-	 * @param position the start of the part of the expression that works, for an error
 	 */
 	void steps(int steps, int position) {
 		stepsToNextLook -= steps;
@@ -150,24 +132,17 @@ final class CalculationMeter {
 		}
 	}
 
-	/**
-	 * Gives a text to a reader that has no steps itself, for example to a regular expression.
-	 *
-	 * @param position the start of the part of the expression that reads the text, for an error
-	 * @return the same characters; the read of each one is 1 step
-	 */
+	/** Gives a text to a reader that has no steps itself, for example to a regular expression. */
 	CharSequence withSteps(String text, int position) {
 		return new TextWithSteps(text, position, this);
 	}
 
-	/** @throws CancellationException when the thread is interrupted; it keeps its interrupt flag */
 	void checkInterrupt() {
 		if (Thread.currentThread().isInterrupted()) {
 			throw stopped();
 		}
 	}
 
-	/** @return the exception of a calculation whose node is cancelled */
 	static CancellationException stopped() {
 		return new CancellationException("The calculation of an expression was stopped before its end.");
 	}

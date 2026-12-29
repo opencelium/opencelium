@@ -12,7 +12,8 @@ public interface PlannedAction {
 	String description();
 
 	/**
-	 * @throws SetupActionException when the action fails; the message names the cause, and the plan rolls back
+	 * Fails only with a {@link SetupActionException}, without the text of the MongoDB driver, which can quote the
+	 * connection string. After another exception, except a cancel, the plan undoes no action and puts back no file.
 	 */
 	void run();
 

@@ -17,12 +17,6 @@ final class OldPath {
 	private OldPath() {
 	}
 
-	/**
-	 * @param parentPath the path of the parent element
-	 * @param childName  the name of the child element
-	 * @param position   the position of the child among the child elements with its name, from 1
-	 * @return the path of the child element
-	 */
 	static String child(String parentPath, String childName, int position) {
 		return REPEATING.contains(childName) ? parentPath + "/" + childName + "[" + position + "]"
 				: parentPath + "/" + childName;

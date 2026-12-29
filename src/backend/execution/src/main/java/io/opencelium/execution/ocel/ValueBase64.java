@@ -30,12 +30,7 @@ final class ValueBase64 {
 	private ValueBase64() {
 	}
 
-	/**
-	 * Gives a Base64 form for each text. The text can be a secret, so no content of it gives an error.
-	 *
-	 * @param position the start of the function that reads the text, for an error of a limit
-	 * @return the Base64 form with its {@code =} characters, in 1 line
-	 */
+	/** Gives a Base64 form for each text. The text can be a secret, so no content of it gives an error. */
 	static String formOf(String text, int position, CalculationMeter meter) {
 		CountedText form = new CountedText(position, meter);
 		CharsetEncoder encoder = StandardCharsets.UTF_8.newEncoder()
@@ -60,8 +55,6 @@ final class ValueBase64 {
 	 * complete or absent.
 	 *
 	 * @param form  the Base64 form, also a text that is none
-	 * @param place the place that reads the form
-	 * @throws FailedCalculationException when the text is no Base64 form of a UTF-8 text, or above a limit
 	 */
 	static String textOf(String form, ReadingPlace place, CalculationMeter meter) {
 		return new FormReader(place, meter).textOf(form);
@@ -113,7 +106,6 @@ final class ValueBase64 {
 			return text.complete();
 		}
 
-		/** @param last {@code false} when the form has more characters after this part */
 		private void readPart(boolean last) {
 			byte[] part = bytesOfThePart();
 			if (!last && part.length < BYTES_OF_A_PART) {

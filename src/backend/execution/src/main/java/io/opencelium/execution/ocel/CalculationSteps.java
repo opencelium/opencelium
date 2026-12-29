@@ -1,7 +1,6 @@
 package io.opencelium.execution.ocel;
 
 import java.util.Optional;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.Semaphore;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
@@ -64,10 +63,6 @@ final class CalculationSteps {
 
 	private final MemoryBudget memoryOfTheSecondStep;
 
-	/**
-	 * @param nanoTime     the clock of the time limit, which gives nanoseconds as {@link System#nanoTime()} does
-	 * @param maxHeapBytes the largest size of the heap of the JVM, in bytes
-	 */
 	CalculationSteps(LongSupplier nanoTime, long maxHeapBytes) {
 		this.nanoTime = nanoTime;
 		long memory = maxHeapBytes / CALCULATIONS_DIVISOR;
@@ -82,11 +77,8 @@ final class CalculationSteps {
 	/**
 	 * Runs a calculation on the thread of the caller.
 	 *
-	 * @param limits      the limits of the run
 	 * @param calculation the calculation, which tells the meter its memory and its steps. It can run 2 times, and it keeps
 	 *                    nothing for the second time.
-	 * @return the value, or the error that ended the calculation
-	 * @throws CancellationException when the thread is interrupted, also during a wait; it keeps its interrupt flag
 	 */
 	<T> CalculationResult<T> resultOf(CalculationLimits limits, Function<CalculationMeter, Calculated<T>> calculation) {
 		long largePart = Math.min(limits.maxExpressionMemoryBytes(), largeMemory);

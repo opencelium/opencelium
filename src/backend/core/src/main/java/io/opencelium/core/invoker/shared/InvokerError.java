@@ -272,23 +272,14 @@ public enum InvokerError {
 		return ResponseEntity.status(status).body(problem());
 	}
 
-	/**
-	 * The response as {@link #response()} gives it, with the more field {@value #KEYS_FIELD}.
-	 *
-	 * @param keys the invoker keys of the request that the error names, each 1 time, in the order of the request: the
-	 *             keys that no invoker of the OpenCelium user has, or the keys of the invokers in use
-	 */
+	/** The response as {@link #response()} gives it, with the more field {@value #KEYS_FIELD}. */
 	public ResponseEntity<ProblemDetail> response(List<String> keys) {
 		ProblemDetail problem = problem();
 		problem.setProperty(KEYS_FIELD, keys);
 		return ResponseEntity.status(status).body(problem);
 	}
 
-	/**
-	 * The response as {@link #response()} gives it, with the more field {@value #ERRORS_FIELD}.
-	 *
-	 * @param errors the errors of the check of a change, in the order of the body
-	 */
+	/** The response as {@link #response()} gives it, with the more field {@value #ERRORS_FIELD}. */
 	public ResponseEntity<ProblemDetail> responseWithErrors(List<ErrorField> errors) {
 		ProblemDetail problem = problem();
 		problem.setProperty(ERRORS_FIELD, errors);

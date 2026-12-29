@@ -1,6 +1,5 @@
 package io.opencelium.core.user;
 
-import java.util.NoSuchElementException;
 import java.util.Optional;
 
 import io.opencelium.core.authz.Roles;
@@ -16,18 +15,10 @@ public interface UserService {
 
 	String ADMIN_ROLE = Roles.ADMIN;
 
-	/**
-	 * Creates the first admin of the current tenant.
-	 *
-	 * @throws AdminAlreadyExistsException when the tenant has an admin, so a repeated setup cannot add a second one
-	 */
+	/** Creates the first admin of the current tenant. */
 	UserCreated createAdmin(CreateAdminCommand command);
 
-	/**
-	 * Replaces the password with one the user chose, and unlocks a locked user.
-	 *
-	 * @throws NoSuchElementException when no user of the current tenant has this id
-	 */
+	/** Replaces the password with one the user chose, and unlocks a locked user. */
 	void changePassword(String userId, char[] newPassword);
 
 	/**
@@ -44,12 +35,6 @@ public interface UserService {
 	 * <p>
 	 * Both arrays are zeroed before the method returns, also when it fails. The new password must follow the
 	 * {@linkplain PasswordRules password rules}: the caller examines it first.
-	 *
-	 * @param userId          the user ID
-	 * @param currentPassword the password that the user gave as its current password
-	 * @param newPassword     the new password
-	 * @throws IllegalArgumentException when the new password breaks a password rule
-	 * @throws IllegalStateException when each of 3 tries finds that another write changed the user after the read
 	 */
 	OwnPasswordResult changeOwnPassword(String userId, char[] currentPassword, char[] newPassword);
 
@@ -64,12 +49,6 @@ public interface UserService {
 	 * <p>
 	 * The array of the current password is zeroed before the method returns, also when it fails. The email must have
 	 * the {@linkplain EmailForm form of an email}: the caller examines it first.
-	 *
-	 * @param userId          the user ID
-	 * @param currentPassword the password that the user gave as its current password
-	 * @param email           the new email
-	 * @throws IllegalArgumentException when the email has not the form of an email
-	 * @throws IllegalStateException when each of 3 tries finds that another write changed the user after the read
 	 */
 	OwnEmailResult changeOwnEmail(String userId, char[] currentPassword, String email);
 

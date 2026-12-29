@@ -8,13 +8,11 @@ final class InvalidUsernameException extends IllegalArgumentException {
 
 	private final UsernameProblem problem;
 
-	/** @param problem the username rule that the username breaks */
 	InvalidUsernameException(UsernameProblem problem) {
 		super("The username breaks a username rule.");
 		this.problem = problem;
 	}
 
-	/** @return the username rule that the username breaks */
 	UsernameProblem problem() {
 		return problem;
 	}

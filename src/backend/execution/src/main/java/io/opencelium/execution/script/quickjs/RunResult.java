@@ -5,7 +5,6 @@ import io.opencelium.execution.script.ScriptOutcome;
 /** The result of 1 run of a script in a sandbox. */
 sealed interface RunResult {
 
-	/** @param outcome the value of the script or its failure, which is no limit */
 	record Ended(ScriptOutcome outcome) implements RunResult {
 
 	}

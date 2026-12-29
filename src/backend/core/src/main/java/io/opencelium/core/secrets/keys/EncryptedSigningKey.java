@@ -12,7 +12,6 @@ import org.springframework.data.mongodb.core.mapping.Document;
  *
  * @param version    the version of the signing key, from 1; a unique index accepts 1 document for each version
  * @param iv         12-byte GCM nonce, new for each encryption
- * @param ciphertext the encrypted 32-byte key followed by the 16-byte GCM tag
  */
 @Document(EncryptedSigningKey.COLLECTION)
 public record EncryptedSigningKey(@Id String id, int version, byte[] iv, byte[] ciphertext, Instant createdAt) {

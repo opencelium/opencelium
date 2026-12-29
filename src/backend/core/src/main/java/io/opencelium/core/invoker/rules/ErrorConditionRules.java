@@ -47,7 +47,6 @@ final class ErrorConditionRules implements RuleSet {
 		}
 	}
 
-	/** @return {@code true} when the condition has 1 operator, and a path when the operator is not {@code contains} */
 	private static boolean hasOneOperatorAndItsPath(ErrorCondition condition) {
 		boolean exists = condition.exists() != null;
 		boolean equals = condition.equals() != null;

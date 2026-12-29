@@ -33,7 +33,6 @@ final class BodyLimitAdvice extends RequestBodyAdviceAdapter {
 		return true;
 	}
 
-	/** @throws IOException when the header {@code Content-Length} is above the limit */
 	@Override
 	public HttpInputMessage beforeBodyRead(HttpInputMessage message, MethodParameter parameter, Type targetType,
 			Class<? extends HttpMessageConverter<?>> converterType) throws IOException {

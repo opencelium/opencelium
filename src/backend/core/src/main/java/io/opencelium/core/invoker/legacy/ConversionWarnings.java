@@ -18,11 +18,6 @@ final class ConversionWarnings {
 
 	private final List<InvokerWarning> warnings = new ArrayList<>();
 
-	/**
-	 * @param oldPart the element of the old file that the warning is about
-	 * @param oldPath the element path of the old part, in the XPath form
-	 * @param code    the warning code
-	 */
 	void add(XmlElement oldPart, String oldPath, WarningCode code) {
 		add(oldPart, () -> oldPath, code);
 	}
@@ -31,10 +26,6 @@ final class ConversionWarnings {
 	 * Adds a warning with a path that costs work to build, for example the path of a field in a deep body. The path is
 	 * built only when the warning is kept, so a file with many warnings builds {@value Conversion#MAX_WARNINGS} paths at
 	 * most.
-	 *
-	 * @param oldPart the element of the old file that the warning is about
-	 * @param oldPath gives the element path of the old part, in the XPath form
-	 * @param code    the warning code
 	 */
 	void add(XmlElement oldPart, Supplier<String> oldPath, WarningCode code) {
 		if (warnings.size() < Conversion.MAX_WARNINGS) {
@@ -46,19 +37,15 @@ final class ConversionWarnings {
 	 * Takes the place after the warnings kept so far, so that the warnings of 1 old part can be added later, at that
 	 * place, when other warnings have come after it. The converter needs this when it can decide the warnings of an old
 	 * part only after it converted an old part that comes after it in the file.
-	 *
-	 * @return the slot at the end of the warnings
 	 */
 	Slot slot() {
 		return new Slot();
 	}
 
-	/** @return the number of warnings kept so far: the position that the next warning of the file gets */
 	int count() {
 		return warnings.size();
 	}
 
-	/** @return a copy of the warnings in the order in which the converter gave them */
 	List<InvokerWarning> all() {
 		return List.copyOf(warnings);
 	}
@@ -81,26 +68,18 @@ final class ConversionWarnings {
 			this.next = start;
 		}
 
-		/** @return the number of warnings that came before the slot: the place of its first warning */
 		int start() {
 			return start;
 		}
 
-		/** @return {@code true} when the slot has no place among the first {@value Conversion#MAX_WARNINGS} warnings */
 		boolean full() {
 			return next >= Conversion.MAX_WARNINGS;
 		}
 
-		/** @return the number of warnings that the slot can still keep; 0 when it is {@link #full()} */
 		int room() {
 			return Math.max(0, Conversion.MAX_WARNINGS - next);
 		}
 
-		/**
-		 * @param oldPart the element of the old file that the warning is about
-		 * @param oldPath gives the element path of the old part, in the XPath form
-		 * @param code    the warning code
-		 */
 		void add(XmlElement oldPart, Supplier<String> oldPath, WarningCode code) {
 			if (full()) {
 				return;

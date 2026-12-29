@@ -11,9 +11,6 @@ import io.opencelium.core.connector.values.ConnectorValues;
  * in the body.
  *
  * @param mode     the mode: {@code inherit}, {@code own} or {@code none}
- * @param url      the proxy URL of the mode {@code own}
- * @param username the proxy username, when the proxy has one
- * @param password {@code ****} when the secret storage keeps a proxy password
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @Schema(name = "ConnectorProxy", description = "The proxy of a connector in the read form. A field without a value is"

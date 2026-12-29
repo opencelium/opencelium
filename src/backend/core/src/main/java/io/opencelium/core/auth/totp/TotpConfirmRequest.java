@@ -6,11 +6,7 @@ import jakarta.validation.constraints.Size;
 
 import io.opencelium.core.auth.AuthError;
 
-/**
- * The body of the confirmation of a TOTP setup.
- *
- * @param code the TOTP code of the authenticator app
- */
+/** The body of the confirmation of a TOTP setup. */
 @Schema(description = "The confirmation of a TOTP setup.")
 record TotpConfirmRequest(
 		@Schema(description = "The TOTP code of the authenticator app: 6 digits.")

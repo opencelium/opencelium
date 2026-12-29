@@ -67,10 +67,6 @@ class SetupCompletionRunner implements ApplicationRunner {
 		this.mode = properties.deploymentMode();
 	}
 
-	/**
-	 * @throws IllegalStateException when the marker has no admin username, which the wizard always writes; the start
-	 *                               stops and names the document
-	 */
 	@Override
 	public void run(ApplicationArguments args) {
 		if (mode != DeploymentMode.SELF_HOST) {
@@ -112,10 +108,6 @@ class SetupCompletionRunner implements ApplicationRunner {
 		}
 	}
 
-	/**
-	 * @return false when another process that starts the application made the admin first
-	 * @throws IllegalStateException when the username belongs to a user that is not an admin
-	 */
 	private boolean createAdmin(String username) {
 		try {
 			users.createAdmin(new CreateAdminCommand(username, SetupContext.FIRST_ADMIN_PASSWORD.toCharArray()));

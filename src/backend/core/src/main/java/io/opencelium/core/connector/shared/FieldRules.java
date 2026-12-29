@@ -38,7 +38,6 @@ public final class FieldRules {
 	 * {@code null} is a missing name, because a connector always has one.
 	 *
 	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
-	 * @param errors the list that receives the error of a value that breaks a rule
 	 * @return the connector name; {@code null} when it breaks a rule
 	 */
 	public static String name(Object value, List<FieldError> errors) {
@@ -62,7 +61,6 @@ public final class FieldRules {
 	 * A text of at most 1,000 characters; a character is a Unicode code point. A JSON {@code null} is no description.
 	 *
 	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
-	 * @param errors the list that receives the error of a value that breaks a rule
 	 * @return the description; {@code null} when there is none or when the value breaks a rule
 	 */
 	public static String description(Object value, List<FieldError> errors) {
@@ -83,7 +81,6 @@ public final class FieldRules {
 	 * {@code null} gives the default of 30 seconds.
 	 *
 	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
-	 * @param errors the list that receives the error of a value that breaks a rule
 	 * @return the time limit in seconds; {@code null} when the value breaks a rule
 	 */
 	public static Integer timeoutSeconds(Object value, List<FieldError> errors) {
@@ -100,11 +97,6 @@ public final class FieldRules {
 		return (int) seconds.getAsLong();
 	}
 
-	/**
-	 * @return the value as a {@code long} when the JSON form gives a whole number: an integer type. A number above the
-	 *         largest {@code long} is {@link Long#MAX_VALUE}, so that it is outside each limit; a floating-point number
-	 *         is no whole number.
-	 */
 	private static OptionalLong wholeNumber(Object value) {
 		return switch (value) {
 			case BigInteger big -> OptionalLong.of(big.bitLength() < Long.SIZE ? big.longValue() : Long.MAX_VALUE);

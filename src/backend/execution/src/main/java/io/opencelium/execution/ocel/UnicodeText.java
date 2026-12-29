@@ -29,10 +29,6 @@ final class UnicodeText {
 	private UnicodeText() {
 	}
 
-	/**
-	 * @param position the start of the function that changes the text, for an error
-	 * @return the text in capital letters, in their full form: 1 letter can give up to 3 characters
-	 */
 	static String upper(String text, int position, CalculationMeter meter) {
 		CountedText capitals = new CountedText(position, meter);
 		int start = 0;
@@ -44,10 +40,6 @@ final class UnicodeText {
 		return capitals.complete();
 	}
 
-	/**
-	 * @param position the start of the function that changes the text, for an error
-	 * @return the text in small letters, in their full form
-	 */
 	static String lower(String text, int position, CalculationMeter meter) {
 		CountedText smallLetters = new CountedText(position, meter);
 		int start = 0;
@@ -69,18 +61,15 @@ final class UnicodeText {
 		return smallLetters.complete();
 	}
 
-	/** @return {@code true} for each character with the property White_Space, also for a no-break space */
 	static boolean isWhiteSpace(char character) {
 		return Character.isSpaceChar(character) || character >= '\t' && character <= '\r' || character == '\u0085';
 	}
 
-	/** @return the end of the part from the start, which is not between the 2 halves of a character */
 	private static int endOfThePart(String text, int start) {
 		int end = Math.min(start + CHARACTERS_OF_A_PART, text.length());
 		return end < text.length() && Character.isSurrogatePair(text.charAt(end - 1), text.charAt(end)) ? end + 1 : end;
 	}
 
-	/** @return {@code true} when a letter is before the sigma in its word, and no letter is after it */
 	private static boolean isAtTheEndOfAWord(String text, int sigma, int position, CalculationMeter meter) {
 		int before = sigma;
 		while (before > 0 && isIgnoredInAWord(text.codePointBefore(before))) {
@@ -102,7 +91,6 @@ final class UnicodeText {
 		return Character.isUpperCase(character) || Character.isLowerCase(character) || Character.isTitleCase(character);
 	}
 
-	/** @return {@code true} for a character that does not end a word, for example an accent */
 	private static boolean isIgnoredInAWord(int character) {
 		return switch (Character.getType(character)) {
 			case Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.FORMAT, Character.MODIFIER_LETTER,
