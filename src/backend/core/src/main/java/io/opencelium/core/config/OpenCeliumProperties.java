@@ -9,11 +9,6 @@ import java.util.Optional;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
 
-/**
- * @param deploymentMode {@code opencelium.deployment-mode}
- * @param dataDir        {@code opencelium.data-dir}, absolute; either missing or a directory
- * @param masterKeyFile  {@code opencelium.master-key-file}, absolute; existence is checked by the key resolver
- */
 public record OpenCeliumProperties(DeploymentMode deploymentMode, Path dataDir, Optional<Path> masterKeyFile) {
 
 	public static final String DEPLOYMENT_MODE = "opencelium.deployment-mode";
