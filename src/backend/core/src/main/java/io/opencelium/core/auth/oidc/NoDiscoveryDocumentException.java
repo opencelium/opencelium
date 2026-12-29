@@ -1,10 +1,8 @@
 package io.opencelium.core.auth.oidc;
 
 /**
- * An issuer URL without an OIDC discovery document: the issuer URL has no HTTPS, the IdP does not answer within the
- * limits of a call, or its answer is not the discovery document of the issuer URL. The message names the provider
- * ID and a fixed reason, and never a part of the answer of the IdP. The exception has no cause, because the message
- * of an exception of the HTTP client or of the JSON parser can quote the answer.
+ * The log shows the message, so {@code reason} must hold no part of an answer of the IdP. There is no cause, because
+ * the message of the HTTP client or of the JSON parser can quote the answer.
  */
 final class NoDiscoveryDocumentException extends RuntimeException {
 

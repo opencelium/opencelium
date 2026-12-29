@@ -6,7 +6,6 @@ import jakarta.validation.constraints.Size;
 
 import io.opencelium.core.auth.AuthError;
 
-/** The body of the end of TOTP for the current user. */
 @Schema(description = "The password and a code of the end of TOTP.")
 record TotpDisableRequest(
 		@Schema(description = "The password of the current OpenCelium user.")
@@ -14,7 +13,7 @@ record TotpDisableRequest(
 		@Schema(description = "A TOTP code of the authenticator app or a recovery code.")
 		@NotNull @Size(max = AuthError.MAX_LENGTH) String code) {
 
-	/** Without the password and the code: Spring writes the body of a request to the log at the level DEBUG. */
+	/** Spring writes the body of a request to the log at the level DEBUG. */
 	@Override
 	public String toString() {
 		return "TotpDisableRequest[password=****, code=****]";

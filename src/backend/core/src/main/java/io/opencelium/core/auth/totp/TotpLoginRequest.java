@@ -6,7 +6,6 @@ import jakarta.validation.constraints.Size;
 
 import io.opencelium.core.auth.AuthError;
 
-/** The body of the end of a login with TOTP on. */
 @Schema(description = "The TOTP challenge and a code of the end of a login with TOTP.")
 record TotpLoginRequest(
 		@Schema(description = "The TOTP challenge that the response of the login gave.")
@@ -14,7 +13,7 @@ record TotpLoginRequest(
 		@Schema(description = "A TOTP code of the authenticator app or a recovery code.")
 		@NotNull @Size(max = AuthError.MAX_LENGTH) String code) {
 
-	/** Without the TOTP challenge and the code: Spring writes the body of a request to the log at the level DEBUG. */
+	/** Spring writes the body of a request to the log at the level DEBUG. */
 	@Override
 	public String toString() {
 		return "TotpLoginRequest[totpChallenge=****, code=****]";

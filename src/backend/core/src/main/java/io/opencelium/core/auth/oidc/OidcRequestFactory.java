@@ -6,27 +6,19 @@ import java.time.Duration;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 
-/**
- * The HTTP client of the calls of core to an IdP: a timeout for the connection and for the answer, and no redirect,
- * so that a redirect answer reaches the caller as it is and core sends no request to the address of a redirect. The
- * client asks for no compressed answer, so that the size limit of a caller counts the bytes of the body itself.
- */
 final class OidcRequestFactory {
 
 	private OidcRequestFactory() {
 	}
 
-	/**
-	 * The timeout for the answer starts with the request and ends when the caller closes the response, so it also
-	 * limits a body that arrives slowly. A call that reaches the timeout fails with a
-	 * {@link java.net.http.HttpTimeoutException}.
-	 */
 	static ClientHttpRequestFactory create(Duration timeout) {
 		HttpClient client = HttpClient.newBuilder()
+			// The token request has the code and the client secret: a redirect could send them to another server.
 			.followRedirects(HttpClient.Redirect.NEVER)
 			.connectTimeout(timeout)
 			.build();
 		var factory = new JdkClientHttpRequestFactory(client);
+		// This time runs until the caller closes the response, so it also limits a body that arrives slowly.
 		factory.setReadTimeout(timeout);
 		factory.enableCompression(false);
 		return factory;

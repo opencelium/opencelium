@@ -17,12 +17,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 
 /**
- * A request whose body a filter read already: the stream or the reader of the request gives the bytes that the filter
- * read, from the start. As with the servlet container, the request has 1 stream and 1 reader, and it gives only 1 of
- * the 2. The form parameters of the body are gone, because the servlet container reads no body after a read of its
- * stream; the parameters of the query stay.
- * <p>
- * The request keeps the array of the filter without a copy, so the filter can zero the array after the request.
+ * The form parameters of the body are gone, because the servlet container reads no body after a read of its stream. The
+ * array of the filter is not copied, so that the filter can zero it after the request.
  */
 final class ReadBodyRequest extends HttpServletRequestWrapper {
 
@@ -77,17 +73,13 @@ final class ReadBodyRequest extends HttpServletRequestWrapper {
 		}
 	}
 
-	/**
-	 * A stream of bytes in memory. Each byte is ready at once, so a read listener gets {@code onDataAvailable} at once,
-	 * and {@code onAllDataRead} 1 time, when the last byte was read.
-	 */
 	private static final class BodyStream extends ServletInputStream {
 
 		private final ByteArrayInputStream bytes;
 
 		private ReadListener listener;
 
-		/** {@code true} while the listener runs {@code onDataAvailable}: the end is reported after it returns. */
+		/** {@code onAllDataRead} must not come while {@code onDataAvailable} still runs. */
 		private boolean inDataAvailable;
 
 		private boolean endReported;
@@ -125,7 +117,6 @@ final class ReadBodyRequest extends HttpServletRequestWrapper {
 			return true;
 		}
 
-		/** @throws NullPointerException  when the listener is {@code null} */
 		@Override
 		public void setReadListener(ReadListener listener) {
 			Objects.requireNonNull(listener, "listener");
@@ -150,7 +141,6 @@ final class ReadBodyRequest extends HttpServletRequestWrapper {
 			}
 		}
 
-		/** Gives the listener the end of the body 1 time, when it read the last byte. */
 		private void reportTheEnd() throws IOException {
 			if (listener != null && !inDataAvailable && !endReported && isFinished()) {
 				endReported = true;

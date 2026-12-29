@@ -19,18 +19,6 @@ import io.opencelium.core.user.PasswordRules;
 import io.opencelium.core.user.UserService;
 import io.opencelium.core.user.UserSessions;
 
-/**
- * The change of the own password and of the own email of a local OpenCelium user, with its current password. The user
- * feature holds the rules of the stored data: the lock, the comparison of the current password, the email in use and
- * the write. This service holds the rules of the request: the deployment mode, the form of the new value, and the end
- * of the other sessions after a new password.
- * <p>
- * Each operation gives a result, and a refusal is a result too: it names its cause and carries a reason for the log. A
- * reason holds the ID of the user when core knows it, and never a password, an email or a token. The steps of each
- * operation run in the order of its comment, and the order is a part of the rule. Each operation zeroes the arrays of
- * the passwords that it gets, also when it refuses or fails. The user feature zeroes them too after its own use, which
- * is harmless; this service must do it for the refusals that come before that call.
- */
 @Service
 final class OwnAccountService {
 
@@ -48,25 +36,6 @@ final class OwnAccountService {
 		this.sessions = sessions;
 	}
 
-	/**
-	 * Changes the password of the user of the session. The steps run in this order, and each refusal changes nothing:
-	 * <ol>
-	 * <li>The cloud mode refuses each call with {@link Refusal#NOT_LOCAL_USER}, before it reads a user: the Service
-	 * Portal holds the password of each user of a tenant.</li>
-	 * <li>A new password that breaks a password rule gets {@link Refusal#INVALID_PASSWORD}, before the compare of the
-	 * current password.</li>
-	 * <li>The user feature examines the user and writes the new password hash: a user that does not exist any more
-	 * gets {@link Refusal#USER_DELETED}, a user with an LDAP link, an OIDC link or no password hash gets
-	 * {@link Refusal#NOT_LOCAL_USER}, a locked user gets {@link Refusal#USER_LOCKED}, and a current password that is
-	 * not the password of the user gets {@link Refusal#WRONG_PASSWORD}.</li>
-	 * <li>After the write, core ends each other session of the user and each open TOTP login of it, and keeps the
-	 * session of the request. When that end fails, the user keeps the new password, the service writes a warning, and
-	 * the failure leaves the service: a second change of the password ends the sessions.</li>
-	 * </ol>
-	 *
-	 * @param currentPassword the current password; zeroed
-	 * @param newPassword     the new password; zeroed
-	 */
 	OwnAccountResult changePassword(UserPrincipal principal, char[] currentPassword, char[] newPassword) {
 		try {
 			if (mode == DeploymentMode.CLOUD) {
@@ -91,27 +60,12 @@ final class OwnAccountService {
 			};
 		}
 		finally {
+			// The user service zeroes only the arrays that it gets, and the refusals above come before its call.
 			erase(currentPassword);
 			erase(newPassword);
 		}
 	}
 
-	/**
-	 * Changes the email of the user of the session. The steps run in this order, and each refusal changes nothing:
-	 * <ol>
-	 * <li>The cloud mode refuses each call with {@link Refusal#NOT_LOCAL_USER}, before it reads a user: the Service
-	 * Portal holds the email of each user of a tenant.</li>
-	 * <li>An email without the form of an email gets {@link Refusal#INVALID_EMAIL}, before the compare of the current
-	 * password.</li>
-	 * <li>The user feature examines the user and writes the email, in the order of the password change, and then
-	 * examines the email: the compare of the current password comes before the search for another user with the
-	 * email, so that a request without the password finds out no email in use. Another user with the email, or with
-	 * the email as its username, gets {@link Refusal#EMAIL_TAKEN}.</li>
-	 * </ol>
-	 * The change ends no session: a session holds no email.
-	 *
-	 * @param currentPassword the current password; zeroed
-	 */
 	OwnAccountResult changeEmail(UserPrincipal principal, char[] currentPassword, String email) {
 		try {
 			if (mode == DeploymentMode.CLOUD) {
@@ -139,11 +93,7 @@ final class OwnAccountService {
 		}
 	}
 
-	/**
-	 * Ends each other session and each open TOTP login of the user and keeps the session of the request. A failure
-	 * writes a warning with the user ID and leaves the method: the password of the user changed already, and a second
-	 * change of the password ends the sessions.
-	 */
+	/** The failure also goes to the user: the other sessions that the old password started can still be open. */
 	private void endOtherSessions(UserPrincipal principal) {
 		try {
 			sessions.endAllExcept(principal.userId(), principal.sessionId());
@@ -179,7 +129,6 @@ final class OwnAccountService {
 				+ principal.userId() + " is not correct");
 	}
 
-	/** Zeroes the characters of a password. */
 	private static void erase(char[] password) {
 		Arrays.fill(password, '\0');
 	}

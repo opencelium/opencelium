@@ -10,13 +10,6 @@ import org.springframework.stereotype.Component;
 
 import io.opencelium.core.tenant.TenantDocument;
 
-/**
- * Creates the indexes of the login records at startup; Spring Data's automatic index creation is off. A TTL index on
- * the end of a login removes the record of a login that the person does not complete. MongoDB runs the removal
- * approximately each 60 seconds, so a record can stay up to about 1 minute after its end. A unique index on the tenant
- * and the state finds the record that an answer of the IdP names without a scan of the collection, and no 2 login
- * records have 1 state.
- */
 @Component
 class OidcLoginIndexes implements InitializingBean {
 

@@ -40,14 +40,6 @@ import io.opencelium.core.icon.SubjectIconService;
 import io.opencelium.core.user.UserAccount;
 import io.opencelium.core.user.UserService;
 
-/**
- * The HTTP endpoints of a session after the login: the exchange of a login code, the refresh, the logout and the data
- * of the current OpenCelium user. Each endpoint keeps its own filter chain ({@link FilterChainConfig}): the exchange
- * takes a login code, the refresh and the logout take a refresh token, and the current user takes a session JWT.
- * <p>
- * A refusal gets an error response with a code ({@link AuthError}) and 1 log line with the path and the reason. No log
- * line and no {@code toString} of a body holds a token, a login code, a login verifier or its hash.
- */
 @RestController
 @Tag(name = "Session", description = "The session after a login: the exchange of the login code of an OIDC login,"
 		+ " the refresh of the tokens, the logout and the data of the current OpenCelium user.")
@@ -64,10 +56,8 @@ final class SessionController {
 	static final String ME_PATH = BASE + "/me";
 
 	/**
-	 * The form of a login verifier: 43 to 128 characters, the letters {@code A} to {@code Z} and {@code a} to
-	 * {@code z}, the digits, and {@code -}, {@code .}, {@code _} and {@code ~}. 43 characters at least, so that it
-	 * cannot be guessed from the hash in the login code, which the browser can read; ASCII only, so that the hash of a
-	 * character outside ASCII does not equal the hash of another character.
+	 * At least 43 characters, so that it cannot be guessed from the hash in the login code, which the browser can read.
+	 * Only ASCII, because the hash takes the ASCII bytes, and each other character would become the same byte.
 	 */
 	static final String LOGIN_VERIFIER_FORM = "[A-Za-z0-9._~-]{43,128}";
 
@@ -85,7 +75,6 @@ final class SessionController {
 		this.icons = icons;
 	}
 
-	/** A wrong login verifier uses nothing: the login code stays valid. */
 	@PostMapping(LOGIN_CODE_PATH)
 	@Operation(summary = "Exchange a login code for the tokens of a session",
 			description = "The login page of the frontend gets a login code at the end of an OIDC login. It sends the"
@@ -114,7 +103,6 @@ final class SessionController {
 		return ResponseEntity.ok(TokenResponse.of(sessions.refresh(tokenOf(login))));
 	}
 
-	/** The response has the status code 204 and no body, also for a session that ended already. */
 	@PostMapping(LOGOUT_PATH)
 	@Operation(summary = "Log out", description = "Ends the session of the refresh token. Its session JWT stays valid"
 			+ " until its expiry, and its refresh token is not valid any more.")
@@ -124,11 +112,6 @@ final class SessionController {
 		return ResponseEntity.noContent().build();
 	}
 
-	/**
-	 * The roles are those of the session JWT, and the field {@code icon} is the fingerprint of the icon of the user, or
-	 * {@code null} without an icon. A user that does not exist any more gets {@code session-ended}, as a
-	 * refresh of that session does; the session record stays until the next refresh deletes it.
-	 */
 	@GetMapping(ME_PATH)
 	@Operation(summary = "Read the current OpenCelium user",
 			description = "The data of the OpenCelium user of the session JWT. The roles are those of the session JWT.")
@@ -154,22 +137,14 @@ final class SessionController {
 				"the hash of the login verifier is not the hash of the login code");
 	}
 
-	/**
-	 * The exchange and the refresh throw it. The path is the pattern that Spring matched, so it is 1 of the paths
-	 * above and never a value of the request.
-	 */
 	@ExceptionHandler(SessionEndedException.class)
 	ResponseEntity<ProblemDetail> sessionEnded(SessionEndedException ended, HttpServletRequest request) {
+		// The pattern that Spring matched and not the path of the request, because the log shows it.
 		String path = String.valueOf(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
 		return refuse(path, AuthError.SESSION_ENDED, ended.getMessage());
 	}
 
-	/**
-	 * A body that is not JSON, also a body of another content type, a JSON body above
-	 * {@value AuthError#MAX_BODY_BYTES} bytes, or a body that lacks the login verifier or whose login verifier has
-	 * another form than {@value #LOGIN_VERIFIER_FORM}. Only the exchange reads a body. The default handler of Spring
-	 * would log the refused value, a login verifier, so this one logs none.
-	 */
+	/** The default handler of Spring logs the refused value, which can be a login verifier. */
 	@ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
 			HttpMediaTypeNotSupportedException.class})
 	ResponseEntity<ProblemDetail> refuseTheBody() {
@@ -181,7 +156,6 @@ final class SessionController {
 		return error.response();
 	}
 
-	/** The login of the exchange, the refresh and the logout keeps its bearer token as the credentials. */
 	private static Jwt tokenOf(Authentication login) {
 		return (Jwt) login.getCredentials();
 	}
@@ -192,6 +166,7 @@ final class SessionController {
 					+ " its SHA-256 hash with the hash that the login code holds.")
 			@NotNull @Pattern(regexp = LOGIN_VERIFIER_FORM) String loginVerifier) {
 
+		/** Spring writes the body of a request to the log at the level DEBUG. */
 		@Override
 		public String toString() {
 			return "ExchangeRequest[loginVerifier=****]";
@@ -199,11 +174,6 @@ final class SessionController {
 
 	}
 
-	/**
-	 * @param email  the email in lower case, or {@code null} when the user has none
-	 * @param icon   the fingerprint of the icon of the user, or {@code null} without an icon; the body holds the field
-	 *               in both cases
-	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(description = "The current OpenCelium user. Each field is in the body, also a field with null.")
 	record CurrentUser(@Schema(description = "The user ID.") String id,

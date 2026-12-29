@@ -10,13 +10,6 @@ import org.springframework.stereotype.Component;
 
 import io.opencelium.core.tenant.TenantDocument;
 
-/**
- * Creates the indexes of the challenge records at startup; Spring Data's automatic index creation is off. A TTL index
- * on the end of a TOTP challenge removes the record of a local login that the person does not complete. MongoDB runs
- * the removal approximately each 60 seconds, so a record can stay up to about 1 minute after its end; core refuses a
- * TOTP challenge after its end by itself. A unique index on the tenant and the hash of the TOTP challenge finds the
- * record that the end of a login names without a scan of the collection, and no 2 challenge records have 1 hash.
- */
 @Component
 class TotpChallengeIndexes implements InitializingBean {
 

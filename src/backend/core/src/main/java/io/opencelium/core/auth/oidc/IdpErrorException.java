@@ -1,9 +1,8 @@
 package io.opencelium.core.auth.oidc;
 
 /**
- * The IdP gives no usable answer to the token request or to the request of its public keys: the address has no HTTPS,
- * the IdP does not answer within the limits of a call, or its answer is an error, a redirect or too long. The message
- * names the provider ID and a fixed reason, and never a part of the answer of the IdP.
+ * The log shows the message, so {@code reason} must hold no part of an answer of the IdP. There is no cause, because
+ * the message of the HTTP client or of the JSON parser can quote the answer.
  */
 final class IdpErrorException extends RuntimeException {
 

@@ -8,10 +8,6 @@ import io.opencelium.core.tenant.TenantDocuments;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
-/**
- * The login records of the OIDC logins, limited to the login records of the current tenant: each operation goes
- * through the tenant-document access.
- */
 @Repository
 class OidcLoginRepository {
 
@@ -25,18 +21,13 @@ class OidcLoginRepository {
 		return documents.insert(login).id();
 	}
 
-	/** Deletes the login record with the ID; a login that the IdP answered has no login record any more. */
 	void delete(String id) {
 		documents.delete(OidcLoginRecord.class, where(OidcLoginRecord.ID).is(id));
 	}
 
 	/**
-	 * Reads and deletes the login record of the state, in 1 operation of the database: of 2 answers with the same
-	 * state, only 1 gets the login record. A login record of another OIDC provider is not the record of the state, and
-	 * it stays.
-	 *
-	 * @return the deleted login record, or nothing when the current tenant has no login record of the OIDC provider
-	 *         with this state
+	 * 1 operation of the database: of 2 answers with the same state, only 1 gets the login record. An answer at the
+	 * redirect URI of another OIDC provider must not get it.
 	 */
 	Optional<OidcLoginRecord> take(String providerId, String state) {
 		return documents.findAndDelete(OidcLoginRecord.class,

@@ -12,22 +12,12 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 
 import io.opencelium.common.tenant.TenantId;
 
-/**
- * Issues the login code of a redirect login, a signed token of the third type besides the session JWT and the refresh
- * token. The browser gets it in the URL after the redirect of the login, and the HTTP client exchanges it for the 2
- * tokens of the session. It names the OpenCelium user, the tenant and the session, has a code ID of its own, and holds
- * the hash of the login verifier of the HTTP client that started the login. It holds no token and no code of the IdP.
- * It expires after 1 minute.
- */
 final class LoginCodes {
 
-	/** The header {@code typ} of a login code: no other token type has it, so no other decoder accepts a login code. */
 	static final String LOGIN_CODE_TYPE = "oc-login-code+jwt";
 
-	/** The claim with the SHA-256 hash of the login verifier, in the base64url form. */
 	static final String LOGIN_VERIFIER_HASH_CLAIM = "lvh";
 
-	/** The time from the issue of a login code to its expiry; a fixed value of the code. */
 	static final Duration LIFETIME = Duration.ofMinutes(1);
 
 	private final JwtEncoder encoder;

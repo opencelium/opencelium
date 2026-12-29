@@ -5,31 +5,24 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
-/**
- * Limits the logins that wait for an external login server at the same time in this process, so that they do not delay
- * the other requests. The limit is for all logins of the server together. Another login waits for a place for a short
- * time, and only a few logins can wait.
- * <p>
- * The numbers are values of the code and not settings: they fit the number of requests that core handles at the same
- * time.
- */
 public final class LoginPlaces {
 
+	/**
+	 * The LDAP logins and the OIDC logins each have their own places, and a login in a place and a login that waits
+	 * each hold a request thread. The sum must stay far below the 200 threads that Tomcat has by default.
+	 */
 	private static final int LOGINS = 20;
 
 	private static final int WAITING_LOGINS = 20;
 
 	private static final Duration MAX_WAIT = Duration.ofSeconds(5);
 
-	/** The logins that can have a place or wait for one. A login above this number is busy at once. */
 	private final Semaphore admitted;
 
-	/** The free places. A place goes to the login that waits longest. */
 	private final Semaphore free;
 
 	private final Duration maxWait;
 
-	/** The places of the application for 1 kind of external login server. */
 	public LoginPlaces() {
 		this(LOGINS, WAITING_LOGINS, MAX_WAIT);
 	}
@@ -40,11 +33,7 @@ public final class LoginPlaces {
 		this.maxWait = maxWait;
 	}
 
-	/**
-	 * Does the part of a login that waits for the external login server in a place, and gives the place back at the end of
-	 * that part, also after an exception. That part must not ask for a second place: it would wait for the logins that wait
-	 * for it.
-	 */
+	/** {@code login} must not ask for a second place: it would wait for the logins that wait for it. */
 	public <T> T inAPlace(Supplier<T> login) {
 		if (!admitted.tryAcquire()) {
 			throw new LoginPlacesBusyException();

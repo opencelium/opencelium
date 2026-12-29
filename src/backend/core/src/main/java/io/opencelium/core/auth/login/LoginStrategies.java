@@ -11,16 +11,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import io.opencelium.core.config.DeploymentMode;
 
-/**
- * The login strategies of the deployment mode, as authentication providers of Spring Security. The self-host mode has
- * the local login strategy, the password of an OpenCelium user in the database of core, and the LDAP login strategy.
- * The selection of the login strategy gives each login to 1 of them ({@link LoginStrategySelection}). The cloud mode
- * has none, because only the Service Portal authenticates a person there; a login then fails for each name and each
- * password, and no attempt reaches the LDAP login strategy.
- */
 final class LoginStrategies {
 
-	/** The authentication of a deployment mode without a login strategy: each attempt fails. */
 	private static final AuthenticationManager NO_LOGIN_STRATEGY = attempt -> {
 		throw new ProviderNotFoundException("No login strategy of this deployment mode accepts a password.");
 	};
@@ -41,15 +33,14 @@ final class LoginStrategies {
 		this.ldapLoginStrategy = ldapLoginStrategy;
 	}
 
-	/** The providers of the deployment mode; empty in the cloud mode. A switch, so a new mode needs its own rule. */
 	List<AuthenticationProvider> providers() {
 		return switch (mode) {
 			case SELF_HOST -> List.of(new LoginStrategySelection(userLookup, passwordEncoder, ldapLoginStrategy));
+			// In the cloud mode, only the Service Portal authenticates a person.
 			case CLOUD -> List.of();
 		};
 	}
 
-	/** The providers of the deployment mode in 1 authentication manager, for the login service. */
 	AuthenticationManager authenticationManager() {
 		List<AuthenticationProvider> providers = providers();
 		return providers.isEmpty() ? NO_LOGIN_STRATEGY : new ProviderManager(providers);

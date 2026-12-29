@@ -7,21 +7,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Keeps the discovery document of an issuer URL for 5 minutes from the time that core read it, so that the open login
- * endpoint does not call the IdP for each request. A use does not extend the life of a document, so a change at the
- * IdP shows within that time. A call that finds no fresh document reads it again. A failed read is kept too, for
- * 10 seconds from its end, so that the logins of that time get their error at once. This time is short, so that core soon
- * uses an IdP that is back.
- * <p>
- * The cache has 1 entry for each issuer URL that a caller asked for in the last 5 minutes: an entry that is too old
- * goes when the result of the next read is kept. The callers take the issuer URLs from the setting of the OIDC providers, so
- * their number has no way to grow without a change by an installation admin.
- */
+/** The start of a login is open to each caller: without the cache, each request to it would call the IdP. */
 final class OidcDiscoveryCache {
 
 	private static final Duration LIFE = Duration.ofMinutes(5);
 
+	/** Short, so that core soon uses an IdP that is back. */
 	private static final Duration LIFE_OF_A_FAILURE = Duration.ofSeconds(10);
 
 	private final OidcDiscovery discovery;
@@ -36,9 +27,8 @@ final class OidcDiscoveryCache {
 	}
 
 	/**
-	 * Never calls the IdP, so a caller learns here if {@link #discover} must wait for the IdP.
-	 *
-	 * @return the kept discovery document when it is younger than 5 minutes, else nothing
+	 * Never calls the IdP. When the result is empty, {@link #discover} waits for the IdP, so the caller needs a place
+	 * of {@code LoginPlaces} first. A kept failure is an exception and not an empty result.
 	 */
 	Optional<OidcDiscoveryDocument> kept(String providerId, String issuerUrl) {
 		Kept found = kept.get(issuerUrl);
@@ -72,7 +62,7 @@ final class OidcDiscoveryCache {
 		return document;
 	}
 
-	/** Another read of the same time can have got the document: the failure does not replace a fresh document. */
+	/** Another read of the same time can have got the document: the failure does not replace it. */
 	private void keepTheFailure(String issuerUrl) {
 		Instant now = clock.instant();
 		removeTheOldEntries(now);
@@ -84,12 +74,10 @@ final class OidcDiscoveryCache {
 		kept.values().removeIf(old -> !old.isFreshAt(now));
 	}
 
-	/** The result of a read of the discovery document of 1 issuer URL. */
 	private sealed interface Kept {
 
 		Instant start();
 
-		/** The first instant at which core reads the document again. */
 		Instant end();
 
 		/** A time before the start means that the clock of the machine went back: the end is no measure then. */

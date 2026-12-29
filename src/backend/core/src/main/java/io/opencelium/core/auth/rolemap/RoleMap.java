@@ -12,40 +12,22 @@ import java.util.function.Predicate;
 import io.opencelium.core.authz.Roles;
 import io.opencelium.core.settings.SettingList.ItemField;
 
-/**
- * The role map of an LDAP configuration or of an OIDC provider: pairs of a group and a role. It gives the roles of a
- * person from the groups of the person. The LDAP login and the OIDC login share it, and each gives its own comparison
- * of 2 groups.
- * <p>
- * The role map is an optional field of an item of a setting, a list of sub-items with the text fields {@value #GROUP}
- * and {@value #ROLE}. The form of the field, and the rule for a valid role map, are here, so that both settings refuse
- * the same faults.
- */
 public record RoleMap(List<Item> items) {
 
-	/** The name of the field of the role map in an item of a setting. */
 	public static final String FIELD = "role-map";
 
-	/** The name of the field of the group in an item of the role map. */
 	public static final String GROUP = "group";
 
-	/** The name of the field of the role in an item of the role map. */
 	public static final String ROLE = "role";
 
-	/** The most items of a role map. */
 	public static final int MAX_ITEMS = 50;
 
-	/** The most characters of the group and of the role of an item: a DN of an LDAP directory fits. */
 	private static final int MAX_TEXT = 1024;
 
 	public RoleMap {
 		items = List.copyOf(items);
 	}
 
-	/**
-	 * The field of the role map for the list of an LDAP configuration or of an OIDC provider: an optional list of 1 to
-	 * {@value #MAX_ITEMS} items.
-	 */
 	public static ItemField field(String exampleGroup) {
 		return ItemField.subItemList(FIELD, List.of(GROUP, ROLE), 1, MAX_TEXT, 1, MAX_ITEMS)
 			.asOptional()
@@ -53,12 +35,8 @@ public record RoleMap(List<Item> items) {
 	}
 
 	/**
-	 * The role map of the value of a stored item. A value that is not a list, and an entry that has no text for the
-	 * group, no text for the role, or another role than {@code ADMIN} or {@code MEMBER}, gives no item: the stored value
-	 * passed the rule at its save, and a value that does not fit gives fewer roles and never more.
-	 *
-	 * @param value the value of the field {@value #FIELD} of an item, or {@code null} when the item has none
-	 * @return the role map; without items when the item has none
+	 * An entry that is not valid gives no item, so it gives no role. A map without an item counts as no role mapping:
+	 * an OpenCelium user that exists then keeps the roles that it has, also ADMIN.
 	 */
 	public static RoleMap of(Object value) {
 		List<Item> items = new ArrayList<>();
@@ -73,22 +51,12 @@ public record RoleMap(List<Item> items) {
 		return new RoleMap(items);
 	}
 
-	/**
-	 * The rule for a valid role map in a change: the value is a list of at least 1 item, each item has a group that the
-	 * rule of the caller accepts and the role {@code ADMIN} or {@code MEMBER}.
-	 */
 	public static boolean isValid(Object value, Predicate<String> groupRule) {
 		return value instanceof List<?> entries && !entries.isEmpty() && entries.stream()
 			.allMatch(entry -> entry instanceof Map<?, ?> fields && fields.get(GROUP) instanceof String group
 					&& groupRule.test(group) && fields.get(ROLE) instanceof String role && Roles.ALL.contains(role));
 	}
 
-	/**
-	 * The roles of a person from its groups: the role of each item whose group is a group of the person. A person
-	 * without a mapped group, also a person without a group, gets only the role {@code MEMBER}.
-	 *
-	 * @return the roles of the person, never empty
-	 */
 	public Set<String> rolesOf(Collection<String> groups, BiPredicate<String, String> sameGroup) {
 		Set<String> roles = new LinkedHashSet<>();
 		for (Item item : items) {
@@ -102,7 +70,6 @@ public record RoleMap(List<Item> items) {
 		return Set.copyOf(roles);
 	}
 
-	/** 1 pair of the role map. */
 	public record Item(String group, String role) {
 
 	}

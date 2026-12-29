@@ -13,21 +13,11 @@ import org.springframework.security.oauth2.core.endpoint.PkceParameterNames;
 import org.springframework.security.oauth2.core.oidc.OidcScopes;
 import org.springframework.security.oauth2.core.oidc.endpoint.OidcParameterNames;
 
-/**
- * The request that sends a browser to the login page of an IdP for the authorization code flow: the address to open,
- * and the 3 values that core must keep until the IdP answers. The address has the client ID, the redirect URI, the
- * scope {@code openid}, the state, the nonce, and the PKCE code challenge with the method S256. It never has a client
- * secret: only the token request of core sends it.
- * <p>
- * The state, the nonce and the PKCE verifier are new random values for each request: 32 random bytes of
- * {@link SecureRandom} in the base64url form without padding, which has 43 characters and only the characters that a
- * PKCE verifier permits. They are random values and no key material, and the SHA-256 hash of the verifier uses no key.
- */
 record OidcAuthorizationRequest(URI uri, String state, String nonce, String codeVerifier) {
 
+	/** 32 bytes are 43 characters in base64url, the shortest PKCE verifier that RFC 7636 permits. */
 	private static final int RANDOM_BYTES = 32;
 
-	/** The characters of {@code RANDOM_BYTES} bytes in the base64url form without padding: 6 bits for each character. */
 	private static final int RANDOM_VALUE_LENGTH = (RANDOM_BYTES * 8 + 5) / 6;
 
 	private static final Pattern RANDOM_VALUE_FORM = Pattern.compile("[A-Za-z0-9_-]{" + RANDOM_VALUE_LENGTH + "}");
@@ -55,10 +45,6 @@ record OidcAuthorizationRequest(URI uri, String state, String nonce, String code
 				codeVerifier);
 	}
 
-	/**
-	 * @return {@code true} when the value has the form of a state that this class makes; any other value names no
-	 *         login, so the caller needs no read of the database to refuse it
-	 */
 	static boolean hasStateForm(String state) {
 		return state != null && RANDOM_VALUE_FORM.matcher(state).matches();
 	}
@@ -69,7 +55,6 @@ record OidcAuthorizationRequest(URI uri, String state, String nonce, String code
 		return base64Url(bytes);
 	}
 
-	/** The S256 method: the SHA-256 digest of the ASCII bytes of the verifier, in the base64url form. */
 	private static String codeChallengeOf(String codeVerifier) {
 		try {
 			MessageDigest sha256 = MessageDigest.getInstance("SHA-256");

@@ -15,20 +15,6 @@ import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.settings.SettingRule;
 
-/**
- * The rule of the LDAP configuration for a change: the form rules of {@link LdapDirectories}, then a bind with the
- * bind DN and the bind password of the change at the server URLs of the change, in their order and with the timeout
- * of the change. A refused change is not a save, so nothing of it reaches the stored LDAP configuration.
- * <p>
- * An item without a bind password keeps the stored one: the rule reads its plaintext through the secret provider at
- * the moment of the bind, and zeroes the bytes after the bind, also when the bind fails. The settings service keeps a
- * stored bind password only for an item whose server URLs are all stored server URLs of that item, so the kept bind
- * password goes only to a server URL that it was given for. A server that answers and refuses the bind gives the
- * problem {@code ldap-bind-refused}, and no server URL that answers within the timeout gives {@code no-ldap-server}.
- * The problems are fixed codes: no response and no log line shows the bind password, the bind DN or an answer of an
- * LDAP server. An accepted bind of a configuration with a server URL with {@code ldap} writes
- * {@link LdapDirectories#PLAIN_LDAP_WARNING} to the application log, once for each save.
- */
 final class LdapDirectoriesBindRule implements SettingRule {
 
 	static final String BIND_REFUSED = "ldap-bind-refused";
@@ -43,10 +29,6 @@ final class LdapDirectoriesBindRule implements SettingRule {
 
 	private final SecretProvider secrets;
 
-	/**
-	 * @param forms   the rules of the form of the LDAP configuration, which also refuse each LDAP configuration in the
-	 *                cloud mode, before a bind
-	 */
 	LdapDirectoriesBindRule(LdapDirectories forms, LdapClient client, SecretProvider secrets) {
 		this.forms = forms;
 		this.client = client;
@@ -58,10 +40,6 @@ final class LdapDirectoriesBindRule implements SettingRule {
 		return forms.validate(value);
 	}
 
-	/**
-	 * @param stored the stored LDAP configurations as a feature reads them, with the secret reference object of the
-	 *               bind password, or {@code null}
-	 */
 	@Override
 	public Optional<String> problemOf(Object value, Object stored) {
 		Optional<String> invalid = SettingRule.super.problemOf(value, stored);
@@ -80,7 +58,6 @@ final class LdapDirectoriesBindRule implements SettingRule {
 		return Optional.empty();
 	}
 
-	/** The problem of the bind with the bind DN and the bind password of 1 item, or empty for an accepted bind. */
 	private Optional<String> bindProblemOf(Map<?, ?> directory, Object stored) {
 		List<String> serverUrls = ((List<?>) directory.get(LdapDirectories.SERVER_URLS)).stream()
 			.map(String.class::cast)
@@ -107,20 +84,17 @@ final class LdapDirectoriesBindRule implements SettingRule {
 		}
 	}
 
-	/**
-	 * The bytes of the bind password of an item: the bind password of the change, or the plaintext of the stored bind
-	 * password of the item with the same ID. The caller zeroes them.
-	 */
 	private byte[] passwordOf(Map<?, ?> directory, Object stored) {
 		if (directory.get(LdapDirectories.BIND_PASSWORD) instanceof String password) {
 			return password.getBytes(StandardCharsets.UTF_8);
 		}
+		// The settings service refuses a new server URL without a new bind password before it calls this rule, so the
+		// stored bind password goes to no new server.
 		return storedPasswordOf(directory.get(LdapDirectories.ID), stored).map(secrets::read)
 			.orElseThrow(() -> new IllegalStateException(
 					"The LDAP configuration of the change has no bind password and keeps none."));
 	}
 
-	/** The secret reference of the bind password of the stored item with the ID, or empty when there is none. */
 	private static Optional<SecretReference> storedPasswordOf(Object id, Object stored) {
 		if (!(stored instanceof List<?> items)) {
 			return Optional.empty();

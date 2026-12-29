@@ -10,15 +10,6 @@ import org.apache.commons.logging.LogFactory;
 
 import io.opencelium.core.settings.SettingRule;
 
-/**
- * The rule of the OIDC providers setting for a change: the form rules of {@link OidcProviders}, then the discovery
- * document of each issuer URL that the change makes new. An issuer URL is new for an OIDC provider whose provider ID
- * is not in the stored OIDC providers, or whose stored issuer URL is another one. A kept OIDC provider with its stored
- * issuer URL causes no request to its IdP, so a change of its display name needs no IdP that answers.
- * <p>
- * An issuer URL without a discovery document gives the problem {@code no-discovery-document}. The log line of the
- * refusal has the provider ID and a fixed reason, never the body of an answer of the IdP and never a client secret.
- */
 final class OidcProvidersDiscoveryRule implements SettingRule {
 
 	static final String NO_DISCOVERY_DOCUMENT = "no-discovery-document";
@@ -29,10 +20,6 @@ final class OidcProvidersDiscoveryRule implements SettingRule {
 
 	private final OidcDiscovery discovery;
 
-	/**
-	 * @param forms     the rules of the form of the OIDC providers, which also refuse each OIDC provider in the cloud
-	 *                  mode, before a request to an IdP
-	 */
 	OidcProvidersDiscoveryRule(OidcProviders forms, OidcDiscovery discovery) {
 		this.forms = forms;
 		this.discovery = discovery;
@@ -43,10 +30,6 @@ final class OidcProvidersDiscoveryRule implements SettingRule {
 		return forms.validate(value);
 	}
 
-	/**
-	 * @param stored the stored OIDC providers as the feature reads them, with the defaults and the secret reference of
-	 *               the client secret, or {@code null}; the rule reads only their provider IDs and issuer URLs
-	 */
 	@Override
 	public Optional<String> problemOf(Object value, Object stored) {
 		Optional<String> invalid = SettingRule.super.problemOf(value, stored);
@@ -58,8 +41,10 @@ final class OidcProvidersDiscoveryRule implements SettingRule {
 			Map<?, ?> fields = (Map<?, ?>) provider;
 			String id = (String) fields.get(OidcProviders.ID);
 			String issuerUrl = (String) fields.get(OidcProviders.ISSUER_URL);
+			// A change of another field, for example the display name, needs no IdP that answers.
 			if (!issuerUrl.equals(storedIssuerUrls.get(id))) {
 				try {
+					// Not through the cache, which can still keep the failure of an IdP that is back.
 					discovery.discover(id, issuerUrl);
 				}
 				catch (NoDiscoveryDocumentException ex) {
@@ -71,7 +56,6 @@ final class OidcProvidersDiscoveryRule implements SettingRule {
 		return Optional.empty();
 	}
 
-	/** The issuer URL of each stored OIDC provider by its provider ID; an item of another form is ignored. */
 	private static Map<String, String> issuerUrlsOf(Object stored) {
 		Map<String, String> issuerUrls = new HashMap<>();
 		if (stored instanceof List<?> items) {

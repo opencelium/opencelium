@@ -14,53 +14,39 @@ import io.opencelium.core.config.LineLimits;
 import io.opencelium.core.config.UserPlaces;
 
 /**
- * A line of requests for each OpenCelium user: core handles only a few requests of the line at the same time for the user,
- * in most lines 1, until it sent the full response. The data of a response can be many megabytes, and it stays in memory
- * until the client has read almost the full response. So a client that sends many requests and stops reading could fill
- * the memory of core. A client that reads very slowly keeps a place of its own user for a long time. It stops no other
- * user, except in a line with a limit for all users together.
- * <p>
- * A feature registers 1 object of this class for the paths of its endpoints. Only the endpoints with
- * {@link InUserLine} are in the line. An endpoint reads its body after the wait, so a waiting request has no
- * body in memory.
- * <p>
- * Only an interceptor can give the place back after the response: the call of a service ends before core sends the
- * first part of the response.
+ * An interceptor, because the call of a service ends before core sends the first part of the response. The data of a
+ * response stays in memory until the client has read almost all of it, so the place must be taken until then.
  */
 public final class UserLine implements HandlerInterceptor {
 
-	/**
-	 * The attribute of a request that has a place in this line: the OpenCelium user of the place. Each line has its own
-	 * name, so that a request in 2 lines would give both places back.
-	 */
+	/** Each line has its own name, so that a request in 2 lines gives both places back. */
 	private final String userWithAPlace = UserLine.class.getName() + ".user." + System.identityHashCode(this);
 
 	private final UserPlaces places;
 
 	private final Supplier<ResponseEntity<ProblemDetail>> busy;
 
-	/** A line with 1 request of a user at a time. */
 	public UserLine(int maxWaitingRequests, Supplier<ResponseEntity<ProblemDetail>> busy) {
 		this(LineLimits.oneRequestOfAUser(maxWaitingRequests), busy);
 	}
 
-	/** A line with more than 1 request of a user at the same time, or with a limit for all users together. */
+	/**
+	 * With a limit for all users together, clients that read their responses slowly can keep the places of the other
+	 * users too.
+	 */
 	public UserLine(LineLimits limits, Supplier<ResponseEntity<ProblemDetail>> busy) {
 		this.places = new UserPlaces(limits);
 		this.busy = busy;
 	}
 
-	/**
-	 * Takes a place of the sender. A read with {@code HEAD} loads the same data as with {@code GET}, so it needs a
-	 * place too.
-	 */
 	@Override
 	public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
 			throws UserLineBusyException {
 		if (handler instanceof HandlerMethod method && method.hasMethodAnnotation(InUserLine.class)
 				&& request.getUserPrincipal() instanceof Authentication login
 				&& login.getPrincipal() instanceof UserPrincipal user) {
-			// Before the take, so that nothing can fail between the take and the end of this method.
+			// Before the take: Spring does not call afterCompletion after an exception in this method, so nothing may
+			// fail between the take and the end of the method.
 			request.setAttribute(userWithAPlace, user);
 			if (!places.take(user.tenantId(), user.userId())) {
 				request.removeAttribute(userWithAPlace);
@@ -70,7 +56,6 @@ public final class UserLine implements HandlerInterceptor {
 		return true;
 	}
 
-	/** Spring calls this after it wrote the response, and also when the endpoint or the write of the response failed. */
 	@Override
 	public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler,
 			Exception failure) {

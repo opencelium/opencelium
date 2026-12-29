@@ -9,12 +9,6 @@ import io.opencelium.core.tenant.TenantDocuments;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
-/**
- * The sessions collection, limited to the sessions of the current tenant: each operation goes through the
- * tenant-document access. The change of the current refresh token and the use of a login code are each 1 conditional
- * update, so that of 2 refreshes with 1 refresh token, or of 2 exchanges of 1 login code, at the same time only 1
- * succeeds.
- */
 @Repository
 class SessionRepository {
 
@@ -32,34 +26,28 @@ class SessionRepository {
 		return documents.findOne(SessionRecord.class, where(SessionRecord.ID).is(sessionId));
 	}
 
-	/** Replaces the token ID of the current refresh token, if it is still {@code currentTokenId}. */
+	/** 1 conditional update: of 2 refreshes with the same refresh token at the same time, only 1 succeeds. */
 	boolean replaceTokenId(String sessionId, String currentTokenId, String newTokenId) {
 		return documents.update(SessionRecord.class,
 				where(SessionRecord.ID).is(sessionId).and(SessionRecord.TOKEN_ID).is(currentTokenId),
 				new Update().set(SessionRecord.TOKEN_ID, newTokenId)) == 1;
 	}
 
-	/** Uses the login code of the session: clears its code ID, if it is still {@code codeId}. */
+	/** 1 conditional update: of 2 exchanges of the same login code at the same time, only 1 succeeds. */
 	boolean useLoginCode(String sessionId, String codeId) {
 		return documents.update(SessionRecord.class,
 				where(SessionRecord.ID).is(sessionId).and(SessionRecord.CODE_ID).is(codeId),
 				new Update().unset(SessionRecord.CODE_ID)) == 1;
 	}
 
-	/** Deletes the session; a session that does not exist is no error. */
 	void delete(String sessionId) {
 		documents.delete(SessionRecord.class, where(SessionRecord.ID).is(sessionId));
 	}
 
-	/** Deletes each session of the user in 1 delete; a user without a session is no error. */
 	void deleteAllOfUser(String userId) {
 		documents.delete(SessionRecord.class, where(SessionRecord.USER_ID).is(userId));
 	}
 
-	/**
-	 * Deletes each session of the user except the kept one in 1 delete; the index on the tenant and the user serves it.
-	 * A user without another session is no error.
-	 */
 	void deleteAllOfUserExcept(String userId, String keptSessionId) {
 		documents.delete(SessionRecord.class,
 				where(SessionRecord.USER_ID).is(userId).and(SessionRecord.ID).ne(keptSessionId));

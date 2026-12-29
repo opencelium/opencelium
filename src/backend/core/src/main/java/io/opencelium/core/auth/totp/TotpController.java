@@ -19,14 +19,6 @@ import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.auth.session.TokenResponse;
 import io.opencelium.core.config.ApiPath;
 
-/**
- * The HTTP endpoints of TOTP. Each endpoint makes 1 call of {@link TotpService}, which holds the rules, and changes the
- * result into a response. {@link TotpRefusals} gives the error response of a refusal, and {@link TotpBodyAdvice}
- * refuses a body that is not valid.
- * <p>
- * The end of a login is open (see {@link TotpConfig}): the session starts only after the code. The other endpoints act
- * for the user of the session JWT of the request.
- */
 @RestController
 @Tag(name = "TOTP", description = "The second factor of a local login: the setup of TOTP, the end of a login with"
 		+ " TOTP and the end of TOTP.")
@@ -48,7 +40,6 @@ final class TotpController {
 		this.totp = totp;
 	}
 
-	/** Spring Security gives the response {@code Cache-Control: no-store}, so no cache keeps the TOTP secret. */
 	@PostMapping(SETUP_PATH)
 	@Operation(summary = "Start a TOTP setup",
 			description = "Makes a new TOTP secret for the current OpenCelium user. TOTP is on only after the"
@@ -61,6 +52,7 @@ final class TotpController {
 			+ " example a user with an OIDC link, a user without a password in core, or each user in the cloud mode."
 			+ " totp-on: the OpenCelium user has TOTP on.")
 	ResponseEntity<?> setup(@AuthenticationPrincipal UserPrincipal principal) {
+		// The header Cache-Control: no-store comes from Spring Security, so no cache keeps the TOTP secret.
 		return switch (totp.startSetup(principal)) {
 			case TotpSetupResult.Started started -> ResponseEntity.ok(TotpSetupResponse.of(started.secret()));
 			case TotpSetupResult.Refused refused -> TotpRefusals.response(SETUP_PATH, refused.refusal(),
@@ -68,7 +60,6 @@ final class TotpController {
 		};
 	}
 
-	/** The only response that shows the recovery codes, so it says that no cache keeps it. */
 	@PostMapping(CONFIRM_PATH)
 	@Operation(summary = "Confirm a TOTP setup",
 			description = "Turns TOTP on with a TOTP code of the TOTP secret of the setup, and gives the recovery"

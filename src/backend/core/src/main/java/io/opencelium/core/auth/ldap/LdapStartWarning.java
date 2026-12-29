@@ -12,17 +12,8 @@ import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingReader;
 
-/**
- * Writes {@link LdapDirectories#PLAIN_LDAP_WARNING} to the application log at each start while the stored LDAP
- * configuration has a server URL with {@code ldap}, so that the warning of a save does not stay the only one. The
- * cloud mode has no LDAP login strategy, so a start there reads nothing and writes nothing.
- * <p>
- * The stored value is data that a person can change in the database, so the warning never
- * stops a start. When the read of the LDAP configuration fails, the start writes a warning with a fixed text, because
- * it cannot tell whether a server URL has {@code ldap}; the text holds no part of the stored value. The runner comes
- * before the runner that ends the setup, which stays last.
- */
 @Component
+// Before the runner that ends the setup, which stays the last one.
 @Order(Ordered.LOWEST_PRECEDENCE - 1)
 class LdapStartWarning implements ApplicationRunner {
 
@@ -48,6 +39,8 @@ class LdapStartWarning implements ApplicationRunner {
 			}
 		}
 		catch (RuntimeException ex) {
+			// A person can change the stored value in the database, and a wrong one must not stop the start. The
+			// message of the exception is not in the log, because it can quote the value.
 			log.warn("The start could not read the LDAP configuration, so it cannot tell whether a server URL has"
 					+ " ldap. Reason: " + ex.getClass().getSimpleName());
 		}

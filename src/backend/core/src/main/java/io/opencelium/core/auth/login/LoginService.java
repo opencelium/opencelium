@@ -18,16 +18,6 @@ import io.opencelium.core.auth.login.LoginResult.Refusal;
 import io.opencelium.core.auth.session.SessionService;
 import io.opencelium.core.auth.totp.TotpChallenges;
 
-/**
- * The login of an OpenCelium user with a name and a password; the name is a username or an email. The login strategies
- * of the deployment mode compare them. A correct pair starts a session. For a user with TOTP on it starts none: the
- * login gives a TOTP challenge, and the end of the login with a code starts the session. The login examines the TOTP
- * state of the user only after the password was correct, so that a wrong password gets the same result with TOTP on
- * and off.
- * <p>
- * A login that cannot read the user is not refused: it stops with an error, so that the person does not read "wrong
- * password" and the operator sees the problem.
- */
 @Service
 final class LoginService {
 
@@ -58,17 +48,13 @@ final class LoginService {
 			return new LoginResult.Refused(refusalOf(refusal));
 		}
 		LoginUser user = (LoginUser) login.getPrincipal();
+		// Only after the correct password: a wrong password must get the same answer with TOTP on and off.
 		if (user.totpOn()) {
 			return new LoginResult.TotpRequired(totpChallenges.issue(user.tenantId().value(), user.userId()));
 		}
 		return new LoginResult.SessionStarted(sessions.start(user.authenticated()));
 	}
 
-	/**
-	 * The refusal for each type of error of a login strategy, and never the message of the error: a login strategy can
-	 * put the name into its message. The password provider and the LDAP login strategy give 1 type for a wrong name
-	 * and for a wrong password.
-	 */
 	private static Refusal refusalOf(AuthenticationException refusal) {
 		return switch (refusal) {
 			case LockedException _ -> Refusal.USER_LOCKED;

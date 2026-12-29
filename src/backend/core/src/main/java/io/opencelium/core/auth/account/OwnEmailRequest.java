@@ -6,11 +6,6 @@ import jakarta.validation.constraints.Size;
 
 import io.opencelium.core.auth.AuthError;
 
-/**
- * The body of the change of the own email. The current password stays in the array that Jackson reads, without a copy
- * as a text, and the service zeroes it after use. The email has no length limit of its own: the limit of the body
- * holds.
- */
 @Schema(description = "The current password of the current OpenCelium user and its new email.")
 record OwnEmailRequest(
 		@Schema(description = "The current password of the OpenCelium user: at most " + AuthError.MAX_LENGTH
@@ -21,7 +16,7 @@ record OwnEmailRequest(
 				+ " most " + AuthError.MAX_BODY_BYTES + " bytes.")
 		@NotNull String email) {
 
-	/** Without the password and the email: Spring writes the body of a request to the log at the level DEBUG. */
+	/** Spring writes the body of a request to the log at the level DEBUG. */
 	@Override
 	public String toString() {
 		return "OwnEmailRequest[currentPassword=****, email=****]";
