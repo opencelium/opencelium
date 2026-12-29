@@ -62,7 +62,13 @@ A part that no rule below names keeps its name and its value.
 **The URL.** The old URL is the element `endpoint`.
 
 - In the path part, a `{x}` that names no item becomes `:x` and the path parameter `x`. Each character that a path parameter name does not permit becomes `_`, with a warning.
-- Each pair of the query string becomes a query parameter. The decoded old value is its default value. A pair without `=` gives no default value.
+- Each pair of the query string becomes a query parameter. The decoded old name is its name, and the decoded old value is its default value. A pair without `=` gives no default value.
+- A name or a value stays encoded when it has 1 of these parts:
+  1. An incorrect `%` sequence.
+  2. Bytes that are not UTF-8.
+  3. The character U+FFFD.
+  4. A character that XML 1.0 cannot hold.
+- A `+` stays. A `{` in a name stays, because a name has no placeholder.
 - A `:` in the path part becomes `\:`.
 - Each other `{` that does not start the placeholder of an item becomes `\{`, also in a header value and a default value. The query text of a GraphQL body keeps its `{`.
 
