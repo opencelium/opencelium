@@ -70,6 +70,10 @@ public enum WorkflowError {
 			+ " OpenCelium user: a list, a read, a check, a make or a change. This request waited 5 seconds for the end of"
 			+ " another one, or too many requests of the user wait already. Core keeps nothing. Try again later.";
 
+	public static final String READER_REFUSAL_TEXT = "an object in it has the same key 2 times, or it is above a limit of"
+			+ " the JSON reader: 500 levels, a key of " + WorkflowBody.MAX_KEY_BYTES + " bytes in UTF-8, a number of 1,000"
+			+ " characters.";
+
 	static final String CODE_FIELD = "code";
 
 	static final String ERRORS_FIELD = "errors";

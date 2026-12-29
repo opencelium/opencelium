@@ -91,9 +91,8 @@ class WorkflowCheckController {
 			+ " an error has an empty list of errors.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = CheckResponse.class)))
-	@ApiResponse(responseCode = "400", description = "invalid-workflow-body: the body is not exactly 1 JSON object, or"
-			+ " an object in it has the same key 2 times, or it is above a limit of the JSON reader: 500 levels, a key of"
-			+ " 50,000 characters, a number of 1,000 characters.")
+	@ApiResponse(responseCode = "400", description = "invalid-workflow-body: the body is not exactly 1 JSON object, or "
+			+ WorkflowError.READER_REFUSAL_TEXT)
 	@ApiResponse(responseCode = "403", description = "access-denied: the body has the field key, and the OpenCelium user"
 			+ " has an access level below edit on the workflow.")
 	@ApiResponse(responseCode = "404", description = "workflow-not-found: the body has the field key, and no workflow"
