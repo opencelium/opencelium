@@ -17,7 +17,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
@@ -159,28 +161,37 @@ class SchedulePreviewIntegrationTest {
 
 		MvcTestResult preview = preview(owner, aWorkflowInBerlinOf(owner), cron);
 
-		ScheduleRequests.assertNamesOnly(preview, "cron");
+		ScheduleRequests.assertNamesOnly(preview, "cron", "wrong-form");
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "", ", \"cron\": null", ", \"cron\": 5", ", \"cron\": [\"0 30 2 * * *\"]" })
-	void previewGivesStatus400AndNamesCronWhenTheBodyHasNoTextForIt(String cronField) {
+	@CsvSource(delimiter = '|', textBlock = """
+			''                          | missing-field
+			, "cron": null              | missing-field
+			, "cron": 5                 | wrong-type
+			, "cron": ["0 30 2 * * *"]  | wrong-type
+			""")
+	void previewGivesStatus400AndNamesCronWhenTheBodyHasNoTextForIt(String cronField, String problem) {
 		LoggedInUser owner = aMember();
 		String body = "{\"workflow\": \"" + aWorkflowInBerlinOf(owner) + "\"" + cronField + "}";
 
 		MvcTestResult preview = ScheduleRequests.preview(mvc, owner.sessionJwt(), body);
 
-		ScheduleRequests.assertNamesOnly(preview, "cron");
+		ScheduleRequests.assertNamesOnly(preview, "cron", problem);
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "", "\"workflow\": null, ", "\"workflow\": 5, " })
-	void previewGivesStatus400AndNamesWorkflowWhenTheBodyHasNoWorkflowKey(String workflowField) {
+	@CsvSource(delimiter = '|', textBlock = """
+			''                 | missing-field
+			"workflow": null,  | missing-field
+			"workflow": 5,     | wrong-type
+			""")
+	void previewGivesStatus400AndNamesWorkflowWhenTheBodyHasNoWorkflowKey(String workflowField, String problem) {
 		String body = "{" + workflowField + "\"cron\": \"" + EACH_NIGHT + "\"}";
 
 		MvcTestResult preview = ScheduleRequests.preview(mvc, aMember().sessionJwt(), body);
 
-		ScheduleRequests.assertNamesOnly(preview, "workflow");
+		ScheduleRequests.assertNamesOnly(preview, "workflow", problem);
 	}
 
 	@Test
@@ -191,7 +202,30 @@ class SchedulePreviewIntegrationTest {
 
 		MvcTestResult preview = ScheduleRequests.preview(mvc, owner.sessionJwt(), body);
 
-		ScheduleRequests.assertNamesOnly(preview, "colour");
+		ScheduleRequests.assertNamesOnly(preview, "colour", "unknown-field");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "", "{", "[]", "null", "{} {}", "{\"cron\": \"0 0 8 * * *\", \"cron\": \"0 0 9 * * *\"}" })
+	void previewGivesInvalidScheduleBodyWhenTheBodyIsNotExactly1JsonObject(String body) {
+		MvcTestResult preview = ScheduleRequests.preview(mvc, aMember().sessionJwt(), body);
+
+		LoginRequests.assertProblem(preview, HttpStatus.BAD_REQUEST, "invalid-schedule-body");
+	}
+
+	@Test
+	void previewGivesStatus415WhenTheMediaTypeIsNotJson() {
+		LoggedInUser owner = aMember();
+		String body = ScheduleRequests.previewBody(aWorkflowInBerlinOf(owner), EACH_NIGHT);
+
+		MvcTestResult preview = mvc.post()
+			.uri(ScheduleRequests.PREVIEW_PATH)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + owner.sessionJwt())
+			.contentType(MediaType.TEXT_PLAIN)
+			.content(body)
+			.exchange();
+
+		LoginRequests.assertProblem(preview, HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type");
 	}
 
 	@ParameterizedTest(name = "for everyone: {0}")

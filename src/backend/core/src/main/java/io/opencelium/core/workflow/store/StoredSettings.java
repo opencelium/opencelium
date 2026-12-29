@@ -10,6 +10,8 @@ import io.opencelium.core.workflow.shared.WorkflowSettings.FullLog;
  */
 record StoredSettings(String timeZone, Long maxDurationSeconds, String secondStart, StoredFullLog fullLog) {
 
+	static final String TIME_ZONE = "timeZone";
+
 	static final String SECOND_START = "secondStart";
 
 	static final StoredSettings NO_CHOICE = new StoredSettings(null, null, null, null);

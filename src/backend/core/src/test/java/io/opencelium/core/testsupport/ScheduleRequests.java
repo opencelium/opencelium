@@ -2,6 +2,7 @@ package io.opencelium.core.testsupport;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import com.jayway.jsonpath.JsonPath;
 import org.springframework.http.HttpHeaders;
@@ -50,12 +51,11 @@ public final class ScheduleRequests {
 			.toList();
 	}
 
-	public static void assertNamesOnly(MvcTestResult response, String field) {
+	public static void assertNamesOnly(MvcTestResult response, String field, String problem) {
 		LoginRequests.assertProblem(response, HttpStatus.BAD_REQUEST, "invalid-schedule");
 		assertThat(response).bodyJson().hasPath("$.errors");
-		assertThat(JsonPath.<List<String>>read(LoginRequests.bodyOf(response), "$.errors[*].field"))
-			.as("the fields in errors")
-			.containsExactly(field);
+		assertThat(JsonPath.<List<Map<String, String>>>read(LoginRequests.bodyOf(response), "$.errors")).as("errors")
+			.containsExactly(Map.of("field", field, "problem", problem));
 	}
 
 }

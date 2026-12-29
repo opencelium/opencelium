@@ -78,6 +78,7 @@ class CronRuleNightTest {
 		assertThat(nextTimes("0 30 2 * * *", "Europe/Berlin", after, 1)).containsExactly(next);
 	}
 
+	/// Havana: Sunday, November 2, 2031, 05:00Z, from 01:00 to 00:00, so the first weekday of the month is the 3rd.
 	@ParameterizedTest(name = "{0}: {1} after {2}")
 	@CsvSource(delimiter = '|', textBlock = """
 			Europe/Berlin       | 0 */30 * * * * | 2027-03-28T00:00:00Z | 2027-03-28T00:30:00Z 2027-03-28T01:00:00Z 2027-03-28T01:30:00Z
@@ -88,6 +89,7 @@ class CronRuleNightTest {
 			Australia/Lord_Howe | 0 */30 * * * * | 2027-04-03T14:00:00Z | 2027-04-03T14:30:00Z 2027-04-03T15:00:00Z 2027-04-03T15:30:00Z
 			Europe/Berlin       | 0 0 * * * *    | 2027-03-27T23:30:00Z | 2027-03-28T00:00:00Z 2027-03-28T01:00:00Z 2027-03-28T02:00:00Z
 			Europe/Berlin       | 0 0 * * * *    | 2027-10-30T23:30:00Z | 2027-10-31T00:00:00Z 2027-10-31T01:00:00Z 2027-10-31T02:00:00Z
+			America/Havana      | 0 0 * 1W * *   | 2031-11-01T12:00:00Z | 2031-11-03T05:00:00Z 2031-11-03T06:00:00Z
 			""")
 	void nextTimesFollowsTheElapsedTimeWhenTheRuleHasEachHour(String zone, String rule, Instant after, String times) {
 		List<Instant> expected = instants(times);

@@ -6,18 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(core): show the next times of a cron rule
-- **Criteria:** SCH-02, SCH-03 for the preview, SCH-09 for the calculated times. The test of the list is in task 3, and the tests of a run are in task 6.
-- **Read:** plan: Modules and packages, Interfaces and contracts, Test strategy, decisions 2, 5, 7; architecture: 3.4, 6.9, decisions 19, 22, 23, 36, 43
-- **Function:** The preview endpoint gives the next times of a cron rule in the time zone of a workflow. It also shows the times in the night of a time change.
-- **Tests:** `CronRuleTest`, `CronRuleNightTest` (unit); `SchedulePreviewIntegrationTest`, `FeatureBoundariesTest` (full application and build rule)
-- **Hand test:**
-  1. Save a workflow with the time zone `Europe/Berlin`.
-  2. Ask for the preview of `0 30 2 * * *`, and then of a rule for only the day of the next time change.
-  3. Ask for the preview of `0 30 2 * *` and of `@daily`.
-  4. The first rule gives 5 times. The first time of the second rule agrees with SCH-09. The others get 400.
-- **Size:** approximately 600 lines. The cron part has no caller without the preview, so the 2 parts stay together.
-- **Depends on:** the refactoring PR that moves the 2 endpoints of `core.trigger` into `trigger.request`
-- **Status:** in work
+- **Criteria:** SCH-02, SCH-03 for the preview, SCH-09 for the calculated times. **Status:** done
 
 ## Task 2: feat(core): keep a schedule of a workflow
 - **Criteria:** SCH-01, SCH-03 for the make

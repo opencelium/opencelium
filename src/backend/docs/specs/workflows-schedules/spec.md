@@ -30,17 +30,19 @@ The names are assumptions (assumption). The body of a make:
 - `name` has 1 to 100 characters and no control character. 2 schedules can have the same name (assumption).
 - `cron` is the cron rule. Only `enabled` is optional, with the default `true` (assumption).
 
-`PATCH` changes only the fields in its body. A schedule has no revision number, because it has no ACL (decision 40). Thus the last change applies. An incorrect or unknown field gets the status code 400, and `errors` names it. A body larger than 64 KB gets 413 (assumption).
+`PATCH` changes only the fields in its body. A schedule has no revision number, because it has no ACL (decision 40). Thus the last change applies. An incorrect or unknown field gets the status code 400 with the code `invalid-schedule`, and `errors` names it. A body larger than 64 KB gets 413 (assumption).
 
 **The cron rule.** It has 6 fields: second, minute, hour, day of the month, month and day of the week.
 
 - A field accepts `*`, numbers, lists, ranges and steps. The 2 day fields also accept `?` and `L`. The day of the month accepts `W`, and the day of the week accepts `#`.
-- For the day of the week, `1` is Monday, and `0` and `7` are Sunday. `MON` to `SUN` are also correct.
+- For the day of the month, `LW` is the last day from Monday to Friday, and `L-1` to `L-27` count back from the last day. `W` follows a day from `1` to `27`, because `LW` is for the end of the month (assumption).
+- For the day of the week, `L` follows a day. Thus `5L` is the last Friday of the month. After `#`, only `1` to `5` are correct (assumption).
+- For the day of the week, `1` is Monday, and `0` and `7` are Sunday. `MON` to `SUN` are also correct, and `JAN` to `DEC` for the month, also in lower case (assumption).
 - With a day of the month and a day of the week, both must agree. Thus `0 0 8 13 * FRI` is each Friday the 13th.
-- 5 or 7 fields and a short form such as `@daily` are incorrect (assumption). The same applies to a rule without a time in the next 10 years, for example February 30.
+- 5 or 7 fields, a short form such as `@daily` and more than 500 characters are incorrect (assumption). The same applies to a rule without a time in the next 10 years, for example February 30.
 - The time zone is the applied `timeZone` of the workflow (workflows-settings spec). After a changed time zone, `nextRunAt` stays, and the times after it follow the changed time zone. A changed `cron` and a switch calculate `nextRunAt` again.
 
-**The preview.** The body has `workflow` and `cron`. The response has the time zone and the next 5 times, and core keeps nothing. Thus an OpenCelium user sees a wrong rule before the save. A rule with fewer times in the next 10 years gives fewer (assumption).
+**The preview.** The body has `workflow` and `cron`. The response has `timeZone` and the next 5 times in `nextTimes`, and core keeps nothing. Thus an OpenCelium user sees a wrong rule before the save. A rule with fewer times in the next 10 years gives fewer (assumption).
 
 **The read form.**
 

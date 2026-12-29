@@ -20,6 +20,7 @@ import org.springframework.modulith.core.JavaPackage;
 import org.springframework.modulith.core.NamedInterface;
 
 import io.opencelium.core.workflow.WorkflowsForRuns;
+import io.opencelium.core.workflow.WorkflowsForTriggers;
 
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -183,14 +184,17 @@ class FeatureBoundariesTest {
 	}
 
 	/**
-	 * The type of the read for a run is in the package of the feature itself, so the last assertion makes sure that the
-	 * feature name without a second part does not open it.
+	 * The 2 types are in the package of the feature itself, so the last 2 assertions make sure that the feature name
+	 * without a second part does not open them.
 	 */
 	@Test
 	void onlyTheFeatureOfAGroupNamesTheWorkflowTypesForARunAndForATrigger() {
 		assertOnlyTheFeatureOfAGroupNamesIt(WORKFLOWS, WORKFLOW_GROUPS);
 		assertThat(FEATURES.getModuleByName(WORKFLOWS).orElseThrow().getNamedInterfaces().getUnnamedInterface()
 			.contains(WorkflowsForRuns.class)).as("the name of the feature opens the read without an access level")
+			.isFalse();
+		assertThat(FEATURES.getModuleByName(WORKFLOWS).orElseThrow().getNamedInterfaces().getUnnamedInterface()
+			.contains(WorkflowsForTriggers.class)).as("the name of the feature opens the read for a trigger")
 			.isFalse();
 	}
 

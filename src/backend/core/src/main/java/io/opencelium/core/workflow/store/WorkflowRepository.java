@@ -98,6 +98,14 @@ class WorkflowRepository implements MovableResources {
 			.map(WorkflowForRun::of);
 	}
 
+	Optional<WorkflowTimeZone> findTimeZoneWithAccessByKey(String userId, String key) {
+		return documents
+			.findFields(WorkflowDocument.class, withAccess(userId, key), Sort.unsorted(), WorkflowTimeZone.fields())
+			.stream()
+			.findFirst()
+			.map(WorkflowTimeZone::of);
+	}
+
 	/** Each access level matches, also {@code view}: the caller must examine the level that it needs. */
 	private Criteria withAccess(String userId, String key) {
 		return new Criteria().andOperator(where(WorkflowDocument.ID).is(key), access.accessCondition(userId));
