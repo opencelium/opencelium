@@ -364,10 +364,11 @@ class GlobalVariableInUseTest {
 
 	/**
 	 * The session JWT of the deleted tenant admin has the role {@code ADMIN} until it expires, and core does not read the
-	 * stored sender for these requests. Thus the sender can still read each workflow, and the response names it.
+	 * stored sender for a delete. Thus the sender can still read each workflow, and the response names it. A change
+	 * reads the stored sender first, so it shows no workflow.
 	 */
 	@Test
-	void deleteAndChangeGiveInUseWithTheWorkflowAndKeepTheVariableWhenTheTenantAdminWasDeletedAfterItsLogin() {
+	void deleteGivesInUseWithTheWorkflowAndChangeGivesUnauthorizedWhenTheTenantAdminWasDeletedAfterItsLogin() {
 		LoggedInUser owner = aMember();
 		LoggedInUser deletedAdmin = LoginRequests.logInANewUserWithRoles(mvc, tenantRunner, documents, Roles.ADMIN);
 		Made variable = makeVariable(owner);
@@ -381,7 +382,7 @@ class GlobalVariableInUseTest {
 				"{ \"name\": \"" + GlobalVariableRequests.aName() + "\" }");
 
 		GlobalVariableRequests.assertInUse(delete, Map.of(workflow, "Sync tickets"), 0);
-		GlobalVariableRequests.assertInUse(change, Map.of(workflow, "Sync tickets"), 0);
+		assertThat(change).hasStatus(HttpStatus.UNAUTHORIZED).bodyText().isEmpty();
 		assertThat(storage.variable(variable.key())).as("the stored global variable").isEqualTo(before);
 	}
 

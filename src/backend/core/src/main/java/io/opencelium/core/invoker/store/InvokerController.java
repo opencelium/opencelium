@@ -27,6 +27,8 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -152,6 +154,9 @@ class InvokerController {
 			+ " with the JSONPath of its part in the JSON form of the invoker.",
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, InvokerApiDocs.CheckErrors.class })))
+	@ApiResponse(responseCode = "403", description = "access-denied: the upload has replace=true, and the"
+			+ " OpenCelium user is locked. When the lock comes during the upload, the invokers of the files before it are"
+			+ " kept.")
 	@ApiResponse(responseCode = "409", description = "invoker-name-conflict: with replace=true, other requests"
 			+ " changed the invoker that a file replaces at the same time, and the upload stopped at 1 file. The"
 			+ " invokers of the files before it are kept."
@@ -174,6 +179,9 @@ class InvokerController {
 		}
 		catch (UploadRefusedException refused) {
 			return refused.error().response();
+		}
+		catch (AuthenticationException | AccessDeniedException refused) {
+			throw refused;
 		}
 		catch (IOException | ServletException | RuntimeException failure) {
 			log.error("The upload of invoker files failed with an exception of the class "

@@ -131,7 +131,7 @@ public class WorkflowService implements SharedResource {
 
 	public OptionalLong revisionForChange(UserPrincipal sender, String key) {
 		Optional<WorkflowAccessRevision> stored = findAccessRevision(sender, key, AccessLevel.EDIT);
-		stored.ifPresent(found -> requireStoredSenderForChange(sender, found.rule()));
+		stored.ifPresent(found -> access.requireActiveSender(sender.userId(), found.rule()));
 		return stored.stream().mapToLong(WorkflowAccessRevision::revision).findFirst();
 	}
 
@@ -169,7 +169,7 @@ public class WorkflowService implements SharedResource {
 			return new ReplaceResult.TooLarge();
 		}
 		WorkflowDocument changed = stored.changedTo(fields, draft, check.globalVariables());
-		requireStoredSenderForChange(sender, ruleOf(stored));
+		access.requireActiveSender(sender.userId(), ruleOf(stored));
 		try {
 			if (!workflows.replaceWithAccess(sender.userId(), revision, changed)) {
 				// Throws when the access level of the sender dropped below edit after the first read.
@@ -274,22 +274,6 @@ public class WorkflowService implements SharedResource {
 	private Optional<WorkflowAccessRevision> findAccessRevision(UserPrincipal user, String key, AccessLevel needed) {
 		return workflows.findAccessRevisionWithAccessByKey(user.userId(), key)
 			.filter(stored -> access.require(user.userId(), stored.rule(), needed).isPresent());
-	}
-
-	/**
-	 * A node stays after the session JWT of the sender expires. Also for the owner: the delete of an OpenCelium user
-	 * gives its workflows to a new owner, and a run would use a node of the deleted sender with the access levels of
-	 * the new owner.
-	 */
-	private void requireStoredSenderForChange(UserPrincipal sender, AccessRule rule) {
-		if (isOwner(sender, rule.owner())) {
-			// Not the lock: no run of the workflow starts while its owner is locked. A run can use the change after an
-			// unlock or a move, and this risk is accepted.
-			access.requireConfirmedSender(sender.userId(), rule);
-		}
-		else {
-			access.requireActiveSender(sender.userId(), rule);
-		}
 	}
 
 	private static boolean isOwner(UserPrincipal user, String owner) {

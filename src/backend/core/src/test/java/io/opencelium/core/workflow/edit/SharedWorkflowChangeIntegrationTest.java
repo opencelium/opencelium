@@ -64,10 +64,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * global variable that a node names, also for a node without a change. If not, core refuses the change with 400 and names
  * each such node. The check endpoint gives the same errors. A change of only the layout gives warnings.</li>
  * <li>The change stays after the session JWT of the sender expires, so core reads the sender from the database. A deleted
- * sender gets 401. A locked sender and a sender with the role {@code ADMIN} only in the session JWT get 403, also with an
- * ACL entry. The check endpoint keeps nothing, so it does not read the sender. A lock and a removed role do not refuse the
- * change of the owner, but a deleted owner gets 401 too: after the move, a run would use its nodes with the access levels of
- * the new owner.</li>
+ * sender gets 401, also the owner: after the move, a run would use its nodes with the access levels of the new owner. A
+ * locked sender and a sender with the role {@code ADMIN} only in the session JWT get 403, also with an ACL entry. A removed
+ * role does not refuse the change of the owner. The check endpoint keeps nothing, so it does not read the sender.</li>
  * </ul>
  * The tests write the ACL entries of a workflow directly into its document. The OpenCelium users have the role
  * {@code MEMBER}, if a test does not say that they are tenant admins.
@@ -454,14 +453,13 @@ class SharedWorkflowChangeIntegrationTest {
 			.flatMap(method -> Stream.of("edit", "delete", "admin").map(level -> arguments(method, level)));
 	}
 
-	/** The access level of the owner comes from no role, so a lock and a removed role do not refuse its change. */
-	@ParameterizedTest(name = "{0} after {1}")
-	@MethodSource("changesOfATenantAdmin")
-	void changeGivesTheNewNameWhenTheSenderIsTheOwnerAndOnlyItsSessionJwtHasTheRoleAdmin(Method method,
-			String changeOfTheOwner) {
+	/** The access level of the owner comes from no role, so a removed role does not refuse its change. */
+	@ParameterizedTest
+	@EnumSource
+	void changeGivesTheNewNameWhenTheSenderIsTheOwnerAndOnlyItsSessionJwtHasTheRoleAdmin(Method method) {
 		LoggedInUser owner = anAdmin();
 		String key = make(owner, named("Sync tickets"));
-		change(owner, changeOfTheOwner);
+		change(owner, NO_ADMIN_ROLE);
 
 		MvcTestResult change = method.send(mvc, owner, key, FIRST_ETAG, aNewName("Sync orders"));
 

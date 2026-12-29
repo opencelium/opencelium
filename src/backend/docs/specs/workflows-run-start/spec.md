@@ -95,7 +95,7 @@ Core does not start a failed run again.
 
 - The start needs `execute` on the workflow, and the read of a run record needs `view` on it (workflows-access spec).
 - Without access to the workflow, the 2 endpoints give 404, the same as for an unknown key. With `view` only, a start gets 403.
-- At a start, core reads the sender from the database, the same as for a change of a workflow (workflows-access spec). A deleted sender gets 401.
+- At a start, core reads the sender from the database. A deleted sender gets 401.
 - A sender with the role `ADMIN` in the session JWT gets 403 when it is locked or has no stored role `ADMIN`. This applies also with an ACL entry, but not to the owner of the workflow.
 - After the delete of a workflow, its run records give 404 (assumption).
 - Each endpoint uses only the workflows and the run records of the current tenant (decision 15).

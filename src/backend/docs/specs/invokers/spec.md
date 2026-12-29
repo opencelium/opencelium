@@ -24,7 +24,7 @@ Each endpoint of this feature reads and writes only the invokers of the current 
 Each invoker file gets the check of the invoker-format spec. Core converts an old invoker file before the check, by the rules of the invokers-legacy-format spec. The **upload result** has 1 item for each invoker file, in the order of the upload. An item has the file name, the result, and the invoker name and the invoker key when core knows them. In a ZIP file, the file name is the path, for example `jira/jira.xml`. The results:
 
 1. `created`: core keeps a new invoker.
-2. `replaced`: core replaces the invoker of the owner with the same invoker name. Only the query parameter `replace=true` permits it.
+2. `replaced`: core replaces the invoker of the owner with the same invoker name. Only the query parameter `replace=true` permits it. A locked OpenCelium user gets the status code 403 for an upload with `replace=true`, and core keeps no invoker. When the lock comes during the upload, core keeps the invokers of the files before it.
 3. `invalid`: the item lists the errors in the form of the check result. A file larger than the limit `invokers.max-size-mb` (invokers-edit spec) gives 1 error without a line number or an element path.
 
 **A name in use.** When an invoker of the owner has the same name, core adds `_` and the lowest available number: `GitHub_2`, then `GitHub_3`. The result is `created`, with the **warning** `name-in-use` and a fixed message. A later file of the upload with the same invoker name always gets a number. Core cuts a long invoker name to 100 characters with the number.
@@ -100,7 +100,7 @@ An attribute with its default value stays, for example `required="false"`. Equal
   3. No application log line holds the content.
 - **INV-03** Given an invoker, when its owner uploads a file with that invoker name, then core must add a number.
   1. The result is `created`, with the warning `name-in-use`.
-  2. `replace=true` gives `replaced`, with the same invoker key.
+  2. `replace=true` gives `replaced`, with the same invoker key. After a lock of the owner, it gets 403.
   3. The invokers of other OpenCelium users do not count.
 - **INV-04** Given an upload that breaks a limit, when core reads it, then core must refuse the full upload.
   1. Core keeps no invoker.

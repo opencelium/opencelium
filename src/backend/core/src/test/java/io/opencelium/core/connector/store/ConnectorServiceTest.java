@@ -390,7 +390,10 @@ class ConnectorServiceTest {
 	void changeFieldsGivesNotFoundWhenTheUpdateMatchesNothingAndTheReadAgainFindsNoConnector() {
 		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30);
 		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields, false)).willReturn(Optional.empty());
-		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY)).willReturn(Optional.empty());
+		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY))
+			.willReturn(Optional.of(storedConnector(1)), Optional.empty());
+		given(access.require(eq(OWNER.userId()), any(), eq(AccessLevel.EDIT)))
+			.willReturn(Optional.of(AccessLevel.ADMIN));
 
 		FieldsChangeResult result = service.changeFields(OWNER, CONNECTOR_KEY, 1, fields, 30);
 
@@ -405,10 +408,12 @@ class ConnectorServiceTest {
 		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY))
 			.willReturn(Optional.of(storedConnector(1)));
 		given(access.require(eq(OWNER.userId()), any(), eq(AccessLevel.EDIT)))
+			.willReturn(Optional.of(AccessLevel.ADMIN))
 			.willThrow(new ResourceAccessDeniedException());
 
 		assertThatThrownBy(() -> service.changeFields(OWNER, CONNECTOR_KEY, 1, fields, 30))
 			.isExactlyInstanceOf(ResourceAccessDeniedException.class);
+		then(connectors).should().updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields, false);
 	}
 
 	/**
@@ -437,6 +442,10 @@ class ConnectorServiceTest {
 	@Test
 	void changeFieldsDeletesTheSecretsOfTheConnectorSessionThatTheUpdateRemovedWhenTheTimeLimitChanges() {
 		ConnectorFields fields = new ConnectorFields("Desk Prod", null, 45);
+		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY))
+			.willReturn(Optional.of(storedConnector(1)));
+		given(access.require(eq(OWNER.userId()), any(), eq(AccessLevel.EDIT)))
+			.willReturn(Optional.of(AccessLevel.ADMIN));
 		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields, true))
 			.willReturn(Optional.of(withSession(storedConnector(1))));
 
@@ -450,6 +459,10 @@ class ConnectorServiceTest {
 	@Test
 	void changeFieldsDeletesNoSecretOfTheConnectorSessionWhenTheTimeLimitStays() {
 		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30);
+		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY))
+			.willReturn(Optional.of(storedConnector(1)));
+		given(access.require(eq(OWNER.userId()), any(), eq(AccessLevel.EDIT)))
+			.willReturn(Optional.of(AccessLevel.ADMIN));
 		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields, false))
 			.willReturn(Optional.of(withSession(storedConnector(1))));
 
@@ -457,6 +470,24 @@ class ConnectorServiceTest {
 
 		assertThat(result).as("the result").isEqualTo(new FieldsChangeResult.Changed(2, false));
 		assertThat(secrets.writes).as("the writes").isEmpty();
+	}
+
+	/** Many new secrets take time, so a lock can come after the first examination of the sender. */
+	@Test
+	void changeValuesDeletesTheNewSecretAndMakesNoUpdateWhenTheSenderIsLockedDuringTheSecretWrite() {
+		aStoredConnector(OWNER, true);
+		willAnswer(call -> {
+			if (!secrets.writes.isEmpty()) {
+				throw new ResourceAccessDeniedException();
+			}
+			return null;
+		}).given(access).requireActiveSender(eq(OWNER.userId()), any());
+
+		assertThatThrownBy(() -> service.changeValues(OWNER, CONNECTOR_KEY, REVISION,
+				valuesBody("apiKey", secretValue()), true, false, null))
+			.isExactlyInstanceOf(ResourceAccessDeniedException.class);
+
+		assertThat(secrets.writes).as("the writes in their order").containsExactly(storeOf(1), deleteOf(secretId(1)));
 	}
 
 	@Test

@@ -43,7 +43,7 @@ If not, core refuses the change with 400. The response has error 6 of the workfl
 
 A change of only `name`, `description`, `settings`, `layout` or the `name` of a node does not need this. Core then gives the warnings of the workflows spec.
 
-For each change, core reads the sender from the database. A deleted sender gets 401, also a deleted owner. A sender who is not the owner gets 403 when it is locked, or when it has the role `ADMIN` only in the session JWT. A lock must apply at once, because a schedule can run the changed workflow again and again. A lock does not refuse a change by the owner. No run of its workflow starts while the owner is locked (workflows-run-start spec). But the change stays. A run can use it after an unlock, or after a move to a new owner.
+For each change and each share, core reads the sender from the database. A deleted sender gets 401, also a deleted owner. A locked sender gets 403, also the owner. For a change, a sender who is not the owner also gets 403 when it has the role `ADMIN` only in the session JWT. A lock must apply at once, because a schedule can run the changed workflow again and again. No run of a workflow starts while its owner is locked (workflows-run-start spec). But without this rule, a run can use a change by a locked owner after an unlock, or after a move to a new owner.
 
 **The workflow name.** For a change by another OpenCelium user, the workflow names of the owner count. Thus the status code 409 can show that the owner has a workflow with that name, also when the sender cannot read it.
 
@@ -74,7 +74,7 @@ For each change, core reads the sender from the database. A deleted sender gets 
   1. The owner and the ACL entries stay the same.
   2. A workflow name of the owner in use gets 409.
   3. A delete and a share get 403.
-  4. After a lock of the OpenCelium user, its change gets 403, and the workflow stays the same.
+  4. After a lock of the OpenCelium user, its change gets 403, and the workflow stays the same. This also applies to a change and a share by the owner.
 - **WFA-04** Given an ACL entry `delete`, when its OpenCelium user deletes the workflow, then the status code must be 204.
   1. A read by the owner then gets 404.
   2. A share gets 403.

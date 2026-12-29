@@ -66,9 +66,8 @@ public final class ResourceAccess {
 	}
 
 	/**
-	 * Examines no access level: ask {@link #require} first. For the start and the stop of a run, and for a change that
-	 * later runs use with the access levels of the owner. Ask again directly before the write, because the body of a
-	 * request can arrive slowly.
+	 * For the start and the stop of a run. Examines no access level: ask {@link #require} first, and ask again directly
+	 * before the write.
 	 */
 	public void requireConfirmedSender(String userId, AccessRule rule) {
 		if (rule.owner().equals(userId)) {
@@ -80,13 +79,22 @@ public final class ResourceAccess {
 	}
 
 	/**
-	 * For a write that later runs use without its sender: a lock refuses the owner too. Examines no access level: ask
-	 * {@link #require} first, and ask again directly before the write.
+	 * For a change that stays after the session JWT of its sender: a lock refuses the owner too. Examines no access
+	 * level: ask {@link #require} first. Ask again directly before the write, because the body of a request can arrive
+	 * slowly.
 	 */
 	public void requireActiveSender(String userId, AccessRule rule) {
-		// First: a deleted sender also counts as locked, and it must get the answer to an invalid token.
 		requireConfirmedSender(userId, rule);
-		if (isSenderLocked(userId)) {
+		requireUnlockedSender(userId);
+	}
+
+	/**
+	 * For a share and for an upload that replaces invokers. A removed role must not refuse them: {@link #require} reads
+	 * the stored role for {@link AccessLevel#ADMIN} itself, and an upload replaces only invokers of its sender.
+	 */
+	public void requireUnlockedSender(String userId) {
+		if (deploymentMode == DeploymentMode.SELF_HOST
+				&& senders.find(userId).orElseThrow(UnknownSenderException::new).locked()) {
 			throw new ResourceAccessDeniedException();
 		}
 	}

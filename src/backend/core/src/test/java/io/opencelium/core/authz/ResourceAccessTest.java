@@ -63,12 +63,14 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * filter chain answers with 401. A sender that is locked and has no role passes, and the cloud mode reads no stored
  * sender. The stored senders are a fake of the contract, which holds each sender unless a case gives another one.
  * <p>
- * A change whose effect stays after the session JWT expires, for example a change of a workflow by an OpenCelium user who
- * is not its owner, needs a confirmed sender. In the self-host mode, a deleted sender gets the authentication error of a
- * deleted sender, also without the role {@code ADMIN} in the login. A sender with that role in the login gets the
- * access-denied exception when the stored sender is locked or has no such role. The lock state and the roles of each other
- * sender have no effect, and the cloud mode reads no stored sender. For an operation on 1 resource, only a delete refuses
- * the owner of the resource.
+ * The start and the stop of a run need a confirmed sender. In the self-host mode, a deleted sender gets the authentication
+ * error of a deleted sender, also without the role {@code ADMIN} in the login. A sender with that role in the login gets
+ * the access-denied exception when the stored sender is locked or has no such role. The lock state and the roles of each
+ * other sender have no effect, and the cloud mode reads no stored sender. For an operation on 1 resource, only a delete
+ * refuses the owner of the resource.
+ * <p>
+ * A change of a resource needs an active sender: a confirmed sender that is not locked, also the owner. A change of the ACL
+ * entries needs only a stored sender that is not locked, because its access level Admin reads the stored role.
  */
 class ResourceAccessTest {
 
@@ -553,6 +555,46 @@ class ResourceAccessTest {
 
 		assertThatCode(() -> cloud.requireActiveSender(BEN, rule(userEntry(BEN, AccessLevel.EDIT))))
 			.doesNotThrowAnyException();
+	}
+
+	@Test
+	void requireUnlockedSenderThrowsAccessDeniedWithoutAKeyWhenTheSenderIsLocked() {
+		ResourceAccess eachUserIsLocked = ResourceAccessFixture.of(DeploymentMode.SELF_HOST,
+				userId -> Optional.of(new StoredSender(true, Set.of(Roles.ADMIN))));
+		logIn(BEN, ADMIN_AUTHORITY);
+
+		assertThatThrownBy(() -> eachUserIsLocked.requireUnlockedSender(BEN))
+			.isExactlyInstanceOf(ResourceAccessDeniedException.class)
+			.asInstanceOf(type(ResourceAccessDeniedException.class))
+			.extracting(ResourceAccessDeniedException::keys)
+			.as("the keys of the refused resources")
+			.isEqualTo(List.of());
+	}
+
+	@Test
+	void requireUnlockedSenderThrowsUnknownSenderExceptionWhenTheSenderWasDeleted() {
+		ResourceAccess noUserIsStored = ResourceAccessFixture.of(DeploymentMode.SELF_HOST, NO_USER_IS_STORED);
+		logIn(BEN, "ROLE_MEMBER");
+
+		assertThatThrownBy(() -> noUserIsStored.requireUnlockedSender(BEN))
+			.isExactlyInstanceOf(UnknownSenderException.class);
+	}
+
+	@Test
+	void requireUnlockedSenderPassesWhenTheSenderIsNotLockedAndOnlyItsLoginHasTheRoleAdmin() {
+		ResourceAccess noUserIsLocked = ResourceAccessFixture.of(DeploymentMode.SELF_HOST,
+				userId -> Optional.of(new StoredSender(false, Set.of(Roles.MEMBER))));
+		logIn(BEN, ADMIN_AUTHORITY);
+
+		assertThatCode(() -> noUserIsLocked.requireUnlockedSender(BEN)).doesNotThrowAnyException();
+	}
+
+	@Test
+	void requireUnlockedSenderPassesWithoutAReadOfTheStoredSenderWhenTheModeIsCloud() {
+		ResourceAccess cloud = ResourceAccessFixture.of(DeploymentMode.CLOUD, NO_READ);
+		logIn(BEN, "ROLE_MEMBER");
+
+		assertThatCode(() -> cloud.requireUnlockedSender(BEN)).doesNotThrowAnyException();
 	}
 
 	/** Puts the authenticated login of the OpenCelium user, with the authorities, into the security context. */

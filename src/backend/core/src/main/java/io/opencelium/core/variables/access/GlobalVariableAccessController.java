@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.share.AccessView;
 import io.opencelium.core.share.ShareResult;
@@ -89,7 +90,7 @@ class GlobalVariableAccessController {
 			+ " ambiguous-user: the text is the username of 1 OpenCelium user and the email of another."
 			+ " owner-access-entry: the entry names the owner, who always has admin.")
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
-			+ " admin on the global variable.")
+			+ " admin on the global variable." + ApiDocs.LOCKED_SENDER)
 	@ApiResponse(responseCode = "404", description = "global-variable-not-found: no global variable has the key, or the"
 			+ " OpenCelium user has no access level on it.")
 	ResponseEntity<?> share(@AuthenticationPrincipal UserPrincipal principal,
