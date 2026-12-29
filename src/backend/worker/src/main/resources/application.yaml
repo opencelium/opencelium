@@ -10,6 +10,10 @@ server:
 logging:
   level:
     org.apache.hc.client5.http: INFO
+    # Tomcat writes a request line, a header line and a cookie that it refuses to these loggers at INFO. A proxy with an
+    # incorrect address can send the worker a request of core, with its session JWT.
+    org.apache.coyote.http11.Http11Processor: WARN
+    org.apache.tomcat.util.http.parser.Cookie: WARN
     # Jayway JsonPath writes each value of a filter that it reads, for example an email address, at TRACE, and each
     # path that it evaluates at DEBUG.
     com.jayway.jsonpath: INFO

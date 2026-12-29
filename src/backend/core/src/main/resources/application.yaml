@@ -28,6 +28,16 @@ logging:
   level:
     org.apache.hc.client5.http: INFO
     org.apache.coyote: INFO
+    # Tomcat writes a request line, a header line and a cookie that it refuses to these loggers at INFO, for example a
+    # broken Authorization header with its session JWT.
+    org.apache.coyote.http11.Http11Processor: WARN
+    org.apache.tomcat.util.http.parser.Cookie: WARN
+    # These loggers write each cookie at TRACE. Core uses none, but a browser also sends the session cookie of another
+    # application on the same host.
+    org.apache.catalina.connector.CoyoteAdapter: INFO
+    org.apache.tomcat.util.http.Rfc6265CookieProcessor: INFO
+    # Tomcat reads the header lines after a chunked body later, and writes a refused one to this logger at DEBUG.
+    org.apache.catalina.core.ContainerBase: INFO
     # These loggers write a value of a refused body, for example a password, a refused header with the session JWT, or
     # the URL of a request with the one-time code of an OIDC login.
     org.apache.tomcat.util.http.Parameters: INFO
