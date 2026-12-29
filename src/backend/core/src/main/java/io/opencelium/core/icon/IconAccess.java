@@ -13,6 +13,7 @@ public interface IconAccess {
 	/**
 	 * Gives the ID of the subject when the user can do the operation on it in the current tenant.
 	 *
+	 * @param id the text in the path of the request; it can differ from the ID of the subject, for example {@code me}
 	 * @return empty when the tenant has no such subject or when the user has no access to it, so that the endpoint
 	 *         answers as for a subject without an icon
 	 * @throws org.springframework.security.access.AccessDeniedException when the access of the user is too low for the

@@ -85,7 +85,10 @@ enum ExifOrientation {
 		return ofTiff(ByteBuffer.wrap(segment, IDENTIFIER.length, segment.length - IDENTIFIER.length).slice());
 	}
 
-	/** Each place that the structure gives is compared with its size before the read, as a number without a sign. */
+	/**
+	 * Each place that the structure gives is compared with the size of the structure before the read, as a number
+	 * without a sign.
+	 */
 	private static ExifOrientation ofTiff(ByteBuffer tiff) {
 		int size = tiff.remaining();
 		if (size < TIFF_HEADER_LENGTH) {

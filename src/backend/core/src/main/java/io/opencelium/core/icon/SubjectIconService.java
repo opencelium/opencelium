@@ -6,8 +6,7 @@ import java.util.Optional;
 
 /**
  * The icons of the subjects of the current tenant, for the features of the subjects. No operation examines the access:
- * the caller must do it first. No operation reads a PNG. A feature deletes its subjects first and their icons after
- * that.
+ * the caller must do it first. No operation reads a PNG.
  */
 public interface SubjectIconService {
 

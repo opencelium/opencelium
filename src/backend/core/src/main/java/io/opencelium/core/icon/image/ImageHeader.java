@@ -17,7 +17,9 @@ import java.util.Optional;
  * matters. Between 2 segments the JDK reader skips it with a warning. In the scan data of a scan with a restart
  * interval, the restart recovery of the decoder discards it and searches on byte by byte, and it never reads the 2
  * bytes after it as a length. A walk that jumps over such a code by a length would miss the segments that the decoder
- * finds behind it, and a file could hide scans there.
+ * finds behind it, and a file could hide scans there. The marker TEM is below C0 too, but it has no length, so the walk
+ * searches on byte by byte after it, as the decoder does. With the other codes refused, the walk and the decoder also
+ * agree on the resume after a restart marker and on the end of the scan data at a code of C0 or above.
  *
  * @param components  0 for a PNG file, which has no such number in its header
  * @param scans       the scans of a JPEG file, also of a file that ends inside its scan data; 0 for a PNG file

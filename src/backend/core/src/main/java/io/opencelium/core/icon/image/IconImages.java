@@ -234,6 +234,7 @@ public final class IconImages {
 		return target;
 	}
 
+	/** The stream is in memory, because the default stream keeps a cache in a temporary file. */
 	private static byte[] encodePng(BufferedImage image) {
 		ByteArrayOutputStream file = new ByteArrayOutputStream();
 		try (ImageOutputStream output = new MemoryCacheImageOutputStream(file)) {
