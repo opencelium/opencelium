@@ -9,7 +9,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 
 import io.opencelium.core.tenant.TenantDocument;
 
-/// `nextRunAt` is null when the schedule is off.
+/// `nextRunAt` is null when the schedule is off, and when its rule has no time in the next 10 years any more.
 @Document(ScheduleDocument.COLLECTION)
 // The indexes are declared here, so that core makes them in the database of each tenant.
 @CompoundIndex(name = "tenantId_workflowKey", def = "{ tenantId: 1, workflowKey: 1 }")
@@ -22,6 +22,14 @@ record ScheduleDocument(@Id String id, String tenantId, String workflowKey, Stri
 	static final String ID = "_id";
 
 	static final String WORKFLOW_KEY = "workflowKey";
+
+	static final String NAME = "name";
+
+	static final String CRON = "cron";
+
+	static final String ENABLED = "enabled";
+
+	static final String NEXT_RUN_AT = "nextRunAt";
 
 	/// Without the name: a log line can show the text of a record.
 	@Override

@@ -55,7 +55,7 @@ The run record gets the second form of `startedBy`, also in the OpenAPI document
 
 **The published types, by responsibility:**
 
-- `workflow::triggers`, 4 reads: 1 workflow for a given access level, all workflows of an OpenCelium user, and the applied time zones for the timer. The fourth read gives the tenant admin all workflows of the tenant.
+- `workflow::triggers`, 5 reads: 1 workflow for a given access level, all workflows of an OpenCelium user, and the applied time zones for the timer. The fourth read gives the tenant admin all workflows of the tenant. The fifth read is for a write on more than 1 schedule. It gives the workflows of a list of workflow keys, or the keys that core must refuse.
 - `workflow::triggers`, the contract for the schedules of a workflow: switch off before a move, and delete after the delete of the workflow. The workflow feature calls it before the steps of the move, and `trigger.schedule` implements it.
 - `dispatch::triggers`: the start at a time of a schedule. Its results are: started, repeated, skipped, run queue full, and no workflow.
 - `core.monitoring`: a run record with a schedule in place of a sender, and the facts of the runs of given schedules.

@@ -102,6 +102,11 @@ class WorkflowRepository implements MovableResources {
 		return triggerFactsMatching(withAccess(userId, key)).stream().findFirst();
 	}
 
+	List<WorkflowTriggerFacts> findTriggerFactsWithAccessByKeys(String userId, Collection<String> keys) {
+		return triggerFactsMatching(
+				new Criteria().andOperator(where(WorkflowDocument.ID).in(keys), access.accessCondition(userId)));
+	}
+
 	List<WorkflowTriggerFacts> findListedTriggerFacts(String userId) {
 		return triggerFactsMatching(access.listCondition(userId));
 	}

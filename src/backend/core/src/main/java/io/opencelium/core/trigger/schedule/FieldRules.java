@@ -58,6 +58,15 @@ final class FieldRules {
 		return true;
 	}
 
+	static @Nullable Boolean requiredEnabled(Map<String, @Nullable Object> body, List<FieldError> errors) {
+		Object value = body.get(ENABLED);
+		if (value instanceof Boolean enabled) {
+			return enabled;
+		}
+		errors.add(new FieldError(ENABLED, value == null ? FieldProblem.MISSING_FIELD : FieldProblem.WRONG_TYPE));
+		return null;
+	}
+
 	static void refuseOthers(Set<String> known, Map<String, @Nullable Object> body, List<FieldError> errors) {
 		body.keySet()
 			.stream()

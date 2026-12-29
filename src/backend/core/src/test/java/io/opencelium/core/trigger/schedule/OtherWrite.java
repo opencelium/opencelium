@@ -1,0 +1,49 @@
+package io.opencelium.core.trigger.schedule;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
+
+import org.mockito.stubbing.Answer;
+
+import io.opencelium.core.workflow.WorkflowsForTriggers;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.willAnswer;
+
+final class OtherWrite {
+
+	private OtherWrite() {
+	}
+
+	/// Runs the write 1 time, as soon as a request examined each of the workflows the given number of times. Without a
+	/// workflow key, it runs after the first examination. It runs on another thread, so that the login of the request
+	/// stays as it is.
+	static AtomicBoolean afterExaminations(WorkflowsForTriggers spy, int times, Runnable write,
+			String... workflowKeys) {
+		AtomicBoolean done = new AtomicBoolean();
+		Map<String, Integer> examinations = new ConcurrentHashMap<>();
+		Answer<Object> withTheWrite = invocation -> {
+			Object found = invocation.callRealMethod();
+			keysOf(invocation.getArgument(1)).forEach(key -> examinations.merge(key, 1, Integer::sum));
+			boolean examined = Stream.of(workflowKeys).allMatch(key -> examinations.getOrDefault(key, 0) >= times);
+			if (examined && done.compareAndSet(false, true)) {
+				CompletableFuture.runAsync(write).join();
+			}
+			return found;
+		};
+		willAnswer(withTheWrite).given(spy).find(any(), any(), any());
+		willAnswer(withTheWrite).given(spy).findByKeys(any(), any(), any());
+		return done;
+	}
+
+	private static List<String> keysOf(Object keyOrKeys) {
+		return keyOrKeys instanceof Collection<?> keys ? keys.stream().map(String.class::cast).toList()
+				: List.of((String) keyOrKeys);
+	}
+
+}

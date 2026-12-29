@@ -14,11 +14,12 @@ import io.opencelium.core.workflow.WorkflowForTrigger;
 record ScheduleResponse(@Schema(description = "The schedule key.") String key,
 		@Schema(description = "The workflow of the schedule.") WorkflowOfTheSchedule workflow,
 		@Schema(description = "The schedule name.") String name,
-		@Schema(description = "The cron rule, as the make gave it.") String cron,
+		@Schema(description = "The cron rule, as the last make or change gave it.") String cron,
 		@Schema(description = PreviewResponse.TIME_ZONE_TEXT) String timeZone,
 		@Schema(description = "true when the schedule is on.") boolean enabled,
 		@Schema(description = "The next time of the cron rule in ISO 8601 and in UTC, for example 2030-01-03T01:30:00Z,"
-				+ " or null when the schedule is off. After a changed time zone of the workflow, this time stays.")
+				+ " or null when the schedule is off, or when the cron rule has no time in the next 10 years any more."
+				+ " After a changed time zone of the workflow, this time stays.")
 		@Nullable String nextRunAt,
 		@Schema(description = "The access level of the OpenCelium user on the workflow: view, execute, edit, delete or"
 				+ " admin.") String access) {

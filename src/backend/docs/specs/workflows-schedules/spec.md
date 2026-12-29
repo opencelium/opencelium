@@ -30,7 +30,7 @@ The names are assumptions (assumption). The body of a make:
 - `name` has 1 to 100 characters and no control character. 2 schedules can have the same name (assumption).
 - `cron` is the cron rule. Only `enabled` is optional, with the default `true` (assumption).
 
-`PATCH` changes only the fields in its body. A schedule has no revision number, because it has no ACL (decision 40). Thus the last change applies. An incorrect or unknown field gets the status code 400 with the code `invalid-schedule`, and `errors` names it. A body larger than 64 KB gets 413 (assumption).
+`PATCH` changes only the fields in its body. A JSON `null` is the same as a missing field (assumption). A schedule has no revision number, because it has no ACL (decision 40). Thus the last change applies. An incorrect or unknown field gets the status code 400 with the code `invalid-schedule`, and `errors` names it. A body larger than 64 KB gets 413 (assumption).
 
 **The cron rule.** It has 6 fields: second, minute, hour, day of the month, month and day of the week.
 
@@ -40,7 +40,7 @@ The names are assumptions (assumption). The body of a make:
 - For the day of the week, `1` is Monday, and `0` and `7` are Sunday. `MON` to `SUN` are also correct, and `JAN` to `DEC` for the month, also in lower case (assumption).
 - With a day of the month and a day of the week, both must agree. Thus `0 0 8 13 * FRI` is each Friday the 13th.
 - 5 or 7 fields, a short form such as `@daily` and more than 500 characters are incorrect (assumption). The same applies to a rule without a time in the next 10 years, for example February 30.
-- The time zone is the applied `timeZone` of the workflow (workflows-settings spec). After a changed time zone, `nextRunAt` stays, and the times after it follow the changed time zone. A changed `cron` and a switch calculate `nextRunAt` again.
+- The time zone is the applied `timeZone` of the workflow (workflows-settings spec). After a changed time zone, `nextRunAt` stays, and the times after it follow the changed time zone. A changed `cron` and a switch calculate `nextRunAt` again. A `cron` or an `enabled` with the stored value is no change, and `nextRunAt` stays (assumption).
 
 **The preview.** The body has `workflow` and `cron`. The response has `timeZone` and the next 5 times in `nextTimes`, and core keeps nothing. Thus an OpenCelium user sees a wrong rule before the save. A rule with fewer times in the next 10 years gives fewer (assumption).
 
@@ -62,7 +62,7 @@ The names are assumptions (assumption). The body of a make:
 }
 ```
 
-- `nextRunAt` is `null` when the schedule is off.
+- `nextRunAt` is `null` when the schedule is off. It is also `null` when a schedule is switched on later and its cron rule has no more time in the next 10 years (assumption).
 - `lastRun` is its newest run, or `null`.
 - `failedInSequence` is the number of its failed runs after its last completed run (assumption). Core examines only the newest 100 runs, so 100 means 100 or more (assumption).
 - `access` is the access level of the sender on the workflow.
@@ -96,9 +96,9 @@ The list gives this form, without pages. `workflow=4d1e90` gives the schedules o
 **The access.** A schedule has the access of its workflow. `view` permits the read, the list and the preview. `edit` permits each other request, because a schedule is a part of the work on a workflow.
 
 - A schedule exists only for its tenant (decision 15). A session JWT is sufficient, without an RBAC role (assumption).
-- Without access to the workflow, the status code is 404, as for an unknown schedule key. With an access level that is too low, it is 403. They come before 400, but a body without a workflow key gets 400.
-- For each request that needs `edit`, core reads the sender from the database (workflows-access spec). It examines the access level again directly before the write.
-- Each such successful request writes 1 application log line with the schedule keys, the workflow keys and the username of the sender (assumption). Thus an admin finds the schedules of a stolen account.
+- Without access to the workflow, the status code is 404, as for an unknown schedule key. With an access level that is too low, it is 403. They come before 400, but a body without a workflow key gets 400. A body that is too large or is not 1 JSON object gets its error first (assumption).
+- For each request that needs `edit`, core reads the sender from the database (workflows-access spec). It examines the access level again directly before the write. A locked sender gets 403 for such a request, because a run of a schedule has no sender and thus continues after the lock.
+- Each such successful request writes 1 application log line with the schedule keys, the workflow keys and the username of the sender (assumption). A list request that fails after some writes also writes this line, for the written schedules (assumption). Thus an admin finds the schedules of a stolen account.
 
 **The workflow of a schedule.** The delete of a workflow deletes its schedules. The move of a workflow to a new owner (decision 60) first switches its schedules off, with an application log line (assumption). The reason: the new owner can be an admin with access to each connector. Thus a schedule starts no run for the new owner until an OpenCelium user with `edit` switches it on.
 

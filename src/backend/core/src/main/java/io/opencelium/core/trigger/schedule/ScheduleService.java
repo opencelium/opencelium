@@ -12,7 +12,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -21,16 +23,20 @@ import org.springframework.stereotype.Service;
 
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.config.TerminalText;
 import io.opencelium.core.trigger.cron.CronRule;
 import io.opencelium.core.user.UsernameLookup;
 import io.opencelium.core.workflow.WorkflowForTrigger;
+import io.opencelium.core.workflow.WorkflowsByKey;
 import io.opencelium.core.workflow.WorkflowsForTriggers;
 
 @Service
 class ScheduleService {
 
 	static final int PREVIEWED_TIMES = 5;
+
+	private static final int MAX_WRITE_TRIES = 10;
 
 	private static final Log log = LogFactory.getLog(ScheduleService.class);
 
@@ -105,7 +111,6 @@ class ScheduleService {
 	}
 
 	private MakeResult keep(UserPrincipal sender, ScheduleDocument schedule) {
-		// Before the write: after it, a failed lookup would give an error for a schedule that exists.
 		String username = printableUsernameOf(sender);
 		// Again, directly before the write: the access can change after the first examination.
 		Optional<WorkflowForTrigger> workflow = workflows.find(sender, schedule.workflowKey(), AccessLevel.EDIT);
@@ -120,9 +125,185 @@ class ScheduleService {
 
 	/// Empty for an unknown key and for no access to the workflow: the 2 cases must give the same response.
 	Optional<ScheduleView> read(UserPrincipal reader, String key) {
+		return find(reader, key, AccessLevel.VIEW);
+	}
+
+	/// A write asks 2 times: before the errors of the fields, and again directly before the write, because the access
+	/// can change after the first examination.
+	private Optional<ScheduleView> find(UserPrincipal user, String key, AccessLevel needed) {
 		return schedules.findByKey(key)
-			.flatMap(stored -> workflows.find(reader, stored.workflowKey(), AccessLevel.VIEW)
+			.flatMap(stored -> workflows.find(user, stored.workflowKey(), needed)
 				.map(workflow -> ScheduleView.of(stored, workflow)));
+	}
+
+	/// The access comes before the fields, the same as for the make.
+	ChangeResult change(UserPrincipal sender, String key, Map<String, @Nullable Object> body) {
+		Optional<ScheduleView> stored = find(sender, key, AccessLevel.EDIT);
+		if (stored.isEmpty()) {
+			return new ChangeResult.NotFound();
+		}
+		ChangeFields fields = ChangeFields.examine(body);
+		List<FieldError> errors = new ArrayList<>(fields.errors());
+		ruleOf(fields.cron(), stored.get().workflow(), clock.instant(), errors);
+		if (!errors.isEmpty()) {
+			return new ChangeResult.Invalid(errors);
+		}
+		String username = printableUsernameOf(sender);
+		Optional<ScheduleView> changed = find(sender, key, AccessLevel.EDIT).flatMap(found -> write(found, fields));
+		if (changed.isEmpty()) {
+			return new ChangeResult.NotFound();
+		}
+		logWrite(username, "changed", List.of(changed.get()));
+		return new ChangeResult.Changed(changed.get());
+	}
+
+	/// False for an unknown key and for no access to the workflow: the 2 cases must give the same response.
+	boolean delete(UserPrincipal sender, String key) {
+		if (find(sender, key, AccessLevel.EDIT).isEmpty()) {
+			return false;
+		}
+		String username = printableUsernameOf(sender);
+		Optional<ScheduleView> deleted = find(sender, key, AccessLevel.EDIT)
+			.filter(found -> schedules.delete(found.key()));
+		deleted.ifPresent(schedule -> logWrite(username, "deleted", List.of(schedule)));
+		return deleted.isPresent();
+	}
+
+	ListWriteResult switchList(UserPrincipal sender, Map<String, @Nullable Object> body) {
+		ScheduleKeys fields = ScheduleKeys.examineSwitch(body);
+		ChangeFields change = ChangeFields.ofASwitch(fields.enabled());
+		String done = Boolean.TRUE.equals(fields.enabled()) ? "switched on" : "switched off";
+		return writeList(sender, fields, done, schedule -> write(schedule, change).isPresent());
+	}
+
+	ListWriteResult deleteList(UserPrincipal sender, Map<String, @Nullable Object> body) {
+		return writeList(sender, ScheduleKeys.examineDelete(body), "deleted",
+				schedule -> schedules.delete(schedule.key()));
+	}
+
+	/// `write` gives false when another request deleted the schedule in between, and the log line must not name such a
+	/// one. When all of them are gone, this request wrote nothing, so it gets the answer for unknown keys.
+	private ListWriteResult writeList(UserPrincipal sender, ScheduleKeys fields, String done,
+			Predicate<ScheduleView> write) {
+		if (fields.keys().isEmpty()) {
+			return new ListWriteResult.Invalid(fields.errors());
+		}
+		Examined first = examine(sender, fields.keys());
+		if (!first.notFound().isEmpty()) {
+			return new ListWriteResult.NotFound(first.notFound());
+		}
+		if (!fields.errors().isEmpty()) {
+			return new ListWriteResult.Invalid(fields.errors());
+		}
+		String username = printableUsernameOf(sender);
+		// All schedules before the first write: a refusal of 1 must change nothing.
+		Examined examined = examine(sender, fields.keys());
+		if (!examined.notFound().isEmpty()) {
+			return new ListWriteResult.NotFound(examined.notFound());
+		}
+		List<ScheduleView> written = new ArrayList<>();
+		try {
+			for (ScheduleView schedule : examined.schedules()) {
+				if (write.test(schedule)) {
+					written.add(schedule);
+				}
+			}
+		}
+		finally {
+			// Also after an error in a later write: an admin must find each written schedule in the log.
+			if (!written.isEmpty()) {
+				logWrite(username, done, written);
+			}
+		}
+		return written.isEmpty() ? new ListWriteResult.NotFound(fields.keys()) : new ListWriteResult.Written();
+	}
+
+	private Examined examine(UserPrincipal sender, List<String> keys) {
+		Map<String, ScheduleDocument> stored = schedules.findByKeys(keys)
+			.stream()
+			.collect(Collectors.toMap(ScheduleDocument::id, Function.identity(), (_, later) -> later));
+		Set<String> workflowKeys = stored.values()
+			.stream()
+			.map(ScheduleDocument::workflowKey)
+			.collect(Collectors.toSet());
+		// The 404 of an unknown key comes before the refusal of a locked sender. `VIEW` does not examine the sender,
+		// and with an unknown key, no write follows.
+		AccessLevel needed = stored.size() == keys.size() ? AccessLevel.EDIT : AccessLevel.VIEW;
+		return switch (workflows.findByKeys(sender, workflowKeys, needed)) {
+			case WorkflowsByKey.Permitted permitted -> new Examined(notFound(keys, stored, Set.of()),
+					keys.stream()
+						.filter(stored::containsKey)
+						.map(stored::get)
+						.map(schedule -> ScheduleView.of(schedule, permitted.workflows().get(schedule.workflowKey())))
+						.toList());
+			case WorkflowsByKey.Refused refused -> {
+				List<String> notFound = notFound(keys, stored, refused.notFound());
+				if (notFound.isEmpty()) {
+					throw new ResourceAccessDeniedException(keys.stream()
+						.filter(key -> refused.tooLow().contains(stored.get(key).workflowKey()))
+						.toList());
+				}
+				yield new Examined(notFound, List.of());
+			}
+		};
+	}
+
+	private static List<String> notFound(List<String> keys, Map<String, ScheduleDocument> stored,
+			Set<String> workflowsWithoutAccess) {
+		return keys.stream()
+			.filter(key -> !stored.containsKey(key)
+					|| workflowsWithoutAccess.contains(stored.get(key).workflowKey()))
+			.toList();
+	}
+
+	/// Empty when another request deleted the schedule. After another write of the rule or of the switch, the next time
+	/// is not correct any more, so core calculates it again.
+	private Optional<ScheduleView> write(ScheduleView examined, ChangeFields change) {
+		Optional<ScheduleView> stored = Optional.of(examined);
+		for (int tries = 1; stored.isPresent(); tries++) {
+			ScheduleView changed = changed(stored.get(), change);
+			if (schedules.update(stored.get(), changed)) {
+				return Optional.of(changed);
+			}
+			if (tries == MAX_WRITE_TRIES) {
+				throw new IllegalStateException("The schedule " + examined.key() + " changed in each of "
+						+ MAX_WRITE_TRIES + " tries.");
+			}
+			stored = schedules.findByKey(examined.key()).map(found -> ScheduleView.of(found, examined.workflow()));
+		}
+		return Optional.empty();
+	}
+
+	private ScheduleView changed(ScheduleView stored, ChangeFields change) {
+		String name = change.name() == null ? stored.name() : change.name();
+		String cron = change.cron() == null ? stored.cron() : change.cron();
+		boolean enabled = change.enabled() == null ? stored.enabled() : change.enabled();
+		Instant nextRunAt = stored.hasRuleAndSwitch(cron, enabled) ? stored.nextRunAt()
+				: nextRunAt(cron, enabled, stored.workflow());
+		return new ScheduleView(stored.key(), stored.workflow(), name, cron, enabled, nextRunAt);
+	}
+
+	/// Null also for a stored rule without a time in the next 10 years any more. Such a rule was correct before, for
+	/// example the one for each February 29 that is a Sunday.
+	private @Nullable Instant nextRunAt(String cron, boolean enabled, WorkflowForTrigger workflow) {
+		if (!enabled) {
+			return null;
+		}
+		Instant now = clock.instant();
+		return CronRule.parse(cron, ZoneId.of(workflow.timeZone()), now)
+			.map(rule -> rule.nextTimes(now, 1).getFirst())
+			.orElse(null);
+	}
+
+	private static void logWrite(String username, String done, List<ScheduleView> written) {
+		log.info("The OpenCelium user " + username + " " + done + " "
+				+ named("schedule", written.stream().map(ScheduleView::key)) + " of "
+				+ named("workflow", written.stream().map(schedule -> schedule.workflow().key())) + ".");
+	}
+
+	private static String named(String noun, Stream<String> keys) {
+		List<String> distinct = keys.distinct().toList();
+		return "the " + noun + (distinct.size() == 1 ? " " : "s ") + String.join(", ", distinct);
 	}
 
 	List<ScheduleView> list(UserPrincipal reader) {
@@ -159,7 +340,8 @@ class ScheduleService {
 		return rule;
 	}
 
-	/// A username can come from an IdP or a directory, so a control character in it must not forge another log line.
+	/// Ask before the write: after it, a failed lookup would give an error for a write that core did. A username can
+	/// come from an IdP or a directory, so a control character in it must not forge another log line.
 	private String printableUsernameOf(UserPrincipal user) {
 		String userId = user.userId();
 		return TerminalText.printable(users.usernamesOf(Set.of(userId)).getOrDefault(userId, userId));
@@ -169,6 +351,12 @@ class ScheduleService {
 		byte[] bytes = new byte[KEY_BYTES];
 		RANDOM.nextBytes(bytes);
 		return KEY_FORM.encodeToString(bytes);
+	}
+
+	/// `notFound` also has the schedules without access to their workflow. `schedules` is for a write only when it is
+	/// empty.
+	private record Examined(List<String> notFound, List<ScheduleView> schedules) {
+
 	}
 
 }
