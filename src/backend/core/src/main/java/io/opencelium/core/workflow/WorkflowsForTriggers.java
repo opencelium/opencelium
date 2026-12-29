@@ -11,7 +11,8 @@ import io.opencelium.core.auth.UserPrincipal;
 public interface WorkflowsForTriggers {
 
 	/// Empty for an unknown key and for no access: the caller must not tell the 2 cases apart. An access level below
-	/// `needed` throws the refusal of the access control, which the caller must not catch.
+	/// `needed` throws the refusal of the access control, which the caller must not catch. Above `VIEW`, the
+	/// self-host mode also reads the sender from the database. Ask again directly before a write.
 	Optional<WorkflowForTrigger> find(UserPrincipal sender, String key, AccessLevel needed);
 
 }

@@ -22,7 +22,10 @@ enum ScheduleError {
 			"A field of the schedule breaks a rule. The field errors lists each field that breaks one."),
 
 	/// The same response for an unknown workflow key and for no access: it must not show that the workflow exists.
-	WORKFLOW_NOT_FOUND(HttpStatus.NOT_FOUND, "workflow-not-found", "No workflow of the OpenCelium user has this key.");
+	WORKFLOW_NOT_FOUND(HttpStatus.NOT_FOUND, "workflow-not-found", "No workflow of the OpenCelium user has this key."),
+
+	/// The same response for an unknown schedule key and for no access to the workflow.
+	SCHEDULE_NOT_FOUND(HttpStatus.NOT_FOUND, "schedule-not-found", "No schedule of the OpenCelium user has this key.");
 
 	private static final String CODE_FIELD = "code";
 

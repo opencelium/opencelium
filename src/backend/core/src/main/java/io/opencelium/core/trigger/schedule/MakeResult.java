@@ -1,0 +1,24 @@
+package io.opencelium.core.trigger.schedule;
+
+import java.util.List;
+
+sealed interface MakeResult {
+
+	record Made(ScheduleView schedule) implements MakeResult {
+
+	}
+
+	record Invalid(List<FieldError> errors) implements MakeResult {
+
+		public Invalid {
+			errors = List.copyOf(errors);
+		}
+
+	}
+
+	/// Also for no access: the result must not show that the workflow exists.
+	record WorkflowNotFound() implements MakeResult {
+
+	}
+
+}

@@ -9,18 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** SCH-02, SCH-03 for the preview, SCH-09 for the calculated times. **Status:** done
 
 ## Task 2: feat(core): keep a schedule of a workflow
-- **Criteria:** SCH-01, SCH-03 for the make
-- **Read:** plan: Interfaces and contracts, Test strategy, decision 5; architecture: 3.4, 6.6, decisions 15, 16, 41, 56, 70, 83
-- **Function:** An OpenCelium user makes a schedule for a workflow and reads it with its next time. A schedule starts no run before task 6. The PR adds the schedules to architecture section 3.4.
-- **Tests:** `ScheduleFieldsTest` (unit); `ScheduleMakeIntegrationTest`, `ScheduleAccessIntegrationTest` (full application)
-- **Hand test:**
-  1. Make a schedule for 02:30 each day, and read it.
-  2. Read it as an OpenCelium user with `view`, and then without access.
-  3. Make a schedule as the OpenCelium user with `view`.
-  4. The reads give 200 with the next time, and then 404. The make gives 403.
-- **Size:** approximately 600 lines. The stored schedule has no caller without the 2 endpoints.
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** SCH-01 for the make and the read, SCH-03 for the make. **Status:** done
 
 ## Task 3: feat(core): list the schedules of the workflows
 - **Criteria:** SCH-01 for the list, SCH-02 for the list
@@ -68,7 +57,7 @@ When a task is done, its PR replaces the task with its done stub.
 ## Task 6: feat(core): start a run at the time of a schedule
 - **Criteria:** SCH-06, SCH-08, SCH-09, and SCH-04 for the runs. The tests of `lastRun` and `failedInSequence` are in task 8, and the tests of a cloud tenant are in task 7.
 - **Read:** plan: Approach, Test strategy, Risks, Definition of done, decisions 1, 4, 5; engine document: 2; workflows-run-limits spec; architecture: 3.4, decisions 15, 70, 73, 82, 83
-- **Function:** Each schedule of a self-host installation starts its workflow at its time, and the run record names the schedule. After a downtime, 1 late run starts. The PR text has the result of the load test with 500 schedules.
+- **Function:** Each schedule of a self-host installation starts its workflow at its time, and the run record names the schedule. After a downtime, 1 late run starts. The PR text has the result of the load test with 500 schedules. In the OpenAPI document of the make, the PR removes the sentence that core starts no run.
 - **Tests:** `DueSchedulesTest`, `RunTurnTest` (unit); `ScheduleStartIntegrationTest`, `ScheduleInstancesTest`, `ScheduleDowntimeTest`, `ScheduleNightTest`, `FeatureBoundariesTest` (full application and build rule)
 - **Hand test:**
   1. Make a schedule for each 10 seconds, wait 1 minute, and read a run record.
