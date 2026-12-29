@@ -17,7 +17,7 @@ When a task is done, its PR replaces the task with its done stub.
   4. The first rule gives 5 times. The first time of the second rule agrees with SCH-09. The others get 400.
 - **Size:** approximately 600 lines. The cron part has no caller without the preview, so the 2 parts stay together.
 - **Depends on:** the refactoring PR that moves the 2 endpoints of `core.trigger` into `trigger.request`
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): keep a schedule of a workflow
 - **Criteria:** SCH-01, SCH-03 for the make
