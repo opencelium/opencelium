@@ -114,6 +114,15 @@ class SettingTypeTest {
 	}
 
 	@Test
+	void validateRefusesATextAndASecretWhenTheyHaveHalfOfASurrogatePair() {
+		for (String half : new String[] { "\uD83D", "\uDE00", "\uDE00\uD83D" }) {
+			assertThat(SettingType.TEXT.validate("oc" + half + "admin", 1, 255)).isFalse();
+			assertThat(SettingType.SECRET.validate("oc" + half + "admin", 1, 255)).isFalse();
+		}
+		assertThat(SettingType.TEXT.validate("oc\uD83D\uDE00admin", 1, 255)).as("a full pair").isTrue();
+	}
+
+	@Test
 	void validateAcceptsATextWhenItHasLettersOfAnyScript() {
 		assertThat(SettingType.TEXT.validate("Ünïcødé-用户 /vhost_1", 1, 255)).isTrue();
 	}
