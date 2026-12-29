@@ -4,6 +4,8 @@ import java.util.List;
 
 public interface LoopExecution {
 
+	boolean runsAScript(String loop);
+
 	/// `rounds` has only the LOOPs around this one, from the outermost to the innermost.
 	LoopStart start(String loop, List<Integer> rounds);
 

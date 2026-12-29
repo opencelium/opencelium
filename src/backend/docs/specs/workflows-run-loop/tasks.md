@@ -26,4 +26,4 @@ When a task is done, its PR replaces the task with its done stub.
   4. The first run shows 1 round for each open ticket. The second run fails with `wrong-result` at the LOOP.
 - **Size:** approximately 300 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work

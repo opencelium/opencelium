@@ -34,6 +34,11 @@ final class RunLoops implements LoopExecution {
 	}
 
 	@Override
+	public boolean runsAScript(String loop) {
+		throw new UnsupportedOperationException();
+	}
+
+	@Override
 	public LoopStart start(String loop, List<Integer> rounds) {
 		return stop.resultBeforeTheStop(() -> startOf(loop, rounds)).orElseGet(LoopStart.Stopped::new);
 	}

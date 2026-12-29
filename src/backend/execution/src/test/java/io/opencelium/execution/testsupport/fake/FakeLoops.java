@@ -1,8 +1,10 @@
 package io.opencelium.execution.testsupport.fake;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
 
@@ -13,6 +15,8 @@ import io.opencelium.execution.testsupport.fixture.StopPoint;
 public final class FakeLoops implements LoopExecution {
 
 	private final Map<String, Supplier<LoopStart>> starts = new HashMap<>();
+
+	private final Set<String> scripts = new HashSet<>();
 
 	private final List<String> calls = new CopyOnWriteArrayList<>();
 
@@ -29,6 +33,11 @@ public final class FakeLoops implements LoopExecution {
 		return this;
 	}
 
+	public FakeLoops withAScript(String alias) {
+		scripts.add(alias);
+		return this;
+	}
+
 	public StopPoint hold(String alias, Supplier<LoopStart> start) {
 		StopPoint open = new StopPoint();
 		with(alias, () -> {
@@ -41,6 +50,11 @@ public final class FakeLoops implements LoopExecution {
 	/// For example `start loop_2 [1]`, `round-ended loop_2 [1, 0]` and `ended loop_2 [1]`.
 	public List<String> calls() {
 		return List.copyOf(calls);
+	}
+
+	@Override
+	public boolean runsAScript(String loop) {
+		return scripts.contains(loop);
 	}
 
 	@Override
