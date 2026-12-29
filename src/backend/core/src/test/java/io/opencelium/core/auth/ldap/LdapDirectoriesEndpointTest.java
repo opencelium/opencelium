@@ -96,11 +96,14 @@ class LdapDirectoriesEndpointTest {
 
 	private static final String STAFF_DN = "cn=staff," + GROUPS_DN;
 
-	/** The timeout of the change in the cases with a server that never answers, far below the default of 5 seconds. */
-	private static final int SHORT_TIMEOUT_SECONDS = 1;
+	/** The timeout of the change in the case where the only server never answers, below the default of 5 seconds. */
+	private static final int SHORT_TIMEOUT_SECONDS = 2;
 
-	/** The longest wait of a save at 1 server that never answers with the short timeout, with a margin. */
-	private static final Duration SHORT_TIMEOUT_AND_A_MARGIN = Duration.ofSeconds(4);
+	/** The timeout in the case where the second server must answer in this time, also on a busy computer. */
+	private static final int TIMEOUT_FOR_AN_ANSWER_SECONDS = 3;
+
+	/** The longest wait of a save at 1 server that never answers: a save with the default timeout waits longer. */
+	private static final Duration SHORT_TIMEOUT_AND_A_MARGIN = Duration.ofMillis(4900);
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -224,10 +227,12 @@ class LdapDirectoriesEndpointTest {
 	@Test
 	void patchKeepsTheTimeoutWhenItIsFrom1To30Seconds() {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		// Each server has the full timeout, so 1 answer that takes more than 1 second does not fail the save.
+		List<String> serverUrls = List.of(directory.url(), secondDirectory.url(), thirdDirectory.url());
 
 		for (int timeout : new int[] { 1, 30 }) {
-			MvcTestResult change = save(admin, with(plainLdap(directory(List.of(directory.url()), bindPassword)),
-					"timeout-seconds", timeout));
+			MvcTestResult change = save(admin, with(plainLdap(directory(serverUrls, bindPassword)), "timeout-seconds",
+					timeout));
 
 			assertThat(change).as("the save with the timeout %d", timeout).hasStatusOk();
 			assertThat(change).bodyJson().extractingPath(item("timeout-seconds")).isEqualTo(timeout);
@@ -653,9 +658,9 @@ class LdapDirectoriesEndpointTest {
 			Duration waited = Duration.ofNanos(System.nanoTime() - start);
 
 			assertNoLdapServer(change);
-			assertThat(waited).as("the wait of the save, far below the default timeout")
+			assertThat(waited).as("the wait of the save, below the default timeout")
 				.isLessThan(SHORT_TIMEOUT_AND_A_MARGIN);
-			assertThat(silent.connections()).as("the connections to the server that never answers").isPositive();
+			silent.awaitAConnection();
 			assertThat(change).bodyText()
 				.doesNotContain(silent.ldapUrl())
 				.doesNotContain("127.0.0.1")
@@ -674,7 +679,7 @@ class LdapDirectoriesEndpointTest {
 		try (SilentLdapServer silent = new SilentLdapServer()) {
 			MvcTestResult change = save(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
 					with(plainLdap(directory(List.of(silent.ldapUrl(), directory.url()), bindPassword)),
-							"timeout-seconds", SHORT_TIMEOUT_SECONDS));
+							"timeout-seconds", TIMEOUT_FOR_AN_ANSWER_SECONDS));
 
 			assertThat(change).hasStatusOk();
 			assertThat(change).bodyJson().extractingPath(item("server-urls")).asArray()

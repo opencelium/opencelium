@@ -59,8 +59,8 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 @ExtendWith(OutputCaptureExtension.class)
 class LdapGroupSearchFailureTest {
 
-	/** The lowest timeout of an LDAP configuration. */
-	private static final Duration TIMEOUT = Duration.ofSeconds(1);
+	/** Longer than the default of 5 seconds, so a login that uses the default ends too early. */
+	private static final Duration TIMEOUT = Duration.ofSeconds(7);
 
 	/** The margin of a login after the timeout: generous, so that only a missing time limit reaches it. */
 	private static final Duration MARGIN = Duration.ofSeconds(4);
@@ -174,15 +174,15 @@ class LdapGroupSearchFailureTest {
 	}
 
 	/**
-	 * The wait of the login has a bound: the timeout of 1 second of the case and a margin for the user search, the
+	 * The wait of the login has a bound: the timeout of 7 seconds of the case and a margin for the user search, the
 	 * binds and the request itself. Without a time limit for the group search, the test fails at the bound instead of
 	 * waiting for the end of the held search.
 	 */
 	@Test
 	void loginGivesLdapUnavailableAndStartsNoSessionWhenNoLdapServerAnswersTheGroupSearch(CapturedOutput output) {
-		Map<String, Object> oneSecond = configuration();
-		oneSecond.put("timeout-seconds", TIMEOUT.toSeconds());
-		LdapRequests.save(mvc, oneSecond);
+		Map<String, Object> withTheTimeout = configuration();
+		withTheTimeout.put("timeout-seconds", TIMEOUT.toSeconds());
+		LdapRequests.save(mvc, withTheTimeout);
 		mongo.getCollection("sessions").deleteMany(new Document());
 		String username = newUsername();
 		String password = newSecret();
@@ -191,8 +191,12 @@ class LdapGroupSearchFailureTest {
 		directory.neverAnswerEachSearchOf(FakeLdapDirectory.GROUPS_DN);
 		int start = output.getAll().length();
 
+		long begin = System.nanoTime();
 		MvcTestResult login = assertTimeoutPreemptively(TIMEOUT.plus(MARGIN),
 				() -> LoginRequests.logIn(mvc, username, password));
+
+		assertThat(Duration.ofNanos(System.nanoTime() - begin)).as("the wait of the login")
+			.isGreaterThanOrEqualTo(TIMEOUT);
 
 		LoginRequests.assertProblem(login, HttpStatus.SERVICE_UNAVAILABLE, "ldap-unavailable");
 		assertThat(directory.searches()).as("the searches at the LDAP directory")
