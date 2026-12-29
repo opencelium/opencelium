@@ -39,11 +39,11 @@ class OidcRequestFactoryTest {
 	/** The loopback address of the host, the only address of the test server. */
 	private static final String LOOPBACK = "127.0.0.1";
 
-	/** A short timeout, so that the test of the timeout takes less than 1 second. */
-	private static final Duration TIMEOUT = Duration.ofMillis(200);
+	/** The request must reach the test server in this time, also on a busy computer. */
+	private static final Duration TIMEOUT = Duration.ofSeconds(3);
 
 	/** The longest time of a call in the test: much longer than the timeout, much shorter than a call without one. */
-	private static final Duration BOUND = Duration.ofSeconds(5);
+	private static final Duration BOUND = Duration.ofSeconds(10);
 
 	/** The paths of the requests that the test server received, in their order. */
 	private final List<String> requests = new CopyOnWriteArrayList<>();

@@ -8,10 +8,12 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -93,7 +95,10 @@ class LoginPlacesTest {
 	void inAPlaceIsBusyAtOnceWhenTooManyLoginsWaitAlready() throws Exception {
 		LoginPlaces places = new LoginPlaces(1, 1, TIMEOUT);
 		startALoginThatKeepsItsPlace(places);
-		Future<String> waiting = threads.submit(() -> places.inAPlace(() -> "the waiting login"));
+		FutureTask<String> waiting = new FutureTask<>(() -> places.inAPlace(() -> "the waiting login"));
+		Thread thread = Thread.startVirtualThread(waiting);
+		// Before this state, the login too many could take the place in the line.
+		Awaitility.await().atMost(TIMEOUT).until(() -> thread.getState() == Thread.State.TIMED_WAITING);
 		assertWaits(waiting);
 
 		long begin = System.nanoTime();

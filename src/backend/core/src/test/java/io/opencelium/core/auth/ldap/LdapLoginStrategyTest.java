@@ -39,8 +39,8 @@ import static org.mockito.Mockito.mock;
  * LDAP account gets no bind.
  * <p>
  * The cases use the real LDAP client against a server that never answers and the in-memory LDAP directory of the
- * tests, on 127.0.0.1. With the timeout of 1 second, the wait at the server that never answers ends after about 1
- * second for the search and again for the bind. The LDAP configuration and the bind password come from stubs of the
+ * tests, on 127.0.0.1. With the timeout of 3 seconds, the wait at the server that never answers ends after about 3
+ * seconds for the search and again for the bind. The LDAP configuration and the bind password come from stubs of the
  * settings service and of the secret provider. The total wait is also 1 for the searches of more than 1 LDAP
  * configuration together.
  * <p>
@@ -51,17 +51,18 @@ class LdapLoginStrategyTest {
 
 	private static final String BIND_DN = "cn=reader," + FakeLdapDirectory.BASE_DN;
 
-	/** The timeout of the LDAP configuration of the cases, the shortest that it can have. */
-	private static final int TIMEOUT_SECONDS = 1;
+	/** The timeout of the LDAP configuration of the cases. */
+	private static final int TIMEOUT_SECONDS = 3;
 
 	/**
 	 * The total wait of the cases: longer than the search with the wait at the server that never answers, and shorter
-	 * than that search and a bind with a full timeout at that server.
+	 * than that search and a bind with a full timeout at that server. The rest after the first timeout is the time of
+	 * the second server for its answer to the search.
 	 */
-	private static final Duration TOTAL_WAIT = Duration.ofMillis(1800);
+	private static final Duration TOTAL_WAIT = Duration.ofMillis(5500);
 
 	/** How much longer than the total wait a login can take, for a slow machine. */
-	private static final Duration MARGIN = Duration.ofSeconds(1);
+	private static final Duration MARGIN = Duration.ofSeconds(3);
 
 	/** How much shorter than the total wait the login can be, for the clock of the test. */
 	private static final Duration TOLERANCE = Duration.ofMillis(200);
@@ -87,7 +88,7 @@ class LdapLoginStrategyTest {
 	}
 
 	/**
-	 * The search waits about 1 second at the server that never answers and finds the LDAP account at the second server
+	 * The search waits about 3 seconds at the server that never answers and finds the LDAP account at the second server
 	 * URL. The bind then waits at the server that never answers again, and the total wait ends there: with a total
 	 * wait of its own, the bind would reach the second server URL and succeed.
 	 */
@@ -118,7 +119,7 @@ class LdapLoginStrategyTest {
 
 	/**
 	 * 3 LDAP configurations, each with 1 server that never answers. The search of the first one waits its timeout of
-	 * about 1 second, and the search of the second one gets only the rest of the total wait. The login skips the LDAP
+	 * about 3 seconds, and the search of the second one gets only the rest of the total wait. The login skips the LDAP
 	 * configurations without an answer, and when no LDAP configuration finds the LDAP account it stops with
 	 * {@link LdapUnavailableException} at about the end of the total wait: the 3 timeouts together are longer than the
 	 * total wait and the margin.

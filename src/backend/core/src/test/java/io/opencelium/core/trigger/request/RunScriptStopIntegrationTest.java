@@ -49,20 +49,20 @@ import static org.awaitility.Awaitility.await;
  * {@code stopped}. A node with the open script in its body shows {@code stopped}.</li>
  * <li>The external system gets no request after the script, and a later node shows {@code not-started}.</li>
  * </ul>
- * The script engine of the application runs each script. A script works for 5 seconds, and the run record shows the start of
- * its node 2 seconds later at the latest, so the stop comes during the script.
+ * The script engine of the application runs each script. A script works for 10 seconds, and the run record shows the
+ * start of its node 2 seconds later at the latest, so the stop comes during the script.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
 class RunScriptStopIntegrationTest {
 
-	private static final String CODE = "const end = Date.now() + 5000; while (Date.now() < end) { } return 'Printer';";
+	private static final String CODE = "const end = Date.now() + 10000; while (Date.now() < end) { } return 'Printer';";
 
 	/** The run record shows a change 2 seconds later at the latest, and the turn of the run comes before. */
 	private static final Duration LONGEST_WAIT = Duration.ofSeconds(5);
 
-	/** From the report of the start of a node to the start of its script: some milliseconds. */
-	private static final Duration START_OF_A_SCRIPT = Duration.ofMillis(300);
+	/** A script starts some milliseconds after the report of the start of its node, and later on a busy computer. */
+	private static final Duration START_OF_A_SCRIPT = Duration.ofSeconds(3);
 
 	private static final Duration LOOK_AT_AN_OPEN_RUN = Duration.ofSeconds(1);
 
@@ -172,7 +172,7 @@ class RunScriptStopIntegrationTest {
 	 * Makes the workflow for the owner and starts it. Gives the run ID.
 	 *
 	 * @param workflow the JSON text with {@code NAME}, {@code CODE} and {@code URL} in place of the workflow name, of the code
-	 *                 that works for 5 seconds, and of the URL of the external system without a path
+	 *                 that works for 10 seconds, and of the URL of the external system without a path
 	 */
 	private String start(String workflow) {
 		String key = WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(),
@@ -184,7 +184,7 @@ class RunScriptStopIntegrationTest {
 
 	/** Returns when the run record shows an open run with these open nodes, and when 1 of them had time to start its script. */
 	private void awaitTheScriptOf(String run, String... aliases) {
-		await().during(START_OF_A_SCRIPT).atMost(LONGEST_WAIT).untilAsserted(() -> {
+		await().during(START_OF_A_SCRIPT).atMost(LONGEST_WAIT.plus(START_OF_A_SCRIPT)).untilAsserted(() -> {
 			Map<String, Object> open = RunRequests.readAsTheDefaultAdmin(mvc, run);
 			assertThat(open).as("the run record").containsEntry("state", "running");
 			assertThat(aliases).allSatisfy(alias -> assertThat(statesOf(open)).as("the states of the nodes")

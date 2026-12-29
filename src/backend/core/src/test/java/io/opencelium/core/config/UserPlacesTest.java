@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -16,6 +17,7 @@ import io.opencelium.common.tenant.TenantId;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 /**
  * The places of 1 line of requests. Each OpenCelium user has 1 place or the given number of places, and only the given
@@ -82,29 +84,33 @@ class UserPlacesTest {
 		UserPlaces places = new UserPlaces(LineLimits.oneRequestOfAUser(WAITING_REQUESTS), LONG_WAIT);
 		assertThat(take(places, ANNA)).as("the first request").isTrue();
 
-		try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
-			List<Future<Boolean>> waiting = new ArrayList<>();
-			for (int number = 1; number <= WAITING_REQUESTS; number++) {
-				waiting.add(threads.submit(() -> {
-					boolean taken = take(places, ANNA);
-					if (taken) {
-						giveBack(places, ANNA);
-					}
-					return taken;
-				}));
-			}
-			for (Future<Boolean> request : waiting) {
-				assertWaits(request);
-			}
+		List<FutureTask<Boolean>> waiting = new ArrayList<>();
+		List<Thread> line = new ArrayList<>();
+		for (int number = 1; number <= WAITING_REQUESTS; number++) {
+			FutureTask<Boolean> request = new FutureTask<>(() -> {
+				boolean taken = take(places, ANNA);
+				if (taken) {
+					giveBack(places, ANNA);
+				}
+				return taken;
+			});
+			waiting.add(request);
+			line.add(Thread.startVirtualThread(request));
+		}
+		// Before this state, the request of the test could take a place in the line.
+		await().atMost(LONG_WAIT)
+			.until(() -> line.stream().allMatch(thread -> thread.getState() == Thread.State.TIMED_WAITING));
+		for (Future<Boolean> request : waiting) {
+			assertWaits(request);
+		}
 
-			long begin = System.nanoTime();
-			assertThat(take(places, ANNA)).as("1 more request that would wait").isFalse();
-			assertThat(Duration.ofNanos(System.nanoTime() - begin)).as("its wait").isLessThan(Duration.ofSeconds(2));
+		long begin = System.nanoTime();
+		assertThat(take(places, ANNA)).as("1 more request that would wait").isFalse();
+		assertThat(Duration.ofNanos(System.nanoTime() - begin)).as("its wait").isLessThan(Duration.ofSeconds(2));
 
-			giveBack(places, ANNA);
-			for (Future<Boolean> request : waiting) {
-				assertThat(request.get(LONG_WAIT.toMillis(), TimeUnit.MILLISECONDS)).as("a request that waited").isTrue();
-			}
+		giveBack(places, ANNA);
+		for (Future<Boolean> request : waiting) {
+			assertThat(request.get(LONG_WAIT.toMillis(), TimeUnit.MILLISECONDS)).as("a request that waited").isTrue();
 		}
 		assertThat(places.isEmpty()).as("the places keep nothing").isTrue();
 	}

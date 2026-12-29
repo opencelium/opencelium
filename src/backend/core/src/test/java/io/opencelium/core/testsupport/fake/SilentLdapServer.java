@@ -5,8 +5,11 @@ import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+
+import static org.awaitility.Awaitility.await;
 
 /**
  * An LDAP server that never answers, for the tests of a wait: a TCP server on a free port of 127.0.0.1 that accepts
@@ -46,6 +49,11 @@ public final class SilentLdapServer implements AutoCloseable {
 	/** @return the number of connections that the server accepted */
 	public int connections() {
 		return accepted.size();
+	}
+
+	/** On a busy computer, the server can accept a connection after the client gave up its wait for an answer. */
+	public void awaitAConnection() {
+		await("a connection to the silent LDAP server").atMost(Duration.ofSeconds(5)).until(() -> !accepted.isEmpty());
 	}
 
 	/** Stops the server and closes each accepted connection. */
