@@ -15,15 +15,7 @@ import io.opencelium.core.settings.SettingReader;
 import io.opencelium.execution.request.ProxyAddress;
 import io.opencelium.execution.request.RequestProxy;
 
-/**
- * Gives the effective proxy of a connector: the most specific level wins. The own proxy of a connector has no no-proxy
- * hosts, because the no-proxy hosts belong to the global proxy.
- * <p>
- * The service reads the global proxy from the settings at each call and keeps nothing, so a change of the global proxy
- * applies to the next request without a restart. It reads a proxy password only at the moment of use: it gives the
- * bytes to the {@link RequestProxy}, and the request client that sends the request zeroes them. A caller that does not
- * pass the proxy to the request client zeroes {@link RequestProxy#password()} itself.
- */
+/** Keeps nothing, so that a change of the global proxy applies to the next connector test and to the next run. */
 @Service
 public final class EffectiveProxyService {
 
@@ -37,16 +29,8 @@ public final class EffectiveProxyService {
 	}
 
 	/**
-	 * The own values are used only for {@link ProxyMode#OWN}, and a proxy password is read only for a proxy with a
-	 * proxy username.
-	 *
-	 * @param ownUsername {@code null} when the proxy has none
-	 * @param ownPassword reads the proxy password of the connector as UTF-8 bytes at each call, or gives {@code null}
-	 *                    when the connector has none
-	 * @return the proxy, with its proxy password as bytes that the caller or the request client zeroes; empty when the
-	 *         request goes without a proxy
-	 * @throws IllegalStateException when a stored proxy URL does not have the form of a proxy URL; the message holds no
-	 *                               part of the value
+	 * The request client zeroes the bytes of the proxy password. A caller that does not send the request must zero them
+	 * itself.
 	 */
 	public Optional<RequestProxy> effectiveProxyOf(ProxyMode mode, String ownUrl, String ownUsername,
 			Supplier<byte[]> ownPassword) {
@@ -57,9 +41,6 @@ public final class EffectiveProxyService {
 		};
 	}
 
-	/**
-	 * For the job message of a run: it gives the secret reference of the proxy password and does not read the secret.
-	 */
 	public Optional<ProxyForRun> readGlobalProxy() {
 		return settings.items(ProxyConfig.KEY)
 			.stream()
@@ -69,12 +50,8 @@ public final class EffectiveProxyService {
 	}
 
 	/**
-	 * For the job message of a run, by the same levels as {@link #effectiveProxyOf}. It reads no proxy password and no
-	 * setting, so that each connector of a run can get the same global proxy.
-	 *
-	 * @param ownUsername {@code null} for none
-	 * @param ownPassword {@code null} for none
-	 * @param global      gives what {@link #readGlobalProxy} gave for this run
+	 * The caller gives the global proxy: a read here could give 2 connectors of 1 run different proxies. The result
+	 * goes into the job message, so it must never hold the proxy password as text.
 	 */
 	public Optional<ProxyForRun> effectiveProxyForRun(ProxyMode mode, String ownUrl, String ownUsername,
 			SecretReference ownPassword, Supplier<Optional<ProxyForRun>> global) {
@@ -85,7 +62,6 @@ public final class EffectiveProxyService {
 		};
 	}
 
-	/** The setting holds at most 1 item. */
 	private Optional<RequestProxy> globalProxy() {
 		List<Map<String, Object>> items = settings.items(ProxyConfig.KEY);
 		if (items.isEmpty()) {
@@ -97,7 +73,6 @@ public final class EffectiveProxyService {
 				password == null ? null : () -> secrets.read(password), noProxyHostsOf(item)));
 	}
 
-	/** A run uses the proxy password only with a proxy username, the same as {@link #proxyOf}. */
 	private static ProxyForRun proxyForRun(String url, String username, SecretReference password,
 			List<String> noProxyHosts) {
 		return new ProxyForRun(new ProxyData(url, username, null, noProxyHosts), username == null ? null : password);
@@ -108,7 +83,6 @@ public final class EffectiveProxyService {
 				? hosts.stream().map(String.class::cast).toList() : List.of();
 	}
 
-	/** The password is read only with a proxy username, and its bytes are zeroed when the proxy is not made. */
 	private static RequestProxy proxyOf(String url, String username, Supplier<byte[]> password,
 			List<String> noProxyHosts) {
 		ProxyAddress address = Optional.ofNullable(url)

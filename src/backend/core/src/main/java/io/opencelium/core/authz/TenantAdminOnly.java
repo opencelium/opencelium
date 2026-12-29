@@ -9,8 +9,8 @@ import java.lang.annotation.Target;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
- * The endpoint needs the permission rule {@link TenantAdmin}. On a controller class, the annotation applies to each
- * endpoint method.
+ * Reads only the session JWT, so a locked admin passes until the JWT expires: a change that stays needs
+ * {@link StoredTenantAdminOnly}.
  */
 @Target({ ElementType.METHOD, ElementType.TYPE })
 @Retention(RetentionPolicy.RUNTIME)

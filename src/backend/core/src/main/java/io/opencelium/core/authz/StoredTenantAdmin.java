@@ -6,12 +6,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import io.opencelium.core.config.DeploymentMode;
 
-/**
- * The permission rule "tenant admin" with the stored sender, for the management of the OpenCelium users of a tenant,
- * for the tenant settings, and for the ACL entries of a resource and a change that needs a confirmed sender
- * ({@link ResourceAccess}). A delete, a lock and a removed role {@code ADMIN} apply to these requests at once, before
- * the next refresh ({@link StoredAdmin}). In the cloud mode nobody passes the rule.
- */
 public final class StoredTenantAdmin {
 
 	private final StoredAdmin admin;
@@ -20,27 +14,13 @@ public final class StoredTenantAdmin {
 		this.admin = new StoredAdmin(deploymentMode, senders);
 	}
 
-	/**
-	 * @throws UnknownSenderException when the mode is self-host, the login is authenticated, and the current tenant has
-	 *                                no OpenCelium user with its user ID, whatever roles the session JWT holds
-	 */
 	public boolean check(Authentication authentication) {
 		return admin.check(authentication);
 	}
 
 	/**
-	 * Asks the rule a second time for the login of the current request, from the security context of Spring Security,
-	 * after the method security let the request pass. A service asks here directly before a write that stays after the
-	 * session JWT expires, for example the make of an OpenCelium user: the body of the request can arrive a long time
-	 * after the method security ran. A service also asks here after a write that another request of this rule reads, for
-	 * example the delete mark on the user document of an OpenCelium user: each of 2 such requests at the same time writes
-	 * before it reads, so at most 1 of them passes.
-	 *
-	 * @throws UnknownSenderException when the mode is self-host, the current request has an authenticated login, and
-	 *                                the current tenant has no OpenCelium user with its user ID any more
-	 * @throws org.springframework.security.access.AccessDeniedException when the login of the current request does not
-	 *                                pass the rule for another reason, for example because the stored sender is locked
-	 *                                now, or because the request has no login
+	 * Ask directly before a write that stays: the body can arrive a long time after the method security ran. Ask also
+	 * after a write that a parallel request of this rule reads: then at most 1 of 2 passes.
 	 */
 	public void require() {
 		if (!check(SecurityContextHolder.getContext().getAuthentication())) {

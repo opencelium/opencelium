@@ -10,63 +10,38 @@ import java.util.Optional;
 import org.bson.Document;
 import org.bson.types.Decimal128;
 
-/**
- * Changes a JSON value into its stored form in a tenant document, and back. A JSON value is a {@link String}, a
- * {@link Number}, a {@link Boolean}, {@code null}, a {@link java.util.Map} for a JSON object or a
- * {@link java.util.List} for a JSON array, at each depth.
- * <p>
- * The stored form has only types that the database keeps. The database and its client give some keys a meaning, so a
- * key that is empty, that is {@code _class}, or that starts with {@code $} or {@code %} gets 1 more {@code %} at its
- * start. The way back removes it, so each key and each value come back as they were.
- * <p>
- * An {@link Integer} and a {@link Long} stay as they are. Each other number becomes the decimal type of the database.
- * That type and the text form of the database change some values without a message, so a read would give another value
- * than the write got. The write refuses these values. {@link #keepsNumber} and {@link #keepsText} give the same rules to
- * a feature that examines a value before the write.
- * <p>
- * No exception of this class shows a part of the value in its text, because the value can be confidential and a log line
- * can hold the text.
- */
+/** No exception shows a part of the value, because the value can be confidential. */
 public final class StoredJson {
 
-	/** The largest number of digits of a number that the database keeps. */
 	public static final int MAX_DIGITS = 34;
 
-	/** The key that the database client reads as the name of a Java class. */
+	/** The database client reads this key as the name of a Java class. */
 	private static final String CLASS_KEY = "_class";
 
-	/** The start of an operator and of a reference of the database. */
 	private static final String OPERATOR_START = "$";
 
-	/** The mark of a changed key. A key that starts with it gets a second one, so 2 keys never have 1 stored key. */
+	/** A key that starts with the mark gets a second one, so that 2 keys never have 1 stored key. */
 	private static final String MARK = "%";
 
 	private StoredJson() {
 	}
 
 	/**
-	 * A number with {@value #MAX_DIGITS} digits or less can also have an exponent that the database does not have. For
-	 * some of these exponents the decimal type adds or removes zeros at the end, for example for {@code 1E+6144}, and
-	 * this method refuses such a number too.
-	 *
-	 * @return {@code true} when a read gives the same digits and the same exponent
+	 * Also {@code false} for some numbers with few digits, for example {@code 1E+6144}: the decimal type of the
+	 * database changes the zeros at their end.
 	 */
 	public static boolean keepsNumber(Number number) {
 		return number instanceof Integer || number instanceof Long || toDecimal(number).isPresent();
 	}
 
 	/**
-	 * The database keeps a text in UTF-8, which has no form for half of a surrogate pair, so it puts U+FFFD in place of
-	 * each half. 2 keys of 1 object can then be the same key.
+	 * UTF-8 has no form for half of a surrogate pair: the database keeps U+FFFD, and 2 keys of 1 object could become
+	 * the same.
 	 */
 	public static boolean keepsText(String text) {
 		return text.codePoints().noneMatch(codePoint -> Character.getType(codePoint) == Character.SURROGATE);
 	}
 
-	/**
-	 * @throws IllegalArgumentException when a part of the value is no JSON value, is a number that {@link #keepsNumber}
-	 *                                  refuses, or is a text or a key that {@link #keepsText} refuses
-	 */
 	public static Object toStored(Object value) {
 		return switch (value) {
 			case Map<?, ?> object -> {
@@ -86,9 +61,6 @@ public final class StoredJson {
 		};
 	}
 
-	/**
-	 * @throws IllegalStateException when a part of the value has a type that no JSON value has in the stored form
-	 */
 	public static Object fromStored(Object stored) {
 		return switch (stored) {
 			case Map<?, ?> object -> {
@@ -124,9 +96,8 @@ public final class StoredJson {
 	}
 
 	/**
-	 * The conversion refuses only some of the numbers that the decimal type does not have, and it changes the digits of
-	 * the others, so the way back must give an equal number. The check of the digits comes first, so that a number with
-	 * very many digits costs no conversion.
+	 * The conversion changes the digits of some numbers without an error, so the way back must give an equal number.
+	 * The check of the digits comes first, because the conversion of very many digits is expensive.
 	 */
 	private static Optional<Decimal128> toDecimal(Number number) {
 		try {

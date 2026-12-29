@@ -9,11 +9,8 @@ import java.lang.annotation.Target;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
- * The endpoint needs 1 of the 2 permission rules {@link InstallationAdmin} and {@link StoredTenantAdmin}. On a
- * controller class, the annotation applies to each endpoint method.
- * <p>
- * The method security does not see the body of a request, so an endpoint whose data has an owner for each rule examines
- * the rule of that owner itself, with {@link InstallationAdmin#check} and {@link StoredTenantAdmin#check}.
+ * The method security does not see the body: an endpoint whose data has an owner for each rule must examine the rule of
+ * that owner itself.
  */
 @Target({ ElementType.METHOD, ElementType.TYPE })
 @Retention(RetentionPolicy.RUNTIME)

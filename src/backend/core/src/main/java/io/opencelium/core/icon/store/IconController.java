@@ -24,15 +24,6 @@ import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.icon.image.CleanCopy;
 import io.opencelium.core.icon.image.IconImages;
 
-/**
- * The name of the login is the user ID of the sender, so this feature uses no type of the authentication.
- * <p>
- * The set reads the stream of the request itself, without a message converter, because the service reads the body only
- * after it examined the access.
- * <p>
- * The response to a read has no header {@code Cache-Control} of its own, so the headers of Spring Security stay and a
- * shared cache keeps no picture of a person.
- */
 @RestController
 @Tag(name = "Icons", description = "The icon of a subject, for example of an OpenCelium user or of an invoker. Each"
 		+ " OpenCelium user reads the icon of each other user, and only the user itself changes its icon. An invoker"
@@ -42,10 +33,8 @@ final class IconController {
 	private static final String PATH = ApiPath.PREFIX + "/icons/{kind}/{id}";
 
 	/**
-	 * Spring writes the text form of a response body to the log, at the level TRACE without a cut, and the text form of
-	 * an array is its bytes as numbers. The text form of an {@link InputStreamResource} is its description. It is no
-	 * {@code ByteArrayResource}, because Spring answers a request with the header {@code Range} with a part of that
-	 * type.
+	 * Spring writes the text form of a body to the log at the level TRACE, and an array shows its bytes. A
+	 * {@code ByteArrayResource} is no solution: Spring answers the header {@code Range} with a part of it.
 	 */
 	private static final String PNG_DESCRIPTION = "icon";
 
@@ -58,6 +47,7 @@ final class IconController {
 		this.icons = icons;
 	}
 
+	/** Takes the stream itself: a message converter would read the body before the check of the access. */
 	@PutMapping(PATH)
 	@Operation(summary = "Set the icon of a subject",
 			description = "The body is a PNG or a JPEG image. Core keeps a clean PNG copy of it, without the metadata"
@@ -142,6 +132,10 @@ final class IconController {
 				: IconError.ICON_NOT_FOUND.response();
 	}
 
+	/**
+	 * No header {@code Cache-Control} here: the headers of Spring Security keep the picture of a person out of a shared
+	 * cache.
+	 */
 	private static ResponseEntity<InputStreamResource> png(CleanCopy.Png icon) {
 		byte[] png = icon.bytes();
 		return ResponseEntity.ok()
@@ -151,7 +145,6 @@ final class IconController {
 			.body(new InputStreamResource(new ByteArrayInputStream(png), PNG_DESCRIPTION));
 	}
 
-	/** Spring keeps a value that starts and ends with a quote as it is, so the header gets exactly this text. */
 	private static String strongEntityTag(String fingerprint) {
 		return "\"" + fingerprint + "\"";
 	}

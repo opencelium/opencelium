@@ -8,10 +8,6 @@ import java.lang.annotation.Target;
 
 import org.springframework.security.access.prepost.PreAuthorize;
 
-/**
- * The endpoint needs the permission rule {@link InstallationAdmin}. On a controller class, the annotation applies to
- * each endpoint method.
- */
 @Target({ ElementType.METHOD, ElementType.TYPE })
 @Retention(RetentionPolicy.RUNTIME)
 @Documented

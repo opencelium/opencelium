@@ -4,35 +4,12 @@ import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.Optional;
 
-/**
- * The header of an image file, read without a decode. The signature gives the format, whatever the media type says. The
- * size is the size that the frame header declares: a file can hold more pixel data than that.
- * <p>
- * A JPEG file is read as the decoder of the JDK reads it, because a check of a size or of a scan count is worth only
- * what the decoder finds in the file. A walk from one segment to the next by their lengths is not enough: the decoder
- * looks for each marker byte by byte, so it also finds a frame header behind bytes where a walk by the lengths expects
- * a marker.
- * <p>
- * A file with a marker code that no normal encoder writes has no header here. A reserved code below C0 is the case that
- * matters. Between 2 segments the JDK reader skips it with a warning. In the scan data of a scan with a restart
- * interval, the restart recovery of the decoder discards it and searches on byte by byte, and it never reads the 2
- * bytes after it as a length. A walk that jumps over such a code by a length would miss the segments that the decoder
- * finds behind it, and a file could hide scans there. The marker TEM is below C0 too, but it has no length, so the walk
- * searches on byte by byte after it, as the decoder does. With the other codes refused, the walk and the decoder also
- * agree on the resume after a restart marker and on the end of the scan data at a code of C0 or above.
- *
- * @param components  0 for a PNG file, which has no such number in its header
- * @param scans       the scans of a JPEG file, also of a file that ends inside its scan data; 0 for a PNG file
- * @param orientation from the first APP1 segment with EXIF data; {@code TOP_LEFT} for a JPEG file without such a
- *                    segment and for a PNG file: the EXIF chunk of a PNG file does not turn the image
- */
 record ImageHeader(Format format, long width, long height, int components, int scans, ExifOrientation orientation) {
 
 	private static final byte[] PNG_SIGNATURE = { (byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n' };
 
 	private static final byte[] PNG_HEADER_TYPE = { 'I', 'H', 'D', 'R' };
 
-	/** The signature, the length of the first chunk, the type {@code IHDR}, the width and the height. */
 	private static final int PNG_SIZE_END = PNG_SIGNATURE.length + 4 + PNG_HEADER_TYPE.length + 8;
 
 	private static final byte[] JPEG_SIGNATURE = { (byte) 0xff, (byte) 0xd8, (byte) 0xff };
@@ -51,10 +28,8 @@ record ImageHeader(Format format, long width, long height, int components, int s
 
 	private static final int MARKER_START_OF_SCAN = 0xda;
 
-	/** The last code of the range from the restart markers to the restart interval, which has the start marker too. */
 	private static final int LAST_TABLE_MARKER = 0xdd;
 
-	/** The frame headers that the decoder reads: baseline, extended sequential and progressive. */
 	private static final int FIRST_FRAME_MARKER = 0xc0;
 
 	private static final int LAST_FRAME_MARKER = 0xc2;
@@ -71,7 +46,6 @@ record ImageHeader(Format format, long width, long height, int components, int s
 
 	private static final int MARKER_COMMENT = 0xfe;
 
-	/** The smallest length: the length itself, the precision, the height, the width and the number of components. */
 	private static final int FRAME_HEADER_LENGTH = 8;
 
 	private static final int FIRST_RESTART_MARKER = 0xd0;
@@ -94,12 +68,11 @@ record ImageHeader(Format format, long width, long height, int components, int s
 
 	}
 
-	/** Also true for YCCK. Core refuses these colours, because it makes no conversion of them to sRGB. */
+	/** Also {@code true} for YCCK. Core cannot convert these colours to sRGB, so it refuses them. */
 	boolean hasCmykColours() {
 		return format == Format.JPEG && components == CMYK_COMPONENTS;
 	}
 
-	/** @return empty for a file without a complete PNG or JPEG header that the decoder accepts */
 	static Optional<ImageHeader> of(byte[] file) {
 		if (startsWith(file, PNG_SIGNATURE)) {
 			return png(file);
@@ -123,12 +96,8 @@ record ImageHeader(Format format, long width, long height, int components, int s
 	}
 
 	/**
-	 * A scan counts 1 time: the walk skips the entropy-coded data after its header, and a marker inside the data does
-	 * not count.
-	 * <p>
-	 * A scan before a frame header, a frame header that the file ends inside, a file without a frame header, and a
-	 * marker code that is not accepted give no header, because the decoder refuses them or reads them in another way
-	 * than the walk.
+	 * Must find each marker as the decoder of the JDK does, byte by byte after each segment: a walk by the lengths
+	 * alone would miss frame headers and scans, and a file could hide scans there.
 	 */
 	private static Optional<ImageHeader> jpeg(byte[] file) {
 		boolean frame = false;
@@ -185,11 +154,7 @@ record ImageHeader(Format format, long width, long height, int components, int s
 				: Optional.empty();
 	}
 
-	/**
-	 * Searches as the decoder does: several bytes FF in a row are fill bytes, and FF 00 is no marker.
-	 *
-	 * @return the index of the second byte of the marker; -1 when the file has no other marker
-	 */
+	/** Several bytes FF in a row are fill bytes, and FF 00 is no marker. */
 	private static int nextMarker(byte[] file, int from) {
 		int i = from;
 		while (true) {
@@ -209,12 +174,7 @@ record ImageHeader(Format format, long width, long height, int components, int s
 		}
 	}
 
-	/**
-	 * In scan data, FF 00 is a data byte FF, FF FF is a fill byte, and a restart marker is part of the data.
-	 *
-	 * @return the index of the first marker after the scan data; the length of the file when the file ends inside the
-	 *         data
-	 */
+	/** FF 00 is a data byte FF, FF FF is a fill byte, and a restart marker is part of the data. */
 	private static int endOfScanData(byte[] file, int start) {
 		for (int i = start; i + 1 < file.length; i++) {
 			int next = file[i + 1] & 0xff;
@@ -231,8 +191,8 @@ record ImageHeader(Format format, long width, long height, int components, int s
 	}
 
 	/**
-	 * The codes that a normal JPEG file holds and that the decoder reads. The other codes are reserved, or they are the
-	 * start marker again, the lossless, hierarchical and arithmetic forms, or extensions that no encoder writes.
+	 * The decoder skips a reserved code below C0 without a length, so a walk that reads a length there could miss
+	 * scans. TEM is below C0 too, but it has no length. A new code here needs the same check.
 	 */
 	private static boolean isAcceptedMarker(int marker) {
 		return marker == MARKER_TEM || isFrameHeader(marker) || marker == MARKER_HUFFMAN_TABLE

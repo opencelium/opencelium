@@ -1,9 +1,6 @@
 package io.opencelium.core.tenant;
 
-/**
- * Work that needs a tenant runs without one: core started it outside the tenant runner. No default tenant takes the
- * place of the missing one, so that the data of 1 tenant cannot reach another tenant.
- */
+/** There is no default tenant, on purpose: the data of 1 tenant must not reach another tenant. */
 public final class NoCurrentTenantException extends IllegalStateException {
 
 	NoCurrentTenantException() {

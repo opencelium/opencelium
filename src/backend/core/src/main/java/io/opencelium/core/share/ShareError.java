@@ -4,10 +4,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 
-/**
- * The errors of a refused change of 1 ACL entry, the same for each resource with an ACL. The text of an error is fixed,
- * so a response never repeats the username or the email of the request.
- */
+/** The texts are fixed: a response must not repeat the username or the email of the request. */
 public enum ShareError {
 
 	INVALID_ACCESS_REQUEST(HttpStatus.BAD_REQUEST, "invalid-access-request",
@@ -38,7 +35,7 @@ public enum ShareError {
 		this.detail = detail;
 	}
 
-	/** Each response has its own problem detail, because a problem detail is mutable. */
+	/** A problem detail is mutable, so each response gets its own. */
 	public ResponseEntity<ProblemDetail> response() {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
 		problem.setProperty(CODE_FIELD, code);

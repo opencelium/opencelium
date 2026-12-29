@@ -10,10 +10,6 @@ import org.springframework.stereotype.Component;
 import io.opencelium.core.icon.IconAccess;
 import io.opencelium.core.icon.IconKind;
 
-/**
- * A kind without an access implementation, or with more than 1, stops the start, because a request for that kind could
- * then not tell which access rule applies.
- */
 @Component
 final class IconKinds {
 

@@ -7,28 +7,6 @@ import java.util.stream.Collectors;
 
 import org.springframework.dao.DuplicateKeyException;
 
-/**
- * Gives the resources of a deleted OpenCelium user to a new owner, and removes the ACL entries for the deleted
- * OpenCelium user from the resources of the current tenant.
- * <p>
- * Each resource moves with 1 conditional update on its key and its old owner, so a resource that moved does not match
- * again, and a second call with the same 2 user IDs moves only the resources that a stopped call left.
- * <p>
- * The names of 1 owner are unique, not case-sensitive, so a moved resource whose name the new owner uses already gets a
- * numbered name. A new name is a change of the content, so it adds 1 to the revision number. That update also has the
- * condition on the revision number that the move read, so that the numbered form of an old name never replaces a name
- * that a change wrote in between. The unique index of the owner refuses a name that another write took after the
- * lookup; the move then reads the resource again and tries again.
- * <p>
- * The resources whose name the new owner does not use move first, so that each of them keeps its name and its revision
- * number, also when another moved resource would get a numbered name that is the same as its name. For example, when
- * the new owner has {@code GitHub}, the moved resource {@code GitHub_2} keeps its name, and the moved resource
- * {@code GitHub} gets {@code GitHub_3}. Each try examines the name again, so a resource whose name another write took
- * in the meantime still gets a numbered name.
- * <p>
- * The removal of the ACL entries comes after the moves, so that it also reaches the moved resources and an entry that
- * another request wrote while the resources moved.
- */
 public final class OwnerMove {
 
 	private static final int MAX_TRIES = 10;
@@ -39,9 +17,6 @@ public final class OwnerMove {
 
 	private final NumberedNames names;
 
-	/**
-	 * @param noun the word for a resource of the feature in the message of a failed move, for example {@code invoker}
-	 */
 	public OwnerMove(String noun, MovableResources resources, NumberedNames names) {
 		this.noun = noun;
 		this.resources = resources;
@@ -49,11 +24,8 @@ public final class OwnerMove {
 	}
 
 	/**
-	 * @throws IllegalArgumentException when the 2 user IDs are the same: a move to the old owner would give each
-	 *                                  resource a numbered name, because the old owner has each name
-	 * @throws IllegalStateException    when other writes stop the move of 1 resource in {@value #MAX_TRIES} tries; the
-	 *                                  resources that moved before it stay with the new owner, and a second call
-	 *                                  continues the move
+	 * The free names move first, else a numbered name could take one of them. The ACL entries go last, so that the
+	 * moved resources lose them too. A stopped call can run again: a moved resource does not match any more.
 	 */
 	public void move(String userId, String newOwnerId) {
 		if (userId.equals(newOwnerId)) {
@@ -71,10 +43,6 @@ public final class OwnerMove {
 		resources.removeUserEntries(userId);
 	}
 
-	/**
-	 * A resource that the old owner does not own any more needs no further try: a parallel call moved it, or a delete
-	 * removed it.
-	 */
 	private void moveOne(NameRevision listed, String userId, String newOwnerId) {
 		NameRevision resource = listed;
 		for (int attempt = 1; attempt <= MAX_TRIES; attempt++) {

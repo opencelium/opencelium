@@ -14,7 +14,6 @@ import com.mongodb.client.MongoCursor;
 import com.mongodb.client.model.CountOptions;
 import org.bson.Document;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.mapping.MappingException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.convert.MongoConverter;
 import org.springframework.data.mongodb.core.convert.QueryMapper;
@@ -36,49 +35,15 @@ import io.opencelium.core.config.mongo.StoredDocuments;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
- * The 1 path from a repository to its tenant documents. A repository gives the document type and a condition without
- * a tenant; each operation then works on the documents of the current tenant only:
- * <ol>
- * <li>It reads the current tenant first. Work without one stops with {@link NoCurrentTenantException} before a query
- * goes to MongoDB; no default tenant takes its place.</li>
- * <li>It asks the connection resolver for the database of that tenant. A tenant without a database stops with the
- * error of the resolver, so that a tenant document never lands in the database of another tenant or in the system
- * database.</li>
- * <li>It adds "the field {@value TenantDocument#TENANT_ID} holds the current tenant" to each read, change and delete.
- * A document of another tenant thus looks like a document that does not exist.</li>
- * <li>It refuses a new document of another tenant or of no tenant, and a change of the field
- * {@value TenantDocument#TENANT_ID}, so that a document never moves to another tenant.</li>
- * </ol>
- * Before the first operation of the process on a collection in a database, this class makes the indexes that the document
- * type declares with the index annotations of Spring Data. So a unique index protects the documents of each tenant, also in
- * a database that appears after the start of core. While the database cannot make an index, each operation on the
- * collection stops with that error. A document type without such an annotation gets no index here.
- * <p>
- * No operation writes a value of its condition or of its change to the log. A read, a change and a delete map the
- * condition and the change with the mappers of the template and run on the collection itself, because the operations
- * of the template write each query and each change with its values at the level DEBUG, and a value of a tenant
- * document can be a username, an email or a credential. A new document goes through the template, which writes only
- * the field names.
- * <p>
- * A stored document that lacks fields or has fields of the wrong type is damaged. An operation that gives whole
- * documents then throws a {@link MappingException} that names only the document type and the kind of the failure, and
- * no stored value. A change and a delete that give the document are already in the database at that moment: only the
- * result is missing.
- * <p>
- * The templates of this class are not Spring beans: entity callbacks and mapping events of Spring Data do not run for
- * tenant documents. A feature that needs them, for example auditing, gives the templates the application context
- * here.
+ * A query and a change run on the collection itself: the operations of the template write their values to the log at
+ * the level DEBUG, and a value can be a username, an email or a credential.
  */
 @Component
 public final class TenantDocuments {
 
 	private static final String RENAME = "$rename";
 
-	/**
-	 * The most documents in 1 answer of the database for an action that gets the documents 1 after the other. The database
-	 * client changes a full answer into objects at once. Without this limit, an answer has up to 16 MB, and as objects it
-	 * can need more than 100 MB.
-	 */
+	/** The database client changes a full answer into objects at once: an answer of 16 MB can need more than 100 MB. */
 	private static final int DOCUMENTS_IN_AN_ANSWER = 10;
 
 	private static final int CHOSEN_BY_THE_DATABASE = 0;
@@ -89,7 +54,6 @@ public final class TenantDocuments {
 
 	private final MongoClientFactory clients;
 
-	/** 1 store for each database; tenants on the same cluster share the client of the factory. */
 	private final Map<MongoConnection, Store> stores = new ConcurrentHashMap<>();
 
 	TenantDocuments(CurrentTenant currentTenant, MongoConnectionResolver connections, MongoClientFactory clients) {
@@ -117,10 +81,7 @@ public final class TenantDocuments {
 		return found;
 	}
 
-	/**
-	 * Gives the documents 1 after the other and in no order, for documents that together can be too large for the
-	 * memory. The answers of the database and the rules for the action are those of {@link #forEachFields}.
-	 */
+	/** The read stays open while the action runs, so the action must be short. */
 	public <T extends TenantDocument> void forEach(Class<T> type, Criteria condition, Consumer<T> action) {
 		Objects.requireNonNull(action, "action");
 		Scope scope = scope(type, condition);
@@ -131,16 +92,6 @@ public final class TenantDocuments {
 		});
 	}
 
-	/**
-	 * The database gives only the ID and the named fields, so that a read of a few small fields of large documents does
-	 * not bring the whole documents into memory. The database makes the sort, and without a collation it compares
-	 * strings by their code points.
-	 *
-	 * @param fields at least 1, because a read without a field name has no projection, and the database would give each
-	 *               whole document
-	 * @return each matching document with its field {@code _id} and the named fields that it has, and no other field
-	 * @throws IllegalArgumentException when no field is named
-	 */
 	public List<Document> findFields(Class<? extends TenantDocument> type, Criteria condition, Sort sort,
 			String... fields) {
 		List<Document> found = new ArrayList<>();
@@ -148,16 +99,7 @@ public final class TenantDocuments {
 		return found;
 	}
 
-	/**
-	 * The database gives only the first document in the order of the sort, so the number of matching documents has no
-	 * effect on the memory of core.
-	 *
-	 * @param sort   fields that 2 documents can have in common need a last field without equal values, else the
-	 *               database chooses 1 of these documents
-	 * @param fields at least 1, as in {@link #findFields}
-	 * @return the document with its field {@code _id} and the named fields that it has, and no other field
-	 * @throws IllegalArgumentException when no field is named
-	 */
+	/** The sort needs a last field without equal values, else the database chooses 1 of the equal documents. */
 	public Optional<Document> findFirstFields(Class<? extends TenantDocument> type, Criteria condition, Sort sort,
 			String... fields) {
 		Query shape = shapeOf(sort, fields);
@@ -174,18 +116,8 @@ public final class TenantDocuments {
 	}
 
 	/**
-	 * For documents with a field that can be too large for the memory: the database calculates a small value from it,
-	 * for example the start of a text or the size of a list, and gives only that value.
-	 * <p>
-	 * The database calculates the fields before the sort, so that the sort holds only the small documents. A find with
-	 * the same expressions sorts first and holds each whole document. So the sort sees only the named and the
-	 * calculated fields, and its fields must be among them.
-	 *
-	 * @param calculated the expression of the database for each calculated field, by the path of the field in the
-	 *                   result. The paths and the expressions use the names of the stored fields, and they must hold no
-	 *                   value of a request
-	 * @param fields     at least 1, as in {@link #findFields}
-	 * @throws IllegalArgumentException when no field is named
+	 * The expressions must hold no value of a request. The database calculates them before the sort: a find with the
+	 * same expressions would sort the whole documents in its memory.
 	 */
 	public List<Document> findCalculatedFields(Class<? extends TenantDocument> type, Criteria condition, Sort sort,
 			Map<String, Document> calculated, String... fields) {
@@ -206,24 +138,13 @@ public final class TenantDocuments {
 		return found;
 	}
 
-	/**
-	 * Gives the documents 1 after the other and in no order. The database gives them in several answers, each with
-	 * {@value #DOCUMENTS_IN_AN_ANSWER} documents or less. The read asks for the next answer only after the action got
-	 * each document of the last one, and it collects no document, so that the memory holds 1 answer at a time and never
-	 * all matching documents. The read stays open while the action runs, so the action must be short. An exception of
-	 * the action ends the read.
-	 *
-	 * @param action gets each document with its field {@code _id} and the named fields that it has, and no other field
-	 * @param fields at least 1, as in {@link #findFields}
-	 * @throws IllegalArgumentException when no field is named
-	 */
+	/** The read stays open while the action runs, so the action must be short. */
 	public void forEachFields(Class<? extends TenantDocument> type, Criteria condition, Consumer<Document> action,
 			String... fields) {
 		Objects.requireNonNull(action, "action");
 		readFields(type, condition, Sort.unsorted(), DOCUMENTS_IN_AN_ANSWER, action, fields);
 	}
 
-	/** @param answerSize the most documents in 1 answer, or {@link #CHOSEN_BY_THE_DATABASE} */
 	private void readFields(Class<? extends TenantDocument> type, Criteria condition, Sort sort, int answerSize,
 			Consumer<Document> action, String... fields) {
 		Query shape = shapeOf(sort, fields);
@@ -239,6 +160,7 @@ public final class TenantDocuments {
 		});
 	}
 
+	/** Without a field name, a read has no projection, and the database gives each whole document. */
 	private static Query shapeOf(Sort sort, String... fields) {
 		Objects.requireNonNull(sort, "sort");
 		Objects.requireNonNull(fields, "fields");
@@ -250,7 +172,6 @@ public final class TenantDocuments {
 		return shape;
 	}
 
-	/** An action that throws must not leave the cursor open in the database. */
 	private static void giveEach(FindIterable<Document> read, Consumer<Document> action) {
 		try (MongoCursor<Document> documents = read.cursor()) {
 			documents.forEachRemaining(action);
@@ -261,13 +182,7 @@ public final class TenantDocuments {
 		return count(type, condition, new CountOptions());
 	}
 
-	/**
-	 * For a caller that only compares the number with the limit: the database stops at the limit. With fewer matching
-	 * documents, it examines as many documents as {@link #count(Class, Criteria)} does.
-	 *
-	 * @return the number of matching documents, or {@code most} when more documents match
-	 * @throws IllegalArgumentException when {@code most} is below 1: the database client takes such a value as no limit
-	 */
+	/** The database client takes a limit below 1 as no limit. */
 	public long countUpTo(Class<? extends TenantDocument> type, Criteria condition, int most) {
 		if (most < 1) {
 			throw new IllegalArgumentException("A count with a limit needs a limit of 1 or more.");
@@ -282,10 +197,6 @@ public final class TenantDocuments {
 		return Objects.requireNonNull(count, "count");
 	}
 
-	/**
-	 * @return the stored document, with the ID that the database gave it
-	 * @throws IllegalArgumentException when the document holds no tenant, or a tenant other than the current one
-	 */
 	public <T extends TenantDocument> T insert(T document) {
 		Objects.requireNonNull(document, "document");
 		TenantId tenant = currentTenant.get();
@@ -301,14 +212,6 @@ public final class TenantDocuments {
 		return storeOf(tenant, document.getClass()).template().insert(document);
 	}
 
-	/**
-	 * Changes each document of the current tenant that matches the condition.
-	 *
-	 * @return the number of documents that match the condition, also the ones that held the new values already
-	 * @throws IllegalArgumentException when the change sets, removes or renames the field
-	 *                                  {@value TenantDocument#TENANT_ID}, or renames another field to it, and when
-	 *                                  the change has array filters, which this access does not apply
-	 */
 	public long update(Class<? extends TenantDocument> type, Criteria condition, Update change) {
 		Objects.requireNonNull(change, "change");
 		Scope scope = scope(type, condition);
@@ -318,18 +221,6 @@ public final class TenantDocuments {
 		return Objects.requireNonNull(matched, "matched");
 	}
 
-	/**
-	 * Changes the first document of the current tenant that matches the condition, and gives that document as it was
-	 * before the change, in 1 operation of the database: the document that the caller gets is exactly the document that
-	 * this change changed, also when another write changes the same document at the same time.
-	 *
-	 * @return the document before the change, or nothing when no document of the current tenant matches the condition
-	 * @throws IllegalArgumentException when the change sets, removes or renames the field
-	 *                                  {@value TenantDocument#TENANT_ID}, or renames another field to it, and when
-	 *                                  the change has array filters, which this access does not apply
-	 * @throws org.springframework.dao.DuplicateKeyException when a unique index refuses the change; the document is then as
-	 *                                                       it was
-	 */
 	public <T extends TenantDocument> Optional<T> findAndModify(Class<T> type, Criteria condition, Update change) {
 		Objects.requireNonNull(change, "change");
 		Scope scope = scope(type, condition);
@@ -339,12 +230,6 @@ public final class TenantDocuments {
 		return Optional.ofNullable(before).map(document -> scope.store().read(type, document));
 	}
 
-	/**
-	 * Reads and deletes the first document of the current tenant that matches the condition, in 1 operation of the
-	 * database: of 2 calls for 1 document, only 1 gets it.
-	 *
-	 * @return the deleted document, or nothing when no document of the current tenant matches the condition
-	 */
 	public <T extends TenantDocument> Optional<T> findAndDelete(Class<T> type, Criteria condition) {
 		Scope scope = scope(type, condition);
 		Document taken = scope.store().template()
@@ -352,11 +237,6 @@ public final class TenantDocuments {
 		return Optional.ofNullable(taken).map(document -> scope.store().read(type, document));
 	}
 
-	/**
-	 * Deletes each document of the current tenant that matches the condition.
-	 *
-	 * @return the number of deleted documents
-	 */
 	public long delete(Class<? extends TenantDocument> type, Criteria condition) {
 		Scope scope = scope(type, condition);
 		Long deleted = scope.store().template()
@@ -385,11 +265,7 @@ public final class TenantDocuments {
 		return scope.store().mapChange(type, change);
 	}
 
-	/**
-	 * Reads the change as the driver sends it, not only the keys that {@link Update#modifies} knows: a change made from
-	 * a document can hold a plain map for an operator, and its keys are then not known. Each key under an operator
-	 * names a field that the operator sets, removes or renames; a rename names the new field in its value.
-	 */
+	/** A change made from a document can hold a plain map, and {@link Update#modifies} does not know its keys. */
 	private static boolean changesTenantId(Update change) {
 		if (change.modifies(TenantDocument.TENANT_ID)) {
 			return true;
@@ -407,13 +283,15 @@ public final class TenantDocuments {
 		return false;
 	}
 
-	/** The field of the tenant ID, or a path inside it. */
 	private static boolean namesTenantId(Object field) {
 		return field instanceof String name
 				&& (name.equals(TenantDocument.TENANT_ID) || name.startsWith(TenantDocument.TENANT_ID + "."));
 	}
 
-	/** The only way to a store, so no operation comes before the indexes of its collection. */
+	/**
+	 * The only way to a store, so that no operation comes before the indexes of its collection. The template is no
+	 * Spring bean: entity callbacks and mapping events of Spring Data do not run.
+	 */
 	private Store storeOf(TenantId tenant, Class<? extends TenantDocument> type) {
 		Store store = stores.computeIfAbsent(connections.resolve(tenant), connection -> Store.of(new MongoTemplate(
 				MongoClientFactory.databaseFactory(clients.clientFor(connection), connection.databaseName()))));
@@ -421,12 +299,6 @@ public final class TenantDocuments {
 		return store;
 	}
 
-	/**
-	 * The mappers give a condition and a change the same form in the database that the operations of the template give
-	 * them.
-	 *
-	 * @param withIndexes each document type whose collection has its indexes in this database
-	 */
 	private record Store(MongoTemplate template, QueryMapper queries, UpdateMapper changes, IndexResolver indexes,
 			Set<Class<?>> withIndexes) {
 
@@ -436,10 +308,6 @@ public final class TenantDocuments {
 					IndexResolver.create(converter.getMappingContext()), ConcurrentHashMap.newKeySet());
 		}
 
-		/**
-		 * Returns when the collection has each index. 2 first operations at the same time both ask the database, which makes
-		 * an index 1 time and lets the 2 of them wait for it. After a failure, the next operation asks again.
-		 */
 		void makeTheIndexesOf(Class<? extends TenantDocument> type) {
 			if (withIndexes.contains(type)) {
 				return;

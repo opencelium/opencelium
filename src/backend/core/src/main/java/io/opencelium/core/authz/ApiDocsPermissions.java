@@ -14,11 +14,6 @@ import org.springframework.web.method.HandlerMethod;
 
 import io.opencelium.core.config.ApiDocs;
 
-/**
- * Names the permission rule of an endpoint in the OpenAPI document, from the annotation that the endpoint has for it.
- * An endpoint that needs 1 of 2 rules has a security requirement for each rule, which the OpenAPI document reads as "1
- * of them".
- */
 final class ApiDocsPermissions implements OperationCustomizer {
 
 	static final String INSTALLATION_ADMIN = "installation admin";
@@ -33,6 +28,7 @@ final class ApiDocsPermissions implements OperationCustomizer {
 
 	private static final String ACCESS_DENIED = "access-denied: the OpenCelium user does not pass the permission rule.";
 
+	/** OpenAPI reads several security requirements as "1 of them". */
 	@Override
 	public Operation customize(Operation operation, HandlerMethod handlerMethod) {
 		List<String> rules = rulesOf(handlerMethod);
@@ -71,16 +67,12 @@ final class ApiDocsPermissions implements OperationCustomizer {
 		return rules.size() == 1 ? lines : lines + "\n\nThe OpenCelium user needs 1 of these permission rules.";
 	}
 
-	/** The annotation is on the method or on the class of the controller, as the method security reads it. */
 	private static boolean has(HandlerMethod handlerMethod, Class<? extends Annotation> rule) {
 		return AnnotatedElementUtils.hasAnnotation(handlerMethod.getMethod(), rule)
 				|| AnnotatedElementUtils.hasAnnotation(handlerMethod.getBeanType(), rule);
 	}
 
-	/**
-	 * An endpoint that declares a 403 of its own, for example for an access level, gets this text after its own. A
-	 * declared 403 without a text of its own stays as it is, so the build check names it.
-	 */
+	/** A declared 403 without a text of its own stays as it is, so that the build check names it. */
 	private static void addAccessDenied(Operation operation) {
 		if (operation.getResponses() == null) {
 			operation.setResponses(new ApiResponses());
