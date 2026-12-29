@@ -7,7 +7,7 @@ As an OpenCelium user, I want another system to start my workflow and send data 
 A schedule finds a new ticket only at its next time, but a ticket system can report it immediately. A webhook is a trigger, and its runs use the run queue. Sections 3.4, 6.1, 6.3, 6.4, 6.5 and 6.7 of the architecture document apply, and sections 1, 2 and 17 of the [engine document](../../execution-engine-arch.md).
 
 ## Scope
-A **webhook** belongs to 1 workflow and starts its runs. A workflow can have many webhooks. A **call** is a request of another system to a webhook. The **access key** is the secret of 1 webhook, and the browser shows it as "Key".
+A **webhook** belongs to 1 workflow and starts its runs. A workflow can have many webhooks. A **call** is a request of another system to a webhook. The **access key** is the secret that a caller sends to 1 webhook, and the browser shows it as "Key".
 
 ```http
 POST   /api/webhooks                     the make
@@ -49,7 +49,7 @@ The names are assumptions (assumption). The body of a make:
 | `link-and-key` | Link and key (recommended) | In the header `X-Webhook-Access-Key` | `POST` |
 | `link-only` | Link only | The last part of the link, or the same header with `POST` | `POST`, `GET` |
 
-For `link-only`, the browser gives the warning "Everyone who has the link can start this workflow".
+For `link-only`, the browser gives the warning "Everyone who has the link can start this workflow". The [workflows-webhooks-signed spec](../workflows-webhooks-signed/spec.md) gives a third call form, `signed`, whose make gives no access key.
 
 **The access key.** Core makes it from 32 random bytes and keeps only a hash of it, because core only compares it (decisions 21, 34).
 
@@ -70,8 +70,8 @@ For `link-only`, the browser gives the warning "Everyone who has the link can st
 | With the choice `skip`, no run of the workflow waits or is open. | 409 with `run-skipped` |
 | The run queue has space. | 429 with `too-many-waiting` |
 
-- Each other call gets 202 with `{"run": "r-81f2"}`, before the run gets its turn. The caller gets no result of the run.
-- Core examines the access key before it reads the body. Thus an unknown caller cannot fill the memory.
+- Each other call gets 200 with `{"run": "r-81f2"}`, before the run gets its turn. The caller gets no result of the run. The status code is not 202, because some systems, for example Jira, count only 200 as successful.
+- Core examines the access key before it reads the body. Thus an unknown caller cannot fill the memory, except through a signed call (workflows-webhooks-signed spec).
 - Without a look at the webhook, a method that the endpoint list does not have for a call path gets 405, also `HEAD` (assumption).
 - The setting `secondStart` of the workflow applies.
 - The start has no sender, so only the lock of the owner stops the run. The run uses the last saved version of the workflow and the access levels of its owner.
@@ -127,16 +127,16 @@ For `link-only`, the browser gives the warning "Everyone who has the link can st
   2. No read shows the access key.
   3. With only `view`, a make gets 403.
 - **WWH-02** Given a webhook, when it gets a new access key, then a call with the old one must get 404.
-  1. A call with the new access key gets 202.
+  1. A call with the new access key gets 200.
   2. A change of `callForm` keeps the access key.
 - **WWH-03** Given a webhook that is on, when its workflow gets a new owner, then a call must get 404.
-  1. After an OpenCelium user with `edit` switches it on, a call gets 202.
+  1. After an OpenCelium user with `edit` switches it on, a call gets 200.
   2. After the delete of the workflow, a read gets 404.
 
 ### The call
 
 - **WWH-04** Given `link-and-key`, when a system sends `POST` with the access key in the header, then a run must start.
-  1. The status code is 202, and `run` names the run.
+  1. The status code is 200, and `run` names the run.
   2. `startedBy` names the webhook.
   3. The access key in the link gets 404, and `refused` counts the call.
 - **WWH-05** Given `link-only`, when a system opens the link with `GET`, then a run must start.

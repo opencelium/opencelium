@@ -314,7 +314,7 @@ A secret is kept in the database, but encrypted through the secret provider SPI.
 - Plaintext is only in memory, only at the moment of use. The code does not cache plaintext.
 - No API returns a secret value. A write endpoint accepts a value, and its response shows masked output. A read endpoint returns masked output. A lost credential is entered again. It is not recovered.
 
-**The 4 exceptions.** The setup response of TOTP shows a new TOTP secret 1 time, and the confirm response shows the new recovery codes 1 time. No other response shows them (decision 34). The response to the make of an OpenCelium user and to a password reset shows a generated password 1 time (decision 57). An accepted address of a connector can show a text that became a secret after the acceptance (decision 50). The response that gives a webhook a new access key shows it 1 time, and core keeps only a hash of it ([workflows-webhooks spec](specs/workflows-webhooks/spec.md)).
+**The 5 exceptions.** The setup response of TOTP shows a new TOTP secret 1 time, and the confirm response shows the new recovery codes 1 time. No other response shows them (decision 34). The response to the make of an OpenCelium user and to a password reset shows a generated password 1 time (decision 57). An accepted address of a connector can show a text that became a secret after the acceptance (decision 50). The response that gives a webhook a new access key shows it 1 time, and core keeps only a hash of it ([workflows-webhooks spec](specs/workflows-webhooks/spec.md)). The response that gives a webhook a signature key that core made shows it 1 time ([workflows-webhooks-signed spec](specs/workflows-webhooks-signed/spec.md)).
 
 **3. Not 1 and not 2?** Then: **runtime setting (database).**
 
@@ -668,12 +668,12 @@ These decisions are open on purpose. The first feature that needs one closes it,
 | **Secret global variable** | A global variable with a value in the secret storage. It holds the addresses of that secret, and a workflow uses it only in a header of a raw request node (decision 64). |
 | **Execution data** | The values of 1 run of a workflow: the data from its start, and the values that later nodes read from the results of its nodes. A reference gets its value from the execution data (decision 69). |
 | **Secret** | A value that gives access to something, for example a password, an API token, or a private key. |
-| **Key material** | A key that core finds or generates for its own cryptography: the root key, a DEK, or the signing key. The secret rules of decision 13 do not apply to it (decisions 14, 17). A TOTP secret is a secret and not key material (decision 34). The key of a run, the key pair of an engine and the key pair of the signature of a job message are also key material (decisions 73, 77). |
+| **Key material** | A key that core finds or generates for its own cryptography: the root key, a DEK, or the signing key. The secret rules of decision 13 do not apply to it (decisions 14, 17). A TOTP secret is a secret and not key material (decision 34). The signature key of a webhook is also a secret and not key material. The key of a run, the key pair of an engine and the key pair of the signature of a job message are also key material (decisions 73, 77). |
 | **Runtime setting** | A configuration value in the database. An administrator can change it through the API, without a restart. |
 | **Job message** | The self-contained data of 1 run that core gives to the engine 1 time: the workflow snapshot, the data of its connectors with their secrets, the global variables, the start data and the limits (decision 73). |
 | **Event** | A message that a worker sends back to core. Examples: a block of reports, a variable update, a heartbeat, an audit record. |
 | **Schedule** | A cron rule with a name that starts the runs of 1 workflow. It has the access of its workflow. |
-| **Webhook** | An endpoint with an access key through which another system starts the runs of 1 workflow. It has the access of its workflow. |
+| **Webhook** | An endpoint with an access key or a signature key through which another system starts the runs of 1 workflow. It has the access of its workflow. |
 | **Trigger** | The reason why a run begins: an OpenCelium user, a schedule or a webhook. |
 | **Run queue** | The runs of a tenant that wait for their turn. Core makes the job message of a run only at its turn (decision 82). |
 | **Dispatch** | The work of core at the turn of a run. Core examines the workflow, gathers the data and gives the job message to the engine. |
