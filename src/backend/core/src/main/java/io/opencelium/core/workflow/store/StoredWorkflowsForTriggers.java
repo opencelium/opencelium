@@ -1,7 +1,10 @@
 package io.opencelium.core.workflow.store;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import io.opencelium.common.acl.AccessLevel;
@@ -32,8 +35,31 @@ final class StoredWorkflowsForTriggers implements WorkflowsForTriggers {
 	public Optional<WorkflowForTrigger> find(UserPrincipal sender, String key, AccessLevel needed) {
 		return workflows.findTriggerFactsWithAccessByKey(sender.userId(), key)
 			.flatMap(stored -> require(sender, stored.rule(), needed)
-				.map(level -> new WorkflowForTrigger(stored.key(), stored.name(),
-						appliedSettings.timeZone(stored.timeZoneChoice()), level)));
+				.map(level -> forTrigger(stored, appliedSettings.timeZones(), level)));
+	}
+
+	@Override
+	public List<WorkflowForTrigger> findListed(UserPrincipal reader) {
+		return forTriggers(reader, workflows.findListedTriggerFacts(reader.userId()));
+	}
+
+	@Override
+	public List<WorkflowForTrigger> findAll(UserPrincipal reader) {
+		return forTriggers(reader, workflows.findTriggerFactsWithAccess(reader.userId()));
+	}
+
+	private List<WorkflowForTrigger> forTriggers(UserPrincipal reader, List<WorkflowTriggerFacts> found) {
+		Function<@Nullable String, String> timeZones = appliedSettings.timeZones();
+		return found.stream()
+			.flatMap(stored -> access.levelOf(reader.userId(), stored.rule())
+				.map(level -> forTrigger(stored, timeZones, level))
+				.stream())
+			.toList();
+	}
+
+	private static WorkflowForTrigger forTrigger(WorkflowTriggerFacts stored,
+			Function<@Nullable String, String> timeZones, AccessLevel level) {
+		return new WorkflowForTrigger(stored.key(), stored.name(), timeZones.apply(stored.timeZoneChoice()), level);
 	}
 
 	/// Only a read trusts the session JWT alone: it stays valid after the lock or the delete of the sender.

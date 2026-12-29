@@ -17,7 +17,7 @@ All code is in `core`, because a worker has no database. `common` and `execution
 
 `trigger.schedule` must tell the list of the tenants each earlier next time. Thus it declares the contract for this, and `trigger.due` implements it (design guide rule 6).
 
-The dependencies stay `trigger` → `dispatch` → `monitoring` → `workflow`. The feature declaration of `trigger` also gets `tenant`, `tenant::json`, `workflow`, `workflow::triggers`, `dispatch::triggers` and `user::username-lookup`.
+The dependencies stay `trigger` → `dispatch` → `monitoring` → `workflow`. The feature declaration of `trigger` also gets `authz` (for the rule "tenant admin"), `tenant`, `tenant::json`, `workflow`, `workflow::triggers`, `dispatch::triggers` and `user::username-lookup`.
 
 ## Decisions
 
@@ -55,7 +55,7 @@ The run record gets the second form of `startedBy`, also in the OpenAPI document
 
 **The published types, by responsibility:**
 
-- `workflow::triggers`, 3 reads: 1 workflow for a given access level, all workflows of an OpenCelium user, and the applied time zones for the timer.
+- `workflow::triggers`, 4 reads: 1 workflow for a given access level, all workflows of an OpenCelium user, and the applied time zones for the timer. The fourth read gives the tenant admin all workflows of the tenant.
 - `workflow::triggers`, the contract for the schedules of a workflow: switch off before a move, and delete after the delete of the workflow. The workflow feature calls it before the steps of the move, and `trigger.schedule` implements it.
 - `dispatch::triggers`: the start at a time of a schedule. Its results are: started, repeated, skipped, run queue full, and no workflow.
 - `core.monitoring`: a run record with a schedule in place of a sender, and the facts of the runs of given schedules.

@@ -12,18 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** SCH-01 for the make and the read, SCH-03 for the make. **Status:** done
 
 ## Task 3: feat(core): list the schedules of the workflows
-- **Criteria:** SCH-01 for the list, SCH-02 for the list
-- **Read:** plan: Interfaces and contracts; architecture: decisions 15, 41, 56
-- **Function:** The list gives the schedules of each workflow that the OpenCelium user can see, or of 1 workflow. A tenant admin gets all schedules of the tenant.
-- **Tests:** `ScheduleListIntegrationTest`, `ScheduleListAllIntegrationTest` (full application)
-- **Hand test:**
-  1. Make 2 schedules for a workflow, and 1 for another workflow.
-  2. Give another OpenCelium user `view` on the first workflow.
-  3. Read the list as this OpenCelium user, and then with `all=true` as the admin.
-  4. The first list has 2 schedules, and the second list has 3.
-- **Size:** approximately 250 lines
-- **Depends on:** task 2
-- **Status:** open
+- **Criteria:** SCH-01 for the list, SCH-02 for the list. **Status:** done
 
 ## Task 4: feat(core): change, switch and delete schedules
 - **Criteria:** SCH-04, SCH-03 for a change. The test that no run starts is in task 6.

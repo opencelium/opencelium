@@ -20,6 +20,8 @@ public final class ScheduleRequests {
 
 	public static final String PREVIEW_PATH = PATH + "/preview";
 
+	public static final String ALL_QUERY = "all=true";
+
 	private static final String TIME_ZONE = "timeZone";
 
 	private static final String NEXT_TIMES = "nextTimes";
@@ -42,6 +44,19 @@ public final class ScheduleRequests {
 			.exchange();
 	}
 
+	public static MvcTestResult list(MockMvcTester mvc, String sessionJwt) {
+		return mvc.get().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/// The query is without the `?`, and its values must need no URL escape.
+	public static MvcTestResult listWithQuery(MockMvcTester mvc, String sessionJwt, String query) {
+		return mvc.get().uri(PATH + "?" + query).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	public static String workflowQuery(String workflowKey) {
+		return "workflow=" + workflowKey;
+	}
+
 	/// The 3 texts must need no JSON escape.
 	public static String makeBody(String workflowKey, String name, String cron, boolean enabled) {
 		return "{\"workflow\": \"" + workflowKey + "\", \"name\": \"" + name + "\", \"cron\": \"" + cron
@@ -59,6 +74,12 @@ public final class ScheduleRequests {
 		assertThat(read).as("the read of the schedule").hasStatusOk()
 			.hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		return WorkflowRequests.fieldsOf(read);
+	}
+
+	public static List<Map<String, @Nullable Object>> entriesOf(MvcTestResult list) {
+		assertThat(list).as("the list of the schedules").hasStatusOk()
+			.hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		return WorkflowRequests.entriesOf(list);
 	}
 
 	/// The 2 values must need no JSON escape.

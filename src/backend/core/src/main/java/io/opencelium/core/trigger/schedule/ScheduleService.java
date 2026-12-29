@@ -6,10 +6,13 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -30,6 +33,11 @@ class ScheduleService {
 	static final int PREVIEWED_TIMES = 5;
 
 	private static final Log log = LogFactory.getLog(ScheduleService.class);
+
+	private static final Comparator<ScheduleView> BY_NAMES = Comparator
+		.comparing((ScheduleView schedule) -> schedule.workflow().name(), String.CASE_INSENSITIVE_ORDER)
+		.thenComparing(ScheduleView::name, String.CASE_INSENSITIVE_ORDER)
+		.thenComparing(ScheduleView::key);
 
 	private static final int KEY_BYTES = 16;
 
@@ -115,6 +123,30 @@ class ScheduleService {
 		return schedules.findByKey(key)
 			.flatMap(stored -> workflows.find(reader, stored.workflowKey(), AccessLevel.VIEW)
 				.map(workflow -> ScheduleView.of(stored, workflow)));
+	}
+
+	List<ScheduleView> list(UserPrincipal reader) {
+		return schedulesOf(workflows.findListed(reader));
+	}
+
+	List<ScheduleView> listAll(UserPrincipal reader) {
+		return schedulesOf(workflows.findAll(reader));
+	}
+
+	/// Empty for an unknown workflow key and for no access: the 2 cases must give the same response.
+	Optional<List<ScheduleView>> listOfWorkflow(UserPrincipal reader, String workflowKey) {
+		return workflows.find(reader, workflowKey, AccessLevel.VIEW).map(workflow -> schedulesOf(List.of(workflow)));
+	}
+
+	private List<ScheduleView> schedulesOf(List<WorkflowForTrigger> readable) {
+		// The database can give a workflow 2 times when its name changes during the read.
+		Map<String, WorkflowForTrigger> byKey = readable.stream()
+			.collect(Collectors.toMap(WorkflowForTrigger::key, Function.identity(), (_, later) -> later));
+		return schedules.findByWorkflowKeys(byKey.keySet())
+			.stream()
+			.map(stored -> ScheduleView.of(stored, byKey.get(stored.workflowKey())))
+			.sorted(BY_NAMES)
+			.toList();
 	}
 
 	private static Optional<CronRule> ruleOf(@Nullable String cron, WorkflowForTrigger workflow, Instant now,

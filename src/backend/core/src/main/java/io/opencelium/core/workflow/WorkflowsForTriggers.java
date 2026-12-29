@@ -1,5 +1,6 @@
 package io.opencelium.core.workflow;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.modulith.NamedInterface;
@@ -14,5 +15,12 @@ public interface WorkflowsForTriggers {
 	/// `needed` throws the refusal of the access control, which the caller must not catch. Above `VIEW`, the
 	/// self-host mode also reads the sender from the database. Ask again directly before a write.
 	Optional<WorkflowForTrigger> find(UserPrincipal sender, String key, AccessLevel needed);
+
+	/// Only for a read: each access level counts, also `VIEW`, and nothing examines if the sender still exists. The rule
+	/// "tenant admin" adds no workflow here, the same as in the list of the workflows.
+	List<WorkflowForTrigger> findListed(UserPrincipal reader);
+
+	/// Only for a read, the same as [#findListed]. For the tenant admin, each workflow of the tenant.
+	List<WorkflowForTrigger> findAll(UserPrincipal reader);
 
 }

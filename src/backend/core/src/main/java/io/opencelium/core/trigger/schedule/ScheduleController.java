@@ -2,9 +2,13 @@ package io.opencelium.core.trigger.schedule;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.List;
 
+import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -19,9 +23,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.authz.TenantAdminOnly;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
@@ -33,6 +39,8 @@ import io.opencelium.core.trigger.cron.CronRule;
 class ScheduleController {
 
 	private static final String PATH = ApiPath.PREFIX + "/schedules";
+
+	private static final String ALL_SCHEDULES = "all=true";
 
 	private static final String INVALID_BODY_TEXT = " invalid-schedule-body: the body is not exactly 1 JSON object, or an"
 			+ " object in it has the same key 2 times, or it is above a limit of the JSON reader.";
@@ -117,6 +125,41 @@ class ScheduleController {
 			.orElseGet(ScheduleError.SCHEDULE_NOT_FOUND::response);
 	}
 
+	@GetMapping(PATH)
+	@Operation(summary = "List the schedules",
+			description = "A JSON array without pages: the read form of each schedule of each workflow that the OpenCelium"
+					+ " user owns, and of each workflow with an ACL entry for the user or for each OpenCelium user. The"
+					+ " access level view is sufficient, and the OpenCelium user needs no role. The order is by workflow"
+					+ " name, schedule name and schedule key, and the 2 names are not case-sensitive. The tenant admin gets"
+					+ " only the schedules of the workflows that it owns or that are shared with it, and the query"
+					+ " parameter all=true gives it each schedule of the tenant. A schedule of a deleted workflow is not in"
+					+ " the list.")
+	@Parameter(name = "all", in = ParameterIn.QUERY, schema = @Schema(type = "string", allowableValues = "true"),
+			description = "With the value true: the list of each schedule of the tenant, in the same form. Only for the"
+					+ " permission rule tenant admin, and another OpenCelium user gets 403 with the error access-denied,"
+					+ " also together with the query parameter workflow.")
+	@ApiResponse(responseCode = "200", description = "The schedules; an empty array when there is none.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					array = @ArraySchema(schema = @Schema(implementation = ScheduleResponse.class))))
+	@ApiResponse(responseCode = "403", description = "access-denied: the query parameter all=true, and the OpenCelium"
+			+ " user does not pass the permission rule tenant admin.")
+	@ApiResponse(responseCode = "404", description = "workflow-not-found: the query parameter workflow, and no workflow"
+			+ " has the key, or the OpenCelium user has no access to it.")
+	ResponseEntity<?> list(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(description = "A workflow key: only the schedules of this workflow. The tenant admin can give each"
+					+ " workflow of the tenant, also without all=true.")
+			@RequestParam(required = false) @Nullable String workflow) {
+		return workflow == null ? responseOf(schedules.list(principal)) : listOfWorkflow(principal, workflow);
+	}
+
+	@TenantAdminOnly
+	@GetMapping(path = PATH, params = ALL_SCHEDULES)
+	@Hidden
+	ResponseEntity<?> listAll(@AuthenticationPrincipal UserPrincipal principal,
+			@RequestParam(required = false) @Nullable String workflow) {
+		return workflow == null ? responseOf(schedules.listAll(principal)) : listOfWorkflow(principal, workflow);
+	}
+
 	@PostMapping(PATH + "/preview")
 	@Operation(summary = "Preview the next times of a cron rule",
 			description = "Gives the next " + ScheduleService.PREVIEWED_TIMES + " times of a cron rule in the applied time"
@@ -149,6 +192,16 @@ class ScheduleController {
 			case BodyResult.Refused refused -> refused.error().response();
 			case BodyResult.Read read -> responseOf(schedules.preview(principal, read.fields()));
 		};
+	}
+
+	private ResponseEntity<?> listOfWorkflow(UserPrincipal principal, String workflow) {
+		return schedules.listOfWorkflow(principal, workflow)
+			.<ResponseEntity<?>>map(ScheduleController::responseOf)
+			.orElseGet(ScheduleError.WORKFLOW_NOT_FOUND::response);
+	}
+
+	private static ResponseEntity<?> responseOf(List<ScheduleView> found) {
+		return ResponseEntity.ok(found.stream().map(ScheduleResponse::of).toList());
 	}
 
 	private static ResponseEntity<?> responseOf(MakeResult result) {

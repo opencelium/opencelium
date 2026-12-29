@@ -1,5 +1,7 @@
 package io.opencelium.core.trigger.schedule;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Repository;
@@ -24,6 +26,11 @@ class ScheduleRepository {
 	/// Without an access condition: the caller must examine the access level on the workflow.
 	Optional<ScheduleDocument> findByKey(String key) {
 		return documents.findOne(ScheduleDocument.class, where(ScheduleDocument.ID).is(key));
+	}
+
+	/// Without an access condition, the same as [#findByKey].
+	List<ScheduleDocument> findByWorkflowKeys(Collection<String> workflowKeys) {
+		return documents.find(ScheduleDocument.class, where(ScheduleDocument.WORKFLOW_KEY).in(workflowKeys));
 	}
 
 }

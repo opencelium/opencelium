@@ -21,6 +21,8 @@ record ScheduleDocument(@Id String id, String tenantId, String workflowKey, Stri
 
 	static final String ID = "_id";
 
+	static final String WORKFLOW_KEY = "workflowKey";
+
 	/// Without the name: a log line can show the text of a record.
 	@Override
 	public String toString() {
