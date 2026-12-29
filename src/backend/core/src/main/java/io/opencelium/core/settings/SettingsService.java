@@ -284,18 +284,37 @@ final class SettingsService implements SettingReader {
 			});
 			listChanges.forEach((key, change) -> values.put(key,
 					databaseItems(owner, registry.definition(key).orElseThrow().list(), change, created)));
-			return write(owner, values, resets, expected).orElse(null);
 		}
 		catch (RuntimeException ex) {
-			for (SecretReference reference : created) {
-				try {
-					secrets.delete(reference);
-				}
-				catch (RuntimeException deleteFailure) {
-					ex.addSuppressed(deleteFailure);
-				}
+			deleteNewSecrets(created, ex);
+			throw ex;
+		}
+		try {
+			return write(owner, values, resets, expected).orElse(null);
+		}
+		catch (SettingsChangedException ex) {
+			deleteNewSecrets(created, ex);
+			throw ex;
+		}
+		catch (RuntimeException ex) {
+			// The database can save the update after the connection breaks, also later than a new read: a delete here
+			// could take a secret that the settings name.
+			if (!created.isEmpty()) {
+				log.warn("The change of the settings stopped with an error, but the database can have saved it. The new"
+						+ " secrets " + created + " stay, also when no setting names them.");
 			}
 			throw ex;
+		}
+	}
+
+	private void deleteNewSecrets(List<SecretReference> created, RuntimeException cause) {
+		for (SecretReference reference : created) {
+			try {
+				secrets.delete(reference);
+			}
+			catch (RuntimeException deleteFailure) {
+				cause.addSuppressed(deleteFailure);
+			}
 		}
 	}
 
