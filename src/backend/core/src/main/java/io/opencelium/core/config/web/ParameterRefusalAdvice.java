@@ -10,18 +10,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * Answers a request whose parameters or form body the servlet container refused to read, for each endpoint. The
- * container reads them when a caller asks for a request parameter, for example Spring MVC before it gives a form body
- * to the JSON reader, or for an endpoint parameter of the query string. It refuses a form body above the limit of
- * {@link FormContentConfig}, a value with a broken escape, and too many parameters.
- * <p>
- * The text of such a refusal can hold the name and the value of a parameter, for example the password of a form login,
- * and without this handler the container writes it to the log with a stack trace. So the response and the log line
- * hold a fixed text only:
- * <ul>
- * <li>A body that is too large gets the status code 413 and the error {@value #TOO_LARGE}.</li>
- * <li>Each other refusal gets 400 and the error {@value #BAD_REQUEST}.</li>
- * </ul>
+ * The text of the refusal can hold a parameter, for example a password in a form body, and without this handler the
+ * servlet container logs it. So the response and the log line hold a fixed text only.
  */
 @RestControllerAdvice
 final class ParameterRefusalAdvice {

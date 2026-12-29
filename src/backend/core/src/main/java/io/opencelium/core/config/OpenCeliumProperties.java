@@ -10,13 +10,6 @@ import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
 
 /**
- * Bootstrap settings from application.yml: the few values needed before the database is reachable.
- * <p>
- * Bound and validated by hand rather than with {@code @ConfigurationProperties}, so every problem stops startup
- * with a {@link BootstrapPropertyException} that names the property. Defaults are never applied here; they come
- * from {@link DefaultsEnvironmentPostProcessor}, which also logs them. Parsing has no side effects: the data
- * directory is created by {@link DataDirectory}.
- *
  * @param deploymentMode {@code opencelium.deployment-mode}
  * @param dataDir        {@code opencelium.data-dir}, absolute; either missing or a directory
  * @param masterKeyFile  {@code opencelium.master-key-file}, absolute; existence is checked by the key resolver
@@ -35,7 +28,6 @@ public record OpenCeliumProperties(DeploymentMode deploymentMode, Path dataDir, 
 		Objects.requireNonNull(masterKeyFile, "masterKeyFile");
 	}
 
-	/** Binds from any environment, also from one that holds only a file the setup wizard rendered. */
 	public static OpenCeliumProperties from(Environment environment) {
 		Binder binder = Binder.get(environment);
 		return new OpenCeliumProperties(deploymentMode(binder), dataDir(binder), masterKeyFile(binder));

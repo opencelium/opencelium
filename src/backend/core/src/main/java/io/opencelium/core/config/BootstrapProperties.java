@@ -9,21 +9,10 @@ import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.mongodb.autoconfigure.MongoProperties;
 
-/**
- * Raw reads of bootstrap properties, the checked bind of the {@code spring.mongodb.*} properties, and the names of
- * the bootstrap properties that Spring owns: the {@code spring.mongodb.*} properties shared by the defaults
- * post-processor and the MongoDB connection resolver, so both agree on what "configured" means, the port, and the log
- * pattern part with the tenant ID.
- */
 public final class BootstrapProperties {
 
-	/** The HTTP port of the web interface and the API. */
 	public static final String SERVER_PORT = "server.port";
 
-	/**
-	 * The part of each application log line between the thread and the logger; the default log patterns of the console
-	 * and of the log file contain it. It applies from the first log line, before a database is reachable.
-	 */
 	public static final String LOG_CORRELATION_PATTERN = "logging.pattern.correlation";
 
 	public static final String MONGODB_URI = "spring.mongodb.uri";
@@ -47,18 +36,11 @@ public final class BootstrapProperties {
 	private BootstrapProperties() {
 	}
 
-	/** Reads through the {@link Binder}, so relaxed names ({@code OPENCELIUM_DEPLOYMENTMODE}) count as set. */
 	public static Optional<String> read(Binder binder, String name) {
 		return binder.bind(name, String.class).map(Optional::of).orElseGet(Optional::empty);
 	}
 
-	/**
-	 * Binds the {@code spring.mongodb.*} properties to {@code mongo}, which holds the defaults.
-	 *
-	 * @throws BootstrapPropertyException when a value does not fit its property, for example a port that is no port
-	 *                                    number. The message does not show the value, and the exception has no cause
-	 *                                    that does: the value can be a password or a whole URI in the wrong property.
-	 */
+	/** The error shows no value and has no cause: a value can be a password or a whole URI in the wrong property. */
 	public static MongoProperties bindMongo(Binder binder, MongoProperties mongo) {
 		try {
 			binder.bind("spring.mongodb", Bindable.ofInstance(mongo));
@@ -83,10 +65,7 @@ public final class BootstrapProperties {
 				null);
 	}
 
-	/**
-	 * The set {@code spring.mongodb.*} properties that describe the server without a URI, in a fixed order. Boot
-	 * builds a connection string from them only when no URI is set, and silently ignores all of them otherwise.
-	 */
+	/** Boot ignores these properties without a warning when a URI is set. */
 	public static List<String> mongoAddressPropertiesSet(MongoProperties mongo) {
 		List<String> set = new ArrayList<>();
 		addIf(set, mongo.getHost() != null, MONGODB_HOST);

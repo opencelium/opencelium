@@ -4,11 +4,6 @@ import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
 
-/**
- * An env file the operator must fix: a line in a form the start does not read, a key that must not be in the file,
- * or a file that cannot be read. Stops the application; the message names the file and the line, and never a value,
- * because the file holds secrets.
- */
 public final class EnvFileException extends RuntimeException {
 
 	private final Path file;
@@ -17,11 +12,7 @@ public final class EnvFileException extends RuntimeException {
 
 	private final String action;
 
-	/**
-	 * @param line    the 1-based line number, or 0 when the whole file is the problem
-	 * @param problem what is wrong, without the value of the line
-	 * @param action  what the operator does to repair it
-	 */
+	/** {@code problem} and {@code action} must show no value of the file, because it holds secrets. */
 	public EnvFileException(Path file, int line, String problem, String action) {
 		super(location(file, line) + ": " + problem);
 		this.file = Objects.requireNonNull(file, "file");
@@ -33,7 +24,6 @@ public final class EnvFileException extends RuntimeException {
 		return file;
 	}
 
-	/** The 1-based line number; empty when the whole file is the problem. */
 	public Optional<Integer> line() {
 		return line > 0 ? Optional.of(line) : Optional.empty();
 	}

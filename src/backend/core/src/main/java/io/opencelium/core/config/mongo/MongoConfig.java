@@ -10,12 +10,6 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.OpenCeliumProperties;
 
-/**
- * Replaces Boot's Mongo auto-configuration (excluded on {@code CoreApplication}). The {@link MongoClient} bean is
- * created only after {@link MongoStartupPing} succeeded, so everything that uses MongoDB starts from a server that
- * answers and accepts the configured login. The beans point at the system database; in self mode that is also the
- * tenant's database.
- */
 @Configuration(proxyBeanMethods = false)
 public final class MongoConfig {
 
@@ -24,9 +18,9 @@ public final class MongoConfig {
 		return StaticMongoConnectionResolver.from(properties, environment);
 	}
 
-	// The filter is in place before the first client exists, so no failed command of the driver logs stored values.
 	@Bean
 	MongoClientFactory mongoClientFactory() {
+		// Before the factory makes a client: the driver would log stored values with a failed command.
 		MongoDriverFailureLogFilter.install();
 		return new MongoClientFactory();
 	}
@@ -36,7 +30,7 @@ public final class MongoConfig {
 		return new MongoStartupPing();
 	}
 
-	// The factory owns and closes the client, so Spring must not close it a second time.
+	// The factory closes the client, so Spring must not close it a second time.
 	@Bean(destroyMethod = "")
 	MongoClient mongoClient(MongoConnectionResolver resolver, MongoClientFactory factory, MongoStartupPing ping) {
 		MongoConnection system = resolver.resolve(TenantId.SYSTEM);
