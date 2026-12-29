@@ -96,6 +96,13 @@ public record LaunchArguments(Optional<Subcommand> subcommand, Optional<Path> se
 		return name.lookingAt() ? name.group() : "";
 	}
 
+	/** Without the arguments of Spring Boot: one of them can be a password. */
+	@Override
+	public String toString() {
+		return "LaunchArguments[subcommand=" + subcommand + ", setupFile=" + setupFile + ", batch=" + batch
+				+ ", template=" + template + ", help=" + help + ", springArguments=" + springArguments.size() + "]";
+	}
+
 	public boolean isSetup() {
 		return subcommand.filter(Subcommand.SETUP::equals).isPresent();
 	}

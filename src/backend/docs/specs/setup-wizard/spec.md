@@ -41,6 +41,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 
   The question of the summary is "Write the files?". The summary shows the start as the last action after the write.
 - **SW-46** Given a file at a target path, when the wizard writes the files, then it must keep the old file as `<name>.bak`.
+- **SW-76** Given SW-06, when step 1 or step 2 is not successful, then the wizard must put back the old files. It removes its new files, the new master key and the admin marker. It starts nothing and stops with exit code 1. The message names the directory of a file that stays, and each other item that stays. For `q` and Ctrl+C at the backup question, SW-20 gives the rule.
 
 ### Input rules
 

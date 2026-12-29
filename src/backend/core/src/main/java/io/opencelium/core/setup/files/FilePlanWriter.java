@@ -11,7 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Consumer;
 
 import io.opencelium.core.setup.exit.SetupCancelledException;
@@ -56,6 +55,7 @@ public final class FilePlanWriter {
 			warnings.accept(NO_POSIX_WARNING);
 		}
 		var run = new Run();
+		List<PlannedAction> started = new ArrayList<>();
 		try {
 			for (PlannedFile file : plan.files()) {
 				run.current = file.path();
@@ -65,29 +65,50 @@ public final class FilePlanWriter {
 				run.current = file.path();
 				run.move(file);
 			}
-		}
-		catch (IOException ex) {
-			throw run.rollBack(ex);
-		}
-		filesInPlace.run();
-		List<PlannedAction> started = new ArrayList<>();
-		try {
+			filesInPlace.run();
 			for (PlannedAction action : plan.actions()) {
 				started.add(action);
 				action.run();
 			}
 		}
+		catch (IOException ex) {
+			throw run.rollBack(ex);
+		}
 		catch (SetupActionException ex) {
-			List<String> left = started.reversed().stream().map(PlannedAction::undo).flatMap(Optional::stream)
-					.toList();
-			throw run.rollBack(ex, plan.files().getFirst().path(), left);
+			throw run.rollBack(ex.getMessage(), ex, undo(started));
 		}
 		catch (SetupCancelledException ex) {
-			started.reversed().stream().map(PlannedAction::undo).flatMap(Optional::stream).forEach(warnings);
+			undo(started).forEach(warnings);
 			run.undoFiles();
 			throw ex;
 		}
+		// Also an Error, because the console throws an IOError when it cannot read an answer.
+		catch (RuntimeException | Error ex) {
+			throw run.rollBack("The setup stopped with an unexpected error: " + ex.getClass().getSimpleName()
+					+ placeOf(ex) + ".", ex, undo(started));
+		}
 		run.keepBackups();
+	}
+
+	/** Gives what is left. An undo that fails must not stop the next undo and the rollback of the files. */
+	private static List<String> undo(List<PlannedAction> started) {
+		List<String> left = new ArrayList<>();
+		for (PlannedAction action : started.reversed()) {
+			try {
+				action.undo().ifPresent(left::add);
+			}
+			catch (RuntimeException | Error ex) {
+				left.add("Cannot undo \"" + action.description() + "\": " + ex.getClass().getSimpleName()
+						+ ". Please check it by hand.");
+			}
+		}
+		return left;
+	}
+
+	/** For a bug report, because no log has the stack trace. A frame has no text of the exception, so no secret. */
+	private static String placeOf(Throwable unexpected) {
+		StackTraceElement[] frames = unexpected.getStackTrace();
+		return frames.length == 0 ? "" : " at " + frames[0];
 	}
 
 	private final class Run {
@@ -172,10 +193,9 @@ public final class FilePlanWriter {
 			return new SetupWriteException(current, cause, touched, undoFiles(), backups);
 		}
 
-		private SetupWriteException rollBack(SetupActionException failure, Path firstFile, List<String> left) {
+		private SetupWriteException rollBack(String message, Throwable failure, List<String> left) {
 			int touched = staged.size() + moved.size();
-			return new SetupWriteException(failure.getMessage(), firstFile, failure, touched, undoFiles(), backups,
-					left);
+			return new SetupWriteException(message, current, failure, touched, undoFiles(), backups, left);
 		}
 
 		private int undoFiles() {
@@ -184,7 +204,14 @@ public final class FilePlanWriter {
 				undone += delete(file) ? 1 : 0;
 			}
 			for (Path file : moved) {
-				undone += (backups.containsKey(file) ? restore(file) : delete(file)) ? 1 : 0;
+				if (!backups.containsKey(file)) {
+					undone += delete(file) ? 1 : 0;
+				}
+			}
+			// Not only for the moved files: a move can fail after it kept the old file aside.
+			for (Path target : List.copyOf(backups.keySet())) {
+				boolean restored = restore(target);
+				undone += restored && moved.contains(target) ? 1 : 0;
 			}
 			for (Path directory : madeDirectories.reversed()) {
 				delete(directory);

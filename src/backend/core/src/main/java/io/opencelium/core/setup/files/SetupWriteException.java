@@ -27,7 +27,7 @@ public final class SetupWriteException extends RuntimeException {
 				List.of());
 	}
 
-	SetupWriteException(String message, Path path, Exception cause, int touched, int rolledBack,
+	SetupWriteException(String message, Path path, Throwable cause, int touched, int rolledBack,
 			Map<Path, Path> keptBackups, List<String> notUndone) {
 		super(message, cause);
 		this.path = path;
@@ -43,7 +43,7 @@ public final class SetupWriteException extends RuntimeException {
 	}
 
 	public String rollbackReport() {
-		if (rolledBack == touched && notUndone.isEmpty()) {
+		if (rolledBack == touched && keptBackups.isEmpty() && notUndone.isEmpty()) {
 			return "Nothing was written.";
 		}
 		var report = new StringBuilder(rolledBack == touched ? "The files were rolled back."

@@ -39,7 +39,8 @@ public final class RootKey implements AutoCloseable {
 		return source;
 	}
 
-	SecretKeySpec secretKey() {
+	/** Synchronized with {@link #close()}: a wrap while core stops must not get a key that is partly zeroes. */
+	synchronized SecretKeySpec secretKey() {
 		if (closed) {
 			throw new IllegalStateException(this + " is closed.");
 		}
@@ -47,7 +48,7 @@ public final class RootKey implements AutoCloseable {
 	}
 
 	@Override
-	public void close() {
+	public synchronized void close() {
 		closed = true;
 		Arrays.fill(material, (byte) 0);
 	}

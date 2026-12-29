@@ -7,8 +7,9 @@ public interface PlannedAction {
 	String description();
 
 	/**
-	 * Fails only with a {@link SetupActionException}, without the text of the MongoDB driver, which can quote the
-	 * connection string. After another exception, except a cancel, the plan undoes no action and puts back no file.
+	 * The setup prints the message of a {@link SetupActionException}, so it must not have the text of the MongoDB
+	 * driver, which can quote the connection string. Of another exception, the setup prints only the class and
+	 * the place.
 	 */
 	void run();
 
