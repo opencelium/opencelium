@@ -14,7 +14,7 @@ The endpoints, the storage and the checks are in `core`, because only `core` has
 | `trigger.webhook` | The stored webhooks, their access keys, the tenant of each webhook key, their endpoints, and the contract for a moved or deleted workflow | `shared` |
 | `trigger.call` | The endpoints of a call, its start data, and the check of the expected parameters | `webhook` |
 
-`trigger.schedule` also uses `shared`. The first webhook task that needs a rule moves it there. The feature declaration of `trigger` also gets `settings`, for the body limit.
+`trigger.schedule` also uses `shared`. A refactoring PR before task 1 moves the rules there. The feature declaration of `trigger` also gets `settings`, for the body limit.
 
 ## Decisions
 
@@ -24,7 +24,7 @@ The endpoints, the storage and the checks are in `core`, because only `core` has
    Held by: test WWH-04, WWH-05, WWH-07, and the tests "The body" and "The methods".
 3. **The place and the encryption of the waiting start data.** Options: (a) a collection of its own with a TTL index. A new operation of `core.secrets` encrypts it with the DEK of the tenant. (b) the secret storage, with a reference in the run record. (c) an encrypted field in the run record. Recommended: (a). The start data can hold personal data, and a crash can leave a copy without a run. MongoDB deletes this copy at its end time. The secret storage has no end time, so with (b) the copy stays. With (c), each read of many run records also reads their bodies. The price of (a): the DEK has 1 more use, so decisions 14 and 33 change.
    Held by: build: rule 2, and the feature boundaries, which permit the operation to `core.dispatch` only. Test: WWH-08.
-4. **The names of the operations without a sender.** The schedules bring the names `dispatch::schedules` and `workflow::schedules`. Options: (a) 1 name for all triggers, `dispatch::triggers` and `workflow::triggers`. (b) more names, `dispatch::webhooks` and `workflow::webhooks`. Recommended: (a). A webhook needs the same reads and the same contract for a moved workflow, and the same feature uses them. The build permits the 2 names to `core.trigger` only.
+4. **The names of the operations without a sender.** A wrong use of them opens each workflow of the tenant. Options: (a) 1 name for all triggers, `dispatch::triggers` and `workflow::triggers`. (b) 1 name for each trigger, for example `dispatch::webhooks`. Recommended: (a). A webhook needs the reads and the contract of a schedule, and the same feature uses them. The build permits the 2 names to `core.trigger` only.
    Held by: build: the rule on the names of a feature.
 
 ## Interfaces and contracts
@@ -114,4 +114,3 @@ The tests use the clock, the cloud start, and the recorded and opened job messag
 - Decisions 14 and 33 and architecture section 6.5 name the start data as the second use of the DEK of a tenant.
 - Architecture section 6.9 names `webhook_tenants` and the limit of `secrets::start-data`. Its rule 6 says that the full request is an entity with the headers and the body.
 - The engine document names the kind `webhook` and the form of the start data.
-- The workflows-schedules plan uses the names of decision 4.

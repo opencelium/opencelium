@@ -17,7 +17,7 @@ All code is in `core`, because a worker has no database. `common` and `execution
 
 `trigger.schedule` must tell the list of the tenants each earlier next time. Thus it declares the contract for this, and `trigger.due` implements it (design guide rule 6).
 
-The dependencies stay `trigger` → `dispatch` → `monitoring` → `workflow`. The feature declaration of `trigger` also gets `tenant`, `workflow`, `workflow::schedules`, `dispatch::schedules` and `user::username-lookup`.
+The dependencies stay `trigger` → `dispatch` → `monitoring` → `workflow`. The feature declaration of `trigger` also gets `tenant`, `workflow`, `workflow::triggers`, `dispatch::triggers` and `user::username-lookup`.
 
 ## Decisions
 
@@ -29,7 +29,7 @@ The dependencies stay `trigger` → `dispatch` → `monitoring` → `workflow`. 
    Held by: build: only 1 class of `trigger.due` is outside the rule for the tenant documents. Test: a crash and a look between the writes.
 4. **1 run for each time.** Options: (a) the start first, with a unique index on the schedule and the time. (b) the next time first, then the start. (c) a lock with an end time. Recommended: (a). After a crash between the 2 writes, core tries again, and the index refuses a second run. With (b), a crash loses the run. With (c), a slow core instance can lose its lock and still start. The write of the next time has a condition on the old one, so 2 core instances count a skipped start 1 time. A refused start first looks for a run of the same time, because the other core instance can be the reason.
    Held by: test SCH-06, SCH-07, with 2 core instances.
-5. **The operations without an examination of a sender.** They are the start by a schedule and the read of the time zones for the timer. Options: (a) published types with their own names, `dispatch::schedules` and `workflow::schedules`. (b) more operations on the open types of the 2 features. Recommended: (a). A wrong use of the start opens each workflow of the tenant. With the names, the build permits them to `core.trigger` only, the same as `workflow::runs`.
+5. **The operations without an examination of a sender.** They are the start by a schedule and the read of the time zones for the timer. Options: (a) published types with their own names, `dispatch::triggers` and `workflow::triggers`. (b) more operations on the open types of the 2 features. Recommended: (a). A wrong use of the start opens each workflow of the tenant. With the names, the build permits them to `core.trigger` only, the same as `workflow::runs`.
    Held by: build: the rule on the names of a feature, with the 2 new names.
 6. **The facts `lastRun` and `failedInSequence`.** Options: (a) a calculation from the run records at a read. (b) the end of a run writes them into the schedule. Recommended: (a). A run of a lost process gets its end only at a read, so with (b) the count is wrong after a crash. The spec limits the run records of 1 read, and an index gives them.
    Held by: test SCH-06.
@@ -55,9 +55,9 @@ The run record gets the second form of `startedBy`, also in the OpenAPI document
 
 **The published types, by responsibility:**
 
-- `workflow::schedules`, 3 reads: 1 workflow for a given access level, all workflows of an OpenCelium user, and the applied time zones for the timer.
-- `workflow::schedules`, the contract for the schedules of a workflow: switch off before a move, and delete after the delete of the workflow. The workflow feature calls it before the steps of the move, and `trigger.schedule` implements it.
-- `dispatch::schedules`: the start at a time of a schedule. Its results are: started, repeated, skipped, run queue full, and no workflow.
+- `workflow::triggers`, 3 reads: 1 workflow for a given access level, all workflows of an OpenCelium user, and the applied time zones for the timer.
+- `workflow::triggers`, the contract for the schedules of a workflow: switch off before a move, and delete after the delete of the workflow. The workflow feature calls it before the steps of the move, and `trigger.schedule` implements it.
+- `dispatch::triggers`: the start at a time of a schedule. Its results are: started, repeated, skipped, run queue full, and no workflow.
 - `core.monitoring`: a run record with a schedule in place of a sender, and the facts of the runs of given schedules.
 
 **The run without a sender.** The run record of a schedule has no user ID. The turn accepts such a run only with the kind `schedule`, and only then it leaves out the check `sender-locked`.
