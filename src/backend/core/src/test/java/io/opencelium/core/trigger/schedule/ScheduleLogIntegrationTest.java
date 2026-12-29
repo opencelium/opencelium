@@ -1,7 +1,9 @@
 package io.opencelium.core.trigger.schedule;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
@@ -36,6 +38,7 @@ import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.ScheduleRequests;
+import io.opencelium.core.testsupport.UserRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 import io.opencelium.core.user.store.UserDocument;
@@ -45,6 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willReturn;
 import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -196,6 +200,39 @@ class ScheduleLogIntegrationTest {
 	static Stream<Arguments> failuresOfAList() {
 		return Stream.of(arguments(ScheduleWrite.SWITCH_LIST, IllegalStateException.class),
 				arguments(ScheduleWrite.DELETE_LIST, DataAccessResourceFailureException.class));
+	}
+
+	/// The order of the writes is open, so the second one fails, and the test reads which schedule it was for.
+	@Test
+	void deleteOfAUserWrites1LogLineForTheScheduleThatIsOffWhenTheNextSwitchOffFails(CapturedOutput output) {
+		LoggedInUser owner = aMember();
+		String workflow = aWorkflowOf(owner);
+		String otherWorkflow = aWorkflowOf(owner, "Sync orders");
+		Map<String, String> workflowOf = Map.of(aScheduleOf(owner, workflow), workflow,
+				aScheduleOf(owner, otherWorkflow), otherWorkflow);
+		var failure = new DataAccessResourceFailureException("The database gives no answer.");
+		List<String> keys = new ArrayList<>();
+		willAnswer(switchOff -> {
+			keys.add(switchOff.getArgument(0));
+			if (keys.size() > 1) {
+				throw failure;
+			}
+			return switchOff.callRealMethod();
+		}).given(schedules).switchOff(any());
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		int before = output.getAll().length();
+
+		MvcTestResult delete = UserRequests.delete(mvc, admin, owner.userId());
+
+		assertThat(delete).failure().rootCause().isSameAs(failure);
+		assertThat(keys).as("the schedules of the 2 writes").containsExactlyInAnyOrderElementsOf(workflowOf.keySet());
+		String written = keys.getFirst();
+		String failed = keys.getLast();
+		assertThat(linesWith1Of(output, before, written, failed)).as("the log lines with a schedule key")
+			.singleElement()
+			.asString()
+			.contains(" INFO ", written, workflowOf.get(written))
+			.doesNotContain(failed);
 	}
 
 	@ParameterizedTest(name = "{0}")

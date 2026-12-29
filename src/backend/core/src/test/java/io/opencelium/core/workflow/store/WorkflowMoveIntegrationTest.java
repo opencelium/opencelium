@@ -4,7 +4,9 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
+import com.mongodb.MongoWriteException;
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +30,7 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.ScheduleRequests;
 import io.opencelium.core.testsupport.StoredWorkflows;
 import io.opencelium.core.testsupport.UserRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
@@ -63,6 +66,10 @@ class WorkflowMoveIntegrationTest {
 	private static final String SECOND_ETAG = "\"2\"";
 
 	private static final String THIRD_ETAG = "\"3\"";
+
+	private static final String SCHEDULES = "schedules";
+
+	private static final int DOCUMENT_VALIDATION_FAILURE = 121;
 
 	/** A raw request with only its necessary fields. */
 	private static final String REQUEST = """
@@ -278,6 +285,83 @@ class WorkflowMoveIntegrationTest {
 		assertThat(StoredWorkflows.workflow(mongo, sharedElsewhere))
 			.as("the workflow with an ACL entry in the other tenant")
 			.isEqualTo(sharedBefore);
+	}
+
+	/** The schedule must never be on for the new owner, so the workflow stays until its schedule is off. */
+	@Test
+	void deleteKeepsTheWorkflowWithItsOwnerWhenTheDatabaseRefusesTheSwitchOffOfItsSchedule() {
+		LoggedInUser admin = anAdmin();
+		LoggedInUser ben = aMember();
+		LoggedInUser carl = aMember();
+		String workflow = make(ben, named("Sync tickets"));
+		String schedule = makeSchedule(ben, workflow);
+		Document before = StoredWorkflows.workflow(mongo, workflow);
+
+		MvcTestResult stopped = withRuleOfTheCollection(SCHEDULES, new Document("enabled", true),
+				() -> UserRequests.delete(mvc, admin.sessionJwt(), ben.userId(), carl.userId()));
+
+		assertRefusedByTheRule(stopped);
+		assertThat(StoredWorkflows.workflow(mongo, workflow)).as("the workflow after the stopped delete")
+			.isEqualTo(before);
+		assertDeleted(UserRequests.delete(mvc, admin.sessionJwt(), ben.userId(), carl.userId()));
+		assertThat(readBy(carl, workflow, FIRST_ETAG)).as("the read of the new owner after the second delete")
+			.containsEntry("owner", LoginRequests.usernameOf(mongo, carl));
+		assertSwitchedOff(carl, schedule);
+	}
+
+	@Test
+	void deleteLeavesTheScheduleOffWhenTheDatabaseRefusesTheNewOwnerOfItsWorkflow() {
+		LoggedInUser admin = anAdmin();
+		LoggedInUser ben = aMember();
+		LoggedInUser carl = aMember();
+		String workflow = make(ben, named("Sync tickets"));
+		String schedule = makeSchedule(ben, workflow);
+		Document before = StoredWorkflows.workflow(mongo, workflow);
+
+		MvcTestResult stopped = withRuleOfTheCollection(StoredWorkflows.COLLECTION, new Document("owner", ben.userId()),
+				() -> UserRequests.delete(mvc, admin.sessionJwt(), ben.userId(), carl.userId()));
+
+		assertRefusedByTheRule(stopped);
+		assertThat(StoredWorkflows.workflow(mongo, workflow)).as("the workflow after the stopped delete")
+			.isEqualTo(before);
+		assertSwitchedOff(admin, schedule);
+		assertDeleted(UserRequests.delete(mvc, admin.sessionJwt(), ben.userId(), carl.userId()));
+		assertThat(readBy(carl, workflow, FIRST_ETAG)).as("the read of the new owner after the second delete")
+			.containsEntry("owner", LoginRequests.usernameOf(mongo, carl));
+		assertSwitchedOff(carl, schedule);
+	}
+
+	/** MongoDB refuses each write of a document that does not match the rule; an empty rule permits each one. */
+	private MvcTestResult withRuleOfTheCollection(String collection, Document rule, Supplier<MvcTestResult> request) {
+		setRuleOfTheCollection(collection, rule);
+		try {
+			return request.get();
+		}
+		finally {
+			setRuleOfTheCollection(collection, new Document());
+		}
+	}
+
+	/** Only 1 collection has a rule during the request, so the error number also shows which write MongoDB refused. */
+	private static void assertRefusedByTheRule(MvcTestResult stopped) {
+		assertThat(stopped).as("the stopped delete").failure().rootCause()
+			.isExactlyInstanceOf(MongoWriteException.class)
+			.isInstanceOfSatisfying(MongoWriteException.class, refusal -> assertThat(refusal.getCode())
+				.as("the error number").isEqualTo(DOCUMENT_VALIDATION_FAILURE));
+	}
+
+	private void setRuleOfTheCollection(String collection, Document rule) {
+		mongo.getDb().runCommand(new Document("collMod", collection).append("validator", rule));
+	}
+
+	private void assertSwitchedOff(LoggedInUser reader, String schedule) {
+		assertThat(ScheduleRequests.fieldsOf(ScheduleRequests.read(mvc, reader.sessionJwt(), schedule)))
+			.as("the schedule").containsEntry("enabled", false).containsEntry("nextRunAt", null);
+	}
+
+	private String makeSchedule(LoggedInUser owner, String workflow) {
+		return ScheduleRequests.keyOf(ScheduleRequests.make(mvc, owner.sessionJwt(),
+				ScheduleRequests.makeBody(workflow, "Each night", "0 30 2 * * *", true)));
 	}
 
 	private static void assertDeleted(MvcTestResult delete) {

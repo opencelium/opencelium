@@ -1,9 +1,12 @@
 package io.opencelium.core.trigger.schedule;
 
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
+import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
@@ -39,6 +42,19 @@ class ScheduleRepository {
 		return documents.find(ScheduleDocument.class, where(ScheduleDocument.WORKFLOW_KEY).in(workflowKeys));
 	}
 
+	/// The workflow key of each schedule that is on, by the schedule key. Without an access condition, the same as
+	/// [#findByKey].
+	Map<String, String> findSwitchedOn(Collection<String> workflowKeys) {
+		Map<String, String> found = new LinkedHashMap<>();
+		documents
+			.findFields(ScheduleDocument.class,
+					where(ScheduleDocument.WORKFLOW_KEY).in(workflowKeys).and(ScheduleDocument.ENABLED).is(true),
+					Sort.unsorted(), ScheduleDocument.WORKFLOW_KEY)
+			.forEach(fields -> found.put(fields.getString(ScheduleDocument.ID),
+					fields.getString(ScheduleDocument.WORKFLOW_KEY)));
+		return found;
+	}
+
 	/// False when the schedule is gone, or when another write changed its rule or its switch after the read: the next
 	/// time is for the read ones. Without a change of these 2, the stored next time stays, also a newer one.
 	boolean update(ScheduleView read, ScheduleView changed) {
@@ -57,8 +73,19 @@ class ScheduleRepository {
 				change) > 0;
 	}
 
+	/// False when the schedule is gone or off already.
+	boolean switchOff(String key) {
+		return documents.update(ScheduleDocument.class,
+				where(ScheduleDocument.ID).is(key).and(ScheduleDocument.ENABLED).is(true),
+				new Update().set(ScheduleDocument.ENABLED, false).set(ScheduleDocument.NEXT_RUN_AT, null)) > 0;
+	}
+
 	boolean delete(String key) {
 		return documents.delete(ScheduleDocument.class, where(ScheduleDocument.ID).is(key)) > 0;
+	}
+
+	void deleteByWorkflowKey(String workflowKey) {
+		documents.delete(ScheduleDocument.class, where(ScheduleDocument.WORKFLOW_KEY).is(workflowKey));
 	}
 
 }

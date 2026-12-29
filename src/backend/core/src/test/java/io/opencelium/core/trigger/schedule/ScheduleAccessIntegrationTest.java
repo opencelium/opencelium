@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
@@ -46,6 +47,8 @@ import io.opencelium.core.workflow.WorkflowsForTriggers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.willAnswer;
 
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -77,6 +80,9 @@ class ScheduleAccessIntegrationTest {
 
 	@MockitoSpyBean
 	WorkflowsForTriggers workflows;
+
+	@MockitoSpyBean
+	ScheduleRepository schedules;
 
 	@Autowired
 	MockMvcTester mvc;
@@ -623,6 +629,93 @@ class ScheduleAccessIntegrationTest {
 			.flatMap(write -> Stream.of(true, false).map(ofTheFirstKey -> arguments(write, ofTheFirstKey)));
 	}
 
+	@ParameterizedTest(name = "everyone has edit: {0}")
+	@ValueSource(booleans = { true, false })
+	void switchListLeavesTheScheduleOffWhenTheOwnerIsDeletedDirectlyBeforeTheWrite(boolean everyoneHasEdit) {
+		LoggedInUser owner = aMember();
+		LoggedInUser newOwner = aMember();
+		String defaultAdmin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		String key = aScheduleOf(owner, aWorkflowOf(owner, everyoneHasEdit));
+		AtomicBoolean move = beforeTheFirstWrite(() -> delete(defaultAdmin, owner, newOwner));
+
+		MvcTestResult response = switchOn(owner, key);
+
+		assertThat(move).as("the delete of the owner ran").isTrue();
+		assertOff(newOwner, key);
+		assertRefusedAfterTheMove(response, everyoneHasEdit);
+	}
+
+	@ParameterizedTest(name = "everyone has edit: {0}")
+	@ValueSource(booleans = { true, false })
+	void changeLeavesTheScheduleOffWhenTheOwnerIsDeletedDirectlyBeforeTheWrite(boolean everyoneHasEdit) {
+		LoggedInUser owner = aMember();
+		LoggedInUser newOwner = aMember();
+		String defaultAdmin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		String key = aScheduleOf(owner, aWorkflowOf(owner, everyoneHasEdit));
+		AtomicBoolean move = beforeTheFirstWrite(() -> delete(defaultAdmin, owner, newOwner));
+
+		MvcTestResult response = ScheduleRequests.change(mvc, owner.sessionJwt(), key,
+				"{\"cron\": \"0 0 8 * * *\", \"enabled\": true}");
+
+		assertThat(move).as("the delete of the owner ran").isTrue();
+		assertOff(newOwner, key);
+		assertRefusedAfterTheMove(response, everyoneHasEdit);
+	}
+
+	@ParameterizedTest(name = "everyone has edit: {0}")
+	@ValueSource(booleans = { true, false })
+	void switchListLeavesEachScheduleOffWhenTheOwnerIsDeletedDirectlyAfterTheFirstWrite(boolean everyoneHasEdit) {
+		LoggedInUser owner = aMember();
+		LoggedInUser newOwner = aMember();
+		String defaultAdmin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		String workflow = aWorkflowOf(owner, everyoneHasEdit);
+		String first = aScheduleThatIsOffOf(owner, workflow);
+		String second = aScheduleThatIsOffOf(owner, workflow);
+		AtomicBoolean move = afterTheFirstWrite(() -> delete(defaultAdmin, owner, newOwner));
+
+		MvcTestResult response = switchOn(owner, first, second);
+
+		assertThat(move).as("the delete of the owner ran").isTrue();
+		assertOff(newOwner, first);
+		assertOff(newOwner, second);
+		// Without the access, the second schedule counts as one that another request deleted in between.
+		assertThat(response).hasStatus(everyoneHasEdit ? HttpStatus.UNAUTHORIZED : HttpStatus.NO_CONTENT);
+	}
+
+	@Test
+	void switchListKeepsTheFirstWriteAndNamesTheOtherScheduleWhenTheSenderLosesEditBetweenThe2Writes() {
+		LoggedInUser owner = aMember();
+		LoggedInUser editor = aMember();
+		String second = aWorkflowOf(owner, "Sync orders");
+		String firstKey = aScheduleOf(owner, sharedWith(owner, aWorkflowOf(owner), editor));
+		String secondKey = aScheduleOf(owner, sharedWith(owner, second, editor));
+		AtomicBoolean otherWrite = afterTheFirstWrite(() -> share(owner, second, editor, "view"));
+
+		MvcTestResult response = switchOff(editor, firstKey, secondKey);
+
+		assertThat(otherWrite).as("the other write ran").isTrue();
+		ScheduleWrite.SWITCH_LIST.assertRefused(response, HttpStatus.FORBIDDEN, ACCESS_DENIED, secondKey);
+		assertThat(ScheduleRequests.fieldsOf(read(owner, firstKey))).containsEntry("enabled", false);
+		assertThat(ScheduleRequests.fieldsOf(read(owner, secondKey))).containsEntry("enabled", true);
+	}
+
+	@Test
+	void switchListSkipsTheOtherScheduleWhenTheSenderLosesTheAccessBetweenThe2Writes() {
+		LoggedInUser owner = aMember();
+		LoggedInUser editor = aMember();
+		String second = aWorkflowOf(owner, "Sync orders");
+		String firstKey = aScheduleOf(owner, sharedWith(owner, aWorkflowOf(owner), editor));
+		String secondKey = aScheduleOf(owner, sharedWith(owner, second, editor));
+		AtomicBoolean otherWrite = afterTheFirstWrite(() -> share(owner, second, editor, "none"));
+
+		MvcTestResult response = switchOff(editor, firstKey, secondKey);
+
+		assertThat(otherWrite).as("the other write ran").isTrue();
+		assertThat(response).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(ScheduleRequests.fieldsOf(read(owner, firstKey))).containsEntry("enabled", false);
+		assertThat(ScheduleRequests.fieldsOf(read(owner, secondKey))).containsEntry("enabled", true);
+	}
+
 	private static Stream<Arguments> eachWriteWith(Object... values) {
 		return Stream.of(ScheduleWrite.values())
 			.flatMap(write -> Stream.of(values).map(value -> arguments(write, value)));
@@ -630,6 +723,61 @@ class ScheduleAccessIntegrationTest {
 
 	private AtomicBoolean afterTheFirstExamination(Runnable otherWrite) {
 		return OtherWrite.afterExaminations(workflows, 1, otherWrite);
+	}
+
+	/// The other request runs on another thread, so that the login of the first one stays as it is.
+	private AtomicBoolean beforeTheFirstWrite(Runnable otherRequest) {
+		AtomicBoolean done = new AtomicBoolean();
+		willAnswer(write -> {
+			if (done.compareAndSet(false, true)) {
+				CompletableFuture.runAsync(otherRequest).join();
+			}
+			return write.callRealMethod();
+		}).given(schedules).update(any(), any());
+		return done;
+	}
+
+	private AtomicBoolean afterTheFirstWrite(Runnable otherRequest) {
+		AtomicBoolean done = new AtomicBoolean();
+		willAnswer(write -> {
+			Object written = write.callRealMethod();
+			if (done.compareAndSet(false, true)) {
+				CompletableFuture.runAsync(otherRequest).join();
+			}
+			return written;
+		}).given(schedules).update(any(), any());
+		return done;
+	}
+
+	/// Only the ACL entry for everyone still gives the deleted owner an access level. Without it, the workflow does not
+	/// exist for the session JWT, which stays valid.
+	private static void assertRefusedAfterTheMove(MvcTestResult response, boolean everyoneHasEdit) {
+		if (everyoneHasEdit) {
+			assertThat(response).hasStatus(HttpStatus.UNAUTHORIZED).bodyText().isEmpty();
+		}
+		else {
+			LoginRequests.assertProblem(response, HttpStatus.NOT_FOUND, SCHEDULE_NOT_FOUND);
+		}
+	}
+
+	private void assertOff(LoggedInUser reader, String key) {
+		assertThat(ScheduleRequests.fieldsOf(read(reader, key))).as("the schedule of the new owner")
+			.containsEntry("enabled", false)
+			.containsEntry("nextRunAt", null)
+			.containsEntry("cron", EACH_NIGHT);
+	}
+
+	private MvcTestResult switchOn(LoggedInUser sender, String... keys) {
+		return ScheduleRequests.switchList(mvc, sender.sessionJwt(), ScheduleRequests.switchBody(true, keys));
+	}
+
+	private MvcTestResult switchOff(LoggedInUser sender, String... keys) {
+		return ScheduleRequests.switchList(mvc, sender.sessionJwt(), ScheduleRequests.switchBody(false, keys));
+	}
+
+	private String sharedWith(LoggedInUser owner, String workflow, LoggedInUser editor) {
+		share(owner, workflow, editor, "edit");
+		return workflow;
 	}
 
 	private MvcTestResult make(LoggedInUser sender, String workflow, String cron) {
@@ -643,6 +791,11 @@ class ScheduleAccessIntegrationTest {
 
 	private String aScheduleOf(LoggedInUser owner, String workflow) {
 		return ScheduleRequests.keyOf(make(owner, workflow, EACH_NIGHT));
+	}
+
+	private String aScheduleThatIsOffOf(LoggedInUser owner, String workflow) {
+		return ScheduleRequests.keyOf(ScheduleRequests.make(mvc, owner.sessionJwt(),
+				ScheduleRequests.makeBody(workflow, "Each night", EACH_NIGHT, false)));
 	}
 
 	private long storedSchedules() {
@@ -659,6 +812,14 @@ class ScheduleAccessIntegrationTest {
 
 	private String aWorkflowOf(LoggedInUser owner) {
 		return aWorkflowOf(owner, "Sync tickets");
+	}
+
+	private String aWorkflowOf(LoggedInUser owner, boolean everyoneHasEdit) {
+		String workflow = aWorkflowOf(owner);
+		if (everyoneHasEdit) {
+			share(owner, workflow, null, "edit");
+		}
+		return workflow;
 	}
 
 	private String aWorkflowOf(LoggedInUser owner, String name) {
@@ -688,6 +849,11 @@ class ScheduleAccessIntegrationTest {
 
 	private void delete(String sessionJwtOfTheAdmin, LoggedInUser user) {
 		assertThat(UserRequests.delete(mvc, sessionJwtOfTheAdmin, user.userId()))
+			.as("the delete of the OpenCelium user").hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	private void delete(String sessionJwtOfTheAdmin, LoggedInUser user, LoggedInUser newOwner) {
+		assertThat(UserRequests.delete(mvc, sessionJwtOfTheAdmin, user.userId(), newOwner.userId()))
 			.as("the delete of the OpenCelium user").hasStatus(HttpStatus.NO_CONTENT);
 	}
 

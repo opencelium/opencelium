@@ -18,18 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** SCH-04 without the runs, SCH-03 for a change. **Status:** done
 
 ## Task 5: feat(core): switch schedules off when a workflow gets a new owner
-- **Criteria:** SCH-05
-- **Read:** plan: Interfaces and contracts (the contract for the schedules of a workflow), Risks, decision 5; architecture: decisions 36, 60
-- **Function:** The delete of an OpenCelium user switches off the schedules of its workflows before they move. The delete of a workflow deletes its schedules.
-- **Tests:** `ScheduleOwnerMoveIntegrationTest`, `ScheduleWorkflowDeleteIntegrationTest`, `WorkflowMoveIntegrationTest` (full application)
-- **Hand test:**
-  1. Make a workflow and a schedule as Ben.
-  2. Delete Ben as the admin, and read the schedule as the admin.
-  3. Switch the schedule on, and then delete the workflow.
-  4. The first read shows the schedule off. A read after the delete of the workflow gives 404.
-- **Size:** approximately 200 lines
-- **Depends on:** task 4
-- **Status:** open
+- **Criteria:** SCH-05. **Status:** done
 
 ## Task 6: feat(core): start a run at the time of a schedule
 - **Criteria:** SCH-06, SCH-08, SCH-09, and SCH-04 for the runs. The tests of `lastRun` and `failedInSequence` are in task 8, and the tests of a cloud tenant are in task 7.
