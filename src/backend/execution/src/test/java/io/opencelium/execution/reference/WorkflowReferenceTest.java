@@ -41,8 +41,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>A round selector after the alias is {@code [*]}, a number, or the index of a LOOP.</li>
  * <li>A path starts with {@code $} and follows the path dialect of an invoker: 500 characters or less with
  * {@code body.} before it, no text {@code =~}, and no white space at the end. A bracket in it can hold the index of a
- * LOOP, and only a filter in it can have a function. A status code has no path. A body, a result and a Global Param can be
- * without one, and the reference then names the full value, as with the path {@code $}.</li>
+ * LOOP, and only a filter in it can have a function. A status code, {@code failed} and the number of a round have
+ * no path. Each other reference can be without one, and it then names the full value, as with the path {@code $}.</li>
  * <li>{@code ?} at the end permits a missing value.</li>
  * <li><code>{##</code> gives the text <code>{#</code>. A brace that no {@code #} follows is text.</li>
  * </ul>
@@ -86,14 +86,22 @@ class WorkflowReferenceTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@MethodSource("bodiesWithoutAPath")
-	void readTextGivesTheFullBodyWhenTheReferenceToABodyHasNoPath(String text, WorkflowReference reference) {
+	@MethodSource("referencesWithoutAPath")
+	void readTextGivesTheFullValueWhenTheReferenceHasNoPath(String text, WorkflowReference reference) {
 		assertEquals(List.of(new Text("a "), new Found(reference), new Text(" b")), partsOf("a " + text + " b"));
 	}
 
-	static Stream<Arguments> bodiesWithoutAPath() {
+	static Stream<Arguments> referencesWithoutAPath() {
 		return Stream.of(arguments("{#createCI_1.rs.body}", nodeData(NodePart.RESPONSE_BODY, "$")),
 				arguments("{#createCI_1.rq.body}", nodeData(NodePart.REQUEST_BODY, "$")),
+				arguments("{#createCI_1.rs.header}", nodeData(NodePart.RESPONSE_HEADER, "$")),
+				arguments("{#createCI_1.rq.path}", nodeData(NodePart.REQUEST_PATH, "$")),
+				arguments("{#createCI_1.rq.query}", nodeData(NodePart.REQUEST_QUERY, "$")),
+				arguments("{#createCI_1.rq.header}", nodeData(NodePart.REQUEST_HEADER, "$")),
+				arguments("{#loop_1.item}", new RoundElement("loop_1", path("$"), false)),
+				arguments("{#loop_1.item?}", new RoundElement("loop_1", path("$"), true)),
+				arguments("{#webhook.query}", new StartData(StartPart.QUERY, path("$"), false)),
+				arguments("{#webhook.header}", new StartData(StartPart.HEADER, path("$"), false)),
 				arguments("{#webhook.body}", new StartData(StartPart.BODY, path("$"), false)),
 				arguments("{#createCI_1.rs.body?}",
 						new NodeData("createCI_1", List.of(), NodePart.RESPONSE_BODY, path("$"), true)),
@@ -325,10 +333,11 @@ class WorkflowReferenceTest {
 			"{#run.rs.body.$.id}", "{#run.startedAt}",
 			// A path without its start.
 			"{#createCI_1.rs.body.}", "{#createCI_1.rs.body.?}", "{#createCI_1.rs.body.id}", "{#createCI_1.rs.body[0]}",
-			"{#createCI_1.rs.body$}", "{#createCI_1.rs.bodyId}", "{#webhook.body.}",
-			// No path, for data that is no body.
-			"{#createCI_1.rs.header}", "{#createCI_1.rq.path}", "{#createCI_1.rq.query}", "{#createCI_1.rq.header}",
-			"{#webhook.query}", "{#webhook.header}", "{#loop_1.item}" })
+			"{#createCI_1.rs.body$}", "{#createCI_1.rs.bodyId}", "{#webhook.body.}", "{#createCI_1.rs.header.}",
+			"{#createCI_1.rs.header.Location}", "{#createCI_1.rq.queryId}", "{#webhook.query.id}", "{#webhook.header[0]}",
+			"{#loop_1.item.}", "{#loop_1.item.?}", "{#loop_1.item[0]}", "{#loop_1.item$}", "{#loop_1.items}",
+			// A path for data that has none.
+			"{#createCI_1.rs.status.$}", "{#loop_1.index.$}" })
 	void readTextGivesIncorrectWhenTheReferenceHasAWrongForm(String text) {
 		assertEquals(List.of(new Incorrect()), partsOf(text));
 	}
@@ -346,7 +355,7 @@ class WorkflowReferenceTest {
 	/** Only a node with a request or a response has a value for each round. */
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{#loop_1[*].item.$.id}", "{#loop_1[0].index}", "{#webhook[0].body.$.id}",
-			"{#global[0].limit}" })
+			"{#global[0].limit}", "{#loop_1[*].item}", "{#webhook[0].query}" })
 	void readTextGivesIncorrectWhenOtherDataThanTheDataOfANodeHasARoundSelector(String text) {
 		assertEquals(List.of(new Incorrect()), partsOf(text));
 	}

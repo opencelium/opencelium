@@ -76,6 +76,7 @@ class ExecutionDataStartTest {
 					"{#webhook.body.$.room} | null", "{#webhook.body.$.ports[*].name} | [\"eth0\",\"eth1\"]",
 					"{#webhook.body.$.ports[*].unknown} | []", "{#webhook.body.$.ports[0]} | {\"name\":\"eth0\"}",
 					"{#webhook.query.$.state} | \"new\"", "{#webhook.query.$} | {\"state\":\"new\"}",
+					"{#webhook.query} | {\"state\":\"new\"}",
 					"{#webhook.header.$.X-Event} | \"ci.created\"", "{#webhook.header.$.x-event} | \"ci.created\"",
 					"{#webhook.header.$.X-Tags} | \"network, core\"" })
 	void answerGivesTheValueWhenTheReferenceReadsTheStartData(String reference, String expected) {

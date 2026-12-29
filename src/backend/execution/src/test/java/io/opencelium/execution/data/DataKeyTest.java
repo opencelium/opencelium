@@ -27,9 +27,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * 2 references have equal keys only when they name the same data. The {@code ?} of a reference names no data. A body
- * without a path and a body with the path {@code $} are the same data, so a run keeps 1 value for the 2 references. The
- * same applies to the result of a script, which is another part than each part of a request and of a response.
+ * 2 references have equal keys only when they name the same data. The {@code ?} of a reference names no data. A
+ * reference without a path and one with the path {@code $} name the same data, so a run keeps 1 value for the 2
+ * references. The result of a script is another part than each part of a request and of a response.
  * <p>
  * The order of the keys is consistent with {@code equals}, so that a hash table with many keys of 1 hash code can use
  * it.
@@ -50,8 +50,12 @@ class DataKeyTest {
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|',
 			value = { "{#getCI_1.rs.body} | {#getCI_1.rs.body.$}", "{#getCI_1.rq.body} | {#getCI_1.rq.body.$}",
-					"{#webhook.body} | {#webhook.body.$}", "{#script_1.result} | {#script_1.result.$}" })
-	void ofGivesEqualKeysWhenOnlyOneReferenceToTheFullBodyHasAPath(String withoutPath, String withPath) {
+					"{#getCI_1.rs.header} | {#getCI_1.rs.header.$}", "{#getCI_1.rq.path} | {#getCI_1.rq.path.$}",
+					"{#getCI_1.rq.query} | {#getCI_1.rq.query.$}", "{#getCI_1.rq.header} | {#getCI_1.rq.header.$}",
+					"{#webhook.body} | {#webhook.body.$}", "{#webhook.query} | {#webhook.query.$}",
+					"{#webhook.header} | {#webhook.header.$}", "{#loop_1.item} | {#loop_1.item.$}",
+					"{#script_1.result} | {#script_1.result.$}" })
+	void ofGivesEqualKeysWhenOnlyOneReferenceToTheFullValueHasAPath(String withoutPath, String withPath) {
 		assertAll(() -> assertEquals(key(withPath), key(withoutPath)),
 				() -> assertEquals(0, key(withPath).compareTo(key(withoutPath))));
 	}

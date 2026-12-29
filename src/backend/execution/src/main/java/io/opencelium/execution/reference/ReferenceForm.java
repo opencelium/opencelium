@@ -40,8 +40,6 @@ final class ReferenceForm {
 
 	private static final List<NodePart> SINGLE_VALUES = List.of(NodePart.RESPONSE_STATUS, NodePart.FAILED);
 
-	private static final List<NodePart> BODIES = List.of(NodePart.REQUEST_BODY, NodePart.RESPONSE_BODY);
-
 	private ReferenceForm() {
 	}
 
@@ -108,30 +106,17 @@ final class ReferenceForm {
 
 	private static Optional<WorkflowReference> nodeData(String alias, List<RoundSelector> rounds, String data,
 			boolean optional) {
-		if (data.equals(RESULT)) {
-			return Optional.of(new ScriptResult(alias, rounds, ReferencePath.FULL_VALUE, optional));
-		}
 		if (startsWithWord(data, RESULT)) {
 			return pathAfter(RESULT, data).map(path -> new ScriptResult(alias, rounds, path, optional));
 		}
-		Optional<NodePart> partInFull = Arrays.stream(NodePart.values())
-			.filter(part -> SINGLE_VALUES.contains(part) || BODIES.contains(part))
-			.filter(part -> data.equals(part.text()))
-			.findFirst();
-		if (partInFull.isPresent()) {
-			return partInFull.map(part -> new NodeData(alias, rounds, part, ReferencePath.FULL_VALUE, optional));
-		}
 		return Arrays.stream(NodePart.values())
-			.filter(part -> !SINGLE_VALUES.contains(part) && startsWithWord(data, part.text()))
+			.filter(part -> SINGLE_VALUES.contains(part) ? data.equals(part.text()) : startsWithWord(data, part.text()))
 			.findFirst()
 			.flatMap(part -> pathAfter(part.text(), data)
 				.map(path -> new NodeData(alias, rounds, part, path, optional)));
 	}
 
 	private static Optional<WorkflowReference> startData(String data, boolean optional) {
-		if (data.equals(StartPart.BODY.text())) {
-			return Optional.of(new StartData(StartPart.BODY, ReferencePath.FULL_VALUE, optional));
-		}
 		return Arrays.stream(StartPart.values())
 			.filter(part -> startsWithWord(data, part.text()))
 			.findFirst()
@@ -144,16 +129,16 @@ final class ReferenceForm {
 		if (!Alias.hasIdForm(name)) {
 			return Optional.empty();
 		}
-		return (end < 0 ? Optional.of(ReferencePath.FULL_VALUE) : pathAfter(name, data))
-			.map(path -> new GlobalParam(name, path, optional));
+		return pathAfter(name, data).map(path -> new GlobalParam(name, path, optional));
 	}
 
 	private static boolean startsWithWord(String data, String word) {
-		return data.length() > word.length() && data.startsWith(word) && data.charAt(word.length()) == SEPARATOR;
+		return data.startsWith(word) && (data.length() == word.length() || data.charAt(word.length()) == SEPARATOR);
 	}
 
 	private static Optional<ReferencePath> pathAfter(String word, String data) {
-		return ReferencePath.read(data.substring(word.length() + 1));
+		return data.length() == word.length() ? Optional.of(ReferencePath.FULL_VALUE)
+				: ReferencePath.read(data.substring(word.length() + 1));
 	}
 
 }
