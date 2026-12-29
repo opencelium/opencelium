@@ -6,14 +6,8 @@ import java.util.Objects;
 import io.opencelium.common.acl.AccessLevel;
 
 /**
- * A global variable of the list for the OpenCelium user who lists.
- *
- * @param valueJson   the JSON text of the value, which is the text {@code null} for a JSON {@code null}; {@code null}
- *                    when the value is too large for a list. The JSON text of the mask for a secret global variable
- * @param description the description, or {@code null}
- * @param workflows   the workflow keys of the workflow limit; {@code null} when each workflow can use the global variable
- * @param addresses   the addresses of the secret; {@code null} for a global variable that is not secret
- * @param owner       the username of the owner, or {@code null} when the owner does not exist any more
+ * {@code valueJson} is {@code null} when the value is too large for a list. A JSON {@code null} is the text
+ * {@code null}.
  */
 record GlobalVariableListItem(String key, String name, String valueJson, String description, List<String> workflows,
 		boolean secret, List<String> addresses, String owner, AccessLevel access) {
@@ -24,10 +18,7 @@ record GlobalVariableListItem(String key, String name, String valueJson, String 
 		Objects.requireNonNull(access, "access");
 	}
 
-	/**
-	 * Without the name, the value, the description, the workflow limit, the addresses and the owner: a log line can show
-	 * the text of a record.
-	 */
+	/** Without a name or a value: a log line can show the text of a record. */
 	@Override
 	public String toString() {
 		return "GlobalVariableListItem[key=" + key + ", access=" + access + "]";

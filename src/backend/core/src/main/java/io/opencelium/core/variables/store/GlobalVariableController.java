@@ -46,25 +46,12 @@ import io.opencelium.core.variables.shared.GlobalVariableResponse;
 import io.opencelium.core.variables.shared.WorkflowLimitRules;
 import io.opencelium.execution.request.ProxyAddress;
 
-/**
- * The endpoints of the make and of the read of a global variable, and of the list. Each makes 1 call of
- * {@link GlobalVariableService}, which holds the rules, and changes the result into a response. The make needs the
- * permission rule "member", and it refuses a sender that was deleted after its login as a request without a valid
- * token. For the read and the list, a session JWT is sufficient. The query parameter {@code all} of the list with the
- * only value {@code true} gives the tenant admin each global variable of the tenant, and another OpenCelium user gets
- * the status code 403.
- * <p>
- * An unexpected error of the make gets the error {@code make-failed}. The log line and the response name no value of
- * the body, because the text of an exception can hold one: the log line holds only the class of the exception. A
- * connection that fails during the read of the body is no error of the make, so the servlet container handles it.
- */
 @RestController
 @Tag(name = "Global variables", description = "The values with a name that the workflows of the tenant can use.")
 class GlobalVariableController {
 
 	static final String PATH = ApiPath.PREFIX + "/global-variables";
 
-	/** The query parameter of the list of each global variable of the tenant, with its only value. */
 	private static final String ALL_VARIABLES = "all=true";
 
 	private static final Log log = LogFactory.getLog(GlobalVariableController.class);
@@ -75,7 +62,6 @@ class GlobalVariableController {
 		this.variables = variables;
 	}
 
-	/** @param mediaType the media type of the body; {@code null} for a request without it */
 	@MemberOnly
 	@PostMapping(PATH)
 	@Operation(summary = "Make a global variable",
@@ -127,6 +113,7 @@ class GlobalVariableController {
 			};
 		}
 		catch (RuntimeException failure) {
+			// Only the class: the text of the exception can hold a value of the body.
 			log.error("The make of a global variable failed with an exception of the class "
 					+ failure.getClass().getName() + ".");
 			return GlobalVariableError.MAKE_FAILED.response();
@@ -178,11 +165,6 @@ class GlobalVariableController {
 		return variables.list(principal).stream().map(ListItem::of).toList();
 	}
 
-	/**
-	 * The list of each global variable of the current tenant, in the form of {@link #list}, for the tenant admin only:
-	 * the method security refuses another OpenCelium user with the status code 403. Only the query parameter {@code all}
-	 * with the value {@code true} selects this list; without it, the tenant admin gets {@link #list}.
-	 */
 	@TenantAdminOnly
 	@InUserLine
 	@GetMapping(path = PATH, params = ALL_VARIABLES)
@@ -201,18 +183,6 @@ class GlobalVariableController {
 		};
 	}
 
-	/**
-	 * The JSON form of an entry of the list. Each field is in the entry, also a field with {@code null}, but not a value
-	 * that is too large for a list.
-	 *
-	 * @param value       the JSON text of the value, which goes into the entry as it is; {@code null} for an entry
-	 *                    without the field
-	 * @param description the description, or {@code null}
-	 * @param workflows   the workflow keys of the workflow limit, or {@code null} when each workflow can use the global
-	 *                    variable
-	 * @param addresses   the addresses of the secret, or {@code null} for a global variable that is not secret
-	 * @param owner       the username of the owner, or {@code null} when the owner does not exist any more
-	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "GlobalVariableListItem", description = "A global variable of the list. Each field is in the entry,"
 			+ " also a field with null, but not a value that is too large for the list.")
@@ -241,10 +211,7 @@ class GlobalVariableController {
 					item.secret(), item.addresses(), item.owner(), item.access().name().toLowerCase(Locale.ROOT));
 		}
 
-		/**
-		 * Without the name, the value, the description, the workflow limit, the addresses and the owner: Spring writes a
-		 * response body to the log.
-		 */
+		/** Without a name or a value: Spring writes the body of a response to the log. */
 		@Override
 		public String toString() {
 			return "ListItem[key=" + key + ", access=" + access + "]";
@@ -253,8 +220,7 @@ class GlobalVariableController {
 	}
 
 	/**
-	 * The form of the body of a make in the OpenAPI document; the endpoint reads the body as a map, so that it can name
-	 * each incorrect field.
+	 * Only for the OpenAPI document: the endpoint reads the body as a map, so that it can name each incorrect field.
 	 */
 	@Schema(name = "GlobalVariableMake", description = "The body of the make of a global variable. The body has no other"
 			+ " field.")

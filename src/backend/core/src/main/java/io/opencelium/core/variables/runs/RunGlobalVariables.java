@@ -15,12 +15,6 @@ import io.opencelium.core.authz.RunOwner;
 import io.opencelium.core.variables.store.GlobalVariableService;
 import io.opencelium.execution.secrets.RunSecretCipher;
 
-/**
- * The global variables that the nodes of a workflow name, at the turn of a run. A run uses the access levels of the owner
- * of the workflow, whoever starts it. This class decrypts no secret: it gives the secret reference of a secret global
- * variable. The name {@code variables::runs} opens only this class and its result {@link RunGlobalVariable} to the
- * dispatcher.
- */
 @NamedInterface(name = "runs", propagate = false)
 @Service
 public final class RunGlobalVariables {
@@ -32,15 +26,13 @@ public final class RunGlobalVariables {
 	}
 
 	/**
-	 * Finds the data of the global variables for a run, or the reason why the run cannot use one. The data counts as the job
-	 * message has it, and an address, a value that is not secret and a secret count 100 bytes more, the same as for a
-	 * connector. Each value inside a list or an object, at each level, counts 100 bytes more too, because a JSON value with
-	 * many small parts needs far more memory than its text. A secret counts with the shortest ciphertext, because core
-	 * decrypts it only after all checks. After the limit, the method still examines each name, but it keeps no more data.
+	 * After the limit, the method still examines each name, so that the run gets each reason against it, but it keeps
+	 * no more data.
 	 */
 	public Map<String, RunGlobalVariable> findForRun(RunOwner owner, String workflowKey, Collection<String> names,
 			long maxBytes) {
-		// Not Map.copyOf at the end: a person can choose many names with 1 hash code, and only a HashMap stays fast then.
+		// Not Map.copyOf at the end: a person can choose many names with 1 hash code, and only a HashMap stays fast
+		// then.
 		Map<String, RunGlobalVariable> results = new HashMap<>();
 		names.forEach(name -> results.put(name, new RunGlobalVariable.NotUsable()));
 		Limit limit = new Limit(maxBytes);
@@ -53,7 +45,10 @@ public final class RunGlobalVariables {
 		return results;
 	}
 
-	/** A secret has the value {@code null} here, so it counts as 1 value, the same as a value that is not secret. */
+	/**
+	 * Counts the memory and not only the text: a JSON value with many small parts needs far more. A secret counts with
+	 * the shortest ciphertext, because core decrypts it only after all checks.
+	 */
 	private static long sizeOf(String name, RunGlobalVariable.Usable variable) {
 		GlobalVariableData data = variable.data();
 		return name.length() + JobMessageForm.sizeOf(data)
@@ -61,7 +56,7 @@ public final class RunGlobalVariables {
 				+ (variable.secret() == null ? 0 : RunSecretCipher.lengthOf(0));
 	}
 
-	/** The number of values: the value itself and each value inside it. A save limits its levels, so the recursion ends. */
+	/** A save limits the levels of a value, so the recursion ends. */
 	private static long valuesOf(Object value) {
 		return 1 + switch (value) {
 			case Map<?, ?> object -> object.values().stream().mapToLong(RunGlobalVariables::valuesOf).sum();
@@ -70,7 +65,6 @@ public final class RunGlobalVariables {
 		};
 	}
 
-	/** The bytes that are still free during 1 call. */
 	private static final class Limit {
 
 		private long freeBytes;

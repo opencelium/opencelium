@@ -9,18 +9,13 @@ import org.springframework.stereotype.Component;
 import io.opencelium.core.authz.StoredAclForm;
 import io.opencelium.core.tenant.TenantDocument;
 
-/**
- * Creates the indexes of the collection of the global variables at startup; Spring Data's automatic index creation is
- * off. The names are unique in a tenant, not case-sensitive: the first index holds the tenant and the name key, so the
- * database refuses a second global variable with the name of another one, also when 2 makes or changes to the same name
- * run at the same time. The second index holds the tenant and the owner and is not unique, so that each make can count
- * the global variables of its owner without a read of their values.
- */
 @Component
 class GlobalVariableIndexes implements InitializingBean {
 
+	/** Unique in the tenant, not for each owner: a workflow knows only the name, so a second one could replace it. */
 	static final String TENANT_NAME_KEY = "tenantId_nameKey_unique";
 
+	/** With this index, each make can count the global variables of its owner without a read of their values. */
 	static final String TENANT_OWNER = "tenantId_owner";
 
 	private final MongoTemplate mongo;

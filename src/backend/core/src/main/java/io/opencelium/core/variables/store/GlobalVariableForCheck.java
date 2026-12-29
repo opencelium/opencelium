@@ -3,13 +3,8 @@ package io.opencelium.core.variables.store;
 import java.util.List;
 
 /**
- * A stored global variable for the check of a workflow that names it, as 1 OpenCelium user sees it.
- *
- * @param secret      {@code true} for a secret global variable, also when the OpenCelium user cannot use it
- * @param addresses   the addresses that a request can send the secret to, each as {@code scheme://host:port}; empty for
- *                    a global variable that is not secret and for one that the OpenCelium user cannot use
- * @param value       the value, a JSON value; {@code null} for a JSON {@code null}, for a secret global variable, for one
- *                    that the OpenCelium user cannot use, and for a read without the values
+ * {@code value} is also {@code null} for a secret global variable, for one that the OpenCelium user cannot use, and for
+ * a read without the values.
  */
 public record GlobalVariableForCheck(String name, boolean usable, boolean insideLimit, boolean secret,
 		List<String> addresses, Object value) {

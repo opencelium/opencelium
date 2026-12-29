@@ -10,7 +10,6 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.core.auth.UserPrincipal;
-import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.config.IfMatch;
 import io.opencelium.core.variables.shared.BodyReader;
 import io.opencelium.core.variables.shared.BodyResult;
@@ -24,32 +23,6 @@ import io.opencelium.core.variables.use.GlobalVariableUse;
 import io.opencelium.core.variables.use.UsingWorkflows;
 import io.opencelium.core.variables.use.WorkflowKeyAccess;
 
-/**
- * The change of a global variable by an OpenCelium user who has the access level {@code edit} on it: the owner, an
- * OpenCelium user with an ACL entry that gives {@code edit} or more, and the tenant admin. The first failure of these
- * steps is the result:
- * <ol>
- * <li>The global variable key and the access level of the sender. A key that no global variable has and a global
- * variable without an access level for the sender give the same result, and an access level below {@code edit} gives the
- * refusal of the access control.</li>
- * <li>The revision number of the request against the stored one: no revision number, a header that is no strong entity
- * tag of a revision number, or another revision number.</li>
- * <li>The media type of the body, its size and its JSON form. The service reads the body only after the first 2 steps,
- * so a body that core refuses never hides that the sender has no access or an old revision number.</li>
- * <li>The fields of the body: 1 field or more, and each with the rules of a make. A new address of a secret and a change
- * of {@code secret} must also give the value.</li>
- * <li>The access of the sender to each new workflow key of the workflow limit. A key that no workflow has and the key of
- * a workflow without access give the same result. A key that the workflow limit has already needs no access, because
- * another OpenCelium user can own that workflow, or its owner has deleted it.</li>
- * <li>The workflows that use the global variable. A new name and a change of {@code secret} break the reference of each of
- * them, and a new workflow limit breaks the reference of each one that is not in it.</li>
- * <li>The conditional write of {@link GlobalVariableService}, which keeps the change only when the sender still has the
- * access level, the stored revision number is still the one of the first step, and no other global variable of the
- * tenant has the name. A client can hold back its body, so the access and the revision number can change before this
- * step. A new secret goes into the secret storage only in this step, and a refused write leaves none behind.</li>
- * </ol>
- * The result and the log hold no value of the body.
- */
 @Service
 final class GlobalVariableChangeService {
 
@@ -67,10 +40,8 @@ final class GlobalVariableChangeService {
 	}
 
 	/**
-	 * @param mediaType the media type of the body; {@code null} for a request without it
-	 * @param body      the body of the request, read only when the first 2 steps pass
-	 * @throws ResourceAccessDeniedException without a key when the access level of the sender is below {@code edit},
-	 *                                       also when it dropped below it after the first step; core keeps nothing
+	 * The order of the checks is a security rule: the access, then the revision number, and only then the body. A
+	 * sender without access must learn nothing about the key or the body.
 	 */
 	ChangeResult change(UserPrincipal sender, String key, IfMatch ifMatch, String mediaType, InputStream body)
 			throws IOException {
@@ -89,7 +60,6 @@ final class GlobalVariableChangeService {
 		};
 	}
 
-	/** @return the error when the header is no revision number or not the stored one; nothing when it is */
 	private static Optional<GlobalVariableError> unmetRevision(IfMatch ifMatch, long stored) {
 		return switch (ifMatch) {
 			case IfMatch.Missing _ -> Optional.of(GlobalVariableError.REVISION_REQUIRED);
@@ -99,7 +69,6 @@ final class GlobalVariableChangeService {
 		};
 	}
 
-	/** An empty body has no field that an error can name, so it is an incorrect body and not an incorrect field. */
 	private ChangeResult examineAndKeep(UserPrincipal sender, GlobalVariableView current, GlobalVariableBody body) {
 		if (body.fields().isEmpty()) {
 			return new ChangeResult.Refused(GlobalVariableError.INVALID_BODY);
@@ -122,19 +91,19 @@ final class GlobalVariableChangeService {
 		return keep(sender, current, accepted);
 	}
 
-	/** @return the workflow keys that the change adds to the workflow limit; empty when it adds none */
+	/**
+	 * A key that the workflow limit has already needs no access: another OpenCelium user can own that workflow, or its
+	 * owner has deleted it.
+	 */
 	private static Set<String> newWorkflowKeys(GlobalVariableView current, ChangeBody.Examined.Accepted accepted) {
 		Set<String> keys = keysOf(accepted.workflows());
 		keys.removeAll(keysOf(current.workflows()));
 		return keys;
 	}
 
-	/**
-	 * Asks for the use only when the change can break a reference, so that no other change needs the query. A workflow
-	 * limit with the same keys as the stored one is not new, also in another order.
-	 */
 	private UsingWorkflows brokenWorkflows(UserPrincipal sender, GlobalVariableView current,
 			ChangeBody.Examined.Accepted accepted) {
+		// Case-sensitive, as a reference is: a name with other capital letters breaks it too.
 		if (!accepted.name().equals(current.name()) || accepted.secret() != current.secret()) {
 			return use.workflowsUsing(sender, current.name(), Set.of());
 		}
@@ -144,7 +113,6 @@ final class GlobalVariableChangeService {
 		return UsingWorkflows.NONE;
 	}
 
-	/** @return a new set with the workflow keys of the workflow limit; empty for a global variable without one */
 	private static Set<String> keysOf(List<String> workflowLimit) {
 		return workflowLimit == null ? new HashSet<>() : new HashSet<>(workflowLimit);
 	}
@@ -153,6 +121,7 @@ final class GlobalVariableChangeService {
 			ChangeBody.Examined.Accepted accepted) {
 		GlobalVariableFields fields = new GlobalVariableFields(accepted.name(), accepted.value(),
 				accepted.description(), accepted.workflows(), accepted.secret(), accepted.addresses());
+		// The update examines the access and the revision number again, because an HTTP client can hold back its body.
 		return switch (variables.update(sender, current.key(), current.revision(), fields)) {
 			case UpdateResult.Updated updated -> new ChangeResult.Changed(updated.variable());
 			case UpdateResult.NameInUse _ -> new ChangeResult.Refused(GlobalVariableError.NAME_IN_USE);

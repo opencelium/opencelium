@@ -28,22 +28,6 @@ import io.opencelium.core.share.ShareService;
 import io.opencelium.core.variables.shared.GlobalVariableError;
 import io.opencelium.core.variables.store.GlobalVariableService;
 
-/**
- * The endpoints of the access of a global variable. Each makes 1 call of the share service, which holds the rules, with
- * the service of the global variables as the shared resource, and changes the result into a response. A session JWT is
- * sufficient, and the access level {@code admin} on the global variable is necessary.
- * <p>
- * The read and the change of 1 ACL entry have the same response, with the field {@code owner} with the username of the
- * owner, and the field {@code entries} with 1 item for each ACL entry. The response shows no user ID, and no name and no
- * value of the global variable. A key that no global variable has, and the key of a global variable that the OpenCelium
- * user has no access to, give the same response, the error {@code global-variable-not-found}. The methods catch no
- * exception: an access level that is too low leaves them as the refusal of the access control, and the access-denied
- * handler of the security chain answers it with the status code 403.
- * <p>
- * The change takes no header {@code If-Match}, because an ACL entry is no content of the global variable. The method
- * hands on the stream of the body, whatever its media type is, and the service reads it only after it examined the
- * access, so a body error does not show to an OpenCelium user without access.
- */
 @RestController
 @Tag(name = "Global variable access", description = "The ACL of a global variable: the access levels of other"
 		+ " OpenCelium users on it. The access levels are view, execute, edit, delete and admin, each with the rights of"
@@ -118,7 +102,6 @@ class GlobalVariableAccessController {
 		};
 	}
 
-	/** The body of the response. Each field is in the body, also {@code owner} when it is {@code null}. */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "GlobalVariableAccess", description = "The access of a global variable.")
 	record AccessResponse(@Schema(description = "The username of the owner, or null when the owner does not exist any"
@@ -137,10 +120,6 @@ class GlobalVariableAccessController {
 
 	}
 
-	/**
-	 * An ACL entry in the JSON form: {@code user} is only in the item of an entry for 1 OpenCelium user, and
-	 * {@code everyone} is only in the item of an entry for each OpenCelium user of the tenant.
-	 */
 	@Schema(name = "GlobalVariableAccessEntry", description = "An ACL entry: only the field user or only the field"
 			+ " everyone, and the field level.")
 	record EntryResponse(
@@ -162,7 +141,7 @@ class GlobalVariableAccessController {
 
 	}
 
-	/** The form of the body of a change of 1 ACL entry in the OpenAPI document; the share service reads the body. */
+	/** Only for the OpenAPI document: the share service reads the body. */
 	@Schema(name = "GlobalVariableAccessChange", description = "The change of 1 ACL entry.")
 	record AccessForm(
 			@Schema(description = "The username or the email of 1 OpenCelium user of the tenant.") String user,

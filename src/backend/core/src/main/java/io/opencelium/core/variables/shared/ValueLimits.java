@@ -6,14 +6,8 @@ import java.util.Optional;
 
 import io.opencelium.core.tenant.json.StoredJson;
 
-/**
- * The limits of the value of a global variable, which come from the form that the database keeps: the levels, each
- * number and each text that the database keeps as it is, and the character U+0000 in a key. {@link StoredJson} has the
- * rules of a number and of a text, next to the write that they protect.
- */
 final class ValueLimits {
 
-	/** The largest number of levels: the value is the first level, and each object and each list in it is 1 more. */
 	static final int MAX_LEVELS = 100;
 
 	private static final char NUL = '\0';
@@ -21,10 +15,6 @@ final class ValueLimits {
 	private ValueLimits() {
 	}
 
-	/**
-	 * @param value the JSON form of the value; {@code null} for a JSON {@code null}
-	 * @return the rule that the first incorrect part breaks, in the order of the body; nothing for a value in the limits
-	 */
 	static Optional<FieldProblem> firstProblem(Object value) {
 		return firstProblem(value, 1);
 	}
