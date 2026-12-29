@@ -93,6 +93,10 @@ public final class InvokerService implements SharedResource {
 	}
 
 	List<UploadResult> upload(UserPrincipal owner, Iterable<InvokerFile> files, boolean replace) {
+		if (replace) {
+			// Before the first file, so that core keeps no part of an upload that it refuses.
+			access.requireUnlockedSender(owner.userId());
+		}
 		long maxFileBytes = checks.maxFileBytes();
 		Set<String> writtenNameKeys = new HashSet<>();
 		List<UploadResult> results = new ArrayList<>();
@@ -216,12 +220,16 @@ public final class InvokerService implements SharedResource {
 	}
 
 	public OptionalLong revisionForEdit(UserPrincipal sender, String key) {
-		return findWithLevel(sender.userId(), key, AccessLevel.EDIT).stream()
-			.mapToLong(InvokerAccessRevision::revision)
-			.findFirst();
+		Optional<InvokerAccessRevision> found = findWithLevel(sender.userId(), key, AccessLevel.EDIT);
+		found.ifPresent(stored -> access.requireActiveSender(sender.userId(), stored.rule()));
+		return found.stream().mapToLong(InvokerAccessRevision::revision).findFirst();
 	}
 
 	public ReplaceResult replace(UserPrincipal sender, String key, long revision, Invoker model) {
+		// Again: the condition of the write examines the access level, but not a lock of the sender.
+		if (revisionForEdit(sender, key).isEmpty()) {
+			return new ReplaceResult.UnknownKey();
+		}
 		try {
 			String nameKey = InvokerNames.nameKey(model.name());
 			if (invokers.replaceWithAccess(sender.userId(), key, revision, model.name(), nameKey,
@@ -427,6 +435,7 @@ public final class InvokerService implements SharedResource {
 		Invoker model = checked.invoker();
 		InvokerDocument replacement = new InvokerDocument(stored.id(), owner.tenantId().value(), owner.userId(),
 				model.name(), nameKey, stored.revision() + 1, stored.acl(), InvokerStorageMapping.toDocument(model));
+		access.requireUnlockedSender(owner.userId());
 		if (!invokers.replace(replacement)) {
 			return Optional.empty();
 		}

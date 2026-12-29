@@ -56,12 +56,8 @@ class WorkflowEditController {
 	private static final String INVALID_WORKFLOW_TEXT = "invalid-workflow: the workflow has an error. The fields errors and"
 			+ " warnings name each error and each warning, the same as the check of the workflow with its key.";
 
-	private static final String DELETED_SENDER_TEXT = " An OpenCelium user who was deleted after its login, also the owner,"
-			+ " gets the answer to a request without a valid token.";
-
 	private static final String ACCESS_DENIED_TEXT = "access-denied: the OpenCelium user has an access level below edit on"
-			+ " the workflow. Or the OpenCelium user is not the owner, and it is locked, or its token has the role ADMIN"
-			+ " and the OpenCelium user does not have this role any more.";
+			+ " the workflow." + ApiDocs.INACTIVE_SENDER;
 
 	private static final String NOT_FOUND_TEXT = "workflow-not-found: no workflow has the key, or the OpenCelium user has no"
 			+ " access to it.";
@@ -115,7 +111,7 @@ class WorkflowEditController {
 					+ " OpenCelium user who is not the owner and who changes the order, or adds, changes or removes a node,"
 					+ " needs the access level execute on the connector and on the global variables of each node, also of a"
 					+ " node without a change. The response is the read form of the changed workflow, with the next revision"
-					+ " number in the header ETag. Core keeps the full change or nothing." + DELETED_SENDER_TEXT,
+					+ " number in the header ETag. Core keeps the full change or nothing." + ApiDocs.DELETED_SENDER,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The full workflow after the change, at most " + WorkflowBody.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -160,7 +156,7 @@ class WorkflowEditController {
 					+ " before it. Then it examines the full workflow with the same rules as"
 					+ " a change of the full workflow. The OpenCelium user needs the access level edit on the workflow. The"
 					+ " response is the read form of the changed workflow, with the next revision number in the header"
-					+ " ETag. Core keeps the change of all operations or nothing." + DELETED_SENDER_TEXT,
+					+ " ETag. Core keeps the change of all operations or nothing." + ApiDocs.DELETED_SENDER,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The JSON Patch: a list of at most " + JsonPatch.MAX_OPERATIONS + " operations, at most "
 							+ WorkflowBody.MAX_BYTES + " bytes.",

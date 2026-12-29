@@ -15,6 +15,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -29,7 +31,6 @@ import io.opencelium.common.invoker.Invoker;
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.core.auth.InUserLine;
 import io.opencelium.core.auth.UserPrincipal;
-import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
@@ -80,7 +81,7 @@ class InvokerEditController {
 	@PutMapping(KEY_PATH)
 	@io.swagger.v3.oas.annotations.Operation(summary = "Change an invoker",
 			description = "Replaces the invoker with the JSON form of the body. The response is the JSON form of the"
-					+ " changed invoker.",
+					+ " changed invoker." + ApiDocs.DELETED_SENDER,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The JSON form of the full invoker.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -99,7 +100,7 @@ class InvokerEditController {
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, InvokerApiDocs.CheckErrors.class })))
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
-			+ " edit on the invoker.")
+			+ " edit on the invoker." + ApiDocs.INACTIVE_SENDER)
 	@ApiResponse(responseCode = "404", description = "invoker-not-found: no invoker has the key, or the OpenCelium user"
 			+ " has no access level on it.")
 	@ApiResponse(responseCode = "409", description = "invoker-name-in-use: another invoker of the owner has the new"
@@ -129,7 +130,7 @@ class InvokerEditController {
 	@PutMapping(OPERATION_PATH)
 	@io.swagger.v3.oas.annotations.Operation(summary = "Change an operation of an invoker",
 			description = "Replaces 1 operation of the invoker with the JSON form of the body. The operation ID stays."
-					+ " The response is the JSON form of the changed operation.",
+					+ " The response is the JSON form of the changed operation." + ApiDocs.DELETED_SENDER,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The JSON form of the operation.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -149,7 +150,7 @@ class InvokerEditController {
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, InvokerApiDocs.CheckErrors.class })))
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
-			+ " edit on the invoker.")
+			+ " edit on the invoker." + ApiDocs.INACTIVE_SENDER)
 	@ApiResponse(responseCode = "404", description = "invoker-not-found: no invoker has the key, or the OpenCelium user"
 			+ " has no access level on it. operation-not-found: the invoker has no operation with the"
 			+ " operation ID.")
@@ -179,7 +180,7 @@ class InvokerEditController {
 	@io.swagger.v3.oas.annotations.Operation(summary = "Change some parts of an invoker",
 			description = "A JSON merge patch of the name, the description, the hint, the license and the tags. A field"
 					+ " with null removes the part, except the name. The response is the JSON form of the changed"
-					+ " invoker.",
+					+ " invoker." + ApiDocs.DELETED_SENDER,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The parts that change.",
 					content = { @Content(mediaType = InvokerApiDocs.MERGE_PATCH_JSON,
@@ -201,7 +202,7 @@ class InvokerEditController {
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, InvokerApiDocs.CheckErrors.class })))
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
-			+ " edit on the invoker.")
+			+ " edit on the invoker." + ApiDocs.INACTIVE_SENDER)
 	@ApiResponse(responseCode = "404", description = "invoker-not-found: no invoker has the key, or the OpenCelium user"
 			+ " has no access level on it.")
 	@ApiResponse(responseCode = "409", description = "invoker-name-in-use: another invoker of the owner has the new"
@@ -229,8 +230,8 @@ class InvokerEditController {
 		try {
 			return respond(change.run(), changed);
 		}
-		catch (ResourceAccessDeniedException refusal) {
-			// Not change-failed: the access-denied handler of the security chain answers this exception.
+		catch (AuthenticationException | AccessDeniedException refusal) {
+			// Not change-failed: the security chain answers these exceptions.
 			throw refusal;
 		}
 		catch (IOException | RuntimeException failure) {

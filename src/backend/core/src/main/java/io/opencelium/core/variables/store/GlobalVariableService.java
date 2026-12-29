@@ -117,11 +117,11 @@ public class GlobalVariableService implements SharedResource {
 	}
 
 	Optional<GlobalVariableView> read(UserPrincipal reader, String key) {
-		return readWithLevel(reader, key, AccessLevel.VIEW);
+		return findWithLevel(reader, key, AccessLevel.VIEW).map(stored -> viewFor(reader, stored));
 	}
 
 	public Optional<GlobalVariableView> readForChange(UserPrincipal sender, String key) {
-		return readWithLevel(sender, key, AccessLevel.EDIT);
+		return findForChange(sender, key).map(stored -> viewFor(sender, stored));
 	}
 
 	/**
@@ -130,6 +130,11 @@ public class GlobalVariableService implements SharedResource {
 	 * does not refuse a missing value for a global variable that was not secret.
 	 */
 	public UpdateResult update(UserPrincipal sender, String key, long revision, GlobalVariableFields fields) {
+		// Again, and before the new secret: an HTTP client can hold back its body, and the lock of the sender can come in
+		// the meantime. The condition of the update examines only the access level.
+		if (findForChange(sender, key).isEmpty()) {
+			return new UpdateResult.NotFound();
+		}
 		boolean hasNewSecret = fields.secret() && !fields.keepsSecret();
 		// The new secret comes before the update, and the replaced one goes after it: a failure in between must not
 		// leave a reference to a secret that is gone.
@@ -233,10 +238,20 @@ public class GlobalVariableService implements SharedResource {
 		return "global variable";
 	}
 
-	private Optional<GlobalVariableView> readWithLevel(UserPrincipal reader, String key, AccessLevel needed) {
-		return variables.findWithAccessByKey(reader.userId(), key)
-			.flatMap(stored -> access.require(reader.userId(), ruleOf(stored), needed)
-				.map(level -> viewOf(stored, usernameOf(stored.owner()), level)));
+	private Optional<GlobalVariableDocument> findForChange(UserPrincipal sender, String key) {
+		Optional<GlobalVariableDocument> found = findWithLevel(sender, key, AccessLevel.EDIT);
+		found.ifPresent(stored -> access.requireActiveSender(sender.userId(), ruleOf(stored)));
+		return found;
+	}
+
+	private Optional<GlobalVariableDocument> findWithLevel(UserPrincipal user, String key, AccessLevel needed) {
+		return variables.findWithAccessByKey(user.userId(), key)
+			.filter(stored -> access.require(user.userId(), ruleOf(stored), needed).isPresent());
+	}
+
+	private GlobalVariableView viewFor(UserPrincipal reader, GlobalVariableDocument stored) {
+		AccessLevel level = access.levelOf(reader.userId(), ruleOf(stored)).orElseThrow();
+		return viewOf(stored, usernameOf(stored.owner()), level);
 	}
 
 	private static boolean canUse(Optional<AccessLevel> level) {

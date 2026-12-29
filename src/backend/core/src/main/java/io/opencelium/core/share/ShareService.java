@@ -59,6 +59,8 @@ public final class ShareService {
 		if (stored.isEmpty()) {
 			return new ShareResult.NotFound();
 		}
+		// After the access: a locked sender without access must get the answer to an unknown key.
+		access.requireUnlockedSender(sender.userId());
 		Optional<AccessRequest> request = AccessRequest.read(body, resource.levels());
 		if (request.isEmpty()) {
 			return new ShareResult.Refused(ShareError.INVALID_ACCESS_REQUEST);
@@ -86,6 +88,8 @@ public final class ShareService {
 			if (stored.isEmpty()) {
 				return new ShareResult.NotFound();
 			}
+			// Again: an HTTP client can hold back its body, and the lock can come in the meantime.
+			access.requireUnlockedSender(sender.userId());
 			AccessRule rule = stored.get().rule();
 			if (isDone(rule, subject, level)) {
 				return new ShareResult.Shared(view(rule));

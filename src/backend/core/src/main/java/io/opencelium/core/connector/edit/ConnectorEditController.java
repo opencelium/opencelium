@@ -60,7 +60,8 @@ class ConnectorEditController {
 					+ " time limit its default, and the name cannot be null. The invoker, the values and the TLS"
 					+ " certificate check do not change here. A new time limit removes the result of the last test of"
 					+ " the connector and ends its connector session, which deletes the secrets of its kept values, and"
-					+ " a new name or description keeps both. The response is the read form of the changed connector.",
+					+ " a new name or description keeps both. The response is the read form of the changed connector."
+					+ ApiDocs.DELETED_SENDER,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The fields that change. The body has no other field.",
 					content = { @Content(mediaType = MERGE_PATCH_JSON,
@@ -82,7 +83,7 @@ class ConnectorEditController {
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, ConnectorErrors.class })))
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
-			+ " edit on the connector.")
+			+ " edit on the connector." + ApiDocs.INACTIVE_SENDER)
 	@ApiResponse(responseCode = "404", description = "connector-not-found: no connector has the key, or the"
 			+ " OpenCelium user has no access level on it.")
 	@ApiResponse(responseCode = "409", description = "connector-name-in-use: another connector of the owner has the new"
@@ -133,7 +134,7 @@ class ConnectorEditController {
 					+ " too, until 1 change of the values gave each of them. A change that turns the TLS certificate"
 					+ " check off writes 1 line to the application log. Each change removes the result of"
 					+ " the last test of the connector and ends its connector session, which deletes the secrets of its"
-					+ " kept values. The response is the read form of the changed connector.",
+					+ " kept values. The response is the read form of the changed connector." + ApiDocs.DELETED_SENDER,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The fields that change. The body has no other field.",
 					content = { @Content(mediaType = MERGE_PATCH_JSON,
@@ -162,7 +163,7 @@ class ConnectorEditController {
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, ConnectorErrors.class })))
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
-			+ " edit on the connector.")
+			+ " edit on the connector." + ApiDocs.INACTIVE_SENDER)
 	@ApiResponse(responseCode = "404", description = "connector-not-found: no connector has the key, or the"
 			+ " OpenCelium user has no access level on it. invoker-not-found: no invoker has the invoker key of the"
 			+ " connector, or the OpenCelium user has no access level view on it. The field keys has the invoker key.")

@@ -20,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -45,7 +46,7 @@ import io.opencelium.core.variables.store.GlobalVariableService;
 import io.opencelium.core.variables.use.UsingWorkflows;
 
 /**
- * The endpoints do not ask for the stored sender. Until its session JWT expires, the role {@code ADMIN} of a deleted,
+ * The delete does not ask for the stored sender. Until its session JWT expires, the role {@code ADMIN} of a deleted,
  * locked or demoted sender still counts, and so does an ACL entry for everyone. Only the move to a new owner takes the
  * other access from a deleted sender.
  */
@@ -83,7 +84,7 @@ class GlobalVariableEditController {
 					+ " owner, through an ACL entry of edit or higher, or through the permission rule tenant admin. The"
 					+ " response is the read form of the changed global variable, with " + FieldRules.SECRET_MASK
 					+ " as the value of a secret one, and with the next revision number in the header ETag. A request"
-					+ " that breaks a rule keeps nothing.",
+					+ " that breaks a rule keeps nothing." + ApiDocs.DELETED_SENDER,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The fields that change, 1 or more, at most " + BodyReader.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -105,7 +106,7 @@ class GlobalVariableEditController {
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, GlobalVariableErrors.class })))
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below edit"
-			+ " on the global variable.")
+			+ " on the global variable." + ApiDocs.INACTIVE_SENDER)
 	@ApiResponse(responseCode = "404", description = "global-variable-not-found: no global variable has the key, or the"
 			+ " OpenCelium user has no access level on it. workflow-not-found: a new workflow key of the field workflows is"
 			+ " not the key of a workflow, or the OpenCelium user has no access to the workflow. The response does not name"
@@ -138,7 +139,7 @@ class GlobalVariableEditController {
 		try {
 			return responseOf(changes.change(principal, key, IfMatch.of(ifMatch), mediaType, body));
 		}
-		catch (AccessDeniedException refused) {
+		catch (AuthenticationException | AccessDeniedException refused) {
 			throw refused;
 		}
 		catch (RuntimeException failure) {

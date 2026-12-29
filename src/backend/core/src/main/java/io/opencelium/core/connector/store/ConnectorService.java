@@ -28,6 +28,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.acl.AccessLevel;
+import io.opencelium.common.acl.AccessRule;
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
@@ -126,7 +127,7 @@ public final class ConnectorService implements SharedResource {
 	}
 
 	public Optional<ConnectorView> readForChange(UserPrincipal sender, String key) {
-		return findWithLevel(sender.userId(), key, AccessLevel.EDIT).map(this::viewOf);
+		return findForChange(sender, key).map(this::viewOf);
 	}
 
 	/**
@@ -135,6 +136,10 @@ public final class ConnectorService implements SharedResource {
 	 */
 	public FieldsChangeResult changeFields(UserPrincipal sender, String key, long revision, ConnectorFields fields,
 			int storedTimeoutSeconds) {
+		// Again: the condition of the write examines the access level, but not a lock of the sender.
+		if (findForChange(sender, key).isEmpty()) {
+			return new FieldsChangeResult.NotFound();
+		}
 		boolean testReset = fields.timeoutSeconds() != storedTimeoutSeconds;
 		try {
 			Optional<ConnectorDocument> before = connectors.updateFields(sender.userId(), key, revision, fields,
@@ -157,7 +162,7 @@ public final class ConnectorService implements SharedResource {
 	/** {@code proxy} is {@code null} when the stored proxy stays. */
 	public ValuesChangeResult changeValues(UserPrincipal sender, String key, long revision, Map<String, ?> body,
 			boolean tlsCertificateCheck, boolean acceptAddresses, ProxyChange proxy) {
-		Optional<ConnectorDocument> found = findWithLevel(sender.userId(), key, AccessLevel.EDIT);
+		Optional<ConnectorDocument> found = findForChange(sender, key);
 		if (found.isEmpty()) {
 			return new ValuesChangeResult.NotFound();
 		}
@@ -269,10 +274,19 @@ public final class ConnectorService implements SharedResource {
 		return stored.session() == null ? List.of() : stored.session().secretIds();
 	}
 
+	private Optional<ConnectorDocument> findForChange(UserPrincipal sender, String key) {
+		Optional<ConnectorDocument> found = findWithLevel(sender.userId(), key, AccessLevel.EDIT);
+		found.ifPresent(stored -> access.requireActiveSender(sender.userId(), ruleOf(stored)));
+		return found;
+	}
+
 	private Optional<ConnectorDocument> findWithLevel(String userId, String key, AccessLevel needed) {
 		return connectors.findWithAccessByKey(userId, key)
-			.filter(stored -> access.require(userId, StoredAclMapping.toRule(stored.owner(), stored.acl()), needed)
-				.isPresent());
+			.filter(stored -> access.require(userId, ruleOf(stored), needed).isPresent());
+	}
+
+	private static AccessRule ruleOf(ConnectorDocument stored) {
+		return StoredAclMapping.toRule(stored.owner(), stored.acl());
 	}
 
 	private DeleteExamination examineDelete(UserPrincipal sender, List<String> keys) {
@@ -469,6 +483,8 @@ public final class ConnectorService implements SharedResource {
 			if (proxy != null) {
 				changedProxy = storedProxyOf(proxy, storedProxySecretId(stored), sender.tenantId(), written);
 			}
+			// Again: a body can give many new secrets, and the lock can come while core writes them.
+			access.requireActiveSender(sender.userId(), ruleOf(stored));
 		}
 		catch (RuntimeException failure) {
 			try {
