@@ -178,7 +178,8 @@ public final class RunExecution {
 				if (!(node.items() instanceof String text)) {
 					throw notFoundInTheExamination(node.alias());
 				}
-				items.put(node.alias(), new ReadyItems(preparedOf(text, node.alias()), node.pathOfTheItems(), 1));
+				items.put(node.alias(), new ReadyItems(preparedOf(text, node.alias()), node.pathOfTheItems(),
+						node.concurrency()));
 			}
 			pauses.letOtherRunsWork();
 		}

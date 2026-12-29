@@ -21,6 +21,10 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 
 	private static final String ON_ERROR = "onError";
 
+	private static final String CONCURRENCY = "concurrency";
+
+	private static final int MAX_CONCURRENCY = 50;
+
 	@SuppressWarnings("unchecked")
 	static List<WorkflowNode> allIn(JobMessage message) {
 		return message.nodes()
@@ -65,6 +69,16 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 
 	String pathOfTheItems() {
 		return path() + "/" + ITEMS;
+	}
+
+	int concurrency() {
+		if (!fields.containsKey(CONCURRENCY)) {
+			return 1;
+		}
+		if (fields.get(CONCURRENCY) instanceof Integer rounds && rounds >= 1 && rounds <= MAX_CONCURRENCY) {
+			return rounds;
+		}
+		throw new IllegalStateException("The node " + alias + " has a concurrency that no save accepts.");
 	}
 
 	String path() {

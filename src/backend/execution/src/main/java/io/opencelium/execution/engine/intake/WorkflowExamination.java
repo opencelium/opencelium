@@ -115,8 +115,9 @@ final class WorkflowExamination {
 
 	private void examineNode(WorkflowNode node) {
 		NodeType type = node.type();
-		// Only for its exception: an onError that no save accepts is a defect and must fail the run.
+		// Only for their exceptions: a value that no save accepts is a defect and must fail the run.
 		node.onError();
+		node.concurrency();
 		examineParts(node, PlacedText.allIn(type, node.path(), node.fields()), false);
 		if (isComplete()) {
 			return;

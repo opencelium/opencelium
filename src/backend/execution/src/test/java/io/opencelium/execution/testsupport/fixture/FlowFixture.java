@@ -163,7 +163,17 @@ public final class FlowFixture {
 	 * look like one that waits, so wait for a step of this thread first.
 	 */
 	public void awaitTheRest() {
-		until(() -> isAtRest(run) && threads.stream().allMatch(FlowFixture::isAtRest), "each thread of the flow waits");
+		until(() -> isAtRest(run) && isEachThreadAtRest(), "each thread of the flow waits");
+	}
+
+	/** By the index, because a stream does not see a thread that another one makes during the look. */
+	private boolean isEachThreadAtRest() {
+		for (int i = 0; i < threads.size(); i++) {
+			if (!isAtRest(threads.get(i))) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/** A pause of the flow has no blocker, so it is no wait. */

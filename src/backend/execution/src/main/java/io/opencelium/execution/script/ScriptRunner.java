@@ -33,12 +33,12 @@ public final class ScriptRunner {
 
 	private final RunStop stop;
 
-	/** Only {@link #prepare} changes it, and the run must call that method before its branches start. */
+	/** Only {@link #prepare} changes it, and the run must call that method before its flow starts. */
 	private final Map<ScriptKey, PreparedScript> kept = new HashMap<>();
 
 	private long keptBytes;
 
-	/** A script that the run does not keep can be large, so only 1 branch at a time has one. */
+	/** A script that the run does not keep can be large, so only 1 branch or round at a time has one. */
 	private final Lock scriptThatIsNotKept = new ReentrantLock();
 
 	public ScriptRunner(RunScriptEngine engine, ScriptLimits limits, ZoneId timeZone, RunStop stop) {
@@ -77,8 +77,8 @@ public final class ScriptRunner {
 		}
 		scriptThatIsNotKept.lock();
 		try {
-			// Without this look, each waiting branch of a stopped run would still use the script engine for a
-			// preparation.
+			// Without this look, each waiting branch or round of a stopped run would still use the script engine for
+			// a preparation.
 			refuseAfterTheStop();
 			ScriptPreparation preparation = engine.prepare(code, names, limits, WaitBudget.withoutALimit());
 			refuseAfterTheStop();

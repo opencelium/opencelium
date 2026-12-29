@@ -12,18 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WLO-03, WLO-06, WLO-07, for `round` in an error. **Status:** done
 
 ## Task 3: feat(execution): open more than 1 round of a loop at a time
-- **Criteria:** WLO-02, and WLO-06 for an open request in another round
-- **Read:** plan: Approach, Test strategy (the orders), Risks; engine document: 8, 13; architecture: decision 72
-- **Function:** `concurrency` of a LOOP gives the number of rounds that are open together. An error or a stop in 1 round starts no new round, and the LOOP waits for each open request.
-- **Tests:** `FlowOpenRoundsTest`, `FlowLoopTest`, `OpenNodesTest`, `FlowPauseTest`, `RunLoopsTest`, `RunPreparationTest` (unit); `RunLoopIntegrationTest` (full application)
-- **Hand test:**
-  1. Let the test server give 6 tickets and wait 3 seconds before each answer to a `POST` request.
-  2. Start the workflow without `concurrency`, and read the times of the run.
-  3. Set `concurrency` 3 and start the workflow again.
-  4. The first run needs approximately 18 seconds, and the second run needs approximately 6 seconds.
-- **Size:** approximately 250 lines
-- **Depends on:** task 2
-- **Status:** in work
+- **Criteria:** WLO-02, and WLO-06 for an open request in another round. **Status:** done
 
 ## Task 4: feat(execution): use a script as the items of a loop
 - **Criteria:** WLO-04 and WLO-05, for a script as `items`
