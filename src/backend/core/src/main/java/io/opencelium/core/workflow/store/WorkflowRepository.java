@@ -99,11 +99,22 @@ class WorkflowRepository implements MovableResources {
 	}
 
 	Optional<WorkflowTriggerFacts> findTriggerFactsWithAccessByKey(String userId, String key) {
-		return documents
-			.findFields(WorkflowDocument.class, withAccess(userId, key), Sort.unsorted(), WorkflowTriggerFacts.fields())
+		return triggerFactsMatching(withAccess(userId, key)).stream().findFirst();
+	}
+
+	List<WorkflowTriggerFacts> findListedTriggerFacts(String userId) {
+		return triggerFactsMatching(access.listCondition(userId));
+	}
+
+	List<WorkflowTriggerFacts> findTriggerFactsWithAccess(String userId) {
+		return triggerFactsMatching(access.accessCondition(userId));
+	}
+
+	private List<WorkflowTriggerFacts> triggerFactsMatching(Criteria condition) {
+		return documents.findFields(WorkflowDocument.class, condition, Sort.unsorted(), WorkflowTriggerFacts.fields())
 			.stream()
-			.findFirst()
-			.map(WorkflowTriggerFacts::of);
+			.map(WorkflowTriggerFacts::of)
+			.toList();
 	}
 
 	/** Each access level matches, also {@code view}: the caller must examine the level that it needs. */

@@ -1,6 +1,7 @@
 package io.opencelium.core.workflow.settings;
 
 import java.time.ZoneId;
+import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
 
@@ -44,8 +45,10 @@ public class AppliedSettingsService {
 				secondStart(choices.secondStart()), fullLog(choices.fullLog(), admin));
 	}
 
-	public String timeZone(@Nullable String choice) {
-		return timeZone(choice, timeZoneOfTenant());
+	/** For many workflows, call this only 1 time: each call reads the setting of the tenant from the database. */
+	public Function<@Nullable String, String> timeZones() {
+		String ofTenant = timeZoneOfTenant();
+		return choice -> timeZone(choice, ofTenant);
 	}
 
 	private @Nullable String timeZoneOfTenant() {

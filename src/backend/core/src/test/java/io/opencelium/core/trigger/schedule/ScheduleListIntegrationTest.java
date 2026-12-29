@@ -32,10 +32,12 @@ import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.ScheduleRequests;
+import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -97,6 +99,19 @@ class ScheduleListIntegrationTest {
 		assertThat(list).as("the list").containsExactly(read(editor, off), read(editor, on));
 		assertThat(list.getFirst()).containsEntry("nextRunAt", null).containsEntry("access", "admin");
 		assertThat(list.getLast()).containsEntry("nextRunAt", "2030-01-03T01:30:00Z").containsEntry("access", "edit");
+	}
+
+	@Test
+	void listShowsTheTimeZoneOfTheTenantOnlyWhenTheWorkflowHasNoChoice() {
+		SettingsRequests.set(mvc, "workflows.time-zone", "\"Asia/Tashkent\"");
+		LoggedInUser owner = aMember();
+		make(owner, aWorkflowOf(owner, "Close tickets"), "Each night", true);
+		make(owner, aWorkflowOf(owner, "Sync tickets", "{}"), "Each night", true);
+
+		assertThat(listOf(owner)).as("the list")
+			.extracting(entry -> entry.get("timeZone"), entry -> entry.get("nextRunAt"))
+			.containsExactly(tuple("Europe/Berlin", "2030-01-03T01:30:00Z"),
+					tuple("Asia/Tashkent", "2030-01-02T21:30:00Z"));
 	}
 
 	@ParameterizedTest(name = "for everyone: {0}")
@@ -223,9 +238,11 @@ class ScheduleListIntegrationTest {
 	}
 
 	private String aWorkflowOf(LoggedInUser owner, String name) {
-		String workflow = WorkflowFixture.withSettings("{ \"timeZone\": \"Europe/Berlin\" }")
-			.put("name", name)
-			.toString();
+		return aWorkflowOf(owner, name, "{ \"timeZone\": \"Europe/Berlin\" }");
+	}
+
+	private String aWorkflowOf(LoggedInUser owner, String name, String settings) {
+		String workflow = WorkflowFixture.withSettings(settings).put("name", name).toString();
 		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(), workflow));
 	}
 

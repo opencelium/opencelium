@@ -67,7 +67,7 @@ The names are assumptions (assumption). The body of a make:
 - `failedInSequence` is the number of its failed runs after its last completed run (assumption). Core examines only the newest 100 runs, so 100 means 100 or more (assumption).
 - `access` is the access level of the sender on the workflow.
 
-The list gives this form, without pages. `workflow=4d1e90` gives the schedules of 1 workflow, and `all=true` works as for the workflows. The order is by workflow name, schedule name and schedule key (assumption).
+The list gives this form, without pages. `workflow=4d1e90` gives the schedules of 1 workflow, and `all=true` works as for the workflows. With the 2 parameters together, the list gives only the schedules of that workflow (assumption). The order is by workflow name, schedule name and schedule key, and the 2 names are not case-sensitive (assumption).
 
 **The start.** At each time of a schedule that is on, core starts 1 run as in the workflows-run-limits spec.
 
