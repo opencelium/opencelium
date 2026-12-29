@@ -15,22 +15,12 @@ import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.common.acl.AccessLevel;
 
-/**
- * The body of a change of 1 ACL entry: 1 JSON object with exactly 2 fields, {@code level} and 1 of {@code user} and
- * {@code everyone}. Any other body is no access request, also a body with a repeated field, with text after the JSON
- * value, or with an access level that is in upper case or that the resource does not accept.
- *
- * @param user  the username or the email; {@code null} for a request for each OpenCelium user of the tenant
- * @param level empty for {@code none}, which removes the ACL entry
- */
 record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level) {
 
-	/**
-	 * The limit keeps a body of any length from filling the memory. A body with a username or an email is far smaller.
-	 */
+	/** The limit keeps a body of any length from filling the memory. */
 	static final int MAX_BODY_BYTES = 16 * 1024;
 
-	/** So an entry for each OpenCelium user never gives the access to the ACL entries, which needs {@code admin}. */
+	/** With {@code admin}, each OpenCelium user of the tenant could change the ACL entries. */
 	static final AccessLevel HIGHEST_EVERYONE_LEVEL = AccessLevel.DELETE;
 
 	private static final String USER = "user";
@@ -70,11 +60,6 @@ record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level)
 
 	}
 
-	/**
-	 * @throws IllegalArgumentException when the request names both a user and each OpenCelium user, or neither of them,
-	 *                                  when the user is empty, or when the access level for each OpenCelium user is
-	 *                                  above {@code delete}; the reader refuses the same requests
-	 */
 	AccessRequest {
 		Objects.requireNonNull(level, "level");
 		if (everyone == (user != null)) {
@@ -90,7 +75,6 @@ record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level)
 		}
 	}
 
-	/** @return empty when the body is no access request, also when it is longer than {@value #MAX_BODY_BYTES} bytes */
 	static Optional<AccessRequest> read(InputStream body, Set<AccessLevel> accepted) throws IOException {
 		byte[] json = body.readNBytes(MAX_BODY_BYTES + 1);
 		if (json.length > MAX_BODY_BYTES) {
@@ -115,10 +99,6 @@ record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level)
 		return LevelText.of(level.stringValue(), accepted).flatMap(text -> subjectOf(body, text.level));
 	}
 
-	/**
-	 * The body has 2 fields, and 1 of them is the field {@code level}, so the other field is the subject or the body is
-	 * no request.
-	 */
 	private static Optional<AccessRequest> subjectOf(JsonNode body, Optional<AccessLevel> level) {
 		JsonNode user = body.get(USER);
 		if (user != null) {
@@ -134,12 +114,11 @@ record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level)
 		return level.isEmpty() || HIGHEST_EVERYONE_LEVEL.contains(level.get());
 	}
 
-	/** @throws IllegalArgumentException when the level is {@code admin} */
 	static AccessRequest ofEveryone(Optional<AccessLevel> level) {
 		return new AccessRequest(null, true, level);
 	}
 
-	/** Without the username or the email: a log line can show the text of a record. */
+	/** Without the username or the email: a log line can show this text. */
 	@Override
 	public String toString() {
 		return "AccessRequest[everyone=" + everyone + ", level=" + level + "]";

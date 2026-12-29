@@ -2,11 +2,7 @@ package io.opencelium.core.authz;
 
 import org.springframework.security.core.AuthenticationException;
 
-/**
- * The session JWT of a request is valid, but the current tenant has no OpenCelium user with its user ID any more, for
- * example because the user was deleted after its login. It is an authentication error of Spring Security, so the
- * security filter chain answers the request as a request without a valid token.
- */
+/** An authentication error, so that a deleted sender gets the answer to an invalid token and not a 403. */
 final class UnknownSenderException extends AuthenticationException {
 
 	UnknownSenderException() {

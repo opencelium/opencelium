@@ -29,46 +29,33 @@ import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 
-/**
- * Makes the clean copy of an uploaded image. The content gives the format, so a JPEG with the media type
- * {@code image/png} is valid. The copy is a new PNG with only the pixels, so no metadata of the upload stays in it.
- * <p>
- * A small file can make core decode a very large image. So the limits are examined with the header of the file before a
- * decode, and with the size that the decoder gives: the size that counts is the size that the decoder reads, whatever
- * another reader of the file finds.
- */
 @Component
 public final class IconImages {
 
-	/** For the width and for the height. */
 	public static final int MAX_UPLOAD_PIXELS = 4096;
 
 	/**
-	 * Each scan of a progressive file is 1 more pass of the decoder over the whole image, and a small file can hold
-	 * many scans. A colour image of 4096 × 4096 pixels takes the decoder about 1.3 s of processor time with 30 scans
-	 * and about 4.4 s with 100 scans. A normal progressive file has about 10 scans.
+	 * Each scan is 1 more pass of the decoder: at 4096 × 4096 pixels, 30 scans take about 1.3 s of processor time and
+	 * 100 scans about 4.4 s. A normal progressive file has about 10.
 	 */
 	public static final int MAX_JPEG_SCANS = 30;
 
-	/** For the width and for the height. */
 	static final int ICON_PIXELS = 256;
 
 	/**
-	 * For the long side. A full raster of 4096 × 4096 pixels is 48 MB or more, so the decoder reads only each n-th
-	 * pixel of each n-th row of a larger image. The decoded long side is then at least 512 pixels, so the fit to
-	 * {@value #ICON_PIXELS} pixels shrinks it by a factor of 2 or more.
+	 * A full raster of 4096 × 4096 pixels needs 48 MB or more. With this limit, the decoded long side is at least 512
+	 * pixels, so the fit still shrinks it by a factor of 2 or more.
 	 */
 	static final int MAX_DECODED_PIXELS = 1023;
 
 	/**
-	 * For a JPEG file with more than 1 scan, the decoder keeps the coefficients of the whole image in native memory:
-	 * about 96 MB at 4096 × 4096 pixels, also for a very small file. Source subsampling does not limit this memory.
+	 * For a JPEG file with several scans, the decoder keeps about 96 MB in native memory at 4096 × 4096 pixels, also
+	 * for a very small file, and the subsampling does not limit this memory.
 	 */
 	static final int MAX_PARALLEL_DECODES = 2;
 
 	static final Duration MAX_DECODE_WAIT = Duration.ofSeconds(5);
 
-	/** 128 bits of the SHA-256 hash, which are 22 characters of base64url. */
 	private static final int FINGERPRINT_BYTES = 16;
 
 	private static final Log log = LogFactory.getLog(IconImages.class);
@@ -77,7 +64,6 @@ public final class IconImages {
 
 	private final Duration decodeWait;
 
-	/** The semaphore is fair, so that no later upload takes the place of an upload that waits longer. */
 	IconImages() {
 		this(new Semaphore(MAX_PARALLEL_DECODES, true), MAX_DECODE_WAIT);
 	}
@@ -87,12 +73,7 @@ public final class IconImages {
 		this.decodeWait = decodeWait;
 	}
 
-	/**
-	 * The checks of the header come before the wait for a decode place, so a refusal of the header never waits.
-	 *
-	 * @param upload    the body of the request; the caller limits its size
-	 * @param mediaType the header {@code Content-Type} of the request, or {@code null} without the header
-	 */
+	/** The checks of the header come before the wait for a place, so that a refusal never waits. */
 	public CleanCopy cleanCopy(byte[] upload, String mediaType) {
 		if (!isPngOrJpeg(mediaType)) {
 			return new CleanCopy.NotSupported();
@@ -129,10 +110,6 @@ public final class IconImages {
 		}
 	}
 
-	/**
-	 * Only the decode holds a place. The fit and the encode work on the raster in the Java heap, which the subsampling
-	 * keeps small.
-	 */
 	private Decoded decodeInAPlace(byte[] upload, ImageHeader.Format format) {
 		if (!takeDecodePlace()) {
 			return new Decoded.Busy();
@@ -145,10 +122,6 @@ public final class IconImages {
 		}
 	}
 
-	/**
-	 * An interrupted thread keeps its interrupt flag and gets no place, because a thread that must stop does not start
-	 * a decode.
-	 */
 	private boolean takeDecodePlace() {
 		try {
 			return decodePlaces.tryAcquire(decodeWait.toNanos(), TimeUnit.NANOSECONDS);
@@ -160,15 +133,14 @@ public final class IconImages {
 	}
 
 	/**
-	 * The signature of the file picks the reader. A selection by the image I/O of the JDK would also read a GIF, a BMP
-	 * or a TIFF file. The reader ignores the metadata, so it inflates no text chunk and no colour profile of a PNG
-	 * file. The stream is in memory, because the default streams keep a cache in a temporary file. The log line holds
-	 * only the class of the exception, because the image is the picture of a person.
+	 * The signature picks the reader: the image I/O of the JDK would also take a GIF or a TIFF file. The reader ignores
+	 * the metadata, so it inflates no text chunk. The default stream would write a temporary file.
 	 */
 	private static Decoded decode(byte[] upload, ImageHeader.Format format) {
 		ImageReader reader = ImageIO.getImageReadersByFormatName(format.readerName()).next();
 		try (ImageInputStream input = new MemoryCacheImageInputStream(new ByteArrayInputStream(upload))) {
 			reader.setInput(input, true, true);
+			// The size that the decoder reads counts: another reader of the file can find another size.
 			int width = reader.getWidth(0);
 			int height = reader.getHeight(0);
 			if (width > MAX_UPLOAD_PIXELS || height > MAX_UPLOAD_PIXELS) {
@@ -180,6 +152,7 @@ public final class IconImages {
 			return new Decoded.Image(reader.read(0, parameters));
 		}
 		catch (IOException | RuntimeException refused) {
+			// Only the class: the text of the exception can show a part of the picture of a person.
 			log.warn("The decoder refused an uploaded image with an exception of the class "
 					+ refused.getClass().getName() + ".");
 			return new Decoded.Refused();
@@ -199,9 +172,8 @@ public final class IconImages {
 	}
 
 	/**
-	 * The new image is in sRGB with an alpha channel, so that a transparent area stays transparent and the colour
-	 * profile of the upload is gone. A larger image shrinks by up to half of its size in each step, because 1 step by a
-	 * large factor skips pixels and gives a rough image.
+	 * The new image has no colour profile. It shrinks in steps, because 1 large step skips pixels and gives a rough
+	 * image.
 	 */
 	private static BufferedImage fit(BufferedImage image) {
 		int width = image.getWidth();
@@ -234,7 +206,7 @@ public final class IconImages {
 		return target;
 	}
 
-	/** The stream is in memory, because the default stream keeps a cache in a temporary file. */
+	/** The default stream would write the picture of a person into a temporary file. */
 	private static byte[] encodePng(BufferedImage image) {
 		ByteArrayOutputStream file = new ByteArrayOutputStream();
 		try (ImageOutputStream output = new MemoryCacheImageOutputStream(file)) {
@@ -248,9 +220,7 @@ public final class IconImages {
 		return file.toByteArray();
 	}
 
-	/**
-	 * The fingerprint is no proof of anything and uses no key: it only tells a changed icon from an unchanged one.
-	 */
+	/** No proof of anything: it only tells a changed icon from an unchanged one. */
 	private static String fingerprintOf(byte[] png) {
 		try {
 			byte[] hash = MessageDigest.getInstance("SHA-256").digest(png);

@@ -4,24 +4,19 @@ import java.util.List;
 
 import io.opencelium.common.acl.AccessLevel;
 
-/**
- * The owner and the ACL entries of a resource as an OpenCelium user sees them: with usernames, and with no user ID. The
- * text of the value shows no username, because a log line can show it and a username can be an email.
- *
- * @param owner {@code null} when no user of the current tenant has the ID of the owner
- */
+/** @param owner {@code null} when no OpenCelium user of the tenant has the ID of the owner */
 public record AccessView(String owner, List<Entry> entries) {
 
 	public AccessView {
 		entries = List.copyOf(entries);
 	}
 
+	/** Without a username: a log line can show this text, and a username can be an email. */
 	@Override
 	public String toString() {
 		return "AccessView[entries=" + entries.size() + "]";
 	}
 
-	/** @param user the current username; {@code null} for an entry for each OpenCelium user of the tenant */
 	public record Entry(String user, boolean everyone, AccessLevel level) {
 
 		public Entry {

@@ -18,18 +18,7 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 
-/**
- * Runs each request for its tenant: the rest of the filter chain and the handler run through the tenant runner. The
- * filter comes right after the security filter chain, so that the login of the request is known.
- * <ul>
- * <li>self-host: each request runs for {@link TenantId#SELF_HOST}, with or without a login. The installation has 1
- * tenant, so the filter does not read the principal.</li>
- * <li>cloud: a request with a login runs for the tenant that its principal names ({@link TenantPrincipal}). A request
- * without a login runs without a tenant, and each use of a tenant document in it stops. A principal that names a
- * reserved tenant stops the request with the refusal of the tenant runner.</li>
- * </ul>
- * The filter reads no header, no parameter and no body: a client could name each tenant there.
- */
+/** Must come right after the security filter chain, because it needs the login of the request. */
 @Component
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 final class TenantRequestFilter extends OncePerRequestFilter implements Ordered {

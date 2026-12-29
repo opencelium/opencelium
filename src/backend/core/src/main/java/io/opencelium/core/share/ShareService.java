@@ -20,38 +20,16 @@ import io.opencelium.common.acl.AclEntry;
 import io.opencelium.common.acl.AclSubject;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
-import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.config.TerminalText;
 import io.opencelium.core.user.UserIdMatch;
 import io.opencelium.core.user.UsernameLookup;
 
-/**
- * The read and the change of the ACL entries of a resource, for an OpenCelium user with the access level {@code admin}.
- * <p>
- * A share examines the request in this order, so that a sender without access learns nothing about the key or the body:
- * <ol>
- * <li>The sender. A sender that was deleted after its login gets the same answer for each key, so the answer does not
- * show whether a resource has the key.</li>
- * <li>The key and the access level of the sender. An unknown key and a resource without an access level give the same
- * result, and the service reads no byte of the body before this step is over.</li>
- * <li>The form of the body, then the OpenCelium user that it names, then the owner: no ACL entry names the owner, also
- * not for the level {@code none}.</li>
- * </ol>
- * The write then runs in rounds. Each round reads the stored list and examines the access level of the sender again.
- * The conditional replace matches only while the stored list is still the list of the read and the sender still has
- * {@code admin}. The database changes 1 document atomically, so of 2 writes that read the same list only 1 matches, and
- * no transaction is necessary.
- */
 @Service
 public final class ShareService {
 
 	private static final Log log = LogFactory.getLog(ShareService.class);
 
-	/**
-	 * A round loses only to a write that changed the list, so the bound is far above the number of writers that meet in
-	 * practice.
-	 */
 	private static final int MAX_ENTRY_TRIES = 10;
 
 	private static final String GONE_USERNAME = "(no longer a user)";
@@ -65,23 +43,14 @@ public final class ShareService {
 		this.access = access;
 	}
 
-	/**
-	 * @return empty when no resource has the key and when the sender has no access to the resource
-	 * @throws ResourceAccessDeniedException when the access level of the sender is below {@code admin}
-	 * @throws org.springframework.security.core.AuthenticationException when the sender was deleted after its login,
-	 *                                                                   the same for each key
-	 */
 	public Optional<AccessView> read(SharedResource resource, UserPrincipal sender, String key) {
 		access.requireStoredSender(sender.userId());
 		return resource.readAcl(sender, key).map(stored -> view(stored.rule()));
 	}
 
 	/**
-	 * @param body read only when the sender has the access level {@code admin}
-	 * @throws ResourceAccessDeniedException when the access level of the sender is below {@code admin}
-	 * @throws org.springframework.security.core.AuthenticationException when the sender was deleted after its login,
-	 *                                                                   the same for each key
-	 * @throws IllegalStateException when each of {@value #MAX_ENTRY_TRIES} tries met another write of the list
+	 * The order of the checks is a security rule: the sender, then the access to the key, and only then the body. A
+	 * sender without access must learn nothing about the key or the body.
 	 */
 	public ShareResult share(SharedResource resource, UserPrincipal sender, String key, InputStream body)
 			throws IOException {
@@ -106,7 +75,10 @@ public final class ShareService {
 		};
 	}
 
-	/** @param level empty to remove the entry */
+	/**
+	 * The replace matches only while the stored list is the list of the read and the sender still has {@code admin}, so
+	 * of 2 parallel writes only 1 matches, and no transaction is necessary.
+	 */
 	private ShareResult write(SharedResource resource, UserPrincipal sender, String key, AclSubject subject,
 			Optional<AccessLevel> level) {
 		for (int attempt = 1; attempt <= MAX_ENTRY_TRIES; attempt++) {
@@ -137,10 +109,6 @@ public final class ShareService {
 		return rule.entries().stream().noneMatch(entry -> subject.equals(entry.subject()));
 	}
 
-	/**
-	 * An entry for an OpenCelium user that the current tenant has no longer is left out, because it has no username to
-	 * show.
-	 */
 	private AccessView view(AccessRule rule) {
 		Set<String> userIds = new HashSet<>();
 		userIds.add(rule.owner());
@@ -166,8 +134,8 @@ public final class ShareService {
 	}
 
 	/**
-	 * The usernames can come from an IdP or a directory, so a control character in a username must not break the line
-	 * or forge another one. The line has no user ID, and it has no email unless the email is the username.
+	 * The line holds no user ID. A username can come from an IdP or a directory, so a control character in it must not
+	 * forge another line.
 	 */
 	private void logChange(SharedResource resource, UserPrincipal sender, String key, AclSubject subject,
 			Optional<AccessLevel> level) {

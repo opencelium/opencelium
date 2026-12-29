@@ -5,13 +5,8 @@ import org.springframework.security.core.Authentication;
 import io.opencelium.core.config.DeploymentMode;
 
 /**
- * The permission rule for the settings of the whole installation. In the self-host mode an OpenCelium user with the
- * role {@code ADMIN} passes it. In the cloud mode no OpenCelium user passes it, because a change would apply to each
- * tenant of the installation.
- * <p>
- * A setting can give the role {@code ADMIN} to a new login, for example with the role map of an LDAP directory. Thus an
- * admin that was deleted, was locked or lost its role after its login must not pass the rule until its session JWT
- * expires, and the rule reads the stored sender ({@link StoredAdmin}).
+ * In the cloud mode nobody passes, because a change would apply to each tenant. The rule reads the stored sender: a
+ * deleted or a locked admin must not pass until its session JWT expires.
  */
 public final class InstallationAdmin {
 
@@ -21,10 +16,6 @@ public final class InstallationAdmin {
 		this.admin = new StoredAdmin(deploymentMode, senders);
 	}
 
-	/**
-	 * @throws UnknownSenderException when the mode is self-host, the login is authenticated, and the current tenant has
-	 *                                no OpenCelium user with its user ID, whatever roles the session JWT holds
-	 */
 	public boolean check(Authentication authentication) {
 		return admin.check(authentication);
 	}

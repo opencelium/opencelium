@@ -9,10 +9,6 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.OpenCeliumProperties;
 
-/**
- * The authentication gives each role of the user as an authority. The permission rules here read the authorities, so no
- * security filter and no feature examines a role.
- */
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
 class AuthzConfig {

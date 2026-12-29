@@ -12,10 +12,6 @@ import io.opencelium.core.settings.SettingList.TextCount;
 import io.opencelium.core.settings.SettingOwner;
 import io.opencelium.core.settings.SettingType;
 
-/**
- * The global proxy of a tenant, as a list with at most 1 item. The proxy password belongs to the proxy URL: a change
- * with a new proxy URL must give it again.
- */
 @Configuration(proxyBeanMethods = false)
 class ProxyConfig {
 
@@ -31,6 +27,7 @@ class ProxyConfig {
 
 	private static final int MAX_NO_PROXY_HOSTS = 100;
 
+	/** The proxy password belongs to the proxy URL: a change with a new proxy URL must give it again. */
 	@Bean
 	SettingDefinition proxyServersSetting() {
 		SettingList proxy = new SettingList(List.of(new ItemField(ID, SettingType.TEXT, null, 1, 40),

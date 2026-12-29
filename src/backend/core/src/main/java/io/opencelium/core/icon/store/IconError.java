@@ -6,15 +6,12 @@ import org.springframework.http.ResponseEntity;
 
 import io.opencelium.core.icon.image.IconImages;
 
-/**
- * The text of an error is fixed, so a response never repeats a value of the request. A refused permission has no
- * constant here: the access-denied handler of the security chain writes its response.
- */
+/** The texts are fixed: a response must not repeat a value of the request. */
 enum IconError {
 
 	/**
-	 * The kind is unknown, the subject does not exist in the current tenant, the OpenCelium user has no access to the
-	 * subject, or the subject has no icon. The 4 cases give 1 response, so that it does not show that a subject exists.
+	 * 1 response for an unknown kind, an unknown subject, no access and no icon: it must not show that a subject
+	 * exists.
 	 */
 	ICON_NOT_FOUND(HttpStatus.NOT_FOUND, "icon-not-found", "The subject has no icon for this OpenCelium user."),
 
@@ -45,7 +42,7 @@ enum IconError {
 		this.detail = detail;
 	}
 
-	/** The response with a new problem detail: a problem detail is mutable, so no response shares one. */
+	/** A problem detail is mutable, so each response gets its own. */
 	ResponseEntity<ProblemDetail> response() {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
 		problem.setProperty(CODE_FIELD, code);

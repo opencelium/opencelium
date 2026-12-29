@@ -11,9 +11,8 @@ import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.icon.SubjectIconService;
 
 /**
- * This service uses only the repository of the icons. The icons service of the endpoint uses the access implementation
- * of each kind, and an access implementation uses the feature of its kind. That feature uses this service, so a use of
- * the icons service would make a cycle of beans, and core would not start.
+ * Uses the repository and not the icon service: the icon service needs the access of each kind, whose feature uses this
+ * service, so the beans would make a cycle.
  */
 @Service
 final class StoredSubjectIconService implements SubjectIconService {

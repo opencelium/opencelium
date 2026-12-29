@@ -3,10 +3,6 @@ package io.opencelium.core.share.move;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
-/**
- * The rule for a resource name that its owner uses already: the name gets {@code _} and a number, for example
- * {@code GitHub_2}.
- */
 public final class NumberedNames {
 
 	private static final int FIRST_NUMBER = 2;
@@ -15,19 +11,12 @@ public final class NumberedNames {
 
 	private final UnaryOperator<String> nameKeyOf;
 
-	/**
-	 * @param maxLength in Unicode code points
-	 * @param nameKeyOf gives the form in which the names of 1 owner differ
-	 */
 	public NumberedNames(int maxLength, UnaryOperator<String> nameKeyOf) {
 		this.maxLength = maxLength;
 		this.nameKeyOf = nameKeyOf;
 	}
 
-	/**
-	 * The result is free at the time of the lookup only: the unique index of the owner refuses it when another write
-	 * takes it first.
-	 */
+	/** The name is free at this moment only: the unique index of the owner decides. */
 	public String lowestFree(String name, Predicate<String> nameKeyInUse) {
 		int number = FIRST_NUMBER;
 		String numbered = numbered(name, number);
@@ -38,7 +27,6 @@ public final class NumberedNames {
 		return numbered;
 	}
 
-	/** A name that is too long is cut, and the number stays whole. */
 	String numbered(String name, int number) {
 		String suffix = "_" + number;
 		int room = maxLength - suffix.length();

@@ -6,10 +6,6 @@ import org.springframework.data.mongodb.core.mapping.Document;
 import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.tenant.TenantDocument;
 
-/**
- * The ID holds the kind and the subject, for example {@code users:6f1c2a}, so that each subject has 1 icon at most and
- * no index is necessary. The PNG is the clean copy that core made, never the upload.
- */
 @Document(IconDocument.COLLECTION)
 record IconDocument(@Id String id, String tenantId, byte[] png, String fingerprint) implements TenantDocument {
 
