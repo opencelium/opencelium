@@ -9,7 +9,9 @@ import java.util.Objects;
 import java.util.Set;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
+import org.jspecify.annotations.Nullable;
 
+import io.opencelium.common.connector.ConnectorLimits;
 import io.opencelium.core.connector.shared.ConnectorView;
 import io.opencelium.core.connector.shared.FieldError;
 import io.opencelium.core.connector.shared.FieldProblem;
@@ -52,7 +54,12 @@ record FieldsChangeBody(Map<String, ?> fields) {
 
 	sealed interface Examined {
 
-		record Accepted(String name, String description, int timeoutSeconds) implements Examined {
+		record Accepted(String name, String description, int timeoutSeconds, @Nullable ConnectorLimits limits)
+				implements Examined {
+
+			Accepted(String name, String description, int timeoutSeconds) {
+				this(name, description, timeoutSeconds, null);
+			}
 
 		}
 

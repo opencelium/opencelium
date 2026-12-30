@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
+
+import io.opencelium.common.connector.ConnectorLimits;
 import io.opencelium.core.connector.shared.ConnectorProxyRules;
 import io.opencelium.core.connector.shared.FieldError;
 import io.opencelium.core.connector.shared.FieldProblem;
@@ -27,7 +30,12 @@ final class BodyTable {
 
 	/** The component of a field that breaks a rule is {@code null}, and {@code errors} names the field. */
 	record Examined(List<FieldError> errors, String name, String description, String invoker, Integer timeoutSeconds,
-			Boolean tlsCertificateCheck, ProxyChange proxy, Map<String, ?> values) {
+			Boolean tlsCertificateCheck, ProxyChange proxy, @Nullable ConnectorLimits limits, Map<String, ?> values) {
+
+		Examined(List<FieldError> errors, String name, String description, String invoker, Integer timeoutSeconds,
+				Boolean tlsCertificateCheck, ProxyChange proxy, Map<String, ?> values) {
+			this(errors, name, description, invoker, timeoutSeconds, tlsCertificateCheck, proxy, null, values);
+		}
 
 		/** Only the number of errors: a log line can show this text, and a value of the body can be a credential. */
 		@Override

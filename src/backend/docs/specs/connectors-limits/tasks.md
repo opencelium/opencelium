@@ -18,7 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The test result stays in step 2. Step 3 gives 400 two times, and the last read gives `null`.
 - **Size:** approximately 250 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(execution): wait at the limits of a connector
 - **Criteria:** CLM-04, CLM-05, CLM-09 for the wait at a limit

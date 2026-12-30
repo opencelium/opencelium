@@ -4,6 +4,10 @@ import java.math.BigInteger;
 import java.util.List;
 import java.util.OptionalLong;
 
+import org.jspecify.annotations.Nullable;
+
+import io.opencelium.common.connector.ConnectorLimits;
+
 public final class FieldRules {
 
 	public static final String NAME = "name";
@@ -70,6 +74,10 @@ public final class FieldRules {
 			return refuse(errors, TIMEOUT_SECONDS, FieldProblem.OUTSIDE_LIMITS);
 		}
 		return (int) seconds.getAsLong();
+	}
+
+	public static @Nullable ConnectorLimits limits(@Nullable Object value, List<FieldError> errors) {
+		throw new UnsupportedOperationException();
 	}
 
 	private static OptionalLong wholeNumber(Object value) {
