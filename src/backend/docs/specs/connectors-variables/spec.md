@@ -61,7 +61,7 @@ After a new value of a global variable, each connector that uses it shows `not-t
 3. A connector with a new address **waits** in these cases:
    - It has another owner. This applies also to a change by the tenant admin.
    - The change has no `acceptAddresses`.
-   - A condition of rule 2 is not true. Thus a connector with 2 global variables in 1 host always waits (assumption). A connector also waits after a change of the host in its values without `acceptAddresses`, until its owner accepts 1 time (assumption).
+   - A condition of rule 2 is not true. Thus a connector with 2 global variables in 1 host always waits. A connector also waits after a change of the host in its values without `acceptAddresses`, until its owner accepts 1 time.
    - Its new address breaks a protection rule.
    - Its owner must give a kept credential again (users-delete spec).
    - Its owner cannot use a global variable of the connector. It then waits also without a new address (assumption).
@@ -80,7 +80,7 @@ The response to a change with a new `value` also has the field `waiting`. It nam
 
 - With `view` on a connector, an OpenCelium user sees the names of its global variables, and a value in an accepted address. With `execute`, a node can read the value of each `public` item. This applies also without an access level on the global variable.
 - An OpenCelium user with `edit` on a global variable can change another part of a request, for example its path. The connector then sends its credentials there, but only to an accepted address. A change of an invoker has the same risk (connectors-test spec).
-- With `edit` on an invoker and on a global variable, an OpenCelium user can move a part of the host into the URL (assumption). An example is `https://{host}ample.com` with the value `desk.ex`. When the connector accepts this URL, its owner sees only the address `desk.example.com`. The new value `desk2.example.com` then gives the host `desk2.example.comample.com`, which another person can have. With `edit` on a connector in place of the invoker, the same is possible while the connector has no credential. Its owner then sees the text `ample.com` in the values.
+- With `edit` on an invoker and on a global variable, an OpenCelium user can move a part of the host into the URL. An example is `https://{host}ample.com` with the value `desk.ex`. When the connector accepts this URL, its owner sees only the address `desk.example.com`. The new value `desk2.example.com` then gives the host `desk2.example.comample.com`, which another person can have. With `edit` on a connector in place of the invoker, the same is possible while the connector has no credential. Its owner then sees the text `ample.com` in the values.
 - An invoker or a node can put a secret into a URL or a body, and the external system can log it. The rules of the connectors apply here, not the rule for a header of a `request` node.
 - If the external system repeats the secret in a response, an OpenCelium user with `execute` can read it (decisions 62, 64).
 - The global proxy can read a secret that goes to an address with `http` (decision 52).
