@@ -3,6 +3,7 @@ package io.opencelium.core.trigger.webhook;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -11,6 +12,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import org.bson.Document;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +20,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
+
+import io.opencelium.common.secret.SecretReference;
+import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.secrets.signature.CallSignatures;
+import io.opencelium.core.testsupport.fixture.SignedBody;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
@@ -36,8 +43,10 @@ class CalledWebhookServiceTest {
 
 	private final WebhookRepository webhooks = mock(WebhookRepository.class);
 
+	private final CallSignatures signatures = mock(CallSignatures.class);
+
 	private final CalledWebhookService service = new CalledWebhookService(webhooks, mock(WebhookTenantsRepository.class),
-			mock(WebhookDeletion.class), Clock.fixed(NOW, ZoneOffset.UTC));
+			mock(WebhookDeletion.class), signatures, Clock.fixed(NOW, ZoneOffset.UTC));
 
 	private final ListAppender<ILoggingEvent> lines = new ListAppender<>();
 
@@ -76,6 +85,31 @@ class CalledWebhookServiceTest {
 
 		then(webhooks).should().countRefused(KEY, NOW, CallRefusal.RUN_SKIPPED);
 		assertWrote1WarningWithTheKeyAndTheClassOnly();
+	}
+
+	/// A new signature key deletes the old secret after the write of the webhook.
+	@Test
+	void findForSignedCallGivesTheWebhookWhenANewSignatureKeyReplacesTheOldOneBeforeItsRead() {
+		byte[] body = SignedBody.HELLO.bytes();
+		byte[] signature = HexFormat.of().parseHex(SignedBody.HELLO.signature());
+		given(webhooks.findByKey(KEY)).willReturn(Optional.of(aSignedWebhook("s-old")),
+				Optional.of(aSignedWebhook("s-new")));
+		given(signatures.isCorrect(new SecretReference(TenantId.of("acme"), "s-old"), body, signature))
+			.willThrow(new IllegalStateException("The secret does not exist."));
+		given(signatures.isCorrect(new SecretReference(TenantId.of("acme"), "s-new"), body, signature)).willReturn(true);
+
+		Optional<CalledWebhook> found = service.findForSignedCall(KEY,
+				_ -> List.of("sha256=" + SignedBody.HELLO.signature()), body);
+
+		assertThat(found).get().extracting(CalledWebhook::key, CalledWebhook::signatureHeader)
+			.containsExactly(KEY, "X-Hub-Signature-256");
+	}
+
+	private static WebhookDocument aSignedWebhook(String secretId) {
+		return StoredWebhookFixture.storedWebhook(Map.of("_id", KEY, "tenantId", "acme", "workflowKey", "4d1e90", "name",
+				"Ticket system", "enabled", true, "callForm", "signed", "parameters", List.of(), "signature",
+				new Document(Map.of("header", "X-Hub-Signature-256", "prefix", "sha256=", "encoding", "hex")),
+				"signatureKeyId", secretId));
 	}
 
 	private void letTheCountFail(CallRefusal refusal) {

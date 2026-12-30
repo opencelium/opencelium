@@ -44,23 +44,7 @@ class StartDataReader {
 	}
 
 	/// Empty when the body is above its limit.
-	Optional<RunStartData> read(HttpServletRequest call, String accessKey) {
-		return bodyOf(call).map(body -> new RunStartData(queryOf(call), headersOf(call, accessKey),
-				new String(body, charsetOf(call.getContentType()))));
-	}
-
-	/// Empty when the body is above its limit.
 	Optional<byte[]> readBody(HttpServletRequest call) {
-		throw new UnsupportedOperationException();
-	}
-
-	/// `accessKey` is null for a signed call. `signatureHeader` is null when the webhook has no signature.
-	RunStartData startDataOf(HttpServletRequest call, byte[] body, @Nullable String accessKey,
-			@Nullable String signatureHeader) {
-		throw new UnsupportedOperationException();
-	}
-
-	private Optional<byte[]> bodyOf(HttpServletRequest call) {
 		int limit = settings.integer(MAX_BODY_SIZE_MB) * BYTES_PER_MB;
 		if (call.getContentLengthLong() > limit) {
 			return Optional.empty();
@@ -73,6 +57,13 @@ class StartDataReader {
 		catch (IOException failure) {
 			throw new UncheckedIOException(failure);
 		}
+	}
+
+	/// `accessKey` is null for a signed call. `signatureHeader` is null when the webhook has no signature.
+	RunStartData startDataOf(HttpServletRequest call, byte[] body, @Nullable String accessKey,
+			@Nullable String signatureHeader) {
+		return new RunStartData(queryOf(call), headersOf(call, accessKey, signatureHeader),
+				new String(body, charsetOf(call.getContentType())));
 	}
 
 	private static Charset charsetOf(@Nullable String mediaType) {
@@ -114,13 +105,16 @@ class StartDataReader {
 		}
 	}
 
-	/// A proxy can send the link of the call in a header, so each value with the access key also takes its header out.
-	private static Map<String, List<String>> headersOf(HttpServletRequest call, String accessKey) {
+	/// A proxy can send the link of the call in a header, so each value with the access key also takes its header out. Thus
+	/// `accessKey` must be null and not empty for a signed call: each value contains an empty text.
+	private static Map<String, List<String>> headersOf(HttpServletRequest call, @Nullable String accessKey,
+			@Nullable String signatureHeader) {
 		Map<String, List<String>> headers = new LinkedHashMap<>();
 		for (String name : Collections.list(call.getHeaderNames())) {
 			List<String> values = Collections.list(call.getHeaders(name));
 			if (HEADERS_WITH_A_CREDENTIAL.stream().noneMatch(name::equalsIgnoreCase)
-					&& values.stream().noneMatch(value -> value.contains(accessKey))) {
+					&& !name.equalsIgnoreCase(signatureHeader)
+					&& (accessKey == null || values.stream().noneMatch(value -> value.contains(accessKey)))) {
 				headers.put(name, values);
 			}
 		}

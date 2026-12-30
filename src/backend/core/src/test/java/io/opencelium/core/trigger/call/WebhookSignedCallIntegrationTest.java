@@ -98,6 +98,8 @@ class WebhookSignedCallIntegrationTest {
 						{ "header": "X-Hub-Signature", "prefix": "sha256=", "encoding": "hex" }""", "X-Hub-Signature",
 						"sha256=" + HEX),
 				arguments("Shopify", SHOPIFY_SIGNATURE, "X-Shopify-Hmac-Sha256", SignedBody.HELLO_AS_BASE64),
+				arguments("base64 without the = at its end", SHOPIFY_SIGNATURE, "X-Shopify-Hmac-Sha256",
+						SignedBody.HELLO_AS_BASE64.replace("=", "")),
 				arguments("hex without a prefix", """
 						{ "header": "X-Signature", "encoding": "hex" }""", "X-Signature", HEX),
 				arguments("base64 with a prefix", """
