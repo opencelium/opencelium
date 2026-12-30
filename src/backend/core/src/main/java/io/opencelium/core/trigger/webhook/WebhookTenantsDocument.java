@@ -10,4 +10,8 @@ record WebhookTenantsDocument(@Id String webhookKey, String tenantId) {
 
 	static final String COLLECTION = "webhook_tenants";
 
+	static final String ID = "_id";
+
+	static final String TENANT_ID = "tenantId";
+
 }

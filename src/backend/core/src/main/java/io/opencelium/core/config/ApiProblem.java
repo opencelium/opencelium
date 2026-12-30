@@ -12,7 +12,8 @@ public record ApiProblem(@Schema(description = "The type of the problem: always 
 		@Schema(description = "The status code of the response.") int status,
 		@Schema(description = "A fixed text of the error for a person. It never repeats a value of the request.")
 		String detail,
-		@Schema(description = "The path of the request.") String instance,
+		@Schema(description = "The path of the request. Some errors do not have this field, because a path can hold a"
+				+ " secret.") String instance,
 		@Schema(description = "The error code, for example invoker-not-found. The description of each status code"
 				+ " names its error codes.") String code,
 		@Schema(description = "Only in some errors, which their description names: the keys of the request that the"

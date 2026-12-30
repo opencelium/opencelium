@@ -20,7 +20,7 @@ public sealed interface StartedBy {
 	}
 
 	static StartedBy webhook(String webhook, String name) {
-		throw new UnsupportedOperationException();
+		return new Webhook(webhook, name);
 	}
 
 	record User(String username) implements StartedBy {
@@ -73,6 +73,33 @@ public sealed interface StartedBy {
 		@Override
 		public String toString() {
 			return "Schedule[schedule=" + schedule + ", dueAt=" + dueAt + "]";
+		}
+
+	}
+
+	record Webhook(String webhook, String name) implements StartedBy {
+
+		static final String KIND = "webhook";
+
+		public Webhook {
+			Objects.requireNonNull(webhook, "webhook");
+			Objects.requireNonNull(name, "name");
+		}
+
+		@Override
+		public String kind() {
+			return KIND;
+		}
+
+		@Override
+		public boolean hasSender() {
+			return false;
+		}
+
+		/** Without the name, the same as for the username. */
+		@Override
+		public String toString() {
+			return "Webhook[webhook=" + webhook + "]";
 		}
 
 	}

@@ -16,6 +16,11 @@ record WebhookDocument(@Id String id, String tenantId, String workflowKey, Strin
 
 	static final String ID = "_id";
 
+	CallForm readCallForm() {
+		return CallForm.of(callForm)
+			.orElseThrow(() -> new IllegalStateException("A stored webhook has an unknown call form."));
+	}
+
 	/// Without the name and the hash: a log line can show the text of a record.
 	@Override
 	public String toString() {

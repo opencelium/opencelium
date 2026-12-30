@@ -138,6 +138,11 @@ class WebhookCallLogTest {
 						"POST <call-path>/<access-key>" + version
 								+ "Content-Type: multipart/form-data; boundary=oc\r\nContent-Length: 6\r\n\r\n--oc--",
 						List.of(415)),
+				arguments("a slash after the access key", "GET <call-path>/<access-key>/" + version + "\r\n", List.of(401)),
+				arguments("a multipart body and a slash after the access key",
+						"POST <call-path>/<access-key>/" + version
+								+ "Content-Type: multipart/form-data; boundary=oc\r\nContent-Length: 6\r\n\r\n--oc--",
+						List.of(415)),
 				arguments("a character that the query must escape",
 						"GET <call-path>/<access-key>?name={" + version + "\r\n", List.of(400)),
 				arguments("a semicolon after the access key", "GET <call-path>/<access-key>;v=1" + version + "\r\n",

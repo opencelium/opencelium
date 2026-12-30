@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import io.opencelium.core.config.mongo.MongoConnectionResolver;
+import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.CloudStart;
 import io.opencelium.core.testsupport.CloudTenant;
 import io.opencelium.core.testsupport.HttpCalls;
@@ -36,6 +37,7 @@ import io.opencelium.core.testsupport.WebhookCalls;
 import io.opencelium.core.testsupport.WebhookCalls.Webhook;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
+import io.opencelium.core.trigger.webhook.CalledWebhookService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -79,6 +81,12 @@ class WebhookCloudTest {
 
 	@Autowired
 	MongoClient client;
+
+	@Autowired
+	TenantRunner tenants;
+
+	@Autowired
+	CalledWebhookService webhooks;
 
 	private CloudTenant acme;
 
@@ -124,6 +132,15 @@ class WebhookCloudTest {
 		assertThat(call.statusCode()).as("the status code").isEqualTo(404);
 		assertThat(runIdsOf(acme)).as("the runs of the first tenant").isEmpty();
 		assertThat(runIdsOf(globex)).as("the runs of the second tenant").isEmpty();
+	}
+
+	@Test
+	void deleteKeepsTheWebhookWhenItsKeyBelongsToAnotherTenant() throws Exception {
+		Webhook ofGlobex = aWebhookOf(globex, "link-only");
+
+		tenants.run(acme.id(), () -> webhooks.delete(ofGlobex.key()));
+
+		assertCompletes(globex, WebhookCalls.runOf(new WebhookCalls(port).withTheLink("GET", ofGlobex)), ofGlobex);
 	}
 
 	private void assertCompletes(CloudTenant tenant, String run, Webhook webhook) {

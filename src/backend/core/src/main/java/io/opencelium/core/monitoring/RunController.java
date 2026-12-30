@@ -36,8 +36,8 @@ class RunController {
 	@GetMapping(RUN_PATH)
 	@Operation(summary = "Read a run",
 			description = "Gives the run record to each OpenCelium user with the access level view or higher on the workflow"
-					+ " of the run. The start of a run gives no access to its run record. The username of the sender and the"
-					+ " name of the schedule are those of the start."
+					+ " of the run. The start of a run gives no access to its run record. The username of the sender, the"
+					+ " name of the schedule and the name of the webhook are those of the start."
 					+ " A new run waits for its turn until a place for an open run is free. At the"
 					+ " turn, core reads the last saved version of the workflow, and the run record then shows the workflow"
 					+ " name and the revision number of this version. Core also examines the OpenCelium user who started the"

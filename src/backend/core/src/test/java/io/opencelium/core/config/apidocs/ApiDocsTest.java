@@ -132,6 +132,17 @@ class ApiDocsTest {
 	}
 
 	@Test
+	void theOpenApiDocumentNamesTheRefusalOfAMultipartBodyInEachCallOfAWebhook() {
+		JsonNode paths = document().path("paths");
+
+		for (JsonNode call : List.of(paths.path(CALL_PATH).path("post"), paths.path(LINK_PATH).path("post"),
+				paths.path(LINK_PATH).path("get"))) {
+			assertThat(call.path("responses").path("415").path("description").asString())
+				.contains("unsupported-media-type");
+		}
+	}
+
+	@Test
 	void theOpenApiDocumentNamesTheHeaderOfTheAccessKeyInTheCallOfAWebhookWithoutTheAccessKeyInTheLink() {
 		assertThat(descriptionAndParametersOf("post", CALL_PATH)).contains(ACCESS_KEY_HEADER);
 	}

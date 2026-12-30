@@ -13,9 +13,10 @@ import org.jspecify.annotations.Nullable;
 @Schema(name = "Run", description = "The run record of a run. Each field is in the body, also a field with null.")
 public record RunResponse(@Schema(description = "The run ID.") String run,
 		@Schema(description = "The workflow of the run.") Workflow workflow,
-		@Schema(description = "The OpenCelium user or the schedule that started the run.") Starter startedBy,
+		@Schema(description = "The OpenCelium user, the schedule or the webhook that started the run.") Starter startedBy,
 		@Schema(description = "The time of the start in ISO 8601 and in UTC, for example 2030-01-02T02:00:00Z. For an"
-				+ " OpenCelium user, it is the time of the request. For a schedule, it can be later than dueAt.")
+				+ " OpenCelium user and for a webhook, it is the time of the request. For a schedule, it can be later than"
+				+ " dueAt.")
 		String requestedAt,
 		@Schema(description = "The latest start time in ISO 8601 and in UTC. A run that did not start before this time is"
 				+ " failed. It is no limit for a run that started. The setting runs.max-wait-minutes at the time of the"
@@ -76,8 +77,8 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 
 	}
 
-	@Schema(name = "RunStarter", description = "The start of a run by an OpenCelium user or by a schedule. The field kind"
-			+ " names the form.", oneOf = { Sender.class, StartingSchedule.class })
+	@Schema(name = "RunStarter", description = "The start of a run by an OpenCelium user, by a schedule or by a webhook. The"
+			+ " field kind names the form.", oneOf = { Sender.class, StartingSchedule.class, StartingWebhook.class })
 	sealed interface Starter {
 
 		private static Starter of(StartedBy startedBy) {
@@ -85,6 +86,7 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 				case StartedBy.User user -> new Sender(user.kind(), user.username());
 				case StartedBy.Schedule schedule -> new StartingSchedule(schedule.kind(), schedule.schedule(),
 						schedule.name(), schedule.dueAt().toString());
+				case StartedBy.Webhook webhook -> new StartingWebhook(webhook.kind(), webhook.webhook(), webhook.name());
 			};
 		}
 
@@ -105,6 +107,13 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 					+ " 2030-01-02T01:30:00Z. A schedule starts only 1 run for each time. After a downtime of core, only 1"
 					+ " run starts, and dueAt is then the last time of the schedule up to the start of this run.")
 			String dueAt) implements Starter {
+
+	}
+
+	@Schema(name = "RunWebhook", description = "The webhook that started a run.")
+	record StartingWebhook(@Schema(description = "The kind: webhook, for a webhook.") String kind,
+			@Schema(description = "The webhook key. It stays after a delete of the webhook.") String webhook,
+			@Schema(description = "The webhook name at the start of the run.") String name) implements Starter {
 
 	}
 
