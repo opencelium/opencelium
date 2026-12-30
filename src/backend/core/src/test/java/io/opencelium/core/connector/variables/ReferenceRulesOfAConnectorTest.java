@@ -13,6 +13,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.connector.values.TextsAfterRequest;
 import io.opencelium.core.connector.values.ValueError;
 import io.opencelium.core.connector.values.ValueProblem;
 import io.opencelium.core.invoker.items.InvokerItem;
@@ -24,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
 
 class ReferenceRulesOfAConnectorTest {
@@ -126,16 +128,40 @@ class ReferenceRulesOfAConnectorTest {
 					new ValueError("label", ValueProblem.TOO_MANY_REFERENCES));
 	}
 
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			UNCONFIRMED_REFERENCE | {#global.deskUrl}/api
+			UNCONFIRMED_REFERENCE | {#global.unknown}
+			INVALID_REFERENCE     | {#global.deskUrl.$.host}
+			""")
+	void fillRefusesTheItemWithoutAQueryForItsNamesWhenItsDefaultValueHasAReference(ValueProblem problem, String text) {
+		FillResult result = references.fill(SENDER, ITEMS,
+				new TextsAfterRequest(Map.of("url", text, "label", "{#global.host}"), Set.of("url")));
+
+		assertThat(errorsOf(result)).containsExactly(new ValueError("url", problem));
+		then(variables).should().findForSender(SENDER, Set.of("host"));
+	}
+
+	@Test
+	void fillKeepsTheDefaultValueWhenItHasNoReference() {
+		FillResult result = references.fill(SENDER, ITEMS,
+				new TextsAfterRequest(Map.of("url", "https://desk.example.com"), Set.of("url")));
+
+		assertThat(publicValuesOf(result)).isEqualTo(Map.of("url", "https://desk.example.com"));
+	}
+
 	/// The value of a global variable can be private, and a log line can show the text of a record.
 	@Test
 	void toStringShowsNoValueWhenAResultHasOne() {
 		assertThat(new ConnectorGlobalVariable.Text("private-value").toString()).doesNotContain("private-value");
 		assertThat(new FillResult.Filled(Map.of("url", "private-value")).toString())
 			.doesNotContain("private-value");
+		assertThat(new TextsAfterRequest(Map.of("apiKey", "private-value"), Set.of()).toString())
+			.doesNotContain("private-value");
 	}
 
 	private FillResult fill(Map<String, String> texts) {
-		return references.fill(SENDER, ITEMS, texts);
+		return references.fill(SENDER, ITEMS, new TextsAfterRequest(texts, Set.of()));
 	}
 
 	private static Map<String, String> publicValuesOf(FillResult result) {

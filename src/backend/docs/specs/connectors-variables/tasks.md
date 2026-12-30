@@ -8,6 +8,9 @@ When a task is done, its PR replaces the task with its done stub.
 ## Task 1: feat(core): keep a reference to a global variable in a connector
 - **Criteria:** CGV-02, CGV-01 for the read. **Status:** done
 
+## Task 1a: fix(core): refuse a reference that only a default value gives
+- **Criteria:** CGV-02 for a default value. **Status:** done
+
 ## Task 2: feat(core): send the value of a global variable in a connector
 - **Criteria:** CGV-01, CGV-05, CGV-06. The tests with a secret global variable are in task 5.
 - **Read:** plan: Interfaces and contracts (the endpoints, the published types, the fill), Test strategy, Risks; engine document: 2, 15; architecture: 3.4, decisions 41, 49, 50, 65, 69, 70, 73

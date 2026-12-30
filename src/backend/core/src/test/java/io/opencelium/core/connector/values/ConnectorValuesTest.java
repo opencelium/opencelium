@@ -441,7 +441,7 @@ class ConnectorValuesTest {
 	private ValueChange change(InvokerParts invoker, StoredValues stored, List<String> addresses, Map<String, ?> body,
 			boolean acceptAddresses) {
 		return values.change(invoker, stored, addresses, body, true, false, acceptAddresses,
-				values.textsAfterChange(invoker.items(), stored, body));
+				values.textsAfterChange(invoker.items(), stored, body).texts());
 	}
 
 	/** The item as the read of a connector gets it: the name, the access and the required flag, no default value. */

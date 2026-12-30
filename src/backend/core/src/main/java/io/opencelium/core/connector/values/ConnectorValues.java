@@ -34,7 +34,7 @@ public final class ConnectorValues {
 				errors.add(new ValueError(value.getKey(), problem));
 			}
 		}
-		Map<String, String> texts = textsAfterMake(items, values);
+		Map<String, String> texts = textsAfterMake(items, values).texts();
 		Map<String, String> publicValues = new LinkedHashMap<>();
 		Map<String, String> protectedValues = new LinkedHashMap<>();
 		for (InvokerItem item : items) {
@@ -53,13 +53,11 @@ public final class ConnectorValues {
 				: new ValueCheck.Refused(errors);
 	}
 
-	/** Also has the new protected values, which are credentials. */
-	public Map<String, String> textsAfterMake(List<InvokerItem> items, Map<String, ?> values) {
+	public TextsAfterRequest textsAfterMake(List<InvokerItem> items, Map<String, ?> values) {
 		return TextsAfterRequest.ofMake(items, values);
 	}
 
-	/** Also has the new protected values, which are credentials, but no value that stays in the secret storage. */
-	public Map<String, String> textsAfterChange(List<InvokerItem> items, StoredValues stored, Map<String, ?> body) {
+	public TextsAfterRequest textsAfterChange(List<InvokerItem> items, StoredValues stored, Map<String, ?> body) {
 		return TextsAfterRequest.ofChange(items, stored, body);
 	}
 

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -173,26 +174,30 @@ class ConnectorReferenceMakeIntegrationTest {
 			.isEqualTo(Map.of("team", "not-text", "url", "global-variable-not-usable"));
 	}
 
-	@Test
-	void makeKeepsTheReferenceOfTheDefaultValueWhenTheBodyHasNoValueForTheItem() {
-		String name = aGlobalVariable("\"https://desk.example.com\"");
+	/// An editor of the invoker chooses its default values and its hosts, so a default value alone must not use the
+	/// access of the sender to a global variable.
+	@ParameterizedTest(name = "a global variable that the sender can use: {0}")
+	@ValueSource(booleans = { true, false })
+	void makeGivesStatus400AndNamesTheItemAndKeepsNothingWhenOnlyTheDefaultValueHasAReference(boolean usable) {
+		String name = usable ? aGlobalVariable("\"https://desk.example.com\"") : GlobalVariableRequests.aName();
 		String invoker = uploadWithTheDefaultUrl("{#global." + name + "}/api");
-
-		MvcTestResult read = read(ConnectorRequests.keyOf(make(invoker, Map.of())));
-
-		assertThat(read).bodyJson().extractingPath("$.values.url").isEqualTo("{#global." + name + "}/api");
-		assertThat(ConnectorRequests.addressesOf(read)).containsExactly(DESK_ADDRESS);
-	}
-
-	@Test
-	void makeGivesStatus400AndNamesTheItemAndKeepsNothingWhenTheReferenceOfADefaultValueBreaksARule() {
-		String invoker = uploadWithTheDefaultUrl("{#global." + GlobalVariableRequests.aName() + "}/api");
 		Set<String> secretsBefore = stored().secretIds();
 
 		MvcTestResult make = make(invoker, Map.of());
 
-		ConnectorRequests.assertRefusesOnlyTheItems(make, "global-variable-not-usable", "url");
+		ConnectorRequests.assertRefusesOnlyTheItems(make, "unconfirmed-reference", "url");
 		assertThatNothingIsKept(secretsBefore);
+	}
+
+	@Test
+	void makeKeepsTheReferenceWhenTheBodyGivesTheTextOfTheDefaultValue() {
+		String url = "{#global." + aGlobalVariable("\"https://desk.example.com\"") + "}/api";
+		String invoker = uploadWithTheDefaultUrl(url);
+
+		MvcTestResult read = read(ConnectorRequests.keyOf(make(invoker, Map.of("url", url))));
+
+		assertThat(read).bodyJson().extractingPath("$.values.url").isEqualTo(url);
+		assertThat(ConnectorRequests.addressesOf(read)).containsExactly(DESK_ADDRESS);
 	}
 
 	/// The test finds the index by its fields, so the name and the direction of the index are free.

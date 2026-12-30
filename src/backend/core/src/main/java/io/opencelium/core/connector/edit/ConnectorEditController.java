@@ -117,7 +117,8 @@ class ConnectorEditController {
 					+ " or none; a change to inherit or none deletes the proxy password, and null is inherit. A change"
 					+ " without the field proxy keeps the proxy. An item that the body does not name keeps its value,"
 					+ " and a field that the body does not have stays as it is. A public item without a value gets"
-					+ " the default value of the invoker. A value in the secret storage stays there, and a new text"
+					+ " the default value of the invoker. A default value with a reference to a global variable is"
+					+ " refused: the body must give the item. A value in the secret storage stays there, and a new text"
 					+ " follows the access that its item has now."
 					+ " Core deletes each replaced or removed secret. With acceptAddresses true, core sets the"
 					+ " accepted addresses of the connector again, from the requests of the invoker as it is now and"
@@ -160,7 +161,7 @@ class ConnectorEditController {
 			+ " wrong-form and mask-value. A new proxy URL with a proxy username must give the proxy password again"
 			+ " when the connector keeps one, also from the owner: proxy.password is then missing-field. An item has"
 			+ " one of unknown-item, private-item, not-text, empty-value, mask-value, missing-value, invalid-reference,"
-			+ " global-variable-not-usable, too-many-references and kept-credential."
+			+ " unconfirmed-reference, global-variable-not-usable, too-many-references and kept-credential."
 			+ ConnectorErrors.REFERENCE_PROBLEMS
 			+ " invalid-connector-body: the body is not 1 JSON object. Core keeps nothing.",
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
@@ -241,7 +242,8 @@ class ConnectorEditController {
 			+ " is. The body has no other field.")
 	record ValuesForm(@Schema(description = "1 text with 1 character or more for each public or protected item of the"
 			+ " invoker that changes, by item name, or null to remove the value of the item. A private item gets no"
-			+ " value. A public item without a value gets the default value of the invoker. The text **** is not"
+			+ " value. A public item without a value gets the default value of the invoker, but not one with a"
+			+ " reference. The text **** is not"
 			+ " permitted for a protected item, and for an item whose value the secret storage holds. A public value"
 			+ " can hold references to global variables, for example {#global.deskUrl}/api. An item that is not in the"
 			+ " object keeps its value.") Map<String, String> values,

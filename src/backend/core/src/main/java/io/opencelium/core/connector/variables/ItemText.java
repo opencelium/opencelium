@@ -5,28 +5,31 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import io.opencelium.core.connector.values.TextsAfterRequest;
 import io.opencelium.core.invoker.items.InvokerItem;
 import io.opencelium.core.invoker.items.ItemAccess;
 import io.opencelium.core.variables.connectors.ConnectorGlobalVariable;
 import io.opencelium.execution.reference.ConnectorValuePart;
 
-record ItemText(String item, boolean isPublic, List<ConnectorValuePart> parts, List<String> names) {
+record ItemText(String item, boolean isPublic, boolean isDefaultValue, List<ConnectorValuePart> parts,
+		List<String> names) {
 
 	ItemText {
 		parts = List.copyOf(parts);
 		names = List.copyOf(names);
 	}
 
-	static ItemText read(InvokerItem item, String text) {
+	static ItemText read(InvokerItem item, TextsAfterRequest request) {
 		List<ConnectorValuePart> parts = new ArrayList<>();
 		List<String> names = new ArrayList<>();
-		for (ConnectorValuePart part : ConnectorValuePart.readText(text)) {
+		for (ConnectorValuePart part : ConnectorValuePart.readText(request.texts().get(item.name()))) {
 			parts.add(part);
 			if (part instanceof ConnectorValuePart.GlobalVariable(String name)) {
 				names.add(name);
 			}
 		}
-		return new ItemText(item.name(), item.access() == ItemAccess.PUBLIC, parts, names);
+		return new ItemText(item.name(), item.access() == ItemAccess.PUBLIC,
+				request.itemsWithDefaultValue().contains(item.name()), parts, names);
 	}
 
 	boolean hasIncorrectReference() {

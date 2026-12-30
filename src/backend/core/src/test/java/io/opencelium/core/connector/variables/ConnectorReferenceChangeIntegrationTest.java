@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -183,26 +184,29 @@ class ConnectorReferenceChangeIntegrationTest {
 		assertThatTheChangeIsRefused(key, body("team", "blue"), "global-variable-not-usable", "url");
 	}
 
-	@Test
-	void changeValuesUsesTheReferenceOfTheDefaultValueWhenTheBodyRemovesTheValueOfTheItem() {
-		String name = aGlobalVariable("\"https://desk.example.com\"");
+	@ParameterizedTest(name = "a global variable that the sender can use: {0}")
+	@ValueSource(booleans = { true, false })
+	void changeValuesGivesStatus400AndNamesTheItemWhenTheBodyRemovesAValueAndTheDefaultValueHasAReference(
+			boolean usable) {
+		String name = usable ? aGlobalVariable("\"https://desk.example.com\"") : GlobalVariableRequests.aName();
 		String key = make(PLAIN_URL);
 		replaceInTheInvoker(">" + InvokerFiles.DESK_URL + "</item>", ">\\{#global." + name + "}/api</item>");
 
-		MvcTestResult change = change(key, FIRST_ETAG, acceptance(body("url", null)));
-
-		assertThat(change).as("the change").hasStatusOk();
-		assertThat(change).bodyJson().extractingPath("$.values.url").isEqualTo("{#global." + name + "}/api");
-		assertThat(ConnectorRequests.addressesOf(change)).containsExactly(DESK_ADDRESS);
+		assertThatTheChangeIsRefused(key, acceptance(body("url", null)), "unconfirmed-reference", "url");
 	}
 
 	@Test
-	void changeValuesGivesStatus400AndNamesTheItemWhenTheReferenceOfADefaultValueBreaksARule() {
+	void changeValuesGivesStatus400AndNamesTheItemWhenTheInvokerHasANewItemWithAReferenceAsItsDefaultValue() {
+		String reference = "{#global." + aGlobalVariable("\"blue\"") + "}";
 		String key = make(PLAIN_URL);
-		replaceInTheInvoker(">" + InvokerFiles.DESK_URL + "</item>",
-				">\\{#global." + GlobalVariableRequests.aName() + "}/api</item>");
+		String urlItem = "<item name=\"url\" access=\"public\" required=\"true\">";
+		replaceInTheInvoker(urlItem, "<item name=\"region\" access=\"public\">\\" + reference + "</item>" + urlItem);
 
-		assertThatTheChangeIsRefused(key, body("url", null), "global-variable-not-usable", "url");
+		assertThatTheChangeIsRefused(key, body("team", "blue"), "unconfirmed-reference", "region");
+
+		MvcTestResult change = change(key, FIRST_ETAG, body("region", reference));
+		assertThat(change).as("the change with the item").hasStatusOk();
+		assertThat(change).bodyJson().extractingPath("$.values.region").isEqualTo(reference);
 	}
 
 	/// Core moves the text of the item into the secret storage at this change, and a secret must hold no reference.
