@@ -181,7 +181,7 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	 */
 	record StoredNode(String state, Instant startedAt, Instant endedAt, Integer statusCode, String branch,
 			@Nullable Long running, @Nullable Long done, @Nullable Long failed, @Nullable Long stopped,
-			@Nullable Long rounds, @Nullable Long endedRounds) {
+			@Nullable Long rounds, @Nullable Long endedRounds, @Nullable Long repeats) {
 
 		static StoredNode of(RunNode node) {
 			NodeExecutions executions = node.executions() == null ? NodeExecutions.NONE : node.executions();
@@ -189,7 +189,8 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 			return new StoredNode(node.state().text(), node.startedAt(), node.endedAt(), node.statusCode(),
 					node.branch() == null ? null : node.branch().text(), storedOf(executions.running()),
 					storedOf(executions.done()), storedOf(executions.failed()), storedOf(executions.stopped()),
-					rounds == null ? null : rounds.total(), rounds == null ? null : storedOf(rounds.ended()));
+					rounds == null ? null : rounds.total(), rounds == null ? null : storedOf(rounds.ended()),
+					storedOf(node.repeats()));
 		}
 
 		private static @Nullable Long storedOf(long count) {
@@ -208,7 +209,7 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 			action.accept("statusCode", statusCode);
 			action.accept("branch", branch);
 			// Only for a node with these fields: each named field of a write needs time of the processor. A node never
-			// loses its executions or its rounds, so no old value stays.
+			// loses its executions, its rounds or its repeats, so no old value stays.
 			if (hasExecutions()) {
 				action.accept("running", running);
 				action.accept("done", done);
@@ -218,6 +219,9 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 			if (rounds != null) {
 				action.accept("rounds", rounds);
 				action.accept("endedRounds", endedRounds);
+			}
+			if (repeats != null) {
+				action.accept("repeats", repeats);
 			}
 		}
 
@@ -231,7 +235,7 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 					startedAt, endedAt, statusCode, branch == null ? null : branchOf(branch),
 					hasExecutions()
 							? new NodeExecutions(countOf(running), countOf(done), countOf(failed), countOf(stopped)) : null,
-					rounds == null ? null : new LoopRounds(rounds, countOf(endedRounds)));
+					rounds == null ? null : new LoopRounds(rounds, countOf(endedRounds)), countOf(repeats));
 		}
 
 		private static IfBranch branchOf(String text) {

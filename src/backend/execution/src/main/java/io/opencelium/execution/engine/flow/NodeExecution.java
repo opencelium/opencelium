@@ -10,10 +10,6 @@ public interface NodeExecution {
 	 * The nodes of 2 branches of a Parallel can execute at the same time, and also 1 node in 2 rounds of a LOOP.
 	 * {@code rounds} goes from the outermost LOOP to the innermost one.
 	 */
-	NodeOutcome execute(String alias, List<Integer> rounds);
-
-	default NodeOutcome execute(String alias, List<Integer> rounds, RunWait wait) {
-		throw new UnsupportedOperationException();
-	}
+	NodeOutcome execute(String alias, List<Integer> rounds, RunWait wait);
 
 }

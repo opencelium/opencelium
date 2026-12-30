@@ -9,19 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WRT-09, WRT-02 for `timeoutSeconds`. **Status:** done
 
 ## Task 2: feat(execution): repeat a failed request of a node
-- **Criteria:** WRT-01, WRT-02 for `retry`, WRT-03, WRT-04, WRT-05, WRT-07
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts, Test strategy, Risks, decisions 1, 2, 5, 6, 7; engine document: 4, 5, 9; architecture: 3.3, decisions 13, 39, 53, 72, 73, 75, 76, 78
-- **Function:** A node with `retry` sends a failed request again, and the run record shows `repeats`. Before task 3, a node keeps its place during a wait, and a stop applies only after the wait. The PR corrects architecture section 3.3 (the actions of the nodes, the authentication steps) and these specs: workflows, workflows-request, workflows-run, workflows-run-errors, workflows-run-loop and connectors-authentication. In spec.md, it adds the change of decision 76 on the status code 401 to "Decisions that apply".
-- **Tests:** `NodeRetryRulesTest`, `NodeRepeatTest`, `NodeRepeatPagesTest`, `NodeRepeatSecretsTest`, `NodeLogTest`, `AuthenticationRunTest`, `RunPreparationTest`, `StartedRunTest` (unit); `RunRepeatIntegrationTest`, `WorkflowCheckIntegrationTest`, `EngineReportsIntegrationTest`, `RunSecretLogTest` (full application)
-- **Hand test:**
-  1. Save a `POST` node with `maxAttempts` 3 and `delaySeconds` 1, and read the warning.
-  2. Start the workflow with a test server that gives 503 to the first request only.
-  3. Start it again with a test server that gives 503 to each request.
-  4. Start a list whose second page gets 503 for the first request only.
-  5. Run 1 shows `repeats` 1, run 2 fails after 3 requests, and run 3 repeats only page 2.
-- **Size:** approximately 500 lines. Without the save, the repeat or `repeats`, a person cannot see the function in OpenCelium.
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** WRT-01, WRT-02 for `retry`, WRT-03, WRT-04, WRT-05, WRT-07. **Status:** done
 
 ## Task 3: feat(execution): end the wait of a node at a stop
 - **Criteria:** WRT-08

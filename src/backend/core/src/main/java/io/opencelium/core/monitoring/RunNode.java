@@ -33,18 +33,19 @@ public record RunNode(NodeState state, Instant startedAt, Instant endedAt, Integ
 		return new RunNode(NodeState.RUNNING, startedAt, null, null, null);
 	}
 
-	RunNode ended(NodeState state, Instant endedAt, Integer statusCode, IfBranch branch) {
-		return new RunNode(state, startedAt, endedAt, statusCode, branch, executions, rounds);
+	RunNode ended(NodeState state, Instant endedAt, Integer statusCode, IfBranch branch, long repeats) {
+		return new RunNode(state, startedAt, endedAt, statusCode, branch, executions, rounds, repeats);
 	}
 
 	RunNode withAStartedExecution(Instant at) {
 		NodeExecutions before = executions == null ? NodeExecutions.NONE : executions;
 		return new RunNode(NodeState.RUNNING, startedAt == null ? at : startedAt, endedAt, null, null,
-				before.withAStart(), rounds);
+				before.withAStart(), rounds, repeats);
 	}
 
-	RunNode withAnEndedExecution(NodeState state, Instant at) {
-		return new RunNode(NodeState.RUNNING, startedAt, at, null, null, executions.withAnEnd(state), rounds);
+	RunNode withAnEndedExecution(NodeState state, Instant at, long moreRepeats) {
+		return new RunNode(NodeState.RUNNING, startedAt, at, null, null, executions.withAnEnd(state), rounds,
+				repeats + moreRepeats);
 	}
 
 	RunNode withMoreRounds(int number) {
@@ -56,11 +57,11 @@ public record RunNode(NodeState state, Instant startedAt, Instant endedAt, Integ
 	}
 
 	private RunNode with(LoopRounds changed) {
-		return new RunNode(state, startedAt, endedAt, statusCode, branch, executions, changed);
+		return new RunNode(state, startedAt, endedAt, statusCode, branch, executions, changed, repeats);
 	}
 
 	RunNode afterItsLoop() {
-		return ended(executions.lastState(), endedAt, null, null);
+		return ended(executions.lastState(), endedAt, null, null, repeats);
 	}
 
 	/** Between 2 rounds, a node in a LOOP is running and not open. */
@@ -73,10 +74,11 @@ public record RunNode(NodeState state, Instant startedAt, Instant endedAt, Integ
 			return this;
 		}
 		if (executions == null) {
-			return ended(NodeState.FAILED, endedAt, null, null);
+			return ended(NodeState.FAILED, endedAt, null, null, repeats);
 		}
 		NodeExecutions last = executions.afterTheRun();
-		return new RunNode(last.lastState(), startedAt, isOpen() ? endedAt : this.endedAt, null, null, last, rounds);
+		return new RunNode(last.lastState(), startedAt, isOpen() ? endedAt : this.endedAt, null, null, last, rounds,
+				repeats);
 	}
 
 }

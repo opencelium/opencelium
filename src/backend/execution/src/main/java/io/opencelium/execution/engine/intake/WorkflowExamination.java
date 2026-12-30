@@ -109,6 +109,7 @@ final class WorkflowExamination {
 		node.onError();
 		node.concurrency();
 		node.timeLimit();
+		node.retry();
 		examineParts(node, PlacedText.allIn(type, node.path(), node.fields()), false);
 		if (isComplete()) {
 			return;

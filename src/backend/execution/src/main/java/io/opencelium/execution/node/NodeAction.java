@@ -68,23 +68,30 @@ public final class NodeAction {
 		return NodeFill.of(node, round, values, calculation, scripts);
 	}
 
+	/** Without a repeat, also when the node has a {@link NodeRetry}. */
+	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop) {
+		return send(node, kept, secrets, stop, NodeTries.only1(stop));
+	}
+
 	/**
 	 * A {@link CancellationException} never comes from the stop of the run, and the request can have gone out before
 	 * it. So the caller must not treat the node as not sent.
 	 */
-	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop) {
-		return switch (node) {
-			case FilledRequestNode requestNode -> sendRequestNode(requestNode, secrets, stop);
-			case SecretRequestNode secretNode -> sendSecretNode(secretNode, kept, secrets, stop);
-			case FilledOperationNode operationNode -> sendOperationNode(operationNode, kept, secrets, stop);
-		};
-	}
-
 	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop, RunWait wait) {
-		throw new UnsupportedOperationException();
+		return send(node, kept, secrets, stop, new NodeTries(node.retry(), stop, wait));
 	}
 
-	private NodeResult sendSecretNode(SecretRequestNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop) {
+	private NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop, NodeTries tries) {
+		return tries.withTheRepeats(switch (node) {
+			case FilledRequestNode requestNode -> tries.ofARequest(_ -> sendRequestNode(requestNode, secrets, stop));
+			case SecretRequestNode secretNode ->
+				tries.ofARequest(afterATry -> sendSecretNode(secretNode, kept, secrets, stop, afterATry));
+			case FilledOperationNode operationNode -> sendOperationNode(operationNode, kept, secrets, stop, tries);
+		});
+	}
+
+	private NodeResult sendSecretNode(SecretRequestNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop,
+			boolean afterATry) {
 		Optional<NodeFillResult> filled = stop
 			.resultBeforeTheStop(() -> NodeFill.withTheSecrets(node, calculation));
 		if (filled.isEmpty()) {
@@ -92,7 +99,7 @@ public final class NodeAction {
 		}
 		return switch (filled.get()) {
 			case FilledNode complete -> send(complete, kept, secrets, stop);
-			case IncorrectNode incorrect -> incorrect;
+			case IncorrectNode incorrect -> notSent(node, null, incorrect, afterATry);
 		};
 	}
 
@@ -116,7 +123,7 @@ public final class NodeAction {
 	}
 
 	private NodeResult sendOperationNode(FilledOperationNode node, RunKeptValues kept, NodeSecrets secrets,
-			RunStop stop) {
+			RunStop stop, NodeTries tries) {
 		if (kept == null) {
 			throw new IllegalArgumentException("The operation node " + node.alias() + " has no kept values of the run.");
 		}
@@ -127,10 +134,12 @@ public final class NodeAction {
 		KeptValues ofTheExecution = kept.forExecution(connector.limits().timeout());
 		PageStepValues ofThePages = new PageStepValues();
 		for (int page = 1;; page++) {
-			RequestEnd end = endOf(run.run(request, parts, ofTheExecution, ofThePages, stop), request, node, page > 1);
+			boolean afterAPage = page > 1;
+			RequestEnd end = tries.ofAPage(afterATry -> endOf(run.run(request, parts, ofTheExecution, ofThePages, stop),
+					request, node, afterAPage || afterATry));
 			switch (end) {
 				case RequestEnd.Ended(NodeResult.FailedRequest failed) -> {
-					return failed.withTheEarlierRequests(request.lastStatusCode(), page > 1);
+					return failed.withTheEarlierRequests(request.lastStatusCode(), afterAPage);
 				}
 				case RequestEnd.Ended(NodeResult result) -> {
 					return result;
@@ -139,18 +148,19 @@ public final class NodeAction {
 					if (page >= node.maxPages()) {
 						return new NodeResult.FailedRequest(node.alias(), node.round(), node.path(), null, last.statusCode(),
 								NodeErrorCode.TOO_MANY_PAGES, RequestMessages.ofTooManyPages(node.alias(), node.maxPages()),
-								last, node.filledRequest(), last.statusCode(), true);
+								last, node.filledRequest(), last.statusCode(), true, 0);
 					}
+					ofThePages.nextPage();
 				}
 			}
 		}
 	}
 
 	private static RequestEnd endOf(RunEnd<RequestEnd> end, OperationNodeRequest request, FilledOperationNode node,
-			boolean afterAPage) {
+			boolean afterAnEarlierRequest) {
 		return switch (end) {
 			case RunEnd.Last<RequestEnd>(RequestEnd.Ended(IncorrectNode incorrect), boolean afterAnotherOne) ->
-				new RequestEnd.Ended(notSent(node, null, incorrect, afterAPage || afterAnotherOne));
+				new RequestEnd.Ended(notSent(node, null, incorrect, afterAnEarlierRequest || afterAnotherOne));
 			case RunEnd.Last<RequestEnd>(RequestEnd ofTheRequest, _) -> ofTheRequest;
 			case RunEnd.FailedStep<RequestEnd>(SentRequest step) ->
 				new RequestEnd.Ended(new NodeResult.FailedRequest(node.alias(), node.round(), node.path(), step.stepId(),
@@ -162,7 +172,7 @@ public final class NodeAction {
 				// Always a step: the address of the node itself is an accepted one since the fill.
 				errors.stepThatCannotGoOut(stepId, reason);
 				yield new RequestEnd.Ended(notSent(node, stepId, new IncorrectNode(errors.list()),
-						afterAPage || afterAnotherOne));
+						afterAnEarlierRequest || afterAnotherOne));
 			}
 			case RunEnd.Stopped<RequestEnd> _ ->
 				new RequestEnd.Ended(new NodeResult.Stopped(request.lastStatusCode()));
@@ -173,7 +183,7 @@ public final class NodeAction {
 	 * The node itself is incorrect only when no other request went out, because a request can have an effect in the
 	 * external system.
 	 */
-	private static NodeResult notSent(FilledOperationNode node, String stepId, IncorrectNode incorrect,
+	private static NodeResult notSent(FilledNode node, String stepId, IncorrectNode incorrect,
 			boolean afterAnotherOne) {
 		if (!afterAnotherOne) {
 			return incorrect;

@@ -128,9 +128,12 @@ public final class NodeFixture {
 	}
 
 	public static NodeInput withRetry(NodeInput node, int maxAttempts, int delaySeconds) {
+		return withRetry(node, new NodeRetry(maxAttempts, Duration.ofSeconds(delaySeconds)));
+	}
+
+	public static NodeInput withRetry(NodeInput node, NodeRetry retry) {
 		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), node.calculationLimits(),
-				node.maxPages(), node.secretVariables(), node.connector(), node.timeLimit(),
-				new NodeRetry(maxAttempts, Duration.ofSeconds(delaySeconds)));
+				node.maxPages(), node.secretVariables(), node.connector(), node.timeLimit(), retry);
 	}
 
 	private static String pathOf(String alias) {

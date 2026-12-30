@@ -93,9 +93,10 @@ class NodeRetryRulesTest {
 			.containsExactly(new Found(alias, "/draft/nodes/" + alias + "/retry", "unknown-field"));
 	}
 
-	/// The external system can do the work of such a request 2 times.
+	/// The external system can do the work of such a request 2 times. Some systems also accept a method in lower case.
 	@ParameterizedTest(name = "{1} in the node type {0}")
-	@CsvSource({ "operation, POST", "operation, PATCH", "request, POST", "request, PATCH" })
+	@CsvSource({ "operation, POST", "operation, PATCH", "request, POST", "request, PATCH",
+			"operation, Patch", "request, post" })
 	void examineAndWarningsOfGiveAWarningAtTheRetryWhenTheMethodIsPostOrPatch(String type, String method) {
 		assertThat(warningsOfTheSaveAndTheRead(createCI(type, method, CORRECT)))
 			.containsExactly(new Found("createCI_1", FIELD, "retry-not-safe"));

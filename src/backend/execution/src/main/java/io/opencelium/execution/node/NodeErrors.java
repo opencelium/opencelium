@@ -3,6 +3,8 @@ package io.opencelium.execution.node;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.execution.authentication.Refusal;
 import io.opencelium.execution.authentication.RequestMessages;
 import io.opencelium.execution.authentication.RunOutcome;
@@ -25,7 +27,7 @@ final class NodeErrors {
 
 	private final List<Integer> round;
 
-	private final NodeField cursor;
+	private final @Nullable NodeField nextValueField;
 
 	private final int maxErrors;
 
@@ -37,20 +39,21 @@ final class NodeErrors {
 		this(alias, path, round, null);
 	}
 
-	NodeErrors(String alias, String path, List<Integer> round, NodeField cursor) {
-		this(alias, path, round, cursor, MAX_ERRORS);
+	NodeErrors(String alias, String path, List<Integer> round, @Nullable NodeField nextValueField) {
+		this(alias, path, round, nextValueField, MAX_ERRORS);
 	}
 
-	private NodeErrors(String alias, String path, List<Integer> round, NodeField cursor, int maxErrors) {
+	private NodeErrors(String alias, String path, List<Integer> round, @Nullable NodeField nextValueField,
+			int maxErrors) {
 		this.alias = alias;
 		this.path = path;
 		this.round = round;
-		this.cursor = cursor;
+		this.nextValueField = nextValueField;
 		this.maxErrors = maxErrors;
 	}
 
 	NodeErrors ofAnotherExamination() {
-		return new NodeErrors(alias, path, round, cursor);
+		return new NodeErrors(alias, path, round, nextValueField);
 	}
 
 	/**
@@ -58,7 +61,7 @@ final class NodeErrors {
 	 * the errors for which the node still has space.
 	 */
 	NodeErrors ofAScript() {
-		return new NodeErrors(alias, path, round, cursor, maxErrors - errors.size());
+		return new NodeErrors(alias, path, round, nextValueField, maxErrors - errors.size());
 	}
 
 	void addAll(List<NodeError> ofAScript) {
@@ -208,7 +211,7 @@ final class NodeErrors {
 	}
 
 	void aboveAnItemLimit(NodeField field, ItemLimitException.Limit limit) {
-		// Never the message about the cursor: it names no item, so the cause is always another part of the field.
+		// Never the message about the next value: it names no item, so the cause is always another part of the field.
 		switch (limit) {
 			case CHARACTERS -> {
 				add(field, NodeErrorCode.INCORRECT_VALUE,
@@ -320,7 +323,7 @@ final class NodeErrors {
 	}
 
 	private void add(NodeField field, NodeErrorCode code, String cause, String repair) {
-		add(field, code, hasTheCursor(field) ? RequestMessages.ofAnIncorrectNextValue(alias)
+		add(field, code, hasTheNextValue(field) ? RequestMessages.ofAnIncorrectNextValue(alias)
 				: message(field, cause, repair));
 	}
 
@@ -329,11 +332,12 @@ final class NodeErrors {
 	}
 
 	/**
-	 * Also {@code true} for each field around the cursor: these fields were correct before the cursor came, so only the
-	 * cursor can make them incorrect.
+	 * Also {@code true} for each field around a cursor, because it was correct before the cursor came. The URL of a
+	 * later page comes from the next URL and from the URL of the node, in which a new step value can be the cause. So
+	 * its message must name the pagination and the request.
 	 */
-	private boolean hasTheCursor(NodeField field) {
-		return cursor != null && (cursor.pointer() + "/").startsWith(field.pointer() + "/");
+	private boolean hasTheNextValue(NodeField field) {
+		return nextValueField != null && (nextValueField.pointer() + "/").startsWith(field.pointer() + "/");
 	}
 
 	private void add(NodeField field, NodeErrorCode code, String message) {

@@ -18,6 +18,7 @@ import io.opencelium.execution.node.IncorrectNode;
 import io.opencelium.execution.node.NodeAction;
 import io.opencelium.execution.node.NodeFillResult;
 import io.opencelium.execution.node.NodeResult;
+import io.opencelium.execution.node.RunWait;
 import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.script.ScriptRunner;
 
@@ -43,7 +44,7 @@ final class RequestNodes implements NodeExecution {
 	}
 
 	@Override
-	public NodeOutcome execute(String alias, List<Integer> rounds) {
+	public NodeOutcome execute(String alias, List<Integer> rounds, RunWait wait) {
 		ReadyNode node = nodes.get(alias);
 		Optional<NodeFillResult> filled = stop
 			.resultBeforeTheStop(() -> action.fill(node.prepared(), rounds, data.viewOf(alias, rounds), scripts));
@@ -51,19 +52,20 @@ final class RequestNodes implements NodeExecution {
 			return new NodeOutcome.Stopped(null);
 		}
 		return switch (filled.get()) {
-			case FilledNode complete -> send(complete, node, rounds);
+			case FilledNode complete -> send(complete, node, rounds, wait);
 			case IncorrectNode incorrect -> outcomeOf(incorrect);
 		};
 	}
 
-	private NodeOutcome send(FilledNode filled, ReadyNode node, List<Integer> rounds) {
-		return switch (action.send(filled, node.keptValues(), node.secrets(), stop)) {
-			case NodeResult.Done(ReceivedResponse response, FilledRequest request) -> {
+	private NodeOutcome send(FilledNode filled, ReadyNode node, List<Integer> rounds, RunWait wait) {
+		return switch (action.send(filled, node.keptValues(), node.secrets(), stop, wait)) {
+			case NodeResult.Done(ReceivedResponse response, FilledRequest request, int repeats) -> {
 				data.nodeEnded(filled.alias(), rounds, requestOf(request), response);
-				yield new NodeOutcome.Done(response.statusCode());
+				yield new NodeOutcome.Done(response.statusCode(), repeats);
 			}
 			case NodeResult.FailedRequest failed -> outcomeOf(failed, node.onError(), rounds);
-			case NodeResult.Stopped(Integer lastStatusCode) -> new NodeOutcome.Stopped(lastStatusCode);
+			case NodeResult.Stopped(Integer lastStatusCode, int repeats) ->
+				new NodeOutcome.Stopped(lastStatusCode, repeats);
 			case IncorrectNode incorrect -> outcomeOf(incorrect);
 		};
 	}
@@ -76,10 +78,10 @@ final class RequestNodes implements NodeExecution {
 		ReportedError error = new ReportedError(failed.alias(), failed.path(), failed.code().text(), null, null,
 				failed.step(), failed.statusCode(), null, failed.message());
 		return switch (onError) {
-			case STOP -> new NodeOutcome.Failed(failed.lastStatusCode(), List.of(error));
+			case STOP -> new NodeOutcome.Failed(failed.lastStatusCode(), List.of(error), failed.repeats());
 			case CONTINUE -> {
 				keepForTheLaterNodes(failed, rounds);
-				yield new NodeOutcome.FailedAndContinues(failed.lastStatusCode(), error);
+				yield new NodeOutcome.FailedAndContinues(failed.lastStatusCode(), error, failed.repeats());
 			}
 		};
 	}

@@ -63,9 +63,8 @@ public final class PagedResponse {
 		return new PagedResponse(operation, new PageSequence.ByCursor(start), limits, evaluations);
 	}
 
-	public static PagedResponse ofLink(Operation operation, URI first, PathLimits limits,
-			EvaluationThreads evaluations) {
-		return new PagedResponse(operation, new PageSequence.ByUrl(first), limits, evaluations);
+	public static PagedResponse ofLink(Operation operation, PathLimits limits, EvaluationThreads evaluations) {
+		return new PagedResponse(operation, new PageSequence.ByUrl(), limits, evaluations);
 	}
 
 	private static PageSequence numbersFrom(long start, Pagination pagination) {
@@ -81,9 +80,17 @@ public final class PagedResponse {
 		return text == null ? null : InvokerPath.parse(text);
 	}
 
-	public PageResult add(ReceivedResponse page) {
+	/**
+	 * The caller must make {@code first}, the URL that the node gives for the first page, again for each request: it
+	 * can hold a protected value. The result is empty when the next URL is too long.
+	 */
+	public Optional<URI> nextUrl(URI first) {
+		return sequence.nextUrl(first);
+	}
+
+	public PageResult add(ReceivedResponse page, URI request) {
 		return switch (evaluations.page(responses, paths, page, body == null, limits)) {
-			case PageReading.Read read -> resultOf(page, read);
+			case PageReading.Read read -> resultOf(page, read, request);
 			case PageReading.ConditionApplies(ConditionsResult.Applies conditions) ->
 				new PageResult.ConditionApplies(conditions);
 			case PageReading.AboveLimit _ -> new PageResult.AboveLimit();
@@ -91,7 +98,7 @@ public final class PagedResponse {
 		};
 	}
 
-	private PageResult resultOf(ReceivedResponse page, PageReading.Read read) {
+	private PageResult resultOf(ReceivedResponse page, PageReading.Read read, URI request) {
 		if (body == null) {
 			if (read.count() == 0) {
 				return new PageResult.Last(page);
@@ -104,7 +111,7 @@ public final class PagedResponse {
 		}
 		elements += read.count();
 		// The next value of the last page has no effect, so an incorrect one is no error.
-		Optional<PageResult> next = isLast(read) ? Optional.empty() : sequence.after(read);
+		Optional<PageResult> next = isLast(read) ? Optional.empty() : sequence.after(read, request);
 		return next.orElseGet(() -> new PageResult.Last(joinedResponse(page)));
 	}
 

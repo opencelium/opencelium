@@ -81,6 +81,12 @@ public final class RequestMessages {
 				+ " Examine the host and the field timeoutSeconds of the node.");
 	}
 
+	/** The number stays in the text, also when the message is too long. */
+	public static String withTheTries(String message, int tries) {
+		String ofTheTries = " The request had " + tries + " tries.";
+		return cut(message, MAX_MESSAGE_CHARS - ofTheTries.length()) + ofTheTries;
+	}
+
 	public static String ofUnreadableResponse(String alias) {
 		return cut("The error conditions cannot read the response to the request " + ofTheNode(alias)
 				+ ", because it is above a limit. Examine the request in the workflow and the error conditions in the"
@@ -155,10 +161,14 @@ public final class RequestMessages {
 	}
 
 	private static String cut(String message) {
-		if (message.length() <= MAX_MESSAGE_CHARS) {
+		return cut(message, MAX_MESSAGE_CHARS);
+	}
+
+	private static String cut(String message, int maxChars) {
+		if (message.length() <= maxChars) {
 			return message;
 		}
-		int end = MAX_MESSAGE_CHARS - CUT_MARK.length();
+		int end = maxChars - CUT_MARK.length();
 		if (Character.isHighSurrogate(message.charAt(end - 1))) {
 			end--;
 		}

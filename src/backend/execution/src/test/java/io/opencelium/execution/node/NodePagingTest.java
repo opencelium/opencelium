@@ -1801,6 +1801,37 @@ class NodePagingTest {
 				"POST /items/" + secondToken + "/list?page=2"), requestsAtTheExternalSystem());
 	}
 
+	/** The path of the URL has the token, and the external system gives relative URLs. */
+	@Test
+	void sendSendsTheRepeatAndEachLaterPageToTheUrlWithTheNewTokenWhenAPageInTheMiddleGets401() {
+		answerTheLoginsWith(token, secondToken);
+		answerInOrder(json(200, page("1, 2", "?page=2")), json(401, REFUSED_BODY), json(200, page("3, 4", "?page=3")),
+				json(200, page("5", null)));
+
+		NodeResult result = execute("{url}/items/{token}/list", WITHOUT_VALUES, aConnector().withPagination(BY_LINK));
+
+		assertEquals(List.of(1, 2, 3, 4, 5), itemsOf(result));
+		assertEquals(List.of(LOGIN, "POST /items/" + token + "/list", "POST /items/" + token + "/list?page=2", LOGIN,
+				"POST /items/" + secondToken + "/list?page=2", "POST /items/" + secondToken + "/list?page=3"),
+				requestsAtTheExternalSystem());
+	}
+
+	/** The first request has no such limit for its URL, but the encoded path and query of a next URL have it. */
+	@Test
+	void sendGivesIncorrectValueAndSendsNoRepeatWhenTheNewTokenMakesTheNextUrlTooLong() {
+		answerTheLoginsWith(token, "hidden4711" + "a".repeat(65_526));
+		answerInOrder(json(200, page("1, 2", "?page=2")), json(401, REFUSED_BODY));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
+				execute("{url}/items/{token}/list", WITHOUT_VALUES, aConnector().withPagination(BY_LINK)));
+
+		assertEquals(List.of(LOGIN, "POST /items/" + token + "/list", "POST /items/" + token + "/list?page=2", LOGIN),
+				requestsAtTheExternalSystem());
+		assertAll(() -> assertEquals(NodeErrorCode.INCORRECT_VALUE, failed.code()),
+				() -> assertNull(failed.response(), "the response"),
+				() -> assertEquals(NOT_ACCEPTED, failed.message()));
+	}
+
 	/** The external system could read the cursor of the URL for each page. */
 	@Test
 	void prepareGivesIncorrectValueAtTheUrlWhenTheQueryOfTheUrlHasTheTargetOfTheCursor() {

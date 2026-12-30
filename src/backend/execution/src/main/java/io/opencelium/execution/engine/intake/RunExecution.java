@@ -89,8 +89,8 @@ public final class RunExecution {
 							stop.ofTheRequests());
 					NodeExecution scriptNodes = new ScriptNodes(readyScripts, data, stop.ofTheRequests());
 					end = new Flow(message.run(),
-							(alias, rounds) -> (readyScripts.containsKey(alias) ? scriptNodes : requestNodes)
-								.execute(alias, rounds),
+							(alias, rounds, wait) -> (readyScripts.containsKey(alias) ? scriptNodes : requestNodes)
+								.execute(alias, rounds, wait),
 							new RunConditions(calculation, inputs.calculationLimits(), conditions, data,
 									stop.ofTheRequests()),
 							new RunLoops(calculation, inputs.calculationLimits(), items, data, stop.ofTheRequests()),

@@ -20,6 +20,7 @@ import io.opencelium.common.invoker.Request;
 import io.opencelium.execution.path.ConditionsResult;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.ReceivedResponse;
+import io.opencelium.execution.testsupport.fixture.RequestedPages;
 import io.opencelium.execution.testsupport.fixture.ResponseFixture;
 import io.opencelium.execution.testsupport.fixture.RunFixture;
 
@@ -61,7 +62,7 @@ class PagedResponseTest {
 	@MethodSource("lists")
 	void addGivesTheBodyOfTheFirstPageWithTheElementsOfAllPagesWhenThePageIsTheLastOne(String description,
 			String items, List<String> bodies, String expected) {
-		PagedResponse pages = pagesOf(items);
+		RequestedPages pages = pagesOf(items);
 		for (String body : bodies.subList(0, bodies.size() - 1)) {
 			assertInstanceOf(PageResult.Next.class, pages.add(page(body, "true")));
 		}
@@ -138,7 +139,7 @@ class PagedResponseTest {
 	/** The external system can give the status code 206 until the last page. */
 	@Test
 	void addGivesTheStatusCodeAndTheHeadersOfTheLastPageWhenThePagesHaveDifferentOnes() {
-		PagedResponse pages = pagesOf(ITEMS);
+		RequestedPages pages = pagesOf(ITEMS);
 		pages.add(new ReceivedResponse(206, Map.of("Content-Type", List.of(JSON), "X-More", List.of("true"),
 				"X-Request-Id", List.of("r-1"), "X-First", List.of("1")), "{ \"items\": [ 1 ] }"));
 
@@ -154,7 +155,7 @@ class PagedResponseTest {
 	/** The status code 204 has no body, so it ends the list. */
 	@Test
 	void addGivesTheElementsOfTheEarlierPagesWhenTheLastPageHasNoBody() {
-		PagedResponse pages = pagesOf(ITEMS);
+		RequestedPages pages = pagesOf(ITEMS);
 		pages.add(page("{ \"items\": [ 1, 2 ], \"id\": 7 }", "true"));
 
 		PageResult.Last last = assertInstanceOf(PageResult.Last.class, pages.add(ResponseFixture.withoutBody()));
@@ -168,7 +169,7 @@ class PagedResponseTest {
 	@MethodSource("lastPagesWithAnotherMediaType")
 	void addGivesTheContentTypeOfTheFirstPageWhenTheLastPageHasNoneOrAnotherOne(String description,
 			ReceivedResponse lastPage) {
-		PagedResponse pages = pagesOf(ITEMS);
+		RequestedPages pages = pagesOf(ITEMS);
 		pages.add(new ReceivedResponse(200,
 				Map.of("Content-Type", List.of("application/json; charset=utf-8"), "X-More", List.of("true")),
 				"{ \"items\": [ 1 ] }"));
@@ -213,7 +214,7 @@ class PagedResponseTest {
 	/** The number of pages is the default limit of a run. Each page has 10 elements. */
 	@Test
 	void addGivesAllElementsInTheirOrderWhenTheListHas10000Pages() {
-		PagedResponse pages = pagesOf(ITEMS);
+		RequestedPages pages = pagesOf(ITEMS);
 		for (int i = 0; i < 9_999; i++) {
 			assertInstanceOf(PageResult.Next.class, pages.add(page(bodyOf10From(i * 10), "true")));
 		}
@@ -235,7 +236,7 @@ class PagedResponseTest {
 	@MethodSource("pagesWithoutAResponse")
 	void addGivesTheReasonWhenALaterPageHasNoPageArrayThatTheEngineCanUse(String description, ReceivedResponse page,
 			PageResult expected) {
-		PagedResponse pages = pagesOf(ITEMS);
+		RequestedPages pages = pagesOf(ITEMS);
 		assertInstanceOf(PageResult.Next.class, pages.add(page("{ \"items\": [ 1 ] }", "true")));
 
 		assertEquals(expected, pages.add(page));
@@ -280,7 +281,7 @@ class PagedResponseTest {
 	}
 
 	/** @param items the path of the page array */
-	private static PagedResponse pagesOf(String items) {
+	private static RequestedPages pagesOf(String items) {
 		return pagesOf(items, exists("body.$.error"));
 	}
 
@@ -288,12 +289,12 @@ class PagedResponseTest {
 	 * @param items     the path of the page array
 	 * @param condition the error condition of the operation for the status code 200
 	 */
-	private static PagedResponse pagesOf(String items, ErrorCondition condition) {
+	private static RequestedPages pagesOf(String items, ErrorCondition condition) {
 		Pagination pagination = new Pagination("page", "page", null, null, null, items, null, "header.$.x-more");
-		return new PagedResponse(
+		return new RequestedPages(new PagedResponse(
 				new Operation("getItems", null, null, new Request("GET", "{url}/items", List.of(), List.of(), null),
 						pagination, List.of(response("200", condition))),
-				1, RunFixture.DEFAULT_LIMITS, EVALUATION_THREADS);
+				1, RunFixture.DEFAULT_LIMITS, EVALUATION_THREADS));
 	}
 
 	/** @return the values of each header {@code Content-Type}, whatever the case of its name is */

@@ -21,7 +21,7 @@ The OpenCelium user selects for each node what a failed request does. The node t
 
 A save refuses another value, and it refuses the field in another node type. The rules of the workflows spec for an incorrect and an unknown field apply. Core does not add the default to the stored workflow. At a run, an `onError` that no save accepts stops the run before its first request, with `internal-error`.
 
-**What continues.** `continue` applies to each reason of a failed request in the workflows-request spec. The reason: the OpenCelium user accepts the failure of this node, so its cause makes no difference. Examples are a timeout, no connection to the host, the status code 404, an error condition and a failed authentication step. The engine sends no other request of that node, for example no next page. In a Parallel node, the branch of the node continues. In a LOOP, the round of the node continues.
+**What continues.** `continue` applies to each reason of a failed request in the workflows-request spec. The reason: the OpenCelium user accepts the failure of this node, so its cause makes no difference. Examples are a timeout, no connection to the host, the status code 404, an error condition and a failed authentication step. A node with `retry` continues only after its last try (workflows-run-retry spec). Then the engine sends no other request of that node, for example no next page. In a Parallel node, the branch of the node continues. In a LOOP, the round of the node continues.
 
 After a failure in the second page or a later page of a list, a later node gets no response part. The reason: a part of a list looks like the full list. A workflow that deletes each CI without a ticket then deletes too much.
 
@@ -78,7 +78,7 @@ After a failure in the second page or a later page of a list, a later node gets 
   2. A reference `{#script_1.failed}` gives the same result.
 
 ## Out of scope
-- The repeat of a failed request.
+- The repeat of a failed request (workflows-run-retry spec).
 - A reference to the error code of a failed node.
 - `onError` of a LOOP node, and a stop after many failed rounds.
 - The number of the failed nodes in the run record. The states in `nodes` show each failed node.

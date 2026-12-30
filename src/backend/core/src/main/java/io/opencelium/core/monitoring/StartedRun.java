@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.common.transport.IfBranch;
 
 /** No thread holds the lock of this object during a write, because the reports of the engine need the lock. */
@@ -65,29 +67,21 @@ final class StartedRun {
 		change(alias, _ -> RunNode.runningSince(at));
 	}
 
-	synchronized void nodeEnded(String alias, NodeState state, Integer statusCode, IfBranch branch, Instant at) {
-		change(alias, node -> node.ended(state, at, statusCode, branch));
+	synchronized void nodeEnded(String alias, NodeState state, @Nullable Integer statusCode, @Nullable IfBranch branch,
+			int repeats, Instant at) {
+		change(alias, node -> node.ended(state, at, statusCode, branch, repeats));
 		Set<String> inTheLoop = nodesOfOpenLoops.remove(alias);
 		if (inTheLoop != null) {
 			inTheLoop.forEach(inner -> change(inner, RunNode::afterItsLoop));
 		}
 	}
 
-	synchronized void nodeEnded(String alias, NodeState state, Integer statusCode, IfBranch branch, int repeats,
-			Instant at) {
-		throw new UnsupportedOperationException();
-	}
-
 	synchronized void executionStarted(String alias, String outermostLoop, Instant at) {
 		changeInALoop(alias, outermostLoop, node -> node.withAStartedExecution(at));
 	}
 
-	synchronized void executionEnded(String alias, String outermostLoop, NodeState state, Instant at) {
-		changeInALoop(alias, outermostLoop, node -> node.withAnEndedExecution(state, at));
-	}
-
 	synchronized void executionEnded(String alias, String outermostLoop, NodeState state, int repeats, Instant at) {
-		throw new UnsupportedOperationException();
+		changeInALoop(alias, outermostLoop, node -> node.withAnEndedExecution(state, at, repeats));
 	}
 
 	synchronized void loopHasRounds(String loop, int number) {

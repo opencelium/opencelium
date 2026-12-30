@@ -1,8 +1,10 @@
 package io.opencelium.execution.engine.intake;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -17,16 +19,30 @@ import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunEndState;
+import io.opencelium.common.workflow.OnError;
+import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Loop;
 import io.opencelium.common.workflow.OrderEntry.Parallel;
 import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
+import io.opencelium.execution.data.ExecutionData;
+import io.opencelium.execution.engine.flow.Flow;
+import io.opencelium.execution.engine.flow.FlowEnd;
+import io.opencelium.execution.engine.flow.LongestRunTime;
+import io.opencelium.execution.engine.flow.NodeExecution;
+import io.opencelium.execution.engine.flow.StopSign;
+import io.opencelium.execution.node.NodeAction;
+import io.opencelium.execution.node.NodeRetry;
+import io.opencelium.execution.node.PreparedNode;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.script.ScriptOutcome;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.testsupport.assertion.NodeAssertions;
+import io.opencelium.execution.testsupport.fake.FakeConditions;
+import io.opencelium.execution.testsupport.fake.FakeLoops;
+import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
 import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine;
 import io.opencelium.execution.testsupport.fake.HeldThreads;
 import io.opencelium.execution.testsupport.fake.MovedClock;
@@ -34,6 +50,7 @@ import io.opencelium.execution.testsupport.fake.RecordedReports;
 import io.opencelium.execution.testsupport.fixture.CalculationFixture;
 import io.opencelium.execution.testsupport.fixture.JsonFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
+import io.opencelium.execution.testsupport.fixture.RunStartFixture;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
@@ -59,6 +76,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * alias of each node.</li>
  * <li>A run that gets its thread at its latest start time or later sends nothing. It is failed with
  * {@code start-too-late}, and this report is the only one.</li>
+ * <li>A stop that comes before the next try of a failed node prevents this try, so it gives the end state of the run.</li>
  * </ul>
  * A run without a webhook has no start data, so a reference to the body of the webhook has no value. No server listens at
  * the address of the nodes, so a request gives the error {@code no-connection}.
@@ -436,6 +454,66 @@ class RunExecutionTest {
 
 		assertEquals(COMPLETED, singleEnd());
 		assertInputs(engine, "{\"item\":5,\"limit\":5}", "{\"item\":6,\"limit\":5}", "{\"limit\":5}");
+	}
+
+	/** The node continues after its failure and is the last one, so no later entry shows that the stop prevented work. */
+	@ParameterizedTest(name = "the user stops the run during the wait: {0}")
+	@ValueSource(booleans = { true, false })
+	void walkGivesStoppedWithTheErrorOfTheLastTryWhenTheUserStopsTheRunBeforeTheNextTryOfTheLastNode(
+			boolean duringTheWait) {
+		StopSign stop = new StopSign();
+
+		FlowEnd end = walkThroughANodeWithARepeat(stop, duringTheWait, stop::stopByUser);
+
+		assertEquals(RunEndState.STOPPED, end.state());
+		assertEquals(List.of(), end.errors());
+		assertTheNodeHasTheErrorOfItsLastTry(end);
+	}
+
+	@ParameterizedTest(name = "the longest run time ends during the wait: {0}")
+	@ValueSource(booleans = { true, false })
+	void walkGivesRunTooLongAndTheErrorOfTheLastTryWhenTheLongestRunTimeEndsBeforeTheNextTryOfTheLastNode(
+			boolean duringTheWait) {
+		StopSign stop = new StopSign();
+		stop.stopAfter(new LongestRunTime(clock, Duration.ofSeconds(40)));
+
+		FlowEnd end = walkThroughANodeWithARepeat(stop, duringTheWait,
+				() -> clock.moveTo(Instant.parse("2030-01-02T02:00:41Z")));
+
+		assertEquals(RunEndState.FAILED, end.state());
+		assertErrors(end.errors(), "null null run-too-long");
+		assertTheNodeHasTheErrorOfItsLastTry(end);
+	}
+
+	/** The event comes directly before the wait of the flow or directly after it, so its moment is sure. */
+	private FlowEnd walkThroughANodeWithARepeat(StopSign stop, boolean duringTheWait, Runnable event) {
+		NodeAction action = NodeFixture.actionWith(EVALUATION_THREADS);
+		PreparedNode node = NodeFixture.preparedOperation(action,
+				NodeFixture.withRetry(NodeFixture.node("createCI_1", post("{}")), new NodeRetry(3, Duration.ofMillis(1))));
+		List<OrderEntry> order = List.of(new Step("createCI_1"));
+		try (ExecutionData data = new ExecutionData(EVALUATION_THREADS,
+				RunStartFixture.aStart(Map.of("createCI_1", List.of())).withOrder(order).build())) {
+			NodeExecution nodes = new RequestNodes(action,
+					Map.of("createCI_1", new ReadyNode(node, null, FakeNodeSecrets.none(), OnError.CONTINUE)),
+					Optional.empty(), data, stop.ofTheRequests());
+			NodeExecution withTheEvent = (alias, rounds, wait) -> nodes.execute(alias, rounds, length -> {
+				if (duringTheWait) {
+					event.run();
+					return wait.beforeTheNextTry(length);
+				}
+				boolean theRunGoesOn = wait.beforeTheNextTry(length);
+				event.run();
+				return theRunGoesOn;
+			});
+			return new Flow(SealedJobMessages.RUN, withTheEvent, new FakeConditions(), new FakeLoops(), reports, threads,
+					stop)
+				.walk(order);
+		}
+	}
+
+	private void assertTheNodeHasTheErrorOfItsLastTry(FlowEnd end) {
+		assertErrors(end.acceptedErrors(), "createCI_1 /draft/nodes/createCI_1 no-connection");
+		assertEquals(List.of("node-started createCI_1", "node-ended createCI_1 failed null"), reports.steps());
 	}
 
 	private static WorkflowFixture aLoopWithAnIf(String decision) {

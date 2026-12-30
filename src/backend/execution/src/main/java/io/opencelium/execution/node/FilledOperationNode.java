@@ -13,7 +13,7 @@ import io.opencelium.execution.request.RequestAddress;
 
 record FilledOperationNode(String alias, String path, List<Integer> round, NodeFields fields, Set<String> itemNames,
 		RequestAddress address, FilledRequest filledRequest, NodeConnector connector, PathLimits limits,
-		int maxPages, @Nullable Duration timeLimit) implements FilledNode {
+		int maxPages, @Nullable Duration timeLimit, @Nullable NodeRetry retry) implements FilledNode {
 
 	FilledOperationNode {
 		round = List.copyOf(round);

@@ -77,7 +77,7 @@ The names are assumptions (assumption). The run record has no entry for each rou
 - `executions` of a node in a LOOP holds the number of its executions in each state. A node that waits for a free place, or that does not start, adds no execution. A node without an execution does not have the field (assumption).
 - A LOOP in a LOOP has the 2 fields. Each of its executions has a state of the column "LOOP node", and `rounds` holds the sum of all executions (assumption).
 - `startedAt` of a node in a LOOP is the start of its first execution. `endedAt` is the end of its last one. The node does not have it while a LOOP around it is open (assumption).
-- A node in a LOOP has no `statusCode` and no `branch`, because each round can have another value. The error of a failed request holds its status code.
+- A node in a LOOP has no `statusCode` and no `branch`, because each round can have another value. The error of a failed request holds its status code. The workflows-run-retry spec gives the field `repeats` of such a node.
 
 | `state` | LOOP node | Node in a LOOP (assumption) |
 |---|---|---|
@@ -147,7 +147,8 @@ The names are assumptions (assumption). The run record has no entry for each rou
 
 ## Out of scope
 - 1 request with many elements of a list, and the division of a list into more than 1 request.
-- Groups of rounds, a pause between requests, and the repeat of a request, for example after the status code 429.
+- Groups of rounds, and a pause between requests.
+- The repeat of a failed request, for example after the status code 429 (workflows-run-retry spec).
 - A stop after many failed rounds, a limit for the number of rounds, and a limit for the requests to 1 external system.
 - A LOOP over an object. The function `entries` gives a list of its fields (workflows-expressions spec).
 - The state, the request and the response of each round (the run log), and the live view.

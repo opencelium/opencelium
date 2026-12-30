@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
@@ -11,6 +12,7 @@ import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.workflow.NodeType;
 import io.opencelium.common.workflow.OnError;
 import io.opencelium.execution.engine.shared.NodePath;
+import io.opencelium.execution.node.NodeRetry;
 
 record WorkflowNode(String alias, Map<String, ?> fields) {
 
@@ -31,6 +33,18 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 	private static final String TIMEOUT_SECONDS = "timeoutSeconds";
 
 	private static final int MAX_TIMEOUT_SECONDS = 300;
+
+	private static final String RETRY = "retry";
+
+	private static final String MAX_ATTEMPTS = "maxAttempts";
+
+	private static final int LOWEST_MAX_ATTEMPTS = 2;
+
+	private static final int HIGHEST_MAX_ATTEMPTS = 10;
+
+	private static final String DELAY_SECONDS = "delaySeconds";
+
+	private static final int MAX_DELAY_SECONDS = 300;
 
 	@SuppressWarnings("unchecked")
 	static List<WorkflowNode> allIn(JobMessage message) {
@@ -92,15 +106,32 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 		if (!fields.containsKey(TIMEOUT_SECONDS)) {
 			return null;
 		}
-		boolean sendsARequest = switch (type()) {
-			case OPERATION, REQUEST -> true;
-			case SCRIPT, IF, LOOP, PARALLEL -> false;
-		};
-		if (sendsARequest && fields.get(TIMEOUT_SECONDS) instanceof Integer seconds && seconds >= 1
+		if (sendsARequest() && fields.get(TIMEOUT_SECONDS) instanceof Integer seconds && seconds >= 1
 				&& seconds <= MAX_TIMEOUT_SECONDS) {
 			return Duration.ofSeconds(seconds);
 		}
 		throw new IllegalStateException("The node " + alias + " has a time limit that no save accepts.");
+	}
+
+	@Nullable NodeRetry retry() {
+		if (!fields.containsKey(RETRY)) {
+			return null;
+		}
+		if (sendsARequest() && fields.get(RETRY) instanceof Map<?, ?> retry
+				&& retry.keySet().equals(Set.of(MAX_ATTEMPTS, DELAY_SECONDS))
+				&& retry.get(MAX_ATTEMPTS) instanceof Integer attempts && attempts >= LOWEST_MAX_ATTEMPTS
+				&& attempts <= HIGHEST_MAX_ATTEMPTS && retry.get(DELAY_SECONDS) instanceof Integer seconds
+				&& seconds >= 1 && seconds <= MAX_DELAY_SECONDS) {
+			return new NodeRetry(attempts, Duration.ofSeconds(seconds));
+		}
+		throw new IllegalStateException("The node " + alias + " has a retry that no save accepts.");
+	}
+
+	private boolean sendsARequest() {
+		return switch (type()) {
+			case OPERATION, REQUEST -> true;
+			case SCRIPT, IF, LOOP, PARALLEL -> false;
+		};
 	}
 
 	String path() {

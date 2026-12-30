@@ -52,10 +52,6 @@ public final class RequestNodeUrl {
 		});
 	}
 
-	public static RequestNodeUrl ofAPage(URI url) {
-		return of(url.toString(), "").orElseThrow();
-	}
-
 	static Optional<RequestAddress> addressOf(String start) {
 		int endOfHost = RequestNodeAddress.endOfHost(start);
 		// A number sign here comes from a value. After its encoding, the URL would have no host.

@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.invoker.Pagination;
@@ -166,6 +167,32 @@ class NodeRepeatSecretsTest {
 		assertTrue(secrets.protectedReads() > readsBeforeTheWait.get(), "a new question after the wait");
 	}
 
+	/// In a real run, the item has the same value for each try. Another one after the wait shows that no URL with the
+	/// value stayed in the memory. The third page gets 503.
+	@ParameterizedTest(name = "{0} and then {1}")
+	@CsvSource({ "?page=2, ?page=3, items?page=2, items?page=3", "more/2, ?page=3, more/2, more/2?page=3",
+			"more/2, 3, more/2, more/3" })
+	void sendMakesTheUrlOfTheThirdPageAgainFromTheProtectedItemWhenItRepeatsThatPage(String firstNext, String secondNext,
+			String second, String third) {
+		String afterTheWait = "Other-" + UUID.randomUUID();
+		FakeNodeSecrets secrets = FakeNodeSecrets.withProtectedValue("password", secret);
+		wait.during(() -> secrets.changeTo("password", afterTheWait));
+		answerInOrder(json(200, page(1, firstNext)), json(200, page(2, secondNext)), json(503, "{}"),
+				json(200, "{ \"items\": [ 3 ] }"));
+
+		NodeResult result = execute(
+				node("getItems_1", operationOf("GET", "{url}/{password}/items", "\"request\": {}"),
+						aConnector().withPagination(
+								new Pagination("link", null, null, null, "body.$.next", "body.$.items", null, null)).build()),
+				new FakeRunValues(), secrets);
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(
+				List.of("/" + secret + "/items", "/" + secret + "/" + second, "/" + secret + "/" + third,
+						"/" + afterTheWait + "/" + third),
+				externalSystem.findAll(anyRequestedFor(anyUrl())).stream().map(LoggedRequest::getUrl).toList());
+	}
+
 	private NodeResult execute(NodeInput node, FakeRunValues values, FakeNodeSecrets secrets) {
 		NodeResult result = sendWithRepeats(action, withRetry(node, 2, 5), List.of(), values, new RunKeptValues(clock),
 				secrets, wait);
@@ -197,6 +224,23 @@ class NodeRepeatSecretsTest {
 
 	private static List<LoggedRequest> requestsAtTheExternalSystem() {
 		return externalSystem.findAll(anyRequestedFor(urlPathEqualTo("/items")));
+	}
+
+	private static String page(int item, String next) {
+		return "{ \"items\": [ " + item + " ], \"next\": \"" + next + "\" }";
+	}
+
+	private static void answerInOrder(ResponseDefinitionBuilder... responses) {
+		externalSystem.resetAll();
+		String before = Scenario.STARTED;
+		for (int i = 0; i < responses.length; i++) {
+			String after = "after the response " + i;
+			externalSystem.stubFor(any(anyUrl()).inScenario("pages")
+				.whenScenarioStateIs(before)
+				.willSetStateTo(after)
+				.willReturn(responses[i]));
+			before = after;
+		}
 	}
 
 	private static ResponseDefinitionBuilder json(int statusCode, String body) {

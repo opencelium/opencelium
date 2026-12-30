@@ -86,7 +86,7 @@ class StartedRunTest {
 		run.nodeStarted("createCI_1", START);
 		assertThatThrownBy(() -> run.write(runs)).isInstanceOf(DataAccessResourceFailureException.class);
 
-		run.nodeEnded("getTickets_1", NodeState.DONE, 200, null, LATER);
+		run.nodeEnded("getTickets_1", NodeState.DONE, 200, null, 0, LATER);
 		run.write(runs);
 
 		assertThat(lastNodes())
@@ -182,7 +182,7 @@ class StartedRunTest {
 		withALoop.loopHasRounds("loop_1", 3);
 		executions.forEach(state -> execute("createCI_1", state));
 		withALoop.write(runs);
-		withALoop.nodeEnded("loop_1", NodeState.STOPPED, null, null, END);
+		withALoop.nodeEnded("loop_1", NodeState.STOPPED, null, null, 0, END);
 		withALoop.write(runs);
 
 		assertThat(lastNodes().byAlias()).as("the nodes that changed at the end of the LOOP")
@@ -211,10 +211,10 @@ class StartedRunTest {
 			nested.loopHasRounds("loop_2", rounds);
 			for (int round = 0; round < rounds; round++) {
 				nested.executionStarted("createPort_1", "loop_1", START);
-				nested.executionEnded("createPort_1", "loop_1", NodeState.DONE, LATER);
+				nested.executionEnded("createPort_1", "loop_1", NodeState.DONE, 0, LATER);
 				nested.roundEnded("loop_2");
 			}
-			nested.executionEnded("loop_2", "loop_1", NodeState.DONE, LATER);
+			nested.executionEnded("loop_2", "loop_1", NodeState.DONE, 0, LATER);
 			nested.roundEnded("loop_1");
 		}
 		nested.write(runs);
@@ -222,7 +222,7 @@ class StartedRunTest {
 		assertThat(nodeOf("loop_2").state()).as("the state of the inner LOOP").isEqualTo(NodeState.RUNNING);
 		assertThat(nodeOf("createPort_1").state()).as("the state of its node").isEqualTo(NodeState.RUNNING);
 
-		nested.nodeEnded("loop_1", NodeState.DONE, null, null, END);
+		nested.nodeEnded("loop_1", NodeState.DONE, null, null, 0, END);
 		nested.write(runs);
 
 		assertThat(lastNodes().byAlias()).as("the nodes after the end of the outer LOOP")
@@ -257,7 +257,7 @@ class StartedRunTest {
 		assertThat(nodeOf("notify_1").repeats()).as("the repeats of a node without an execution").isZero();
 
 		withALoop.executionEnded("createCI_1", "loop_1", NodeState.DONE, 4, LATER);
-		withALoop.nodeEnded("loop_1", NodeState.DONE, null, null, END);
+		withALoop.nodeEnded("loop_1", NodeState.DONE, null, null, 0, END);
 		withALoop.write(runs);
 
 		assertThat(nodeOf("createCI_1")).as("the node after the end of the LOOP")
@@ -281,7 +281,7 @@ class StartedRunTest {
 	void writeHas0RoundsAndNoStartedNodeInTheLoopWhenTheListIsEmpty() {
 		withALoop.nodeStarted("loop_1", START);
 		withALoop.loopHasRounds("loop_1", 0);
-		withALoop.nodeEnded("loop_1", NodeState.DONE, null, null, END);
+		withALoop.nodeEnded("loop_1", NodeState.DONE, null, null, 0, END);
 		withALoop.write(runs);
 
 		assertThat(nodeOf("loop_1"))
@@ -315,7 +315,7 @@ class StartedRunTest {
 		execute("createCI_1", NodeState.DONE);
 		execute("createCI_1", NodeState.FAILED);
 		execute("createCI_1", NodeState.FAILED);
-		withALoop.nodeEnded("loop_1", NodeState.STOPPED, null, null, LATER);
+		withALoop.nodeEnded("loop_1", NodeState.STOPPED, null, null, 0, LATER);
 		withALoop.end(RunState.FAILED, END, List.of(anErrorInRound(2, "missing-value")),
 				List.of(anErrorInRound(1, "status-code")));
 		withALoop.write(runs);
@@ -364,10 +364,10 @@ class StartedRunTest {
 	void writeKeepsTheStatesOfTheEndWhenALoopReportsLaterThanItsRun() {
 		endDuringTheSecondRound();
 
-		withALoop.executionEnded("createCI_1", "loop_1", NodeState.DONE, END);
+		withALoop.executionEnded("createCI_1", "loop_1", NodeState.DONE, 0, END);
 		execute("notify_1", NodeState.DONE);
 		withALoop.roundEnded("loop_1");
-		withALoop.nodeEnded("loop_1", NodeState.DONE, null, null, END);
+		withALoop.nodeEnded("loop_1", NodeState.DONE, null, null, 0, END);
 		withALoop.write(runs);
 
 		assertThat(nodesAtTheEnd().byAlias())
@@ -406,7 +406,7 @@ class StartedRunTest {
 
 	private void execute(String alias, NodeState state) {
 		withALoop.executionStarted(alias, "loop_1", START);
-		withALoop.executionEnded(alias, "loop_1", state, LATER);
+		withALoop.executionEnded(alias, "loop_1", state, 0, LATER);
 	}
 
 	private void executeWithRepeats(String alias, NodeState state, int repeats) {

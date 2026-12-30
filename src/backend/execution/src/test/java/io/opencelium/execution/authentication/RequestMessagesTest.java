@@ -8,6 +8,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.execution.request.RequestOutcome.Reason;
 
@@ -367,6 +368,15 @@ class RequestMessagesTest {
 								+ " Examine the request in the workflow."),
 				arguments(Reason.PROXY, null,
 						"The request of the node createTicket_1 cannot go through the proxy. Examine the global proxy."));
+	}
+
+	@ParameterizedTest(name = "a message of {0} characters")
+	@ValueSource(ints = { 1976, 2000 })
+	void withTheTriesKeepsTheNumberWhenTheMessageGetsTooLong(int characters) {
+		String message = RequestMessages.withTheTries("n".repeat(characters), 3);
+
+		assertEquals(2000, message.length(), "the length of the message");
+		assertTrue(message.endsWith(" The request had 3 tries."), "the end of " + message);
 	}
 
 	/** A node can have no connector, and the time limit of a connector is another one. */

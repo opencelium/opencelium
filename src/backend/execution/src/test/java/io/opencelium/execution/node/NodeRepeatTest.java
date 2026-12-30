@@ -244,6 +244,19 @@ class NodeRepeatTest {
 	}
 
 	@ParameterizedTest
+	@EnumSource
+	void sendKeepsTheLastStatusCodeOfTheNodeWhenTheLastTryGetsNoResponse(Kind kind) {
+		answerInOrder("/objects", busy(), aResponse().withFault(Fault.EMPTY_RESPONSE));
+
+		NodeResult result = execute(withRetry(createCI(kind), 2, 5));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
+		assertAll(() -> assertEquals(NodeErrorCode.NO_CONNECTION, failed.code()),
+				() -> assertNull(failed.statusCode(), "the status code of the last try"),
+				() -> assertEquals(503, failed.lastStatusCode()));
+	}
+
+	@ParameterizedTest
 	@ValueSource(ints = { 302, 400, 401, 403, 404, 409, 501, 505 })
 	void sendSendsNoSecondRequestWhenTheSameRequestWouldFailAgain(int statusCode) {
 		answerInOrder("/objects", json(statusCode, "{}"), created());
