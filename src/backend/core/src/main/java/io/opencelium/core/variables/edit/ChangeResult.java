@@ -5,7 +5,7 @@ import java.util.List;
 import io.opencelium.core.variables.shared.FieldError;
 import io.opencelium.core.variables.shared.GlobalVariableError;
 import io.opencelium.core.variables.shared.GlobalVariableView;
-import io.opencelium.core.variables.use.UsingWorkflows;
+import io.opencelium.core.variables.use.GlobalVariableUses;
 
 sealed interface ChangeResult {
 
@@ -21,7 +21,7 @@ sealed interface ChangeResult {
 
 	}
 
-	record InUse(UsingWorkflows workflows) implements ChangeResult {
+	record InUse(GlobalVariableUses uses) implements ChangeResult {
 
 	}
 

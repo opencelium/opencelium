@@ -29,6 +29,7 @@ import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.core.authz.Roles;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
+import io.opencelium.core.testsupport.ConnectorRequests;
 import io.opencelium.core.testsupport.GlobalVariableRequests;
 import io.opencelium.core.testsupport.InvokerRequests;
 import io.opencelium.core.testsupport.LocalMongo;
@@ -44,22 +45,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * A global variable is in use when a node of a workflow of the tenant has a reference to it. The workflows of each owner
- * count. Core then refuses these requests with the status code 409 and the code {@code global-variable-in-use}, and it
- * keeps nothing of them:
+ * A global variable is in use when a node of a workflow or a value of a connector of the tenant has a reference to it.
+ * The workflows and the connectors of each owner count. Core then refuses these requests with the status code 409 and
+ * the code {@code global-variable-in-use}, and it keeps nothing of them:
  * <ul>
  * <li>the delete</li>
  * <li>a change of the name, also when only its capital letters change, and a change of {@code secret}</li>
- * <li>a new workflow limit without a workflow that uses the global variable.</li>
+ * <li>a new workflow limit without a workflow that uses the global variable, and each new workflow limit while a
+ * connector uses it.</li>
  * </ul>
- * The response gives the workflow key and the name of each such workflow that the sender can read, and only the number
- * of the others in {@code hidden}. No workflow of the tests has an ACL entry, so only the owner and the tenant admin
- * can read it.
+ * The response gives the key and the name of each such workflow and connector that the sender can read, and only the
+ * number of the others in {@code hidden}. No workflow of the tests has an ACL entry, so only the owner and the tenant
+ * admin can read it.
  * <p>
  * Core examines the access to the global variable and {@code If-Match} before the use, but a delete does not use
  * {@code If-Match}. Core accepts a change that keeps the name, {@code secret} and the workflow limit, also while the
  * stored workflow limit leaves out a workflow that uses the global variable: only a new workflow limit can break a
- * reference. After the last workflow that uses the global variable is gone, core accepts the delete.
+ * reference. After the last workflow and the last connector that use the global variable are gone, core accepts the
+ * delete.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -133,6 +136,43 @@ class GlobalVariableInUseTest {
 		GlobalVariableRequests.assertInUse(withBoth, Map.of(first, "Sync tickets", second, "Close tickets"), 0);
 		GlobalVariableRequests.assertInUse(withTheSecond, Map.of(second, "Close tickets"), 0);
 		assertThat(withNone).as("the delete without a workflow").hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(storage.findVariable(variable.key())).as("the stored global variable").isNull();
+	}
+
+	@Test
+	void deleteAndChangeGiveAnEmptyListOfConnectorsWhenOnlyAWorkflowUsesTheVariable() {
+		LoggedInUser owner = aMember();
+		Made variable = makeVariable(owner);
+		String workflow = makeWorkflow(owner, "Sync tickets", variable);
+
+		MvcTestResult delete = GlobalVariableRequests.delete(mvc, owner.sessionJwt(), variable.key());
+		MvcTestResult change = GlobalVariableRequests.change(mvc, owner.sessionJwt(), variable.key(), FIRST_ETAG,
+				"{ \"name\": \"" + GlobalVariableRequests.aName() + "\" }");
+
+		GlobalVariableRequests.assertInUse(delete, Map.of(workflow, "Sync tickets"), Map.of(), 0);
+		GlobalVariableRequests.assertInUse(change, Map.of(workflow, "Sync tickets"), Map.of(), 0);
+	}
+
+	@Test
+	void deleteGivesNoContentOnlyAfterTheWorkflowAndTheConnectorThatUseTheVariableAreDeleted() {
+		LoggedInUser owner = aMember();
+		Made variable = makeVariable(owner);
+		String workflow = makeWorkflow(owner, "Sync tickets", variable);
+		String connector = ConnectorRequests.makeFromTheConnectorDesk(mvc, owner,
+				ConnectorRequests.uploadTheConnectorDesk(mvc, owner), "Desk Prod",
+				Map.of("team", "{#global." + variable.name() + "}"));
+
+		MvcTestResult withBoth = GlobalVariableRequests.delete(mvc, owner.sessionJwt(), variable.key());
+		deleteWorkflow(owner, workflow);
+		MvcTestResult withTheConnector = GlobalVariableRequests.delete(mvc, owner.sessionJwt(), variable.key());
+		assertThat(ConnectorRequests.delete(mvc, owner.sessionJwt(), connector)).as("the delete of the connector")
+			.hasStatus(HttpStatus.NO_CONTENT);
+		MvcTestResult withNone = GlobalVariableRequests.delete(mvc, owner.sessionJwt(), variable.key());
+
+		GlobalVariableRequests.assertInUse(withBoth, Map.of(workflow, "Sync tickets"), Map.of(connector, "Desk Prod"),
+				0);
+		GlobalVariableRequests.assertInUse(withTheConnector, Map.of(), Map.of(connector, "Desk Prod"), 0);
+		assertThat(withNone).as("the delete without a use").hasStatus(HttpStatus.NO_CONTENT);
 		assertThat(storage.findVariable(variable.key())).as("the stored global variable").isNull();
 	}
 

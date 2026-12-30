@@ -42,8 +42,9 @@ public enum GlobalVariableError {
 			"The field workflows has a new workflow key that is not the key of a workflow of the OpenCelium user."),
 
 	IN_USE(HttpStatus.CONFLICT, "global-variable-in-use",
-			"A workflow uses the global variable, so core did not delete or change it. The field workflows names each such"
-					+ " workflow that the OpenCelium user can read, and the field hidden counts the others."),
+			"A workflow or a connector uses the global variable, so core did not delete or change it. The fields"
+					+ " workflows and connectors name each one that stops the request and that the OpenCelium user can"
+					+ " read, and the field hidden counts the others."),
 
 	LIST_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "list-busy",
 			"Core still sends another list of the global variables to the OpenCelium user. Try again later."),
@@ -66,6 +67,8 @@ public enum GlobalVariableError {
 	static final String ERRORS_FIELD = "errors";
 
 	static final String WORKFLOWS_FIELD = "workflows";
+
+	static final String CONNECTORS_FIELD = "connectors";
 
 	static final String HIDDEN_FIELD = "hidden";
 
@@ -91,9 +94,10 @@ public enum GlobalVariableError {
 		return ResponseEntity.status(status).body(problem);
 	}
 
-	public ResponseEntity<ProblemDetail> responseWithWorkflows(GlobalVariableInUse inUse) {
+	public ResponseEntity<ProblemDetail> responseWithUses(GlobalVariableInUse inUse) {
 		ProblemDetail problem = problem();
 		problem.setProperty(WORKFLOWS_FIELD, inUse.workflows());
+		problem.setProperty(CONNECTORS_FIELD, inUse.connectors());
 		problem.setProperty(HIDDEN_FIELD, inUse.hidden());
 		return ResponseEntity.status(status).body(problem);
 	}
