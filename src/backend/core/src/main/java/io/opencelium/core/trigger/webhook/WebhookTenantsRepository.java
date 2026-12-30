@@ -1,5 +1,6 @@
 package io.opencelium.core.trigger.webhook;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -16,7 +17,13 @@ class WebhookTenantsRepository {
 
 	/// False when a webhook has the key already, also a webhook of another tenant.
 	boolean keepIfNew(String webhookKey, TenantId tenant) {
-		throw new UnsupportedOperationException();
+		try {
+			mongo.insert(new WebhookTenantsDocument(webhookKey, tenant.value()));
+			return true;
+		}
+		catch (DuplicateKeyException inUse) {
+			return false;
+		}
 	}
 
 }
