@@ -18,6 +18,8 @@ public final class WebhookRequests {
 
 	public static final String PATH = "/api/webhooks";
 
+	public static final String ALL_QUERY = "all=true";
+
 	private static final String KEY = "key";
 
 	private static final String ACCESS_KEY = "accessKey";
@@ -48,6 +50,19 @@ public final class WebhookRequests {
 	public static MvcTestResult replaceTheAccessKey(MockMvcTester mvc, String sessionJwt, String key) {
 		return mvc.post().uri(PATH + "/{key}/access-key", key)
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	public static MvcTestResult list(MockMvcTester mvc, String sessionJwt) {
+		return mvc.get().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/// The query is without the `?`, and its values must need no URL escape.
+	public static MvcTestResult listWithQuery(MockMvcTester mvc, String sessionJwt, String query) {
+		return mvc.get().uri(PATH + "?" + query).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	public static String workflowQuery(String workflowKey) {
+		return "workflow=" + workflowKey;
 	}
 
 	/// Without the optional fields. The 2 texts must need no JSON escape.
@@ -104,6 +119,20 @@ public final class WebhookRequests {
 		assertThat(read).as("the read of the webhook").hasStatusOk()
 			.hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		return WorkflowRequests.fieldsOf(read);
+	}
+
+	public static List<Map<String, @Nullable Object>> entriesOf(MvcTestResult list) {
+		assertThat(list).as("the list of the webhooks").hasStatusOk()
+			.hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		return WorkflowRequests.entriesOf(list);
+	}
+
+	public static Map<String, @Nullable Object> refused(int count, @Nullable String lastAt, @Nullable String code) {
+		return ScheduleRequests.skipped(count, lastAt, code);
+	}
+
+	public static Map<String, @Nullable Object> noRefusedCall() {
+		return refused(0, null, null);
 	}
 
 	public static void assertNamesOnly(MvcTestResult response, String field, String problem) {

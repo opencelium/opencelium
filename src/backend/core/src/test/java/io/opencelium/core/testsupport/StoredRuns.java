@@ -2,10 +2,12 @@ package io.opencelium.core.testsupport;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -22,6 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 public final class StoredRuns {
 
 	public static final String COLLECTION = "runs";
+
+	private static final Pattern IN_A_LATER_STAGE = Pattern.compile("(from|coll|\\$unionWith)=" + COLLECTION + "\\b");
 
 	private StoredRuns() {
 	}
@@ -153,7 +157,7 @@ public final class StoredRuns {
 	}
 
 	/** The newest run comes first into the database, so a read without a sort by the time gives a wrong last run. */
-	public static String keepLaterRunsOfTheSchedule(MongoTemplate mongo, String run, int number) {
+	public static String keepLaterRuns(MongoTemplate mongo, String run, int number) {
 		Document stored = find(mongo, run);
 		List<Document> newestFirst = IntStream.rangeClosed(1, number)
 			.mapToObj(minutes -> laterBy(Duration.ofMinutes(minutes), stored)
@@ -181,6 +185,32 @@ public final class StoredRuns {
 	public static void refuseEachWrite(MongoTemplate mongo, boolean refuse) {
 		Document rule = refuse ? new Document("neverThere", new Document("$exists", true)) : new Document();
 		mongo.getDb().runCommand(new Document("collMod", COLLECTION).append("validator", rule));
+	}
+
+	/**
+	 * The timers of core also read the run records, but without a key of a trigger. An aggregation of another
+	 * collection has the run records only in a later stage, and the profiler counts them there too.
+	 */
+	public static long examinedDuring(MongoTemplate mongo, Runnable request, List<String> triggers) {
+		mongo.getCollection("system.profile").drop();
+		mongo.getDb().runCommand(new Document("profile", 2));
+		try {
+			request.run();
+		}
+		finally {
+			mongo.getDb().runCommand(new Document("profile", 0));
+		}
+		String runs = mongo.getDb().getName() + "." + COLLECTION;
+		List<Document> reads = mongo.getCollection("system.profile")
+			.find(new Document("docsExamined", new Document("$exists", true)))
+			.into(new ArrayList<>())
+			.stream()
+			.filter(operation -> operation.getString("ns").equals(runs)
+					? triggers.stream().anyMatch(operation.toString()::contains)
+					: IN_A_LATER_STAGE.matcher(operation.toString()).find())
+			.toList();
+		assertThat(reads).as("the recorded reads of the run records").isNotEmpty();
+		return reads.stream().mapToLong(read -> read.get("docsExamined", Number.class).longValue()).sum();
 	}
 
 	/** The stored run record, which must exist: a test reads it when no response shows the run. */

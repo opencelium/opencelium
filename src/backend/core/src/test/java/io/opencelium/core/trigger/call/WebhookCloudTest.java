@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 
 import com.mongodb.client.MongoClient;
+import org.assertj.core.api.InstanceOfAssertFactories;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +37,7 @@ import io.opencelium.core.testsupport.RunRequests;
 import io.opencelium.core.testsupport.StoredRuns;
 import io.opencelium.core.testsupport.WebhookCalls;
 import io.opencelium.core.testsupport.WebhookCalls.Webhook;
+import io.opencelium.core.testsupport.WebhookRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 import io.opencelium.core.trigger.webhook.CalledWebhookService;
@@ -132,6 +135,38 @@ class WebhookCloudTest {
 		assertThat(call.statusCode()).as("the status code").isEqualTo(404);
 		assertThat(runIdsOf(acme)).as("the runs of the first tenant").isEmpty();
 		assertThat(runIdsOf(globex)).as("the runs of the second tenant").isEmpty();
+	}
+
+	@Test
+	void listShowsOnlyTheWebhookTheLastRunAndTheRefusedCallsOfTheTenantWhen2TenantsHaveAWebhook() throws Exception {
+		Webhook ofAcme = aWebhookOf(acme, "link-and-key");
+		Webhook ofGlobex = aWebhookOf(globex, "link-and-key");
+		WebhookCalls calls = new WebhookCalls(port);
+		String run = WebhookCalls.runOf(calls.withTheHeader(ofAcme));
+		assertCompletes(acme, run, ofAcme);
+		WebhookCalls.assertNotFound(calls.withTheLink("GET", ofGlobex));
+
+		Map<String, @Nullable Object> entryOfAcme = theOnlyEntryOfTheListOf(acme);
+		Map<String, @Nullable Object> entryOfGlobex = theOnlyEntryOfTheListOf(globex);
+
+		assertThat(entryOfAcme).as("the webhook of the first tenant")
+			.containsEntry("key", ofAcme.key())
+			.containsEntry("refused", WebhookRequests.noRefusedCall())
+			.extractingByKey("lastRun", InstanceOfAssertFactories.MAP)
+			.containsEntry("run", run);
+		assertThat(entryOfGlobex).as("the webhook of the second tenant")
+			.containsEntry("key", ofGlobex.key())
+			.containsEntry("lastRun", null)
+			.extractingByKey("refused", InstanceOfAssertFactories.MAP)
+			.containsEntry("count", 1)
+			.containsEntry("code", "wrong-call-form");
+	}
+
+	private Map<String, @Nullable Object> theOnlyEntryOfTheListOf(CloudTenant tenant) {
+		List<Map<String, @Nullable Object>> list = WebhookRequests
+			.entriesOf(WebhookRequests.list(mvc, tenant.sessionJwt()));
+		assertThat(list).as("the list of the tenant").hasSize(1);
+		return list.getFirst();
 	}
 
 	@Test
