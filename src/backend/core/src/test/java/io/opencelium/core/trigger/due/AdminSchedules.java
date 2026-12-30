@@ -1,7 +1,9 @@
 package io.opencelium.core.trigger.due;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -101,6 +103,17 @@ final class AdminSchedules {
 	void awaitTheNextTime(String schedule, String nextRunAt) {
 		await().atMost(LONGEST_WAIT)
 			.untilAsserted(() -> assertThat(read(schedule)).as("the schedule").containsEntry("nextRunAt", nextRunAt));
+	}
+
+	/// Without a change of the schedule, only a look of core moves the stored next time, so this also shows that a look
+	/// came. During a pause, the response hides this time.
+	static void awaitTheStoredNextTime(MongoTemplate mongo, String schedule, String nextRunAt) {
+		await().atMost(LONGEST_WAIT).untilAsserted(() -> {
+			Document stored = mongo.getCollection("schedules").find(new Document("_id", schedule)).first();
+			assertThat(stored).as("the stored schedule")
+				.isNotNull()
+				.containsEntry("nextRunAt", Date.from(Instant.parse(nextRunAt)));
+		});
 	}
 
 	/// The run record of each run of the workflow, also of a run that an OpenCelium user started.

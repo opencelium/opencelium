@@ -29,6 +29,8 @@ public final class ScheduleRequests {
 
 	public static final String ALL_QUERY = "all=true";
 
+	public static final String PAUSE_SETTING = "workflows.schedules-paused";
+
 	private static final String TIME_ZONE = "timeZone";
 
 	private static final String NEXT_TIMES = "nextTimes";
@@ -73,6 +75,10 @@ public final class ScheduleRequests {
 
 	public static MvcTestResult list(MockMvcTester mvc, String sessionJwt) {
 		return mvc.get().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	public static void setThePauseOfAllSchedules(MockMvcTester mvc, boolean paused) {
+		SettingsRequests.set(mvc, PAUSE_SETTING, String.valueOf(paused));
 	}
 
 	/// The query is without the `?`, and its values must need no URL escape.

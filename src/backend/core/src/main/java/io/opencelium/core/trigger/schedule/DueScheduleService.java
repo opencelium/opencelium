@@ -18,6 +18,10 @@ public class DueScheduleService {
 		this.schedules = schedules;
 	}
 
+	public boolean isPaused() {
+		throw new UnsupportedOperationException("The pause of all schedules is not implemented.");
+	}
+
 	/// The schedule that waits longest comes first.
 	public List<DueSchedule> findDue(Instant at) {
 		return schedules.findDue(at)

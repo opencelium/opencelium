@@ -13,4 +13,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Make a schedule for each 10 seconds; expect runs. 2. Set `workflows.schedules-paused` to `true`; expect no new run. 3. Read the schedule; expect `paused` with `true` and no `nextRunAt`. 4. Start the workflow by hand; expect 1 run. 5. Set `false` after 1 minute; expect the next run at its usual time and no late run.
 - **Size:** approximately 150 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
