@@ -3,12 +3,14 @@ package io.opencelium.core.auth.session;
 import java.util.List;
 
 import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 
 import io.opencelium.core.auth.OpenEndpoint;
+import io.opencelium.core.auth.OpenPath;
 import io.opencelium.core.config.ApiDocs;
 
 @Configuration(proxyBeanMethods = false)
@@ -31,8 +33,8 @@ class ApiDocsAccessConfig {
 	}
 
 	@Bean
-	OpenApiCustomizer apiDocsTokens(List<OpenEndpoint> openEndpoints) {
-		return new ApiDocsTokens(openEndpoints);
+	OpenApiCustomizer apiDocsTokens(List<OpenEndpoint> openEndpoints, ObjectProvider<OpenPath> openPaths) {
+		return new ApiDocsTokens(openEndpoints, openPaths.stream().toList());
 	}
 
 }

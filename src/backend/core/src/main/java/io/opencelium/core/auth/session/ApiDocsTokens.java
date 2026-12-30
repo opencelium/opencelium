@@ -17,6 +17,7 @@ import org.springframework.http.server.PathContainer;
 import org.springframework.web.util.pattern.PathPatternParser;
 
 import io.opencelium.core.auth.OpenEndpoint;
+import io.opencelium.core.auth.OpenPath;
 import io.opencelium.core.config.ApiDocs;
 
 final class ApiDocsTokens implements OpenApiCustomizer {
@@ -35,8 +36,11 @@ final class ApiDocsTokens implements OpenApiCustomizer {
 
 	private final List<OpenEndpoint> openEndpoints;
 
-	ApiDocsTokens(List<OpenEndpoint> openEndpoints) {
+	private final List<OpenPath> openPaths;
+
+	ApiDocsTokens(List<OpenEndpoint> openEndpoints, List<OpenPath> openPaths) {
 		this.openEndpoints = List.copyOf(openEndpoints);
+		this.openPaths = List.copyOf(openPaths);
 	}
 
 	@Override
@@ -65,9 +69,12 @@ final class ApiDocsTokens implements OpenApiCustomizer {
 	private boolean isOpen(String path, PathItem.HttpMethod method) {
 		PathContainer container = PathContainer.parsePath(path);
 		HttpMethod httpMethod = HttpMethod.valueOf(method.name().toUpperCase(Locale.ROOT));
-		return openEndpoints.stream()
-			.anyMatch(endpoint -> endpoint.method().equals(httpMethod)
-					&& PathPatternParser.defaultInstance.parse(endpoint.path()).matches(container));
+		return openPaths.stream().anyMatch(open -> matches(open.path(), container)) || openEndpoints.stream()
+			.anyMatch(endpoint -> endpoint.method().equals(httpMethod) && matches(endpoint.path(), container));
+	}
+
+	private static boolean matches(String openPath, PathContainer path) {
+		return PathPatternParser.defaultInstance.parse(openPath).matches(path);
 	}
 
 	private static String tokenOf(String path) {

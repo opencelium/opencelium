@@ -27,6 +27,7 @@ import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.monitoring.RunDocument.StoredError;
 import io.opencelium.core.monitoring.RunDocument.StoredNode;
 import io.opencelium.core.monitoring.RunDocument.StoredSchedule;
+import io.opencelium.core.monitoring.RunDocument.StoredWebhook;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.workflow.WorkflowLookup;
 import io.opencelium.core.workflow.WorkflowRevision;
@@ -82,10 +83,10 @@ public class RunService {
 			Objects.requireNonNull(senderId, "senderId");
 		}
 		RunDocument run = new RunDocument(newRunId(), currentTenant.get().value(), workflowKey, workflowName, null,
-				startedBy.kind(), RunDocument.usernameOf(startedBy), StoredSchedule.of(startedBy), senderId,
-				RunState.WAITING.text(), requestedAt.truncatedTo(ChronoUnit.MILLIS),
-				startBefore.truncatedTo(ChronoUnit.MILLIS), null, reserve ? workflowKey : null, null, null, null, null,
-				null, null, List.of());
+				startedBy.kind(), RunDocument.usernameOf(startedBy), StoredSchedule.of(startedBy),
+				StoredWebhook.of(startedBy), senderId, RunState.WAITING.text(),
+				requestedAt.truncatedTo(ChronoUnit.MILLIS), startBefore.truncatedTo(ChronoUnit.MILLIS), null,
+				reserve ? workflowKey : null, null, null, null, null, null, null, List.of());
 		return runs.insert(run) ? Optional.of(viewOf(run)) : Optional.empty();
 	}
 

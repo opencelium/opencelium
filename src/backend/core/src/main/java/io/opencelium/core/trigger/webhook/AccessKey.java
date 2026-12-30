@@ -31,6 +31,12 @@ record AccessKey(String text) {
 		}
 	}
 
+	/// In constant time: the time of the answer to a call must not show how much of a hash is correct.
+	boolean hasHash(String expected) {
+		return MessageDigest.isEqual(hash().getBytes(StandardCharsets.US_ASCII),
+				expected.getBytes(StandardCharsets.US_ASCII));
+	}
+
 	/// Without the text: a log line can show the text of a record.
 	@Override
 	public String toString() {

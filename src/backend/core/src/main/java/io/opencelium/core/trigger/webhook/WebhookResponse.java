@@ -18,8 +18,9 @@ record WebhookResponse(@Schema(description = "The webhook key.") String key,
 				+ " admin.") String access) {
 
 	static final String CALL_FORM_TEXT = "How another system calls the webhook. link-and-key: with the link and with the"
-			+ " access key in a header. link-only: the access key is the last part of the link, so everyone who has the link"
-			+ " can start the workflow.";
+			+ " access key in the header " + AccessKeyPlace.HEADER_NAME + ". link-only: the access key is the last part of the"
+			+ " link, so everyone who has the link can start the workflow. link-only also accepts the access key in the"
+			+ " header " + AccessKeyPlace.HEADER_NAME + ", with the method POST.";
 
 	static WebhookResponse of(WebhookView webhook) {
 		return new WebhookResponse(webhook.key(), WorkflowOfATrigger.of(webhook.workflow()), webhook.name(),

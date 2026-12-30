@@ -15,8 +15,11 @@ import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.dispatch.RunStartResult;
 import io.opencelium.core.dispatch.RunStartService;
 import io.opencelium.core.dispatch.RunStartsForTriggers;
+import io.opencelium.core.dispatch.RunStartsForWebhooks;
 import io.opencelium.core.dispatch.ScheduledStart;
 import io.opencelium.core.dispatch.ScheduledStartResult;
+import io.opencelium.core.dispatch.WebhookStart;
+import io.opencelium.core.dispatch.WebhookStartResult;
 import io.opencelium.core.dispatch.shared.RunLimitSettings;
 import io.opencelium.core.monitoring.RunService;
 import io.opencelium.core.monitoring.RunView;
@@ -29,7 +32,7 @@ import io.opencelium.core.workflow.WorkflowRevision;
 import io.opencelium.core.workflow.WorkflowsForRuns;
 
 @Service
-final class StoredRunStartService implements RunStartService, RunStartsForTriggers {
+final class StoredRunStartService implements RunStartService, RunStartsForTriggers, RunStartsForWebhooks {
 
 	private final WorkflowLookup workflows;
 
@@ -103,6 +106,24 @@ final class StoredRunStartService implements RunStartService, RunStartsForTrigge
 		runQueues.keepStart(currentTenant.get());
 		signal.give();
 		return new ScheduledStartResult.Repeated();
+	}
+
+	@Override
+	public WebhookStartResult start(WebhookStart start) {
+		Instant requestedAt = clock.instant();
+		return workflowsWithoutAccess.findRevision(start.workflowKey())
+			.map(workflow -> startAtOnce(workflow, start, requestedAt))
+			.orElseGet(WebhookStartResult.WorkflowNotFound::new);
+	}
+
+	private WebhookStartResult startAtOnce(WorkflowRevision workflow, WebhookStart start, Instant requestedAt) {
+		StartedBy webhook = StartedBy.webhook(start.webhook(), start.name());
+		return switch (startOrRefuse(workflow, null, () -> webhook, requestedAt)) {
+			case RunStartResult.Started started -> new WebhookStartResult.Started(started.run().run());
+			case RunStartResult.NotFound _ -> new WebhookStartResult.WorkflowNotFound();
+			case RunStartResult.Skipped _ -> new WebhookStartResult.Skipped();
+			case RunStartResult.QueueFull _ -> new WebhookStartResult.QueueFull();
+		};
 	}
 
 	/**

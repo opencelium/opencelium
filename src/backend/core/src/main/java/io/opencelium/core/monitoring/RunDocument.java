@@ -38,9 +38,10 @@ import io.opencelium.core.tenant.TenantDocument;
 		def = "{ tenantId: 1, state: 1, turnAt: 1, requestedAt: 1, _id: 1, workflowKey: 1, startBefore: 1 }")
 record RunDocument(@Id String id, String tenantId, String workflowKey, String workflowName, Long workflowRevision,
 		String startedByKind, @Nullable String startedByUsername, @Nullable StoredSchedule startedBySchedule,
-		@Nullable String senderId, String state, Instant requestedAt, Instant startBefore, Instant turnAt,
-		String reservedWorkflow, Integer reservedPlace, Instant startedAt, Instant signOfLife, Instant endedAt,
-		StoredStop stop, Map<String, StoredNode> nodes, List<StoredError> errors) implements TenantDocument {
+		@Nullable StoredWebhook startedByWebhook, @Nullable String senderId, String state, Instant requestedAt,
+		Instant startBefore, Instant turnAt, String reservedWorkflow, Integer reservedPlace, Instant startedAt,
+		Instant signOfLife, Instant endedAt, StoredStop stop, Map<String, StoredNode> nodes,
+		List<StoredError> errors) implements TenantDocument {
 
 	static final String COLLECTION = "runs";
 
@@ -93,14 +94,17 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	static @Nullable String usernameOf(StartedBy startedBy) {
 		return switch (startedBy) {
 			case StartedBy.User user -> user.username();
-			case StartedBy.Schedule _ -> null;
+			case StartedBy.Schedule _, StartedBy.Webhook _ -> null;
 		};
 	}
 
-	/** Each other kind counts as a user, because only a run of a schedule can get its turn without a sender. */
+	/** An unknown kind counts as a user: only a run of a known kind without a sender can get its turn without one. */
 	StartedBy toStartedBy() {
-		return StartedBy.Schedule.KIND.equals(startedByKind) ? startedBySchedule.toStartedBy()
-				: StartedBy.user(startedByUsername);
+		return switch (startedByKind) {
+			case StartedBy.Schedule.KIND -> startedBySchedule.toStartedBy();
+			case StartedBy.Webhook.KIND -> startedByWebhook.toStartedBy();
+			case null, default -> StartedBy.user(startedByUsername);
+		};
 	}
 
 	/** Without a name, a user ID or an error: a log line can show the text of a record. */
@@ -115,8 +119,8 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 
 		static @Nullable StoredSchedule of(StartedBy startedBy) {
 			return switch (startedBy) {
-				case StartedBy.User _ -> null;
 				case StartedBy.Schedule by -> new StoredSchedule(by.schedule(), by.name(), by.dueAt());
+				case StartedBy.User _, StartedBy.Webhook _ -> null;
 			};
 		}
 
@@ -128,6 +132,27 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 		@Override
 		public String toString() {
 			return "StoredSchedule[schedule=" + schedule + ", dueAt=" + dueAt + "]";
+		}
+
+	}
+
+	record StoredWebhook(String webhook, String name) {
+
+		static @Nullable StoredWebhook of(StartedBy startedBy) {
+			return switch (startedBy) {
+				case StartedBy.Webhook by -> new StoredWebhook(by.webhook(), by.name());
+				case StartedBy.User _, StartedBy.Schedule _ -> null;
+			};
+		}
+
+		StartedBy toStartedBy() {
+			return StartedBy.webhook(webhook, name);
+		}
+
+		/** Without the name: a log line can show the text of a record. */
+		@Override
+		public String toString() {
+			return "StoredWebhook[webhook=" + webhook + "]";
 		}
 
 	}

@@ -1,10 +1,15 @@
 package io.opencelium.core.trigger.webhook;
 
+import java.util.Optional;
+
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Repository;
 
 import io.opencelium.common.tenant.TenantId;
+
+import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 @Repository
 class WebhookTenantsRepository {
@@ -24,6 +29,18 @@ class WebhookTenantsRepository {
 		catch (DuplicateKeyException inUse) {
 			return false;
 		}
+	}
+
+	Optional<TenantId> findTenantOf(String webhookKey) {
+		return Optional.ofNullable(mongo.findById(webhookKey, WebhookTenantsDocument.class))
+			.map(stored -> TenantId.of(stored.tenantId()));
+	}
+
+	/// The tenant is in the condition, so that the webhook key of another tenant deletes nothing.
+	void delete(String webhookKey, TenantId tenant) {
+		mongo.remove(Query.query(where(WebhookTenantsDocument.ID).is(webhookKey)
+			.and(WebhookTenantsDocument.TENANT_ID)
+			.is(tenant.value())), WebhookTenantsDocument.class);
 	}
 
 }

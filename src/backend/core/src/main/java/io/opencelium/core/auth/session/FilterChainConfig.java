@@ -41,6 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.core.auth.AuthError;
 import io.opencelium.core.auth.OpenEndpoint;
+import io.opencelium.core.auth.OpenPath;
 import io.opencelium.core.auth.UploadEndpoint;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
 
@@ -105,10 +106,14 @@ class FilterChainConfig {
 	@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 	SecurityFilterChain mainSecurityFilterChain(HttpSecurity http, SessionAuthentication tokens,
 			ActiveUserCheck activeUser, JsonMapper jsonMapper, List<OpenEndpoint> openEndpoints,
-			ObjectProvider<UploadEndpoint> uploadEndpoints) throws Exception {
-		RequestMatcher open = RequestMatchers.anyOf(openEndpoints.stream()
+			ObjectProvider<OpenPath> openPaths, ObjectProvider<UploadEndpoint> uploadEndpoints) throws Exception {
+		RequestMatcher openEndpoint = RequestMatchers.anyOf(openEndpoints.stream()
 			.map(endpoint -> matcher(endpoint.method(), endpoint.path()))
 			.toArray(RequestMatcher[]::new));
+		RequestMatcher openPath = RequestMatchers.anyOf(openPaths.stream()
+			.map(open -> PathPatternRequestMatcher.withDefaults().matcher(open.path()))
+			.toArray(RequestMatcher[]::new));
+		RequestMatcher open = RequestMatchers.anyOf(openEndpoint, openPath);
 		var headerTokens = new DefaultBearerTokenResolver();
 		var bearerTokens = new BearerTokenAuthenticationConverter();
 		// An open endpoint ignores a bearer token, so that an old session JWT in the header of the HTTP client does not
@@ -124,7 +129,7 @@ class FilterChainConfig {
 				.authorizeHttpRequests(requests -> requests.requestMatchers(open).permitAll()
 						.requestMatchers(ERROR_PATH).permitAll().anyRequest().access(activeUser))
 				.addFilterBefore(multipartRefusal(uploadEndpoints, problems), DisableEncodeUrlFilter.class)
-				.addFilterBefore(bodyLimit(open, problems), DisableEncodeUrlFilter.class)
+				.addFilterBefore(bodyLimit(openEndpoint, problems), DisableEncodeUrlFilter.class)
 				.addFilter(bearerTokenFilter)
 				.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(FilterChainConfig::refuse)
 					.accessDeniedHandler(denial(problems)))
@@ -157,7 +162,8 @@ class FilterChainConfig {
 			// spring.web.error.include-* has the value on-param.
 			if (httpRequest.getDispatcherType() != DispatcherType.ERROR && isMultipart(httpRequest)
 					&& uploads.stream().noneMatch(upload -> upload.matches(httpRequest))) {
-				writeProblem(problems, AuthError.UNSUPPORTED_MEDIA_TYPE, httpRequest, (HttpServletResponse) response);
+				// Without the path of the request: it can hold a secret, also when an incorrect link is no open path.
+				writeProblem(problems, AuthError.UNSUPPORTED_MEDIA_TYPE.problem(), (HttpServletResponse) response);
 			}
 			else {
 				chain.doFilter(request, response);
@@ -227,6 +233,11 @@ class FilterChainConfig {
 	private static void writeProblem(JsonMapper problems, ProblemDetail problem, HttpServletRequest request,
 			HttpServletResponse response) throws IOException {
 		problem.setInstance(URI.create(request.getRequestURI()));
+		writeProblem(problems, problem, response);
+	}
+
+	private static void writeProblem(JsonMapper problems, ProblemDetail problem, HttpServletResponse response)
+			throws IOException {
 		response.setStatus(problem.getStatus());
 		response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
 		problems.writeValue(response.getOutputStream(), problem);

@@ -9,19 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WWH-01. **Status:** done
 
 ## Task 2: feat(core): start a run with a call of a webhook
-- **Criteria:** WWH-04, WWH-05, WWH-06, WWH-07. The tests of `refused` are in task 6, and the test of the body limit is in task 3.
-- **Read:** plan: Approach, Interfaces and contracts, Test strategy, Risks, decisions 1, 2, 4; engine document: 2; workflows-run-limits spec; architecture: 3.4, 6.7, 6.9, decisions 15, 18, 19, 43, 70, 82, 84
-- **Function:** A system starts a run with the link and the key, or with the link only. The run record names the webhook, and no log line has the access key. The nodes get no data of the call before task 3.
-- **Tests:** `WebhookCallIntegrationTest`, `WebhookCallMethodsTest`, `WebhookCallLogTest`, `WebhookCallRefusalIntegrationTest`, `WebhookCloudTest`, `OpenEndpointsTest`, `OpenEndpointMultipartTest`, `FeatureBoundariesTest` (full application and build rule); `RunTurnTest` (unit)
-- **Hand test:**
-  1. Make a webhook, send a call with its access key, and read the run record.
-  2. Send the call with an incorrect access key, and then with `PUT`.
-  3. Make a webhook with `link-only`, and open its link in a browser.
-  4. Set the second start of the workflow to `skip`, and send 2 calls together.
-  5. The calls give 200, 404, 405, 200, and then 200 with 409. No log line has an access key.
-- **Size:** approximately 650 lines. An open endpoint without a start has no visible result.
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** WWH-04, WWH-05, WWH-06, WWH-07. **Status:** done
 
 ## Task 3: feat(core): give the data of a call to the nodes of a run
 - **Criteria:** WWH-08, WWH-07 for the body limit

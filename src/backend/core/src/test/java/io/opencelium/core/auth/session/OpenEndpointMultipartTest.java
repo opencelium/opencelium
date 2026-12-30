@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
@@ -20,6 +21,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import io.opencelium.core.auth.OpenEndpoint;
+import io.opencelium.core.auth.OpenPath;
 import io.opencelium.core.testsupport.InvokerRequests;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
@@ -62,6 +64,9 @@ class OpenEndpointMultipartTest {
 	@Autowired
 	List<OpenEndpoint> openEndpoints;
 
+	@Autowired
+	ObjectProvider<OpenPath> openPaths;
+
 	@Test
 	void requestGivesUnsupportedMediaTypeWhenAnOpenEndpointGetsAMultipartBodyWithoutAToken() {
 		assertThat(openEndpoints).as("the open endpoints").isNotEmpty().allSatisfy(endpoint -> {
@@ -69,6 +74,19 @@ class OpenEndpointMultipartTest {
 
 			LoginRequests.assertProblem(response, HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type");
 			assertThat(response.getResponse().getHeader(HttpHeaders.WWW_AUTHENTICATE)).as("the challenge").isNull();
+		});
+	}
+
+	/** The value in the path of an open path can be a secret, so the response must not repeat it. */
+	@Test
+	void requestGivesUnsupportedMediaTypeWithoutTheValueOfItsPathWhenAnOpenPathGetsAMultipartBody() {
+		assertThat(openPaths.stream()).as("the open paths").isNotEmpty().allSatisfy(open -> {
+			String value = "value-" + UUID.randomUUID();
+
+			MvcTestResult response = send(HttpMethod.POST, open.path().replaceAll("\\{[^}]+}", value), FORM_DATA);
+
+			LoginRequests.assertProblem(response, HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type");
+			assertThat(LoginRequests.bodyOf(response)).as("the body of the response").doesNotContain(value);
 		});
 	}
 

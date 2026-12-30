@@ -2,18 +2,22 @@ package io.opencelium.core.trigger.webhook;
 
 import java.util.Arrays;
 import java.util.Optional;
+import java.util.Set;
 
 /// The API and the stored webhooks hold these texts.
 enum CallForm {
 
-	LINK_AND_KEY("link-and-key"),
+	LINK_AND_KEY("link-and-key", Set.of(AccessKeyPlace.HEADER)),
 
-	LINK_ONLY("link-only");
+	LINK_ONLY("link-only", Set.of(AccessKeyPlace.HEADER, AccessKeyPlace.LINK));
 
 	private final String text;
 
-	CallForm(String text) {
+	private final Set<AccessKeyPlace> places;
+
+	CallForm(String text, Set<AccessKeyPlace> places) {
 		this.text = text;
+		this.places = places;
 	}
 
 	static Optional<CallForm> of(String text) {
@@ -22,6 +26,10 @@ enum CallForm {
 
 	String text() {
 		return text;
+	}
+
+	boolean permits(AccessKeyPlace place) {
+		return places.contains(place);
 	}
 
 }

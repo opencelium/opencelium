@@ -70,7 +70,7 @@ The endpoints, the storage and the checks are in `core`, because only `core` has
 
 **The settings and the bootstrap properties.** 1 installation setting, `webhooks.max-body-size-mb`. Core can start without it, and it is no secret (architecture section 6.4). No new dependency.
 
-**The log.** The default configuration of `core` limits 2 more loggers of Tomcat. `org.apache.catalina.authenticator` writes the link of each call at DEBUG. `org.apache.coyote.http11.Http11Processor` writes it at INFO when the request has an incorrect character, for example `{` in the query. A trial showed the 2 lines.
+**The log and the error page.** The default configuration of `core` limits 4 loggers that write the link of a call. `org.apache.catalina.authenticator` writes each link. `org.apache.catalina.valves.RemoteIpValve` and `org.springframework.web.filter.ForwardedHeaderFilter` write it behind a proxy. `org.apache.coyote.http11.Http11Processor` writes it after an incorrect character. The property `spring.web.error.include-path` is `never`, because the error page shows the path.
 
 ## Test strategy
 

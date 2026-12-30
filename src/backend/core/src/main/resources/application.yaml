@@ -5,6 +5,10 @@
 spring:
   application:
     name: opencelium-core
+  # The error page has no path of the request, because the link of a webhook can end with its access key.
+  web:
+    error:
+      include-path: never
 #  mongodb:
 #    uri: mongodb://localhost:27017/opencelium   # default in self-host mode; cloud needs this (or spring.mongodb.host)
 
@@ -38,6 +42,11 @@ logging:
     org.apache.tomcat.util.http.Rfc6265CookieProcessor: INFO
     # Tomcat reads the header lines after a chunked body later, and writes a refused one to this logger at DEBUG.
     org.apache.catalina.core.ContainerBase: INFO
+    # These loggers write the path of a request at DEBUG and at TRACE, and the link of a webhook can end with its access
+    # key.
+    org.apache.catalina.authenticator: INFO
+    org.apache.catalina.valves.RemoteIpValve: INFO
+    org.springframework.web.filter.ForwardedHeaderFilter: INFO
     # These loggers write a value of a refused body, for example a password, a refused header with the session JWT, or
     # the URL of a request with the one-time code of an OIDC login.
     org.apache.tomcat.util.http.Parameters: INFO

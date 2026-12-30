@@ -5,9 +5,7 @@ import io.opencelium.core.workflow.WorkflowForTrigger;
 record WebhookView(String key, WorkflowForTrigger workflow, String name, boolean enabled, CallForm callForm) {
 
 	static WebhookView of(WebhookDocument stored, WorkflowForTrigger workflow) {
-		return new WebhookView(stored.id(), workflow, stored.name(), stored.enabled(),
-				CallForm.of(stored.callForm())
-					.orElseThrow(() -> new IllegalStateException("A stored webhook has an unknown call form.")));
+		return new WebhookView(stored.id(), workflow, stored.name(), stored.enabled(), stored.readCallForm());
 	}
 
 	/// Without the name: a log line can show the text of a record.

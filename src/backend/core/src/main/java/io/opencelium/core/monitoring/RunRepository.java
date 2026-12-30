@@ -223,13 +223,13 @@ class RunRepository {
 	/**
 	 * The search for the next run, the counts and the turn must use the same condition: with a wider search, a run that
 	 * never gets a turn could stay the first one and hold each run after it. The turn needs the workflow key, and also
-	 * the user ID of the sender: only a run of a schedule has none.
+	 * the user ID of the sender: only a run of a schedule or of a webhook has none.
 	 */
 	private static Criteria canGetItsTurn(Instant at) {
 		return waitsForItsTurn(at).and(RunDocument.WORKFLOW_KEY)
 			.type(JsonSchemaObject.Type.stringType())
 			.orOperator(where(RunDocument.SENDER_ID).ne(null),
-					where(RunDocument.STARTED_BY_KIND).is(StartedBy.Schedule.KIND));
+					where(RunDocument.STARTED_BY_KIND).in(StartedBy.Schedule.KIND, StartedBy.Webhook.KIND));
 	}
 
 	/** The state does not change: the engine decides what the stop prevents. */
