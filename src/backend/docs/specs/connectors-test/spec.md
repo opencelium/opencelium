@@ -70,7 +70,7 @@ The error conditions come from the response of the test operation for the status
 
 No response to a test and no application log line holds a value of a `protected` item, a header or a body.
 
-A test result is not a change of the connector, so it keeps the revision number. The test has no header `If-Match`. When the connector, its invoker or the access of the sender changes during a test, core keeps no result of that test. The response still gives the result of that test. A lock of the sender does not stop a test that runs.
+A test result is not a change of the connector, so it keeps the revision number. The test has no header `If-Match`. When the connector, its invoker or the access of the sender changes during a test, core keeps no result of that test. The response still gives the result of that test. When a global variable of the connector gets a new value during a test, the read also shows `not-tested`. A lock of the sender does not stop a test that runs.
 
 **The tests at the same time.** Each core instance does a maximum of 3 tests at the same time for each OpenCelium user. Another test of the same user waits. After 5 seconds it gets 503 with the code `tests-busy`. When 10 tests of the user wait, the next one gets this response immediately.
 
@@ -98,8 +98,9 @@ For all OpenCelium users together, each core instance does a maximum of 20 tests
 
 - A change of the values, of `timeoutSeconds`, of `tlsCertificateCheck` (connectors-edit spec) or of `proxy` (proxy spec).
 - A change of the invoker, also an upload with `replace=true`.
+- A new value of a global variable that the connector uses (connectors-variables spec).
 
-A change of the connector name, of the description, of an ACL entry or of an icon keeps the result.
+A change of the connector name, of the description, of an ACL entry or of an icon keeps the result. A change of a global variable without the field `value` also keeps the result.
 
 ## Acceptance criteria
 

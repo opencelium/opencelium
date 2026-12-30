@@ -22,6 +22,7 @@ import io.opencelium.core.connector.store.ConnectorService;
 import io.opencelium.core.connector.values.ConnectorValues;
 import io.opencelium.core.connector.variables.ConnectorReferences;
 import io.opencelium.core.connector.variables.FilledConnector;
+import io.opencelium.core.connector.variables.FilledForTest;
 import io.opencelium.core.invoker.items.InvokerItems;
 import io.opencelium.core.invoker.items.InvokerTestParts;
 import io.opencelium.core.proxy.EffectiveProxyService;
@@ -80,19 +81,20 @@ final class ConnectorTestService {
 			return new TestRunResult.NoTestOperation();
 		}
 		InvokerTestParts invoker = foundInvoker.get();
-		return switch (references.fillForTest(connector.owner(), connector.globalVariables(), invoker.items(),
-				connector.values().texts())) {
+		FilledForTest filled = references.fillForTest(connector.owner(), connector.globalVariables(), invoker.items(),
+				connector.values().texts());
+		return switch (filled.connector()) {
 			case FilledConnector.Refused(String item, String name) ->
 				new TestRunResult.GlobalVariableNotUsable(item, name);
 			case FilledConnector.Filled(Map<String, String> publicValues) ->
-				test(sender, connector, invoker, publicValues);
+				test(sender, connector, invoker, publicValues, filled.valueIds());
 			case FilledConnector.AboveLimit _ ->
 				throw new IllegalStateException("The values of a connector test have only the limit of its requests.");
 		};
 	}
 
 	private TestRunResult test(UserPrincipal sender, ConnectorForTest connector, InvokerTestParts invoker,
-			Map<String, String> publicValues) {
+			Map<String, String> publicValues, Map<String, String> valueIds) {
 		List<String> missing = values
 			.show(invoker.items(), connector.values().texts(), connector.values().secretItems())
 			.missing();
@@ -108,16 +110,16 @@ final class ConnectorTestService {
 				// Asked again for each request, because the request client zeroes the proxy password after it.
 				() -> proxies.effectiveProxyOf(connector.proxy().mode(), connector.proxy().url(),
 						connector.proxy().username(), connector.proxyPassword()));
-		KeptValues kept = sessions.forTest(sender, connector, invoker.revision());
+		KeptValues kept = sessions.forTest(sender, connector, invoker.revision(), valueIds);
 		return switch (run.run(invoker.test(), invoker.authentication(), requestValues.config(), parts, kept)) {
-			case RunOutcome.Sent sent -> keep(sender, connector, invoker, sent);
+			case RunOutcome.Sent sent -> keep(sender, connector, invoker, valueIds, sent);
 			case RunOutcome.NoAddress _ -> new TestRunResult.NoAddress();
 			case RunOutcome.NewAddress newAddress -> new TestRunResult.NewAddress(newAddress.address().text());
 		};
 	}
 
 	private TestRunResult keep(UserPrincipal sender, ConnectorForTest connector, InvokerTestParts invoker,
-			RunOutcome.Sent sent) {
+			Map<String, String> valueIds, RunOutcome.Sent sent) {
 		List<TestStep> steps = sent.requests()
 			.stream()
 			.map(request -> stepOf(request, connector.timeoutSeconds()))
@@ -128,7 +130,7 @@ final class ConnectorTestService {
 				last.reason() == null ? null : reasonOf(last.reason()), last.statusCode(), last.stepId(),
 				steps.getLast().message());
 		// Keeps nothing when the connector changed during the test. The answer has the result also then.
-		connectors.keepTestResult(sender, connector, result, invoker.revision());
+		connectors.keepTestResult(sender, connector, result, invoker.revision(), valueIds);
 		return new TestRunResult.Tested(result, steps);
 	}
 

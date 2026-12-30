@@ -63,9 +63,13 @@ public final class GlobalVariablesForConnectors {
 		});
 	}
 
+	public Map<String, String> valueIdsWithoutAccessLevel(Set<String> names) {
+		return variables.findValueIdsByNames(names);
+	}
+
 	private static GlobalVariableForConnector forConnector(GlobalVariableSummary stored) {
 		return new GlobalVariableForConnector(stored.name(), stored.secret() != null,
-				StoredJson.fromStored(stored.storedValue()));
+				StoredJson.fromStored(stored.storedValue()), stored.valueId());
 	}
 
 }

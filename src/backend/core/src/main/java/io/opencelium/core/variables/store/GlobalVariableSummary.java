@@ -2,6 +2,7 @@ package io.opencelium.core.variables.store;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.bson.Document;
@@ -13,7 +14,7 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.authz.StoredAclMapping;
 
 record GlobalVariableSummary(String name, AccessRule rule, List<String> workflows, SecretReference secret,
-		List<String> addresses, Object storedValue) {
+		List<String> addresses, Object storedValue, String valueId) {
 
 	static String[] fields(boolean withValue) {
 		List<String> fields = new ArrayList<>(List.of(StoredAclMapping.fields()));
@@ -22,6 +23,7 @@ record GlobalVariableSummary(String name, AccessRule rule, List<String> workflow
 		fields.add(GlobalVariableDocument.WORKFLOWS);
 		fields.add(GlobalVariableDocument.SECRET_ID);
 		fields.add(GlobalVariableDocument.ADDRESSES);
+		fields.add(GlobalVariableDocument.VALUE_ID);
 		if (withValue) {
 			fields.add(GlobalVariableDocument.VALUE);
 		}
@@ -35,7 +37,12 @@ record GlobalVariableSummary(String name, AccessRule rule, List<String> workflow
 				secretId == null ? null
 						: new SecretReference(TenantId.of(fields.getString(GlobalVariableDocument.TENANT_ID)), secretId),
 				fields.getList(GlobalVariableDocument.ADDRESSES, String.class, List.of()),
-				fields.get(GlobalVariableDocument.VALUE));
+				fields.get(GlobalVariableDocument.VALUE), valueIdOf(fields));
+	}
+
+	/** Empty for a stored global variable that is older than the field. */
+	static String valueIdOf(Document fields) {
+		return Objects.requireNonNullElse(fields.getString(GlobalVariableDocument.VALUE_ID), "");
 	}
 
 	static boolean canUse(Optional<AccessLevel> level) {

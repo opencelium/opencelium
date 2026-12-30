@@ -3,6 +3,7 @@ package io.opencelium.core.variables.store;
 import java.util.List;
 import java.util.Locale;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.convert.ValueConverter;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -15,8 +16,8 @@ import io.opencelium.core.tenant.TenantDocument;
  */
 @Document(GlobalVariableDocument.COLLECTION)
 record GlobalVariableDocument(@Id String id, String tenantId, String owner, String name, String nameKey,
-		@ValueConverter(StoredValueForm.class) Object value, String secretId, List<String> addresses,
-		String description, List<String> workflows, List<org.bson.Document> acl, long revision)
+		@ValueConverter(StoredValueForm.class) Object value, @Nullable String valueId, String secretId,
+		List<String> addresses, String description, List<String> workflows, List<org.bson.Document> acl, long revision)
 		implements TenantDocument {
 
 	static final String COLLECTION = "global_variables";
@@ -28,6 +29,8 @@ record GlobalVariableDocument(@Id String id, String tenantId, String owner, Stri
 	static final String NAME_KEY = "nameKey";
 
 	static final String VALUE = "value";
+
+	static final String VALUE_ID = "valueId";
 
 	static final String SECRET_ID = "secretId";
 
@@ -50,8 +53,8 @@ record GlobalVariableDocument(@Id String id, String tenantId, String owner, Stri
 	}
 
 	GlobalVariableDocument withoutValueAndAcl() {
-		return new GlobalVariableDocument(id, tenantId, owner, name, nameKey, null, secretId, addresses, description,
-				workflows, null, revision);
+		return new GlobalVariableDocument(id, tenantId, owner, name, nameKey, null, valueId, secretId, addresses,
+				description, workflows, null, revision);
 	}
 
 	boolean hasSecret() {

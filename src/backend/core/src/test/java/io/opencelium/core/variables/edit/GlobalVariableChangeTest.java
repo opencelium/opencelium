@@ -160,8 +160,27 @@ class GlobalVariableChangeTest {
 
 		assertThat(change).as("the change").hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		assertChanged(change, owner.sessionJwt(), key, with(before, "value", "\"Sales\""));
-		assertThat(withoutTheValueAndTheRevision(storedVariable(key))).as("the other stored fields")
-			.isEqualTo(withoutTheValueAndTheRevision(storedBefore));
+		Document storedAfter = storedVariable(key);
+		assertThat(storedAfter.getString("valueId")).as("the stored value ID")
+			.isNotEmpty()
+			.isNotEqualTo(storedBefore.getString("valueId"));
+		assertThat(withoutTheValueItsIdAndTheRevision(storedAfter)).as("the other stored fields")
+			.isEqualTo(withoutTheValueItsIdAndTheRevision(storedBefore));
+	}
+
+	@Test
+	void changeGivesANewValueIdWhenTheValueEqualsTheStoredValue() {
+		LoggedInUser owner = logInAMember();
+		String key = make(owner, GlobalVariableRequests.aName(), "\"Support\"", null);
+		String valueIdBefore = storedVariable(key).getString("valueId");
+
+		MvcTestResult change = GlobalVariableRequests.change(mvc, owner.sessionJwt(), key, FIRST_ETAG,
+				"{ \"value\": \"Support\" }");
+
+		assertThat(change).as("the change").hasStatusOk();
+		assertThat(storedVariable(key).getString("valueId")).as("the stored value ID")
+			.isNotEmpty()
+			.isNotEqualTo(valueIdBefore);
 	}
 
 	/** The value has keys with a meaning for the database, and a number whose last digit is a zero. */
@@ -171,7 +190,7 @@ class GlobalVariableChangeTest {
 		String key = make(owner, GlobalVariableRequests.aName(),
 				"{ \"a.b\": 1.50, \"$set\": { \"$unset\": 2 }, \"_class\": \"java.lang.String\" }", null);
 		Read before = read(owner.sessionJwt(), key);
-		Object storedValueBefore = storedVariable(key).get("value");
+		Document storedBefore = storedVariable(key);
 		String name = GlobalVariableRequests.aName();
 
 		MvcTestResult change = GlobalVariableRequests.change(mvc, owner.sessionJwt(), key, FIRST_ETAG,
@@ -180,7 +199,11 @@ class GlobalVariableChangeTest {
 		assertThat(change).as("the change").hasStatusOk();
 		assertChanged(change, owner.sessionJwt(), key, with(
 				with(before, "name", "\"" + name + "\""), "description", "\"The team of the tests.\""));
-		assertThat(storedVariable(key).get("value")).as("the stored value").isEqualTo(storedValueBefore);
+		Document storedAfter = storedVariable(key);
+		assertThat(storedAfter.get("value")).as("the stored value").isEqualTo(storedBefore.get("value"));
+		assertThat(storedAfter.getString("valueId")).as("the stored value ID")
+			.isNotEmpty()
+			.isEqualTo(storedBefore.getString("valueId"));
 	}
 
 	@Test
@@ -874,9 +897,10 @@ class GlobalVariableChangeTest {
 		return stored;
 	}
 
-	private static Document withoutTheValueAndTheRevision(Document stored) {
+	private static Document withoutTheValueItsIdAndTheRevision(Document stored) {
 		Document others = new Document(stored);
 		others.remove("value");
+		others.remove("valueId");
 		others.remove("revision");
 		return others;
 	}

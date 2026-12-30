@@ -30,6 +30,8 @@ final class ConnectorSession implements KeptValues {
 
 	private final long invokerRevision;
 
+	private final Map<String, String> valueIds;
+
 	/**
 	 * {@code null} when the last call of {@link #use} gave no valid value and kept none: {@link #end} must not remove a
 	 * connector session that this test did not use.
@@ -37,13 +39,14 @@ final class ConnectorSession implements KeptValues {
 	private WrittenSession toEnd;
 
 	ConnectorSession(ConnectorSessionService sessions, Clock clock, SendLocks locks, UserPrincipal sender,
-			ConnectorForTest connector, long invokerRevision) {
+			ConnectorForTest connector, long invokerRevision, Map<String, String> valueIds) {
 		this.sessions = sessions;
 		this.clock = clock;
 		this.locks = locks;
 		this.sender = sender;
 		this.connector = connector;
 		this.invokerRevision = invokerRevision;
+		this.valueIds = valueIds;
 	}
 
 	@Override
@@ -59,14 +62,15 @@ final class ConnectorSession implements KeptValues {
 	 */
 	private <T> T readSendAndKeep(Set<String> items, Send<T> send) {
 		Optional<KeptSession> stored = sessions.readSession(sender, connector);
-		Map<String, String> valid = stored.map(session -> session.validValues(invokerRevision, items, clock.instant()))
+		Map<String, String> valid = stored
+			.map(session -> session.validValues(invokerRevision, valueIds, items, clock.instant()))
 			.orElse(Map.of());
 		WrittenSession read = valid.isEmpty() ? null : stored.flatMap(KeptSession::endToken).orElse(null);
 		Taken taken = new Taken();
 		T result = send.send(valid, taken);
 		WrittenSession leftStored = read;
 		if (!taken.dropped && !taken.values.isEmpty()) {
-			leftStored = sessions.keep(sender, connector, invokerRevision, taken.values).orElse(read);
+			leftStored = sessions.keep(sender, connector, invokerRevision, valueIds, taken.values).orElse(read);
 		}
 		toEnd = leftStored;
 		return result;

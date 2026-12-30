@@ -99,12 +99,12 @@ public class GlobalVariableService implements SharedResource {
 		if (variables.countOfOwner(owner.userId()) >= MAX_OF_AN_OWNER) {
 			return new MakeResult.TooMany();
 		}
-		String key = newKey();
+		String key = randomId();
 		String secretId = fields.secret() ? secrets.keep(owner.tenantId(), (String) fields.value()) : null;
 		GlobalVariableDocument variable = new GlobalVariableDocument(key, owner.tenantId().value(), owner.userId(),
 				fields.name(), GlobalVariableDocument.nameKeyOf(fields.name()),
-				fields.secret() ? null : fields.value(), secretId, fields.addresses(), fields.description(),
-				fields.workflows(), List.of(), FIRST_REVISION);
+				fields.secret() ? null : fields.value(), randomId(), secretId, fields.addresses(),
+				fields.description(), fields.workflows(), List.of(), FIRST_REVISION);
 		try {
 			variables.insert(variable);
 		}
@@ -126,11 +126,12 @@ public class GlobalVariableService implements SharedResource {
 	}
 
 	/**
-	 * The caller must examine {@code fields} against the global variable with this revision number first. This method
-	 * does not refuse a new address without the value: it would then give the stored secret to the new address. It also
-	 * does not refuse a missing value for a global variable that was not secret.
+	 * The caller must examine {@code fields} against this revision number first: this method refuses no missing value,
+	 * also for a new address, which then gets the stored secret. {@code givesValue} must be true for another value than
+	 * the stored one: else a connector sends the token of the old value.
 	 */
-	public UpdateResult update(UserPrincipal sender, String key, long revision, GlobalVariableFields fields) {
+	public UpdateResult update(UserPrincipal sender, String key, long revision, GlobalVariableFields fields,
+			boolean givesValue) {
 		// Again, and before the new secret: an HTTP client can hold back its body, and the lock of the sender can come in
 		// the meantime. The condition of the update examines only the access level.
 		if (findForChange(sender, key).isEmpty()) {
@@ -142,7 +143,8 @@ public class GlobalVariableService implements SharedResource {
 		String newSecretId = hasNewSecret ? secrets.keep(sender.tenantId(), (String) fields.value()) : null;
 		Optional<GlobalVariableDocument> before;
 		try {
-			before = variables.updateWithAccessByKey(sender.userId(), key, revision, fields, newSecretId);
+			before = variables.updateWithAccessByKey(sender.userId(), key, revision, fields, newSecretId,
+					givesValue ? randomId() : null);
 		}
 		catch (DuplicateKeyException inUse) {
 			// Only here: after another error the database can have applied the write that names the new secret.
@@ -312,7 +314,7 @@ public class GlobalVariableService implements SharedResource {
 		return secret ? FieldRules.SECRET_MASK : value;
 	}
 
-	private static String newKey() {
+	private static String randomId() {
 		byte[] bytes = new byte[KEY_BYTES];
 		RANDOM.nextBytes(bytes);
 		return KEY_FORM.encodeToString(bytes);

@@ -3,6 +3,7 @@ package io.opencelium.core.connector.store;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +14,7 @@ import java.util.stream.Collectors;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.bson.Document;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.secret.SecretProvider;
@@ -22,6 +24,7 @@ import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.connector.shared.ConnectorTestSizes;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredKept;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredSession;
+import io.opencelium.core.connector.store.ConnectorDocument.StoredValueId;
 
 @Service
 public final class ConnectorSessionService {
@@ -45,13 +48,13 @@ public final class ConnectorSessionService {
 	 * that is gone.
 	 */
 	public Optional<WrittenSession> keep(UserPrincipal sender, ConnectorForTest tested, long invokerRevision,
-			Map<String, KeptValue> values) {
+			Map<String, String> valueIds, Map<String, KeptValue> values) {
 		Optional<ConnectorDocument> found = connectors.findWithAccessByKey(sender.userId(), tested.key());
 		if (found.isEmpty() || found.get().revision() != tested.revision()) {
 			return Optional.empty();
 		}
 		StoredSession stored = found.get().session();
-		List<StoredKept> retained = retainedKept(stored, invokerRevision, values.keySet(), clock.instant());
+		List<StoredKept> retained = retainedKept(stored, invokerRevision, valueIds, values.keySet(), clock.instant());
 		List<SecretReference> written = new ArrayList<>();
 		List<StoredKept> kept = new ArrayList<>(retained);
 		try {
@@ -70,7 +73,7 @@ public final class ConnectorSessionService {
 			}
 			throw failure;
 		}
-		StoredSession after = new StoredSession(invokerRevision, kept);
+		StoredSession after = new StoredSession(invokerRevision, StoredValueId.listOf(valueIds), kept);
 		Document expected = stored == null ? null : stored.toDocument();
 		// Not in the try above: after an error the database can have applied the write that names the new secrets.
 		boolean updated = connectors.updateSession(sender.userId(), tested.key(), tested.revision(), expected,
@@ -113,7 +116,9 @@ public final class ConnectorSessionService {
 			ends.put(kept.item(), kept.expiresAt());
 			secretIdsByItem.put(kept.item(), kept.secretId());
 		}
-		return new KeptSession(session.invokerRevision(), ends, items -> {
+		Map<String, String> valueIds = new HashMap<>();
+		session.valueIds().forEach(used -> valueIds.put(used.name(), used.valueId()));
+		return new KeptSession(session.invokerRevision(), valueIds, ends, items -> {
 			Map<String, String> wanted = new LinkedHashMap<>(secretIdsByItem);
 			wanted.keySet().retainAll(items);
 			// Tests that overlap can keep more values together than 1 test can hold. A test then gets none of them and
@@ -123,9 +128,9 @@ public final class ConnectorSessionService {
 		}, session);
 	}
 
-	private static List<StoredKept> retainedKept(StoredSession stored, long invokerRevision, Set<String> replaced,
-			Instant now) {
-		if (stored == null || stored.invokerRevision() != invokerRevision) {
+	private static List<StoredKept> retainedKept(@Nullable StoredSession stored, long invokerRevision,
+			Map<String, String> valueIds, Set<String> replaced, Instant now) {
+		if (stored == null || !stored.isFor(invokerRevision, valueIds)) {
 			return List.of();
 		}
 		return stored.values()

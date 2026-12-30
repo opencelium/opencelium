@@ -59,7 +59,8 @@ class ConnectorSessionKeepTest {
 
 	private final KeptSession keptSession = mock(KeptSession.class);
 
-	private final KeptValues kept = new ConnectorSessions(sessions, clock).forTest(SENDER, connector, INVOKER_REVISION);
+	private final KeptValues kept = new ConnectorSessions(sessions, clock).forTest(SENDER, connector, INVOKER_REVISION,
+			Map.of());
 
 	{
 		given(connector.key()).willReturn("connector-1");
@@ -68,7 +69,7 @@ class ConnectorSessionKeepTest {
 
 	@Test
 	void useGivesTheValidValuesOfTheConnectorSessionToTheSend() {
-		given(keptSession.validValues(INVOKER_REVISION, Set.of("accessToken"), START))
+		given(keptSession.validValues(INVOKER_REVISION, Map.of(), Set.of("accessToken"), START))
 			.willReturn(Map.of("accessToken", "Token-1"));
 		List<Map<String, String>> seen = new ArrayList<>();
 
@@ -79,12 +80,12 @@ class ConnectorSessionKeepTest {
 
 		assertThat(result).isEqualTo("sent");
 		assertThat(seen).containsExactly(Map.of("accessToken", "Token-1"));
-		verify(sessions, never()).keep(any(), any(), anyLong(), any());
+		verify(sessions, never()).keep(any(), any(), anyLong(), any(), any());
 	}
 
 	@Test
 	void useKeepsTheValueWithTheEndOfTheLifetimeFromTheTimeOfTheCallWhenTheClockMovesDuringTheSend() {
-		given(sessions.keep(any(), any(), anyLong(), any())).willReturn(Optional.empty());
+		given(sessions.keep(any(), any(), anyLong(), any(), any())).willReturn(Optional.empty());
 
 		kept.use(Set.of("accessToken"), (valid, keep) -> {
 			clock.advance(Duration.ofSeconds(5));
@@ -93,7 +94,7 @@ class ConnectorSessionKeepTest {
 		});
 
 		ArgumentCaptor<Map<String, KeptValue>> given = valuesGiven();
-		verify(sessions).keep(eq(SENDER), eq(connector), eq(INVOKER_REVISION), given.capture());
+		verify(sessions).keep(eq(SENDER), eq(connector), eq(INVOKER_REVISION), eq(Map.of()), given.capture());
 		assertThat(given.getValue()).containsOnlyKeys("accessToken");
 		assertThat(given.getValue().get("accessToken").end()).isEqualTo(START.plusSeconds(5 + 3600));
 		assertThat(given.getValue().get("accessToken").value()).isEqualTo("Token-1");
@@ -108,14 +109,14 @@ class ConnectorSessionKeepTest {
 			return "sent";
 		});
 
-		verify(sessions, never()).keep(any(), any(), anyLong(), any());
+		verify(sessions, never()).keep(any(), any(), anyLong(), any(), any());
 	}
 
 	@Test
 	void useKeepsNothingWhenTheSendGivesNoValue() {
 		kept.use(Set.of("accessToken"), (valid, keep) -> "sent");
 
-		verify(sessions, never()).keep(any(), any(), anyLong(), any());
+		verify(sessions, never()).keep(any(), any(), anyLong(), any(), any());
 	}
 
 	@Test
@@ -125,13 +126,13 @@ class ConnectorSessionKeepTest {
 			throw new IllegalStateException("The send failed.");
 		})).isExactlyInstanceOf(IllegalStateException.class);
 
-		verify(sessions, never()).keep(any(), any(), anyLong(), any());
+		verify(sessions, never()).keep(any(), any(), anyLong(), any(), any());
 	}
 
 	@Test
 	void endEndsTheConnectorSessionThatTheLastUseStoredAndNoOtherTimeWhenItIsCalledTwice() {
 		WrittenSession written = mock(WrittenSession.class);
-		given(sessions.keep(any(), any(), anyLong(), any())).willReturn(Optional.of(written));
+		given(sessions.keep(any(), any(), anyLong(), any(), any())).willReturn(Optional.of(written));
 		kept.use(Set.of("accessToken"), (valid, keep) -> {
 			keep.value("accessToken", "Token-1", 3600);
 			return "sent";
@@ -145,7 +146,7 @@ class ConnectorSessionKeepTest {
 
 	@Test
 	void endDoesNothingWhenTheWriteStoredNothing() {
-		given(sessions.keep(any(), any(), anyLong(), any())).willReturn(Optional.empty());
+		given(sessions.keep(any(), any(), anyLong(), any(), any())).willReturn(Optional.empty());
 		kept.use(Set.of("accessToken"), (valid, keep) -> {
 			keep.value("accessToken", "Token-1", 3600);
 			return "sent";
@@ -168,7 +169,7 @@ class ConnectorSessionKeepTest {
 	@Test
 	void endDoesNothingWhenTheSecondUseStoredNothingAfterTheFirstUseStoredASession() {
 		WrittenSession written = mock(WrittenSession.class);
-		given(sessions.keep(any(), any(), anyLong(), any())).willReturn(Optional.of(written));
+		given(sessions.keep(any(), any(), anyLong(), any(), any())).willReturn(Optional.of(written));
 		kept.use(Set.of("accessToken"), (valid, keep) -> {
 			keep.value("accessToken", "Token-1", 3600);
 			return "first";

@@ -73,6 +73,14 @@ public final class StoredGlobalVariables {
 		assertThat(removed).as("the removed documents of the global variable %s", key).isEqualTo(1);
 	}
 
+	/** The global variable is then as a version of core without the value IDs wrote it. */
+	public static void removeTheValueId(MongoTemplate mongo, String key) {
+		long matched = mongo.getCollection(GlobalVariableRequests.COLLECTION)
+			.updateOne(new Document("_id", key), new Document("$unset", new Document("valueId", "")))
+			.getMatchedCount();
+		assertThat(matched).as("the global variables without a value ID").isEqualTo(1);
+	}
+
 	/** Replaces the stored ACL entries of the global variable, for example by {@link #userEntry}. */
 	public void setEntries(String key, Document... entries) {
 		setField(key, "acl", List.of(entries));

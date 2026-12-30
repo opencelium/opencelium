@@ -91,9 +91,9 @@ class ConnectorSessionLockTest {
 	{
 		AtomicReference<KeptSession> stored = new AtomicReference<>(mock(KeptSession.class));
 		KeptSession afterTheFirstWrite = mock(KeptSession.class);
-		given(afterTheFirstWrite.validValues(anyLong(), any(), any())).willReturn(Map.of("accessToken", keptToken));
+		given(afterTheFirstWrite.validValues(anyLong(), any(), any(), any())).willReturn(Map.of("accessToken", keptToken));
 		given(storage.readSession(any(), any())).willAnswer(read -> Optional.of(stored.get()));
-		given(storage.keep(any(), any(), anyLong(), any())).willAnswer(write -> {
+		given(storage.keep(any(), any(), anyLong(), any(), any())).willAnswer(write -> {
 			stored.set(afterTheFirstWrite);
 			return Optional.of(mock(WrittenSession.class));
 		});
@@ -112,11 +112,11 @@ class ConnectorSessionLockTest {
 	@MethodSource("secondSenders")
 	void useStartsTheSecondSendAfterTheFirstUseAndGivesItTheValueThatTheFirstSendKeptWhenTwoTestsOfAConnectorRun(
 			String form, UserPrincipal secondSender) throws Exception {
-		Running<String> first = firstSendHeld(sessions.forTest(SENDER, connector, INVOKER_REVISION));
+		Running<String> first = firstSendHeld(sessions.forTest(SENDER, connector, INVOKER_REVISION, Map.of()));
 		Send second = new Send();
 
 		Running<String> secondTest = new Running<>(
-				() -> sessions.forTest(secondSender, connector, INVOKER_REVISION).use(ITEMS, second));
+				() -> sessions.forTest(secondSender, connector, INVOKER_REVISION, Map.of()).use(ITEMS, second));
 
 		await().atMost(WAIT).until(() -> second.started() || secondTest.waits());
 		assertThat(second.started()).as("the start of the second send while the first use runs").isFalse();
@@ -141,13 +141,13 @@ class ConnectorSessionLockTest {
 	@Test
 	void useGivesNoValidValueToTheSendWhenTheStoredConnectorSessionIsGoneAfterTheWait() throws Exception {
 		willReturn(Optional.empty()).given(storage).readSession(any(), any());
-		willReturn(Optional.empty()).given(storage).keep(any(), any(), anyLong(), any());
-		Running<String> first = firstSendHeld(sessions.forTest(SENDER, connector, INVOKER_REVISION));
+		willReturn(Optional.empty()).given(storage).keep(any(), any(), anyLong(), any(), any());
+		Running<String> first = firstSendHeld(sessions.forTest(SENDER, connector, INVOKER_REVISION, Map.of()));
 		ConnectorForTest secondConnector = aConnector("connector-1");
 		Send second = new Send();
 
 		Running<String> secondTest = new Running<>(
-				() -> sessions.forTest(SENDER, secondConnector, INVOKER_REVISION).use(ITEMS, second));
+				() -> sessions.forTest(SENDER, secondConnector, INVOKER_REVISION, Map.of()).use(ITEMS, second));
 
 		await().atMost(WAIT).until(() -> second.started() || secondTest.waits());
 		firstMayEnd.countDown();
@@ -164,14 +164,15 @@ class ConnectorSessionLockTest {
 	@MethodSource("otherConnectors")
 	void useStartsTheSendAtOnceWhileOnlyTheSendOfTheSameTenantAndConnectorKeyWaitsWhenAnotherConnectorRunsItsSend(
 			String form, UserPrincipal otherSender, String otherKey) throws Exception {
-		firstSendHeld(sessions.forTest(SENDER, connector, INVOKER_REVISION));
+		firstSendHeld(sessions.forTest(SENDER, connector, INVOKER_REVISION, Map.of()));
 		Send sameConnector = new Send();
 		Send otherConnector = new Send();
 
 		Running<String> sameTest = new Running<>(
-				() -> sessions.forTest(SENDER, connector, INVOKER_REVISION).use(ITEMS, sameConnector));
+				() -> sessions.forTest(SENDER, connector, INVOKER_REVISION, Map.of()).use(ITEMS, sameConnector));
 		Running<String> otherTest = new Running<>(
-				() -> sessions.forTest(otherSender, aConnector(otherKey), INVOKER_REVISION).use(ITEMS, otherConnector));
+				() -> sessions.forTest(otherSender, aConnector(otherKey), INVOKER_REVISION, Map.of())
+					.use(ITEMS, otherConnector));
 
 		assertThat(otherTest.result()).as("the result of the use of %s while the first send runs", form)
 			.isEqualTo("second");
@@ -189,7 +190,7 @@ class ConnectorSessionLockTest {
 	@Test
 	void useStartsTheWaitingSendAndGivesTheExceptionToTheFirstTestWhenTheFirstSendThrows() throws Exception {
 		CountDownLatch firstSending = new CountDownLatch(1);
-		KeptValues firstKept = sessions.forTest(SENDER, connector, INVOKER_REVISION);
+		KeptValues firstKept = sessions.forTest(SENDER, connector, INVOKER_REVISION, Map.of());
 		Running<String> first = new Running<>(() -> firstKept.use(ITEMS, (valid, keep) -> {
 			firstSending.countDown();
 			awaitThe(firstMayEnd);
@@ -199,7 +200,7 @@ class ConnectorSessionLockTest {
 		Send second = new Send();
 
 		Running<String> secondTest = new Running<>(
-				() -> sessions.forTest(SENDER, connector, INVOKER_REVISION).use(ITEMS, second));
+				() -> sessions.forTest(SENDER, connector, INVOKER_REVISION, Map.of()).use(ITEMS, second));
 
 		await().atMost(WAIT).until(() -> second.started() || secondTest.waits());
 		assertThat(second.started()).as("the start of the second send while the first use runs").isFalse();

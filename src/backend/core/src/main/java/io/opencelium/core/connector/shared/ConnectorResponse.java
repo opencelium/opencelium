@@ -37,13 +37,15 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 				+ " it.") List<String> addresses,
 		@Schema(description = "The result of the last test of the connector: not-tested with null in each other"
 				+ " field for a connector without a test result, and after a change of the values, of the proxy, of"
-				+ " the time limit, of the TLS certificate check or of the invoker. A change of the name or of the"
-				+ " description keeps the result.") TestResultResponse test,
+				+ " the time limit, of the TLS certificate check or of the invoker, and after a new value of a global"
+				+ " variable that the connector uses. A change of the name or of the description keeps the"
+				+ " result.") TestResultResponse test,
 		@Schema(description = "The connector session: the status active with expiresAt, the first end of a lifetime"
 				+ " among the valid values of step items that core keeps for the connector, or the status none with"
 				+ " null as expiresAt. A change of the values, of the proxy, of the time limit or of the TLS"
-				+ " certificate check, and a change of the invoker, give the status none. A change of the name or of"
-				+ " the description keeps the connector session.") SessionResponse session) {
+				+ " certificate check, a change of the invoker, and a new value of a global variable that the"
+				+ " connector uses give the status none. A change of the name or of the description keeps the"
+				+ " connector session.") SessionResponse session) {
 
 	public ConnectorResponse {
 		missing = List.copyOf(missing);

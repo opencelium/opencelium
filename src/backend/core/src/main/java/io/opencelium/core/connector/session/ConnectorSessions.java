@@ -1,6 +1,7 @@
 package io.opencelium.core.connector.session;
 
 import java.time.Clock;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 
@@ -23,8 +24,10 @@ public final class ConnectorSessions {
 		this.clock = clock;
 	}
 
-	public KeptValues forTest(UserPrincipal sender, ConnectorForTest connector, long invokerRevision) {
-		return new ConnectorSession(sessions, clock, locks, sender, connector, invokerRevision);
+	/** {@code valueIds} must be those of the values that the test sends, and not of a later read. */
+	public KeptValues forTest(UserPrincipal sender, ConnectorForTest connector, long invokerRevision,
+			Map<String, String> valueIds) {
+		return new ConnectorSession(sessions, clock, locks, sender, connector, invokerRevision, valueIds);
 	}
 
 }

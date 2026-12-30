@@ -1,12 +1,15 @@
 package io.opencelium.core.variables.store;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import org.bson.Document;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Update;
@@ -61,6 +64,21 @@ class GlobalVariableRepository {
 
 	/** Without a condition of the access control: the caller must examine the access level. */
 	void forEachSummaryByNames(Set<String> names, boolean withValues, Consumer<GlobalVariableSummary> action) {
+		forEachFieldsByNames(names, fields -> action.accept(GlobalVariableSummary.of(fields)),
+				GlobalVariableSummary.fields(withValues));
+	}
+
+	/** Without a condition of the access control: no response may show the result. */
+	Map<String, String> findValueIdsByNames(Set<String> names) {
+		Map<String, String> valueIds = new HashMap<>();
+		forEachFieldsByNames(names,
+				fields -> valueIds.put(fields.getString(GlobalVariableDocument.NAME),
+						GlobalVariableSummary.valueIdOf(fields)),
+				GlobalVariableDocument.NAME, GlobalVariableDocument.VALUE_ID);
+		return valueIds;
+	}
+
+	private void forEachFieldsByNames(Set<String> names, Consumer<Document> action, String... projection) {
 		if (names.isEmpty()) {
 			return;
 		}
@@ -69,9 +87,9 @@ class GlobalVariableRepository {
 				fields -> {
 					// The query is not case-sensitive, but a reference is.
 					if (names.contains(fields.getString(GlobalVariableDocument.NAME))) {
-						action.accept(GlobalVariableSummary.of(fields));
+						action.accept(fields);
 					}
-				}, GlobalVariableSummary.fields(withValues));
+				}, projection);
 	}
 
 	/** The database examines the access level, so an unreadable ACL entry does not stop the delete. */
@@ -93,16 +111,19 @@ class GlobalVariableRepository {
 
 	/**
 	 * Gives the global variable that exactly this update replaced, because the service deletes the secret that it
-	 * names.
+	 * names. {@code newValueId} is {@code null} when the stored value stays.
 	 */
 	Optional<GlobalVariableDocument> updateWithAccessByKey(String userId, String key, long revision,
-			GlobalVariableFields fields, String newSecretId) {
+			GlobalVariableFields fields, String newSecretId, @Nullable String newValueId) {
 		Update change = new Update().set(GlobalVariableDocument.NAME, fields.name())
 			.set(GlobalVariableDocument.NAME_KEY, GlobalVariableDocument.nameKeyOf(fields.name()))
 			.set(GlobalVariableDocument.REVISION, revision + 1);
 		setOrRemove(change, GlobalVariableDocument.VALUE, fields.secret() ? null : fields.value());
 		if (!fields.keepsSecret()) {
 			setOrRemove(change, GlobalVariableDocument.SECRET_ID, newSecretId);
+		}
+		if (newValueId != null) {
+			change.set(GlobalVariableDocument.VALUE_ID, newValueId);
 		}
 		setOrRemove(change, GlobalVariableDocument.ADDRESSES, fields.addresses());
 		setOrRemove(change, GlobalVariableDocument.DESCRIPTION, fields.description());
