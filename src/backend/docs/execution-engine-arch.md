@@ -275,7 +275,7 @@ Example: `updateTicket_1` in round 3. The ticket of round 3 has the `id` 4711, a
 
 **The next try.** A node with `retry` can send a failed request again after a wait ([spec of the repeat](specs/workflows-run-retry/spec.md)). The next try does steps 3 to 6 again, for 1 page only. Steps 1 and 2 occur 1 time, so each try has the same values. The engine puts the secrets in again at each try, and it keeps none of them during the wait. The kept values of the authentication steps stay, also the ones of an earlier try (decision 76).
 
-**A divided list.** A node with `split` sends a long list in more than 1 request ([spec of the divided list](specs/workflows-run-split/spec.md)). Steps 1 and 2 occur 1 time, for the full list. Steps 3 to 6 occur for each request, one after the other. Each request has its own response.
+**A divided list.** A node with `split` sends a long list in more than 1 request ([spec of the divided list](specs/workflows-run-split/spec.md)). Steps 1 and 2 occur 1 time, for the full list. Steps 4 to 6 occur for each request, one after the other. The node keeps its place between 2 requests, as between 2 pages. Each request has its own response, and the execution data gets it before the next request goes out.
 
 **A reference and a placeholder are different:**
 
@@ -284,12 +284,13 @@ Example: `updateTicket_1` in round 3. The ticket of round 3 has the `id` 4711, a
 
 The engine divides a field into its parts only in the preparation. A value that comes in is only data, and the engine does not read it as a field again. If a ticket has the title `{token}`, the engine sends the text `{token}` and not the value of the placeholder.
 
-**The 4 results of a node:**
+**The 5 results of a node:**
 
 | Result | Example |
 |---|---|
 | Done | A response with a success status, and no error condition applies |
 | Failed request | The status code `404`, a timeout, no HTTP connection, or an error condition that applies |
+| Divided list | 3 requests, and request 2 failed. The result holds the numbers of the requests and the error of each failed request. |
 | Incorrect node | A value is missing. The engine sends nothing and names each incorrect field. |
 | Stopped | The stop procedure ended the node before its result, for example between 2 pages of a list. |
 
@@ -315,7 +316,8 @@ The execution data keeps the values of 1 run in memory, in a map. It keeps only 
 
 The engine keeps this 1 entry and no other part of the 2 MB.
 
-- The engine finds the value 1 time, when the node with the data ends. A later read is only a look into the map.
+- The engine finds the value 1 time, when the node with the data ends. For a divided list, it finds the value at the end of each request. A later read is only a look into the map.
+- For a reference in an element form, 1 entry holds the value of each element, or the reason of the missing value. Thus 1 ticket without a title does not move the titles of the other tickets.
 - An entry does not change after its write. Thus parallel rounds and parallel branches read it safely.
 - The execution data keeps a value as a small JSON text, so a number keeps each digit.
 - It keeps the status code, a header and a part of the request in the same way, only for a reader.

@@ -176,9 +176,9 @@ If only the run knows the format, another one is an incorrect node.
 ## Decisions that apply
 Decisions 3, 39, 49, 53, 61, 62, 68, 69, 71, 72, 73, 75, 76, 78, 80 and 81.
 
-The feature changes 4 clauses:
+The feature changes these parts:
 
-- Decision 69: the content.
+- Decision 69: the content and the kept values.
 - Decision 76: the authentication steps of many pages, the status code 401, and a response above the limit.
 
 ## Open questions
