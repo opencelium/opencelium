@@ -1,8 +1,11 @@
 package io.opencelium.execution.engine.intake;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+
+import org.jspecify.annotations.Nullable;
 
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.workflow.NodeType;
@@ -24,6 +27,10 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 	private static final String CONCURRENCY = "concurrency";
 
 	private static final int MAX_CONCURRENCY = 50;
+
+	private static final String TIMEOUT_SECONDS = "timeoutSeconds";
+
+	private static final int MAX_TIMEOUT_SECONDS = 300;
 
 	@SuppressWarnings("unchecked")
 	static List<WorkflowNode> allIn(JobMessage message) {
@@ -79,6 +86,21 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 			return rounds;
 		}
 		throw new IllegalStateException("The node " + alias + " has a concurrency that no save accepts.");
+	}
+
+	@Nullable Duration timeLimit() {
+		if (!fields.containsKey(TIMEOUT_SECONDS)) {
+			return null;
+		}
+		boolean sendsARequest = switch (type()) {
+			case OPERATION, REQUEST -> true;
+			case SCRIPT, IF, LOOP, PARALLEL -> false;
+		};
+		if (sendsARequest && fields.get(TIMEOUT_SECONDS) instanceof Integer seconds && seconds >= 1
+				&& seconds <= MAX_TIMEOUT_SECONDS) {
+			return Duration.ofSeconds(seconds);
+		}
+		throw new IllegalStateException("The node " + alias + " has a time limit that no save accepts.");
 	}
 
 	String path() {

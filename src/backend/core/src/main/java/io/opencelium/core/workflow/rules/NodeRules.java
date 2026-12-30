@@ -51,6 +51,10 @@ final class NodeRules {
 
 	private static final int MAX_CONCURRENCY = 50;
 
+	private static final int MIN_TIMEOUT_SECONDS = 1;
+
+	private static final int MAX_TIMEOUT_SECONDS = 300;
+
 	private static final String HTTP = "http";
 
 	private static final String HTTP_START = "http://";
@@ -200,6 +204,7 @@ final class NodeRules {
 		return each.with(necessary("method", ValueRules::anyText), url,
 				optional("protocol", ValueRules.textWith(HTTP::equals)), optional(CONTENT_TYPE, ValueRules::anyText),
 				optional(REQUEST_VALUES, ValueRules.object(REQUEST::examine)),
+				optional("timeoutSeconds", ValueRules.wholeNumber(MIN_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS)),
 				optional("onError", ValueRules.textWith(text -> OnError.of(text).isPresent())));
 	}
 

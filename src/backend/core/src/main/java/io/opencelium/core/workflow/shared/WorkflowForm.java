@@ -120,6 +120,10 @@ public record WorkflowForm(
 			String contentType,
 			@Schema(description = "Only in an operation node and in a request node: the values of the request.")
 			RequestForm request,
+			@Schema(description = "Only in an operation node and in a request node: the time limit of each request of the"
+					+ " node, in seconds. Without it, the time limit of the connector applies, or 30 seconds in a request"
+					+ " node. An authentication step always has the time limit of the connector.",
+					minimum = "1", maximum = "300") Integer timeoutSeconds,
 			@Schema(description = "Only in an operation node and in a request node: what a failed request does. With stop,"
 					+ " the run fails. With continue, the node is failed, and the next entry starts. An incorrect node, for"
 					+ " example with a missing value, stops the run in each case. A later node can read the reference"

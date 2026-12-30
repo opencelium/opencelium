@@ -1,5 +1,6 @@
 package io.opencelium.execution.testsupport.fixture;
 
+import java.time.Duration;
 import java.time.InstantSource;
 import java.util.HashMap;
 import java.util.List;
@@ -98,7 +99,7 @@ public final class NodeFixture {
 	 */
 	public static NodeInput node(String alias, String json, PathLimits limits, int maxPages, NodeConnector connector) {
 		return new NodeInput(alias, pathOf(alias), fieldsOf(json), limits, CalculationFixture.DEFAULT_LIMITS, maxPages,
-				Map.of(), connector);
+				Map.of(), connector, null);
 	}
 
 	/**
@@ -110,13 +111,18 @@ public final class NodeFixture {
 		Map<String, Set<String>> secretVariables = new HashMap<>(node.secretVariables());
 		secretVariables.put(name, Set.of(addresses));
 		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), node.calculationLimits(),
-				node.maxPages(), secretVariables, node.connector());
+				node.maxPages(), secretVariables, node.connector(), node.timeLimit());
 	}
 
 	/** @return the same node in a run with these limits for each calculation */
 	public static NodeInput withCalculationLimits(NodeInput node, CalculationLimits limits) {
 		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), limits, node.maxPages(),
-				node.secretVariables(), node.connector());
+				node.secretVariables(), node.connector(), node.timeLimit());
+	}
+
+	public static NodeInput withTimeLimit(NodeInput node, int seconds) {
+		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), node.calculationLimits(),
+				node.maxPages(), node.secretVariables(), node.connector(), Duration.ofSeconds(seconds));
 	}
 
 	private static String pathOf(String alias) {

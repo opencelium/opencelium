@@ -78,7 +78,7 @@ After a failure in the second page or a later page of a list, a later node gets 
   2. A reference `{#script_1.failed}` gives the same result.
 
 ## Out of scope
-- The repeat of a failed request, and the time limit of a node.
+- The repeat of a failed request.
 - A reference to the error code of a failed node.
 - `onError` of a LOOP node, and a stop after many failed rounds.
 - The number of the failed nodes in the run record. The states in `nodes` show each failed node.

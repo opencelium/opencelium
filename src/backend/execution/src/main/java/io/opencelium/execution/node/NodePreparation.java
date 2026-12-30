@@ -36,13 +36,16 @@ final class NodePreparation {
 		if (!errors.isEmpty()) {
 			return new IncorrectNode(errors.list());
 		}
-		RequestLimits limits = new RequestLimits(TIME_LIMIT, true, input.limits().maxResponseBytes());
+		boolean hasOwnTimeLimit = input.timeLimit() != null;
+		RequestLimits limits = new RequestLimits(hasOwnTimeLimit ? input.timeLimit() : TIME_LIMIT, true,
+				input.limits().maxResponseBytes());
 		// An open field without an effect, for example a media type without a body, also needs its examination at the
 		// fill.
 		return fields.areOpen()
-				? new OpenRequestNode(input.alias(), input.path(), fields, limits, input.calculationLimits())
+				? new OpenRequestNode(input.alias(), input.path(), fields, limits, hasOwnTimeLimit,
+						input.calculationLimits())
 				: new PreparedRequestNode(input.alias(), input.path(), request.orElseThrow(), fields.filledRequest(texts),
-						limits);
+						limits, hasOwnTimeLimit);
 	}
 
 	private NodePreparationResult operationNode() {
@@ -51,7 +54,7 @@ final class NodePreparation {
 			return new IncorrectNode(errors.list());
 		}
 		return new PreparedOperationNode(input.alias(), input.path(), fields, input.connector(), input.limits(),
-				input.calculationLimits(), input.maxPages());
+				input.calculationLimits(), input.maxPages(), input.timeLimit());
 	}
 
 }

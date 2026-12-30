@@ -58,7 +58,7 @@ A host of a request matches a text of `no-proxy-hosts` when the 2 are equal, not
 
 1. Core sends an `http` request to the proxy. For an `https` request, the proxy opens a tunnel, and the TLS connection goes to the host of the request.
 2. With a proxy username, core gives the proxy username and the proxy password with the basic authentication of HTTP. The connection to the proxy has no TLS.
-3. `timeoutSeconds` of the connector also limits the connection to the proxy.
+3. `timeoutSeconds` of the connector also limits the connection to the proxy. For the request of a node with its own `timeoutSeconds` (workflows-run-retry spec), that one applies.
 4. The accepted addresses apply to the address of the request, not to the proxy URL (connectors-test spec).
 5. When the proxy refuses the request or core cannot connect to it, the result has the reason `proxy` and no status code (connectors-test spec).
 

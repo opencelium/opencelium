@@ -65,7 +65,7 @@ Each other reason gives `down`. The test then sends no other request.
 **The messages.** Each reason has 1 fixed message in English. The message tells the OpenCelium user what to examine. It can name only these parts:
 
 - The name of the request, or its step ID.
-- The status code and `timeoutSeconds`.
+- The status code and `timeoutSeconds`. In a run, a node can have its own `timeoutSeconds` (workflows-run-retry spec).
 - The host of the request.
 - The path of a step reference or of an error condition.
 - The names of the items that the request uses.

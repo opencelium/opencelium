@@ -79,14 +79,14 @@ A **save** is a make or a change. The make and `PUT` have this body:
 
 | `type` | Fields | Fields in `order` |
 |---|---|---|
-| `operation` | `connector` (its key), the fields of `request`, optional `operation` (the ID of an operation of the invoker) and `onError` | None |
-| `request` | `method`, `url` (`http`, `https` or a reference at the start, or a script), optional `protocol` (only `http`), `contentType`, `request` and `onError` | None |
+| `operation` | `connector` (its key), the fields of `request`, optional `operation` (the ID of an operation of the invoker), `timeoutSeconds` and `onError` | None |
+| `request` | `method`, `url` (`http`, `https` or a reference at the start, or a script), optional `protocol` (only `http`), `contentType`, `request`, `timeoutSeconds` and `onError` | None |
 | `if` | `condition` | `then`, `else` |
 | `loop` | `items`, optional `concurrency` (1 to 50, assumption) | `body` |
 | `parallel` | None | `branches`, 2 or more |
 | `script` | `code`, optional `inputs` (workflows-scripts spec) | None |
 
-A node can have a `name` of 100 characters or less. The workflows-run-errors spec gives the values of `onError`. `request` can have `path`, `query`, `header` and `body`. Its values are JSON. A text in these values, `url` and `contentType` can hold references. `method` and the name of a header or of a `body` field hold no reference and no placeholder. The engine sends such a text without a change. In an `operation` node, a **placeholder** `{name}` gives the value of that item of the connector at an execution, also at the start of `url`. Without that item, the engine sends it as text.
+A node can have a `name` of 100 characters or less. The workflows-run-errors spec gives the values of `onError`, and the workflows-run-retry spec the ones of `timeoutSeconds`. `request` can have `path`, `query`, `header` and `body`. Its values are JSON. A text in these values, `url` and `contentType` can hold references. `method` and the name of a header or of a `body` field hold no reference and no placeholder. The engine sends such a text without a change. In an `operation` node, a **placeholder** `{name}` gives the value of that item of the connector at an execution, also at the start of `url`. Without that item, the engine sends it as text.
 
 **The format of the body.** `contentType`, the header `Content-Type` and `application/json` can give the format of `request.body`. The first one with a format counts. The body kinds of the invokers-format spec are the formats. A media type with a reference or a placeholder has no format.
 
@@ -214,7 +214,7 @@ Core keeps the nodes and the order as built, and adds no default value.
 ## Out of scope
 - The other node types, jumps, and a LOOP over an object.
 - The form and the errors of a script (workflows-scripts spec).
-- The time limit, the retry and the paging of a node.
+- The effect of `timeoutSeconds` on a request (workflows-run-retry spec), and the retry and the paging of a node.
 - The effect of `onError` on a run (workflows-run-errors spec).
 - The share, the release, the history, the autosave and the execution of a workflow.
 - A change of `layout` without a new revision number.

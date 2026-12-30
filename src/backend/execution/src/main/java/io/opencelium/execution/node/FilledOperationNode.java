@@ -1,16 +1,19 @@
 package io.opencelium.execution.node;
 
+import java.time.Duration;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+
+import org.jspecify.annotations.Nullable;
 
 import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.request.RequestAddress;
 
 record FilledOperationNode(String alias, String path, List<Integer> round, NodeFields fields, Set<String> itemNames,
 		RequestAddress address, FilledRequest filledRequest, NodeConnector connector, PathLimits limits,
-		int maxPages) implements FilledNode {
+		int maxPages, @Nullable Duration timeLimit) implements FilledNode {
 
 	FilledOperationNode {
 		round = List.copyOf(round);

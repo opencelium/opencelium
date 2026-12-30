@@ -369,6 +369,18 @@ class RequestMessagesTest {
 						"The request of the node createTicket_1 cannot go through the proxy. Examine the global proxy."));
 	}
 
+	/** A node can have no connector, and the time limit of a connector is another one. */
+	@Test
+	void ofTimeLimitOfANodeNamesTheFieldOfTheNodeAndNoConnectorWhenItsOwnTimeLimitEnds() {
+		String message = RequestMessages.ofTimeLimitOfANode("createTicket_1", 2);
+
+		assertAll("the message: " + message,
+				() -> assertTrue(message.startsWith("The request of the node createTicket_1 got no full response from its"
+						+ " host in 2 seconds."), "the cause"),
+				() -> assertTrue(message.contains("timeoutSeconds"), "the field of the node"),
+				() -> assertFalse(message.contains("connector"), "no connector"));
+	}
+
 	/**
 	 * A {@code request} node has no error condition and no value path, and a value that makes its request incorrect is an
 	 * error of a field of the node.

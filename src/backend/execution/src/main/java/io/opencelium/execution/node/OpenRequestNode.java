@@ -6,7 +6,7 @@ import io.opencelium.execution.ocel.CalculationLimits;
 import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.request.RequestLimits;
 
-record OpenRequestNode(String alias, String path, NodeFields fields, RequestLimits limits,
+record OpenRequestNode(String alias, String path, NodeFields fields, RequestLimits limits, boolean hasOwnTimeLimit,
 		CalculationLimits calculationLimits) implements PreparedNode {
 
 	@Override

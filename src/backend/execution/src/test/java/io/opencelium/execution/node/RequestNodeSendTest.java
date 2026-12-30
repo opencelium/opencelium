@@ -451,7 +451,7 @@ class RequestNodeSendTest {
 		answer(aResponse().withStatus(200).withFixedDelay(5_000));
 		PreparedRequestNode prepared = prepared(action, node(ALIAS, aPost()));
 		PreparedRequestNode with2Seconds = new PreparedRequestNode(prepared.alias(), prepared.path(), prepared.request(),
-				prepared.filledRequest(), new RequestLimits(Duration.ofSeconds(2), true, ResponseFixture.MB));
+				prepared.filledRequest(), new RequestLimits(Duration.ofSeconds(2), true, ResponseFixture.MB), false);
 
 		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
 				NodeFixture.send(action, with2Seconds, List.of(), null, FakeNodeSecrets.none()));

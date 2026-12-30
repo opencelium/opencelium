@@ -58,7 +58,7 @@ Each other format is an error. The body uses UTF-8 (assumption).
 
 | Rule | `operation` node, from its connector | `request` node |
 |---|---|---|
-| Time limit of each request | `timeoutSeconds` | 30 seconds |
+| Time limit of each request, if the node has no `timeoutSeconds` (workflows-run-retry spec) | `timeoutSeconds` | 30 seconds |
 | TLS certificate check | `tlsCertificateCheck` | Always |
 | Proxy | The effective proxy (proxy spec) | The global proxy, but not for a host of `no-proxy-hosts` |
 | Authentication steps | The connectors-authentication spec | None |
@@ -159,7 +159,7 @@ The message tells the cause and the repair. No message or application log line h
 
 ## Out of scope
 - The effect of a failed request on the run, `onError` and `{#x.failed}` (workflows-run-errors spec).
-- `{#x.error.code}`, `retry` and the `timeoutSeconds` of a node.
+- `{#x.error.code}` and `retry`.
 - The preparation of the full workflow, and the list of readers.
 - The wait for a free place, the stop between pages, and progress reports.
 - The calculation of an expression (workflows-expressions-calculation spec), and scripts.

@@ -22,6 +22,7 @@ import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.request.FullOutcome;
 import io.opencelium.execution.request.RequestClient;
+import io.opencelium.execution.request.RequestOutcome;
 import io.opencelium.execution.script.ScriptRunner;
 
 @Component
@@ -99,10 +100,15 @@ public final class NodeAction {
 		if (outcome.reason() == null) {
 			return new NodeResult.Done(outcome.response(), node.filledRequest());
 		}
-		String message = RequestMessages.ofRequestNode(node.alias(), outcome.reason(), outcome.statusCode(),
-				(int) node.limits().timeout().toSeconds());
 		return new NodeResult.FailedRequest(node.alias(), node.round(), node.path(), null, outcome.statusCode(),
-				NodeErrorCode.of(outcome.reason()), message, outcome.response(), node.filledRequest());
+				NodeErrorCode.of(outcome.reason()), messageOf(outcome, node), outcome.response(), node.filledRequest());
+	}
+
+	private static String messageOf(FullOutcome outcome, FilledRequestNode node) {
+		int timeoutSeconds = (int) node.limits().timeout().toSeconds();
+		return outcome.reason() == RequestOutcome.Reason.TIMEOUT && node.hasOwnTimeLimit()
+				? RequestMessages.ofTimeLimitOfANode(node.alias(), timeoutSeconds)
+				: RequestMessages.ofRequestNode(node.alias(), outcome.reason(), outcome.statusCode(), timeoutSeconds);
 	}
 
 	private NodeResult sendOperationNode(FilledOperationNode node, RunKeptValues kept, NodeSecrets secrets,

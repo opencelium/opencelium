@@ -6,7 +6,7 @@ import io.opencelium.execution.request.PreparedRequest;
 import io.opencelium.execution.request.RequestLimits;
 
 record FilledRequestNode(String alias, String path, List<Integer> round, PreparedRequest request,
-		FilledRequest filledRequest, RequestLimits limits) implements FilledNode {
+		FilledRequest filledRequest, RequestLimits limits, boolean hasOwnTimeLimit) implements FilledNode {
 
 	FilledRequestNode {
 		round = List.copyOf(round);

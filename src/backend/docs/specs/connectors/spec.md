@@ -22,7 +22,7 @@ Each endpoint of this feature reads and writes only the connectors of the curren
 | `name` | The connector name | Necessary |
 | `description` | A text | Optional, 1,000 characters or less |
 | `invoker` | The invoker key | Necessary. The OpenCelium user has the access level `view` or higher on the invoker (invokers-access spec). |
-| `timeoutSeconds` | The time limit of 1 request to the external system. Each connector has its own time limit. | Optional, a whole number from 1 to 300, default `30` |
+| `timeoutSeconds` | The time limit of 1 request to the external system. Each connector has its own time limit. A node can have another one for its requests (workflows-run-retry spec). | Optional, a whole number from 1 to 300, default `30` |
 | `tlsCertificateCheck` | `false` stops the check of the TLS certificate of the external system | Optional, default `true` |
 | `values` | 1 text for each item of the invoker config, by item name | Optional, see the value rules |
 

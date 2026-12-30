@@ -1,6 +1,7 @@
 package io.opencelium.execution.node;
 
 import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -76,13 +77,20 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 		if (request.isEmpty()) {
 			return new Result<>(new RequestEnd.Ended(new IncorrectNode(errors.list())), Answer.NOT_SENT);
 		}
-		RequestLimits limits = new RequestLimits(connector.limits().timeout(), connector.limits().tlsCertificateCheck(),
-				remainingBodyBytes);
+		RequestLimits limits = new RequestLimits(timeLimit(), connector.limits().tlsCertificateCheck(), remainingBodyBytes);
 		FullOutcome outcome = client.sendForFullResponse(request.get(), limits, connector.proxy().get());
 		if (outcome.statusCode() != null) {
 			lastStatusCode = outcome.statusCode();
 		}
 		return new Result<>(endOf(outcome, request.get().uri()), Answer.of(outcome.reason(), outcome.statusCode()));
+	}
+
+	/**
+	 * Not for an authentication step: more than 1 node uses the values of a step, so each step has the time limit of the
+	 * connector.
+	 */
+	private Duration timeLimit() {
+		return node.timeLimit() == null ? connector.limits().timeout() : node.timeLimit();
 	}
 
 	Integer lastStatusCode() {
@@ -195,10 +203,16 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 
 	private RequestEnd failed(RequestOutcome.Reason reason, List<String> paths, Integer statusCode,
 			ReceivedResponse response) {
+		return ended(statusCode, NodeErrorCode.of(reason), messageOf(reason, paths, statusCode), response);
+	}
+
+	private String messageOf(RequestOutcome.Reason reason, List<String> paths, Integer statusCode) {
+		int timeoutSeconds = (int) timeLimit().toSeconds();
+		if (reason == RequestOutcome.Reason.TIMEOUT && node.timeLimit() != null) {
+			return RequestMessages.ofTimeLimitOfANode(node.alias(), timeoutSeconds);
+		}
 		List<String> items = RequestFactsReader.itemsOf(node.itemNames(), connector.shared());
-		String message = RequestMessages.ofOperationNode(node.alias(), reason, statusCode, items, paths,
-				(int) connector.limits().timeout().toSeconds());
-		return ended(statusCode, NodeErrorCode.of(reason), message, response);
+		return RequestMessages.ofOperationNode(node.alias(), reason, statusCode, items, paths, timeoutSeconds);
 	}
 
 }
