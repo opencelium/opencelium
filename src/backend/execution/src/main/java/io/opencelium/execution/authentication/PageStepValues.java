@@ -26,6 +26,10 @@ public final class PageStepValues {
 		values.clear();
 	}
 
+	public void nextPage() {
+		throw new UnsupportedOperationException();
+	}
+
 	/** Only the number, because a value can be a credential. */
 	@Override
 	public String toString() {

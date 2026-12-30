@@ -21,7 +21,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. Run 1 shows `repeats` 1, run 2 fails after 3 requests, and run 3 repeats only page 2.
 - **Size:** approximately 500 lines. Without the save, the repeat or `repeats`, a person cannot see the function in OpenCelium.
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(execution): end the wait of a node at a stop
 - **Criteria:** WRT-08

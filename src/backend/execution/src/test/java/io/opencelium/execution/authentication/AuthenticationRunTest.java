@@ -35,6 +35,7 @@ import io.opencelium.common.invoker.Header;
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Request;
 import io.opencelium.common.invoker.Response;
+import io.opencelium.execution.authentication.LastRequest.Answer;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.request.ProxyAddress;
 import io.opencelium.execution.request.RequestAddress;
@@ -44,6 +45,7 @@ import io.opencelium.execution.request.RequestClient;
 import io.opencelium.execution.request.RequestLimits;
 import io.opencelium.execution.request.RequestOutcome.Reason;
 import io.opencelium.execution.request.RequestProxy;
+import io.opencelium.execution.request.StepItemValues;
 import io.opencelium.execution.testsupport.fake.TestProxy;
 import io.opencelium.execution.testsupport.fake.TestProxy.ProxyRequest;
 
@@ -922,6 +924,48 @@ class AuthenticationRunTest {
 				"the requests");
 	}
 
+	/** From the second try on, the page has a token from before the try, so 401 can refuse it. */
+	@Test
+	void runSendsTheStepsAgainAfter401Only1TimeWhen2TriesOfTheSamePageGetIt() {
+		answerTheToken();
+		PageRequest request = new PageRequest(Answer.OTHER, Answer.UNAUTHORIZED, Answer.OTHER, Answer.UNAUTHORIZED,
+				Answer.OTHER);
+		PageStepValues ofThePage = new PageStepValues();
+
+		List<RunEnd<Integer>> tries = List.of(tryOf(request, ofThePage), tryOf(request, ofThePage),
+				tryOf(request, ofThePage));
+
+		assertEquals(List.of(1, 3, 4), tries.stream().map(AuthenticationRunTest::lastRequestOf).toList(),
+				"the last request of each try");
+		assertEquals(List.of("POST " + TOKEN_PATH, "POST " + TOKEN_PATH), requestsAtTheExternalSystem());
+	}
+
+	@Test
+	void runSendsTheStepsAgainAfter401ForTheNextPageWhenTheEarlierPageGotItToo() {
+		answerTheToken();
+		PageRequest request = new PageRequest(Answer.OTHER, Answer.UNAUTHORIZED, Answer.OTHER, Answer.UNAUTHORIZED,
+				Answer.OTHER);
+		PageStepValues ofThePages = new PageStepValues();
+		tryOf(request, ofThePages);
+		tryOf(request, ofThePages);
+
+		ofThePages.nextPage();
+		RunEnd<Integer> ofTheNextPage = tryOf(request, ofThePages);
+
+		assertEquals(5, lastRequestOf(ofTheNextPage));
+		assertEquals(List.of("POST " + TOKEN_PATH, "POST " + TOKEN_PATH, "POST " + TOKEN_PATH),
+				requestsAtTheExternalSystem());
+	}
+
+	private RunEnd<Integer> tryOf(PageRequest request, PageStepValues shared) {
+		List<Operation> steps = List.of(login());
+		return run.run(request, connector().with(configOf(steps), steps), KeptValues.none(), shared, new RunStop());
+	}
+
+	private static int lastRequestOf(RunEnd<Integer> end) {
+		return assertInstanceOf(RunEnd.Last.class, end).result() instanceof Integer number ? number : 0;
+	}
+
 	/** The status code 403 is no reason to send the steps again: the run sends no request after it. */
 	@Test
 	void runEndsNoValueAndSendsNoRepeatWhenTheOperationGets403WithAKeptValue() {
@@ -1628,6 +1672,35 @@ class AuthenticationRunTest {
 	 * @param statusCode the status code, or {@code null}
 	 */
 	private record Listed(String stepId, boolean kept, Reason reason, Integer statusCode) {
+
+	}
+
+	/** Needs the token. Each send gives its own number, from 1, with the next answer. */
+	private static final class PageRequest implements LastRequest<Integer> {
+
+		private final List<Answer> answers;
+
+		private int sends;
+
+		PageRequest(Answer... answers) {
+			this.answers = List.of(answers);
+		}
+
+		@Override
+		public Set<String> itemNames() {
+			return Set.of("accessToken");
+		}
+
+		@Override
+		public Optional<RequestAddress> address() {
+			return RequestAddress.of(externalSystemUrl(), List.of(), Map.of());
+		}
+
+		@Override
+		public Result<Integer> send(StepItemValues stepValues) {
+			sends++;
+			return new Result<>(sends, answers.get(sends - 1));
+		}
 
 	}
 

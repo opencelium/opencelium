@@ -8,6 +8,10 @@ import io.opencelium.execution.path.ReceivedResponse;
 public sealed interface NodeResult permits NodeResult.Done, NodeResult.FailedRequest, NodeResult.Stopped,
 		IncorrectNode {
 
+	default int repeats() {
+		throw new UnsupportedOperationException();
+	}
+
 	record Done(ReceivedResponse response, FilledRequest filledRequest) implements NodeResult {
 
 	}

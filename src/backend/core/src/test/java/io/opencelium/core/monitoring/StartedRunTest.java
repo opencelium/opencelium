@@ -234,6 +234,50 @@ class StartedRunTest {
 	}
 
 	@Test
+	void writeHasTheRepeatsOfTheNodeWhenItsRequestWentOutAgain() {
+		run.nodeStarted("getTickets_1", START);
+		run.nodeEnded("getTickets_1", NodeState.DONE, 200, null, 2, LATER);
+		run.write(runs);
+
+		assertThat(nodeOf("getTickets_1"))
+			.isEqualTo(new RunNode(NodeState.DONE, START, LATER, 200, null, null, null, 2));
+	}
+
+	@Test
+	void writeHasTheSumOfTheRepeatsOfTheEndedExecutionsWhenTheNodeIsInALoop() {
+		withALoop.nodeStarted("loop_1", START);
+		withALoop.loopHasRounds("loop_1", 4);
+		executeWithRepeats("createCI_1", NodeState.DONE, 2);
+		executeWithRepeats("createCI_1", NodeState.DONE, 0);
+		executeWithRepeats("createCI_1", NodeState.FAILED, 1);
+		withALoop.executionStarted("createCI_1", "loop_1", LATER);
+		withALoop.write(runs);
+
+		assertThat(nodeOf("createCI_1").repeats()).as("the repeats during the last round").isEqualTo(3);
+		assertThat(nodeOf("notify_1").repeats()).as("the repeats of a node without an execution").isZero();
+
+		withALoop.executionEnded("createCI_1", "loop_1", NodeState.DONE, 4, LATER);
+		withALoop.nodeEnded("loop_1", NodeState.DONE, null, null, END);
+		withALoop.write(runs);
+
+		assertThat(nodeOf("createCI_1")).as("the node after the end of the LOOP")
+			.isEqualTo(new RunNode(NodeState.FAILED, START, LATER, null, null, new NodeExecutions(0, 3, 1, 0), null, 7));
+	}
+
+	@Test
+	void endKeepsTheRepeatsOfTheEndedExecutionsWhenTheProcessEndsDuringALaterExecution() {
+		withALoop.nodeStarted("loop_1", START);
+		withALoop.loopHasRounds("loop_1", 2);
+		executeWithRepeats("createCI_1", NodeState.DONE, 2);
+		withALoop.executionStarted("createCI_1", "loop_1", LATER);
+		withALoop.end(RunState.FAILED, END, List.of(ProcessEnded.OF_THE_FULL_RUN), List.of());
+		withALoop.write(runs);
+
+		assertThat(nodesAtTheEnd().byAlias()).containsEntry("createCI_1",
+				new RunNode(NodeState.FAILED, START, END, null, null, new NodeExecutions(0, 1, 1, 0), null, 2));
+	}
+
+	@Test
 	void writeHas0RoundsAndNoStartedNodeInTheLoopWhenTheListIsEmpty() {
 		withALoop.nodeStarted("loop_1", START);
 		withALoop.loopHasRounds("loop_1", 0);
@@ -363,6 +407,11 @@ class StartedRunTest {
 	private void execute(String alias, NodeState state) {
 		withALoop.executionStarted(alias, "loop_1", START);
 		withALoop.executionEnded(alias, "loop_1", state, LATER);
+	}
+
+	private void executeWithRepeats(String alias, NodeState state, int repeats) {
+		withALoop.executionStarted(alias, "loop_1", START);
+		withALoop.executionEnded(alias, "loop_1", state, repeats, LATER);
 	}
 
 	private RunNode nodeOf(String alias) {

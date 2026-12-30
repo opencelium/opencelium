@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -171,6 +172,28 @@ class RunSecretLogTest {
 		assertNoValueIn(responses, output);
 	}
 
+	/** The first request to each path fails, so the engine puts each value into its request 2 times. */
+	@Test
+	void theResponsesAndTheLogHoldNoCredentialAndNoGlobalVariableWhenEachNodeRepeatsItsRequest(CapturedOutput output) {
+		String values = String.join(" ", globalSecret, team, clientSecret, token);
+		for (String path : List.of(MESSAGES, LOGIN, STATUS)) {
+			external.server().stubFor(any(urlPathEqualTo(path)).inScenario(path)
+				.whenScenarioStateIs(Scenario.STARTED)
+				.willSetStateTo("free")
+				.willReturn(aResponse().withStatus(503)
+					.withHeader("X-Busy", values)
+					.withBody("{ \"error\": \"Busy with %s\" }".formatted(values))));
+		}
+
+		List<MvcTestResult> responses = runTheWorkflow("completed",
+				"\"retry\": { \"maxAttempts\": 3, \"delaySeconds\": 1 },");
+
+		assertTheValuesWentOut(2);
+		external.server().verify(2, getRequestedFor(urlPathEqualTo(STATUS))
+			.withHeader("Authorization", equalTo("Bearer " + token)));
+		assertNoValueIn(responses, output);
+	}
+
 	/** @param refused the path of the request that gets the status code 403 with the values in a header and in the body */
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { LOGIN, STATUS })
@@ -195,6 +218,11 @@ class RunSecretLogTest {
 	 * @return the response to the start, and the one of a read after the end of the run
 	 */
 	private List<MvcTestResult> runTheWorkflow(String state) {
+		return runTheWorkflow(state, "");
+	}
+
+	/** The fields go into each node, as JSON with a comma at the end. */
+	private List<MvcTestResult> runTheWorkflow(String state, String fields) {
 		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
 		SettingsRequests.set(mvc, "proxy.servers", """
 				[ { "id": "main", "url": "%s", "username": "%s", "password": "%s" } ]
@@ -204,14 +232,14 @@ class RunSecretLogTest {
 		String teamName = makeAVariable(owner, name -> GlobalVariableRequests.body(name, "\"" + team + "\""));
 		Map<String, String> nodes = new LinkedHashMap<>();
 		nodes.put("notify_1", """
-				{ "type": "request", "method": "POST", "url": "%s/messages",
+				{ "type": "request", %s "method": "POST", "url": "%s/messages",
 				  "request": { "header": { "Authorization": "Bearer {#global.%s}" },
 				               "body": { "text": "New status for {#global.%s}" } } }
-				""".formatted(external.url(), secretName, teamName));
+				""".formatted(fields, external.url(), secretName, teamName));
 		nodes.put("getStatus_1", """
-				{ "type": "operation", "connector": "%s", "operation": "getStatus", "method": "GET", "url": "{url}/status",
-				  "request": { "header": { "Authorization": "Bearer {accessToken}" } } }
-				""".formatted(makeAConnector(owner)));
+				{ "type": "operation", %s "connector": "%s", "operation": "getStatus", "method": "GET",
+				  "url": "{url}/status", "request": { "header": { "Authorization": "Bearer {accessToken}" } } }
+				""".formatted(fields, makeAConnector(owner)));
 		String workflow = WorkflowRequests.keyOf(
 				WorkflowRequests.make(mvc, owner.sessionJwt(), WorkflowFixture.withNodes(nodes).toString()));
 		PARENT_LOGGERS.forEach(logger -> logging.setLogLevel(logger, LogLevel.TRACE));
@@ -244,10 +272,14 @@ class RunSecretLogTest {
 	}
 
 	private void assertTheValuesWentOut() {
-		external.server().verify(1, postRequestedFor(urlPathEqualTo(MESSAGES))
+		assertTheValuesWentOut(1);
+	}
+
+	private void assertTheValuesWentOut(int times) {
+		external.server().verify(times, postRequestedFor(urlPathEqualTo(MESSAGES))
 			.withHeader("Authorization", equalTo("Bearer " + globalSecret))
 			.withRequestBody(equalToJson("{ \"text\": \"New status for " + team + "\" }")));
-		external.server().verify(1, postRequestedFor(urlPathEqualTo(LOGIN))
+		external.server().verify(times, postRequestedFor(urlPathEqualTo(LOGIN))
 			.withHeader("X-Client-Secret", equalTo(clientSecret)));
 		assertThat(globalProxy.requests()).as("the requests to the global proxy")
 			.contains(new ProxyRequest("POST", external.url() + MESSAGES,

@@ -18,9 +18,11 @@ import io.opencelium.execution.node.NodeConnector;
 import io.opencelium.execution.node.NodeFillResult;
 import io.opencelium.execution.node.NodeInput;
 import io.opencelium.execution.node.NodeResult;
+import io.opencelium.execution.node.NodeRetry;
 import io.opencelium.execution.node.NodeSecrets;
 import io.opencelium.execution.node.PreparedNode;
 import io.opencelium.execution.node.PreparedRequestNode;
+import io.opencelium.execution.node.RunWait;
 import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.ocel.CalculationLimits;
 import io.opencelium.execution.ocel.RunValues;
@@ -111,18 +113,24 @@ public final class NodeFixture {
 		Map<String, Set<String>> secretVariables = new HashMap<>(node.secretVariables());
 		secretVariables.put(name, Set.of(addresses));
 		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), node.calculationLimits(),
-				node.maxPages(), secretVariables, node.connector(), node.timeLimit());
+				node.maxPages(), secretVariables, node.connector(), node.timeLimit(), node.retry());
 	}
 
 	/** @return the same node in a run with these limits for each calculation */
 	public static NodeInput withCalculationLimits(NodeInput node, CalculationLimits limits) {
 		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), limits, node.maxPages(),
-				node.secretVariables(), node.connector(), node.timeLimit());
+				node.secretVariables(), node.connector(), node.timeLimit(), node.retry());
 	}
 
 	public static NodeInput withTimeLimit(NodeInput node, int seconds) {
 		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), node.calculationLimits(),
-				node.maxPages(), node.secretVariables(), node.connector(), Duration.ofSeconds(seconds));
+				node.maxPages(), node.secretVariables(), node.connector(), Duration.ofSeconds(seconds), node.retry());
+	}
+
+	public static NodeInput withRetry(NodeInput node, int maxAttempts, int delaySeconds) {
+		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), node.calculationLimits(),
+				node.maxPages(), node.secretVariables(), node.connector(), node.timeLimit(),
+				new NodeRetry(maxAttempts, Duration.ofSeconds(delaySeconds)));
 	}
 
 	private static String pathOf(String alias) {
@@ -246,6 +254,20 @@ public final class NodeFixture {
 			RunKeptValues kept, NodeSecrets secrets) {
 		return switch (action.fill(node, round, values, Optional.empty())) {
 			case FilledNode filled -> action.send(filled, kept, secrets, new RunStop());
+			case IncorrectNode incorrect -> incorrect;
+		};
+	}
+
+	/** Prepares, fills and sends the node, whose failed requests can repeat. The preparation finds no error. */
+	public static NodeResult sendWithRepeats(NodeAction action, NodeInput node, List<Integer> round, RunValues values,
+			RunKeptValues kept, NodeSecrets secrets, RunWait wait) {
+		return sendWithRepeats(action, node, round, values, kept, secrets, new RunStop(), wait);
+	}
+
+	public static NodeResult sendWithRepeats(NodeAction action, NodeInput node, List<Integer> round, RunValues values,
+			RunKeptValues kept, NodeSecrets secrets, RunStop stop, RunWait wait) {
+		return switch (fill(action, node, round, values)) {
+			case FilledNode filled -> action.send(filled, kept, secrets, stop, wait);
 			case IncorrectNode incorrect -> incorrect;
 		};
 	}

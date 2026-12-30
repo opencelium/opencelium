@@ -73,12 +73,21 @@ final class StartedRun {
 		}
 	}
 
+	synchronized void nodeEnded(String alias, NodeState state, Integer statusCode, IfBranch branch, int repeats,
+			Instant at) {
+		throw new UnsupportedOperationException();
+	}
+
 	synchronized void executionStarted(String alias, String outermostLoop, Instant at) {
 		changeInALoop(alias, outermostLoop, node -> node.withAStartedExecution(at));
 	}
 
 	synchronized void executionEnded(String alias, String outermostLoop, NodeState state, Instant at) {
 		changeInALoop(alias, outermostLoop, node -> node.withAnEndedExecution(state, at));
+	}
+
+	synchronized void executionEnded(String alias, String outermostLoop, NodeState state, int repeats, Instant at) {
+		throw new UnsupportedOperationException();
 	}
 
 	synchronized void loopHasRounds(String loop, int number) {

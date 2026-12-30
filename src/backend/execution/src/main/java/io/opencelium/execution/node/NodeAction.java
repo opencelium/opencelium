@@ -80,6 +80,10 @@ public final class NodeAction {
 		};
 	}
 
+	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop, RunWait wait) {
+		throw new UnsupportedOperationException();
+	}
+
 	private NodeResult sendSecretNode(SecretRequestNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop) {
 		Optional<NodeFillResult> filled = stop
 			.resultBeforeTheStop(() -> NodeFill.withTheSecrets(node, calculation));
