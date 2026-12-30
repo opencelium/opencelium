@@ -7,6 +7,10 @@ import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
+import io.opencelium.core.trigger.shared.FieldError;
+import io.opencelium.core.trigger.shared.FieldProblem;
+import io.opencelium.core.trigger.shared.FieldRules;
+
 /// `keys` is empty when `errors` names it. `enabled` is null for a delete, and when `errors` names it.
 record ScheduleKeys(List<String> keys, @Nullable Boolean enabled, List<FieldError> errors) {
 

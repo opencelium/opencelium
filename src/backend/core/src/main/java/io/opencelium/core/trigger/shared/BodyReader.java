@@ -1,4 +1,4 @@
-package io.opencelium.core.trigger.schedule;
+package io.opencelium.core.trigger.shared;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -13,9 +13,9 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
-final class BodyReader {
+public final class BodyReader {
 
-	static final int MAX_BYTES = 64 * 1024;
+	public static final int MAX_BYTES = 64 * 1024;
 
 	private static final JsonMapper JSON = JsonMapper.builder()
 		.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -28,20 +28,20 @@ final class BodyReader {
 	private BodyReader() {
 	}
 
-	static BodyResult readRequest(@Nullable String mediaType, InputStream body) throws IOException {
+	public static BodyResult readRequest(@Nullable String mediaType, InputStream body) throws IOException {
 		if (!isJson(mediaType)) {
-			return new BodyResult.Refused(ScheduleError.UNSUPPORTED_MEDIA_TYPE);
+			return new BodyResult.Refused(BodyProblem.UNSUPPORTED_MEDIA_TYPE);
 		}
 		byte[] json = body.readNBytes(MAX_BYTES + 1);
 		if (json.length > MAX_BYTES) {
-			return new BodyResult.Refused(ScheduleError.BODY_TOO_LARGE);
+			return new BodyResult.Refused(BodyProblem.TOO_LARGE);
 		}
 		try {
 			Map<String, @Nullable Object> fields = JSON.readValue(json, OBJECT);
-			return fields == null ? new BodyResult.Refused(ScheduleError.INVALID_BODY) : new BodyResult.Read(fields);
+			return fields == null ? new BodyResult.Refused(BodyProblem.NOT_1_JSON_OBJECT) : new BodyResult.Read(fields);
 		}
 		catch (JacksonException notOneJsonObject) {
-			return new BodyResult.Refused(ScheduleError.INVALID_BODY);
+			return new BodyResult.Refused(BodyProblem.NOT_1_JSON_OBJECT);
 		}
 	}
 

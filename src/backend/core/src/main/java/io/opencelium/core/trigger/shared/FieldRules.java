@@ -1,4 +1,4 @@
-package io.opencelium.core.trigger.schedule;
+package io.opencelium.core.trigger.shared;
 
 import java.util.List;
 import java.util.Map;
@@ -9,22 +9,20 @@ import org.jspecify.annotations.Nullable;
 import io.opencelium.core.tenant.json.StoredJson;
 
 /// A JSON null counts as a field that the body does not have.
-final class FieldRules {
+public final class FieldRules {
 
-	static final String WORKFLOW = "workflow";
+	public static final String WORKFLOW = "workflow";
 
-	static final String NAME = "name";
+	public static final String NAME = "name";
 
-	static final String CRON = "cron";
+	public static final String ENABLED = "enabled";
 
-	static final String ENABLED = "enabled";
-
-	static final int NAME_MAX_LENGTH = 100;
+	public static final int NAME_MAX_LENGTH = 100;
 
 	private FieldRules() {
 	}
 
-	static @Nullable String text(String field, Map<String, @Nullable Object> body, List<FieldError> errors) {
+	public static @Nullable String text(String field, Map<String, @Nullable Object> body, List<FieldError> errors) {
 		Object value = body.get(field);
 		if (value instanceof String text) {
 			return text;
@@ -33,7 +31,7 @@ final class FieldRules {
 		return null;
 	}
 
-	static @Nullable String name(Map<String, @Nullable Object> body, List<FieldError> errors) {
+	public static @Nullable String name(Map<String, @Nullable Object> body, List<FieldError> errors) {
 		String name = text(NAME, body, errors);
 		if (name != null && !isInTheLimits(name)) {
 			errors.add(new FieldError(NAME, FieldProblem.WRONG_FORM));
@@ -47,7 +45,7 @@ final class FieldRules {
 				&& name.codePoints().noneMatch(Character::isISOControl) && StoredJson.keepsText(name);
 	}
 
-	static boolean enabled(Map<String, @Nullable Object> body, List<FieldError> errors) {
+	public static boolean enabled(Map<String, @Nullable Object> body, List<FieldError> errors) {
 		Object value = body.get(ENABLED);
 		if (value instanceof Boolean enabled) {
 			return enabled;
@@ -58,7 +56,7 @@ final class FieldRules {
 		return true;
 	}
 
-	static @Nullable Boolean requiredEnabled(Map<String, @Nullable Object> body, List<FieldError> errors) {
+	public static @Nullable Boolean requiredEnabled(Map<String, @Nullable Object> body, List<FieldError> errors) {
 		Object value = body.get(ENABLED);
 		if (value instanceof Boolean enabled) {
 			return enabled;
@@ -67,7 +65,7 @@ final class FieldRules {
 		return null;
 	}
 
-	static void refuseOthers(Set<String> known, Map<String, @Nullable Object> body, List<FieldError> errors) {
+	public static void refuseOthers(Set<String> known, Map<String, @Nullable Object> body, List<FieldError> errors) {
 		body.keySet()
 			.stream()
 			.filter(field -> !known.contains(field))
