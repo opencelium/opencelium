@@ -20,14 +20,14 @@ A value of a connector can hold the reference `{#global.<name>}`. The make and t
 | `public` | A text with references to global variables that are not secret |
 | `protected` | 1 reference to a secret global variable, without other text. The reason: each OpenCelium user with `view` can read a global variable that is not secret. |
 
-1. The name is case-sensitive. A reference has no path: `{#global.desk.$.url}` is not permitted (assumption).
+1. The name is case-sensitive. A reference has no path: `{#global.desk.$.url}` is not permitted.
 2. The value of the global variable is a text with 1 character or more, a number, `true` or `false`. Core puts its text into the value of the connector. In that text, core replaces no reference and no placeholder.
 3. A global variable with a workflow limit is not permitted, because each workflow can use the connector.
 4. The sender has `execute` on each global variable of the connector after the request. Without this rule, an OpenCelium user with `edit` can send a private value to a different host.
 5. A default value that the connector gets from the invoker follows the same rules.
-6. A connector has 100 references or less (assumption).
+6. A connector has 100 references or less.
 
-A broken rule gets the status code 400, and `errors` names the item. An unknown global variable and a global variable without `execute` give the same error, and core gives no other error for that reference. A text with `{#global.` that is not a correct reference is also an error (assumption).
+A broken rule gets the status code 400, and `errors` names the item. An unknown global variable and a global variable without `execute` give the same error, and core gives no other error for that reference. A text with `{#global.` that is not a correct reference is also an error.
 
 A reference is not a secret, so a read shows it as it is, also in a `protected` item. There it is a kept credential. Thus another OpenCelium user gives it again at a change of the values (connectors-edit spec).
 
@@ -135,4 +135,4 @@ The response to a change with a new `value` also has the field `waiting`. It nam
 Decisions 7, 13, 23, 33, 36, 38, 40, 41, 44, 45, 46, 48, 49 and 50. Decisions 52, 53, 54, 60, 62, 63, 64, 65, 67, 68, 69, 70, 73 and 76.
 
 ## Open questions
-1. Must a reference also accept a path, for example `{#global.desk.$.url}`? Assumption until the answer comes: no. A global variable for each value is easier to read and to share (assumption).
+None.

@@ -108,7 +108,7 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
 | Part | Source |
 |---|---|
 | The nodes and the order of the workflow | The last saved version at the turn of the run |
-| For each connector of the workflow: the URL, the time limit, the TLS certificate check, the effective proxy, the accepted addresses, the public items, the authentication steps and the secrets. Core replaces each reference to a global variable with its value at the turn of the run. | The connector, its invoker and the global variables of the tenant |
+| For each connector of the workflow: the URL, the time limit, the TLS certificate check, the effective proxy, the accepted addresses, the public items, the authentication steps and the secrets. Core replaces each reference to a global variable with its value at the turn of the run. For a connector with secret global variables, core gives only the accepted addresses that each of them also has. | The connector, its invoker and the global variables of the tenant |
 | For each `operation` node: the pagination and the error conditions | The invoker operation that the node names (decisions 39, 62) |
 | For the `request` nodes: the global proxy and the hosts without a proxy | The proxy settings |
 | The global variables that the workflow reads, each with its value at the turn of the run. A secret global variable also has its addresses. | The global variables of the tenant (decisions 64, 65) |
@@ -261,7 +261,7 @@ Example: `updateTicket_1` in round 3. The ticket of round 3 has the `id` 4711, a
 | Step | What occurs | In the example |
 |---|---|---|
 | 1. Fill the values | Each reference, each expression and each script gives its value. The node reports all incorrect fields together. A header with a secret global variable gets its value, or its error, in step 5. | `ticketId` = `4711`, `CI` = `9001` |
-| 2. Examine the address | The address of the filled URL must be an accepted address of the connector (decision 50), and an address of each secret global variable of that connector. For a `request` node with a secret global variable, it must be an address of that global variable (decision 64). | `tickets.example.com` is accepted. |
+| 2. Examine the address | The address of the filled URL must be an accepted address of the connector in the job message (decision 50, [section 2](#2-the-job-message)). For a `request` node with a secret global variable, it must be an address of that global variable (decision 64). | `tickets.example.com` is accepted. |
 | 3. Wait for a free place | First the place of the connector, then the place of the run ([section 13](#13-the-threads-the-limits-and-the-memory)) | |
 | 4. Send the authentication steps | Only if a kept value is missing, and 1 time for 2 nodes at the same time (decision 53) | |
 | 5. Put in the secrets and send | A placeholder and a secret global variable become their value only here. | `POST https://tickets.example.com/tickets/4711/close` |
