@@ -84,6 +84,11 @@ public record WebhookCalls(int port) {
 				: HttpRequest.BodyPublishers.ofByteArray(body.bytes()));
 	}
 
+	public HttpResponse<String> helloFromGithub(String webhookKey, String signature)
+			throws IOException, InterruptedException {
+		return signed(webhookKey, Map.of("X-Hub-Signature-256", "sha256=" + signature), SignedBody.HELLO);
+	}
+
 	public static String callPathOf(String webhookKey) {
 		return WebhookRequests.PATH + "/" + webhookKey + "/call";
 	}

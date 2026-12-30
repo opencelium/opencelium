@@ -74,8 +74,9 @@ class OpenEndpointsTest {
 					.isFalse()));
 
 		assertThat(List.of("/api/webhooks", "/api/webhooks/7c20e1", "/api/webhooks/7c20e1/access-key",
-				"/api/webhooks/7c20e1/calls", "/api/webhooks/7c20e1/call/", "/api/webhooks/call",
-				"/api/webhooks/7c20e1/access-key/call", "/api/webhooks/7c20e1/call/no-access-key/more"))
+				"/api/webhooks/7c20e1/signature-key", "/api/webhooks/7c20e1/calls", "/api/webhooks/7c20e1/call/",
+				"/api/webhooks/call", "/api/webhooks/7c20e1/access-key/call",
+				"/api/webhooks/7c20e1/call/no-access-key/more"))
 			.allSatisfy(path -> assertThat(METHODS)
 				.allSatisfy(method -> assertThat(isRefusedWithoutASessionJwt(method, path)).as("%s %s", method, path)
 					.isTrue()));

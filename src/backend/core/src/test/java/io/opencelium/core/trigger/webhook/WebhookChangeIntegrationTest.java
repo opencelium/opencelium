@@ -271,7 +271,7 @@ class WebhookChangeIntegrationTest {
 			"callForm": "link-only", "name": ""                                | name               | wrong-form
 			"callForm": "link-only", "name": 5                                 | name               | wrong-type
 			"callForm": "link-only", "enabled": "yes"                          | enabled            | wrong-type
-			"name": "Shop", "callForm": "signed"                               | callForm           | wrong-form
+			"name": "Shop", "callForm": "signed"                               | signature          | missing-field
 			"name": "Shop", "callForm": 5                                      | callForm           | wrong-type
 			"name": "Shop", "parameters": {}                                   | parameters         | wrong-type
 			"name": "Shop", "parameters": [ { "in": "body", "path": "$.id" } ] | parameters[0].type | missing-field
@@ -302,7 +302,7 @@ class WebhookChangeIntegrationTest {
 
 		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-webhook");
 		assertThat(JsonPath.<List<String>>read(LoginRequests.bodyOf(change), "$.errors[*].field")).as("errors")
-			.containsExactlyInAnyOrder("workflow", "name", "callForm");
+			.containsExactlyInAnyOrder("workflow", "name", "signature");
 	}
 
 	/// No webhook has the key: the form of the body comes before the key.

@@ -90,10 +90,14 @@ public final class WebhookRequests {
 		return textOf(make, ACCESS_KEY);
 	}
 
-	public static String newAccessKeyOf(MvcTestResult replacement) {
-		assertThat(replacement).as("the request for a new access key").hasStatusOk()
+	public static String newAccessKeyOf(MvcTestResult replacementOrChange) {
+		return newTextOf(replacementOrChange, ACCESS_KEY);
+	}
+
+	static String newTextOf(MvcTestResult replacementOrChange, String field) {
+		assertThat(replacementOrChange).as("the request that gives a new %s", field).hasStatusOk()
 			.hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
-		return textIn(replacement, ACCESS_KEY);
+		return textIn(replacementOrChange, field);
 	}
 
 	static String textOf(MvcTestResult make, String field) {

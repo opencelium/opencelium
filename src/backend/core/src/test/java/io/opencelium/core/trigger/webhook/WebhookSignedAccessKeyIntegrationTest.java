@@ -2,8 +2,6 @@ package io.opencelium.core.trigger.webhook;
 
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 
 import org.assertj.core.api.InstanceOfAssertFactories;
@@ -22,7 +20,6 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
-import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
@@ -33,7 +30,6 @@ import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.SignedWebhookRequests;
 import io.opencelium.core.testsupport.SignedWebhookRequests.SignedWebhook;
-import io.opencelium.core.testsupport.StoredGlobalVariables;
 import io.opencelium.core.testsupport.StoredRuns;
 import io.opencelium.core.testsupport.WebhookCalls;
 import io.opencelium.core.testsupport.WebhookCalls.Webhook;
@@ -41,7 +37,6 @@ import io.opencelium.core.testsupport.WebhookRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
-import static io.opencelium.core.testsupport.SignedWebhookRequests.GITHUB_SIGNATURE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /// A `signed` webhook accepts no access key, also not a correct one. Without the print of a failed request: the body of a
@@ -149,29 +144,6 @@ class WebhookSignedAccessKeyIntegrationTest {
 			case AN_ACCESS_KEY -> AccessKey.make().text();
 			case THE_SIGNATURE_KEY -> webhook.signatureKey();
 		};
-	}
-
-	/// A webhook can be without the key of the new call form, and a change makes no key: then no call could be correct.
-	@ParameterizedTest(name = "from {0} to {1}")
-	@CsvSource({ "signed, link-only", "signed, link-and-key", "link-only, signed", "link-and-key, signed" })
-	void changeGivesStatus400AndChangesNothingWhenItChangesTheCallFormToOrFromSigned(String callForm, String next) {
-		MvcTestResult make = WebhookRequests.make(mvc, owner.sessionJwt(), SignedWebhookRequests.makeBodyWith(aWorkflow(),
-				"\"callForm\": \"" + callForm + "\", \"signature\": " + GITHUB_SIGNATURE));
-		String key = WebhookRequests.keyOf(make);
-		List<Document> webhooksBefore = documentsOf(WEBHOOKS);
-		List<Document> secretsBefore = documentsOf(StoredGlobalVariables.SECRETS_COLLECTION);
-
-		MvcTestResult change = WebhookRequests.change(mvc, owner.sessionJwt(), key,
-				"{\"name\": \"Shop\", \"callForm\": \"" + next + "\"}");
-
-		assertThat(WebhookRequests.incorrectFieldsOf(change)).as("errors").containsExactly("callForm");
-		assertThat(documentsOf(WEBHOOKS)).as("the stored webhooks").isEqualTo(webhooksBefore);
-		assertThat(documentsOf(StoredGlobalVariables.SECRETS_COLLECTION)).as("the secrets of the tenant")
-			.isEqualTo(secretsBefore);
-	}
-
-	private List<Document> documentsOf(String collection) {
-		return mongo.getCollection(collection).find().into(new ArrayList<>());
 	}
 
 	private String aWorkflow() {

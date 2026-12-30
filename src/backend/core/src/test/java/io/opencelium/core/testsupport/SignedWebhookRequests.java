@@ -11,6 +11,8 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
@@ -26,6 +28,8 @@ public final class SignedWebhookRequests {
 			{ "header": "X-Shopify-Hmac-Sha256", "encoding": "base64" }""";
 
 	private static final String SIGNATURE_KEY = "signatureKey";
+
+	private static final String SIGNATURE_KEY_PATH = WebhookRequests.PATH + "/{key}/signature-key";
 
 	private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -60,6 +64,25 @@ public final class SignedWebhookRequests {
 		return new SignedWebhook(WebhookRequests.keyOf(make), signatureKey);
 	}
 
+	/// Without a body, so core makes the signature key.
+	public static MvcTestResult replaceTheSignatureKey(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.post().uri(SIGNATURE_KEY_PATH, key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.exchange();
+	}
+
+	/// The signature key must need no JSON escape.
+	public static MvcTestResult replaceTheSignatureKey(MockMvcTester mvc, String sessionJwt, String key,
+			String signatureKey) {
+		return replaceTheSignatureKey(mvc, sessionJwt, key, MediaType.APPLICATION_JSON,
+				"{\"" + SIGNATURE_KEY + "\": \"" + signatureKey + "\"}");
+	}
+
+	public static MvcTestResult replaceTheSignatureKey(MockMvcTester mvc, String sessionJwt, String key,
+			MediaType mediaType, String body) {
+		return mvc.post().uri(SIGNATURE_KEY_PATH, key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(mediaType).content(body).exchange();
+	}
+
 	/// Only for a signature key that core made: no signature from outside the code can exist for it.
 	public static String calculatedSignatureOf(String signatureKey, byte[] body) throws GeneralSecurityException {
 		Mac mac = Mac.getInstance("HmacSHA256");
@@ -71,6 +94,10 @@ public final class SignedWebhookRequests {
 		return WebhookRequests.textOf(make, SIGNATURE_KEY);
 	}
 
+	public static String newSignatureKeyOf(MvcTestResult replacementOrChange) {
+		return WebhookRequests.newTextOf(replacementOrChange, SIGNATURE_KEY);
+	}
+
 	public static Map<String, @Nullable Object> withoutTheSignatureKey(MvcTestResult make) {
 		Map<String, @Nullable Object> fields = new HashMap<>(WorkflowRequests.fieldsOf(make));
 		fields.remove(SIGNATURE_KEY);
@@ -80,6 +107,15 @@ public final class SignedWebhookRequests {
 	public static void assertShowsNoSignatureKey(MvcTestResult response, String signatureKey) {
 		boolean shown = LoginRequests.bodyOf(response).contains(signatureKey);
 		assertThat(shown).as("the signature key in the response").isFalse();
+	}
+
+	/// A failure of the assertion shows only the names of the fields.
+	public static void assertHasNoFieldForAKey(MvcTestResult replacementOrChange) {
+		assertThat(replacementOrChange).as("the request that gives no new key").hasStatusOk()
+			.hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		assertThat(WorkflowRequests.fieldsOf(replacementOrChange).keySet()).as("the fields of the response")
+			.contains("key", "callForm")
+			.doesNotContain("accessKey", SIGNATURE_KEY);
 	}
 
 	public static String aSignatureKey(int characters) {

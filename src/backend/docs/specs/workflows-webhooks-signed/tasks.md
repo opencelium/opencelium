@@ -24,4 +24,4 @@ When a task is done, its PR replaces the task with its done stub.
   5. The first call and the last call get 200. The other calls get 404, and `refused` shows `wrong-call-form`.
 - **Size:** approximately 250 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
