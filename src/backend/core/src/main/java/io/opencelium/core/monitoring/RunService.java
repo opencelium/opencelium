@@ -60,6 +60,8 @@ public class RunService {
 
 	private final Set<String> damaged = ConcurrentHashMap.newKeySet();
 
+	private final Set<String> leftOut = ConcurrentHashMap.newKeySet();
+
 	RunService(RunRepository runs, OpenRuns openRuns, WorkflowLookup workflows, CurrentTenant currentTenant,
 			Clock clock) {
 		this.runs = runs;
@@ -100,17 +102,29 @@ public class RunService {
 		Map<String, RunsOfASchedule> found = new HashMap<>();
 		runs.forEachNewestOf(schedules, RunsOfASchedule.MOST_EXAMINED_RUNS,
 				(schedule, newestFirst) -> found.put(schedule,
-						RunsOfASchedule.of(newestFirst.stream().map(this::ofItsSchedule).toList())));
+						RunsOfASchedule
+							.of(newestFirst.stream().map(this::ofItsSchedule).flatMap(Optional::stream).toList())),
+				run -> logLeftOut(run, MappingException.class));
 		return found;
 	}
 
-	private RunOfASchedule ofItsSchedule(RunDocument stored) {
+	/** Empty for a damaged run record: an exception would hide each schedule of the list. */
+	private Optional<RunOfASchedule> ofItsSchedule(RunDocument stored) {
 		try {
-			return new RunOfASchedule(stored.id(), Objects.requireNonNull(stored.requestedAt()),
-					calculatedStateOf(stored));
+			return Optional.of(new RunOfASchedule(stored.id(), Objects.requireNonNull(stored.requestedAt()),
+					calculatedStateOf(stored)));
 		}
 		catch (RuntimeException failure) {
-			throw damaged(stored, failure);
+			logLeftOut(stored.id(), failure.getClass());
+			return Optional.empty();
+		}
+	}
+
+	/** Only the class of the failure: its text can quote a value. */
+	private void logLeftOut(String run, Class<? extends RuntimeException> failure) {
+		if (leftOut.add(run)) {
+			log.error("The run record of the run " + run + " is damaged (" + failure.getSimpleName() + "), so the last run"
+					+ " and the failed runs in sequence of its schedule leave it out.");
 		}
 	}
 
@@ -294,15 +308,11 @@ public class RunService {
 			return calculatedViewOf(stored);
 		}
 		catch (RuntimeException failure) {
-			throw damaged(stored, failure);
+			// Without the text and the cause of the first exception, because they can quote a value.
+			throw new MappingException("The stored run record " + stored.id()
+					+ " is damaged: it lacks a value, or a value has no meaning (" + failure.getClass().getSimpleName()
+					+ ").");
 		}
-	}
-
-	/** Without the text and the cause of the first exception, because they can quote a value. */
-	private static MappingException damaged(RunDocument stored, RuntimeException failure) {
-		return new MappingException("The stored run record " + stored.id()
-				+ " is damaged: it lacks a value, or a value has no meaning (" + failure.getClass().getSimpleName()
-				+ ").");
 	}
 
 	private RunView calculatedViewOf(RunDocument stored) {

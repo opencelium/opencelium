@@ -24,10 +24,12 @@ record ScheduleResponse(@Schema(description = "The schedule key.") String key,
 				+ " or null when the schedule is off, or when the cron rule has no time in the next 10 years any more."
 				+ " After a changed time zone of the workflow, this time stays.")
 		@Nullable String nextRunAt,
-		@Schema(description = "The newest run of the schedule, or null when the schedule has no run.")
+		@Schema(description = "The newest run of the schedule, or null when the schedule has no run. Core leaves out a"
+				+ " run whose stored run record is damaged.")
 		@Nullable LastRun lastRun,
 		@Schema(description = "The number of the failed runs after the last completed run. A run that waits, is open or was"
-				+ " stopped does not count and does not end the sequence. Core examines only the newest "
+				+ " stopped does not count and does not end the sequence. Core leaves out a run whose stored run record is"
+				+ " damaged. Core examines only the newest "
 				+ RunsOfASchedule.MOST_EXAMINED_RUNS + " runs, so " + RunsOfASchedule.MOST_EXAMINED_RUNS + " means "
 				+ RunsOfASchedule.MOST_EXAMINED_RUNS + " or more.")
 		int failedInSequence,
@@ -63,7 +65,7 @@ record ScheduleResponse(@Schema(description = "The schedule key.") String key,
 
 	}
 
-	@Schema(name = "ScheduleLastRun", description = "The newest run of a schedule.")
+	@Schema(name = "ScheduleLastRun", description = "The newest run of a schedule whose stored run record is not damaged.")
 	record LastRun(@Schema(description = "The run ID.") String run,
 			@Schema(description = "The time of the start in ISO 8601 and in UTC, for example 2030-01-02T01:30:00Z. It can be"
 					+ " later than the time of the cron rule.") String requestedAt,

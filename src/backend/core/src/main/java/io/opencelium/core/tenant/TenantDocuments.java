@@ -16,6 +16,7 @@ import com.mongodb.client.MongoIterable;
 import com.mongodb.client.model.CountOptions;
 import org.bson.Document;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.mapping.MappingException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.convert.MongoConverter;
 import org.springframework.data.mongodb.core.convert.QueryMapper;
@@ -169,11 +170,12 @@ public final class TenantDocuments {
 	/**
 	 * Gives an empty list for a value without a document. Without an index on the tenant ID, the field and the sort, the
 	 * database reads all documents of each value. Each field that the caller does not name is null in the documents. The
-	 * read stays open while the action runs, so the action must be short.
+	 * read stays open while the 2 actions run, so they must be short.
 	 */
 	public <T extends TenantDocument> void forEachValue(Class<T> type, String field, Set<String> values, Sort sort,
-			int most, BiConsumer<String, List<T>> action, String... fields) {
+			int most, BiConsumer<String, List<T>> action, Consumer<String> damaged, String... fields) {
 		Objects.requireNonNull(action, "action");
+		Objects.requireNonNull(damaged, "damaged");
 		Query shape = shapeOf(sort, fields);
 		Scope scope = scope(type, new Criteria());
 		if (values.isEmpty()) {
@@ -198,10 +200,22 @@ public final class TenantDocuments {
 					found -> action.accept(found.getString(VALUE),
 							found.getList(FOUND, Document.class)
 								.stream()
-								.map(document -> scope.store().read(type, document))
+								.map(document -> readUnlessDamaged(scope.store(), type, document, damaged))
+								.flatMap(Optional::stream)
 								.toList()));
 			return null;
 		});
+	}
+
+	private static <T> Optional<T> readUnlessDamaged(Store store, Class<T> type, Document document,
+			Consumer<String> damaged) {
+		try {
+			return Optional.of(store.read(type, document));
+		}
+		catch (MappingException _) {
+			damaged.accept(String.valueOf(document.get("_id")));
+			return Optional.empty();
+		}
 	}
 
 	/** Without a field name, a read has no projection, and the database gives each whole document. */

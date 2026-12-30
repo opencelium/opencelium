@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
@@ -24,6 +25,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mapping.MappingException;
+import org.springframework.data.mongodb.UncategorizedMongoDbException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.Index;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -42,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.entry;
+import static org.assertj.core.api.Assertions.fail;
 import static org.assertj.core.util.Throwables.getStackTrace;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -69,6 +72,8 @@ class TenantDocumentsTest {
 
 	/** The field of the ID of a document in the database. */
 	private static final String ID = "_id";
+
+	private static final Consumer<String> NONE_IS_DAMAGED = id -> fail("The document " + id + " is damaged.");
 
 	private static final String OWN = TenantId.SELF_HOST.value();
 
@@ -328,13 +333,47 @@ class TenantDocumentsTest {
 
 		asSelfHost(() -> {
 			documents.forEachValue(TestDocument.class, TestDocument.NAME, Set.of("x", "$name", "of-the-other-tenant"),
-					Sort.by(TestDocument.NUMBER), 2, found::put, TestDocument.NUMBER);
+					Sort.by(TestDocument.NUMBER), 2, found::put, NONE_IS_DAMAGED, TestDocument.NUMBER);
 			return null;
 		});
 
 		assertThat(found).as("the documents of each value")
 			.containsOnly(entry("x", List.of(withoutTheOtherFields(first), withoutTheOtherFields(second))),
 					entry("$name", List.of(withoutTheOtherFields(other))), entry("of-the-other-tenant", List.of()));
+	}
+
+	@Test
+	void forEachValueLeavesOutADamagedDocumentAndGivesItsId() {
+		TestDocument damaged = mongo.insert(new TestDocument(null, OWN, "x", 1));
+		damage(new Document("$set", new Document(TestDocument.NUMBER, MARKER)));
+		TestDocument readable = mongo.insert(new TestDocument(null, OWN, "x", 2));
+		Map<String, List<TestDocument>> found = new HashMap<>();
+		List<String> notReadable = new ArrayList<>();
+
+		asSelfHost(() -> {
+			documents.forEachValue(TestDocument.class, TestDocument.NAME, Set.of("x"), Sort.by(TestDocument.NUMBER), 2,
+					found::put, notReadable::add, TestDocument.NUMBER);
+			return null;
+		});
+
+		assertThat(found).as("the documents of each value")
+			.containsOnly(entry("x", List.of(withoutTheOtherFields(readable))));
+		assertThat(notReadable).as("the IDs of the damaged documents").containsExactly(damaged.id());
+	}
+
+	/** The database refuses the limit 0. */
+	@Test
+	void forEachValueStopsAndReportsNoDamagedDocumentWhenTheDatabaseRefusesTheRead() {
+		store(OWN, "x");
+		Map<String, List<TestDocument>> found = new HashMap<>();
+
+		assertThatExceptionOfType(UncategorizedMongoDbException.class).isThrownBy(() -> asSelfHost(() -> {
+			documents.forEachValue(TestDocument.class, TestDocument.NAME, Set.of("x"), Sort.by(TestDocument.NUMBER), 0,
+					found::put, NONE_IS_DAMAGED, TestDocument.NUMBER);
+			return null;
+		}));
+
+		assertThat(found).as("the documents of the action").isEmpty();
 	}
 
 	private static TestDocument withoutTheOtherFields(TestDocument document) {
@@ -701,10 +740,10 @@ class TenantDocumentsTest {
 
 		assertThatExceptionOfType(NoCurrentTenantException.class)
 			.isThrownBy(() -> documents.forEachValue(TestDocument.class, TestDocument.NAME, Set.of("x"),
-					Sort.by(TestDocument.NUMBER), 1, found::put, TestDocument.NUMBER));
+					Sort.by(TestDocument.NUMBER), 1, found::put, NONE_IS_DAMAGED, TestDocument.NUMBER));
 		assertThatIllegalArgumentException().isThrownBy(() -> asSelfHost(() -> {
 			documents.forEachValue(TestDocument.class, TestDocument.NAME, Set.of("x"), Sort.by(TestDocument.NUMBER), 1,
-					found::put);
+					found::put, NONE_IS_DAMAGED);
 			return null;
 		}));
 		assertThat(found).as("the documents of the action").isEmpty();
