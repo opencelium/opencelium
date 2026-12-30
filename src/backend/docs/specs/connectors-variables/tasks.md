@@ -21,7 +21,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The read shows the reference and the address of `deskUrl`. Step 3 gives 400 for each make, and step 4 gives 200.
 - **Size:** approximately 450 lines. The rules without the storage have no visible result, so they stay together.
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): send the value of a global variable in a connector
 - **Criteria:** CGV-01, CGV-05, CGV-06. The tests with a secret global variable are in task 5.

@@ -54,6 +54,7 @@ import io.opencelium.core.connector.values.StoredValues;
 import io.opencelium.core.connector.values.ValueChange;
 import io.opencelium.core.connector.values.ValueCheck;
 import io.opencelium.core.connector.values.ValueError;
+import io.opencelium.core.connector.variables.ConnectorReferences;
 import io.opencelium.core.invoker.items.InvokerItems;
 import io.opencelium.core.invoker.items.InvokerParts;
 import io.opencelium.core.share.SharedResource;
@@ -80,6 +81,8 @@ public final class ConnectorService implements SharedResource {
 
 	private final ConnectorValues values;
 
+	private final ConnectorReferences references;
+
 	private final SecretProvider secrets;
 
 	private final ConnectorRepository connectors;
@@ -90,10 +93,12 @@ public final class ConnectorService implements SharedResource {
 
 	private final Clock clock;
 
-	ConnectorService(InvokerItems invokerItems, ConnectorValues values, SecretProvider secrets,
-			ConnectorRepository connectors, UsernameLookup users, ResourceAccess access, Clock clock) {
+	ConnectorService(InvokerItems invokerItems, ConnectorValues values, ConnectorReferences references,
+			SecretProvider secrets, ConnectorRepository connectors, UsernameLookup users, ResourceAccess access,
+			Clock clock) {
 		this.invokerItems = invokerItems;
 		this.values = values;
+		this.references = references;
 		this.secrets = secrets;
 		this.connectors = connectors;
 		this.users = users;

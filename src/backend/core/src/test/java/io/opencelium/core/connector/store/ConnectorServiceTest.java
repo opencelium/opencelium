@@ -44,11 +44,13 @@ import io.opencelium.core.connector.store.ConnectorDocument.StoredValue;
 import io.opencelium.core.connector.values.ConnectorValues;
 import io.opencelium.core.connector.values.ValueError;
 import io.opencelium.core.connector.values.ValueProblem;
+import io.opencelium.core.connector.variables.ConnectorReferences;
 import io.opencelium.core.invoker.items.InvokerItem;
 import io.opencelium.core.invoker.items.InvokerItems;
 import io.opencelium.core.invoker.items.InvokerParts;
 import io.opencelium.core.invoker.items.ItemAccess;
 import io.opencelium.core.user.UsernameLookup;
+import io.opencelium.core.variables.connectors.ConnectorGlobalVariables;
 import io.opencelium.execution.testsupport.fixture.HashCodes;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -195,8 +197,9 @@ class ConnectorServiceTest {
 
 	private final RecordingSecrets secrets = new RecordingSecrets();
 
-	private final ConnectorService service = new ConnectorService(invokerItems, new ConnectorValues(), secrets,
-			connectors, users, access, Clock.systemUTC());
+	private final ConnectorService service = new ConnectorService(invokerItems, new ConnectorValues(),
+			new ConnectorReferences(mock(ConnectorGlobalVariables.class)), secrets, connectors, users, access,
+			Clock.systemUTC());
 
 	private final String apiKey = secretValue();
 

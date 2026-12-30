@@ -52,6 +52,7 @@ import io.opencelium.core.testsupport.ConnectorRequests;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.user.UsernameLookup;
+import io.opencelium.core.variables.connectors.ConnectorGlobalVariables;
 import io.opencelium.execution.authentication.AuthenticationRun;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -107,6 +108,9 @@ class ConnectorControllerTest {
 
 	@MockitoBean
 	UsernameLookup users;
+
+	@MockitoBean
+	ConnectorGlobalVariables globalVariables;
 
 	@MockitoBean
 	ResourceAccess access;

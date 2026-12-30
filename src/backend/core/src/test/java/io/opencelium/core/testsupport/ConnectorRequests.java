@@ -2,6 +2,7 @@ package io.opencelium.core.testsupport;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -25,9 +26,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The requests of the connectors for a test with MockMvc: the make, the read, the change of the fields and the change
  * of the values of a connector, the delete of 1 connector and of a list, the list of the connectors, also with a query
  * such as {@value #ALL_QUERY}, the read and the change of the ACL entries of a connector, the test of a connector, the
- * body of a make, which a test changes field by field, the field {@code proxy} of a body, the connector key of a make
- * that core kept, and the steps of a test of another feature: a new connector, 2 or more connectors of 1 invoker, and the
- * share of several connectors.
+ * body of a make, which a test changes field by field, the field {@code proxy} of a body, the check of a response that
+ * refuses an item, the accepted addresses of a response, the connector key of a make that core kept, and the steps of a
+ * test of another feature: a new connector, 2 or more connectors of 1 invoker, and the share of several connectors.
  */
 public final class ConnectorRequests {
 
@@ -280,6 +281,25 @@ public final class ConnectorRequests {
 	 */
 	public static String makeWithANewInvoker(MockMvcTester mvc, LoggedInUser user) {
 		return makeFromTheConnectorDesk(mvc, user, uploadTheConnectorDesk(mvc, user), "Desk Prod");
+	}
+
+	public static void assertRefusesOnlyTheItems(MvcTestResult response, String problem, String... items) {
+		LoginRequests.assertProblem(response, HttpStatus.BAD_REQUEST, "invalid-connector");
+		List<Map<String, String>> errors = JsonPath.read(LoginRequests.bodyOf(response), "$.errors");
+		assertThat(errors).as("the errors of the response")
+			.allSatisfy(error -> assertThat(error).containsOnlyKeys("item", "problem"))
+			.allSatisfy(error -> assertThat(error).containsEntry("problem", problem))
+			.extracting(error -> error.get("item"))
+			.containsExactlyInAnyOrder(items);
+	}
+
+	public static Map<String, String> problemsByItemOf(MvcTestResult response) {
+		List<Map<String, String>> errors = JsonPath.read(LoginRequests.bodyOf(response), "$.errors[?(@.item)]");
+		return errors.stream().collect(Collectors.toMap(error -> error.get("item"), error -> error.get("problem")));
+	}
+
+	public static List<String> addressesOf(MvcTestResult response) {
+		return JsonPath.read(LoginRequests.bodyOf(response), "$.addresses");
 	}
 
 	/** The connector key in the body of a make that core kept: the status code is 201. */

@@ -11,13 +11,16 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Puts a stored connector, or a secret that it names, in a state that no request gives, and finds the ID of such a secret.
+ * Puts a stored connector, or a secret that it names, in a state that no request gives, and finds the ID of such a
+ * secret, the document of a connector and the names of its global variables.
  * Each method uses the document in the collection {@code connectors} or in {@value StoredGlobalVariables#SECRETS_COLLECTION}
  * directly, without the tenant limit.
  */
 public final class StoredConnectors {
 
 	private static final String CONNECTORS = "connectors";
+
+	private static final String GLOBAL_VARIABLES = "globalVariables";
 
 	private static final String CIPHERTEXT = "ciphertext";
 
@@ -89,7 +92,17 @@ public final class StoredConnectors {
 		assertThat(removed).as("the removed secrets").isEqualTo(1);
 	}
 
-	private static Document connector(MongoTemplate mongo, String key) {
+	public static List<String> globalVariablesOf(MongoTemplate mongo, String key) {
+		return connector(mongo, key).getList(GLOBAL_VARIABLES, String.class, List.of());
+	}
+
+	public static void removeTheFieldForTheGlobalVariables(MongoTemplate mongo, String key) {
+		UpdateResult update = mongo.getCollection(CONNECTORS)
+			.updateOne(new Document("_id", key), new Document("$unset", new Document(GLOBAL_VARIABLES, "")));
+		assertThat(update.getMatchedCount()).as("the connectors without the field").isEqualTo(1);
+	}
+
+	public static Document connector(MongoTemplate mongo, String key) {
 		Document stored = mongo.getCollection(CONNECTORS).find(new Document("_id", key)).first();
 		assertThat(stored).as("the stored connector %s", key).isNotNull();
 		return stored;
