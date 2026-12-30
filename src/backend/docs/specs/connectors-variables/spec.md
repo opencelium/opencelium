@@ -1,0 +1,138 @@
+# Connectors variables
+
+## User story
+As an OpenCelium user, I want to use global variables in the values of my connectors, so that I change an address or an API key in 1 place.
+
+## Context
+A team often has many connectors with the same address or the same API key. Each connector holds its own copy, so a new API key is a change of each connector. Sections 3.4, 6.3, 6.4, 6.5 and 6.7 of the architecture document apply, and sections 2 and 15 of the [engine document](../../execution-engine-arch.md).
+
+## Scope
+A value of a connector can hold the reference `{#global.<name>}`. The make and the change of the values accept it (connectors spec, connectors-edit spec):
+
+```json
+{ "values": { "url": "{#global.deskUrl}/api", "apiKey": "{#global.deskApiKey}" } }
+```
+
+**The rules of a reference.**
+
+| Item of the invoker | Permitted value |
+|---|---|
+| `public` | A text with references to global variables that are not secret |
+| `protected` | 1 reference to a secret global variable, without other text. The reason: each OpenCelium user with `view` can read a global variable that is not secret. |
+
+1. The name is case-sensitive. A reference has no path: `{#global.desk.$.url}` is not permitted (assumption).
+2. The value of the global variable is a text with 1 character or more, a number, `true` or `false`. Core puts its text into the value of the connector. In that text, core replaces no reference and no placeholder.
+3. A global variable with a workflow limit is not permitted, because each workflow can use the connector.
+4. The sender has `execute` on each global variable of the connector after the request. Without this rule, an OpenCelium user with `edit` can send a private value to a different host.
+5. A default value that the connector gets from the invoker follows the same rules.
+6. A connector has 100 references or less (assumption).
+
+A broken rule gets the status code 400, and `errors` names the item. An unknown global variable and a global variable without `execute` give the same error, and core gives no other error for that reference. A text with `{#global.` that is not a correct reference is also an error (assumption).
+
+A reference is not a secret, so a read shows it as it is, also in a `protected` item. There it is a kept credential. Thus another OpenCelium user gives it again at a change of the values (connectors-edit spec).
+
+**The protection of the secret.** An OpenCelium user with `execute` on a secret global variable cannot read its value. But that user can make a connector with a proxy that reads each request. Thus these rules apply to a connector with a secret global variable, and a broken rule gets 400:
+
+1. `tlsCertificateCheck` is `true`.
+2. With an own proxy (proxy spec), each accepted address has the scheme `https`.
+3. Each accepted address of the connector is an address of each of its secret global variables. This also applies to the address of an authentication step.
+
+**The use.** Core examines the rules of a reference and the protection rules again at each connector test and at the turn of each run. For this, the access level of the connector owner on the global variable counts, with the rule for the stored role `ADMIN` (workflows-run-start spec). The sender and the owner of the workflow need no access level on it, the same as for a credential of the connector.
+
+| Case | Connector test | Run |
+|---|---|---|
+| A rule of a reference, or protection rule 1 or 2, is broken | 409 with `global-variable-not-usable`, after `no-test-operation` and before `values-missing` | The run fails before its first request, with the same code at the node |
+| The address of a request is not an accepted address, or not an address of each secret global variable | 409 with `new-address` | The node gets the error `new-address` |
+
+The message of `global-variable-not-usable` names the item and the global variable, and it is the same for each cause. A connector that the owner of the workflow cannot use gives only `connector-not-usable` (workflows-run-start spec). Core reads the values at the turn, so a later change has no effect on an open run (workflows-run-start spec).
+
+After a new value of a global variable, each connector that uses it shows `not-tested`. Core then uses no kept value of its connector session.
+
+**A new address.** A new value can change the address of a request, for example a new `deskUrl`. The connector owner controls the credentials, so only that owner can accept the new address:
+
+1. The change of a global variable that is not secret can have `"acceptAddresses": true` with a `value`. Without `value`, or for a secret global variable, it gets 400.
+2. Core then examines each connector of the sender that uses the global variable. For each request whose old address is an accepted address, core accepts the new address. Core removes the old address when no other request gives it. Core accepts no other address, for example of a request that the invoker changed.
+3. A connector with a new address **waits** in these cases:
+   - It has another owner. This applies also to a change by the tenant admin.
+   - The change has no `acceptAddresses`.
+   - Its old address is not an accepted address.
+   - Its new address breaks a protection rule.
+   - Its owner must give a kept credential again (users-delete spec).
+4. A connector that waits sends no request to the new address. Its owner accepts it in the connector (connectors-test spec).
+
+The response to a change with a new `value` also has the field `waiting`. It names each connector that waits and that the sender can read, and counts the others:
+
+```json
+{ "waiting": { "connectors": [ { "key": "6f1c2a", "name": "Desk" } ], "hidden": 1 } }
+```
+
+**A global variable in use.** A connector uses a global variable when 1 of its values has a reference to it. The rules of the global-variables spec for a global variable in use then apply. Each workflow limit also gets 409. The response also has the list `connectors`, with `key` and `name` of each connector that the sender can read. `hidden` counts the other workflows and the other connectors.
+
+**Accepted risks.**
+
+- With `view` on a connector, an OpenCelium user sees the names of its global variables, and a value in an accepted address. With `execute`, a node can read the value of each `public` item. This applies also without an access level on the global variable.
+- An OpenCelium user with `edit` on a global variable can change another part of a request, for example its path. The connector then sends its credentials there, but only to an accepted address. A change of an invoker has the same risk (connectors-test spec).
+- An invoker or a node can put a secret into a URL or a body, and the external system can log it. The rules of the connectors apply here, not the rule for a header of a `request` node.
+- If the external system repeats the secret in a response, an OpenCelium user with `execute` can read it (decisions 62, 64).
+- The global proxy can read a secret that goes to an address with `http` (decision 52).
+
+## Acceptance criteria
+
+### The reference
+
+- **CGV-01** Given a connector with a reference, when a connector test runs, then the request must hold the value.
+  1. The text around the reference stays.
+  2. The read shows the reference and not the value.
+  3. A run sends the same value.
+- **CGV-02** Given a broken rule of a reference, when a make has it, then the status code must be 400.
+  1. `errors` names the item, and core keeps nothing.
+  2. An unknown global variable and one without `execute` give the same error.
+  3. This also applies to a change.
+
+### The secret
+
+- **CGV-03** Given a secret global variable in a `protected` item, when a test runs, then the request must hold the secret.
+  1. No response, run record or application log line holds the secret.
+  2. A new secret applies to the next test of each connector.
+- **CGV-04** Given a secret global variable, when its connector turns off the TLS certificate check, then core must refuse it.
+  1. The status code is 400.
+  2. An own proxy with an `http` address also gives 400.
+  3. An accepted address that the secret does not have also gives 400.
+
+### The access
+
+- **CGV-05** Given `execute` on only the connector, when an OpenCelium user tests it, then the status code must be 200.
+  1. When the connector owner loses `execute` on the global variable, the test gets 409.
+  2. A run then fails before its first request.
+
+### A new value
+
+- **CGV-06** Given a global variable with a new host, when a connector test runs, then core must send no request.
+  1. The error code is `new-address`. A node of a run gets the same error.
+  2. After its owner accepts the address, the test sends the request.
+- **CGV-07** Given 2 connectors of the sender, when a change has `acceptAddresses`, then the 2 connectors must accept the new address.
+  1. A connector of another owner waits.
+  2. `waiting` names or counts each connector that waits.
+  3. A new address of a request that the invoker changed is not accepted.
+- **CGV-08** Given a new value, when an OpenCelium user reads the connector, then its test result must be `not-tested`.
+  1. The next run has the new value.
+  2. An open run keeps the old value.
+
+### A global variable in use
+
+- **CGV-09** Given a global variable in a connector, when its owner deletes it, then the status code must be 409.
+  1. A change of `name`, a change of `secret` and a workflow limit also get 409.
+  2. The response names or counts each connector.
+
+## Out of scope
+- A change of a global variable by a run, and a value that more than 1 run shares.
+- A reference with a path, and a reference in an invoker, in a proxy field or in another field of a connector.
+- A reference to a node or to the start data in a value of a connector.
+- A message to the owner of a connector that waits.
+- The screens of the frontend.
+
+## Decisions that apply
+Decisions 7, 13, 23, 33, 36, 38, 40, 41, 44, 45, 46, 48, 49 and 50. Decisions 52, 53, 54, 60, 62, 63, 64, 65, 67, 68, 69, 70, 73 and 76.
+
+## Open questions
+1. Must a reference also accept a path, for example `{#global.desk.$.url}`? Assumption until the answer comes: no. A global variable for each value is easier to read and to share (assumption).
