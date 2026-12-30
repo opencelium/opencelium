@@ -80,6 +80,7 @@ class DueSchedules {
 		if (due.isEmpty()) {
 			return Set.of();
 		}
+		boolean paused = schedules.isPaused();
 		Map<String, String> timeZones = workflows
 			.findTimeZones(due.stream().map(DueSchedule::workflowKey).collect(Collectors.toSet()));
 		Set<String> failedBefore = failing.getOrDefault(tenant, Set.of());
@@ -89,7 +90,7 @@ class DueSchedules {
 			for (DueSchedule schedule : due) {
 				free.acquire();
 				startAThread(free, () -> tenantRunner.run(tenant, () -> {
-					if (!tryToStart(schedule, timeZones.get(schedule.workflowKey()), failedBefore)) {
+					if (!tryToStart(schedule, timeZones.get(schedule.workflowKey()), paused, failedBefore)) {
 						failed.add(schedule.key());
 					}
 				}));
@@ -123,9 +124,10 @@ class DueSchedules {
 	}
 
 	/// A schedule that fails stays due, so the next look tries it again.
-	private boolean tryToStart(DueSchedule schedule, @Nullable String timeZone, Set<String> failedBefore) {
+	private boolean tryToStart(DueSchedule schedule, @Nullable String timeZone, boolean paused,
+			Set<String> failedBefore) {
 		try {
-			start(schedule, timeZone);
+			start(schedule, timeZone, paused);
 			return true;
 		}
 		catch (RuntimeException | Error failure) {
@@ -140,12 +142,17 @@ class DueSchedules {
 
 	/// The start comes before the write of the next time: after a crash between them, the next look tries the start again,
 	/// and the run records refuse a second run for the same time. In the other order, the crash would lose the run.
-	private void start(DueSchedule schedule, @Nullable String timeZone) {
+	private void start(DueSchedule schedule, @Nullable String timeZone, boolean paused) {
 		if (timeZone == null) {
 			schedules.delete(schedule.key());
 			return;
 		}
 		CronRule rule = CronRule.ofASchedule(schedule.cron(), ZoneId.of(timeZone));
+		if (paused) {
+			// Else the time stays due, and the schedule starts a late run after the pause.
+			schedules.keepNextTime(schedule, nextTimeAfter(clock.instant(), rule));
+			return;
+		}
 		Instant dueAt = dueTimeOf(schedule, rule);
 		switch (runs.start(new ScheduledStart(schedule.workflowKey(), schedule.key(), schedule.name(), dueAt))) {
 			case ScheduledStartResult.WorkflowNotFound _ -> schedules.delete(schedule.key());
@@ -158,8 +165,8 @@ class DueSchedules {
 		}
 	}
 
-	private static @Nullable Instant nextTimeAfter(Instant dueAt, CronRule rule) {
-		return rule.nextTimes(dueAt, 1).stream().findFirst().orElse(null);
+	private static @Nullable Instant nextTimeAfter(Instant moment, CronRule rule) {
+		return rule.nextTimes(moment, 1).stream().findFirst().orElse(null);
 	}
 
 	private void countSkippedStart(DueSchedule schedule, @Nullable Instant nextRunAt, SkippedStart.Reason reason) {

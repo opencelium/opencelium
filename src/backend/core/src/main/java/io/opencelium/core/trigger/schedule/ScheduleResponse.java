@@ -21,9 +21,12 @@ record ScheduleResponse(@Schema(description = "The schedule key.") String key,
 		@Schema(description = "The cron rule, as the last make or change gave it.") String cron,
 		@Schema(description = PreviewResponse.TIME_ZONE_TEXT) String timeZone,
 		@Schema(description = "true when the schedule is on.") boolean enabled,
+		@Schema(description = "true when an admin paused all schedules of the tenant with the setting "
+				+ ScheduleConfig.SCHEDULES_PAUSED + ". During the pause, no schedule of the tenant starts a run. The pause"
+				+ " does not change the field enabled. Each schedule of the tenant has the same value.") boolean paused,
 		@Schema(description = "The next time of the cron rule in ISO 8601 and in UTC, for example 2030-01-03T01:30:00Z,"
-				+ " or null when the schedule is off, or when the cron rule has no time in the next 10 years any more."
-				+ " After a changed time zone of the workflow, this time stays.")
+				+ " or null when the schedule is off, when the field paused is true, or when the cron rule has no time in"
+				+ " the next 10 years any more. After a changed time zone of the workflow, this time stays.")
 		@Nullable String nextRunAt,
 		@Schema(description = "The newest run of the schedule, or null when the schedule has no run. Core leaves out a"
 				+ " run whose stored run record is damaged. The time of the start can be later than the time of the"
@@ -35,8 +38,9 @@ record ScheduleResponse(@Schema(description = "The schedule key.") String key,
 				+ RunsOfASchedule.MOST_EXAMINED_RUNS + " runs, so " + RunsOfASchedule.MOST_EXAMINED_RUNS + " means "
 				+ RunsOfASchedule.MOST_EXAMINED_RUNS + " or more.")
 		int failedInSequence,
-		@Schema(description = "The times of the cron rule at which core started no run. Core does not try such a start"
-				+ " again, and it keeps no run record. A changed cron rule and a changed switch set the count back to 0.")
+		@Schema(description = "The times of the cron rule at which core started no run. A time during a pause of all"
+				+ " schedules does not count. Core does not try such a start again, and it keeps no run record. A changed"
+				+ " cron rule and a changed switch set the count back to 0.")
 		Skipped skipped,
 		@Schema(description = "The access level of the OpenCelium user on the workflow: view, execute, edit, delete or"
 				+ " admin.") String access) {
@@ -45,9 +49,9 @@ record ScheduleResponse(@Schema(description = "The schedule key.") String key,
 		ScheduleView schedule = found.schedule();
 		WorkflowForTrigger workflow = schedule.workflow();
 		return new ScheduleResponse(schedule.key(), WorkflowOfATrigger.of(workflow), schedule.name(),
-				schedule.cron(), workflow.timeZone(), schedule.enabled(),
-				textOf(schedule.nextRunAt()), LastRun.of(found.runs().lastRun()), found.runs().failedInSequence(),
-				Skipped.of(schedule.skipped()),
+				schedule.cron(), workflow.timeZone(), schedule.enabled(), found.paused(),
+				textOf(found.paused() ? null : schedule.nextRunAt()), LastRun.of(found.runs().lastRun()),
+				found.runs().failedInSequence(), Skipped.of(schedule.skipped()),
 				workflow.access().name().toLowerCase(Locale.ROOT));
 	}
 

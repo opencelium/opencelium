@@ -61,15 +61,18 @@ class ScheduleService implements SchedulesOfWorkflows {
 
 	private final WriteLogText logText;
 
+	private final SchedulePause pause;
+
 	private final Clock clock;
 
 	ScheduleService(ScheduleRepository schedules, EarliestNextTimes earliestNextTimes, WorkflowsForTriggers workflows,
-			RunService runs, WriteLogText logText, Clock clock) {
+			RunService runs, WriteLogText logText, SchedulePause pause, Clock clock) {
 		this.schedules = schedules;
 		this.earliestNextTimes = earliestNextTimes;
 		this.workflows = workflows;
 		this.runs = runs;
 		this.logText = logText;
+		this.pause = pause;
 		this.clock = clock;
 	}
 
@@ -118,10 +121,11 @@ class ScheduleService implements SchedulesOfWorkflows {
 
 	private MakeResult keep(UserPrincipal sender, ScheduleDocument schedule) {
 		String username = logText.usernameOf(sender);
-		return keepAround(schedule.nextRunAt(), () -> insert(sender, username, schedule));
+		boolean paused = pause.isActive();
+		return keepAround(schedule.nextRunAt(), () -> insert(sender, username, schedule, paused));
 	}
 
-	private MakeResult insert(UserPrincipal sender, String username, ScheduleDocument schedule) {
+	private MakeResult insert(UserPrincipal sender, String username, ScheduleDocument schedule, boolean paused) {
 		// Again, directly before the write: the access can change after the first examination.
 		Optional<WorkflowForTrigger> workflow = workflows.find(sender, schedule.workflowKey(), AccessLevel.EDIT);
 		if (workflow.isEmpty()) {
@@ -130,7 +134,7 @@ class ScheduleService implements SchedulesOfWorkflows {
 		schedules.insert(schedule);
 		ScheduleView made = ScheduleView.of(schedule, workflow.get());
 		logWrite(username, "made", List.of(made));
-		return new MakeResult.Made(new ScheduleWithRuns(made, RunsOfASchedule.NONE));
+		return new MakeResult.Made(new ScheduleWithRuns(made, RunsOfASchedule.NONE, paused));
 	}
 
 	/// Empty for an unknown key and for no access to the workflow: the 2 cases must give the same response.
@@ -141,8 +145,9 @@ class ScheduleService implements SchedulesOfWorkflows {
 	private List<ScheduleWithRuns> withRuns(List<ScheduleView> readable) {
 		Map<String, RunsOfASchedule> runsByKey = runs
 			.findRunsOf(readable.stream().map(ScheduleView::key).collect(Collectors.toSet()));
+		boolean paused = pause.isActive();
 		return readable.stream()
-			.map(schedule -> new ScheduleWithRuns(schedule, runsByKey.get(schedule.key())))
+			.map(schedule -> new ScheduleWithRuns(schedule, runsByKey.get(schedule.key()), paused))
 			.toList();
 	}
 
@@ -169,12 +174,13 @@ class ScheduleService implements SchedulesOfWorkflows {
 		String username = logText.usernameOf(sender);
 		// Before the write: after it, a failed read would give an error for a write that core did.
 		RunsOfASchedule runsOfTheSchedule = runs.findRunsOf(Set.of(key)).get(key);
+		boolean paused = pause.isActive();
 		Optional<ScheduleView> changed = write(() -> find(sender, key, AccessLevel.EDIT), key, fields);
 		if (changed.isEmpty()) {
 			return new ChangeResult.NotFound();
 		}
 		logWrite(username, "changed", List.of(changed.get()));
-		return new ChangeResult.Changed(new ScheduleWithRuns(changed.get(), runsOfTheSchedule));
+		return new ChangeResult.Changed(new ScheduleWithRuns(changed.get(), runsOfTheSchedule, paused));
 	}
 
 	/// False for an unknown key and for no access to the workflow: the 2 cases must give the same response.

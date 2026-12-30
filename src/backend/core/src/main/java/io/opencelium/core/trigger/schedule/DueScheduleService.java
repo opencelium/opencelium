@@ -14,12 +14,15 @@ public class DueScheduleService {
 
 	private final ScheduleRepository schedules;
 
-	DueScheduleService(ScheduleRepository schedules) {
+	private final SchedulePause pause;
+
+	DueScheduleService(ScheduleRepository schedules, SchedulePause pause) {
 		this.schedules = schedules;
+		this.pause = pause;
 	}
 
 	public boolean isPaused() {
-		throw new UnsupportedOperationException("The pause of all schedules is not implemented.");
+		return pause.isActive();
 	}
 
 	/// The schedule that waits longest comes first.
