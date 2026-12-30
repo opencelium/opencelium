@@ -6,8 +6,10 @@ import java.net.ServerSocket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
@@ -34,6 +36,7 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
@@ -353,6 +356,23 @@ class RequestClientProxyTest {
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, 502), outcome);
 		assertEquals("GET", firstRequestToTheProxy().method(), "the method of the first request to the proxy");
 		externalSystem.verify(1, getRequestedFor(urlPathEqualTo(STATUS_PATH)));
+	}
+
+	/** A page of the proxy can repeat the proxy credentials, but a time holds no text of it. */
+	@Test
+	void sendForFullResponseGivesTheTimeOfRetryAfterAndNoResponseWhenTheProxyGotItsCredentials() {
+		proxy.requireCredentials(USERNAME, password);
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH))
+			.willReturn(aResponse().withStatus(429).withHeader("Retry-After", "3").withBody("The request had these headers:")));
+
+		FullOutcome outcome = client.sendForFullResponse(get(urlOf("http")), LIMITS,
+				Optional.of(proxyWithCredentials(password)));
+
+		assertEquals(RequestOutcome.Reason.STATUS_CODE, outcome.reason());
+		assertEquals(429, outcome.statusCode());
+		assertNull(outcome.response(), "the response");
+		assertNotNull(outcome.retryAfter(), "the time of the header Retry-After");
+		assertEquals(Duration.ofSeconds(3), outcome.retryAfter().waitFrom(Instant.parse("2030-01-02T02:00:00Z")));
 	}
 
 	/** The proxy accepts the connection and never answers, so only the time limit can end the send. */

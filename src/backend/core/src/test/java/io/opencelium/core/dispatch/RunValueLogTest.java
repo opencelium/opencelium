@@ -222,6 +222,26 @@ class RunValueLogTest {
 		assertNoValueIn(run, output);
 	}
 
+	@Test
+	void theRunRecordAndTheLogHoldNoTimeOfRetryAfterWhenTheNodeFailsWithoutARepeat(CapturedOutput output) {
+		String seconds = "735192648301";
+		String hours = "204220180";
+		external.server().stubFor(get(urlPathEqualTo(TICKETS))
+			.willReturn(aResponse().withStatus(429).withHeader("Retry-After", seconds)));
+
+		Map<String, Object> run = runTheWorkflow(Map.of("getTickets_1", """
+				{ "type": "request", "method": "GET", "url": "https://api.example.com/tickets",
+				  "retry": { "maxAttempts": 2, "delaySeconds": 1 } }
+				"""));
+
+		external.server().verify(1, getRequestedFor(urlPathEqualTo(TICKETS)));
+		assertThat(run).as("the run record").containsEntry("state", "failed");
+		assertThat(codesOf(run)).containsExactly("status-code");
+		assertNoValueIn(run, output);
+		assertThat(run.toString()).as("the run record").doesNotContain(seconds, hours);
+		assertThat(output.getAll()).as("the application log").doesNotContain(seconds, hours);
+	}
+
 	private String makeAConnectorWithAReferenceToTheTitle() {
 		String sessionJwt = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 		String variable = GlobalVariableRequests.aName();

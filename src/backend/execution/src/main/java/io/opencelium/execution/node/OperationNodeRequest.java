@@ -130,7 +130,8 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 
 	private RequestEnd endOf(FullOutcome outcome, PageRequest sent) {
 		if (outcome.reason() != null) {
-			return failed(outcome.reason(), List.of(), outcome.statusCode(), outcome.response());
+			return new RequestEnd.Ended(
+					failed(outcome.reason(), List.of(), outcome.statusCode(), outcome.response()), outcome.retryAfter());
 		}
 		if (node.connector().operation() == null) {
 			return done(outcome.response());
@@ -196,17 +197,22 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 	}
 
 	private RequestEnd ended(Integer statusCode, NodeErrorCode code, String message, ReceivedResponse response) {
-		return new RequestEnd.Ended(new NodeResult.FailedRequest(node.alias(), node.round(), node.path(), null, statusCode,
-				code, message, response, node.filledRequest()));
+		return new RequestEnd.Ended(failed(statusCode, code, message, response));
 	}
 
 	private RequestEnd failed(ConditionsResult.Applies conditions, ReceivedResponse response) {
-		return failed(RequestOutcome.Reason.ERROR_CONDITION, conditions.paths(), response.statusCode(), response);
+		return new RequestEnd.Ended(
+				failed(RequestOutcome.Reason.ERROR_CONDITION, conditions.paths(), response.statusCode(), response));
 	}
 
-	private RequestEnd failed(RequestOutcome.Reason reason, List<String> paths, Integer statusCode,
+	private NodeResult failed(RequestOutcome.Reason reason, List<String> paths, Integer statusCode,
 			ReceivedResponse response) {
-		return ended(statusCode, NodeErrorCode.of(reason), messageOf(reason, paths, statusCode), response);
+		return failed(statusCode, NodeErrorCode.of(reason), messageOf(reason, paths, statusCode), response);
+	}
+
+	private NodeResult failed(Integer statusCode, NodeErrorCode code, String message, ReceivedResponse response) {
+		return new NodeResult.FailedRequest(node.alias(), node.round(), node.path(), null, statusCode, code, message,
+				response, node.filledRequest());
 	}
 
 	private String messageOf(RequestOutcome.Reason reason, List<String> paths, Integer statusCode) {

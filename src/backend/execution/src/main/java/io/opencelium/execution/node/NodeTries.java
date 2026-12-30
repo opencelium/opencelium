@@ -1,6 +1,7 @@
 package io.opencelium.execution.node;
 
 import java.time.Duration;
+import java.time.InstantSource;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -8,6 +9,7 @@ import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
 import io.opencelium.execution.authentication.RunStop;
+import io.opencelium.execution.request.RetryAfter;
 
 /// The object of 1 execution of a node. Each page of a list has its own tries, but the repeats of all pages count
 /// together.
@@ -25,21 +27,24 @@ final class NodeTries {
 
 	private final RunWait wait;
 
+	private final InstantSource clock;
+
 	private int repeats;
 
-	NodeTries(@Nullable NodeRetry retry, RunStop stop, RunWait wait) {
+	NodeTries(@Nullable NodeRetry retry, RunStop stop, RunWait wait, InstantSource clock) {
 		this.retry = retry == null ? ONLY_1_TRY : retry;
 		this.stop = stop;
 		this.wait = wait;
+		this.clock = clock;
 	}
 
-	static NodeTries only1(RunStop stop) {
-		return new NodeTries(null, stop, _ -> false);
+	static NodeTries only1(RunStop stop, InstantSource clock) {
+		return new NodeTries(null, stop, _ -> false, clock);
 	}
 
-	NodeResult ofARequest(Function<Boolean, NodeResult> request) {
-		return switch (ofAPage(afterATry -> new RequestEnd.Ended(request.apply(afterATry)))) {
-			case RequestEnd.Ended(NodeResult result) -> result;
+	NodeResult ofARequest(Function<Boolean, RequestEnd> request) {
+		return switch (ofAPage(request)) {
+			case RequestEnd.Ended(NodeResult result, _) -> result;
 			case RequestEnd.NextPage _ -> throw new IllegalStateException("Only a list has a next page.");
 		};
 	}
@@ -47,10 +52,15 @@ final class NodeTries {
 	/// The request gets `true` when an earlier try went out.
 	RequestEnd ofAPage(Function<Boolean, RequestEnd> request) {
 		RequestEnd end = request.apply(false);
-		Duration length = retry.delay();
+		Duration ownLength = retry.delay();
 		for (int number = 2; number <= retry.maxAttempts(); number++) {
 			Optional<NodeResult.FailedRequest> earlier = failureWithARepeat(end);
 			if (earlier.isEmpty()) {
+				return end;
+			}
+			Duration length = lengthOfTheWait(end, ownLength);
+			if (length.compareTo(LONGEST_WAIT) > 0) {
+				// Not a shorter wait: the external system refuses a try before its time.
 				return end;
 			}
 			// No variable may hold the response of the failed try during the wait: the response can be large, and the
@@ -60,19 +70,24 @@ final class NodeTries {
 				return end;
 			}
 			end = request.apply(true);
-			if (end instanceof RequestEnd.Ended(NodeResult.Stopped _)) {
+			if (end instanceof RequestEnd.Ended(NodeResult.Stopped _, _)) {
 				stop.preventsTheNextTry();
 				return new RequestEnd.Ended(earlier.get());
 			}
 			repeats++;
 			end = afterAnEarlierTry(end, earlier.get(), number);
-			length = lengthAfter(length);
+			ownLength = lengthAfter(ownLength);
 		}
 		return end;
 	}
 
+	private Duration lengthOfTheWait(RequestEnd end, Duration ownLength) {
+		return end instanceof RequestEnd.Ended(_, RetryAfter retryAfter) && retryAfter != null
+				? retryAfter.waitFrom(clock.instant()) : ownLength;
+	}
+
 	private static Optional<NodeResult.FailedRequest> failureWithARepeat(RequestEnd end) {
-		return end instanceof RequestEnd.Ended(NodeResult.FailedRequest failed) && canSucceedLater(failed)
+		return end instanceof RequestEnd.Ended(NodeResult.FailedRequest failed, _) && canSucceedLater(failed)
 				? Optional.of(failed.withoutTheResponse()) : Optional.empty();
 	}
 
@@ -85,8 +100,8 @@ final class NodeTries {
 	}
 
 	private static RequestEnd afterAnEarlierTry(RequestEnd end, NodeResult.FailedRequest earlier, int number) {
-		return end instanceof RequestEnd.Ended(NodeResult.FailedRequest failed)
-				? new RequestEnd.Ended(failed.afterAnEarlierTry(earlier, number)) : end;
+		return end instanceof RequestEnd.Ended(NodeResult.FailedRequest failed, RetryAfter retryAfter)
+				? new RequestEnd.Ended(failed.afterAnEarlierTry(earlier, number), retryAfter) : end;
 	}
 
 	private static Duration lengthAfter(Duration length) {
