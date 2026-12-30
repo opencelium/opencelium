@@ -3,11 +3,9 @@ package io.opencelium.core.trigger.due;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.bson.Document;
@@ -81,8 +79,6 @@ class ScheduleRunsIntegrationTest {
 	private static final String FOURTH_TIME = "2030-01-02T02:04:00Z";
 
 	private static final String FIFTH_TIME = "2030-01-02T02:05:00Z";
-
-	private static final Pattern RUNS_IN_A_LATER_STAGE = Pattern.compile("(from|coll|\\$unionWith)=runs\\b");
 
 	private static FakeExternalSystem external;
 
@@ -218,11 +214,11 @@ class ScheduleRunsIntegrationTest {
 			.containsEntry("enabled", false);
 		CLOCK.set(Instant.parse("2030-01-02T06:00:00Z"));
 
-		String number99 = StoredRuns.keepLaterRunsOfTheSchedule(mongo, failed, 98);
+		String number99 = StoredRuns.keepLaterRuns(mongo, failed, 98);
 		assertShows(schedule, lastRun(number99, "2030-01-02T03:40:00Z", "failed"), 99);
-		String number100 = StoredRuns.keepLaterRunsOfTheSchedule(mongo, number99, 1);
+		String number100 = StoredRuns.keepLaterRuns(mongo, number99, 1);
 		assertShows(schedule, lastRun(number100, "2030-01-02T03:41:00Z", "failed"), 100);
-		String number130 = StoredRuns.keepLaterRunsOfTheSchedule(mongo, number100, 30);
+		String number130 = StoredRuns.keepLaterRuns(mongo, number100, 30);
 		assertShows(schedule, lastRun(number130, "2030-01-02T04:11:00Z", "failed"), 100);
 	}
 
@@ -347,13 +343,13 @@ class ScheduleRunsIntegrationTest {
 		admin.switchTo(false, second);
 		CLOCK.set(Instant.parse("2030-01-02T06:00:00Z"));
 		Map<String, @Nullable Object> lastOfTheFirst = lastRun(
-				StoredRuns.keepLaterRunsOfTheSchedule(mongo, ofTheFirst, 149), "2030-01-02T04:30:00Z", "failed");
+				StoredRuns.keepLaterRuns(mongo, ofTheFirst, 149), "2030-01-02T04:30:00Z", "failed");
 		Map<String, @Nullable Object> lastOfTheSecond = lastRun(
-				StoredRuns.keepLaterRunsOfTheSchedule(mongo, ofTheSecond, 149), "2030-01-02T04:31:00Z", "failed");
+				StoredRuns.keepLaterRuns(mongo, ofTheSecond, 149), "2030-01-02T04:31:00Z", "failed");
 		List<String> schedules = List.of(first, second);
 
-		long forTheRead = runRecordsExaminedDuring(() -> assertShows(first, lastOfTheFirst, 100), schedules);
-		long forTheList = runRecordsExaminedDuring(() -> assertThat(admin.list()).as("the list")
+		long forTheRead = StoredRuns.examinedDuring(mongo, () -> assertShows(first, lastOfTheFirst, 100), schedules);
+		long forTheList = StoredRuns.examinedDuring(mongo, () -> assertThat(admin.list()).as("the list")
 			.extracting(entry -> entry.get("key"), entry -> entry.get("lastRun"),
 					entry -> entry.get("failedInSequence"))
 			.containsExactlyInAnyOrder(tuple(first, lastOfTheFirst, 100), tuple(second, lastOfTheSecond, 100)),
@@ -361,33 +357,6 @@ class ScheduleRunsIntegrationTest {
 
 		assertThat(forTheRead).as("the run records that the database examines for the read").isLessThanOrEqualTo(110L);
 		assertThat(forTheList).as("the run records that the database examines for the list").isLessThanOrEqualTo(220L);
-	}
-
-	private long runRecordsExaminedDuring(Runnable request, List<String> schedules) {
-		mongo.getCollection("system.profile").drop();
-		mongo.getDb().runCommand(new Document("profile", 2));
-		try {
-			request.run();
-		}
-		finally {
-			mongo.getDb().runCommand(new Document("profile", 0));
-		}
-		List<Document> reads = mongo.getCollection("system.profile")
-			.find(new Document("docsExamined", new Document("$exists", true)))
-			.into(new ArrayList<>())
-			.stream()
-			.filter(operation -> readsTheRunsOf(schedules, operation))
-			.toList();
-		assertThat(reads).as("the recorded reads of the run records").isNotEmpty();
-		return reads.stream().mapToLong(read -> read.get("docsExamined", Number.class).longValue()).sum();
-	}
-
-	/// The timers of core also read the run records, but without a schedule key. An aggregation of another collection has
-	/// the run records only in a later stage, and the profiler counts them there too.
-	private boolean readsTheRunsOf(List<String> schedules, Document operation) {
-		String text = operation.toString();
-		return operation.getString("ns").equals(mongo.getDb().getName() + "." + StoredRuns.COLLECTION)
-				? schedules.stream().anyMatch(text::contains) : RUNS_IN_A_LATER_STAGE.matcher(text).find();
 	}
 
 	private void letEachRequestFail() {

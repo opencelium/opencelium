@@ -29,6 +29,7 @@ import io.opencelium.core.trigger.cron.CronRule;
 import io.opencelium.core.trigger.shared.FieldError;
 import io.opencelium.core.trigger.shared.FieldProblem;
 import io.opencelium.core.trigger.shared.MovedTriggers;
+import io.opencelium.core.trigger.shared.RefusedStarts;
 import io.opencelium.core.trigger.shared.TriggerKey;
 import io.opencelium.core.trigger.shared.TriggerList;
 import io.opencelium.core.trigger.shared.WriteLogText;
@@ -336,7 +337,7 @@ class ScheduleService implements TriggersOfWorkflows {
 					stored.skipped());
 		}
 		return new ScheduleView(stored.key(), stored.workflow(), name, cron, enabled,
-				nextRunAt(cron, enabled, stored.workflow()), SkippedStarts.NONE);
+				nextRunAt(cron, enabled, stored.workflow()), RefusedStarts.NONE);
 	}
 
 	/// Null also for a stored rule without a time in the next 10 years any more. Such a rule was correct before, for

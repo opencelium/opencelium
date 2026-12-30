@@ -3,11 +3,17 @@ package io.opencelium.core.trigger.webhook;
 import java.util.List;
 import java.util.Locale;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.jspecify.annotations.Nullable;
 
+import io.opencelium.core.trigger.shared.LastRun;
+import io.opencelium.core.trigger.shared.RefusedStarts;
 import io.opencelium.core.trigger.shared.WorkflowOfATrigger;
 
-@Schema(name = "Webhook", description = "The read form of a webhook. It never has the access key.")
+@JsonInclude(JsonInclude.Include.ALWAYS)
+@Schema(name = "Webhook", description = "The read form of a webhook. It never has the access key. Each field is in the"
+		+ " body, also a field with null.")
 record WebhookResponse(@Schema(description = "The webhook key.") String key,
 		@Schema(description = "The workflow of the webhook.") WorkflowOfATrigger workflow,
 		@Schema(description = "The webhook name.") String name,
@@ -17,6 +23,13 @@ record WebhookResponse(@Schema(description = "The webhook key.") String key,
 		@Schema(description = "The expected parameters. An empty list when core examines no value of a call.")
 		List<WebhookParameter> parameters,
 		@Schema(description = "The path of a call of the webhook, without the access key.") String callPath,
+		@Schema(description = "The newest run of the webhook, or null when the webhook has no run. Core leaves out a run"
+				+ " whose stored run record is damaged.")
+		@Nullable LastRun lastRun,
+		@Schema(description = "The calls with the correct access key that started no run. Core keeps no run record for such"
+				+ " a call. A call with an incorrect access key, and a call that gets the status code 405, 415 or 500, does"
+				+ " not count. A change of the webhook and a new access key keep the count.")
+		Refused refused,
 		@Schema(description = "The access level of the OpenCelium user on the workflow: view, execute, edit, delete or"
 				+ " admin.") String access) {
 
@@ -25,11 +38,13 @@ record WebhookResponse(@Schema(description = "The webhook key.") String key,
 			+ " link, so everyone who has the link can start the workflow. link-only also accepts the access key in the"
 			+ " header " + AccessKeyPlace.HEADER_NAME + ", with the method POST.";
 
-	static WebhookResponse of(WebhookView webhook) {
+	static WebhookResponse of(WebhookWithLastRun found) {
+		WebhookView webhook = found.webhook();
 		return new WebhookResponse(webhook.key(), WorkflowOfATrigger.of(webhook.workflow()), webhook.name(),
 				webhook.enabled(), webhook.callForm().text(),
 				webhook.parameters().stream().map(WebhookParameter::of).toList(),
-				WebhookController.PATH + "/" + webhook.key() + "/call",
+				WebhookController.PATH + "/" + webhook.key() + "/call", LastRun.of(found.lastRun()),
+				Refused.of(webhook.refused()),
 				webhook.workflow().access().name().toLowerCase(Locale.ROOT));
 	}
 
@@ -37,6 +52,27 @@ record WebhookResponse(@Schema(description = "The webhook key.") String key,
 	@Override
 	public String toString() {
 		return "WebhookResponse[key=" + key + ", access=" + access + "]";
+	}
+
+	@JsonInclude(JsonInclude.Include.ALWAYS)
+	@Schema(name = "WebhookRefusedCalls", description = "The refused calls of a webhook.")
+	record Refused(@Schema(description = "The number of the refused calls.") long count,
+			@Schema(description = "The time of the last refused call in ISO 8601 and in UTC, for example"
+					+ " 2030-01-01T10:05:00Z, or null when the count is 0.")
+			@Nullable String lastAt,
+			@Schema(description = "The reason of the last refused call: webhook-off (the webhook was off), wrong-call-form"
+					+ " (the call form does not permit the access key in the link), body-too-large, parameters-incorrect,"
+					+ " run-skipped (another run of the workflow waited or was open, and the workflow has the choice skip"
+					+ " for its second start) or too-many-waiting (the run queue was full); null when the count is 0. For"
+					+ " webhook-off and wrong-call-form, the caller got the status code 404. If both apply, the reason is"
+					+ " webhook-off.")
+			@Nullable String code) {
+
+		private static Refused of(RefusedStarts refused) {
+			return new Refused(refused.count(), refused.lastAt() == null ? null : refused.lastAt().toString(),
+					refused.code());
+		}
+
 	}
 
 }

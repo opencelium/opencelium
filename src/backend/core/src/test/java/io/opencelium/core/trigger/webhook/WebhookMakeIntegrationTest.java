@@ -2,6 +2,7 @@ package io.opencelium.core.trigger.webhook;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -101,9 +102,11 @@ class WebhookMakeIntegrationTest {
 
 		String key = WebhookRequests.keyOf(make);
 		String accessKey = WebhookRequests.accessKeyOf(make);
-		Map<String, @Nullable Object> readForm = Map.of("key", key, "workflow",
+		Map<String, @Nullable Object> readForm = new HashMap<>(Map.of("key", key, "workflow",
 				Map.of("key", workflow, "name", "Sync tickets"), "name", NAME, "enabled", enabled, "callForm", callForm,
-				"parameters", List.of(), "callPath", "/api/webhooks/" + key + "/call", "access", "admin");
+				"parameters", List.of(), "callPath", "/api/webhooks/" + key + "/call", "access", "admin", "refused",
+				WebhookRequests.noRefusedCall()));
+		readForm.put("lastRun", null);
 		assertThat(Pattern.compile(accessKey, Pattern.LITERAL).matcher(LoginRequests.bodyOf(make)).results().count())
 			.as("the number of the access keys in the make").isEqualTo(1L);
 		assertThat(WebhookRequests.withoutTheAccessKey(make)).as("the other fields of the make").isEqualTo(readForm);

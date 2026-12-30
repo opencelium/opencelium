@@ -1,8 +1,12 @@
 package io.opencelium.core.trigger.webhook;
 
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.apache.commons.logging.Log;
@@ -13,7 +17,10 @@ import org.springframework.stereotype.Service;
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.monitoring.RunOfATrigger;
+import io.opencelium.core.monitoring.RunService;
 import io.opencelium.core.trigger.shared.TriggerKey;
+import io.opencelium.core.trigger.shared.TriggerList;
 import io.opencelium.core.trigger.shared.WriteLogText;
 import io.opencelium.core.trigger.webhook.WebhookDocument.StoredParameter;
 import io.opencelium.core.workflow.WorkflowForTrigger;
@@ -28,6 +35,9 @@ class WebhookService {
 
 	static final String NOUN = "webhook";
 
+	private static final Comparator<WebhookView> BY_NAMES = TriggerList.byNames(WebhookView::workflow, WebhookView::name,
+			WebhookView::key);
+
 	private final WebhookRepository webhooks;
 
 	private final WebhookTenantsRepository webhookTenants;
@@ -36,14 +46,17 @@ class WebhookService {
 
 	private final WorkflowsForTriggers workflows;
 
+	private final RunService runs;
+
 	private final WriteLogText logText;
 
 	WebhookService(WebhookRepository webhooks, WebhookTenantsRepository webhookTenants, WebhookDeletion deletion,
-			WorkflowsForTriggers workflows, WriteLogText logText) {
+			WorkflowsForTriggers workflows, RunService runs, WriteLogText logText) {
 		this.webhooks = webhooks;
 		this.webhookTenants = webhookTenants;
 		this.deletion = deletion;
 		this.workflows = workflows;
+		this.runs = runs;
 		this.logText = logText;
 	}
 
@@ -65,7 +78,8 @@ class WebhookService {
 		// Before the webhook: a crash between the 2 writes must leave no webhook whose tenant a call cannot find.
 		String key = keepANewKey(sender.tenantId());
 		WebhookDocument webhook = new WebhookDocument(key, sender.tenantId().value(), workflowKey, fields.name(),
-				fields.enabled(), fields.callForm().text(), StoredParameter.listOf(fields.parameters()), accessKey.hash());
+				fields.enabled(), fields.callForm().text(), StoredParameter.listOf(fields.parameters()), accessKey.hash(),
+				null);
 		// Again, directly before the write: the access can change after the first examination.
 		Optional<WorkflowForTrigger> workflow = workflows.find(sender, workflowKey, AccessLevel.EDIT);
 		if (workflow.isEmpty()) {
@@ -73,7 +87,8 @@ class WebhookService {
 		}
 		webhooks.insert(webhook);
 		logWrite(username, "made", key, workflowKey);
-		return new MakeResult.Made(new WebhookWithAccessKey(WebhookView.of(webhook, workflow.get()), accessKey));
+		WebhookWithLastRun made = new WebhookWithLastRun(WebhookView.of(webhook, workflow.get()), null);
+		return new MakeResult.Made(new WebhookWithAccessKey(made, accessKey));
 	}
 
 	private String keepANewKey(TenantId tenant) {
@@ -88,8 +103,16 @@ class WebhookService {
 	}
 
 	/// Empty for an unknown key and for no access to the workflow: the 2 cases must give the same response.
-	Optional<WebhookView> read(UserPrincipal reader, String key) {
-		return find(reader, key, AccessLevel.VIEW);
+	Optional<WebhookWithLastRun> read(UserPrincipal reader, String key) {
+		return find(reader, key, AccessLevel.VIEW).map(webhook -> withLastRuns(List.of(webhook)).getFirst());
+	}
+
+	private List<WebhookWithLastRun> withLastRuns(List<WebhookView> readable) {
+		Map<String, RunOfATrigger> lastRuns = runs
+			.findLastRunsOf(readable.stream().map(WebhookView::key).collect(Collectors.toSet()));
+		return readable.stream()
+			.map(webhook -> new WebhookWithLastRun(webhook, lastRuns.get(webhook.key())))
+			.toList();
 	}
 
 	private Optional<WebhookView> find(UserPrincipal user, String key, AccessLevel needed) {
@@ -107,8 +130,10 @@ class WebhookService {
 		if (!fields.errors().isEmpty()) {
 			return new ChangeResult.Invalid(fields.errors());
 		}
+		RunOfATrigger lastRun = lastRunBeforeAWriteOf(key);
 		return write(sender, key, "changed",
-				found -> webhooks.change(key, fields).map(stored -> WebhookView.of(stored, found.workflow())))
+				found -> webhooks.change(key, fields)
+					.map(stored -> new WebhookWithLastRun(WebhookView.of(stored, found.workflow()), lastRun)))
 			.<ChangeResult>map(ChangeResult.Changed::new)
 			.orElseGet(ChangeResult.NotFound::new);
 	}
@@ -119,9 +144,17 @@ class WebhookService {
 			return Optional.empty();
 		}
 		AccessKey accessKey = AccessKey.make();
+		RunOfATrigger lastRun = lastRunBeforeAWriteOf(key);
 		return write(sender, key, "replaced the access key of",
 				found -> webhooks.replaceAccessKeyHash(key, accessKey.hash())
-					.map(stored -> new WebhookWithAccessKey(WebhookView.of(stored, found.workflow()), accessKey)));
+					.map(stored -> new WebhookWithLastRun(WebhookView.of(stored, found.workflow()), lastRun))
+					.map(replaced -> new WebhookWithAccessKey(replaced, accessKey)));
+	}
+
+	/// Not after the write: a failed read would then give an error for a write that core did, and nobody would get the new
+	/// access key.
+	private @Nullable RunOfATrigger lastRunBeforeAWriteOf(String key) {
+		return runs.findLastRunsOf(Set.of(key)).get(key);
 	}
 
 	/// False for an unknown key and for no access to the workflow: the 2 cases must give the same response.
@@ -147,6 +180,28 @@ class WebhookService {
 
 	private static void logWrite(String username, String done, String key, String workflowKey) {
 		log.info(WriteLogText.ofAUser(username, done, NOUN, Stream.of(key), Stream.of(workflowKey)));
+	}
+
+	List<WebhookWithLastRun> list(UserPrincipal reader) {
+		return webhooksOf(workflows.findListed(reader));
+	}
+
+	List<WebhookWithLastRun> listAll(UserPrincipal reader) {
+		return webhooksOf(workflows.findAll(reader));
+	}
+
+	/// Empty for an unknown workflow key and for no access: the 2 cases must give the same response.
+	Optional<List<WebhookWithLastRun>> listOfWorkflow(UserPrincipal reader, String workflowKey) {
+		return workflows.find(reader, workflowKey, AccessLevel.VIEW).map(workflow -> webhooksOf(List.of(workflow)));
+	}
+
+	private List<WebhookWithLastRun> webhooksOf(List<WorkflowForTrigger> readable) {
+		Map<String, WorkflowForTrigger> byKey = TriggerList.byKey(readable);
+		return withLastRuns(webhooks.findByWorkflowKeys(byKey.keySet())
+			.stream()
+			.map(stored -> WebhookView.of(stored, byKey.get(stored.workflowKey())))
+			.sorted(BY_NAMES)
+			.toList());
 	}
 
 }

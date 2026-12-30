@@ -29,7 +29,7 @@ class RunsOfAScheduleTest {
 			""")
 	void ofGivesTheNewestRunAndCountsTheFailedOnesAfterTheLastCompletedOneWhenTheNewestComesFirst(String states,
 			int failedInSequence) {
-		List<RunOfASchedule> runs = runsWith(List.of(states.split(" ")).stream().map(RunState::valueOf).toList());
+		List<RunOfATrigger> runs = runsWith(List.of(states.split(" ")).stream().map(RunState::valueOf).toList());
 
 		RunsOfASchedule facts = RunsOfASchedule.of(runs);
 
@@ -48,9 +48,9 @@ class RunsOfAScheduleTest {
 		assertThat(RunsOfASchedule.of(List.of())).isEqualTo(new RunsOfASchedule(null, 0));
 	}
 
-	private static List<RunOfASchedule> runsWith(List<RunState> newestFirst) {
+	private static List<RunOfATrigger> runsWith(List<RunState> newestFirst) {
 		return IntStream.range(0, newestFirst.size())
-			.mapToObj(age -> new RunOfASchedule("run-" + age, NEWEST.minusSeconds(age), newestFirst.get(age)))
+			.mapToObj(age -> new RunOfATrigger("run-" + age, NEWEST.minusSeconds(age), newestFirst.get(age)))
 			.toList();
 	}
 

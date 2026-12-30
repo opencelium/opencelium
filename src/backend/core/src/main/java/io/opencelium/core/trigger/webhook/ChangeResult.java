@@ -6,7 +6,7 @@ import io.opencelium.core.trigger.shared.FieldError;
 
 sealed interface ChangeResult {
 
-	record Changed(WebhookView webhook) implements ChangeResult {
+	record Changed(WebhookWithLastRun webhook) implements ChangeResult {
 
 	}
 

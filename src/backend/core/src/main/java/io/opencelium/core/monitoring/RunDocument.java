@@ -32,6 +32,9 @@ import io.opencelium.core.tenant.TenantDocument;
 @CompoundIndex(name = "tenantId_startedBySchedule_unique",
 		def = "{ tenantId: 1, 'startedBySchedule.schedule': 1, 'startedBySchedule.dueAt': 1 }", unique = true,
 		partialFilter = "{ 'startedBySchedule.schedule': { $exists: true } }")
+@CompoundIndex(name = "tenantId_startedByWebhook_requestedAt",
+		def = "{ tenantId: 1, 'startedByWebhook.webhook': 1, requestedAt: 1 }",
+		partialFilter = "{ 'startedByWebhook.webhook': { $exists: true } }")
 // The fields of the sort come before the last 2 fields, which only leave runs out: the search for the next run must
 // read neither the ended runs nor the runs that wait for their own workflow.
 @CompoundIndex(name = "tenantId_state_turnAt_requestedAt_id_workflowKey_startBefore",
@@ -58,6 +61,8 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	static final String SCHEDULE = "startedBySchedule.schedule";
 
 	static final String DUE_AT = "startedBySchedule.dueAt";
+
+	static final String WEBHOOK = "startedByWebhook.webhook";
 
 	static final String SENDER_ID = "senderId";
 

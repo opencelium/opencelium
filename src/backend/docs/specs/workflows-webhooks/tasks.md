@@ -21,16 +21,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WWH-02, WWH-03. **Status:** done
 
 ## Task 6: feat(core): list the webhooks with their last run
-- **Criteria:** WWH-04, WWH-06 and WWH-07 for `refused`, WWH-01 for the list
-- **Read:** plan: Interfaces and contracts (the endpoints, the published types, the collections), Test strategy; workflows-schedules spec; architecture: decisions 15, 41, 56, 75, 82
-- **Function:** The list gives the webhooks of each workflow that the OpenCelium user can see, or of 1 workflow. A read and the list show the last run, and the count of the refused calls with the last reason.
-- **Tests:** `WebhookListIntegrationTest`, `WebhookListAllIntegrationTest`, `WebhookLastRunIntegrationTest`, `WebhookRefusedIntegrationTest` (full application)
-- **Hand test:**
-  1. Make 2 webhooks for a workflow and 1 for another workflow.
-  2. Send a call to the first webhook, and then a call without its expected parameter.
-  3. Switch the webhook off, and send 1 call with the correct access key and 1 with an incorrect one.
-  4. Read the list as an OpenCelium user with `view` on the first workflow, and with `all=true` as the admin.
-  5. The lists have 2 and 3 webhooks. The first webhook shows its last run and 2 refused calls.
-- **Size:** approximately 350 lines
-- **Depends on:** task 5
-- **Status:** open
+- **Criteria:** WWH-01 for the list, WWH-04, WWH-06 and WWH-07 for `refused`. **Status:** done

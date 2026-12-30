@@ -2,17 +2,21 @@ package io.opencelium.core.trigger.webhook;
 
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import io.opencelium.core.tenant.TenantDocument;
+import io.opencelium.core.trigger.shared.RefusedStarts;
 
+/// `refused` is null before the first refused call.
 @Document(WebhookDocument.COLLECTION)
 // The index is declared here, so that core makes it in the database of each tenant.
 @CompoundIndex(name = "tenantId_workflowKey", def = "{ tenantId: 1, workflowKey: 1 }")
 record WebhookDocument(@Id String id, String tenantId, String workflowKey, String name, boolean enabled, String callForm,
-		List<StoredParameter> parameters, String accessKeyHash) implements TenantDocument {
+		List<StoredParameter> parameters, String accessKeyHash, @Nullable RefusedStarts refused)
+		implements TenantDocument {
 
 	static final String COLLECTION = "webhooks";
 
@@ -29,6 +33,14 @@ record WebhookDocument(@Id String id, String tenantId, String workflowKey, Strin
 	static final String PARAMETERS = "parameters";
 
 	static final String ACCESS_KEY_HASH = "accessKeyHash";
+
+	private static final String REFUSED = "refused";
+
+	static final String REFUSED_COUNT = REFUSED + ".count";
+
+	static final String LAST_REFUSED_AT = REFUSED + ".lastAt";
+
+	static final String LAST_REFUSED_CODE = REFUSED + ".code";
 
 	/// A stored webhook that is older than the field `parameters` gives `null` for it.
 	WebhookDocument {
@@ -48,7 +60,8 @@ record WebhookDocument(@Id String id, String tenantId, String workflowKey, Strin
 		return new WebhookDocument(id, tenantId, workflowKey, change.name() == null ? name : change.name(),
 				change.enabled() == null ? enabled : change.enabled(),
 				change.callForm() == null ? callForm : change.callForm().text(),
-				change.parameters() == null ? parameters : StoredParameter.listOf(change.parameters()), accessKeyHash);
+				change.parameters() == null ? parameters : StoredParameter.listOf(change.parameters()), accessKeyHash,
+				refused);
 	}
 
 	/// Without the name and the hash: a log line can show the text of a record.
