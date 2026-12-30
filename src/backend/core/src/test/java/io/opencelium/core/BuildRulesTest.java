@@ -241,6 +241,9 @@ class BuildRulesTest {
 	/** The repository of the earliest next time of each tenant, which is data of the installation. */
 	private static final String SCHEDULE_TIMES = "io.opencelium.core.trigger.due.ScheduleTimesRepository";
 
+	/** The repository of the tenant of each webhook key, which is data of the installation. */
+	private static final String WEBHOOK_TENANTS = "io.opencelium.core.trigger.webhook.WebhookTenantsRepository";
+
 	/**
 	 * The classes outside the rule for the tenant documents: the tenant-document access itself, the MongoDB connection,
 	 * which reads no document, the classes of the data of the installation, which belongs to no tenant, and the 3
@@ -256,7 +259,7 @@ class BuildRulesTest {
 			// the data of the installation
 			"io.opencelium.core.settings.SettingsRepository", "io.opencelium.core.secrets.MongoSecretStorage",
 			"io.opencelium.core.secrets.keys.DekAccess", "io.opencelium.core.secrets.keys.JobMessageKeysLoader",
-			RUN_QUEUES, SCHEDULE_TIMES,
+			RUN_QUEUES, SCHEDULE_TIMES, WEBHOOK_TENANTS,
 			// the start checks of the root key and the signing-key loader
 			"io.opencelium.core.secrets.keys.WrappedDekRepository", "io.opencelium.core.secrets.keys.SigningKeyLoader",
 			// the setup wizard with its own MongoDB client, and the admin marker of the completion runner
@@ -660,13 +663,14 @@ class BuildRulesTest {
 	}
 
 	@Test
-	void tenantDocumentsOnlyThroughTheAccessNamesOnlyTheRepositoryOfTheScheduleTimesWhenTheCodeOfTheTriggersIsImported() {
-		assertThat(CORE.contain(SCHEDULE_TIMES)).as("the repository in the code of core").isTrue();
+	void tenantDocumentsOnlyThroughTheAccessNamesOnly2RepositoriesWhenTheCodeOfTheTriggersIsImported() {
+		assertThat(CORE.contain(SCHEDULE_TIMES)).as("the repository of the times in the code of core").isTrue();
+		assertThat(CORE.contain(WEBHOOK_TENANTS)).as("the repository of the webhook keys in the code of core").isTrue();
 		assertThat(CORE).filteredOn(type -> type.getPackageName().startsWith("io.opencelium.core.trigger"))
 			.filteredOn(NAMED)
 			.extracting(JavaClass::getName)
 			.as("the classes of the triggers outside the rule")
-			.containsExactly(SCHEDULE_TIMES);
+			.containsExactlyInAnyOrder(SCHEDULE_TIMES, WEBHOOK_TENANTS);
 	}
 
 	@Test

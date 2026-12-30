@@ -18,7 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. Only the first response shows the access key. The other requests give 200, 404, 403 and no document.
 - **Size:** approximately 550 lines. The stored webhook has no caller without the 2 endpoints.
 - **Depends on:** task 8 of the workflows-schedules feature, and the refactoring PR that moves the shared rules into `trigger.shared`
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): start a run with a call of a webhook
 - **Criteria:** WWH-04, WWH-05, WWH-06, WWH-07. The tests of `refused` are in task 6, and the test of the body limit is in task 3.
