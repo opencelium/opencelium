@@ -16,7 +16,7 @@ A waiting run stays in the run queue, and a failed run stays failed.
 - It holds the job message, the finished nodes and rounds, the values for later nodes, and the states that the run record does not have. For an open node with `retry` or `split`, it also holds the calculated values.
 - The engine deletes and overwrites the data of a run after the run record has the end state.
 - The data directory must be on a local disk and must stay after a restart. In a container, it must be a volume.
-- A second process with the same data directory stops at its start, and the error names the directory (assumption).
+- A second process with the same data directory stops at its start, and the error names the directory.
 
 **The continuation.** At its start, core reads the run record of each saved run. A run continues only if its run record shows an open run without a stop. If not, the engine sends nothing and deletes the data. Without a run record, it deletes the data only after the longest downtime. Without an answer of the database, the run waits.
 
@@ -24,8 +24,8 @@ A waiting run stays in the run queue, and a failed run stays failed.
 - An open condition or script starts again, because it has no effect in an external system.
 - A node without an open request starts again. A node with `split` continues with its next request.
 - The engine sends the authentication steps again, because the working file holds no value of them.
-- A list with pages starts again from its first page, because the engine saves no page (assumption). If its method is not `GET`, a list with 1 page or more counts as an open request.
-- A wait before a repeat keeps its end time, but it is not longer than its full length (assumption).
+- A list with pages starts again from its first page, because the engine saves no page. If its method is not `GET`, a list with 1 page or more counts as an open request.
+- A wait before a repeat keeps its end time, but it is not longer than its full length.
 - A run that did not start obeys its latest start time (workflows-run-start spec).
 - All saved runs continue together, also above `runs.max-parallel`.
 
@@ -45,10 +45,10 @@ The failed request has the reason `request-lost`, and all rules for `timeout` ap
 **The longest downtime.** The **downtime** is the time when a process does not run or cannot reach the database. After a downtime of more than `runs.max-downtime-hours`, the run fails with `downtime-too-long` and never continues. The default is 24 hours, because nobody can repair a server at night.
 
 - Core fails the run at its start, or another core instance does this at the end of the time.
-- When only the database does not answer, the run continues, and core writes the states later. The stop procedure fails the run with `database-lost` 5 minutes before the end of the longest downtime (assumption). Thus a failed run sends no new request.
+- When only the database does not answer, the run continues, and core writes the states later. The stop procedure fails the run with `database-lost` 5 minutes before the end of the longest downtime. Thus a failed run sends no new request.
 - The time without a process does not count for the longest run time.
 
-**The stop by an OpenCelium user.** A run in the stop procedure gets its end state after the start. A run with a stop also gets `stopped` when its downtime becomes longer than 5 minutes (assumption). If not, a lost process blocks its workflow for 24 hours.
+**The stop by an OpenCelium user.** A run in the stop procedure gets its end state after the start. A run with a stop also gets `stopped` when its downtime becomes longer than 5 minutes. If not, a lost process blocks its workflow for 24 hours.
 
 **The runs that cannot continue.** The run record keeps the finished nodes, and the data in the external systems stays.
 
@@ -61,11 +61,11 @@ The failed request has the reason `request-lost`, and all rules for `timeout` ap
 
 - A planned stop is no crash, also when the host ends the process too early. The same applies to a start that core stops itself, for example without a database. Each other end is a crash.
 - The release notes must name a changed format number.
-- Core deletes a damaged working file and starts with an empty one (assumption).
-- If the engine cannot write the working file, for example on a full disk, the stop procedure fails the open runs with `saved-data-not-usable`. The process then has no free place until it can write again, and the application log names the cause (assumption).
+- Core deletes a damaged working file and starts with an empty one.
+- If the engine cannot write the working file, for example on a full disk, the stop procedure fails the open runs with `saved-data-not-usable`. The process then has no free place until it can write again, and the application log names the cause.
 - The workflows-run and workflows-run-loop specs give `endedAt` and the state of each node that was `running`.
 
-**The run record.** The field `restarts` holds how many times the run continued (assumption).
+**The run record.** The field `restarts` holds how many times the run continued.
 
 **The settings.** They are installation settings, and a change applies to later turns only. Each value is 1 or more, without an upper limit.
 
