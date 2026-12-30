@@ -6,19 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(execution): give a node its own time limit
-- **Criteria:** WRT-09, WRT-02 for `timeoutSeconds`
-- **Read:** plan: Modules and packages, Interfaces and contracts (the messages, the job message), Test strategy (the limits); engine document: 5; architecture: 3.3, decisions 49, 53, 76, 78
-- **Function:** A node with a request ends a slow request at its own time limit, and the error names the field of the node. The PR corrects these specs for the time limit: workflows, workflows-request, workflows-run, workflows-run-errors, connectors, connectors-authentication and proxy.
-- **Tests:** `NodeTimeLimitRulesTest`, `NodeTimeLimitTest`, `RequestMessagesTest`, `RunPreparationTest` (unit); `RunTimeLimitIntegrationTest`, `WorkflowMakeIntegrationTest` (full application)
-- **Hand test:**
-  1. Start a test server that answers after 5 seconds, and make a connector for it.
-  2. Give an `operation` node the field `timeoutSeconds` with the value 2, and start the workflow.
-  3. Remove the field, and start the workflow again.
-  4. Save the node with `timeoutSeconds` 301.
-  5. The first run fails with `timeout`, the second run is `completed`, and the save gives 400.
-- **Size:** approximately 130 lines
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** WRT-09, WRT-02 for `timeoutSeconds`. **Status:** done
 
 ## Task 2: feat(execution): repeat a failed request of a node
 - **Criteria:** WRT-01, WRT-02 for `retry`, WRT-03, WRT-04, WRT-05, WRT-07

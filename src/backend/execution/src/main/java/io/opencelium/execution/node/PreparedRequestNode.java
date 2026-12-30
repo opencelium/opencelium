@@ -7,7 +7,7 @@ import io.opencelium.execution.request.PreparedRequest;
 import io.opencelium.execution.request.RequestLimits;
 
 public record PreparedRequestNode(String alias, String path, PreparedRequest request, FilledRequest filledRequest,
-		RequestLimits limits) implements PreparedNode {
+		RequestLimits limits, boolean hasOwnTimeLimit) implements PreparedNode {
 
 	@Override
 	public List<WorkflowReference> references() {

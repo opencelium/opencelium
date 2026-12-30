@@ -1,13 +1,16 @@
 package io.opencelium.execution.node;
 
+import java.time.Duration;
 import java.util.List;
+
+import org.jspecify.annotations.Nullable;
 
 import io.opencelium.execution.ocel.CalculationLimits;
 import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.reference.WorkflowReference;
 
 record PreparedOperationNode(String alias, String path, NodeFields fields, NodeConnector connector, PathLimits limits,
-		CalculationLimits calculationLimits, int maxPages) implements PreparedNode {
+		CalculationLimits calculationLimits, int maxPages, @Nullable Duration timeLimit) implements PreparedNode {
 
 	@Override
 	public List<WorkflowReference> references() {

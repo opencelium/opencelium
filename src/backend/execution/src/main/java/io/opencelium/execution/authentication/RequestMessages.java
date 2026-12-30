@@ -75,8 +75,10 @@ public final class RequestMessages {
 				+ adviceOf(reason, examineItems, EXAMINE_THE_REQUEST_OF_THE_NODE));
 	}
 
+	/** Names no connector, because a request node has none. */
 	public static String ofTimeLimitOfANode(String alias, int timeoutSeconds) {
-		throw new UnsupportedOperationException();
+		return cut(causeOf(RequestOutcome.Reason.TIMEOUT, ofTheNode(alias), null, RequestFacts.NONE, timeoutSeconds)
+				+ " Examine the host and the field timeoutSeconds of the node.");
 	}
 
 	public static String ofUnreadableResponse(String alias) {

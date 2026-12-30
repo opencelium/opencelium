@@ -108,6 +108,7 @@ final class WorkflowExamination {
 		// Only for their exceptions: a value that no save accepts is a defect and must fail the run.
 		node.onError();
 		node.concurrency();
+		node.timeLimit();
 		examineParts(node, PlacedText.allIn(type, node.path(), node.fields()), false);
 		if (isComplete()) {
 			return;

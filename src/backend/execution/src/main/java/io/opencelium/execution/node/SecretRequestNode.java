@@ -11,7 +11,8 @@ import io.opencelium.execution.request.RequestLimits;
  * node.
  */
 record SecretRequestNode(String alias, String path, List<Integer> round, NodeFields fields, FilledRequest filledRequest,
-		RequestLimits limits, RunValues values, CalculationLimits calculationLimits) implements FilledNode {
+		RequestLimits limits, boolean hasOwnTimeLimit, RunValues values, CalculationLimits calculationLimits)
+		implements FilledNode {
 
 	SecretRequestNode {
 		round = List.copyOf(round);

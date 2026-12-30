@@ -8,7 +8,6 @@ import java.util.Set;
 import io.opencelium.common.transport.ConnectorData;
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.RunLimits;
-import io.opencelium.common.workflow.NodeType;
 import io.opencelium.execution.node.NodeConnector;
 import io.opencelium.execution.node.NodeInput;
 import io.opencelium.execution.ocel.CalculationLimits;
@@ -58,10 +57,14 @@ final class NodeInputs {
 	}
 
 	NodeInput of(WorkflowNode node) {
-		return node.type() == NodeType.OPERATION
-				? new NodeInput(node.alias(), node.path(), node.fields(), pathLimits, calculationLimits,
-						message.limits().maxPages(), secretVariables, connectorOf(node))
-				: new NodeInput(node.alias(), node.path(), node.fields(), pathLimits, calculationLimits, secretVariables);
+		return switch (node.type()) {
+			case OPERATION -> new NodeInput(node.alias(), node.path(), node.fields(), pathLimits, calculationLimits,
+					message.limits().maxPages(), secretVariables, connectorOf(node), node.timeLimit());
+			case REQUEST -> new NodeInput(node.alias(), node.path(), node.fields(), pathLimits, calculationLimits, 1,
+					secretVariables, null, node.timeLimit());
+			case SCRIPT, IF, LOOP, PARALLEL ->
+				new NodeInput(node.alias(), node.path(), node.fields(), pathLimits, calculationLimits, secretVariables);
+		};
 	}
 
 	private NodeConnector connectorOf(WorkflowNode node) {

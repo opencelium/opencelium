@@ -176,7 +176,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 
 ## Out of scope
 - The LOOP node (workflows-run-loop spec).
-- The effect of `onError` (workflows-run-errors spec), `retry` and the time limit of a node.
+- The effect of `onError` (workflows-run-errors spec), and `retry`.
 - The limits of the runs and of their duration, the setting for the limit of the open nodes, and the second start.
 - The working files, and a run that continues after a restart.
 - The run log, the masking, the live view and the list of the runs.
