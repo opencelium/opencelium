@@ -238,7 +238,7 @@ The flow makes no graph. A save refuses a reference to a node that is not earlie
 
 1. No new node, no new round and no new script starts.
 2. The engine sends no new request. A request that waits for a free place does not go out. The same applies to the next page of a list, to the next try of a failed request and to the request after an authentication step.
-3. An open calculation, its wait for memory and the wait before a next try end.
+3. An open calculation, its wait for memory and the wait before a next try end. The wait of a next try for a free place ends too.
 4. An open request can end. If the engine stops a `POST` request, nobody knows if the other system received it. An open script can end too.
 5. The run gets the state `failed` or `stopped`. When the procedure prevents nothing, the run keeps the state of its usual end.
 
@@ -664,7 +664,7 @@ The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of 
 
 - Java does not take a virtual thread away from a calculation. Thus a calculation on a virtual thread gives the processor to the next thread, approximately each millisecond. It parks its thread for 1 nanosecond, and then it yields. A yield alone is not sufficient: when all processors are busy, the other threads continue to wait. A park alone is not sufficient: when there are more long calculations than processors, a new thread does not start.
 - Work that only calculates for a long time goes to the pool of platform threads.
-- The engine starts the branches, waits for all of them, and gives them 1 shared stop sign. Each branch reads the sign before it starts a node. The sign also compares the longest run time of the run with the clock. The stop procedure interrupts only a calculation and the wait before a next try, not an open request ([section 4](#4-the-flow)).
+- The engine starts the branches, waits for all of them, and gives them 1 shared stop sign. Each branch reads the sign before it starts a node. The sign also compares the longest run time of the run with the clock. The stop procedure interrupts only a calculation and the wait before a next try, not an open request ([section 4](#4-the-flow)). Nothing wakes a thread at the end of the longest run time. Thus a wait before a next try is not longer than the time that is left for the run.
 
 **The limits.** A limit of the load is a setting or a field of the workflow. The limits of the form of a value are fixed, for example the levels of a body (decision 69).
 

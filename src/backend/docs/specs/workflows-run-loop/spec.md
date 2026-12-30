@@ -54,7 +54,7 @@ The execution-data spec gives the values that a node reads in its round, and the
 | A failed request of a node without `continue` | The stop procedure fails the run. |
 | An incorrect node, or an error in a condition or in a script | The stop procedure fails the run, also when only 1 element is incorrect. |
 
-- In the stop procedure, no new round starts.
+- In the stop procedure, no new round starts. An execution in the wait before a repeat ends, and it counts as failed (workflows-run-retry spec).
 - An error in a round has the field `round`. It holds the number of the round of each LOOP around the node, from the outer LOOP to the inner LOOP, for example `[3, 1]`. An error in the list of an inner LOOP has only the numbers of the outer rounds.
 - The errors of the executions that continued have the order in which these executions ended, not the order of the list.
 
@@ -74,7 +74,7 @@ The execution-data spec gives the values that a node reads in its round, and the
 The names are assumptions (assumption). The run record has no entry for each round, because its size must not depend on the length of a list.
 
 - `rounds` of a LOOP node holds the number of its rounds and the number of the rounds that came to the end of `body`. The node does not have it until the engine knows the number of rounds (assumption).
-- `executions` of a node in a LOOP holds the number of its executions in each state. A node that waits for a free place, or that does not start, adds no execution. A node without an execution does not have the field (assumption).
+- `executions` of a node in a LOOP holds the number of its executions in each state. A node that waits for a free place before its first request, or that does not start, adds no execution. An execution in the wait before a repeat counts as running. A node without an execution does not have the field (assumption).
 - A LOOP in a LOOP has the 2 fields. Each of its executions has a state of the column "LOOP node", and `rounds` holds the sum of all executions (assumption).
 - `startedAt` of a node in a LOOP is the start of its first execution. `endedAt` is the end of its last one. The node does not have it while a LOOP around it is open (assumption).
 - A node in a LOOP has no `statusCode` and no `branch`, because each round can have another value. The error of a failed request holds its status code. The workflows-run-retry spec gives the field `repeats` of such a node.

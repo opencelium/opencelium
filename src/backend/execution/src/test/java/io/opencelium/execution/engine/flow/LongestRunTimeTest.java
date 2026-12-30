@@ -2,6 +2,7 @@ package io.opencelium.execution.engine.flow;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -39,6 +40,7 @@ import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine;
 import io.opencelium.execution.testsupport.fake.HeldThreads;
 import io.opencelium.execution.testsupport.fake.MovedClock;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
+import io.opencelium.execution.testsupport.fake.WaitingNode;
 import io.opencelium.execution.testsupport.fixture.CalculationFixture;
 import io.opencelium.execution.testsupport.fixture.FlowFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
@@ -48,6 +50,7 @@ import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
 import static io.opencelium.execution.testsupport.assertion.ReportedErrorAssertions.assertErrors;
 import static io.opencelium.execution.testsupport.fixture.FlowFixture.statusCode404;
+import static io.opencelium.execution.testsupport.fixture.FlowFixture.statusCode503;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -60,11 +63,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <li>The first reason gives the end state: the end of the time, an earlier error of a node, or an earlier stop by an
  * OpenCelium user. After an earlier reason, the end of the time is no error of the run.</li>
  * <li>When the end of the time prevents nothing, the run has the state of its usual end.</li>
+ * <li>A wait before the next try of a node ends with the time, and the node is failed with the error of its last try.</li>
  * </ul>
  * The time starts with the flow, so the wait of the run and the examination of its workflow do not count.
  * <p>
  * The clock moves only when a test moves it, to 1 second before or after the end of the time. In the tests of the flow, a
- * fake executes the nodes, and a node moves the clock while it is open.
+ * fake executes the nodes, and a node moves the clock while it is open. The 2 tests with a wait of
+ * the flow until the end of the time are exceptions. They have a longest run time of 1 second and of 5 milliseconds, and
+ * the wait uses the real time.
  */
 @Timeout(60)
 class LongestRunTimeTest {
@@ -314,6 +320,46 @@ class LongestRunTimeTest {
 		assertEquals(1, reports.ended().size(), "the number of the reports of the end");
 		RunEndReport end = reports.ended().getFirst();
 		assertRunTooLong(end.state(), end.errors());
+	}
+
+	/** In real time, because nothing wakes the flow when a clock of a test moves. The wait of the node is 300 seconds. */
+	@Test
+	void walkGivesRunTooLongAndTheErrorOfTheLastTryWhenTheLongestRunTimeOf1SecondEndsDuringAWait() throws Exception {
+		stop.stopAfter(new LongestRunTime(InstantSource.system(), Duration.ofSeconds(1)));
+		flow.nodes().withAWait("createCI_1", new WaitingNode("createCI_1", Duration.ofSeconds(300)));
+
+		assertRunTooLongAndTheErrorOfTheLastTry(flow.walk(List.of(new Step("createCI_1"), new Step("notify_1"))));
+	}
+
+	@Test
+	void walkStartsNoWaitWhenTheLongestRunTimeEndsDuringTheRequestBeforeIt() throws Exception {
+		limitTheRunTime();
+		flow.nodes()
+			.withAWait("createCI_1", new WaitingNode("createCI_1", Duration.ofSeconds(300))
+				.afterTheFirstTry(() -> clock.moveTo(AFTER_THE_END)));
+
+		assertRunTooLongAndTheErrorOfTheLastTry(flow.walk(List.of(new Step("createCI_1"), new Step("notify_1"))));
+	}
+
+	/**
+	 * The first 5 milliseconds of the wait end while the clock still shows the start. The number of looks must be higher
+	 * than the looks before this moment. Else the test also passes when the flow does not look at the clock again.
+	 */
+	@Test
+	void walkStartsNoNextTryWhenTheTimerOfTheWaitIsAheadOfTheClockAtTheEndOfTheLongestRunTime() throws Exception {
+		AtomicInteger looks = new AtomicInteger();
+		InstantSource behind = () -> looks.incrementAndGet() <= 30 ? START : AFTER_THE_END;
+		stop.stopAfter(new LongestRunTime(behind, Duration.ofMillis(5)));
+		flow.nodes().withAWait("createCI_1", new WaitingNode("createCI_1", Duration.ofSeconds(300)));
+
+		assertRunTooLongAndTheErrorOfTheLastTry(flow.walk(List.of(new Step("createCI_1"), new Step("notify_1"))));
+	}
+
+	private void assertRunTooLongAndTheErrorOfTheLastTry(FlowEnd end) {
+		assertEquals(RunEndState.FAILED, end.state());
+		assertEquals(List.of("run-too-long", "status-code"), end.errors().stream().map(ReportedError::code).toList());
+		assertEquals(statusCode503("createCI_1"), end.errors().getLast());
+		assertEquals(List.of("node-started createCI_1", "node-ended createCI_1 failed 503"), flow.steps());
 	}
 
 	/** The flow starts at the current time of the clock. */

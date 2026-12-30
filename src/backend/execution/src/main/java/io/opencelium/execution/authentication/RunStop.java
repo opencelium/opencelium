@@ -41,8 +41,8 @@ public final class RunStop {
 			calculating.forEach(Thread::interrupt);
 		}
 		catch (RuntimeException | Error noMemory) {
-			// No exception, because a full memory can be the reason of the stop. A calculation without its interrupt
-			// comes to its own end, and its node then sees the stop.
+			// No exception, because a full memory can be the reason of the stop. A calculation or a wait without its
+			// interrupt comes to its own end, and its node then sees the stop.
 		}
 	}
 

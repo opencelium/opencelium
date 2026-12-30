@@ -12,19 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WRT-01, WRT-02 for `retry`, WRT-03, WRT-04, WRT-05, WRT-07. **Status:** done
 
 ## Task 3: feat(execution): end the wait of a node at a stop
-- **Criteria:** WRT-08
-- **Read:** plan: Interfaces and contracts (the wait before a next try), Test strategy (the places, the longest run time), Risks, decisions 2, 3, 6; engine document: 4, 13; architecture: 3.3, decision 72
-- **Function:** A stop and the end of the longest run time end a wait immediately, and a node in a wait gives its place to another node. The PR corrects architecture section 3.3 (the flow) and the workflows-run and workflows-run-loop specs.
-- **Tests:** `FlowWaitTest`, `OpenNodesTest`, `StopProcedureTest`, `LongestRunTimeTest`, `NodeRepeatStopTest` (unit); `RunRepeatStopIntegrationTest`, `RunShutdownIntegrationTest` (full application)
-- **Hand test:**
-  1. Start a node with `delaySeconds` 300 and a test server that gives 503, and stop the run.
-  2. Set `maxDurationSeconds` of the workflow to 60, and start it again.
-  3. Start a Parallel node with 20 such nodes and a branch with 1 correct `GET` node.
-  4. Run 1 is immediately `stopped`, and its node has the error of the status code 503.
-  5. Run 2 ends with `run-too-long`. In run 3, the `GET` node is `done` during the waits.
-- **Size:** approximately 220 lines
-- **Depends on:** task 2
-- **Status:** open
+- **Criteria:** WRT-08. **Status:** done
 
 ## Task 4: feat(execution): wait for the time of the header retry-after
 - **Criteria:** WRT-06

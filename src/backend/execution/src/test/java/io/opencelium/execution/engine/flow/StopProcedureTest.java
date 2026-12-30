@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
@@ -13,27 +14,33 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.If;
+import io.opencelium.common.workflow.OrderEntry.Loop;
 import io.opencelium.common.workflow.OrderEntry.Parallel;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.engine.ProcessStopReason;
 import io.opencelium.execution.testsupport.assertion.NodeAssertions;
 import io.opencelium.execution.testsupport.fake.RecordedLog;
+import io.opencelium.execution.testsupport.fake.WaitingNode;
 import io.opencelium.execution.testsupport.fixture.FlowFixture;
 import io.opencelium.execution.testsupport.fixture.StopPoint;
 
 import static io.opencelium.execution.testsupport.assertion.ReportedErrorAssertions.assertErrors;
 import static io.opencelium.execution.testsupport.fixture.FlowFixture.statusCode404;
+import static io.opencelium.execution.testsupport.fixture.FlowFixture.statusCode503;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * An error in 1 branch of a Parallel stops the full run:
@@ -46,6 +53,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <li>An internal error does the same, also when it occurs outside a node: in a report on the thread of a branch, or at the
  * start of this thread. The run ends in each case.</li>
  * <li>After the end of the process ended a run with an open node, a late fault of this node is no internal error.</li>
+ * <li>The wait of a node before its next try ends immediately, for each reason of the stop. The node is failed with the
+ * error of its last try, and the run counts as stopped before its usual end.</li>
  * </ul>
  * A fake executes the nodes and holds them until the test lets them end. After an error, a test waits for the end of the
  * thread of its branch, so the other branch goes on only after the engine knows the error.
@@ -63,6 +72,9 @@ class StopProcedureTest {
 					List.of(List.of(new Step("notify_1"), new Step("archive_1")),
 							List.of(new Step("closeTicket_1"), new Step("countTicket_1")))),
 			new Step("sendReport_1"));
+
+	/** Longer than each limit of a test, so only the stop can end the wait. */
+	private static final Duration LONG_WAIT = Duration.ofSeconds(300);
 
 	private final FlowFixture flow = new FlowFixture();
 
@@ -417,6 +429,114 @@ class StopProcedureTest {
 			flow.end();
 		}
 
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("stops")
+	void walkEndsTheWaitWithTheErrorOfTheLastTryAndStartsNoLaterNodeWhenTheRunStopsDuringIt(String reason,
+			Consumer<StopSign> stop, RunEndState state, List<String> codes) throws Exception {
+		WaitingNode node = waitingNode("createCI_1");
+		flow.start(List.of(new Step("createCI_1"), new Step("notify_1")));
+		node.awaitTheWait();
+
+		stop.accept(flow.stopSign());
+
+		FlowEnd end = flow.end();
+		assertEquals(state, end.state());
+		assertEquals(codes, end.errors().stream().map(ReportedError::code).toList());
+		assertEquals(statusCode503("createCI_1"), end.errors().getLast());
+		assertEquals(List.of("node-started createCI_1", "node-ended createCI_1 failed 503"), flow.steps());
+	}
+
+	static Stream<Arguments> stops() {
+		Consumer<StopSign> byTheUser = StopSign::stopByUser;
+		Consumer<StopSign> byTheEndOfTheProcess = stop -> stop.stopByProcess(ProcessStopReason.PROCESS_ENDED);
+		Consumer<StopSign> byTheLossOfTheDatabase = stop -> stop.stopByProcess(ProcessStopReason.DATABASE_LOST);
+		return Stream.of(arguments("an OpenCelium user", byTheUser, RunEndState.STOPPED, List.of("status-code")),
+				arguments("the end of the process", byTheEndOfTheProcess, RunEndState.FAILED,
+						List.of("process-ended", "status-code")),
+				arguments("the loss of the database", byTheLossOfTheDatabase, RunEndState.FAILED,
+						List.of("database-lost", "status-code")));
+	}
+
+	@Test
+	void walkEndsTheWaitWithTheErrorOfTheLastTryWhenANodeOfTheOtherBranchFails() throws Exception {
+		WaitingNode node = waitingNode("notify_1");
+		StopPoint failing = holdTheFailing("closeTicket_1");
+		flow.start(ORDER);
+		node.awaitTheWait();
+		flow.awaitOpen(failing);
+
+		failing.letItGoOn();
+
+		assertEquals(
+				new FlowEnd(RunEndState.FAILED, List.of(statusCode404("closeTicket_1"), statusCode503("notify_1"))),
+				flow.end());
+		// The failure stops the run before its own report, so each of the 2 reports can be the first one.
+		assertEquals(List.of("node-ended closeTicket_1 failed 404", "node-ended notify_1 failed 503"),
+				flow.stepsAfterTheOpenPoints().stream().sorted().toList());
+	}
+
+	/** After its failure, the node would continue, and no entry comes after it. So the run would be completed. */
+	@Test
+	void walkGivesStoppedWhenTheUserStopsTheRunDuringTheWaitOfTheLastNodeAndThisNodeContinuesAfterAFailure()
+			throws Exception {
+		WaitingNode node = waitingNode("createCI_1").withContinue();
+		flow.start(List.of(new Step("createCI_1")));
+		node.awaitTheWait();
+
+		flow.stopSign().stopByUser();
+
+		assertEquals(new FlowEnd(RunEndState.STOPPED, List.of(), List.of(statusCode503("createCI_1"))), flow.end());
+		assertEquals(List.of("node-started createCI_1", "node-ended createCI_1 failed 503"), flow.steps());
+	}
+
+	@Test
+	void walkEndsTheWaitInEachOpenRoundAndStopsTheLoopWhenTheUserStopsTheRun() throws Exception {
+		List<WaitingNode> nodes = IntStream.range(0, 3).mapToObj(_ -> new WaitingNode("createCI_1", LONG_WAIT)).toList();
+		for (int round = 0; round < 3; round++) {
+			flow.nodes().withAWait("createCI_1", List.of(round), nodes.get(round));
+		}
+		flow.loops().with("loop_1", 5, 3);
+		flow.start(List.of(new Loop("loop_1", List.of(new Step("createCI_1"))), new Step("sendReport_1")));
+		nodes.forEach(WaitingNode::awaitTheWait);
+
+		flow.stopSign().stopByUser();
+
+		FlowEnd end = flow.end();
+		assertEquals(RunEndState.STOPPED, end.state());
+		assertEquals(List.of("503 [0]", "503 [1]", "503 [2]"),
+				end.errors().stream().map(error -> error.statusCode() + " " + error.rounds()).sorted().toList());
+		assertEquals("node-ended loop_1 stopped null", flow.steps().getLast());
+		assertEquals(3, flow.steps().stream().filter(step -> step.startsWith("node-started createCI_1 ")).count(),
+				"the rounds that started");
+	}
+
+	/** An interrupt during the open request would let its node fail here. */
+	@Test
+	void walkEndsTheWaitAndLetsTheNextTryOfTheOtherBranchEndWhenTheUserStopsTheRun() throws Exception {
+		StopPoint openTry = new StopPoint();
+		flow.nodes()
+			.withAWait("closeTicket_1",
+					new WaitingNode("closeTicket_1", Duration.ofMillis(1)).inTheNextTry(openTry));
+		WaitingNode node = waitingNode("notify_1");
+		flow.start(ORDER);
+		node.awaitTheWait();
+		flow.awaitOpen(openTry);
+
+		flow.stopSign().stopByUser();
+		flow.awaitTheStep("node-ended notify_1 failed 503");
+		openTry.letItGoOn();
+
+		assertEquals(new FlowEnd(RunEndState.STOPPED, List.of(statusCode503("notify_1"))), flow.end());
+		assertEquals(List.of("node-ended notify_1 failed 503", "node-ended closeTicket_1 done 201"),
+				flow.stepsAfterTheOpenPoints());
+	}
+
+	private WaitingNode waitingNode(String alias) {
+		WaitingNode node = new WaitingNode(alias, LONG_WAIT);
+		flow.nodes().withAWait(alias, node);
+		return node;
 	}
 
 	/** Ends the run as the end of the process does, 30 seconds after its stop. */
