@@ -18,21 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** CGV-09. **Status:** done
 
 ## Task 4: feat(core): show not-tested after a new value of a global variable
-- **Criteria:** CGV-08
-- **Read:** plan: Approach, Interfaces and contracts (the published types, the collections), Test strategy, Risks, decision 3; architecture: 3.4, decisions 49, 54, 65, 69
-- **Function:** After a new value, the read and the list show `not-tested` for each connector with the global variable. The next connector test does its authentication steps again. The PR corrects architecture section 3.4 and these closed specs:
-  - connectors-test: the reset, and the sentence on a change during a test
-  - connectors-authentication: rule 5 of the connector session
-- **Tests:** `StoredTestTest`, `KeptSessionTest` (unit); `ConnectorNewValueIntegrationTest`, `ConnectorNewValueDuringTestIntegrationTest`, `ConnectorSessionNewValueIntegrationTest`, `RunNewValueIntegrationTest` (full application)
-- **Hand test:**
-  1. Make a connector with `{#global.deskTeam}` in a header, run the connector test, and read the connector.
-  2. Change only the `description` of the global variable, and read the connector.
-  3. Change its `value`, and read the connector and the list.
-  4. Start a workflow with the connector.
-  5. Steps 1 and 2 show `ok`, and step 3 shows `not-tested`. The run sends the new value.
-- **Size:** approximately 250 lines
-- **Depends on:** task 2
-- **Status:** in work
+- **Criteria:** CGV-08. **Status:** done
 
 ## Task 5: feat(core): use a secret global variable in a connector
 - **Criteria:** CGV-03, CGV-04. CGV-02, CGV-05 and CGV-06 for a secret global variable.

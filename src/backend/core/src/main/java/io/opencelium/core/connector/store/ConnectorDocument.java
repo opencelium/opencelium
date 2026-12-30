@@ -1,6 +1,7 @@
 package io.opencelium.core.connector.store;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -68,6 +69,8 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 	static final String REVISION = "revision";
 
 	static final String MOVE_MARK = "moveMark";
+
+	private static final String VALUE_IDS = "valueIds";
 
 	/** A stored connector that is older than a field gives {@code null} for it. */
 	@PersistenceCreator
@@ -163,7 +166,7 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 	}
 
 	record StoredTest(String status, Instant testedAt, String reason, Integer statusCode, String step, String message,
-			long invokerRevision) {
+			long invokerRevision, List<StoredValueId> valueIds) {
 
 		private static final String STATUS = "status";
 
@@ -179,53 +182,48 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 		private static final String INVOKER_REVISION = "invokerRevision";
 
-		static StoredTest of(TestResult result, long invokerRevision) {
-			return new StoredTest(result.status().text(), result.testedAt(),
-					result.reason() == null ? null : result.reason().text(), result.statusCode(), result.step(),
-					result.message(), invokerRevision);
+		StoredTest {
+			valueIds = valueIds == null ? List.of() : List.copyOf(valueIds);
 		}
 
 		static StoredTest of(TestResult result, long invokerRevision, Map<String, String> valueIds) {
-			throw new UnsupportedOperationException();
+			return new StoredTest(result.status().text(), result.testedAt(),
+					result.reason() == null ? null : result.reason().text(), result.statusCode(), result.step(),
+					result.message(), invokerRevision, StoredValueId.listOf(valueIds));
 		}
 
-		static TestResult resultOf(Object stored) {
-			if (!(stored instanceof Map<?, ?> fields)) {
+		static @Nullable StoredTest of(org.bson.Document fields) {
+			org.bson.Document test = fields.get(TEST, org.bson.Document.class);
+			if (test == null || !(test.get(INVOKER_REVISION) instanceof Number invokerRevision)) {
+				return null;
+			}
+			Integer statusCode = test.get(STATUS_CODE) instanceof Number code ? Integer.valueOf(code.intValue()) : null;
+			return new StoredTest(test.getString(STATUS), test.getDate(TESTED_AT).toInstant(), test.getString(REASON),
+					statusCode, test.getString(STEP), test.getString(MESSAGE), invokerRevision.longValue(),
+					StoredValueId.readFrom(test));
+		}
+
+		/** {@code currentInvokerRevision} is {@code null} when the invoker does not exist any more. */
+		TestResult resultFor(@Nullable Long currentInvokerRevision, Map<String, String> currentValueIds) {
+			if (currentInvokerRevision == null || currentInvokerRevision != invokerRevision
+					|| !valueIds.equals(StoredValueId.listOf(currentValueIds))) {
 				return TestResult.NOT_TESTED;
 			}
-			Instant testedAt = ((Date) fields.get(TESTED_AT)).toInstant();
-			String reason = (String) fields.get(REASON);
-			Integer statusCode = fields.get(STATUS_CODE) instanceof Number code ? Integer.valueOf(code.intValue())
-					: null;
-			return new TestResult(TestStatus.of((String) fields.get(STATUS)), testedAt,
-					reason == null ? null : TestReason.of(reason), statusCode, (String) fields.get(STEP),
-					(String) fields.get(MESSAGE));
-		}
-
-		static Long invokerRevisionOf(Object stored) {
-			return stored instanceof Map<?, ?> fields && fields.get(INVOKER_REVISION) instanceof Number revision
-					? Long.valueOf(revision.longValue()) : null;
-		}
-
-		TestResult toResult() {
 			return new TestResult(TestStatus.of(status), testedAt, reason == null ? null : TestReason.of(reason),
 					statusCode, step, message);
 		}
 
-		TestResult resultFor(@Nullable Long currentInvokerRevision, Map<String, String> currentValueIds) {
-			throw new UnsupportedOperationException();
-		}
-
 		@Override
 		public String toString() {
-			// Without the message: it can name a path, and the filter of a path can hold a credential.
+			// Without the value IDs, and without the message: it can name a path, and the filter of a path can hold a
+			// credential.
 			return "StoredTest[status=" + status + ", testedAt=" + testedAt + ", reason=" + reason
 					+ ", statusCode=" + statusCode + ", step=" + step + ", invokerRevision=" + invokerRevision + "]";
 		}
 
 	}
 
-	record StoredSession(long invokerRevision, List<StoredKept> values) {
+	record StoredSession(long invokerRevision, List<StoredValueId> valueIds, List<StoredKept> values) {
 
 		private static final String INVOKER_REVISION = "invokerRevision";
 
@@ -238,7 +236,13 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 		private static final String EXPIRES_AT = "expiresAt";
 
 		StoredSession {
+			valueIds = valueIds == null ? List.of() : List.copyOf(valueIds);
 			values = values == null ? List.of() : List.copyOf(values);
+		}
+
+		boolean isFor(long currentInvokerRevision, Map<String, String> currentValueIds) {
+			return invokerRevision == currentInvokerRevision
+					&& valueIds.equals(StoredValueId.listOf(currentValueIds));
 		}
 
 		/**
@@ -246,20 +250,26 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 		 * MongoDB also compares the order.
 		 */
 		org.bson.Document toDocument() {
-			return new org.bson.Document(INVOKER_REVISION, invokerRevision).append(VALUES,
+			org.bson.Document document = new org.bson.Document(INVOKER_REVISION, invokerRevision).append(VALUES,
 					values.stream()
 						.map(kept -> new org.bson.Document(ITEM, kept.item()).append(SECRET_ID, kept.secretId())
 							.append(EXPIRES_AT, Date.from(kept.expiresAt())))
 						.toList());
+			// Never an empty list: a stored connector session that is older than the field does not have it.
+			if (!valueIds.isEmpty()) {
+				document.append(VALUE_IDS, valueIds.stream().map(StoredValueId::toDocument).toList());
+			}
+			return document;
 		}
 
 		List<String> secretIds() {
 			return values.stream().map(StoredKept::secretId).toList();
 		}
 
-		static Map<String, Instant> validEnds(StoredSession session, Long invokerRevision, Instant now) {
+		static Map<String, Instant> validEnds(@Nullable StoredSession session, @Nullable Long invokerRevision,
+				Map<String, String> valueIds, Instant now) {
 			Map<String, Instant> ends = new LinkedHashMap<>();
-			if (session == null || invokerRevision == null || session.invokerRevision() != invokerRevision) {
+			if (session == null || invokerRevision == null || !session.isFor(invokerRevision, valueIds)) {
 				return ends;
 			}
 			for (StoredKept kept : session.values()) {
@@ -273,6 +283,43 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 		@Override
 		public String toString() {
 			return "StoredSession[values=" + values.size() + "]";
+		}
+
+	}
+
+	record StoredValueId(String name, String valueId) {
+
+		private static final String NAME = "name";
+
+		private static final String VALUE_ID = "valueId";
+
+		/**
+		 * Keeps an empty value ID: an older version of core replaced a value without a new value ID, so a stored form
+		 * without value IDs must not equal it. The order of the names makes 2 lists with the same value IDs equal.
+		 */
+		static List<StoredValueId> listOf(Map<String, String> valueIds) {
+			return valueIds.entrySet()
+				.stream()
+				.map(entry -> new StoredValueId(entry.getKey(), entry.getValue()))
+				.sorted(Comparator.comparing(StoredValueId::name))
+				.toList();
+		}
+
+		static List<StoredValueId> readFrom(org.bson.Document fields) {
+			return fields.getList(VALUE_IDS, org.bson.Document.class, List.of())
+				.stream()
+				.map(entry -> new StoredValueId(entry.getString(NAME), entry.getString(VALUE_ID)))
+				.toList();
+		}
+
+		org.bson.Document toDocument() {
+			return new org.bson.Document(NAME, name).append(VALUE_ID, valueId);
+		}
+
+		@Override
+		public String toString() {
+			// Without the name and the value ID: a log line can show this text.
+			return "StoredValueId[]";
 		}
 
 	}

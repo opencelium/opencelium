@@ -22,9 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.params.provider.Arguments.argumentSet;
 
 /**
- * The kept values of a connector session are valid when the invoker still has the revision number that it had when core
- * kept them, and until the end of their lifetime. The session decrypts the values of the valid items that the caller
- * names, and no other. Many items whose names have 1 hash code do not make this slow.
+ * The kept values of a connector session are valid while the invoker has the same revision number and each global
+ * variable the same value ID, until the end of their lifetime. The session decrypts only the values of the valid items
+ * that the caller names. Many items whose names have 1 hash code do not make this slow.
  */
 class KeptSessionTest {
 
@@ -35,17 +35,17 @@ class KeptSessionTest {
 	/** The items that the reader was called with, in the order of the calls. */
 	private final List<Set<String>> reads = new ArrayList<>();
 
-	private final KeptSession session = new KeptSession(INVOKER_REVISION,
+	private final KeptSession session = new KeptSession(INVOKER_REVISION, Map.of(),
 			Map.of("accessToken", NOW.plusSeconds(60), "sessionId", NOW.plusSeconds(3600), "endedToken",
 					NOW.minusSeconds(1), "endingNow", NOW),
 			items -> {
 				reads.add(items);
 				return Map.of("accessToken", "Token-1", "sessionId", "Session-1");
-			});
+			}, null);
 
 	@Test
 	void validValuesGivesTheValuesOfTheItemsWhoseLifetimeHasNotEndedWhenTheInvokerHasTheSameRevisionNumber() {
-		Map<String, String> values = session.validValues(INVOKER_REVISION,
+		Map<String, String> values = session.validValues(INVOKER_REVISION, Map.of(),
 				Set.of("accessToken", "sessionId", "endedToken", "endingNow", "otherToken"), NOW);
 
 		assertThat(values).containsOnlyKeys("accessToken", "sessionId");
@@ -54,7 +54,7 @@ class KeptSessionTest {
 
 	@Test
 	void validValuesGivesNoValueAndDecryptsNothingWhenTheInvokerHasAnotherRevisionNumber() {
-		Map<String, String> values = session.validValues(INVOKER_REVISION + 1, Set.of("accessToken"), NOW);
+		Map<String, String> values = session.validValues(INVOKER_REVISION + 1, Map.of(), Set.of("accessToken"), NOW);
 
 		assertThat(values).isEmpty();
 		assertThat(reads).as("the calls of the reader").isEmpty();
@@ -62,7 +62,8 @@ class KeptSessionTest {
 
 	@Test
 	void validValuesGivesNoValueAndDecryptsNothingWhenNoNamedItemIsValid() {
-		Map<String, String> values = session.validValues(INVOKER_REVISION, Set.of("endedToken", "endingNow"), NOW);
+		Map<String, String> values = session.validValues(INVOKER_REVISION, Map.of(), Set.of("endedToken", "endingNow"),
+				NOW);
 
 		assertThat(values).isEmpty();
 		assertThat(reads).as("the calls of the reader").isEmpty();
@@ -70,7 +71,7 @@ class KeptSessionTest {
 
 	@Test
 	void validValuesGivesNoValueWhenTheConnectorHasNoKeptValue() {
-		assertThat(KeptSession.NONE.validValues(INVOKER_REVISION, Set.of("accessToken"), NOW)).isEmpty();
+		assertThat(KeptSession.NONE.validValues(INVOKER_REVISION, Map.of(), Set.of("accessToken"), NOW)).isEmpty();
 	}
 
 	@Test
@@ -85,10 +86,10 @@ class KeptSessionTest {
 	}
 
 	@Test
-	void validValuesGivesTheValuesWhenNeitherTheSessionNorTheGlobalVariableHasAValueId() {
-		KeptSession withoutValueIds = sessionWith(Map.of());
+	void validValuesGivesTheValuesWhenTheGlobalVariableStillHasTheEmptyValueId() {
+		KeptSession withTheEmptyValueId = sessionWith(Map.of("deskTeam", ""));
 
-		assertThat(withoutValueIds.validValues(INVOKER_REVISION, Map.of("deskTeam", ""), Set.of("accessToken"), NOW))
+		assertThat(withTheEmptyValueId.validValues(INVOKER_REVISION, Map.of("deskTeam", ""), Set.of("accessToken"), NOW))
 			.isEqualTo(Map.of("accessToken", "Token-1"));
 	}
 
@@ -109,8 +110,10 @@ class KeptSessionTest {
 						Map.of("deskUrl", "id-3", "deskTeam", "id-2")),
 				argumentSet("a new value of the second global variable", atTheWrite, INVOKER_REVISION,
 						Map.of("deskUrl", "id-1", "deskTeam", "id-3")),
-				argumentSet("a new value after a write without a value ID", Map.of(), INVOKER_REVISION,
-						Map.of("deskTeam", "id-1")),
+				argumentSet("a new value after a write with the empty value ID", Map.of("deskTeam", ""),
+						INVOKER_REVISION, Map.of("deskTeam", "id-1")),
+				argumentSet("an older session, which cannot tell the value that it used", Map.of(), INVOKER_REVISION,
+						Map.of("deskTeam", "")),
 				argumentSet("a change of the invoker", atTheWrite, INVOKER_REVISION + 1, atTheWrite));
 	}
 
@@ -128,10 +131,10 @@ class KeptSessionTest {
 		Map<String, Instant> ends = HashCodes.textsWithOneHashCode(131_072)
 			.collect(Collectors.toMap(Function.identity(), name -> NOW.plusSeconds(60)));
 
-		assertTimeoutPreemptively(Duration.ofSeconds(5), () -> new KeptSession(INVOKER_REVISION, ends, items -> {
+		assertTimeoutPreemptively(Duration.ofSeconds(5), () -> new KeptSession(INVOKER_REVISION, Map.of(), ends, items -> {
 			reads.add(items);
 			return Map.of();
-		}).validValues(INVOKER_REVISION, ends.keySet(), NOW));
+		}, null).validValues(INVOKER_REVISION, Map.of(), ends.keySet(), NOW));
 
 		assertThat(reads).as("the items that the reader decrypts").containsExactly(ends.keySet());
 	}

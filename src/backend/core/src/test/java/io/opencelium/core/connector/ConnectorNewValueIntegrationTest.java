@@ -183,21 +183,19 @@ class ConnectorNewValueIntegrationTest {
 	}
 
 	@Test
-	void readAndListShowNotTestedOnlyForTheConnectorWithTheNewValueWhenTheStoredResultsHaveNoValueIds() {
+	void readAndListShowNotTestedOnlyForTheConnectorWithTheVariableWhenTheStoredResultsHaveNoValueIds() {
 		Made team = makeVariable("\"blue\"");
 		StoredGlobalVariables.removeTheValueId(mongo, team.key());
 		String withTheVariable = makeTestedConnector(owner, invoker, external.url(), referenceTo(team));
 		String withoutAReference = makeTestedConnector(owner, invoker, external.url(), WITHOUT_A_REFERENCE);
+
 		StoredConnectors.removeTheValueIds(mongo, withTheVariable);
 		StoredConnectors.removeTheValueIds(mongo, withoutAReference);
-		assertThat(resultInTheRead(withTheVariable)).as("the read before the new value").containsEntry("status", OK);
-
-		change(team, FIRST_ETAG, "{\"value\": \"red\"}");
 
 		assertThat(resultInTheRead(withoutAReference)).as("the read without a reference").containsEntry("status", OK);
 		assertThat(resultInTheList(withoutAReference)).as("the list without a reference").containsEntry("status", OK);
-		assertNotTested("the read with the new value", resultInTheRead(withTheVariable));
-		assertNotTested("the list with the new value", resultInTheList(withTheVariable));
+		assertNotTested("the read with the global variable", resultInTheRead(withTheVariable));
+		assertNotTested("the list with the global variable", resultInTheList(withTheVariable));
 	}
 
 	private static void assertNotTested(String description, Map<String, Object> result) {

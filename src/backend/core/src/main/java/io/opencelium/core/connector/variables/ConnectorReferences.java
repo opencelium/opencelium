@@ -1,5 +1,6 @@
 package io.opencelium.core.connector.variables;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,10 +45,18 @@ public final class ConnectorReferences {
 
 	/// `names` has the names in the document of the connector. The access level of the connector owner counts: the
 	/// sender of the test can have none on a global variable of the connector.
-	public FilledConnector fillForTest(String connectorOwner, Set<String> names, List<InvokerItem> items,
+	public FilledForTest fillForTest(String connectorOwner, Set<String> names, List<InvokerItem> items,
 			Map<String, String> texts) {
-		return FilledConnector.of(items, texts,
-				variables.findForOwners(Map.of(connectorOwner, names), _ -> true).get(connectorOwner));
+		Map<String, ConnectorGlobalVariable> found = variables
+			.findForOwners(Map.of(connectorOwner, names), _ -> true)
+			.get(connectorOwner);
+		Map<String, String> valueIds = new HashMap<>();
+		found.forEach((name, answer) -> valueIds.put(name, valueIdOf(answer)));
+		return new FilledForTest(FilledConnector.of(items, texts, found), valueIds);
+	}
+
+	public Map<String, String> valueIdsWithoutAccessLevel(Set<String> names) {
+		return variables.valueIdsWithoutAccessLevel(names);
 	}
 
 	/// `keeps` counts each text in the limit of the run, because the result holds it until each connector is filled.
@@ -58,6 +67,14 @@ public final class ConnectorReferences {
 	public FilledConnector fillForRun(ReferenceValues values, String connectorOwner, List<InvokerItem> items,
 			Map<String, String> texts, long maxCharacters) {
 		return FilledConnector.of(items, texts, values.of(connectorOwner), maxCharacters);
+	}
+
+	private static String valueIdOf(ConnectorGlobalVariable answer) {
+		return switch (answer) {
+			case ConnectorGlobalVariable.Text(_, String valueId) -> valueId;
+			case ConnectorGlobalVariable.Secret(String valueId) -> valueId;
+			case ConnectorGlobalVariable.AboveLimit _, ConnectorGlobalVariable.NotUsable _ -> "";
+		};
 	}
 
 	private static Set<String> namesToFill(List<ItemText> itemTexts) {

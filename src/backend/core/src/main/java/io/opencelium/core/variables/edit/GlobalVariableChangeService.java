@@ -73,14 +73,16 @@ final class GlobalVariableChangeService {
 		if (body.fields().isEmpty()) {
 			return new ChangeResult.Refused(GlobalVariableError.INVALID_BODY);
 		}
-		return switch (new ChangeBody(body).examine(current)) {
+		ChangeBody change = new ChangeBody(body);
+		return switch (change.examine(current)) {
 			case ChangeBody.Examined.Refused refused -> new ChangeResult.Invalid(refused.errors());
-			case ChangeBody.Examined.Accepted accepted -> examineUsesAndKeep(sender, current, accepted);
+			case ChangeBody.Examined.Accepted accepted ->
+				examineUsesAndKeep(sender, current, accepted, change.givesValue());
 		};
 	}
 
 	private ChangeResult examineUsesAndKeep(UserPrincipal sender, GlobalVariableView current,
-			ChangeBody.Examined.Accepted accepted) {
+			ChangeBody.Examined.Accepted accepted, boolean givesValue) {
 		if (!workflowAccess.keysWithoutAccess(sender, newWorkflowKeys(current, accepted)).isEmpty()) {
 			return new ChangeResult.Refused(GlobalVariableError.WORKFLOW_NOT_FOUND);
 		}
@@ -88,7 +90,7 @@ final class GlobalVariableChangeService {
 		if (!broken.isEmpty()) {
 			return new ChangeResult.InUse(broken);
 		}
-		return keep(sender, current, accepted);
+		return keep(sender, current, accepted, givesValue);
 	}
 
 	/**
@@ -118,11 +120,11 @@ final class GlobalVariableChangeService {
 	}
 
 	private ChangeResult keep(UserPrincipal sender, GlobalVariableView current,
-			ChangeBody.Examined.Accepted accepted) {
+			ChangeBody.Examined.Accepted accepted, boolean givesValue) {
 		GlobalVariableFields fields = new GlobalVariableFields(accepted.name(), accepted.value(),
 				accepted.description(), accepted.workflows(), accepted.secret(), accepted.addresses());
 		// The update examines the access and the revision number again, because an HTTP client can hold back its body.
-		return switch (variables.update(sender, current.key(), current.revision(), fields)) {
+		return switch (variables.update(sender, current.key(), current.revision(), fields, givesValue)) {
 			case UpdateResult.Updated updated -> new ChangeResult.Changed(updated.variable());
 			case UpdateResult.NameInUse _ -> new ChangeResult.Refused(GlobalVariableError.NAME_IN_USE);
 			case UpdateResult.NotFound _ -> new ChangeResult.Refused(GlobalVariableError.NOT_FOUND);

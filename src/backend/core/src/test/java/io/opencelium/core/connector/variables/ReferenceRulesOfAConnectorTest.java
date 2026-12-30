@@ -40,10 +40,10 @@ class ReferenceRulesOfAConnectorTest {
 	private static final String TEXT_LIKE_A_REFERENCE = "{#global.host} {#global.desk.$.url} {url} \\{label} {##";
 
 	private static final Map<String, ConnectorGlobalVariable> USABLE = Map.of("deskUrl",
-			new ConnectorGlobalVariable.Text("https://desk.example.com"), "host",
-			new ConnectorGlobalVariable.Text("desk.example.org"), "port", new ConnectorGlobalVariable.Text("8443"),
-			"confusing", new ConnectorGlobalVariable.Text(TEXT_LIKE_A_REFERENCE), "deskApiKey",
-			new ConnectorGlobalVariable.Secret());
+			new ConnectorGlobalVariable.Text("https://desk.example.com", ""), "host",
+			new ConnectorGlobalVariable.Text("desk.example.org", ""), "port", new ConnectorGlobalVariable.Text("8443", ""),
+			"confusing", new ConnectorGlobalVariable.Text(TEXT_LIKE_A_REFERENCE, ""), "deskApiKey",
+			new ConnectorGlobalVariable.Secret(""));
 
 	private final ConnectorGlobalVariables variables = mock(ConnectorGlobalVariables.class);
 
@@ -153,7 +153,7 @@ class ReferenceRulesOfAConnectorTest {
 	/// The value of a global variable can be private, and a log line can show the text of a record.
 	@Test
 	void toStringShowsNoValueWhenAResultHasOne() {
-		assertThat(new ConnectorGlobalVariable.Text("private-value").toString()).doesNotContain("private-value");
+		assertThat(new ConnectorGlobalVariable.Text("private-value", "").toString()).doesNotContain("private-value");
 		assertThat(new FillResult.Filled(Map.of("url", "private-value")).toString())
 			.doesNotContain("private-value");
 		assertThat(new TextsAfterRequest(Map.of("apiKey", "private-value"), Set.of()).toString())

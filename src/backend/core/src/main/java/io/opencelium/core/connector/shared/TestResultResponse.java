@@ -15,9 +15,10 @@ public record TestResultResponse(@Schema(description = STATUS_DESCRIPTION) Strin
 
 	public static final String STATUS_DESCRIPTION = "The status of the connector: not-tested (no test result, or the"
 			+ " values, the proxy, the time limit, the TLS certificate check or the invoker changed after the last"
-			+ " test), ok (a 2XX status code and no error condition), auth-failed (the status code 401 or 403 of the"
-			+ " test request or of an authentication step, or an error condition or no value of an authentication"
-			+ " step) or down (each other case).";
+			+ " test, or a global variable that the connector uses got a new value after it), ok (a 2XX status code and"
+			+ " no error condition), auth-failed (the status code 401 or 403 of the test request or of an"
+			+ " authentication step, or an error condition or no value of an authentication step) or down (each other"
+			+ " case).";
 
 	public static final String TESTED_AT_DESCRIPTION = "The time of the test in ISO 8601 and in UTC, for example"
 			+ " 2026-12-16T08:30:00Z; null for not-tested.";

@@ -207,8 +207,9 @@ class ConnectorController {
 					+ " admin.") String access,
 			@Schema(description = "The result of the last test of the connector: not-tested with null in each other"
 					+ " field for a connector without a test result, and after a change of the values, of the proxy, of"
-					+ " the time limit, of the TLS certificate check or of the invoker. A change of the name or of the"
-					+ " description keeps the result.") TestResultResponse test) {
+					+ " the time limit, of the TLS certificate check or of the invoker, and after a new value of a global"
+					+ " variable that the connector uses. A change of the name or of the description keeps the"
+					+ " result.") TestResultResponse test) {
 
 		static ListItem of(ConnectorListItem item) {
 			return new ListItem(item.key(), item.name(), item.description(), item.invoker(), item.owner(),

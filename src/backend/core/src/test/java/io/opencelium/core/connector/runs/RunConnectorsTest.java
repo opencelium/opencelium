@@ -184,7 +184,7 @@ class RunConnectorsTest {
 		given(globalVariables.findForOwners(any(), any())).willAnswer(call -> {
 			String value = "x".repeat(20_000);
 			boolean kept = call.<Predicate<String>>getArgument(1).test(value);
-			ConnectorGlobalVariable answer = kept ? new ConnectorGlobalVariable.Text(value)
+			ConnectorGlobalVariable answer = kept ? new ConnectorGlobalVariable.Text(value, "")
 					: new ConnectorGlobalVariable.AboveLimit();
 			return Map.of("anna", Map.of("long", answer, "gone", new ConnectorGlobalVariable.NotUsable()));
 		});

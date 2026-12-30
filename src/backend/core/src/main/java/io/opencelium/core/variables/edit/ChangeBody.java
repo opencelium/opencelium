@@ -34,6 +34,11 @@ record ChangeBody(GlobalVariableBody body) {
 				: new Examined.Refused(errors);
 	}
 
+	/** Also for a value that equals the stored one: each write of a value makes the results of the connectors old. */
+	boolean givesValue() {
+		return body.fields().containsKey(FieldRules.VALUE);
+	}
+
 	private List<String> addressesAfter(GlobalVariableView current, boolean secret, List<FieldError> errors) {
 		Map<String, Object> fields = body.fields();
 		if (fields.containsKey(FieldRules.ADDRESSES)) {
@@ -46,7 +51,7 @@ record ChangeBody(GlobalVariableBody body) {
 	private Object valueAfter(GlobalVariableView current, boolean secret, List<String> addresses,
 			List<FieldError> errors) {
 		Map<String, Object> fields = body.fields();
-		if (fields.containsKey(FieldRules.VALUE)) {
+		if (givesValue()) {
 			Object value = fields.get(FieldRules.VALUE);
 			if (current.secret() && FieldRules.SECRET_MASK.equals(value)) {
 				// The text of a read, sent back: it must not replace the secret, also when the body sets secret to

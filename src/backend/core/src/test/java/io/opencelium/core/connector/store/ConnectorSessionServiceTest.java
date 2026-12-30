@@ -83,10 +83,11 @@ class ConnectorSessionServiceTest {
 		updatesMatch(true);
 		Instant end = NOW.plusSeconds(3600);
 
-		Optional<WrittenSession> written = service.keep(SENDER, tested(), INVOKER_REVISION,
+		Optional<WrittenSession> written = service.keep(SENDER, tested(), INVOKER_REVISION, Map.of(),
 				Map.of("accessToken", new KeptValue("Token-1", end)));
 
-		StoredSession expected = new StoredSession(INVOKER_REVISION, List.of(new StoredKept("accessToken", "secret-1", end)));
+		StoredSession expected = new StoredSession(INVOKER_REVISION, List.of(),
+				List.of(new StoredKept("accessToken", "secret-1", end)));
 		assertThat(written).hasValueSatisfying(session -> assertThat(session.session()).isEqualTo(expected));
 		verify(connectors).updateSession(SENDER.userId(), KEY, REVISION, null, expected.toDocument());
 		assertThat(secrets.writes).as("the writes in their order").containsExactly("store:secret-1", UPDATE);
@@ -101,7 +102,7 @@ class ConnectorSessionServiceTest {
 	@Test
 	void keepKeepsTheValidValuesThatItDoesNotReplaceAndDeletesTheReplacedAndTheEndedSecretsAfterTheUpdate() {
 		Instant sessionEnd = NOW.plusSeconds(7200);
-		StoredSession stored = new StoredSession(INVOKER_REVISION,
+		StoredSession stored = new StoredSession(INVOKER_REVISION, List.of(),
 				List.of(new StoredKept("accessToken", "old-token", NOW.plusSeconds(10)),
 						new StoredKept("sessionId", "old-session", sessionEnd),
 						new StoredKept("endedToken", "old-ended", NOW.minusSeconds(1))));
@@ -109,10 +110,10 @@ class ConnectorSessionServiceTest {
 		updatesMatch(true);
 		Instant end = NOW.plusSeconds(3600);
 
-		Optional<WrittenSession> written = service.keep(SENDER, tested(), INVOKER_REVISION,
+		Optional<WrittenSession> written = service.keep(SENDER, tested(), INVOKER_REVISION, Map.of(),
 				Map.of("accessToken", new KeptValue("Token-2", end)));
 
-		StoredSession expectedAfter = new StoredSession(INVOKER_REVISION, List.of(
+		StoredSession expectedAfter = new StoredSession(INVOKER_REVISION, List.of(), List.of(
 				new StoredKept("sessionId", "old-session", sessionEnd), new StoredKept("accessToken", "secret-1", end)));
 		assertThat(written).hasValueSatisfying(session -> assertThat(session.session()).isEqualTo(expectedAfter));
 		verify(connectors).updateSession(SENDER.userId(), KEY, REVISION, stored.toDocument(), expectedAfter.toDocument());
@@ -122,16 +123,17 @@ class ConnectorSessionServiceTest {
 
 	@Test
 	void keepReplacesAConnectorSessionOfAnotherInvokerRevisionAsAWholeAndDeletesItsSecrets() {
-		StoredSession stored = new StoredSession(INVOKER_REVISION - 1,
+		StoredSession stored = new StoredSession(INVOKER_REVISION - 1, List.of(),
 				List.of(new StoredKept("sessionId", "old-session", NOW.plusSeconds(7200))));
 		aStoredConnector(stored);
 		updatesMatch(true);
 		Instant end = NOW.plusSeconds(60);
 
-		Optional<WrittenSession> written = service.keep(SENDER, tested(), INVOKER_REVISION,
+		Optional<WrittenSession> written = service.keep(SENDER, tested(), INVOKER_REVISION, Map.of(),
 				Map.of("accessToken", new KeptValue("Token-1", end)));
 
-		StoredSession expectedAfter = new StoredSession(INVOKER_REVISION, List.of(new StoredKept("accessToken", "secret-1", end)));
+		StoredSession expectedAfter = new StoredSession(INVOKER_REVISION, List.of(),
+				List.of(new StoredKept("accessToken", "secret-1", end)));
 		assertThat(written).hasValueSatisfying(session -> assertThat(session.session()).isEqualTo(expectedAfter));
 		verify(connectors).updateSession(SENDER.userId(), KEY, REVISION, stored.toDocument(), expectedAfter.toDocument());
 		assertThat(secrets.writes).containsExactly("store:secret-1", UPDATE, "delete:old-session");
@@ -140,11 +142,11 @@ class ConnectorSessionServiceTest {
 	/** Another write of the connector session came first: the stored session is not the one that this write read. */
 	@Test
 	void keepDeletesOnlyItsNewSecretsAndGivesNothingWhenTheUpdateMatchesNothing() {
-		aStoredConnector(new StoredSession(INVOKER_REVISION,
+		aStoredConnector(new StoredSession(INVOKER_REVISION, List.of(),
 				List.of(new StoredKept("accessToken", "old-token", NOW.plusSeconds(10)))));
 		updatesMatch(false);
 
-		Optional<WrittenSession> written = service.keep(SENDER, tested(), INVOKER_REVISION,
+		Optional<WrittenSession> written = service.keep(SENDER, tested(), INVOKER_REVISION, Map.of(),
 				Map.of("accessToken", new KeptValue("Token-2", NOW.plusSeconds(3600))));
 
 		assertThat(written).isEmpty();
@@ -158,7 +160,7 @@ class ConnectorSessionServiceTest {
 		given(connectors.findWithAccessByKey(SENDER.userId(), KEY))
 			.willReturn(Optional.of(document(null, REVISION + 1)));
 
-		Optional<WrittenSession> written = service.keep(SENDER, tested(), INVOKER_REVISION,
+		Optional<WrittenSession> written = service.keep(SENDER, tested(), INVOKER_REVISION, Map.of(),
 				Map.of("accessToken", new KeptValue("Token-1", NOW.plusSeconds(60))));
 
 		assertThat(written).isEmpty();
@@ -170,7 +172,7 @@ class ConnectorSessionServiceTest {
 	void keepWritesNothingWhenNoConnectorIsFound() {
 		given(connectors.findWithAccessByKey(SENDER.userId(), KEY)).willReturn(Optional.empty());
 
-		Optional<WrittenSession> written = service.keep(SENDER, tested(), INVOKER_REVISION,
+		Optional<WrittenSession> written = service.keep(SENDER, tested(), INVOKER_REVISION, Map.of(),
 				Map.of("accessToken", new KeptValue("Token-1", NOW.plusSeconds(60))));
 
 		assertThat(written).isEmpty();
@@ -183,7 +185,7 @@ class ConnectorSessionServiceTest {
 		willThrow(new DataAccessResourceFailureException("the connection broke")).given(connectors)
 			.updateSession(any(), any(), anyLong(), any(), any());
 
-		assertThatThrownBy(() -> service.keep(SENDER, tested(), INVOKER_REVISION,
+		assertThatThrownBy(() -> service.keep(SENDER, tested(), INVOKER_REVISION, Map.of(),
 				Map.of("accessToken", new KeptValue("Token-1", NOW.plusSeconds(60)))))
 			.isExactlyInstanceOf(DataAccessResourceFailureException.class);
 
@@ -196,7 +198,7 @@ class ConnectorSessionServiceTest {
 		secrets.failingStore = 2;
 		Instant end = NOW.plusSeconds(60);
 
-		assertThatThrownBy(() -> service.keep(SENDER, tested(), INVOKER_REVISION,
+		assertThatThrownBy(() -> service.keep(SENDER, tested(), INVOKER_REVISION, Map.of(),
 				Map.of("accessToken", new KeptValue("Token-1", end), "sessionId", new KeptValue("Session-1", end))))
 			.isExactlyInstanceOf(IllegalStateException.class);
 
@@ -209,7 +211,7 @@ class ConnectorSessionServiceTest {
 		aStoredConnector(null);
 		updatesMatch(true);
 
-		service.keep(SENDER, tested(), INVOKER_REVISION,
+		service.keep(SENDER, tested(), INVOKER_REVISION, Map.of(),
 				Map.of("accessToken", new KeptValue("Token-1", NOW.plusSeconds(60))));
 
 		assertThat(secrets.plaintexts).as("the bytes that the service gave to the secret storage")
@@ -219,12 +221,12 @@ class ConnectorSessionServiceTest {
 
 	@Test
 	void keepStaysCompleteWhenTheDeleteOfAnOldSecretFails() {
-		aStoredConnector(new StoredSession(INVOKER_REVISION,
+		aStoredConnector(new StoredSession(INVOKER_REVISION, List.of(),
 				List.of(new StoredKept("accessToken", "old-token", NOW.plusSeconds(10)))));
 		updatesMatch(true);
 		secrets.failingDelete = "old-token";
 
-		Optional<WrittenSession> written = service.keep(SENDER, tested(), INVOKER_REVISION,
+		Optional<WrittenSession> written = service.keep(SENDER, tested(), INVOKER_REVISION, Map.of(),
 				Map.of("accessToken", new KeptValue("Token-2", NOW.plusSeconds(3600))));
 
 		assertThat(written).as("the write is complete").isPresent();
@@ -233,7 +235,7 @@ class ConnectorSessionServiceTest {
 
 	@Test
 	void endRemovesTheStoredSessionOfTheWriteAndDeletesItsSecretsWhenItIsStillTheStoredOne() {
-		StoredSession session = new StoredSession(INVOKER_REVISION, List.of(
+		StoredSession session = new StoredSession(INVOKER_REVISION, List.of(), List.of(
 				new StoredKept("sessionId", "kept-session", NOW.plusSeconds(7200)),
 				new StoredKept("accessToken", "kept-token", NOW.plusSeconds(60))));
 		given(connectors.unsetSession(SENDER.userId(), KEY, session.toDocument())).willReturn(true);
@@ -246,7 +248,7 @@ class ConnectorSessionServiceTest {
 
 	@Test
 	void endDeletesNoSecretWhenTheStoredSessionIsAnotherOne() {
-		StoredSession session = new StoredSession(INVOKER_REVISION,
+		StoredSession session = new StoredSession(INVOKER_REVISION, List.of(),
 				List.of(new StoredKept("accessToken", "kept-token", NOW.plusSeconds(60))));
 		given(connectors.unsetSession(eq(SENDER.userId()), eq(KEY), any(Document.class))).willReturn(false);
 
@@ -263,7 +265,7 @@ class ConnectorSessionServiceTest {
 	 */
 	@Test
 	void readSessionGivesTheStoredSessionWithItsValidValuesAndItsEndTokenWhenTheRevisionIsTheOneThatTheTestRead() {
-		StoredSession stored = new StoredSession(INVOKER_REVISION,
+		StoredSession stored = new StoredSession(INVOKER_REVISION, List.of(),
 				List.of(new StoredKept("accessToken", "kept-token", NOW.plusSeconds(60)),
 						new StoredKept("endedToken", "kept-ended", NOW.minusSeconds(1))));
 		secrets.kept.put("kept-token", "Token-1");
@@ -274,7 +276,7 @@ class ConnectorSessionServiceTest {
 		Optional<KeptSession> read = service.readSession(SENDER, tested());
 
 		assertThat(read).isPresent();
-		assertThat(read.get().validValues(INVOKER_REVISION, Set.of("accessToken", "endedToken"), NOW))
+		assertThat(read.get().validValues(INVOKER_REVISION, Map.of(), Set.of("accessToken", "endedToken"), NOW))
 			.as("the valid values")
 			.isEqualTo(Map.of("accessToken", "Token-1"));
 		assertThat(secrets.writes).as("the reads of the secret storage").containsExactly("read:kept-token");
@@ -290,7 +292,7 @@ class ConnectorSessionServiceTest {
 	@ValueSource(ints = { 5, 6 })
 	void validValuesGivesTheKeptValuesOnlyWhenTheyHave1048576CharactersOrLessTogether(int length) {
 		aStoredConnectorWithExecute(
-				new StoredSession(INVOKER_REVISION,
+				new StoredSession(INVOKER_REVISION, List.of(),
 						List.of(new StoredKept("accessToken", "kept-token", NOW.plusSeconds(60)),
 								new StoredKept("sessionId", "kept-session", NOW.plusSeconds(60)))),
 				REVISION);
@@ -299,7 +301,7 @@ class ConnectorSessionServiceTest {
 
 		Map<String, String> values = service.readSession(SENDER, tested())
 			.orElseThrow()
-			.validValues(INVOKER_REVISION, Set.of("accessToken", "sessionId"), NOW);
+			.validValues(INVOKER_REVISION, Map.of(), Set.of("accessToken", "sessionId"), NOW);
 
 		assertThat(values.keySet()).isEqualTo(length == 5 ? Set.of("accessToken", "sessionId") : Set.of());
 	}
@@ -308,7 +310,7 @@ class ConnectorSessionServiceTest {
 	@Test
 	void validValuesDecryptsNoFurtherValueWhenTheKeptValuesAreAboveTheLimit() {
 		aStoredConnectorWithExecute(
-				new StoredSession(INVOKER_REVISION,
+				new StoredSession(INVOKER_REVISION, List.of(),
 						List.of(new StoredKept("accessToken", "kept-token", NOW.plusSeconds(60)),
 								new StoredKept("sessionId", "kept-session", NOW.plusSeconds(60)),
 								new StoredKept("adminToken", "kept-admin", NOW.plusSeconds(60)))),
@@ -319,7 +321,7 @@ class ConnectorSessionServiceTest {
 
 		service.readSession(SENDER, tested())
 			.orElseThrow()
-			.validValues(INVOKER_REVISION, Set.of("accessToken", "sessionId", "adminToken"), NOW);
+			.validValues(INVOKER_REVISION, Map.of(), Set.of("accessToken", "sessionId", "adminToken"), NOW);
 
 		assertThat(secrets.writes).as("the reads of the secret storage")
 			.containsExactly("read:kept-token", "read:kept-session");
@@ -332,13 +334,13 @@ class ConnectorSessionServiceTest {
 		Optional<KeptSession> read = service.readSession(SENDER, tested());
 
 		assertThat(read).isPresent();
-		assertThat(read.get().validValues(INVOKER_REVISION, Set.of("accessToken"), NOW)).isEmpty();
+		assertThat(read.get().validValues(INVOKER_REVISION, Map.of(), Set.of("accessToken"), NOW)).isEmpty();
 		assertThat(read.get().endToken()).isEmpty();
 	}
 
 	@Test
 	void readSessionGivesNothingWhenTheConnectorHasAnotherRevisionNumberThanTheTestRead() {
-		aStoredConnectorWithExecute(new StoredSession(INVOKER_REVISION,
+		aStoredConnectorWithExecute(new StoredSession(INVOKER_REVISION, List.of(),
 				List.of(new StoredKept("accessToken", "kept-token", NOW.plusSeconds(60)))), REVISION + 1);
 
 		assertThat(service.readSession(SENDER, tested())).isEmpty();

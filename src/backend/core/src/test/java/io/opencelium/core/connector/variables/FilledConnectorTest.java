@@ -25,8 +25,8 @@ class FilledConnectorTest {
 	private static final String TEXT_LIKE_A_REFERENCE = "{#global.host} {#global.desk.$.url} {url} \\{label} {##";
 
 	private static final Map<String, ConnectorGlobalVariable> ANSWERS = Map.of("host",
-			new ConnectorGlobalVariable.Text("desk.example.org"), "port", new ConnectorGlobalVariable.Text("8443"),
-			"confusing", new ConnectorGlobalVariable.Text(TEXT_LIKE_A_REFERENCE), "gone",
+			new ConnectorGlobalVariable.Text("desk.example.org", ""), "port", new ConnectorGlobalVariable.Text("8443", ""),
+			"confusing", new ConnectorGlobalVariable.Text(TEXT_LIKE_A_REFERENCE, ""), "gone",
 			new ConnectorGlobalVariable.NotUsable());
 
 	@ParameterizedTest

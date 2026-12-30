@@ -25,6 +25,7 @@ import java.util.stream.Stream;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.bson.Document;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
@@ -273,10 +274,11 @@ public final class ConnectorService implements SharedResource {
 		return findForActiveSender(sender, key, AccessLevel.EXECUTE).map(stored -> forTest(stored, sender.tenantId()));
 	}
 
+	/** {@code valueIds} must be those of the values that the test sent: a new value can come during the test. */
 	public boolean keepTestResult(UserPrincipal sender, ConnectorForTest tested, TestResult result,
-			long invokerRevision) {
+			long invokerRevision, Map<String, String> valueIds) {
 		return connectors.updateTest(sender.userId(), tested.key(), tested.revision(),
-				ConnectorDocument.StoredTest.of(result, invokerRevision));
+				ConnectorDocument.StoredTest.of(result, invokerRevision, valueIds));
 	}
 
 	public Set<String> keysWithExecute(UserPrincipal sender, Collection<String> keys) {
@@ -380,12 +382,12 @@ public final class ConnectorService implements SharedResource {
 		Map<String, String> usernames = users
 			.usernamesOf(summaries.stream().map(summary -> summary.rule().owner()).collect(Collectors.toSet()));
 		Map<String, Long> invokerRevisions = currentInvokerRevisions(summaries);
+		Map<String, String> valueIds = currentValueIds(summaries);
 		Map<String, List<ConnectorListItem>> byNameKey = new LinkedHashMap<>();
 		for (ConnectorSummary summary : summaries) {
 			access.levelOf(reader.userId(), summary.rule()).ifPresent(level -> {
 				String username = usernames.get(summary.rule().owner());
-				TestResult shown = shownTest(summary.test(), summary.testedInvokerRevision(),
-						invokerRevisions.get(summary.invoker()));
+				TestResult shown = summary.resultFor(invokerRevisions.get(summary.invoker()), valueIds);
 				byNameKey.computeIfAbsent(summary.nameKey(), nameKey -> new ArrayList<>())
 					.add(ConnectorListItem.of(summary, username, level, shown));
 			});
@@ -401,10 +403,17 @@ public final class ConnectorService implements SharedResource {
 
 	private Map<String, Long> currentInvokerRevisions(List<ConnectorSummary> summaries) {
 		Set<String> invokerKeys = summaries.stream()
-			.filter(summary -> summary.testedInvokerRevision() != null)
+			.filter(summary -> summary.test() != null)
 			.map(ConnectorSummary::invoker)
 			.collect(Collectors.toSet());
 		return invokerKeys.isEmpty() ? Map.of() : invokerItems.revisionsWithoutAccessLevel(invokerKeys);
+	}
+
+	private Map<String, String> currentValueIds(List<ConnectorSummary> summaries) {
+		return references.valueIdsWithoutAccessLevel(summaries.stream()
+			.filter(summary -> summary.test() != null)
+			.flatMap(summary -> summary.globalVariables().stream())
+			.collect(Collectors.toSet()));
 	}
 
 	private ConnectorView viewOf(ConnectorDocument stored) {
@@ -413,10 +422,12 @@ public final class ConnectorService implements SharedResource {
 		ShownValues shown = values.show(invokerItems.itemsForConnectorRead(stored.invoker()), storedValues.texts(),
 				storedValues.secretItems());
 		Long invokerRevision = currentInvokerRevisionOf(stored);
+		Map<String, String> valueIds = currentValueIdsOf(stored);
 		return new ConnectorView(stored.id(), stored.name(), stored.description(), stored.invoker(),
 				stored.timeoutSeconds(), stored.tlsCertificateCheck(), ConnectorDocument.proxyOf(stored.proxy()),
-				username, shown.values(), shown.missing(), stored.addresses(), testOf(stored, invokerRevision),
-				sessionOf(stored, invokerRevision), stored.revision());
+				username, shown.values(), shown.missing(), stored.addresses(),
+				testOf(stored, invokerRevision, valueIds), sessionOf(stored, invokerRevision, valueIds),
+				stored.revision());
 	}
 
 	private static StoredValues storedValuesOf(List<StoredValue> stored) {
@@ -475,26 +486,26 @@ public final class ConnectorService implements SharedResource {
 		return invokerItems.revisionsWithoutAccessLevel(Set.of(stored.invoker())).get(stored.invoker());
 	}
 
-	private static TestResult testOf(ConnectorDocument stored, Long invokerRevision) {
-		ConnectorDocument.StoredTest test = stored.test();
-		if (test == null) {
-			return TestResult.NOT_TESTED;
+	private Map<String, String> currentValueIdsOf(ConnectorDocument stored) {
+		if (stored.test() == null && stored.session() == null) {
+			return Map.of();
 		}
-		return shownTest(test.toResult(), test.invokerRevision(), invokerRevision);
+		return references.valueIdsWithoutAccessLevel(Set.copyOf(stored.globalVariables()));
 	}
 
-	private SessionState sessionOf(ConnectorDocument stored, Long invokerRevision) {
-		return StoredSession.validEnds(stored.session(), invokerRevision, clock.instant())
+	private static TestResult testOf(ConnectorDocument stored, @Nullable Long invokerRevision,
+			Map<String, String> valueIds) {
+		return stored.test() == null ? TestResult.NOT_TESTED : stored.test().resultFor(invokerRevision, valueIds);
+	}
+
+	private SessionState sessionOf(ConnectorDocument stored, @Nullable Long invokerRevision,
+			Map<String, String> valueIds) {
+		return StoredSession.validEnds(stored.session(), invokerRevision, valueIds, clock.instant())
 			.values()
 			.stream()
 			.min(Comparator.naturalOrder())
 			.map(SessionState::active)
 			.orElse(SessionState.NONE);
-	}
-
-	private static TestResult shownTest(TestResult stored, Long testedInvokerRevision, Long invokerRevision) {
-		return testedInvokerRevision != null && testedInvokerRevision.equals(invokerRevision) ? stored
-				: TestResult.NOT_TESTED;
 	}
 
 	/**

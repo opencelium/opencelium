@@ -46,7 +46,7 @@ A reference is not a secret, so a read shows it as it is, also in a `protected` 
 
 The message of `global-variable-not-usable` names the item and the global variable, and it is the same for each cause. For an incorrect reference, it names only the item, because no correct name exists (assumption). A connector that the owner of the workflow cannot use gives only `connector-not-usable` (workflows-run-start spec). Core reads the values at the turn, so a later change has no effect on an open run (workflows-run-start spec).
 
-After a new value of a global variable, each connector that uses it shows `not-tested`. Core then uses no kept value of its connector session.
+After a new value of a global variable, each connector that uses it shows `not-tested`. Core then uses no kept value of its connector session. Each change with the field `value` gives a new value, also when it equals the stored value.
 
 **A new address.** A new value can change the address of a request, for example a new `deskUrl`. The connector owner controls the credentials, so only that owner can accept the new address:
 

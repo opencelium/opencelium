@@ -30,7 +30,7 @@ class StoredTestTest {
 		TestResult result = new TestResult(TestStatus.DOWN, Instant.parse("2026-12-16T08:30:00Z"),
 				TestReason.ERROR_CONDITION, 200, null, "It applies at body.$.errors[?(@.user == '" + value + "')].");
 
-		String text = ConnectorDocument.StoredTest.of(result, 3).toString();
+		String text = ConnectorDocument.StoredTest.of(result, 3, Map.of()).toString();
 
 		assertThat(text).contains("error-condition").doesNotContain(value);
 	}
@@ -65,11 +65,11 @@ class StoredTestTest {
 	}
 
 	@Test
-	void resultForGivesTheResultOnlyUntilTheNewValueWhenTheStoredTestHasNoValueId() {
+	void resultForGivesTheResultOnlyWithoutAGlobalVariableWhenTheStoredTestHasNoValueId() {
 		ConnectorDocument.StoredTest stored = ConnectorDocument.StoredTest.of(OK, 3, Map.of());
 
 		assertThat(stored.resultFor(3L, Map.of())).isEqualTo(OK);
-		assertThat(stored.resultFor(3L, Map.of("deskTeam", ""))).isEqualTo(OK);
+		assertThat(stored.resultFor(3L, Map.of("deskTeam", ""))).isEqualTo(TestResult.NOT_TESTED);
 		assertThat(stored.resultFor(3L, Map.of("deskTeam", "id-1"))).isEqualTo(TestResult.NOT_TESTED);
 	}
 

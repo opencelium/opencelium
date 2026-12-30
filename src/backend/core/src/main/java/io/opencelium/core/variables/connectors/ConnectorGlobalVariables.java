@@ -38,11 +38,20 @@ public final class ConnectorGlobalVariables {
 		namesByOwner.forEach((owner, names) -> answers.put(owner, notUsable(names)));
 		variables.forEachUsableByOwners(namesByOwner, (variable, owners) -> {
 			ConnectorGlobalVariable found = answerOf(variable);
-			ConnectorGlobalVariable answer = found instanceof ConnectorGlobalVariable.Text(String text)
+			ConnectorGlobalVariable answer = found instanceof ConnectorGlobalVariable.Text(String text, _)
 					&& !keeps.test(text) ? new ConnectorGlobalVariable.AboveLimit() : found;
 			owners.forEach(owner -> answers.get(owner).put(variable.name(), answer));
 		});
 		return answers;
+	}
+
+	/// Each of the names has a value ID, which is empty for an unknown one. Only for the comparison with the value IDs
+	/// that a connector used: no response may show a value ID.
+	public Map<String, String> valueIdsWithoutAccessLevel(Set<String> names) {
+		Map<String, String> valueIds = new HashMap<>();
+		names.forEach(name -> valueIds.put(name, ""));
+		valueIds.putAll(variables.valueIdsWithoutAccessLevel(names));
+		return valueIds;
 	}
 
 	private static Map<String, ConnectorGlobalVariable> notUsable(Set<String> names) {
@@ -53,11 +62,11 @@ public final class ConnectorGlobalVariables {
 
 	private static ConnectorGlobalVariable answerOf(GlobalVariableForConnector variable) {
 		if (variable.secret()) {
-			return new ConnectorGlobalVariable.Secret();
+			return new ConnectorGlobalVariable.Secret(variable.valueId());
 		}
 		return ValueText.ofSingleValue(variable.value())
 			.filter(text -> !text.isEmpty())
-			.<ConnectorGlobalVariable>map(ConnectorGlobalVariable.Text::new)
+			.<ConnectorGlobalVariable>map(text -> new ConnectorGlobalVariable.Text(text, variable.valueId()))
 			.orElseGet(ConnectorGlobalVariable.NotUsable::new);
 	}
 

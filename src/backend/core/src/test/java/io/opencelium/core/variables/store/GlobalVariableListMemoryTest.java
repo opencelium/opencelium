@@ -106,7 +106,7 @@ class GlobalVariableListMemoryTest {
 			String name) {
 		String text = "x".repeat(2 * GlobalVariableService.LISTED_VALUE_MAX_BYTES);
 		action.accept(new GlobalVariableDocument("key-of-" + name, TenantId.SELF_HOST.value(), owner, name,
-				GlobalVariableDocument.nameKeyOf(name), text, null, null, null, null, null, 1));
+				GlobalVariableDocument.nameKeyOf(name), text, null, null, null, null, null, null, 1));
 		return new WeakReference<>(text);
 	}
 

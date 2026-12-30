@@ -1192,7 +1192,7 @@ class ConnectorServiceTest {
 	/** The summary of a stored connector without ACL entries, as the read of the connectors of a list gives it. */
 	private static ConnectorSummary summaryOf(ConnectorDocument stored) {
 		return new ConnectorSummary(stored.id(), stored.name(), stored.nameKey(), stored.description(),
-				stored.invoker(), new AccessRule(stored.owner(), List.of()), TestResult.NOT_TESTED, null);
+				stored.invoker(), new AccessRule(stored.owner(), List.of()), List.of(), null);
 	}
 
 	/** Each later write is in the recorded writes after the first one. */
@@ -1342,7 +1342,7 @@ class ConnectorServiceTest {
 	/** The connector with a connector session of 2 kept values, whose secrets are {@code SESSION_*_ID}. */
 	private static ConnectorDocument withSession(ConnectorDocument connector) {
 		Instant end = Instant.parse("2026-12-17T11:00:00Z");
-		ConnectorDocument.StoredSession session = new ConnectorDocument.StoredSession(5,
+		ConnectorDocument.StoredSession session = new ConnectorDocument.StoredSession(5, List.of(),
 				List.of(new ConnectorDocument.StoredKept("accessToken", SESSION_TOKEN_ID, end),
 						new ConnectorDocument.StoredKept("sessionId", SESSION_ID_ID, end)));
 		return new ConnectorDocument(connector.id(), connector.tenantId(), connector.owner(), connector.name(),

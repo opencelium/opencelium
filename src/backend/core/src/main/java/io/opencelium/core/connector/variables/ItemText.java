@@ -87,7 +87,7 @@ record ItemText(String item, boolean isPublic, boolean isDefaultValue, List<Conn
 			String text = switch (part) {
 				case ConnectorValuePart.Text(String plain) -> plain;
 				case ConnectorValuePart.GlobalVariable(String name)
-						when variables.get(name) instanceof ConnectorGlobalVariable.Text(String value) -> value;
+						when variables.get(name) instanceof ConnectorGlobalVariable.Text(String value, _) -> value;
 				case ConnectorValuePart.GlobalVariable(String name)
 						when variables.get(name) instanceof ConnectorGlobalVariable.AboveLimit -> null;
 				case ConnectorValuePart.GlobalVariable _, ConnectorValuePart.Incorrect _ ->

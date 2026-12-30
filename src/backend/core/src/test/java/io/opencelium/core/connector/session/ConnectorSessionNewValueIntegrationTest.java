@@ -172,15 +172,17 @@ class ConnectorSessionNewValueIntegrationTest {
 			.containsExactly("Bearer " + secondToken);
 	}
 
+	/// The older version also wrote the new value without a value ID, so no value ID shows that the token is old.
 	@Test
-	void connectorTestSendsTheStepOneTimeAfterTheNewValueWhenTheStoredSessionHasNoValueIds() {
+	void connectorTestSendsTheStepOneTimeWhenAnOlderVersionKeptTheSessionAndWroteTheNewValue() {
 		String connector = makeConnector(InvokerFiles.tokenDeskWithLifetime("{url}" + TOKEN, LIFETIME));
 		StoredGlobalVariables.removeTheValueId(mongo, region.key());
 		StoredGlobalVariables.removeTheValueId(mongo, tenant.key());
 		assertOk("the first test", test(connector));
 		StoredConnectors.removeTheValueIds(mongo, connector);
-		assertThat(sessionStatusOf(connector)).as("the session before the new value").isEqualTo("active");
 		change(tenant, FIRST_ETAG, "{\"value\": \"tenant-8\"}");
+		StoredGlobalVariables.removeTheValueId(mongo, tenant.key());
+		assertThat(sessionStatusOf(connector)).as("the session of the older version").isEqualTo("none");
 		external.server().resetRequests();
 		answerWithTheToken(secondToken);
 
