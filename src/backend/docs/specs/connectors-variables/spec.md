@@ -64,9 +64,9 @@ After a new value of a global variable, each connector that uses it shows `not-t
    - A condition of rule 2 is not true. Thus a connector with 2 global variables in 1 host always waits. A connector also waits after a change of the host in its values without `acceptAddresses`, until its owner accepts 1 time.
    - Its new address breaks a protection rule.
    - Its owner must give a kept credential again (users-delete spec).
-   - Its owner cannot use a global variable of the connector. It then waits also without a new address (assumption).
+   - Its owner cannot use a global variable of the connector. It then waits also without a new address.
 4. A connector that waits sends no request to the new address. Its owner accepts it in the connector (connectors-test spec).
-5. A new value that gives no address changes no accepted address, and the connector does not wait for it (assumption).
+5. A new value that gives no address changes no accepted address, and the connector does not wait for it.
 
 The response to a change with a new `value` also has the field `waiting`. It names each connector that waits and that the sender can read, and counts the others:
 
