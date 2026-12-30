@@ -233,8 +233,8 @@ The flow makes no graph. A save refuses a reference to a node that is not earlie
 **The stop procedure.** 1 procedure applies to each reason: a failed node, an internal error, a stop by an OpenCelium user, and a limit of the run.
 
 1. No new node, no new round and no new script starts.
-2. The engine sends no new request. A request that waits for a free place does not go out. The same applies to the next page of a list and to the request after an authentication step.
-3. An open calculation and its wait for memory end.
+2. The engine sends no new request. A request that waits for a free place does not go out. The same applies to the next page of a list, to the next try of a failed request and to the request after an authentication step.
+3. An open calculation, its wait for memory and the wait before a next try end.
 4. An open request can end. If the engine stops a `POST` request, nobody knows if the other system received it. An open script can end too.
 5. The run gets the state `failed` or `stopped`. When the procedure prevents nothing, the run keeps the state of its usual end.
 
@@ -464,7 +464,7 @@ An error of the preparation has no `round`. A failed request has the same form, 
 
 **A node that continues.** With `onError: continue`, a failed request does not stop the run. A later node can read `{#getUser_1.failed}`. It is `true` or `false` after each execution of the node, also after a timeout without a response. The [spec of a run that continues](specs/workflows-run-errors/spec.md) gives the rules.
 
-**The repeat of a request.** The engine repeats no request by itself during a run. A repeat is a choice of the OpenCelium user on the node. 2 repeats are automatic: 1 repeat after the status code `401` with a kept value, for each page (decisions 53, 76), and a `GET` request after a crash.
+**The repeat of a request.** A repeat is a choice of the OpenCelium user on the node, and the [spec of the repeat](specs/workflows-run-retry/spec.md) gives the rules. Without this choice, the engine repeats a request only in 2 cases: 1 time after the status code `401` with a kept value, for each page (decisions 53, 76), and a `GET` request after a crash.
 
 **An error in a Parallel node or in a LOOP node.** With `stop`, the other branches and the other rounds start nothing new, and the run fails. With `continue` on the node, only this node counts as failed, and its branch or its round continues.
 
@@ -658,7 +658,7 @@ The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of 
 
 - Java does not take a virtual thread away from a calculation. Thus a calculation on a virtual thread gives the processor to the next thread, approximately each millisecond. It parks its thread for 1 nanosecond, and then it yields. A yield alone is not sufficient: when all processors are busy, the other threads continue to wait. A park alone is not sufficient: when there are more long calculations than processors, a new thread does not start.
 - Work that only calculates for a long time goes to the pool of platform threads.
-- The engine starts the branches, waits for all of them, and gives them 1 shared stop sign. Each branch reads the sign before it starts a node. The sign also compares the longest run time of the run with the clock. The stop procedure interrupts only a calculation, not an open request ([section 4](#4-the-flow)).
+- The engine starts the branches, waits for all of them, and gives them 1 shared stop sign. Each branch reads the sign before it starts a node. The sign also compares the longest run time of the run with the clock. The stop procedure interrupts only a calculation and the wait before a next try, not an open request ([section 4](#4-the-flow)).
 
 **The limits.** A limit of the load is a setting or a field of the workflow. The limits of the form of a value are fixed, for example the levels of a body (decision 69).
 
@@ -668,7 +668,7 @@ The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of 
 | The requests to 1 external system at the same time | The OpenCelium user, in the connector | The node waits. |
 | The requests of 1 run at the same time | The installation admin | The node waits. |
 | The runs of 1 process at the same time | The installation admin, for core. For a worker: an [open decision](#17-open-decisions). | The run has the state `waiting`. |
-| The time limit of a request | The OpenCelium user, in the connector. A `request` node has its own time limit. | The request fails. |
+| The time limit of a request | The OpenCelium user, in the connector. A node can have its own time limit. | The request fails. |
 | The size of a response and the number of pages | The installation admin | The request fails. |
 | The time and the memory of 1 path evaluation, of 1 calculation and of 1 script | The installation admin | The node gets an error. |
 | The duration of a run | The installation admin. The OpenCelium user can set a lower one in the workflow ([workflows-settings spec](specs/workflows-settings/spec.md)). | The run fails. |
