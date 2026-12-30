@@ -27,7 +27,7 @@ When a task is done, its PR replaces the task with its done stub.
   4. Steps 1 and 2 give 409 with the connector in `connectors`. The last delete gives 204.
 - **Size:** approximately 200 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(core): show not-tested after a new value of a global variable
 - **Criteria:** CGV-08

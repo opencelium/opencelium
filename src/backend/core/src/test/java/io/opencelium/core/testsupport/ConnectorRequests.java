@@ -255,8 +255,14 @@ public final class ConnectorRequests {
 	 */
 	public static String makeFromTheConnectorDesk(MockMvcTester mvc, LoggedInUser user, String invokerKey,
 			String name) {
-		return keyOf(make(mvc, user.sessionJwt(),
-				body(name, invokerKey, Map.of("apiKey", "Key-" + UUID.randomUUID())).toString()));
+		return makeFromTheConnectorDesk(mvc, user, invokerKey, name, Map.of());
+	}
+
+	public static String makeFromTheConnectorDesk(MockMvcTester mvc, LoggedInUser user, String invokerKey, String name,
+			Map<String, String> values) {
+		ObjectNode body = body(name, invokerKey, values);
+		((ObjectNode) body.get("values")).put("apiKey", "Key-" + UUID.randomUUID());
+		return keyOf(make(mvc, user.sessionJwt(), body.toString()));
 	}
 
 	/**
