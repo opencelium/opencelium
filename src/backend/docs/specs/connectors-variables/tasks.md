@@ -38,4 +38,4 @@ When a task is done, its PR replaces the task with its done stub.
   5. In step 3, 2 tests are `ok` and 1 gives `new-address`. `waiting` counts 1 connector, then names 2 more.
 - **Size:** approximately 400 lines
 - **Depends on:** task 5
-- **Status:** open
+- **Status:** in work
