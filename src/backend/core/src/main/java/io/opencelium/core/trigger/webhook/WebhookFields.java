@@ -14,14 +14,15 @@ import io.opencelium.core.trigger.shared.FieldRules;
 
 /// `workflow`, `name` and `callForm` are null when `errors` names them.
 record WebhookFields(@Nullable String workflow, @Nullable String name, boolean enabled, @Nullable CallForm callForm,
-		List<FieldError> errors) {
+		List<ExpectedParameter> parameters, List<FieldError> errors) {
 
 	private static final String CALL_FORM = "callForm";
 
 	private static final Set<String> FIELDS = Set.of(FieldRules.WORKFLOW, FieldRules.NAME, FieldRules.ENABLED,
-			CALL_FORM);
+			CALL_FORM, ParameterFields.PARAMETERS);
 
 	WebhookFields {
+		parameters = List.copyOf(parameters);
 		errors = List.copyOf(errors);
 	}
 
@@ -31,8 +32,10 @@ record WebhookFields(@Nullable String workflow, @Nullable String name, boolean e
 		String name = FieldRules.name(body, errors);
 		boolean enabled = FieldRules.enabled(body, errors);
 		CallForm callForm = callForm(body, errors);
+		ParameterFields parameters = ParameterFields.examine(body.get(ParameterFields.PARAMETERS));
+		errors.addAll(parameters.errors());
 		FieldRules.refuseOthers(FIELDS, body, errors);
-		return new WebhookFields(workflow, name, enabled, callForm, errors);
+		return new WebhookFields(workflow, name, enabled, callForm, parameters.parameters(), errors);
 	}
 
 	private static @Nullable CallForm callForm(Map<String, @Nullable Object> body, List<FieldError> errors) {

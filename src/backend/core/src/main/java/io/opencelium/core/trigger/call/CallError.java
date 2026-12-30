@@ -1,10 +1,17 @@
 package io.opencelium.core.trigger.call;
 
+import java.util.List;
+
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
-/// The texts are fixed: a response must not repeat a value of the request or of a stored document.
+import io.opencelium.core.trigger.shared.FieldError;
+import io.opencelium.core.trigger.shared.FieldErrorEntry;
+
+/// The texts are fixed: a response must not repeat a value of the request or of a stored document. Only the names in
+/// `errors` come from the stored webhook.
 enum CallError {
 
 	/// The same response for each reason: it must not show that the webhook exists.
@@ -15,6 +22,9 @@ enum CallError {
 
 	BODY_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "body-too-large", "The body of the call is larger than the installation"
 			+ " permits."),
+
+	PARAMETERS_INCORRECT(HttpStatus.BAD_REQUEST, "parameters-incorrect", "A value that the webhook expects is missing or"
+			+ " incorrect. The field errors names each such value."),
 
 	RUN_SKIPPED(HttpStatus.CONFLICT, "run-skipped", "Another run of the workflow waits or is open, and the workflow has the"
 			+ " choice skip for its second start."),
@@ -40,11 +50,23 @@ enum CallError {
 	}
 
 	CallProblem problem() {
-		return new CallProblem(status.getReasonPhrase(), status.value(), detail, code);
+		return problemWith(null);
 	}
 
 	ResponseEntity<CallProblem> response() {
-		return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem());
+		return responseWith(problem());
+	}
+
+	ResponseEntity<CallProblem> responseWithErrors(List<FieldError> errors) {
+		return responseWith(problemWith(CallErrors.of(errors).errors()));
+	}
+
+	private CallProblem problemWith(@Nullable List<FieldErrorEntry> errors) {
+		return new CallProblem(status.getReasonPhrase(), status.value(), detail, code, errors);
+	}
+
+	private ResponseEntity<CallProblem> responseWith(CallProblem problem) {
+		return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
 	}
 
 }

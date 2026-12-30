@@ -1,11 +1,15 @@
 package io.opencelium.core.trigger.webhook;
 
+import java.util.List;
+
 import io.opencelium.core.workflow.WorkflowForTrigger;
 
-record WebhookView(String key, WorkflowForTrigger workflow, String name, boolean enabled, CallForm callForm) {
+record WebhookView(String key, WorkflowForTrigger workflow, String name, boolean enabled, CallForm callForm,
+		List<ExpectedParameter> parameters) {
 
 	static WebhookView of(WebhookDocument stored, WorkflowForTrigger workflow) {
-		return new WebhookView(stored.id(), workflow, stored.name(), stored.enabled(), stored.readCallForm());
+		return new WebhookView(stored.id(), workflow, stored.name(), stored.enabled(), stored.readCallForm(),
+				stored.readParameters());
 	}
 
 	/// Without the name: a log line can show the text of a record.

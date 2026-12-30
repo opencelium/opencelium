@@ -14,6 +14,7 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.trigger.shared.TriggerKey;
 import io.opencelium.core.trigger.shared.WriteLogText;
+import io.opencelium.core.trigger.webhook.WebhookDocument.StoredParameter;
 import io.opencelium.core.workflow.WorkflowForTrigger;
 import io.opencelium.core.workflow.WorkflowsForTriggers;
 
@@ -60,7 +61,8 @@ class WebhookService {
 		// Before the webhook: a crash between the 2 writes must leave no webhook whose tenant a call cannot find.
 		String key = keepANewKey(sender.tenantId());
 		WebhookDocument webhook = new WebhookDocument(key, sender.tenantId().value(), workflowKey, fields.name(),
-				fields.enabled(), fields.callForm().text(), accessKey.hash());
+				fields.enabled(), fields.callForm().text(), fields.parameters().stream().map(StoredParameter::of).toList(),
+				accessKey.hash());
 		// Again, directly before the write: the access can change after the first examination.
 		Optional<WorkflowForTrigger> workflow = workflows.find(sender, workflowKey, AccessLevel.EDIT);
 		if (workflow.isEmpty()) {
