@@ -28,8 +28,8 @@ With 250 tickets, the external system gets 3 requests with 100, 100 and 50 ticke
 | Field | Meaning | Permitted | Without the field |
 |---|---|---|---|
 | `list` | The place of the list in the body of the node | A definite path (invokers-pagination spec), for example `$.tickets` or `$.tickets[0].notes`. `$` is the full body. | An error |
-| `maxItems` | The largest number of elements in 1 request | A whole number from 1 to 100000 (assumption) | No limit |
-| `maxBytes` | The largest body of 1 request, in bytes | A whole number from 1000 to 100000000 (assumption) | No limit |
+| `maxItems` | The largest number of elements in 1 request | A whole number from 1 to 100000 | No limit |
+| `maxBytes` | The largest body of 1 request, in bytes | A whole number from 1000 to 100000000 | No limit |
 | `onError` | The effect of a failed request on the next requests of the node | `stop` or `continue` | `stop` |
 | `whenEmpty` | The effect of an empty list | `skip`: no request. `send`: 1 request with the empty list. | `skip` |
 
@@ -49,7 +49,7 @@ All other fields and arrays of the body follow the usual rules, also an array in
 - A reference without a source list gives the same value in each element.
 - An expression and a script in the element form follow these rules. The engine calculates them 1 time for each element.
 - A missing value in 1 element is an error without `?`. With `?`, it is `null`.
-- A round gives no element if each node of these references failed or did not execute in it. The same applies to a failed request of an earlier node with `split` (assumption).
+- A round gives no element if each node of these references failed or did not execute in it. The same applies to a failed request of an earlier node with `split`.
 
 **The errors of a save.** Core also refuses a save in these cases:
 
@@ -67,7 +67,7 @@ If only the run knows the format, another one is an incorrect node.
 - `maxBytes` counts the full body as UTF-8. A placeholder counts with its text in the node, because its value comes later.
 - The engine never cuts an element. An element that is too large alone counts as a failed request of its own, but the engine does not send it.
 - The next request starts after the result of the one before it.
-- With `retry`, each request has its own tries (assumption). It fails after its last try.
+- With `retry`, each request has its own tries. It fails after its last try.
 - The authentication steps go out before the first request, and each request uses their values. The automatic repeat after the status code 401 applies 1 time to each request.
 - `runs.max-response-size-mb` limits each response.
 - The stop procedure sends no next request.
@@ -95,11 +95,11 @@ If only the run knows the format, another one is an incorrect node.
 
 - This **request selector** comes after the round selectors of the LOOPs. After a LOOP, `[*][*]` gives 1 list for each round.
 - `[*]` gives `null` for a request without a value, for example after a timeout. The workflows-run-errors spec gives the response parts after a failure.
-- A request that did not go out after a failure has no value in the list. An element that is too large gives `null` (assumption).
+- A request that did not go out after a failure has no value in the list. An element that is too large gives `null`.
 - After an empty list with `skip`, `[*]` gives an empty list and `failed` gives `false`.
-- A number without a request gives the reason `no-round` (assumption).
+- A number without a request gives the reason `no-round`.
 
-**The run record.** The names are assumptions (assumption).
+**The run record.** This is a node with 3 requests:
 
 ```json
 "createTickets_1": { "state": "failed", "startedAt": "2030-01-02T02:00:02Z", "endedAt": "2030-01-02T02:00:09Z",
