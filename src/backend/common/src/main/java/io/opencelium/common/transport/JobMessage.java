@@ -37,14 +37,6 @@ public record JobMessage(String run, TenantId tenant, String startedBy, Instant 
 		globalVariables = Collections.unmodifiableMap(new LinkedHashMap<>(globalVariables));
 	}
 
-	public JobMessage(String run, TenantId tenant, String startedBy, Instant startBefore, Map<String, Object> nodes,
-			List<OrderEntry> order, Map<String, ConnectorData> connectors, Map<String, Operation> operations,
-			Map<String, GlobalVariableData> globalVariables, ProxyData globalProxy, RunSettings settings,
-			RunLimits limits) {
-		this(run, tenant, startedBy, startBefore, nodes, order, connectors, operations, globalVariables, globalProxy,
-				settings, limits, null);
-	}
-
 	/**
 	 * Without the nodes and the values: a value of a node can be a credential, and a log line can show the text of a
 	 * record.

@@ -1,11 +1,11 @@
 package io.opencelium.core.dispatch.job;
 
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.invoker.Operation;
@@ -15,9 +15,10 @@ import io.opencelium.common.transport.GlobalVariableData;
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ProxyData;
 import io.opencelium.common.transport.RunLimits;
+import io.opencelium.common.transport.RunStartData;
 import io.opencelium.core.connector.runs.RunConnector;
 import io.opencelium.core.dispatch.shared.RunLimitSettings;
-import io.opencelium.core.monitoring.StartedBy;
+import io.opencelium.core.monitoring.RunAtItsTurn;
 import io.opencelium.core.proxy.ProxyForRun;
 import io.opencelium.core.secrets.run.JobMessageSeal;
 import io.opencelium.core.secrets.run.RunSecrets;
@@ -45,8 +46,9 @@ class RunJobMessages {
 		this.seal = seal;
 	}
 
-	byte[] make(String run, WorkflowForStart workflow, RunCheckResult checked, StartedBy startedBy,
-			Instant startBefore) {
+	byte[] make(RunAtItsTurn atItsTurn, WorkflowForStart workflow, RunCheckResult checked,
+			@Nullable RunStartData startData) {
+		String run = atItsTurn.run();
 		return seal.seal(run, secrets -> {
 			Map<String, ConnectorData> connectors = new HashMap<>();
 			checked.connectors()
@@ -54,9 +56,10 @@ class RunJobMessages {
 			Map<String, GlobalVariableData> globalVariables = new HashMap<>();
 			checked.globalVariables()
 				.forEach((name, variable) -> globalVariables.put(name, withCiphertext(run, name, variable, secrets)));
-			return new JobMessage(run, currentTenant.get(), startedBy.kind(), startBefore, workflow.nodes(),
-					workflow.order(), connectors, operationsOf(workflow, checked.connectors()), globalVariables,
-					withCiphertext(run, checked.globalProxy(), secrets), workflow.settings(), limits());
+			return new JobMessage(run, currentTenant.get(), atItsTurn.startedBy().kind(), atItsTurn.startBefore(),
+					workflow.nodes(), workflow.order(), connectors, operationsOf(workflow, checked.connectors()),
+					globalVariables, withCiphertext(run, checked.globalProxy(), secrets), workflow.settings(), limits(),
+					startData);
 		});
 	}
 

@@ -97,7 +97,7 @@ The tests use the clock, the cloud start, and the recorded and opened job messag
 | Risk | How the plan handles it |
 |---|---|
 | Many large bodies at the same time fill the memory. | Core reads a body only after a correct access key. The default limit is 1 MB. The check waits for free memory, as a run does. |
-| The start data does not fit in 1 document of MongoDB (16 MB). | The document holds the original bytes of the body, not a JSON text of them. |
+| The start data does not fit in 1 document of MongoDB (16 MB). | The document is compressed. The worst measured body of 10 MB needs less than 15 MB. |
 | A crash leaves start data without a use. | The TTL index deletes it. A backup keeps the ciphertext until its retention ends (decision 14). |
 | AES-256-GCM with random IVs permits 4,294,967,296 encryptions with 1 DEK. | Each accepted call uses 1. The plan accepts this limit, and decision 14 names it. |
 | 2 tenants get the same webhook key. | A make writes `webhook_tenants` first. Its unique ID refuses the key, and core makes another one. |
