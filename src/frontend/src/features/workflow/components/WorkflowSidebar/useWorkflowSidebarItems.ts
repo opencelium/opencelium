@@ -1,3 +1,4 @@
+import { useCoreWorkflow } from '@entities/coreWorkflows/context';
 import { useGetConnectorsMetaQuery, useGetConnectorsQuery } from '@entities/connector/api/connectorApi';
 import { isConnectorConnectionError } from '@entities/connector/model/connectorHealth';
 import { resolveConnectorIcon } from '@entities/connector/model/iconUrl';
@@ -22,22 +23,26 @@ type Params = {
 
 export function useWorkflowSidebarItems(params: Params) {
 	const { t } = useI18n('workflow');
+	const core = useCoreWorkflow();
 	const hasMainSearch = params.mainSearch.trim().length > 0;
 	const skipConnectorFetch = params.activeSecondaryPanel !== 'connector' && !hasMainSearch;
 	// Full connector data (needed for invoker.operations — selectedConnector/methodItems
 	// and the cross-connector method search) still comes from /connector/all.
-	const { data: connectors = [], isFetching: connectorsFetching, isError: connectorsError } =
+	const { data: legacyConnectors = [], isFetching: connectorsFetching, isError: connectorsError } =
 		useGetConnectorsQuery(
 			{ page: 0, limit: 1000 },
-			{ skip: skipConnectorFetch },
+			{ skip: !!core || skipConnectorFetch },
 		);
 	// The connector-browsing list itself only needs title/icon/status, so it's served by
 	// the cheaper /connector/meta/all snapshot (no credential decryption server-side).
-	const { data: connectorsMeta = [], isFetching: connectorsMetaFetching, isError: connectorsMetaError } =
-		useGetConnectorsMetaQuery(undefined, { skip: skipConnectorFetch });
+	const { data: legacyConnectorsMeta = [], isFetching: connectorsMetaFetching, isError: connectorsMetaError } =
+		useGetConnectorsMetaQuery(undefined, { skip: !!core || skipConnectorFetch });
 	// ConnectorMetaDTO names its invoker but doesn't carry its icon, so the inherited
 	// icon has to come from the invoker list (already cached — the workflow page loads it).
-	const { data: invokers = [] } = useGetInvokersQuery(undefined, { skip: skipConnectorFetch });
+	const { data: legacyInvokers = [] } = useGetInvokersQuery(undefined, { skip: !!core || skipConnectorFetch });
+	const connectors = core?.connectors ?? legacyConnectors;
+	const connectorsMeta = core?.connectors ?? legacyConnectorsMeta;
+	const invokers = core?.invokers ?? legacyInvokers;
 	const invokerIconsByName = useMemo(
 		() => new Map(invokers.map((invoker) => [invoker.name.toLowerCase(), invoker.icon])),
 		[invokers],
@@ -47,16 +52,17 @@ export function useWorkflowSidebarItems(params: Params) {
 	const methodQuery = normalizeSidebarQuery(params.methodSearch);
 	const hasSecondarySearch = params.secondarySearch.trim().length > 0;
 	const hasMethodSearch = params.methodSearch.trim().length > 0;
-	const translatedSidebarItems = sidebarItems.map((item) => ({
+	const translatedSidebarItems = sidebarItems.filter(item => !core || ["connector","operator","system"].includes(item.key)).map((item) => ({
 		key: item.key,
 		title: t(item.titleKey),
 		text: t(item.textKey),
 	}));
 	const translatedOperatorItems = operatorItems.map((item) => ({
-		key: item.key,
+		key: item.key as string,
 		title: t(item.titleKey),
 		text: t(item.textKey),
 	}));
+	if (core) translatedOperatorItems.push({key:"parallel",title:"Parallel",text:t('auth:wf.addBranch')});
 	const selectedConnector = connectors.find(
 		(item) => String(item.connectorId) === params.selectedConnectorKey,
 	);

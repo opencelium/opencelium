@@ -1,3 +1,5 @@
+import { ArrowLeft } from 'lucide-react';
+import { useCoreWorkflow } from '@entities/coreWorkflows/context';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@shared/i18n/hooks/useI18n';
 import { HeaderSaveDialog } from '../header/HeaderSaveDialog/HeaderSaveDialog';
@@ -12,11 +14,12 @@ export function WorkflowHeader({
 	saveDisabled = false, readOnly = false, testRunLocked = false, loading = false, schedulesSlot, problemsSlot, onToggleSchedules, hasSavedConnection = false, ...stateProps
 }: WorkflowHeaderProps) {
 	const { t } = useI18n('workflow');
+	const core = !!useCoreWorkflow();
 	const state = useWorkflowHeaderState({
 		...stateProps,
-		onNameCommitted: (title, description) =>
+		onNameCommitted: core ? undefined : (title, description) =>
 			onSave({ title, description, comment: t('saveDialog.autoNameChangeComment', { name: title }) }),
-		onDescriptionCommitted: (title, description) =>
+		onDescriptionCommitted: core ? undefined : (title, description) =>
 			onSave({ title, description, comment: t('saveDialog.autoDescriptionChangeComment', { description }) }),
 	});
 	const [saveDialogOpen, setSaveDialogOpen] = useState(false);
@@ -24,7 +27,10 @@ export function WorkflowHeader({
 	const menuItems = useMemo(
 		// The change history walks the in-session undo stack, so it only exists
 		// where editing does.
-		() => headerMenuItems
+		() => (core ? [
+            ...(!readOnly && hasSavedConnection ? [{id:'full',labelKey:'auth:wf.full'}] : []),
+            ...headerMenuItems.filter(item => ['change-history','shortcuts','exit'].includes(item.id)),
+        ] : headerMenuItems)
 			.filter((item) => !(readOnly && item.id === 'change-history'))
 			.map((item) => {
 				if (testRunLocked && (item.id === 'assign-category' || item.id === 'version-history'
@@ -51,7 +57,7 @@ export function WorkflowHeader({
 				}
 				return item;
 			}),
-		[hasSavedConnection, readOnly, testRunLocked],
+		[core, hasSavedConnection, readOnly, testRunLocked],
 	);
 
 	// Ctrl+S while the problems confirm is up would otherwise stack a second one.
@@ -61,6 +67,14 @@ export function WorkflowHeader({
 		isCheckingSaveRef.current = true;
 		try {
 			if (!(await state.prepareSave(t('messages.enterWorkflowName')))) return;
+			if (core) {
+				await onSave({
+					title: state.editing === 'name' ? state.draftName.trim() : state.name,
+					description: state.editing === 'description' ? state.draftDescription.trim() : state.description,
+					comment: '',
+				});
+				return;
+			}
 			if (confirmBeforeSave && !(await confirmBeforeSave())) return;
 			setSaveDialogOpen(true);
 		} finally {
@@ -90,6 +104,13 @@ export function WorkflowHeader({
 		<>
 			<div className={`headerCard ${state.nameError ? 'headerCardWithInlineError' : ''}`}>
 				<div className='headerInlineInfo'>
+					{core && (
+						<button type="button" className="iconButton" data-testid="workflow-back"
+							title={t('headerMenu.exit')} aria-label={t('headerMenu.exit')}
+							onClick={() => onMenuItemSelect?.({ id: 'exit', labelKey: 'headerMenu.exit', section: 'exit' })}>
+							<ArrowLeft size={16} />
+						</button>
+					)}
 					<WorkflowHeaderInfo loading={loading} readOnly={readOnly} state={state} />
 				</div>
 				<WorkflowHeaderActions items={menuItems} loadingItemId={menuLoadingItemId}

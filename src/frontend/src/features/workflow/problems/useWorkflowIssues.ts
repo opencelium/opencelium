@@ -1,3 +1,4 @@
+import { useCoreWorkflow } from '@entities/coreWorkflows/context';
 import { useMemo } from 'react';
 import { useGetConnectorsMetaQuery } from '@entities/connector/api/connectorApi';
 import type { WorkflowEdgeModel, WorkflowNodeModel } from '../types/workflow.types';
@@ -14,17 +15,19 @@ import { filterIssuesBySeverity } from './workflowProblems';
  */
 export const useWorkflowIssues = (nodes: WorkflowNodeModel[], edges: WorkflowEdgeModel[],
 	fieldBindings: readonly unknown[] | undefined) => {
-	const { data: liveHealth } = useGetConnectorsMetaQuery();
+	const coreIssues = useCoreWorkflow()?.issues;
+	const { data: liveHealth } = useGetConnectorsMetaQuery(undefined, { skip: !!coreIssues });
 	const describe = useWorkflowProblemText();
 	const jsonPathEnvironment = useJsonPathEnvironment();
 	return useMemo(() => {
+		if (coreIssues) return coreIssues;
 		const issues = buildWorkflowIssues({ nodes, edges, fieldBindings, liveHealth, describe, jsonPathEnvironment });
 		return {
 			errors: filterIssuesBySeverity(issues, 'error'),
 			warnings: filterIssuesBySeverity(issues, 'warning'),
 			notices: filterIssuesBySeverity(issues, 'notice'),
 		};
-	}, [nodes, edges, fieldBindings, liveHealth, describe, jsonPathEnvironment]);
+	}, [coreIssues, nodes, edges, fieldBindings, liveHealth, describe, jsonPathEnvironment]);
 };
 
 export type WorkflowIssueGroups = ReturnType<typeof useWorkflowIssues>;

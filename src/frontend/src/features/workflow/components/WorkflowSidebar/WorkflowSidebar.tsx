@@ -1,3 +1,4 @@
+import { useCoreWorkflow } from '@entities/coreWorkflows/context';
 import { useI18n } from '@shared/i18n/hooks/useI18n';
 import { TriggerConnectionScheduleDialog } from '../sidebar/TriggerConnectionScheduleDialog/TriggerConnectionScheduleDialog';
 import { useTriggerConnectionStep } from '../sidebar/useTriggerConnectionStep';
@@ -16,6 +17,7 @@ import { useConnectorUpdateAction } from './useConnectorUpdateAction';
 
 export function WorkflowSidebar({ action, selectedNode, connectionId, onClose, onSelect }: WorkflowSidebarProps) {
   const { t } = useI18n('workflow');
+  const core = useCoreWorkflow();
   const sidebar = useWorkflowSidebarState({ open: !!action, onClose,
     onSelectDirect: (kind) => onSelect(kind) });
   const { activeSecondaryPanel, selectedConnectorKey, mainSearch, secondarySearch, methodSearch, resetSidebar } = sidebar;
@@ -72,7 +74,7 @@ export function WorkflowSidebar({ action, selectedNode, connectionId, onClose, o
         isFetching={connectorsFetching}
         defaultItems={filteredSidebarItems}
         connectorItems={mainSearchConnectorItems}
-        connectorUpdateAction={connectorUpdateAction}
+        connectorUpdateAction={core ? undefined : connectorUpdateAction}
         operatorItems={mainSearchOperatorItems}
         methodItems={mainSearchMethodItems}
         onSearchChange={sidebar.setMainSearch}
@@ -93,8 +95,8 @@ export function WorkflowSidebar({ action, selectedNode, connectionId, onClose, o
         connectorsFetching={connectorsFetching}
         connectorsError={connectorsError}
         connectorItems={filteredConnectorItems}
-        connectorUpdateAction={connectorUpdateAction}
-        onCreateConnector={openConnectorCreate}
+        connectorUpdateAction={core ? undefined : connectorUpdateAction}
+        onCreateConnector={core ? undefined : openConnectorCreate}
         operatorItems={filteredOperatorItems}
         triggerItems={filteredTriggerConnectionItems}
         triggerFetching={triggerConnectionStep.isFetching}

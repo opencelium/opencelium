@@ -12,7 +12,7 @@ export type WorkflowSidebarProps = {
 	connectionId?: string;
 	onClose: () => void;
 	onSelect: (
-		kind: WorkflowCreateKind,
+		kind: WorkflowCreateKind | 'parallel',
 		methodName?: string,
 		connector?: { connectorId: number; title: string; icon?: string | null },
 		methodOperation?: InvokerOperation,

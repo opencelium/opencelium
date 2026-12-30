@@ -1,4 +1,4 @@
-import { Outlet, Link, useNavigate } from 'react-router-dom'
+import { Outlet, Link, useMatch, useNavigate } from 'react-router-dom'
 import { Button, Dropdown, Layout, Space, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../useAuth'
@@ -11,10 +11,15 @@ export default function CoreLayout() {
     const { user, normalizedUser, logout } = useAuth()
     const { t } = useTranslation('auth')
     const { themeMode, toggleTheme } = useTheme()
+    const create = useMatch('/workflow/create')
+    const update = useMatch('/workflow/update/:connectionId')
+    const editing = create || update
+    if (editing) return <div style={{ height: '100dvh' }}><Outlet /><GlobalModal /></div>
     return <Layout style={{ minHeight: '100vh' }}>
         <Space style={{ padding: 24, justifyContent: 'space-between', width: '100%' }}>
             <Typography.Title level={4}>OpenCelium</Typography.Title>
             <Link data-testid="core-connectors-link" to="/connectors">{t('connectors.title')}</Link>
+            <Link to="/workflow">{t('wf.title')}</Link>
             <Link data-testid="core-variables-link" to="/global-variables">{t('variables.title')}</Link>
             <Link data-testid="core-invokers-link" to="/invokers">{t('invokers.title')}</Link>
             {normalizedUser?.roles.includes('ADMIN') && <><Link data-testid="core-settings-link" to="/settings">{t('settings.title')}</Link><CommandPalette /></>}

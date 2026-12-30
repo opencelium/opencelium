@@ -1,3 +1,4 @@
+import { useCoreWorkflow } from '@entities/coreWorkflows/context';
 import { Controls, Panel, ReactFlow, SelectionMode } from '@xyflow/react';
 import type { EdgeChange, NodeChange, OnNodeDrag, ReactFlowInstance } from '@xyflow/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -122,6 +123,7 @@ export function WorkflowCanvas({
   const prepareCacheRef = useRef<PrepareWorkflowCache>({ nodes: new Map(), edges: new Map(), jointEdges: new Map() });
 
   // null outside a TestRunProvider (e.g. a canvas reused without the page wiring).
+  const core = useCoreWorkflow();
   const testRun = useTestRun();
   // While a test run is actively RUNNING (starting/running/stopping, and not
   // paused) the graph must not be editable — the payload was already sent to
@@ -189,7 +191,7 @@ export function WorkflowCanvas({
     onOpenAggregatorEditor: stableOnOpenAggregatorEditor,
     jointSourceId,
     jointVerdicts,
-    onAddJoint: stableOnAddJoint,
+    onAddJoint: core ? undefined : stableOnAddJoint,
     onRemoveJoint: stableOnRemoveJoint,
     onChangeCommentText: stableOnChangeCommentText,
     onToggleComment: stableOnToggleComment,
@@ -295,7 +297,7 @@ export function WorkflowCanvas({
   const handleNodeDoubleClick = onNodeDoubleClick && ((event: ReactMouseEvent,
     node: CanvasNodeModel) => {
     if (isLensElementId(node.id)) return;
-    onNodeDoubleClick(event, node as WorkflowNodeModel);
+    if (!core || !(node as WorkflowNodeModel).data.coreBranches) onNodeDoubleClick(event, node as WorkflowNodeModel);
   });
 
   useEffect(() => {

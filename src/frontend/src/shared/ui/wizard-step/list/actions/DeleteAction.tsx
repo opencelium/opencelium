@@ -37,7 +37,8 @@ export const DeleteAction: React.FC<DeleteActionProps> = ({ entity, row, rowId, 
             title: tCommon('list.confirmDelete.title'),
             message: message$,
             onConfirm: async () => {
-                await deleteEntity({ url }).unwrap();
+                if (config.remove) await config.remove(value);
+                else await deleteEntity({ url }).unwrap();
                 await config.afterDelete?.(value, row);
             },
         });

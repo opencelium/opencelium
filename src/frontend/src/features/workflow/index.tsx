@@ -1,3 +1,5 @@
+import { labelCoreEdges } from '@entities/coreWorkflows/graphLayout';
+import { useCoreWorkflow } from '@entities/coreWorkflows/context';
 import { listLocation } from '@shared/navigation/listLocation';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { useMemo, useState } from 'react';
@@ -52,6 +54,7 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
   const { connection, workflow, connectors, invokers, view, changes, derived,
     isLoading, retryLoad } = useWorkflowPageState({ connectionId, readOnly,
       leaveConfirmMessage: t('messages.unsavedLeaveConfirm') });
+  const core = useCoreWorkflow();
   const { headerState, setHeaderState, fieldBindings: loadedFieldBindings,
     setFieldBindings: setLoadedFieldBindings,
     selectedHistoryVersionId, setSelectedHistoryVersionId, categoryId, setCategoryId,
@@ -87,7 +90,7 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
   });
   useFocusElementFromUrl({ isLoading, nodes: hydratedNodes, edges: workflow.edges, selectNode: selectAndCenterNode });
   const playgroundNodeId = playground.dialog?.nodeId;
-  const runPolicy = useWorkflowRunPolicyNotice({ connectionId: Number(activeConnectionId) || null,
+  const runPolicy = useWorkflowRunPolicyNotice({ connectionId: core ? null : Number(activeConnectionId) || null,
     nodes: hydratedNodes, fieldBindings: loadedFieldBindings });
   const openNotificationEditor = useNotificationEditorOpener({ setNotificationEditor: workflow.setNotificationEditor,
     closeOtherEditors: workflow.closeNodeEditors });
@@ -103,8 +106,19 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
     pasteOperatorInScope, pasteOperatorAfter } = actions;
   const { validateTitle, resolveAndHighlightError: resolveAndHighlightWorkflowError } = validation;
   const { closeCanvasPanels, handleNodeDoubleClick } = canvas;
-  const canvasNodes = useMemo(() => applyProblemFocus(hydratedNodes, problems.focus.nodeId, problems.focus.tone),
-    [hydratedNodes, problems.focus.nodeId, problems.focus.tone]);
+  const canvasNodes = useMemo(() => {
+    const focused = applyProblemFocus(hydratedNodes, problems.focus.nodeId, problems.focus.tone);
+    if (!core) return focused;
+    return focused.map(node => {
+      const errors = core.issues.errors.find(issue => issue.nodeId === node.id);
+      const warnings = core.issues.warnings.find(issue => issue.nodeId === node.id);
+      if (!errors && !warnings) return node;
+      const messages = [...(errors?.problems ?? []), ...(warnings?.problems ?? [])]
+        .flatMap(problem => problem.kind === 'validation' ? [problem.message] : []);
+      return { ...node, data: { ...node.data, hasError: !!errors, coreIssueText: messages.join('\n'),
+        problemFocus: errors ? 'danger' as const : 'warning' as const } };
+    });
+  }, [core, hydratedNodes, problems.focus.nodeId, problems.focus.tone]);
   const { selectMenuItem: handleHeaderMenuSelect, showHistory: handleOpenHistory } = header;
   const { open: assignCategoryOpen, setOpen: setAssignCategoryOpen,
     isAssigning: isAssigningCategory, assignCategory: handleAssignCategory } = category;
@@ -119,15 +133,9 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
 
   if (connection.loadFailed) return <WorkflowLoadError onRetry={retryLoad} onCancel={() => navigate(returnUrl)} />;
 
-  return (
-    <GlobalPickerScopeProvider scope={workflowPickerScope(Number(activeConnectionId) || null, categoryId)}>
-    <TestRunProvider connectionId={connectionId} connectionTitle={headerState.title}
-      buildTestPayload={buildTestPayload}
-      onResolveStartError={resolveAndHighlightWorkflowError}
-      loopAncestorsByIndexPath={loopAncestorsByIndexPath}>
-    <TestRunEditLockSync onLockChange={setIsTestRunLocked} />
+  const page = (
     <div className="page" data-testid="workflow-page">
-      <WorkflowPageHeader connectionId={schedulesConnectionId} schedulesOpen={schedulesOpen}
+      <WorkflowPageHeader connectionId={core ? undefined : schedulesConnectionId} schedulesOpen={schedulesOpen}
         runPolicy={runPolicy}
         onToggleSchedules={() => setSchedulesOpen((open) => {
           if (!open) {
@@ -139,9 +147,14 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
         })}
         header={{ initialName: headerState.title,
           initialDescription: headerState.description, onChange: setHeaderState,
-          onMenuItemSelect: handleHeaderMenuSelect,
+          onMenuItemSelect: (item) => {
+            if (core && item.id === 'full') return void core.save(headerState, hydratedNodes, workflow.edges, loadedFieldBindings, problems.openPanel, item.id);
+            handleHeaderMenuSelect(item);
+          },
           menuLoadingItemId: isDownloadingTemplate ? 'download-template' : null,
-          validateTitle, onSave: handleSave, confirmBeforeSave,
+          validateTitle: core ? undefined : validateTitle,
+          onSave: core ? (values) => core.save(values, hydratedNodes, workflow.edges, loadedFieldBindings, problems.openPanel) : handleSave,
+          confirmBeforeSave: core ? undefined : confirmBeforeSave,
           problemsSlot: <WorkflowProblemsBadge issues={problems.issues} onOpen={problems.openPanel} />,
           saveDisabled: isLoading || !hasConnectionChanges,
           onOpenHistory: handleOpenHistory,
@@ -192,7 +205,7 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
       <LogPlaygroundOpenContext.Provider value={playground.openFromLogs}>
       <NotificationEditorContext.Provider value={isGraphLocked ? null : openNotificationEditor}>
       <WorkflowMain loading={isLoading} canvas={{ nodes: canvasNodes,
-        edges: workflow.edges, isAnyNodeDragging: workflow.isAnyNodeDragging,
+        edges: core ? labelCoreEdges(hydratedNodes, workflow.edges) : workflow.edges, isAnyNodeDragging: workflow.isAnyNodeDragging,
         restoredViewport: workflow.restoredViewport,
         viewportRestoreVersion: workflow.viewportRestoreVersion,
         centerStartVersion: workflow.centerStartVersion,
@@ -327,6 +340,16 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
             workflow.onSaveNotification(nodeId, label, config);
           } }} />
     </div>
+  );
+  if (core) return page;
+  return (
+    <GlobalPickerScopeProvider scope={workflowPickerScope(Number(activeConnectionId) || null, categoryId)}>
+    <TestRunProvider connectionId={connectionId} connectionTitle={headerState.title}
+      buildTestPayload={buildTestPayload}
+      onResolveStartError={resolveAndHighlightWorkflowError}
+      loopAncestorsByIndexPath={loopAncestorsByIndexPath}>
+    <TestRunEditLockSync onLockChange={setIsTestRunLocked} />
+    {page}
     </TestRunProvider>
     </GlobalPickerScopeProvider>
   );

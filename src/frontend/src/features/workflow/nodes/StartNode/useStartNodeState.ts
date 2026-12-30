@@ -1,11 +1,13 @@
+import { useCoreWorkflow } from '@entities/coreWorkflows/context';
 import { useSubscriptionIssue } from '@entities/subscription/model/useSubscriptionIssue';
 import { useTestRun } from '../../test-run/useTestRun';
 import { useTestRunStartPrompt } from '../../test-run/useTestRunStartPrompt';
 
 export function useStartNodeState() {
+	const core = useCoreWorkflow();
 	const testRun = useTestRun();
 	const promptStart = useTestRunStartPrompt();
-	const { issue: subscriptionIssue } = useSubscriptionIssue();
+	const { issue: subscriptionIssue } = useSubscriptionIssue(!!core);
 	const socketStatus = testRun?.socketStatus ?? 'idle';
 	const phase = testRun?.phase ?? 'idle';
 	// A simulated run is played locally (see simulatedTestRun.ts), so the transport,

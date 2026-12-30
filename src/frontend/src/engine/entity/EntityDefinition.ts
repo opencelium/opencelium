@@ -322,6 +322,7 @@ export type DeleteActionConfig = BaseListActionConfig & {
     confirmMessage?: (value: string, entity: EntityDefinition, row: unknown) => string
     /** Override the DELETE request URL. */
     buildDeleteUrl?: (entity: EntityDefinition, value: string, row: unknown) => string
+    remove?: (value: string) => Promise<void>
     /** Hook called after a successful delete. */
     afterDelete?: (value: string, row: unknown) => Promise<void> | void
     /**

@@ -1,4 +1,4 @@
-import { BaseEdge } from '@xyflow/react';
+import { BaseEdge, EdgeText } from '@xyflow/react';
 import type { EdgeProps } from '@xyflow/react';
 import type { WorkflowEdgeModel } from '../../types/workflow.types';
 import { JointEdge } from '../JointEdge/JointEdge';
@@ -7,11 +7,14 @@ import { WorkflowEdgeMarkers } from './WorkflowEdgeMarkers';
 import {
 	getWorkflowEdgeDotPath,
 	getWorkflowEdgePath,
+	getWorkflowEdgeLabelPoint,
 	getWorkflowEdgeStyle,
 } from './workflowEdge.utils';
 
 export function WorkflowEdge(props: EdgeProps<WorkflowEdgeModel>) {
 	const { id, sourceX, sourceY, data } = props;
+	const label = data?.coreBranchLabel;
+	const point = label ? getWorkflowEdgeLabelPoint(props) : null;
 	const isHighlighted = !!data?.highlighted;
 	const isDropInvalid = !!data?.dropInvalid;
 	const isPreviewEdge = !!data?.dragGhost || !!data?.dropPlaceholder;
@@ -55,6 +58,10 @@ export function WorkflowEdge(props: EdgeProps<WorkflowEdgeModel>) {
 				}`}
 				style={getWorkflowEdgeStyle(data, isHighlighted, isTestRunActive)}
 			/>
+
+			{point && <EdgeText x={point.labelX} y={point.labelY} label={label}
+                labelStyle={{ fill: 'var(--color-text-secondary)', fontSize: 11 }}
+                labelBgStyle={{ fill: 'var(--color-background-surface)' }} />}
 
 			<WorkflowEdgeFlowDot
 				isActive={isTestRunActive}

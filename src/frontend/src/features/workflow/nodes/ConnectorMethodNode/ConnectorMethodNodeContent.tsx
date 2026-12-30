@@ -1,3 +1,4 @@
+import { useCoreWorkflow } from '@entities/coreWorkflows/context';
 import { useEffect, useState } from 'react';
 import { resolveConnectorIconUrl } from '@entities/connector/model/iconUrl';
 import { useLiveConnectorStatus } from '@entities/connector/socket/useLiveConnectorStatus';
@@ -11,8 +12,9 @@ import { ConnectorStatusBadge } from './ConnectorStatusBadge';
 export function ConnectorMethodNodeContent({ id, data, suppressTooltip }: {
   id: string; data: ConnectorWorkflowNode['data']; suppressTooltip: boolean;
 }) {
+  const core = useCoreWorkflow();
   const iconUrl = resolveConnectorIconUrl(data.connector?.icon);
-  const liveStatus = useLiveConnectorStatus(data.connector?.connectorId);
+  const liveStatus = useLiveConnectorStatus(core ? undefined : data.connector?.connectorId);
   const status = liveStatus?.status ?? data.connector?.status;
   const lastError = liveStatus?.lastTestError ?? data.connector?.lastTestError;
   const lastCheckedAt = liveStatus?.lastCheckedAt ?? data.connector?.lastCheckedAt;
@@ -35,7 +37,7 @@ export function ConnectorMethodNodeContent({ id, data, suppressTooltip }: {
     <AggregatorBadge dataAggregator={data.dataAggregator}
       testId={`workflow-node-aggregator-${id}`} suppressTooltip={suppressTooltip}
       onOpenAggregatorEditor={() => data.onOpenAggregatorEditor?.(id)} />
-    {status && <ConnectorStatusBadge nodeId={id} connectorId={data.connector?.connectorId}
+    {!core && status && <ConnectorStatusBadge nodeId={id} connectorId={data.connector?.connectorId}
       status={status} lastError={lastError} lastCheckedAt={lastCheckedAt}
       suppressTooltip={suppressTooltip} />}
   </div>;

@@ -1,3 +1,5 @@
+import { useCoreWorkflow } from '@entities/coreWorkflows/context';
+import { separateCoreBranches } from '@entities/coreWorkflows/graphLayout';
 import { useCallback, useMemo, useState } from 'react';
 import { addEdge } from '@xyflow/react';
 import type { Connection } from '@xyflow/react';
@@ -31,6 +33,7 @@ import { useDeleteWorkflowNodes } from './useDeleteWorkflowNodes';
 import { useBindingLensState } from '../lens/useBindingLensState';
 
 export function useWorkflowPage(options: UseWorkflowPageOptions = {}) {
+  const core = useCoreWorkflow();
   const confirm = useConfirm();
   const { t } = useI18n('workflow');
   const state = useWorkflowGraphState();
@@ -215,15 +218,22 @@ export function useWorkflowPage(options: UseWorkflowPageOptions = {}) {
       setNodes(cleanup.nodes);
     },
     onAddStep: (
-      kind: WorkflowAction['kind'],
+      kind: WorkflowAction['kind'] | 'parallel',
       methodName?: string,
       connector?: WorkflowAction['connector'],
       methodOperation?: InvokerOperation,
       triggerConnection?: WorkflowAction['triggerConnection'],
     ) => {
       if (!sidebarAction || !kind) return;
-      const result = createNodeFromAction({ action: { ...sidebarAction, kind, methodName, connector, methodOperation, triggerConnection }, nodes, edges });
-      setNodes(result.nodes);
+      const result = createNodeFromAction({ action: { ...sidebarAction, kind: kind === 'parallel' ? 'if' : kind, methodName, connector, methodOperation, triggerConnection }, nodes, edges });
+      if (core && kind === 'parallel') {
+        const added = result.nodes.at(-1);
+        if (added && result.nodes.length > nodes.length) {
+          added.data.coreBranches = 2;
+          added.data.title = 'Parallel';
+        }
+      }
+      setNodes(core ? separateCoreBranches(result.nodes, result.edges) : result.nodes);
       setEdges(result.edges);
       setSidebarAction(null);
       // A new notification step is unusable until a tool is picked, so its guided dialog opens right away.

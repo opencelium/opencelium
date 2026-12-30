@@ -1,3 +1,4 @@
+import { useCoreWorkflow } from '@entities/coreWorkflows/context';
 import { useCallback, useEffect, useMemo, useReducer, useRef, type Dispatch, type SetStateAction } from 'react';
 import type { HistoryVersionItem } from '../types/history.types';
 import { mapConnectionToWorkflowState, type WorkflowConnectionState } from '../api/connectionMapper';
@@ -32,6 +33,7 @@ export const useWorkflowConnectionState = (connectionId?: string, connectors?: C
 	});
 	const { pendingRepair, loadAttempt } = state;
 	const repairAppliedRef = useRef<(() => void) | null>(null);
+	const initial = useCoreWorkflow()?.initial;
 	const applyConnectionRef = useRef<((state: WorkflowConnectionState) => void) | null>(null);
 	const setters = useMemo(() => {
 		const setField = <K extends keyof ConnectionState>(key: K): Dispatch<SetStateAction<ConnectionState[K]>> =>
@@ -75,6 +77,7 @@ export const useWorkflowConnectionState = (connectionId?: string, connectors?: C
 
 	useEffect(() => {
 		dispatch({ pendingRepair: null, loadFailed: false, createdConnectionId: undefined, categoryId: null, isLoading: Boolean(connectionId) });
+		if (initial) { applyState(initial); dispatch({ isLoading: false }); return; }
 		if (!connectionId) return;
 		let cancelled = false;
 		loadWorkflowConnectionData(connectionId).then((data) => {
@@ -85,7 +88,7 @@ export const useWorkflowConnectionState = (connectionId?: string, connectors?: C
 			if (!cancelled) dispatch({ isLoading: false });
 		});
 		return () => { cancelled = true; };
-	}, [connectionId, loadAttempt]);
+	}, [connectionId, loadAttempt, initial, applyState]);
 
 	useEffect(() => {
 		if (!pendingRepair || !connectors || connectorLoadFailed || connectorsRefreshing || mappingGroups.length) return;

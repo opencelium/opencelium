@@ -1,3 +1,4 @@
+import { useCoreWorkflow } from '@entities/coreWorkflows/context';
 import { useState } from 'react';
 import { hasComponentPermission } from '@/engine/policy';
 import { useAuth } from '@features/auth/useAuth';
@@ -15,13 +16,18 @@ type Props = Pick<NodeContextMenuProps, 'menu' | 'node' | 'onClose' | 'onOpenReq
 export function NodeContextMenuSections({ menu, node, onClose, onEditLabel,
   onOpenRequestEditor, onOpenConditionEditor, onShowResponse, onTryRequest, onOpenAggregatorEditor, onOpenConnectorEditor, onOpenGlobalWritesEditor,
   onCopyNodes, onPasteNodes, canPasteNodes, onOpenNotificationEditor }: Props) {
+  const core = useCoreWorkflow();
   const { normalizedUser } = useAuth();
   const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
   if (!menu) return null;
   // The image is the connector's, not the step's — editing it needs connector rights.
   const canUpdateConnector = hasComponentPermission(normalizedUser?.permissions ?? [], 'CONNECTOR', 'UPDATE');
   const sections = filterMenuSections(menuByType[menu.kind] || [],
-    (id) => id !== 'change-connector-image' || canUpdateConnector);
+    (id) => {
+      if (core && ['configure-aggregator', 'write-globals', 'try-request', 'change-connector-image'].includes(id)) return false;
+      if (core && node?.data.coreBranches && id === 'open-config') return false;
+      return id !== 'change-connector-image' || canUpdateConnector;
+    });
 
   const run = (id: NodeMenuActionId) => {
     switch (id) {

@@ -31,6 +31,8 @@ import CoreProfilePage from '@features/auth/core/profile/CoreProfilePage'
 import CoreLayout from '@features/auth/core/CoreLayout'
 import OidcCallback from '@features/auth/core/Oidc'
 import CoreSettingsPage from '@entities/coreSettings/CoreSettingsPage'
+const Workflows = lazy(() => import('@entities/coreWorkflows/Workflows'))
+const WorkflowEditor = lazy(() => import('@entities/coreWorkflows/Editor'))
 const CoreVariablesPage = lazy(() => import('@entities/coreVariables/CoreVariablesPage'))
 const CoreConnectorsPage = lazy(() => import('@entities/coreConnectors/CoreConnectorsPage'))
 const CoreConnectorDetailPage = lazy(() => import('@entities/coreConnectors/CoreConnectorDetailPage'))
@@ -47,6 +49,9 @@ export function getRoutes(): RouteConfig[] {
             { path: '/', element: <CoreSettingsPage/> },
             { path: '/settings', element: <CoreSettingsPage/> },
             { path: '/profile', element: <CoreProfilePage/> },
+            { path: '/workflow', element: <Workflows/> },
+            { path: '/workflow/create', element: <WorkflowEditor/> },
+            { path: '/workflow/update/:connectionId', element: <WorkflowEditor/> },
             { path: '/global-variables', element: <CoreVariablesPage/> },
             { path: '/connectors', element: <CoreConnectorsPage/> },
             { path: '/connectors/:key', element: <CoreConnectorDetailPage/> },

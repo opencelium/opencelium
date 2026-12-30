@@ -1,3 +1,4 @@
+import { useCoreWorkflow } from '@entities/coreWorkflows/context';
 import { useMemo } from 'react';
 import { useEdges, useNodes } from '@xyflow/react';
 import { useGetConnectorsMetaQuery } from '@entities/connector/api/connectorApi';
@@ -15,9 +16,10 @@ import { useJsonPathEnvironment } from '../../request-editor/body-editor/jsonPat
  * lens ids to skip are stale ones from the frame it closed on.
  */
 export const useWorkflowMinimap = (fieldBindings: readonly unknown[] | undefined) => {
+	const core = useCoreWorkflow()?.issues;
 	const flowNodes = useNodes();
 	const flowEdges = useEdges();
-	const { data: liveHealth } = useGetConnectorsMetaQuery();
+	const { data: liveHealth } = useGetConnectorsMetaQuery(undefined, { skip: !!core });
 	const describe = useWorkflowProblemText();
 	const jsonPathEnvironment = useJsonPathEnvironment();
 
@@ -27,8 +29,8 @@ export const useWorkflowMinimap = (fieldBindings: readonly unknown[] | undefined
 		[flowEdges]);
 
 	const model = useMemo(() => buildMinimapModel(nodes, edges), [nodes, edges]);
-	const issues = useMemo(() => buildWorkflowIssues({ nodes, edges, fieldBindings, liveHealth, describe,
-		jsonPathEnvironment }), [nodes, edges, fieldBindings, liveHealth, describe, jsonPathEnvironment]);
+	const issues = useMemo(() => core ? [...core.errors, ...core.warnings] : buildWorkflowIssues({ nodes, edges, fieldBindings, liveHealth, describe,
+		jsonPathEnvironment }), [core, nodes, edges, fieldBindings, liveHealth, describe, jsonPathEnvironment]);
 
 	return { model, issues };
 };

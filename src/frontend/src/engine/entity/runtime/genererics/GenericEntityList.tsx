@@ -62,6 +62,7 @@ import {
 } from './ListFilters';
 
 interface Props {
+    source?: { entity: EntityDefinition; data: unknown[]; isLoading: boolean };
     syncUrl?: boolean;
     entityName: string;
 }
@@ -101,8 +102,8 @@ const emptyRowDecoration = () => EMPTY_ROW_DECORATION;
 const IDENTITY_SUB_ROWS = (rows: EntityRow[]) => rows;
 const noRowSubRows = () => IDENTITY_SUB_ROWS;
 
-export const GenericEntityList: React.FC<Props> = ({ entityName, syncUrl = false }) => {
-    const entity = entityRegistry.get(entityName);
+export const GenericEntityList: React.FC<Props> = ({ source, entityName, syncUrl = false }) => {
+    const entity = source?.entity ?? entityRegistry.get(entityName);
     const dialog = useDialog();
     const openUpdate = useEntityUpdateOpener();
     const confirm = useConfirm();
@@ -115,7 +116,8 @@ export const GenericEntityList: React.FC<Props> = ({ entityName, syncUrl = false
     const hasReadAccess = !entity.permissionComponent || hasComponentPermission(permissions, entity.permissionComponent, 'READ');
 
     const fetchUrl = entity.list?.fetchUrl ?? `${entity.api?.baseUrl ?? `/${entity.name}`}/all`;
-    const { data, isLoading } = useFetchEntitiesQuery(fetchUrl, { skip: !entity.api || !hasReadAccess });
+    const query = useFetchEntitiesQuery(fetchUrl, { skip: !!source || !entity.api || !hasReadAccess });
+    const { data, isLoading } = source ?? query;
 
     const useRowDecoration = entity.list?.useRowDecoration ?? emptyRowDecoration;
     const { rowClassName } = useRowDecoration();

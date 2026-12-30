@@ -1,3 +1,4 @@
+import { useCoreWorkflow } from '@entities/coreWorkflows/context';
 import { createContext, useContext, useEffect, useState } from 'react'
 import { fetchGlobalVariablePicker, pickerQueryKey } from '../../api/pickerApi'
 import type { PickerItem, PickerQuery, PickerScope } from '../../model/types'
@@ -6,13 +7,18 @@ import type { PickerItem, PickerQuery, PickerScope } from '../../model/types'
 // category, a connector or a schedule's notification. Null = no global variables offered.
 export const GlobalPickerScopeContext = createContext<PickerScope | null>(null)
 
-export const useGlobalPickerScope = () => useContext(GlobalPickerScopeContext)
+export const useGlobalPickerScope = () => {
+    const scope = useContext(GlobalPickerScopeContext)
+    const core = useCoreWorkflow()
+    return core ?? scope
+}
 
 type PickerState = { items: PickerItem[]; isLoading: boolean }
 
 export function useGlobalVariablePicker(): PickerState {
-    const scope = useGlobalPickerScope()
-    const key = scope ? pickerQueryKey(scope) : null
+    const scope = useContext(GlobalPickerScopeContext)
+    const core = useCoreWorkflow()
+    const key = !core && scope ? pickerQueryKey(scope) : null
     const [state, setState] = useState<{ key: string | null; items: PickerItem[] }>({ key: null, items: [] })
 
     useEffect(() => {
@@ -26,6 +32,7 @@ export function useGlobalVariablePicker(): PickerState {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [key])
 
+    if (core) return { items: core.variables, isLoading: false }
     return { items: state.key === key ? state.items : [], isLoading: key !== null && state.key !== key }
 }
 

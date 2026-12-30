@@ -515,3 +515,54 @@
   color: var(--color-action-primary);
   font-weight: 700;
 }
+
+.ifNode .coreParallelTitle {
+  font-size: 10px;
+}
+
+.coreBranchTrigger {
+  top: calc(100% + 14px);
+  left: 50%;
+  height: 22px;
+  pointer-events: none;
+}
+
+.coreBranchTrigger .addLine {
+  left: 0;
+  right: 22px;
+  top: 50%;
+  height: 1px;
+}
+
+.coreBranchTrigger .addCircle {
+  right: 0;
+  top: 0;
+  pointer-events: auto;
+}
+
+.coreBranchLabel {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  min-width: 22px;
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.coreNewBranch {
+  left: auto;
+  right: 50%;
+}
+
+.coreNewBranch .addCircle,
+.coreNewBranch .coreBranchLabel {
+  left: 0;
+  right: auto;
+}
+
+.coreNewBranch .addLine {
+  left: 22px;
+  right: 0;
+}

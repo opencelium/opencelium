@@ -74,6 +74,9 @@ export type WorkflowContextMenu = {
 };
 
 export type WorkflowNodeData = {
+	coreBranches?: number;
+	coreAlias?: string;
+	coreIssueText?: string;
 	title: string;
 	subtitle?: string;
 	kind: WorkflowNodeType;
@@ -185,6 +188,7 @@ export type WorkflowNodeData = {
 };
 
 export type WorkflowEdgeData = {
+	coreBranchLabel?: string;
 	branch?: 'true' | 'false';
 	highlighted?: boolean;
 	dropTarget?: boolean;

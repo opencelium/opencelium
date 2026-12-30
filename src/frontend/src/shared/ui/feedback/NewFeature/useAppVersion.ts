@@ -1,3 +1,4 @@
+import { runtimeConfig } from '@shared/config/runtimeConfig'
 import { useEffect, useSyncExternalStore } from 'react'
 import { store } from '@app/store/store'
 import { updateAssistantApi } from '@entities/updateAssistant/api/updateAssistantApi'
@@ -13,6 +14,7 @@ const getVersion = () => selectAppVersion(store.getState()).data?.version?.trim(
  */
 export function useAppVersion(): string | undefined {
     useEffect(() => {
+        if (runtimeConfig.authBackend === 'core') return
         const subscription = store.dispatch(updateAssistantApi.endpoints.getAppVersion.initiate())
         return () => subscription.unsubscribe()
     }, [])

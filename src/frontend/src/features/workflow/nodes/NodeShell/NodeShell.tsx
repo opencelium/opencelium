@@ -48,7 +48,9 @@ export function NodeShell({
 	const jointRejection = useJointRejectionMessage(data.jointInvalidReason, data.jointBlockingLabel);
 	const redNodeMessage = shortenMessage(data.hasError ? data.errorMessage
 		: data.testRunFailedVisible ? data.testRunFailedMessage : undefined);
-	const bodyTooltip = jointRejection || redNodeMessage;
+	const bodyTooltip = jointRejection || (data.coreIssueText
+		? <span style={{ whiteSpace: 'pre-line' }}>{data.coreIssueText}</span>
+		: redNodeMessage);
 	const onContextMenu = (event: MouseEvent<HTMLDivElement>) => {
 		if (data.dragGhost || data.dropPlaceholder) return;
 		if (event.ctrlKey) {

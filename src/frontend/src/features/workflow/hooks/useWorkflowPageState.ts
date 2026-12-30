@@ -1,3 +1,4 @@
+import { useCoreWorkflow } from '@entities/coreWorkflows/context';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { selectAuthUser } from '@entities/auth/model/authSelectors';
 import { useGetConnectorsQuery } from '@entities/connector/api/connectorApi';
@@ -20,12 +21,15 @@ type Params = {
 
 export const useWorkflowPageState = ({ connectionId, readOnly,
 	leaveConfirmMessage }: Params) => {
+	const core = useCoreWorkflow();
 	const confirm = useConfirm();
 	const { t } = useI18n('workflow');
 	const authUser = useAppSelector(selectAuthUser);
-	const { data: connectorData, isLoading: isConnectorsLoading, isFetching: isConnectorsFetching, isError: connectorsLoadFailed, refetch: refetchConnectors } =
-		useGetConnectorsQuery({ page: 0, limit: 1000 }, { refetchOnMountOrArgChange: true });
-	const { data: invokers = [] } = useGetInvokersQuery();
+	const { data: legacyData, isLoading: isConnectorsLoading, isFetching: isConnectorsFetching, isError: connectorsLoadFailed, refetch: refetchConnectors } =
+		useGetConnectorsQuery({ page: 0, limit: 1000 }, { skip: !!core, refetchOnMountOrArgChange: true });
+	const { data: legacyInvokers = [] } = useGetInvokersQuery(undefined, { skip: !!core });
+	const connectorData = core?.connectors ?? legacyData;
+	const invokers = core?.invokers ?? legacyInvokers;
 	const connectors = connectorData ?? [];
 	const connection = useWorkflowConnectionState(connectionId, connectorData, connectorsLoadFailed, isConnectorsFetching);
 	const workflow = useWorkflowPage({

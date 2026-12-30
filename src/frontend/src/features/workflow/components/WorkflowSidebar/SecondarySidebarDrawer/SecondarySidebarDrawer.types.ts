@@ -15,7 +15,7 @@ export type SecondarySidebarDrawerProps = {
   connectorUpdateAction: SidebarListProps['updateAction'];
   /** Opens the connector create form; offered above the list, so it is reachable
    * from the empty state too. */
-  onCreateConnector: () => void;
+  onCreateConnector?: () => void;
   operatorItems: readonly SidebarListItem[];
   triggerItems: TriggerConnectionPanelItem[];
   triggerFetching: boolean;

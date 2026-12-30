@@ -1,3 +1,4 @@
+import { useCoreWorkflow } from '@entities/coreWorkflows/context';
 import type { MouseEvent } from 'react';
 import type { NodeProps } from '@xyflow/react';
 import { useI18n } from '@shared/i18n/hooks/useI18n';
@@ -13,6 +14,7 @@ import { StandardNodeHandles } from '../StandardNodeHandles/StandardNodeHandles'
 export function LoopOperatorNode({ id, data, selected, dragging }: NodeProps<LoopWorkflowNode>) {
 	const { t } = useI18n('workflow');
 	const testRun = useTestRun();
+	const core = useCoreWorkflow();
 
 	const iteration = data.testRunIteration;
 	const iterationLabel = iteration
@@ -48,6 +50,7 @@ export function LoopOperatorNode({ id, data, selected, dragging }: NodeProps<Loo
 			<div className='ifNode'>
 				<div className='operatorInnerText'>{t('node.loop')}</div>
 			</div>
+			{core && <div className="ifContinueLabel">{t('node.branchContinue')}</div>}
 			<AggregatorBadge
 				dataAggregator={data.dataAggregator}
 				testId={`workflow-node-aggregator-${id}`}

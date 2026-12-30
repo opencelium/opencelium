@@ -1,3 +1,4 @@
+import { useCoreWorkflow } from '@entities/coreWorkflows/context';
 import { Background } from '@xyflow/react';
 import { Loading } from '@shared/ui/primitives/Loading/Loading';
 import { Splitter } from '@shared/ui/primitives/Splitter';
@@ -11,6 +12,7 @@ import { useTestRunModePromptStore } from '../../test-run/testRunModePromptStore
 import { useMethodLabels } from '../WorkflowLogs/useMethodLabels';
 
 export const WorkflowMain = ({ loading, canvas }: WorkflowMainProps) => {
+	const core = useCoreWorkflow();
 	const testRun = useTestRun();
 	const [logsPanel, setLogsPanel] = useState<WorkflowLogsPanelState>('minimized');
 	const [logsPaneHeight, setLogsPaneHeight] = useState(430);
@@ -40,7 +42,7 @@ export const WorkflowMain = ({ loading, canvas }: WorkflowMainProps) => {
 	// or the bar floating over its bottom edge, and the canvas' own bottom-right
 	// content has to sit above it — hence a prop rather than something the canvas
 	// could work out for itself.
-	const canvasElement = <WorkflowCanvas {...canvas} hasOverlaidLogsBar={panel !== 'normal'}>
+	const canvasElement = <WorkflowCanvas {...canvas} hasOverlaidLogsBar={!core && panel !== 'normal'}>
 		<Background gap={16} size={1} />
 	</WorkflowCanvas>;
 	const logsElement = <WorkflowLogs panel={panel} onPanelChange={setLogsPanel}
@@ -50,7 +52,7 @@ export const WorkflowMain = ({ loading, canvas }: WorkflowMainProps) => {
 		{loading ? <div style={{ width: '100%', height: '100%', display: 'flex',
 			alignItems: 'center', justifyContent: 'center' }}>
 			<Loading size='lg' />
-		</div> : <>
+		</div> : core ? canvasElement : <>
 			<Splitter layout='vertical' className='workflowSplitter'
 				panels={panel === 'normal' ? [
 					{ key: 'canvas', content: canvasElement, min: 160 },

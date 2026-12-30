@@ -4,7 +4,7 @@ import type { WorkflowNodeModel } from '../types/workflow.types';
 
 export type WorkflowProblem =
 	/** Set on the node by a rejected save or test run (see useWorkflowValidation). */
-	| { kind: 'validation'; message: string }
+	| { kind: 'validation'; message: string; severity?: WorkflowProblemSeverity }
 	| { kind: 'test-run'; message: string | null }
 	| { kind: 'connector'; status: 'AUTH_FAILED' | 'DOWN'; lastError: string | null }
 	| { kind: 'binding'; reason: LensInvalidReason; count: number }
@@ -38,7 +38,7 @@ export const getProblemSeverity = (problem: WorkflowProblem): WorkflowProblemSev
 		// The local check only approximates the backend's Jayway dialect, so it asks rather than refuses.
 		case 'invalid-path': return 'warning';
 		// Leftovers of an earlier save or run; recomputed on the next attempt.
-		case 'validation':
+		case 'validation': return problem.severity ?? 'notice';
 		case 'test-run':
 		case 'connector':
 			return 'notice';

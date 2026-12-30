@@ -1,3 +1,4 @@
+import { useCoreWorkflow } from '@entities/coreWorkflows/context';
 import type { MouseEvent } from 'react';
 import { useGetDataAggregatorsQuery } from '@entities/dataAggregator/api/dataAggregatorApi';
 import { Icon } from '@shared/ui/primitives/Icon';
@@ -12,8 +13,9 @@ type Props = {
 };
 
 export function AggregatorBadge({ dataAggregator, suppressTooltip, testId, onOpenAggregatorEditor }: Props) {
+	const core = useCoreWorkflow();
 	const { t } = useI18n('workflow');
-	const { data: aggregators = [] } = useGetDataAggregatorsQuery();
+	const { data: aggregators = [] } = useGetDataAggregatorsQuery(undefined, { skip: !!core });
 
 	if (dataAggregator == null) return null;
 

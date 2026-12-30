@@ -23,10 +23,10 @@ export function resolveSubscriptionIssue(
  * workflow test run). `issue` stays null while the subscription is loading so
  * controls don't flash disabled on app start.
  */
-export function useSubscriptionIssue(): {
+export function useSubscriptionIssue(skip = false): {
     issue: SubscriptionIssue | null
     isLoading: boolean
 } {
-    const { data, isLoading } = useGetActiveSubscriptionQuery()
+    const { data, isLoading } = useGetActiveSubscriptionQuery(undefined, { skip })
     return { issue: isLoading ? null : resolveSubscriptionIssue(data), isLoading }
 }

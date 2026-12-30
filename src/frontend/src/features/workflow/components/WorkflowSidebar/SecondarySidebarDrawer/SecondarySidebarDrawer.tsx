@@ -30,7 +30,7 @@ export function SecondarySidebarDrawer(props: SecondarySidebarDrawerProps) {
     <SidebarSearch placeholder={props.placeholder} value={props.search}
       onChange={props.onSearchChange} testId="workflow-sidebar-search-secondary"
       autoFocus={Boolean(props.mode)} />
-    {props.mode === 'connector' && (
+    {props.mode === 'connector' && props.onCreateConnector && (
       <div className="sidebarCreateAction">
         <Button type="primary" iconLeft="plus" onClick={props.onCreateConnector}
           testId="workflow-sidebar-connector-create">

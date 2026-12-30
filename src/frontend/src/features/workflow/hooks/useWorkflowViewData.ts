@@ -1,3 +1,5 @@
+import { useCoreWorkflow } from '@entities/coreWorkflows/context';
+import { withCoreMethodLabel } from '@entities/coreWorkflows/methodLabel';
 import { useMemo, useRef } from 'react';
 import type { AuthUser } from '@entities/auth/model/types';
 import { useI18n } from '@shared/i18n/hooks/useI18n';
@@ -29,9 +31,11 @@ export const useWorkflowViewData = ({ connectionId, createdConnectionId, title,
 	description, nodes, edges, fieldBindings, connectors, invokers,
 	historyVersions, authUser }: Params) => {
 	const cacheRef = useRef<Map<string, HydrateCacheEntry>>(new Map());
-	const hydratedNodes = useMemo(() => hydrateNodesWithOperationResponses(
-		nodes, connectors, invokers, cacheRef.current,
-	), [nodes, connectors, invokers]);
+	const isCore = !!useCoreWorkflow();
+	const hydratedNodes = useMemo(() => {
+		const hydrated = hydrateNodesWithOperationResponses(nodes, connectors, invokers, cacheRef.current);
+		return isCore ? hydrated.map(withCoreMethodLabel) : hydrated;
+	}, [isCore, nodes, connectors, invokers]);
 	const activeConnectionId = createdConnectionId ?? connectionId;
 	const { lang } = useI18n('workflow');
 	const simulatedHistoryVersions = useSimulatedHistoryVersions(lang);
