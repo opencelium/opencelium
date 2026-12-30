@@ -314,6 +314,8 @@ class StartDataIntegrationTest {
 		Webhook webhook = aWebhook(LINK_AND_KEY, aNodeThatSends("{ \"text\": \"New ticket\" }"));
 
 		String run = callWithEachCredential(webhook, UUID.randomUUID().toString());
+		// Without this wait, the node can send its request during the next test, which counts the requests.
+		RunRequests.awaitTheEnd(mvc, run);
 
 		RunStartData startData = startDataInTheJobMessageOf(run);
 		assertThat(startData).as("the start data in the job message").isNotNull();
