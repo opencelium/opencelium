@@ -8,14 +8,14 @@ import io.opencelium.core.workflow.WorkflowForTrigger;
 
 /// `nextRunAt` is null when the schedule is off, and when its rule has no time in the next 10 years any more.
 record ScheduleView(String key, WorkflowForTrigger workflow, String name, String cron, boolean enabled,
-		@Nullable Instant nextRunAt) {
+		@Nullable Instant nextRunAt, SkippedStarts skipped) {
 
 	static ScheduleView of(ScheduleDocument stored, WorkflowForTrigger workflow) {
 		return new ScheduleView(stored.id(), workflow, stored.name(), stored.cron(), stored.enabled(),
-				stored.nextRunAt());
+				stored.nextRunAt(), stored.skipped() == null ? SkippedStarts.NONE : stored.skipped());
 	}
 
-	/// Then `nextRunAt` is also correct for these 2 values.
+	/// Then `nextRunAt` and `skipped` are also correct for these 2 values.
 	boolean hasRuleAndSwitch(String cron, boolean enabled) {
 		return this.cron.equals(cron) && this.enabled == enabled;
 	}

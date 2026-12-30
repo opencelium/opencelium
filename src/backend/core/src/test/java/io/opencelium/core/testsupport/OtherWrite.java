@@ -1,4 +1,4 @@
-package io.opencelium.core.trigger.schedule;
+package io.opencelium.core.testsupport;
 
 import java.util.Collection;
 import java.util.List;
@@ -15,7 +15,7 @@ import io.opencelium.core.workflow.WorkflowsForTriggers;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.willAnswer;
 
-final class OtherWrite {
+public final class OtherWrite {
 
 	private OtherWrite() {
 	}
@@ -23,7 +23,7 @@ final class OtherWrite {
 	/// Runs the write 1 time, as soon as a request examined each of the workflows the given number of times. Without a
 	/// workflow key, it runs after the first examination. It runs on another thread, so that the login of the request
 	/// stays as it is.
-	static AtomicBoolean afterExaminations(WorkflowsForTriggers spy, int times, Runnable write,
+	public static AtomicBoolean afterExaminations(WorkflowsForTriggers spy, int times, Runnable write,
 			String... workflowKeys) {
 		AtomicBoolean done = new AtomicBoolean();
 		Map<String, Integer> examinations = new ConcurrentHashMap<>();

@@ -4,7 +4,7 @@ import java.util.List;
 
 sealed interface MakeResult {
 
-	record Made(ScheduleView schedule) implements MakeResult {
+	record Made(ScheduleWithRuns schedule) implements MakeResult {
 
 	}
 

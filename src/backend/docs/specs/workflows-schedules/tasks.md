@@ -27,15 +27,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** SCH-06 for more than 1 tenant. **Status:** done
 
 ## Task 8: feat(core): show the last run and the skipped starts of a schedule
-- **Criteria:** SCH-07, SCH-06 for `lastRun` and `failedInSequence`
-- **Read:** plan: Interfaces and contracts, Risks, decisions 4, 6; workflows-run-limits spec; architecture: decisions 75, 82
-- **Function:** A read and the list show the last run of a schedule, its failed runs in sequence, and its skipped starts with the reason. The PR text has the result of the load test of the list.
-- **Tests:** `RunsOfAScheduleTest` (unit); `ScheduleRunsIntegrationTest`, `ScheduleSkipIntegrationTest`, `ScheduleSkipInstancesTest` (full application)
-- **Hand test:**
-  1. Make a schedule for each 10 seconds for a workflow whose request fails, and read it after 3 runs.
-  2. Repair the workflow, set its second start to `skip`, and let its request need 25 seconds.
-  3. Read the schedule after 1 minute.
-  4. The first read shows 3 failed runs. The last read shows a last run and a count of skipped starts.
-- **Size:** approximately 450 lines. The 2 parts change the same read form.
-- **Depends on:** task 7
-- **Status:** open
+- **Criteria:** SCH-07, SCH-06 for `lastRun` and `failedInSequence`. **Status:** done

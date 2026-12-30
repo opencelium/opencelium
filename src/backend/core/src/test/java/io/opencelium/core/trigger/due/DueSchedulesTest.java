@@ -41,9 +41,11 @@ import io.opencelium.core.tenant.TenantRunnerFixture;
 import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.trigger.schedule.DueSchedule;
 import io.opencelium.core.trigger.schedule.DueScheduleService;
+import io.opencelium.core.trigger.schedule.SkippedStart;
 import io.opencelium.core.workflow.WorkflowsForTriggers;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
@@ -81,6 +83,8 @@ class DueSchedulesTest {
 
 	private final List<String> deleted = new CopyOnWriteArrayList<>();
 
+	private final Map<String, List<SkippedStart>> skipped = new ConcurrentHashMap<>();
+
 	private final Map<String, String> timeZones = new ConcurrentHashMap<>();
 
 	private final AtomicInteger failingWrites = new AtomicInteger();
@@ -109,6 +113,14 @@ class DueSchedulesTest {
 		}).given(schedules).keepNextTime(any(), any());
 		willAnswer(call -> {
 			currentTenant.get();
+			DueSchedule read = call.getArgument(0);
+			if (keepNextTime(read, call.getArgument(1))) {
+				skipped.computeIfAbsent(read.key(), _ -> new CopyOnWriteArrayList<>()).add(call.getArgument(2));
+			}
+			return null;
+		}).given(schedules).countSkippedStart(any(), any(), any());
+		willAnswer(call -> {
+			currentTenant.get();
 			stored.remove(call.<String>getArgument(0));
 			deleted.add(call.getArgument(0));
 			return null;
@@ -121,17 +133,14 @@ class DueSchedulesTest {
 		});
 	}
 
-	private void keepNextTime(DueSchedule read, @Nullable Instant nextRunAt) {
+	/// False when another write changed the schedule after the read.
+	private boolean keepNextTime(DueSchedule read, @Nullable Instant nextRunAt) {
 		if (failingWrites.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
 			throw new DataAccessResourceFailureException(TEXT);
 		}
-		if (nextRunAt == null) {
-			stored.remove(read.key(), read);
-		}
-		else {
-			stored.replace(read.key(), read, new DueSchedule(read.key(), read.workflowKey(), read.name(), read.cron(),
-					nextRunAt));
-		}
+		return nextRunAt == null ? stored.remove(read.key(), read)
+				: stored.replace(read.key(), read,
+						new DueSchedule(read.key(), read.workflowKey(), read.name(), read.cron(), nextRunAt));
 	}
 
 	/// Berlin changes its clock on March 31, 2030, 01:00Z, and on October 27, 2030, 01:00Z. In the 2 rows of Tashkent,
@@ -218,6 +227,25 @@ class DueSchedulesTest {
 	static Stream<ScheduledStartResult> resultsWithoutANewRun() {
 		return Stream.of(new ScheduledStartResult.Repeated(), new ScheduledStartResult.Skipped(),
 				new ScheduledStartResult.QueueFull());
+	}
+
+	@Test
+	void lookCountsOnlyTheRefusedStartsAtTheMomentOfTheLookWhenTheDispatchRefuses2Of4StartsAfterTheirTime() {
+		Instant moment = NOW.plusSeconds(1);
+		clock.set(moment);
+		List.of("s-1", "s-2", "s-3", "s-4").forEach(key -> keep(key, UTC, EACH_MINUTE, NOW));
+		runs.results.put("s-1", ScheduledStartResult.Skipped::new);
+		runs.results.put("s-2", ScheduledStartResult.QueueFull::new);
+		runs.results.put("s-3", ScheduledStartResult.Repeated::new);
+
+		dueSchedules.look(TENANT);
+		dueSchedules.look(TENANT);
+
+		assertThat(skipped).as("the counted starts")
+			.containsOnly(entry("s-1", List.of(new SkippedStart(moment, SkippedStart.Reason.RUN_SKIPPED))),
+					entry("s-2", List.of(new SkippedStart(moment, SkippedStart.Reason.TOO_MANY_WAITING))));
+		assertThat(runs.tried).as("the times of the cron rule").extracting(ScheduledStart::dueAt).containsOnly(NOW);
+		assertThat(stored.values()).extracting(DueSchedule::nextRunAt).containsOnly(NOW.plusSeconds(60));
 	}
 
 	@Test

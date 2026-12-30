@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.bson.Document;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.node.ObjectNode;
@@ -50,6 +51,14 @@ final class AdminSchedules {
 		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, sessionJwt(), workflowBody(settings)));
 	}
 
+	String aWorkflowWithARequestTo(String url) {
+		ObjectNode workflow = WorkflowFixture
+			.withNode("getTickets_1", "{ \"type\": \"request\", \"method\": \"GET\", \"url\": \"" + url + "\" }")
+			.put("name", "Sync " + UUID.randomUUID());
+		workflow.putObject("settings").put("timeZone", "Europe/Berlin");
+		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, sessionJwt(), workflow.toString()));
+	}
+
 	static String workflowBody(String settings) {
 		ObjectNode workflow = WorkflowFixture.withoutARequest().put("name", "Sync " + UUID.randomUUID());
 		workflow.set("settings", WorkflowFixture.withSettings(settings).get("settings"));
@@ -63,6 +72,30 @@ final class AdminSchedules {
 
 	Map<String, @Nullable Object> read(String schedule) {
 		return ScheduleRequests.fieldsOf(ScheduleRequests.read(mvc, sessionJwt(), schedule));
+	}
+
+	List<Map<String, @Nullable Object>> list() {
+		return ScheduleRequests.entriesOf(ScheduleRequests.list(mvc, sessionJwt()));
+	}
+
+	Map<String, @Nullable Object> change(String schedule, String body) {
+		return ScheduleRequests.fieldsOf(ScheduleRequests.change(mvc, sessionJwt(), schedule, body));
+	}
+
+	void switchTo(boolean enabled, String schedule) {
+		assertThat(ScheduleRequests.switchList(mvc, sessionJwt(), ScheduleRequests.switchBody(enabled, schedule)))
+			.as("the switch").hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	void awaitTheSkippedStarts(String schedule, Map<String, @Nullable Object> skipped) {
+		await().atMost(LONGEST_WAIT)
+			.untilAsserted(() -> assertThat(read(schedule)).as("the schedule").containsEntry("skipped", skipped));
+	}
+
+	void assertKeepsTheSkippedStarts(String schedule, Map<String, @Nullable Object> skipped) {
+		await().during(TIME_OF_2_LOOKS)
+			.atMost(LONGEST_WAIT)
+			.untilAsserted(() -> assertThat(read(schedule)).as("the schedule").containsEntry("skipped", skipped));
 	}
 
 	void awaitTheNextTime(String schedule, String nextRunAt) {

@@ -1,10 +1,12 @@
 package io.opencelium.core.testsupport;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.bson.Document;
@@ -143,6 +145,28 @@ public final class StoredRuns {
 			.limit(number)
 			.toList();
 		mongo.getCollection(COLLECTION).insertMany(copies);
+	}
+
+	/** The newest run comes first into the database, so a read without a sort by the time gives a wrong last run. */
+	public static String keepLaterRunsOfTheSchedule(MongoTemplate mongo, String run, int number) {
+		Document stored = find(mongo, run);
+		List<Document> newestFirst = IntStream.rangeClosed(1, number)
+			.mapToObj(minutes -> laterBy(Duration.ofMinutes(minutes), stored)
+				.append("_id", UUID.randomUUID().toString().replace("-", "")))
+			.toList()
+			.reversed();
+		mongo.getCollection(COLLECTION).insertMany(newestFirst);
+		return newestFirst.getFirst().getString("_id");
+	}
+
+	private static Document laterBy(Duration time, Document stored) {
+		Document later = new Document();
+		stored.forEach((field, value) -> later.append(field, switch (value) {
+			case Date date -> Date.from(date.toInstant().plus(time));
+			case Document fields -> laterBy(time, fields);
+			case null, default -> value;
+		}));
+		return later;
 	}
 
 	/**

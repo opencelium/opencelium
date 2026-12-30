@@ -27,7 +27,8 @@ import io.opencelium.core.tenant.TenantDocument;
 		partialFilter = "{ reservedWorkflow: { $exists: true } }")
 @CompoundIndex(name = "tenantId_reservedPlace_unique", def = "{ tenantId: 1, reservedPlace: 1 }", unique = true,
 		partialFilter = "{ reservedPlace: { $exists: true } }")
-// Core tries a start again after a crash, and 2 core instances try it at the same time.
+// Core tries a start again after a crash, and 2 core instances try it at the same time. The time comes last, so that the
+// read of the newest runs of a schedule reads no older run.
 @CompoundIndex(name = "tenantId_startedBySchedule_unique",
 		def = "{ tenantId: 1, 'startedBySchedule.schedule': 1, 'startedBySchedule.dueAt': 1 }", unique = true,
 		partialFilter = "{ 'startedBySchedule.schedule': { $exists: true } }")

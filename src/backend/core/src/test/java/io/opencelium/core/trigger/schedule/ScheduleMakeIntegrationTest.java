@@ -105,7 +105,8 @@ class ScheduleMakeIntegrationTest {
 		String key = ScheduleRequests.keyOf(make);
 		Map<String, @Nullable Object> read = read(owner, key);
 		assertThat(read)
-			.containsOnlyKeys("key", "workflow", "name", "cron", "timeZone", "enabled", "nextRunAt", "access")
+			.containsOnlyKeys("key", "workflow", "name", "cron", "timeZone", "enabled", "nextRunAt", "lastRun",
+					"failedInSequence", "skipped", "access")
 			.containsEntry("key", key)
 			.containsEntry("workflow", Map.of("key", workflow, "name", "Sync tickets"))
 			.containsEntry("name", NAME)
@@ -113,6 +114,9 @@ class ScheduleMakeIntegrationTest {
 			.containsEntry("timeZone", "Europe/Berlin")
 			.containsEntry("enabled", true)
 			.containsEntry("nextRunAt", NEXT_NIGHT_IN_BERLIN)
+			.containsEntry("lastRun", null)
+			.containsEntry("failedInSequence", 0)
+			.containsEntry("skipped", ScheduleRequests.noSkippedStart())
 			.containsEntry("access", "admin");
 		assertThat(WorkflowRequests.fieldsOf(make)).as("the response of the make").isEqualTo(read);
 		assertThat(mongo.getCollection(SCHEDULES).find()).as("the stored schedules")

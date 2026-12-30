@@ -64,7 +64,7 @@ The names are assumptions (assumption). The body of a make:
 
 - `nextRunAt` is `null` when the schedule is off. It is also `null` when a schedule is switched on later and its cron rule has no more time in the next 10 years (assumption).
 - `lastRun` is its newest run, or `null`.
-- `failedInSequence` is the number of its failed runs after its last completed run (assumption). Core examines only the newest 100 runs, so 100 means 100 or more (assumption).
+- `failedInSequence` is the number of its failed runs after its last completed run (assumption). A run that waits, is open or was stopped does not count and does not end the sequence (assumption). Core examines only the newest 100 runs, so 100 means 100 or more (assumption).
 - `access` is the access level of the sender on the workflow.
 
 The list gives this form, without pages. `workflow=4d1e90` gives the schedules of 1 workflow, and `all=true` works as for the workflows. With the 2 parameters together, the list gives only the schedules of that workflow (assumption). The order is by workflow name, schedule name and schedule key, and the 2 names are not case-sensitive (assumption).
@@ -78,7 +78,7 @@ The list gives this form, without pages. `workflow=4d1e90` gives the schedules o
 - 1 time never gives 2 runs, also with 2 core instances and after a crash.
 - After an upgrade, the installed Java can have no data for the time zone of a workflow. Then the schedule starts no run, and `nextRunAt` stays. After the repair, it starts 1 late run (assumption).
 
-**A skipped start.** The second start `skip` and a full run queue can refuse a start. Core does not try it again and keeps no run record, because a schedule for each second fills the database with them. `skipped` counts these starts and shows the last one, with `run-skipped` or `too-many-waiting`. Before the first one, `count` is 0 and the 2 other fields are `null`. A changed `cron` or `enabled` sets the count to 0 (assumption).
+**A skipped start.** The second start `skip` and a full run queue can refuse a start. Core does not try it again and keeps no run record, because a schedule for each second fills the database with them. `skipped` counts these starts and shows the last one, with `run-skipped` or `too-many-waiting`. `lastAt` is the moment of the refusal, not the time of the cron rule (assumption). Before the first one, `count` is 0 and the 2 other fields are `null`. A changed `cron` or `enabled` sets the 3 fields back to these values (assumption).
 
 **A downtime.** When core does not run or cannot reach the database, times pass without a start. A time without a start is a missed time after 2 seconds (assumption). After the downtime, each schedule with 1 or more missed times starts 1 late run. Thus the systems become equal again, without many equal runs. `dueAt` is then the last time of the schedule up to the start of this run (assumption).
 

@@ -39,6 +39,12 @@ public class DueScheduleService {
 		schedules.keepNextTime(read, nextRunAt);
 	}
 
+	/// Must be 1 write with the next time, under the condition of [#keepNextTime]: else 2 core instances count 1 time 2
+	/// times.
+	public void countSkippedStart(DueSchedule read, @Nullable Instant nextRunAt, SkippedStart skipped) {
+		schedules.countSkippedStart(read, nextRunAt, skipped);
+	}
+
 	public void delete(String key) {
 		schedules.delete(key);
 	}

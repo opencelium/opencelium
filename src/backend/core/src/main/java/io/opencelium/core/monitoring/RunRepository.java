@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -103,6 +104,17 @@ class RunRepository {
 
 	boolean hasRunOf(String schedule, Instant dueAt) {
 		return exists(where(RunDocument.SCHEDULE).is(schedule).and(RunDocument.DUE_AT).is(dueAt));
+	}
+
+	/**
+	 * The run records have only the fields that give the state, because the nodes of 1 run can have some megabytes. Each
+	 * next time of a schedule is later than the last one, so the newest run has the last time.
+	 */
+	void forEachNewestOf(Set<String> schedules, int most, BiConsumer<String, List<RunDocument>> action) {
+		documents.forEachValue(RunDocument.class, RunDocument.SCHEDULE, schedules,
+				Sort.by(Sort.Direction.DESC, RunDocument.DUE_AT), most, action, RunDocument.STATE,
+				RunDocument.REQUESTED_AT, RunDocument.START_BEFORE, RunDocument.TURN_AT, RunDocument.STARTED_AT,
+				RunDocument.SIGN_OF_LIFE);
 	}
 
 	boolean isReservedByAnotherRun(WaitingRun run) {
