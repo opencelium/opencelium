@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.PersistenceCreator;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -184,6 +185,10 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 					result.message(), invokerRevision);
 		}
 
+		static StoredTest of(TestResult result, long invokerRevision, Map<String, String> valueIds) {
+			throw new UnsupportedOperationException();
+		}
+
 		static TestResult resultOf(Object stored) {
 			if (!(stored instanceof Map<?, ?> fields)) {
 				return TestResult.NOT_TESTED;
@@ -205,6 +210,10 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 		TestResult toResult() {
 			return new TestResult(TestStatus.of(status), testedAt, reason == null ? null : TestReason.of(reason),
 					statusCode, step, message);
+		}
+
+		TestResult resultFor(@Nullable Long currentInvokerRevision, Map<String, String> currentValueIds) {
+			throw new UnsupportedOperationException();
 		}
 
 		@Override

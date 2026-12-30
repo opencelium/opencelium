@@ -8,13 +8,18 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import io.opencelium.execution.testsupport.fixture.HashCodes;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.params.provider.Arguments.argumentSet;
 
 /**
  * The kept values of a connector session are valid when the invoker still has the revision number that it had when core
@@ -66,6 +71,55 @@ class KeptSessionTest {
 	@Test
 	void validValuesGivesNoValueWhenTheConnectorHasNoKeptValue() {
 		assertThat(KeptSession.NONE.validValues(INVOKER_REVISION, Set.of("accessToken"), NOW)).isEmpty();
+	}
+
+	@Test
+	void validValuesGivesTheValuesUntilTheirEndWhenEachGlobalVariableHasTheSameValueId() {
+		KeptSession withValueIds = sessionWith(Map.of("deskUrl", "id-1", "deskTeam", "id-2"));
+
+		Map<String, String> values = withValueIds.validValues(INVOKER_REVISION,
+				Map.of("deskTeam", "id-2", "deskUrl", "id-1"), Set.of("accessToken", "endedToken"), NOW);
+
+		assertThat(values).isEqualTo(Map.of("accessToken", "Token-1"));
+		assertThat(reads).as("the items that the reader decrypts").containsExactly(Set.of("accessToken"));
+	}
+
+	@Test
+	void validValuesGivesTheValuesWhenNeitherTheSessionNorTheGlobalVariableHasAValueId() {
+		KeptSession withoutValueIds = sessionWith(Map.of());
+
+		assertThat(withoutValueIds.validValues(INVOKER_REVISION, Map.of("deskTeam", ""), Set.of("accessToken"), NOW))
+			.isEqualTo(Map.of("accessToken", "Token-1"));
+	}
+
+	@ParameterizedTest
+	@MethodSource("statesAfterAChange")
+	void validValuesGivesNoValueAndDecryptsNothingWhenTheInvokerOrAGlobalVariableChanged(
+			Map<String, String> atTheWrite, long invokerRevision, Map<String, String> valueIds) {
+		KeptSession withValueIds = sessionWith(atTheWrite);
+
+		assertThat(withValueIds.validValues(invokerRevision, valueIds, Set.of("accessToken"), NOW)).isEmpty();
+		assertThat(reads).as("the calls of the reader").isEmpty();
+	}
+
+	static Stream<Arguments> statesAfterAChange() {
+		Map<String, String> atTheWrite = Map.of("deskUrl", "id-1", "deskTeam", "id-2");
+		return Stream.of(
+				argumentSet("a new value of the first global variable", atTheWrite, INVOKER_REVISION,
+						Map.of("deskUrl", "id-3", "deskTeam", "id-2")),
+				argumentSet("a new value of the second global variable", atTheWrite, INVOKER_REVISION,
+						Map.of("deskUrl", "id-1", "deskTeam", "id-3")),
+				argumentSet("a new value after a write without a value ID", Map.of(), INVOKER_REVISION,
+						Map.of("deskTeam", "id-1")),
+				argumentSet("a change of the invoker", atTheWrite, INVOKER_REVISION + 1, atTheWrite));
+	}
+
+	private KeptSession sessionWith(Map<String, String> valueIds) {
+		return new KeptSession(INVOKER_REVISION, valueIds,
+				Map.of("accessToken", NOW.plusSeconds(60), "endedToken", NOW.minusSeconds(1)), items -> {
+					reads.add(items);
+					return Map.of("accessToken", "Token-1");
+				}, null);
 	}
 
 	/** The time includes the copy of the end times in the connector session. */

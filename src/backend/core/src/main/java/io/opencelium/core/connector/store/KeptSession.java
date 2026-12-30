@@ -10,6 +10,8 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.core.connector.store.ConnectorDocument.StoredSession;
 
 public final class KeptSession {
@@ -37,6 +39,11 @@ public final class KeptSession {
 		this.stored = stored;
 	}
 
+	KeptSession(long invokerRevision, Map<String, String> valueIds, Map<String, Instant> ends,
+			Function<Set<String>, Map<String, String>> reader, @Nullable StoredSession stored) {
+		throw new UnsupportedOperationException();
+	}
+
 	public Map<String, String> validValues(long invoker, Set<String> items, Instant now) {
 		if (invoker != invokerRevision) {
 			return Map.of();
@@ -47,6 +54,11 @@ public final class KeptSession {
 			return end != null && end.isAfter(now);
 		}).collect(Collectors.toCollection(HashSet::new));
 		return valid.isEmpty() ? Map.of() : reader.apply(Collections.unmodifiableSet(valid));
+	}
+
+	public Map<String, String> validValues(long invoker, Map<String, String> valueIds, Set<String> items,
+			Instant now) {
+		throw new UnsupportedOperationException();
 	}
 
 	public Optional<WrittenSession> endToken() {

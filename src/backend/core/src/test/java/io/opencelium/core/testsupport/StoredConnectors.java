@@ -1,6 +1,8 @@
 package io.opencelium.core.testsupport;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import com.mongodb.client.result.UpdateResult;
 import org.bson.Document;
@@ -23,6 +25,10 @@ public final class StoredConnectors {
 	private static final String GLOBAL_VARIABLES = "globalVariables";
 
 	private static final String CIPHERTEXT = "ciphertext";
+
+	private static final Map<String, Set<String>> FIELDS_WITHOUT_VALUE_IDS = Map.of("test",
+			Set.of("status", "testedAt", "reason", "statusCode", "step", "message", "invokerRevision"), "session",
+			Set.of("invokerRevision", "values"));
 
 	private StoredConnectors() {
 	}
@@ -100,6 +106,25 @@ public final class StoredConnectors {
 		UpdateResult update = mongo.getCollection(CONNECTORS)
 			.updateOne(new Document("_id", key), new Document("$unset", new Document(GLOBAL_VARIABLES, "")));
 		assertThat(update.getMatchedCount()).as("the connectors without the field").isEqualTo(1);
+	}
+
+	/**
+	 * The stored test result and the stored connector session, if any, are then as a version of core without the value
+	 * IDs wrote them.
+	 */
+	public static void removeTheValueIds(MongoTemplate mongo, String key) {
+		Document stored = connector(mongo, key);
+		Document older = new Document();
+		FIELDS_WITHOUT_VALUE_IDS.forEach((part, fields) -> {
+			Document kept = stored.get(part, Document.class);
+			if (kept != null) {
+				kept.keySet().retainAll(fields);
+				older.append(part, kept);
+			}
+		});
+		UpdateResult update = mongo.getCollection(CONNECTORS)
+			.updateOne(new Document("_id", key), new Document("$set", older));
+		assertThat(update.getMatchedCount()).as("the connectors without value IDs").isEqualTo(1);
 	}
 
 	public static Document connector(MongoTemplate mongo, String key) {

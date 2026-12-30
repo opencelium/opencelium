@@ -32,7 +32,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. Steps 1 and 2 show `ok`, and step 3 shows `not-tested`. The run sends the new value.
 - **Size:** approximately 250 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(core): use a secret global variable in a connector
 - **Criteria:** CGV-03, CGV-04. CGV-02, CGV-05 and CGV-06 for a secret global variable.
