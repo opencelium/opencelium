@@ -237,7 +237,7 @@ The flow makes no graph. A save refuses a reference to a node that is not earlie
 **The stop procedure.** 1 procedure applies to each reason: a failed node, an internal error, a stop by an OpenCelium user, and a limit of the run.
 
 1. No new node, no new round and no new script starts.
-2. The engine sends no new request. A request that waits for a free place does not go out. The same applies to the next page of a list, to the next try of a failed request and to the request after an authentication step.
+2. The engine sends no new request. A request that waits for a free place does not go out. The same applies to the next page of a list, to the next request of a divided list, to the next try of a failed request and to the request after an authentication step.
 3. An open calculation, its wait for memory and the wait before a next try end.
 4. An open request can end. If the engine stops a `POST` request, nobody knows if the other system received it. An open script can end too.
 5. The run gets the state `failed` or `stopped`. When the procedure prevents nothing, the run keeps the state of its usual end.
@@ -275,6 +275,8 @@ Example: `updateTicket_1` in round 3. The ticket of round 3 has the `id` 4711, a
 
 **The next try.** A node with `retry` can send a failed request again after a wait ([spec of the repeat](specs/workflows-run-retry/spec.md)). The next try does steps 3 to 6 again, for 1 page only. Steps 1 and 2 occur 1 time, so each try has the same values. The engine puts the secrets in again at each try, and it keeps none of them during the wait. The kept values of the authentication steps stay, also the ones of an earlier try (decision 76).
 
+**A divided list.** A node with `split` sends a long list in more than 1 request ([spec of the divided list](specs/workflows-run-split/spec.md)). Steps 1 and 2 occur 1 time, for the full list. Steps 3 to 6 occur for each request, one after the other. Each request has its own response.
+
 **A reference and a placeholder are different:**
 
 - `{#...}` is a reference: a value of the run. Step 1 fills it, or step 5 in a header with a secret global variable.
@@ -305,7 +307,7 @@ The execution data keeps the values of 1 run in memory, in a map. It keeps only 
 | Journal, on the disk | The run continues after a restart. | The same values, encrypted, and the steps | The end of the run |
 | Run log | People read it. | The steps, with the masked requests and responses | The rules of [section 10](#10-the-reports-and-the-run-log) |
 
-**The map.** The key of an entry is the node, the round, the part and the path. Example: `createCI_1` ends in round 3 with a response of 2 MB, and later nodes read only `$.id`.
+**The map.** The key of an entry is the node, the round, the part and the path. For a node that divides a list, it also holds the number of the request. Example: `createCI_1` ends in round 3 with a response of 2 MB, and later nodes read only `$.id`.
 
 | Key of the entry | Value | Readers that are not done |
 |---|---|---|
