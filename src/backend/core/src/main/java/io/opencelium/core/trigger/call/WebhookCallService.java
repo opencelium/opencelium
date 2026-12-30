@@ -1,12 +1,15 @@
 package io.opencelium.core.trigger.call;
 
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.common.transport.RunStartData;
 import io.opencelium.core.dispatch.RunStartsForWebhooks;
 import io.opencelium.core.dispatch.WebhookStart;
 import io.opencelium.core.dispatch.WebhookStartResult;
@@ -36,6 +39,11 @@ class WebhookCallService {
 		return webhooks.findTenantOf(key)
 			.map(tenant -> callIn(tenant, key, accessKey, place))
 			.orElseGet(CallResult.NotFound::new);
+	}
+
+	/// The supplier gives no start data when the body is above its limit.
+	CallResult call(String key, String accessKey, AccessKeyPlace place, Supplier<Optional<RunStartData>> startData) {
+		throw new UnsupportedOperationException();
 	}
 
 	private CallResult callIn(TenantId tenant, String key, String accessKey, AccessKeyPlace place) {

@@ -24,7 +24,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The server gets the ticket ID. The document is not readable, and it is absent after the turn. The last call gives 413.
 - **Size:** approximately 650 lines. A copy that no node reads has no visible result, so the storage and the job message stay together.
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(core): refuse a call without its expected parameters
 - **Criteria:** WWH-09

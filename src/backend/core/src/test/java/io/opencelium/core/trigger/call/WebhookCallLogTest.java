@@ -1,9 +1,6 @@
 package io.opencelium.core.trigger.call;
 
-import java.net.Socket;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -59,7 +56,11 @@ class WebhookCallLogTest {
 
 	private static final String ACCESS_KEY = "<access-key>";
 
-	private static final Duration TIMEOUT = Duration.ofSeconds(60);
+	private static final String FORM = "application/x-www-form-urlencoded";
+
+	private static final int ABOVE_THE_LIMIT = 1_048_577;
+
+	private static final int MORE_THAN_TOMCAT_READS = 1_100;
 
 	private static final MongoRelay RELAY = new MongoRelay();
 
@@ -115,7 +116,7 @@ class WebhookCallLogTest {
 
 		String response = send(request);
 
-		assertThat(statusCodeOf(response)).as("the status code").isIn(statusCodes);
+		assertThat(WebhookCalls.statusCodeOf(response)).as("the status code").isIn(statusCodes);
 		assertNoAccessKey(response, output);
 	}
 
@@ -125,6 +126,7 @@ class WebhookCallLogTest {
 		String version = " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n";
 		String withTheHeader = "POST <call-path>" + version + "Content-Length: 0\r\nX-Webhook-Access-Key: <access-key>";
 		String end = "\r\n\r\n";
+		String manyParameters = "a=1&".repeat(MORE_THAN_TOMCAT_READS) + "end=1";
 		return Stream.of(arguments("a correct call with the header", withTheHeader + end, List.of(200)),
 				arguments("a correct call with the link", "GET <call-path>/<access-key>" + version + "\r\n", List.of(200)),
 				arguments("a character too much in the header", withTheHeader + "x" + end, List.of(404)),
@@ -149,7 +151,40 @@ class WebhookCallLogTest {
 						List.of(400, 404)),
 				arguments("a control character in the header", withTheHeader + "\u0001" + end, List.of(400)),
 				arguments("a character in the header that is not ASCII", withTheHeader + "\u200B" + end,
-						List.of(400, 404)));
+						List.of(400, 404)),
+				arguments("a body above the limit",
+						"POST <call-path>/<access-key>" + version
+								+ withABody("text/plain", "x".repeat(ABOVE_THE_LIMIT)),
+						List.of(413)),
+				arguments("a form with an incorrect percent-encoding",
+						"POST <call-path>/<access-key>" + version + withABody(FORM, "ticket=%zz"), List.of(200)),
+				arguments("a form with more parameters than Tomcat reads",
+						"POST <call-path>/<access-key>" + version + withABody(FORM, manyParameters), List.of(200)),
+				arguments("a query with an incorrect percent-encoding",
+						"GET <call-path>/<access-key>?host=%zz" + version + "\r\n", List.of(200)),
+				arguments("a query with more parameters than Tomcat reads",
+						"GET <call-path>/<access-key>?" + manyParameters + version + "\r\n", List.of(200)));
+	}
+
+	private static String withABody(String mediaType, String body) {
+		return "Content-Type: " + mediaType + "\r\nContent-Length: " + body.length() + "\r\n\r\n" + body;
+	}
+
+	/// The run is at its end before the read of the log, so the log also has the lines of its turn.
+	@Test
+	void theLogHasNoAccessKeyAndNoValueOfTheCallWhenTheCallHasAQueryAHeaderAndABody(CapturedOutput output)
+			throws Exception {
+		List<String> values = Stream.generate(() -> "value-" + UUID.randomUUID()).limit(3).toList();
+
+		String response = send("POST <call-path>/<access-key>?host=" + values.get(0)
+				+ " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nX-Event: " + values.get(1) + "\r\n"
+				+ withABody("application/json", "{ \"title\": \"" + values.get(2) + "\" }"));
+
+		assertThat(RunRequests.awaitTheEnd(mvc, WebhookCalls.runOf(response))).as("the run record")
+			.containsEntry("state", "completed");
+		assertNoAccessKey(response, output);
+		assertThat(output.getAll().lines().filter(line -> values.stream().anyMatch(line::contains)))
+			.as("the log lines with a value of the call").isEmpty();
 	}
 
 	@Test
@@ -162,8 +197,8 @@ class WebhookCallLogTest {
 				+ "Content-Length: 0\r\nX-Webhook-Access-Key: <access-key>\r\n\r\n");
 		RELAY.restore();
 
-		assertThat(statusCodeOf(withTheLink)).as("the status code with the link").isBetween(500, 599);
-		assertThat(statusCodeOf(withTheHeader)).as("the status code with the header").isBetween(500, 599);
+		assertThat(WebhookCalls.statusCodeOf(withTheLink)).as("the status code with the link").isBetween(500, 599);
+		assertThat(WebhookCalls.statusCodeOf(withTheHeader)).as("the status code with the header").isBetween(500, 599);
 		assertNoAccessKey(withTheLink + withTheHeader, output);
 	}
 
@@ -190,20 +225,9 @@ class WebhookCallLogTest {
 		assertThat(isInARunRecord).as("the access key in a run record").isFalse();
 	}
 
-	private static int statusCodeOf(String response) {
-		assertThat(response).as("the response").startsWith("HTTP/1.1 ");
-		return Integer.parseInt(response.substring(9, 12));
-	}
-
 	private String send(String request) throws Exception {
-		try (Socket connection = new Socket(HttpCalls.SERVER_ADDRESS, port)) {
-			connection.setSoTimeout((int) TIMEOUT.toMillis());
-			connection.getOutputStream()
-				.write(request.replace(CALL_PATH, webhook.callPath())
-					.replace(ACCESS_KEY, webhook.accessKey())
-					.getBytes(StandardCharsets.UTF_8));
-			return new String(connection.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-		}
+		return new WebhookCalls(port)
+			.sendText(request.replace(CALL_PATH, webhook.callPath()).replace(ACCESS_KEY, webhook.accessKey()));
 	}
 
 }

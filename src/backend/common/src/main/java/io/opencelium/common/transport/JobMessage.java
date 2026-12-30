@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.workflow.OrderEntry;
@@ -17,7 +19,8 @@ import io.opencelium.common.workflow.OrderEntry;
  */
 public record JobMessage(String run, TenantId tenant, String startedBy, Instant startBefore, Map<String, Object> nodes,
 		List<OrderEntry> order, Map<String, ConnectorData> connectors, Map<String, Operation> operations,
-		Map<String, GlobalVariableData> globalVariables, ProxyData globalProxy, RunSettings settings, RunLimits limits) {
+		Map<String, GlobalVariableData> globalVariables, ProxyData globalProxy, RunSettings settings, RunLimits limits,
+		@Nullable RunStartData startData) {
 
 	public JobMessage {
 		Objects.requireNonNull(run, "run");
@@ -32,6 +35,14 @@ public record JobMessage(String run, TenantId tenant, String startedBy, Instant 
 		connectors = Collections.unmodifiableMap(new LinkedHashMap<>(connectors));
 		operations = Collections.unmodifiableMap(new LinkedHashMap<>(operations));
 		globalVariables = Collections.unmodifiableMap(new LinkedHashMap<>(globalVariables));
+	}
+
+	public JobMessage(String run, TenantId tenant, String startedBy, Instant startBefore, Map<String, Object> nodes,
+			List<OrderEntry> order, Map<String, ConnectorData> connectors, Map<String, Operation> operations,
+			Map<String, GlobalVariableData> globalVariables, ProxyData globalProxy, RunSettings settings,
+			RunLimits limits) {
+		this(run, tenant, startedBy, startBefore, nodes, order, connectors, operations, globalVariables, globalProxy,
+				settings, limits, null);
 	}
 
 	/**

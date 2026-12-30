@@ -43,7 +43,7 @@ class FeatureBoundariesTest {
 
 	/** Each name that opens types of the secrets, and the 1 feature that can have that name in its list. */
 	private static final Map<String, String> KEY_GROUPS = Map.of("token-signature", "auth", "root-key", "setup",
-			"job-message", "dispatch");
+			"job-message", "dispatch", "start-data", "dispatch");
 
 	private static final String INVOKERS = "invoker";
 
@@ -137,9 +137,9 @@ class FeatureBoundariesTest {
 	}
 
 	/**
-	 * The token signature is for the authentication only, the root-key operations are for the setup only, and the seal of
-	 * a job message is for the feature that starts the runs only. The secrets have no other name, so no second name can
-	 * open the same types to another feature.
+	 * The token signature is for the authentication only, and the root-key operations are for the setup only. The seal
+	 * of a job message and the encryption of the start data are for the feature that starts the runs only. The secrets
+	 * have no other name, so no second name can open the same types to another feature.
 	 */
 	@Test
 	void onlyOneFeatureNamesEachGroupOfKeyTypes() {

@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.mongodb.client.MongoClient;
@@ -28,7 +29,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 import io.opencelium.common.tenant.TenantId;
-import io.opencelium.core.monitoring.RunService;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
@@ -48,8 +48,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.willAnswer;
 
 /**
@@ -107,7 +105,7 @@ class RunQueuesIntegrationTest {
 	}
 
 	@MockitoSpyBean
-	RunService runs;
+	RunQueuesRepository runQueuesOfTheApplication;
 
 	@Autowired
 	MockMvcTester mvc;
@@ -194,8 +192,9 @@ class RunQueuesIntegrationTest {
 	}
 
 	/**
-	 * The queue of another core instance finds no waiting run directly before the write of the run record, and it removes the
-	 * document directly after it. The spy makes this remove, and else it is the real service.
+	 * The queue of another core instance finds no waiting run before the write of the run record, and it removes the
+	 * document of the first write. The spy makes this remove, and it counts the waiting runs at the second write. Else
+	 * it is the real repository.
 	 */
 	@Test
 	void aStartWritesTheDocumentAgainAfterTheRunRecordWhenAnotherInstanceRemovedItInTheMeantime() {
@@ -205,13 +204,19 @@ class RunQueuesIntegrationTest {
 		awaitTheOpenRequests(1);
 		String workflow = aWorkflowWithoutARequest();
 		willAnswer(invocation -> {
-			Object kept = invocation.callRealMethod();
+			invocation.callRealMethod();
 			mongo.getCollection(RUN_QUEUES).deleteMany(new Document());
-			return kept;
-		}).given(runs).keepWaiting(anyString(), anyString(), anyString(), any(), any(), any(), anyBoolean());
+			return null;
+		}).given(runQueuesOfTheApplication).keepFirstStart(any());
+		List<Long> waitingRuns = new CopyOnWriteArrayList<>();
+		willAnswer(invocation -> {
+			waitingRuns.add(StoredRuns.countWithoutATurn(mongo));
+			return invocation.callRealMethod();
+		}).given(runQueuesOfTheApplication).keepStart(any());
 
 		String waiting = start(workflow);
 
+		assertThat(waitingRuns).as("the waiting run records at the second write of the document").containsExactly(1L);
 		assertThat(storedQueues()).as("the documents after the start")
 			.singleElement()
 			.satisfies(queue -> assertThat(queue.values()).as("the values of the document").contains("self-host-tenant"));
