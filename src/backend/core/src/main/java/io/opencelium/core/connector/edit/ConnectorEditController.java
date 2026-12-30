@@ -126,7 +126,9 @@ class ConnectorEditController {
 					+ " accepted addresses stay, also after a new public value. A change needs the access level edit on"
 					+ " the connector, the access level view on the invoker, and the access level execute on each global"
 					+ " variable that a value of the connector names after the change, also in a value that the body does"
-					+ " not name. A change by an OpenCelium user who is not the owner, for example the tenant"
+					+ " not name. With a secret global variable in a value, core also examines the TLS certificate check,"
+					+ " the proxy and the accepted addresses after the change."
+					+ " A change by an OpenCelium user who is not the owner, for example the tenant"
 					+ " admin, must give each kept credential again, as a text or as null, when it changes a value,"
 					+ " turns the TLS certificate check off, accepts an address that the connector lacks, or sends the"
 					+ " requests through another proxy: a change to inherit from another mode, a change to own from"
@@ -161,7 +163,8 @@ class ConnectorEditController {
 			+ " wrong-form and mask-value. A new proxy URL with a proxy username must give the proxy password again"
 			+ " when the connector keeps one, also from the owner: proxy.password is then missing-field. An item has"
 			+ " one of unknown-item, private-item, not-text, empty-value, mask-value, missing-value, invalid-reference,"
-			+ " unconfirmed-reference, global-variable-not-usable, too-many-references and kept-credential."
+			+ " unconfirmed-reference, global-variable-not-usable, too-many-references, no-tls-certificate-check,"
+			+ " http-behind-own-proxy, address-not-of-secret and kept-credential."
 			+ ConnectorErrors.REFERENCE_PROBLEMS
 			+ " invalid-connector-body: the body is not 1 JSON object. Core keeps nothing.",
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
@@ -245,7 +248,8 @@ class ConnectorEditController {
 			+ " value. A public item without a value gets the default value of the invoker, but not one with a"
 			+ " reference. The text **** is not"
 			+ " permitted for a protected item, and for an item whose value the secret storage holds. A public value"
-			+ " can hold references to global variables, for example {#global.deskUrl}/api. An item that is not in the"
+			+ " can hold references to global variables, for example {#global.deskUrl}/api. A protected value can be 1"
+			+ " reference to a secret global variable without other text. An item that is not in the"
 			+ " object keeps its value.") Map<String, String> values,
 			@Schema(description = "False stops the check of the TLS certificate of the external system. Null gives the"
 					+ " default true.", defaultValue = "true") Boolean tlsCertificateCheck,

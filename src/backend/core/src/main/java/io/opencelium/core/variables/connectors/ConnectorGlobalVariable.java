@@ -23,8 +23,8 @@ public sealed interface ConnectorGlobalVariable {
 	@NamedInterface(name = "connectors", propagate = false)
 	record Secret(SecretReference secret, Set<String> addresses, String valueId) implements ConnectorGlobalVariable {
 
-		public Secret(String valueId) {
-			this(null, Set.of(), valueId);
+		public Secret {
+			addresses = Set.copyOf(addresses);
 		}
 
 		/// Without the components: a log line can show the text of a record.

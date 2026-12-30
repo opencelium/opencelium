@@ -231,7 +231,6 @@ public final class GlobalVariableRequests {
 		return name;
 	}
 
-	/** @param addresses the addresses of the secret, for example {@code https://chat.example.com} */
 	public static SecretVariable makeASecret(MockMvcTester mvc, LoggedInUser owner, String value,
 			String... addresses) {
 		String name = aName();

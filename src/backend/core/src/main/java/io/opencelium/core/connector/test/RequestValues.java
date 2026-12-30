@@ -8,6 +8,7 @@ import java.util.function.Supplier;
 
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.core.connector.store.ConnectorForTest;
+import io.opencelium.core.connector.variables.FilledConnector;
 import io.opencelium.core.invoker.items.ItemAccess;
 
 record RequestValues(List<ConfigItem> config, Map<String, String> publicValues,
@@ -19,18 +20,23 @@ record RequestValues(List<ConfigItem> config, Map<String, String> publicValues,
 		publicValues = Collections.unmodifiableMap(new HashMap<>(publicValues));
 	}
 
-	/** {@code publicValues} has the values of the global variables in place of their references. */
-	static RequestValues of(List<ConfigItem> config, Map<String, String> publicValues, ConnectorForTest connector) {
+	/** {@code secretsOfGlobalVariables} must give a text for each item of {@code filled.secrets()}. */
+	static RequestValues of(List<ConfigItem> config, FilledConnector.Filled filled, ConnectorForTest connector,
+			Supplier<Map<String, String>> secretsOfGlobalVariables) {
 		Map<String, String> texts = connector.values().texts();
 		Map<String, String> storedProtected = new HashMap<>();
 		for (ConfigItem item : config) {
-			if (texts.containsKey(item.name()) && ItemAccess.PROTECTED.text().equals(item.access())) {
-				storedProtected.put(item.name(), texts.get(item.name()));
+			String name = item.name();
+			// The text of an item with a secret global variable is only its reference.
+			if (texts.containsKey(name) && ItemAccess.PROTECTED.text().equals(item.access())
+					&& !filled.secrets().containsKey(name)) {
+				storedProtected.put(name, texts.get(name));
 			}
 		}
-		return new RequestValues(config, publicValues, () -> {
+		return new RequestValues(config, filled.publicValues(), () -> {
 			Map<String, String> protectedValues = new HashMap<>(storedProtected);
 			protectedValues.putAll(connector.secrets().get());
+			protectedValues.putAll(secretsOfGlobalVariables.get());
 			return protectedValues;
 		});
 	}

@@ -15,9 +15,9 @@ final class SecretReads {
 	private SecretReads() {
 	}
 
-	static Map<String, String> texts(SecretProvider secrets, TenantId tenant, Map<String, String> secretIdsByItem) {
+	static Map<String, String> texts(SecretProvider secrets, Map<String, SecretReference> secretsByItem) {
 		Map<String, String> texts = new LinkedHashMap<>();
-		secretIdsByItem.forEach((item, secretId) -> texts.put(item, text(secrets, tenant, secretId)));
+		secretsByItem.forEach((item, secret) -> texts.put(item, text(secrets, secret)));
 		return texts;
 	}
 
@@ -26,7 +26,7 @@ final class SecretReads {
 		Map<String, String> texts = new LinkedHashMap<>();
 		long characters = 0;
 		for (Map.Entry<String, String> secret : secretIdsByItem.entrySet()) {
-			String text = text(secrets, tenant, secret.getValue());
+			String text = text(secrets, new SecretReference(tenant, secret.getValue()));
 			if (text.length() > maxCharacters - characters) {
 				return Optional.empty();
 			}
@@ -36,8 +36,8 @@ final class SecretReads {
 		return Optional.of(texts);
 	}
 
-	private static String text(SecretProvider secrets, TenantId tenant, String secretId) {
-		byte[] bytes = secrets.read(new SecretReference(tenant, secretId));
+	private static String text(SecretProvider secrets, SecretReference secret) {
+		byte[] bytes = secrets.read(secret);
 		try {
 			return new String(bytes, StandardCharsets.UTF_8);
 		}

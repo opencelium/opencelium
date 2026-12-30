@@ -64,14 +64,25 @@ record ItemText(String item, boolean isPublic, boolean isDefaultValue, List<Conn
 				: Optional.of(ValueProblem.GLOBAL_VARIABLE_NOT_USABLE);
 	}
 
-	/// Core keeps the text of a protected item as a secret, and it never reads a reference in a secret. A name without
+	/// A public value is in addresses, responses and job messages, so a secret must never get into one. A name without
 	/// an answer is not usable: a change of the connector can come between the read of its names and of its texts.
 	boolean canUse(String name, Map<String, ConnectorGlobalVariable> variables) {
-		return isPublic && switch (variables.get(name)) {
-			case ConnectorGlobalVariable.Text _, ConnectorGlobalVariable.AboveLimit _ -> true;
-			case ConnectorGlobalVariable.Secret _, ConnectorGlobalVariable.NotUsable _ -> false;
+		return switch (variables.get(name)) {
+			case ConnectorGlobalVariable.Text _, ConnectorGlobalVariable.AboveLimit _ -> isPublic;
+			case ConnectorGlobalVariable.Secret _ -> !isPublic && isOneReference();
+			case ConnectorGlobalVariable.NotUsable _ -> false;
 			case null -> false;
 		};
+	}
+
+	Optional<ConnectorGlobalVariable.Secret> secretIn(Map<String, ConnectorGlobalVariable> variables) {
+		return !isPublic && isOneReference()
+				&& variables.get(names.getFirst()) instanceof ConnectorGlobalVariable.Secret secret
+						? Optional.of(secret) : Optional.empty();
+	}
+
+	private boolean isOneReference() {
+		return parts.size() == 1 && names.size() == 1;
 	}
 
 	String filledWith(Map<String, ConnectorGlobalVariable> variables) {

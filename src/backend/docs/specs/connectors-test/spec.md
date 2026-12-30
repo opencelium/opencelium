@@ -81,17 +81,17 @@ For all OpenCelium users together, each core instance does a maximum of 20 tests
 | Error code | Case |
 |---|---|
 | `no-test-operation` | The invoker has no test operation. |
-| `global-variable-not-usable` | The connector owner cannot use a global variable of a value, or a value breaks another rule of a reference (connectors-variables spec). |
+| `global-variable-not-usable` | The connector owner cannot use a global variable of a value, or a value breaks another rule of a reference. The same applies when a connector with a secret global variable breaks protection rule 1 or 2 (connectors-variables spec). |
 | `values-missing` | A required item has no value. The field `missing` names each such item. |
 | `no-address` | The URL of a request of the test has no address. |
-| `new-address` | The address of a request of the test is not an accepted address. The field `address` gives it. |
+| `new-address` | The address of a request of the test is not an accepted address, or not an address of each secret global variable of the connector. The field `address` gives it. |
 
 **The accepted addresses.** These rules give a kept credential no new address without an explicit acceptance:
 
 1. An address is the scheme, the host and the port of a request URL. Without a port, the default port of the scheme applies. The text of an address is `scheme://host:port`, with the scheme and the host in lower case and always with the port. An example is `https://api.example.com:443`.
 2. A URL has an address only with the scheme `http` or `https` and a host. A `protected` or `private` item in its scheme, host or port gives no address. A URL also has no address when a `protected` value changes its scheme, host or port, or makes the URL incorrect. Thus an address holds no secret. In a `public` value, each reference to a global variable gives the text of its value (connectors-variables spec). Each placeholder with a `public` value gives characters to the URL. When these characters are more than 10,485,760 in total, the URL has no address.
 3. The accepted addresses of a connector are the addresses of each operation and each authentication step of its invoker. For them, the characters of rule 2 count for all URLs together: first the authentication steps, then the operations. The URL that goes above the limit and each next URL have no address.
-4. Core sets them at the make. The change of the values (connectors-edit spec) sets them when its body has `"acceptAddresses": true`.
+4. Core sets them at the make. The change of the values (connectors-edit spec) sets them when its body has `"acceptAddresses": true`. With a secret global variable, each accepted address must also be an address of that secret (connectors-variables spec).
 5. The read also shows them in the field `addresses`. An invoker change keeps them, also when it marks an item of an address as `protected` or `private`, or removes it. The read then still shows that address, until a change of the values has `"acceptAddresses": true`. That change also accepts each new address of the invoker.
 
 **The reset.** After each of these changes, the read shows the status `not-tested`:

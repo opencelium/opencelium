@@ -13,7 +13,7 @@ Each endpoint of this feature reads and writes only the connectors of the curren
 - The **connector key** is a text that core makes. It is unique in the tenant, does not change and gives no access.
 - The **connector name** has 1 to 100 characters and no control character. It is unique for each owner, not case-sensitive. 2 requests at the same time do not give 2 connectors with 1 connector name.
 - The **owner** is the OpenCelium user who made the connector. Without an ACL entry, only the owner and the tenant admin have an access level (decision 41). The connectors-access spec gives the ACL entries.
-- The document holds the fields of the body, with a secret reference in place of each `protected` value. It also holds the connector key, the owner, the ACL entries and the revision number (decisions 40 and 41).
+- The document holds the fields of the body, with a secret reference in place of each `protected` value. A value that is only 1 reference to a global variable is the exception (value rule 5). The document also holds the connector key, the owner, the ACL entries and the revision number (decisions 40 and 41).
 
 **The make.** `POST /api/connectors` takes this body:
 
@@ -34,7 +34,7 @@ The body has no other field.
 2. A value is a text with 1 character or more. Core keeps it as it is and replaces no placeholder in it. It can hold references to global variables, and the connectors-variables spec gives their rules. A `protected` value is not `****`.
 3. A `public` item without a value gets the default value of the invoker, if the item has one. A later change of the invoker does not change it. A default value with a reference to a global variable is refused (connectors-variables spec).
 4. Each required item has a value after rule 3.
-5. Core keeps the value of a `protected` item in the secret storage of the tenant (decision 33). The document holds only a secret reference.
+5. Core keeps the value of a `protected` item in the secret storage of the tenant (decision 33). The document holds only a secret reference. A value that is only 1 reference to a secret global variable stays in the document as text (connectors-variables spec).
 6. Core keeps the value of a `public` item in the document. It is not a secret.
 
 The response to a make has the status code 201 and the form of a read. Core refuses a make and keeps nothing in these cases:
@@ -54,7 +54,7 @@ A 400 response has the problem-details form with the field `code` (decision 19).
 
 1. `key`, `name`, `description` (or `null`), `invoker`, `timeoutSeconds` and `tlsCertificateCheck`.
 2. `owner`: the username of the owner, or `null` when the owner is deleted.
-3. `values`: each stored value of a `public` or `protected` item of the invoker, by item name. The value is `****` when the secret storage holds it, or when the invoker marks its item as `protected`.
+3. `values`: each stored value of a `public` or `protected` item of the invoker, by item name. The value is `****` when the secret storage holds it, or when the invoker marks its item as `protected`. A stored text that is only 1 reference to a global variable is the exception. The read shows it as it is, because a reference is not a secret.
 4. `missing`: the name of each required item of the invoker without a value, or an empty list.
 
 The header `ETag` gives the revision number. A make gives the revision number 1, and its response also has the header `ETag`.
@@ -70,7 +70,7 @@ The header `ETag` gives the revision number. A make gives the revision number 1,
   2. The OpenCelium user is the owner.
   3. A `public` item without a value has the invoker default.
 - **CON-02** Given a `protected` item value, when core keeps a connector, then only the secret storage must hold it.
-  1. The connector document holds a secret reference.
+  1. The connector document holds a secret reference. Only a reference to a global variable stays as text.
   2. No response, error or application log line holds the value.
 - **CON-03** Given a body that breaks a value rule, when an OpenCelium user makes a connector, then core must keep nothing.
   1. The status code is 400.
@@ -90,7 +90,7 @@ The header `ETag` gives the revision number. A make gives the revision number 1,
 ### The read and the list
 
 - **CON-07** Given a connector, when its owner reads it, then the response must hold the fields of the scope.
-  1. The value of each `protected` item is `****`.
+  1. The value of each `protected` item is `****`. Only a reference to a global variable stays as it is.
   2. The header `ETag` gives the revision number.
 - **CON-08** Given no access to a connector, when an OpenCelium user reads it, then the status code must be 404.
   1. An unknown connector key gives the same response.

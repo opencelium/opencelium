@@ -1,6 +1,7 @@
 package io.opencelium.core.connector.values;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -13,6 +14,7 @@ import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.core.invoker.items.InvokerItem;
 import io.opencelium.core.invoker.items.InvokerParts;
 import io.opencelium.core.invoker.items.ItemAccess;
+import io.opencelium.execution.reference.ConnectorValuePart;
 
 @Component
 public final class ConnectorValues {
@@ -36,6 +38,7 @@ public final class ConnectorValues {
 		}
 		Map<String, String> texts = textsAfterMake(items, values).texts();
 		Map<String, String> publicValues = new LinkedHashMap<>();
+		Map<String, String> references = new LinkedHashMap<>();
 		Map<String, String> protectedValues = new LinkedHashMap<>();
 		for (InvokerItem item : items) {
 			if (item.access() == ItemAccess.PRIVATE) {
@@ -43,13 +46,14 @@ public final class ConnectorValues {
 			}
 			String text = texts.get(item.name());
 			if (text != null) {
-				(item.access() == ItemAccess.PUBLIC ? publicValues : protectedValues).put(item.name(), text);
+				Map<String, String> ofAProtectedItem = isOneReference(text) ? references : protectedValues;
+				(item.access() == ItemAccess.PUBLIC ? publicValues : ofAProtectedItem).put(item.name(), text);
 			}
 			else if (!values.containsKey(item.name()) && item.required()) {
 				errors.add(new ValueError(item.name(), ValueProblem.MISSING_VALUE));
 			}
 		}
-		return errors.isEmpty() ? new ValueCheck.Accepted(publicValues, protectedValues)
+		return errors.isEmpty() ? new ValueCheck.Accepted(publicValues, references, protectedValues)
 				: new ValueCheck.Refused(errors);
 	}
 
@@ -111,13 +115,20 @@ public final class ConnectorValues {
 				shown.put(item.name(), MASK);
 			}
 			else if (texts.containsKey(item.name())) {
-				shown.put(item.name(), item.access() == ItemAccess.PROTECTED ? MASK : texts.get(item.name()));
+				String text = texts.get(item.name());
+				// Each other text of a protected item can hold a credential, also beside a reference.
+				shown.put(item.name(), item.access() == ItemAccess.PROTECTED && !isOneReference(text) ? MASK : text);
 			}
 			else if (item.required()) {
 				missing.add(item.name());
 			}
 		}
 		return new ShownValues(shown, missing);
+	}
+
+	static boolean isOneReference(String text) {
+		Iterator<ConnectorValuePart> parts = ConnectorValuePart.readText(text).iterator();
+		return parts.hasNext() && parts.next() instanceof ConnectorValuePart.GlobalVariable && !parts.hasNext();
 	}
 
 	static ValueProblem problemOf(InvokerItem item, Object value, boolean storedAsSecret) {

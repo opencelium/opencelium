@@ -47,8 +47,8 @@ import static io.opencelium.core.testsupport.assertion.RunAssertions.errorsOfAFa
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-/// An editor of the invoker can make a protected item public. Each request, address and run record could then show the
-/// secret as a public value.
+/// An editor of the invoker can make a protected item public. Each address, response and job message could then show
+/// the secret as a public value.
 @MongoIntegrationTest
 @AutoConfigureMockMvc
 class ConnectorItemAccessChangeIntegrationTest {

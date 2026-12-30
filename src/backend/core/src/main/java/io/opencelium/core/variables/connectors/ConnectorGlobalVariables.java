@@ -62,7 +62,8 @@ public final class ConnectorGlobalVariables {
 
 	private static ConnectorGlobalVariable answerOf(GlobalVariableForConnector variable) {
 		if (variable.secret() != null) {
-			return new ConnectorGlobalVariable.Secret(variable.valueId());
+			return new ConnectorGlobalVariable.Secret(variable.secret(), Set.copyOf(variable.addresses()),
+					variable.valueId());
 		}
 		return ValueText.ofSingleValue(variable.value())
 			.filter(text -> !text.isEmpty())

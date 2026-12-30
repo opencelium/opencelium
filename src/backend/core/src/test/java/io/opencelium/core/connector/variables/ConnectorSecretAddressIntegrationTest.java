@@ -1,7 +1,6 @@
 package io.opencelium.core.connector.variables;
 
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -74,15 +73,24 @@ class ConnectorSecretAddressIntegrationTest {
 
 	private enum BrokenRule {
 
-		NO_TLS_CERTIFICATE_CHECK,
+		NO_TLS_CERTIFICATE_CHECK("no-tls-certificate-check", "clientSecret"),
 
-		HTTP_ADDRESS_BEHIND_AN_OWN_PROXY,
+		HTTP_ADDRESS_BEHIND_AN_OWN_PROXY("http-behind-own-proxy", "clientSecret"),
 
-		ANOTHER_ADDRESS,
+		ANOTHER_ADDRESS("address-not-of-secret", "clientSecret"),
 
-		ANOTHER_ADDRESS_OF_A_STEP,
+		ANOTHER_ADDRESS_OF_A_STEP("address-not-of-secret", "clientSecret"),
 
-		SECOND_SECRET_WITHOUT_THE_ADDRESS
+		SECOND_SECRET_WITHOUT_THE_ADDRESS("address-not-of-secret", "secondSecret");
+
+		private final String problem;
+
+		private final String item;
+
+		BrokenRule(String problem, String item) {
+			this.problem = problem;
+			this.item = item;
+		}
 
 	}
 
@@ -154,7 +162,7 @@ class ConnectorSecretAddressIntegrationTest {
 
 		MvcTestResult refused = make(broken);
 
-		assertRefused(refused);
+		assertRefused(refused, rule);
 		assertThat(LoginRequests.bodyOf(ConnectorRequests.list(mvc, owner.sessionJwt()))).as("the connectors")
 			.doesNotContain(broken.get("name").asString());
 		assertThat(secretIds()).as("the stored secrets").isEqualTo(secretsBefore);
@@ -181,7 +189,7 @@ class ConnectorSecretAddressIntegrationTest {
 		}
 		Set<String> secretsBefore = secretIds();
 
-		assertRefused(ConnectorRequests.changeValues(mvc, owner, connector, change.toString()));
+		assertRefused(ConnectorRequests.changeValues(mvc, owner, connector, change.toString()), rule);
 
 		assertThat(StoredConnectors.connector(mongo, connector)).as("the stored connector").isEqualTo(before);
 		assertThat(secretIds()).as("the stored secrets").isEqualTo(secretsBefore);
@@ -202,7 +210,7 @@ class ConnectorSecretAddressIntegrationTest {
 		Document before = StoredConnectors.connector(mongo, connector);
 		Set<String> secretsBefore = secretIds();
 
-		assertRefused(ConnectorRequests.changeValues(mvc, owner, connector, change.toString()));
+		assertRefused(ConnectorRequests.changeValues(mvc, owner, connector, change.toString()), rule);
 
 		assertThat(StoredConnectors.connector(mongo, connector)).as("the stored connector").isEqualTo(before);
 		assertThat(secretIds()).as("the stored secrets").isEqualTo(secretsBefore);
@@ -222,7 +230,7 @@ class ConnectorSecretAddressIntegrationTest {
 				"{\"addresses\": [\"" + external.localhostUrl() + "\"]}");
 
 		assertNewAddress(test(connector), external.url());
-		assertRefused(ConnectorRequests.changeValues(mvc, owner, connector, ACCEPT));
+		assertRefused(ConnectorRequests.changeValues(mvc, owner, connector, ACCEPT), BrokenRule.ANOTHER_ADDRESS);
 		assertNewAddress(test(connector), external.url());
 		assertThatNoRequestWentOut();
 
@@ -327,9 +335,8 @@ class ConnectorSecretAddressIntegrationTest {
 		return ConnectorRequests.test(mvc, owner.sessionJwt(), connector);
 	}
 
-	private void assertRefused(MvcTestResult response) {
-		LoginRequests.assertProblem(response, HttpStatus.BAD_REQUEST, "invalid-connector");
-		assertThat(JsonPath.<List<Object>>read(LoginRequests.bodyOf(response), "$.errors")).as("the errors").isNotEmpty();
+	private void assertRefused(MvcTestResult response, BrokenRule rule) {
+		ConnectorRequests.assertRefusesOnlyTheItems(response, rule.problem, rule.item);
 		assertThat(LoginRequests.bodyOf(response)).as("the response").doesNotContain(secret);
 	}
 

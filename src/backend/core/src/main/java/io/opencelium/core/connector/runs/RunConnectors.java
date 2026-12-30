@@ -3,7 +3,6 @@ package io.opencelium.core.connector.runs;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,6 +21,7 @@ import io.opencelium.core.connector.store.ConnectorForRun;
 import io.opencelium.core.connector.store.ConnectorService;
 import io.opencelium.core.connector.values.ConnectorValues;
 import io.opencelium.core.connector.values.StoredValues;
+import io.opencelium.core.connector.variables.ConnectionFields;
 import io.opencelium.core.connector.variables.ConnectorReferences;
 import io.opencelium.core.connector.variables.FilledConnector;
 import io.opencelium.core.connector.variables.ReferenceValues;
@@ -87,14 +87,16 @@ public final class RunConnectors {
 			ConnectorForRun connector, int maxNameCharacters) {
 		StoredValues stored = connector.values();
 		List<String> missing = values.show(invoker.items(), stored.texts(), stored.secretItems()).missing();
+		ConnectionFields connection = new ConnectionFields(connector.tlsCertificateCheck(), connector.proxy().mode(),
+				connector.addresses());
 		return switch (references.fillForRun(referenceValues, connector.owner(), invoker.items(), stored.texts(),
-				run.freeBytes())) {
+				connection, run.freeBytes())) {
 			case FilledConnector.Refused(String item, String name) ->
 				new RunConnector.GlobalVariableNotUsable(item, name).cutTo(maxNameCharacters);
 			case FilledConnector.Filled _, FilledConnector.AboveLimit _ when !missing.isEmpty() ->
 				new RunConnector.ValuesMissing(missing).cutTo(maxNameCharacters);
-			case FilledConnector.Filled(Map<String, String> publicValues, _, _) -> {
-				RunConnector.Usable usable = usableOf(run, invoker, connector, publicValues);
+			case FilledConnector.Filled filled -> {
+				RunConnector.Usable usable = usableOf(run, invoker, connector, filled);
 				yield run.takes(usable) ? usable : new RunConnector.AboveLimit();
 			}
 			case FilledConnector.AboveLimit _ -> {
@@ -105,7 +107,7 @@ public final class RunConnectors {
 	}
 
 	private RunConnector.Usable usableOf(RunGathering run, InvokerRunParts invoker, ConnectorForRun connector,
-			Map<String, String> publicValues) {
+			FilledConnector.Filled filled) {
 		Map<String, Operation> operations = new HashMap<>(invoker.operations());
 		operations.keySet().retainAll(run.operationIdsOf(connector.key()));
 		List<ConfigItem> config = values.addressConfig(invoker.config(), connector.values().secretItems());
@@ -117,6 +119,9 @@ public final class RunConnectors {
 			if (connector.secrets().containsKey(name)) {
 				secrets.put(name, connector.secrets().get(name));
 			}
+			else if (filled.secrets().containsKey(name)) {
+				secrets.put(name, filled.secrets().get(name));
+			}
 			else if (texts.containsKey(name) && ItemAccess.PROTECTED.text().equals(item.access())) {
 				// The item was public when the connector got the text. It must not go into the job message as plaintext
 				// now.
@@ -126,8 +131,8 @@ public final class RunConnectors {
 		ConnectorProxy stored = connector.proxy();
 		Optional<ProxyForRun> proxy = proxies.effectiveProxyForRun(stored.mode(), stored.url(), stored.username(),
 				connector.proxyPassword(), () -> run.globalProxy(proxies::readGlobalProxy));
-		ConnectorData data = new ConnectorData(config, invoker.authentication(), publicValues,
-				new HashSet<>(connector.addresses()), connector.timeoutSeconds(), connector.tlsCertificateCheck(),
+		ConnectorData data = new ConnectorData(config, invoker.authentication(), filled.publicValues(),
+				filled.addresses(), connector.timeoutSeconds(), connector.tlsCertificateCheck(),
 				proxy.map(ProxyForRun::proxy).orElse(null), Map.of());
 		return new RunConnector.Usable(data, operations, secrets, secretTexts,
 				proxy.map(ProxyForRun::password).orElse(null));

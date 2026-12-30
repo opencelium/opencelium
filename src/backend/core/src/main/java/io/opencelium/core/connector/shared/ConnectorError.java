@@ -62,8 +62,9 @@ public enum ConnectorError {
 			"The URL of a request of the test has no address, so core does not send this request."),
 
 	NEW_ADDRESS(HttpStatus.CONFLICT, "new-address",
-			"The address of the request of the test is not an accepted address of the connector, so core sends no"
-					+ " request. The field address gives it."),
+			"Core does not send a request of the test, because its address is not permitted. The address must be an"
+					+ " accepted address of the connector and an address of each secret global variable of the connector."
+					+ " The field address gives the address."),
 
 	TESTS_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "tests-busy",
 			"Core still does other connector tests. Core sent no request for this test. Try again later."),

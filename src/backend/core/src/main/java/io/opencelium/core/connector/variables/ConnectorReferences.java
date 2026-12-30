@@ -46,13 +46,13 @@ public final class ConnectorReferences {
 	/// `names` has the names in the document of the connector. The access level of the connector owner counts: the
 	/// sender of the test can have none on a global variable of the connector.
 	public FilledForTest fillForTest(String connectorOwner, Set<String> names, List<InvokerItem> items,
-			Map<String, String> texts) {
+			Map<String, String> texts, ConnectionFields connection) {
 		Map<String, ConnectorGlobalVariable> found = variables
 			.findForOwners(Map.of(connectorOwner, names), _ -> true)
 			.get(connectorOwner);
 		Map<String, String> valueIds = new HashMap<>();
 		found.forEach((name, answer) -> valueIds.put(name, valueIdOf(answer)));
-		return new FilledForTest(FilledConnector.of(items, texts, found), valueIds);
+		return new FilledForTest(FilledConnector.of(items, texts, connection, found, Long.MAX_VALUE), valueIds);
 	}
 
 	public Map<String, String> valueIdsWithoutAccessLevel(Set<String> names) {
@@ -65,8 +65,8 @@ public final class ConnectorReferences {
 	}
 
 	public FilledConnector fillForRun(ReferenceValues values, String connectorOwner, List<InvokerItem> items,
-			Map<String, String> texts, long maxCharacters) {
-		return FilledConnector.of(items, texts, values.of(connectorOwner), maxCharacters);
+			Map<String, String> texts, ConnectionFields connection, long maxCharacters) {
+		return FilledConnector.of(items, texts, connection, values.of(connectorOwner), maxCharacters);
 	}
 
 	private static String valueIdOf(ConnectorGlobalVariable answer) {
@@ -79,19 +79,21 @@ public final class ConnectorReferences {
 
 	private static Set<String> namesToFill(List<ItemText> itemTexts) {
 		return itemTexts.stream()
-			.filter(text -> text.isPublic() && !text.isDefaultValue() && !text.hasIncorrectReference())
+			.filter(text -> !text.isDefaultValue() && !text.hasIncorrectReference())
 			.flatMap(text -> text.names().stream())
 			.collect(Collectors.toSet());
 	}
 
 	private static FillResult filled(List<ItemText> itemTexts, Map<String, ConnectorGlobalVariable> found) {
 		Map<String, String> publicValues = new LinkedHashMap<>();
+		Map<String, ConnectorGlobalVariable.Secret> secrets = new LinkedHashMap<>();
 		for (ItemText text : itemTexts) {
 			if (text.isPublic()) {
 				publicValues.put(text.item(), text.filledWith(found));
 			}
+			text.secretIn(found).ifPresent(secret -> secrets.put(text.item(), secret));
 		}
-		return new FillResult.Filled(publicValues);
+		return new FillResult.Filled(publicValues, secrets);
 	}
 
 }

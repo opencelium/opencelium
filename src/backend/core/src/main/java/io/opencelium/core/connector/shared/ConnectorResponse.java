@@ -23,7 +23,8 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 		String owner,
 		@Schema(description = "The stored value of each public or protected item of the invoker, by item name. The"
 				+ " value is **** for a protected item, and for an item whose value the secret storage holds. A"
-				+ " reference to a global variable is there as it is, without the value of the global variable.")
+				+ " reference to a global variable is there as it is, without the value of the global variable. For a"
+				+ " protected item, this applies only to 1 reference without other text.")
 		Map<String, String> values,
 		@Schema(description = "The name of each required item of the invoker without a value; empty when each"
 				+ " required item has a value.") List<String> missing,
