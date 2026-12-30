@@ -4,6 +4,8 @@ import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import org.apache.commons.logging.Log;
@@ -43,34 +45,61 @@ class WebhookCallService {
 		this.parameters = parameters;
 	}
 
-	/// The supplier gives no start data when the body is above its limit.
-	CallResult call(String key, String accessKey, AccessKeyPlace place, Supplier<Optional<RunStartData>> startData) {
+	/// `body` gives nothing when the body is above its limit.
+	CallResult callWithAnAccessKey(String key, String accessKey, AccessKeyPlace place, Supplier<Optional<byte[]>> body,
+			BiFunction<CalledWebhook, byte[], RunStartData> startData) {
+		return inTheTenantOf(key, () -> {
+			// The read of the body puts it into the memory, so it must stay after the check of the access key.
+			if (webhooks.findForCall(key, accessKey, place).isEmpty()) {
+				return new CallResult.NotFound();
+			}
+			Optional<byte[]> ofTheCall = body.get();
+			// Again: a caller can hold back its body, and in the meantime the webhook can get a new access key or go off.
+			return webhooks.findForCall(key, accessKey, place)
+				.map(webhook -> ofTheCall.map(bytes -> examineAndStart(webhook, startData.apply(webhook, bytes)))
+					.orElseGet(() -> refused(webhook, CallRefusal.BODY_TOO_LARGE, new CallResult.BodyTooLarge())))
+				.orElseGet(CallResult.NotFound::new);
+		});
+	}
+
+	/// `headers` gives the values of a header by its name, which is not case-sensitive. `body` gives nothing when the body
+	/// is above its limit.
+	CallResult callWithASignature(String key, Function<String, List<String>> headers, Supplier<Optional<byte[]>> body,
+			BiFunction<CalledWebhook, byte[], RunStartData> startData) {
+		return inTheTenantOf(key, () -> {
+			// Before the body: core must not read the body of a caller who sends no signature at all.
+			if (!webhooks.hasASignatureToExamine(key, headers)) {
+				return new CallResult.NotFound();
+			}
+			Optional<byte[]> ofTheCall = body.get();
+			// Each case reads the webhook again, because it can change before a caller sends its body. A body above the limit
+			// does not count: without the calculation of its signature, core does not know the sender.
+			if (ofTheCall.isEmpty()) {
+				return webhooks.hasASignatureToExamine(key, headers) ? new CallResult.BodyTooLarge()
+						: new CallResult.NotFound();
+			}
+			return webhooks.findForSignedCall(key, headers, ofTheCall.get())
+				.map(webhook -> examineAndStart(webhook, startData.apply(webhook, ofTheCall.get())))
+				.orElseGet(CallResult.NotFound::new);
+		});
+	}
+
+	private CallResult inTheTenantOf(String key, Supplier<CallResult> call) {
 		return webhooks.findTenantOf(key)
-			.map(tenant -> callIn(tenant, key, accessKey, place, startData))
+			.map(tenant -> resultIn(tenant, key, call))
 			.orElseGet(CallResult.NotFound::new);
 	}
 
-	private CallResult callIn(TenantId tenant, String key, String accessKey, AccessKeyPlace place,
-			Supplier<Optional<RunStartData>> startData) {
+	private CallResult resultIn(TenantId tenant, String key, Supplier<CallResult> call) {
 		AtomicReference<CallResult> result = new AtomicReference<>();
-		tenants.run(tenant, () -> result.set(tryToStart(key, accessKey, place, startData)));
+		tenants.run(tenant, () -> result.set(resultOrFailure(key, call)));
 		return result.get();
 	}
 
 	/// The log line of a failure must come from here: outside the task of the tenant, a line has no tenant ID.
-	private CallResult tryToStart(String key, String accessKey, AccessKeyPlace place,
-			Supplier<Optional<RunStartData>> startData) {
+	private static CallResult resultOrFailure(String key, Supplier<CallResult> call) {
 		try {
-			// The read of the start data puts the body into the memory, so it must stay after the check of the access key.
-			if (webhooks.findForCall(key, accessKey, place).isEmpty()) {
-				return new CallResult.NotFound();
-			}
-			Optional<RunStartData> ofTheCall = startData.get();
-			// Again: a caller can hold back its body, and in the meantime the webhook can get a new access key or go off.
-			return webhooks.findForCall(key, accessKey, place)
-				.map(webhook -> ofTheCall.map(found -> examineAndStart(webhook, found))
-					.orElseGet(() -> refused(webhook, CallRefusal.BODY_TOO_LARGE, new CallResult.BodyTooLarge())))
-				.orElseGet(CallResult.NotFound::new);
+			return call.get();
 		}
 		catch (UncheckedIOException _) {
 			log.warn("A call of the webhook " + key + " started no run: its body did not arrive in full.");

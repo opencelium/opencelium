@@ -2,6 +2,7 @@ package io.opencelium.core.trigger.call;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,8 @@ class WebhookCallServiceTest {
 
 	private static final String VALUE = "value-of-the-call";
 
+	private static final byte[] BODY = VALUE.getBytes(StandardCharsets.UTF_8);
+
 	private final CalledWebhookService webhooks = mock(CalledWebhookService.class);
 
 	private final RunStartsForWebhooks starts = mock(RunStartsForWebhooks.class);
@@ -63,12 +66,11 @@ class WebhookCallServiceTest {
 	void callWritesOneLineWithTheTenantAndTheWebhookKeyAndNoAccessKeyWhenTheStartFails() {
 		given(webhooks.findTenantOf(KEY)).willReturn(Optional.of(TenantId.of("acme")));
 		given(webhooks.findForCall(KEY, ACCESS_KEY, AccessKeyPlace.LINK))
-			.willReturn(Optional.of(new CalledWebhook(KEY, "w-1", "Ticket system", List.of())));
+			.willReturn(Optional.of(new CalledWebhook(KEY, "w-1", "Ticket system", List.of(), null)));
 		given(starts.start(any())).willThrow(new IllegalStateException("a stored value and " + ACCESS_KEY));
 
-		CallResult result = calls.call(KEY, ACCESS_KEY, AccessKeyPlace.LINK,
-				() -> Optional.of(new RunStartData(Map.of("host", List.of(VALUE)), Map.of("X-Event", List.of(VALUE)),
-						VALUE)));
+		CallResult result = calls.callWithAnAccessKey(KEY, ACCESS_KEY, AccessKeyPlace.LINK, () -> Optional.of(BODY),
+				WebhookCallServiceTest::startData);
 
 		assertThat(result).isInstanceOf(CallResult.Failed.class);
 		assertThat(lines.texts).singleElement()
@@ -82,11 +84,11 @@ class WebhookCallServiceTest {
 	void callWritesAWarningWhenTheBodyOfTheCallBreaksOff() {
 		given(webhooks.findTenantOf(KEY)).willReturn(Optional.of(TenantId.of("acme")));
 		given(webhooks.findForCall(KEY, ACCESS_KEY, AccessKeyPlace.LINK))
-			.willReturn(Optional.of(new CalledWebhook(KEY, "w-1", "Ticket system", List.of())));
+			.willReturn(Optional.of(new CalledWebhook(KEY, "w-1", "Ticket system", List.of(), null)));
 
-		CallResult result = calls.call(KEY, ACCESS_KEY, AccessKeyPlace.LINK, () -> {
+		CallResult result = calls.callWithAnAccessKey(KEY, ACCESS_KEY, AccessKeyPlace.LINK, () -> {
 			throw new UncheckedIOException(new IOException(VALUE));
-		});
+		}, WebhookCallServiceTest::startData);
 
 		assertThat(result).isInstanceOf(CallResult.Failed.class);
 		assertThat(lines.levels).containsExactly(Level.WARN);
@@ -100,13 +102,18 @@ class WebhookCallServiceTest {
 		given(webhooks.findTenantOf(KEY)).willReturn(Optional.of(TenantId.of("acme")));
 		given(webhooks.findForCall(KEY, ACCESS_KEY, AccessKeyPlace.LINK)).willReturn(Optional.empty());
 
-		CallResult result = calls.call(KEY, ACCESS_KEY, AccessKeyPlace.LINK, () -> {
+		CallResult result = calls.callWithAnAccessKey(KEY, ACCESS_KEY, AccessKeyPlace.LINK, () -> {
 			reads.incrementAndGet();
-			return Optional.of(new RunStartData(Map.of(), Map.of(), VALUE));
-		});
+			return Optional.of(BODY);
+		}, WebhookCallServiceTest::startData);
 
 		assertThat(result).isInstanceOf(CallResult.NotFound.class);
-		assertThat(reads).as("the reads of the start data").hasValue(0);
+		assertThat(reads).as("the reads of the body").hasValue(0);
+	}
+
+	private static RunStartData startData(CalledWebhook webhook, byte[] body) {
+		return new RunStartData(Map.of("host", List.of(VALUE)), Map.of("X-Event", List.of(VALUE)),
+				new String(body, StandardCharsets.UTF_8));
 	}
 
 	/// The logger of the package, so that each class of a call can write the line.

@@ -9,19 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WWS-01, WWS-02 without its third item. **Status:** done
 
 ## Task 2: feat(core): start a run with a signed call
-- **Criteria:** WWS-05, WWS-06 without its third item, WWS-07
-- **Read:** plan: Modules and packages, decision 1, Interfaces and contracts (the endpoints, the published types, the call), Test strategy, Risks; architecture: 3.4, 6.9, decisions 21, 34, 84
-- **Function:** A call with a correct signature starts a run, and each other call gets the response of an unknown webhook. The nodes read the data of the call without its signature. The PR also corrects decisions 21 and 34, architecture 6.9 and CONTRIBUTING section 8.
-- **Tests:** `CallSignaturesTest`, `StartDataReaderTest` (unit), `WebhookSignedCallIntegrationTest`, `WebhookSignedRefusalIntegrationTest`, `WebhookSignedDataIntegrationTest`, `WebhookSignedCloudTest` (full application), `FeatureBoundariesTest` with the new group
-- **Hand test:**
-  1. Make a `signed` webhook with the 3 fields of GitHub and your own `signatureKey`.
-  2. Calculate the signature of a body with `openssl dgst -sha256 -hmac`, and send the call.
-  3. Send the same signature with another body, and then a call without the header.
-  4. Send a call to a webhook with the 3 fields of Shopify and a `base64` signature.
-  5. The first and the last call get 200 with a run, and the other 2 calls get 404.
-- **Size:** approximately 300 lines
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** WWS-05, WWS-06 without its third item, WWS-07. **Status:** done
 
 ## Task 3: feat(core): change a webhook to signed calls and back
 - **Criteria:** WWS-03, WWS-04, and the third items of WWS-02 and WWS-06

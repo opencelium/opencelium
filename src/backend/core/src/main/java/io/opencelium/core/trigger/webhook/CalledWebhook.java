@@ -2,7 +2,11 @@ package io.opencelium.core.trigger.webhook;
 
 import java.util.List;
 
-public record CalledWebhook(String key, String workflowKey, String name, List<ExpectedParameter> parameters) {
+import org.jspecify.annotations.Nullable;
+
+/// `signatureHeader` is the name of the header with the signature, and null when the webhook has no signature.
+public record CalledWebhook(String key, String workflowKey, String name, List<ExpectedParameter> parameters,
+		@Nullable String signatureHeader) {
 
 	public CalledWebhook {
 		parameters = List.copyOf(parameters);

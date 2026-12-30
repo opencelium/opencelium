@@ -30,9 +30,10 @@ record WebhookResponse(@Schema(description = "The webhook key.") String key,
 		@Schema(description = "The newest run of the webhook, or null when the webhook has no run. Core leaves out a run"
 				+ " whose stored run record is damaged.")
 		@Nullable LastRun lastRun,
-		@Schema(description = "The calls with the correct access key that started no run. Core keeps no run record for such"
-				+ " a call. A call with an incorrect access key, and a call that gets the status code 405, 415 or 500, does"
-				+ " not count. A change of the webhook and a new access key keep the count.")
+		@Schema(description = "The calls with the correct access key or a correct signature that started no run. Core keeps"
+				+ " no run record for such a call. A call with an incorrect access key or an incorrect signature, a signed"
+				+ " call with a body above the limit, and a call that gets the status code 405, 415 or 500, does not count. A"
+				+ " change of the webhook and a new access key keep the count.")
 		Refused refused,
 		@Schema(description = "The access level of the OpenCelium user on the workflow: view, execute, edit, delete or"
 				+ " admin.") String access) {
@@ -67,11 +68,11 @@ record WebhookResponse(@Schema(description = "The webhook key.") String key,
 					+ " 2030-01-01T10:05:00Z, or null when the count is 0.")
 			@Nullable String lastAt,
 			@Schema(description = "The reason of the last refused call: webhook-off (the webhook was off), wrong-call-form"
-					+ " (the call form does not permit an access key, or not in the link), body-too-large,"
-					+ " parameters-incorrect, run-skipped (another run of the workflow waited or was open, and the workflow has"
-					+ " the choice skip for its second start) or too-many-waiting (the run queue was full); null when the count"
-					+ " is 0. For webhook-off and wrong-call-form, the caller got the status code 404. If both apply, the"
-					+ " reason is webhook-off.")
+					+ " (the call form does not permit an access key, an access key in the link, or a signed call),"
+					+ " body-too-large, parameters-incorrect, run-skipped (another run of the workflow waited or was open, and"
+					+ " the workflow has the choice skip for its second start) or too-many-waiting (the run queue was full);"
+					+ " null when the count is 0. For webhook-off and wrong-call-form, the caller got the status code 404. If"
+					+ " both apply, the reason is webhook-off.")
 			@Nullable String code) {
 
 		private static Refused of(RefusedStarts refused) {

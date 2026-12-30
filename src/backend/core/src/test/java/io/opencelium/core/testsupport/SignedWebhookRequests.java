@@ -1,9 +1,14 @@
 package io.opencelium.core.testsupport;
 
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -46,6 +51,20 @@ public final class SignedWebhookRequests {
 	public static SignedWebhook make(MockMvcTester mvc, String sessionJwt, String workflowKey) {
 		MvcTestResult make = WebhookRequests.make(mvc, sessionJwt, makeBody(workflowKey, GITHUB_SIGNATURE));
 		return new SignedWebhook(WebhookRequests.keyOf(make), signatureKeyOf(make));
+	}
+
+	/// The signature key must need no JSON escape, and no response shows it.
+	public static SignedWebhook make(MockMvcTester mvc, String sessionJwt, String workflowKey, String signature,
+			String signatureKey) {
+		MvcTestResult make = WebhookRequests.make(mvc, sessionJwt, makeBody(workflowKey, signature, signatureKey));
+		return new SignedWebhook(WebhookRequests.keyOf(make), signatureKey);
+	}
+
+	/// Only for a signature key that core made: no signature from outside the code can exist for it.
+	public static String calculatedSignatureOf(String signatureKey, byte[] body) throws GeneralSecurityException {
+		Mac mac = Mac.getInstance("HmacSHA256");
+		mac.init(new SecretKeySpec(signatureKey.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+		return HexFormat.of().formatHex(mac.doFinal(body));
 	}
 
 	public static String signatureKeyOf(MvcTestResult make) {

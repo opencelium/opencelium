@@ -9,4 +9,4 @@
 - **Random values.** A random value that is not key material is outside the rule. Examples are a generated password, a session ID and a token ID.
 - **Other packages.** For an operation with key material, a package calls a building block of `core.secrets`. It holds no key (decision 17).
 
-*(A public key of an IdP is in decision 29. The calculation of a TOTP code with a TOTP secret is in decision 34.)*
+*(A public key of an IdP is in decision 29. The calculation of a TOTP code with a TOTP secret, and of the signature of a call with a signature key, is in decision 34.)*

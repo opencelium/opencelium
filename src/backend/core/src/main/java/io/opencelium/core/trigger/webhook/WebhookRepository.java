@@ -29,7 +29,8 @@ class WebhookRepository {
 		documents.insert(webhook);
 	}
 
-	/// Without an access condition: the caller must examine the access level on the workflow, or the access key of a call.
+	/// Without an access condition: the caller must examine the access level on the workflow, or the access key or the
+	/// signature of a call.
 	Optional<WebhookDocument> findByKey(String key) {
 		return documents.findOne(WebhookDocument.class, where(WebhookDocument.ID).is(key));
 	}
