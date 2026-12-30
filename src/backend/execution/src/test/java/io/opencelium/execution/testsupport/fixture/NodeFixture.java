@@ -57,10 +57,18 @@ public final class NodeFixture {
 		return actionWith(evaluations, CalculationFixture.calculation());
 	}
 
+	public static NodeAction actionWith(EvaluationThreads evaluations, InstantSource clock) {
+		return actionWith(evaluations, CalculationFixture.calculation(), clock);
+	}
+
 	/** @param calculation calculates the expressions of the nodes; it can share its memory with a calculation of the test */
 	public static NodeAction actionWith(EvaluationThreads evaluations, Calculation calculation) {
+		return actionWith(evaluations, calculation, InstantSource.system());
+	}
+
+	private static NodeAction actionWith(EvaluationThreads evaluations, Calculation calculation, InstantSource clock) {
 		RequestClient client = new RequestClient(evaluations);
-		return new NodeAction(new AuthenticationRun(new RequestBuilder(), client), client, evaluations, calculation);
+		return new NodeAction(new AuthenticationRun(new RequestBuilder(), client), client, evaluations, calculation, clock);
 	}
 
 	/** @return the kept values of the connector in a new run; the nodes that get the same object are in the same run */

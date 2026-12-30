@@ -55,6 +55,7 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.sendWithRepeats;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.withRetry;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.withSecretVariable;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.withTimeLimit;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -81,9 +82,9 @@ class NodeRepeatTest {
 
 	private static WireMockServer externalSystem;
 
-	private final NodeAction action = actionWith(EVALUATION_THREADS);
-
 	private final MovedClock clock = new MovedClock(Instant.parse("2030-01-02T02:00:00Z"));
+
+	private final NodeAction action = actionWith(EVALUATION_THREADS, clock);
 
 	private final RunKeptValues kept = new RunKeptValues(clock);
 
@@ -427,6 +428,152 @@ class NodeRepeatTest {
 		assertEquals(List.of(), requestsFor("/objects"));
 	}
 
+	@ParameterizedTest
+	@EnumSource
+	void sendWaitsForTheTimeOfRetryAfterWhenTheFirstTryGets429(Kind kind) {
+		answerInOrder("/objects", limited("3"), created());
+
+		NodeResult result = execute(withRetry(createCI(kind), 3, 5));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(1, result.repeats());
+		assertEquals(seconds(3), wait.lengths());
+	}
+
+	@Test
+	void sendWaitsForTheTimeOfRetryAfterWhenAHeaderOfTheNodeHasASecretGlobalVariable() {
+		answerInOrder("/objects", limited("3"), created());
+		values.withSecret("{#global.token}", "Secret-" + UUID.randomUUID());
+		NodeInput node = withSecretVariable(node(ALIAS, """
+				{ "type": "request", "method": "POST", "url": "%s/objects",
+				  "request": { "header": { "Authorization": "Bearer {#global.token}" } } }""".formatted(systemUrl())),
+				"token", systemUrl());
+
+		NodeResult result = execute(withRetry(node, 3, 5));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(seconds(3), wait.lengths());
+	}
+
+	/// HTTP has these 3 forms of a date.
+	@Test
+	void sendWaitsUntilTheDateOfRetryAfterWhenEachOf3TriesGetsALaterDate() {
+		answerInOrder("/objects", limited("Wed, 02 Jan 2030 02:00:10 GMT"), limited("Wednesday, 02-Jan-30 02:00:30 GMT"),
+				limited("Wed Jan  2 02:01:00 2030"), created());
+
+		NodeResult result = execute(withRetry(createCI(Kind.REQUEST), 4, 5));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(seconds(10, 20, 30), wait.lengths());
+	}
+
+	@Test
+	void sendWaitsForTheTimeOfRetryAfterWhenTheBodyOfA200DoesNotComeInTheTimeLimit() {
+		answerInOrder("/objects",
+				json(200, "x".repeat(100)).withHeader("Retry-After", "3").withChunkedDribbleDelay(100, 10_000), created());
+
+		NodeResult result = execute(withTimeLimit(withRetry(createCI(Kind.REQUEST), 2, 5), 2));
+
+		assertEquals(201, assertInstanceOf(NodeResult.Done.class, result).response().statusCode());
+		assertEquals(1, result.repeats());
+		assertEquals(seconds(3), wait.lengths());
+	}
+
+	@Test
+	void sendReplacesOnly1WaitWhenOnlyTheSecondOf3FailedTriesHasRetryAfter() {
+		answerInOrder("/objects", busy(), busy().withHeader("Retry-After", "3"), busy(), created());
+
+		NodeResult result = execute(withRetry(createCI(Kind.REQUEST), 4, 5));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(seconds(5, 3, 20), wait.lengths());
+	}
+
+	@Test
+	void sendWaitsItsOwnTimeOnlyWhenRetryAfterIsIncorrect() {
+		answerInOrder("/objects", limited("soon"), limited("3"), created());
+
+		NodeResult result = execute(withRetry(createCI(Kind.REQUEST), 3, 5));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(seconds(5, 3), wait.lengths());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "0", "Tue, 01 Jan 2030 02:00:00 GMT" })
+	void sendRepeatsTheRequestWithoutATimeToWaitWhenTheTimeOfRetryAfterIsOver(String header) {
+		answerInOrder("/objects", limited(header), created());
+
+		NodeResult result = execute(withRetry(createCI(Kind.REQUEST), 2, 5));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(1, result.repeats());
+		assertEquals(seconds(0), wait.lengths());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "3600", "Wed, 02 Jan 2030 03:00:00 GMT" })
+	void sendWaitsForTheTimeOfRetryAfterWhenItIsExactly3600Seconds(String header) {
+		answerInOrder("/objects", limited(header), created());
+
+		NodeResult result = execute(withRetry(createCI(Kind.REQUEST), 2, 5));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(seconds(3_600), wait.lengths());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "3601", "99999999999999999999", "Wed, 02 Jan 2030 03:00:01 GMT" })
+	void sendSendsNoSecondRequestWhenTheTimeOfRetryAfterIsLongerThan3600Seconds(String header) {
+		answerInOrder("/objects", limited(header), created());
+
+		NodeResult result = execute(withRetry(createCI(Kind.REQUEST), 3, 5));
+
+		assertFailedWithoutARepeat(NodeErrorCode.STATUS_CODE, result);
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
+		assertAll(() -> assertEquals(429, failed.statusCode()),
+				() -> assertEquals("{ \"error\": \"too many requests\" }", failed.readableResponse().orElseThrow().body()),
+				() -> assertFalse(failed.message().contains(header), "the header in " + failed.message()));
+		assertEquals(1, requestsFor("/objects").size(), "the requests");
+	}
+
+	@Test
+	void sendGivesTheFailureOfTheSecondTryWhenOnlyItsRetryAfterIsLongerThan3600Seconds() {
+		answerInOrder("/objects", busy(), limited("3601"), created());
+
+		NodeResult result = execute(withRetry(createCI(Kind.REQUEST), 3, 5));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
+		assertAll(() -> assertEquals(429, failed.statusCode()), () -> assertEquals(1, failed.repeats()),
+				() -> assertNamesTheNumberOfTries(2, failed));
+		assertEquals(2, requestsFor("/objects").size(), "the requests");
+		assertEquals(seconds(5), wait.lengths());
+	}
+
+	@Test
+	void sendSendsNoThirdRequestWhenTheSecondTryGets404WithRetryAfter() {
+		answerInOrder("/objects", limited("3"), json(404, "{}").withHeader("Retry-After", "3"), created());
+
+		NodeResult result = execute(withRetry(createCI(Kind.REQUEST), 5, 5));
+
+		assertEquals(404, assertInstanceOf(NodeResult.FailedRequest.class, result).statusCode());
+		assertEquals(2, requestsFor("/objects").size(), "the requests");
+		assertEquals(seconds(3), wait.lengths());
+	}
+
+	/// With an effect of the header of the login, the node would fail without a repeat.
+	@Test
+	void sendUsesRetryAfterOfTheNodeAndNotOfItsAuthenticationStepWhenBothGet429() {
+		answerInOrder("/login", limited("4000"), aToken());
+		answerInOrder("/objects", limited("3"), created());
+
+		NodeResult result = execute(withRetry(createCI(aConnector()), 3, 5));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(List.of(LOGIN, LOGIN, CREATE, CREATE), requestsAtTheExternalSystem());
+		assertEquals(seconds(5, 3), wait.lengths());
+	}
+
 	private void assertFailedWithoutARepeat(NodeErrorCode code, NodeResult result) {
 		assertEquals(code, assertInstanceOf(NodeResult.FailedRequest.class, result).code());
 		assertEquals(0, result.repeats());
@@ -497,6 +644,10 @@ class NodeRepeatTest {
 
 	private static ResponseDefinitionBuilder busy() {
 		return json(503, "{ \"error\": \"busy\" }");
+	}
+
+	private static ResponseDefinitionBuilder limited(String retryAfter) {
+		return json(429, "{ \"error\": \"too many requests\" }").withHeader("Retry-After", retryAfter);
 	}
 
 	private static ResponseDefinitionBuilder created() {

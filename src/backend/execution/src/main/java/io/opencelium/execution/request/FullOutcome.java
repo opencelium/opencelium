@@ -1,5 +1,7 @@
 package io.opencelium.execution.request;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.execution.path.ReceivedResponse;
 
 /**
@@ -8,7 +10,11 @@ import io.opencelium.execution.path.ReceivedResponse;
  * of {@link RequestOutcome}.
  */
 public record FullOutcome(RequestOutcome.Reason reason, Integer statusCode, ReceivedResponse response,
-		long bodyBytes) {
+		long bodyBytes, @Nullable RetryAfter retryAfter) {
+
+	public FullOutcome(RequestOutcome.Reason reason, Integer statusCode, ReceivedResponse response, long bodyBytes) {
+		this(reason, statusCode, response, bodyBytes, null);
+	}
 
 	public FullOutcome(RequestOutcome.Reason reason, Integer statusCode, ReceivedResponse response) {
 		this(reason, statusCode, response, 0);

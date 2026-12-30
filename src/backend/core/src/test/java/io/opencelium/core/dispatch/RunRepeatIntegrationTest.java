@@ -2,9 +2,14 @@ package io.opencelium.core.dispatch;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -51,7 +56,7 @@ import static io.opencelium.core.testsupport.assertion.RunAssertions.singleError
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-/// The waits are real here, so each node that waits has a delay of 1 second.
+/// The waits are real here, so no wait is longer than some seconds.
 @MongoIntegrationTest
 @AutoConfigureMockMvc
 class RunRepeatIntegrationTest {
@@ -67,6 +72,11 @@ class RunRepeatIntegrationTest {
 	private static final String A_NEW_ID = "{ \"$oc_script\": { \"code\": \"return 'id-' + Math.random();\" } }";
 
 	private static final Map<String, Object> NOT_STARTED = Map.of("state", "not-started");
+
+	/// Not `RFC_1123_DATE_TIME`: it writes a day below 10 with 1 digit, and a date of HTTP always has 2.
+	private static final DateTimeFormatter HTTP_DATE = DateTimeFormatter
+		.ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.ENGLISH)
+		.withZone(ZoneOffset.UTC);
 
 	private static FakeExternalSystem external;
 
@@ -130,6 +140,43 @@ class RunRepeatIntegrationTest {
 			.isEqualTo(requestId);
 		assertThat(requests).extracting(LoggedRequest::getBodyAsString).as("the body of each request")
 			.containsOnly(requests.getFirst().getBodyAsString());
+	}
+
+	@Test
+	void readGivesDoneAfterTheTimeOfRetryAfterWhenTheFirstTryGets429() {
+		answerTheFirstRequestTo(OBJECTS, limited("3"));
+
+		Map<String, Object> run = run(createCIAndNotify("{ \"maxAttempts\": 2, \"delaySeconds\": 10 }", ""));
+
+		List<LoggedRequest> requests = requestsTo(OBJECTS);
+		assertThat(requests).as("the requests").hasSize(2);
+		assertThat(timeBetween(requests, 0, 1)).as("the wait")
+			.isBetween(Duration.ofSeconds(3), Duration.ofSeconds(9));
+		assertThat(run).as("the run record").containsEntry("state", "completed").containsEntry("errors", List.of());
+		assertThat(nodesOf(run).get("createCI_1")).as("the node with a repeat")
+			.containsEntry("state", "done")
+			.containsEntry("statusCode", 201)
+			.containsEntry("repeats", 1);
+	}
+
+	/// The time until the date gets shorter until the first request goes out, so only the date is a lower limit. The timer
+	/// of a wait can be some milliseconds ahead of the system clock.
+	@Test
+	void readGivesDoneAfterTheDateOfRetryAfterWhenTheFirstTryGets429() {
+		String workflow = make(createCIAndNotify("{ \"maxAttempts\": 2, \"delaySeconds\": 12 }", ""));
+		Instant date = Instant.now().plusSeconds(5).truncatedTo(ChronoUnit.SECONDS);
+		answerTheFirstRequestTo(OBJECTS, limited(HTTP_DATE.format(date)));
+
+		Map<String, Object> run = RunRequests.startAndAwaitTheEnd(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+				workflow);
+
+		List<LoggedRequest> requests = requestsTo(OBJECTS);
+		assertThat(requests).as("the requests").hasSize(2);
+		assertThat(timeBetween(requests, 0, 1)).as("the wait").isLessThan(Duration.ofSeconds(10));
+		assertThat(requests.getLast().getLoggedDate().toInstant()).as("the time of the second request")
+			.isAfter(date.minusMillis(100));
+		assertThat(run).as("the run record").containsEntry("state", "completed").containsEntry("errors", List.of());
+		assertThat(nodesOf(run).get("createCI_1")).as("the node with a repeat").containsEntry("repeats", 1);
 	}
 
 	@Test
@@ -238,14 +285,22 @@ class RunRepeatIntegrationTest {
 	}
 
 	private static void answerTheFirstRequestWith503To(String path) {
+		answerTheFirstRequestTo(path, busy());
+	}
+
+	private static void answerTheFirstRequestTo(String path, ResponseDefinitionBuilder response) {
 		external.server().stubFor(post(urlPathEqualTo(path)).inScenario(path)
 			.whenScenarioStateIs(Scenario.STARTED)
 			.willSetStateTo("free")
-			.willReturn(busy()));
+			.willReturn(response));
 	}
 
 	private static ResponseDefinitionBuilder busy() {
 		return okJson("{ \"error\": \"busy\" }").withStatus(503);
+	}
+
+	private static ResponseDefinitionBuilder limited(String retryAfter) {
+		return okJson("{ \"error\": \"too many requests\" }").withStatus(429).withHeader("Retry-After", retryAfter);
 	}
 
 	private static ResponseDefinitionBuilder created() {

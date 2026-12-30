@@ -7,6 +7,7 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
@@ -35,6 +36,7 @@ import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.l
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.response;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.aRun;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.getOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.preparedOperation;
@@ -45,6 +47,7 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.withSecret
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -60,6 +63,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class NodeLogTest {
 
 	private static final String HTTP_CLIENT = " org.apache.hc.client5.http.";
+
+	private static final String RETRY_AFTER_SECONDS = "735192648301";
+
+	private static final String RETRY_AFTER_DATE = "Wed, 02 Jan 2030 02:17:43 GMT";
+
+	/** The text of a {@link Duration} shows the seconds as 204220180 hours. */
+	private static final List<String> FORMS_OF_RETRY_AFTER = List.of(RETRY_AFTER_SECONDS, "204220180", "02:17:43",
+			"PT17M43S");
 
 	@Test
 	void theLogHasNoValueOfTheConnectorAndOfTheNodeWhenEachLoggerWritesEachLevel(@TempDir Path backend)
@@ -82,6 +93,20 @@ class NodeLogTest {
 		assertNoValueInTheLogOf(RepeatedNodeRuns.class, backend);
 	}
 
+	@Test
+	void theLogHasNoFormOfRetryAfterWhenAFailedRequestGetsTheHeader(@TempDir Path backend) throws Exception {
+		List<String> lines = RecordedLog.linesOf(RetryAfterRuns.class, RETRY_AFTER_SECONDS, backend);
+
+		for (String header : List.of(RETRY_AFTER_SECONDS, RETRY_AFTER_DATE)) {
+			assertTrue(lines.stream().anyMatch(line -> isOffInBothApplications(line) && line.contains(header)),
+					"a line of the HTTP client with the header " + header);
+		}
+		String examined = linesOfBothApplications(lines);
+		for (String form : FORMS_OF_RETRY_AFTER) {
+			assertFalse(examined.contains(form), form + " in a log line");
+		}
+	}
+
 	/**
 	 * The first check shows that the backend gets the lines of a library with the value. The end of the value has 12 random
 	 * characters, so a line with it shows a part of the value.
@@ -94,13 +119,17 @@ class NodeLogTest {
 
 		List<String> lines = RecordedLog.linesOf(run, secret, backend);
 
-		String examined = String.join("\n", lines.stream().filter(line -> !isOffInBothApplications(line)).toList());
+		String examined = linesOfBothApplications(lines);
 		assertAll(
 				() -> assertTrue(lines.stream().anyMatch(line -> isOffInBothApplications(line) && line.contains(secret)),
 						"a line of the HTTP client with the value"),
 				() -> assertFalse(examined.contains(secret), "the value in a log line"),
 				() -> assertFalse(examined.contains(end), "the end of the value in a log line"),
 				() -> assertFalse(examined.contains(encoded), "the Base64 form of the value in a log line"));
+	}
+
+	private static String linesOfBothApplications(List<String> lines) {
+		return String.join("\n", lines.stream().filter(line -> !isOffInBothApplications(line)).toList());
 	}
 
 	private static boolean isOffInBothApplications(String line) {
@@ -147,6 +176,16 @@ class NodeLogTest {
 
 	}
 
+	/** It is public, because the test makes it by its name. */
+	public static final class RetryAfterRuns implements Function<String, List<String>> {
+
+		@Override
+		public List<String> apply(String seconds) {
+			return ExternalSystem.linesOf(seconds, SecretNodes::executeWithRetryAfter);
+		}
+
+	}
+
 	/** The external system of 1 run. */
 	private static final class ExternalSystem {
 
@@ -155,7 +194,8 @@ class NodeLogTest {
 			try (EvaluationThreads evaluations = new EvaluationThreads()) {
 				HttpServer system = start(secret);
 				try {
-					nodes.accept(new SecretNodes(actionWith(evaluations),
+					MovedClock clock = new MovedClock(Instant.parse("2030-01-02T02:00:00Z"));
+					nodes.accept(new SecretNodes(actionWith(evaluations, clock), clock,
 							"http://127.0.0.1:" + system.getAddress().getPort(), secret));
 				}
 				finally {
@@ -170,8 +210,7 @@ class NodeLogTest {
 
 		/**
 		 * The external system is a plain server of the JDK, because it writes nothing to the log of the test. Each response
-		 * has the secret. The status code is 404 for the path {@code /missing}, 503 for the path {@code /busy} and else 200,
-		 * and the body has 1,001 levels for the path {@code /deep}.
+		 * has the secret.
 		 */
 		private static HttpServer start(String secret) throws IOException {
 			HttpServer system = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -187,8 +226,13 @@ class NodeLogTest {
 					int statusCode = switch (path) {
 						case "/missing" -> 404;
 						case "/busy" -> 503;
+						case "/limited", "/limited-until" -> 429;
 						default -> 200;
 					};
+					if (statusCode == 429) {
+						exchange.getResponseHeaders()
+							.set("Retry-After", path.equals("/limited") ? secret : RETRY_AFTER_DATE);
+					}
 					exchange.sendResponseHeaders(statusCode, body.length);
 					exchange.getResponseBody().write(body);
 				}
@@ -205,7 +249,7 @@ class NodeLogTest {
 	 *
 	 * @param system the external system as {@code scheme://host:port}
 	 */
-	private record SecretNodes(NodeAction action, String system, String secret) {
+	private record SecretNodes(NodeAction action, MovedClock clock, String system, String secret) {
 
 		/** The node needs the authentication step {@code login}, and each kind of item is in its request. */
 		private static final String EACH_ITEM = """
@@ -326,10 +370,30 @@ class NodeLogTest {
 			}
 		}
 
+		/** The date is over after the first wait of the second node. */
+		void executeWithRetryAfter() {
+			assertWaitsWithoutAFormOfRetryAfter(List.of(), "/limited");
+			assertWaitsWithoutAFormOfRetryAfter(List.of(Duration.ofSeconds(1_063), Duration.ZERO), "/limited-until");
+		}
+
+		private void assertWaitsWithoutAFormOfRetryAfter(List<Duration> waits, String path) {
+			FakeWait wait = new FakeWait(clock);
+
+			NodeResult result = sendWithRepeats(action, withRetry(node("getPrivate_1", getOf(system + path)), 3, 1),
+					List.of(), valuesOfTheRun(), aRun(), FakeNodeSecrets.none(), wait);
+
+			assertEquals(waits, wait.lengths(), "the waits for " + path);
+			NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
+			for (String form : FORMS_OF_RETRY_AFTER) {
+				assertFalse(failed.toString().contains(form), form + " in the text of the result");
+				assertFalse(failed.message().contains(form), form + " in the message");
+			}
+		}
+
 		private NodeResult repeatedResult(NodeInput node) {
 			NodeResult result = sendWithRepeats(action, withRetry(node, 3, 1), List.of(37), valuesOfTheRun(), aRun(),
 					FakeNodeSecrets.withProtectedValue("password", secret),
-					new FakeWait(new MovedClock(Instant.parse("2030-01-02T02:00:00Z"))));
+					new FakeWait(clock));
 			assertEquals(2, result.repeats());
 			return result;
 		}

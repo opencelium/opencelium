@@ -27,4 +27,4 @@ When a task is done, its PR replaces the task with its done stub.
   5. The waits are 3 and 10 seconds. Run 3 fails after 1 request, and the search finds nothing.
 - **Size:** approximately 150 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work

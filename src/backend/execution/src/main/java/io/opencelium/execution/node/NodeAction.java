@@ -1,9 +1,11 @@
 package io.opencelium.execution.node;
 
+import java.time.InstantSource;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import io.opencelium.common.connector.KeptValues;
@@ -36,12 +38,18 @@ public final class NodeAction {
 
 	private final Calculation calculation;
 
+	@Autowired
 	public NodeAction(AuthenticationRun run, RequestClient client, EvaluationThreads evaluations,
 			Calculation calculation) {
 		this.run = run;
 		this.client = client;
 		this.evaluations = evaluations;
 		this.calculation = calculation;
+	}
+
+	public NodeAction(AuthenticationRun run, RequestClient client, EvaluationThreads evaluations,
+			Calculation calculation, InstantSource clock) {
+		this(run, client, evaluations, calculation);
 	}
 
 	public NodePreparationResult prepare(NodeInput input) {

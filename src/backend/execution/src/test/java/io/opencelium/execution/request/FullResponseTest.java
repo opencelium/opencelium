@@ -10,6 +10,7 @@ import java.net.URI;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -41,22 +43,25 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 
 /**
  * The request client gives the full response of the last request of a node: the status code, each header and the body,
- * for each status code. A response that does not come in full gives only its reason and its status code. A status code
+ * for each status code. The outcome of a response that does not come in full has no {@code response}. A status code
  * outside {@code 2XX} gives {@code STATUS_CODE} before {@code TIMEOUT} and {@code TOO_LARGE}, as for a connector test.
  * An answer of the proxy is no response. Nobody can tell who wrote a status code outside {@code 2XX} to an {@code http}
- * request through a proxy, and a page of the proxy can repeat the proxy credentials. So with a proxy username, such a
- * response also gives only its reason and its status code.
+ * request through a proxy, and a page of the proxy can repeat the proxy credentials. So with a proxy username, the
+ * outcome of such a response has none either.
  * <p>
  * The external system is a WireMock server on the loopback address with free ports. Its TLS certificate is self-signed.
  */
 class FullResponseTest {
 
 	private static final long SIZE_LIMIT = 1024;
+
+	private static final Instant NOW = Instant.parse("2030-01-02T02:00:00Z");
 
 	private static final RequestLimits LIMITS = new RequestLimits(Duration.ofSeconds(10), true, SIZE_LIMIT);
 
@@ -307,12 +312,86 @@ class FullResponseTest {
 		assertFalse(outcome.toString().contains(token), "a value in " + outcome);
 	}
 
+	/** The name of a header has no upper and lower case in HTTP. */
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource(delimiter = '|', textBlock = """
+			Retry-After | 3                             | 3
+			retry-after | Wed, 02 Jan 2030 02:00:10 GMT | 10
+			""")
+	void sendForFullResponseGivesTheTimeOfRetryAfterWhenTheResponseHasTheHeader(String name, String header,
+			long seconds) {
+		answer(aResponse().withStatus(429).withHeader(name, header).withBody("too many requests"));
+
+		FullOutcome outcome = client.sendForFullResponse(aGet(), LIMITS, Optional.empty());
+
+		assertAll(() -> assertEquals(429, outcome.statusCode()),
+				() -> assertEquals("too many requests", outcome.response().body()),
+				() -> assertRetryAfter(Duration.ofSeconds(seconds), outcome));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("responsesWithoutAFullBody")
+	void sendForFullResponseGivesTheTimeOfRetryAfterWhenTheBodyDoesNotComeInFull(String description,
+			ResponseDefinitionBuilder response, RequestOutcome.Reason reason) {
+		answer(response.withHeader("Retry-After", "3"));
+
+		FullOutcome outcome = client.sendForFullResponse(aGet(),
+				new RequestLimits(Duration.ofSeconds(2), true, SIZE_LIMIT), Optional.empty());
+
+		assertAll(() -> assertEquals(reason, outcome.reason()),
+				() -> assertNull(outcome.response(), "the response"),
+				() -> assertRetryAfter(Duration.ofSeconds(3), outcome));
+	}
+
+	static Stream<Arguments> responsesWithoutAFullBody() {
+		return Stream.of(
+				Arguments.of("503, larger than the size limit", aResponse().withStatus(503).withBody("x".repeat(1025)),
+						RequestOutcome.Reason.STATUS_CODE),
+				Arguments.of("503, slower than the time limit", aSlowBody(503), RequestOutcome.Reason.STATUS_CODE),
+				Arguments.of("200, slower than the time limit", aSlowBody(200), RequestOutcome.Reason.TIMEOUT));
+	}
+
+	private static ResponseDefinitionBuilder aSlowBody(int statusCode) {
+		return aResponse().withStatus(statusCode).withBody("x".repeat(100)).withChunkedDribbleDelay(100, 10_000);
+	}
+
+	@Test
+	void sendForFullResponseGivesATimeOfRetryAfterOnlyWhenTheHeaderIsCorrect() {
+		assertAll(() -> assertNull(outcomeOf(aResponse().withStatus(429)).retryAfter(), "without the header"),
+				() -> assertNull(outcomeOf(aResponse().withStatus(429).withHeader("Retry-After", "soon")).retryAfter(),
+						"a text"),
+				() -> assertNull(outcomeOf(aResponse().withStatus(429).withHeader("Retry-After", "-1")).retryAfter(),
+						"a negative number"),
+				() -> assertRetryAfter(Duration.ZERO,
+						outcomeOf(aResponse().withStatus(429).withHeader("Retry-After", "0"))));
+	}
+
+	/** A log line can show the outcome. */
+	@Test
+	void sendForFullResponseGivesAnOutcomeWhoseTextShowsNoTimeOfRetryAfter() {
+		FullOutcome outcome = outcomeOf(aResponse().withStatus(429).withHeader("Retry-After", "735192648301"));
+
+		assertNotNull(outcome.retryAfter(), "the time of the header");
+		assertFalse(outcome.toString().contains("735192648301"), "the seconds in " + outcome);
+		assertFalse(outcome.toString().contains("204220180"), "the hours in " + outcome);
+	}
+
+	private FullOutcome outcomeOf(ResponseDefinitionBuilder response) {
+		answer(response);
+		return client.sendForFullResponse(aGet(), LIMITS, Optional.empty());
+	}
+
+	private static void assertRetryAfter(Duration expected, FullOutcome outcome) {
+		assertNotNull(outcome.retryAfter(), "the time of the header Retry-After");
+		assertEquals(expected, outcome.retryAfter().waitFrom(NOW));
+	}
+
 	/**
 	 * The status and the headers come after 100 ms, and the full body only after 10 seconds. The send must end at the
 	 * time limit of 2 seconds.
 	 */
 	private FullOutcome outcomeOfASlowBody(int statusCode) {
-		answer(aResponse().withStatus(statusCode).withBody("x".repeat(100)).withChunkedDribbleDelay(100, 10_000));
+		answer(aSlowBody(statusCode));
 		RequestLimits with2Seconds = new RequestLimits(Duration.ofSeconds(2), true, SIZE_LIMIT);
 
 		return assertTimeout(Duration.ofSeconds(5),
