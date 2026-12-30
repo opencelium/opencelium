@@ -8,6 +8,12 @@ public sealed interface ConnectorGlobalVariable {
 	@NamedInterface(name = "connectors", propagate = false)
 	record Text(String text) implements ConnectorGlobalVariable {
 
+		/// Without the text: a value can be private, and a log line can show the text of a record.
+		@Override
+		public String toString() {
+			return "Text[]";
+		}
+
 	}
 
 	@NamedInterface(name = "connectors", propagate = false)

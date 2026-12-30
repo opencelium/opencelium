@@ -3,9 +3,11 @@ package io.opencelium.core.connector.store;
 import java.time.Instant;
 import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.PersistenceCreator;
@@ -18,6 +20,7 @@ import io.opencelium.core.connector.shared.TestResult;
 import io.opencelium.core.connector.shared.TestStatus;
 import io.opencelium.core.proxy.ProxyMode;
 import io.opencelium.core.tenant.TenantDocument;
+import io.opencelium.execution.reference.ConnectorValuePart;
 
 /**
  * The component names, also those of the records inside, are the names of the stored fields, and the access conditions
@@ -26,8 +29,8 @@ import io.opencelium.core.tenant.TenantDocument;
 @Document(ConnectorDocument.COLLECTION)
 record ConnectorDocument(@Id String id, String tenantId, String owner, String name, String nameKey, String description,
 		String invoker, int timeoutSeconds, boolean tlsCertificateCheck, StoredProxy proxy, List<StoredValue> values,
-		List<String> addresses, StoredTest test, StoredSession session, List<org.bson.Document> acl, long revision,
-		Boolean moveMark) implements TenantDocument {
+		List<String> globalVariables, List<String> addresses, StoredTest test, StoredSession session,
+		List<org.bson.Document> acl, long revision, Boolean moveMark) implements TenantDocument {
 
 	static final String COLLECTION = "connectors";
 
@@ -53,6 +56,8 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 	static final String VALUES = "values";
 
+	static final String GLOBAL_VARIABLES = "globalVariables";
+
 	static final String ADDRESSES = "addresses";
 
 	static final String TEST = "test";
@@ -67,6 +72,7 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 	@PersistenceCreator
 	ConnectorDocument {
 		values = values == null ? List.of() : List.copyOf(values);
+		globalVariables = globalVariables == null ? List.of() : List.copyOf(globalVariables);
 		addresses = addresses == null ? List.of() : List.copyOf(addresses);
 		acl = acl == null ? List.of() : List.copyOf(acl);
 	}
@@ -76,7 +82,7 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 			List<StoredValue> values, List<String> addresses, StoredTest test, StoredSession session,
 			List<org.bson.Document> acl, long revision) {
 		this(id, tenantId, owner, name, nameKey, description, invoker, timeoutSeconds, tlsCertificateCheck, proxy,
-				values, addresses, test, session, acl, revision, null);
+				values, globalVariablesOf(values), addresses, test, session, acl, revision, null);
 	}
 
 	ConnectorDocument(String id, String tenantId, String owner, String name, String nameKey, String description,
@@ -97,6 +103,22 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 	static String nameKeyOf(String name) {
 		return name.toLowerCase(Locale.ROOT);
+	}
+
+	/** Each write of the values must write these names too: a search for a global variable reads only them. */
+	static List<String> globalVariablesOf(List<StoredValue> values) {
+		Set<String> names = new LinkedHashSet<>();
+		for (StoredValue value : values) {
+			if (value.text() == null) {
+				continue;
+			}
+			for (ConnectorValuePart part : ConnectorValuePart.readText(value.text())) {
+				if (part instanceof ConnectorValuePart.GlobalVariable(String name)) {
+					names.add(name);
+				}
+			}
+		}
+		return List.copyOf(names);
 	}
 
 	static ConnectorProxy proxyOf(StoredProxy stored) {

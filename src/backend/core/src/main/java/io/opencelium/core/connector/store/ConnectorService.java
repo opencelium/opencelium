@@ -55,6 +55,8 @@ import io.opencelium.core.connector.values.ValueChange;
 import io.opencelium.core.connector.values.ValueCheck;
 import io.opencelium.core.connector.values.ValueError;
 import io.opencelium.core.connector.variables.ConnectorReferences;
+import io.opencelium.core.connector.variables.FillResult;
+import io.opencelium.core.invoker.items.InvokerItem;
 import io.opencelium.core.invoker.items.InvokerItems;
 import io.opencelium.core.invoker.items.InvokerParts;
 import io.opencelium.core.share.SharedResource;
@@ -109,6 +111,7 @@ public final class ConnectorService implements SharedResource {
 	MakeResult make(UserPrincipal owner, MakeBody body) {
 		BodyTable.Examined table = BodyTable.examine(body);
 		ValueCheck check = null;
+		FillResult fill = null;
 		InvokerParts invoker = null;
 		if (table.invoker() != null) {
 			Optional<InvokerParts> found = invokerItems.partsForView(owner, table.invoker());
@@ -118,12 +121,21 @@ public final class ConnectorService implements SharedResource {
 			invoker = found.get();
 			if (table.values() != null) {
 				check = values.check(invoker.items(), table.values());
+				fill = references.fill(owner, invoker.items(),
+						values.textsAfterMake(invoker.items(), table.values()));
 			}
 		}
-		if (check instanceof ValueCheck.Accepted accepted && table.errors().isEmpty()) {
-			return keep(owner, table, accepted, values.addresses(invoker, accepted.publicValues()));
+		if (check instanceof ValueCheck.Accepted accepted && fill instanceof FillResult.Filled filled
+				&& table.errors().isEmpty()) {
+			return keep(owner, table, accepted, values.addresses(invoker, filled.publicValues()));
 		}
-		List<ValueError> itemErrors = check instanceof ValueCheck.Refused refused ? refused.errors() : List.of();
+		List<ValueError> itemErrors = new ArrayList<>();
+		if (check instanceof ValueCheck.Refused refused) {
+			itemErrors.addAll(refused.errors());
+		}
+		if (fill instanceof FillResult.Refused refused) {
+			itemErrors.addAll(refused.errors());
+		}
 		return new MakeResult.Invalid(table.errors(), itemErrors);
 	}
 
@@ -183,8 +195,17 @@ public final class ConnectorService implements SharedResource {
 		boolean tlsTurnedOff = stored.tlsCertificateCheck() && !tlsCertificateCheck;
 		boolean otherProxy = proxy != null
 				&& ConnectorProxyRules.sendsThroughAnotherProxy(ConnectorDocument.proxyOf(stored.proxy()), proxy);
-		return switch (values.change(invoker.get(), storedValuesOf(stored.values()), stored.addresses(), body, controls,
-				tlsTurnedOff || otherProxy, acceptAddresses)) {
+		StoredValues storedValues = storedValuesOf(stored.values());
+		List<InvokerItem> items = invoker.get().items();
+		ValueChange change = switch (references.fill(sender, items,
+				values.textsAfterChange(items, storedValues, body))) {
+			case FillResult.Refused refused -> new ValueChange.Refused(Stream
+				.concat(values.changeErrors(items, storedValues, body).stream(), refused.errors().stream())
+				.toList());
+			case FillResult.Filled filled -> values.change(invoker.get(), storedValues, stored.addresses(), body,
+					controls, tlsTurnedOff || otherProxy, acceptAddresses, filled.publicValues());
+		};
+		return switch (change) {
 			case ValueChange.Refused refused -> new ValuesChangeResult.Invalid(refused.errors());
 			case ValueChange.Accepted accepted -> writeChange(sender, stored, invoker.get(), accepted,
 					tlsCertificateCheck, tlsTurnedOff, proxy);

@@ -203,8 +203,8 @@ public class GlobalVariableService implements SharedResource {
 	 */
 	public void forEachForCheck(UserPrincipal user, String workflowKey, Set<String> names, boolean withValues,
 			Consumer<GlobalVariableForCheck> action) {
-		variables.forEachSummaryByNames(names, withValues, stored -> action
-			.accept(forCheck(stored, workflowKey, canUse(access.levelOf(user.userId(), stored.rule())))));
+		variables.forEachSummaryByNames(names, withValues, stored -> action.accept(forCheck(stored, workflowKey,
+				GlobalVariableSummary.canUse(access.levelOf(user.userId(), stored.rule())))));
 	}
 
 	/** The values together can be too large for the memory, so the action must limit what it keeps. */
@@ -212,7 +212,7 @@ public class GlobalVariableService implements SharedResource {
 			Consumer<GlobalVariableForRun> action) {
 		// Not Set.copyOf: a person can choose many names with 1 hash code, and only a HashSet stays fast then.
 		variables.forEachSummaryByNames(new HashSet<>(names), true, stored -> {
-			if (canUse(owner.levelOf(stored.rule())) && stored.permits(workflowKey)) {
+			if (GlobalVariableSummary.canUse(owner.levelOf(stored.rule())) && stored.permits(workflowKey)) {
 				action.accept(new GlobalVariableForRun(stored.name(), StoredJson.fromStored(stored.storedValue()),
 						stored.secret(), stored.addresses()));
 			}
@@ -254,10 +254,6 @@ public class GlobalVariableService implements SharedResource {
 	private GlobalVariableView viewFor(UserPrincipal reader, GlobalVariableDocument stored) {
 		AccessLevel level = access.levelOf(reader.userId(), ruleOf(stored)).orElseThrow();
 		return viewOf(stored, usernameOf(stored.owner()), level);
-	}
-
-	private static boolean canUse(Optional<AccessLevel> level) {
-		return level.filter(found -> found.contains(AccessLevel.EXECUTE)).isPresent();
 	}
 
 	private static GlobalVariableForCheck forCheck(GlobalVariableSummary stored, String workflowKey, boolean usable) {

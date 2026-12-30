@@ -5,14 +5,24 @@ package io.opencelium.execution.reference;
 public sealed interface ConnectorValuePart {
 
 	static Iterable<ConnectorValuePart> readText(String text) {
-		throw new UnsupportedOperationException();
+		return () -> new ConnectorValueText(text);
 	}
 
 	record Text(String text) implements ConnectorValuePart {
 
+		@Override
+		public String toString() {
+			return "Text[length=" + text.length() + "]";
+		}
+
 	}
 
 	record GlobalVariable(String name) implements ConnectorValuePart {
+
+		@Override
+		public String toString() {
+			return "GlobalVariable[]";
+		}
 
 	}
 

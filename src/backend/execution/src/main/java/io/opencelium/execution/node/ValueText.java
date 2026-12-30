@@ -4,11 +4,26 @@ import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
 
-final class ValueText {
+import org.jspecify.annotations.Nullable;
 
-	static final int MAX_DIGITS = 1000;
+public final class ValueText {
+
+	public static final int MAX_DIGITS = 1000;
 
 	private ValueText() {
+	}
+
+	/**
+	 * Empty for a value without a text of its own: {@code null}, an object, a list and a number with more than
+	 * {@value #MAX_DIGITS} digits.
+	 */
+	public static Optional<String> ofSingleValue(@Nullable Object json) {
+		return switch (json) {
+			case String text -> Optional.of(text);
+			case Boolean truth -> Optional.of(truth.toString());
+			case Number number when !hasTooManyDigits(number) -> Optional.of(exact(number).toPlainString());
+			case null, default -> Optional.empty();
+		};
 	}
 
 	static Optional<String> of(Object value, UnaryOperator<String> texts, NodeField field, NodeErrors errors) {
@@ -20,7 +35,7 @@ final class ValueText {
 				errors.nullOfAReference(field, field.acceptsNull());
 				yield Optional.empty();
 			}
-			case Boolean truth -> Optional.of(truth.toString());
+			case Boolean truth -> ofSingleValue(truth);
 			case Number number -> ofNumber(number, field, errors);
 			case null, default -> {
 				errors.noSingleValue(field);
@@ -30,11 +45,11 @@ final class ValueText {
 	}
 
 	private static Optional<String> ofNumber(Number number, NodeField field, NodeErrors errors) {
-		if (hasTooManyDigits(number)) {
+		Optional<String> text = ofSingleValue(number);
+		if (text.isEmpty()) {
 			errors.tooManyDigits(field);
-			return Optional.empty();
 		}
-		return Optional.of(exact(number).toPlainString());
+		return text;
 	}
 
 	static boolean hasTooManyDigits(Number number) {

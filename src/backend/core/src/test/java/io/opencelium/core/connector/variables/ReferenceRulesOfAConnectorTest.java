@@ -76,23 +76,12 @@ class ReferenceRulesOfAConnectorTest {
 			.isEqualTo(Map.of("label", "a " + TEXT_LIKE_A_REFERENCE + " b"));
 	}
 
-	@Test
-	void fillGivesEachNameOfTheReferencesWhenSeveralItemsNameThem() {
-		FillResult result = fill(Map.of("url", "https://{#global.host}:{#global.port}", "label", "{#global.host}"));
-
-		assertThat(result).isInstanceOfSatisfying(FillResult.Filled.class,
-				filled -> assertThat(filled.globalVariables()).containsExactlyInAnyOrder("host", "port"));
-	}
-
 	/// A protected value is a credential, so only the public values are in the result.
 	@Test
-	void fillKeepsEachPublicValueAndNamesNothingWhenNoTextHasAReference() {
+	void fillKeepsEachPublicValueWhenNoTextHasAReference() {
 		FillResult result = fill(Map.of("url", "{eu:1}/{#login.body.$.id}", "apiKey", "Key-" + UUID.randomUUID()));
 
-		assertThat(result).isInstanceOfSatisfying(FillResult.Filled.class, filled -> {
-			assertThat(filled.publicValues()).isEqualTo(Map.of("url", "{eu:1}/{#login.body.$.id}"));
-			assertThat(filled.globalVariables()).isEmpty();
-		});
+		assertThat(publicValuesOf(result)).isEqualTo(Map.of("url", "{eu:1}/{#login.body.$.id}"));
 	}
 
 	@ParameterizedTest(name = "{0} in {2}")
@@ -141,7 +130,7 @@ class ReferenceRulesOfAConnectorTest {
 	@Test
 	void toStringShowsNoValueWhenAResultHasOne() {
 		assertThat(new ConnectorGlobalVariable.Text("private-value").toString()).doesNotContain("private-value");
-		assertThat(new FillResult.Filled(Map.of("url", "private-value"), Set.of("host")).toString())
+		assertThat(new FillResult.Filled(Map.of("url", "private-value")).toString())
 			.doesNotContain("private-value");
 	}
 

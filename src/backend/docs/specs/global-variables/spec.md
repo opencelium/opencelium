@@ -25,14 +25,14 @@ GET    /api/global-variables/{key}/access   the read of the ACL entries
 { "name": "defaultTeam", "value": "Support" }
 ```
 
-Then only its owner and the tenant admin can use the global variable, in each workflow. The body can have these fields:
+Then only its owner and the tenant admin can use the global variable, in each workflow and in each connector. The body can have these fields:
 
 | Field | Value | Default |
 |---|---|---|
 | `name` | An ID of the invoker-format spec. It is unique in the tenant, not case-sensitive. | Necessary |
 | `value` | Each JSON value, also `null`, with the limits of a draft (workflows spec) | Necessary |
 | `description` | A text of 1,000 characters or less | `null` |
-| `workflows` | The **workflow limit**: 1 to 100 workflow keys. Only these workflows can use the global variable. | `null`: each workflow |
+| `workflows` | The **workflow limit**: 1 to 100 workflow keys. Only these workflows can use the global variable, and no connector can use it. | `null`: each workflow |
 | `secret` | `true` makes a **secret global variable** | `false` |
 | `addresses` | 1 to 20 addresses with the address rules of the connectors-test spec, for example `https://chat.example.com`. A host has 253 characters or less. A request can send the secret only to them. | Necessary for a secret, else not permitted |
 
@@ -65,7 +65,7 @@ The response names each such workflow that the sender can read, and counts the o
 { "code": "global-variable-in-use", "workflows": [ { "key": "4d1e90", "name": "Sync tickets" } ], "hidden": 2 }
 ```
 
-**The access.** The connectors-access spec gives the access levels, the rules of the access endpoints and the refused requests. With `execute`, an OpenCelium user can use the global variable in a workflow. The delete of its owner moves it to the new owner (users-delete spec).
+**The access.** The connectors-access spec gives the access levels, the rules of the access endpoints and the refused requests. With `execute`, an OpenCelium user can use the global variable in a workflow and in a value of a connector (connectors-variables spec). The delete of its owner moves it to the new owner (users-delete spec).
 
 **The save of a workflow.** Core examines each reference `{#global...}`, with a case-sensitive name. The workflows spec gives the form of the errors and the check endpoint. A new or changed node has an error in these cases:
 
@@ -138,7 +138,6 @@ Core keeps the workflow with a warning in these cases:
 ## Out of scope
 - The value of a reference. A feature for all references gives it.
 - The checks at the execution of a workflow, and a change of a value by a workflow.
-- A global variable in a value of a connector.
 - Scripts, a limit by category, and the history of the values.
 - The global variables of an earlier OpenCelium version.
 - The screens of the frontend.

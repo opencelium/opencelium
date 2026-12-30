@@ -6,22 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(core): keep a reference to a global variable in a connector
-- **Criteria:** CGV-02, CGV-01 for the read. The tests of a `protected` item with a secret global variable are in task 5.
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts (the endpoints, the published types, the collections), Test strategy, decisions 1, 5; architecture: 3.3, 3.4, 6.9, decisions 23, 36, 40, 41, 44, 50, 63, 65
-- **Function:** A make and a change of the values keep a reference to a global variable. The read shows the reference and the address that its value gives. Before task 2, a connector test and a run do not put in the value. Before task 5, a `protected` item accepts no reference. The PR corrects architecture sections 3.3 (the reader of a reference) and 3.4. It also corrects these closed specs:
-  - connectors: value rule 2
-  - connectors-test: rule 2 of the accepted addresses, for the value of a global variable
-  - global-variables: the sentences on the use, and "Out of scope"
-- **Tests:** `ConnectorReferenceTest`, `ReferenceRulesOfAConnectorTest` (unit); `ConnectorReferenceMakeIntegrationTest`, `ConnectorReferenceChangeIntegrationTest`, `ConnectorReferenceAccessIntegrationTest`, `FeatureBoundariesTest` (full application and build rule)
-- **Hand test:**
-  1. Make a global variable `deskUrl` with the value `https://desk.example.com`.
-  2. Make a connector with `{#global.deskUrl}/api` as its `url`, and read it.
-  3. Make a connector with `{#global.unknown}`, and then a connector with `{#global.deskUrl.$.host}`.
-  4. Change the `url` of the first connector to `{#global.deskUrl}/api/v2`.
-  5. The read shows the reference and the address of `deskUrl`. Step 3 gives 400 for each make, and step 4 gives 200.
-- **Size:** approximately 450 lines. The rules without the storage have no visible result, so they stay together.
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** CGV-02, CGV-01 for the read. **Status:** done
 
 ## Task 2: feat(core): send the value of a global variable in a connector
 - **Criteria:** CGV-01, CGV-05, CGV-06. The tests with a secret global variable are in task 5.

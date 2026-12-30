@@ -209,9 +209,9 @@ class GlobalVariableEditController {
 			String description,
 			@ArraySchema(minItems = 1, maxItems = WorkflowLimitRules.MAX_WORKFLOWS,
 					arraySchema = @Schema(description = "The new workflow limit: the keys of the only workflows that can"
-							+ " use the global variable after the change. The OpenCelium user must have access to each"
-							+ " workflow that the change adds. Null removes the workflow limit, and each workflow can then"
-							+ " use the global variable."))
+							+ " use the global variable after the change; no connector can use it. The OpenCelium user"
+							+ " must have access to each workflow that the change adds. Null removes the workflow"
+							+ " limit, and each workflow can then use the global variable."))
 			List<String> workflows,
 			@Schema(description = "True for a secret global variable; false or null for one that is not secret. A"
 					+ " change to true makes the value and the addresses necessary, and a change to false or null makes"

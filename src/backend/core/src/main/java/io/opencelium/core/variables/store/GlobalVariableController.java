@@ -47,7 +47,8 @@ import io.opencelium.core.variables.shared.WorkflowLimitRules;
 import io.opencelium.execution.request.ProxyAddress;
 
 @RestController
-@Tag(name = "Global variables", description = "The values with a name that the workflows of the tenant can use.")
+@Tag(name = "Global variables", description = "The values with a name that the workflows of the tenant can use. A"
+		+ " connector can use only a global variable that is not secret and has no workflow limit.")
 class GlobalVariableController {
 
 	static final String PATH = ApiPath.PREFIX + "/global-variables";
@@ -68,10 +69,10 @@ class GlobalVariableController {
 			description = "Makes a global variable with a name and a value. The OpenCelium user is its owner, and only"
 					+ " the owner and the tenant admin have access to it. With secret as true, core keeps the value"
 					+ " encrypted, and each response shows " + FieldRules.SECRET_MASK + " in its place. With the field"
-					+ " workflows, only the workflows of its list can use the global variable. The response is the read"
-					+ " form of the new global variable, with the revision number 1 in the header ETag. A request that"
-					+ " breaks a rule keeps nothing. A sender that was deleted after its login gets the answer to a"
-					+ " request without a valid token.",
+					+ " workflows, only the workflows of its list can use the global variable, and no connector can use"
+					+ " it. The response is the read form of the new global variable, with the revision number 1 in the"
+					+ " header ETag. A request that breaks a rule keeps nothing. A sender that was deleted after its"
+					+ " login gets the answer to a request without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The global variable, at most " + BodyReader.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -194,8 +195,9 @@ class GlobalVariableController {
 					+ " spaces between its parts. The read of the global variable gives each value. The value of a secret"
 					+ " global variable is always " + FieldRules.SECRET_MASK + ".") Object value,
 			@Schema(description = "The description, or null.") String description,
-			@Schema(description = "The workflow limit: the keys of the only workflows that can use the global variable."
-					+ " Null when each workflow can use it. The key of a deleted workflow stays in the list.")
+			@Schema(description = "The workflow limit: the keys of the only workflows that can use the global variable;"
+					+ " no connector can use it. Null when each workflow can use it. The key of a deleted workflow"
+					+ " stays in the list.")
 			List<String> workflows,
 			@Schema(description = "True for a secret global variable: core keeps its value encrypted, and no response"
 					+ " shows it.") boolean secret,
@@ -239,9 +241,9 @@ class GlobalVariableController {
 			String description,
 			@ArraySchema(minItems = 1, maxItems = WorkflowLimitRules.MAX_WORKFLOWS,
 					arraySchema = @Schema(description = "The workflow limit: the keys of the only workflows that can use"
-							+ " the global variable. The OpenCelium user must have access to each workflow. The workflow"
-							+ " limit gives nobody an access level. Without the field, and with null, each workflow can"
-							+ " use the global variable."))
+							+ " the global variable; no connector can use it. The OpenCelium user must have access to"
+							+ " each workflow. The workflow limit gives nobody an access level. Without the field, and"
+							+ " with null, each workflow can use the global variable."))
 			List<String> workflows,
 			@Schema(description = "True for a secret global variable. Without the field, and with null, the global"
 					+ " variable is not secret.") Boolean secret,

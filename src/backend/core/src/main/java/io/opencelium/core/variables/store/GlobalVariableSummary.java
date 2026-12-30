@@ -2,9 +2,11 @@ package io.opencelium.core.variables.store;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.bson.Document;
 
+import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.acl.AccessRule;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
@@ -36,9 +38,17 @@ record GlobalVariableSummary(String name, AccessRule rule, List<String> workflow
 				fields.get(GlobalVariableDocument.VALUE));
 	}
 
+	static boolean canUse(Optional<AccessLevel> level) {
+		return level.filter(found -> found.contains(AccessLevel.EXECUTE)).isPresent();
+	}
+
+	boolean hasWorkflowLimit() {
+		return workflows != null;
+	}
+
 	/** {@code null} is a workflow that has no key yet, which is in no workflow limit. */
 	boolean permits(String workflowKey) {
-		return workflows == null || workflowKey != null && workflows.contains(workflowKey);
+		return !hasWorkflowLimit() || workflowKey != null && workflows.contains(workflowKey);
 	}
 
 	/** Without the name, the value and the secret reference: a log line can show the text of a record. */

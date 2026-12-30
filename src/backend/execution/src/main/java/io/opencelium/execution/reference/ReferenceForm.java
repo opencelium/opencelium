@@ -21,7 +21,7 @@ final class ReferenceForm {
 
 	private static final String OPTIONAL_END = "?";
 
-	private static final char SEPARATOR = '.';
+	static final char SEPARATOR = '.';
 
 	private static final char OPEN_BRACKET = '[';
 

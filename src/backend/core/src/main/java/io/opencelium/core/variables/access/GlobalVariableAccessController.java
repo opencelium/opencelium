@@ -32,8 +32,9 @@ import io.opencelium.core.variables.store.GlobalVariableService;
 @RestController
 @Tag(name = "Global variable access", description = "The ACL of a global variable: the access levels of other"
 		+ " OpenCelium users on it. The access levels are view, execute, edit, delete and admin, each with the rights of"
-		+ " the levels before it. With execute, an OpenCelium user can use the global variable in a workflow. The owner"
-		+ " always has admin. Both endpoints need the access level admin.")
+		+ " the levels before it. With execute, an OpenCelium user can use the global variable in a workflow and, when"
+		+ " it is not secret and has no workflow limit, in a value of a connector. The owner always has admin. Both"
+		+ " endpoints need the access level admin.")
 class GlobalVariableAccessController {
 
 	private static final String ACCESS_PATH = ApiPath.PREFIX + "/global-variables/{key}/access";

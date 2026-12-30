@@ -29,6 +29,7 @@ final class ChangeRules {
 				refusedEntries.add(entry.getKey());
 			}
 		}
+		Map<String, String> texts = TextsAfterRequest.ofChange(items, stored, body);
 		Map<String, String> publicValues = new LinkedHashMap<>();
 		Map<String, String> newSecrets = new LinkedHashMap<>();
 		Set<String> keptSecrets = new LinkedHashSet<>();
@@ -38,23 +39,13 @@ final class ChangeRules {
 			if (item.access() == ItemAccess.PRIVATE || refusedEntries.contains(name)) {
 				continue;
 			}
-			String text;
-			if (body.containsKey(name)) {
-				text = (String) body.get(name);
-			}
-			else if (stored.secretItems().contains(name)) {
+			String text = texts.get(name);
+			if (TextsAfterRequest.keepsSecret(item, stored, body)) {
 				// Also for an item that is public now: a secret must never become a public value.
 				keptSecrets.add(name);
-				continue;
 			}
-			else {
-				text = stored.texts().get(name);
-			}
-			if (text != null) {
+			else if (text != null) {
 				(item.access() == ItemAccess.PUBLIC ? publicValues : newSecrets).put(name, text);
-			}
-			else if (item.access() == ItemAccess.PUBLIC && item.defaultValue() != null) {
-				publicValues.put(name, item.defaultValue());
 			}
 			else if (item.required()) {
 				missing.add(new ValueError(name, ValueProblem.MISSING_VALUE));

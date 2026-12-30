@@ -1,18 +1,36 @@
 package io.opencelium.core.connector.variables;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import io.opencelium.core.connector.values.ValueError;
 
 public sealed interface FillResult {
 
-	record Filled(Map<String, String> publicValues, Set<String> globalVariables) implements FillResult {
+	/// `publicValues` has the values of the global variables, which can be private: no document, response or log line
+	/// may get them.
+	record Filled(Map<String, String> publicValues) implements FillResult {
+
+		public Filled {
+			// Not Map.copyOf: it is very slow with many item names of 1 hash code, which an OpenCelium user can choose.
+			publicValues = Collections.unmodifiableMap(new LinkedHashMap<>(publicValues));
+		}
+
+		/// Only the count: a log line can show the text of a record.
+		@Override
+		public String toString() {
+			return "Filled[publicValues=" + publicValues.size() + "]";
+		}
 
 	}
 
 	record Refused(List<ValueError> errors) implements FillResult {
+
+		public Refused {
+			errors = List.copyOf(errors);
+		}
 
 	}
 
