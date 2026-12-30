@@ -2,6 +2,7 @@ package io.opencelium.core.testsupport;
 
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -120,6 +121,26 @@ public final class ScheduleRequests {
 		assertThat(list).as("the list of the schedules").hasStatusOk()
 			.hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		return WorkflowRequests.entriesOf(list);
+	}
+
+	public static Map<String, @Nullable Object> lastRun(@Nullable Object run, String requestedAt, String state) {
+		Map<String, @Nullable Object> fields = new LinkedHashMap<>();
+		fields.put("run", run);
+		fields.put("requestedAt", requestedAt);
+		fields.put("state", state);
+		return fields;
+	}
+
+	public static Map<String, @Nullable Object> skipped(int count, @Nullable String lastAt, @Nullable String code) {
+		Map<String, @Nullable Object> fields = new LinkedHashMap<>();
+		fields.put("count", count);
+		fields.put("lastAt", lastAt);
+		fields.put("code", code);
+		return fields;
+	}
+
+	public static Map<String, @Nullable Object> noSkippedStart() {
+		return skipped(0, null, null);
 	}
 
 	/// The 2 values must need no JSON escape.

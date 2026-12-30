@@ -38,4 +38,4 @@ When a task is done, its PR replaces the task with its done stub.
   4. The first read shows 3 failed runs. The last read shows a last run and a count of skipped starts.
 - **Size:** approximately 450 lines. The 2 parts change the same read form.
 - **Depends on:** task 7
-- **Status:** open
+- **Status:** in work
