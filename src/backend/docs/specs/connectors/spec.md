@@ -24,6 +24,7 @@ Each endpoint of this feature reads and writes only the connectors of the curren
 | `invoker` | The invoker key | Necessary. The OpenCelium user has the access level `view` or higher on the invoker (invokers-access spec). |
 | `timeoutSeconds` | The time limit of 1 request to the external system. Each connector has its own time limit. A node can have another one for its requests (workflows-run-retry spec). | Optional, a whole number from 1 to 300, default `30` |
 | `tlsCertificateCheck` | `false` stops the check of the TLS certificate of the external system | Optional, default `true` |
+| `limits` | The limits of the requests | Optional, see the connectors-limits spec |
 | `values` | 1 text for each item of the invoker config, by item name | Optional, see the value rules |
 
 The body has no other field.
@@ -52,7 +53,7 @@ A 400 response has the problem-details form with the field `code` (decision 19).
 
 **The read.** `GET /api/connectors/{key}` gives these fields:
 
-1. `key`, `name`, `description` (or `null`), `invoker`, `timeoutSeconds` and `tlsCertificateCheck`.
+1. `key`, `name`, `description` (or `null`), `invoker`, `timeoutSeconds`, `tlsCertificateCheck` and `limits` (or `null`).
 2. `owner`: the username of the owner, or `null` when the owner is deleted.
 3. `values`: each stored value of a `public` or `protected` item of the invoker, by item name. The value is `****` when the secret storage holds it, or when the invoker marks its item as `protected`. A stored text that is only 1 reference to a global variable is the exception. The read shows it as it is, because a reference is not a secret.
 4. `missing`: the name of each required item of the invoker without a value, or an empty list.
@@ -105,6 +106,7 @@ The header `ETag` gives the revision number. A make gives the revision number 1,
 - The ACL entries of a connector and its access levels (connectors-access spec).
 - The test of a connector, its status, and the effect of `timeoutSeconds` and `tlsCertificateCheck` on a request (connectors-test spec).
 - The proxy of a connector (proxy spec).
+- The rules and the effect of `limits` (connectors-limits spec).
 - The values of the `private` items: the computed items and the step items (connectors-authentication spec).
 - The icon of a connector.
 - The move of connectors from an earlier OpenCelium version.

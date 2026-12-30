@@ -75,7 +75,7 @@ final class ConnectorChangeService {
 	private ChangeResult keep(UserPrincipal sender, ConnectorView current,
 			FieldsChangeBody.Examined.Accepted accepted) {
 		ConnectorFields fields = new ConnectorFields(accepted.name(), accepted.description(),
-				accepted.timeoutSeconds());
+				accepted.timeoutSeconds(), accepted.limits());
 		return switch (connectors.changeFields(sender, current.key(), current.revision(), fields,
 				current.timeoutSeconds())) {
 			case FieldsChangeResult.Changed changed -> new ChangeResult.Changed(changedForm(current, fields, changed));
@@ -100,8 +100,8 @@ final class ConnectorChangeService {
 	private static ConnectorView changedForm(ConnectorView current, ConnectorFields fields,
 			FieldsChangeResult.Changed changed) {
 		return new ConnectorView(current.key(), fields.name(), fields.description(), current.invoker(),
-				fields.timeoutSeconds(), current.tlsCertificateCheck(), current.proxy(), current.owner(),
-				current.values(), current.missing(), current.addresses(),
+				fields.timeoutSeconds(), current.tlsCertificateCheck(), current.proxy(), fields.limits(),
+				current.owner(), current.values(), current.missing(), current.addresses(),
 				changed.testReset() ? TestResult.NOT_TESTED : current.test(),
 				changed.testReset() ? SessionState.NONE : current.session(), changed.revision());
 	}

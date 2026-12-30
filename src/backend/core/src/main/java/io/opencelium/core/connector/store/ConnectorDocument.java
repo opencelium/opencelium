@@ -15,6 +15,7 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.PersistenceCreator;
 import org.springframework.data.mongodb.core.mapping.Document;
 
+import io.opencelium.common.connector.ConnectorLimits;
 import io.opencelium.core.authz.StoredAclForm;
 import io.opencelium.core.connector.shared.ConnectorProxy;
 import io.opencelium.core.connector.shared.TestReason;
@@ -30,9 +31,10 @@ import io.opencelium.execution.reference.ConnectorValuePart;
  */
 @Document(ConnectorDocument.COLLECTION)
 record ConnectorDocument(@Id String id, String tenantId, String owner, String name, String nameKey, String description,
-		String invoker, int timeoutSeconds, boolean tlsCertificateCheck, StoredProxy proxy, List<StoredValue> values,
-		List<String> globalVariables, List<String> addresses, List<String> urlFingerprints, StoredTest test,
-		StoredSession session, List<org.bson.Document> acl, long revision, Boolean moveMark) implements TenantDocument {
+		String invoker, int timeoutSeconds, boolean tlsCertificateCheck, StoredProxy proxy,
+		@Nullable ConnectorLimits limits, List<StoredValue> values, List<String> globalVariables,
+		List<String> addresses, List<String> urlFingerprints, StoredTest test, StoredSession session,
+		List<org.bson.Document> acl, long revision, Boolean moveMark) implements TenantDocument {
 
 	static final String COLLECTION = "connectors";
 
@@ -55,6 +57,8 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 	static final String TLS_CERTIFICATE_CHECK = "tlsCertificateCheck";
 
 	static final String PROXY = "proxy";
+
+	static final String LIMITS = "limits";
 
 	static final String VALUES = "values";
 
@@ -88,7 +92,7 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 			String invoker, int timeoutSeconds, boolean tlsCertificateCheck, StoredProxy proxy,
 			List<StoredValue> values, List<String> addresses, StoredTest test, StoredSession session,
 			List<org.bson.Document> acl, long revision) {
-		this(id, tenantId, owner, name, nameKey, description, invoker, timeoutSeconds, tlsCertificateCheck, proxy,
+		this(id, tenantId, owner, name, nameKey, description, invoker, timeoutSeconds, tlsCertificateCheck, proxy, null,
 				values, globalVariablesOf(values), addresses, List.of(), test, session, acl, revision, null);
 	}
 

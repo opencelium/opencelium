@@ -20,7 +20,7 @@ import io.opencelium.core.connector.shared.FieldRules;
 record FieldsChangeBody(Map<String, ?> fields) {
 
 	private static final Set<String> CHANGEABLE = Set.of(FieldRules.NAME, FieldRules.DESCRIPTION,
-			FieldRules.TIMEOUT_SECONDS);
+			FieldRules.TIMEOUT_SECONDS, FieldRules.LIMITS);
 
 	@JsonCreator(mode = JsonCreator.Mode.DELEGATING)
 	FieldsChangeBody {
@@ -37,12 +37,14 @@ record FieldsChangeBody(Map<String, ?> fields) {
 		Integer timeoutSeconds = fields.containsKey(FieldRules.TIMEOUT_SECONDS)
 				? FieldRules.timeoutSeconds(fields.get(FieldRules.TIMEOUT_SECONDS), errors)
 				: Integer.valueOf(current.timeoutSeconds());
+		ConnectorLimits limits = fields.containsKey(FieldRules.LIMITS)
+				? FieldRules.limits(fields.get(FieldRules.LIMITS), errors) : current.limits();
 		for (String field : fields.keySet()) {
 			if (!CHANGEABLE.contains(field)) {
 				errors.add(new FieldError(field, FieldProblem.UNKNOWN_FIELD));
 			}
 		}
-		return errors.isEmpty() ? new Examined.Accepted(name, description, timeoutSeconds)
+		return errors.isEmpty() ? new Examined.Accepted(name, description, timeoutSeconds, limits)
 				: new Examined.Refused(errors);
 	}
 
@@ -56,10 +58,6 @@ record FieldsChangeBody(Map<String, ?> fields) {
 
 		record Accepted(String name, String description, int timeoutSeconds, @Nullable ConnectorLimits limits)
 				implements Examined {
-
-			Accepted(String name, String description, int timeoutSeconds) {
-				this(name, description, timeoutSeconds, null);
-			}
 
 		}
 

@@ -23,7 +23,7 @@ final class BodyTable {
 	static final String VALUES = "values";
 
 	private static final Set<String> FIELDS = Set.of(FieldRules.NAME, FieldRules.DESCRIPTION, INVOKER,
-			FieldRules.TIMEOUT_SECONDS, TLS_CERTIFICATE_CHECK, ConnectorProxyRules.PROXY, VALUES);
+			FieldRules.TIMEOUT_SECONDS, TLS_CERTIFICATE_CHECK, ConnectorProxyRules.PROXY, FieldRules.LIMITS, VALUES);
 
 	private BodyTable() {
 	}
@@ -31,11 +31,6 @@ final class BodyTable {
 	/** The component of a field that breaks a rule is {@code null}, and {@code errors} names the field. */
 	record Examined(List<FieldError> errors, String name, String description, String invoker, Integer timeoutSeconds,
 			Boolean tlsCertificateCheck, ProxyChange proxy, @Nullable ConnectorLimits limits, Map<String, ?> values) {
-
-		Examined(List<FieldError> errors, String name, String description, String invoker, Integer timeoutSeconds,
-				Boolean tlsCertificateCheck, ProxyChange proxy, Map<String, ?> values) {
-			this(errors, name, description, invoker, timeoutSeconds, tlsCertificateCheck, proxy, null, values);
-		}
 
 		/** Only the number of errors: a log line can show this text, and a value of the body can be a credential. */
 		@Override
@@ -54,6 +49,7 @@ final class BodyTable {
 		Integer timeoutSeconds = FieldRules.timeoutSeconds(fields.get(FieldRules.TIMEOUT_SECONDS), errors);
 		Boolean tlsCertificateCheck = tlsCertificateCheck(fields.get(TLS_CERTIFICATE_CHECK), errors);
 		ProxyChange proxy = ConnectorProxyRules.forMake(fields.get(ConnectorProxyRules.PROXY), errors);
+		ConnectorLimits limits = FieldRules.limits(fields.get(FieldRules.LIMITS), errors);
 		Map<String, ?> values = values(fields.get(VALUES), errors);
 		for (String field : fields.keySet()) {
 			if (!FIELDS.contains(field)) {
@@ -61,7 +57,7 @@ final class BodyTable {
 			}
 		}
 		return new Examined(List.copyOf(errors), name, description, invoker, timeoutSeconds, tlsCertificateCheck, proxy,
-				values);
+				limits, values);
 	}
 
 	private static String invoker(Object value, List<FieldError> errors) {

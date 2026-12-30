@@ -71,6 +71,12 @@ class ConnectorRepository implements MovableResources {
 		else {
 			change.set(ConnectorDocument.DESCRIPTION, fields.description());
 		}
+		if (fields.limits() == null) {
+			change.unset(ConnectorDocument.LIMITS);
+		}
+		else {
+			change.set(ConnectorDocument.LIMITS, fields.limits());
+		}
 		if (resetTest) {
 			change.unset(ConnectorDocument.TEST).unset(ConnectorDocument.SESSION);
 		}

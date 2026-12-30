@@ -40,9 +40,9 @@ class FieldsChangeBodyTest {
 
 	/** The connector before the change: each field has a value that no change of the tests gives. */
 	private static final ConnectorView CURRENT = new ConnectorView("6f1c2a", "Desk Prod",
-			"The desk of the production.", "invoker-1", 45, true, ConnectorProxy.INHERIT, "alice",
+			"The desk of the production.", "invoker-1", 45, true, ConnectorProxy.INHERIT, null, "alice",
 			Map.of("url", "https://desk.example.org", "apiKey", "****"), List.of(), List.of(), TestResult.NOT_TESTED,
-			3);
+			SessionState.NONE, 3);
 
 	private static final ConnectorView CURRENT_WITH_LIMITS = new ConnectorView("6f1c2a", "Desk Prod",
 			"The desk of the production.", "invoker-1", 45, true, ConnectorProxy.INHERIT,
