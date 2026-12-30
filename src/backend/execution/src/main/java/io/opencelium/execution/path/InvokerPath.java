@@ -3,6 +3,7 @@ package io.opencelium.execution.path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 import com.jayway.jsonpath.Configuration;
@@ -115,6 +116,13 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 	/** Jayway also calls a path with a function, and a path that ends with a list of names, definite. */
 	public boolean isDefinite() {
 		return steps().stream().allMatch(InvokerPath::namesOnePlace);
+	}
+
+	/** Only for a path that is 1 name, for example {@code count} for {@code $.count}. */
+	public Optional<String> onlyName() {
+		List<PathToken> steps = steps();
+		return steps.size() == 1 && steps.getFirst() instanceof PropertyPathToken names && names.singlePropertyCase()
+				? Optional.of(names.getProperties().getFirst()) : Optional.empty();
 	}
 
 	public int definiteSteps() {

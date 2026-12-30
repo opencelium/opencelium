@@ -95,13 +95,13 @@ For `link-only`, the browser gives the warning "Everyone who has the link can st
 
 **The expected parameters.** `parameters` lists the values that a call must have.
 
-- `in` is `body` or `query`. `path` is a definite path. `type` is `text`, `number`, `boolean`, `object` or `array`. `required` has the default `false`.
-- A query value is a text, so only the first 3 types are permitted for `query`. `5` agrees with `number`, and `true` agrees with `boolean`. The name of an expected parameter that occurs 2 times is incorrect.
+- `in` is `body` or `query`. `path` is a definite path, and for `query` it has 1 name, for example `$.count` (assumption). `type` is `text`, `number`, `boolean`, `object` or `array`. `required` has the default `false`.
+- A query value is a text, so only the first 3 types are permitted for `query`. `5` agrees with `number`, and `true` agrees with `boolean`. The text must have the JSON form, so an empty text agrees with neither (assumption). The name of an expected parameter that occurs 2 times is incorrect.
 - A required parameter must have a value that is not `null`. Without `required`, a missing value and `null` are correct.
 - A value that is not in the list is correct. Thus a new field in the other system stops no call.
 - The check changes no value. `{#webhook.query.$.count}` still gives the text `"5"`.
 - The response 400 names each incorrect parameter in `errors`, for example `body.$.ticket.id`, but it holds no value.
-- A webhook has 100 parameters or less. The limits of a body of the execution-data spec apply to the check, and a body above them gets 400 (assumption).
+- A webhook has 100 parameters or less. The limits of a body of the execution-data spec apply to the check, and a body above them gets 400 with `body` in `errors` (assumption). Without an expected parameter for `body`, the check does not read the body.
 
 **The access.** A webhook has the access of its workflow, with the rules and the application log line of the workflows-schedules spec. `view` permits the read and the list, and `edit` permits each other request except a call.
 

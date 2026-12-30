@@ -1,5 +1,9 @@
 package io.opencelium.core.trigger.call;
 
+import java.util.List;
+
+import io.opencelium.core.trigger.shared.FieldError;
+
 sealed interface CallResult {
 
 	record Started(String run) implements CallResult {
@@ -12,6 +16,14 @@ sealed interface CallResult {
 	}
 
 	record BodyTooLarge() implements CallResult {
+
+	}
+
+	record ParametersIncorrect(List<FieldError> errors) implements CallResult {
+
+		public ParametersIncorrect {
+			errors = List.copyOf(errors);
+		}
 
 	}
 

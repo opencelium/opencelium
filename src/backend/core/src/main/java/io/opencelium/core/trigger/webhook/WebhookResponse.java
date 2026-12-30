@@ -1,5 +1,6 @@
 package io.opencelium.core.trigger.webhook;
 
+import java.util.List;
 import java.util.Locale;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -13,6 +14,8 @@ record WebhookResponse(@Schema(description = "The webhook key.") String key,
 		@Schema(description = "true when the webhook is on.") boolean enabled,
 		@Schema(description = WebhookResponse.CALL_FORM_TEXT, allowableValues = { "link-and-key", "link-only" })
 		String callForm,
+		@Schema(description = "The expected parameters. An empty list when core examines no value of a call.")
+		List<WebhookParameter> parameters,
 		@Schema(description = "The path of a call of the webhook, without the access key.") String callPath,
 		@Schema(description = "The access level of the OpenCelium user on the workflow: view, execute, edit, delete or"
 				+ " admin.") String access) {
@@ -24,7 +27,9 @@ record WebhookResponse(@Schema(description = "The webhook key.") String key,
 
 	static WebhookResponse of(WebhookView webhook) {
 		return new WebhookResponse(webhook.key(), WorkflowOfATrigger.of(webhook.workflow()), webhook.name(),
-				webhook.enabled(), webhook.callForm().text(), WebhookController.PATH + "/" + webhook.key() + "/call",
+				webhook.enabled(), webhook.callForm().text(),
+				webhook.parameters().stream().map(WebhookParameter::of).toList(),
+				WebhookController.PATH + "/" + webhook.key() + "/call",
 				webhook.workflow().access().name().toLowerCase(Locale.ROOT));
 	}
 

@@ -3,12 +3,14 @@ package io.opencelium.execution.path;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -315,6 +317,20 @@ class InvokerPathTest {
 				arguments("a list of indexes in the middle", "body.$.a[0,1].b"),
 				arguments("a function", "body.$.issues.length()"),
 				arguments("a function in a header path", "header.$.total.length()"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(quoteCharacter = '"', value = { "body.$.count, count", "body.$['count'], count", "body.$[\"count\"], count",
+			"body.$['ticket.id'], ticket.id", "body.$['a b'], a b", "body.$['it\\'s'], it's" })
+	void onlyNameGivesTheNameWhenThePathIsOneName(String text, String name) {
+		assertEquals(Optional.of(name), InvokerPath.parse(text).onlyName());
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "body.$", "body.$.ticket.id", "body.$.tag[0]", "body.$[0]", "body.$['a','b']", "body.$.*",
+			"body.$..id", "body.$[?(@.a)]", "body.$.length()" })
+	void onlyNameGivesNothingWhenThePathIsNotOneName(String text) {
+		assertEquals(Optional.empty(), InvokerPath.parse(text).onlyName());
 	}
 
 	@ParameterizedTest(name = "{0} in {1}")

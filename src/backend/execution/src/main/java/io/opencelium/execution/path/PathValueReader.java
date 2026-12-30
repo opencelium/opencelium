@@ -1,5 +1,6 @@
 package io.opencelium.execution.path;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,6 +69,18 @@ final class PathValueReader {
 
 	List<PathValue> values(InvokerPath path, List<PathValue.JsonText> texts) {
 		return texts.stream().map(json -> inTheLimits(() -> valueIn(json, path))).toList();
+	}
+
+	Optional<List<JsonType>> types(List<InvokerPath> paths, ReceivedResponse response) {
+		// The execution data also gives no value for an empty body, and not an empty text.
+		if (response.body().isEmpty()) {
+			return Optional.of(Collections.nCopies(paths.size(), JsonType.NULL));
+		}
+		return inTheLimits(() -> {
+			Document body = bodyOf(response);
+			return body instanceof Document.AboveLimit ? Optional.empty()
+					: Optional.of(paths.stream().map(path -> JsonType.of(valueIn(body, path))).toList());
+		}, _ -> Optional.empty());
 	}
 
 	ConditionsResult conditions(List<Response> responses, ReceivedResponse response) {

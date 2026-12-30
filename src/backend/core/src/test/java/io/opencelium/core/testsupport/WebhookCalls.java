@@ -8,9 +8,11 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
+import com.jayway.jsonpath.JsonPath;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -40,6 +42,14 @@ public record WebhookCalls(int port) {
 			String callForm) {
 		var make = WebhookRequests.make(mvc, sessionJwt,
 				WebhookRequests.makeBody(workflowKey, NAME, enabled, callForm));
+		return new Webhook(WebhookRequests.keyOf(make), WebhookRequests.accessKeyOf(make));
+	}
+
+	/// The parameters are the JSON value of the field `parameters`.
+	public static Webhook makeWithParameters(MockMvcTester mvc, String sessionJwt, String workflowKey, String callForm,
+			String parameters) {
+		var make = WebhookRequests.make(mvc, sessionJwt,
+				WebhookRequests.makeBodyWithParameters(workflowKey, NAME, callForm, parameters));
 		return new Webhook(WebhookRequests.keyOf(make), WebhookRequests.accessKeyOf(make));
 	}
 
@@ -125,6 +135,16 @@ public record WebhookCalls(int port) {
 		Map<String, Object> fields = WorkflowRequests.fieldsOf(call.body());
 		assertThat(String.valueOf(fields.get("status"))).as("the status in the body").isEqualTo(String.valueOf(status));
 		return fields.get("code");
+	}
+
+	public static List<String> incorrectParametersOf(HttpResponse<String> call) {
+		return errorsOf(call).stream().map(error -> error.get("field")).toList();
+	}
+
+	public static List<Map<String, String>> errorsOf(HttpResponse<String> call) {
+		assertProblem(call, 400, "parameters-incorrect");
+		assertThat(WorkflowRequests.fieldsOf(call.body())).as("the fields of the problem detail").containsKey("errors");
+		return JsonPath.read(call.body(), "$.errors");
 	}
 
 	public static void assertShowsNoAccessKey(HttpResponse<String> call, Webhook webhook) {

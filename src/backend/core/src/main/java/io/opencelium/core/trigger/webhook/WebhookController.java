@@ -2,6 +2,7 @@ package io.opencelium.core.trigger.webhook;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.List;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -60,7 +61,8 @@ class WebhookController {
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = MadeWebhookResponse.class)))
 	@ApiResponse(responseCode = "400", description = "invalid-webhook: a field of the body breaks a rule. The field errors"
-			+ " names each such field with a problem code: unknown-field, missing-field, wrong-type or wrong-form."
+			+ " names each such field with a problem code: unknown-field, missing-field, wrong-type or wrong-form. A field"
+			+ " of an expected parameter has the place of its entry in its name, for example parameters[0].path."
 			+ " invalid-webhook-body: the body is not exactly 1 JSON object, or an object in it has the same key 2 times,"
 			+ " or it is above a limit of the JSON reader.",
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
@@ -120,7 +122,11 @@ class WebhookController {
 			@Schema(description = "true for a webhook that is on. Without this field, the webhook is on.",
 					defaultValue = "true") Boolean enabled,
 			@Schema(description = WebhookResponse.CALL_FORM_TEXT + " Without this field, the call form is link-and-key.",
-					allowableValues = { "link-and-key", "link-only" }, defaultValue = "link-and-key") String callForm) {
+					allowableValues = { "link-and-key", "link-only" }, defaultValue = "link-and-key") String callForm,
+			@Schema(description = "The expected parameters, at most " + ParameterFields.MAX_PARAMETERS + ": the"
+					+ " values that core examines in each call. An incorrect one stops the call, and a value that is not in"
+					+ " this list stops no call. Without this field, core examines no value.")
+			List<WebhookParameter> parameters) {
 
 	}
 

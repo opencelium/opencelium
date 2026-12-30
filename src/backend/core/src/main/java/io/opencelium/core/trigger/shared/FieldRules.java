@@ -46,14 +46,19 @@ public final class FieldRules {
 	}
 
 	public static boolean enabled(Map<String, @Nullable Object> body, List<FieldError> errors) {
-		Object value = body.get(ENABLED);
-		if (value instanceof Boolean enabled) {
-			return enabled;
+		return truthValue(ENABLED, true, body, errors);
+	}
+
+	public static boolean truthValue(String field, boolean withoutTheField, Map<String, @Nullable Object> body,
+			List<FieldError> errors) {
+		Object value = body.get(field);
+		if (value instanceof Boolean truth) {
+			return truth;
 		}
 		if (value != null) {
-			errors.add(new FieldError(ENABLED, FieldProblem.WRONG_TYPE));
+			errors.add(new FieldError(field, FieldProblem.WRONG_TYPE));
 		}
-		return true;
+		return withoutTheField;
 	}
 
 	public static @Nullable Boolean requiredEnabled(Map<String, @Nullable Object> body, List<FieldError> errors) {

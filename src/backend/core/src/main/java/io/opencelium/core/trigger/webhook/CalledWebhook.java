@@ -1,6 +1,12 @@
 package io.opencelium.core.trigger.webhook;
 
-public record CalledWebhook(String key, String workflowKey, String name) {
+import java.util.List;
+
+public record CalledWebhook(String key, String workflowKey, String name, List<ExpectedParameter> parameters) {
+
+	public CalledWebhook {
+		parameters = List.copyOf(parameters);
+	}
 
 	/// Without the name: a log line can show the text of a record.
 	@Override

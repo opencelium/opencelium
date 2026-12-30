@@ -1,6 +1,7 @@
 package io.opencelium.core.trigger.call;
 
 import java.io.UncheckedIOException;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -15,6 +16,7 @@ import io.opencelium.core.dispatch.RunStartsForWebhooks;
 import io.opencelium.core.dispatch.WebhookStart;
 import io.opencelium.core.dispatch.WebhookStartResult;
 import io.opencelium.core.tenant.TenantRunner;
+import io.opencelium.core.trigger.shared.FieldError;
 import io.opencelium.core.trigger.webhook.AccessKeyPlace;
 import io.opencelium.core.trigger.webhook.CalledWebhook;
 import io.opencelium.core.trigger.webhook.CalledWebhookService;
@@ -30,10 +32,14 @@ class WebhookCallService {
 
 	private final TenantRunner tenants;
 
-	WebhookCallService(CalledWebhookService webhooks, RunStartsForWebhooks starts, TenantRunner tenants) {
+	private final ParameterCheck parameters;
+
+	WebhookCallService(CalledWebhookService webhooks, RunStartsForWebhooks starts, TenantRunner tenants,
+			ParameterCheck parameters) {
 		this.webhooks = webhooks;
 		this.starts = starts;
 		this.tenants = tenants;
+		this.parameters = parameters;
 	}
 
 	/// The supplier gives no start data when the body is above its limit.
@@ -57,7 +63,7 @@ class WebhookCallService {
 			// The read of the start data puts the body into the memory, so it must stay after the check of the access key.
 			return webhooks.findForCall(key, accessKey, place)
 				.map(webhook -> startData.get()
-					.map(ofTheCall -> start(webhook, ofTheCall))
+					.map(ofTheCall -> examineAndStart(webhook, ofTheCall))
 					.orElseGet(CallResult.BodyTooLarge::new))
 				.orElseGet(CallResult.NotFound::new);
 		}
@@ -71,6 +77,11 @@ class WebhookCallService {
 					+ failure.getClass().getName() + ".");
 			return new CallResult.Failed();
 		}
+	}
+
+	private CallResult examineAndStart(CalledWebhook webhook, RunStartData startData) {
+		List<FieldError> errors = parameters.examine(webhook.parameters(), startData);
+		return errors.isEmpty() ? start(webhook, startData) : new CallResult.ParametersIncorrect(errors);
 	}
 
 	private CallResult start(CalledWebhook webhook, RunStartData startData) {

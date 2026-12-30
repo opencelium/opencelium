@@ -103,7 +103,7 @@ class WebhookMakeIntegrationTest {
 		String accessKey = WebhookRequests.accessKeyOf(make);
 		Map<String, @Nullable Object> readForm = Map.of("key", key, "workflow",
 				Map.of("key", workflow, "name", "Sync tickets"), "name", NAME, "enabled", enabled, "callForm", callForm,
-				"callPath", "/api/webhooks/" + key + "/call", "access", "admin");
+				"parameters", List.of(), "callPath", "/api/webhooks/" + key + "/call", "access", "admin");
 		assertThat(Pattern.compile(accessKey, Pattern.LITERAL).matcher(LoginRequests.bodyOf(make)).results().count())
 			.as("the number of the access keys in the make").isEqualTo(1L);
 		assertThat(WebhookRequests.withoutTheAccessKey(make)).as("the other fields of the make").isEqualTo(readForm);
@@ -130,7 +130,8 @@ class WebhookMakeIntegrationTest {
 		MvcTestResult make = make(owner, aWorkflowOf(owner));
 
 		assertThat(read(owner, WebhookRequests.keyOf(make))).containsEntry("enabled", true)
-			.containsEntry("callForm", "link-and-key");
+			.containsEntry("callForm", "link-and-key")
+			.containsEntry("parameters", List.of());
 	}
 
 	@Test
@@ -183,11 +184,12 @@ class WebhookMakeIntegrationTest {
 
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|', textBlock = """
-			"name": "Ticket system", "enabled": "yes"         | enabled    | wrong-type
-			"name": "Ticket system", "callForm": "signed"     | callForm   | wrong-form
-			"name": "Ticket system", "parameters": []         | parameters | unknown-field
-			"name": "Ticket system", "accessKey": "my-secret" | accessKey  | unknown-field
-			"enabled": true                                   | name       | missing-field
+			"name": "Ticket system", "enabled": "yes"                                   | enabled            | wrong-type
+			"name": "Ticket system", "callForm": "signed"                               | callForm           | wrong-form
+			"name": "Ticket system", "parameters": {}                                   | parameters         | wrong-type
+			"name": "Ticket system", "parameters": [ { "in": "body", "path": "$.id" } ] | parameters[0].type | missing-field
+			"name": "Ticket system", "accessKey": "my-secret"                           | accessKey          | unknown-field
+			"enabled": true                                                             | name               | missing-field
 			""")
 	void makeGivesStatus400AndNamesTheFieldWhenAFieldIsIncorrect(String fields, String field, String problem) {
 		LoggedInUser owner = aMember();

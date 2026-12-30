@@ -46,6 +46,12 @@ public final class WebhookRequests {
 				+ ", \"callForm\": \"" + callForm + "\"}";
 	}
 
+	/// The first 3 texts must need no JSON escape. The parameters are the JSON value of the field `parameters`.
+	public static String makeBodyWithParameters(String workflowKey, String name, String callForm, String parameters) {
+		return "{\"workflow\": \"" + workflowKey + "\", \"name\": \"" + name + "\", \"callForm\": \"" + callForm
+				+ "\", \"parameters\": " + parameters + "}";
+	}
+
 	public static String keyOf(MvcTestResult make) {
 		return textOf(make, KEY);
 	}
