@@ -15,19 +15,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** CGV-01, CGV-05, CGV-06. **Status:** done
 
 ## Task 3: feat(core): refuse the delete of a global variable in a connector
-- **Criteria:** CGV-09
-- **Read:** plan: Modules and packages, Interfaces and contracts (the endpoints, the published types), Test strategy, Risks, decision 1; architecture: 3.4, decisions 36, 41, 48, 65
-- **Function:** Core keeps a global variable that a connector uses, and the response names or counts these connectors. The PR corrects architecture section 3.4 and this closed spec:
-  - global-variables: "A global variable in use", with its response
-- **Tests:** `GlobalVariableInConnectorIntegrationTest`, `GlobalVariableInConnectorHiddenIntegrationTest`, `GlobalVariableInUseTest`, `WorkflowLimitTest` (full application)
-- **Hand test:**
-  1. Make a connector with `{#global.deskUrl}`, and delete the global variable.
-  2. Change the `name` of the global variable, and then give it a workflow limit.
-  3. Delete the connector, and delete the global variable again.
-  4. Steps 1 and 2 give 409 with the connector in `connectors`. The last delete gives 204.
-- **Size:** approximately 200 lines
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** CGV-09. **Status:** done
 
 ## Task 4: feat(core): show not-tested after a new value of a global variable
 - **Criteria:** CGV-08

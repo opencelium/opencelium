@@ -32,6 +32,7 @@ import tools.jackson.databind.node.ObjectNode;
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
+import io.opencelium.core.testsupport.ConnectorRequests;
 import io.opencelium.core.testsupport.GlobalVariableRequests;
 import io.opencelium.core.testsupport.InvokerRequests;
 import io.opencelium.core.testsupport.LocalMongo;
@@ -325,6 +326,78 @@ class WorkflowLimitTest {
 		GlobalVariableRequests.assertInUse(ownKey, Map.of(using, "Sync tickets"), 0);
 	}
 
+	@Test
+	void changeGivesInUseForEachLimitUntilTheConnectorThatUsesTheVariableIsDeleted() {
+		LoggedInUser owner = aMember();
+		Made variable = makeVariable(owner, GlobalVariableRequests.body(GlobalVariableRequests.aName(), "5"));
+		String using = WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(),
+				workflowNaming("Sync tickets", variable.name())));
+		String other = makeWorkflow(owner, "Close tickets");
+		String connector = makeConnectorNaming(owner, "Desk Prod", variable.name());
+		Document before = storage.variable(variable.key());
+
+		MvcTestResult withTheWorkflow = change(owner, variable, FIRST_ETAG, GlobalVariableRequests.limitChange(using));
+		MvcTestResult withAnother = change(owner, variable, FIRST_ETAG, GlobalVariableRequests.limitChange(other));
+		Document afterTheRefusals = storage.variable(variable.key());
+		assertThat(ConnectorRequests.delete(mvc, owner.sessionJwt(), connector)).as("the delete of the connector")
+			.hasStatus(HttpStatus.NO_CONTENT);
+		MvcTestResult withoutTheConnector = change(owner, variable, FIRST_ETAG,
+				GlobalVariableRequests.limitChange(using));
+
+		GlobalVariableRequests.assertInUse(withTheWorkflow, Map.of(), Map.of(connector, "Desk Prod"), 0);
+		GlobalVariableRequests.assertInUse(withAnother, Map.of(using, "Sync tickets"),
+				Map.of(connector, "Desk Prod"), 0);
+		assertThat(afterTheRefusals).as("the stored global variable after the refused changes").isEqualTo(before);
+		assertThat(withoutTheConnector).as("the change without the connector").hasStatusOk();
+		assertThat(limitOf(owner, variable.key())).as("the workflow limit").containsExactly(using);
+	}
+
+	/** A save of a connector at the same time as the change of the workflow limit can give this state. */
+	@Test
+	void changeGivesInUseOnlyForAnotherLimitWhenAConnectorUsesAVariableThatHasALimit() {
+		LoggedInUser owner = aMember();
+		String ofTheLimit = makeWorkflow(owner, "Sync tickets");
+		String other = makeWorkflow(owner, "Close tickets");
+		Made removed = makeVariable(owner, GlobalVariableRequests.body(GlobalVariableRequests.aName(), "5"));
+		String connector = makeConnectorNaming(owner, "Desk Prod", removed.name());
+		StoredGlobalVariables.remove(mongo, removed.key());
+		Made variable = makeVariable(owner, GlobalVariableRequests.limitedBody(removed.name(), "5", ofTheLimit));
+
+		MvcTestResult newValue = change(owner, variable, FIRST_ETAG, "{ \"value\": 7 }");
+		MvcTestResult sameLimit = change(owner, variable, SECOND_ETAG,
+				"{ \"value\": 8, \"workflows\": [ \"" + ofTheLimit + "\" ] }");
+		Document before = storage.variable(variable.key());
+		MvcTestResult anotherLimit = change(owner, variable, THIRD_ETAG, GlobalVariableRequests.limitChange(other));
+
+		assertThat(newValue).as("the change of only the value").hasStatusOk();
+		assertThat(sameLimit).as("the change that repeats the limit").hasStatusOk();
+		assertThat(GlobalVariableRequests.valueOf(sameLimit)).as("the value")
+			.isEqualTo(GlobalVariableRequests.json("8"));
+		assertThat(GlobalVariableRequests.workflowsOf(sameLimit)).as("the workflow limit").containsExactly(ofTheLimit);
+		GlobalVariableRequests.assertInUse(anotherLimit, Map.of(), Map.of(connector, "Desk Prod"), 0);
+		assertThat(storage.variable(variable.key())).as("the stored global variable").isEqualTo(before);
+	}
+
+	@Test
+	void changeExaminesTheRevisionNumberAndTheWorkflowKeysBeforeTheConnectorsThatUseTheVariable() {
+		LoggedInUser owner = aMember();
+		Made variable = makeVariable(owner, GlobalVariableRequests.body(GlobalVariableRequests.aName(), "5"));
+		String workflow = makeWorkflow(owner, "Sync tickets");
+		String connector = makeConnectorNaming(owner, "Desk Prod", variable.name());
+
+		MvcTestResult anotherRevision = change(owner, variable, "\"7\"", GlobalVariableRequests.limitChange(workflow));
+		MvcTestResult unknownKey = change(owner, variable, FIRST_ETAG,
+				GlobalVariableRequests.limitChange(UNKNOWN_KEY));
+		MvcTestResult ownKey = change(owner, variable, FIRST_ETAG, GlobalVariableRequests.limitChange(workflow));
+
+		LoginRequests.assertProblem(anotherRevision, HttpStatus.PRECONDITION_FAILED, "revision-mismatch");
+		assertUnknownWorkflow(unknownKey, "the change with an unknown key");
+		for (MvcTestResult refused : List.of(anotherRevision, unknownKey)) {
+			assertThat(refused).bodyJson().doesNotHavePath("$.connectors").doesNotHavePath("$.hidden");
+		}
+		GlobalVariableRequests.assertInUse(ownKey, Map.of(), Map.of(connector, "Desk Prod"), 0);
+	}
+
 	/** The workflow exists before the workflow limit, because a make of a workflow has no key for the limit. */
 	@Test
 	void changeAndPatchKeepTheReferenceWithoutAWarningWhenTheLimitHasTheWorkflow() {
@@ -499,6 +572,12 @@ class WorkflowLimitTest {
 	private String makeWorkflow(LoggedInUser owner, String name) {
 		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(),
 				WorkflowFixture.withRequestBody(name, "\"No reference\"")));
+	}
+
+	private String makeConnectorNaming(LoggedInUser owner, String name, String variable) {
+		return ConnectorRequests.makeFromTheConnectorDesk(mvc, owner,
+				ConnectorRequests.uploadTheConnectorDesk(mvc, owner), name,
+				Map.of("team", "{#global." + variable + "}"));
 	}
 
 	private void deleteWorkflow(LoggedInUser owner, String key) {

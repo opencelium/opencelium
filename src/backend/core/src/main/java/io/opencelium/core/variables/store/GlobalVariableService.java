@@ -35,8 +35,8 @@ import io.opencelium.core.variables.shared.GlobalVariableBody;
 import io.opencelium.core.variables.shared.GlobalVariableFields;
 import io.opencelium.core.variables.shared.GlobalVariableView;
 import io.opencelium.core.variables.store.GlobalVariableRepository.NameAndOwner;
-import io.opencelium.core.variables.use.GlobalVariableUse;
-import io.opencelium.core.variables.use.UsingWorkflows;
+import io.opencelium.core.variables.use.GlobalVariableUseCheck;
+import io.opencelium.core.variables.use.GlobalVariableUses;
 import io.opencelium.core.variables.use.WorkflowKeyAccess;
 
 @Service
@@ -67,14 +67,14 @@ public class GlobalVariableService implements SharedResource {
 
 	private final ResourceAccess access;
 
-	private final GlobalVariableUse use;
+	private final GlobalVariableUseCheck use;
 
 	private final WorkflowKeyAccess workflowAccess;
 
 	private final JsonMapper json;
 
 	GlobalVariableService(GlobalVariableRepository variables, GlobalVariableSecrets secrets, UsernameLookup users,
-			ResourceAccess access, GlobalVariableUse use, WorkflowKeyAccess workflowAccess, JsonMapper json) {
+			ResourceAccess access, GlobalVariableUseCheck use, WorkflowKeyAccess workflowAccess, JsonMapper json) {
 		this.variables = variables;
 		this.secrets = secrets;
 		this.users = users;
@@ -175,16 +175,16 @@ public class GlobalVariableService implements SharedResource {
 
 	public DeleteResult delete(UserPrincipal sender, String key) {
 		// The access comes before the use: a sender who cannot delete the global variable must not learn that a
-		// workflow uses it.
+		// workflow or a connector uses it.
 		Optional<NameAndOwner> stored = variables.findForDelete(sender.userId(), key);
 		if (stored.isPresent()) {
 			access.requireActiveSenderForOwners(sender.userId(), List.of(stored.get().owner()));
-			UsingWorkflows using = use.workflowsUsing(sender, stored.get().name(), List.of());
-			if (!using.isEmpty()) {
-				return new DeleteResult.InUse(using);
+			GlobalVariableUses uses = use.usesOf(sender, stored.get().name(), List.of());
+			if (!uses.isEmpty()) {
+				return new DeleteResult.InUse(uses);
 			}
-			// A save of a workflow at the same time can keep a reference: the next read of the workflow gives a warning
-			// for it.
+			// A save of a workflow or of a connector at the same time can keep a reference: the next read of the workflow
+			// gives a warning for it, and the next use of the connector gives an error.
 			Optional<GlobalVariableDocument> deleted = variables.deleteWithAccessByKey(sender.userId(), key);
 			if (deleted.isPresent()) {
 				secrets.delete(sender.tenantId(), key, deleted.get().secretId());

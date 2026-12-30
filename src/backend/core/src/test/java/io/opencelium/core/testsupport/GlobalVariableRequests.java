@@ -29,8 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * change and the delete of a global variable, the read and the change of its ACL entries, the body of a make of a
  * global variable, of a secret global variable and of one with a workflow limit, which a test changes field by field, a
  * long host for an address, a new global variable for a test of another feature, the key of a make that core kept, the
- * workflow limit in a response, the check of a response that refuses a request because a workflow uses the global
- * variable, and the value in a response with each digit of a number.
+ * workflow limit in a response, the check of a response that refuses a request because a workflow or a connector uses
+ * the global variable, and the value in a response with each digit of a number.
  */
 public final class GlobalVariableRequests {
 
@@ -250,24 +250,36 @@ public final class GlobalVariableRequests {
 	}
 
 	/**
-	 * The response refuses a delete or a change of a global variable that a workflow uses: the status code 409, the code
+	 * The response refuses a delete or a change of a global variable in use: the status code 409, the code
 	 * {@code global-variable-in-use}, exactly the given workflows in any order, each with only its key and its name, and
-	 * the number of the other workflows.
+	 * the number of the other workflows and connectors together.
 	 *
 	 * @param namesByKey the workflow names of the workflows that the sender can read, by workflow key
-	 * @param hidden     the number of the workflows that the sender cannot read
+	 * @param hidden     the number of the workflows and the connectors that the sender cannot read
 	 */
 	public static void assertInUse(MvcTestResult response, Map<String, String> namesByKey, int hidden) {
 		LoginRequests.assertProblem(response, HttpStatus.CONFLICT, "global-variable-in-use");
-		List<Map<String, String>> expected = namesByKey.entrySet()
-			.stream()
-			.map(workflow -> Map.of("key", workflow.getKey(), "name", workflow.getValue()))
-			.toList();
 		assertThat(response).bodyJson().as("the error response").hasPath("$.workflows").hasPath("$.hidden");
 		String body = LoginRequests.bodyOf(response);
 		assertThat(JsonPath.<List<Map<String, String>>>read(body, "$.workflows")).as("the workflows of the response")
-			.containsExactlyInAnyOrderElementsOf(expected);
-		assertThat(JsonPath.<Integer>read(body, "$.hidden")).as("the number of the other workflows").isEqualTo(hidden);
+			.containsExactlyInAnyOrderElementsOf(entriesOf(namesByKey));
+		assertThat(JsonPath.<Integer>read(body, "$.hidden")).as("the field hidden").isEqualTo(hidden);
+	}
+
+	public static void assertInUse(MvcTestResult response, Map<String, String> workflowNamesByKey,
+			Map<String, String> connectorNamesByKey, int hidden) {
+		assertInUse(response, workflowNamesByKey, hidden);
+		assertThat(response).bodyJson().as("the error response").hasPath("$.connectors");
+		assertThat(JsonPath.<List<Map<String, String>>>read(LoginRequests.bodyOf(response), "$.connectors"))
+			.as("the connectors of the response")
+			.containsExactlyInAnyOrderElementsOf(entriesOf(connectorNamesByKey));
+	}
+
+	private static List<Map<String, String>> entriesOf(Map<String, String> namesByKey) {
+		return namesByKey.entrySet()
+			.stream()
+			.map(entry -> Map.of("key", entry.getKey(), "name", entry.getValue()))
+			.toList();
 	}
 
 	/** The field {@code value} of a response, which must have the field, also for a JSON {@code null}. */

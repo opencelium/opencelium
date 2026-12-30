@@ -27,6 +27,7 @@ import io.opencelium.core.share.StoredAcl;
 import io.opencelium.core.share.move.MovableResources;
 import io.opencelium.core.share.move.NameRevision;
 import io.opencelium.core.tenant.TenantDocuments;
+import io.opencelium.core.variables.use.UsingConnector;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
@@ -286,6 +287,26 @@ class ConnectorRepository implements MovableResources {
 			.stream()
 			.map(fields -> fields.getString(ConnectorDocument.INVOKER))
 			.collect(Collectors.toUnmodifiableSet());
+	}
+
+	List<UsingConnector> findReadableUsing(String userId, String globalVariable) {
+		return documents
+			.findFields(ConnectorDocument.class,
+					new Criteria().andOperator(using(globalVariable), access.accessCondition(userId, AccessLevel.VIEW)),
+					Sort.unsorted(), ConnectorDocument.NAME)
+			.stream()
+			.map(fields -> new UsingConnector(fields.getString(ConnectorDocument.ID),
+					fields.getString(ConnectorDocument.NAME)))
+			.toList();
+	}
+
+	long countNotReadableUsing(String userId, String globalVariable) {
+		return documents.count(ConnectorDocument.class, new Criteria().andOperator(using(globalVariable),
+				new Criteria().norOperator(access.accessCondition(userId, AccessLevel.VIEW))));
+	}
+
+	private static Criteria using(String globalVariable) {
+		return where(ConnectorDocument.GLOBAL_VARIABLES).is(globalVariable);
 	}
 
 	List<ConnectorSummary> findListedSummariesOrderedByNameKey(String userId) {

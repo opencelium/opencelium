@@ -66,7 +66,7 @@ The response to a change with a new `value` also has the field `waiting`. It nam
 { "waiting": { "connectors": [ { "key": "6f1c2a", "name": "Desk" } ], "hidden": 1 } }
 ```
 
-**A global variable in use.** A connector uses a global variable when 1 of its values has a reference to it. The rules of the global-variables spec for a global variable in use then apply. Each workflow limit also gets 409. The response also has the list `connectors`, with `key` and `name` of each connector that the sender can read. `hidden` counts the other workflows and the other connectors.
+**A global variable in use.** A connector uses a global variable when 1 of its values has a reference to it. The rules of the global-variables spec for a global variable in use then apply. Each new workflow limit also gets 409. A change that repeats the stored workflow limit gives no new limit, so core accepts it. The response also has the list `connectors`, with `key` and `name` of each connector that the sender can read. `hidden` counts the other workflows and the other connectors.
 
 **Accepted risks.**
 
@@ -122,7 +122,7 @@ The response to a change with a new `value` also has the field `waiting`. It nam
 ### A global variable in use
 
 - **CGV-09** Given a global variable in a connector, when its owner deletes it, then the status code must be 409.
-  1. A change of `name`, a change of `secret` and a workflow limit also get 409.
+  1. A change of `name`, a change of `secret` and a new workflow limit also get 409.
   2. The response names or counts each connector.
 
 ## Out of scope

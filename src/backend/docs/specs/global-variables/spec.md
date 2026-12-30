@@ -51,18 +51,19 @@ Core sends 1 list at a time to each OpenCelium user, also with `all=true`. Anoth
 1. A new address in `addresses`.
 2. `secret` from `true` to `false`.
 
-**A global variable in use.** A workflow uses a global variable when a node has a reference to it. The workflows of each owner count. Core refuses these requests with 409 and the code `global-variable-in-use`:
+**A global variable in use.** A workflow uses a global variable when a node has a reference to it. A connector uses it when 1 of its values has a reference to it (connectors-variables spec). The workflows and the connectors of each owner count. Core refuses these requests with 409 and the code `global-variable-in-use`:
 
 - the delete
 - a change of `name` or `secret`
-- a workflow limit without a workflow that uses the global variable.
+- a workflow limit without a workflow that uses the global variable
+- each new workflow limit, when a connector uses the global variable.
 
 Core examines `If-Match` before this check, but a delete does not use it.
 
-The response names each such workflow that the sender can read, and counts the others:
+The response names each such workflow and each such connector that the sender can read. `hidden` counts the others:
 
 ```json
-{ "code": "global-variable-in-use", "workflows": [ { "key": "4d1e90", "name": "Sync tickets" } ], "hidden": 2 }
+{ "code": "global-variable-in-use", "workflows": [ { "key": "4d1e90", "name": "Sync tickets" } ], "connectors": [ { "key": "6f1c2a", "name": "Desk" } ], "hidden": 2 }
 ```
 
 **The access.** The connectors-access spec gives the access levels, the rules of the access endpoints and the refused requests. With `execute`, an OpenCelium user can use the global variable in a workflow and in a value of a connector (connectors-variables spec). The delete of its owner moves it to the new owner (users-delete spec).
