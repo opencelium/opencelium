@@ -22,7 +22,7 @@ POST   /api/webhooks/{key}/call/{accessKey}     the call with the link only
 GET    /api/webhooks/{key}/call/{accessKey}     the same, without a body
 ```
 
-The names are assumptions (assumption). The body of a make:
+The body of a make:
 
 ```json
 {
@@ -36,11 +36,11 @@ The names are assumptions (assumption). The body of a make:
 }
 ```
 
-- `workflow` is the workflow key. `PATCH` does not accept it (assumption).
+- `workflow` is the workflow key. `PATCH` does not accept it.
 - `name` has the rules of a schedule name (workflows-schedules spec).
 - `enabled`, `callForm` and `parameters` are optional. The defaults are `true`, `link-and-key` and an empty list.
 
-`PATCH` changes only the fields in its body, and the last change applies. A JSON `null` is the same as a missing field (assumption). An incorrect or unknown field gets 400, and `errors` names it. A body larger than 64 KB gets 413 (assumption).
+`PATCH` changes only the fields in its body, and the last change applies. A JSON `null` is the same as a missing field. An incorrect or unknown field gets 400, and `errors` names it. A body larger than 64 KB gets 413.
 
 **The call form.** The browser asks how the other system can call OpenCelium:
 
@@ -58,7 +58,7 @@ For `link-only`, the browser gives the warning "Everyone who has the link can st
 - A change of `callForm` keeps the access key, so an accidental change needs 1 change back. After `link-only` ends, the browser recommends a new one.
 - No application log line, run record or error message of OpenCelium holds an access key.
 
-**The read form** has the fields of the make, and `key`, `callPath` without the access key, `access`, `lastRun` and `refused`. `workflow`, `access`, `lastRun` and the list are as for a schedule. `refused` has `count`, `lastAt` and `code`, and counts the calls with a correct access key that started no run. For a 404, `code` is `webhook-off` or `wrong-call-form`, and `webhook-off` if both apply. `refused` does not count a call that ends in 405, 415 or 500 (assumption). If the write of the count fails, the response to the caller stays the same (assumption). For `lastRun`, core examines only the newest 10 runs (assumption). A change of the webhook keeps `refused`.
+**The read form** has the fields of the make, and `key`, `callPath` without the access key, `access`, `lastRun` and `refused`. `workflow`, `access`, `lastRun` and the list are as for a schedule. `refused` has `count`, `lastAt` and `code`, and counts the calls with a correct access key that started no run. For a 404, `code` is `webhook-off` or `wrong-call-form`, and `webhook-off` if both apply. `refused` does not count a call that ends in 405, 415 or 500. If the write of the count fails, the response to the caller stays the same. For `lastRun`, core examines only the newest 10 runs. A change of the webhook keeps `refused`.
 
 **The call.** It needs no session JWT. Core finds the tenant of a call from its webhook key (decision 84). Core examines these points in this sequence:
 
@@ -72,7 +72,7 @@ For `link-only`, the browser gives the warning "Everyone who has the link can st
 
 - Each other call gets 200 with `{"run": "r-81f2"}`, before the run gets its turn. The caller gets no result of the run. The status code is not 202, because some systems, for example Jira, count only 200 as successful.
 - Core examines the access key before it reads the body. Thus an unknown caller cannot fill the memory, except through a signed call (workflows-webhooks-signed spec).
-- Without a look at the webhook, a method that the endpoint list does not have for a call path gets 405, also `HEAD` (assumption).
+- Without a look at the webhook, a method that the endpoint list does not have for a call path gets 405, also `HEAD`.
 - The setting `secondStart` of the workflow applies.
 - The start has no sender, so only the lock of the owner stops the run. The run uses the last saved version of the workflow and the access levels of its owner.
 - In the run record, `startedBy` is `{"kind": "webhook", "webhook": "7c20e1", "name": "Ticket system"}`.
@@ -81,15 +81,15 @@ For `link-only`, the browser gives the warning "Everyone who has the link can st
 
 | Reference | Value |
 |---|---|
-| `{#webhook.query.$.host}` | A text. A name that occurs 2 times gives a list of texts (assumption). |
+| `{#webhook.query.$.host}` | A text. A name that occurs 2 times gives a list of texts. |
 | `{#webhook.header.$.X-Event}` | A text. The name is not case-sensitive. |
 | `{#webhook.body.$.ticket.id}` | A value of a JSON body, with its JSON type |
 | `{#webhook.body}` | The full body. Without a JSON media type and correct JSON, it is a text. |
 
-- In the query, `+` is a space. A name or a value with an incorrect percent-encoding, or that is not UTF-8, stays as it is (assumption).
-- The charset of the body comes from `Content-Type`. Without a known charset, it is UTF-8 (assumption).
+- In the query, `+` is a space. A name or a value with an incorrect percent-encoding, or that is not UTF-8, stays as it is.
+- The charset of the body comes from `Content-Type`. Without a known charset, it is UTF-8.
 - A call without a body is correct. A node that reads a missing value gets the usual error (execution-data spec), also in a run that no webhook started.
-- Core removes the headers `X-Webhook-Access-Key`, `Authorization` and `Proxy-Authorization`, because they hold credentials. It also removes a header whose value holds the access key of the call, for example from a proxy (assumption). A node can read the header `Cookie`.
+- Core removes the headers `X-Webhook-Access-Key`, `Authorization` and `Proxy-Authorization`, because they hold credentials. It also removes a header whose value holds the access key of the call, for example from a proxy. A node can read the header `Cookie`.
 - The start data can hold personal data, so it waits encrypted in the database of the tenant. Core deletes it at the turn of the run, or when the run ends without a turn. If core cannot read it at the turn, the run fails with `data-not-readable`.
 - The installation setting `webhooks.max-body-size-mb` limits the body of a call. The default is `1`, and 1 to 10 is permitted.
 
