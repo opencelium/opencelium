@@ -263,6 +263,22 @@ class ScheduleCloudTest {
 		assertStayTheOnlyRuns(lost, tuple(workflowOfTheLost, ofTheLost, SECOND_TIME));
 	}
 
+	@Test
+	void onlyTheScheduleOfTheOtherTenantStartsWhenTheSchedulesOf1TenantArePaused() {
+		String workflowOfGlobex = aWorkflowOf(globex);
+		String ofAcme = aScheduleOf(acme, aWorkflowOf(acme), EACH_MINUTE);
+		String ofGlobex = aScheduleOf(globex, workflowOfGlobex, EACH_MINUTE);
+		pauseTheSchedulesOf(acme);
+
+		CLOCK.set(Instant.parse(FIRST_TIME));
+		awaitTheRuns(globex, tuple(workflowOfGlobex, ofGlobex, FIRST_TIME));
+		AdminSchedules.awaitTheStoredNextTime(databaseOf(acme), ofAcme, SECOND_TIME);
+
+		assertThat(runIdsOf(acme)).as("the runs of the tenant with the pause").isEmpty();
+		assertThat(readSchedule(acme, ofAcme)).containsEntry("paused", true);
+		assertThat(readSchedule(globex, ofGlobex)).containsEntry("paused", false);
+	}
+
 	/// The other schedule of the tenant shows that core looked for the due schedules.
 	@Test
 	void aScheduleStartsNoRunWhenItNamesTheWorkflowOfAnotherTenant() {
@@ -325,6 +341,18 @@ class ScheduleCloudTest {
 	private String aScheduleOf(CloudTenant tenant, String workflow, String cron) {
 		return ScheduleRequests.keyOf(ScheduleRequests.make(mvc, tenant.sessionJwt(),
 				ScheduleRequests.makeBody(workflow, "Each time", cron, true)));
+	}
+
+	/// In the cloud mode, no OpenCelium user can change a setting, so the test writes the form of the settings service.
+	private void pauseTheSchedulesOf(CloudTenant tenant) {
+		String id = tenant.id().value();
+		databaseOf(tenant).getCollection("tenant_settings")
+			.insertOne(new Document("_id", id).append("tenantId", id)
+				.append("values", new Document("workflows", new Document("schedules-paused", true))));
+	}
+
+	private Map<String, @Nullable Object> readSchedule(CloudTenant tenant, String schedule) {
+		return ScheduleRequests.fieldsOf(ScheduleRequests.read(mvc, tenant.sessionJwt(), schedule));
 	}
 
 	/// Each tuple has the workflow key, the schedule key and the time of 1 run.

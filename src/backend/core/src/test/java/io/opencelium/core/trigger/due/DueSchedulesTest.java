@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
@@ -89,6 +90,8 @@ class DueSchedulesTest {
 
 	private final AtomicInteger failingWrites = new AtomicInteger();
 
+	private final AtomicBoolean paused = new AtomicBoolean();
+
 	private final KeptRuns runs = new KeptRuns();
 
 	private final DueSchedules dueSchedules = new DueSchedules(schedules, workflows, runs,
@@ -106,6 +109,10 @@ class DueSchedulesTest {
 				.sorted(Comparator.comparing(DueSchedule::nextRunAt).thenComparing(DueSchedule::key))
 				.toList();
 		});
+		willAnswer(_ -> {
+			currentTenant.get();
+			return paused.get();
+		}).given(schedules).isPaused();
 		willAnswer(call -> {
 			currentTenant.get();
 			keepNextTime(call.getArgument(0), call.getArgument(1));
@@ -347,6 +354,82 @@ class DueSchedulesTest {
 		assertThat(runs.kept).containsExactlyInAnyOrderElementsOf(
 				keys.stream().map(key -> startOf(key, NOW)).toList());
 		assertThat(stored.values()).extracting(DueSchedule::nextRunAt).containsOnly(NOW.plusSeconds(60));
+	}
+
+	@ParameterizedTest(name = "at {0}")
+	@CsvSource({ "2030-01-02T02:01:00Z, 2030-01-02T02:02:00Z", "2030-01-02T02:01:01.500Z, 2030-01-02T02:02:00Z",
+			"2030-01-02T02:05:30Z, 2030-01-02T02:06:00Z" })
+	void lookTriesNoStartAndCountsNoSkippedStartButKeepsTheNextTimeWhenTheSchedulesArePaused(Instant now,
+			Instant next) {
+		keep("s-1", UTC, EACH_MINUTE, NOW);
+		paused.set(true);
+		clock.set(now);
+
+		dueSchedules.look(TENANT);
+
+		assertThat(runs.tried).as("the tried starts").isEmpty();
+		assertThat(skipped).as("the counted starts").isEmpty();
+		assertThat(nextTimeOf("s-1")).isEqualTo(next);
+	}
+
+	@Test
+	void lookStarts1RunOnlyAtTheNextTimeWhenThePauseEndsAfterMissedTimes() {
+		keep("s-1", UTC, EACH_MINUTE, NOW);
+		paused.set(true);
+		clock.set(Instant.parse("2030-01-02T02:05:30Z"));
+		dueSchedules.look(TENANT);
+
+		paused.set(false);
+		dueSchedules.look(TENANT);
+		assertThat(runs.tried).as("the tried starts between the end of the pause and the next time").isEmpty();
+		clock.set(Instant.parse("2030-01-02T02:06:00Z"));
+		dueSchedules.look(TENANT);
+
+		assertThat(runs.kept).containsExactly(startOf("s-1", Instant.parse("2030-01-02T02:06:00Z")));
+		assertThat(nextTimeOf("s-1")).isEqualTo(Instant.parse("2030-01-02T02:07:00Z"));
+	}
+
+	/// February 29 is a Sunday in 2032, and then not before 2060.
+	@Test
+	void lookKeepsNoNextTimeAndNoScheduleStaysDueWhenTheLastTimeOfItsRuleComesDuringAPause() {
+		Instant last = Instant.parse("2032-02-29T08:00:00Z");
+		keep("s-1", UTC, "0 0 8 29 2 SUN", last);
+		paused.set(true);
+		clock.set(last);
+
+		dueSchedules.look(TENANT);
+
+		assertThat(runs.tried).as("the tried starts").isEmpty();
+		assertThat(stored).as("the schedules with a next time").isEmpty();
+		assertThat(deleted).as("the deleted schedules").isEmpty();
+	}
+
+	@Test
+	void lookDeletesOnlyTheScheduleWithoutAWorkflowWhenTheSchedulesArePaused() {
+		keep("s-1", UTC, EACH_MINUTE, NOW);
+		keep("s-2", UTC, EACH_MINUTE, NOW);
+		timeZones.remove(workflowOf("s-1"));
+		paused.set(true);
+
+		dueSchedules.look(TENANT);
+
+		assertThat(deleted).as("the deleted schedules").containsExactly("s-1");
+		assertThat(runs.tried).as("the tried starts").isEmpty();
+		assertThat(nextTimeOf("s-2")).isEqualTo(NOW.plusSeconds(60));
+	}
+
+	@Test
+	void lookLeavesOnlyTheScheduleWithAnUnknownTimeZoneDueWhenTheSchedulesArePaused() {
+		keep("s-1", "Mars/Phobos", EACH_MINUTE, NOW.minusSeconds(60));
+		keep("s-2", UTC, EACH_MINUTE, NOW);
+		paused.set(true);
+
+		dueSchedules.look(TENANT);
+
+		assertThat(runs.tried).as("the tried starts").isEmpty();
+		assertThat(nextTimeOf("s-1")).as("the next time in the unknown time zone").isEqualTo(NOW.minusSeconds(60));
+		assertThat(nextTimeOf("s-2")).isEqualTo(NOW.plusSeconds(60));
+		assertThat(deleted).as("the deleted schedules").isEmpty();
 	}
 
 	private void keep(String key, String zone, String cron, Instant nextRunAt) {

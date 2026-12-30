@@ -54,6 +54,7 @@ The names are assumptions (assumption). The body of a make:
   "cron": "0 30 2 * * *",
   "timeZone": "Europe/Berlin",
   "enabled": true,
+  "paused": false,
   "nextRunAt": "2030-01-03T01:30:00Z",
   "lastRun": { "run": "r-81f2", "requestedAt": "2030-01-02T01:30:00Z", "state": "completed" },
   "failedInSequence": 0,
@@ -63,6 +64,7 @@ The names are assumptions (assumption). The body of a make:
 ```
 
 - `nextRunAt` is `null` when the schedule is off. It is also `null` when a schedule is switched on later and its cron rule has no more time in the next 10 years (assumption).
+- `paused` is `true` during a pause of all schedules of the tenant. `nextRunAt` is then `null` (workflows-schedules-pause spec).
 - `lastRun` is its newest run, or `null`.
 - `failedInSequence` is the number of its failed runs after its last completed run (assumption). A run that waits, is open or was stopped does not count and does not end the sequence (assumption). Core examines only the newest 100 runs, so 100 means 100 or more (assumption).
 - `lastRun` and `failedInSequence` leave out a damaged run record, and an application log line gives its run ID (assumption). Thus 1 damaged run record does not hide the list.
@@ -70,7 +72,7 @@ The names are assumptions (assumption). The body of a make:
 
 The list gives this form, without pages. `workflow=4d1e90` gives the schedules of 1 workflow, and `all=true` works as for the workflows. With the 2 parameters together, the list gives only the schedules of that workflow (assumption). The order is by workflow name, schedule name and schedule key, and the 2 names are not case-sensitive (assumption).
 
-**The start.** At each time of a schedule that is on, core starts 1 run as in the workflows-run-limits spec.
+**The start.** At each time of a schedule that is on, core starts 1 run as in the workflows-run-limits spec. During a pause of all schedules, it starts none (workflows-schedules-pause spec).
 
 - Core writes the run record 2 seconds or less after the time (assumption). `requestedAt` is the moment of this write, and `startBefore` counts from it.
 - The run uses the last saved version of the workflow and the access levels of its owner. A release is an additional step that is easy to forget.

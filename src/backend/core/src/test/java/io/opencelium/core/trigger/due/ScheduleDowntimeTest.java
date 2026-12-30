@@ -70,8 +70,9 @@ class ScheduleDowntimeTest {
 	}
 
 	@BeforeEach
-	void removeTheSchedulesOfTheLastTestAndSetTheClock() {
+	void removeTheSchedulesAndThePauseOfTheLastTestAndSetTheClock() {
 		mongo.getCollection("schedules").deleteMany(new Document());
+		mongo.getCollection("tenant_settings").deleteMany(new Document());
 		CLOCK.set(NOW);
 	}
 
@@ -130,6 +131,28 @@ class ScheduleDowntimeTest {
 		assertThat(admin.read(schedule)).containsEntry("nextRunAt", "2030-01-02T02:04:00Z");
 		CLOCK.set(Instant.parse("2030-01-02T02:04:00Z"));
 		admin.awaitTheRunAt(workflow, "2030-01-02T02:04:00Z");
+	}
+
+	@Test
+	void theScheduleStartsAtItsNextTimeOnlyWhenCoreStartsAgainDuringAPauseWith3MissedTimes() {
+		MockMvcTester before = start(LocalMongo.uriFor(ScheduleDowntimeTest.class));
+		AdminSchedules admin = new AdminSchedules(before, mongo);
+		String workflow = admin.aWorkflowIn("Europe/Berlin");
+		String schedule = admin.aScheduleOf(workflow, "Each night", EACH_NIGHT);
+		ScheduleRequests.setThePauseOfAllSchedules(before, true);
+		application.close();
+		CLOCK.set(Instant.parse("2030-01-05T12:00:00Z"));
+
+		MockMvcTester after = start(LocalMongo.uriFor(ScheduleDowntimeTest.class));
+		AdminSchedules.awaitTheStoredNextTime(mongo, schedule, "2030-01-06T01:30:00Z");
+		assertThat(storedRunsOf(workflow)).as("the runs during the pause").isZero();
+		ScheduleRequests.setThePauseOfAllSchedules(after, false);
+
+		AdminSchedules adminAfter = new AdminSchedules(after, mongo);
+		adminAfter.assertStayTheOnlyDueTimesOf(workflow);
+		CLOCK.set(Instant.parse("2030-01-06T01:30:00Z"));
+		adminAfter.awaitTheRunAt(workflow, "2030-01-06T01:30:00Z");
+		assertThat(adminAfter.dueTimesOf(workflow)).as("the times with a run").containsExactly("2030-01-06T01:30:00Z");
 	}
 
 	private MockMvcTester start(String mongoUri) {
