@@ -29,7 +29,7 @@ GET  /api/runs/{run}         the read of a run record
 - **An IF node.** The engine calculates `condition` and executes the entries of `then` or of `else`. Another value than `true` or `false` gives `wrong-result`.
 - **A LOOP node.** The workflows-run-loop spec gives its list, its rounds and its result.
 - **A Parallel node.** All branches start at the same time, and each one executes its entries in sequence. The next entry starts after the end of all branches. An empty branch of an IF or of a Parallel is correct. The engine keeps no order between the requests of 2 branches.
-- **The limit of the open nodes.** A run has 20 nodes or less with an open request or script at the same time (assumption). The next node waits and shows `not-started`. It does not start after a stop.
+- **The limit of the open nodes.** A run has 20 nodes or less with an open request or script at the same time (assumption). The next node waits and shows `not-started`. It does not start after a stop. A node in the wait before a repeat has no open request, and it shows `running` (workflows-run-retry spec).
 
 A run starts immediately after the engine accepts its job message, also when the workflow has an open run (assumption).
 
@@ -48,7 +48,7 @@ The last 3 are the **end states**, which do not change.
 **The stop procedure.** 1 procedure applies to each reason that stops a run:
 
 1. No new node, no new script and no new round of a LOOP starts.
-2. The engine sends no new request, no next page of a list and no request after an authentication step.
+2. The engine sends no new request, no repeat, no next page of a list and no request after an authentication step. A wait before a repeat ends immediately (workflows-run-retry spec).
 3. An open request can end, because nobody knows if the external system already did its work. After its last request, a node gets its usual result. An open script can end too (workflows-scripts-run spec).
 4. The run gets its end state when no request and no script is open.
 
@@ -91,7 +91,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 | `running` | The node has no result yet. |
 | `done` | The node has its result. |
 | `failed` | The node has an error. `errors` holds it, with the alias. |
-| `stopped` | The stop procedure ended the node before its result, for example between 2 of its requests, during a condition, before a script, or between a script and the request (assumption). |
+| `stopped` | The stop procedure ended the node before its result, for example between 2 of its requests, during a condition, before a script, or between a script and the request (assumption). A stop in the wait before a repeat gives `failed` (workflows-run-retry spec). |
 
 - `nodes` has each node of the workflow version of the run. It is `null` until the end of the preparation (assumption).
 - `startedAt` is `null` until the start of the flow.

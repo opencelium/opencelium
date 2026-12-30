@@ -8,7 +8,7 @@ import io.opencelium.common.transport.ReportedError;
 
 /**
  * Nothing wakes a thread at the end of the time: the object compares the clock only when a thread asks. This is
- * sufficient, because the end of the time interrupts no open request.
+ * sufficient for an open request, because nothing interrupts it. A wait must end itself after {@link #left}.
  */
 public final class LongestRunTime {
 
@@ -52,6 +52,10 @@ public final class LongestRunTime {
 			// The run can need its stop sign for exactly this fault. The next call compares the time again.
 			return false;
 		}
+	}
+
+	Duration left() {
+		return longest.minus(Duration.between(start, clock.instant()));
 	}
 
 	ReportedError error() {

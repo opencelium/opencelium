@@ -40,7 +40,7 @@ A save refuses another value, and it refuses the 2 fields in another node type. 
 | Each other reason of the workflows-request spec, for example the status code 404, an error condition or `tls` | No, because the same request fails again |
 
 - A repeat has the same values as the first try. The engine calculates no expression and no script again. Thus an external system can find a second request by an ID in a header.
-- A secret is the exception: the engine puts it in directly before each try. It keeps no plaintext of a secret during a wait (decision 13). The start number of a list is the 1 exception: from the second page on it stays, because the next numbers continue from it (assumption).
+- A secret is the exception: the engine puts it in directly before each try. It keeps no plaintext of a secret during a wait (decision 13). The start number of a list is the 1 exception: from the second page on it stays, because the next numbers continue from it.
 - For a list with pages, each page has its own tries. The engine keeps the pages before the failed page, and it repeats only the failed page.
 - An authentication step with a result of the first 2 rows also ends its try, and the next try sends that step again. 2 nodes with the same step each use their own tries, and no node waits for the wait of the other one.
 - The time limit of an authentication step stays the one of the connector, because more than 1 node uses its value (decision 53).
