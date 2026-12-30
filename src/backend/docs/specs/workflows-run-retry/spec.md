@@ -131,7 +131,7 @@ Decisions 3, 13, 19, 39, 48, 49, 53, 61, 62, 69, 72, 73, 74, 75, 76 and 78.
 
 The feature changes 3 clauses, and decision 76 holds the 3 changes:
 
-- Decision 49: the limits of the connector, for the time limit of a node.
+- Decision 49: the time limit of the connector, for the time limit of a node.
 - Decision 76: the time limit of a raw request node.
 - Decision 76: the status code 401, for all tries of a page.
 
