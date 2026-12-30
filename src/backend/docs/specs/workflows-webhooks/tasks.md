@@ -18,19 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WWH-09. **Status:** done
 
 ## Task 5: feat(core): change and delete webhooks
-- **Criteria:** WWH-02, WWH-03
-- **Read:** plan: Interfaces and contracts (the endpoints, the published types, the collections), Test strategy, Risks; workflows-schedules spec; architecture: decisions 19, 23, 36, 40, 57, 60, 84
-- **Function:** An OpenCelium user with `edit` changes a webhook, switches it, gives it a new access key, and deletes it. A move of the workflow switches its webhooks off, and a delete of the workflow deletes them.
-- **Tests:** `WebhookChangeIntegrationTest`, `WebhookNewAccessKeyIntegrationTest`, `WebhookDeleteIntegrationTest`, `WebhookOwnerMoveIntegrationTest`, `WebhookWorkflowDeleteIntegrationTest`, `WebhookLogIntegrationTest` (full application)
-- **Hand test:**
-  1. Change `callForm` 2 times, and send a call after each change with the same access key.
-  2. Ask for a new access key, and send a call with the old one and with the new one.
-  3. Delete the owner of the workflow as the admin, and send a call.
-  4. Switch the webhook on, send a call, and then delete the workflow.
-  5. The old access key and the call after the move give 404. The other calls give 200. The webhook is absent at the end.
-- **Size:** approximately 450 lines. The change and the delete share the examination of the access and the application log line.
-- **Depends on:** task 4
-- **Status:** open
+- **Criteria:** WWH-02, WWH-03. **Status:** done
 
 ## Task 6: feat(core): list the webhooks with their last run
 - **Criteria:** WWH-04, WWH-06 and WWH-07 for `refused`, WWH-01 for the list

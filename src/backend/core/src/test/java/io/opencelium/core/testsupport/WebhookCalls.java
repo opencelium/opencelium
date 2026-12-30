@@ -124,6 +124,14 @@ public record WebhookCalls(int port) {
 		return (String) fields.get("run");
 	}
 
+	public static void assertStartedARun(MockMvcTester mvc, HttpResponse<String> call) {
+		assertThat(RunRequests.awaitTheEnd(mvc, runOf(call))).as("the run record").containsEntry("state", "completed");
+	}
+
+	public static void assertNotFound(HttpResponse<String> call) {
+		assertProblem(call, 404, "webhook-not-found");
+	}
+
 	public static void assertProblem(HttpResponse<String> call, int status, String code) {
 		assertThat(codeOfTheProblem(call, status)).as("the error code of the call").isEqualTo(code);
 	}

@@ -5,7 +5,6 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.tenant.TenantId;
-import io.opencelium.core.tenant.CurrentTenant;
 
 /// No method examines an access level, so only a call of a webhook may use them.
 @Service
@@ -15,13 +14,13 @@ public class CalledWebhookService {
 
 	private final WebhookTenantsRepository webhookTenants;
 
-	private final CurrentTenant currentTenant;
+	private final WebhookDeletion deletion;
 
 	CalledWebhookService(WebhookRepository webhooks, WebhookTenantsRepository webhookTenants,
-			CurrentTenant currentTenant) {
+			WebhookDeletion deletion) {
 		this.webhooks = webhooks;
 		this.webhookTenants = webhookTenants;
-		this.currentTenant = currentTenant;
+		this.deletion = deletion;
 	}
 
 	public Optional<TenantId> findTenantOf(String key) {
@@ -37,11 +36,8 @@ public class CalledWebhookService {
 			.map(stored -> new CalledWebhook(stored.id(), stored.workflowKey(), stored.name(), stored.readParameters()));
 	}
 
-	/// The record of the tenant comes last: a crash between the 2 writes must leave no webhook whose tenant a call cannot
-	/// find.
 	public void delete(String key) {
-		webhooks.delete(key);
-		webhookTenants.delete(key, currentTenant.get());
+		deletion.delete(key);
 	}
 
 }

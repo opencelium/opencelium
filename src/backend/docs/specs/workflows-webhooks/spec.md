@@ -40,7 +40,7 @@ The names are assumptions (assumption). The body of a make:
 - `name` has the rules of a schedule name (workflows-schedules spec).
 - `enabled`, `callForm` and `parameters` are optional. The defaults are `true`, `link-and-key` and an empty list.
 
-`PATCH` changes only the fields in its body, and the last change applies. An incorrect or unknown field gets 400, and `errors` names it. A body larger than 64 KB gets 413 (assumption).
+`PATCH` changes only the fields in its body, and the last change applies. A JSON `null` is the same as a missing field (assumption). An incorrect or unknown field gets 400, and `errors` names it. A body larger than 64 KB gets 413 (assumption).
 
 **The call form.** The browser asks how the other system can call OpenCelium:
 
@@ -95,13 +95,13 @@ For `link-only`, the browser gives the warning "Everyone who has the link can st
 
 **The expected parameters.** `parameters` lists the values that a call must have.
 
-- `in` is `body` or `query`. `path` is a definite path, and for `query` it has 1 name, for example `$.count` (assumption). `type` is `text`, `number`, `boolean`, `object` or `array`. `required` has the default `false`.
-- A query value is a text, so only the first 3 types are permitted for `query`. `5` agrees with `number`, and `true` agrees with `boolean`. The text must have the JSON form, so an empty text agrees with neither (assumption). The name of an expected parameter that occurs 2 times is incorrect.
+- `in` is `body` or `query`. `path` is a definite path, and for `query` it has 1 name, for example `$.count`. `type` is `text`, `number`, `boolean`, `object` or `array`. `required` has the default `false`.
+- A query value is a text, so only the first 3 types are permitted for `query`. `5` agrees with `number`, and `true` agrees with `boolean`. The text must have the JSON form, so an empty text agrees with neither. The name of an expected parameter that occurs 2 times is incorrect.
 - A required parameter must have a value that is not `null`. Without `required`, a missing value and `null` are correct.
 - A value that is not in the list is correct. Thus a new field in the other system stops no call.
 - The check changes no value. `{#webhook.query.$.count}` still gives the text `"5"`.
 - The response 400 names each incorrect parameter in `errors`, for example `body.$.ticket.id`, but it holds no value.
-- A webhook has 100 parameters or less. The limits of a body of the execution-data spec apply to the check, and a body above them gets 400 with `body` in `errors` (assumption). Without an expected parameter for `body`, the check does not read the body.
+- A webhook has 100 parameters or less. The limits of a body of the execution-data spec apply to the check, and a body above them gets 400 with `body` in `errors`. Without an expected parameter for `body`, the check does not read the body.
 
 **The access.** A webhook has the access of its workflow, with the rules and the application log line of the workflows-schedules spec. `view` permits the read and the list, and `edit` permits each other request except a call.
 
@@ -118,6 +118,7 @@ For `link-only`, the browser gives the warning "Everyone who has the link can st
 - No limit exists for the number of calls in a period. 1 caller can fill the run queue of the tenant.
 - 1,000 waiting runs with large bodies use much space in the database.
 - After a move, a run that already waits starts for the new owner.
+- A webhook that the deleted OpenCelium user makes or switches on directly before its delete can stay on for the new owner (assumption).
 - A connection without TLS shows the access key to the network.
 
 ## Acceptance criteria

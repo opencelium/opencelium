@@ -12,6 +12,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
@@ -123,6 +125,47 @@ class WebhookTenantsIntegrationTest {
 
 		assertThat(WebhookRequests.fieldsOf(ofItsTenant)).containsEntry("key", ofAcme);
 		LoginRequests.assertProblem(ofTheOtherTenant, HttpStatus.NOT_FOUND, "webhook-not-found");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@EnumSource
+	void writeGivesWebhookNotFoundAndChangesNothingWhenAnotherTenantKnowsTheKey(WebhookWrite write) {
+		String ofAcme = WebhookRequests.keyOf(make(acme));
+		List<Document> before = webhooksOf(acme);
+
+		MvcTestResult ofTheOtherTenant = write.send(mvc, globex.sessionJwt(), ofAcme);
+
+		LoginRequests.assertProblem(ofTheOtherTenant, HttpStatus.NOT_FOUND, "webhook-not-found");
+		assertThat(webhooksOf(acme)).as("the webhooks of the first tenant").isEqualTo(before);
+		assertThat(webhookKeysOfTheInstallation()).containsExactly(Set.of(ofAcme, acme.id().value()));
+	}
+
+	@Test
+	void deleteRemovesTheWebhookKeyFromTheSystemDatabaseWhenTheTenantDeletesItsWebhook() {
+		String deleted = WebhookRequests.keyOf(make(acme));
+		String ofGlobex = WebhookRequests.keyOf(make(globex));
+
+		MvcTestResult delete = WebhookRequests.delete(mvc, acme.sessionJwt(), deleted);
+
+		assertThat(delete).as("the delete").hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(webhooksOf(acme)).as("the webhooks of the first tenant").isEmpty();
+		assertThat(webhooksOf(globex)).as("the webhooks of the second tenant").hasSize(1);
+		assertThat(webhookKeysOfTheInstallation()).containsExactly(Set.of(ofGlobex, globex.id().value()));
+	}
+
+	@Test
+	void deleteOfAWorkflowRemovesOnlyItsWebhookKeysFromTheSystemDatabaseWhen2TenantsHaveWebhooks() {
+		String workflow = aWorkflowOf(acme);
+		WebhookRequests.keyOf(make(acme, workflow));
+		WebhookRequests.keyOf(make(acme, workflow));
+		String ofGlobex = WebhookRequests.keyOf(make(globex));
+
+		MvcTestResult delete = WorkflowRequests.delete(mvc, acme.sessionJwt(), workflow);
+
+		assertThat(delete).as("the delete of the workflow").hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(webhooksOf(acme)).as("the webhooks of the first tenant").isEmpty();
+		assertThat(webhooksOf(globex)).as("the webhooks of the second tenant").hasSize(1);
+		assertThat(webhookKeysOfTheInstallation()).containsExactly(Set.of(ofGlobex, globex.id().value()));
 	}
 
 	/// MongoDB also accepts an index on a field that no document has.

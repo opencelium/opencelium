@@ -1,10 +1,17 @@
 package io.opencelium.core.trigger.webhook;
 
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
+import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
 import io.opencelium.core.tenant.TenantDocuments;
+import io.opencelium.core.trigger.webhook.WebhookDocument.StoredParameter;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
@@ -26,8 +33,73 @@ class WebhookRepository {
 		return documents.findOne(WebhookDocument.class, where(WebhookDocument.ID).is(key));
 	}
 
-	void delete(String key) {
-		documents.delete(WebhookDocument.class, where(WebhookDocument.ID).is(key));
+	/// The workflow key of each webhook that is on, by the webhook key. Without an access condition, the same as
+	/// [#findByKey].
+	Map<String, String> findSwitchedOn(Collection<String> workflowKeys) {
+		Map<String, String> found = new LinkedHashMap<>();
+		documents
+			.findFields(WebhookDocument.class,
+					where(WebhookDocument.WORKFLOW_KEY).in(workflowKeys).and(WebhookDocument.ENABLED).is(true),
+					Sort.unsorted(), WebhookDocument.WORKFLOW_KEY)
+			.forEach(fields -> found.put(fields.getString(WebhookDocument.ID),
+					fields.getString(WebhookDocument.WORKFLOW_KEY)));
+		return found;
+	}
+
+	/// Without an access condition, the same as [#findByKey].
+	List<String> findKeysOf(String workflowKey) {
+		return documents
+			.findFields(WebhookDocument.class, where(WebhookDocument.WORKFLOW_KEY).is(workflowKey), Sort.unsorted(),
+					WebhookDocument.ID)
+			.stream()
+			.map(fields -> fields.getString(WebhookDocument.ID))
+			.toList();
+	}
+
+	/// Gives the webhook after the change, and empty when it is gone. Only the fields of the change are in the write:
+	/// another request can switch the webhook off or replace its access key at the same time.
+	Optional<WebhookDocument> change(String key, ChangeFields change) {
+		Update update = updateOf(change);
+		if (update.getUpdateObject().isEmpty()) {
+			// The database client refuses a write without a field.
+			return findByKey(key);
+		}
+		return documents.findAndModify(WebhookDocument.class, where(WebhookDocument.ID).is(key), update)
+			.map(before -> before.changedTo(change));
+	}
+
+	private static Update updateOf(ChangeFields change) {
+		Update update = new Update();
+		if (change.name() != null) {
+			update.set(WebhookDocument.NAME, change.name());
+		}
+		if (change.enabled() != null) {
+			update.set(WebhookDocument.ENABLED, change.enabled());
+		}
+		if (change.callForm() != null) {
+			update.set(WebhookDocument.CALL_FORM, change.callForm().text());
+		}
+		if (change.parameters() != null) {
+			update.set(WebhookDocument.PARAMETERS, StoredParameter.listOf(change.parameters()));
+		}
+		return update;
+	}
+
+	/// Gives the webhook with its old hash, and empty when it is gone.
+	Optional<WebhookDocument> replaceAccessKeyHash(String key, String accessKeyHash) {
+		return documents.findAndModify(WebhookDocument.class, where(WebhookDocument.ID).is(key),
+				new Update().set(WebhookDocument.ACCESS_KEY_HASH, accessKeyHash));
+	}
+
+	/// False when the webhook is gone or off already.
+	boolean switchOff(String key) {
+		return documents.update(WebhookDocument.class,
+				where(WebhookDocument.ID).is(key).and(WebhookDocument.ENABLED).is(true),
+				new Update().set(WebhookDocument.ENABLED, false)) > 0;
+	}
+
+	boolean delete(String key) {
+		return documents.delete(WebhookDocument.class, where(WebhookDocument.ID).is(key)) > 0;
 	}
 
 }

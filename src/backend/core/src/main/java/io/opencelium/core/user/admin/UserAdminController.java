@@ -259,7 +259,8 @@ class UserAdminController {
 	@DeleteMapping(PATH + "/{id}")
 	@Operation(summary = "Delete an OpenCelium user",
 			description = "Deletes 1 OpenCelium user of the tenant and gives its invokers, connectors, global variables"
-					+ " and workflows to a new owner. Core first switches the schedules of these workflows off. The"
+					+ " and workflows to a new owner. Core first switches the schedules and the webhooks of these workflows"
+					+ " off, so a call of such a webhook gets 404 until an OpenCelium user switches it on again. The"
 					+ " new owner is the OpenCelium user of the query parameter " + NEW_OWNER + ", or the sender without"
 					+ " it; a locked OpenCelium user can be the new owner. The path part me names the sender. Core deletes"
 					+ " the user document with its LDAP link and its OIDC links, each session record, the TOTP secret and"
@@ -273,7 +274,8 @@ class UserAdminController {
 					+ " mark, so that the OpenCelium user stays locked, and a second delete completes it. Core writes 1 line"
 					+ " at the level INFO to the application log for each delete; it holds the usernames of the deleted"
 					+ " OpenCelium user, of the new owner and of the sender. When the delete switches schedules off, 1 more"
-					+ " line gives the schedule keys and the workflow keys." + SENDER_NOT_STORED)
+					+ " line gives the schedule keys and the workflow keys. The same applies to webhooks, with their own"
+					+ " line." + SENDER_NOT_STORED)
 	@ApiResponse(responseCode = "204", description = "The OpenCelium user is deleted.")
 	@ApiResponse(responseCode = "400", description = "own-delete: the OpenCelium user of the path is the sender, also"
 			+ " with the path part me. unknown-new-owner: the tenant has no OpenCelium user with the user ID of the query"

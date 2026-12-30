@@ -29,7 +29,7 @@ import io.opencelium.core.share.StoredAcl;
 import io.opencelium.core.user.UsernameLookup;
 import io.opencelium.core.variables.facts.GlobalVariableFacts;
 import io.opencelium.core.variables.facts.VariableFacts;
-import io.opencelium.core.workflow.SchedulesOfWorkflows;
+import io.opencelium.core.workflow.TriggersOfWorkflows;
 import io.opencelium.core.workflow.rules.CheckResult;
 import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.core.workflow.settings.AppliedSettingsService;
@@ -67,11 +67,11 @@ public class WorkflowService implements SharedResource {
 
 	private final Optional<ScriptEngine> scriptEngine;
 
-	private final SchedulesOfWorkflows schedules;
+	private final List<TriggersOfWorkflows> triggers;
 
 	WorkflowService(WorkflowRepository workflows, UsernameLookup users, ResourceAccess access,
 			UsableConnectors connectors, GlobalVariableFacts globalVariables, AppliedSettingsService appliedSettings,
-			Optional<ScriptEngine> scriptEngine, SchedulesOfWorkflows schedules) {
+			Optional<ScriptEngine> scriptEngine, List<TriggersOfWorkflows> triggers) {
 		this.workflows = workflows;
 		this.users = users;
 		this.access = access;
@@ -79,7 +79,7 @@ public class WorkflowService implements SharedResource {
 		this.globalVariables = globalVariables;
 		this.appliedSettings = appliedSettings;
 		this.scriptEngine = scriptEngine;
-		this.schedules = schedules;
+		this.triggers = List.copyOf(triggers);
 	}
 
 	public Optional<CheckResponse> check(UserPrincipal sender, WorkflowBody body) {
@@ -197,7 +197,7 @@ public class WorkflowService implements SharedResource {
 		access.requireActiveSender(sender.userId(), stored.get().rule());
 		boolean deleted = workflows.deleteWithAccessByKey(sender.userId(), key);
 		if (deleted) {
-			schedules.deleteOf(key);
+			triggers.forEach(ofAKind -> ofAKind.deleteOf(key));
 		}
 		else {
 			// Throws when the access level of the sender dropped below delete after the first read.

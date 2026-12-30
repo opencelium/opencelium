@@ -2,6 +2,7 @@ package io.opencelium.core.trigger.webhook;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import org.apache.commons.logging.Log;
@@ -25,20 +26,23 @@ class WebhookService {
 
 	private static final Log log = LogFactory.getLog(WebhookService.class);
 
-	private static final String NOUN = "webhook";
+	static final String NOUN = "webhook";
 
 	private final WebhookRepository webhooks;
 
 	private final WebhookTenantsRepository webhookTenants;
 
+	private final WebhookDeletion deletion;
+
 	private final WorkflowsForTriggers workflows;
 
 	private final WriteLogText logText;
 
-	WebhookService(WebhookRepository webhooks, WebhookTenantsRepository webhookTenants, WorkflowsForTriggers workflows,
-			WriteLogText logText) {
+	WebhookService(WebhookRepository webhooks, WebhookTenantsRepository webhookTenants, WebhookDeletion deletion,
+			WorkflowsForTriggers workflows, WriteLogText logText) {
 		this.webhooks = webhooks;
 		this.webhookTenants = webhookTenants;
+		this.deletion = deletion;
 		this.workflows = workflows;
 		this.logText = logText;
 	}
@@ -61,16 +65,15 @@ class WebhookService {
 		// Before the webhook: a crash between the 2 writes must leave no webhook whose tenant a call cannot find.
 		String key = keepANewKey(sender.tenantId());
 		WebhookDocument webhook = new WebhookDocument(key, sender.tenantId().value(), workflowKey, fields.name(),
-				fields.enabled(), fields.callForm().text(), fields.parameters().stream().map(StoredParameter::of).toList(),
-				accessKey.hash());
+				fields.enabled(), fields.callForm().text(), StoredParameter.listOf(fields.parameters()), accessKey.hash());
 		// Again, directly before the write: the access can change after the first examination.
 		Optional<WorkflowForTrigger> workflow = workflows.find(sender, workflowKey, AccessLevel.EDIT);
 		if (workflow.isEmpty()) {
 			return new MakeResult.WorkflowNotFound();
 		}
 		webhooks.insert(webhook);
-		log.info(WriteLogText.ofAUser(username, "made", NOUN, Stream.of(key), Stream.of(workflowKey)));
-		return new MakeResult.Made(WebhookView.of(webhook, workflow.get()), accessKey);
+		logWrite(username, "made", key, workflowKey);
+		return new MakeResult.Made(new WebhookWithAccessKey(WebhookView.of(webhook, workflow.get()), accessKey));
 	}
 
 	private String keepANewKey(TenantId tenant) {
@@ -86,9 +89,64 @@ class WebhookService {
 
 	/// Empty for an unknown key and for no access to the workflow: the 2 cases must give the same response.
 	Optional<WebhookView> read(UserPrincipal reader, String key) {
+		return find(reader, key, AccessLevel.VIEW);
+	}
+
+	private Optional<WebhookView> find(UserPrincipal user, String key, AccessLevel needed) {
 		return webhooks.findByKey(key)
-			.flatMap(stored -> workflows.find(reader, stored.workflowKey(), AccessLevel.VIEW)
+			.flatMap(stored -> workflows.find(user, stored.workflowKey(), needed)
 				.map(workflow -> WebhookView.of(stored, workflow)));
+	}
+
+	/// The access comes before the fields, the same as for the make.
+	ChangeResult change(UserPrincipal sender, String key, Map<String, @Nullable Object> body) {
+		if (find(sender, key, AccessLevel.EDIT).isEmpty()) {
+			return new ChangeResult.NotFound();
+		}
+		ChangeFields fields = ChangeFields.examine(body);
+		if (!fields.errors().isEmpty()) {
+			return new ChangeResult.Invalid(fields.errors());
+		}
+		return write(sender, key, "changed",
+				found -> webhooks.change(key, fields).map(stored -> WebhookView.of(stored, found.workflow())))
+			.<ChangeResult>map(ChangeResult.Changed::new)
+			.orElseGet(ChangeResult.NotFound::new);
+	}
+
+	/// Empty for an unknown key and for no access to the workflow, the same as for the read.
+	Optional<WebhookWithAccessKey> replaceAccessKey(UserPrincipal sender, String key) {
+		if (find(sender, key, AccessLevel.EDIT).isEmpty()) {
+			return Optional.empty();
+		}
+		AccessKey accessKey = AccessKey.make();
+		return write(sender, key, "replaced the access key of",
+				found -> webhooks.replaceAccessKeyHash(key, accessKey.hash())
+					.map(stored -> new WebhookWithAccessKey(WebhookView.of(stored, found.workflow()), accessKey)));
+	}
+
+	/// False for an unknown key and for no access to the workflow: the 2 cases must give the same response.
+	boolean delete(UserPrincipal sender, String key) {
+		if (find(sender, key, AccessLevel.EDIT).isEmpty()) {
+			return false;
+		}
+		return write(sender, key, "deleted", found -> deletion.delete(key) ? Optional.of(found) : Optional.empty())
+			.isPresent();
+	}
+
+	/// Examines the sender again, directly before the write: the access can change after the first examination, and a
+	/// lock or a move to a new owner must hold.
+	private <T> Optional<T> write(UserPrincipal sender, String key, String done,
+			Function<WebhookView, Optional<T>> write) {
+		String username = logText.usernameOf(sender);
+		return find(sender, key, AccessLevel.EDIT).flatMap(found -> {
+			Optional<T> written = write.apply(found);
+			written.ifPresent(_ -> logWrite(username, done, key, found.workflow().key()));
+			return written;
+		});
+	}
+
+	private static void logWrite(String username, String done, String key, String workflowKey) {
+		log.info(WriteLogText.ofAUser(username, done, NOUN, Stream.of(key), Stream.of(workflowKey)));
 	}
 
 }

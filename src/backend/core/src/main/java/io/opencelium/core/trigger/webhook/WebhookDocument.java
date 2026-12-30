@@ -18,6 +18,18 @@ record WebhookDocument(@Id String id, String tenantId, String workflowKey, Strin
 
 	static final String ID = "_id";
 
+	static final String WORKFLOW_KEY = "workflowKey";
+
+	static final String NAME = "name";
+
+	static final String ENABLED = "enabled";
+
+	static final String CALL_FORM = "callForm";
+
+	static final String PARAMETERS = "parameters";
+
+	static final String ACCESS_KEY_HASH = "accessKeyHash";
+
 	/// A stored webhook that is older than the field `parameters` gives `null` for it.
 	WebhookDocument {
 		parameters = parameters == null ? List.of() : List.copyOf(parameters);
@@ -32,6 +44,13 @@ record WebhookDocument(@Id String id, String tenantId, String workflowKey, Strin
 		return parameters.stream().map(StoredParameter::toParameter).toList();
 	}
 
+	WebhookDocument changedTo(ChangeFields change) {
+		return new WebhookDocument(id, tenantId, workflowKey, change.name() == null ? name : change.name(),
+				change.enabled() == null ? enabled : change.enabled(),
+				change.callForm() == null ? callForm : change.callForm().text(),
+				change.parameters() == null ? parameters : StoredParameter.listOf(change.parameters()), accessKeyHash);
+	}
+
 	/// Without the name and the hash: a log line can show the text of a record.
 	@Override
 	public String toString() {
@@ -41,7 +60,11 @@ record WebhookDocument(@Id String id, String tenantId, String workflowKey, Strin
 
 	record StoredParameter(String in, String path, String type, boolean required) {
 
-		static StoredParameter of(ExpectedParameter parameter) {
+		static List<StoredParameter> listOf(List<ExpectedParameter> parameters) {
+			return parameters.stream().map(StoredParameter::of).toList();
+		}
+
+		private static StoredParameter of(ExpectedParameter parameter) {
 			return new StoredParameter(parameter.in().text(), parameter.path(), parameter.type().text(),
 					parameter.required());
 		}

@@ -61,9 +61,13 @@ class WebhookCallService {
 			Supplier<Optional<RunStartData>> startData) {
 		try {
 			// The read of the start data puts the body into the memory, so it must stay after the check of the access key.
+			if (webhooks.findForCall(key, accessKey, place).isEmpty()) {
+				return new CallResult.NotFound();
+			}
+			Optional<RunStartData> ofTheCall = startData.get();
+			// Again: a caller can hold back its body, and in the meantime the webhook can get a new access key or go off.
 			return webhooks.findForCall(key, accessKey, place)
-				.map(webhook -> startData.get()
-					.map(ofTheCall -> examineAndStart(webhook, ofTheCall))
+				.map(webhook -> ofTheCall.map(found -> examineAndStart(webhook, found))
 					.orElseGet(CallResult.BodyTooLarge::new))
 				.orElseGet(CallResult.NotFound::new);
 		}

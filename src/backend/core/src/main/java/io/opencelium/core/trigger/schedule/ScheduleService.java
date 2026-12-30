@@ -6,7 +6,6 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -29,16 +28,17 @@ import io.opencelium.core.monitoring.RunsOfASchedule;
 import io.opencelium.core.trigger.cron.CronRule;
 import io.opencelium.core.trigger.shared.FieldError;
 import io.opencelium.core.trigger.shared.FieldProblem;
+import io.opencelium.core.trigger.shared.MovedTriggers;
 import io.opencelium.core.trigger.shared.TriggerKey;
 import io.opencelium.core.trigger.shared.TriggerList;
 import io.opencelium.core.trigger.shared.WriteLogText;
-import io.opencelium.core.workflow.SchedulesOfWorkflows;
+import io.opencelium.core.workflow.TriggersOfWorkflows;
 import io.opencelium.core.workflow.WorkflowForTrigger;
 import io.opencelium.core.workflow.WorkflowsByKey;
 import io.opencelium.core.workflow.WorkflowsForTriggers;
 
 @Service
-class ScheduleService implements SchedulesOfWorkflows {
+class ScheduleService implements TriggersOfWorkflows {
 
 	static final int PREVIEWED_TIMES = 5;
 
@@ -252,21 +252,7 @@ class ScheduleService implements SchedulesOfWorkflows {
 
 	@Override
 	public void switchOff(Collection<String> workflowKeys) {
-		Map<String, String> switchedOff = new LinkedHashMap<>();
-		try {
-			schedules.findSwitchedOn(workflowKeys).forEach((key, workflowKey) -> {
-				if (schedules.switchOff(key)) {
-					switchedOff.put(key, workflowKey);
-				}
-			});
-		}
-		finally {
-			// Also after an error in a later write: the next try does not find the written schedules any more.
-			if (!switchedOff.isEmpty()) {
-				log.info(WriteLogText.of("The move to a new owner switched off", NOUN, switchedOff.keySet().stream(),
-						switchedOff.values().stream()));
-			}
-		}
+		MovedTriggers.switchOff(schedules.findSwitchedOn(workflowKeys), schedules::switchOff, NOUN, log);
 	}
 
 	@Override
