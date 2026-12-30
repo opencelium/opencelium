@@ -94,7 +94,7 @@ Core makes 1 job message with all data of a run and gives it to the engine 1 tim
 **Before a run**, core does these steps:
 
 1. It gets the trigger: a schedule, a webhook or an OpenCelium user. It writes the run record, and the run waits in the run queue until its turn.
-2. It examines the lock state of the sender ([workflows-run-limits spec](specs/workflows-run-limits/spec.md)). It also examines the lock state and the access levels of the owner of the workflow (decision 70). It also examines the required values of each connector and the workflow limit of each global variable (decisions 63, 64).
+2. It examines the lock state of the sender ([workflows-run-limits spec](specs/workflows-run-limits/spec.md)). It also examines the lock state and the access levels of the owner of the workflow (decision 70). It also examines the required values of each connector and the workflow limit of each global variable (decisions 63, 64). For a global variable in a value of a connector, it examines the access level of the connector owner ([connectors-variables spec](specs/connectors-variables/spec.md)).
 3. It gathers the data of the run, with the last saved version of the workflow.
 4. It makes a new key for the run and encrypts the secrets of the run with it.
 5. It gives the job message to the transport.
@@ -108,7 +108,7 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
 | Part | Source |
 |---|---|
 | The nodes and the order of the workflow | The last saved version at the turn of the run |
-| For each connector of the workflow: the URL, the time limit, the TLS certificate check, the effective proxy, the accepted addresses, the public items, the authentication steps and the secrets | The connector and its invoker |
+| For each connector of the workflow: the URL, the time limit, the TLS certificate check, the effective proxy, the accepted addresses, the public items, the authentication steps and the secrets. Core replaces each reference to a global variable with its value at the turn of the run. | The connector, its invoker and the global variables of the tenant |
 | For each `operation` node: the pagination and the error conditions | The invoker operation that the node names (decisions 39, 62) |
 | For the `request` nodes: the global proxy and the hosts without a proxy | The proxy settings |
 | The global variables that the workflow reads, each with its value at the turn of the run. A secret global variable also has its addresses. | The global variables of the tenant (decisions 64, 65) |
@@ -261,7 +261,7 @@ Example: `updateTicket_1` in round 3. The ticket of round 3 has the `id` 4711, a
 | Step | What occurs | In the example |
 |---|---|---|
 | 1. Fill the values | Each reference, each expression and each script gives its value. The node reports all incorrect fields together. A header with a secret global variable gets its value, or its error, in step 5. | `ticketId` = `4711`, `CI` = `9001` |
-| 2. Examine the address | The address of the filled URL must be an accepted address of the connector (decision 50). For a `request` node with a secret global variable, it must be an address of that global variable (decision 64). | `tickets.example.com` is accepted. |
+| 2. Examine the address | The address of the filled URL must be an accepted address of the connector (decision 50), and an address of each secret global variable of that connector. For a `request` node with a secret global variable, it must be an address of that global variable (decision 64). | `tickets.example.com` is accepted. |
 | 3. Wait for a free place | First the place of the connector, then the place of the run ([section 13](#13-the-threads-the-limits-and-the-memory)) | |
 | 4. Send the authentication steps | Only if a kept value is missing, and 1 time for 2 nodes at the same time (decision 53) | |
 | 5. Put in the secrets and send | A placeholder and a secret global variable become their value only here. | `POST https://tickets.example.com/tickets/4711/close` |
@@ -732,7 +732,7 @@ A planned stop of the application waits for the open requests and writes the jou
 - Core takes the tenant of an event from the run record, not from the event.
 - The keys of a tenant do not leave core (decision 14).
 - In the cloud mode, core limits the runs of each tenant at the same time. Thus 1 tenant cannot take each free place of the workers.
-- A run uses the access levels of the owner of the workflow on its connectors and its global variables (decision 70). Core examines them before the run, and a run does not start for a locked owner or for a locked sender. The engine examines the place and the address of each secret before a request (decision 64).
+- A run uses the access levels of the owner of the workflow on its connectors and on the global variables of its nodes. For a global variable in a value of a connector, the access level of the connector owner counts (decision 70). Core examines them before the run, and a run does not start for a locked owner or for a locked sender. The engine examines the place and the address of each secret before a request (decision 64).
 
 ## 17. Open decisions
 
