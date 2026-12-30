@@ -108,7 +108,7 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
 | Part | Source |
 |---|---|
 | The nodes and the order of the workflow | The last saved version at the turn of the run |
-| For each connector of the workflow: the URL, the time limit, the TLS certificate check, the effective proxy, the accepted addresses, the public items, the authentication steps and the secrets. Core replaces each reference to a global variable with its value at the turn of the run. For a connector with secret global variables, core gives only the accepted addresses that each of them also has. | The connector, its invoker and the global variables of the tenant |
+| For each connector of the workflow: the URL, the time limit, the TLS certificate check, the effective proxy, the accepted addresses, the public items, the authentication steps, the limits, the refusal rules and the secrets. Core replaces each reference to a global variable with its value at the turn of the run. For a connector with secret global variables, core gives only the accepted addresses that each of them also has. | The connector, its invoker and the global variables of the tenant |
 | For each `operation` node: the pagination and the error conditions | The invoker operation that the node names (decisions 39, 62) |
 | For the `request` nodes: the global proxy and the hosts without a proxy | The proxy settings |
 | The global variables that the workflow reads, each with its value at the turn of the run. A secret global variable also has its addresses. | The global variables of the tenant (decisions 64, 65) |
@@ -238,7 +238,7 @@ The flow makes no graph. A save refuses a reference to a node that is not earlie
 
 1. No new node, no new round and no new script starts.
 2. The engine sends no new request. A request that waits for a free place does not go out. The same applies to the next page of a list, to the next request of a divided list, to the next try of a failed request and to the request after an authentication step.
-3. An open calculation, its wait for memory and the wait before a next try end. The wait of a next try for a free place ends too.
+3. An open calculation, its wait for memory, the wait before a next try and the wait for a connector end. The wait of a next try for a free place ends too.
 4. An open request can end. If the engine stops a `POST` request, nobody knows if the other system received it. An open script can end too.
 5. The run gets the state `failed` or `stopped`. When the procedure prevents nothing, the run keeps the state of its usual end.
 
@@ -272,6 +272,8 @@ Example: `updateTicket_1` in round 3. The ticket of round 3 has the `id` 4711, a
 | 6. Read the response | The status code, then the error conditions of the invoker operation | `200`, and no error condition applies |
 | 7. Read the other pages | Only for an operation with pagination. Steps 4 to 6 apply to each page. The result is 1 response (decisions 39, 76). | |
 | 8. Give the result | The execution data keeps the values that later nodes read. The engine makes a report. | |
+
+**The wait for a connector.** Before each request of an `operation` node, also a page and an authentication step, the engine waits for the pace of its connector. It also waits for the end of a wait after a refusal ([spec of the limits of a connector](specs/connectors-limits/spec.md)).
 
 **The next try.** A node with `retry` can send a failed request again after a wait ([spec of the repeat](specs/workflows-run-retry/spec.md)). The next try does steps 3 to 6 again, for 1 page only. Steps 1 and 2 occur 1 time, so each try has the same values. The engine puts the secrets in again at each try, and it keeps none of them during the wait. The kept values of the authentication steps stay, also the ones of an earlier try (decision 76).
 
@@ -668,14 +670,15 @@ The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of 
 
 - Java does not take a virtual thread away from a calculation. Thus a calculation on a virtual thread gives the processor to the next thread, approximately each millisecond. It parks its thread for 1 nanosecond, and then it yields. A yield alone is not sufficient: when all processors are busy, the other threads continue to wait. A park alone is not sufficient: when there are more long calculations than processors, a new thread does not start.
 - Work that only calculates for a long time goes to the pool of platform threads.
-- The engine starts the branches, waits for all of them, and gives them 1 shared stop sign. Each branch reads the sign before it starts a node. The sign also compares the longest run time of the run with the clock. The stop procedure interrupts only a calculation and the wait before a next try, not an open request ([section 4](#4-the-flow)). Nothing wakes a thread at the end of the longest run time. Thus a wait before a next try is not longer than the time that is left for the run.
+- The engine starts the branches, waits for all of them, and gives them 1 shared stop sign. Each branch reads the sign before it starts a node. The sign also compares the longest run time of the run with the clock. The stop procedure interrupts only a calculation, the wait before a next try and the wait for a connector, not an open request ([section 4](#4-the-flow)). Nothing wakes a thread at the end of the longest run time. Thus a wait before a next try and a wait for a connector are not longer than the time that is left for the run.
 
 **The limits.** A limit of the load is a setting or a field of the workflow. The limits of the form of a value are fixed, for example the levels of a body (decision 69).
 
 | Limit | Set by | Effect at the limit |
 |---|---|---|
 | The rounds of 1 LOOP at the same time (`concurrency`) | The OpenCelium user, in the LOOP | The next round waits. |
-| The requests to 1 external system at the same time | The OpenCelium user, in the connector | The node waits. |
+| The open requests of 1 connector at the same time | The OpenCelium user, in the connector | The node waits. |
+| The requests of 1 connector in a period (`pace`) | The OpenCelium user, in the connector | The node waits. |
 | The requests of 1 run at the same time | The installation admin | The node waits. |
 | The runs of 1 process at the same time | The installation admin, for core. For a worker: an [open decision](#17-open-decisions). | The run has the state `waiting`. |
 | The time limit of a request | The OpenCelium user, in the connector. A node can have its own time limit. | The request fails. |
@@ -685,8 +688,9 @@ The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of 
 | All data that 1 run keeps | The installation admin | The run fails. |
 
 - A node first waits for the place of the connector and then for the place of the run. In the other order, the requests to 1 slow system hold the places of the run.
-- A node that waits before a next try has no open request, so it gives its places back. After the wait, it waits for a free place again.
+- A node that waits before a next try or for a connector has no open request, so it gives its places back. After the wait, it waits for a free place again.
 - The time limit of a request starts when the engine sends it, not in the queue. The report shows the time in the queue.
+- When an external system refuses a request because it gets too many, each request of that connector waits ([spec of the limits of a connector](specs/connectors-limits/spec.md)).
 - A changed limit applies to a new run only.
 - Each process counts only its own requests. With 3 workers, a connector limit of 5 permits 15 requests.
 
@@ -736,7 +740,7 @@ A planned stop of the application waits for the open requests and writes the jou
 
 ## 16. The tenants and the secrets
 
-- The tenant ID comes only from the job message. The engine uses it as a label for its folders and its reports (decision 74).
+- The tenant ID comes only from the job message. The engine uses it for its folders, its reports and the limits of its connectors (decision 74).
 - The key of the run encrypts the secrets, the kept values and the buffer file of 1 run. The engine keeps its plaintext in memory only. The `job` file holds it in encrypted form until the end of the run.
 - Core signs each job message with the private key of its own key pair, and the engine examines the signature with the public key of core (decision 77).
 - 1 building block of the engine does all cryptography with key material (decision 73). It opens a job message, decrypts a secret for a request and encrypts the working files.

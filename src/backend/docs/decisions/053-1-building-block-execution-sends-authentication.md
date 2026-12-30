@@ -9,7 +9,7 @@
 - **The values.** The request client gives the text that the path of each step reference finds in the response of its step (decision 37). The Request Builder replaces the placeholder of a step item with that text, and it makes the value of each computed item. No body leaves the request client.
 - **The addresses.** Before the first request, the Request Builder compares the address of each request with the accepted addresses, with the public values only (decision 50). When 1 address is not an accepted address, the block sends no request. Before each request, the Request Builder also examines the address of the final URL (decision 49).
 - **The secrets.** The block asks for a kept value only after the first comparison. Core decrypts a secret only then (decisions 13, 49).
-- **The limits.** Each authentication step has the limits and the proxy of its connector (decisions 49, 52).
+- **The limits.** Each authentication step has the time limit, the TLS certificate check and the proxy of its connector (decisions 49, 52).
 - **The contract.** The package `common.connector` holds the contract of the kept values, with 2 operations. The first operation gives the valid kept values of 1 connector. For a missing kept value, it sends the authentication steps through the block and keeps the new values. The second operation ends the connector session.
 - **The implementation.** The connector feature of core implements the contract (decision 54). The block gets the implementation with each call, so a worker starts without one.
 - **1 core instance.** In 1 core instance, 2 requests of a connector do not send the same authentication step at the same time. The second request waits and uses the new kept value. 2 core instances can each send the authentication steps.
