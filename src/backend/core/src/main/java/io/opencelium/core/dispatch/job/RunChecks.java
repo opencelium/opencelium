@@ -121,6 +121,7 @@ class RunChecks {
 				case RunConnector.ValuesMissing connector -> errors.add(new RunError(VALUES_MISSING,
 						VALUES_MISSING_MESSAGE, use.alias(), use.path(),
 						connector.cutTo(freeItemNameCharacters(errors)).missing()));
+				case RunConnector.GlobalVariableNotUsable _ -> throw new UnsupportedOperationException();
 				case RunConnector.Usable _, RunConnector.AboveLimit _ -> {
 					// No error at the node: the limit gives 1 error for the full run.
 				}

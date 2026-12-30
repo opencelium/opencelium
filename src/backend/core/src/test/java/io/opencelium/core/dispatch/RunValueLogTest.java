@@ -25,12 +25,16 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import tools.jackson.databind.node.ObjectNode;
 
+import io.opencelium.core.testsupport.ConnectorRequests;
+import io.opencelium.core.testsupport.GlobalVariableRequests;
+import io.opencelium.core.testsupport.InvokerRequests;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.RunRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
+import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -38,6 +42,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
@@ -50,7 +55,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * system answers with a title in the body and with a trace ID in a header. The second node sends the title in the query, in
  * a header and in the body, and the trace ID in the body. This is true when the run is completed, when the external system
  * refuses the second request and repeats the values in its answer, when a value is incorrect in the second node, when the
- * condition of an IF has the title as its result, and when the title is in an element of the list of a LOOP.
+ * condition of an IF has the title as its result, when the title is in an element of the list of a LOOP, and when it is
+ * the value of a global variable in a connector.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -199,6 +205,36 @@ class RunValueLogTest {
 		assertThat(run).as("the run record").containsEntry("state", "failed");
 		assertThat(codesOf(run)).containsExactly("wrong-result");
 		assertNoValueIn(run, output);
+	}
+
+	@Test
+	void theRunRecordAndTheLogHoldNoValueOfAGlobalVariableWhenAConnectorHasAReferenceToIt(CapturedOutput output) {
+		external.server().stubFor(get(urlPathEqualTo(TICKETS)).willReturn(aResponse().withStatus(404)));
+
+		Map<String, Object> run = runTheWorkflow(Map.of("getTickets_1", """
+				{ "type": "operation", "connector": "%s", "method": "GET", "url": "{url}/tickets",
+				  "request": { "header": { "X-Api-Key": "{apiKey}", "X-Title": "{team}" } } }
+				""".formatted(makeAConnectorWithAReferenceToTheTitle())));
+
+		assertThat(codesOf(run)).containsExactly("status-code");
+		external.server().verify(1, getRequestedFor(urlPathEqualTo(TICKETS)).withHeader("X-Title", equalTo(title))
+			.withHeader("X-Api-Key", equalTo(apiKey)));
+		assertNoValueIn(run, output);
+	}
+
+	private String makeAConnectorWithAReferenceToTheTitle() {
+		String sessionJwt = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		String variable = GlobalVariableRequests.aName();
+		GlobalVariableRequests.keyOf(GlobalVariableRequests.make(mvc, sessionJwt,
+				GlobalVariableRequests.body(variable, "\"" + title + "\"").toString()));
+		String invoker = InvokerRequests.keysOf(InvokerRequests.upload(mvc, sessionJwt,
+				InvokerRequests.xmlFile("status-desk.xml",
+						InvokerFiles.statusDesk("{url}/status", true, "<item name=\"team\" access=\"public\"/>"))))
+			.getFirst();
+		return ConnectorRequests.keyOf(ConnectorRequests.make(mvc, sessionJwt,
+				ConnectorRequests.body("Desk", invoker,
+						Map.of("url", external.url(), "apiKey", apiKey, "team", "{#global." + variable + "}"))
+					.toString()));
 	}
 
 	private void answerWith2Tickets() {

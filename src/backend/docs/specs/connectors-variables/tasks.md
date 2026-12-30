@@ -27,7 +27,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The test server gets the requests of steps 2 and 3. Step 4 gives 409 with `new-address`.
 - **Size:** approximately 350 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): refuse the delete of a global variable in a connector
 - **Criteria:** CGV-09
