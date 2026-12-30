@@ -26,7 +26,7 @@ When a task is done, its PR replaces the task with its done stub.
   4. The first and the last call give 200. The other calls give 400, and `errors` names `body.$.ticket.id`.
 - **Size:** approximately 350 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(core): change and delete webhooks
 - **Criteria:** WWH-02, WWH-03

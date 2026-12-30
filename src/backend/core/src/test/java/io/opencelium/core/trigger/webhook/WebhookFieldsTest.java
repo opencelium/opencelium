@@ -28,7 +28,7 @@ class WebhookFieldsTest {
 
 		WebhookFields fields = WebhookFields.examine(body);
 
-		assertThat(fields).isEqualTo(new WebhookFields("4d1e90", "Ticket system", enabled, expected, List.of()));
+		assertGives(fields, enabled, expected);
 	}
 
 	static Stream<Arguments> correctValues() {
@@ -40,10 +40,10 @@ class WebhookFieldsTest {
 	void examineGivesTheDefaultsWhenTheBodyDoesNotHaveTheOptionalFields() {
 		Map<String, @Nullable Object> withNull = with("enabled", null);
 		withNull.put("callForm", null);
-		WebhookFields expected = new WebhookFields("4d1e90", "Ticket system", true, CallForm.LINK_AND_KEY, List.of());
+		withNull.put("parameters", null);
 
-		assertThat(WebhookFields.examine(necessaryFields())).as("without the 2 fields").isEqualTo(expected);
-		assertThat(WebhookFields.examine(withNull)).as("with a JSON null").isEqualTo(expected);
+		assertGives(WebhookFields.examine(necessaryFields()), true, CallForm.LINK_AND_KEY);
+		assertGives(WebhookFields.examine(withNull), true, CallForm.LINK_AND_KEY);
 	}
 
 	@Test
@@ -102,11 +102,27 @@ class WebhookFieldsTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "colour", "parameters", "key", "accessKey", "callPath", "callform" })
+	@ValueSource(strings = { "colour", "parameter", "key", "accessKey", "callPath", "callform" })
 	void examineNamesTheFieldWhenAMakeHasNoSuchField(String field) {
 		WebhookFields fields = WebhookFields.examine(with(field, List.of()));
 
 		assertThat(fields.errors()).containsExactly(new FieldError(field, FieldProblem.UNKNOWN_FIELD));
+	}
+
+	@Test
+	void examineNamesNoFieldWhenTheParametersAreCorrect() {
+		WebhookFields fields = WebhookFields.examine(
+				with("parameters", List.of(Map.of("in", "body", "path", "$.ticket.id", "type", "number"))));
+
+		assertThat(fields.errors()).isEmpty();
+	}
+
+	@Test
+	void examineNamesTheFieldOfTheParameterWhenItIsIncorrect() {
+		WebhookFields fields = WebhookFields.examine(
+				with("parameters", List.of(Map.of("in", "header", "path", "$.ticket.id", "type", "number"))));
+
+		assertThat(fields.errors()).containsExactly(new FieldError("parameters[0].in", FieldProblem.WRONG_FORM));
 	}
 
 	@Test
@@ -121,6 +137,13 @@ class WebhookFieldsTest {
 
 		assertThat(fields.errors()).extracting(FieldError::field)
 			.containsExactlyInAnyOrder("workflow", "name", "enabled", "callForm", "colour");
+	}
+
+	private static void assertGives(WebhookFields fields, boolean enabled, CallForm callForm) {
+		assertThat(fields.errors()).as("errors").isEmpty();
+		assertThat(fields).extracting(WebhookFields::workflow, WebhookFields::name, WebhookFields::enabled,
+				WebhookFields::callForm)
+			.containsExactly("4d1e90", "Ticket system", enabled, callForm);
 	}
 
 	private static Map<String, @Nullable Object> with(String field, @Nullable Object value) {

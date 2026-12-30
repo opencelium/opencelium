@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.tenant.TenantId;
@@ -30,10 +31,16 @@ class WebhookCallService {
 
 	private final TenantRunner tenants;
 
+	@Autowired
 	WebhookCallService(CalledWebhookService webhooks, RunStartsForWebhooks starts, TenantRunner tenants) {
 		this.webhooks = webhooks;
 		this.starts = starts;
 		this.tenants = tenants;
+	}
+
+	WebhookCallService(CalledWebhookService webhooks, RunStartsForWebhooks starts, TenantRunner tenants,
+			ParameterCheck parameters) {
+		this(webhooks, starts, tenants);
 	}
 
 	/// The supplier gives no start data when the body is above its limit.
