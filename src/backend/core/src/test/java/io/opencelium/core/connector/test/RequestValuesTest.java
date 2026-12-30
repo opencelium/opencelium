@@ -32,11 +32,11 @@ class RequestValuesTest {
 			.stream()
 			.map(name -> new ConfigItem(name, "public", null, null, null, null))
 			.toList();
-		ConnectorForTest connector = new ConnectorForTest("connector-1", "invoker-1", 30, true,
-				new StoredValues(texts, Set.of()), Set.of(), 1, Map::of, ConnectorProxy.INHERIT, () -> null);
+		ConnectorForTest connector = new ConnectorForTest("connector-1", "anna", "invoker-1", 30, true,
+				new StoredValues(texts, Set.of()), Set.of(), Set.of(), 1, Map::of, ConnectorProxy.INHERIT, () -> null);
 
 		RequestValues values = assertTimeoutPreemptively(Duration.ofSeconds(5),
-				() -> RequestValues.of(config, connector));
+				() -> RequestValues.of(config, texts, connector));
 
 		assertThat(values.publicValues()).as("the public values").isEqualTo(texts);
 	}

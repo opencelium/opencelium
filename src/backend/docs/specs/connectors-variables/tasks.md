@@ -12,22 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** CGV-02 for a default value. **Status:** done
 
 ## Task 2: feat(core): send the value of a global variable in a connector
-- **Criteria:** CGV-01, CGV-05, CGV-06. The tests with a secret global variable are in task 5.
-- **Read:** plan: Interfaces and contracts (the endpoints, the published types, the fill), Test strategy, Risks; engine document: 2, 15; architecture: 3.4, decisions 41, 49, 50, 65, 69, 70, 73
-- **Function:** A connector test and a run send the value of the global variable, also for an OpenCelium user without access to it. They stop with an error when the connector owner cannot use the global variable. Before task 4, the read keeps the old test result after a new value. The PR corrects architecture section 3.4 and these closed specs:
-  - connectors-test: the table of the 409 codes, for `global-variable-not-usable`
-  - workflows-run-start: the row and the message of `global-variable-not-usable`, and the risk of a run record
-  - workflows-run: "Out of scope"
-- **Tests:** `FilledConnectorTest`, `RunConnectorTest`, `RunChecksTest` (unit); `ConnectorTestReferenceIntegrationTest`, `ConnectorTestReferenceOwnerIntegrationTest`, `RunConnectorReferenceIntegrationTest`, `RunConnectorReferenceLimitIntegrationTest`, `RunValueLogTest` (full application)
-- **Hand test:**
-  1. Set `deskUrl` to the URL of a test server, and make a connector with `{#global.deskUrl}/api`.
-  2. Run the connector test, and start a workflow with the connector.
-  3. Give a second OpenCelium user `execute` on only the connector. That user runs the connector test.
-  4. Set `deskUrl` to a different port, and run the connector test again.
-  5. The test server gets the requests of steps 2 and 3. Step 4 gives 409 with `new-address`.
-- **Size:** approximately 350 lines
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** CGV-01, CGV-05, CGV-06. **Status:** done
 
 ## Task 3: feat(core): refuse the delete of a global variable in a connector
 - **Criteria:** CGV-09

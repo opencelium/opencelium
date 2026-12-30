@@ -43,10 +43,11 @@ The names are assumptions (assumption). The workflows-run spec gives the other v
 | `owner-locked` | The owner of the workflow is locked, has the delete mark (decision 60) or does not exist. A lock must also stop the workflows of a stolen account. | None |
 | `connector-not-usable` | The connector of a node is unknown, or the owner has no `execute` on it. | `alias`, `path` |
 | `values-missing` | A required item of a connector has no value. | `alias`, `path`, `missing` |
-| `global-variable-not-usable` | A global variable is unknown, the owner has no `execute` on it, or its workflow limit does not contain the workflow. | `alias`, `path` |
+| `global-variable-not-usable` | A global variable is unknown, the owner has no `execute` on it, or its workflow limit does not contain the workflow. Also: a value of a connector breaks a rule of a reference (connectors-variables spec). | `alias`, `path` |
 
 - `execute` on a connector is sufficient, without an access level on its invoker, as for a connector test.
 - A connector that is not usable gives only `connector-not-usable` for its node, not `values-missing` (assumption). Thus the run record does not show the items of a connector that the owner cannot use.
+- For a global variable in a connector, `global-variable-not-usable` also names the item in its `message`. The `path` is then the path of the connector in the node. The access level of the connector owner counts, not the one of the workflow owner. Above the limit of the item names, the `message` does not have the item (assumption). For an incorrect reference, it does not have the name of the global variable (connectors-variables spec).
 - The `message` of `global-variable-not-usable` has the name of the global variable, and it is the same for each cause. 2 such names in 1 text give 2 errors. If the keys in the `path` have more than 5,000 characters together, the `path` is the path of the node (assumption). After 10,000,000 characters in the paths of a workflow, each later text also gets the path of its node.
 - The sender needs no access level on these resources.
 - A locked owner who is also the sender gets `sender-locked` and `owner-locked` (assumption).
@@ -106,7 +107,7 @@ Core does not start a failed run again.
 - A lock stops each workflow of that OpenCelium user, until an admin removes the lock or deletes the OpenCelium user (users-delete spec).
 - An owner with role mapping keeps the stored role `ADMIN` until its next login (decision 59). Only a lock or a delete stops its runs.
 - A removed tenant admin can read run records until the session JWT expires (decision 56).
-- An OpenCelium user with `view` sees in a run record which connectors and global variables the owner cannot use. `values-missing` also shows the names of required items, without access to the connector or its invoker (decisions 41, 44).
+- An OpenCelium user with `view` sees in a run record which connectors and global variables the owner cannot use. The 2 errors for the values of a connector also show the names of items, and `global-variable-not-usable` shows the name of the global variable. The OpenCelium user sees them without access to the connector or its invoker (decisions 41, 44).
 - A run record keeps the username of the sender after the delete of that OpenCelium user.
 - A change of a secret at the same time as a turn can delete the secret that core must read. Then the run fails with `data-not-readable`, and the next run uses the new secret (assumption).
 

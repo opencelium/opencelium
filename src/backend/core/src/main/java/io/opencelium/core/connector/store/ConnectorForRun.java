@@ -9,8 +9,8 @@ import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.connector.shared.ConnectorProxy;
 import io.opencelium.core.connector.values.StoredValues;
 
-public record ConnectorForRun(String key, int timeoutSeconds, boolean tlsCertificateCheck, StoredValues values,
-		List<String> addresses, ConnectorProxy proxy, Map<String, SecretReference> secrets,
+public record ConnectorForRun(String key, String owner, int timeoutSeconds, boolean tlsCertificateCheck,
+		StoredValues values, List<String> addresses, ConnectorProxy proxy, Map<String, SecretReference> secrets,
 		SecretReference proxyPassword) {
 
 	public ConnectorForRun {

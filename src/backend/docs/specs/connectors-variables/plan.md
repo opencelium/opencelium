@@ -47,7 +47,7 @@ The OpenAPI text of `acceptAddresses` says that it accepts less than the same fi
 
 - `variables::connectors`:
   - The read for the sender of a make or a change (CGV-02). For each name, it gives 1 of 3 answers: not usable, a text, or a secret reference with its addresses. The first answer has no reason. A usable answer has its value ID.
-  - The read for the connector owner at a use, with the same answers (CGV-05). It uses the stored roles of that owner, as the check of a run does.
+  - The read for the connector owners at a use, with their stored roles (CGV-05). For a run, a text above the data limit gets a fourth answer.
   - The value IDs of names, without an access level. Only the read and the list of the connectors use it, and no response shows a value ID.
   - The contract for "in use": the connectors with a name that the sender can read, and the number of the others.
   - The contract for a new value: it gets the old text, the new text and `acceptAddresses`. It accepts the addresses, and it gives the connectors that wait.

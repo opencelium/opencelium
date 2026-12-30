@@ -94,6 +94,29 @@ class FilledConnectorTest {
 		assertThat(fill(withOneTooMany)).isEqualTo(new FilledConnector.Refused("label", "port"));
 	}
 
+	/// The item was public when the connector got the text. No request uses the text of a private item.
+	@Test
+	void ofIgnoresTheTextOfAnItemThatIsPrivateNowWhenItHasAReferenceToAnUnusableGlobalVariable() {
+		List<InvokerItem> items = List.of(new InvokerItem("url", ItemAccess.PUBLIC, true, null),
+				new InvokerItem("label", ItemAccess.PRIVATE, false, null));
+
+		assertThat(publicValuesOf(
+				FilledConnector.of(items, Map.of("url", "https://{#global.host}", "label", "{#global.gone}"), ANSWERS)))
+			.isEqualTo(Map.of("url", "https://desk.example.org"));
+	}
+
+	/// The 2 values have 16 and 4 characters.
+	@Test
+	void ofGivesNoValueAboveTheLimitAndStillNamesABrokenReferenceAfterIt() {
+		Map<String, String> texts = Map.of("url", "{#global.host}", "label", "{#global.port}");
+		Map<String, String> withABrokenReference = Map.of("url", "{#global.host}", "label", "{#global.gone}");
+
+		assertThat(publicValuesOf(FilledConnector.of(ITEMS, texts, ANSWERS, 20))).hasSize(2);
+		assertThat(FilledConnector.of(ITEMS, texts, ANSWERS, 19)).isEqualTo(new FilledConnector.AboveLimit());
+		assertThat(FilledConnector.of(ITEMS, withABrokenReference, ANSWERS, -1))
+			.isEqualTo(new FilledConnector.Refused("label", "gone"));
+	}
+
 	/// The value of a global variable can be private, and a log line can show the text of a record.
 	@Test
 	void toStringShowsNoValueWhenAConnectorIsFilled() {

@@ -2,6 +2,8 @@ package io.opencelium.core.connector.test;
 
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.core.connector.shared.TestResult;
 
 sealed interface TestRunResult {
@@ -19,6 +21,11 @@ sealed interface TestRunResult {
 	}
 
 	record NoTestOperation() implements TestRunResult {
+
+	}
+
+	/** {@code name} is {@code null} for an incorrect reference, which has no correct name. */
+	record GlobalVariableNotUsable(String item, @Nullable String name) implements TestRunResult {
 
 	}
 

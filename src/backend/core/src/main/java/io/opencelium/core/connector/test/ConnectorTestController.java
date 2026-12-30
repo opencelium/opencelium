@@ -37,8 +37,10 @@ class ConnectorTestController {
 	@InUserLine
 	@Operation(summary = "Test a connector",
 			description = "Sends the test operation of the invoker with the values of the connector, without a body"
-					+ " and without the header If-Match. Before it, core sends each authentication step of the invoker"
-					+ " that the test operation needs, in the order of the step references, and gives the values of their"
+					+ " and without the header If-Match. Core replaces each reference to a global variable with its"
+					+ " value. For this, the access level of the connector owner on the global variable counts, not the"
+					+ " one of the sender. Before the test operation, core sends each authentication step of the"
+					+ " invoker that it needs, in the order of the step references, and gives the values of their"
 					+ " step items to the test operation. A step item with a lifetime keeps its value as the connector"
 					+ " session until the end of the lifetime, which the read shows in the field session: a later test of"
 					+ " an OpenCelium user with the access level execute uses the kept value and sends no step for it."
@@ -58,9 +60,12 @@ class ConnectorTestController {
 			+ " OpenCelium user has no access level on it.")
 	@ApiResponse(responseCode = "409", description = "The test gives no result, and core keeps the stored"
 			+ " result. With each code except no-address, core sends no request. no-test-operation: the invoker has"
-			+ " no test operation. values-missing: a required item has no value; the field missing names each such"
-			+ " item. no-address: the URL of a request of the test, of the test operation or of a needed"
-			+ " authentication step, has no address. Core does not send this request, but it can have sent other"
+			+ " no test operation. global-variable-not-usable: a value of the connector has a reference to a global"
+			+ " variable that the connector owner cannot use, or that breaks another rule of a reference; the field"
+			+ " detail names the item and, except for an incorrect reference, the global variable. values-missing: a"
+			+ " required item has no value; the field missing names each such item. no-address: the URL of a request of"
+			+ " the test, of the test operation or of a needed authentication step, has no address. Core does not send"
+			+ " this request, but it can have sent other"
 			+ " requests of the test before, because a protected value or the value of a step can change the address"
 			+ " of a later request. new-address: the address of a request of the test is not an accepted address;"
 			+ " the field address gives it.")
@@ -75,6 +80,8 @@ class ConnectorTestController {
 				.ok(ConnectorTestResponse.of(tested.result(), tested.steps()));
 			case TestRunResult.NotFound _ -> ConnectorError.CONNECTOR_NOT_FOUND.response();
 			case TestRunResult.NoTestOperation _ -> ConnectorError.NO_TEST_OPERATION.response();
+			case TestRunResult.GlobalVariableNotUsable(String item, String name) ->
+				ConnectorError.GLOBAL_VARIABLE_NOT_USABLE.responseWithGlobalVariable(item, name);
 			case TestRunResult.ValuesMissing missing -> ConnectorError.VALUES_MISSING
 				.responseWithMissing(missing.items());
 			case TestRunResult.NoAddress _ -> ConnectorError.NO_ADDRESS.response();

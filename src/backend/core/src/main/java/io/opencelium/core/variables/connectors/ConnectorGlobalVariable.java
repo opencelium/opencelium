@@ -21,6 +21,12 @@ public sealed interface ConnectorGlobalVariable {
 
 	}
 
+	/// The caller had no more memory for the text of a global variable that the connector can use.
+	@NamedInterface(name = "connectors", propagate = false)
+	record AboveLimit() implements ConnectorGlobalVariable {
+
+	}
+
 	/// 1 answer without a reason: the error of a connector must not show that a global variable without access exists.
 	@NamedInterface(name = "connectors", propagate = false)
 	record NotUsable() implements ConnectorGlobalVariable {

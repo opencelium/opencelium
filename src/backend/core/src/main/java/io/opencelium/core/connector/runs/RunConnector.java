@@ -62,7 +62,7 @@ public sealed interface RunConnector {
 	record GlobalVariableNotUsable(@Nullable String item, @Nullable String name) implements RunConnector {
 
 		public GlobalVariableNotUsable cutTo(int maxCharacters) {
-			throw new UnsupportedOperationException();
+			return item == null || item.length() <= maxCharacters ? this : new GlobalVariableNotUsable(null, name);
 		}
 
 	}

@@ -182,7 +182,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 - The run log, the masking, the live view and the list of the runs.
 - The start by a schedule or by a webhook, the released version, and the execution quota.
 - The workers and the broker.
-- A global variable in a connector, and the change of a global variable by a run.
+- The change of a global variable by a run.
 
 ## Decisions that apply
 Decisions 3, 4, 7, 15, 19, 23, 39, 41, 53, 56, 60, 61, 62, 64, 68, 69, 70, 71, 72, 73, 74, 75 and 76.

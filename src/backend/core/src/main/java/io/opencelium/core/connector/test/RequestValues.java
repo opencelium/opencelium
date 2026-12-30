@@ -19,20 +19,13 @@ record RequestValues(List<ConfigItem> config, Map<String, String> publicValues,
 		publicValues = Collections.unmodifiableMap(new HashMap<>(publicValues));
 	}
 
-	static RequestValues of(List<ConfigItem> config, ConnectorForTest connector) {
+	/** {@code publicValues} has the values of the global variables in place of their references. */
+	static RequestValues of(List<ConfigItem> config, Map<String, String> publicValues, ConnectorForTest connector) {
 		Map<String, String> texts = connector.values().texts();
-		Map<String, String> publicValues = new HashMap<>();
 		Map<String, String> storedProtected = new HashMap<>();
 		for (ConfigItem item : config) {
-			String text = texts.get(item.name());
-			if (text == null) {
-				continue;
-			}
-			if (ItemAccess.PUBLIC.text().equals(item.access())) {
-				publicValues.put(item.name(), text);
-			}
-			else if (ItemAccess.PROTECTED.text().equals(item.access())) {
-				storedProtected.put(item.name(), text);
+			if (texts.containsKey(item.name()) && ItemAccess.PROTECTED.text().equals(item.access())) {
+				storedProtected.put(item.name(), texts.get(item.name()));
 			}
 		}
 		return new RequestValues(config, publicValues, () -> {

@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -287,8 +288,12 @@ public final class ConnectorService implements SharedResource {
 	}
 
 	public Map<String, String> invokerKeysForRun(RunOwner owner, Collection<String> keys) {
-		return connectors.findInvokerKeysByAccess(keys,
-				rule -> owner.levelOf(rule).filter(level -> level.contains(AccessLevel.EXECUTE)).isPresent());
+		return connectors.findInvokerKeysByAccess(keys, usableBy(owner));
+	}
+
+	/** By the owner of the connector, whose access level on a global variable counts. */
+	public Map<String, Set<String>> globalVariablesForRun(RunOwner owner, Collection<String> keys) {
+		return connectors.findGlobalVariablesByAccess(keys, usableBy(owner));
 	}
 
 	/**
@@ -297,6 +302,10 @@ public final class ConnectorService implements SharedResource {
 	 */
 	public void forEachForRun(Collection<String> keys, Consumer<ConnectorForRun> action) {
 		connectors.forEachRunFields(keys, fields -> action.accept(forRun(fields)));
+	}
+
+	private static Predicate<AccessRule> usableBy(RunOwner owner) {
+		return rule -> owner.levelOf(rule).filter(level -> level.contains(AccessLevel.EXECUTE)).isPresent();
 	}
 
 	private static List<String> sessionSecretIdsOf(ConnectorDocument stored) {
@@ -429,9 +438,10 @@ public final class ConnectorService implements SharedResource {
 		String proxyPasswordId = storedProxySecretId(stored);
 		// Not Set.copyOf: it is very slow with many hosts of 1 hash code, which an OpenCelium user can choose.
 		Set<String> addresses = new HashSet<>(stored.addresses());
-		return new ConnectorForTest(stored.id(), stored.invoker(), stored.timeoutSeconds(),
-				stored.tlsCertificateCheck(), storedValuesOf(stored.values()), addresses, stored.revision(),
-				() -> SecretReads.texts(secrets, tenant, secretIdsByItem), ConnectorDocument.proxyOf(stored.proxy()),
+		return new ConnectorForTest(stored.id(), stored.owner(), stored.invoker(), stored.timeoutSeconds(),
+				stored.tlsCertificateCheck(), storedValuesOf(stored.values()), Set.copyOf(stored.globalVariables()),
+				addresses, stored.revision(), () -> SecretReads.texts(secrets, tenant, secretIdsByItem),
+				ConnectorDocument.proxyOf(stored.proxy()),
 				() -> proxyPasswordId == null ? null : secrets.read(new SecretReference(tenant, proxyPasswordId)));
 	}
 
@@ -443,7 +453,7 @@ public final class ConnectorService implements SharedResource {
 		StoredProxy proxy = StoredProxy.of(fields);
 		SecretReference proxyPassword = proxy == null || proxy.passwordSecretId() == null ? null
 				: new SecretReference(tenant, proxy.passwordSecretId());
-		return new ConnectorForRun(fields.getString(ConnectorDocument.ID),
+		return new ConnectorForRun(fields.getString(ConnectorDocument.ID), fields.getString(ConnectorDocument.OWNER),
 				fields.getInteger(ConnectorDocument.TIMEOUT_SECONDS),
 				fields.getBoolean(ConnectorDocument.TLS_CERTIFICATE_CHECK), storedValuesOf(stored),
 				fields.getList(ConnectorDocument.ADDRESSES, String.class, List.of()),
