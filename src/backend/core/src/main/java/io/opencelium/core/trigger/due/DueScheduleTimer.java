@@ -37,6 +37,10 @@ final class DueScheduleTimer implements SmartLifecycle {
 		this.timers = timers;
 	}
 
+	DueScheduleTimer(DueTenants dueTenants, Supplier<ScheduledExecutorService> timers) {
+		throw new UnsupportedOperationException("Not implemented yet.");
+	}
+
 	@Override
 	public synchronized void start() {
 		if (timer == null) {

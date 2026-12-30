@@ -3,6 +3,7 @@ package io.opencelium.core.trigger.schedule;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -25,6 +26,11 @@ public class DueScheduleService {
 					stored.nextRunAt()))
 			.sorted(Comparator.comparing(DueSchedule::nextRunAt))
 			.toList();
+	}
+
+	/// Empty when no schedule has a next time.
+	public Optional<Instant> findEarliestNextTime() {
+		throw new UnsupportedOperationException("Not implemented yet.");
 	}
 
 	/// Changes nothing when another write changed the cron rule, the switch or the next time after the read. The next

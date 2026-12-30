@@ -36,7 +36,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. Do the test `ScheduleCloudTest`, because the cloud mode has no login for a hand test.
 - **Size:** approximately 350 lines
 - **Depends on:** task 6
-- **Status:** open
+- **Status:** in work
 
 ## Task 8: feat(core): show the last run and the skipped starts of a schedule
 - **Criteria:** SCH-07, SCH-06 for `lastRun` and `failedInSequence`
