@@ -20,6 +20,7 @@ import io.opencelium.core.connector.shared.TestStatus;
 import io.opencelium.core.connector.store.ConnectorForTest;
 import io.opencelium.core.connector.store.ConnectorService;
 import io.opencelium.core.connector.values.ConnectorValues;
+import io.opencelium.core.connector.variables.ConnectionFields;
 import io.opencelium.core.connector.variables.ConnectorReferences;
 import io.opencelium.core.connector.variables.FilledConnector;
 import io.opencelium.core.connector.variables.FilledForTest;
@@ -81,20 +82,21 @@ final class ConnectorTestService {
 			return new TestRunResult.NoTestOperation();
 		}
 		InvokerTestParts invoker = foundInvoker.get();
-		FilledForTest filled = references.fillForTest(connector.owner(), connector.globalVariables(), invoker.items(),
-				connector.values().texts());
-		return switch (filled.connector()) {
+		ConnectionFields connection = new ConnectionFields(connector.tlsCertificateCheck(), connector.proxy().mode(),
+				connector.addresses());
+		FilledForTest filledForTest = references.fillForTest(connector.owner(), connector.globalVariables(),
+				invoker.items(), connector.values().texts(), connection);
+		return switch (filledForTest.connector()) {
 			case FilledConnector.Refused(String item, String name) ->
 				new TestRunResult.GlobalVariableNotUsable(item, name);
-			case FilledConnector.Filled(Map<String, String> publicValues) ->
-				test(sender, connector, invoker, publicValues, filled.valueIds());
+			case FilledConnector.Filled filled -> test(sender, connector, invoker, filled, filledForTest.valueIds());
 			case FilledConnector.AboveLimit _ ->
 				throw new IllegalStateException("The values of a connector test have only the limit of its requests.");
 		};
 	}
 
 	private TestRunResult test(UserPrincipal sender, ConnectorForTest connector, InvokerTestParts invoker,
-			Map<String, String> publicValues, Map<String, String> valueIds) {
+			FilledConnector.Filled filled, Map<String, String> valueIds) {
 		List<String> missing = values
 			.show(invoker.items(), connector.values().texts(), connector.values().secretItems())
 			.missing();
@@ -102,10 +104,11 @@ final class ConnectorTestService {
 			return new TestRunResult.ValuesMissing(missing);
 		}
 		RequestValues requestValues = RequestValues.of(
-				values.addressConfig(invoker.config(), connector.values().secretItems()), publicValues, connector);
+				values.addressConfig(invoker.config(), connector.values().secretItems()), filled, connector,
+				() -> connectors.readSecretsForTest(filled.secrets()));
 		RequestLimits limits = new RequestLimits(Duration.ofSeconds(connector.timeoutSeconds()),
 				connector.tlsCertificateCheck(), RequestLimits.MAX_STEP_RESPONSE_BYTES, ConnectorTestSizes.HELD);
-		ConnectorParts parts = new ConnectorParts(requestValues.publicValues(), connector.addresses(),
+		ConnectorParts parts = new ConnectorParts(requestValues.publicValues(), filled.addresses(),
 				requestValues.protectedValues(), limits,
 				// Asked again for each request, because the request client zeroes the proxy password after it.
 				() -> proxies.effectiveProxyOf(connector.proxy().mode(), connector.proxy().url(),

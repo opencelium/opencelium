@@ -231,6 +231,21 @@ public final class GlobalVariableRequests {
 		return name;
 	}
 
+	public static SecretVariable makeASecret(MockMvcTester mvc, LoggedInUser owner, String value,
+			String... addresses) {
+		String name = aName();
+		return new SecretVariable(
+				keyOf(make(mvc, owner.sessionJwt(), secretBody(name, value, addresses).toString())), name);
+	}
+
+	/** A change with the revision number that a read of the owner gives. Core must accept the change. */
+	public static void change(MockMvcTester mvc, LoggedInUser owner, String key, String body) {
+		MvcTestResult read = read(mvc, owner.sessionJwt(), key);
+		assertThat(read).as("the read of the global variable").hasStatusOk();
+		assertThat(change(mvc, owner.sessionJwt(), key, read.getResponse().getHeader(HttpHeaders.ETAG), body))
+			.as("the change of the global variable").hasStatusOk();
+	}
+
 	/** The key in the body of a make that core kept: the status code is 201. */
 	public static String keyOf(MvcTestResult make) {
 		assertThat(make).as("the make of the global variable").hasStatus(HttpStatus.CREATED);
@@ -287,6 +302,15 @@ public final class GlobalVariableRequests {
 		JsonNode body = json(LoginRequests.bodyOf(response));
 		assertThat(body.has("value")).as("the response has the field value").isTrue();
 		return body.get("value");
+	}
+
+	/** A secret global variable in the database. */
+	public record SecretVariable(String key, String name) {
+
+		public String reference() {
+			return "{#global." + name + "}";
+		}
+
 	}
 
 }

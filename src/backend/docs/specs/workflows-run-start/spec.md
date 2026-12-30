@@ -43,7 +43,7 @@ The names are assumptions (assumption). The workflows-run spec gives the other v
 | `owner-locked` | The owner of the workflow is locked, has the delete mark (decision 60) or does not exist. A lock must also stop the workflows of a stolen account. | None |
 | `connector-not-usable` | The connector of a node is unknown, or the owner has no `execute` on it. | `alias`, `path` |
 | `values-missing` | A required item of a connector has no value. | `alias`, `path`, `missing` |
-| `global-variable-not-usable` | A global variable is unknown, the owner has no `execute` on it, or its workflow limit does not contain the workflow. Also: a value of a connector breaks a rule of a reference (connectors-variables spec). | `alias`, `path` |
+| `global-variable-not-usable` | A global variable is unknown, the owner has no `execute` on it, or its workflow limit does not contain the workflow. Also: a value of a connector breaks a rule of a reference, or a connector with a secret global variable breaks protection rule 1 or 2 (connectors-variables spec). | `alias`, `path` |
 
 - `execute` on a connector is sufficient, without an access level on its invoker, as for a connector test.
 - A connector that is not usable gives only `connector-not-usable` for its node, not `values-missing` (assumption). Thus the run record does not show the items of a connector that the owner cannot use.

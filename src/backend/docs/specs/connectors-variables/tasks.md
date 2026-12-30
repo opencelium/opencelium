@@ -21,23 +21,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** CGV-08. **Status:** done
 
 ## Task 5: feat(core): use a secret global variable in a connector
-- **Criteria:** CGV-03, CGV-04. CGV-02, CGV-05 and CGV-06 for a secret global variable.
-- **Read:** plan: Interfaces and contracts (the published types, the fill), Test strategy, Risks, decision 2; engine document: 2, 5; architecture: 3.4, 6.5, decisions 33, 45, 46, 49, 50, 52, 64, 73, 76
-- **Function:** A `protected` item holds a reference to a secret global variable. A connector test and a run send the secret, but only to its own addresses. The PR corrects architecture section 3.4 and these closed specs:
-  - connectors: the content of the document, value rule 5, read rule 3, CON-02.1, CON-07.1
-  - connectors-edit: value rule 4, the kept credential, COE-08.1
-  - connectors-access: the credentials, COA-03.1
-  - connectors-test: the accepted addresses, and the row of `new-address`
-- **Tests:** `ProtectionRulesTest`, `ReferenceRulesOfAConnectorTest`, `KeptCredentialTest`, `FilledConnectorTest` (unit); `ConnectorSecretReferenceIntegrationTest`, `ConnectorSecretAddressIntegrationTest`, `ConnectorItemAccessChangeIntegrationTest`, `RunConnectorSecretIntegrationTest`, `ConnectorSecretReferenceLogTest` (full application)
-- **Hand test:**
-  1. Make a secret global variable `deskApiKey` with the address of a test server.
-  2. Make a connector with `{#global.deskApiKey}` in a `protected` item, read it, and run the connector test.
-  3. Give `deskApiKey` a new value, run the connector test again, and start a workflow with the connector.
-  4. Set `tlsCertificateCheck` of the connector to `false`.
-  5. The read shows the reference. The test server gets the old API key, then the new one. Step 4 gives 400.
-- **Size:** approximately 350 lines
-- **Depends on:** task 4
-- **Status:** open
+- **Criteria:** CGV-03, CGV-04. CGV-02, CGV-05 and CGV-06 for a secret global variable. **Status:** done
 
 ## Task 6: feat(core): accept a new address in the connectors of the sender
 - **Criteria:** CGV-07

@@ -31,6 +31,7 @@ final class ChangeRules {
 		}
 		Map<String, String> texts = TextsAfterRequest.ofChange(items, stored, body).texts();
 		Map<String, String> publicValues = new LinkedHashMap<>();
+		Map<String, String> references = new LinkedHashMap<>();
 		Map<String, String> newSecrets = new LinkedHashMap<>();
 		Set<String> keptSecrets = new LinkedHashSet<>();
 		List<ValueError> missing = new ArrayList<>();
@@ -45,7 +46,8 @@ final class ChangeRules {
 				keptSecrets.add(name);
 			}
 			else if (text != null) {
-				(item.access() == ItemAccess.PUBLIC ? publicValues : newSecrets).put(name, text);
+				Map<String, String> ofAProtectedItem = ConnectorValues.isOneReference(text) ? references : newSecrets;
+				(item.access() == ItemAccess.PUBLIC ? publicValues : ofAProtectedItem).put(name, text);
 			}
 			else if (item.required()) {
 				missing.add(new ValueError(name, ValueProblem.MISSING_VALUE));
@@ -53,7 +55,7 @@ final class ChangeRules {
 		}
 		errors.addAll(missing);
 		return errors.isEmpty()
-				? new ValueChange.Accepted(publicValues, newSecrets, keptSecrets, List.of(),
+				? new ValueChange.Accepted(publicValues, references, newSecrets, keptSecrets, List.of(),
 						KeptCredential.givesEachKeptCredential(items, stored, body))
 				: new ValueChange.Refused(errors);
 	}

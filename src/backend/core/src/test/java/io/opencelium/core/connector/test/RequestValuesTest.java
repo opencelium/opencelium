@@ -13,6 +13,7 @@ import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.core.connector.shared.ConnectorProxy;
 import io.opencelium.core.connector.store.ConnectorForTest;
 import io.opencelium.core.connector.values.StoredValues;
+import io.opencelium.core.connector.variables.FilledConnector;
 import io.opencelium.execution.testsupport.fixture.HashCodes;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,7 +37,8 @@ class RequestValuesTest {
 				new StoredValues(texts, Set.of()), Set.of(), Set.of(), 1, Map::of, ConnectorProxy.INHERIT, () -> null);
 
 		RequestValues values = assertTimeoutPreemptively(Duration.ofSeconds(5),
-				() -> RequestValues.of(config, texts, connector));
+				() -> RequestValues.of(config, new FilledConnector.Filled(texts, Map.of(), Set.of()), connector,
+						Map::of));
 
 		assertThat(values.publicValues()).as("the public values").isEqualTo(texts);
 	}

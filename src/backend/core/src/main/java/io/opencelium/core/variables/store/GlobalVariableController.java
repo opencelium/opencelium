@@ -48,7 +48,8 @@ import io.opencelium.execution.request.ProxyAddress;
 
 @RestController
 @Tag(name = "Global variables", description = "The values with a name that the workflows of the tenant can use. A"
-		+ " connector can use only a global variable that is not secret and has no workflow limit.")
+		+ " connector can use only a global variable that has no workflow limit, and a secret one only in a protected"
+		+ " item.")
 class GlobalVariableController {
 
 	static final String PATH = ApiPath.PREFIX + "/global-variables";

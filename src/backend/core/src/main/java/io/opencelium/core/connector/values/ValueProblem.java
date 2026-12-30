@@ -22,7 +22,13 @@ public enum ValueProblem {
 
 	GLOBAL_VARIABLE_NOT_USABLE("global-variable-not-usable"),
 
-	TOO_MANY_REFERENCES("too-many-references");
+	TOO_MANY_REFERENCES("too-many-references"),
+
+	NO_TLS_CERTIFICATE_CHECK("no-tls-certificate-check"),
+
+	HTTP_BEHIND_OWN_PROXY("http-behind-own-proxy"),
+
+	ADDRESS_NOT_OF_SECRET("address-not-of-secret");
 
 	private final String code;
 

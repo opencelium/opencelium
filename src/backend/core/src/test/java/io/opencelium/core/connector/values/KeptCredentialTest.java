@@ -15,6 +15,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.core.invoker.items.InvokerItem;
+import io.opencelium.core.invoker.items.InvokerParts;
 import io.opencelium.core.invoker.items.ItemAccess;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -282,6 +283,19 @@ class KeptCredentialTest {
 		assertThat(missing).as("the kept credentials that the body does not give").isEmpty();
 	}
 
+	/** The reference is no secret, but a sender who sees it in a read can have no access to its global variable. */
+	@Test
+	void changeNeedsTheReferenceOfAProtectedItemAgainWhenAnotherUserChangesAPublicValue() {
+		assertThat(changeByAnotherUser(body("team", "red"))).as("the change without the reference")
+			.isEqualTo(new ValueChange.Refused(List.of(new ValueError("apiKey", ValueProblem.KEPT_CREDENTIAL))));
+		assertThatNoTextIsASecret(changeByAnotherUser(body("team", "red", "apiKey", "{#global.deskApiKey}")));
+	}
+
+	@Test
+	void changeKeepsTheReferenceOfAProtectedItemAsATextWhenAnotherUserChangesNoValue() {
+		assertThatNoTextIsASecret(changeByAnotherUser(body()));
+	}
+
 	/**
 	 * The item {@code $secret} was protected, and the invoker marks it as public now. Its value in the secret storage is
 	 * a kept credential, and no public value.
@@ -410,6 +424,22 @@ class KeptCredentialTest {
 		boolean given = KeptCredential.givesEachKeptCredential(ITEMS, stored, body("apiKey", secretValue()));
 
 		assertThat(given).as("the body gives each kept credential").isTrue();
+	}
+
+	private static void assertThatNoTextIsASecret(ValueChange change) {
+		assertThat(change).isInstanceOfSatisfying(ValueChange.Accepted.class, accepted -> {
+			assertThat(accepted.newSecrets()).as("the new secrets").isEmpty();
+			assertThat(accepted.keptSecrets()).as("the kept secrets").isEmpty();
+		});
+	}
+
+	/** The connector has the text of a reference in {@code apiKey}, and no value in the secret storage. */
+	private static ValueChange changeByAnotherUser(Map<String, Object> body) {
+		StoredValues stored = new StoredValues(with(TEXTS, "apiKey", "{#global.deskApiKey}"), Set.of());
+		List<String> addresses = List.of("https://desk.example.org:443");
+
+		return new ConnectorValues().change(new InvokerParts(ITEMS, List.of("{url}/status")), stored, addresses, body,
+				NOT_OWNER, false, false, Map.of("url", "https://desk.example.org"));
 	}
 
 	/**

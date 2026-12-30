@@ -43,7 +43,7 @@ import io.opencelium.core.connector.shared.TestResultResponse;
 @RestController
 @Tag(name = "Connectors", description = "The connectors that an OpenCelium user makes from an invoker with the values"
 		+ " of its items. A protected value goes to the secret storage, and the field values shows it"
-		+ " as ****.")
+		+ " as ****. A reference to a secret global variable stays in the connector, and the field values shows it.")
 class ConnectorController {
 
 	static final String PATH = ApiPath.PREFIX + "/connectors";
@@ -67,6 +67,8 @@ class ConnectorController {
 					+ " connector. A public item without a value gets the default value of the invoker. A default value"
 					+ " with a reference to a global variable is refused: the body must give the item. A public value"
 					+ " can hold references to global variables that are not secret, for example {#global.deskUrl}/api."
+					+ " A protected value can be 1 reference to a secret global variable without other text, for example"
+					+ " {#global.deskApiKey}."
 					+ " Core keeps the reference and not the value of the global variable. The OpenCelium user needs the"
 					+ " access level execute on each of these global variables. Core also sets"
 					+ " the accepted addresses of the connector: the address of each request of the invoker, with the"
@@ -91,8 +93,8 @@ class ConnectorController {
 			+ " A field of the proxy is named proxy.mode, proxy.url, proxy.username or proxy.password, and has one of"
 			+ " unknown-field, missing-field, wrong-type, outside-limits, control-character, wrong-form and"
 			+ " mask-value. An item has one of unknown-item, private-item, not-text, empty-value, mask-value,"
-			+ " missing-value, invalid-reference, unconfirmed-reference, global-variable-not-usable and"
-			+ " too-many-references."
+			+ " missing-value, invalid-reference, unconfirmed-reference, global-variable-not-usable,"
+			+ " too-many-references, no-tls-certificate-check, http-behind-own-proxy and address-not-of-secret."
 			+ ConnectorErrors.REFERENCE_PROBLEMS + " invalid-connector-body: the body is not 1 JSON object.",
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, ConnectorErrors.class })))
@@ -133,7 +135,8 @@ class ConnectorController {
 			description = "Gives the read form of the connector to each OpenCelium user with the access level view or"
 					+ " higher on it: as the owner, through an ACL entry, or through the permission rule tenant"
 					+ " admin. The value is **** for a protected item, and for an item whose value the secret storage"
-					+ " holds. The values and the missing items follow the items that the invoker has now. The field"
+					+ " holds. A protected item whose text is only 1 reference to a global variable shows this reference."
+					+ " The values and the missing items follow the items that the invoker has now. The field"
 					+ " session shows whether core keeps a valid value of a step item for the connector, and when the"
 					+ " first of these values ends; it holds no value. The header ETag is the revision number of the"
 					+ " connector, for example \"1\".")
@@ -242,7 +245,8 @@ class ConnectorController {
 			@Schema(description = "1 text with 1 character or more for each public or protected item of the invoker, by"
 					+ " item name. A private item gets no value. A public item without a value gets the default value"
 					+ " of the invoker, but not one with a reference. A protected value is not ****. A public"
-					+ " value can hold references to global variables, for example {#global.deskUrl}/api.")
+					+ " value can hold references to global variables, for example {#global.deskUrl}/api. A protected"
+					+ " value can be 1 reference to a secret global variable without other text.")
 			Map<String, String> values) {
 
 	}

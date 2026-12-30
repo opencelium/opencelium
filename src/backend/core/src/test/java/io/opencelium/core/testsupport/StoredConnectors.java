@@ -59,6 +59,24 @@ public final class StoredConnectors {
 		assertThat(update.getModifiedCount()).as("the connectors in another tenant").isEqualTo(1);
 	}
 
+	/** Sets a field in the document of the connector, which must not have the value already. */
+	public static void setField(MongoTemplate mongo, String key, String field, Object value) {
+		UpdateResult update = mongo.getCollection(CONNECTORS)
+			.updateOne(new Document("_id", key), new Document("$set", new Document(field, value)));
+		assertThat(update.getModifiedCount()).as("the connectors with a new field %s", field).isEqualTo(1);
+	}
+
+	/** The stored text of the item, which must not have a secret of the connector. */
+	public static String textOf(MongoTemplate mongo, String key, String item) {
+		List<Document> values = connector(mongo, key).getList("values", Document.class)
+			.stream()
+			.filter(value -> item.equals(value.getString("item")))
+			.toList();
+		assertThat(values).as("the stored values of the item %s", item).hasSize(1);
+		assertThat(values.getFirst().getString("secretId")).as("the secret ID of the item %s", item).isNull();
+		return values.getFirst().getString("text");
+	}
+
 	/** The ID of the secret that holds the value of the item. The secret storage must keep this value. */
 	public static String secretIdOf(MongoTemplate mongo, String key, String item) {
 		List<String> ids = connector(mongo, key).getList("values", Document.class)

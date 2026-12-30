@@ -17,9 +17,15 @@ public record ConnectorErrors(@Schema(description = "Only in the error invalid-c
 			+ " client must first show the reference and the hosts of the invoker to the OpenCelium user, because these"
 			+ " hosts can get the value. global-variable-not-usable: the item cannot use the global variable, and the"
 			+ " response gives no reason. The global variable is unknown, the OpenCelium user"
-			+ " has no access level execute on it, it is secret, it has a workflow limit, or its value is not a text"
+			+ " has no access level execute on it, it has a workflow limit, or its value is not a text"
 			+ " with 1 character or more, a number with " + ValueText.MAX_DIGITS + " digits or less, true or false. A"
-			+ " protected item accepts no reference. too-many-references: the values of the connector have more than "
-			+ FilledConnector.MAX_REFERENCES + " references.";
+			+ " public item accepts no secret global variable. A protected item accepts only 1 reference to a secret"
+			+ " global variable, without other text. too-many-references: the values of the connector have more than "
+			+ FilledConnector.MAX_REFERENCES + " references. An item with a secret global variable can have 1 or more of"
+			+ " the next 3 problem codes. Core examines their rules at each request, also when the body has no value."
+			+ " no-tls-certificate-check: the connector does not check the TLS certificate of the external system."
+			+ " http-behind-own-proxy: the proxy has the mode own, and an accepted address has the scheme http."
+			+ " address-not-of-secret: an accepted address of the connector is not an address of the secret global"
+			+ " variable.";
 
 }

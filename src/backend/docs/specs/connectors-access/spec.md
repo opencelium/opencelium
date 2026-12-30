@@ -41,7 +41,7 @@ PUT /api/connectors/6f1c2a/access   {"everyone": true, "level": "view"}
 GET /api/connectors/6f1c2a/access
 ```
 
-**The credentials.** A share gives no credential. A read shows each kept credential as `****` for each access level (connectors spec). An ACL entry gives no exception to the kept-credential rule of the connectors-edit spec. Thus an OpenCelium user with `edit` or `admin` follows that rule, the same as the tenant admin. Only the owner gives no kept credential again. The users-delete spec gives the exception for a moved connector.
+**The credentials.** A share gives no credential. A read shows each kept credential as `****` for each access level (connectors spec). Only a reference to a global variable stays as it is, because it is not a secret (connectors-variables spec). An ACL entry gives no exception to the kept-credential rule of the connectors-edit spec. Thus an OpenCelium user with `edit` or `admin` follows that rule, the same as the tenant admin. Only the owner gives no kept credential again. The users-delete spec gives the exception for a moved connector.
 
 **The invoker.** A share of a connector gives no access level on its invoker. An OpenCelium user with `edit` and no access to the invoker can change the fields of the connector. A change of the values then gets the status code 404 that names the invoker key (connectors-edit spec). This 404 comes before 412 and 428. The read of a connector shows the invoker key and the item names of `values` and `missing`, also without access to the invoker.
 
@@ -82,7 +82,7 @@ GET /api/connectors/6f1c2a/access
   2. 1 application log line shows each change, with usernames only.
   3. The owner, an unknown OpenCelium user and `everyone` with `admin` get 400.
 - **COA-03** Given an ACL entry `execute`, when its OpenCelium user reads the connector, then the status code must be 200.
-  1. Each kept credential is `****`.
+  1. Each kept credential is `****`. Only a reference to a global variable stays as it is.
   2. A change and a delete get the status code 403.
   3. The list entry has `execute` in `access`.
 
