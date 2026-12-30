@@ -2,8 +2,8 @@ package io.opencelium.execution.request;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -59,17 +59,49 @@ public record RequestAddress(String scheme, String host, int port) implements Co
 		return addressOf(url, new Replacement(connector));
 	}
 
-	public static List<RequestAddress> allOf(List<String> urls, List<ConfigItem> config, Map<String, String> texts) {
+	/**
+	 * In the order of the URLs. The URL that goes above the limit of all URLs and each later one have no address.
+	 * {@code marks} must have a text of the same length for each text: a character and its mark then have the same place.
+	 */
+	public static List<Optional<MarkedAddress>> ofEach(List<String> urls, List<ConfigItem> config,
+			Map<String, String> texts, Map<String, String> marks) {
 		Objects.requireNonNull(urls, "urls");
-		Replacement replacement = new Replacement(sharedOf(config, texts));
-		Set<RequestAddress> addresses = new LinkedHashSet<>();
+		requireTheSameLengths(texts, marks);
+		Replacement ofTheTexts = new Replacement(sharedOf(config, texts));
+		Replacement ofTheMarks = new Replacement(sharedOf(config, marks));
+		List<Optional<MarkedAddress>> addresses = new ArrayList<>();
 		for (String url : urls) {
-			if (replacement.isAboveTheLimit()) {
-				break;
-			}
-			addressOf(Objects.requireNonNull(url, "url"), replacement).ifPresent(addresses::add);
+			addresses.add(filled(url, ofTheTexts).flatMap(plain -> ofPlainUrl(plain)
+				.flatMap(address -> filled(url, ofTheMarks)
+					.map(marked -> new MarkedAddress(address, markedHost(plain, marked))))));
 		}
-		return List.copyOf(addresses);
+		return addresses;
+	}
+
+	private static void requireTheSameLengths(Map<String, String> texts, Map<String, String> marks) {
+		Objects.requireNonNull(texts, "texts");
+		Objects.requireNonNull(marks, "marks");
+		boolean same = texts.size() == marks.size() && texts.entrySet().stream().allMatch(text -> {
+			String mark = marks.get(text.getKey());
+			return mark != null && mark.length() == text.getValue().length();
+		});
+		if (!same) {
+			throw new IllegalArgumentException("Each text must have marks of the same length.");
+		}
+	}
+
+	/** Only for a URL that has an address: {@code //} is then directly after the scheme, and 1 {@code @} is possible. */
+	private static String markedHost(String plainUrl, String markedUrl) {
+		int start = plainUrl.indexOf("//") + 2;
+		int end = start;
+		while (end < plainUrl.length() && "/?#".indexOf(plainUrl.charAt(end)) < 0) {
+			end++;
+		}
+		int host = Math.max(start, plainUrl.lastIndexOf('@', end - 1) + 1);
+		int colon = plainUrl.lastIndexOf(':', end - 1);
+		boolean hasPort = colon >= host && colon > plainUrl.lastIndexOf(']', end - 1);
+		return hasPort ? markedUrl.substring(host, colon) + ':' + markedUrl.substring(colon + 1, end)
+				: markedUrl.substring(host, end);
 	}
 
 	private static SharedConnector sharedOf(List<ConfigItem> config, Map<String, String> texts) {
@@ -92,14 +124,20 @@ public record RequestAddress(String scheme, String host, int port) implements Co
 	}
 
 	static Optional<RequestAddress> addressOf(String url, Replacement replacement) {
-		String replaced;
+		return filled(url, replacement).flatMap(RequestAddress::ofPlainUrl);
+	}
+
+	private static Optional<String> filled(String url, Replacement replacement) {
+		Objects.requireNonNull(url, "url");
+		if (replacement.isAboveTheLimit()) {
+			return Optional.empty();
+		}
 		try {
-			replaced = PlaceholderText.replacePlaceholders(url, replacement);
+			return Optional.of(PlaceholderText.replacePlaceholders(url, replacement));
 		}
 		catch (IllegalArgumentException incorrectPlaceholderOrAboveTheLimit) {
 			return Optional.empty();
 		}
-		return ofPlainUrl(replaced);
 	}
 
 	static Optional<RequestAddress> ofPlainUrl(String url) {

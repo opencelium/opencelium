@@ -9,9 +9,9 @@ import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.variables.shared.ConnectorText;
 import io.opencelium.core.variables.store.GlobalVariableForConnector;
 import io.opencelium.core.variables.store.GlobalVariablesForConnectors;
-import io.opencelium.execution.node.ValueText;
 
 @NamedInterface(name = "connectors", propagate = false)
 @Service
@@ -65,8 +65,7 @@ public final class ConnectorGlobalVariables {
 			return new ConnectorGlobalVariable.Secret(variable.secret(), Set.copyOf(variable.addresses()),
 					variable.valueId());
 		}
-		return ValueText.ofSingleValue(variable.value())
-			.filter(text -> !text.isEmpty())
+		return ConnectorText.of(variable.value())
 			.<ConnectorGlobalVariable>map(text -> new ConnectorGlobalVariable.Text(text, variable.valueId()))
 			.orElseGet(ConnectorGlobalVariable.NotUsable::new);
 	}

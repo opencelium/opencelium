@@ -32,7 +32,8 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 				+ " each request of the invoker, as scheme://host:port with the port also when it is the default port,"
 				+ " for example https://api.example.com:443. Each address is there 1 time, and it can come from the"
 				+ " value of a global variable. The make sets them, and a"
-				+ " change of the values with acceptAddresses true sets them again. At that time, a URL with a protected"
+				+ " change of the values with acceptAddresses true sets them again. A change of a global variable with"
+				+ " acceptAddresses true replaces an address with its new one. At that time, a URL with a protected"
 				+ " or private item in its scheme, host or port gives no address. A change of the invoker keeps them, so"
 				+ " an address stays here when the invoker later marks its item as protected or private, or removes"
 				+ " it.") List<String> addresses,

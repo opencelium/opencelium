@@ -425,6 +425,17 @@ class ConnectorValuesTest {
 					.containsExactly("https://old:443"));
 	}
 
+	@Test
+	void acceptanceAtTheMakeGivesEachAddressOnceInTheOrderOfItsFirstUrlWhenSeveralUrlsHaveTheSameAddress() {
+		InvokerParts invoker = new InvokerParts(List.of(),
+				List.of("https://b.example.com/tickets", "ftp://files.example.com/reports",
+						"https://a.example.com/users", "HTTPS://B.example.com:443/status"));
+
+		Acceptance acceptance = values.acceptanceAtTheMake(invoker, new AddressTexts(Map.of(), Map.of()));
+
+		assertThat(acceptance.addresses()).containsExactly("https://b.example.com:443", "https://a.example.com:443");
+	}
+
 	/** An OpenCelium user chooses the hosts of an invoker. */
 	@Test
 	void changeEndsInAShortTimeWhenManyAddressesHaveOneHashCode() {
@@ -440,8 +451,9 @@ class ConnectorValuesTest {
 
 	private ValueChange change(InvokerParts invoker, StoredValues stored, List<String> addresses, Map<String, ?> body,
 			boolean acceptAddresses) {
+		Map<String, String> texts = values.textsAfterChange(invoker.items(), stored, body).texts();
 		return values.change(invoker, stored, addresses, body, true, false, acceptAddresses,
-				values.textsAfterChange(invoker.items(), stored, body).texts());
+				new AddressTexts(texts, texts));
 	}
 
 	/** The item as the read of a connector gets it: the name, the access and the required flag, no default value. */

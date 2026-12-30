@@ -1,9 +1,11 @@
 package io.opencelium.core.variables.edit;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import io.opencelium.core.variables.shared.AddressRules;
 import io.opencelium.core.variables.shared.FieldError;
@@ -14,6 +16,8 @@ import io.opencelium.core.variables.shared.GlobalVariableView;
 import io.opencelium.core.variables.shared.WorkflowLimitRules;
 
 record ChangeBody(GlobalVariableBody body) {
+
+	static final String ACCEPT_ADDRESSES = "acceptAddresses";
 
 	Examined examine(GlobalVariableView current) {
 		Map<String, Object> fields = body.fields();
@@ -28,7 +32,10 @@ record ChangeBody(GlobalVariableBody body) {
 				? FieldRules.secret(fields.get(FieldRules.SECRET), errors) : Optional.of(current.secret());
 		List<String> addresses = secret.map(isSecret -> addressesAfter(current, isSecret, errors)).orElse(null);
 		Object value = secret.map(isSecret -> valueAfter(current, isSecret, addresses, errors)).orElse(null);
-		FieldRules.unknownFields(fields.keySet(), errors);
+		examineAcceptAddresses(secret, errors);
+		Set<String> otherFields = new LinkedHashSet<>(fields.keySet());
+		otherFields.remove(ACCEPT_ADDRESSES);
+		FieldRules.unknownFields(otherFields, errors);
 		return errors.isEmpty()
 				? new Examined.Accepted(name, value, description, workflows, secret.orElseThrow(), addresses)
 				: new Examined.Refused(errors);
@@ -37,6 +44,20 @@ record ChangeBody(GlobalVariableBody body) {
 	/** Also for a value that equals the stored one: each write of a value makes the results of the connectors old. */
 	boolean givesValue() {
 		return body.fields().containsKey(FieldRules.VALUE);
+	}
+
+	boolean acceptsAddresses() {
+		return Boolean.TRUE.equals(body.fields().get(ACCEPT_ADDRESSES));
+	}
+
+	private void examineAcceptAddresses(Optional<Boolean> secret, List<FieldError> errors) {
+		Object accept = body.fields().get(ACCEPT_ADDRESSES);
+		if (accept != null && !(accept instanceof Boolean)) {
+			errors.add(new FieldError(ACCEPT_ADDRESSES, FieldProblem.WRONG_TYPE));
+		}
+		else if (acceptsAddresses() && secret.orElse(false)) {
+			errors.add(new FieldError(ACCEPT_ADDRESSES, FieldProblem.NOT_PERMITTED));
+		}
 	}
 
 	private List<String> addressesAfter(GlobalVariableView current, boolean secret, List<FieldError> errors) {
@@ -66,7 +87,7 @@ record ChangeBody(GlobalVariableBody body) {
 		// Also for the owner: only an OpenCelium user who knows the secret can send it to a new address, and the new
 		// owner of a moved global variable does not know it. A change of secret needs the value too: core moves no
 		// stored value into the secret storage or out of it.
-		if (secret != current.secret() || hasNewAddress(current, addresses)) {
+		if (secret != current.secret() || hasNewAddress(current, addresses) || !secret && acceptsAddresses()) {
 			errors.add(new FieldError(FieldRules.VALUE, FieldProblem.MISSING_FIELD));
 			return null;
 		}

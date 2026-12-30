@@ -159,7 +159,7 @@ class GlobalVariableChangeTest {
 		MvcTestResult change = GlobalVariableRequests.change(mvc, owner.sessionJwt(), key, FIRST_ETAG, NEW_VALUE);
 
 		assertThat(change).as("the change").hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
-		assertChanged(change, owner.sessionJwt(), key, with(before, "value", "\"Sales\""));
+		assertChangedValue(change, owner.sessionJwt(), key, with(before, "value", "\"Sales\""));
 		Document storedAfter = storedVariable(key);
 		assertThat(storedAfter.getString("valueId")).as("the stored value ID")
 			.isNotEmpty()
@@ -245,7 +245,7 @@ class GlobalVariableChangeTest {
 				"{ \"value\": " + value + " }");
 
 		assertThat(change).as("the change").hasStatusOk();
-		assertChanged(change, owner.sessionJwt(), key, with(before, "value", value));
+		assertChangedValue(change, owner.sessionJwt(), key, with(before, "value", value));
 	}
 
 	static Stream<Arguments> jsonValues() {
@@ -683,7 +683,7 @@ class GlobalVariableChangeTest {
 				FIRST_ETAG, NEW_VALUE);
 
 		assertThat(change).as("the change of the tenant admin").hasStatusOk();
-		assertChanged(change, owner.sessionJwt(), key, with(before, "value", "\"Sales\""));
+		assertChangedValue(change, owner.sessionJwt(), key, with(before, "value", "\"Sales\""));
 	}
 
 	/** The response shows the access level of the sender, and the read of the owner shows the one of the owner. */
@@ -698,7 +698,7 @@ class GlobalVariableChangeTest {
 		MvcTestResult change = GlobalVariableRequests.change(mvc, sender.sessionJwt(), key, FIRST_ETAG, NEW_VALUE);
 
 		assertThat(change).as("the change").hasStatusOk();
-		assertChanged(change, sender.sessionJwt(), key,
+		assertChangedValue(change, sender.sessionJwt(), key,
 				with(with(before, "value", "\"Sales\""), "access", "\"edit\""));
 		assertThat(read(owner.sessionJwt(), key).body()).as("the read of the owner")
 			.isEqualTo(with(before, "value", "\"Sales\"").body());
@@ -824,10 +824,21 @@ class GlobalVariableChangeTest {
 	 * same.
 	 */
 	private void assertChanged(MvcTestResult change, String sessionJwt, String key, Read expected) {
+		assertChanged(change, expected, sessionJwt, key, expected);
+	}
+
+	/** As {@link #assertChanged}, but the change also tells that no connector waits. */
+	private void assertChangedValue(MvcTestResult change, String sessionJwt, String key, Read expected) {
+		assertChanged(change, with(expected, "waiting", "{ \"connectors\": [], \"hidden\": 0 }"), sessionJwt, key,
+				expected);
+	}
+
+	private void assertChanged(MvcTestResult change, Read expectedChange, String sessionJwt, String key,
+			Read expected) {
 		assertThat(change.getResponse().getHeaders(HttpHeaders.ETAG)).as("the header ETag of the change")
 			.containsExactly(SECOND_ETAG);
 		assertThat(GlobalVariableRequests.json(LoginRequests.bodyOf(change))).as("the body of the change")
-			.isEqualTo(expected.body());
+			.isEqualTo(expectedChange.body());
 		Read after = read(sessionJwt, key);
 		assertThat(after.etag()).as("the header ETag of the read after the change").isEqualTo(SECOND_ETAG);
 		assertThat(after.body()).as("the read after the change").isEqualTo(expected.body());

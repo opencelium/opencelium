@@ -143,6 +143,18 @@ class WaitingConnectorsIntegrationTest {
 	}
 
 	@Test
+	void changeLeavesTheConnectorWaitingWhenTheOldValueGaveNoAddress() {
+		String connector = makeConnector(owner, "Desk Prod");
+		GlobalVariableRequests.assertWaiting(GlobalVariableRequests.change(mvc, owner.sessionJwt(), variable,
+				FIRST_ETAG, "{\"value\": null}"), Map.of(), 0);
+
+		MvcTestResult change = changeAndAccept(owner, SECOND_URL);
+
+		GlobalVariableRequests.assertWaiting(change, Map.of(connector, "Desk Prod"), 0);
+		assertAcceptedAddresses(connector, FIRST_ADDRESS);
+	}
+
+	@Test
 	void changeLeavesOnlyTheConnectorWaitingWhoseOwnerLostTheOtherGlobalVariableWhenItHasAcceptAddresses() {
 		String otherName = GlobalVariableRequests.aName();
 		String other = GlobalVariableRequests.keyOf(GlobalVariableRequests.make(mvc, ben.sessionJwt(),

@@ -10,6 +10,9 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 import io.opencelium.common.invoker.ConfigItem;
+import io.opencelium.common.invoker.Invoker;
+import io.opencelium.common.invoker.Operation;
+import io.opencelium.common.invoker.Request;
 import io.opencelium.core.invoker.store.InvokerService;
 import io.opencelium.core.invoker.store.InvokerTestSource;
 
@@ -113,6 +116,34 @@ class InvokerItemsTest {
 			step.accept(read.getArgument(1));
 			return null;
 		}).given(invokers).forEachConfigWithoutAccessLevel(eq(keys), any());
+	}
+
+	@Test
+	void partsWithoutAccessLevelGivesTheRequestUrlsWithTheStepsFirstAndNoDefaultValueOfAnItem() {
+		given(invokers.readForRunWithoutAccessLevel(INVOKER_KEY)).willReturn(Optional.of(new Invoker(1, "Desk", null,
+				null, null, null,
+				List.of(new ConfigItem("url", "public", true, null, null, "https://desk.example.com"),
+						new ConfigItem("apiKey", "protected", true, null, null, "hidden-default")),
+				List.of(requestTo("login", "{url}/oauth/token")), "status",
+				List.of(requestTo("status", "{url}/status"), requestTo("files", "https://files.example.com/list")))));
+
+		InvokerParts parts = items.partsWithoutAccessLevel(INVOKER_KEY);
+
+		assertThat(parts.items()).containsExactly(new InvokerItem("url", ItemAccess.PUBLIC, true, null),
+				new InvokerItem("apiKey", ItemAccess.PROTECTED, true, null));
+		assertThat(parts.requestUrls()).containsExactly("{url}/oauth/token", "{url}/status",
+				"https://files.example.com/list");
+	}
+
+	@Test
+	void partsWithoutAccessLevelGivesNoItemAndNoUrlWhenNoInvokerHasTheKey() {
+		given(invokers.readForRunWithoutAccessLevel(INVOKER_KEY)).willReturn(Optional.empty());
+
+		assertThat(items.partsWithoutAccessLevel(INVOKER_KEY)).isEqualTo(new InvokerParts(List.of(), List.of()));
+	}
+
+	private static Operation requestTo(String id, String url) {
+		return new Operation(id, id, null, new Request("GET", url, null, null, null), null, null);
 	}
 
 	@Test

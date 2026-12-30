@@ -1,6 +1,7 @@
 package io.opencelium.core.connector.values;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -65,12 +66,25 @@ public final class ConnectorValues {
 		return TextsAfterRequest.ofChange(items, stored, body);
 	}
 
-	public List<String> addresses(InvokerParts invoker, Map<String, String> publicValues) {
-		return AcceptedAddresses.of(invoker, publicValues, Set.of());
+	public Acceptance acceptanceAtTheMake(InvokerParts invoker, AddressTexts filledTexts) {
+		return AcceptedAddresses.of(invoker, filledTexts, Set.of());
 	}
 
 	public List<ConfigItem> addressConfig(List<ConfigItem> config, Set<String> secretItems) {
 		return AcceptedAddresses.configOf(config, secretItems);
+	}
+
+	/**
+	 * An item with a stored text and without a text in {@code textsAfter} has a new value that no request can use. It
+	 * counts as protected: an empty text in its place could give an address that no request has.
+	 */
+	public NewAddress newAddress(InvokerParts invoker, StoredValues stored, List<String> storedAddresses,
+			List<String> urlFingerprints, AddressTexts textsBefore, AddressTexts textsAfter) {
+		Set<String> withoutAddress = new HashSet<>(stored.texts().keySet());
+		withoutAddress.removeAll(textsAfter.texts().keySet());
+		withoutAddress.addAll(stored.secretItems());
+		return NewAddress.of(storedAddresses, urlFingerprints, invoker.requestUrls(),
+				AcceptedAddresses.configOf(invoker.config(), withoutAddress), textsBefore, textsAfter);
 	}
 
 	/** The errors of a change without the rule of a kept credential, which needs the addresses of a correct change. */
@@ -80,22 +94,29 @@ public final class ConnectorValues {
 	}
 
 	/**
-	 * {@code filledTexts} can hold the private value of a global variable, so only the addresses come from it: the
-	 * result has the texts with their references.
+	 * {@code filledTexts} can hold the private value of a global variable, so only the addresses and the fingerprints
+	 * come from it, and a fingerprint has no value: the result has the texts with their references.
 	 */
 	public ValueChange change(InvokerParts invoker, StoredValues stored, List<String> storedAddresses,
 			Map<String, ?> body, boolean controls, boolean reachesMore, boolean acceptAddresses,
-			Map<String, String> filledTexts) {
+			AddressTexts filledTexts) {
 		ValueChange applied = ChangeRules.apply(invoker.items(), stored, body);
 		if (!(applied instanceof ValueChange.Accepted accepted)) {
 			return applied;
 		}
-		List<String> addresses = acceptAddresses ? AcceptedAddresses.of(invoker, filledTexts, secretItemsOf(accepted))
-				: storedAddresses;
+		Acceptance acceptance = acceptAddresses ? AcceptedAddresses.of(invoker, filledTexts, secretItemsOf(accepted))
+				: null;
+		List<String> addresses = acceptance == null ? storedAddresses : acceptance.addresses();
 		boolean reaches = reachesMore || AcceptedAddresses.isNew(storedAddresses, addresses);
 		List<ValueError> missing = KeptCredential.missing(invoker.items(), stored, body, accepted.publicValues(),
 				controls, reaches);
-		return missing.isEmpty() ? accepted.withAddresses(addresses) : new ValueChange.Refused(missing);
+		if (!missing.isEmpty()) {
+			return new ValueChange.Refused(missing);
+		}
+		// Another user with the access level edit must not confirm a changed invoker for the owner of the credentials:
+		// a changed URL can still give only accepted addresses, and the rule of a kept credential then refuses nothing.
+		boolean acceptsUrls = acceptance != null && (controls || accepted.givesEachKeptCredential());
+		return accepted.withAddresses(addresses, acceptsUrls ? acceptance.urlFingerprints() : null);
 	}
 
 	private static Set<String> secretItemsOf(ValueChange.Accepted accepted) {

@@ -31,8 +31,8 @@ import io.opencelium.execution.reference.ConnectorValuePart;
 @Document(ConnectorDocument.COLLECTION)
 record ConnectorDocument(@Id String id, String tenantId, String owner, String name, String nameKey, String description,
 		String invoker, int timeoutSeconds, boolean tlsCertificateCheck, StoredProxy proxy, List<StoredValue> values,
-		List<String> globalVariables, List<String> addresses, StoredTest test, StoredSession session,
-		List<org.bson.Document> acl, long revision, Boolean moveMark) implements TenantDocument {
+		List<String> globalVariables, List<String> addresses, List<String> urlFingerprints, StoredTest test,
+		StoredSession session, List<org.bson.Document> acl, long revision, Boolean moveMark) implements TenantDocument {
 
 	static final String COLLECTION = "connectors";
 
@@ -62,6 +62,8 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 	static final String ADDRESSES = "addresses";
 
+	static final String URL_FINGERPRINTS = "urlFingerprints";
+
 	static final String TEST = "test";
 
 	static final String SESSION = "session";
@@ -78,6 +80,7 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 		values = values == null ? List.of() : List.copyOf(values);
 		globalVariables = globalVariables == null ? List.of() : List.copyOf(globalVariables);
 		addresses = addresses == null ? List.of() : List.copyOf(addresses);
+		urlFingerprints = urlFingerprints == null ? List.of() : List.copyOf(urlFingerprints);
 		acl = acl == null ? List.of() : List.copyOf(acl);
 	}
 
@@ -86,7 +89,7 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 			List<StoredValue> values, List<String> addresses, StoredTest test, StoredSession session,
 			List<org.bson.Document> acl, long revision) {
 		this(id, tenantId, owner, name, nameKey, description, invoker, timeoutSeconds, tlsCertificateCheck, proxy,
-				values, globalVariablesOf(values), addresses, test, session, acl, revision, null);
+				values, globalVariablesOf(values), addresses, List.of(), test, session, acl, revision, null);
 	}
 
 	ConnectorDocument(String id, String tenantId, String owner, String name, String nameKey, String description,

@@ -51,14 +51,22 @@ After a new value of a global variable, each connector that uses it shows `not-t
 **A new address.** A new value can change the address of a request, for example a new `deskUrl`. The connector owner controls the credentials, so only that owner can accept the new address:
 
 1. The change of a global variable that is not secret can have `"acceptAddresses": true` with a `value`. Without `value`, or for a secret global variable, it gets 400.
-2. Core then examines each connector of the sender that uses the global variable. For each request whose old address is an accepted address, core accepts the new address. Core removes the old address when no other request gives it. Core accepts no other address, for example of a request that the invoker changed.
+2. Core then examines each connector of the sender that uses the global variable. Core accepts the new address of a request when all these conditions are true:
+   - Its old address is an accepted address.
+   - The request still has the URL and the fixed text in the host that the connector accepted. The make and an acceptance in the connector accept them for each request with an address. An acceptance by a user who is not the owner does this only with each kept credential.
+   - The fixed text in the host and the port is the same with the old and the new value. The value is there the same number of times. For example, the URL `https://{#global.desk}.other.example` has the old value `desk.example.com/`. The new value `desk2.example.com` gives the host `desk2.example.com.other.example`.
+   - The host and the port number have no text of another global variable.
+
+   Core removes the old address when no other request gives it. Core accepts no other address.
 3. A connector with a new address **waits** in these cases:
    - It has another owner. This applies also to a change by the tenant admin.
    - The change has no `acceptAddresses`.
-   - Its old address is not an accepted address.
+   - A condition of rule 2 is not true. Thus a connector with 2 global variables in 1 host always waits (assumption). A connector also waits after a change of the host in its values without `acceptAddresses`, until its owner accepts 1 time (assumption).
    - Its new address breaks a protection rule.
    - Its owner must give a kept credential again (users-delete spec).
+   - Its owner cannot use a global variable of the connector. It then waits also without a new address (assumption).
 4. A connector that waits sends no request to the new address. Its owner accepts it in the connector (connectors-test spec).
+5. A new value that gives no address changes no accepted address, and the connector does not wait for it (assumption).
 
 The response to a change with a new `value` also has the field `waiting`. It names each connector that waits and that the sender can read, and counts the others:
 
@@ -72,6 +80,7 @@ The response to a change with a new `value` also has the field `waiting`. It nam
 
 - With `view` on a connector, an OpenCelium user sees the names of its global variables, and a value in an accepted address. With `execute`, a node can read the value of each `public` item. This applies also without an access level on the global variable.
 - An OpenCelium user with `edit` on a global variable can change another part of a request, for example its path. The connector then sends its credentials there, but only to an accepted address. A change of an invoker has the same risk (connectors-test spec).
+- With `edit` on an invoker and on a global variable, an OpenCelium user can move a part of the host into the URL (assumption). An example is `https://{host}ample.com` with the value `desk.ex`. When the connector accepts this URL, its owner sees only the address `desk.example.com`. The new value `desk2.example.com` then gives the host `desk2.example.comample.com`, which another person can have. With `edit` on a connector in place of the invoker, the same is possible while the connector has no credential. Its owner then sees the text `ample.com` in the values.
 - An invoker or a node can put a secret into a URL or a body, and the external system can log it. The rules of the connectors apply here, not the rule for a header of a `request` node.
 - If the external system repeats the secret in a response, an OpenCelium user with `execute` can read it (decisions 62, 64).
 - The global proxy can read a secret that goes to an address with `http` (decision 52).
@@ -114,7 +123,7 @@ The response to a change with a new `value` also has the field `waiting`. It nam
 - **CGV-07** Given 2 connectors of the sender, when a change has `acceptAddresses`, then the 2 connectors must accept the new address.
   1. A connector of another owner waits.
   2. `waiting` names or counts each connector that waits.
-  3. A new address of a request that the invoker changed is not accepted.
+  3. A host that the invoker or another global variable changed is not accepted.
 - **CGV-08** Given a new value, when an OpenCelium user reads the connector, then its test result must be `not-tested`.
   1. The next run has the new value.
   2. An open run keeps the old value.

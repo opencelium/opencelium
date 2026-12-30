@@ -120,6 +120,12 @@ public final class StoredConnectors {
 		return connector(mongo, key).getList("addresses", String.class);
 	}
 
+	public static void removeTheUrlFingerprints(MongoTemplate mongo, String key) {
+		UpdateResult update = mongo.getCollection(CONNECTORS)
+			.updateOne(new Document("_id", key), new Document("$unset", new Document("urlFingerprints", "")));
+		assertThat(update.getModifiedCount()).as("the connectors that lost their fingerprints").isEqualTo(1);
+	}
+
 	public static List<String> globalVariablesOf(MongoTemplate mongo, String key) {
 		return connector(mongo, key).getList(GLOBAL_VARIABLES, String.class, List.of());
 	}
