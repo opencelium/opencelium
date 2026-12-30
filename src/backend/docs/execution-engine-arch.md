@@ -269,6 +269,8 @@ Example: `updateTicket_1` in round 3. The ticket of round 3 has the `id` 4711, a
 | 7. Read the other pages | Only for an operation with pagination. Steps 4 to 6 apply to each page. The result is 1 response (decisions 39, 76). | |
 | 8. Give the result | The execution data keeps the values that later nodes read. The engine makes a report. | |
 
+**The next try.** A node with `retry` can send a failed request again after a wait ([spec of the repeat](specs/workflows-run-retry/spec.md)). The next try does steps 3 to 6 again, for 1 page only. Steps 1 and 2 occur 1 time, so each try has the same values. The engine puts the secrets in again at each try, and it keeps none of them during the wait. The kept values of the authentication steps stay, also the ones of an earlier try (decision 76).
+
 **A reference and a placeholder are different:**
 
 - `{#...}` is a reference: a value of the run. Step 1 fills it, or step 5 in a header with a secret global variable.
@@ -675,6 +677,7 @@ The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of 
 | All data that 1 run keeps | The installation admin | The run fails. |
 
 - A node first waits for the place of the connector and then for the place of the run. In the other order, the requests to 1 slow system hold the places of the run.
+- A node that waits before a next try has no open request, so it gives its places back. After the wait, it waits for a free place again.
 - The time limit of a request starts when the engine sends it, not in the queue. The report shows the time in the queue.
 - A changed limit applies to a new run only.
 - Each process counts only its own requests. With 3 workers, a connector limit of 5 permits 15 requests.
