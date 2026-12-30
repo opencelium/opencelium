@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import ch.qos.logback.classic.Level;
@@ -55,8 +56,10 @@ class CalledWebhookServiceTest {
 	@CsvSource({ "false, WEBHOOK_OFF", "true, WRONG_CALL_FORM" })
 	void findForCallGivesTheResultOfEachRefusalAndWrites1WarningWhenTheCountFails(boolean enabled,
 			CallRefusal refusal) {
-		given(webhooks.findByKey(KEY)).willReturn(Optional.of(new WebhookDocument(KEY, "acme", "4d1e90",
-				"Ticket system", enabled, "link-and-key", List.of(), ACCESS_KEY.hash(), null)));
+		given(webhooks.findByKey(KEY)).willReturn(Optional.of(StoredWebhookFixture
+			.storedWebhook(Map.of("_id", KEY, "tenantId", "acme", "workflowKey", "4d1e90", "name", "Ticket system",
+					"enabled", enabled, "callForm", "link-and-key", "parameters", List.of(), "accessKeyHash",
+					ACCESS_KEY.hash()))));
 		letTheCountFail(refusal);
 
 		Optional<CalledWebhook> found = service.findForCall(KEY, ACCESS_KEY.text(), AccessKeyPlace.LINK);

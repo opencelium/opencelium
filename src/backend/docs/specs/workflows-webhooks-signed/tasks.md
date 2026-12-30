@@ -18,7 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. Only the first response shows a key, the third make gets 400, and 1 document is gone.
 - **Size:** approximately 350 lines
 - **Depends on:** task 6 of the workflows-webhooks feature
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): start a run with a signed call
 - **Criteria:** WWS-05, WWS-06 without its third item, WWS-07

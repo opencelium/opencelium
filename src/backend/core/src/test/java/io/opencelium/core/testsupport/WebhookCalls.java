@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 
 import com.jayway.jsonpath.JsonPath;
@@ -143,6 +144,14 @@ public record WebhookCalls(int port) {
 		Map<String, Object> fields = WorkflowRequests.fieldsOf(call.body());
 		assertThat(String.valueOf(fields.get("status"))).as("the status in the body").isEqualTo(String.valueOf(status));
 		return fields.get("code");
+	}
+
+	/// Without the header `Date`, so that a test compares the answers to 2 calls.
+	public static List<Object> answerOf(HttpResponse<String> call) {
+		Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+		headers.putAll(call.headers().map());
+		headers.remove(HttpHeaders.DATE);
+		return List.of(call.statusCode(), headers, call.body());
 	}
 
 	public static List<String> incorrectParametersOf(HttpResponse<String> call) {
