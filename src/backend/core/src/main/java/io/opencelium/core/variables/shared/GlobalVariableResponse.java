@@ -17,8 +17,9 @@ public record GlobalVariableResponse(@Schema(description = "The global variable 
 				+ " value of a secret global variable is always " + FieldRules.SECRET_MASK + ".")
 		Object value,
 		@Schema(description = "The description, or null.") String description,
-		@Schema(description = "The workflow limit: the keys of the only workflows that can use the global variable. Null"
-				+ " when each workflow can use it. The key of a deleted workflow stays in the list.")
+		@Schema(description = "The workflow limit: the keys of the only workflows that can use the global variable; no"
+				+ " connector can use it. Null when each workflow can use it. The key of a deleted workflow stays in"
+				+ " the list.")
 		List<String> workflows,
 		@Schema(description = "True for a secret global variable: core keeps its value encrypted, and no response shows"
 				+ " it.") boolean secret,

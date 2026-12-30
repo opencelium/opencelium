@@ -28,9 +28,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The requests of the global variables for a full-application test with MockMvc: the make, the read, the list, the
  * change and the delete of a global variable, the read and the change of its ACL entries, the body of a make of a
  * global variable, of a secret global variable and of one with a workflow limit, which a test changes field by field, a
- * long host for an address, the key of a make that core kept, the workflow limit in a response, the check of a response
- * that refuses a request because a workflow uses the global variable, and the value in a response with each digit of a
- * number.
+ * long host for an address, a new global variable for a test of another feature, the key of a make that core kept, the
+ * workflow limit in a response, the check of a response that refuses a request because a workflow uses the global
+ * variable, and the value in a response with each digit of a number.
  */
 public final class GlobalVariableRequests {
 
@@ -223,6 +223,12 @@ public final class GlobalVariableRequests {
 	public static String aHost(int length) {
 		String threeLabels = ("a".repeat(63) + ".").repeat(3);
 		return threeLabels + "b".repeat(length - threeLabels.length());
+	}
+
+	public static String makeWithANewName(MockMvcTester mvc, LoggedInUser owner, String valueJson) {
+		String name = aName();
+		keyOf(make(mvc, owner.sessionJwt(), body(name, valueJson).toString()));
+		return name;
 	}
 
 	/** The key in the body of a make that core kept: the status code is 201. */

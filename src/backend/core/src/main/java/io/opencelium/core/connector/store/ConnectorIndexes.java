@@ -22,6 +22,8 @@ class ConnectorIndexes implements InitializingBean {
 
 	static final String TENANT_INVOKER = "tenantId_invoker";
 
+	static final String TENANT_GLOBAL_VARIABLES = "tenantId_globalVariables";
+
 	private final MongoTemplate mongo;
 
 	ConnectorIndexes(MongoTemplate mongo) {
@@ -44,6 +46,10 @@ class ConnectorIndexes implements InitializingBean {
 			.createIndex(new Index().on(TenantDocument.TENANT_ID, Sort.Direction.ASC)
 				.on(ConnectorDocument.INVOKER, Sort.Direction.ASC)
 				.named(TENANT_INVOKER));
+		mongo.indexOps(ConnectorDocument.class)
+			.createIndex(new Index().on(TenantDocument.TENANT_ID, Sort.Direction.ASC)
+				.on(ConnectorDocument.GLOBAL_VARIABLES, Sort.Direction.ASC)
+				.named(TENANT_GLOBAL_VARIABLES));
 	}
 
 }

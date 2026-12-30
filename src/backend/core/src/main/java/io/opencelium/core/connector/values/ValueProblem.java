@@ -14,7 +14,13 @@ public enum ValueProblem {
 
 	MISSING_VALUE("missing-value"),
 
-	KEPT_CREDENTIAL("kept-credential");
+	KEPT_CREDENTIAL("kept-credential"),
+
+	INVALID_REFERENCE("invalid-reference"),
+
+	GLOBAL_VARIABLE_NOT_USABLE("global-variable-not-usable"),
+
+	TOO_MANY_REFERENCES("too-many-references");
 
 	private final String code;
 

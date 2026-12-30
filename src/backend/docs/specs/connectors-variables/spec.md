@@ -21,7 +21,7 @@ A value of a connector can hold the reference `{#global.<name>}`. The make and t
 | `protected` | 1 reference to a secret global variable, without other text. The reason: each OpenCelium user with `view` can read a global variable that is not secret. |
 
 1. The name is case-sensitive. A reference has no path: `{#global.desk.$.url}` is not permitted.
-2. The value of the global variable is a text with 1 character or more, a number, `true` or `false`. Core puts its text into the value of the connector. In that text, core replaces no reference and no placeholder.
+2. The value of the global variable is a text with 1 character or more, a number with 1,000 digits or less, `true` or `false`. Core puts its text into the value of the connector. In that text, core replaces no reference and no placeholder.
 3. A global variable with a workflow limit is not permitted, because each workflow can use the connector.
 4. The sender has `execute` on each global variable of the connector after the request. Without this rule, an OpenCelium user with `edit` can send a private value to a different host.
 5. A default value that the connector gets from the invoker follows the same rules.

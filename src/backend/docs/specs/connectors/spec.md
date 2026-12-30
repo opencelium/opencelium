@@ -31,7 +31,7 @@ The body has no other field.
 **The value rules.** The items and their access come from the invoker format spec:
 
 1. Each name in `values` is a `public` or a `protected` item of the invoker. A `private` item gets no value from the body: its text in the invoker gives the rule for its value (decision 38).
-2. A value is a text with 1 character or more. Core keeps it as it is and replaces no placeholder in it. A `protected` value is not `****`.
+2. A value is a text with 1 character or more. Core keeps it as it is and replaces no placeholder in it. It can hold references to global variables, and the connectors-variables spec gives their rules. A `protected` value is not `****`.
 3. A `public` item without a value gets the default value of the invoker, if the item has one. A later change of the invoker does not change it.
 4. Each required item has a value after rule 3.
 5. Core keeps the value of a `protected` item in the secret storage of the tenant (decision 33). The document holds only a secret reference.

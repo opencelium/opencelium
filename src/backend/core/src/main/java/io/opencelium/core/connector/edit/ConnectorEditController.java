@@ -121,9 +121,11 @@ class ConnectorEditController {
 					+ " follows the access that its item has now."
 					+ " Core deletes each replaced or removed secret. With acceptAddresses true, core sets the"
 					+ " accepted addresses of the connector again, from the requests of the invoker as it is now and"
-					+ " the public values after the change. Without it, the accepted addresses stay, also after a new"
-					+ " public value. A change needs the access level edit on the connector and the access level view"
-					+ " on the invoker. A change by an OpenCelium user who is not the owner, for example the tenant"
+					+ " the public values after the change, with the values of their global variables. Without it, the"
+					+ " accepted addresses stay, also after a new public value. A change needs the access level edit on"
+					+ " the connector, the access level view on the invoker, and the access level execute on each global"
+					+ " variable that a value of the connector names after the change, also in a value that the body does"
+					+ " not name. A change by an OpenCelium user who is not the owner, for example the tenant"
 					+ " admin, must give each kept credential again, as a text or as null, when it changes a value,"
 					+ " turns the TLS certificate check off, accepts an address that the connector lacks, or sends the"
 					+ " requests through another proxy: a change to inherit from another mode, a change to own from"
@@ -157,8 +159,9 @@ class ConnectorEditController {
 			+ " and has one of unknown-field, missing-field, wrong-type, outside-limits, control-character,"
 			+ " wrong-form and mask-value. A new proxy URL with a proxy username must give the proxy password again"
 			+ " when the connector keeps one, also from the owner: proxy.password is then missing-field. An item has"
-			+ " one of"
-			+ " unknown-item, private-item, not-text, empty-value, mask-value, missing-value and kept-credential."
+			+ " one of unknown-item, private-item, not-text, empty-value, mask-value, missing-value, invalid-reference,"
+			+ " global-variable-not-usable, too-many-references and kept-credential."
+			+ ConnectorErrors.REFERENCE_PROBLEMS
 			+ " invalid-connector-body: the body is not 1 JSON object. Core keeps nothing.",
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, ConnectorErrors.class })))
@@ -239,8 +242,9 @@ class ConnectorEditController {
 	record ValuesForm(@Schema(description = "1 text with 1 character or more for each public or protected item of the"
 			+ " invoker that changes, by item name, or null to remove the value of the item. A private item gets no"
 			+ " value. A public item without a value gets the default value of the invoker. The text **** is not"
-			+ " permitted for a protected item, and for an item whose value the secret storage holds. An item that"
-			+ " is not in the object keeps its value.") Map<String, String> values,
+			+ " permitted for a protected item, and for an item whose value the secret storage holds. A public value"
+			+ " can hold references to global variables, for example {#global.deskUrl}/api. An item that is not in the"
+			+ " object keeps its value.") Map<String, String> values,
 			@Schema(description = "False stops the check of the TLS certificate of the external system. Null gives the"
 					+ " default true.", defaultValue = "true") Boolean tlsCertificateCheck,
 			@Schema(description = "True sets the accepted addresses of the connector again, from the requests of the"

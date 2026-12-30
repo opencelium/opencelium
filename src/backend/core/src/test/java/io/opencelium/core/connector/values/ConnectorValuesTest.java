@@ -390,8 +390,7 @@ class ConnectorValuesTest {
 		InvokerParts invoker = new InvokerParts(List.of(new InvokerItem("tok", ItemAccess.PUBLIC, false, null)),
 				List.of("https://api.example.net{tok}/users", "https://api.example.com/status"));
 
-		ValueChange change = values.change(invoker, new StoredValues(Map.of(), Set.of("tok")), List.of(), Map.of(),
-				true, false, true);
+		ValueChange change = change(invoker, new StoredValues(Map.of(), Set.of("tok")), List.of(), Map.of(), true);
 
 		assertThat(change).isInstanceOfSatisfying(ValueChange.Accepted.class,
 				accepted -> assertThat(accepted.addresses()).as("the accepted addresses")
@@ -404,8 +403,8 @@ class ConnectorValuesTest {
 		InvokerParts invoker = new InvokerParts(List.of(new InvokerItem("tok", ItemAccess.PUBLIC, false, null)),
 				List.of("https://api.example.net{tok}/users"));
 
-		ValueChange change = values.change(invoker, new StoredValues(Map.of(), Set.of("tok")), List.of(),
-				Map.of("tok", ":8443"), true, false, true);
+		ValueChange change = change(invoker, new StoredValues(Map.of(), Set.of("tok")), List.of(),
+				Map.of("tok", ":8443"), true);
 
 		assertThat(change).isInstanceOfSatisfying(ValueChange.Accepted.class,
 				accepted -> assertThat(accepted.addresses()).as("the accepted addresses")
@@ -418,8 +417,8 @@ class ConnectorValuesTest {
 		InvokerParts invoker = new InvokerParts(List.of(new InvokerItem("tok", ItemAccess.PUBLIC, false, null)),
 				List.of("https://api.example.net/users"));
 
-		ValueChange change = values.change(invoker, new StoredValues(Map.of(), Set.of()), List.of("https://old:443"),
-				Map.of("tok", "x"), true, false, false);
+		ValueChange change = change(invoker, new StoredValues(Map.of(), Set.of()), List.of("https://old:443"),
+				Map.of("tok", "x"), false);
 
 		assertThat(change).isInstanceOfSatisfying(ValueChange.Accepted.class,
 				accepted -> assertThat(accepted.addresses()).as("the accepted addresses")
@@ -433,11 +432,16 @@ class ConnectorValuesTest {
 		List<String> stored = urls.stream().map(url -> url + ":443").toList();
 
 		ValueChange change = assertTimeoutPreemptively(Duration.ofSeconds(5),
-				() -> values.change(new InvokerParts(List.of(), urls), new StoredValues(Map.of(), Set.of()), stored,
-						Map.of(), true, false, true));
+				() -> change(new InvokerParts(List.of(), urls), new StoredValues(Map.of(), Set.of()), stored, Map.of(), true));
 
 		assertThat(change).isInstanceOfSatisfying(ValueChange.Accepted.class,
 				accepted -> assertThat(accepted.addresses()).as("the accepted addresses").isEqualTo(stored));
+	}
+
+	private ValueChange change(InvokerParts invoker, StoredValues stored, List<String> addresses, Map<String, ?> body,
+			boolean acceptAddresses) {
+		return values.change(invoker, stored, addresses, body, true, false, acceptAddresses,
+				values.textsAfterChange(invoker.items(), stored, body));
 	}
 
 	/** The item as the read of a connector gets it: the name, the access and the required flag, no default value. */

@@ -1,0 +1,30 @@
+package io.opencelium.core.variables.connectors;
+
+import org.springframework.modulith.NamedInterface;
+
+@NamedInterface(name = "connectors", propagate = false)
+public sealed interface ConnectorGlobalVariable {
+
+	@NamedInterface(name = "connectors", propagate = false)
+	record Text(String text) implements ConnectorGlobalVariable {
+
+		/// Without the text: a value can be private, and a log line can show the text of a record.
+		@Override
+		public String toString() {
+			return "Text[]";
+		}
+
+	}
+
+	@NamedInterface(name = "connectors", propagate = false)
+	record Secret() implements ConnectorGlobalVariable {
+
+	}
+
+	/// 1 answer without a reason: the error of a connector must not show that a global variable without access exists.
+	@NamedInterface(name = "connectors", propagate = false)
+	record NotUsable() implements ConnectorGlobalVariable {
+
+	}
+
+}

@@ -22,13 +22,15 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 		@Schema(description = "The username of the owner, or null when the owner does not exist any more.")
 		String owner,
 		@Schema(description = "The stored value of each public or protected item of the invoker, by item name. The"
-				+ " value is **** for a protected item, and for an item whose value the secret storage holds.")
+				+ " value is **** for a protected item, and for an item whose value the secret storage holds. A"
+				+ " reference to a global variable is there as it is, without the value of the global variable.")
 		Map<String, String> values,
 		@Schema(description = "The name of each required item of the invoker without a value; empty when each"
 				+ " required item has a value.") List<String> missing,
 		@Schema(description = "The accepted addresses of the connector: the scheme, the host and the port of the URL of"
 				+ " each request of the invoker, as scheme://host:port with the port also when it is the default port,"
-				+ " for example https://api.example.com:443. Each address is there 1 time. The make sets them, and a"
+				+ " for example https://api.example.com:443. Each address is there 1 time, and it can come from the"
+				+ " value of a global variable. The make sets them, and a"
 				+ " change of the values with acceptAddresses true sets them again. At that time, a URL with a protected"
 				+ " or private item in its scheme, host or port gives no address. A change of the invoker keeps them, so"
 				+ " an address stays here when the invoker later marks its item as protected or private, or removes"

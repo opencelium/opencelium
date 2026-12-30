@@ -85,6 +85,7 @@ class ConnectorRepository implements MovableResources {
 			List<ConnectorDocument.StoredValue> values, boolean tlsCertificateCheck, List<String> addresses,
 			ConnectorDocument.StoredProxy proxy, String owner, boolean endsMoveMark) {
 		Update change = new Update().set(ConnectorDocument.VALUES, values)
+			.set(ConnectorDocument.GLOBAL_VARIABLES, ConnectorDocument.globalVariablesOf(values))
 			.set(ConnectorDocument.TLS_CERTIFICATE_CHECK, tlsCertificateCheck)
 			.set(ConnectorDocument.ADDRESSES, addresses)
 			.set(ConnectorDocument.REVISION, revision + 1)

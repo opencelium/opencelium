@@ -64,9 +64,13 @@ class ConnectorController {
 			description = "Makes a connector from an invoker with the values of its items. The OpenCelium user needs"
 					+ " the access level view on the invoker, and is the owner of the connector. Core keeps the value"
 					+ " of each protected item in the secret storage and the value of each public item in the"
-					+ " connector. A public item without a value gets the default value of the invoker. Core also sets"
+					+ " connector. A public item without a value gets the default value of the invoker. A public value"
+					+ " can hold references to global variables that are not secret, for example {#global.deskUrl}/api."
+					+ " Core keeps the reference and not the value of the global variable. The OpenCelium user needs the"
+					+ " access level execute on each of these global variables. Core also sets"
 					+ " the accepted addresses of the connector: the address of each request of the invoker, with the"
-					+ " public values. The field proxy gives the proxy of the connector: inherit (the global proxy of"
+					+ " public values and the values of their global variables."
+					+ " The field proxy gives the proxy of the connector: inherit (the global proxy of"
 					+ " the tenant), own or none; a make without it gets inherit. Core keeps the proxy password in the"
 					+ " secret storage. The response is the read form of the new connector, with the revision number 1"
 					+ " in the header ETag. A request that breaks a rule keeps nothing. A sender that was deleted after"
@@ -85,8 +89,9 @@ class ConnectorController {
 			+ " A field has one of unknown-field, missing-field, wrong-type, outside-limits and control-character."
 			+ " A field of the proxy is named proxy.mode, proxy.url, proxy.username or proxy.password, and has one of"
 			+ " unknown-field, missing-field, wrong-type, outside-limits, control-character, wrong-form and"
-			+ " mask-value. An item has one of unknown-item, private-item, not-text, empty-value, mask-value and"
-			+ " missing-value. invalid-connector-body: the body is not 1 JSON object.",
+			+ " mask-value. An item has one of unknown-item, private-item, not-text, empty-value, mask-value,"
+			+ " missing-value, invalid-reference, global-variable-not-usable and too-many-references."
+			+ ConnectorErrors.REFERENCE_PROBLEMS + " invalid-connector-body: the body is not 1 JSON object.",
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, ConnectorErrors.class })))
 	@ApiResponse(responseCode = "404", description = "invoker-not-found: no invoker has the invoker key, or the"
@@ -233,7 +238,8 @@ class ConnectorController {
 			ProxyForm proxy,
 			@Schema(description = "1 text with 1 character or more for each public or protected item of the invoker, by"
 					+ " item name. A private item gets no value. A public item without a value gets the default value"
-					+ " of the invoker. A protected value is not ****.") Map<String, String> values) {
+					+ " of the invoker. A protected value is not ****. A public value can hold references to global"
+					+ " variables, for example {#global.deskUrl}/api.") Map<String, String> values) {
 
 	}
 

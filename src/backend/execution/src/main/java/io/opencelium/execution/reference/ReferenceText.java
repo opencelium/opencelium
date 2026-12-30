@@ -11,7 +11,7 @@ import io.opencelium.execution.reference.WorkflowReference.Text;
 
 final class ReferenceText implements Iterator<Part> {
 
-	private static final String START = "{#";
+	static final String START = "{#";
 
 	private static final char ESCAPE = '#';
 

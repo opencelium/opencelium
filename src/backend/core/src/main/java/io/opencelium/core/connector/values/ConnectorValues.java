@@ -34,25 +34,33 @@ public final class ConnectorValues {
 				errors.add(new ValueError(value.getKey(), problem));
 			}
 		}
+		Map<String, String> texts = textsAfterMake(items, values);
 		Map<String, String> publicValues = new LinkedHashMap<>();
 		Map<String, String> protectedValues = new LinkedHashMap<>();
 		for (InvokerItem item : items) {
 			if (item.access() == ItemAccess.PRIVATE) {
 				continue;
 			}
-			boolean given = values.containsKey(item.name());
-			if (given && values.get(item.name()) instanceof String text) {
+			String text = texts.get(item.name());
+			if (text != null) {
 				(item.access() == ItemAccess.PUBLIC ? publicValues : protectedValues).put(item.name(), text);
 			}
-			else if (!given && item.access() == ItemAccess.PUBLIC && item.defaultValue() != null) {
-				publicValues.put(item.name(), item.defaultValue());
-			}
-			else if (!given && item.required()) {
+			else if (!values.containsKey(item.name()) && item.required()) {
 				errors.add(new ValueError(item.name(), ValueProblem.MISSING_VALUE));
 			}
 		}
 		return errors.isEmpty() ? new ValueCheck.Accepted(publicValues, protectedValues)
 				: new ValueCheck.Refused(errors);
+	}
+
+	/** Also has the new protected values, which are credentials. */
+	public Map<String, String> textsAfterMake(List<InvokerItem> items, Map<String, ?> values) {
+		return TextsAfterRequest.ofMake(items, values);
+	}
+
+	/** Also has the new protected values, which are credentials, but no value that stays in the secret storage. */
+	public Map<String, String> textsAfterChange(List<InvokerItem> items, StoredValues stored, Map<String, ?> body) {
+		return TextsAfterRequest.ofChange(items, stored, body);
 	}
 
 	public List<String> addresses(InvokerParts invoker, Map<String, String> publicValues) {
@@ -63,14 +71,25 @@ public final class ConnectorValues {
 		return AcceptedAddresses.configOf(config, secretItems);
 	}
 
+	/** The errors of a change without the rule of a kept credential, which needs the addresses of a correct change. */
+	public List<ValueError> changeErrors(List<InvokerItem> items, StoredValues stored, Map<String, ?> body) {
+		return ChangeRules.apply(items, stored, body) instanceof ValueChange.Refused refused ? refused.errors()
+				: List.of();
+	}
+
+	/**
+	 * {@code filledTexts} can hold the private value of a global variable, so only the addresses come from it: the
+	 * result has the texts with their references.
+	 */
 	public ValueChange change(InvokerParts invoker, StoredValues stored, List<String> storedAddresses,
-			Map<String, ?> body, boolean controls, boolean reachesMore, boolean acceptAddresses) {
+			Map<String, ?> body, boolean controls, boolean reachesMore, boolean acceptAddresses,
+			Map<String, String> filledTexts) {
 		ValueChange applied = ChangeRules.apply(invoker.items(), stored, body);
 		if (!(applied instanceof ValueChange.Accepted accepted)) {
 			return applied;
 		}
-		List<String> addresses = acceptAddresses ? AcceptedAddresses.of(invoker, accepted.publicValues(),
-				secretItemsOf(accepted)) : storedAddresses;
+		List<String> addresses = acceptAddresses ? AcceptedAddresses.of(invoker, filledTexts, secretItemsOf(accepted))
+				: storedAddresses;
 		boolean reaches = reachesMore || AcceptedAddresses.isNew(storedAddresses, addresses);
 		List<ValueError> missing = KeptCredential.missing(invoker.items(), stored, body, accepted.publicValues(),
 				controls, reaches);
