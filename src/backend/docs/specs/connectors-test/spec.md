@@ -81,6 +81,7 @@ For all OpenCelium users together, each core instance does a maximum of 20 tests
 | Error code | Case |
 |---|---|
 | `no-test-operation` | The invoker has no test operation. |
+| `global-variable-not-usable` | The connector owner cannot use a global variable of a value, or a value breaks another rule of a reference (connectors-variables spec). |
 | `values-missing` | A required item has no value. The field `missing` names each such item. |
 | `no-address` | The URL of a request of the test has no address. |
 | `new-address` | The address of a request of the test is not an accepted address. The field `address` gives it. |

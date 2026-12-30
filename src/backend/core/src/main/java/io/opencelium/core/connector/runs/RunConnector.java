@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 import io.opencelium.common.invoker.Operation;
@@ -50,6 +51,19 @@ public sealed interface RunConnector {
 	/** The result must not tell an unknown connector key from a connector without {@code execute}. */
 	@NamedInterface(name = "runs", propagate = false)
 	record NotUsable() implements RunConnector {
+
+	}
+
+	/**
+	 * {@code item} is {@code null} when {@link #cutTo} left out the item name, and {@code name} is {@code null} for an
+	 * incorrect reference, which has no correct name.
+	 */
+	@NamedInterface(name = "runs", propagate = false)
+	record GlobalVariableNotUsable(@Nullable String item, @Nullable String name) implements RunConnector {
+
+		public GlobalVariableNotUsable cutTo(int maxCharacters) {
+			return item == null || item.length() <= maxCharacters ? this : new GlobalVariableNotUsable(null, name);
+		}
 
 	}
 

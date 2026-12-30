@@ -41,10 +41,10 @@ A reference is not a secret, so a read shows it as it is, also in a `protected` 
 
 | Case | Connector test | Run |
 |---|---|---|
-| A rule of a reference, or protection rule 1 or 2, is broken | 409 with `global-variable-not-usable`, after `no-test-operation` and before `values-missing` | The run fails before its first request, with the same code at the node |
+| A rule of a reference, or protection rule 1 or 2, is broken | 409 with `global-variable-not-usable`, after `no-test-operation` and before `values-missing` | The run fails before its first request, with the same code at the node. The node does not also get `values-missing` (assumption). |
 | The address of a request is not an accepted address, or not an address of each secret global variable | 409 with `new-address` | The node gets the error `new-address` |
 
-The message of `global-variable-not-usable` names the item and the global variable, and it is the same for each cause. A connector that the owner of the workflow cannot use gives only `connector-not-usable` (workflows-run-start spec). Core reads the values at the turn, so a later change has no effect on an open run (workflows-run-start spec).
+The message of `global-variable-not-usable` names the item and the global variable, and it is the same for each cause. For an incorrect reference, it names only the item, because no correct name exists (assumption). A connector that the owner of the workflow cannot use gives only `connector-not-usable` (workflows-run-start spec). Core reads the values at the turn, so a later change has no effect on an open run (workflows-run-start spec).
 
 After a new value of a global variable, each connector that uses it shows `not-tested`. Core then uses no kept value of its connector session.
 
@@ -136,4 +136,5 @@ The response to a change with a new `value` also has the field `waiting`. It nam
 Decisions 7, 13, 23, 33, 36, 38, 40, 41, 44, 45, 46, 48, 49 and 50. Decisions 52, 53, 54, 60, 62, 63, 64, 65, 67, 68, 69, 70, 73 and 76.
 
 ## Open questions
-None.
+- Must the access of a locked connector owner count at a use? A run can use the connector of a locked owner (connectors-access spec). In a run and in a connector test, the access of that owner counts (assumption).
+- Must the new owner confirm the references after the delete of the connector owner (users-delete spec)? The access of the new owner counts immediately (assumption). Thus a reference that the deleted owner lost can work again.

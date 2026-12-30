@@ -2,6 +2,7 @@ package io.opencelium.core.connector.store;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -174,14 +175,28 @@ class ConnectorRepository implements MovableResources {
 		return invokerKeys;
 	}
 
+	/** By the owner of the connector, and only of the connectors whose access rule passes the condition. */
+	Map<String, Set<String>> findGlobalVariablesByAccess(Collection<String> keys, Predicate<AccessRule> condition) {
+		Map<String, Set<String>> names = new HashMap<>();
+		documents.forEachFields(ConnectorDocument.class, where(ConnectorDocument.ID).in(keys), found -> {
+			List<String> ofTheConnector = found.getList(ConnectorDocument.GLOBAL_VARIABLES, String.class, List.of());
+			if (!ofTheConnector.isEmpty() && condition.test(StoredAclMapping.toRule(found))) {
+				names.computeIfAbsent(found.getString(ConnectorDocument.OWNER), _ -> new HashSet<>())
+					.addAll(ofTheConnector);
+			}
+		}, ConnectorDocument.OWNER, ConnectorDocument.ACL, ConnectorDocument.GLOBAL_VARIABLES);
+		return names;
+	}
+
 	/** Without an access condition: the caller must examine the access to each connector before. */
 	void forEachRunFields(Collection<String> keys, Consumer<Document> action) {
 		if (keys.isEmpty()) {
 			return;
 		}
 		documents.forEachFields(ConnectorDocument.class, where(ConnectorDocument.ID).in(keys), action,
-				ConnectorDocument.TENANT_ID, ConnectorDocument.VALUES, ConnectorDocument.ADDRESSES,
-				ConnectorDocument.TIMEOUT_SECONDS, ConnectorDocument.TLS_CERTIFICATE_CHECK, ConnectorDocument.PROXY);
+				ConnectorDocument.TENANT_ID, ConnectorDocument.OWNER, ConnectorDocument.VALUES,
+				ConnectorDocument.ADDRESSES, ConnectorDocument.TIMEOUT_SECONDS, ConnectorDocument.TLS_CERTIFICATE_CHECK,
+				ConnectorDocument.PROXY);
 	}
 
 	/** Each access level matches, also {@code view}: the caller must examine the level. */

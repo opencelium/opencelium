@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -46,6 +47,12 @@ public enum ConnectorError {
 
 	NO_TEST_OPERATION(HttpStatus.CONFLICT, "no-test-operation",
 			"The invoker of the connector has no test operation, so core sends no request."),
+
+	/** 1 text for all causes: it must not show to the sender that the global variable exists. */
+	GLOBAL_VARIABLE_NOT_USABLE(HttpStatus.CONFLICT, "global-variable-not-usable",
+			"The item %s of the connector cannot use %s, so core sends no request. The global variable is unknown, the"
+					+ " owner of the connector does not have the access level execute on it, or the reference breaks"
+					+ " another rule."),
 
 	VALUES_MISSING(HttpStatus.CONFLICT, "values-missing",
 			"A required item of the invoker has no value, so core sends no request. The field missing names each such"
@@ -115,6 +122,14 @@ public enum ConnectorError {
 	public ResponseEntity<ProblemDetail> responseWithMissing(List<String> items) {
 		ProblemDetail problem = problem();
 		problem.setProperty(MISSING_FIELD, items);
+		return ResponseEntity.status(status).body(problem);
+	}
+
+	/** {@code name} is {@code null} for an incorrect reference, which has no correct name. */
+	public ResponseEntity<ProblemDetail> responseWithGlobalVariable(String item, @Nullable String name) {
+		ProblemDetail problem = problem();
+		problem.setDetail(
+				detail.formatted(item, name == null ? "a global variable" : "the global variable " + name));
 		return ResponseEntity.status(status).body(problem);
 	}
 

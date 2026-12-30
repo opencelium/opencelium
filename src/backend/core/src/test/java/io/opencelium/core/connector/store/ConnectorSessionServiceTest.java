@@ -354,8 +354,8 @@ class ConnectorSessionServiceTest {
 	}
 
 	private ConnectorForTest tested() {
-		return new ConnectorForTest(KEY, "invoker-1", 30, true, new StoredValues(Map.of(), Set.of()), Set.of(), REVISION,
-				Map::of, ConnectorProxy.INHERIT, () -> null);
+		return new ConnectorForTest(KEY, "anna", "invoker-1", 30, true, new StoredValues(Map.of(), Set.of()), Set.of(),
+				Set.of(), REVISION, Map::of, ConnectorProxy.INHERIT, () -> null);
 	}
 
 	/** The stored connector that the write reads again, with the revision number that the test read. */

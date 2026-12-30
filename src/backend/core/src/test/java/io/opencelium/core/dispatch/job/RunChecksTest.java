@@ -6,8 +6,11 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import io.opencelium.common.transport.ConnectorData;
 import io.opencelium.common.transport.GlobalVariableData;
@@ -26,6 +29,7 @@ import io.opencelium.core.workflow.WorkflowForStart;
 import io.opencelium.core.workflow.WorkflowRevision;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -44,6 +48,11 @@ class RunChecksTest {
 			List.of(new ConnectorUse("large", "getTickets_1", "/draft/nodes/getTickets_1/connector", null),
 					new ConnectorUse("other", "createCI_1", "/draft/nodes/createCI_1/connector", null)),
 			List.of(), Map.of(), List.of(), new RunSettings("Europe/Berlin", 86_400, false));
+
+	private static final WorkflowForStart WORKFLOW_WITH_1_CONNECTOR = new WorkflowForStart(
+			new WorkflowRevision("w4", "Sync", 1), "anna",
+			List.of(new ConnectorUse("large", "getTickets_1", "/draft/nodes/getTickets_1/connector", null)), List.of(),
+			Map.of(), List.of(), new RunSettings("Europe/Berlin", 86_400, false));
 
 	private static final WorkflowForStart WORKFLOW_WITH_A_GLOBAL_VARIABLE = new WorkflowForStart(
 			new WorkflowRevision("w2", "Chat", 1), "anna",
@@ -109,6 +118,69 @@ class RunChecksTest {
 
 		assertThat(checks.check(WORKFLOW_WITH_A_GLOBAL_VARIABLE).errors()).extracting(RunError::code)
 			.containsExactly("global-variable-not-usable");
+	}
+
+	@Test
+	void checkNamesTheItemAndTheGlobalVariableAtTheNodeWhenAConnectorHasAGlobalVariableThatItsOwnerCannotUse() {
+		given(connectors.findForRun(any(), anyCollection(), anyInt()))
+			.willReturn(Map.of("large", new RunConnector.GlobalVariableNotUsable("endpoint", "deskHost"), "other",
+					new RunConnector.NotUsable()));
+
+		List<RunError> errors = checks.check(WORKFLOW).errors();
+
+		assertThat(errors).extracting(RunError::code, RunError::alias, RunError::path, RunError::missing)
+			.containsExactly(
+					tuple("global-variable-not-usable", "getTickets_1", "/draft/nodes/getTickets_1/connector", List.of()),
+					tuple("connector-not-usable", "createCI_1", "/draft/nodes/createCI_1/connector", List.of()));
+		assertThat(errors.getFirst().message()).contains("endpoint", "deskHost");
+	}
+
+	@ParameterizedTest
+	@CsvSource(nullValues = "none", textBlock = """
+			endpoint, none,     endpoint
+			none,     deskHost, deskHost
+			""")
+	void checkGivesTheMessageWithTheNameThatExistsWhenTheItemOrTheGlobalVariableHasNoName(@Nullable String item,
+			@Nullable String name, String expected) {
+		given(connectors.findForRun(any(), anyCollection(), anyInt()))
+			.willReturn(Map.of("large", new RunConnector.GlobalVariableNotUsable(item, name)));
+
+		List<RunError> errors = checks.check(WORKFLOW_WITH_1_CONNECTOR).errors();
+
+		assertThat(errors).extracting(RunError::code, RunError::alias)
+			.containsExactly(tuple("global-variable-not-usable", "getTickets_1"));
+		assertThat(errors.getFirst().message()).contains(expected).doesNotContain("null");
+	}
+
+	/** The item names of all errors together have 10,000 characters or less, so that a run record has space for them. */
+	@Test
+	void checkGivesEachErrorWithinTheLimitOfTheItemNamesWhenConnectorsWithLongItemNamesAreNotUsable() {
+		String item = "é".repeat(3_000);
+		RunConnector notUsable = new RunConnector.GlobalVariableNotUsable(item, "deskHost");
+		given(connectors.findForRun(any(), anyCollection(), anyInt()))
+			.willReturn(Map.of("connector-1", notUsable, "connector-2", notUsable, "connector-3", notUsable,
+					"connector-4", notUsable, "connector-5", new RunConnector.ValuesMissing(List.of(item))));
+
+		List<RunError> errors = checks.check(workflowWith5Connectors()).errors();
+
+		assertThat(errors).extracting(RunError::code)
+			.containsExactly("global-variable-not-usable", "global-variable-not-usable", "global-variable-not-usable",
+					"global-variable-not-usable", "values-missing");
+		assertThat(errors.subList(0, 4)).extracting(RunError::message)
+			.allSatisfy(message -> assertThat(message).contains("deskHost"));
+		assertThat(errors.subList(0, 3)).extracting(RunError::message)
+			.as("the first 9,000 characters").allSatisfy(message -> assertThat(message).contains(item));
+		assertThat(errors.get(3).message()).as("the message above the limit").doesNotContain("é");
+		assertThat(errors.get(4).missing()).as("the item names above the limit").isEmpty();
+	}
+
+	private static WorkflowForStart workflowWith5Connectors() {
+		List<ConnectorUse> uses = IntStream.rangeClosed(1, 5)
+			.mapToObj(number -> new ConnectorUse("connector-" + number, "getTickets_" + number,
+					"/draft/nodes/getTickets_" + number + "/connector", null))
+			.toList();
+		return new WorkflowForStart(new WorkflowRevision("w3", "Sync", 1), "anna", uses, List.of(), Map.of(), List.of(),
+				new RunSettings("Europe/Berlin", 86_400, false));
 	}
 
 	/** The connector counts in the state of the start, as the real connectors count it. */

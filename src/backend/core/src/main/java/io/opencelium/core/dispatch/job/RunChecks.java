@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.core.authz.ResourceAccess;
@@ -57,6 +58,11 @@ class RunChecks {
 			+ " the workflow does not have the access level execute on it, or its workflow limit does not have the"
 			+ " workflow.";
 
+	/** 1 message for all causes, for the same reason. */
+	private static final String CONNECTOR_REFERENCE_NOT_USABLE_MESSAGE = "The connector of the node cannot use %s in"
+			+ " %s. The global variable is unknown, the owner of the connector does not have the access level execute"
+			+ " on it, or the reference breaks another rule.";
+
 	static final RunError DATA_TOO_LARGE = new RunError("job-message-too-large",
 			"The data of the run is too large. The limit is " + JobMessageSeal.MAX_DATA_BYTES / (1024 * 1024) + " MB.");
 
@@ -105,6 +111,7 @@ class RunChecks {
 			List<RunError> errors) {
 		List<String> keys = uses.stream().map(ConnectorUse::connector).distinct().toList();
 		Map<String, RunConnector> found = new HashMap<>();
+		int freeItemNameCharacters = MAX_ITEM_NAME_CHARACTERS;
 		for (ConnectorUse use : uses) {
 			if (errors.size() >= MAX_ERRORS) {
 				break;
@@ -113,20 +120,34 @@ class RunChecks {
 				// The keys have the order of the nodes, so the first key without a result is the one of this node.
 				List<String> group = keys.subList(found.size(),
 						Math.min(found.size() + CONNECTORS_OF_A_GROUP, keys.size()));
-				found.putAll(connectors.findForRun(run, group, freeItemNameCharacters(errors)));
+				found.putAll(connectors.findForRun(run, group, freeItemNameCharacters));
 			}
 			switch (found.get(use.connector())) {
 				case RunConnector.NotUsable _ -> errors.add(new RunError(CONNECTOR_NOT_USABLE,
 						CONNECTOR_NOT_USABLE_MESSAGE, use.alias(), use.path(), List.of()));
-				case RunConnector.ValuesMissing connector -> errors.add(new RunError(VALUES_MISSING,
-						VALUES_MISSING_MESSAGE, use.alias(), use.path(),
-						connector.cutTo(freeItemNameCharacters(errors)).missing()));
+				case RunConnector.ValuesMissing connector -> {
+					List<String> missing = connector.cutTo(freeItemNameCharacters).missing();
+					freeItemNameCharacters -= missing.stream().mapToInt(String::length).sum();
+					errors.add(new RunError(VALUES_MISSING, VALUES_MISSING_MESSAGE, use.alias(), use.path(), missing));
+				}
+				case RunConnector.GlobalVariableNotUsable connector -> {
+					RunConnector.GlobalVariableNotUsable shown = connector.cutTo(freeItemNameCharacters);
+					freeItemNameCharacters -= shown.item() == null ? 0 : shown.item().length();
+					errors.add(new RunError(GLOBAL_VARIABLE_NOT_USABLE, messageOf(shown.item(), shown.name()),
+							use.alias(), use.path(), List.of()));
+				}
 				case RunConnector.Usable _, RunConnector.AboveLimit _ -> {
 					// No error at the node: the limit gives 1 error for the full run.
 				}
 			}
 		}
 		return found;
+	}
+
+	private static String messageOf(@Nullable String item, @Nullable String globalVariable) {
+		return CONNECTOR_REFERENCE_NOT_USABLE_MESSAGE.formatted(
+				globalVariable == null ? "a global variable" : "the global variable " + globalVariable,
+				item == null ? "1 of its items" : "its item " + item);
 	}
 
 	private Map<String, RunGlobalVariable> examineGlobalVariables(RunGathering run, RunOwner owner,
@@ -161,11 +182,6 @@ class RunChecks {
 			}
 		});
 		return found;
-	}
-
-	private static int freeItemNameCharacters(List<RunError> errors) {
-		return MAX_ITEM_NAME_CHARACTERS
-				- errors.stream().flatMap(error -> error.missing().stream()).mapToInt(String::length).sum();
 	}
 
 }

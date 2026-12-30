@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
@@ -19,6 +20,8 @@ import io.opencelium.core.connector.shared.TestStatus;
 import io.opencelium.core.connector.store.ConnectorForTest;
 import io.opencelium.core.connector.store.ConnectorService;
 import io.opencelium.core.connector.values.ConnectorValues;
+import io.opencelium.core.connector.variables.ConnectorReferences;
+import io.opencelium.core.connector.variables.FilledConnector;
 import io.opencelium.core.invoker.items.InvokerItems;
 import io.opencelium.core.invoker.items.InvokerTestParts;
 import io.opencelium.core.proxy.EffectiveProxyService;
@@ -43,6 +46,8 @@ final class ConnectorTestService {
 
 	private final ConnectorValues values;
 
+	private final ConnectorReferences references;
+
 	private final AuthenticationRun run;
 
 	private final EffectiveProxyService proxies;
@@ -52,10 +57,12 @@ final class ConnectorTestService {
 	private final Clock clock;
 
 	ConnectorTestService(ConnectorService connectors, InvokerItems invokerItems, ConnectorValues values,
-			AuthenticationRun run, EffectiveProxyService proxies, ConnectorSessions sessions, Clock clock) {
+			ConnectorReferences references, AuthenticationRun run, EffectiveProxyService proxies,
+			ConnectorSessions sessions, Clock clock) {
 		this.connectors = connectors;
 		this.invokerItems = invokerItems;
 		this.values = values;
+		this.references = references;
 		this.run = run;
 		this.proxies = proxies;
 		this.sessions = sessions;
@@ -73,6 +80,19 @@ final class ConnectorTestService {
 			return new TestRunResult.NoTestOperation();
 		}
 		InvokerTestParts invoker = foundInvoker.get();
+		return switch (references.fillForTest(connector.owner(), connector.globalVariables(), invoker.items(),
+				connector.values().texts())) {
+			case FilledConnector.Refused(String item, String name) ->
+				new TestRunResult.GlobalVariableNotUsable(item, name);
+			case FilledConnector.Filled(Map<String, String> publicValues) ->
+				test(sender, connector, invoker, publicValues);
+			case FilledConnector.AboveLimit _ ->
+				throw new IllegalStateException("The values of a connector test have only the limit of its requests.");
+		};
+	}
+
+	private TestRunResult test(UserPrincipal sender, ConnectorForTest connector, InvokerTestParts invoker,
+			Map<String, String> publicValues) {
 		List<String> missing = values
 			.show(invoker.items(), connector.values().texts(), connector.values().secretItems())
 			.missing();
@@ -80,7 +100,7 @@ final class ConnectorTestService {
 			return new TestRunResult.ValuesMissing(missing);
 		}
 		RequestValues requestValues = RequestValues.of(
-				values.addressConfig(invoker.config(), connector.values().secretItems()), connector);
+				values.addressConfig(invoker.config(), connector.values().secretItems()), publicValues, connector);
 		RequestLimits limits = new RequestLimits(Duration.ofSeconds(connector.timeoutSeconds()),
 				connector.tlsCertificateCheck(), RequestLimits.MAX_STEP_RESPONSE_BYTES, ConnectorTestSizes.HELD);
 		ConnectorParts parts = new ConnectorParts(requestValues.publicValues(), connector.addresses(),

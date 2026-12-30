@@ -22,6 +22,9 @@ import io.opencelium.core.connector.store.ConnectorForRun;
 import io.opencelium.core.connector.store.ConnectorService;
 import io.opencelium.core.connector.values.ConnectorValues;
 import io.opencelium.core.connector.values.StoredValues;
+import io.opencelium.core.connector.variables.ConnectorReferences;
+import io.opencelium.core.connector.variables.FilledConnector;
+import io.opencelium.core.connector.variables.ReferenceValues;
 import io.opencelium.core.invoker.items.InvokerItems;
 import io.opencelium.core.invoker.items.InvokerRunParts;
 import io.opencelium.core.invoker.items.ItemAccess;
@@ -38,13 +41,16 @@ public final class RunConnectors {
 
 	private final ConnectorValues values;
 
+	private final ConnectorReferences references;
+
 	private final EffectiveProxyService proxies;
 
 	RunConnectors(ConnectorService connectors, InvokerItems invokerItems, ConnectorValues values,
-			EffectiveProxyService proxies) {
+			ConnectorReferences references, EffectiveProxyService proxies) {
 		this.connectors = connectors;
 		this.invokerItems = invokerItems;
 		this.values = values;
+		this.references = references;
 		this.proxies = proxies;
 	}
 
@@ -56,6 +62,9 @@ public final class RunConnectors {
 			int maxNameCharacters) {
 		Map<String, RunConnector> results = new HashMap<>();
 		connectorKeys.forEach(key -> results.put(key, new RunConnector.NotUsable()));
+		// For all connectors of the run and not only for these keys, so that 1 query reads the global variables.
+		ReferenceValues referenceValues = run.referenceValues(() -> references
+			.readForRun(connectors.globalVariablesForRun(run.owner(), run.connectorKeys()), run::takes));
 		Map<String, List<String>> usableByInvoker = new HashMap<>();
 		connectors.invokerKeysForRun(run.owner(), connectorKeys)
 			.forEach((key, invokerKey) -> usableByInvoker.computeIfAbsent(invokerKey, _ -> new ArrayList<>()).add(key));
@@ -64,8 +73,8 @@ public final class RunConnectors {
 				.flatMap(key -> run.operationIdsOf(key).stream())
 				.collect(Collectors.toSet());
 			InvokerRunParts invoker = invokerItems.runPartsWithoutAccessLevel(invokerKey, operationIds);
-			connectors.forEachForRun(keys,
-					connector -> results.put(connector.key(), resultOf(run, invoker, connector, maxNameCharacters)));
+			connectors.forEachForRun(keys, connector -> results.put(connector.key(),
+					resultOf(run, referenceValues, invoker, connector, maxNameCharacters)));
 		});
 		return results;
 	}
@@ -74,32 +83,39 @@ public final class RunConnectors {
 		return run.globalProxy(proxies::readGlobalProxy);
 	}
 
-	private RunConnector resultOf(RunGathering run, InvokerRunParts invoker, ConnectorForRun connector,
-			int maxNameCharacters) {
+	private RunConnector resultOf(RunGathering run, ReferenceValues referenceValues, InvokerRunParts invoker,
+			ConnectorForRun connector, int maxNameCharacters) {
 		StoredValues stored = connector.values();
 		List<String> missing = values.show(invoker.items(), stored.texts(), stored.secretItems()).missing();
-		if (!missing.isEmpty()) {
-			return new RunConnector.ValuesMissing(missing).cutTo(maxNameCharacters);
-		}
-		RunConnector.Usable usable = usableOf(run, invoker, connector);
-		return run.takes(usable) ? usable : new RunConnector.AboveLimit();
+		return switch (references.fillForRun(referenceValues, connector.owner(), invoker.items(), stored.texts(),
+				run.freeBytes())) {
+			case FilledConnector.Refused(String item, String name) ->
+				new RunConnector.GlobalVariableNotUsable(item, name).cutTo(maxNameCharacters);
+			case FilledConnector.Filled _, FilledConnector.AboveLimit _ when !missing.isEmpty() ->
+				new RunConnector.ValuesMissing(missing).cutTo(maxNameCharacters);
+			case FilledConnector.Filled(Map<String, String> publicValues) -> {
+				RunConnector.Usable usable = usableOf(run, invoker, connector, publicValues);
+				yield run.takes(usable) ? usable : new RunConnector.AboveLimit();
+			}
+			case FilledConnector.AboveLimit _ -> {
+				run.takesNoMore();
+				yield new RunConnector.AboveLimit();
+			}
+		};
 	}
 
-	private RunConnector.Usable usableOf(RunGathering run, InvokerRunParts invoker, ConnectorForRun connector) {
+	private RunConnector.Usable usableOf(RunGathering run, InvokerRunParts invoker, ConnectorForRun connector,
+			Map<String, String> publicValues) {
 		Map<String, Operation> operations = new HashMap<>(invoker.operations());
 		operations.keySet().retainAll(run.operationIdsOf(connector.key()));
 		List<ConfigItem> config = values.addressConfig(invoker.config(), connector.values().secretItems());
 		Map<String, String> texts = connector.values().texts();
-		Map<String, String> publicValues = new HashMap<>();
 		Map<String, String> secretTexts = new HashMap<>();
 		Map<String, SecretReference> secrets = new HashMap<>();
 		for (ConfigItem item : config) {
 			String name = item.name();
 			if (connector.secrets().containsKey(name)) {
 				secrets.put(name, connector.secrets().get(name));
-			}
-			else if (texts.containsKey(name) && ItemAccess.PUBLIC.text().equals(item.access())) {
-				publicValues.put(name, texts.get(name));
 			}
 			else if (texts.containsKey(name) && ItemAccess.PROTECTED.text().equals(item.access())) {
 				// The item was public when the connector got the text. It must not go into the job message as plaintext

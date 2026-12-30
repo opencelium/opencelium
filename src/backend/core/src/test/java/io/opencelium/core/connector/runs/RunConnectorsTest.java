@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -29,20 +30,25 @@ import io.opencelium.core.connector.store.ConnectorForRun;
 import io.opencelium.core.connector.store.ConnectorService;
 import io.opencelium.core.connector.values.ConnectorValues;
 import io.opencelium.core.connector.values.StoredValues;
+import io.opencelium.core.connector.variables.ConnectorReferences;
 import io.opencelium.core.invoker.items.InvokerItem;
 import io.opencelium.core.invoker.items.InvokerItems;
 import io.opencelium.core.invoker.items.InvokerRunParts;
 import io.opencelium.core.invoker.items.ItemAccess;
 import io.opencelium.core.proxy.EffectiveProxyService;
 import io.opencelium.core.proxy.ProxyForRun;
+import io.opencelium.core.variables.connectors.ConnectorGlobalVariable;
+import io.opencelium.core.variables.connectors.ConnectorGlobalVariables;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 
 /**
  * The data of the connectors of 1 start has a limit, so that a workflow with many large connectors cannot use the memory of
@@ -69,7 +75,10 @@ class RunConnectorsTest {
 
 	private final EffectiveProxyService proxies = mock(EffectiveProxyService.class);
 
-	private final RunConnectors runConnectors = new RunConnectors(connectors, invokerItems, new ConnectorValues(), proxies);
+	private final ConnectorGlobalVariables globalVariables = mock(ConnectorGlobalVariables.class);
+
+	private final RunConnectors runConnectors = new RunConnectors(connectors, invokerItems, new ConnectorValues(),
+			new ConnectorReferences(globalVariables), proxies);
 
 	@BeforeEach
 	void theOwnerCanUseEachConnectorAndEachOneInheritsTheProxy() {
@@ -107,8 +116,8 @@ class RunConnectorsTest {
 	@Test
 	void findForRunKeepsNoDataWhenManyShortAddressesNeedMoreMemoryThanTheLimit() {
 		List<String> addresses = IntStream.range(100, 300).mapToObj(number -> "http://a" + number).toList();
-		theDatabaseHas(new ConnectorForRun("a", 30, true, new StoredValues(Map.of("text", "x"), Set.of()), addresses,
-				ConnectorProxy.INHERIT, Map.of(), null));
+		theDatabaseHas(new ConnectorForRun("a", "anna", 30, true, new StoredValues(Map.of("text", "x"), Set.of()),
+				addresses, ConnectorProxy.INHERIT, Map.of(), null));
 
 		assertThat(runConnectors.findForRun(run(10_000, "a"), List.of("a"), NO_LIMIT))
 			.isEqualTo(Map.of("a", new RunConnector.AboveLimit()));
@@ -142,8 +151,8 @@ class RunConnectorsTest {
 					item -> new SecretReference(TenantId.of("acme"), "id-of-" + item)));
 		return Stream.of(
 				arguments("200 secrets with short names", List.copyOf(secrets.keySet()),
-						new ConnectorForRun("a", 30, true, new StoredValues(Map.of(), secrets.keySet()), List.of(),
-								ConnectorProxy.INHERIT, secrets, null),
+						new ConnectorForRun("a", "anna", 30, true, new StoredValues(Map.of(), secrets.keySet()),
+								List.of(), ConnectorProxy.INHERIT, secrets, null),
 						35_000),
 				arguments("a long text of an item that is protected now", List.of("text"),
 						connector("a", "x".repeat(10_000)), 5_000));
@@ -162,6 +171,39 @@ class RunConnectorsTest {
 
 		assertThat(List.of(first.get("a"), first.get("b"), second.get("c"))).allSatisfy(
 				found -> assertThat(((RunConnector.Usable) found).data().proxy()).isEqualTo(before));
+	}
+
+	/**
+	 * The value of 20,000 characters is below the limit, but not together with the 2 connectors that have it. A change
+	 * of the global variable between the 2 calls has no effect, because the run reads it 1 time.
+	 */
+	@Test
+	void findForRunReadsTheGlobalVariablesOneTimeAndStillFindsAReferenceThatIsNotUsableWhenTheyAreAboveTheLimit() {
+		given(connectors.globalVariablesForRun(any(), anyCollection()))
+			.willReturn(Map.of("anna", Set.of("long", "gone")));
+		given(globalVariables.findForOwners(any(), any())).willAnswer(call -> {
+			String value = "x".repeat(20_000);
+			boolean kept = call.<Predicate<String>>getArgument(1).test(value);
+			ConnectorGlobalVariable answer = kept ? new ConnectorGlobalVariable.Text(value)
+					: new ConnectorGlobalVariable.AboveLimit();
+			return Map.of("anna", Map.of("long", answer, "gone", new ConnectorGlobalVariable.NotUsable()));
+		});
+		theDatabaseHas(connector("a", "{#global.long}"), connector("b", "{#global.long}"),
+				connector("c", "{#global.gone}"));
+		RunGathering run = run(50_000, "a", "b", "c");
+
+		Map<String, RunConnector> first = runConnectors.findForRun(run, List.of("a", "b"), NO_LIMIT);
+		Map<String, RunConnector> second = runConnectors.findForRun(run, List.of("c"), NO_LIMIT);
+
+		assertThat(((RunConnector.Usable) first.get("a")).data().publicValues())
+			.isEqualTo(Map.of("text", "x".repeat(20_000)));
+		assertThat(first.get("b")).as("the connector that goes above the limit")
+			.isEqualTo(new RunConnector.AboveLimit());
+		assertThat(second.get("c")).as("the broken reference after the limit")
+			.isEqualTo(new RunConnector.GlobalVariableNotUsable("text", "gone"));
+		assertThat(runConnectors.findForRun(run(10_000, "a"), List.of("a"), NO_LIMIT))
+			.as("a run whose limit is below the value alone").isEqualTo(Map.of("a", new RunConnector.AboveLimit()));
+		then(globalVariables).should(times(2)).findForOwners(any(), any());
 	}
 
 	@Test
@@ -188,7 +230,7 @@ class RunConnectorsTest {
 	}
 
 	private static ConnectorForRun connector(String key, String text) {
-		return new ConnectorForRun(key, 30, true,
+		return new ConnectorForRun(key, "anna", 30, true,
 				new StoredValues(text == null ? Map.of() : Map.of("text", text), Set.of()), List.of(),
 				ConnectorProxy.INHERIT, Map.of(), null);
 	}
