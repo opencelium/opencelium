@@ -18,6 +18,7 @@ import io.opencelium.core.dispatch.WebhookStartResult;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.trigger.shared.FieldError;
 import io.opencelium.core.trigger.webhook.AccessKeyPlace;
+import io.opencelium.core.trigger.webhook.CallRefusal;
 import io.opencelium.core.trigger.webhook.CalledWebhook;
 import io.opencelium.core.trigger.webhook.CalledWebhookService;
 
@@ -68,7 +69,7 @@ class WebhookCallService {
 			// Again: a caller can hold back its body, and in the meantime the webhook can get a new access key or go off.
 			return webhooks.findForCall(key, accessKey, place)
 				.map(webhook -> ofTheCall.map(found -> examineAndStart(webhook, found))
-					.orElseGet(CallResult.BodyTooLarge::new))
+					.orElseGet(() -> refused(webhook, CallRefusal.BODY_TOO_LARGE, new CallResult.BodyTooLarge())))
 				.orElseGet(CallResult.NotFound::new);
 		}
 		catch (UncheckedIOException _) {
@@ -85,14 +86,22 @@ class WebhookCallService {
 
 	private CallResult examineAndStart(CalledWebhook webhook, RunStartData startData) {
 		List<FieldError> errors = parameters.examine(webhook.parameters(), startData);
-		return errors.isEmpty() ? start(webhook, startData) : new CallResult.ParametersIncorrect(errors);
+		return errors.isEmpty() ? start(webhook, startData)
+				: refused(webhook, CallRefusal.PARAMETERS_INCORRECT, new CallResult.ParametersIncorrect(errors));
+	}
+
+	private CallResult refused(CalledWebhook webhook, CallRefusal refusal, CallResult result) {
+		webhooks.countRefused(webhook.key(), refusal);
+		return result;
 	}
 
 	private CallResult start(CalledWebhook webhook, RunStartData startData) {
 		return switch (starts.start(new WebhookStart(webhook.workflowKey(), webhook.key(), webhook.name(), startData))) {
 			case WebhookStartResult.Started started -> new CallResult.Started(started.run());
-			case WebhookStartResult.Skipped _ -> new CallResult.Skipped();
-			case WebhookStartResult.QueueFull _ -> new CallResult.QueueFull();
+			case WebhookStartResult.Skipped _ ->
+				refused(webhook, CallRefusal.RUN_SKIPPED, new CallResult.Skipped());
+			case WebhookStartResult.QueueFull _ ->
+				refused(webhook, CallRefusal.TOO_MANY_WAITING, new CallResult.QueueFull());
 			case WebhookStartResult.WorkflowNotFound _ -> {
 				webhooks.delete(webhook.key());
 				yield new CallResult.NotFound();

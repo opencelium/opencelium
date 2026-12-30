@@ -4,8 +4,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
 
+import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -23,9 +26,11 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.authz.TenantAdminOnly;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
@@ -39,6 +44,8 @@ import io.opencelium.core.trigger.shared.FieldRules;
 class WebhookController {
 
 	static final String PATH = ApiPath.PREFIX + "/webhooks";
+
+	private static final String ALL_WEBHOOKS = "all=true";
 
 	private static final String FIELD_ERROR_TEXT = "invalid-webhook: a field of the body breaks a rule. The field errors"
 			+ " names each such field with a problem code: unknown-field, missing-field, wrong-type or wrong-form. A field"
@@ -114,7 +121,7 @@ class WebhookController {
 	@Operation(summary = "Read a webhook",
 			description = "Gives the read form of the webhook to each OpenCelium user with the access level view or higher on"
 					+ " its workflow. The OpenCelium user needs no role. The read form never has the access key. The workflow"
-					+ " name and the access level are those at the time of the read.")
+					+ " name, the access level and the state of the last run are those at the time of the read.")
 	@ApiResponse(responseCode = "200", description = "The read form of the webhook.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = WebhookResponse.class)))
@@ -199,6 +206,51 @@ class WebhookController {
 			@Parameter(description = "The webhook key.") @PathVariable String key) {
 		return webhooks.delete(principal, key) ? ResponseEntity.noContent().build()
 				: WebhookError.WEBHOOK_NOT_FOUND.response();
+	}
+
+	@GetMapping(PATH)
+	@Operation(summary = "List the webhooks",
+			description = "A JSON array without pages: the read form of each webhook of each workflow that the OpenCelium"
+					+ " user owns, and of each workflow with an ACL entry for the user or for each OpenCelium user. The"
+					+ " access level view is sufficient, and the OpenCelium user needs no role. The list never has an access"
+					+ " key. The order is by workflow name, webhook name and webhook key, and the 2 names are not"
+					+ " case-sensitive. The tenant admin gets only the webhooks of the workflows that it owns or that are"
+					+ " shared with it, and the query parameter all=true gives it each webhook of the tenant. A webhook of a"
+					+ " deleted workflow is not in the list.")
+	@Parameter(name = "all", in = ParameterIn.QUERY, schema = @Schema(type = "string", allowableValues = "true"),
+			description = "With the value true: the list of each webhook of the tenant, in the same form. Only for the"
+					+ " permission rule tenant admin, and another OpenCelium user gets 403 with the error access-denied,"
+					+ " also together with the query parameter workflow.")
+	@ApiResponse(responseCode = "200", description = "The webhooks; an empty array when there is none.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					array = @ArraySchema(schema = @Schema(implementation = WebhookResponse.class))))
+	@ApiResponse(responseCode = "403", description = "access-denied: the query parameter all=true, and the OpenCelium"
+			+ " user does not pass the permission rule tenant admin.")
+	@ApiResponse(responseCode = "404", description = "workflow-not-found: the query parameter workflow, and no workflow"
+			+ " has the key, or the OpenCelium user has no access to it.")
+	ResponseEntity<?> list(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(description = "A workflow key: only the webhooks of this workflow. The tenant admin can give each"
+					+ " workflow of the tenant, also without all=true.")
+			@RequestParam(required = false) @Nullable String workflow) {
+		return workflow == null ? responseOf(webhooks.list(principal)) : listOfWorkflow(principal, workflow);
+	}
+
+	@TenantAdminOnly
+	@GetMapping(path = PATH, params = ALL_WEBHOOKS)
+	@Hidden
+	ResponseEntity<?> listAll(@AuthenticationPrincipal UserPrincipal principal,
+			@RequestParam(required = false) @Nullable String workflow) {
+		return workflow == null ? responseOf(webhooks.listAll(principal)) : listOfWorkflow(principal, workflow);
+	}
+
+	private ResponseEntity<?> listOfWorkflow(UserPrincipal principal, String workflow) {
+		return webhooks.listOfWorkflow(principal, workflow)
+			.<ResponseEntity<?>>map(WebhookController::responseOf)
+			.orElseGet(WebhookError.WORKFLOW_NOT_FOUND::response);
+	}
+
+	private static ResponseEntity<?> responseOf(List<WebhookWithLastRun> found) {
+		return ResponseEntity.ok(found.stream().map(WebhookResponse::of).toList());
 	}
 
 	private static ResponseEntity<?> responseOf(MakeResult result) {

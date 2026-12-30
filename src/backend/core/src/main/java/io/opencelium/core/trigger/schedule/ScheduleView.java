@@ -4,15 +4,16 @@ import java.time.Instant;
 
 import org.jspecify.annotations.Nullable;
 
+import io.opencelium.core.trigger.shared.RefusedStarts;
 import io.opencelium.core.workflow.WorkflowForTrigger;
 
 /// `nextRunAt` is null when the schedule is off, and when its rule has no time in the next 10 years any more.
 record ScheduleView(String key, WorkflowForTrigger workflow, String name, String cron, boolean enabled,
-		@Nullable Instant nextRunAt, SkippedStarts skipped) {
+		@Nullable Instant nextRunAt, RefusedStarts skipped) {
 
 	static ScheduleView of(ScheduleDocument stored, WorkflowForTrigger workflow) {
 		return new ScheduleView(stored.id(), workflow, stored.name(), stored.cron(), stored.enabled(),
-				stored.nextRunAt(), stored.skipped() == null ? SkippedStarts.NONE : stored.skipped());
+				stored.nextRunAt(), stored.skipped() == null ? RefusedStarts.NONE : stored.skipped());
 	}
 
 	/// Then `nextRunAt` and `skipped` are also correct for these 2 values.

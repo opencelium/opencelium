@@ -107,16 +107,26 @@ class RunRepository {
 		return exists(where(RunDocument.SCHEDULE).is(schedule).and(RunDocument.DUE_AT).is(dueAt));
 	}
 
-	/**
-	 * The run records have only the fields that give the state, because the nodes of 1 run can have some megabytes. Each
-	 * next time of a schedule is later than the last one, so the newest run has the last time.
-	 */
-	void forEachNewestOf(Set<String> schedules, int most, BiConsumer<String, List<RunDocument>> action,
+	/** Each next time of a schedule is later than the last one, so the newest run has the last time. */
+	void forEachNewestOfSchedules(Set<String> schedules, int most, BiConsumer<String, List<RunDocument>> action,
 			Consumer<String> damaged) {
-		documents.forEachValue(RunDocument.class, RunDocument.SCHEDULE, schedules,
-				Sort.by(Sort.Direction.DESC, RunDocument.DUE_AT), most, action, damaged, RunDocument.STATE,
-				RunDocument.REQUESTED_AT, RunDocument.START_BEFORE, RunDocument.TURN_AT, RunDocument.STARTED_AT,
-				RunDocument.SIGN_OF_LIFE);
+		forEachNewestOf(RunDocument.SCHEDULE, schedules, RunDocument.DUE_AT, most, action, damaged);
+	}
+
+	void forEachNewestOfWebhooks(Set<String> webhooks, int most, BiConsumer<String, List<RunDocument>> action,
+			Consumer<String> damaged) {
+		forEachNewestOf(RunDocument.WEBHOOK, webhooks, RunDocument.REQUESTED_AT, most, action, damaged);
+	}
+
+	/**
+	 * The run records have only the fields that give the state, because the nodes of 1 run can have some megabytes. The 2
+	 * fields must be in an index together, else the database reads each run of a trigger.
+	 */
+	private void forEachNewestOf(String triggerField, Set<String> triggers, String timeField, int most,
+			BiConsumer<String, List<RunDocument>> action, Consumer<String> damaged) {
+		documents.forEachValue(RunDocument.class, triggerField, triggers, Sort.by(Sort.Direction.DESC, timeField), most,
+				action, damaged, RunDocument.STATE, RunDocument.REQUESTED_AT, RunDocument.START_BEFORE,
+				RunDocument.TURN_AT, RunDocument.STARTED_AT, RunDocument.SIGN_OF_LIFE);
 	}
 
 	boolean isReservedByAnotherRun(WaitingRun run) {

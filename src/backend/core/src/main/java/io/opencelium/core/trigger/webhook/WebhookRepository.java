@@ -1,5 +1,6 @@
 package io.opencelium.core.trigger.webhook;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,6 +32,11 @@ class WebhookRepository {
 	/// Without an access condition: the caller must examine the access level on the workflow, or the access key of a call.
 	Optional<WebhookDocument> findByKey(String key) {
 		return documents.findOne(WebhookDocument.class, where(WebhookDocument.ID).is(key));
+	}
+
+	/// Without an access condition, the same as [#findByKey].
+	List<WebhookDocument> findByWorkflowKeys(Collection<String> workflowKeys) {
+		return documents.find(WebhookDocument.class, where(WebhookDocument.WORKFLOW_KEY).in(workflowKeys));
 	}
 
 	/// The workflow key of each webhook that is on, by the webhook key. Without an access condition, the same as
@@ -89,6 +95,14 @@ class WebhookRepository {
 	Optional<WebhookDocument> replaceAccessKeyHash(String key, String accessKeyHash) {
 		return documents.findAndModify(WebhookDocument.class, where(WebhookDocument.ID).is(key),
 				new Update().set(WebhookDocument.ACCESS_KEY_HASH, accessKeyHash));
+	}
+
+	/// 1 operation of the database, so that calls at the same time lose no count.
+	void countRefused(String key, Instant at, CallRefusal refusal) {
+		documents.update(WebhookDocument.class, where(WebhookDocument.ID).is(key),
+				new Update().inc(WebhookDocument.REFUSED_COUNT, 1L)
+					.set(WebhookDocument.LAST_REFUSED_AT, at)
+					.set(WebhookDocument.LAST_REFUSED_CODE, refusal.code()));
 	}
 
 	/// False when the webhook is gone or off already.

@@ -3,7 +3,7 @@ package io.opencelium.core.trigger.shared;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 
-import io.opencelium.core.monitoring.RunOfASchedule;
+import io.opencelium.core.monitoring.RunOfATrigger;
 
 @Schema(name = "TriggerLastRun",
 		description = "The newest run of a schedule or a webhook whose stored run record is not damaged.")
@@ -12,7 +12,7 @@ public record LastRun(@Schema(description = "The run ID.") String run,
 		String requestedAt,
 		@Schema(description = "The state of the run: waiting, running, completed, failed or stopped.") String state) {
 
-	public static @Nullable LastRun of(@Nullable RunOfASchedule run) {
+	public static @Nullable LastRun of(@Nullable RunOfATrigger run) {
 		return run == null ? null : new LastRun(run.run(), run.requestedAt().toString(), run.state().text());
 	}
 

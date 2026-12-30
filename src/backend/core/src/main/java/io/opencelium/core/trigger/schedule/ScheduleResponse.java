@@ -9,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 
 import io.opencelium.core.monitoring.RunsOfASchedule;
 import io.opencelium.core.trigger.shared.LastRun;
+import io.opencelium.core.trigger.shared.RefusedStarts;
 import io.opencelium.core.trigger.shared.WorkflowOfATrigger;
 import io.opencelium.core.workflow.WorkflowForTrigger;
 
@@ -75,7 +76,7 @@ record ScheduleResponse(@Schema(description = "The schedule key.") String key,
 					+ " was open, and the workflow has the choice skip for its second start) or too-many-waiting (the run"
 					+ " queue was full); null when the count is 0.") @Nullable String code) {
 
-		private static Skipped of(SkippedStarts skipped) {
+		private static Skipped of(RefusedStarts skipped) {
 			return new Skipped(skipped.count(), textOf(skipped.lastAt()), skipped.code());
 		}
 

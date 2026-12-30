@@ -49,6 +49,9 @@ public class RunService {
 
 	private static final int MOST_TRIES = 10;
 
+	/** Only 1 run is necessary. The others are for the case that core cannot read the newest ones. */
+	private static final int MOST_EXAMINED_RUNS_OF_A_WEBHOOK = 10;
+
 	private final RunRepository runs;
 
 	private final OpenRuns openRuns;
@@ -107,18 +110,34 @@ public class RunService {
 	 */
 	public Map<String, RunsOfASchedule> findRunsOf(Set<String> schedules) {
 		Map<String, RunsOfASchedule> found = new HashMap<>();
-		runs.forEachNewestOf(schedules, RunsOfASchedule.MOST_EXAMINED_RUNS,
+		runs.forEachNewestOfSchedules(schedules, RunsOfASchedule.MOST_EXAMINED_RUNS,
 				(schedule, newestFirst) -> found.put(schedule,
 						RunsOfASchedule
-							.of(newestFirst.stream().map(this::ofItsSchedule).flatMap(Optional::stream).toList())),
+							.of(newestFirst.stream().map(this::ofItsTrigger).flatMap(Optional::stream).toList())),
 				run -> logLeftOut(run, MappingException.class));
 		return found;
 	}
 
-	/** Empty for a damaged run record: an exception would hide each schedule of the list. */
-	private Optional<RunOfASchedule> ofItsSchedule(RunDocument stored) {
+	/**
+	 * The caller must examine the access level on the workflow of each webhook. A webhook without a run that core can read
+	 * is not in the result.
+	 */
+	public Map<String, RunOfATrigger> findLastRunsOf(Set<String> webhooks) {
+		Map<String, RunOfATrigger> found = new HashMap<>();
+		runs.forEachNewestOfWebhooks(webhooks, MOST_EXAMINED_RUNS_OF_A_WEBHOOK,
+				(webhook, newestFirst) -> newestFirst.stream()
+					.map(this::ofItsTrigger)
+					.flatMap(Optional::stream)
+					.findFirst()
+					.ifPresent(lastRun -> found.put(webhook, lastRun)),
+				run -> logLeftOut(run, MappingException.class));
+		return found;
+	}
+
+	/** Empty for a damaged run record: an exception would hide each schedule or each webhook of the list. */
+	private Optional<RunOfATrigger> ofItsTrigger(RunDocument stored) {
 		try {
-			return Optional.of(new RunOfASchedule(stored.id(), Objects.requireNonNull(stored.requestedAt()),
+			return Optional.of(new RunOfATrigger(stored.id(), Objects.requireNonNull(stored.requestedAt()),
 					calculatedStateOf(stored)));
 		}
 		catch (RuntimeException failure) {
@@ -130,8 +149,8 @@ public class RunService {
 	/** Only the class of the failure: its text can quote a value. */
 	private void logLeftOut(String run, Class<? extends RuntimeException> failure) {
 		if (leftOut.add(run)) {
-			log.error("The run record of the run " + run + " is damaged (" + failure.getSimpleName() + "), so the last run"
-					+ " and the failed runs in sequence of its schedule leave it out.");
+			log.error("The run record of the run " + run + " is damaged (" + failure.getSimpleName() + "), so its schedule"
+					+ " or its webhook leaves it out of its last runs.");
 		}
 	}
 

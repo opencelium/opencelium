@@ -240,7 +240,7 @@ class WebhookLastRunIntegrationTest {
 		assertShows(webhook, null);
 	}
 
-	/// An aggregation can also examine the document of each webhook, so the limits are 10 above 100 for each webhook.
+	/// An aggregation can also examine the document of each webhook, so the limits are 10 above the 10 newest runs of each webhook.
 	@Test
 	void readAndListExamineOnlyTheNewestRunRecordsOfEachWebhookWhenEachOneHas150() throws Exception {
 		String workflow = aWorkflow();
@@ -262,8 +262,8 @@ class WebhookLastRunIntegrationTest {
 			.containsExactlyInAnyOrder(tuple(first.key(), lastOfTheFirst), tuple(second.key(), lastOfTheSecond)),
 				webhooks);
 
-		assertThat(forTheRead).as("the run records that the database examines for the read").isLessThanOrEqualTo(110L);
-		assertThat(forTheList).as("the run records that the database examines for the list").isLessThanOrEqualTo(220L);
+		assertThat(forTheRead).as("the run records that the database examines for the read").isLessThanOrEqualTo(20L);
+		assertThat(forTheList).as("the run records that the database examines for the list").isLessThanOrEqualTo(40L);
 	}
 
 	private void assertShows(Webhook webhook, @Nullable Map<String, @Nullable Object> lastRun) {

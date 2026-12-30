@@ -8,6 +8,7 @@ import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import io.opencelium.core.tenant.TenantDocument;
+import io.opencelium.core.trigger.shared.RefusedStarts;
 
 /// `nextRunAt` is null when the schedule is off, and when its rule has no time in the next 10 years any more. `skipped` is
 /// null before the first skipped start.
@@ -16,7 +17,7 @@ import io.opencelium.core.tenant.TenantDocument;
 @CompoundIndex(name = "tenantId_workflowKey", def = "{ tenantId: 1, workflowKey: 1 }")
 @CompoundIndex(name = "tenantId_enabled_nextRunAt", def = "{ tenantId: 1, enabled: 1, nextRunAt: 1 }")
 record ScheduleDocument(@Id String id, String tenantId, String workflowKey, String name, String cron, boolean enabled,
-		@Nullable Instant nextRunAt, @Nullable SkippedStarts skipped) implements TenantDocument {
+		@Nullable Instant nextRunAt, @Nullable RefusedStarts skipped) implements TenantDocument {
 
 	static final String COLLECTION = "schedules";
 

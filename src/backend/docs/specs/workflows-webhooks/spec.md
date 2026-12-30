@@ -58,7 +58,7 @@ For `link-only`, the browser gives the warning "Everyone who has the link can st
 - A change of `callForm` keeps the access key, so an accidental change needs 1 change back. After `link-only` ends, the browser recommends a new one.
 - No application log line, run record or error message of OpenCelium holds an access key.
 
-**The read form** has the fields of the make, and `key`, `callPath` without the access key, `access`, `lastRun` and `refused`. `workflow`, `access`, `lastRun` and the list are as for a schedule. `refused` has `count`, `lastAt` and `code`, and counts the calls with a correct access key that started no run. For a 404, `code` is `webhook-off` or `wrong-call-form`.
+**The read form** has the fields of the make, and `key`, `callPath` without the access key, `access`, `lastRun` and `refused`. `workflow`, `access`, `lastRun` and the list are as for a schedule. `refused` has `count`, `lastAt` and `code`, and counts the calls with a correct access key that started no run. For a 404, `code` is `webhook-off` or `wrong-call-form`, and `webhook-off` if both apply. `refused` does not count a call that ends in 405, 415 or 500 (assumption). If the write of the count fails, the response to the caller stays the same (assumption). For `lastRun`, core examines only the newest 10 runs (assumption). A change of the webhook keeps `refused`.
 
 **The call.** It needs no session JWT. Core finds the tenant of a call from its webhook key (decision 84). Core examines these points in this sequence:
 
@@ -118,7 +118,7 @@ For `link-only`, the browser gives the warning "Everyone who has the link can st
 - No limit exists for the number of calls in a period. 1 caller can fill the run queue of the tenant.
 - 1,000 waiting runs with large bodies use much space in the database.
 - After a move, a run that already waits starts for the new owner.
-- A webhook that the deleted OpenCelium user makes or switches on directly before its delete can stay on for the new owner (assumption).
+- A webhook that the deleted OpenCelium user makes or switches on directly before its delete can stay on for the new owner.
 - A connection without TLS shows the access key to the network.
 
 ## Acceptance criteria
