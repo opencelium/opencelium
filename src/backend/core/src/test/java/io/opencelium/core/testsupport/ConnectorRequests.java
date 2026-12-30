@@ -108,6 +108,16 @@ public final class ConnectorRequests {
 		return changeValues(mvc, sessionJwt, key, ifMatch, MERGE_PATCH_JSON, body.getBytes(StandardCharsets.UTF_8));
 	}
 
+	/** A change of the values with the revision number that a read of the sender gives. */
+	public static MvcTestResult changeValues(MockMvcTester mvc, LoggedInUser sender, String key, String body) {
+		return changeValues(mvc, sender.sessionJwt(), key, etagOf(read(mvc, sender.sessionJwt(), key)), body);
+	}
+
+	public static String etagOf(MvcTestResult read) {
+		assertThat(read).as("the read of the connector").hasStatusOk();
+		return read.getResponse().getHeader(HttpHeaders.ETAG);
+	}
+
 	/**
 	 * A change of the values as {@link #changeValues(MockMvcTester, String, String, String, String)} sends it, with the
 	 * media type and the body as bytes.

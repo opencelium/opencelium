@@ -86,7 +86,7 @@ final class ConnectorTestService {
 		return switch (filled.connector()) {
 			case FilledConnector.Refused(String item, String name) ->
 				new TestRunResult.GlobalVariableNotUsable(item, name);
-			case FilledConnector.Filled(Map<String, String> publicValues) ->
+			case FilledConnector.Filled(Map<String, String> publicValues, _, _) ->
 				test(sender, connector, invoker, publicValues, filled.valueIds());
 			case FilledConnector.AboveLimit _ ->
 				throw new IllegalStateException("The values of a connector test have only the limit of its requests.");

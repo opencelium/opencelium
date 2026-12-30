@@ -61,7 +61,7 @@ public final class ConnectorGlobalVariables {
 	}
 
 	private static ConnectorGlobalVariable answerOf(GlobalVariableForConnector variable) {
-		if (variable.secret()) {
+		if (variable.secret() != null) {
 			return new ConnectorGlobalVariable.Secret(variable.valueId());
 		}
 		return ValueText.ofSingleValue(variable.value())

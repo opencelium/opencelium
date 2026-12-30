@@ -5,10 +5,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 import org.jspecify.annotations.Nullable;
 
+import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.invoker.items.InvokerItem;
 import io.opencelium.core.invoker.items.ItemAccess;
 import io.opencelium.core.variables.connectors.ConnectorGlobalVariable;
@@ -52,6 +54,11 @@ public sealed interface FilledConnector {
 		return aboveLimit ? new AboveLimit() : new Filled(publicValues);
 	}
 
+	static FilledConnector of(List<InvokerItem> items, Map<String, String> texts, ConnectionFields connection,
+			Map<String, ConnectorGlobalVariable> variables, long maxCharacters) {
+		throw new UnsupportedOperationException();
+	}
+
 	private static @Nullable String firstBrokenName(ItemText text, int referencesBefore,
 			Map<String, ConnectorGlobalVariable> variables) {
 		if (text.hasIncorrectReference()) {
@@ -66,12 +73,17 @@ public sealed interface FilledConnector {
 	}
 
 	/// `publicValues` has the values of the global variables, which can be private: no document, response or log line
-	/// may get them.
-	record Filled(Map<String, String> publicValues) implements FilledConnector {
+	/// may get them. `addresses` has only the accepted addresses that each secret of a global variable has too.
+	record Filled(Map<String, String> publicValues, Map<String, SecretReference> secrets, Set<String> addresses)
+			implements FilledConnector {
 
 		public Filled {
 			// Not Map.copyOf: it is very slow with many item names of 1 hash code, which an OpenCelium user can choose.
 			publicValues = Collections.unmodifiableMap(new LinkedHashMap<>(publicValues));
+		}
+
+		Filled(Map<String, String> publicValues) {
+			this(publicValues, Map.of(), Set.of());
 		}
 
 		/// Only the count: a log line can show the text of a record.

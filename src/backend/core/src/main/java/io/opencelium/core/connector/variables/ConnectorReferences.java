@@ -72,7 +72,7 @@ public final class ConnectorReferences {
 	private static String valueIdOf(ConnectorGlobalVariable answer) {
 		return switch (answer) {
 			case ConnectorGlobalVariable.Text(_, String valueId) -> valueId;
-			case ConnectorGlobalVariable.Secret(String valueId) -> valueId;
+			case ConnectorGlobalVariable.Secret(_, _, String valueId) -> valueId;
 			case ConnectorGlobalVariable.AboveLimit _, ConnectorGlobalVariable.NotUsable _ -> "";
 		};
 	}

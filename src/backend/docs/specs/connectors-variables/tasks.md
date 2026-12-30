@@ -37,7 +37,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The read shows the reference. The test server gets the old API key, then the new one. Step 4 gives 400.
 - **Size:** approximately 350 lines
 - **Depends on:** task 4
-- **Status:** open
+- **Status:** in work
 
 ## Task 6: feat(core): accept a new address in the connectors of the sender
 - **Criteria:** CGV-07

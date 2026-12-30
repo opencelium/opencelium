@@ -93,7 +93,7 @@ public final class RunConnectors {
 				new RunConnector.GlobalVariableNotUsable(item, name).cutTo(maxNameCharacters);
 			case FilledConnector.Filled _, FilledConnector.AboveLimit _ when !missing.isEmpty() ->
 				new RunConnector.ValuesMissing(missing).cutTo(maxNameCharacters);
-			case FilledConnector.Filled(Map<String, String> publicValues) -> {
+			case FilledConnector.Filled(Map<String, String> publicValues, _, _) -> {
 				RunConnector.Usable usable = usableOf(run, invoker, connector, publicValues);
 				yield run.takes(usable) ? usable : new RunConnector.AboveLimit();
 			}

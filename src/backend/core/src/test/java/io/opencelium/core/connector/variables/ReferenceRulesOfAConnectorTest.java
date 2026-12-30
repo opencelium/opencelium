@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.connector.values.TextsAfterRequest;
@@ -43,7 +44,8 @@ class ReferenceRulesOfAConnectorTest {
 			new ConnectorGlobalVariable.Text("https://desk.example.com", ""), "host",
 			new ConnectorGlobalVariable.Text("desk.example.org", ""), "port", new ConnectorGlobalVariable.Text("8443", ""),
 			"confusing", new ConnectorGlobalVariable.Text(TEXT_LIKE_A_REFERENCE, ""), "deskApiKey",
-			new ConnectorGlobalVariable.Secret(""));
+			new ConnectorGlobalVariable.Secret(new SecretReference(TenantId.of("tenant-a"), "secret-1"),
+					Set.of("https://desk.example.com:443"), ""));
 
 	private final ConnectorGlobalVariables variables = mock(ConnectorGlobalVariables.class);
 
@@ -84,6 +86,13 @@ class ReferenceRulesOfAConnectorTest {
 		FillResult result = fill(Map.of("url", "{eu:1}/{#login.body.$.id}", "apiKey", "Key-" + UUID.randomUUID()));
 
 		assertThat(publicValuesOf(result)).isEqualTo(Map.of("url", "{eu:1}/{#login.body.$.id}"));
+	}
+
+	@Test
+	void fillAcceptsTheReferenceAndGivesNoPublicValueOfItsItemWhenAProtectedItemHasOnlyTheReferenceToASecret() {
+		FillResult result = fill(Map.of("url", "{#global.deskUrl}", "apiKey", "{#global.deskApiKey}"));
+
+		assertThat(publicValuesOf(result)).isEqualTo(Map.of("url", "https://desk.example.com"));
 	}
 
 	@ParameterizedTest(name = "{0} in {2}")
@@ -128,6 +137,19 @@ class ReferenceRulesOfAConnectorTest {
 					new ValueError("label", ValueProblem.TOO_MANY_REFERENCES));
 	}
 
+	@Test
+	void fillCountsTheReferenceOfAProtectedItemWhenTheReferencesAreInAPublicItemToo() {
+		String ninetyNine = "{#global.port}".repeat(99);
+
+		assertThat(publicValuesOf(fill(Map.of("url", ninetyNine, "apiKey", "{#global.deskApiKey}"))))
+			.isEqualTo(Map.of("url", "8443".repeat(99)));
+		assertThat(errorsOf(
+				fill(Map.of("url", ninetyNine + "{#global.port}", "apiKey", "{#global.deskApiKey}"))))
+			.isNotEmpty()
+			.isSubsetOf(new ValueError("url", ValueProblem.TOO_MANY_REFERENCES),
+					new ValueError("apiKey", ValueProblem.TOO_MANY_REFERENCES));
+	}
+
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', textBlock = """
 			UNCONFIRMED_REFERENCE | {#global.deskUrl}/api
@@ -154,8 +176,8 @@ class ReferenceRulesOfAConnectorTest {
 	@Test
 	void toStringShowsNoValueWhenAResultHasOne() {
 		assertThat(new ConnectorGlobalVariable.Text("private-value", "").toString()).doesNotContain("private-value");
-		assertThat(new FillResult.Filled(Map.of("url", "private-value")).toString())
-			.doesNotContain("private-value");
+		assertThat(fill(Map.of("url", "https://{#global.host}")).toString()).contains("Filled")
+			.doesNotContain("desk.example.org");
 		assertThat(new TextsAfterRequest(Map.of("apiKey", "private-value"), Set.of()).toString())
 			.doesNotContain("private-value");
 	}

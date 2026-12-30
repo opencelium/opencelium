@@ -1,14 +1,19 @@
 package io.opencelium.core.variables.store;
 
+import java.util.List;
+
 import org.jspecify.annotations.Nullable;
 
-/// `value` is `null` for a secret global variable, and for the value `null`.
-public record GlobalVariableForConnector(String name, boolean secret, @Nullable Object value, String valueId) {
+import io.opencelium.common.secret.SecretReference;
 
-	/// Without the name, the value and the value ID: a log line can show the text of a record.
+/// `value` is `null` for a secret global variable, and for the value `null`.
+public record GlobalVariableForConnector(String name, @Nullable Object value, @Nullable SecretReference secret,
+		List<String> addresses, String valueId) {
+
+	/// Without the name, the value, the secret reference and the value ID: a log line can show the text of a record.
 	@Override
 	public String toString() {
-		return "GlobalVariableForConnector[secret=" + secret + "]";
+		return "GlobalVariableForConnector[secret=" + (secret != null) + "]";
 	}
 
 }

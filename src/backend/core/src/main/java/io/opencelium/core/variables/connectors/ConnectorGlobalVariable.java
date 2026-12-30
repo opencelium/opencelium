@@ -1,6 +1,10 @@
 package io.opencelium.core.variables.connectors;
 
+import java.util.Set;
+
 import org.springframework.modulith.NamedInterface;
+
+import io.opencelium.common.secret.SecretReference;
 
 @NamedInterface(name = "connectors", propagate = false)
 public sealed interface ConnectorGlobalVariable {
@@ -17,9 +21,13 @@ public sealed interface ConnectorGlobalVariable {
 	}
 
 	@NamedInterface(name = "connectors", propagate = false)
-	record Secret(String valueId) implements ConnectorGlobalVariable {
+	record Secret(SecretReference secret, Set<String> addresses, String valueId) implements ConnectorGlobalVariable {
 
-		/// Without the value ID: a log line can show the text of a record.
+		public Secret(String valueId) {
+			this(null, Set.of(), valueId);
+		}
+
+		/// Without the components: a log line can show the text of a record.
 		@Override
 		public String toString() {
 			return "Secret[]";

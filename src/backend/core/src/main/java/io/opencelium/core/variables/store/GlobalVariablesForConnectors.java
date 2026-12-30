@@ -68,8 +68,8 @@ public final class GlobalVariablesForConnectors {
 	}
 
 	private static GlobalVariableForConnector forConnector(GlobalVariableSummary stored) {
-		return new GlobalVariableForConnector(stored.name(), stored.secret() != null,
-				StoredJson.fromStored(stored.storedValue()), stored.valueId());
+		return new GlobalVariableForConnector(stored.name(), StoredJson.fromStored(stored.storedValue()),
+				stored.secret(), stored.addresses(), stored.valueId());
 	}
 
 }
