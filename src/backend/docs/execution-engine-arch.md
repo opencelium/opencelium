@@ -17,7 +17,7 @@ This document tells how the execution engine executes 1 run of a workflow, from 
 - [11. The live view and the debugger](#11-the-live-view-and-the-debugger)
 - [12. The scripts](#12-the-scripts)
 - [13. The threads, the limits and the memory](#13-the-threads-the-limits-and-the-memory)
-- [14. The working files, a restart and a crash](#14-the-working-files-a-restart-and-a-crash)
+- [14. The working file, a restart and a crash](#14-the-working-file-a-restart-and-a-crash)
 - [15. The global variables in a run](#15-the-global-variables-in-a-run)
 - [16. The tenants and the secrets](#16-the-tenants-and-the-secrets)
 - [17. Open decisions](#17-open-decisions)
@@ -34,7 +34,7 @@ flowchart LR
     subgraph ENGINE["engine, in core or in a worker"]
         E1["5. Run intake<br/>6. Preparation"]
         E2["7. Flow<br/>operation, raw request, IF,<br/>LOOP, Parallel, script"]
-        E3["8. After each step:<br/>a masked report<br/>and a journal line"]
+        E3["8. After each step:<br/>a masked report<br/>and a write to the working file"]
         E1 --> E2 --> E3
     end
     C1 -- "job message, 1 time" --> E1
@@ -70,7 +70,7 @@ flowchart LR
 | Reference | `{#createCI_1.rs.body.$.id}`: a value of the run |
 | Placeholder | `{token}`: a value of the connector of the node |
 | Report | What the engine tells about 1 step of a run |
-| Journal | The working file of a run in the engine. A restart reads it. |
+| Working file | The SQLite file of the engine with its open runs. A restart reads it. |
 | Run log | The reports of 1 run. An OpenCelium user reads it. |
 | Application log | The log of the Java process. It holds no value of a run. |
 
@@ -174,15 +174,15 @@ The example shows the data of a job message before the encryption. The bytes sta
 |---|---|
 | 1 | The run intake reads the format number and the run ID at the start of the bytes. It refuses an unknown format number. |
 | 2 | It examines the signature of core and decrypts the job message. Then it examines the latest start time. |
-| 3 | It writes the job message to the folder of the run. The secrets stay encrypted. |
-| 4 | In a worker, it confirms the message to the broker. Then it writes the line "accepted" to the journal and reports "run accepted". |
+| 3 | It writes the job message to the working file. The secrets stay encrypted. |
+| 4 | In a worker, it confirms the message to the broker. Then it marks the run as accepted in the working file and reports "run accepted". |
 | 5 | It prepares the workflow. |
 | 6 | It makes the execution data, with the list of all readers and the values from the start. |
 | 7 | It examines the latest start time again. After that time, it does not start the run. Before that time, it starts 1 virtual thread for the run and reports "run started". |
 
 The run intake reports each refused job message to core, with the run ID and the reason. It also reports a run that comes after its latest start time. Core then shows the run as `failed`, and its place is free.
 
-A crash between step 3 and step 4 leaves a folder without the line "accepted". After a restart, the engine removes such a folder and does not continue that run. Core then shows the run as `failed`. With workers, this occurs after the second delivery of its job message, or at its latest start time. In the monolith, it occurs when core finds that the process ended ([workflows-run-limits spec](specs/workflows-run-limits/spec.md)).
+A crash between step 3 and step 4 leaves a run without the mark "accepted". After a restart, the engine deletes its data and does not continue that run. Core then shows the run as `failed`. With workers, this occurs after the second delivery of its job message, or at its latest start time. In the monolith, it occurs at the next start of core ([workflows-run-restart spec](specs/workflows-run-restart/spec.md)).
 
 **The preparation.** The engine reads each text of each node 1 time and divides it into its parts. Example, the node `updateTicket_1`:
 
@@ -242,7 +242,7 @@ The flow makes no graph. A save refuses a reference to a node that is not earlie
 4. An open request can end. If the engine stops a `POST` request, nobody knows if the other system received it. An open script can end too.
 5. The run gets the state `failed` or `stopped`. When the procedure prevents nothing, the run keeps the state of its usual end.
 
-A stop of the application is not the end of a run ([section 14](#14-the-working-files-a-restart-and-a-crash)).
+A stop of the application is not the end of a run ([section 14](#14-the-working-file-a-restart-and-a-crash)).
 
 ## 5. The action of a node
 
@@ -307,7 +307,7 @@ The execution data keeps the values of 1 run in memory, in a map. It keeps only 
 | Place | Purpose | Content | Until |
 |---|---|---|---|
 | Execution data, in memory | Later nodes read it. | Only the values that a later node reads | The last reader is done |
-| Journal, on the disk | The run continues after a restart. | The same values, encrypted, and the steps | The end of the run |
+| Working file, on the disk | The run continues after a restart. | The same values, encrypted, and the steps | The last report of the run is confirmed |
 | Run log | People read it. | The steps, with the masked requests and responses | The rules of [section 10](#10-the-reports-and-the-run-log) |
 
 **The map.** The key of an entry is the node, the round, the part and the path. For a node that divides a list, it also holds the number of the request. Example: `createCI_1` ends in round 3 with a response of 2 MB, and later nodes read only `$.id`.
@@ -443,7 +443,7 @@ report_1   POST /report         body { "all":  "{#op_1[*].rs.body.$.id}",
 - **A round without the node.** If an IF node skips `op_1` in round 4, `[*]` gives `null` at place 4. Thus the places of 2 lists agree.
 - **A LOOP in a LOOP.** The key holds 2 numbers, for example "`op_1`, round `[3, 1]`". A reader outside the 2 LOOPs gets a list of lists.
 - **The list.** The engine keeps the list as 1 small JSON text for each element. It makes the JSON value of an element only when its round starts.
-- **A restart.** The journal names each node with its round. The engine does not calculate `items` again, and it skips the rounds that are done.
+- **A restart.** The working file names each node with its round. The engine does not calculate `items` again, and it skips the rounds that are done.
 
 **An error in a round.** A LOOP has no `onError`, because each error in a round belongs to a node. The [spec of a LOOP in a run](specs/workflows-run-loop/spec.md) gives the rules.
 
@@ -476,7 +476,7 @@ An error of the preparation has no `round`. A failed request has the same form, 
 
 **A node that continues.** With `onError: continue`, a failed request does not stop the run. A later node can read `{#getUser_1.failed}`. It is `true` or `false` after each execution of the node, also after a timeout without a response. The [spec of a run that continues](specs/workflows-run-errors/spec.md) gives the rules.
 
-**The repeat of a request.** A repeat is a choice of the OpenCelium user on the node, and the [spec of the repeat](specs/workflows-run-retry/spec.md) gives the rules. Without this choice, the engine repeats a request only in 2 cases: 1 time after the status code `401` with a kept value, for each page (decisions 53, 76), and a `GET` request after a crash.
+**The repeat of a request.** A repeat is a choice of the OpenCelium user on the node, and the [spec of the repeat](specs/workflows-run-retry/spec.md) gives the rules. Without this choice, the engine repeats a request only in 3 cases: 1 time after the status code `401` with a kept value, for each page (decisions 53, 76), a `GET` request after a crash, and an authentication step after a restart.
 
 **An error in a Parallel node or in a LOOP node.** With `stop`, the other branches and the other rounds start nothing new, and the run fails. With `continue` on the node, only this node counts as failed, and its branch or its round continues.
 
@@ -529,7 +529,7 @@ The engine makes 1 report for each step. A report is 1 line of JSON, and the rep
 **The engine writes the run log during the run.**
 
 ```
-node ends ─► report ─► mask ─► buffer file of the run, in the engine
+node ends ─► report ─► mask ─► working file of the engine
                                    │  1 block each second, or when the block is full
                                    ▼
                         monolith: a call          worker: events through the broker
@@ -540,8 +540,9 @@ node ends ─► report ─► mask ─► buffer file of the run, in the engine
 
 - After the loss of a worker, the run log holds each step until that moment.
 - A long run shows its steps immediately, not at its end.
-- The buffer file lets the run continue when the broker or core is slow. The blocks go out later.
-- The engine encrypts the buffer file with the key of the run, because a report holds data of a customer.
+- The working file lets the run continue when the broker or core is slow, or when the database does not answer. The blocks go out later.
+- The engine encrypts each report in the working file with the key of the run, because a report holds data of a customer.
+- The engine forces a block to the disk before the block goes out. Thus core never has a report that the engine does not know after a power failure.
 - Core finds the run record of a block and takes the tenant from that record, not from the block. It refuses a block without a run record.
 - After a restart, a report can come 2 times. The log collector reads its number and ignores the second one.
 
@@ -585,7 +586,7 @@ The browser then asks for the part that it shows:
 
 | Place | Life |
 |---|---|
-| The buffer file in the engine | Until the transport confirms the block |
+| The working file of the engine | Until the transport confirms the block |
 | The memory of core | Only the counts of the runs that a browser shows |
 | The browser | The lines that it loaded |
 | The run log in the database | The rules of [section 10](#10-the-reports-and-the-run-log). The debugger can open it later. |
@@ -696,39 +697,42 @@ The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of 
 
 **The memory.** 1 memory budget of the process gives memory to the 4 kinds of work that use much memory: the bodies that the engine receives, the path evaluations, the calculations and the scripts in QuickJS. Work that gets no memory waits, and the wait does not count as its time. Thus the sum stays below the memory of the process. In the monolith, the budget and the pool also protect the REST API of core. The path evaluations use half of the memory of the process or less (decision 69), and the calculations use their own part (decision 71). The scripts in QuickJS use an eighth or less, and they have their own threads (decision 81). The limit of the sum is an [open decision](#17-open-decisions).
 
-## 14. The working files, a restart and a crash
+## 14. The working file, a restart and a crash
 
-The engine keeps the working files of its open runs in its data directory, 1 folder for each run (decision 74). The run log is not a working file.
+The engine keeps its open runs in 1 SQLite file, the working file, in the data directory of its process (decision 74). The [workflows-run-restart spec](specs/workflows-run-restart/spec.md) gives the exact rules. The working file is not the run log, and it holds no ended run.
 
-```
-data/engine/acme/runs/r-81f2/
-  job              the job message, encrypted
-  journal.jsonl    1 line for each event, with the kept values
-```
+| Part of the working file | Content | Encrypted |
+|---|---|---|
+| The run | The run ID, the tenant ID, the number of crashes and the job message | The job message |
+| The steps | 1 entry for each event of a node or of a round, with the kept values | The kept values |
+| The open requests | The calculated values of an open node with `retry` or `split`, without a secret | The values |
+| The reports | The masked reports that core did not confirm | Each report |
 
-```json
-{"no":57,"type":"node-ended","node":"createCI_1","round":[3],"state":"done","status":201,"ms":84,"kept":"<ciphertext: rs.body $.id = 9001>"}
-{"no":58,"type":"node-ended","node":"updateTicket_1","round":[3],"state":"done","status":200,"ms":61}
-```
+- **1 write for the end of a node and its values.** Thus the disk does not hold the end of a node without its values.
+- **Encrypted.** The engine encrypts with the key of the run. The other fields are readable, and they hold no body and no secret.
+- **Only for the process.** 1 process opens the working file, and a second process gets an error. Only the system user of the process can read it.
+- **Speed.** 1 thread writes the steps of all runs, and it joins the steps that wait into 1 write. The engine forces the data to the disk only at the 2 moments below.
+- **The end.** The engine deletes and overwrites the data of a run when the run ended and the transport confirmed its last report. Core confirms a report only after the write of its state to the database.
 
-- **1 write for the end of a node and its values.** The journal line of a node holds its kept values. Thus the disk does not hold the end of a node without its values.
-- **Encrypted.** The engine encrypts the kept values with the key of the run. The other fields of a line are readable, and they hold no body and no secret.
-- **Only for the process.** The engine limits the access to the folder of a run to its own process.
-- **A large value** goes to its own file, and the journal line names that file. Examples are a full body and the list of a LOOP.
-- **Speed.** The run does not wait for the disk after each node. The engine forces the data to the disk at a short fixed interval.
-- **The end.** The engine deletes the folder when the run ends and the transport confirmed its last report. It keeps the folder of a failed run for a short time.
+**The 2 moments that wait for the disk:**
 
-**A restart.** The engine reads the journal from the first line to the last. It puts each kept value into the map, and it removes a value when the lines show that all its readers are done. Then the flow walks through the order again and skips each node and each round that the journal names as done. A run continues in the process that has its folder, and only if its journal has the line "accepted".
+1. Before a request that is not a `GET` goes out. Thus the engine knows each request that possibly went out, also after a power failure of the host.
+2. Before a block of reports goes out.
 
-**After a crash:**
+A power failure can remove only the steps after the last of these 2 moments. No other system got a request from such a step, except a `GET` request or an authentication step. The end of the last request can be missing too, and the request then counts as open.
+
+**A restart.** The engine reads the steps in their order. It puts each kept value into the map, and it removes a value when the steps show that all its readers are done. Then the flow walks through the order again and skips each node and each round that is done. A run continues in the process that has its working file, and only if the run has the mark "accepted". In the monolith, core first reads the run record. The run continues only if that record shows an open run without a stop.
+
+**The open requests of a node after a crash or a power failure:**
 
 | Open request | What the engine does |
 |---|---|
 | `GET` | It sends the request again. |
-| Each other method | The run fails: nobody knows if the other system received the request. |
-| A power failure of the host | The run fails, because the data of the last interval can be missing. |
+| Each other method | It handles the request as a request with a timeout. Thus `retry` and `onError` of the node decide. |
 
-A planned stop of the application waits for the open requests and writes the journal. After the start, each run continues.
+The authentication steps go out again after each restart, because the working file holds no value of them. A list with pages starts again from its first page. If its method is not `GET`, a list with 1 page or more counts as an open request.
+
+A planned stop of the application waits for the open requests for a short time. After the start, each run continues.
 
 **A worker that does not answer.** Each worker sends a heartbeat to core. After a short time without a heartbeat, the run record shows that the worker is not reachable. After a longer time, core shows the run as `failed`. Core also sends its own heartbeat to the workers. The worker uses the same time: after that time without the heartbeat of core, it stops its runs and does not continue them later. Thus no run is `failed` in core and active in a worker.
 
@@ -740,10 +744,10 @@ A planned stop of the application waits for the open requests and writes the jou
 
 ## 16. The tenants and the secrets
 
-- The tenant ID comes only from the job message. The engine uses it for its folders, its reports and the limits of its connectors (decision 74).
-- The key of the run encrypts the secrets, the kept values and the buffer file of 1 run. The engine keeps its plaintext in memory only. The `job` file holds it in encrypted form until the end of the run.
+- The tenant ID comes only from the job message. The engine uses it for its working file, its reports and the limits of its connectors (decision 74).
+- The key of the run encrypts the secrets, the kept values, the calculated values and the reports of 1 run. The engine keeps its plaintext in memory only. The job message in the working file holds it in encrypted form until the end of the run.
 - Core signs each job message with the private key of its own key pair, and the engine examines the signature with the public key of core (decision 77).
-- 1 building block of the engine does all cryptography with key material (decision 73). It opens a job message, decrypts a secret for a request and encrypts the working files.
+- 1 building block of the engine does all cryptography with key material (decision 73). It opens a job message, decrypts a secret for a request and encrypts the values in the working file.
 - Core takes the tenant of an event from the run record, not from the event.
 - The keys of a tenant do not leave core (decision 14).
 - In the cloud mode, core limits the runs of each tenant at the same time. Thus 1 tenant cannot take each free place of the workers.
