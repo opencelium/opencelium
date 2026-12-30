@@ -445,6 +445,48 @@ class RunPreparationTest {
 			.withNode("loop_1", "{ \"type\": \"loop\", \"items\": \"[1, 2]\", \"concurrency\": " + concurrency + " }");
 	}
 
+	/** A save accepts the same limits, and a value outside them is a defect that must stop the run. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "operation", "request" })
+	void errorsOfAcceptsOnly1To300WhenANodeWithARequestHasATimeLimit(String type) {
+		assertEquals(List.of(), errorsOf(aRequestWithTheTimeLimit(type, "1")));
+		assertEquals(List.of(), errorsOf(aRequestWithTheTimeLimit(type, "300")));
+		assertThrows(IllegalStateException.class, () -> errorsOf(aRequestWithTheTimeLimit(type, "0")));
+		assertThrows(IllegalStateException.class, () -> errorsOf(aRequestWithTheTimeLimit(type, "301")));
+	}
+
+	/** A save accepts none of them. The lowest 32 bits of the large number are 2. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "-1", "4294967298", "2.5", "\"30\"", "true", "null", "[ 30 ]" })
+	void errorsOfThrowsWhenTheTimeLimitOfANodeIsNoWholeNumberOrOutsideItsLimits(String timeoutSeconds) {
+		assertThrows(IllegalStateException.class,
+				() -> errorsOf(aRequestWithTheTimeLimit("operation", timeoutSeconds)));
+		assertThrows(IllegalStateException.class, () -> errorsOf(aRequestWithTheTimeLimit("request", timeoutSeconds)));
+	}
+
+	/** The value is correct, but no save accepts it in a node that sends no request. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			if_1       | { "type": "if", "timeoutSeconds": 30, "condition": "1 == 1" }
+			loop_1     | { "type": "loop", "timeoutSeconds": 30, "items": "[1, 2]" }
+			parallel_1 | { "type": "parallel", "timeoutSeconds": 30 }
+			script_1   | { "type": "script", "timeoutSeconds": 30, "code": "return 5;" }
+			""")
+	void errorsOfThrowsWhenANodeWithoutARequestHasATimeLimit(String alias, String node) {
+		WorkflowFixture workflow = WorkflowFixture
+			.withOrder(new If("if_1", List.of(), List.of()), new Loop("loop_1", List.of()),
+					new Parallel("parallel_1", List.of(List.of(), List.of())), new Script("script_1"))
+			.withNode(alias, node);
+
+		assertThrows(IllegalStateException.class, () -> errorsOf(workflow));
+	}
+
+	private static WorkflowFixture aRequestWithTheTimeLimit(String type, String timeoutSeconds) {
+		String field = "\"timeoutSeconds\": " + timeoutSeconds;
+		return withTheConnector(aConnector(TICKETS)).withNode("sendReport_1",
+				type.equals("operation") ? operationOf("GET", "{url}/reports", field) : postWith(field));
+	}
+
 	/** The number of the rounds would show a part of the secret. */
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|', value = { "{#global.token} | 0", "[1, {#global.token}] | 4" })

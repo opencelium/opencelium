@@ -1,14 +1,23 @@
 package io.opencelium.execution.node;
 
+import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
+
+import org.jspecify.annotations.Nullable;
 
 import io.opencelium.execution.ocel.CalculationLimits;
 import io.opencelium.execution.path.PathLimits;
 
 public record NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits,
 		CalculationLimits calculationLimits, int maxPages, Map<String, Set<String>> secretVariables,
-		NodeConnector connector) {
+		NodeConnector connector, @Nullable Duration timeLimit) {
+
+	public NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits,
+			CalculationLimits calculationLimits, int maxPages, Map<String, Set<String>> secretVariables,
+			NodeConnector connector) {
+		this(alias, path, node, limits, calculationLimits, maxPages, secretVariables, connector, null);
+	}
 
 	public NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits,
 			CalculationLimits calculationLimits, Map<String, Set<String>> secretVariables) {

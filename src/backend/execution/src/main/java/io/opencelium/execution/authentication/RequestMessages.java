@@ -75,6 +75,10 @@ public final class RequestMessages {
 				+ adviceOf(reason, examineItems, EXAMINE_THE_REQUEST_OF_THE_NODE));
 	}
 
+	public static String ofTimeLimitOfANode(String alias, int timeoutSeconds) {
+		throw new UnsupportedOperationException();
+	}
+
 	public static String ofUnreadableResponse(String alias) {
 		return cut("The error conditions cannot read the response to the request " + ofTheNode(alias)
 				+ ", because it is above a limit. Examine the request in the workflow and the error conditions in the"

@@ -59,6 +59,7 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.StoredWorkflows;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 import io.opencelium.core.user.store.UserDocument;
@@ -243,6 +244,37 @@ class WorkflowMakeIntegrationTest {
 		assertThat(WorkflowRequests.fieldsOf(check)).as("the check of the same body").containsEntry("errors", errors)
 			.containsEntry("warnings", warnings);
 		assertThat(workflowsOf(sender)).as("the workflows of the sender").isZero();
+	}
+
+	@Test
+	void makeGivesOutsideLimitsAndKeepsNothingWhenTheTimeLimitOfANodeIs301() {
+		LoggedInUser sender = aMember();
+
+		MvcTestResult make = WorkflowRequests.make(mvc, sender.sessionJwt(),
+				WorkflowFixture.withNode("request_1", withTheTimeLimit("301")).toString());
+
+		LoginRequests.assertProblem(make, HttpStatus.BAD_REQUEST, "invalid-workflow");
+		List<Map<String, Object>> errors = JsonPath.read(LoginRequests.bodyOf(make), "$.errors");
+		assertThat(errors)
+			.extracting(error -> error.get("alias"), error -> error.get("path"), error -> error.get("code"))
+			.containsExactly(tuple("request_1", "/draft/nodes/request_1/timeoutSeconds", "outside-limits"));
+		assertThat(workflowsOf(sender)).as("the workflows of the sender").isZero();
+	}
+
+	@Test
+	void makeKeepsTheTimeLimitOfANodeAndAddsNoDefaultToTheOtherNodeWhenOnly1NodeHasOne() {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("request_1", withTheTimeLimit("120"));
+		nodes.put("request_2", REQUEST);
+
+		String key = WorkflowRequests.keyOf(
+				WorkflowRequests.make(mvc, aMember().sessionJwt(), WorkflowFixture.withNodes(nodes).toString()));
+
+		Document stored = StoredWorkflows.workflow(mongo, key).get("nodes", Document.class);
+		assertThat(stored.get("request_1", Document.class)).as("the node with the time limit")
+			.containsEntry("timeoutSeconds", 120);
+		assertThat(stored.get("request_2", Document.class)).as("the node without a time limit")
+			.doesNotContainKey("timeoutSeconds");
 	}
 
 	/** The message names each reserved word, so that the user finds a permitted alias at once. */
@@ -582,6 +614,12 @@ class WorkflowMakeIntegrationTest {
 	/** A correct workflow with the name. */
 	private static String named(String name) {
 		return WorkflowFixture.withNode("request_1", REQUEST).put("name", name).toString();
+	}
+
+	private static String withTheTimeLimit(String seconds) {
+		return """
+				{ "type": "request", "timeoutSeconds": %s, "method": "GET", "url": "https://api.example.com/tickets" }
+				""".formatted(seconds);
 	}
 
 	/** A workflow without an error: a raw request, and then a loop over its response that holds no node. */

@@ -18,7 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The first run fails with `timeout`, the second run is `completed`, and the save gives 400.
 - **Size:** approximately 130 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(execution): repeat a failed request of a node
 - **Criteria:** WRT-01, WRT-02 for `retry`, WRT-03, WRT-04, WRT-05, WRT-07
