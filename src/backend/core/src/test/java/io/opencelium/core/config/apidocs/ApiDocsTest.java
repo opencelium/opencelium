@@ -50,6 +50,12 @@ class ApiDocsTest {
 
 	private static final String DOCS = "/api/docs";
 
+	private static final String CALL_PATH = "/api/webhooks/{key}/call";
+
+	private static final String LINK_PATH = CALL_PATH + "/{accessKey}";
+
+	private static final String ACCESS_KEY_HEADER = "X-Webhook-Access-Key";
+
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	@TempDir
@@ -111,6 +117,42 @@ class ApiDocsTest {
 		assertThat(security(paths, "put", "/api/invokers/{key}")).containsExactly("sessionJwt");
 		assertThat(document().path("components").path("securitySchemes").propertyNames())
 			.containsExactlyInAnyOrder("sessionJwt", "refreshToken", "loginCode");
+	}
+
+	@Test
+	void theOpenApiDocumentHasOnlyTheMethodsOfACallOfAWebhookAndNamesNoTokenForThem() {
+		JsonNode paths = document().path("paths");
+
+		assertThat(paths.path(CALL_PATH).propertyNames()).as("the methods of " + CALL_PATH).containsExactly("post");
+		assertThat(paths.path(LINK_PATH).propertyNames()).as("the methods of " + LINK_PATH)
+			.containsExactlyInAnyOrder("get", "post");
+		assertThat(security(paths, "post", CALL_PATH)).isEmpty();
+		assertThat(security(paths, "post", LINK_PATH)).isEmpty();
+		assertThat(security(paths, "get", LINK_PATH)).isEmpty();
+	}
+
+	@Test
+	void theOpenApiDocumentNamesTheHeaderOfTheAccessKeyInTheCallOfAWebhookWithoutTheAccessKeyInTheLink() {
+		assertThat(descriptionAndParametersOf("post", CALL_PATH)).contains(ACCESS_KEY_HEADER);
+	}
+
+	@Test
+	void theOpenApiDocumentNamesTheHeaderOfTheAccessKeyInTheDescriptionOfTheCallForm() {
+		JsonNode schemas = document().path("components").path("schemas");
+
+		for (String schema : List.of("WebhookMake", "Webhook")) {
+			assertThat(schemas.path(schema).path("properties").path("callForm").path("description").asString())
+				.as("the description of callForm in " + schema)
+				.contains(ACCESS_KEY_HEADER, "POST");
+		}
+	}
+
+	@Test
+	void theOpenApiDocumentWarnsAboutTheAccessLogInEachCallOfAWebhookWithTheAccessKeyInTheLink() {
+		for (String method : List.of("get", "post")) {
+			assertThat(descriptionAndParametersOf(method, LINK_PATH)).as(method + " " + LINK_PATH)
+				.containsIgnoringCase("access log");
+		}
 	}
 
 	@Test
@@ -343,6 +385,11 @@ class ApiDocsTest {
 		MvcTestResult docs = mvc.get().uri(DOCS).exchange();
 		assertThat(docs).as("the OpenAPI document").hasStatusOk();
 		return JSON.readTree(LoginRequests.bodyOf(docs));
+	}
+
+	private String descriptionAndParametersOf(String method, String path) {
+		JsonNode operation = document().path("paths").path(path).path(method);
+		return operation.path("description").asString() + operation.path("parameters");
 	}
 
 	private static List<String> security(JsonNode paths, String method, String path) {

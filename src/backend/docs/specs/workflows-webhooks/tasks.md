@@ -21,7 +21,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The calls give 200, 404, 405, 200, and then 200 with 409. No log line has an access key.
 - **Size:** approximately 650 lines. An open endpoint without a start has no visible result.
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): give the data of a call to the nodes of a run
 - **Criteria:** WWH-08, WWH-07 for the body limit

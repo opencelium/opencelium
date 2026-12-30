@@ -7,6 +7,7 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -21,6 +22,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import io.opencelium.core.auth.OpenEndpoint;
+import io.opencelium.core.auth.OpenPath;
 import io.opencelium.core.authz.Roles;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.tenant.TenantDocuments;
@@ -66,6 +68,9 @@ class ActiveUserIntegrationTest {
 
 	@Autowired
 	List<OpenEndpoint> openEndpoints;
+
+	@Autowired
+	ObjectProvider<OpenPath> openPaths;
 
 	@Autowired
 	@Qualifier("requestMappingHandlerMapping")
@@ -152,6 +157,7 @@ class ActiveUserIntegrationTest {
 			.filter(endpoint -> !FilterChainConfig.REFRESH_CHAIN_PATHS.contains(endpoint.path()))
 			.filter(endpoint -> openEndpoints.stream()
 				.noneMatch(open -> open.method().equals(endpoint.method()) && open.path().equals(endpoint.path())))
+			.filter(endpoint -> openPaths.stream().noneMatch(open -> open.path().equals(endpoint.path())))
 			.toList();
 	}
 

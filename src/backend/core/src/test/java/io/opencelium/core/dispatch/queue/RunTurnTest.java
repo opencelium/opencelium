@@ -122,6 +122,19 @@ class RunTurnTest {
 		assertThat(failed).as("the failed runs").isEmpty();
 	}
 
+	@Test
+	void giveGivesTheTransportTheJobMessageWhenTheRunOfAWebhookHasNoSender() {
+		RunAtItsTurn ofAWebhook = new RunAtItsTurn(RUN, "w-1", null, StartedBy.webhook("7c20e1", "Ticket system"),
+				Instant.parse("2030-01-02T03:00:00Z"));
+		given(rule.giveTurn(aWaiting(RUN))).willReturn(new TurnDecision.Given(ofAWebhook));
+		given(jobs.make(ofAWebhook)).willReturn(aJobMessageOf(RUN));
+
+		turn.give(aWaiting(RUN));
+
+		assertThat(transport.jobMessages).containsExactly("job message of " + RUN);
+		assertThat(failed).as("the failed runs").isEmpty();
+	}
+
 	/** Another core instance gave the run its turn, or an OpenCelium user stopped it. */
 	@Test
 	void giveGivesTheTransportNothingWhenTheRunDoesNotGetItsTurn() {

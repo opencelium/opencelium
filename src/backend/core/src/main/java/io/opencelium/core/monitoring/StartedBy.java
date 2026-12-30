@@ -19,6 +19,10 @@ public sealed interface StartedBy {
 		return new Schedule(schedule, name, dueAt);
 	}
 
+	static StartedBy webhook(String webhook, String name) {
+		throw new UnsupportedOperationException();
+	}
+
 	record User(String username) implements StartedBy {
 
 		static final String KIND = "user";
