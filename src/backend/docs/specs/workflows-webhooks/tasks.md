@@ -6,19 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(core): keep a webhook of a workflow
-- **Criteria:** WWH-01
-- **Read:** plan: Modules and packages, Interfaces and contracts (the endpoints, the access key, the collections), Test strategy, Risks; architecture: 3.4, 6.3, 6.5, 6.9, decisions 15, 16, 20, 21, 41, 57, 83, 84
-- **Function:** An OpenCelium user makes a webhook for a workflow, gets its access key 1 time, and reads the webhook. No call is possible before task 2, and `parameters` comes with task 4. The PR adds the webhooks to architecture sections 3.4 and 6.9.
-- **Tests:** `WebhookFieldsTest`, `AccessKeyTest` (unit); `WebhookMakeIntegrationTest`, `WebhookAccessIntegrationTest`, `WebhookTenantsIntegrationTest`, `BuildRulesTest` (full application and build rule)
-- **Hand test:**
-  1. Make a webhook for a workflow, and read it.
-  2. Read it as an OpenCelium user with `view`, and then without access.
-  3. Make a webhook as the OpenCelium user with `view`.
-  4. Search the collection `webhooks` for the access key with `mongosh`.
-  5. Only the first response shows the access key. The other requests give 200, 404, 403 and no document.
-- **Size:** approximately 550 lines. The stored webhook has no caller without the 2 endpoints.
-- **Depends on:** task 8 of the workflows-schedules feature, and the refactoring PR that moves the shared rules into `trigger.shared`
-- **Status:** open
+- **Criteria:** WWH-01. **Status:** done
 
 ## Task 2: feat(core): start a run with a call of a webhook
 - **Criteria:** WWH-04, WWH-05, WWH-06, WWH-07. The tests of `refused` are in task 6, and the test of the body limit is in task 3.
