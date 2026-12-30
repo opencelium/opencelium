@@ -23,8 +23,8 @@ import io.opencelium.core.invoker.store.InvokerService;
 import io.opencelium.core.invoker.store.InvokerTestSource;
 
 /**
- * A method without an access level is for a user with a right on a connector or a workflow, who can have none on its
- * invoker. So no response may show a full request or the text of a private item that it gives.
+ * A method without an access level is for a user with a right on a connector, a workflow or a global variable, who can
+ * have none on the invoker. So no response may show a full request or the text of a private item that it gives.
  */
 @NamedInterface(name = "connectors", propagate = false)
 @Service
@@ -51,6 +51,16 @@ public final class InvokerItems {
 	 */
 	public Optional<InvokerParts> partsForView(UserPrincipal reader, String invokerKey) {
 		return invokers.readForView(reader, invokerKey).map(found -> partsOf(found.invoker()));
+	}
+
+	/**
+	 * Only for the address after a new value of a global variable. Its sender can have no access level on the invoker
+	 * or on the connector, so no response, log line or error may show a request URL. Empty for an unknown invoker key.
+	 */
+	public InvokerParts partsWithoutAccessLevel(String invokerKey) {
+		Optional<Invoker> invoker = invokers.readForRunWithoutAccessLevel(invokerKey);
+		return new InvokerParts(withoutDefaults(invoker.map(Invoker::config).orElse(List.of())),
+				invoker.map(InvokerItems::requestUrlsOf).orElse(List.of()));
 	}
 
 	/** Examines no access level: the reader of a connector can have none on its invoker. */
@@ -105,9 +115,11 @@ public final class InvokerItems {
 
 	private static InvokerParts partsOf(Invoker invoker) {
 		List<ConfigItem> config = invoker.config() == null ? List.of() : invoker.config();
-		List<String> requestUrls = Stream.concat(urlsOf(invoker.authentication()), urlsOf(invoker.operations()))
-			.toList();
-		return new InvokerParts(config.stream().map(InvokerItems::of).toList(), requestUrls);
+		return new InvokerParts(config.stream().map(InvokerItems::of).toList(), requestUrlsOf(invoker));
+	}
+
+	private static List<String> requestUrlsOf(Invoker invoker) {
+		return Stream.concat(urlsOf(invoker.authentication()), urlsOf(invoker.operations())).toList();
 	}
 
 	private static Stream<String> urlsOf(List<Operation> operations) {

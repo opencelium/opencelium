@@ -65,9 +65,12 @@ The OpenAPI text of `acceptAddresses` says that it accepts less than the same fi
 **The collections.**
 
 - `connectors` gets the field `globalVariables` with the names, and an index on the tenant and this field. Each write of the values also writes this field, as in decision 65. The stored test result and the stored connector session get the value IDs.
+- `connectors` gets the field `urlFingerprints`: SHA-256 hashes of the accepted request URLs and fixed host texts.
 - `global_variables` gets the field `valueId`. A document without this field gives an empty value ID, so no conversion is necessary.
 
 **The accepted addresses.** The update of `acceptAddresses` writes the accepted addresses and adds 1 to the revision number (decision 40). It leaves the test result and the connector session, because their value IDs are old.
+
+The Request Builder gives the source of each character of the host. A text next to the value can change the host.
 
 **The settings and the bootstrap properties.** None. The limit of 100 references is a fixed value of the code (decision 13). No new dependency.
 
@@ -92,8 +95,6 @@ More tests:
 - **The secret in no text:** no log line at TRACE, response or run record has the secret, also after a failed test.
 - **The stored role `ADMIN`:** its owner uses each global variable. After the role ends, the test gets 409.
 
-The tests use the fakes of `testsupport` and the test proxy of `execution`.
-
 ## Risks
 
 | Risk | How the plan handles it |
@@ -105,7 +106,6 @@ The tests use the fakes of `testsupport` and the test proxy of `execution`.
 | A node and a connector of 1 run read the same global variable at different moments of the turn. | The design accepts this, because the 2 reads are in the same turn. |
 | 100 references to 1 large value make a large request. | The size limits of a connector test and of a run count the filled values. |
 | A change of a global variable examines many connectors of the tenant. | Core reads 1 connector at a time and holds only its result. |
-| `waiting` shows a connector that the sender cannot read. | The contract asks the access control, and it only counts such a connector (CGV-07, CGV-09). |
 
 ## Definition of done
 - Each criterion of spec.md has a test that passes.

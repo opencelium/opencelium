@@ -1,6 +1,5 @@
 package io.opencelium.execution.request;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -12,13 +11,12 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import io.opencelium.common.invoker.ConfigItem;
-import io.opencelium.execution.testsupport.fixture.HashCodes;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -41,7 +39,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * in the order of the URLs: the URL that goes above the limit and each URL after it have no address.
  * <p>
  * The order of the addresses is consistent with {@code equals}, so that a hash table with many addresses of 1 hash code
- * can use it. An invoker can have many URLs with such addresses, and they do not make the addresses slow.
+ * can use it.
  * <p>
  * The config of the tests has the public items {@code url}, {@code scheme}, {@code host}, {@code port} and
  * {@code team}, the protected item {@code apiKey} and the private item {@code session}.
@@ -261,7 +259,7 @@ class RequestAddressTest {
 
 	/** Each URL gives 5,242,880 characters, so the 2 URLs give exactly the limit together. */
 	@Test
-	void allOfGivesTheAddressOfEachUrlWhenThePublicValuesOfAllUrlsHaveExactlyTheLimitTogether() {
+	void ofEachGivesTheAddressOfEachUrlWhenThePublicValuesOfAllUrlsHaveExactlyTheLimitTogether() {
 		List<String> urls = List.of(halfLimitUrl("first"), halfLimitUrl("second"));
 
 		assertEquals(List.of("https://first.example.com:443", "https://second.example.com:443"),
@@ -273,7 +271,7 @@ class RequestAddressTest {
 	 * stays below it. The count is then used up, so the third URL has no address either, also without a placeholder.
 	 */
 	@Test
-	void allOfGivesNoAddressForTheUrlAboveTheLimitAndForEachUrlAfterItWhenTheUrlsGiveMoreThanTheLimitTogether() {
+	void ofEachGivesNoAddressForTheUrlAboveTheLimitAndForEachUrlAfterItWhenTheUrlsGiveMoreThanTheLimitTogether() {
 		List<String> urls = List.of(halfLimitUrl("first"), halfLimitUrl("second") + "{port}",
 				"https://third.example.com/status");
 
@@ -281,24 +279,53 @@ class RequestAddressTest {
 				textsOf(urls, Map.of("team", LIMIT_TEXT, "port", "1")));
 	}
 
-	/** The URL without an address gives none, and the second URL on {@code b.example.com} gives no second address. */
+	/** The third URL goes above the limit, so the fourth one has no address either. */
 	@Test
-	void allOfGivesEachAddressOnceInTheOrderOfItsFirstUrlWhenSeveralUrlsHaveTheSameAddress() {
-		List<String> urls = List.of("https://b.example.com/tickets", "ftp://files.example.com/reports",
-				"https://a.example.com/users", "HTTPS://B.example.com:443/status");
+	void ofEachKeepsThePlaceOfEachUrlWhenSomeUrlsHaveNoAddress() {
+		List<String> urls = List.of("ftp://files.example.com/reports", halfLimitUrl("first"),
+				halfLimitUrl("second") + "{port}", "https://third.example.com/status");
+		Map<String, String> texts = Map.of("team", LIMIT_TEXT, "port", "1");
 
-		assertEquals(List.of("https://b.example.com:443", "https://a.example.com:443"), textsOf(urls, Map.of()));
+		List<Optional<MarkedAddress>> addresses = RequestAddress.ofEach(urls, CONFIG, texts, texts);
+
+		assertEquals(
+				List.of(Optional.empty(),
+						Optional.of(new MarkedAddress(new RequestAddress("https", "first.example.com", 443),
+								"first.example.com")),
+						Optional.empty(), Optional.empty()),
+				addresses);
+	}
+
+	/** The colon before the port has no mark: it tells which marks are in the host, also when a value gives it. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("urlsWithTheirMarkedHost")
+	void ofEachGivesTheMarksOfTheHostAndThePortOnly(String url, String host, String markedHost) {
+		Map<String, String> texts = Map.of("url", "https://a@Desk.example.com/api", "host", host, "port", "8443");
+		Map<String, String> marks = Map.of("url", "u".repeat(30), "host", "h".repeat(host.length()), "port", "pppp");
+
+		List<Optional<MarkedAddress>> addresses = RequestAddress.ofEach(List.of(url), CONFIG, texts, marks);
+
+		assertEquals(Optional.of(markedHost), addresses.getFirst().map(MarkedAddress::markedHost));
+	}
+
+	static Stream<Arguments> urlsWithTheirMarkedHost() {
+		return Stream.of(arguments("https://{host}/status", "ab", "hh"),
+				arguments("https://{host}.example.com:{port}/status", "ab", "hh.example.com:pppp"),
+				arguments("https://x@{host}?q=//b@c", "ab", "hh"), arguments("https://{host}#x", "ab", "hh"),
+				arguments("https://y-{host}/status", "x@ab", "hh"), arguments("https://{host}b/status", "ab/c", "hh"),
+				arguments("https://{host}/status", "ab:80", "hh:hh"),
+				arguments("https://{host}/status", "[::1]:80", "hhhhh:hh"),
+				arguments("https://{host}", "ab", "hh"), arguments("{url}/status", "ab", "u".repeat(16)),
+				arguments("https://desk.example.com/{host}", "ab", "desk.example.com"));
 	}
 
 	@Test
-	void allOfEndsInAShortTimeWhenManyAddressesHaveOneHashCode() {
-		List<String> urls = HashCodes.hostsWithOneHashCode(131_072)
-			.map(host -> "https://" + host + ".example.com/tickets")
-			.toList();
+	void ofEachRefusesMarksWithAnotherLengthThanTheirText() {
+		Map<String, String> texts = Map.of("host", "desk.example.com");
+		Map<String, String> marks = Map.of("host", "h");
+		List<String> urls = List.of("https://{host}/status");
 
-		List<String> addresses = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> textsOf(urls, Map.of()));
-
-		assertEquals(urls.size(), addresses.size());
+		assertThrows(IllegalArgumentException.class, () -> RequestAddress.ofEach(urls, CONFIG, texts, marks));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -339,7 +366,11 @@ class RequestAddressTest {
 
 	/** @return the text form of each address of the URLs, with 1 count, the config of the tests and the texts */
 	private static List<String> textsOf(List<String> urls, Map<String, String> texts) {
-		return RequestAddress.allOf(urls, CONFIG, texts).stream().map(RequestAddress::text).toList();
+		return RequestAddress.ofEach(urls, CONFIG, texts, texts)
+			.stream()
+			.flatMap(Optional::stream)
+			.map(found -> found.address().text())
+			.toList();
 	}
 
 	/**

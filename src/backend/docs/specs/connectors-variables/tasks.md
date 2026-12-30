@@ -24,18 +24,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** CGV-03, CGV-04. CGV-02, CGV-05 and CGV-06 for a secret global variable. **Status:** done
 
 ## Task 6: feat(core): accept a new address in the connectors of the sender
-- **Criteria:** CGV-07
-- **Read:** plan: Modules and packages, Interfaces and contracts (the endpoints, the published types, the accepted addresses), Test strategy, Risks, decisions 1, 4; architecture: 3.4, decisions 40, 41, 44, 50, 60, 65, 67
-- **Function:** With `acceptAddresses`, the change of a global variable accepts its new address in the connectors of the sender. The response shows each connector that waits. The PR corrects architecture section 3.4, also for the invoker storage, and these closed specs:
-  - global-variables: "The change"
-  - connectors-test: rule 4 of the accepted addresses
-- **Tests:** `NewAddressTest`, `ChangeBodyTest` (unit); `AcceptAddressesIntegrationTest`, `WaitingConnectorsIntegrationTest`, `AcceptAddressesInvokerChangeIntegrationTest`, `AcceptAddressesFailureIntegrationTest`, `AcceptAddressesRaceIntegrationTest` (full application)
-- **Hand test:**
-  1. Make 2 connectors with `{#global.deskUrl}`. A second OpenCelium user with `execute` on `deskUrl` makes 1 more.
-  2. Set `deskUrl` to the URL of a different test server, with `acceptAddresses` as `true`.
-  3. Run the connector test of the 3 connectors.
-  4. Set `deskUrl` to a third URL, without `acceptAddresses`.
-  5. In step 3, 2 tests are `ok` and 1 gives `new-address`. `waiting` counts 1 connector, then names 2 more.
-- **Size:** approximately 400 lines
-- **Depends on:** task 5
-- **Status:** open
+- **Criteria:** CGV-07. **Status:** done

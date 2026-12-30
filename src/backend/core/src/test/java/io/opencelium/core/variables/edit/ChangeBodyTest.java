@@ -13,6 +13,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.core.variables.edit.ChangeBody.Examined;
@@ -30,13 +32,17 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * as it is. A {@code null} is the new value for {@code value}, it removes the description, and it breaks the rule of
  * the name, because a name is necessary and has no default. A field that a global variable does not have is an unknown
  * field, also with {@code null}. The examination names each field that breaks a rule. The text of the examined fields
- * shows none of them, because no log line can hold a value of a global variable.
+ * shows none of them, because no log line can hold a value of a global variable. {@code acceptAddresses} as
+ * {@code true} needs a new value, and it is not permitted for a secret global variable.
  */
 class ChangeBodyTest {
 
 	/** The global variable before the change: each field has a value that no change of the tests gives. */
 	private static final GlobalVariableView CURRENT = aView("6f1c2a", "defaultTeam", "Support",
 			"The team of a new ticket.", "alice", AccessLevel.ADMIN, 3);
+
+	private static final GlobalVariableView CURRENT_SECRET = new GlobalVariableView("9b3e07", "deskKey", "****", null,
+			null, true, List.of("https://desk.example.com:443"), "alice", AccessLevel.ADMIN, 3);
 
 	@Test
 	void examineGivesTheNewValueAndKeepsTheNameAndTheDescriptionWhenTheBodyHasOnlyTheValue() {
@@ -145,6 +151,46 @@ class ChangeBodyTest {
 				arguments("a description that is a number", "description", 42, FieldProblem.WRONG_TYPE),
 				arguments("a description with half of a surrogate pair", "description", "x\uD83D",
 						FieldProblem.WRONG_FORM));
+	}
+
+	@ParameterizedTest(name = "acceptAddresses: {0}")
+	@NullSource
+	@ValueSource(booleans = { true, false })
+	void examineGivesTheNewValueWhenTheBodyAlsoHasAcceptAddresses(Boolean acceptAddresses) {
+		Map<String, Object> body = field("acceptAddresses", acceptAddresses);
+		body.put("value", "Sales");
+
+		assertThat(examine(body)).isEqualTo(accepted("defaultTeam", "Sales", "The team of a new ticket."));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("bodiesThatCannotAcceptAddresses")
+	void examineRefusesTheBodyWhenAcceptAddressesIsTrueWithoutAValueOrForASecret(String form,
+			GlobalVariableView current, Map<String, Object> body, FieldError error) {
+		assertRefused(new ChangeBody(new GlobalVariableBody(body)).examine(current), error);
+	}
+
+	static Stream<Arguments> bodiesThatCannotAcceptAddresses() {
+		return Stream.of(
+				arguments("no other field", CURRENT, Map.of("acceptAddresses", true),
+						new FieldError("value", FieldProblem.MISSING_FIELD)),
+				arguments("only a description", CURRENT,
+						Map.of("description", "The team of the tests.", "acceptAddresses", true),
+						new FieldError("value", FieldProblem.MISSING_FIELD)),
+				arguments("a secret global variable", CURRENT_SECRET,
+						Map.of("value", "Key-" + UUID.randomUUID(), "acceptAddresses", true),
+						new FieldError("acceptAddresses", FieldProblem.NOT_PERMITTED)));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("valuesOfAnotherType")
+	void examineGivesWrongTypeWhenAcceptAddressesIsNotABoolean(String form, Object acceptAddresses) {
+		assertRefused(examine(Map.of("value", "Sales", "acceptAddresses", acceptAddresses)),
+				new FieldError("acceptAddresses", FieldProblem.WRONG_TYPE));
+	}
+
+	static Stream<Arguments> valuesOfAnotherType() {
+		return Stream.of(arguments("a text", "true"), arguments("a number", 1));
 	}
 
 	@Test

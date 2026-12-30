@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -40,10 +41,12 @@ import io.opencelium.core.variables.shared.GlobalVariableError;
 import io.opencelium.core.variables.shared.GlobalVariableErrors;
 import io.opencelium.core.variables.shared.GlobalVariableInUse;
 import io.opencelium.core.variables.shared.GlobalVariableResponse;
+import io.opencelium.core.variables.shared.GlobalVariableView;
 import io.opencelium.core.variables.shared.WorkflowLimitRules;
 import io.opencelium.core.variables.store.DeleteResult;
 import io.opencelium.core.variables.store.GlobalVariableService;
 import io.opencelium.core.variables.use.GlobalVariableUses;
+import io.opencelium.core.variables.use.UsingConnectors;
 
 @RestController
 @Tag(name = "Global variable changes", description = "The change and the delete of a global variable. A change needs"
@@ -82,7 +85,10 @@ class GlobalVariableEditController {
 					+ " variable: as the owner, through an ACL entry of edit or higher, or through the permission rule"
 					+ " tenant admin. The response is the read form of the changed global variable, with "
 					+ FieldRules.SECRET_MASK + " as the value of a secret one, and with the next revision number in the"
-					+ " header ETag. A request that breaks a rule keeps nothing." + ApiDocs.DELETED_SENDER,
+					+ " header ETag. After a change with a value, it also has the field waiting: the connectors that"
+					+ " send no request to a new address until their owner accepts it. With acceptAddresses true, core"
+					+ " accepts the new address in the connectors of the OpenCelium user who sends the change. A"
+					+ " request that breaks a rule keeps nothing." + ApiDocs.DELETED_SENDER,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The fields that change, 1 or more, at most " + BodyReader.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -92,9 +98,10 @@ class GlobalVariableEditController {
 					+ " strong entity tag of the header ETag of the read, for example \"3\". The value * is not"
 					+ " permitted.")
 	@ApiResponse(responseCode = "200", description = "Core keeps the change: the read form of the changed global"
-			+ " variable. The header ETag is the next revision number.",
+			+ " variable, and after a change with a value also the connectors that wait. The header ETag is the next"
+			+ " revision number.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-					schema = @Schema(implementation = GlobalVariableResponse.class)))
+					schema = @Schema(implementation = ChangedGlobalVariableResponse.class)))
 	@ApiResponse(responseCode = "400", description = "invalid-global-variable: a field of the body breaks a rule. The"
 			+ " field errors names each such field with a problem code: unknown-field, missing-field, wrong-type,"
 			+ " outside-limits, control-character, wrong-form, mask-value or not-permitted."
@@ -104,7 +111,8 @@ class GlobalVariableEditController {
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, GlobalVariableErrors.class })))
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below edit"
-			+ " on the global variable." + ApiDocs.INACTIVE_SENDER)
+			+ " on the global variable." + ApiDocs.INACTIVE_SENDER + " When the lock comes while core accepts the new"
+			+ " address in the connectors, core keeps the new value and the addresses that it accepted before.")
 	@ApiResponse(responseCode = "404", description = "global-variable-not-found: no global variable has the key, or the"
 			+ " OpenCelium user has no access level on it. workflow-not-found: a new workflow key of the field workflows is"
 			+ " not the key of a workflow, or the OpenCelium user has no access to the workflow. The response does not name"
@@ -129,7 +137,8 @@ class GlobalVariableEditController {
 	@ApiResponse(responseCode = "428", description = "revision-required: the request has no header If-Match, or the"
 			+ " header is *.")
 	@ApiResponse(responseCode = "500", description = "change-failed: the change ended with an unexpected error. Read the"
-			+ " global variable again to see whether core kept the change.")
+			+ " global variable again to see whether core kept the change. Core can have kept the new value and"
+			+ " accepted its address in only some of the connectors. Each other connector waits.")
 	ResponseEntity<?> change(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The global variable key.") @PathVariable String key,
 			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
@@ -176,12 +185,28 @@ class GlobalVariableEditController {
 
 	private static ResponseEntity<?> responseOf(ChangeResult result) {
 		return switch (result) {
-			case ChangeResult.Changed changed -> GlobalVariableResponse.of(HttpStatus.OK, changed.variable());
+			case ChangeResult.Changed changed -> changed(changed.variable(), changed.waiting());
 			case ChangeResult.Invalid invalid ->
 				GlobalVariableError.INVALID_FIELDS.responseWithErrors(invalid.errors());
 			case ChangeResult.InUse inUse -> inUse(inUse.uses());
 			case ChangeResult.Refused refused -> refused.error().response();
 		};
+	}
+
+	private static ResponseEntity<ChangedGlobalVariableResponse> changed(GlobalVariableView variable,
+			@Nullable UsingConnectors waiting) {
+		ResponseEntity<GlobalVariableResponse> read = GlobalVariableResponse.of(HttpStatus.OK, variable);
+		return ResponseEntity.status(read.getStatusCode())
+			.headers(read.getHeaders())
+			.body(new ChangedGlobalVariableResponse(read.getBody(), waiting == null ? null
+					: new ChangedGlobalVariableResponse.Waiting(entriesOf(waiting), waiting.hidden())));
+	}
+
+	private static List<GlobalVariableInUse.Entry> entriesOf(UsingConnectors connectors) {
+		return connectors.readable()
+			.stream()
+			.map(connector -> new GlobalVariableInUse.Entry(connector.key(), connector.name()))
+			.toList();
 	}
 
 	private static ResponseEntity<ProblemDetail> inUse(GlobalVariableUses uses) {
@@ -190,13 +215,8 @@ class GlobalVariableEditController {
 			.stream()
 			.map(workflow -> new GlobalVariableInUse.Entry(workflow.key(), workflow.name()))
 			.toList();
-		List<GlobalVariableInUse.Entry> connectors = uses.connectors()
-			.readable()
-			.stream()
-			.map(connector -> new GlobalVariableInUse.Entry(connector.key(), connector.name()))
-			.toList();
 		return GlobalVariableError.IN_USE
-			.responseWithUses(new GlobalVariableInUse(workflows, connectors, uses.hidden()));
+			.responseWithUses(new GlobalVariableInUse(workflows, entriesOf(uses.connectors()), uses.hidden()));
 	}
 
 	/**
@@ -214,8 +234,8 @@ class GlobalVariableEditController {
 					+ FieldRules.VALUE_MAX_DIGITS + " digits or less that the database keeps as they are. Null is the"
 					+ " new value null. The new value of a secret global variable is a text of 1 character or more. "
 					+ FieldRules.SECRET_MASK + " is not permitted while the global variable is secret, also with a"
-					+ " change to false. The value is necessary with a new address and with a change of"
-					+ " secret.") Object value,
+					+ " change to false. The value is necessary with a new address, with a change of"
+					+ " secret and with acceptAddresses true.") Object value,
 			@Schema(description = "The new description: a text of " + FieldRules.DESCRIPTION_MAX_LENGTH
 					+ " characters or less without half of a surrogate pair, or null to remove it.")
 			String description,
@@ -233,7 +253,18 @@ class GlobalVariableEditController {
 							+ " change, with the rules of the make. A list without a stored address removes that address."
 							+ " Null is not permitted for a secret global variable, and only null is permitted for"
 							+ " another one."))
-			List<String> addresses) {
+			List<String> addresses,
+			@Schema(description = "True accepts the new address of the value in each connector of the OpenCelium user"
+					+ " who sends the change, but only for a request whose old address is an accepted address. Core does"
+					+ " not accept the address of a request whose URL or fixed host text changed in the invoker or in"
+					+ " the connector after the last acceptance, of a host or port with a text of another global"
+					+ " variable, or of a host that gets a text next to the value only with the new value. Such a"
+					+ " connector is in the field waiting. Thus it accepts less than the same field of a connector,"
+					+ " which accepts the address of each request. A connector of another owner waits, and also a"
+					+ " connector whose new address breaks a rule for a secret global variable. True needs the field"
+					+ " value and is not permitted for a secret global variable. False, null and no field accept no"
+					+ " address.", defaultValue = "false")
+			Boolean acceptAddresses) {
 
 	}
 

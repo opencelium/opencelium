@@ -254,8 +254,10 @@ class ConnectorEditController {
 			@Schema(description = "False stops the check of the TLS certificate of the external system. Null gives the"
 					+ " default true.", defaultValue = "true") Boolean tlsCertificateCheck,
 			@Schema(description = "True sets the accepted addresses of the connector again, from the requests of the"
-					+ " invoker as it is now and the public values after the change. False, null and no field keep the"
-					+ " accepted addresses.", defaultValue = "false") Boolean acceptAddresses,
+					+ " invoker as it is now and the public values after the change. It also accepts the request URLs"
+					+ " and the fixed text in their hosts as they are now; an OpenCelium user who is not the owner must"
+					+ " give each kept credential for that. False, null and no field keep what the connector accepted.",
+					defaultValue = "false") Boolean acceptAddresses,
 			@Schema(description = "The full proxy of the connector after the change. Null is the mode inherit, and no"
 					+ " field keeps the stored proxy.") ProxyForm proxy) {
 

@@ -30,7 +30,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * global variable, of a secret global variable and of one with a workflow limit, which a test changes field by field, a
  * long host for an address, a new global variable for a test of another feature, the key of a make that core kept, the
  * workflow limit in a response, the check of a response that refuses a request because a workflow or a connector uses
- * the global variable, and the value in a response with each digit of a number.
+ * the global variable, a change with a new text, also with {@code acceptAddresses}, the check of the connectors that
+ * wait after it, and the value in a response with each digit of a number.
  */
 public final class GlobalVariableRequests {
 
@@ -240,10 +241,30 @@ public final class GlobalVariableRequests {
 
 	/** A change with the revision number that a read of the owner gives. Core must accept the change. */
 	public static void change(MockMvcTester mvc, LoggedInUser owner, String key, String body) {
-		MvcTestResult read = read(mvc, owner.sessionJwt(), key);
+		changeWithTheStoredRevision(mvc, owner.sessionJwt(), key, body);
+	}
+
+	public static MvcTestResult changeText(MockMvcTester mvc, String sessionJwt, String key, String text) {
+		return changeWithTheStoredRevision(mvc, sessionJwt, key,
+				JSON.createObjectNode().put("value", text).toString());
+	}
+
+	public static MvcTestResult changeTextAndAcceptAddresses(MockMvcTester mvc, String sessionJwt, String key,
+			String text) {
+		return changeWithTheStoredRevision(mvc, sessionJwt, key, acceptingChange(text));
+	}
+
+	public static String acceptingChange(String text) {
+		return JSON.createObjectNode().put("value", text).put("acceptAddresses", true).toString();
+	}
+
+	private static MvcTestResult changeWithTheStoredRevision(MockMvcTester mvc, String sessionJwt, String key,
+			String body) {
+		MvcTestResult read = read(mvc, sessionJwt, key);
 		assertThat(read).as("the read of the global variable").hasStatusOk();
-		assertThat(change(mvc, owner.sessionJwt(), key, read.getResponse().getHeader(HttpHeaders.ETAG), body))
-			.as("the change of the global variable").hasStatusOk();
+		MvcTestResult change = change(mvc, sessionJwt, key, read.getResponse().getHeader(HttpHeaders.ETAG), body);
+		assertThat(change).as("the change of the global variable").hasStatusOk();
+		return change;
 	}
 
 	/** The key in the body of a make that core kept: the status code is 201. */
@@ -288,6 +309,19 @@ public final class GlobalVariableRequests {
 		assertThat(JsonPath.<List<Map<String, String>>>read(LoginRequests.bodyOf(response), "$.connectors"))
 			.as("the connectors of the response")
 			.containsExactlyInAnyOrderElementsOf(entriesOf(connectorNamesByKey));
+	}
+
+	/** {@code hidden} is the number of the connectors that wait and that the sender cannot read. */
+	public static void assertWaiting(MvcTestResult change, Map<String, String> namesByKey, int hidden) {
+		assertThat(change).as("the change of the global variable").hasStatusOk();
+		assertThat(change).bodyJson().as("the response").hasPath("$.waiting");
+		Map<String, Object> waiting = JsonPath.read(LoginRequests.bodyOf(change), "$.waiting");
+		assertThat(waiting).as("the field waiting")
+			.containsOnlyKeys("connectors", "hidden")
+			.containsEntry("hidden", hidden);
+		assertThat(JsonPath.<List<Map<String, String>>>read(LoginRequests.bodyOf(change), "$.waiting.connectors"))
+			.as("the connectors that wait")
+			.containsExactlyInAnyOrderElementsOf(entriesOf(namesByKey));
 	}
 
 	private static List<Map<String, String>> entriesOf(Map<String, String> namesByKey) {

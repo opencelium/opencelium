@@ -55,7 +55,7 @@ final class ChangeRules {
 		}
 		errors.addAll(missing);
 		return errors.isEmpty()
-				? new ValueChange.Accepted(publicValues, references, newSecrets, keptSecrets, List.of(),
+				? new ValueChange.Accepted(publicValues, references, newSecrets, keptSecrets, List.of(), null,
 						KeptCredential.givesEachKeptCredential(items, stored, body))
 				: new ValueChange.Refused(errors);
 	}
