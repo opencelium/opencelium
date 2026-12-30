@@ -21,7 +21,7 @@ Many external systems accept only some requests at the same time or in a period.
 | `pace.seconds` | The length of the period, in seconds | A whole number from 1 to 3,600 | An error |
 
 - The make of a connector (connectors spec) and `PATCH /api/connectors/{key}` (connectors-edit spec) accept `limits`. A change replaces the full field, and `null` removes it.
-- An incorrect value gets the status code 400, as each other incorrect field. An empty `limits` is incorrect (assumption).
+- An incorrect value gets the status code 400, as each other incorrect field. An empty `limits` is incorrect.
 - The read gives `limits`, or `null` for a connector without it.
 - A change of `limits` keeps the test result, because a connector test does not use the field.
 
@@ -55,7 +55,7 @@ Many external systems accept only some requests at the same time or in a period.
 Each other response is no refusal. An example is the status code 403 alone, because it usually tells that a permission is missing.
 
 - The response to an authentication step can also be a refusal, and its header `Retry-After` counts.
-- A 401 that gets the automatic repeat (workflows-request spec) is no refusal. Only the response to that repeat can be a refusal (assumption).
+- A 401 that gets the automatic repeat (workflows-request spec) is no refusal. Only the response to that repeat can be a refusal.
 
 **The requests that count.**
 
@@ -63,24 +63,24 @@ Each other response is no refusal. An example is the status code 403 alone, beca
 - The requests of all runs in 1 process count together, for each connector of each tenant. Each process counts only its own requests (decision 72).
 - 2 connectors count separately, also when they use the same external system.
 - A `request` node has no connector. Thus these limits and waits do not apply to it.
-- A connector test does not count and does not wait, and its response starts no wait (assumption). The reason: an OpenCelium user waits for the result.
-- A change of `limits` or of a refusal rule applies to a new run only. Each run obeys its own limits, but the requests of all runs count (assumption).
+- A connector test does not count and does not wait, and its response starts no wait. The reason: an OpenCelium user waits for the result.
+- A change of `limits` or of a refusal rule applies to a new run only. Each run obeys its own limits, but the requests of all runs count.
 
 **The wait at a limit.** At a limit, the next request waits and gets no error.
 
-- The requests go out in the sequence in which they started to wait (assumption).
-- `pace.requests` requests or less go out in each period of `pace.seconds`. A period can start at each moment, so there are no fixed periods. The requests can go out together, without a pause between them (assumption).
+- The requests go out in the sequence in which they started to wait.
+- `pace.requests` requests or less go out in each period of `pace.seconds`. A period can start at each moment, so there are no fixed periods. The requests can go out together, without a pause between them.
 - `timeoutSeconds` starts when the request goes out.
 
 **The wait after a refusal.** After a refusal, no request of the connector goes out until the end of the wait. This also applies to a connector without `limits`. An open request gets its usual end. The first row that applies gives the length of the wait:
 
 | Case | Wait |
 |---|---|
-| The response has a correct header `Retry-After` with a time in the future, thus not 0 seconds. | The time of the header, but 3,600 seconds or less (assumption) |
+| The response has a correct header `Retry-After` with a time in the future, thus not 0 seconds. | The time of the header, but 3,600 seconds or less |
 | The connector has a `pace`. | 1 period, `pace.seconds` |
 | Each other case | 60 seconds |
 
-A later refusal can make the wait longer, but not shorter (assumption).
+A later refusal can make the wait longer, but not shorter.
 
 **The node in a wait.** These rules apply to the wait at a limit and to the wait after a refusal:
 
@@ -90,9 +90,9 @@ A later refusal can make the wait longer, but not shorter (assumption).
 
 **The refused node.** A refusal is a failed request.
 
-- The reason is `status-code`. For a status code in `2XX` it is `error-condition` (assumption). The message tells that the external system gets too many requests (assumption).
+- The reason is `status-code`. For a status code in `2XX` it is `error-condition`. The message tells that the external system gets too many requests.
 - With `retry`, a next try is possible after each refusal, also when the workflows-run-retry spec does not repeat its status code. The next try goes out after the wait of the node and the wait after the refusal. Thus the longer wait counts. After a time of more than 3,600 seconds, that spec starts no next try.
-- Without `retry`, the node fails immediately, and `onError` applies. The other nodes only wait. A node that needs the same refused authentication step sends it itself after the wait (assumption).
+- Without `retry`, the node fails immediately, and `onError` applies. The other nodes only wait. A node that needs the same refused authentication step sends it itself after the wait.
 
 No message, run record or application log line holds the text of a refusal rule or the value of `Retry-After`.
 
