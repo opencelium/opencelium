@@ -1,6 +1,6 @@
 package io.opencelium.core.variables.store;
 
-import io.opencelium.core.variables.use.UsingWorkflows;
+import io.opencelium.core.variables.use.GlobalVariableUses;
 
 public sealed interface DeleteResult {
 
@@ -12,7 +12,7 @@ public sealed interface DeleteResult {
 
 	}
 
-	record InUse(UsingWorkflows workflows) implements DeleteResult {
+	record InUse(GlobalVariableUses uses) implements DeleteResult {
 
 	}
 

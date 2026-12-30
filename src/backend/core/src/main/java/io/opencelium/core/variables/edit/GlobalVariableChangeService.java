@@ -19,8 +19,8 @@ import io.opencelium.core.variables.shared.GlobalVariableFields;
 import io.opencelium.core.variables.shared.GlobalVariableView;
 import io.opencelium.core.variables.store.GlobalVariableService;
 import io.opencelium.core.variables.store.UpdateResult;
-import io.opencelium.core.variables.use.GlobalVariableUse;
-import io.opencelium.core.variables.use.UsingWorkflows;
+import io.opencelium.core.variables.use.GlobalVariableUseCheck;
+import io.opencelium.core.variables.use.GlobalVariableUses;
 import io.opencelium.core.variables.use.WorkflowKeyAccess;
 
 @Service
@@ -30,10 +30,10 @@ final class GlobalVariableChangeService {
 
 	private final WorkflowKeyAccess workflowAccess;
 
-	private final GlobalVariableUse use;
+	private final GlobalVariableUseCheck use;
 
 	GlobalVariableChangeService(GlobalVariableService variables, WorkflowKeyAccess workflowAccess,
-			GlobalVariableUse use) {
+			GlobalVariableUseCheck use) {
 		this.variables = variables;
 		this.workflowAccess = workflowAccess;
 		this.use = use;
@@ -75,16 +75,16 @@ final class GlobalVariableChangeService {
 		}
 		return switch (new ChangeBody(body).examine(current)) {
 			case ChangeBody.Examined.Refused refused -> new ChangeResult.Invalid(refused.errors());
-			case ChangeBody.Examined.Accepted accepted -> examineWorkflowsAndKeep(sender, current, accepted);
+			case ChangeBody.Examined.Accepted accepted -> examineUsesAndKeep(sender, current, accepted);
 		};
 	}
 
-	private ChangeResult examineWorkflowsAndKeep(UserPrincipal sender, GlobalVariableView current,
+	private ChangeResult examineUsesAndKeep(UserPrincipal sender, GlobalVariableView current,
 			ChangeBody.Examined.Accepted accepted) {
 		if (!workflowAccess.keysWithoutAccess(sender, newWorkflowKeys(current, accepted)).isEmpty()) {
 			return new ChangeResult.Refused(GlobalVariableError.WORKFLOW_NOT_FOUND);
 		}
-		UsingWorkflows broken = brokenWorkflows(sender, current, accepted);
+		GlobalVariableUses broken = brokenUses(sender, current, accepted);
 		if (!broken.isEmpty()) {
 			return new ChangeResult.InUse(broken);
 		}
@@ -101,16 +101,16 @@ final class GlobalVariableChangeService {
 		return keys;
 	}
 
-	private UsingWorkflows brokenWorkflows(UserPrincipal sender, GlobalVariableView current,
+	private GlobalVariableUses brokenUses(UserPrincipal sender, GlobalVariableView current,
 			ChangeBody.Examined.Accepted accepted) {
 		// Case-sensitive, as a reference is: a name with other capital letters breaks it too.
 		if (!accepted.name().equals(current.name()) || accepted.secret() != current.secret()) {
-			return use.workflowsUsing(sender, current.name(), Set.of());
+			return use.usesOf(sender, current.name(), Set.of());
 		}
 		if (accepted.workflows() != null && !keysOf(accepted.workflows()).equals(keysOf(current.workflows()))) {
-			return use.workflowsUsing(sender, current.name(), accepted.workflows());
+			return use.usesOf(sender, current.name(), accepted.workflows());
 		}
-		return UsingWorkflows.NONE;
+		return GlobalVariableUses.NONE;
 	}
 
 	private static Set<String> keysOf(List<String> workflowLimit) {
