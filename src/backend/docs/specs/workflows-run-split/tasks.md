@@ -18,7 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The server gets 100, 100 and 50 tickets, and then no request. The save gives 400 with `split-list-place`.
 - **Size:** approximately 400 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(execution): show the failed requests of a divided list
 - **Criteria:** SPL-02, SPL-07, SPL-08 for `failed` without a request selector

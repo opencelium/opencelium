@@ -41,6 +41,10 @@ public final class ReaderRule {
 		return rule;
 	}
 
+	public static ReaderRule of(Set<String> aliases, List<OrderEntry> order, Set<String> divided) {
+		throw new UnsupportedOperationException();
+	}
+
 	public Set<ReaderError> examine(String reader, WorkflowReference reference) {
 		Set<ReaderError> errors = EnumSet.noneOf(ReaderError.class);
 		Place place = places.get(reader);

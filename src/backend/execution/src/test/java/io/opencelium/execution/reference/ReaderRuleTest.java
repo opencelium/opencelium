@@ -30,6 +30,7 @@ import io.opencelium.execution.reference.WorkflowReference.ScriptResult;
 import io.opencelium.execution.reference.WorkflowReference.StartData;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -37,7 +38,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <ul>
  * <li>The request and the response of a node: when the reader is later in the order, but not in another branch of the
  * same IF or Parallel. The reference has 1 round selector for each LOOP around the node that is not around the
- * reader.</li>
+ * reader. A node that divides a list has more than 1 request, so nothing reads it without a request selector.</li>
  * <li>The result of a script node: by the same rule. Only a script node has a result, and it has no request and no
  * response.</li>
  * <li>The element and the number of a round: when the reader is in that LOOP.</li>
@@ -153,6 +154,35 @@ class ReaderRuleTest {
 	void examineGivesRoundSelectorCountWhenTheNumberOfRoundSelectorsIsWrong(String form, String reader, String alias,
 			int rounds) {
 		assertEquals(Set.of(ReaderError.ROUND_SELECTOR_COUNT), rule().examine(reader, responseOf(alias, rounds)));
+	}
+
+	/** The node sends 1 request for each part of its list, so a reference without a request selector names no request. */
+	@ParameterizedTest(name = "{0}")
+	@EnumSource(NodePart.class)
+	void examineGivesRoundSelectorCountOnlyForTheDividedNodesWhenAReferenceHasNoRequestSelector(NodePart part) {
+		ReaderRule rule = ReaderRule.of(ALIASES, ORDER, Set.of("getTickets_1", "createCI_1"));
+
+		assertEquals(Set.of(ReaderError.ROUND_SELECTOR_COUNT),
+				rule.examine("sendReport_1", partOf("getTickets_1", 0, part)));
+		assertEquals(Set.of(ReaderError.ROUND_SELECTOR_COUNT),
+				rule.examine("sendReport_1", partOf("createCI_1", 1, part)));
+		assertEquals(Set.of(), rule.examine("sendReport_1", partOf("getTicket_1", 1, part)));
+	}
+
+	/** Nothing keeps the values of each request for a later node, so a reference that selects a request must not pass. */
+	@Test
+	void examineRefusesOnlyTheReferenceToTheDividedNodeWhenTheReferencesHaveARequestSelector() {
+		ReaderRule rule = ReaderRule.of(ALIASES, ORDER, Set.of("getTickets_1"));
+
+		assertNotEquals(Set.of(), rule.examine("sendReport_1", responseOf("getTickets_1", 1)));
+		assertEquals(Set.of(), rule.examine("sendReport_1", responseOf("createCI_1", 1)));
+	}
+
+	@Test
+	void examineGivesOnlyNotBeforeWhenTheDividedNodeIsLater() {
+		ReaderRule rule = ReaderRule.of(ALIASES, ORDER, Set.of("sendReport_1"));
+
+		assertEquals(Set.of(ReaderError.NOT_BEFORE), rule.examine("getTickets_1", responseOf("sendReport_1", 0)));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -413,8 +443,11 @@ class ReaderRuleTest {
 
 	/** A reference to the response of a node, with the round selector {@code [*]} the number of times. */
 	private static NodeData responseOf(String alias, int rounds) {
-		return new NodeData(alias, Collections.nCopies(rounds, new EachRound()), NodePart.RESPONSE_BODY, path("$.id"),
-				false);
+		return partOf(alias, rounds, NodePart.RESPONSE_BODY);
+	}
+
+	private static NodeData partOf(String alias, int rounds, NodePart part) {
+		return new NodeData(alias, Collections.nCopies(rounds, new EachRound()), part, path("$.id"), false);
 	}
 
 	/** A reference to the response of a node, without a round selector. */

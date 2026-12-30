@@ -11,7 +11,14 @@ import io.opencelium.execution.path.PathLimits;
 
 public record NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits,
 		CalculationLimits calculationLimits, int maxPages, Map<String, Set<String>> secretVariables,
-		@Nullable NodeConnector connector, @Nullable Duration timeLimit, @Nullable NodeRetry retry) {
+		@Nullable NodeConnector connector, @Nullable Duration timeLimit, @Nullable NodeRetry retry,
+		@Nullable NodeSplit split) {
+
+	public NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits,
+			CalculationLimits calculationLimits, int maxPages, Map<String, Set<String>> secretVariables,
+			@Nullable NodeConnector connector, @Nullable Duration timeLimit, @Nullable NodeRetry retry) {
+		this(alias, path, node, limits, calculationLimits, maxPages, secretVariables, connector, timeLimit, retry, null);
+	}
 
 	public NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits,
 			CalculationLimits calculationLimits, int maxPages, Map<String, Set<String>> secretVariables,
