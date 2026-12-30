@@ -17,4 +17,8 @@ public final class TenantRunnerFixture {
 		return new TenantRunner(new OpenCeliumProperties(DeploymentMode.CLOUD, Path.of("data"), Optional.empty()));
 	}
 
+	public static TenantRunner inTheSelfHostMode() {
+		return new TenantRunner(new OpenCeliumProperties(DeploymentMode.SELF_HOST, Path.of("data"), Optional.empty()));
+	}
+
 }

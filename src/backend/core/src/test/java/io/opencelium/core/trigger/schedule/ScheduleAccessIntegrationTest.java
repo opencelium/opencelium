@@ -84,6 +84,9 @@ class ScheduleAccessIntegrationTest {
 	@MockitoSpyBean
 	ScheduleRepository schedules;
 
+	@MockitoSpyBean
+	EarliestNextTimes earliestNextTimes;
+
 	@Autowired
 	MockMvcTester mvc;
 
@@ -642,6 +645,43 @@ class ScheduleAccessIntegrationTest {
 		assertRefusedAfterTheMove(response, everyoneHasEdit);
 	}
 
+	/// Only a write that gives a next time writes the list of the next times, between the examination and the schedule.
+	@ParameterizedTest(name = "a switch-on: {0}")
+	@ValueSource(booleans = { true, false })
+	void writeGivesAccessDeniedAndChangesNothingWhenTheSenderIsLockedDuringTheWriteOfTheNextTime(boolean switchOn) {
+		LoggedInUser owner = aMember();
+		LoggedInUser editor = aMember();
+		String defaultAdmin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		String workflow = sharedWith(owner, aWorkflowOf(owner), editor);
+		String key = switchOn ? aScheduleThatIsOffOf(owner, workflow) : aScheduleOf(owner, workflow);
+		List<Document> before = scheduleDocuments();
+		AtomicBoolean lock = duringTheWriteOfTheNextTime(() -> change(defaultAdmin, editor, LOCK));
+
+		MvcTestResult response = switchOn ? switchOn(editor, key)
+				: ScheduleRequests.change(mvc, editor.sessionJwt(), key, "{\"cron\": \"0 0 8 * * *\"}");
+
+		assertThat(lock).as("the lock of the sender ran").isTrue();
+		LoginRequests.assertProblem(response, HttpStatus.FORBIDDEN, ACCESS_DENIED);
+		assertThat(scheduleDocuments()).as("the stored schedules").isEqualTo(before);
+	}
+
+	/// The schedule is off before the move, so the move does not write it, and only the examination shows the new owner.
+	@ParameterizedTest(name = "everyone has edit: {0}")
+	@ValueSource(booleans = { true, false })
+	void switchListLeavesAScheduleThatIsOffWhenTheOwnerIsDeletedDuringTheWriteOfTheNextTime(boolean everyoneHasEdit) {
+		LoggedInUser owner = aMember();
+		LoggedInUser newOwner = aMember();
+		String defaultAdmin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		String key = aScheduleThatIsOffOf(owner, aWorkflowOf(owner, everyoneHasEdit));
+		AtomicBoolean move = duringTheWriteOfTheNextTime(() -> delete(defaultAdmin, owner, newOwner));
+
+		MvcTestResult response = switchOn(owner, key);
+
+		assertThat(move).as("the delete of the owner ran").isTrue();
+		assertOff(newOwner, key);
+		assertRefusedAfterTheMove(response, everyoneHasEdit);
+	}
+
 	@ParameterizedTest(name = "everyone has edit: {0}")
 	@ValueSource(booleans = { true, false })
 	void changeLeavesTheScheduleOffWhenTheOwnerIsDeletedDirectlyBeforeTheWrite(boolean everyoneHasEdit) {
@@ -731,6 +771,17 @@ class ScheduleAccessIntegrationTest {
 			}
 			return write.callRealMethod();
 		}).given(schedules).update(any(), any());
+		return done;
+	}
+
+	private AtomicBoolean duringTheWriteOfTheNextTime(Runnable otherRequest) {
+		AtomicBoolean done = new AtomicBoolean();
+		willAnswer(write -> {
+			if (done.compareAndSet(false, true)) {
+				CompletableFuture.runAsync(otherRequest).join();
+			}
+			return write.callRealMethod();
+		}).given(earliestNextTimes).keepAround(any(), any());
 		return done;
 	}
 
