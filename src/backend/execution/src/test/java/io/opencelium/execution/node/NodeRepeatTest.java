@@ -1,0 +1,540 @@
+package io.opencelium.execution.node;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
+import java.util.stream.LongStream;
+import java.util.stream.Stream;
+
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import com.github.tomakehurst.wiremock.http.Fault;
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
+import com.github.tomakehurst.wiremock.verification.LoggedRequest;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import io.opencelium.execution.authentication.RunKeptValues;
+import io.opencelium.execution.authentication.RunStop;
+import io.opencelium.execution.path.EvaluationThreads;
+import io.opencelium.execution.request.ProxyAddress;
+import io.opencelium.execution.request.RequestProxy;
+import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
+import io.opencelium.execution.testsupport.fake.FakeRunValues;
+import io.opencelium.execution.testsupport.fake.FakeWait;
+import io.opencelium.execution.testsupport.fake.MovedClock;
+import io.opencelium.execution.testsupport.fake.TestProxy;
+import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.any;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
+import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.exists;
+import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.response;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.sendWithRepeats;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.withRetry;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.withTimeLimit;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+/// Each next request to 1 path of the external system gets the next response of the test, and a request after the last
+/// one gets the status code 404. So a repeat too many changes the result.
+@Timeout(60)
+class NodeRepeatTest {
+
+	private static final String ALIAS = "createCI_1";
+
+	private static final String LOGIN = "POST /login";
+
+	private static final String CREATE = "POST /objects?type=server";
+
+	private static final String REQUEST_ID = "{#global.requestId}";
+
+	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
+
+	private static WireMockServer externalSystem;
+
+	private final NodeAction action = actionWith(EVALUATION_THREADS);
+
+	private final MovedClock clock = new MovedClock(Instant.parse("2030-01-02T02:00:00Z"));
+
+	private final RunKeptValues kept = new RunKeptValues(clock);
+
+	private final FakeWait wait = new FakeWait(clock);
+
+	private final FakeRunValues values = new FakeRunValues().withValue(REQUEST_ID, "4711");
+
+	private final FakeNodeSecrets secrets = FakeNodeSecrets.withProtectedValue("password",
+			"Password-" + UUID.randomUUID());
+
+	@BeforeAll
+	static void startTheExternalSystem() {
+		externalSystem = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort().dynamicHttpsPort());
+		externalSystem.start();
+	}
+
+	@AfterAll
+	static void stopTheExternalSystem() {
+		externalSystem.stop();
+		EVALUATION_THREADS.close();
+	}
+
+	@BeforeEach
+	void forgetTheRequestsAndAnswerTheLogin() {
+		externalSystem.resetAll();
+		externalSystem.stubFor(any(urlPathEqualTo("/login")).willReturn(aToken()));
+	}
+
+	@ParameterizedTest
+	@EnumSource
+	void sendRepeatsTheSameRequestAndGivesDoneWhenOnlyTheFirstTryGets503(Kind kind) {
+		answerInOrder("/objects", busy(), created());
+
+		NodeResult result = execute(withRetry(createCI(kind), 3, 5));
+
+		assertEquals(201, assertInstanceOf(NodeResult.Done.class, result).response().statusCode());
+		assertEquals(1, result.repeats());
+		assertEquals(List.of(Duration.ofSeconds(5)), wait.lengths());
+		List<String> requests = requestsFor("/objects").stream().map(NodeRepeatTest::fullTextOf).toList();
+		assertEquals(2, requests.size(), "the requests");
+		assertEquals(requests.getFirst(), requests.getLast());
+	}
+
+	/// The values of the run can be large, and a script can give another result the next time.
+	@ParameterizedTest
+	@EnumSource
+	void sendAsksForNoValueOfTheRunAfterTheFirstTryWhenItRepeatsTheRequest(Kind kind) {
+		answerInOrder("/objects", busy(), created());
+		List<String> questionsBeforeTheWait = new ArrayList<>();
+		wait.during(() -> questionsBeforeTheWait.addAll(values.questions()));
+
+		NodeResult result = execute(withRetry(createCI(kind), 3, 5));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertTrue(questionsBeforeTheWait.contains(REQUEST_ID), "the first try has the value");
+		assertEquals(questionsBeforeTheWait, values.questions());
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 408, 429, 500, 502, 503, 504 })
+	void sendRepeatsTheRequestWhenTheStatusCodeCanChange(int statusCode) {
+		answerInOrder("/objects", json(statusCode, "{}"), created());
+
+		NodeResult result = execute(withRetry(createCI(Kind.REQUEST), 2, 5));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(1, result.repeats());
+		assertEquals(List.of(CREATE, CREATE), requestsAtTheExternalSystem());
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@MethodSource("triesWithoutAResponse")
+	void sendRepeatsTheRequestWhenTheFirstTryGetsNoResponse(Kind kind, String description,
+			ResponseDefinitionBuilder first) {
+		answerInOrder("/objects", first, created());
+
+		NodeResult result = execute(withTimeLimit(withRetry(createCI(kind), 2, 5), 2));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(1, result.repeats());
+		assertEquals(2, requestsFor("/objects").size(), "the requests");
+	}
+
+	/// The time limit of the node is 2 seconds.
+	static Stream<Arguments> triesWithoutAResponse() {
+		return Stream.of(Kind.values())
+			.flatMap(kind -> Stream.of(arguments(kind, "timeout", created().withFixedDelay(5_000)),
+					arguments(kind, "no-connection", aResponse().withFault(Fault.EMPTY_RESPONSE))));
+	}
+
+	@ParameterizedTest
+	@EnumSource
+	void sendGivesTheFailedRequestOfTheThirdTryWhenEachOf3TriesGets503(Kind kind) {
+		answerInOrder("/objects", json(503, "{ \"try\": 1 }"), json(503, "{ \"try\": 2 }"), json(503, "{ \"try\": 3 }"));
+
+		NodeResult result = execute(withRetry(createCI(kind), 3, 1));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
+		assertAll(() -> assertEquals(NodeErrorCode.STATUS_CODE, failed.code()),
+				() -> assertEquals(503, failed.statusCode()),
+				() -> assertEquals("{ \"try\": 3 }", failed.readableResponse().orElseThrow().body()),
+				() -> assertEquals(2, failed.repeats()),
+				() -> assertNamesTheNumberOfTries(3, failed));
+		assertEquals(3, requestsFor("/objects").size(), "the requests");
+		assertEquals(List.of(Duration.ofSeconds(1), Duration.ofSeconds(2)), wait.lengths());
+	}
+
+	@ParameterizedTest(name = "{0} tries and {1} seconds")
+	@MethodSource("waits")
+	void sendMakesEachWait2TimesAsLongUpTo3600SecondsWhenEachTryGets503(int maxAttempts, int delaySeconds, int repeats,
+			List<Duration> expected) {
+		externalSystem.stubFor(any(urlPathEqualTo("/objects")).willReturn(busy()));
+
+		NodeResult result = execute(withRetry(createCI(Kind.REQUEST), maxAttempts, delaySeconds));
+
+		assertEquals(repeats, result.repeats());
+		assertEquals(maxAttempts, requestsFor("/objects").size(), "the requests");
+		assertEquals(expected, wait.lengths());
+	}
+
+	static Stream<Arguments> waits() {
+		return Stream.of(arguments(2, 1, 1, seconds(1)), arguments(4, 5, 3, seconds(5, 10, 20)),
+				arguments(10, 300, 9, seconds(300, 600, 1_200, 2_400, 3_600, 3_600, 3_600, 3_600, 3_600)));
+	}
+
+	/// A stop can also come after the answer of the wait, but before the request of the next try.
+	@ParameterizedTest(name = "{0}, the wait answers that the run goes on: {1}")
+	@CsvSource({ "OPERATION, false", "OPERATION, true", "REQUEST, false", "REQUEST, true" })
+	void sendGivesTheFailureOfTheLastTryWithoutASecondRequestWhenTheRunStopsBeforeTheNextTry(Kind kind,
+			boolean theRunGoesOn) {
+		answerInOrder("/objects", busy(), created());
+		RunStop stop = new RunStop();
+		wait.during(stop::set);
+		wait.answers(theRunGoesOn);
+
+		NodeResult result = sendWithRepeats(action, withRetry(createCI(kind), 3, 5), List.of(), values, kept, secrets,
+				stop, wait);
+
+		assertEquals(1, requestsFor("/objects").size(), "the requests");
+		assertEquals(seconds(5), wait.lengths());
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
+		assertAll(() -> assertEquals(NodeErrorCode.STATUS_CODE, failed.code()),
+				() -> assertEquals(503, failed.statusCode()), () -> assertEquals(0, failed.repeats()));
+	}
+
+	@Test
+	void sendGivesTheFailedRequestOfTheSecondTryWhenItsStatusCodeIs404() {
+		answerInOrder("/objects", busy(), json(404, "{ \"error\": \"no type\" }"), created());
+
+		NodeResult result = execute(withRetry(createCI(Kind.REQUEST), 5, 1));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
+		assertAll(() -> assertEquals(404, failed.statusCode()),
+				() -> assertEquals("{ \"error\": \"no type\" }", failed.readableResponse().orElseThrow().body()),
+				() -> assertEquals(1, failed.repeats()),
+				() -> assertNamesTheNumberOfTries(2, failed));
+		assertEquals(2, requestsFor("/objects").size(), "the requests");
+	}
+
+	@ParameterizedTest
+	@EnumSource
+	void sendKeepsTheLastStatusCodeOfTheNodeWhenTheLastTryGetsNoResponse(Kind kind) {
+		answerInOrder("/objects", busy(), aResponse().withFault(Fault.EMPTY_RESPONSE));
+
+		NodeResult result = execute(withRetry(createCI(kind), 2, 5));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
+		assertAll(() -> assertEquals(NodeErrorCode.NO_CONNECTION, failed.code()),
+				() -> assertNull(failed.statusCode(), "the status code of the last try"),
+				() -> assertEquals(503, failed.lastStatusCode()));
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 302, 400, 401, 403, 404, 409, 501, 505 })
+	void sendSendsNoSecondRequestWhenTheSameRequestWouldFailAgain(int statusCode) {
+		answerInOrder("/objects", json(statusCode, "{}"), created());
+
+		assertFailedWithoutARepeat(NodeErrorCode.STATUS_CODE, execute(withRetry(createCI(Kind.REQUEST), 3, 5)));
+
+		assertEquals(List.of(CREATE), requestsAtTheExternalSystem());
+	}
+
+	@Test
+	void sendSendsNoSecondRequestWhenAnErrorConditionApplies() {
+		answerInOrder("/objects", json(200, "{ \"error\": \"no type\" }"), created());
+		NodeConnectorFixture connector = aConnector().withResponses(response("200", exists("body.$.error")));
+
+		assertFailedWithoutARepeat(NodeErrorCode.ERROR_CONDITION, execute(withRetry(createCI(connector), 3, 5)));
+
+		assertEquals(List.of(LOGIN, CREATE), requestsAtTheExternalSystem());
+	}
+
+	/// The certificate of the external system is self-signed.
+	@Test
+	void sendSendsNoSecondRequestWhenTheTlsConnectionFails() {
+		NodeInput node = node(ALIAS, "{ \"type\": \"request\", \"method\": \"GET\", \"url\": \"https://127.0.0.1:"
+				+ externalSystem.httpsPort() + "/objects\" }");
+
+		assertFailedWithoutARepeat(NodeErrorCode.TLS, execute(withRetry(node, 3, 5)));
+	}
+
+	/// No server listens on the port of the proxy. Without a proxy, such a port gives `no-connection`, which repeats.
+	@Test
+	void sendSendsNoSecondRequestWhenTheProxyIsNotAvailable() {
+		TestProxy closed = new TestProxy();
+		closed.close();
+		FakeNodeSecrets withTheProxy = FakeNodeSecrets.withProxy(() -> Optional.of(new RequestProxy(
+				new ProxyAddress("127.0.0.1", closed.port()), null, null, List.of())));
+
+		assertFailedWithoutARepeat(NodeErrorCode.PROXY, sendWithRepeats(action, withRetry(createCI(Kind.REQUEST), 3, 5),
+				List.of(), values, kept, withTheProxy, wait));
+
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	@ParameterizedTest
+	@EnumSource
+	void sendSendsNoSecondRequestWhenTheNodeHasNoRetryAndGets503(Kind kind) {
+		answerInOrder("/objects", busy(), created());
+
+		assertFailedWithoutARepeat(NodeErrorCode.STATUS_CODE, execute(createCI(kind)));
+
+		assertEquals(1, requestsFor("/objects").size(), "the requests");
+	}
+
+	@Test
+	void sendGivesEachExecutionItsOwnTriesWhenALoopExecutesTheNode2Times() {
+		answerInOrder("/objects", busy(), created(), busy(), created());
+		NodeInput node = withRetry(createCI(Kind.REQUEST), 2, 5);
+
+		NodeResult first = sendWithRepeats(action, node, List.of(0), values, kept, secrets, wait);
+		NodeResult second = sendWithRepeats(action, node, List.of(1), values, kept, secrets, wait);
+
+		assertInstanceOf(NodeResult.Done.class, first, "the first round");
+		assertInstanceOf(NodeResult.Done.class, second, "the second round");
+		assertEquals(List.of(1, 1), List.of(first.repeats(), second.repeats()));
+		assertEquals(seconds(5, 5), wait.lengths());
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("failedSteps")
+	void sendSendsTheAuthenticationStepAgainWhenItHasAFailureWithARepeat(String description,
+			ResponseDefinitionBuilder first) {
+		answerInOrder("/login", first, aToken());
+		answerInOrder("/objects", created());
+
+		NodeResult result = execute(withRetry(createCI(aConnector()), 2, 5));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(1, result.repeats());
+		assertEquals(List.of(LOGIN, LOGIN, CREATE), requestsAtTheExternalSystem());
+		assertEquals(seconds(5), wait.lengths());
+	}
+
+	static Stream<Arguments> failedSteps() {
+		return Stream.of(arguments("status-code 503", busy()),
+				arguments("no-connection", aResponse().withFault(Fault.EMPTY_RESPONSE)));
+	}
+
+	@Test
+	void sendGivesTheAuthenticationStepOfTheLastTryWhenItFailsInEachTry() {
+		answerInOrder("/login", busy(), json(502, "{}"));
+
+		NodeResult result = execute(withRetry(createCI(aConnector()), 2, 5));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
+		assertAll(() -> assertEquals("login", failed.step()), () -> assertEquals(502, failed.statusCode()),
+				() -> assertNull(failed.response(), "the response"), () -> assertEquals(1, failed.repeats()),
+				() -> assertNamesTheNumberOfTries(2, failed));
+		assertEquals(List.of(LOGIN, LOGIN), requestsAtTheExternalSystem());
+	}
+
+	@Test
+	void sendSendsNoSecondRequestWhenTheAuthenticationStepGets404() {
+		answerInOrder("/login", json(404, "{}"), aToken());
+
+		assertFailedWithoutARepeat(NodeErrorCode.STATUS_CODE, execute(withRetry(createCI(aConnector()), 3, 5)));
+
+		assertEquals(List.of(LOGIN), requestsAtTheExternalSystem());
+	}
+
+	/// The second try gets 401 for the token of the first one, and sends the login again. The third try gets 401 too.
+	@Test
+	void sendSendsTheStepsAgainAfter401Only1TimeForAllTriesWhen2TriesGetIt() {
+		answerInOrder("/objects", busy(), json(401, "{}"), busy(), json(401, "{}"), created());
+
+		NodeResult result = execute(withRetry(createCI(aConnector()), 5, 5));
+
+		assertEquals(401, assertInstanceOf(NodeResult.FailedRequest.class, result).statusCode());
+		assertEquals(2, result.repeats());
+		assertEquals(List.of(LOGIN, CREATE, CREATE, LOGIN, CREATE, CREATE), requestsAtTheExternalSystem());
+		assertEquals(seconds(5, 10), wait.lengths());
+	}
+
+	@Test
+	void sendSendsTheLoginAgainWhenTheLifetimeOfTheTokenEndsInTheWait() {
+		answerInOrder("/objects", busy(), created());
+
+		NodeResult result = execute(withRetry(createCI(aConnector().withLifetime("token", 60)), 2, 61));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(List.of(LOGIN, CREATE, LOGIN, CREATE), requestsAtTheExternalSystem());
+	}
+
+	/// The other node must end during the wait. After 10 seconds, it would send the step also without its turn.
+	@Test
+	void sendLetsAnotherNodeSendTheSameAuthenticationStepWhenTheNodeWaits() {
+		answerInOrder("/login", busy(), aToken());
+		answerInOrder("/objects", created());
+		answerInOrder("/racks", json(200, "{}"));
+		NodeConnectorFixture connector = aConnector().withLifetime("token", 3_600);
+		List<NodeResult> ofTheOtherNode = new ArrayList<>();
+		wait.during(() -> ofTheOtherNode.add(executeOnAnotherThread(node("getRacks_1",
+				operationOf("GET", "{url}/racks", "\"request\": { \"header\": { \"Authorization\": \"{bearer}\" } }"),
+				connector.build()))));
+
+		NodeResult result = execute(withRetry(createCI(connector), 2, 5));
+
+		assertInstanceOf(NodeResult.Done.class, ofTheOtherNode.getFirst(), "the other node");
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(List.of(LOGIN, LOGIN, "GET /racks", CREATE), requestsAtTheExternalSystem());
+	}
+
+	/// The other node sends the token in the query, where a line break is correct. In a header, it is not.
+	@Test
+	void sendGivesAFailedRequestAndNoIncorrectNodeWhenAFieldIsIncorrectOnlyInTheSecondTry() {
+		answerInOrder("/login", busy(), json(200, "{ \"token\": \"hidden4711\\nX-Admin: 1\" }"));
+		answerInOrder("/objects", created());
+		answerInOrder("/racks", json(200, "{}"));
+		NodeConnectorFixture connector = aConnector().withLifetime("token", 3_600);
+		wait.during(() -> executeOnAnotherThread(node("getRacks_1",
+				operationOf("GET", "{url}/racks", "\"request\": { \"query\": { \"key\": \"{token}\" } }"),
+				connector.build())));
+
+		NodeResult result = execute(withRetry(createCI(connector), 2, 5));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
+		assertEquals(NodeErrorCode.INCORRECT_VALUE, failed.code());
+		assertFalse(failed.message().contains("hidden4711"), "the token in " + failed.message());
+		assertEquals(1, requestsFor("/racks").size(), "the request of the other node");
+		assertEquals(List.of(), requestsFor("/objects"));
+	}
+
+	private void assertFailedWithoutARepeat(NodeErrorCode code, NodeResult result) {
+		assertEquals(code, assertInstanceOf(NodeResult.FailedRequest.class, result).code());
+		assertEquals(0, result.repeats());
+		assertEquals(List.of(), wait.lengths());
+	}
+
+	private static void assertNamesTheNumberOfTries(int tries, NodeResult.FailedRequest failed) {
+		assertTrue(Pattern.compile("\\b" + tries + "\\b").matcher(failed.message()).find(),
+				"the number of tries in " + failed.message());
+	}
+
+	private NodeResult execute(NodeInput node) {
+		return sendWithRepeats(action, node, List.of(), values, kept, secrets, wait);
+	}
+
+	private NodeResult executeOnAnotherThread(NodeInput node) {
+		return CompletableFuture
+			.supplyAsync(() -> sendWithRepeats(action, node, List.of(), new FakeRunValues(), kept,
+					FakeNodeSecrets.withProtectedValue("password", "Password-" + UUID.randomUUID()), new FakeWait(clock)))
+			.orTimeout(5, TimeUnit.SECONDS)
+			.join();
+	}
+
+	private static NodeInput createCI(Kind kind) {
+		return switch (kind) {
+			case OPERATION -> createCI(aConnector());
+			case REQUEST -> node(ALIAS, "{ \"type\": \"request\", \"method\": \"POST\", \"url\": "
+					+ jsonOf(systemUrl() + "/objects") + ", " + fieldsWithTheHeader("X-Team", "blue") + " }");
+		};
+	}
+
+	private static NodeInput createCI(NodeConnectorFixture connector) {
+		return node(ALIAS, operationOf("POST", "{url}/objects", fieldsWithTheHeader("Authorization", "{bearer}")),
+				connector.build());
+	}
+
+	private static String fieldsWithTheHeader(String name, String value) {
+		return """
+				"request": {
+				  "query": { "type": "server" },
+				  "header": { "X-Request-Id": { "$oc_expr": "concat('ci-', %s)" }, "%s": "%s" },
+				  "body": { "name": "srv-1" }
+				}""".formatted(REQUEST_ID, name, value);
+	}
+
+	private static NodeConnectorFixture aConnector() {
+		return NodeConnectorFixture.aConnector(systemUrl());
+	}
+
+	private static void answerInOrder(String path, ResponseDefinitionBuilder... responses) {
+		String before = Scenario.STARTED;
+		for (int i = 0; i < responses.length; i++) {
+			String after = "after the response " + i;
+			externalSystem.stubFor(any(urlPathEqualTo(path)).inScenario(path)
+				.whenScenarioStateIs(before)
+				.willSetStateTo(after)
+				.willReturn(responses[i]));
+			before = after;
+		}
+		externalSystem.stubFor(any(urlPathEqualTo(path)).inScenario(path)
+			.whenScenarioStateIs(before)
+			.willReturn(json(404, "{ \"error\": \"a request too many\" }")));
+	}
+
+	private static ResponseDefinitionBuilder aToken() {
+		return json(200, "{ \"token\": \"Token-" + UUID.randomUUID() + "\" }");
+	}
+
+	private static ResponseDefinitionBuilder busy() {
+		return json(503, "{ \"error\": \"busy\" }");
+	}
+
+	private static ResponseDefinitionBuilder created() {
+		return json(201, "{ \"id\": 4711 }");
+	}
+
+	private static ResponseDefinitionBuilder json(int statusCode, String body) {
+		return aResponse().withStatus(statusCode).withHeader("Content-Type", "application/json").withBody(body);
+	}
+
+	private static List<Duration> seconds(long... lengths) {
+		return LongStream.of(lengths).mapToObj(Duration::ofSeconds).toList();
+	}
+
+	private static List<String> requestsAtTheExternalSystem() {
+		return externalSystem.findAll(anyRequestedFor(anyUrl()))
+			.stream()
+			.map(request -> request.getMethod() + " " + request.getUrl())
+			.toList();
+	}
+
+	private static List<LoggedRequest> requestsFor(String path) {
+		return externalSystem.findAll(anyRequestedFor(urlPathEqualTo(path)));
+	}
+
+	private static String fullTextOf(LoggedRequest request) {
+		return request.getMethod() + " " + request.getUrl() + "\n" + request.getHeaders() + "\n"
+				+ request.getBodyAsString();
+	}
+
+	private static String systemUrl() {
+		return "http://127.0.0.1:" + externalSystem.port();
+	}
+
+	private enum Kind {
+
+		OPERATION, REQUEST
+
+	}
+
+}

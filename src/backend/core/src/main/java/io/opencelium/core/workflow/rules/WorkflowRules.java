@@ -186,6 +186,7 @@ public final class WorkflowRules {
 		PlaceholderRules.examine(expressions, publicItems, findings);
 		ScriptRules.referencesInCode(scripts, findings);
 		ContentTypeRules.examine(draft, findings);
+		RetryRules.notSafe(draft, findings);
 		ScriptRules.placeholdersInInputs(scripts, findings);
 		ExpressionRules.quotedReferences(expressions, findings);
 		OrderRules.emptyBlocks(draft.at(ORDER), findings);
@@ -288,6 +289,7 @@ public final class WorkflowRules {
 		}
 		ScriptRules.referencesInCode(scripts, errors);
 		ContentTypeRules.examine(draft, errors);
+		RetryRules.notSafe(draft, errors);
 		ScriptRules.placeholdersInInputs(scripts, errors);
 		ExpressionRules.quotedReferences(expressions, errors);
 		OrderRules.emptyBlocks(draft.at(ORDER), errors);

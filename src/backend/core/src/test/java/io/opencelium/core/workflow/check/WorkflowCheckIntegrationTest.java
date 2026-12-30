@@ -274,6 +274,48 @@ class WorkflowCheckIntegrationTest {
 		assertThat(documentsOfEachCollection()).as("the documents of each collection").isEqualTo(before);
 	}
 
+	@Test
+	void makeKeepsTheWorkflowWithAWarningOnlyForThePostNodeWhenAPostNodeAndAGetNodeHaveARetry() {
+		String sessionJwt = sessionJwtOfAMember();
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("getTickets_1", aRequestWith("GET", "\"retry\": { \"maxAttempts\": 3, \"delaySeconds\": 5 }"));
+		nodes.put("createCI_1", aRequestWith("POST", "\"retry\": { \"maxAttempts\": 3, \"delaySeconds\": 5 }"));
+		String workflow = WorkflowFixture.withNodes(nodes).toString();
+		Tuple warning = tuple("createCI_1", "/draft/nodes/createCI_1/retry", "retry-not-safe");
+
+		MvcTestResult make = WorkflowRequests.make(mvc, sessionJwt, workflow);
+
+		MvcTestResult read = WorkflowRequests.read(mvc, sessionJwt, WorkflowRequests.keyOf(make));
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwt, workflow);
+		assertThat(warningsOf(make)).as("the warnings of the make").extracting(FINDING).containsExactly(warning);
+		assertThat(warningsOf(make).getFirst().get("message")).asString().as("the message").isNotBlank();
+		assertThat(warningsOf(read)).as("the warnings of the read").isEqualTo(warningsOf(make));
+		assertThat(warningsOf(check)).as("the warnings of the check").isEqualTo(warningsOf(make));
+		assertThat(read).bodyJson().extractingPath("$.draft.nodes.createCI_1.retry")
+			.isEqualTo(Map.of("maxAttempts", 3, "delaySeconds", 5));
+	}
+
+	@Test
+	void makeGivesStatus400WithTheErrorOfEachNodeAndKeepsNothingWhenEachRetryIsIncorrect() {
+		String sessionJwt = sessionJwtOfAMember();
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("getTickets_1", aRequestWith("GET", "\"retry\": { \"maxAttempts\": 11, \"delaySeconds\": 5 }"));
+		nodes.put("getTickets_2", aRequestWith("GET", "\"retry\": { \"maxAttempts\": 3 }"));
+		nodes.put("script_1", """
+				{ "type": "script", "code": "return 5;", "retry": { "maxAttempts": 3, "delaySeconds": 5 } }""");
+		Map<String, Long> before = documentsOfEachCollection();
+
+		MvcTestResult make = WorkflowRequests.make(mvc, sessionJwt, WorkflowFixture.withNodes(nodes).toString());
+
+		LoginRequests.assertProblem(make, HttpStatus.BAD_REQUEST, "invalid-workflow");
+		assertThat(errorsOf(make)).extracting(FINDING)
+			.containsExactlyInAnyOrder(
+					tuple("getTickets_1", "/draft/nodes/getTickets_1/retry/maxAttempts", "outside-limits"),
+					tuple("getTickets_2", "/draft/nodes/getTickets_2/retry/delaySeconds", "missing-field"),
+					tuple("script_1", "/draft/nodes/script_1/retry", "unknown-field"));
+		assertThat(documentsOfEachCollection()).as("the documents of each collection").isEqualTo(before);
+	}
+
 	/** The make is a save, so the test compares its response with the response of the check endpoint. */
 	@Test
 	void checkGivesStatus200WithTheErrorsOfTheMakeAndKeepsNothingWhenEachSettingIsAboveItsAdminLimit() {
@@ -455,6 +497,11 @@ class WorkflowCheckIntegrationTest {
 		assertThat(check).hasStatusOk();
 		assertThat(errorsOf(check)).isEmpty();
 		assertThat(withoutASession).hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+	private static String aRequestWith(String method, String field) {
+		return "{ \"type\": \"request\", \"method\": \"" + method + "\", \"url\": \"https://api.example.com/tickets\", "
+				+ field + " }";
 	}
 
 	private String sessionJwtOfAMember() {

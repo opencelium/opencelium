@@ -149,6 +149,11 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			@Schema(description = "Only for a node outside each loop that ended with a response: the status code of the last"
 					+ " response of the external system, for example 200. The response to an authentication step does not count.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) Integer statusCode,
+			@Schema(description = "Only for a node with the field retry whose request went out again after a failure:"
+					+ " the number of these repeats, for all pages of a list together. For a node in a loop, it is the"
+					+ " sum of its ended executions. The repeat after a status code 401 with new authentication steps"
+					+ " does not count.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Long repeats,
 			@Schema(description = "Only for an if outside each loop whose condition gave a truth value: the branch that the"
 					+ " condition selected, then for true or else for false.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String branch,
@@ -172,6 +177,7 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 		private static Node of(RunNode node) {
 			return new Node(node.state().text(), textOf(node.startedAt()),
 					node.state() == NodeState.RUNNING ? null : textOf(node.endedAt()), node.statusCode(),
+					node.repeats() == 0 ? null : node.repeats(),
 					node.branch() == null ? null : node.branch().text(), Executions.of(node.executions()),
 					Rounds.of(node.rounds()));
 		}

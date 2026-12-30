@@ -21,6 +21,7 @@ import io.opencelium.execution.paging.PageResult.RepeatedPage;
 import io.opencelium.execution.paging.PageResult.TooLongValue;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.ReceivedResponse;
+import io.opencelium.execution.testsupport.fixture.RequestedPages;
 import io.opencelium.execution.testsupport.fixture.ResponseFixture;
 import io.opencelium.execution.testsupport.fixture.RunFixture;
 
@@ -62,7 +63,7 @@ class PageCursorTest {
 
 	@Test
 	void addGivesTheCursorOfEachPageWhenThePageIsNotTheLastOne() {
-		PagedResponse pages = pagesOf(IN_THE_BODY);
+		RequestedPages pages = pagesOf(IN_THE_BODY);
 
 		assertEquals(new NextCursor("c2"), pages.add(json("{ \"items\": [ 1, 2 ], \"next\": \"c2\" }")));
 		assertEquals(new NextCursor("c3"), pages.add(json("{ \"items\": [ 3 ], \"next\": \"c3\" }")));
@@ -89,7 +90,7 @@ class PageCursorTest {
 	/** The case of a header name is not important. The body has another {@code next} without a meaning. */
 	@Test
 	void addGivesTheCursorOfTheHeaderWhenThePathReadsAHeader() {
-		PagedResponse pages = pagesOf(IN_HEADERS);
+		RequestedPages pages = pagesOf(IN_HEADERS);
 
 		assertEquals(new NextCursor("c2"), pages.add(new ReceivedResponse(200,
 				Map.of("Content-Type", List.of("application/json"), "X-Continuation", List.of("c2")),
@@ -101,7 +102,7 @@ class PageCursorTest {
 	@Test
 	void addGivesTheCursorUntilMoreIsFalseWhenThePathsAreInOtherObjects() {
 		String repositories = "body.$.data.viewer.repositories.";
-		PagedResponse pages = pagesOf(pagination(repositories + "pageInfo.endCursor", repositories + "nodes", null,
+		RequestedPages pages = pagesOf(pagination(repositories + "pageInfo.endCursor", repositories + "nodes", null,
 				repositories + "pageInfo.hasNextPage"));
 		String page = """
 				{ "data": { "viewer": { "repositories": {
@@ -155,7 +156,7 @@ class PageCursorTest {
 	/** A cursor is no number of elements, so also the cursor 9 does not reach the total 4. */
 	@Test
 	void addComparesTotalWithTheElementsOfAllPagesWhenThePagesHaveATotal() {
-		PagedResponse pages = pagesOf(IN_THE_BODY);
+		RequestedPages pages = pagesOf(IN_THE_BODY);
 
 		assertEquals(new NextCursor("9"), pages.add(json("{ \"items\": [ 1, 2 ], \"next\": \"9\", \"total\": 4 }")));
 		assertInstanceOf(Last.class, pages.add(json("{ \"items\": [ 3, 4 ], \"next\": \"10\", \"total\": 4 }")));
@@ -165,7 +166,7 @@ class PageCursorTest {
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "\"items\": [ 3 ], \"more\": false", "\"items\": [ 3 ], \"total\": 3", "\"items\": []" })
 	void addGivesTheLastPageWhenOnlyTheLastPageRepeatsACursor(String members) {
-		PagedResponse pages = pagesOf(IN_THE_BODY);
+		RequestedPages pages = pagesOf(IN_THE_BODY);
 		assertEquals(new NextCursor("c2"), pages.add(json("{ \"items\": [ 1, 2 ], \"next\": \"c2\" }")));
 
 		assertInstanceOf(Last.class, pages.add(json("{ " + members + ", \"next\": \"c2\" }")));
@@ -175,8 +176,7 @@ class PageCursorTest {
 	@MethodSource("repeatedCursors")
 	void addGivesTheRepeatedPageWhenARequestOfTheListAlreadyUsedTheCursor(String description, Object start,
 			List<String> cursors) {
-		PagedResponse pages = PagedResponse.ofCursor(operationWith(IN_THE_BODY), start, RunFixture.DEFAULT_LIMITS,
-				EVALUATION_THREADS);
+		RequestedPages pages = pagesOf(IN_THE_BODY, start);
 		for (String cursor : cursors.subList(0, cursors.size() - 1)) {
 			assertInstanceOf(NextCursor.class, pages.add(pageWithNext(cursor)));
 		}
@@ -204,7 +204,7 @@ class PageCursorTest {
 	/** Each cursor is another list or another object than the ones before it. */
 	@Test
 	void addGivesTheCursorWhenAListOrAnObjectHasOtherElements() {
-		PagedResponse pages = pagesOf(IN_THE_BODY);
+		RequestedPages pages = pagesOf(IN_THE_BODY);
 		for (String cursor : List.of("[1463538857,\"a7\"]", "[1463538858,\"a7\"]", "[\"a7\",1463538857]",
 				"[1463538857]", "{\"id\":7}", "{\"id\":8}")) {
 			NextCursor next = assertInstanceOf(NextCursor.class, pages.add(pageWithNext(cursor)), cursor);
@@ -216,8 +216,7 @@ class PageCursorTest {
 	/** The case of the letters makes 2 cursors different. */
 	@Test
 	void addGivesTheCursorWhenItIsAlmostTheSameAsAnEarlierOne() {
-		PagedResponse pages = PagedResponse.ofCursor(operationWith(IN_THE_BODY), "abc", RunFixture.DEFAULT_LIMITS,
-				EVALUATION_THREADS);
+		RequestedPages pages = pagesOf(IN_THE_BODY, "abc");
 
 		assertEquals(new NextCursor("abC"), pages.add(pageWithNext("\"abC\"")));
 		assertEquals(new NextCursor("abc "), pages.add(pageWithNext("\"abc \"")));
@@ -254,7 +253,7 @@ class PageCursorTest {
 	/** The other members of the body are the ones of the first page, also the first next value. */
 	@Test
 	void addGivesTheElementsOfAllPagesWhenALaterPageHasNoNextValue() {
-		PagedResponse pages = pagesOf(IN_THE_BODY);
+		RequestedPages pages = pagesOf(IN_THE_BODY);
 		pages.add(json("{ \"id\": 7, \"items\": [ 1, 2 ], \"next\": \"c2\" }"));
 		pages.add(json("{ \"id\": 8, \"items\": [ 3, 4 ], \"next\": \"c3\" }"));
 
@@ -276,8 +275,13 @@ class PageCursorTest {
 	}
 
 	/** @return the pages of a list whose first request has no cursor */
-	private static PagedResponse pagesOf(Pagination pagination) {
-		return PagedResponse.ofCursor(operationWith(pagination), null, RunFixture.DEFAULT_LIMITS, EVALUATION_THREADS);
+	private static RequestedPages pagesOf(Pagination pagination) {
+		return pagesOf(pagination, null);
+	}
+
+	private static RequestedPages pagesOf(Pagination pagination, Object start) {
+		return new RequestedPages(PagedResponse.ofCursor(operationWith(pagination), start, RunFixture.DEFAULT_LIMITS,
+				EVALUATION_THREADS));
 	}
 
 	private static Operation operationWith(Pagination pagination) {

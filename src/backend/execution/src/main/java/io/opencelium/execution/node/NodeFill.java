@@ -39,7 +39,7 @@ final class NodeFill {
 			Optional<ScriptRunner> scripts) {
 		return switch (node) {
 			case PreparedRequestNode fixed -> new FilledRequestNode(fixed.alias(), fixed.path(), round, fixed.request(),
-					fixed.filledRequest(), fixed.limits(), fixed.hasOwnTimeLimit());
+					fixed.filledRequest(), fixed.limits(), fixed.hasOwnTimeLimit(), fixed.retry());
 			case OpenRequestNode open -> {
 				NodeFill fill = beforeTheSend(open, open.fields(), open.calculationLimits(), round, values, calculation,
 						scripts);
@@ -83,7 +83,7 @@ final class NodeFill {
 			return new IncorrectNode(fill.errors.list());
 		}
 		return new FilledRequestNode(node.alias(), node.path(), node.round(), request.orElseThrow(),
-				node.filledRequest(), node.limits(), node.hasOwnTimeLimit());
+				node.filledRequest(), node.limits(), node.hasOwnTimeLimit(), node.retry());
 	}
 
 	private NodeFillResult requestNode(OpenRequestNode node, List<Integer> round, RunValues values) {
@@ -94,10 +94,10 @@ final class NodeFill {
 		if (!fields.secretVariables().isEmpty()) {
 			NodeFields filled = NodeUrl.filled(fields, texts).filledWith(texts);
 			return new SecretRequestNode(node.alias(), node.path(), round, filled, filled.filledRequest(texts),
-					node.limits(), node.hasOwnTimeLimit(), values, node.calculationLimits());
+					node.limits(), node.hasOwnTimeLimit(), node.retry(), values, node.calculationLimits());
 		}
 		return new FilledRequestNode(node.alias(), node.path(), round, request.orElseThrow(), filledRequest(),
-				node.limits(), node.hasOwnTimeLimit());
+				node.limits(), node.hasOwnTimeLimit(), node.retry());
 	}
 
 	private NodeFillResult operationNode(PreparedOperationNode node, List<Integer> round) {
@@ -107,7 +107,7 @@ final class NodeFill {
 		}
 		return new FilledOperationNode(node.alias(), node.path(), round, examination.fields().filledWith(texts),
 				examination.itemNames(), examination.address().orElseThrow(), filledRequest(), node.connector(),
-				node.limits(), node.maxPages(), node.timeLimit());
+				node.limits(), node.maxPages(), node.timeLimit(), node.retry());
 	}
 
 	/** The later nodes read the values of the workflow, without the start value of the invoker. */

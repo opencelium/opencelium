@@ -42,10 +42,10 @@ final class NodePreparation {
 		// An open field without an effect, for example a media type without a body, also needs its examination at the
 		// fill.
 		return fields.areOpen()
-				? new OpenRequestNode(input.alias(), input.path(), fields, limits, hasOwnTimeLimit,
+				? new OpenRequestNode(input.alias(), input.path(), fields, limits, hasOwnTimeLimit, input.retry(),
 						input.calculationLimits())
 				: new PreparedRequestNode(input.alias(), input.path(), request.orElseThrow(), fields.filledRequest(texts),
-						limits, hasOwnTimeLimit);
+						limits, hasOwnTimeLimit, input.retry());
 	}
 
 	private NodePreparationResult operationNode() {
@@ -54,7 +54,7 @@ final class NodePreparation {
 			return new IncorrectNode(errors.list());
 		}
 		return new PreparedOperationNode(input.alias(), input.path(), fields, input.connector(), input.limits(),
-				input.calculationLimits(), input.maxPages(), input.timeLimit());
+				input.calculationLimits(), input.maxPages(), input.timeLimit(), input.retry());
 	}
 
 }

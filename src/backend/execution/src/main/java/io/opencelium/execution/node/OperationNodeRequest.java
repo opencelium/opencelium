@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.execution.authentication.ConnectorParts;
 import io.opencelium.execution.authentication.LastRequest;
 import io.opencelium.execution.authentication.RequestFactsReader;
@@ -26,8 +28,8 @@ import io.opencelium.execution.request.RequestOutcome;
 import io.opencelium.execution.request.StepItemValues;
 
 /**
- * No field may keep the protected values or the step values. Only the start value and the URLs of a list can hold one,
- * when the node has such a placeholder there.
+ * The object stays in the memory during each wait, so no field may keep a protected value, a step value or a URL with
+ * one. Only the numbers of the pages can come from such a value: they continue from the start value of the list.
  */
 final class OperationNodeRequest implements LastRequest<RequestEnd> {
 
@@ -41,11 +43,9 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 
 	private PagedResponse pages;
 
-	private Object pageValue;
+	private @Nullable Object pageValue;
 
-	private NodeField cursorField;
-
-	private URI pageUrl;
+	private @Nullable NodeField nextValueField;
 
 	private long remainingBodyBytes;
 
@@ -72,17 +72,17 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 
 	@Override
 	public Result<RequestEnd> send(StepItemValues stepValues) {
-		NodeErrors errors = new NodeErrors(node.alias(), node.path(), node.round(), cursorField);
-		Optional<PreparedRequest> request = requestWith(stepValues, errors);
-		if (request.isEmpty()) {
+		NodeErrors errors = new NodeErrors(node.alias(), node.path(), node.round(), nextValueField);
+		Optional<PageRequest> page = requestWith(stepValues, errors);
+		if (page.isEmpty()) {
 			return new Result<>(new RequestEnd.Ended(new IncorrectNode(errors.list())), Answer.NOT_SENT);
 		}
 		RequestLimits limits = new RequestLimits(timeLimit(), connector.limits().tlsCertificateCheck(), remainingBodyBytes);
-		FullOutcome outcome = client.sendForFullResponse(request.get(), limits, connector.proxy().get());
+		FullOutcome outcome = client.sendForFullResponse(page.get().request(), limits, connector.proxy().get());
 		if (outcome.statusCode() != null) {
 			lastStatusCode = outcome.statusCode();
 		}
-		return new Result<>(endOf(outcome, request.get().uri()), Answer.of(outcome.reason(), outcome.statusCode()));
+		return new Result<>(endOf(outcome, page.get()), Answer.of(outcome.reason(), outcome.statusCode()));
 	}
 
 	/**
@@ -101,31 +101,34 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 	 * Only this method has all protected values: while the request waits for its response, only the ones that it sends
 	 * stay in the memory.
 	 */
-	private Optional<PreparedRequest> requestWith(StepItemValues stepValues, NodeErrors errors) {
+	private Optional<PageRequest> requestWith(StepItemValues stepValues, NodeErrors errors) {
 		ItemValues values = new ItemValues(connector.shared(), connector.protectedValues().get(), stepValues.values());
 		NodeFields fields = node.fields();
 		NodeTexts texts = NodeTexts.ofASend(fields.placeholders(), values, errors);
 		Optional<String> method = NodeRequestWriter.method(fields, errors);
-		// The URL of a page needs no comparison here: a next URL with another address ends the list before.
-		Optional<RequestNodeUrl> url = pageUrl == null ? NodeUrl.ofASend(fields, node.address(), values, errors)
-				: Optional.of(RequestNodeUrl.ofAPage(pageUrl));
-		return new NodeRequestWriter(fieldsOfThePage(texts, errors), texts, errors).request(method, url);
+		Optional<RequestNodeUrl> url = NodeUrl.ofASend(fields, node.address(), values, errors);
+		Object value = pages != null ? pageValue
+				: fields.pagination().map(pagination -> pagination.startIn(fields, texts, errors)).orElse(null);
+		NodeFields ofThePage = value == null ? fields
+				: fields.pageTarget().orElseThrow().with(fields, RunValue.of(value));
+		return new NodeRequestWriter(ofThePage, texts, errors).request(method, url)
+			.flatMap(request -> toTheUrlOfThePage(request, errors))
+			.map(request -> new PageRequest(request, value));
 	}
 
-	private NodeFields fieldsOfThePage(NodeTexts texts, NodeErrors errors) {
-		NodeFields fields = node.fields();
-		if (pageUrl != null) {
-			return fields.withoutUrlParameters();
-		}
+	/** No query parameter of the node goes to a next URL, because each next URL replaces the query. */
+	private Optional<PreparedRequest> toTheUrlOfThePage(PreparedRequest ofTheNode, NodeErrors errors) {
 		if (pages == null) {
-			// Also for a repeat of the first page, because new authentication steps can give another start value.
-			pageValue = fields.pagination().map(pagination -> pagination.startIn(fields, texts, errors)).orElse(null);
+			return Optional.of(ofTheNode);
 		}
-		return pageValue == null ? fields
-				: fields.pageTarget().orElseThrow().with(fields, RunValue.of(pageValue));
+		Optional<URI> url = pages.nextUrl(ofTheNode.uri());
+		if (url.isEmpty()) {
+			errors.tooLongUrl();
+		}
+		return url.map(next -> new PreparedRequest(ofTheNode.method(), next, ofTheNode.headers(), ofTheNode.body()));
 	}
 
-	private RequestEnd endOf(FullOutcome outcome, URI url) {
+	private RequestEnd endOf(FullOutcome outcome, PageRequest sent) {
 		if (outcome.reason() != null) {
 			return failed(outcome.reason(), List.of(), outcome.statusCode(), outcome.response());
 		}
@@ -134,7 +137,7 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 		}
 		return node.fields()
 			.pagination()
-			.map(pagination -> endOfPage(outcome.response(), outcome.bodyBytes(), url, pagination))
+			.map(pagination -> endOfPage(outcome.response(), outcome.bodyBytes(), sent, pagination))
 			.orElseGet(() -> endOf(outcome.response()));
 	}
 
@@ -147,24 +150,24 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 		};
 	}
 
-	private RequestEnd endOfPage(ReceivedResponse page, long bodyBytes, URI url, NodePagination pagination) {
+	private RequestEnd endOfPage(ReceivedResponse page, long bodyBytes, PageRequest sent, NodePagination pagination) {
 		remainingBodyBytes -= bodyBytes;
 		if (pages == null) {
-			pages = pagination.list(node, pageValue, url, evaluations);
+			pages = pagination.list(node, sent.value(), evaluations);
 		}
 		String alias = node.alias();
-		return switch (pages.add(page)) {
+		return switch (pages.add(page, sent.request().uri())) {
 			case PageResult.Next(long number) -> {
-				pageValue = new PageNumber(number, pageValue instanceof String).json();
+				pageValue = new PageNumber(number, sent.value() instanceof String).json();
 				yield new RequestEnd.NextPage(page);
 			}
 			case PageResult.NextCursor(Object cursor) -> {
 				pageValue = cursor;
-				cursorField = pagination.target().map(target -> target.fieldIn(node.fields())).orElseThrow();
+				nextValueField = pagination.target().map(target -> target.fieldIn(node.fields())).orElseThrow();
 				yield new RequestEnd.NextPage(page);
 			}
-			case PageResult.NextUrl(URI next) -> {
-				pageUrl = next;
+			case PageResult.NextUrl _ -> {
+				nextValueField = NodeField.URL;
 				yield new RequestEnd.NextPage(page);
 			}
 			case PageResult.Last(ReceivedResponse all) -> done(all);
@@ -213,6 +216,17 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 		}
 		List<String> items = RequestFactsReader.itemsOf(node.itemNames(), connector.shared());
 		return RequestMessages.ofOperationNode(node.alias(), reason, statusCode, items, paths, timeoutSeconds);
+	}
+
+	/** Only for 1 send: a protected item can give the start value and a part of the request. */
+	private record PageRequest(PreparedRequest request, @Nullable Object value) {
+
+		/** Without the value: a log line can show the text of a record. */
+		@Override
+		public String toString() {
+			return "PageRequest[]";
+		}
+
 	}
 
 }

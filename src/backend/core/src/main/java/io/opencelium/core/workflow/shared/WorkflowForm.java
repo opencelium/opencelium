@@ -124,6 +124,12 @@ public record WorkflowForm(
 					+ " node, in seconds. Without it, the time limit of the connector applies, or 30 seconds in a request"
 					+ " node. An authentication step always has the time limit of the connector.",
 					minimum = "1", maximum = "300") Integer timeoutSeconds,
+			@Schema(description = "Only in an operation node and in a request node: the repeat of a failed request."
+					+ " Without it, a failed request does not go out again. A repeat is possible when the request got no"
+					+ " connection or no full response in its time limit, and after the status codes 408, 429, 500, 502,"
+					+ " 503 and 504, also of an authentication step. It has the same values as the first request. In a"
+					+ " list with pages, each page has its own tries. With the method POST or PATCH, the field gives a"
+					+ " warning.") RetryForm retry,
 			@Schema(description = "Only in an operation node and in a request node: what a failed request does. With stop,"
 					+ " the run fails. With continue, the node is failed, and the next entry starts. An incorrect node, for"
 					+ " example with a missing value, stops the run in each case. A later node can read the reference"
@@ -153,6 +159,17 @@ public record WorkflowForm(
 					oneOf = { String.class, FieldScriptForm.class }) Object items,
 			@Schema(description = "Only in a loop node: the number of rounds that can execute at the same time.",
 					minimum = "1", maximum = "50") Integer concurrency) {
+
+	}
+
+	@Schema(name = "WorkflowRetry", description = "The repeat of a failed request. The 2 fields are whole numbers and"
+			+ " hold no reference.")
+	record RetryForm(
+			@Schema(description = "The largest number of tries, with the first request.",
+					requiredMode = Schema.RequiredMode.REQUIRED, minimum = "2", maximum = "10") Integer maxAttempts,
+			@Schema(description = "The wait before the second try in seconds. Each next wait is 2 times the wait before"
+					+ " it, and 3600 seconds or less.", requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1",
+					maximum = "300") Integer delaySeconds) {
 
 	}
 

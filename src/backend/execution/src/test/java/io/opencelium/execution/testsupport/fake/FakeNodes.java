@@ -8,6 +8,7 @@ import java.util.function.Supplier;
 
 import io.opencelium.execution.engine.flow.NodeExecution;
 import io.opencelium.execution.engine.flow.NodeOutcome;
+import io.opencelium.execution.node.RunWait;
 import io.opencelium.execution.testsupport.fixture.StopPoint;
 
 /**
@@ -64,7 +65,6 @@ public final class FakeNodes implements NodeExecution {
 		return hold(keyOf(alias, rounds), outcome);
 	}
 
-	@Override
 	public NodeOutcome execute(String alias, List<Integer> rounds) {
 		String key = keyOf(alias, rounds);
 		if (stepsBefore.put(key, reports.steps()) != null) {
@@ -72,6 +72,11 @@ public final class FakeNodes implements NodeExecution {
 		}
 		Supplier<NodeOutcome> ofEachRound = outcomes.getOrDefault(alias, () -> new NodeOutcome.Done(200));
 		return outcomes.getOrDefault(key, ofEachRound).get();
+	}
+
+	@Override
+	public NodeOutcome execute(String alias, List<Integer> rounds, RunWait wait) {
+		return execute(alias, rounds);
 	}
 
 	private static String keyOf(String alias, List<Integer> rounds) {

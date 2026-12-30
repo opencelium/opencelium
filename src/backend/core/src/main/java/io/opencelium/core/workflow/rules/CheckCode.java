@@ -167,6 +167,9 @@ public enum CheckCode {
 	CONTENT_TYPE_MISMATCH("content-type-mismatch", "The header Content-Type and the field contentType of the node give"
 			+ " different formats. The field gives the format of the body, and the header does not change."),
 
+	RETRY_NOT_SAFE("retry-not-safe", "The node can send a failed request again, and its method is POST or PATCH. The"
+			+ " external system can then do the work of the request 2 times, for example after a timeout."),
+
 	BLOCK_EMPTY("block-empty", "The if, the loop or the branch of the parallel holds no node.");
 
 	private final String code;

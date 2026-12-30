@@ -1,6 +1,5 @@
 package io.opencelium.execution.node;
 
-import java.net.URI;
 import java.util.Optional;
 
 import io.opencelium.common.invoker.Operation;
@@ -23,7 +22,7 @@ sealed interface NodePagination {
 		return Optional.empty();
 	}
 
-	PagedResponse list(FilledOperationNode node, Object start, URI first, EvaluationThreads evaluations);
+	PagedResponse list(FilledOperationNode node, Object start, EvaluationThreads evaluations);
 
 	static Optional<NodePagination> of(Operation operation) {
 		Optional<PageTarget> target = PageTarget.of(operation);
@@ -53,7 +52,7 @@ sealed interface NodePagination {
 		}
 
 		@Override
-		public PagedResponse list(FilledOperationNode node, Object start, URI first, EvaluationThreads evaluations) {
+		public PagedResponse list(FilledOperationNode node, Object start, EvaluationThreads evaluations) {
 			return new PagedResponse(node.connector().operation(), WholeNumber.of(start).orElseThrow(), node.limits(),
 					evaluations);
 		}
@@ -85,7 +84,7 @@ sealed interface NodePagination {
 		}
 
 		@Override
-		public PagedResponse list(FilledOperationNode node, Object start, URI first, EvaluationThreads evaluations) {
+		public PagedResponse list(FilledOperationNode node, Object start, EvaluationThreads evaluations) {
 			return PagedResponse.ofCursor(node.connector().operation(), start, node.limits(), evaluations);
 		}
 
@@ -104,8 +103,8 @@ sealed interface NodePagination {
 		}
 
 		@Override
-		public PagedResponse list(FilledOperationNode node, Object start, URI first, EvaluationThreads evaluations) {
-			return PagedResponse.ofLink(node.connector().operation(), first, node.limits(), evaluations);
+		public PagedResponse list(FilledOperationNode node, Object start, EvaluationThreads evaluations) {
+			return PagedResponse.ofLink(node.connector().operation(), node.limits(), evaluations);
 		}
 
 	}

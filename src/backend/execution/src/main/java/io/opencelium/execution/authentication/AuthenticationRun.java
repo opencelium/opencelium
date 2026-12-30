@@ -107,6 +107,9 @@ public final class AuthenticationRun {
 		}
 		kept.end();
 		shared.end();
+		if (!shared.takeTheRepeatAfterUnauthorized()) {
+			return List.of(first);
+		}
 		return List.of(first, runOnce(all, planWith, last, requests, kept, shared, stop, true));
 	}
 

@@ -15,7 +15,11 @@ sealed interface PageSequence {
 		return 0;
 	}
 
-	Optional<PageResult> after(PageReading.Read page);
+	Optional<PageResult> after(PageReading.Read page, URI request);
+
+	default Optional<URI> nextUrl(URI first) {
+		return Optional.of(first);
+	}
 
 	final class ByOffset implements PageSequence {
 
@@ -34,7 +38,7 @@ sealed interface PageSequence {
 		}
 
 		@Override
-		public Optional<PageResult> after(PageReading.Read page) {
+		public Optional<PageResult> after(PageReading.Read page, URI request) {
 			offset += page.count();
 			return Optional.of(new PageResult.Next(offset));
 		}
@@ -50,7 +54,7 @@ sealed interface PageSequence {
 		}
 
 		@Override
-		public Optional<PageResult> after(PageReading.Read page) {
+		public Optional<PageResult> after(PageReading.Read page, URI request) {
 			number++;
 			return Optional.of(new PageResult.Next(number));
 		}
@@ -69,7 +73,7 @@ sealed interface PageSequence {
 		}
 
 		@Override
-		public Optional<PageResult> after(PageReading.Read page) {
+		public Optional<PageResult> after(PageReading.Read page, URI request) {
 			return isMissing(page.next()) ? Optional.empty() : Optional.of(resultOf(page.next()));
 		}
 
@@ -87,32 +91,38 @@ sealed interface PageSequence {
 
 		private final UsedValues used = new UsedValues();
 
-		private URI url;
-
-		ByUrl(URI first) {
-			this.url = first;
-			used.add(withoutTheAddress(first));
-		}
+		private final NextUrlTexts texts = new NextUrlTexts();
 
 		@Override
-		public Optional<PageResult> after(PageReading.Read page) {
+		public Optional<PageResult> after(PageReading.Read page, URI request) {
+			// Not only for the first page, because new authentication steps can change the URL of the node.
+			used.add(withoutTheAddress(request));
 			if (isMissing(page.next())) {
 				return Optional.empty();
 			}
-			return Optional.of(page.next() instanceof String next ? resultOf(next) : new PageResult.AnotherAddress());
+			return Optional
+				.of(page.next() instanceof String next ? resultOf(next, request) : new PageResult.AnotherAddress());
 		}
 
-		private PageResult resultOf(String next) {
-			Optional<PageUrl> resolved = PageUrl.of(next, url);
+		@Override
+		public Optional<URI> nextUrl(URI first) {
+			return texts.resolvedAgainst(first);
+		}
+
+		private PageResult resultOf(String next, URI request) {
+			Optional<PageUrl> resolved = PageUrl.of(next, request);
 			if (resolved.isEmpty()) {
 				return new PageResult.AnotherAddress();
 			}
-			Optional<URI> encoded = resolved.get().encoded(MAX_CHARACTERS);
-			if (encoded.isEmpty()) {
+			Optional<URI> url = resolved.get().encoded(MAX_CHARACTERS);
+			if (url.isEmpty()) {
 				return new PageResult.TooLongValue();
 			}
-			url = encoded.get();
-			return used.add(withoutTheAddress(url)) ? new PageResult.NextUrl(url) : new PageResult.RepeatedPage();
+			if (!used.add(withoutTheAddress(url.get()))) {
+				return new PageResult.RepeatedPage();
+			}
+			texts.add(next, request);
+			return new PageResult.NextUrl(url.get());
 		}
 
 		/** All URLs of a list have 1 address, but it has more than 1 form, for example with and without its port. */

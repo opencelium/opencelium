@@ -10,7 +10,8 @@ import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.reference.WorkflowReference;
 
 record PreparedOperationNode(String alias, String path, NodeFields fields, NodeConnector connector, PathLimits limits,
-		CalculationLimits calculationLimits, int maxPages, @Nullable Duration timeLimit) implements PreparedNode {
+		CalculationLimits calculationLimits, int maxPages, @Nullable Duration timeLimit, @Nullable NodeRetry retry)
+		implements PreparedNode {
 
 	@Override
 	public List<WorkflowReference> references() {

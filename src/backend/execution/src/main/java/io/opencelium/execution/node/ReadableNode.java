@@ -28,7 +28,7 @@ final class ReadableNode {
 	static NodeInput of(NodeInput input) {
 		Map<String, ?> node = (Map<String, ?>) JsonCopy.of(input.node(), ReadableNode::readable);
 		return new NodeInput(input.alias(), input.path(), node, input.limits(), input.calculationLimits(),
-				input.maxPages(), input.secretVariables(), input.connector(), input.timeLimit());
+				input.maxPages(), input.secretVariables(), input.connector(), input.timeLimit(), input.retry());
 	}
 
 	private static Object readable(Object value) {

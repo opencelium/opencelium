@@ -7,6 +7,7 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
@@ -23,6 +24,8 @@ import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
 import io.opencelium.execution.testsupport.fake.FakeRunValues;
+import io.opencelium.execution.testsupport.fake.FakeWait;
+import io.opencelium.execution.testsupport.fake.MovedClock;
 import io.opencelium.execution.testsupport.fake.RecordedLog;
 import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
 
@@ -36,6 +39,8 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.preparedOperation;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.send;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.sendWithRepeats;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.withRetry;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.withSecretVariable;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -70,6 +75,11 @@ class NodeLogTest {
 	@Test
 	void theLogHasNoPartOfASecretGlobalVariableWhenItsNodeHasEachKindOfResult(@TempDir Path backend) throws Exception {
 		assertNoValueInTheLogOf(SecretVariableRuns.class, backend);
+	}
+
+	@Test
+	void theLogHasNoValueWhenTheNodeRepeatsItsFailedRequest(@TempDir Path backend) throws Exception {
+		assertNoValueInTheLogOf(RepeatedNodeRuns.class, backend);
 	}
 
 	/**
@@ -127,6 +137,16 @@ class NodeLogTest {
 
 	}
 
+	/** Executes nodes whose tries all fail. The test makes this class by its name too. */
+	public static final class RepeatedNodeRuns implements Function<String, List<String>> {
+
+		@Override
+		public List<String> apply(String secret) {
+			return ExternalSystem.linesOf(secret, SecretNodes::executeWithRepeats);
+		}
+
+	}
+
 	/** The external system of 1 run. */
 	private static final class ExternalSystem {
 
@@ -150,8 +170,8 @@ class NodeLogTest {
 
 		/**
 		 * The external system is a plain server of the JDK, because it writes nothing to the log of the test. Each response
-		 * has the secret. The status code is 404 for the path {@code /missing} and else 200, and the body has 1,001 levels
-		 * for the path {@code /deep}.
+		 * has the secret. The status code is 404 for the path {@code /missing}, 503 for the path {@code /busy} and else 200,
+		 * and the body has 1,001 levels for the path {@code /deep}.
 		 */
 		private static HttpServer start(String secret) throws IOException {
 			HttpServer system = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -164,7 +184,12 @@ class NodeLogTest {
 						.getBytes(StandardCharsets.UTF_8);
 					exchange.getResponseHeaders().set("Content-Type", "application/json");
 					exchange.getResponseHeaders().set("X-Key", secret);
-					exchange.sendResponseHeaders(path.equals("/missing") ? 404 : 200, body.length);
+					int statusCode = switch (path) {
+						case "/missing" -> 404;
+						case "/busy" -> 503;
+						default -> 200;
+					};
+					exchange.sendResponseHeaders(statusCode, body.length);
 					exchange.getResponseBody().write(body);
 				}
 			});
@@ -282,6 +307,31 @@ class NodeLogTest {
 			assertCodes("the secret as the media type", List.of(NodeErrorCode.UNKNOWN_FORMAT),
 					secretResult(system + "/private", "application/xml; key=" + secret, """
 							"header": { "Content-Type": "{#global.token}" }, "body": 7"""));
+		}
+
+		void executeWithRepeats() {
+			assertCodes("the status code 503", List.of(NodeErrorCode.STATUS_CODE),
+					repeatedResult(node("getPrivate_1", getWithEachItem("{url}/busy"), aConnector().build())));
+			assertCodes("an authentication step with the status code 503", List.of(NodeErrorCode.STATUS_CODE),
+					repeatedResult(node("getPrivate_1", getWithEachItem("{url}/private"),
+							aConnector().withSteps(login("{url}/busy")).build())));
+			for (String url : List.of(system + "/busy", CLOSED + "/busy")) {
+				assertCodes("a secret global variable at " + url,
+						List.of(url.startsWith(system) ? NodeErrorCode.STATUS_CODE : NodeErrorCode.NO_CONNECTION),
+						repeatedResult(withSecretVariable(node("sendMessage_1", """
+								{ "type": "request", "method": "POST", "url": "%s", "request": {
+								    "header": { "Authorization": "Bearer {#global.token}" },
+								    "body": { "text": "{#getTicket_1.rs.body.$.value}" } } }""".formatted(url)),
+								"token", system, CLOSED)));
+			}
+		}
+
+		private NodeResult repeatedResult(NodeInput node) {
+			NodeResult result = sendWithRepeats(action, withRetry(node, 3, 1), List.of(37), valuesOfTheRun(), aRun(),
+					FakeNodeSecrets.withProtectedValue("password", secret),
+					new FakeWait(new MovedClock(Instant.parse("2030-01-02T02:00:00Z"))));
+			assertEquals(2, result.repeats());
+			return result;
 		}
 
 		/**

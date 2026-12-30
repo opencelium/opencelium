@@ -2,12 +2,14 @@ package io.opencelium.execution.node;
 
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.execution.ocel.CalculationLimits;
 import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.request.RequestLimits;
 
 record OpenRequestNode(String alias, String path, NodeFields fields, RequestLimits limits, boolean hasOwnTimeLimit,
-		CalculationLimits calculationLimits) implements PreparedNode {
+		@Nullable NodeRetry retry, CalculationLimits calculationLimits) implements PreparedNode {
 
 	@Override
 	public List<WorkflowReference> references() {
