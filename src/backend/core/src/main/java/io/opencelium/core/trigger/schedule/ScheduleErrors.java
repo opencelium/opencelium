@@ -4,6 +4,8 @@ import java.util.List;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import io.opencelium.core.trigger.shared.FieldError;
+
 @Schema(name = "ScheduleErrors", description = "The more field of the error invalid-schedule.")
 record ScheduleErrors(@Schema(description = "Only in the error invalid-schedule: each field of the body that breaks a"
 		+ " rule.") List<Entry> errors) {

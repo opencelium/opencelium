@@ -34,6 +34,9 @@ import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
 import io.opencelium.core.trigger.cron.CronRule;
+import io.opencelium.core.trigger.shared.BodyReader;
+import io.opencelium.core.trigger.shared.BodyResult;
+import io.opencelium.core.trigger.shared.FieldRules;
 
 @RestController
 @Tag(name = "Schedules", description = "The times at which a workflow starts by itself, as a cron rule in the time zone"
@@ -128,7 +131,7 @@ class ScheduleController {
 			@RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) @Nullable String mediaType,
 			@Parameter(hidden = true) InputStream body) throws IOException {
 		return switch (BodyReader.readRequest(mediaType, body)) {
-			case BodyResult.Refused refused -> refused.error().response();
+			case BodyResult.Refused refused -> ScheduleError.of(refused.problem()).response();
 			case BodyResult.Read read -> responseOf(schedules.make(principal, read.fields()));
 		};
 	}
@@ -183,7 +186,7 @@ class ScheduleController {
 			@RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) @Nullable String mediaType,
 			@Parameter(hidden = true) InputStream body) throws IOException {
 		return switch (BodyReader.readRequest(mediaType, body)) {
-			case BodyResult.Refused refused -> refused.error().response();
+			case BodyResult.Refused refused -> ScheduleError.of(refused.problem()).response();
 			case BodyResult.Read read -> responseOf(schedules.change(principal, key, read.fields()));
 		};
 	}
@@ -232,7 +235,7 @@ class ScheduleController {
 			@RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) @Nullable String mediaType,
 			@Parameter(hidden = true) InputStream body) throws IOException {
 		return switch (BodyReader.readRequest(mediaType, body)) {
-			case BodyResult.Refused refused -> refused.error().response();
+			case BodyResult.Refused refused -> ScheduleError.of(refused.problem()).response();
 			case BodyResult.Read read -> responseOf(schedules.switchList(principal, read.fields()));
 		};
 	}
@@ -260,7 +263,7 @@ class ScheduleController {
 			@RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) @Nullable String mediaType,
 			@Parameter(hidden = true) InputStream body) throws IOException {
 		return switch (BodyReader.readRequest(mediaType, body)) {
-			case BodyResult.Refused refused -> refused.error().response();
+			case BodyResult.Refused refused -> ScheduleError.of(refused.problem()).response();
 			case BodyResult.Read read -> responseOf(schedules.deleteList(principal, read.fields()));
 		};
 	}
@@ -329,7 +332,7 @@ class ScheduleController {
 			@RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) @Nullable String mediaType,
 			@Parameter(hidden = true) InputStream body) throws IOException {
 		return switch (BodyReader.readRequest(mediaType, body)) {
-			case BodyResult.Refused refused -> refused.error().response();
+			case BodyResult.Refused refused -> ScheduleError.of(refused.problem()).response();
 			case BodyResult.Read read -> responseOf(schedules.preview(principal, read.fields()));
 		};
 	}

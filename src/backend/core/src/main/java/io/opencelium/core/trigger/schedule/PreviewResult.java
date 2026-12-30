@@ -3,6 +3,8 @@ package io.opencelium.core.trigger.schedule;
 import java.time.Instant;
 import java.util.List;
 
+import io.opencelium.core.trigger.shared.FieldError;
+
 sealed interface PreviewResult {
 
 	record Previewed(String timeZone, List<Instant> nextTimes) implements PreviewResult {

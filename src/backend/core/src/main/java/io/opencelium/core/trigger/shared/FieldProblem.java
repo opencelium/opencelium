@@ -1,6 +1,6 @@
-package io.opencelium.core.trigger.schedule;
+package io.opencelium.core.trigger.shared;
 
-enum FieldProblem {
+public enum FieldProblem {
 
 	UNKNOWN_FIELD("unknown-field"),
 
@@ -16,7 +16,7 @@ enum FieldProblem {
 		this.code = code;
 	}
 
-	String code() {
+	public String code() {
 		return code;
 	}
 

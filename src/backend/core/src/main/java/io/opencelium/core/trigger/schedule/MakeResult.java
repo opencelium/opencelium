@@ -2,6 +2,8 @@ package io.opencelium.core.trigger.schedule;
 
 import java.util.List;
 
+import io.opencelium.core.trigger.shared.FieldError;
+
 sealed interface MakeResult {
 
 	record Made(ScheduleWithRuns schedule) implements MakeResult {

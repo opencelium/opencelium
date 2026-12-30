@@ -6,6 +6,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 
+import io.opencelium.core.trigger.shared.BodyProblem;
+import io.opencelium.core.trigger.shared.BodyReader;
+import io.opencelium.core.trigger.shared.FieldError;
+
 enum ScheduleError {
 
 	BODY_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "body-too-large",
@@ -43,6 +47,14 @@ enum ScheduleError {
 		this.status = status;
 		this.code = code;
 		this.detail = detail;
+	}
+
+	static ScheduleError of(BodyProblem problem) {
+		return switch (problem) {
+			case TOO_LARGE -> BODY_TOO_LARGE;
+			case UNSUPPORTED_MEDIA_TYPE -> UNSUPPORTED_MEDIA_TYPE;
+			case NOT_1_JSON_OBJECT -> INVALID_BODY;
+		};
 	}
 
 	ResponseEntity<ProblemDetail> response() {
