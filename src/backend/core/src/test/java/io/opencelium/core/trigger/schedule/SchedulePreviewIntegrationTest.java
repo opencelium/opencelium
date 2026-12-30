@@ -37,12 +37,14 @@ import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.ScheduleRequests;
 import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.StoredWorkflows;
+import io.opencelium.core.testsupport.WithoutBackgroundWork;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @MongoIntegrationTest
+@WithoutBackgroundWork
 @AutoConfigureMockMvc
 class SchedulePreviewIntegrationTest {
 

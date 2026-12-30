@@ -1,6 +1,7 @@
 package io.opencelium.core.connector.nodes;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,9 +38,11 @@ import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.TenantTasks;
+import io.opencelium.core.testsupport.WithoutBackgroundWork;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 /**
  * The operation of the connectors for the workflows gives the keys of a list of connector keys on which the sender has
@@ -57,6 +60,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * the tenant of the self-host mode, as a request of the workflows does.
  */
 @MongoIntegrationTest
+@WithoutBackgroundWork
 @AutoConfigureMockMvc
 class UsableConnectorsIntegrationTest {
 
@@ -65,6 +69,11 @@ class UsableConnectorsIntegrationTest {
 	private static final String OTHER_TENANT = "tenant-a";
 
 	private static final String UNKNOWN_KEY = "no-such-connector";
+
+	/** The run queue has the longest interval between 2 looks into the database: 4 seconds. */
+	private static final Duration LONGER_THAN_EACH_INTERVAL = Duration.ofSeconds(5);
+
+	private static final Duration LONGEST_WAIT = Duration.ofSeconds(20);
 
 	/** An invoker with the protected item {@code url} and the public item {@code host}. */
 	private static final String INVOKER_WITH_A_PROTECTED_URL = """
@@ -333,6 +342,15 @@ class UsableConnectorsIntegrationTest {
 		assertThat(collections).as("the collection of each query").containsExactlyInAnyOrder(CONNECTORS, "invokers");
 	}
 
+	/** The control of the test above: a query of core without a request would count as a query of the operation. */
+	@Test
+	void profilerNamesNoQueryWhenNoOperationRuns() {
+		List<String> collections = collectionsOfTheQueriesOf(
+				() -> await().during(LONGER_THAN_EACH_INTERVAL).atMost(LONGEST_WAIT).until(() -> true));
+
+		assertThat(collections).as("the collection of each query").isEmpty();
+	}
+
 	private Set<String> keysWithExecute(LoggedInUser sender, List<String> keys) {
 		return TenantTasks.call(tenantRunner, TenantId.SELF_HOST,
 				() -> usableConnectors.keysWithExecute(principalOf(sender), keys));
@@ -351,6 +369,7 @@ class UsableConnectorsIntegrationTest {
 	/** Runs the step with the profiler of the database, and gives the collection of each query of it. */
 	private List<String> collectionsOfTheQueriesOf(Runnable step) {
 		MongoDatabase database = mongo.getDb();
+		database.getCollection("system.profile").drop();
 		database.runCommand(new Document("profile", 2));
 		try {
 			step.run();

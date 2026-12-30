@@ -43,6 +43,7 @@ import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.SettingsRequests;
+import io.opencelium.core.testsupport.WithoutBackgroundWork;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
@@ -63,6 +64,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * body larger than 5 MB, where 1 MB is 1,048,576 bytes, gets 413, and another media type than JSON gets 415. No log line and no response holds a value of a node.
  */
 @MongoIntegrationTest
+@WithoutBackgroundWork
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
 class WorkflowCheckIntegrationTest {

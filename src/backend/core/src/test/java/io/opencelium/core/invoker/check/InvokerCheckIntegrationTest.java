@@ -36,6 +36,7 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.SettingsRequests;
+import io.opencelium.core.testsupport.WithoutBackgroundWork;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.testsupport.fixture.UserFixture;
 
@@ -55,6 +56,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * request to the API of the invoker, and no log line holds a text of the file.
  */
 @MongoIntegrationTest
+@WithoutBackgroundWork
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
 class InvokerCheckIntegrationTest {
