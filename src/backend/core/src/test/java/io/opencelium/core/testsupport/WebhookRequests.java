@@ -96,7 +96,7 @@ public final class WebhookRequests {
 		return textIn(replacement, ACCESS_KEY);
 	}
 
-	private static String textOf(MvcTestResult make, String field) {
+	static String textOf(MvcTestResult make, String field) {
 		assertThat(make).as("the make of the webhook").hasStatus(HttpStatus.CREATED)
 			.hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		return textIn(make, field);
@@ -136,10 +136,17 @@ public final class WebhookRequests {
 	}
 
 	public static void assertNamesOnly(MvcTestResult response, String field, String problem) {
+		assertThat(errorsOf(response)).as("errors").containsExactly(Map.of("field", field, "problem", problem));
+	}
+
+	public static List<String> incorrectFieldsOf(MvcTestResult response) {
+		return errorsOf(response).stream().map(error -> error.get("field")).toList();
+	}
+
+	private static List<Map<String, String>> errorsOf(MvcTestResult response) {
 		LoginRequests.assertProblem(response, HttpStatus.BAD_REQUEST, "invalid-webhook");
 		assertThat(response).bodyJson().hasPath("$.errors");
-		assertThat(JsonPath.<List<Map<String, String>>>read(LoginRequests.bodyOf(response), "$.errors")).as("errors")
-			.containsExactly(Map.of("field", field, "problem", problem));
+		return JsonPath.read(LoginRequests.bodyOf(response), "$.errors");
 	}
 
 }

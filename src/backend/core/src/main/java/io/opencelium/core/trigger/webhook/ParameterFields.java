@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
 
@@ -75,31 +74,18 @@ record ParameterFields(List<ExpectedParameter> parameters, List<FieldError> erro
 	private static Optional<ExpectedParameter> examineEntry(Map<?, ?> entry, List<FieldError> errors) {
 		Map<String, @Nullable Object> fields = new LinkedHashMap<>();
 		entry.forEach((field, value) -> fields.put((String) field, value));
-		ParameterPlace in = oneOf(ParameterPlace::of, IN, fields, errors);
+		ParameterPlace in = FieldRules.textAs(ParameterPlace::of, IN, fields, errors);
 		String path = FieldRules.text(PATH, fields, errors);
 		if (path != null && !isPathIn(in, path)) {
 			errors.add(new FieldError(PATH, FieldProblem.WRONG_FORM));
 		}
-		ParameterType type = oneOf(ParameterType::of, TYPE, fields, errors);
+		ParameterType type = FieldRules.textAs(ParameterType::of, TYPE, fields, errors);
 		if (in == ParameterPlace.QUERY && type != null && !TYPES_IN_THE_QUERY.contains(type)) {
 			errors.add(new FieldError(TYPE, FieldProblem.WRONG_FORM));
 		}
 		boolean required = FieldRules.truthValue(REQUIRED, false, fields, errors);
 		FieldRules.refuseOthers(FIELDS, fields, errors);
 		return errors.isEmpty() ? Optional.of(new ExpectedParameter(in, path, type, required)) : Optional.empty();
-	}
-
-	private static <T> @Nullable T oneOf(Function<String, Optional<T>> values, String field,
-			Map<String, @Nullable Object> fields, List<FieldError> errors) {
-		String text = FieldRules.text(field, fields, errors);
-		if (text == null) {
-			return null;
-		}
-		Optional<T> value = values.apply(text);
-		if (value.isEmpty()) {
-			errors.add(new FieldError(field, FieldProblem.WRONG_FORM));
-		}
-		return value.orElse(null);
 	}
 
 	private static boolean isPathIn(@Nullable ParameterPlace in, String text) {

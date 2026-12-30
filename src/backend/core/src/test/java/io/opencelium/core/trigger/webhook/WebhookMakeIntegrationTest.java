@@ -107,6 +107,7 @@ class WebhookMakeIntegrationTest {
 				"parameters", List.of(), "callPath", "/api/webhooks/" + key + "/call", "access", "admin", "refused",
 				WebhookRequests.noRefusedCall()));
 		readForm.put("lastRun", null);
+		readForm.put("signature", null);
 		assertThat(Pattern.compile(accessKey, Pattern.LITERAL).matcher(LoginRequests.bodyOf(make)).results().count())
 			.as("the number of the access keys in the make").isEqualTo(1L);
 		assertThat(WebhookRequests.withoutTheAccessKey(make)).as("the other fields of the make").isEqualTo(readForm);
@@ -188,7 +189,7 @@ class WebhookMakeIntegrationTest {
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|', textBlock = """
 			"name": "Ticket system", "enabled": "yes"                                   | enabled            | wrong-type
-			"name": "Ticket system", "callForm": "signed"                               | callForm           | wrong-form
+			"name": "Ticket system", "callForm": "open"                                 | callForm           | wrong-form
 			"name": "Ticket system", "parameters": {}                                   | parameters         | wrong-type
 			"name": "Ticket system", "parameters": [ { "in": "body", "path": "$.id" } ] | parameters[0].type | missing-field
 			"name": "Ticket system", "accessKey": "my-secret"                           | accessKey          | unknown-field

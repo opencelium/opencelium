@@ -23,6 +23,7 @@ import io.opencelium.core.trigger.shared.TriggerKey;
 import io.opencelium.core.trigger.shared.TriggerList;
 import io.opencelium.core.trigger.shared.WriteLogText;
 import io.opencelium.core.trigger.webhook.WebhookDocument.StoredParameter;
+import io.opencelium.core.trigger.webhook.WebhookDocument.StoredSignature;
 import io.opencelium.core.workflow.WorkflowForTrigger;
 import io.opencelium.core.workflow.WorkflowsForTriggers;
 
@@ -42,6 +43,8 @@ class WebhookService {
 
 	private final WebhookTenantsRepository webhookTenants;
 
+	private final SignatureKeySecrets signatureKeys;
+
 	private final WebhookDeletion deletion;
 
 	private final WorkflowsForTriggers workflows;
@@ -50,10 +53,12 @@ class WebhookService {
 
 	private final WriteLogText logText;
 
-	WebhookService(WebhookRepository webhooks, WebhookTenantsRepository webhookTenants, WebhookDeletion deletion,
-			WorkflowsForTriggers workflows, RunService runs, WriteLogText logText) {
+	WebhookService(WebhookRepository webhooks, WebhookTenantsRepository webhookTenants,
+			SignatureKeySecrets signatureKeys, WebhookDeletion deletion, WorkflowsForTriggers workflows, RunService runs,
+			WriteLogText logText) {
 		this.webhooks = webhooks;
 		this.webhookTenants = webhookTenants;
+		this.signatureKeys = signatureKeys;
 		this.deletion = deletion;
 		this.workflows = workflows;
 		this.runs = runs;
@@ -74,21 +79,40 @@ class WebhookService {
 
 	private MakeResult keep(UserPrincipal sender, String workflowKey, WebhookFields fields) {
 		String username = logText.usernameOf(sender);
-		AccessKey accessKey = AccessKey.make();
-		// Before the webhook: a crash between the 2 writes must leave no webhook whose tenant a call cannot find.
+		boolean signed = fields.callForm() == CallForm.SIGNED;
+		AccessKey accessKey = signed ? null : AccessKey.make();
+		SignatureKey newSignatureKey = signed && fields.signatureKey() == null ? SignatureKey.make() : null;
+		SignatureKey signatureKey = newSignatureKey == null ? fields.signatureKey() : newSignatureKey;
+		// Before the webhook: a crash between 2 writes must leave no webhook whose tenant a call cannot find.
 		String key = keepANewKey(sender.tenantId());
+		String signatureKeyId = signatureKey == null ? null : signatureKeys.keep(sender.tenantId(), signatureKey);
 		WebhookDocument webhook = new WebhookDocument(key, sender.tenantId().value(), workflowKey, fields.name(),
-				fields.enabled(), fields.callForm().text(), StoredParameter.listOf(fields.parameters()), accessKey.hash(),
-				null);
-		// Again, directly before the write: the access can change after the first examination.
-		Optional<WorkflowForTrigger> workflow = workflows.find(sender, workflowKey, AccessLevel.EDIT);
+				fields.enabled(), fields.callForm().text(), StoredParameter.listOf(fields.parameters()),
+				accessKey == null ? null : accessKey.hash(), StoredSignature.of(fields.signature()), signatureKeyId, null);
+		Optional<WorkflowForTrigger> workflow = findOrDeleteTheSecretOf(webhook, sender);
 		if (workflow.isEmpty()) {
 			return new MakeResult.WorkflowNotFound();
 		}
+		// After an error here, the secret must stay: the database can have kept the webhook that names it.
 		webhooks.insert(webhook);
 		logWrite(username, "made", key, workflowKey);
 		WebhookWithLastRun made = new WebhookWithLastRun(WebhookView.of(webhook, workflow.get()), null);
-		return new MakeResult.Made(new WebhookWithAccessKey(made, accessKey));
+		return new MakeResult.Made(new NewWebhook(made, accessKey, newSignatureKey));
+	}
+
+	/// Again, directly before the write: the access can change after the first examination. A refusal is also an exception
+	/// of the access control, and after each refusal no secret may stay without a webhook.
+	private Optional<WorkflowForTrigger> findOrDeleteTheSecretOf(WebhookDocument webhook, UserPrincipal sender) {
+		Optional<WorkflowForTrigger> workflow = Optional.empty();
+		try {
+			workflow = workflows.find(sender, webhook.workflowKey(), AccessLevel.EDIT);
+			return workflow;
+		}
+		finally {
+			if (workflow.isEmpty()) {
+				signatureKeys.delete(sender.tenantId(), webhook.id(), webhook.signatureKeyId());
+			}
+		}
 	}
 
 	private String keepANewKey(TenantId tenant) {
@@ -123,10 +147,11 @@ class WebhookService {
 
 	/// The access comes before the fields, the same as for the make.
 	ChangeResult change(UserPrincipal sender, String key, Map<String, @Nullable Object> body) {
-		if (find(sender, key, AccessLevel.EDIT).isEmpty()) {
+		Optional<WebhookView> before = find(sender, key, AccessLevel.EDIT);
+		if (before.isEmpty()) {
 			return new ChangeResult.NotFound();
 		}
-		ChangeFields fields = ChangeFields.examine(body);
+		ChangeFields fields = ChangeFields.examine(body, before.get().callForm());
 		if (!fields.errors().isEmpty()) {
 			return new ChangeResult.Invalid(fields.errors());
 		}
