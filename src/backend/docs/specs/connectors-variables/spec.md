@@ -66,7 +66,7 @@ The response to a change with a new `value` also has the field `waiting`. It nam
 { "waiting": { "connectors": [ { "key": "6f1c2a", "name": "Desk" } ], "hidden": 1 } }
 ```
 
-**A global variable in use.** A connector uses a global variable when 1 of its values has a reference to it. The rules of the global-variables spec for a global variable in use then apply. Each new workflow limit also gets 409. A change that repeats the stored workflow limit gives no new limit, so core accepts it (assumption). The response also has the list `connectors`, with `key` and `name` of each connector that the sender can read. `hidden` counts the other workflows and the other connectors.
+**A global variable in use.** A connector uses a global variable when 1 of its values has a reference to it. The rules of the global-variables spec for a global variable in use then apply. Each new workflow limit also gets 409. A change that repeats the stored workflow limit gives no new limit, so core accepts it. The response also has the list `connectors`, with `key` and `name` of each connector that the sender can read. `hidden` counts the other workflows and the other connectors.
 
 **Accepted risks.**
 
@@ -138,4 +138,3 @@ Decisions 7, 13, 23, 33, 36, 38, 40, 41, 44, 45, 46, 48, 49 and 50. Decisions 52
 ## Open questions
 - Must the access of a locked connector owner count at a use? A run can use the connector of a locked owner (connectors-access spec). In a run and in a connector test, the access of that owner counts (assumption).
 - Must the new owner confirm the references after the delete of the connector owner (users-delete spec)? The access of the new owner counts immediately (assumption). Thus a reference that the deleted owner lost can work again.
-- Must a change that repeats the stored workflow limit get 409 while a connector uses the global variable? Core accepts it, the same as for a workflow (assumption).
