@@ -58,14 +58,18 @@ class ScheduleService implements SchedulesOfWorkflows {
 
 	private final ScheduleRepository schedules;
 
+	private final EarliestNextTimes earliestNextTimes;
+
 	private final WorkflowsForTriggers workflows;
 
 	private final UsernameLookup users;
 
 	private final Clock clock;
 
-	ScheduleService(ScheduleRepository schedules, WorkflowsForTriggers workflows, UsernameLookup users, Clock clock) {
+	ScheduleService(ScheduleRepository schedules, EarliestNextTimes earliestNextTimes, WorkflowsForTriggers workflows,
+			UsernameLookup users, Clock clock) {
 		this.schedules = schedules;
+		this.earliestNextTimes = earliestNextTimes;
 		this.workflows = workflows;
 		this.users = users;
 		this.clock = clock;
@@ -116,6 +120,10 @@ class ScheduleService implements SchedulesOfWorkflows {
 
 	private MakeResult keep(UserPrincipal sender, ScheduleDocument schedule) {
 		String username = printableUsernameOf(sender);
+		return keepAround(schedule.nextRunAt(), () -> insert(sender, username, schedule));
+	}
+
+	private MakeResult insert(UserPrincipal sender, String username, ScheduleDocument schedule) {
 		// Again, directly before the write: the access can change after the first examination.
 		Optional<WorkflowForTrigger> workflow = workflows.find(sender, schedule.workflowKey(), AccessLevel.EDIT);
 		if (workflow.isEmpty()) {
@@ -299,12 +307,24 @@ class ScheduleService implements SchedulesOfWorkflows {
 				return Optional.empty();
 			}
 			ScheduleView changed = changed(stored.get(), change);
-			if (schedules.update(stored.get(), changed)) {
+			if (update(examination, stored.get(), changed)) {
 				return Optional.of(changed);
 			}
 		}
 		throw new IllegalStateException(
 				"The schedule " + key + " changed in each of " + MAX_WRITE_TRIES + " tries.");
+	}
+
+	/// With a next time, a write in the system database comes between the first examination and the update. During it, an
+	/// admin can lock the sender or move the workflow, so only a second examination permits the update.
+	private boolean update(Supplier<Optional<ScheduleView>> examination, ScheduleView stored, ScheduleView changed) {
+		boolean examineAgain = changed.nextRunAt() != null;
+		return keepAround(changed.nextRunAt(),
+				() -> (!examineAgain || examination.get().isPresent()) && schedules.update(stored, changed));
+	}
+
+	private <T> T keepAround(@Nullable Instant nextRunAt, Supplier<T> write) {
+		return nextRunAt == null ? write.get() : earliestNextTimes.keepAround(nextRunAt, write);
 	}
 
 	private ScheduleView changed(ScheduleView stored, ChangeFields change) {

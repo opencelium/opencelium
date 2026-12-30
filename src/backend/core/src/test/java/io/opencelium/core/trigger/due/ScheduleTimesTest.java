@@ -14,6 +14,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import ch.qos.logback.classic.Level;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -241,6 +243,93 @@ class ScheduleTimesTest {
 			dueTenants.look();
 			assertThat(looksAt(ACME)).as("the looks after the end of the hold").isGreaterThanOrEqualTo(2);
 		});
+	}
+
+	/// Each look starts a schedule only 1 time. So a schedule for each second needs a look for each missed one, or it stays
+	/// late and loses times. After 3 missed looks its time is a missed time, and 1 look comes to the last time.
+	@ParameterizedTest(name = "{0} missed looks")
+	@CsvSource({ "1, 1", "2, 2", "5, 2" })
+	void looksFollowDirectlyAfterTheOpenOneWhenTheTenantWasDueAgainDuringIt(int missed, int following) {
+		CountDownLatch endOfTheHold = new CountDownLatch(1);
+		keepDueAfterEachLook(ACME);
+		stepsOfALook.put(ACME, () -> awaitTheEndOf(endOfTheHold));
+		try {
+			lookUntilEachLookIsOpen(ACME);
+			IntStream.range(0, missed).forEach(_ -> dueTenants.look());
+		}
+		finally {
+			endOfTheHold.countDown();
+		}
+
+		awaitTheEndOfTheThreads();
+
+		assertThat(looks).as("the looks without a new one of the timer").hasSize(1 + following);
+	}
+
+	@Test
+	void noLookFollowsTheOpenOneWhenTheTenantHasNoDueScheduleAnyMore() {
+		CountDownLatch endOfTheHold = new CountDownLatch(1);
+		keep(ACME, NOW);
+		earliest.put(ACME, IN_1_MINUTE);
+		stepsOfALook.put(ACME, () -> awaitTheEndOf(endOfTheHold));
+		try {
+			lookUntilEachLookIsOpen(ACME);
+			dueTenants.look();
+		}
+		finally {
+			endOfTheHold.countDown();
+		}
+
+		await().atMost(LONGEST_WAIT).until(() -> times().equals(Map.of("acme", IN_1_MINUTE)));
+		await().during(Duration.ofMillis(200))
+			.atMost(LONGEST_WAIT)
+			.untilAsserted(() -> assertThat(looks).containsExactly(ACME));
+	}
+
+	@Test
+	void theNextLookGoesToTheTenantWhenTheListFailsAtTheEndOfTheOpenOne() {
+		CountDownLatch endOfTheHold = new CountDownLatch(1);
+		AtomicBoolean withoutTheList = new AtomicBoolean();
+		keepDueAfterEachLook(ACME);
+		willAnswer(_ -> {
+			if (withoutTheList.get()) {
+				throw new DataAccessResourceFailureException(TEXT);
+			}
+			return List.copyOf(list.values());
+		}).given(entries).findDue(any());
+		stepsOfALook.put(ACME, () -> awaitTheEndOf(endOfTheHold));
+		try {
+			lookUntilEachLookIsOpen(ACME);
+			dueTenants.look();
+			withoutTheList.set(true);
+		}
+		finally {
+			endOfTheHold.countDown();
+		}
+		awaitTheEndOfTheThreads();
+		assertThat(looks).as("the looks without the list").containsExactly(ACME);
+		assertThat(log.tenants).as("the tenant of each line").containsExactly("acme");
+		assertThat(log.texts).as("the lines").noneMatch(text -> text.contains(TEXT));
+		withoutTheList.set(false);
+
+		lookUntilTheEnd();
+
+		assertThat(looks).as("the looks with the list again").containsExactly(ACME, ACME);
+	}
+
+	@Test
+	void noLookFollowsTheOpenOneWhenTheStopEndsIt() {
+		CountDownLatch noAnswer = new CountDownLatch(1);
+		keepDueAfterEachLook(ACME);
+		stepsOfALook.put(ACME, () -> awaitTheEndOf(noAnswer));
+		lookUntilEachLookIsOpen(ACME);
+		dueTenants.look();
+
+		dueTenants.stop(LONGEST_WAIT);
+
+		await().during(Duration.ofMillis(200))
+			.atMost(LONGEST_WAIT)
+			.untilAsserted(() -> assertThat(looks).containsExactly(ACME));
 	}
 
 	@ParameterizedTest(name = "{0}")

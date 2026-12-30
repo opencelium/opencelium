@@ -24,19 +24,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** SCH-06 without `lastRun` and `failedInSequence`, SCH-08, SCH-09, SCH-04 for the runs. **Status:** done
 
 ## Task 7: feat(core): start the schedules of each cloud tenant
-- **Criteria:** SCH-06 for more than 1 tenant
-- **Read:** plan: Test strategy, Risks, Definition of done, decision 3; architecture: 6.3, 6.6, 6.9, decisions 11, 15, 20, 25
-- **Function:** The schedules of all tenants start, and a look goes only to the tenants with a due schedule. The schedules from before this PR also start.
-- **Tests:** `ScheduleTimesTest` (unit); `ScheduleCloudTest`, `ScheduleTimesIntegrationTest`, `BuildRulesTest` (full application and build rule)
-- **Hand test:**
-  1. Make a schedule before the change, and start core with the change.
-  2. Make a schedule with an earlier time, and read the collection `schedule_times` with `mongosh`.
-  3. Wait until the 2 times pass.
-  4. The collection has 1 entry with the earlier time, and the 2 schedules start.
-  5. Do the test `ScheduleCloudTest`, because the cloud mode has no login for a hand test.
-- **Size:** approximately 350 lines
-- **Depends on:** task 6
-- **Status:** in work
+- **Criteria:** SCH-06 for more than 1 tenant. **Status:** done
 
 ## Task 8: feat(core): show the last run and the skipped starts of a schedule
 - **Criteria:** SCH-07, SCH-06 for `lastRun` and `failedInSequence`

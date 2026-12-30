@@ -30,7 +30,7 @@ public class DueScheduleService {
 
 	/// Empty when no schedule has a next time.
 	public Optional<Instant> findEarliestNextTime() {
-		throw new UnsupportedOperationException("Not implemented yet.");
+		return schedules.findEarliestNextTime();
 	}
 
 	/// Changes nothing when another write changed the cron rule, the switch or the next time after the read. The next

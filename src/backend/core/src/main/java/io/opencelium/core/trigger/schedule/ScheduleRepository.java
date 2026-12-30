@@ -82,6 +82,15 @@ class ScheduleRepository {
 				where(ScheduleDocument.ENABLED).is(true).and(ScheduleDocument.NEXT_RUN_AT).lte(at));
 	}
 
+	/// Has the same conditions as [#findDue]. Else a time that no look finds would keep the tenant due for ever.
+	Optional<Instant> findEarliestNextTime() {
+		return documents
+			.findFirstFields(ScheduleDocument.class,
+					where(ScheduleDocument.ENABLED).is(true).and(ScheduleDocument.NEXT_RUN_AT).ne(null),
+					Sort.by(ScheduleDocument.NEXT_RUN_AT), ScheduleDocument.NEXT_RUN_AT)
+			.map(fields -> fields.getDate(ScheduleDocument.NEXT_RUN_AT).toInstant());
+	}
+
 	/// The condition has all that gave the new time: a change, a switch or another core instance can write in between, and
 	/// this write must not undo it.
 	void keepNextTime(DueSchedule read, @Nullable Instant nextRunAt) {

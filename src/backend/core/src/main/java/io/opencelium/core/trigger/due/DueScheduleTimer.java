@@ -10,8 +10,6 @@ import org.apache.commons.logging.LogFactory;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.SmartLifecycle;
 
-import io.opencelium.common.tenant.TenantId;
-
 final class DueScheduleTimer implements SmartLifecycle {
 
 	private static final Log log = LogFactory.getLog(DueScheduleTimer.class);
@@ -22,7 +20,7 @@ final class DueScheduleTimer implements SmartLifecycle {
 	/// A start that the end of core cuts off does no harm, so a database without an answer must not hold the end for long.
 	private static final Duration LONGEST_WAIT_AT_THE_END = Duration.ofSeconds(2);
 
-	private final DueSchedules dueSchedules;
+	private final DueTenants dueTenants;
 
 	private final Supplier<ScheduledExecutorService> timers;
 
@@ -32,13 +30,9 @@ final class DueScheduleTimer implements SmartLifecycle {
 
 	private boolean failing;
 
-	DueScheduleTimer(DueSchedules dueSchedules, Supplier<ScheduledExecutorService> timers) {
-		this.dueSchedules = dueSchedules;
-		this.timers = timers;
-	}
-
 	DueScheduleTimer(DueTenants dueTenants, Supplier<ScheduledExecutorService> timers) {
-		throw new UnsupportedOperationException("Not implemented yet.");
+		this.dueTenants = dueTenants;
+		this.timers = timers;
 	}
 
 	@Override
@@ -55,13 +49,16 @@ final class DueScheduleTimer implements SmartLifecycle {
 	public synchronized void stop() {
 		if (timer != null) {
 			running = false;
+			long end = System.nanoTime() + LONGEST_WAIT_AT_THE_END.toNanos();
 			timer.shutdownNow();
-			awaitTheOpenStarts(timer);
+			awaitTheOpenLook(timer);
+			// Last, because the timer can start looks at the tenants until its own end.
+			dueTenants.stop(Duration.ofNanos(end - System.nanoTime()));
 			timer = null;
 		}
 	}
 
-	private static void awaitTheOpenStarts(ScheduledExecutorService stopped) {
+	private static void awaitTheOpenLook(ScheduledExecutorService stopped) {
 		try {
 			stopped.awaitTermination(LONGEST_WAIT_AT_THE_END.toMillis(), TimeUnit.MILLISECONDS);
 		}
@@ -84,7 +81,7 @@ final class DueScheduleTimer implements SmartLifecycle {
 	/// Catches each failure, because the timer starts no look after a look with an exception.
 	private void look() {
 		try {
-			dueSchedules.look(TenantId.SELF_HOST);
+			dueTenants.look();
 			failing = false;
 		}
 		catch (RuntimeException | Error failure) {
