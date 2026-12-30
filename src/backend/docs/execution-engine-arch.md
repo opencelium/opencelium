@@ -264,24 +264,24 @@ Example: `updateTicket_1` in round 3. The ticket of round 3 has the `id` 4711, a
 
 | Step | What occurs | In the example |
 |---|---|---|
-| 1. Fill the values | Each reference, each expression and each script gives its value. The node reports all incorrect fields together. A header with a secret global variable gets its value, or its error, in step 5. | `ticketId` = `4711`, `CI` = `9001` |
-| 2. Examine the address | The address of the filled URL must be an accepted address of the connector in the job message (decision 50, [section 2](#2-the-job-message)). For a `request` node with a secret global variable, it must be an address of that global variable (decision 64). | `tickets.example.com` is accepted. |
-| 3. Wait for a free place | First the place of the connector, then the place of the run ([section 13](#13-the-threads-the-limits-and-the-memory)) | |
+| 1. Wait for a free place | First the place of the connector, then the place of the run ([section 13](#13-the-threads-the-limits-and-the-memory)) | |
+| 2. Fill the values | Each reference, each expression and each script gives its value. The node reports all incorrect fields together. A header with a secret global variable gets its value, or its error, in step 5. | `ticketId` = `4711`, `CI` = `9001` |
+| 3. Examine the address | The address of the filled URL must be an accepted address of the connector in the job message (decision 50, [section 2](#2-the-job-message)). For a `request` node with a secret global variable, it must be an address of that global variable (decision 64). | `tickets.example.com` is accepted. |
 | 4. Send the authentication steps | Only if a kept value is missing, and 1 time for 2 nodes at the same time (decision 53) | |
 | 5. Put in the secrets and send | A placeholder and a secret global variable become their value only here. | `POST https://tickets.example.com/tickets/4711/close` |
 | 6. Read the response | The status code, then the error conditions of the invoker operation | `200`, and no error condition applies |
 | 7. Read the other pages | Only for an operation with pagination. Steps 4 to 6 apply to each page. The result is 1 response (decisions 39, 76). | |
 | 8. Give the result | The execution data keeps the values that later nodes read. The engine makes a report. | |
 
-**The wait for a connector.** Before each request of an `operation` node, also a page and an authentication step, the engine waits for the pace of its connector. It also waits for the end of a wait after a refusal ([spec of the limits of a connector](specs/connectors-limits/spec.md)).
+**The wait for a connector.** Before each request of an `operation` node, also a page and an authentication step, the engine waits for a free place and for the pace of its connector. It also waits for the end of a wait after a refusal ([spec of the limits of a connector](specs/connectors-limits/spec.md)). The first wait is step 1, so a node in its first wait holds no filled request. The node leaves the wait for a kept value before it waits for the connector, so no other node waits behind it.
 
-**The next try.** A node with `retry` can send a failed request again after a wait ([spec of the repeat](specs/workflows-run-retry/spec.md)). The next try does steps 3 to 6 again, for 1 page only. Steps 1 and 2 occur 1 time, so each try has the same values. The engine puts the secrets in again at each try, and it keeps none of them during the wait. The kept values of the authentication steps stay, also the ones of an earlier try (decision 76).
+**The next try.** A node with `retry` can send a failed request again after a wait ([spec of the repeat](specs/workflows-run-retry/spec.md)). The next try does steps 1 and 4 to 6 again, for 1 page only. Steps 2 and 3 occur 1 time, so each try has the same values. The engine puts the secrets in again at each try, and it keeps none of them during the wait. The kept values of the authentication steps stay, also the ones of an earlier try (decision 76).
 
-**A divided list.** A node with `split` sends a long list in more than 1 request ([spec of the divided list](specs/workflows-run-split/spec.md)). Steps 1 and 2 occur 1 time, for the full list. Steps 4 to 6 occur for each request, one after the other. The node keeps its place between 2 requests, as between 2 pages. Each request has its own response, and the execution data gets it before the next request goes out.
+**A divided list.** A node with `split` sends a long list in more than 1 request ([spec of the divided list](specs/workflows-run-split/spec.md)). Steps 2 and 3 occur 1 time, for the full list. Steps 4 to 6 occur for each request, one after the other. The node keeps its place between 2 requests, as between 2 pages, but not during a wait for its connector. Each request has its own response, and the execution data gets it before the next request goes out.
 
 **A reference and a placeholder are different:**
 
-- `{#...}` is a reference: a value of the run. Step 1 fills it, or step 5 in a header with a secret global variable.
+- `{#...}` is a reference: a value of the run. Step 2 fills it, or step 5 in a header with a secret global variable.
 - `{...}` is a placeholder: a value of the connector. Step 5 fills it.
 
 The engine divides a field into its parts only in the preparation. A value that comes in is only data, and the engine does not read it as a field again. If a ticket has the title `{token}`, the engine sends the text `{token}` and not the value of the placeholder.
