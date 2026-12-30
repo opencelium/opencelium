@@ -1,9 +1,11 @@
 package io.opencelium.execution.engine.flow;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -103,20 +105,20 @@ public final class Flow {
 		return inAPlace(() -> {
 			reports.nodeStarted(run, alias, rounds);
 			return switch (outcomeOf(alias, rounds)) {
-				case NodeOutcome.Done(Integer statusCode) -> {
-					reportTheEnd(alias, NodeEndState.DONE, statusCode, rounds);
+				case NodeOutcome.Done(Integer statusCode, int repeats) -> {
+					reportTheEnd(alias, NodeEndState.DONE, statusCode, repeats, rounds);
 					yield true;
 				}
-				case NodeOutcome.FailedAndContinues(Integer statusCode, ReportedError error) -> {
-					failAndContinue(alias, statusCode, error, rounds);
+				case NodeOutcome.FailedAndContinues(Integer statusCode, ReportedError error, int repeats) -> {
+					failAndContinue(alias, statusCode, error, repeats, rounds);
 					yield true;
 				}
-				case NodeOutcome.Failed(Integer statusCode, List<ReportedError> errors) -> {
-					fail(alias, statusCode, errors, rounds);
+				case NodeOutcome.Failed(Integer statusCode, List<ReportedError> errors, int repeats) -> {
+					fail(alias, statusCode, errors, repeats, rounds);
 					yield false;
 				}
-				case NodeOutcome.Stopped(Integer statusCode) -> {
-					endWithoutAResult(alias, statusCode, rounds);
+				case NodeOutcome.Stopped(Integer statusCode, int repeats) -> {
+					endWithoutAResult(alias, statusCode, repeats, rounds);
 					yield false;
 				}
 			};
@@ -158,15 +160,15 @@ public final class Flow {
 						value ? IfBranch.THEN : IfBranch.ELSE, rounds));
 				return Optional.of(value ? decision.then() : decision.otherwise());
 			}
-			case ConditionOutcome.Failed(List<ReportedError> errors) -> fail(alias, null, errors, rounds);
-			case ConditionOutcome.Stopped() -> endWithoutAResult(alias, null, rounds);
+			case ConditionOutcome.Failed(List<ReportedError> errors) -> fail(alias, null, errors, 0, rounds);
+			case ConditionOutcome.Stopped() -> endWithoutAResult(alias, null, 0, rounds);
 		}
 		return Optional.empty();
 	}
 
 	private boolean executeParallel(OrderEntry.Parallel parallel, CurrentRounds rounds, Pauses pauses) {
 		reports.nodeStarted(run, parallel.alias(), rounds);
-		reportTheEnd(parallel.alias(), NodeEndState.DONE, null, rounds);
+		reportTheEnd(parallel.alias(), NodeEndState.DONE, null, 0, rounds);
 		List<Predicate<Pauses>> branches = new ArrayList<>(parallel.branches().size());
 		for (List<OrderEntry> entries : parallel.branches()) {
 			branches.add(ownPauses -> execute(entries, rounds, ownPauses));
@@ -214,7 +216,7 @@ public final class Flow {
 		}
 		boolean complete = executeRounds(loop, rounds.get(), around, pauses);
 		loops.ended(alias, around.numbers());
-		reportTheEnd(alias, complete ? NodeEndState.DONE : NodeEndState.STOPPED, null, around);
+		reportTheEnd(alias, complete ? NodeEndState.DONE : NodeEndState.STOPPED, null, 0, around);
 		return complete;
 	}
 
@@ -226,8 +228,8 @@ public final class Flow {
 				reports.loopHasRounds(run, loop, around, rounds.number());
 				return Optional.of(rounds);
 			}
-			case LoopStart.Failed(List<ReportedError> errors) -> fail(loop, null, errors, around);
-			case LoopStart.Stopped() -> endWithoutAResult(loop, null, around);
+			case LoopStart.Failed(List<ReportedError> errors) -> fail(loop, null, errors, 0, around);
+			case LoopStart.Stopped() -> endWithoutAResult(loop, null, 0, around);
 		}
 		return Optional.empty();
 	}
@@ -268,29 +270,41 @@ public final class Flow {
 		stop.fail(List.of(InternalErrors.ofRun(run, defect)));
 	}
 
-	private void fail(String alias, Integer statusCode, List<ReportedError> errors, CurrentRounds rounds) {
+	private void fail(String alias, Integer statusCode, List<ReportedError> errors, int repeats, CurrentRounds rounds) {
 		// Before the report, so that the sign is set for each look after the report of the failed node.
 		stop.fail(errors.stream().map(error -> error.inRounds(rounds.numbers())).toList());
-		reportTheEnd(alias, NodeEndState.FAILED, statusCode, rounds);
+		reportTheEnd(alias, NodeEndState.FAILED, statusCode, repeats, rounds);
 	}
 
-	private void failAndContinue(String alias, Integer statusCode, ReportedError error, CurrentRounds rounds) {
+	private void failAndContinue(String alias, Integer statusCode, ReportedError error, int repeats,
+			CurrentRounds rounds) {
 		stop.addAcceptedError(error.inRounds(rounds.numbers()));
-		reportTheEnd(alias, NodeEndState.FAILED, statusCode, rounds);
+		reportTheEnd(alias, NodeEndState.FAILED, statusCode, repeats, rounds);
 	}
 
-	private void endWithoutAResult(String alias, Integer statusCode, CurrentRounds rounds) {
+	private void endWithoutAResult(String alias, Integer statusCode, int repeats, CurrentRounds rounds) {
 		stop.preventedTheResultOfANode();
-		reportTheEnd(alias, NodeEndState.STOPPED, statusCode, rounds);
+		reportTheEnd(alias, NodeEndState.STOPPED, statusCode, repeats, rounds);
 	}
 
-	private void reportTheEnd(String alias, NodeEndState state, Integer statusCode, CurrentRounds rounds) {
-		reports.nodeEnded(new NodeEndReport(run, alias, state, statusCode, null, rounds));
+	private void reportTheEnd(String alias, NodeEndState state, Integer statusCode, int repeats, CurrentRounds rounds) {
+		reports.nodeEnded(new NodeEndReport(run, alias, state, statusCode, null, rounds, repeats));
 	}
 
 	private NodeOutcome outcomeOf(String alias, CurrentRounds rounds) {
-		return resultOf(alias, () -> nodes.execute(alias, rounds.numbers()), () -> new NodeOutcome.Stopped(null),
-				error -> new NodeOutcome.Failed(null, List.of(error)));
+		return resultOf(alias, () -> nodes.execute(alias, rounds.numbers(), this::waitBeforeTheNextTry),
+				() -> new NodeOutcome.Stopped(null), error -> new NodeOutcome.Failed(null, List.of(error)));
+	}
+
+	private boolean waitBeforeTheNextTry(Duration length) {
+		try {
+			Thread.sleep(length);
+		}
+		catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+			throw new CancellationException("The thread was interrupted in the wait before the next try.");
+		}
+		return !stop.preventsTheNextEntry();
 	}
 
 	private ConditionOutcome outcomeOf(OrderEntry.If decision, CurrentRounds rounds) {

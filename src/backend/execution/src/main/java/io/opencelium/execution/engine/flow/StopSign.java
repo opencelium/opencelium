@@ -130,7 +130,11 @@ public final class StopSign {
 	 * and end as usual.
 	 */
 	synchronized FlowEnd end() {
-		boolean prevented = preventedWork || requests.preventedAScript();
+		if (requests.preventedATry()) {
+			// The failed node can continue as the last one of the run, and then nothing else looks at the clock.
+			lookAtTheClock();
+		}
+		boolean prevented = preventedWork || requests.preventedAScript() || requests.preventedATry();
 		if (prevented && stoppedByUser) {
 			return endWith(RunEndState.STOPPED, errors);
 		}

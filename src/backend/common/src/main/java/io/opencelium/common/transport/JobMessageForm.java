@@ -29,6 +29,7 @@ import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.type.LogicalType;
+import org.jspecify.annotations.Nullable;
 
 import io.opencelium.common.invoker.Field;
 import io.opencelium.common.invoker.Operation;
@@ -38,9 +39,9 @@ import io.opencelium.common.workflow.NodeType;
 import io.opencelium.common.workflow.OrderEntry;
 
 /**
- * The names of the components of the connector, invoker, global variable and proxy records are fields of this form. The
- * reader refuses an unknown field, so each change needs a new {@link JobMessageParts#FORMAT} when a released engine
- * knows the old one.
+ * The names of the components of the connector, invoker, global variable, proxy and start data records are fields of this
+ * form. The reader refuses an unknown field, so each change needs a new {@link JobMessageParts#FORMAT} when a released
+ * engine knows the old one.
  */
 public final class JobMessageForm {
 
@@ -122,7 +123,7 @@ public final class JobMessageForm {
 				message.startBefore().toString(),
 				Map.of(NODES, message.nodes(), ORDER, fieldsOfEach(message.order())), message.connectors(),
 				message.operations(), message.globalVariables(), message.globalProxy(), fieldsOf(message.settings()),
-				fieldsOf(message.limits())));
+				fieldsOf(message.limits()), message.startData()));
 	}
 
 	public static long sizeOf(ConnectorData connector, Collection<Operation> operations) {
@@ -194,7 +195,7 @@ public final class JobMessageForm {
 		return new JobMessage(parts.run(), TenantId.of(parts.tenant()), parts.startedBy(),
 				Instant.parse(parts.startBefore()), nodes, entriesOf(workflow.get(ORDER), nodes), parts.connectors(),
 				parts.operations(), parts.globalVariables(), parts.globalProxy(), settingsOf(parts.settings()),
-				limitsOf(parts.limits()));
+				limitsOf(parts.limits()), parts.startData());
 	}
 
 	private static Map<String, Object> nodesOf(Map<?, ?> nodes) {
@@ -296,10 +297,11 @@ public final class JobMessageForm {
 	 */
 	private record Parts(String run, String tenant, String startedBy, String startBefore, Object workflow,
 			Map<String, ConnectorData> connectors, Map<String, Operation> operations,
-			Map<String, GlobalVariableData> globalVariables, ProxyData globalProxy, Object settings, Object limits) {
+			Map<String, GlobalVariableData> globalVariables, ProxyData globalProxy, Object settings, Object limits,
+			@Nullable RunStartData startData) {
 
 		private Parts {
-			// Refuses null, but not for the global proxy, which a run can be without.
+			// Refuses null, but not for the global proxy and the start data, which a run can be without.
 			List.of(run, tenant, startedBy, startBefore, workflow, connectors, operations, globalVariables, settings,
 					limits);
 		}

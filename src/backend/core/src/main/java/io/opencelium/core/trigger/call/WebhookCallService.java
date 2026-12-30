@@ -1,12 +1,16 @@
 package io.opencelium.core.trigger.call;
 
+import java.io.UncheckedIOException;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.common.transport.RunStartData;
 import io.opencelium.core.dispatch.RunStartsForWebhooks;
 import io.opencelium.core.dispatch.WebhookStart;
 import io.opencelium.core.dispatch.WebhookStartResult;
@@ -32,33 +36,45 @@ class WebhookCallService {
 		this.tenants = tenants;
 	}
 
-	CallResult call(String key, String accessKey, AccessKeyPlace place) {
+	/// The supplier gives no start data when the body is above its limit.
+	CallResult call(String key, String accessKey, AccessKeyPlace place, Supplier<Optional<RunStartData>> startData) {
 		return webhooks.findTenantOf(key)
-			.map(tenant -> callIn(tenant, key, accessKey, place))
+			.map(tenant -> callIn(tenant, key, accessKey, place, startData))
 			.orElseGet(CallResult.NotFound::new);
 	}
 
-	private CallResult callIn(TenantId tenant, String key, String accessKey, AccessKeyPlace place) {
+	private CallResult callIn(TenantId tenant, String key, String accessKey, AccessKeyPlace place,
+			Supplier<Optional<RunStartData>> startData) {
 		AtomicReference<CallResult> result = new AtomicReference<>();
-		tenants.run(tenant, () -> result.set(tryToStart(key, accessKey, place)));
+		tenants.run(tenant, () -> result.set(tryToStart(key, accessKey, place, startData)));
 		return result.get();
 	}
 
 	/// The log line of a failure must come from here: outside the task of the tenant, a line has no tenant ID.
-	private CallResult tryToStart(String key, String accessKey, AccessKeyPlace place) {
+	private CallResult tryToStart(String key, String accessKey, AccessKeyPlace place,
+			Supplier<Optional<RunStartData>> startData) {
 		try {
-			return webhooks.findForCall(key, accessKey, place).map(this::start).orElseGet(CallResult.NotFound::new);
+			// The read of the start data puts the body into the memory, so it must stay after the check of the access key.
+			return webhooks.findForCall(key, accessKey, place)
+				.map(webhook -> startData.get()
+					.map(ofTheCall -> start(webhook, ofTheCall))
+					.orElseGet(CallResult.BodyTooLarge::new))
+				.orElseGet(CallResult.NotFound::new);
+		}
+		catch (UncheckedIOException _) {
+			log.warn("A call of the webhook " + key + " started no run: its body did not arrive in full.");
+			return new CallResult.Failed();
 		}
 		catch (RuntimeException failure) {
-			// Only the class of an exception goes to the log: its text can hold a value of the database.
+			// Only the class of an exception goes to the log: its text can hold a value of the call or of the database.
 			log.error("A call of the webhook " + key + " failed with an exception of the class "
 					+ failure.getClass().getName() + ".");
 			return new CallResult.Failed();
 		}
 	}
 
-	private CallResult start(CalledWebhook webhook) {
-		return switch (starts.start(new WebhookStart(webhook.workflowKey(), webhook.key(), webhook.name()))) {
+	private CallResult start(CalledWebhook webhook, RunStartData startData) {
+		return switch (starts.start(new WebhookStart(webhook.workflowKey(), webhook.key(), webhook.name(), startData))) {
 			case WebhookStartResult.Started started -> new CallResult.Started(started.run());
 			case WebhookStartResult.Skipped _ -> new CallResult.Skipped();
 			case WebhookStartResult.QueueFull _ -> new CallResult.QueueFull();

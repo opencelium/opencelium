@@ -261,6 +261,52 @@ class EngineReportsIntegrationTest {
 			.doesNotContainKey("round");
 	}
 
+	/** An older version of core stored no repeats, and its run records must stay readable. */
+	@Test
+	void readGivesTheRepeatsOnlyForTheNodeWhoseRequestWentOutAgain() {
+		EngineReports reports = reports(Thread.ofVirtual().factory());
+		String run = aWaitingRun();
+		reports.runStarted(run, List.of("getTickets_1", "createCI_1", "notify_1"));
+		reports.nodeStarted(run, "getTickets_1", CurrentRounds.NONE);
+		reports.nodeEnded(
+				new NodeEndReport(run, "getTickets_1", NodeEndState.DONE, 200, null, CurrentRounds.NONE, 2));
+		reportADoneNode(reports, run, "createCI_1", 201);
+		reports.runEnded(new RunEndReport(run, RunEndState.COMPLETED, List.of(), List.of()));
+
+		assertThat(RunRequests.awaitTheEnd(mvc, run)).as("the run record").containsEntry("nodes",
+				Map.of("getTickets_1",
+						Map.of("state", "done", "startedAt", "2030-01-02T02:00:00Z", "endedAt", "2030-01-02T02:00:00Z",
+								"statusCode", 200, "repeats", 2),
+						"createCI_1", node("done", "2030-01-02T02:00:00Z", 201), "notify_1", NOT_STARTED));
+
+		Document stored = StoredRuns.find(mongo, run);
+		Object repeats = stored.get("nodes", Document.class).get("getTickets_1", Document.class).remove("repeats");
+		assertThat(repeats).as("the stored repeats").isNotNull();
+		mongo.getCollection(StoredRuns.COLLECTION).replaceOne(new Document("_id", run), stored);
+		assertThat(RunRequests.readAsTheDefaultAdmin(mvc, run)).as("the run record of an older version")
+			.containsEntry("nodes",
+					Map.of("getTickets_1", node("done", "2030-01-02T02:00:00Z", 200), "createCI_1",
+							node("done", "2030-01-02T02:00:00Z", 201), "notify_1", NOT_STARTED));
+	}
+
+	@Test
+	void readGivesTheSumOfTheRepeatsOfAllExecutionsWhenTheNodeIsInALoop() {
+		EngineReports reports = reports(Thread.ofVirtual().factory());
+		String run = aWaitingRun();
+		reports.runStarted(run, List.of("loop_1", "createCI_1", "notify_1"));
+		reports.nodeStarted(run, "loop_1", CurrentRounds.NONE);
+		reports.loopHasRounds(run, "loop_1", CurrentRounds.NONE, 3);
+		reportAnExecution(reports, run, 0, NodeEndState.DONE, 201, 1);
+		reportAnExecution(reports, run, 1, NodeEndState.DONE, 201, 0);
+		reportAnExecution(reports, run, 2, NodeEndState.FAILED, 503, 2);
+		reports.nodeEnded(new NodeEndReport(run, "loop_1", NodeEndState.DONE, null, null, CurrentRounds.NONE));
+		reports.runEnded(new RunEndReport(run, RunEndState.COMPLETED, List.of(), List.of()));
+
+		assertThat(RunAssertions.nodesOf(RunRequests.awaitTheEnd(mvc, run)).get("createCI_1")).as("the node in the LOOP")
+			.isEqualTo(Map.of("state", "failed", "startedAt", "2030-01-02T02:00:00Z", "endedAt", "2030-01-02T02:00:00Z",
+					"executions", Map.of("running", 0, "done", 2, "failed", 1, "stopped", 0), "repeats", 3));
+	}
+
 	@Test
 	@ExtendWith(OutputCaptureExtension.class)
 	void startGivesAWarningAndWritesNothingWhenThisProcessDoesNotKnowTheRun(CapturedOutput output) {
@@ -348,9 +394,14 @@ class EngineReportsIntegrationTest {
 
 	private static void reportAnExecution(EngineReports reports, String run, int round, NodeEndState state,
 			@Nullable Integer statusCode) {
+		reportAnExecution(reports, run, round, state, statusCode, 0);
+	}
+
+	private static void reportAnExecution(EngineReports reports, String run, int round, NodeEndState state,
+			@Nullable Integer statusCode, int repeats) {
 		CurrentRounds rounds = new CurrentRounds("loop_1", List.of(round));
 		reports.nodeStarted(run, "createCI_1", rounds);
-		reports.nodeEnded(new NodeEndReport(run, "createCI_1", state, statusCode, null, rounds));
+		reports.nodeEnded(new NodeEndReport(run, "createCI_1", state, statusCode, null, rounds, repeats));
 	}
 
 	private static ReportedError anInternalError() {

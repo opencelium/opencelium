@@ -35,7 +35,6 @@ import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.data.RunStart;
 import io.opencelium.execution.path.EvaluationThreads;
-import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.request.ProxyAddress;
 import io.opencelium.execution.request.RequestProxy;
 import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
@@ -797,8 +796,8 @@ class NodeRequestExampleTest {
 						action.send(filled, kept, FakeNodeSecrets.withProtectedValue("password", PASSWORD), new RunStop());
 					case IncorrectNode incorrect -> incorrect;
 				};
-				if (result instanceof NodeResult.Done(ReceivedResponse response, FilledRequest request)) {
-					data.nodeEnded(alias, List.of(), RequestFixture.request(request.parts()), response);
+				if (result instanceof NodeResult.Done done) {
+					data.nodeEnded(alias, List.of(), RequestFixture.request(done.filledRequest().parts()), done.response());
 				}
 				results.add(textOf(result));
 				print(alias, results.getLast());

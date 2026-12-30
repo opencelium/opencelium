@@ -12,19 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WWH-04, WWH-05, WWH-06, WWH-07. **Status:** done
 
 ## Task 3: feat(core): give the data of a call to the nodes of a run
-- **Criteria:** WWH-08, WWH-07 for the body limit
-- **Read:** plan: Interfaces and contracts (the published types, the life of the start data, the collections, the settings), Test strategy, Risks, decisions 1, 3; engine document: 2; workflows-run-start and execution-data specs; architecture: 6.4, 6.5, 6.9, decisions 14, 21, 33, 69, 73, 78, 83
-- **Function:** A node reads the query, the headers and the body of the call. The settings API changes the body limit. The PR corrects decisions 14 and 33, architecture sections 6.4, 6.5 and 6.9, and the engine document.
-- **Tests:** `StartDataCipherTest`, `JobMessageFormTest`, `RunExecutionTest` (unit); `StartDataIntegrationTest`, `StartDataLifeIntegrationTest`, `StartDataRestartTest`, `WebhookBodyIntegrationTest`, `FeatureBoundariesTest` (full application and build rule)
-- **Hand test:**
-  1. Make a workflow whose request sends `{#webhook.body.$.ticket.id}` to a test server.
-  2. Send a call with a JSON body, and read the request at the test server.
-  3. Set `runs.max-parallel` to 1, start a long run, send a call, and read `run_start_data` with `mongosh`.
-  4. Send a body of 2 MB.
-  5. The server gets the ticket ID. The document is not readable, and it is absent after the turn. The last call gives 413.
-- **Size:** approximately 650 lines. A copy that no node reads has no visible result, so the storage and the job message stay together.
-- **Depends on:** task 2
-- **Status:** open
+- **Criteria:** WWH-08, WWH-07 for the body limit. **Status:** done
 
 ## Task 4: feat(core): refuse a call without its expected parameters
 - **Criteria:** WWH-09

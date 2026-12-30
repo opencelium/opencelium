@@ -72,17 +72,23 @@ public class RunService {
 		this.clock = clock;
 	}
 
+	public String newRunId() {
+		byte[] bytes = new byte[ID_BYTES];
+		RANDOM.nextBytes(bytes);
+		return ID_FORM.formatHex(bytes);
+	}
+
 	/**
 	 * The caller must examine the access of the sender first. With {@code reserve}, the database keeps only 1 of 2 such
 	 * runs at the same time. A run without a reservation does not stop this write: the caller must look for it with
 	 * {@link #hasWaitingOrOpenRun}. The result is also empty when {@link #hasRunOf} is true.
 	 */
-	public Optional<RunView> keepWaiting(String workflowKey, String workflowName, @Nullable String senderId,
-			StartedBy startedBy, Instant requestedAt, Instant startBefore, boolean reserve) {
+	public Optional<RunView> keepWaiting(String newRun, String workflowKey, String workflowName,
+			@Nullable String senderId, StartedBy startedBy, Instant requestedAt, Instant startBefore, boolean reserve) {
 		if (startedBy.hasSender()) {
 			Objects.requireNonNull(senderId, "senderId");
 		}
-		RunDocument run = new RunDocument(newRunId(), currentTenant.get().value(), workflowKey, workflowName, null,
+		RunDocument run = new RunDocument(newRun, currentTenant.get().value(), workflowKey, workflowName, null,
 				startedBy.kind(), RunDocument.usernameOf(startedBy), StoredSchedule.of(startedBy),
 				StoredWebhook.of(startedBy), senderId, RunState.WAITING.text(),
 				requestedAt.truncatedTo(ChronoUnit.MILLIS), startBefore.truncatedTo(ChronoUnit.MILLIS), null,
@@ -127,12 +133,6 @@ public class RunService {
 			log.error("The run record of the run " + run + " is damaged (" + failure.getSimpleName() + "), so the last run"
 					+ " and the failed runs in sequence of its schedule leave it out.");
 		}
-	}
-
-	private static String newRunId() {
-		byte[] bytes = new byte[ID_BYTES];
-		RANDOM.nextBytes(bytes);
-		return ID_FORM.formatHex(bytes);
 	}
 
 	public Optional<WaitingRun> findNextWaiting(Set<String> without, Set<String> withoutWorkflows) {

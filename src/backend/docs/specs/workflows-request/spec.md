@@ -13,6 +13,8 @@ The engine executes 1 `operation` or `request` node. It has 1 of 3 results:
 - **Incorrect node**: 1 or more errors. The engine sends no request.
 - **Failed request**: 1 reason, and the full response if it came. An authentication step gives no response. The workflows-run-errors spec gives 1 more exception, for a proxy.
 
+A node with `retry` can repeat a failed request before it gets this result (workflows-run-retry spec).
+
 **The preparation.** Before the first request of the run, the engine examines each field without a reference or expression. Its error has no `round`. `secret-place` always comes from the preparation.
 
 **The values.** The engine fills `url`, `contentType` and each value in `request` (assumption):
@@ -159,7 +161,7 @@ The message tells the cause and the repair. No message or application log line h
 
 ## Out of scope
 - The effect of a failed request on the run, `onError` and `{#x.failed}` (workflows-run-errors spec).
-- `{#x.error.code}` and `retry`.
+- `{#x.error.code}`, and the repeat of a failed request (workflows-run-retry spec).
 - The preparation of the full workflow, and the list of readers.
 - The wait for a free place, the stop between pages, and progress reports.
 - The calculation of an expression (workflows-expressions-calculation spec), and scripts.

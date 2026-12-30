@@ -20,6 +20,7 @@ import io.opencelium.execution.paging.PageResult.Last;
 import io.opencelium.execution.paging.PageResult.Next;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.ReceivedResponse;
+import io.opencelium.execution.testsupport.fixture.RequestedPages;
 import io.opencelium.execution.testsupport.fixture.ResponseFixture;
 import io.opencelium.execution.testsupport.fixture.RunFixture;
 
@@ -58,7 +59,7 @@ class PageNumberTest {
 
 	@Test
 	void addGivesTheOffsetAndTheNumberOfTheElementsTogetherWhenThePagingKindIsOffset() {
-		PagedResponse pages = pagesOf(BY_OFFSET, 10);
+		RequestedPages pages = pagesOf(BY_OFFSET, 10);
 
 		assertEquals(new Next(12), pages.add(json("{ \"items\": [ 1, 2 ] }")));
 		assertEquals(new Next(13), pages.add(json("{ \"items\": [ 3 ] }")));
@@ -67,7 +68,7 @@ class PageNumberTest {
 
 	@Test
 	void addGivesThePageNumberAnd1TogetherWhenThePagingKindIsPage() {
-		PagedResponse pages = pagesOf(BY_PAGE, 0);
+		RequestedPages pages = pagesOf(BY_PAGE, 0);
 
 		assertEquals(new Next(1), pages.add(json("{ \"items\": [ 1, 2 ] }")));
 		assertEquals(new Next(2), pages.add(json("{ \"items\": [ 3 ] }")));
@@ -86,7 +87,7 @@ class PageNumberTest {
 	/** An XML list of 1 element has this form in JSON. */
 	@Test
 	void addCounts1ElementWhenThePageArrayIsAValueThatIsNoArray() {
-		PagedResponse pages = pagesOf(BY_OFFSET, 0);
+		RequestedPages pages = pagesOf(BY_OFFSET, 0);
 
 		assertEquals(new Next(1), pages.add(json("{ \"items\": { \"id\": 1, \"tags\": [ 7, 8 ] } }")));
 		assertEquals(new Next(2), pages.add(json("{ \"items\": \"Router 7\" }")));
@@ -177,11 +178,11 @@ class PageNumberTest {
 	void addComparesTotalWithTheElementsOfAllPagesWhenThePagingKindIsPage() {
 		String page = "{ \"items\": [ 1, 2 ], \"total\": 4 }";
 
-		PagedResponse fromPage5 = pagesOf(BY_PAGE, 5);
+		RequestedPages fromPage5 = pagesOf(BY_PAGE, 5);
 		assertEquals(new Next(6), fromPage5.add(json(page)));
 		assertInstanceOf(Last.class, fromPage5.add(json(page)));
 
-		PagedResponse fromPage1 = pagesOf(BY_PAGE, 1);
+		RequestedPages fromPage1 = pagesOf(BY_PAGE, 1);
 		assertEquals(new Next(2), fromPage1.add(json(page)));
 		assertInstanceOf(Last.class, fromPage1.add(json(page)));
 	}
@@ -189,7 +190,7 @@ class PageNumberTest {
 	/** The list can become smaller or larger while the engine reads it. */
 	@Test
 	void addUsesTheTotalOfTheLastResponseWhenThePagesGiveDifferentTotals() {
-		PagedResponse pages = pagesOf(BY_OFFSET, 0);
+		RequestedPages pages = pagesOf(BY_OFFSET, 0);
 
 		assertEquals(new Next(2), pages.add(json("{ \"items\": [ 1, 2 ], \"total\": 4 }")));
 		assertEquals(new Next(4), pages.add(json("{ \"items\": [ 3, 4 ], \"total\": 6 }")));
@@ -215,11 +216,11 @@ class PageNumberTest {
 				List.of(total), "X-More", List.of(more)), "{ \"items\": [ 1, 2 ], \"total\": 2 }");
 	}
 
-	private static PagedResponse pagesOf(Pagination pagination, long start) {
-		return new PagedResponse(
+	private static RequestedPages pagesOf(Pagination pagination, long start) {
+		return new RequestedPages(new PagedResponse(
 				new Operation("getItems", null, null, new Request("GET", "{url}/items", List.of(), List.of(), null),
 						pagination, List.of(response("200"))),
-				start, RunFixture.DEFAULT_LIMITS, EVALUATION_THREADS);
+				start, RunFixture.DEFAULT_LIMITS, EVALUATION_THREADS));
 	}
 
 	private static Pagination pagination(String kind, String total, String more) {

@@ -2,11 +2,14 @@ package io.opencelium.execution.node;
 
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.execution.request.PreparedRequest;
 import io.opencelium.execution.request.RequestLimits;
 
 record FilledRequestNode(String alias, String path, List<Integer> round, PreparedRequest request,
-		FilledRequest filledRequest, RequestLimits limits, boolean hasOwnTimeLimit) implements FilledNode {
+		FilledRequest filledRequest, RequestLimits limits, boolean hasOwnTimeLimit, @Nullable NodeRetry retry)
+		implements FilledNode {
 
 	FilledRequestNode {
 		round = List.copyOf(round);

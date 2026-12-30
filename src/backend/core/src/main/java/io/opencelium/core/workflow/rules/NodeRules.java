@@ -33,6 +33,8 @@ final class NodeRules {
 
 	private static final String ITEMS = "items";
 
+	static final String METHOD = "method";
+
 	static final String CONTENT_TYPE = "contentType";
 
 	static final String REQUEST_VALUES = "request";
@@ -44,6 +46,8 @@ final class NodeRules {
 	static final String HEADER = "header";
 
 	private static final String BODY = "body";
+
+	static final String RETRY = "retry";
 
 	private static final int NAME_MAX_LENGTH = 100;
 
@@ -201,10 +205,11 @@ final class NodeRules {
 	}
 
 	private static FieldTable withRequestFields(FieldTable each, Field url) {
-		return each.with(necessary("method", ValueRules::anyText), url,
+		return each.with(necessary(METHOD, ValueRules::anyText), url,
 				optional("protocol", ValueRules.textWith(HTTP::equals)), optional(CONTENT_TYPE, ValueRules::anyText),
 				optional(REQUEST_VALUES, ValueRules.object(REQUEST::examine)),
 				optional("timeoutSeconds", ValueRules.wholeNumber(MIN_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS)),
+				optional(RETRY, RetryRules::examine),
 				optional("onError", ValueRules.textWith(text -> OnError.of(text).isPresent())));
 	}
 

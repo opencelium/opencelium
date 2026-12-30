@@ -10,7 +10,7 @@ import io.opencelium.execution.request.RequestProxy;
 /** The secrets of the executions of a node, with the number of the reads. */
 public final class FakeNodeSecrets implements NodeSecrets {
 
-	private final Map<String, String> protectedValues;
+	private Map<String, String> protectedValues;
 
 	private final Supplier<Optional<RequestProxy>> proxy;
 
@@ -40,6 +40,11 @@ public final class FakeNodeSecrets implements NodeSecrets {
 	/** The connector has 1 protected value, and no request has a proxy. */
 	public static FakeNodeSecrets withProtectedValue(String item, String value) {
 		return new FakeNodeSecrets(Map.of(item, value), Optional::empty);
+	}
+
+	/** The later reads give this value, so a test sees if a request has a value of an earlier read. */
+	public void changeTo(String item, String value) {
+		protectedValues = Map.of(item, value);
 	}
 
 	@Override

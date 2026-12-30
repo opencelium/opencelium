@@ -21,6 +21,8 @@ public final class RunStop {
 
 	private boolean preventedAScript;
 
+	private boolean preventedATry;
+
 	public RunStop() {
 		this(() -> false);
 	}
@@ -63,6 +65,17 @@ public final class RunStop {
 
 	public synchronized boolean preventedAScript() {
 		return preventedAScript;
+	}
+
+	/** Like {@link #preventsTheNextScript}, for the next try of a failed request. */
+	public synchronized boolean preventsTheNextTry() {
+		boolean prevented = isSet();
+		preventedATry = preventedATry || prevented;
+		return prevented;
+	}
+
+	public synchronized boolean preventedATry() {
+		return preventedATry;
 	}
 
 	/**

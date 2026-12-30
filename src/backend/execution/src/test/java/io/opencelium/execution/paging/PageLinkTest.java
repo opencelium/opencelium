@@ -3,6 +3,7 @@ package io.opencelium.execution.paging;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
@@ -24,10 +25,12 @@ import io.opencelium.execution.paging.PageResult.RepeatedPage;
 import io.opencelium.execution.paging.PageResult.TooLongValue;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.ReceivedResponse;
+import io.opencelium.execution.testsupport.fixture.RequestedPages;
 import io.opencelium.execution.testsupport.fixture.ResponseFixture;
 import io.opencelium.execution.testsupport.fixture.RunFixture;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
+import static io.opencelium.execution.testsupport.assertion.MemoryAssertions.assertAllocatesLessThan;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.HIDDEN;
 import static io.opencelium.execution.testsupport.fixture.JsonFixture.valueOf;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.response;
@@ -68,7 +71,7 @@ class PageLinkTest {
 
 	@Test
 	void addGivesTheUrlOfEachPageWhenThePageIsNotTheLastOne() {
-		PagedResponse pages = pagesOf(pagination("body.$['@odata.nextLink']", "body.$.value"));
+		RequestedPages pages = pagesOf(pagination("body.$['@odata.nextLink']", "body.$.value"));
 
 		assertEquals(nextUrl("https://api.example.com/v1/items/list?limit=2&$skip=2"), pages.add(json("""
 				{ "value": [ 1, 2 ], "@odata.nextLink": "https://api.example.com/v1/items/list?limit=2&$skip=2" }""")));
@@ -90,12 +93,76 @@ class PageLinkTest {
 
 	@Test
 	void addResolvesTheUrlAgainstTheUrlOfItsPageWhenThePageIsNotTheFirstOne() {
-		PagedResponse pages = pagesOf(IN_THE_BODY);
+		RequestedPages pages = pagesOf(IN_THE_BODY);
 
 		assertEquals(nextUrl("https://api.example.com/archive/2026?page=2"),
 				pages.add(pageWithNext("/archive/2026?page=2")));
 		assertEquals(nextUrl("https://api.example.com/archive/2025?page=1"), pages.add(pageWithNext("2025?page=1")));
 		assertEquals(nextUrl("https://api.example.com/archive/2025?page=2"), pages.add(pageWithNext("?page=2")));
+	}
+
+	/**
+	 * Only the URLs of the external system stay in the memory. The first request had the URL
+	 * {@code https://api.example.com/v1/items/list?limit=2}, and now it has another one.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource({ "?page=2 ?page=3, https://api.example.com/v2/teams/all?page=3",
+			"list2?page=2 list2?page=3, https://api.example.com/v2/teams/list2?page=3",
+			"list2?page=2 ?page=3, https://api.example.com/v2/teams/list2?page=3",
+			"?page=2 list2, https://api.example.com/v2/teams/list2",
+			"more/2 3 4, https://api.example.com/v2/teams/more/4",
+			"more/2 ?after=a/b 3, https://api.example.com/v2/teams/more/3",
+			"list2?after=a/b 3, https://api.example.com/v2/teams/3",
+			"../archive/2 3, https://api.example.com/v2/archive/3", ".. 3, https://api.example.com/v2/3",
+			"list2#a/b 3?page=4#c, https://api.example.com/v2/teams/3?page=4",
+			"more/2 /archive/list?page=3 ?page=4, https://api.example.com/archive/list?page=4",
+			"more/2 https://api.example.com/archive?page=3, https://api.example.com/archive?page=3",
+			"more/2 //api.example.com/archive/2 3, https://api.example.com/archive/3",
+			"./list2?page=2 ./list2?page=3, https://api.example.com/v2/teams/list2?page=3",
+			"../x/b?p=2 ../x/b?p=3 ../x/b?p=4, https://api.example.com/v2/x/b?p=4",
+			"../../../a ../b, https://api.example.com/b", "../../../a ../b ../../c, https://api.example.com/c",
+			"more/2 ../../../../a/b ../../../c/d 3, https://api.example.com/c/3",
+			"more/2 .. ?page=3 4, https://api.example.com/v2/teams/4",
+			"a//b ../c 3, https://api.example.com/v2/teams/a/3",
+			"more/2 x/../..//b 3, https://api.example.com/v2/teams//3",
+			"more/2 /x/..//b 3, https://api.example.com//3", "a/2 3 ./b:c, https://api.example.com/v2/teams/a/b:c",
+			"https://api.example.com:443/a/b?page=2 ../c 3 ?page=4, https://api.example.com:443/3?page=4" })
+	void nextUrlGivesTheUrlOfTheNextPageWhenTheUrlOfTheFirstRequestChanged(String next, String expected) {
+		RequestedPages pages = pagesOf(IN_THE_BODY);
+		for (String url : next.split(" ")) {
+			NextUrl ofThePage = assertInstanceOf(NextUrl.class, pages.add(pageWithNext(url)));
+			assertEquals(Optional.of(ofThePage.url()), pages.nextUrl(FIRST), "the URL without a change");
+		}
+
+		assertEquals(Optional.of(URI.create(expected)),
+				pages.nextUrl(URI.create("https://api.example.com/v2/teams/all?limit=2")));
+	}
+
+	/** The path of a node can end with 2 dots. The first next URL resolves them, and a later one starts after that. */
+	@Test
+	void nextUrlGivesTheUrlOfTheNextPageWhenTheUrlOfTheNodeEndsWith2Dots() {
+		RequestedPages pages = pagesOf(IN_THE_BODY, URI.create("https://api.example.com/v1/items/.."));
+
+		assertEquals(nextUrl("https://api.example.com/v1/?page=2"), pages.add(pageWithNext("?page=2")));
+		assertEquals(nextUrl("https://api.example.com/v1/3"), pages.add(pageWithNext("3")));
+		assertEquals(nextUrl("https://api.example.com/v1/4"), pages.add(pageWithNext("4")));
+		assertEquals(nextUrl("https://api.example.com/v1/4?page=5"), pages.add(pageWithNext("?page=5")));
+	}
+
+	/**
+	 * An external system can give each of 10,000 pages a long next URL. With the text of each page, each request would
+	 * go through all of them.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "?page=", "./list2?page=", "../items?page=", "../v1/items?page=", "../../../archive?page=",
+			"/v1/../items?page=", "https://api.example.com/v1/items?page=" })
+	void nextUrlNeedsLittleMemoryWhenManyPagesGaveANextUrl(String next) {
+		RequestedPages pages = pagesOf(IN_THE_BODY);
+		for (int page = 2; page <= 3_000; page++) {
+			assertInstanceOf(NextUrl.class, pages.add(pageWithNext(next + page)));
+		}
+
+		assertAllocatesLessThan(50_000, () -> pages.nextUrl(FIRST));
 	}
 
 	/**
@@ -161,7 +228,7 @@ class PageLinkTest {
 
 	@Test
 	void addGivesAnotherAddressWhenOnlyALaterPageGivesAUrlWithAnotherAddress() {
-		PagedResponse pages = pagesOf(IN_THE_BODY);
+		RequestedPages pages = pagesOf(IN_THE_BODY);
 		assertInstanceOf(NextUrl.class, pages.add(pageWithNext("?page=2")));
 
 		assertEquals(new AnotherAddress(), pages.add(pageWithNext("//other.example.com/v1/items?page=3")));
@@ -191,7 +258,7 @@ class PageLinkTest {
 
 	@Test
 	void addComparesTotalWithTheElementsOfAllPagesWhenThePagesHaveATotal() {
-		PagedResponse pages = pagesOf(IN_THE_BODY);
+		RequestedPages pages = pagesOf(IN_THE_BODY);
 
 		assertInstanceOf(NextUrl.class,
 				pages.add(json("{ \"items\": [ 1, 2 ], \"next\": \"?page=2\", \"total\": 3 }")));
@@ -202,7 +269,7 @@ class PageLinkTest {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("repeatedUrls")
 	void addGivesTheRepeatedPageWhenARequestOfTheListAlreadyUsedTheUrl(List<String> next) {
-		PagedResponse pages = pagesOf(IN_THE_BODY);
+		RequestedPages pages = pagesOf(IN_THE_BODY);
 		for (String url : next.subList(0, next.size() - 1)) {
 			assertInstanceOf(NextUrl.class, pages.add(pageWithNext(url)));
 		}
@@ -254,7 +321,7 @@ class PageLinkTest {
 	@ValueSource(strings = { "</items?page=1>; rel=\"prev\", </items?page=1>; rel=\"first\"", "</items?page=2>",
 			"</items?page=2>; rel=\"next-archive\"", "</other?page=2>; Anchor=\"/other\"; rel=\"next\"" })
 	void addGivesTheLastPageWhenNoLinkHasTheRelationTypeNext(String links) {
-		PagedResponse pages = pagesOf(IN_THE_LINK_HEADER);
+		RequestedPages pages = pagesOf(IN_THE_LINK_HEADER);
 		assertInstanceOf(NextUrl.class, pages.add(pageWithLinks("Link", List.of("</items?page=2>; rel=\"next\""))));
 
 		Last last = assertInstanceOf(Last.class, pages.add(pageWithLinks("Link", List.of(links))));
@@ -269,7 +336,7 @@ class PageLinkTest {
 	@Test
 	void addGivesTheTooLongValueOnlyWhenTheEncodedPathAndQueryAreAboveTheLimit() {
 		String atTheLimit = "/items?after=" + "\u20ac".repeat(7_280) + "aaa";
-		PagedResponse pages = pagesOf(IN_THE_BODY);
+		RequestedPages pages = pagesOf(IN_THE_BODY);
 
 		assertInstanceOf(NextUrl.class, pages.add(pageWithNext(atTheLimit)));
 		assertEquals(new TooLongValue(), pages.add(pageWithNext(atTheLimit + "a")));
@@ -280,7 +347,7 @@ class PageLinkTest {
 	/** The other members of the body are the ones of the first page, also the first next URL. */
 	@Test
 	void addGivesTheElementsOfAllPagesWhenALaterPageHasNoNextValue() {
-		PagedResponse pages = pagesOf(IN_THE_BODY);
+		RequestedPages pages = pagesOf(IN_THE_BODY);
 		pages.add(json("{ \"id\": 7, \"items\": [ 1, 2 ], \"next\": \"?page=2\" }"));
 		pages.add(json("{ \"id\": 8, \"items\": [ 3, 4 ], \"next\": \"?page=3\" }"));
 
@@ -296,11 +363,15 @@ class PageLinkTest {
 		assertFalse(nextUrl("https://api.example.com/items?key=" + HIDDEN).toString().contains(HIDDEN));
 	}
 
-	private static PagedResponse pagesOf(Pagination pagination) {
-		return PagedResponse.ofLink(
+	private static RequestedPages pagesOf(Pagination pagination) {
+		return pagesOf(pagination, FIRST);
+	}
+
+	private static RequestedPages pagesOf(Pagination pagination, URI first) {
+		return new RequestedPages(PagedResponse.ofLink(
 				new Operation("getItems", null, null, new Request("GET", "{url}/items", List.of(), List.of(), null),
 						pagination, List.of(response("200"))),
-				FIRST, RunFixture.DEFAULT_LIMITS, EVALUATION_THREADS);
+				RunFixture.DEFAULT_LIMITS, EVALUATION_THREADS), first);
 	}
 
 	private static Pagination pagination(String next, String items) {

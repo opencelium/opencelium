@@ -8,6 +8,7 @@ import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.engine.flow.NodeExecution;
 import io.opencelium.execution.engine.flow.NodeOutcome;
 import io.opencelium.execution.node.IncorrectNode;
+import io.opencelium.execution.node.RunWait;
 import io.opencelium.execution.node.ScriptNodeResult;
 
 final class ScriptNodes implements NodeExecution {
@@ -25,7 +26,7 @@ final class ScriptNodes implements NodeExecution {
 	}
 
 	@Override
-	public NodeOutcome execute(String alias, List<Integer> rounds) {
+	public NodeOutcome execute(String alias, List<Integer> rounds, RunWait wait) {
 		ReadyScript node = nodes.get(alias);
 		return stop
 			.resultBeforeTheStop(() -> node.action().execute(node.prepared(), rounds, data.viewOf(alias, rounds)))

@@ -1,10 +1,13 @@
 package io.opencelium.execution.engine.intake;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
@@ -17,16 +20,31 @@ import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunEndState;
+import io.opencelium.common.transport.RunStartData;
+import io.opencelium.common.workflow.OnError;
+import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Loop;
 import io.opencelium.common.workflow.OrderEntry.Parallel;
 import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
+import io.opencelium.execution.data.ExecutionData;
+import io.opencelium.execution.engine.flow.Flow;
+import io.opencelium.execution.engine.flow.FlowEnd;
+import io.opencelium.execution.engine.flow.LongestRunTime;
+import io.opencelium.execution.engine.flow.NodeExecution;
+import io.opencelium.execution.engine.flow.StopSign;
+import io.opencelium.execution.node.NodeAction;
+import io.opencelium.execution.node.NodeRetry;
+import io.opencelium.execution.node.PreparedNode;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.script.ScriptOutcome;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.testsupport.assertion.NodeAssertions;
+import io.opencelium.execution.testsupport.fake.FakeConditions;
+import io.opencelium.execution.testsupport.fake.FakeLoops;
+import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
 import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine;
 import io.opencelium.execution.testsupport.fake.HeldThreads;
 import io.opencelium.execution.testsupport.fake.MovedClock;
@@ -34,6 +52,7 @@ import io.opencelium.execution.testsupport.fake.RecordedReports;
 import io.opencelium.execution.testsupport.fixture.CalculationFixture;
 import io.opencelium.execution.testsupport.fixture.JsonFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
+import io.opencelium.execution.testsupport.fixture.RunStartFixture;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
@@ -59,9 +78,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * alias of each node.</li>
  * <li>A run that gets its thread at its latest start time or later sends nothing. It is failed with
  * {@code start-too-late}, and this report is the only one.</li>
+ * <li>A stop that comes before the next try of a failed node prevents this try, so it gives the end state of the run.</li>
  * </ul>
- * A run without a webhook has no start data, so a reference to the body of the webhook has no value. No server listens at
- * the address of the nodes, so a request gives the error {@code no-connection}.
+ * A run without a webhook has no start data, so a reference to the body of the webhook has no value. A run with start
+ * data gives a query name that occurs 1 time as a text, and a query name that occurs more times as a list of texts. No
+ * server listens at the address of the nodes, so a request gives the error {@code no-connection}.
  */
 class RunExecutionTest {
 
@@ -436,6 +457,140 @@ class RunExecutionTest {
 
 		assertEquals(COMPLETED, singleEnd());
 		assertInputs(engine, "{\"item\":5,\"limit\":5}", "{\"item\":6,\"limit\":5}", "{\"limit\":5}");
+	}
+
+	/** The node continues after its failure and is the last one, so no later entry shows that the stop prevented work. */
+	@ParameterizedTest(name = "the user stops the run during the wait: {0}")
+	@ValueSource(booleans = { true, false })
+	void walkGivesStoppedWithTheErrorOfTheLastTryWhenTheUserStopsTheRunBeforeTheNextTryOfTheLastNode(
+			boolean duringTheWait) {
+		StopSign stop = new StopSign();
+
+		FlowEnd end = walkThroughANodeWithARepeat(stop, duringTheWait, stop::stopByUser);
+
+		assertEquals(RunEndState.STOPPED, end.state());
+		assertEquals(List.of(), end.errors());
+		assertTheNodeHasTheErrorOfItsLastTry(end);
+	}
+
+	@ParameterizedTest(name = "the longest run time ends during the wait: {0}")
+	@ValueSource(booleans = { true, false })
+	void walkGivesRunTooLongAndTheErrorOfTheLastTryWhenTheLongestRunTimeEndsBeforeTheNextTryOfTheLastNode(
+			boolean duringTheWait) {
+		StopSign stop = new StopSign();
+		stop.stopAfter(new LongestRunTime(clock, Duration.ofSeconds(40)));
+
+		FlowEnd end = walkThroughANodeWithARepeat(stop, duringTheWait,
+				() -> clock.moveTo(Instant.parse("2030-01-02T02:00:41Z")));
+
+		assertEquals(RunEndState.FAILED, end.state());
+		assertErrors(end.errors(), "null null run-too-long");
+		assertTheNodeHasTheErrorOfItsLastTry(end);
+	}
+
+	/** The event comes directly before the wait of the flow or directly after it, so its moment is sure. */
+	private FlowEnd walkThroughANodeWithARepeat(StopSign stop, boolean duringTheWait, Runnable event) {
+		NodeAction action = NodeFixture.actionWith(EVALUATION_THREADS);
+		PreparedNode node = NodeFixture.preparedOperation(action,
+				NodeFixture.withRetry(NodeFixture.node("createCI_1", post("{}")), new NodeRetry(3, Duration.ofMillis(1))));
+		List<OrderEntry> order = List.of(new Step("createCI_1"));
+		try (ExecutionData data = new ExecutionData(EVALUATION_THREADS,
+				RunStartFixture.aStart(Map.of("createCI_1", List.of())).withOrder(order).build())) {
+			NodeExecution nodes = new RequestNodes(action,
+					Map.of("createCI_1", new ReadyNode(node, null, FakeNodeSecrets.none(), OnError.CONTINUE)),
+					Optional.empty(), data, stop.ofTheRequests());
+			NodeExecution withTheEvent = (alias, rounds, wait) -> nodes.execute(alias, rounds, length -> {
+				if (duringTheWait) {
+					event.run();
+					return wait.beforeTheNextTry(length);
+				}
+				boolean theRunGoesOn = wait.beforeTheNextTry(length);
+				event.run();
+				return theRunGoesOn;
+			});
+			return new Flow(SealedJobMessages.RUN, withTheEvent, new FakeConditions(), new FakeLoops(), reports, threads,
+					stop)
+				.walk(order);
+		}
+	}
+
+	private void assertTheNodeHasTheErrorOfItsLastTry(FlowEnd end) {
+		assertErrors(end.acceptedErrors(), "createCI_1 /draft/nodes/createCI_1 no-connection");
+		assertEquals(List.of("node-started createCI_1", "node-ended createCI_1 failed null"), reports.steps());
+	}
+
+	@Test
+	void startGivesANodeTheValuesOfTheQueryTheHeadersAndTheBodyWhenTheJobMessageHasStartData() throws Exception {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.returning("null");
+		RunStartData call = new RunStartData(
+				Map.of("host", List.of("srv1"), "tag", List.of("a", "b"), "count", List.of("5")),
+				Map.of("X-Event", List.of("ticket-created"), "content-type", List.of("application/json")), """
+						{ "ticket": { "id": 4711, "urgent": true, "team": null, "labels": [ "Größe", 1.50 ] } }""");
+
+		start(WorkflowFixture.withOrder(new Script("script_1")).withStartData(call).withNode("script_1", aScript("""
+				{ "host": "{#webhook.query.$.host}", "tags": "{#webhook.query.$.tag}",
+				  "second": "{#webhook.query.$.tag[1]}", "count": "{#webhook.query.$.count}",
+				  "event": "{#webhook.header.$.x-event}", "id": "{#webhook.body.$.ticket.id}",
+				  "urgent": "{#webhook.body.$.ticket.urgent}", "team": "{#webhook.body.$.ticket.team}",
+				  "labels": "{#webhook.body.$.ticket.labels}", "all": "{#webhook.body}" }""")), engine);
+
+		assertEquals(COMPLETED, singleEnd());
+		assertInputs(engine, """
+				{ "host": "srv1", "tags": [ "a", "b" ], "second": "b", "count": "5", "event": "ticket-created",
+				  "id": 4711, "urgent": true, "team": null, "labels": [ "Größe", 1.50 ],
+				  "all": { "ticket": { "id": 4711, "urgent": true, "team": null, "labels": [ "Größe", 1.50 ] } } }""");
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource(quoteCharacter = '\'', value = { "text/plain, {\"id\": 5}", "application/json, {\"id\": ",
+			"application/x-www-form-urlencoded, ticket=4711&text=a%20b" })
+	void startGivesTheFullBodyAsATextWhenItsMediaTypeIsNotJsonOrItIsNotCorrectJson(String mediaType, String body)
+			throws Exception {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.returning("null");
+
+		start(aRunThatReadsTheFullBody(new RunStartData(Map.of(), Map.of("Content-Type", List.of(mediaType)), body)),
+				engine);
+
+		assertEquals(COMPLETED, singleEnd());
+		assertInputs(engine, "{ \"all\": \"" + body.replace("\"", "\\\"") + "\" }");
+	}
+
+	@Test
+	void startGivesTheFullBodyAsATextWhenTheCallHasNoMediaType() throws Exception {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.returning("null");
+
+		start(aRunThatReadsTheFullBody(new RunStartData(Map.of(), Map.of(), "[ 1, 2 ]")), engine);
+
+		assertEquals(COMPLETED, singleEnd());
+		assertInputs(engine, "{ \"all\": \"[ 1, 2 ]\" }");
+	}
+
+	@Test
+	void startFailsTheNodeWithTheReasonOfEachMissingValueWhenTheCallHasNoneOfThem() throws Exception {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.returning("null");
+
+		start(WorkflowFixture.withOrder(new Script("script_1"))
+			.withStartData(new RunStartData(Map.of("host", List.of("srv1")), Map.of("X-Event", List.of("created")), ""))
+			.withNode("script_1", aScript("""
+					{ "port": "{#webhook.query.$.port}", "token": "{#webhook.header.$.Authorization}",
+					  "title": "{#webhook.body.$.title}" }""")), engine);
+
+		RunEndReport end = singleEnd();
+		assertEquals(RunEndState.FAILED, end.state());
+		assertEquals(Set.of("/draft/nodes/script_1/inputs/port missing-value no-place",
+				"/draft/nodes/script_1/inputs/token missing-value no-place",
+				"/draft/nodes/script_1/inputs/title missing-value no-part"),
+				end.errors()
+					.stream()
+					.map(error -> error.path() + " " + error.code() + " " + error.reason())
+					.collect(Collectors.toSet()));
+		assertInputs(engine);
+	}
+
+	private static WorkflowFixture aRunThatReadsTheFullBody(RunStartData call) {
+		return WorkflowFixture.withOrder(new Script("script_1"))
+			.withStartData(call)
+			.withNode("script_1", aScript("{ \"all\": \"{#webhook.body}\" }"));
 	}
 
 	private static WorkflowFixture aLoopWithAnIf(String decision) {

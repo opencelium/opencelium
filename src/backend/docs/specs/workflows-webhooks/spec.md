@@ -86,8 +86,10 @@ For `link-only`, the browser gives the warning "Everyone who has the link can st
 | `{#webhook.body.$.ticket.id}` | A value of a JSON body, with its JSON type |
 | `{#webhook.body}` | The full body. Without a JSON media type and correct JSON, it is a text. |
 
+- In the query, `+` is a space. A name or a value with an incorrect percent-encoding, or that is not UTF-8, stays as it is (assumption).
+- The charset of the body comes from `Content-Type`. Without a known charset, it is UTF-8 (assumption).
 - A call without a body is correct. A node that reads a missing value gets the usual error (execution-data spec), also in a run that no webhook started.
-- Core removes the headers `X-Webhook-Access-Key`, `Authorization` and `Proxy-Authorization`, because they hold credentials. A node can read the header `Cookie`.
+- Core removes the headers `X-Webhook-Access-Key`, `Authorization` and `Proxy-Authorization`, because they hold credentials. It also removes a header whose value holds the access key of the call, for example from a proxy (assumption). A node can read the header `Cookie`.
 - The start data can hold personal data, so it waits encrypted in the database of the tenant. Core deletes it at the turn of the run, or when the run ends without a turn. If core cannot read it at the turn, the run fails with `data-not-readable`.
 - The installation setting `webhooks.max-body-size-mb` limits the body of a call. The default is `1`, and 1 to 10 is permitted.
 

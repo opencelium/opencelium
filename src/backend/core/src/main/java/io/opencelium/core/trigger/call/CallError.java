@@ -13,6 +13,9 @@ enum CallError {
 	METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "method-not-allowed",
 			"A call of a webhook cannot have this method. The header Allow names the permitted methods."),
 
+	BODY_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "body-too-large", "The body of the call is larger than the installation"
+			+ " permits."),
+
 	RUN_SKIPPED(HttpStatus.CONFLICT, "run-skipped", "Another run of the workflow waits or is open, and the workflow has the"
 			+ " choice skip for its second start."),
 

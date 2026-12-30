@@ -44,7 +44,7 @@ The contract of the wait is in `execution.node`, because `execution.engine` uses
 **The contracts, by responsibility:**
 
 - **The wait before a next try** (`execution.node`): decision 2. After the answer "the run ends", the action gives the failure of the last try. The run then counts as stopped before its usual end, also with `continue` and also for the last node. A stop after the wait, but before the request of the next try, has the same result. If that request is open at the stop, its try gives the result of the node (decision 72).
-- **The start value of a list** (`execution.node`): a wait keeps no protected value. When an item of the connector gives the start value, each try of the first page asks for it again.
+- **The start value and the URLs of a list** (`execution.node`, `execution.paging`): a wait keeps no protected value except the start number. Each try of page 1 asks for the start value again. Each request makes its URL again.
 - **The result of a node** (`execution.node`): it gets the number of the repeats. A field that is incorrect only in a later try gives a failed request, because an earlier request went out.
 - **The full response** (`execution.request`): it gets the time of `Retry-After`.
 - **The state of a page** (`execution.authentication`): it tells if the page used its automatic repeat after 401. A step value of an earlier try counts as a kept value (decision 76).
@@ -73,7 +73,7 @@ More tests:
 - **The places:** 20 nodes wait, and node 21 starts. After the wait, a node waits for a free place, and after a stop it starts no next try.
 - **The longest run time** ends during a wait. The run is failed with `run-too-long`, and the node shows its last error.
 - **The authentication steps:** a page with 3 tries has 1 automatic repeat after 401. A wait of a node does not hold a second node with the same step.
-- **The secrets:** during a wait, the action holds no start value from a protected item. No log line, message or run record holds a secret or the value of `Retry-After`.
+- **The secrets:** during a wait, the action holds no URL from a protected item, and on page 1 no start value. No log line, message or run record holds a secret or the value of `Retry-After`.
 - **The limits:** a run starts with the lowest and with the highest values that a save accepts.
 
 The tests use the moved clock, the fake nodes, the fake secrets, the held threads and the recorded reports of `testsupport`. A new fake there replaces the wait.

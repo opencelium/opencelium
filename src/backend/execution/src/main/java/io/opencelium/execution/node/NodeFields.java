@@ -194,10 +194,6 @@ final class NodeFields {
 		return new NodeFields(this, changed, contentType, path, query, headers, hasBody, body, hasNullAtTheTarget);
 	}
 
-	NodeFields withoutUrlParameters() {
-		return new NodeFields(this, urlText, contentType, Map.of(), Map.of(), headers, hasBody, body, hasNullAtTheTarget);
-	}
-
 	NodeFields withQuery(Map<String, ?> changed) {
 		return new NodeFields(this, urlText, contentType, path, changed, headers, hasBody, body, hasNullAtTheTarget);
 	}

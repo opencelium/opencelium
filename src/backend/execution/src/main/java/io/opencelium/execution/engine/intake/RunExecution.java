@@ -3,6 +3,7 @@ package io.opencelium.execution.engine.intake;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -14,9 +15,11 @@ import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunReports;
+import io.opencelium.common.transport.RunStartData;
 import io.opencelium.common.workflow.NodeType;
 import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.data.RunStart;
+import io.opencelium.execution.data.WebhookRequest;
 import io.opencelium.execution.engine.flow.Flow;
 import io.opencelium.execution.engine.flow.FlowEnd;
 import io.opencelium.execution.engine.flow.LongestRunTime;
@@ -89,8 +92,8 @@ public final class RunExecution {
 							stop.ofTheRequests());
 					NodeExecution scriptNodes = new ScriptNodes(readyScripts, data, stop.ofTheRequests());
 					end = new Flow(message.run(),
-							(alias, rounds) -> (readyScripts.containsKey(alias) ? scriptNodes : requestNodes)
-								.execute(alias, rounds),
+							(alias, rounds, wait) -> (readyScripts.containsKey(alias) ? scriptNodes : requestNodes)
+								.execute(alias, rounds, wait),
 							new RunConditions(calculation, inputs.calculationLimits(), conditions, data,
 									stop.ofTheRequests()),
 							new RunLoops(calculation, inputs.calculationLimits(), items, data, stop.ofTheRequests()),
@@ -230,9 +233,16 @@ public final class RunExecution {
 				publicValues.put(node.alias(), message.connectors().get(node.connector()).publicValues());
 			}
 		}
-		// No webhook starts a run yet, so the run has no start data.
-		return new RunStart(limits, message.order(), references, Optional.empty(), globalVariables,
+		return new RunStart(limits, message.order(), references,
+				Optional.ofNullable(message.startData()).map(RunExecution::webhookRequestOf), globalVariables,
 				secrets.globalVariables(), publicValues);
+	}
+
+	private static WebhookRequest webhookRequestOf(RunStartData startData) {
+		Map<String, Object> query = new LinkedHashMap<>();
+		startData.query()
+			.forEach((name, values) -> query.put(name, values.size() == 1 ? values.getFirst() : values));
+		return new WebhookRequest(query, startData.headers(), startData.body());
 	}
 
 }

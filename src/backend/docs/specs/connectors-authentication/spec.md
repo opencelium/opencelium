@@ -66,6 +66,7 @@ Each other reason gives `down`. The test then sends no other request.
 
 - The name of the request, or its step ID.
 - The status code and `timeoutSeconds`. In a run, a node can have its own `timeoutSeconds` (workflows-run-retry spec).
+- The number of tries, only in a run (workflows-run-retry spec).
 - The host of the request.
 - The path of a step reference or of an error condition.
 - The names of the items that the request uses.
@@ -125,7 +126,7 @@ An OpenCelium user without an access level on the invoker also gets these parts 
 ## Out of scope
 - The connector session in the execution of a workflow, and the way a worker gets or renews it (workflow specs).
 - A message to the frontend during a test, for example through the WebSocket gateway.
-- A repeat after an error other than the status code 401.
+- A repeat after an error other than the status code 401. In a run, a node with `retry` has this repeat (workflows-run-retry spec).
 - A renewal of a kept value before the end of its lifetime.
 - An end of a connector session by an OpenCelium user.
 - An OAuth2 refresh token that changes at each refresh (invokers-authentication spec, open question 1).

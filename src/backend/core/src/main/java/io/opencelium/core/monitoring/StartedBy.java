@@ -11,6 +11,9 @@ public sealed interface StartedBy {
 	/** Only with {@code true}, a run needs a sender for its turn, and core then examines the lock of this sender. */
 	boolean hasSender();
 
+	/** Only with {@code true}, a run needs start data for its turn. */
+	boolean hasStartData();
+
 	static StartedBy user(String username) {
 		return new User(username);
 	}
@@ -41,6 +44,11 @@ public sealed interface StartedBy {
 			return true;
 		}
 
+		@Override
+		public boolean hasStartData() {
+			return false;
+		}
+
 		/** Without the username: a log line can show the text of a record. */
 		@Override
 		public String toString() {
@@ -69,6 +77,11 @@ public sealed interface StartedBy {
 			return false;
 		}
 
+		@Override
+		public boolean hasStartData() {
+			return false;
+		}
+
 		/** Without the name, the same as for the username. */
 		@Override
 		public String toString() {
@@ -94,6 +107,11 @@ public sealed interface StartedBy {
 		@Override
 		public boolean hasSender() {
 			return false;
+		}
+
+		@Override
+		public boolean hasStartData() {
+			return true;
 		}
 
 		/** Without the name, the same as for the username. */

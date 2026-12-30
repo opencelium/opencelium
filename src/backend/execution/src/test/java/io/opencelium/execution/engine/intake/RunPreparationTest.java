@@ -487,6 +487,56 @@ class RunPreparationTest {
 				type.equals("operation") ? operationOf("GET", "{url}/reports", field) : postWith(field));
 	}
 
+	/** A save accepts the same limits, and a value outside them is a defect that must stop the run. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "operation", "request" })
+	void errorsOfAccepts2To10TriesAndADelayOf1To300WhenANodeWithARequestHasARetry(String type) {
+		assertEquals(List.of(), errorsOf(aRequestWithTheRetry(type, retryOf("2", "1"))));
+		assertEquals(List.of(), errorsOf(aRequestWithTheRetry(type, retryOf("10", "300"))));
+		for (String retry : List.of(retryOf("1", "1"), retryOf("11", "1"), retryOf("2", "0"), retryOf("2", "301"))) {
+			assertThrows(IllegalStateException.class, () -> errorsOf(aRequestWithTheRetry(type, retry)), retry);
+		}
+	}
+
+	/** A save accepts none of them. The lowest 32 bits of the large number are 2. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{ \"maxAttempts\": 3 }", "{ \"delaySeconds\": 5 }", "{}", "3", "null", "[ 3, 5 ]", "\"3\"",
+			"{ \"maxAttempts\": 4294967298, \"delaySeconds\": 5 }", "{ \"maxAttempts\": 3, \"delaySeconds\": 4294967298 }",
+			"{ \"maxAttempts\": 2.5, \"delaySeconds\": 5 }", "{ \"maxAttempts\": 3, \"delaySeconds\": 2.5 }",
+			"{ \"maxAttempts\": \"3\", \"delaySeconds\": 5 }", "{ \"maxAttempts\": 3, \"delaySeconds\": null }",
+			"{ \"maxAttempts\": -3, \"delaySeconds\": 5 }", "{ \"maxAttempts\": 3, \"delaySeconds\": -5 }" })
+	void errorsOfThrowsWhenTheRetryOfANodeHasAValueThatNoSaveAccepts(String retry) {
+		assertThrows(IllegalStateException.class, () -> errorsOf(aRequestWithTheRetry("operation", retry)));
+		assertThrows(IllegalStateException.class, () -> errorsOf(aRequestWithTheRetry("request", retry)));
+	}
+
+	/** The value is correct, but no save accepts it in a node that sends no request. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			if_1       | { "type": "if", "condition": "1 == 1", "retry": { "maxAttempts": 3, "delaySeconds": 5 } }
+			loop_1     | { "type": "loop", "items": "[1, 2]", "retry": { "maxAttempts": 3, "delaySeconds": 5 } }
+			parallel_1 | { "type": "parallel", "retry": { "maxAttempts": 3, "delaySeconds": 5 } }
+			script_1   | { "type": "script", "code": "return 5;", "retry": { "maxAttempts": 3, "delaySeconds": 5 } }
+			""")
+	void errorsOfThrowsWhenANodeWithoutARequestHasARetry(String alias, String node) {
+		WorkflowFixture workflow = WorkflowFixture
+			.withOrder(new If("if_1", List.of(), List.of()), new Loop("loop_1", List.of()),
+					new Parallel("parallel_1", List.of(List.of(), List.of())), new Script("script_1"))
+			.withNode(alias, node);
+
+		assertThrows(IllegalStateException.class, () -> errorsOf(workflow));
+	}
+
+	private static String retryOf(String maxAttempts, String delaySeconds) {
+		return "{ \"maxAttempts\": " + maxAttempts + ", \"delaySeconds\": " + delaySeconds + " }";
+	}
+
+	private static WorkflowFixture aRequestWithTheRetry(String type, String retry) {
+		String field = "\"retry\": " + retry;
+		return withTheConnector(aConnector(TICKETS)).withNode("sendReport_1",
+				type.equals("operation") ? operationOf("GET", "{url}/reports", field) : postWith(field));
+	}
+
 	/** The number of the rounds would show a part of the secret. */
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|', value = { "{#global.token} | 0", "[1, {#global.token}] | 4" })

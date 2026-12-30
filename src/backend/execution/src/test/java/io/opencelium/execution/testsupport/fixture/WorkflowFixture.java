@@ -13,6 +13,7 @@ import io.opencelium.common.transport.GlobalVariableData;
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.RunLimits;
 import io.opencelium.common.transport.RunSettings;
+import io.opencelium.common.transport.RunStartData;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Loop;
@@ -39,6 +40,8 @@ public final class WorkflowFixture {
 	private RunLimits limits = SealedJobMessages.aJobMessage().limits();
 
 	private RunSettings settings = SealedJobMessages.aJobMessage().settings();
+
+	private RunStartData startData;
 
 	private WorkflowFixture(List<OrderEntry> order) {
 		this.order = order;
@@ -186,11 +189,17 @@ public final class WorkflowFixture {
 		return this;
 	}
 
+	/** Gives the run the data of the call of a webhook. Without it, no webhook started the run. */
+	public WorkflowFixture withStartData(RunStartData newStartData) {
+		startData = newStartData;
+		return this;
+	}
+
 	/** @return the job message of a run of the workflow, with the other data of {@link SealedJobMessages#aJobMessage()} */
 	public JobMessage jobMessage() {
 		JobMessage other = SealedJobMessages.aJobMessage();
 		return new JobMessage(other.run(), other.tenant(), other.startedBy(), other.startBefore(), nodes, order,
-				connectors, operations, globalVariables, null, settings, limits);
+				connectors, operations, globalVariables, null, settings, limits, startData);
 	}
 
 	private void addSmallNodes(List<OrderEntry> entries) {

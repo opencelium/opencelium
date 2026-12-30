@@ -37,6 +37,11 @@ public final class StoredRuns {
 			.countDocuments(new Document("state", new Document("$in", List.of("waiting", "running"))));
 	}
 
+	public static long countWithoutATurn(MongoTemplate mongo) {
+		return mongo.getCollection(COLLECTION)
+			.countDocuments(new Document("state", "waiting").append("turnAt", null));
+	}
+
 	/** Removes each stored run record of a run that waits for its turn, so that core starts none of them later. */
 	public static void removeEachWithoutATurn(MongoTemplate mongo) {
 		mongo.getCollection(COLLECTION).deleteMany(new Document("state", "waiting").append("turnAt", null));

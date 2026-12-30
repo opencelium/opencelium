@@ -42,11 +42,20 @@ class WebhookCallController {
 			+ " path gets the status code 405 with the error code method-not-allowed. An error of a call never has the field"
 			+ " instance, because the path of a call can hold the access key.";
 
+	private static final String START_DATA = " The nodes of the workflow can read the query, the headers and the body of the"
+			+ " call, for example {#webhook.query.$.host}, {#webhook.header.$.X-Event} and {#webhook.body.$.ticket.id}. A name"
+			+ " that is more than 1 time in the query has a list of texts. The body is JSON when its media type is JSON and its"
+			+ " JSON is correct, else it is a text. No node can read the headers " + AccessKeyPlace.HEADER_NAME
+			+ ", Authorization and Proxy-Authorization.";
+
 	private static final String STARTED = "The run ID of the new run. The run waits for its turn.";
 
 	private static final String NOT_FOUND = "webhook-not-found: no webhook has the key, the webhook is off, the access key"
 			+ " is absent or incorrect, the call form of the webhook does not permit this call, or the workflow is deleted."
 			+ " The response is the same for each reason.";
+
+	private static final String TOO_LARGE = "body-too-large: the body is larger than the limit of the installation setting "
+			+ StartDataReader.MAX_BODY_SIZE_MB + ". Core did not keep a run record.";
 
 	private static final String MULTIPART = "unsupported-media-type: the body is a multipart body.";
 
@@ -64,14 +73,18 @@ class WebhookCallController {
 
 	private final WebhookCallService calls;
 
-	WebhookCallController(WebhookCallService calls) {
+	private final StartDataReader startData;
+
+	WebhookCallController(WebhookCallService calls, StartDataReader startData) {
 		this.calls = calls;
+		this.startData = startData;
 	}
 
 	@PostMapping(CALL_PATH)
 	@Operation(summary = "Call a webhook with the access key in a header",
 			description = "Starts a run of the workflow of the webhook. The header " + AccessKeyPlace.HEADER_NAME
-					+ " has the access key. The 2 call forms, link-and-key and link-only, accept this call." + CALL_RULES,
+					+ " has the access key. The 2 call forms, link-and-key and link-only, accept this call." + START_DATA
+					+ CALL_RULES,
 			parameters = @Parameter(name = AccessKeyPlace.HEADER_NAME, in = ParameterIn.HEADER, required = true,
 					description = "The access key of the webhook.", schema = @Schema(type = "string")))
 	@ApiResponse(responseCode = "200", description = STARTED,
@@ -79,20 +92,21 @@ class WebhookCallController {
 					schema = @Schema(implementation = CallResponse.class)))
 	@ApiResponse(responseCode = "404", description = NOT_FOUND)
 	@ApiResponse(responseCode = "409", description = SKIPPED)
+	@ApiResponse(responseCode = "413", description = TOO_LARGE)
 	@ApiResponse(responseCode = "415", description = MULTIPART)
 	@ApiResponse(responseCode = "429", description = QUEUE_FULL)
 	@ApiResponse(responseCode = "500", description = FAILED)
 	ResponseEntity<?> call(@Parameter(description = "The webhook key.") @PathVariable String key,
 			HttpServletRequest request) {
 		return responseTo(key, Objects.requireNonNullElse(request.getHeader(AccessKeyPlace.HEADER_NAME), ""),
-				AccessKeyPlace.HEADER);
+				AccessKeyPlace.HEADER, request);
 	}
 
 	@RequestMapping(path = LINK_PATH, method = { RequestMethod.GET, RequestMethod.POST })
 	@Operation(summary = "Call a webhook with the access key in the link",
 			description = "Starts a run of the workflow of the webhook. The access key is the last part of the link. Only the"
 					+ " call form link-only accepts this call. The access log of a web server or of a proxy writes the link,"
-					+ " and so the access key: everyone who reads this log can start the workflow." + CALL_RULES,
+					+ " and so the access key: everyone who reads this log can start the workflow." + START_DATA + CALL_RULES,
 			parameters = @Parameter(name = ACCESS_KEY, in = ParameterIn.PATH, required = true,
 					description = "The access key of the webhook.", schema = @Schema(type = "string")))
 	@ApiResponse(responseCode = "200", description = STARTED,
@@ -100,22 +114,24 @@ class WebhookCallController {
 					schema = @Schema(implementation = CallResponse.class)))
 	@ApiResponse(responseCode = "404", description = NOT_FOUND)
 	@ApiResponse(responseCode = "409", description = SKIPPED)
+	@ApiResponse(responseCode = "413", description = TOO_LARGE)
 	@ApiResponse(responseCode = "415", description = MULTIPART)
 	@ApiResponse(responseCode = "429", description = QUEUE_FULL)
 	@ApiResponse(responseCode = "500", description = FAILED)
 	ResponseEntity<?> callWithTheLink(@Parameter(description = "The webhook key.") @PathVariable String key,
 			HttpServletRequest request) {
 		Map<?, ?> partsOfThePath = (Map<?, ?>) request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
-		return responseTo(key, (String) partsOfThePath.get(ACCESS_KEY), AccessKeyPlace.LINK);
+		return responseTo(key, (String) partsOfThePath.get(ACCESS_KEY), AccessKeyPlace.LINK, request);
 	}
 
-	private ResponseEntity<?> responseTo(String key, String accessKey, AccessKeyPlace place) {
+	private ResponseEntity<?> responseTo(String key, String accessKey, AccessKeyPlace place, HttpServletRequest request) {
 		try {
-			return switch (calls.call(key, accessKey, place)) {
+			return switch (calls.call(key, accessKey, place, () -> startData.read(request, accessKey))) {
 				// The media type is fixed, so that a header Accept of the caller cannot refuse the answer to a started run.
 				case CallResult.Started started ->
 					ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(new CallResponse(started.run()));
 				case CallResult.NotFound _ -> CallError.WEBHOOK_NOT_FOUND.response();
+				case CallResult.BodyTooLarge _ -> CallError.BODY_TOO_LARGE.response();
 				case CallResult.Skipped _ -> CallError.RUN_SKIPPED.response();
 				case CallResult.QueueFull _ -> CallError.TOO_MANY_WAITING.response();
 				case CallResult.Failed _ -> CallError.START_FAILED.response();
