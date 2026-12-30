@@ -57,8 +57,8 @@ public final class ResourceAccess {
 	}
 
 	/**
-	 * A session JWT stays valid after the delete of its OpenCelium user. A share asks before the lookup of the key, so
-	 * that a deleted sender gets the same answer for each key.
+	 * The start of a request already refuses a deleted sender, but a delete can also come while the request runs. A share
+	 * asks before the lookup of the key, so that such a sender gets the same answer for each key.
 	 */
 	public void requireStoredSender(String userId) {
 		if (deploymentMode == DeploymentMode.SELF_HOST && senders.find(userId).isEmpty()) {
@@ -104,9 +104,9 @@ public final class ResourceAccess {
 	}
 
 	/**
-	 * For a share, for an upload that replaces invokers and for a change of the own icon. A removed role must not refuse
-	 * them: {@link #require} reads the stored role for {@link AccessLevel#ADMIN} itself, and the other 2 change only
-	 * what belongs to the sender.
+	 * For the start of each request, and again before the write of a share, of an upload that replaces invokers and of
+	 * the own icon. Does not examine the stored roles: a removed role applies at the next refresh, and {@link #require}
+	 * reads the stored role for {@link AccessLevel#ADMIN} itself.
 	 */
 	public void requireUnlockedSender(String userId) {
 		if (deploymentMode == DeploymentMode.SELF_HOST

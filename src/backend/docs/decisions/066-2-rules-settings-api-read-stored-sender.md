@@ -1,8 +1,8 @@
 # 66. The 2 rules of the settings API read the stored sender
 
-*(Extends decisions 18, 20, 22, 41, 55 and 59. Changes the clause of decision 51 on the access rule, for the sender of a request only. Changes the clause of decision 56 on the accepted risks, for the settings API only.)*
+*(Extends decisions 18, 20, 22, 41, 55 and 59. Changes the clause of decision 51 on the access rule, for the sender of a request only. Changes the clause of decision 56 on the roles of the session JWT, for the settings API only.)*
 
-*Why:* An installation setting can give the role `ADMIN` to a new login (decision 59). Core accepts a session JWT without a database read (decision 18). Thus a deleted or locked admin could keep access after the session JWT expires.
+*Why:* An installation setting can give the role `ADMIN` to a new login (decision 59). Core accepts the roles of a session JWT until it expires (decision 18). Thus a removed admin could keep access after the session JWT expires.
 
 - **The rules.** The rule "installation admin" reads the stored sender. For the tenant settings, the settings API uses the rule "tenant admin" with the stored sender (decision 56). This applies to each read and each change. The examination of a change can take a long time, for example the bind at an LDAP directory. Thus core applies the rule again directly before it keeps the change.
 - **The responses.** They are those of decision 56.

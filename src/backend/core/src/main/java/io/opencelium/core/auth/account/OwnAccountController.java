@@ -47,8 +47,10 @@ final class OwnAccountController {
 			+ " invalid-password: the new password has fewer than 12 characters or more than 72 bytes in UTF-8."
 			+ " bad-request: the body is not JSON, has more than " + AuthError.MAX_BODY_BYTES + " bytes, or has no"
 			+ " current password or no new password of at most " + AuthError.MAX_LENGTH + " characters each.")
-	@ApiResponse(responseCode = "401", description = "session-ended: the OpenCelium user does not exist any more.")
-	@ApiResponse(responseCode = "403", description = "user-locked: the OpenCelium user is locked.")
+	@ApiResponse(responseCode = "401", description = "session-ended: somebody deleted the OpenCelium user during the"
+			+ " request.")
+	@ApiResponse(responseCode = "403", description = "user-locked: somebody locked the OpenCelium user during the"
+			+ " request.")
 	@ApiResponse(responseCode = "409", description = "not-local-user: the OpenCelium user has an LDAP link, an OIDC"
 			+ " link or no password in core, or core runs in the cloud mode.")
 	ResponseEntity<?> changePassword(@AuthenticationPrincipal UserPrincipal principal,
@@ -76,8 +78,10 @@ final class OwnAccountController {
 			+ " invalid-email: the email has not the form of an email. bad-request: the body is not JSON, has more"
 			+ " than " + AuthError.MAX_BODY_BYTES + " bytes, or has no current password of at most "
 			+ AuthError.MAX_LENGTH + " characters or no email.")
-	@ApiResponse(responseCode = "401", description = "session-ended: the OpenCelium user does not exist any more.")
-	@ApiResponse(responseCode = "403", description = "user-locked: the OpenCelium user is locked.")
+	@ApiResponse(responseCode = "401", description = "session-ended: somebody deleted the OpenCelium user during the"
+			+ " request.")
+	@ApiResponse(responseCode = "403", description = "user-locked: somebody locked the OpenCelium user during the"
+			+ " request.")
 	@ApiResponse(responseCode = "409", description = "not-local-user: the OpenCelium user has an LDAP link, an OIDC"
 			+ " link or no password in core, or core runs in the cloud mode. email-taken: another OpenCelium user has"
 			+ " the email as its email, in any letter case, or as its username.")

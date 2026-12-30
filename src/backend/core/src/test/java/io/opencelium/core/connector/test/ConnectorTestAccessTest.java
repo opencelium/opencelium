@@ -222,8 +222,8 @@ class ConnectorTestAccessTest {
 
 		LoginRequests.assertProblem(test, HttpStatus.FORBIDDEN, ACCESS_DENIED_CODE);
 		assertNoRequest();
-		assertThat(testFieldOf(connector)).as("the field test after the refused test").isEqualTo(before);
 		changeAsTheDefaultAdmin(sender, "{\"locked\": false}");
+		assertThat(testFieldOf(connector)).as("the field test after the refused test").isEqualTo(before);
 		assertThat(ConnectorRequests.test(mvc, sender.sessionJwt(), connector.key())).as("the test after the unlock")
 			.hasStatusOk();
 	}
@@ -238,15 +238,15 @@ class ConnectorTestAccessTest {
 		LoginRequests.assertProblem(test, HttpStatus.FORBIDDEN, ACCESS_DENIED_CODE);
 	}
 
-	/** A 403 would show the locked sender that the connector exists. */
+	/** Core refuses the locked sender before it looks for the key, so the answer does not show that the key exists. */
 	@Test
-	void connectorTestGivesConnectorNotFoundWhenTheLockedSenderHasNoAccessLevel() {
+	void connectorTestGivesAccessDeniedWhenTheLockedSenderHasNoAccessLevel() {
 		Connector connector = aConnectorOfANewOwner(true);
 		LoggedInUser ben = logInANewUser();
 		changeAsTheDefaultAdmin(ben, "{\"locked\": true}");
 
 		LoginRequests.assertProblem(ConnectorRequests.test(mvc, ben.sessionJwt(), connector.key()),
-				HttpStatus.NOT_FOUND, NOT_FOUND_CODE);
+				HttpStatus.FORBIDDEN, ACCESS_DENIED_CODE);
 	}
 
 	/** The session JWT of the sender keeps the role {@code ADMIN}, and the sender has no ACL entry. */

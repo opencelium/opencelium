@@ -46,14 +46,14 @@ Core also deletes each challenge record of the OpenCelium user.
 
 **Each resource with an owner.** The move to a new owner applies to each resource with an ACL (decision 41). This spec gives it for the invokers and the connectors.
 
-**The sender.** Core reads the sender from the database for each request that keeps data for the sender:
+**The sender.** A deleted sender gets the status code 401 for each request, the same as AU-10. A delete can also come during a request. Thus core reads the sender again for each request that keeps data for the sender:
 
 1. The make and the upload of an invoker.
 2. The make of a connector.
 3. The TOTP setup and the set of the icon of the sender.
 4. The delete of an OpenCelium user.
 
-A deleted sender gets the status code 401, the same as AU-10. The removal of its icon also gets the status code 401. When 2 tenant admins delete each other at the same time, only 1 delete succeeds. A settings request also reads the sender (settings-and-secrets spec). A change and a delete of a resource with an ACL also read the sender (invokers-access spec, connectors-access spec, workflows-access spec). A request for its ACL entries does the same. A connector test and a change of an invoker icon also read it (connectors-test spec, icons spec). The start of a run also reads the sender (workflows-run-start spec). Each other request accepts the session JWT until it expires (decision 18). Thus a deleted tenant admin can read each resource for 15 minutes or less. The design accepts this risk, the same as for a logout.
+When 2 tenant admins delete each other at the same time, only 1 delete succeeds. A settings request also reads the sender (settings-and-secrets spec). A change and a delete of a resource with an ACL also read the sender (invokers-access spec, connectors-access spec, workflows-access spec). A request for its ACL entries does the same. A connector test and a change of an invoker icon also read it (connectors-test spec, icons spec). The start of a run also reads the sender (workflows-run-start spec).
 
 **The username.** After the delete of an OpenCelium user, the username and the email of the deleted OpenCelium user are available again. A new OpenCelium user with that username gets no access of the deleted OpenCelium user, because each ACL entry holds a user ID. A later LDAP login or OIDC login of the same account makes a new OpenCelium user without resources (authentication-ldap spec, authentication-oidc spec).
 

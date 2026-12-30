@@ -5,14 +5,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 
-import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpHeaders;
@@ -41,10 +37,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 import static org.springframework.data.mongodb.core.query.Query.query;
 
 /**
- * A valid session JWT opens the endpoint of the current OpenCelium user; a request without one gets the status code
- * 401 and no body, and the session JWT of a deleted user gets the error response of an ended session. The field
- * {@code totpOn} shows TOTP on only after the user confirmed a TOTP setup. The session JWTs come from a login of the
- * default admin of the setup, or of a user that a test stores; each test stores a user with its own username. The
+ * A valid session JWT opens the endpoint of the current OpenCelium user; a request without one, or with the session JWT
+ * of a deleted user, gets the status code 401 and no body. The field {@code totpOn} shows TOTP on only after the user
+ * confirmed a TOTP setup. The session JWTs come from a login of the default admin of the setup, or of a user that a test stores; each test stores a user with its own username. The
  * TOTP code of a confirmation is the code of the time step of the test clock. The field {@code icon} holds the
  * fingerprint of the icon of the user, the same as the {@code ETag} of the icon, and {@code null} without an icon.
  */
@@ -57,9 +52,6 @@ class CurrentUserEndpointTest {
 	private static final MutableClock CLOCK = new MutableClock(START);
 
 	private static final Duration SESSION_JWT_LIFETIME = Duration.ofMinutes(15);
-
-	/** The collection of the session records. */
-	private static final String SESSIONS = "sessions";
 
 	@TempDir
 	static Path dataDir;
@@ -168,22 +160,17 @@ class CurrentUserEndpointTest {
 	}
 
 	@Test
-	@ExtendWith(OutputCaptureExtension.class)
-	void meGivesSessionEndedWhenTheUserIsDeleted(CapturedOutput output) {
+	void meGivesStatus401WithoutABodyWhenTheUserIsDeleted() {
 		UserDocument mallory = UserFixture.aUser("mallory", "Mallory-Password-1").storeIn(tenantRunner, documents);
 		MvcTestResult login = LoginRequests.logIn(mvc, "mallory", "Mallory-Password-1");
 		assertThat(login).as("the login before the delete").hasStatusOk();
 		String sessionJwt = LoginRequests.sessionJwtOf(login);
-		Document session = mongo.findOne(query(where("userId").is(mallory.id())), Document.class, SESSIONS);
-		assertThat(session).as("the session record of the login").isNotNull();
 		mongo.remove(query(where("_id").is(mallory.id())), UserDocument.class);
 
 		MvcTestResult me = LoginRequests.me(mvc, sessionJwt);
 
-		LoginRequests.assertProblem(me, HttpStatus.UNAUTHORIZED, "session-ended");
-		assertThat(output.getOut().lines()).as("the log lines of the code").filteredOn(line -> line.contains(
-				"session-ended")).singleElement().asString().contains(mallory.id()).contains(session.getString("_id"))
-				.doesNotContain(sessionJwt);
+		assertThat(me).hasStatus(HttpStatus.UNAUTHORIZED).headers().hasValue(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+		assertThat(me).bodyText().isEmpty();
 	}
 
 	@Test

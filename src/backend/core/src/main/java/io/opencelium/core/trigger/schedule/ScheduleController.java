@@ -64,8 +64,8 @@ class ScheduleController {
 
 	private static final String LIST_NOT_FOUND_TEXT = "schedule-not-found: no schedule has a key of the list, the"
 			+ " OpenCelium user has no access to the workflow of a schedule of the list, or the workflow is deleted. The"
-			+ " field keys names these keys. This error comes before each other error, except for the field keys and the"
-			+ " form of the body.";
+			+ " field keys names these keys. This error comes before each other error, except for the field keys, the"
+			+ " form of the body and a locked OpenCelium user.";
 
 	private static final String LIST_ACCESS_DENIED_TEXT = "access-denied: the OpenCelium user has an access level below"
 			+ " edit on the workflow of a schedule of the list. The field keys names these schedules. Also for a locked"

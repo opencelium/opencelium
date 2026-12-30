@@ -24,7 +24,14 @@ final class ApiDocsTokens implements OpenApiCustomizer {
 	static final String NO_VALID_TOKEN = "A request without a valid token gets this status code with the header"
 			+ " WWW-Authenticate and no body.";
 
+	private static final String DELETED_USER = " The session JWT of an OpenCelium user who was deleted after its login"
+			+ " gets the same answer.";
+
+	private static final String LOCKED_USER = "access-denied: the OpenCelium user is locked.";
+
 	private static final String UNAUTHORIZED = "401";
+
+	private static final String FORBIDDEN = "403";
 
 	private final List<OpenEndpoint> openEndpoints;
 
@@ -45,7 +52,12 @@ final class ApiDocsTokens implements OpenApiCustomizer {
 				if (operation.getSecurity() == null) {
 					operation.setSecurity(List.of(new SecurityRequirement().addList(tokenOf(path))));
 				}
-				addNoValidToken(operation);
+				boolean withSessionJwt = ApiDocs.SESSION_JWT.equals(tokenOf(path));
+				addAnswer(operation, UNAUTHORIZED, withSessionJwt ? NO_VALID_TOKEN + DELETED_USER : NO_VALID_TOKEN,
+						new ApiResponse().content(new Content()));
+				if (withSessionJwt) {
+					addAnswer(operation, FORBIDDEN, LOCKED_USER, new ApiResponse());
+				}
 			}
 		}));
 	}
@@ -68,19 +80,18 @@ final class ApiDocsTokens implements OpenApiCustomizer {
 		return ApiDocs.SESSION_JWT;
 	}
 
-	/** A declared 401 without a text stays as it is, so that the build check names it. */
-	private static void addNoValidToken(Operation operation) {
+	/** A declared answer without a text stays as it is, so that the build check names it. */
+	private static void addAnswer(Operation operation, String status, String text, ApiResponse undeclared) {
 		if (operation.getResponses() == null) {
 			operation.setResponses(new ApiResponses());
 		}
 		Map<String, ApiResponse> responses = operation.getResponses();
-		ApiResponse declared = responses.get(UNAUTHORIZED);
+		ApiResponse declared = responses.get(status);
 		if (declared == null) {
-			operation.getResponses()
-				.addApiResponse(UNAUTHORIZED, new ApiResponse().description(NO_VALID_TOKEN).content(new Content()));
+			operation.getResponses().addApiResponse(status, undeclared.description(text));
 		}
-		else if (ApiDocs.isWritten(declared.getDescription(), UNAUTHORIZED)) {
-			declared.setDescription(declared.getDescription() + " " + NO_VALID_TOKEN);
+		else if (ApiDocs.isWritten(declared.getDescription(), status)) {
+			declared.setDescription(declared.getDescription() + " " + text);
 		}
 	}
 

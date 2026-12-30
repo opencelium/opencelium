@@ -58,7 +58,7 @@ class RunStopController {
 					schema = @Schema(implementation = RunResponse.class)))
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
 			+ " execute on the workflow of the run, also when the run ended. Also for a tenant admin who is not the owner of"
-			+ " the workflow, and who is locked or lost the role ADMIN after its login.")
+			+ " the workflow, and who lost the role ADMIN after its login.")
 	@ApiResponse(responseCode = "404", description = "run-not-found: no run has the run ID, the OpenCelium user has no"
 			+ " access to the workflow of the run, or the workflow is deleted.")
 	@ApiResponse(responseCode = "409", description = "run-ended: the run ended before the stop, also at its latest start"

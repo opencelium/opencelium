@@ -40,8 +40,8 @@ class GlobalVariableAccessController {
 
 	private static final String STORED_SENDER = " Core reads the sender from the database: a sender that the database"
 			+ " does not hold any more, for example because the OpenCelium user was deleted after its login, gets the"
-			+ " answer to a request without a valid token, the status code 401. An admin that is locked, or that has no"
-			+ " role ADMIN in the database, has only the access level of the owner and the ACL entries.";
+			+ " answer to a request without a valid token, the status code 401. An admin that has no"
+			+ " role ADMIN in the database has only the access level of the owner and the ACL entries.";
 
 	private final ShareService shares;
 

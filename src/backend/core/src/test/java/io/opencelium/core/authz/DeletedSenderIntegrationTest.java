@@ -42,13 +42,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
  * A session JWT stays valid until it expires, also after the delete of its OpenCelium user. In the self-host mode, a
- * deleted sender with a valid session JWT gets the status code 401 at each request that keeps data for the sender, and
- * core keeps nothing: the upload and the make of an invoker, the make of a connector, the set of its icon, the start of
- * a TOTP setup, and the delete of an OpenCelium user. The removal of its icon has the same rule as the set, so it also
- * gets 401. The response has the header {@code WWW-Authenticate} and no body, as for a request without a valid token;
- * the TOTP setup gives the problem {@code session-ended}. A sender whose user document has the delete mark, because its
- * delete did not reach its end, gets the same response as a deleted sender. A request without such a rule, for example
- * the list of the invokers, still accepts the session JWT.
+ * deleted sender with a valid session JWT gets the status code 401 at each request, and core keeps nothing. The response
+ * has the header {@code WWW-Authenticate} and no body, as for a request without a valid token. A sender whose user
+ * document has the delete mark, because its delete did not reach its end, gets the same response as a deleted sender.
  * <p>
  * Each case logs in its own new OpenCelium users. Then the default admin deletes the sender of the case through the
  * endpoint, or the test puts the delete mark on its user document, as the first write of a delete does.
@@ -64,8 +60,6 @@ class DeletedSenderIntegrationTest {
 	private static final String ICONS = "icons";
 
 	private static final String TENANT_SECRETS = "tenant_secrets";
-
-	private static final String SESSION_ENDED = "session-ended";
 
 	/** The field of the user document with the delete mark: the user ID of the sender of the delete. */
 	private static final String STORED_DELETE_MARK = "deleteMark";
@@ -177,26 +171,26 @@ class DeletedSenderIntegrationTest {
 	}
 
 	@Test
-	void startOfATotpSetupGivesStatus401SessionEndedAndKeepsNoSecretWhenTheSenderIsDeleted() {
+	void startOfATotpSetupGivesStatus401WithoutABodyAndKeepsNoSecretWhenTheSenderIsDeleted() {
 		LoggedInUser sender = logInANewMember();
 		deleteAsTheDefaultAdmin(sender);
 		Set<String> secretsBefore = secretIds();
 
 		MvcTestResult setup = LoginRequests.totpSetup(mvc, sender.sessionJwt());
 
-		LoginRequests.assertProblem(setup, HttpStatus.UNAUTHORIZED, SESSION_ENDED);
+		assertDeletedSenderAnswer(setup);
 		assertThat(secretIds()).as("the secrets of the tenant").isEqualTo(secretsBefore);
 	}
 
 	@Test
-	void startOfATotpSetupGivesStatus401SessionEndedAndKeepsNoSecretWhenTheSenderHasTheDeleteMark() {
+	void startOfATotpSetupGivesStatus401WithoutABodyAndKeepsNoSecretWhenTheSenderHasTheDeleteMark() {
 		LoggedInUser sender = logInANewMember();
 		putTheDeleteMarkOn(sender);
 		Set<String> secretsBefore = secretIds();
 
 		MvcTestResult setup = LoginRequests.totpSetup(mvc, sender.sessionJwt());
 
-		LoginRequests.assertProblem(setup, HttpStatus.UNAUTHORIZED, SESSION_ENDED);
+		assertDeletedSenderAnswer(setup);
 		assertThat(secretIds()).as("the secrets of the tenant").isEqualTo(secretsBefore);
 	}
 
@@ -216,13 +210,13 @@ class DeletedSenderIntegrationTest {
 	}
 
 	@Test
-	void listOfTheInvokersGivesStatus200WhenTheSenderIsDeleted() {
+	void listOfTheInvokersGivesStatus401WithoutABodyWhenTheSenderIsDeleted() {
 		LoggedInUser sender = logInANewMember();
 		deleteAsTheDefaultAdmin(sender);
 
 		MvcTestResult list = InvokerRequests.list(mvc, sender.sessionJwt());
 
-		assertThat(list).as("the list of the invokers of the deleted sender").hasStatusOk();
+		assertDeletedSenderAnswer(list);
 	}
 
 	private LoggedInUser logInANewMember() {

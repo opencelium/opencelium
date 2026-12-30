@@ -599,8 +599,8 @@ class UserChangeIntegrationTest {
 		LoggedInUser admin = logInANewAdmin();
 		Account user = storeAccount("dex", newEmail(), Roles.MEMBER);
 		UserDocument before = storedUser(user);
-		changeStoredUser(admin, new Update().set(STORED_LOCKED, true));
 		assertSessionJwtHoldsTheAdminRole(admin);
+		changeStoredUser(admin, new Update().set(STORED_LOCKED, true));
 
 		MvcTestResult change = change(admin, user, fields(ROLES, List.of(Roles.ADMIN), LOCKED, true));
 

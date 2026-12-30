@@ -363,8 +363,8 @@ class TotpResetIntegrationTest {
 		LoggedInUser admin = logInANewAdmin();
 		TotpUser user = storeUserWithTotpOn("pia");
 		UserDocument.Totp before = storedUser(user.id()).totp();
-		changeStoredUser(admin, new Update().set(STORED_LOCKED, true));
 		assertSessionJwtHoldsTheAdminRole(admin);
+		changeStoredUser(admin, new Update().set(STORED_LOCKED, true));
 
 		MvcTestResult reset = reset(admin, user.id());
 

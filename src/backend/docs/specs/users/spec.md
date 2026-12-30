@@ -26,7 +26,7 @@ These terms apply in this specification:
 - An OpenCelium user **without a role** logs in and changes its own account. It uses only the resources that it owns and the resources that an ACL entry gives to it.
 - A role is not an access level. An access level gives a permission on 1 resource (decision 41).
 - The **last admin** rule: the tenant always keeps 1 unlocked OpenCelium user with the role `ADMIN`, also when 2 changes come at the same time.
-- For each request of an admin in this feature, core reads the sender from the database. A deleted sender gets the status code 401. A locked sender or a sender without `ADMIN` gets 403. Thus a lock and a removed role `ADMIN` apply to these requests before the next refresh. Core reads the sender again directly before it keeps a new OpenCelium user or a change. These requests and the settings requests (settings-and-secrets spec) are exceptions to US-05 rule 2. The changes, the deletes and the ACL entries of a resource are also exceptions (invokers-access spec, connectors-access spec, workflows-access spec). The same applies to a connector test and a change of an icon (connectors-test spec, icons spec).
+- For each request of an admin in this feature, core reads the sender from the database. A deleted sender gets the status code 401. A locked sender or a sender without `ADMIN` gets 403. Thus a removed role `ADMIN` applies to these requests before the next refresh. Core reads the sender again directly before it keeps a new OpenCelium user or a change. These requests and the settings requests (settings-and-secrets spec) are exceptions to US-05 rule 2. The changes, the deletes and the ACL entries of a resource are also exceptions (invokers-access spec, connectors-access spec, workflows-access spec). The same applies to a connector test and a change of an icon (connectors-test spec, icons spec).
 - When core **ends each session** of an OpenCelium user, it also ends each local login of that OpenCelium user that waits for a TOTP code. This rule also applies when core ends each session except the session of the request.
 - A username or an email is **in use** when another OpenCelium user has it as a username or as an email. The comparison of 2 usernames is case-sensitive, and each comparison with an email is not.
 - A **username** has 1 to 100 characters, and no whitespace or control character.
@@ -54,7 +54,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
   1. The default role is `MEMBER`.
   2. A username or an email in use gets the status code 409.
 - **US-05** Given an OpenCelium user, when an admin changes its email, roles or lock state, then core must keep the change. These rules apply:
-  1. A lock ends each session of the user.
+  1. A lock ends each session of the user. Core refuses each request with a session JWT of the locked user, with the status code 403.
   2. A changed role applies at the next refresh.
   3. The last admin rule applies.
 - **US-06** Given a local OpenCelium user, when an admin resets its password, then core must return a generated password 1 time. The reset ends each session of the user.

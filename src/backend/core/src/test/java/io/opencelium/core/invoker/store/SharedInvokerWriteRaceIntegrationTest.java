@@ -226,11 +226,10 @@ class SharedInvokerWriteRaceIntegrationTest {
 		String key = InvokerChanges.uploadExample(mvc, owner);
 		assertShared(owner, key, editor, "edit");
 		InvokerChanges.Read read = InvokerChanges.read(mvc, sender, key);
-		Runnable lock = lockOf(sender);
 		AtomicBoolean done = new AtomicBoolean();
 		willAnswer(invocation -> {
 			if (done.compareAndSet(false, true)) {
-				lock.run();
+				changeLock(sender, true);
 			}
 			return invocation.callRealMethod();
 		}).given(repository).findWithAccessByKey(anyString(), anyString());
@@ -240,6 +239,7 @@ class SharedInvokerWriteRaceIntegrationTest {
 
 		assertThat(done).as("the lock ran").isTrue();
 		LoginRequests.assertProblem(change, HttpStatus.FORBIDDEN, "access-denied");
+		changeLock(sender, false);
 		InvokerChanges.assertUnchanged(mvc, owner, key, read);
 	}
 
@@ -250,11 +250,10 @@ class SharedInvokerWriteRaceIntegrationTest {
 		LoggedInUser owner = logInANewUser();
 		String key = InvokerChanges.uploadExample(mvc, owner);
 		InvokerChanges.Read read = InvokerChanges.read(mvc, owner, key);
-		Runnable lock = lockOf(owner);
 		AtomicBoolean done = new AtomicBoolean();
 		willAnswer(invocation -> {
 			if (done.compareAndSet(false, true)) {
-				lock.run();
+				changeLock(owner, true);
 			}
 			return invocation.callRealMethod();
 		}).given(repository).findOfOwnerByNameKey(anyString(), anyString());
@@ -264,6 +263,7 @@ class SharedInvokerWriteRaceIntegrationTest {
 
 		assertThat(done).as("the lock ran").isTrue();
 		LoginRequests.assertProblem(upload, HttpStatus.FORBIDDEN, "access-denied");
+		changeLock(owner, false);
 		InvokerChanges.assertUnchanged(mvc, owner, key, read);
 	}
 
@@ -307,12 +307,12 @@ class SharedInvokerWriteRaceIntegrationTest {
 			.as("the stored documents of the invoker").isEqualTo(1L);
 	}
 
-	/** The default admin locks the user. It runs on another thread, so that the login of the request stays as it is. */
-	private Runnable lockOf(LoggedInUser user) {
-		String defaultAdmin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
-		return () -> CompletableFuture
-			.runAsync(() -> assertThat(UserRequests.change(mvc, defaultAdmin, user.userId(), "{\"locked\": true}"))
-				.as("the lock of the sender").hasStatusOk())
+	/** The change runs on another thread, so that the login of the request stays as it is. */
+	private void changeLock(LoggedInUser user, boolean locked) {
+		CompletableFuture
+			.runAsync(() -> assertThat(UserRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+					user.userId(), "{\"locked\": " + locked + "}"))
+				.as("the change of the lock").hasStatusOk())
 			.join();
 	}
 

@@ -47,7 +47,8 @@ final class TotpController {
 	@ApiResponse(responseCode = "200", description = "The new TOTP secret. The response has the header Cache-Control:"
 			+ " no-store.", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = TotpSetupResponse.class)))
-	@ApiResponse(responseCode = "401", description = "session-ended: the OpenCelium user does not exist any more.")
+	@ApiResponse(responseCode = "401", description = "session-ended: somebody deleted the OpenCelium user during the"
+			+ " request.")
 	@ApiResponse(responseCode = "409", description = "totp-not-available: the OpenCelium user cannot have TOTP, for"
 			+ " example a user with an OIDC link, a user without a password in core, or each user in the cloud mode."
 			+ " totp-on: the OpenCelium user has TOTP on.")
@@ -70,7 +71,8 @@ final class TotpController {
 	@ApiResponse(responseCode = "400", description = "invalid-totp-code: the TOTP code is not a code of the TOTP secret"
 			+ " of the setup. bad-request: the body is not JSON, has more than " + AuthError.MAX_BODY_BYTES
 			+ " bytes, or has no TOTP code of at most " + AuthError.MAX_LENGTH + " characters.")
-	@ApiResponse(responseCode = "401", description = "session-ended: the OpenCelium user does not exist any more.")
+	@ApiResponse(responseCode = "401", description = "session-ended: somebody deleted the OpenCelium user during the"
+			+ " request.")
 	@ApiResponse(responseCode = "409", description = "no-totp-setup: the OpenCelium user has no setup to confirm.")
 	ResponseEntity<?> confirm(@AuthenticationPrincipal UserPrincipal principal,
 			@Valid @RequestBody TotpConfirmRequest request) {
@@ -123,7 +125,8 @@ final class TotpController {
 			+ " or core accepted the code before. TOTP stays on. bad-request: the body is not JSON, has more than "
 			+ AuthError.MAX_BODY_BYTES + " bytes, or has no password or no code of at most " + AuthError.MAX_LENGTH
 			+ " characters.")
-	@ApiResponse(responseCode = "401", description = "session-ended: the OpenCelium user does not exist any more.")
+	@ApiResponse(responseCode = "401", description = "session-ended: somebody deleted the OpenCelium user during the"
+			+ " request.")
 	@ApiResponse(responseCode = "409", description = "totp-off: the OpenCelium user has no TOTP on.")
 	@ApiResponse(responseCode = "429", description = "totp-blocked: too many wrong codes came. Core compares no code"
 			+ " for a while, also a correct one.")

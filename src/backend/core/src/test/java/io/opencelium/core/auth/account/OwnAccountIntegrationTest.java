@@ -17,6 +17,7 @@ import com.mongodb.client.model.Filters;
 import com.mongodb.client.result.DeleteResult;
 import com.mongodb.client.result.UpdateResult;
 import org.bson.Document;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,6 +34,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -52,6 +54,7 @@ import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.StepBeforeTheBody;
 import io.opencelium.core.testsupport.TenantTasks;
 import io.opencelium.core.testsupport.UserRequests;
 import io.opencelium.core.testsupport.fixture.SessionJwtFixture;
@@ -92,11 +95,11 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * <b>The refusals of the 2 changes.</b> A wrong current password gets 400 {@code invalid-credentials}, not 401, because
  * a 401 means a session JWT that is not valid. A body that is not JSON, that lacks a field, or that has a current
  * password or a new password longer than 256 characters gets 400 {@code bad-request}; the email has no such limit. Each
- * change needs no role: a local user without a role changes its own password and its own email. A user that does not
- * exist any more gets 401 {@code session-ended}, a locked user gets 403 {@code user-locked}, and a user with an LDAP
- * link or an OIDC link gets 409 {@code not-local-user}, also when it has a password hash. A request without a session
- * JWT gets 401 without a body. A refused change changes nothing: the user document stays, the old password still logs
- * in, and no session ends. No log line shows the current password, the new password or the new email.
+ * change needs no role: a local user without a role changes its own password and its own email. A user with an LDAP
+ * link or an OIDC link gets 409 {@code not-local-user}, also when it has a password hash. A locked user gets 403
+ * {@code access-denied}. A user that does not exist any more and a request without a session JWT get 401 without a
+ * body. A refused change changes nothing: the user document stays, the old password still logs in, and no session ends.
+ * No log line shows the current password, the new password or the new email.
  * <p>
  * Each case starts with the default admin as the only OpenCelium user, and stores and logs in its own OpenCelium users.
  * The clock of the application is the real clock, so the TOTP code of a confirmation is the code of the real time. A
@@ -105,6 +108,7 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
+@Import(StepBeforeTheBody.class)
 @ExtendWith(OutputCaptureExtension.class)
 class OwnAccountIntegrationTest {
 
@@ -132,6 +136,8 @@ class OwnAccountIntegrationTest {
 	private static final String SESSION_ENDED = "session-ended";
 
 	private static final String USER_LOCKED = "user-locked";
+
+	private static final String ACCESS_DENIED = "access-denied";
 
 	private static final String NOT_LOCAL_USER = "not-local-user";
 
@@ -178,7 +184,15 @@ class OwnAccountIntegrationTest {
 	TenantDocuments documents;
 
 	@Autowired
+	StepBeforeTheBody lateBody;
+
+	@Autowired
 	TokenSignature signature;
+
+	@AfterEach
+	void removeTheStep() {
+		lateBody.clear();
+	}
 
 	@BeforeEach
 	void keepOnlyTheDefaultAdmin() {
@@ -712,7 +726,7 @@ class OwnAccountIntegrationTest {
 
 	@ParameterizedTest
 	@EnumSource(OwnChange.class)
-	void changeGivesStatus401SessionEndedAndMakesNoUserWhenTheUserWasDeletedAfterItsLogin(OwnChange change) {
+	void changeGivesStatus401WithoutABodyAndMakesNoUserWhenTheUserWasDeletedAfterItsLogin(OwnChange change) {
 		Account user = storeAccount("tom", Roles.MEMBER);
 		String sessionJwt = sessionJwtOf(logInWithTokens(user));
 		DeleteResult deleted = mongo.remove(new Query(where("_id").is(user.id())), UserDocument.class);
@@ -720,7 +734,7 @@ class OwnAccountIntegrationTest {
 
 		MvcTestResult response = send(change, sessionJwt, change.bodyWith(user.password()));
 
-		LoginRequests.assertProblem(response, HttpStatus.UNAUTHORIZED, SESSION_ENDED);
+		assertThat(response).hasStatus(HttpStatus.UNAUTHORIZED).bodyText().isEmpty();
 		assertThat(mongo.findById(user.id(), UserDocument.class)).as("the user document of the deleted user").isNull();
 	}
 
@@ -751,7 +765,7 @@ class OwnAccountIntegrationTest {
 
 	@ParameterizedTest
 	@EnumSource(OwnChange.class)
-	void changeGivesStatus403UserLockedAndChangesNothingWhenTheUserIsLockedAfterItsLogin(OwnChange change) {
+	void changeGivesStatus403AccessDeniedAndChangesNothingWhenTheUserIsLockedAfterItsLogin(OwnChange change) {
 		Account user = storeAccount("val", Roles.MEMBER);
 		String sessionJwt = sessionJwtOf(logInWithTokens(user));
 		lock(user.id());
@@ -759,8 +773,36 @@ class OwnAccountIntegrationTest {
 
 		MvcTestResult response = send(change, sessionJwt, change.bodyWith(user.password()));
 
-		LoginRequests.assertProblem(response, HttpStatus.FORBIDDEN, USER_LOCKED);
+		LoginRequests.assertProblem(response, HttpStatus.FORBIDDEN, ACCESS_DENIED);
 		assertThat(storedUser(user.id())).as("the stored user").isEqualTo(before);
+	}
+
+	@ParameterizedTest
+	@EnumSource(OwnChange.class)
+	void changeGivesStatus403UserLockedAndChangesNothingWhenTheUserIsLockedWhileTheBodyArrives(OwnChange change) {
+		Account user = storeAccount("vera", Roles.MEMBER);
+		String sessionJwt = sessionJwtOf(logInWithTokens(user));
+		UserDocument before = storedUser(user.id());
+		lateBody.set(() -> lock(user.id()));
+
+		MvcTestResult response = send(change, sessionJwt, change.bodyWith(user.password()));
+
+		LoginRequests.assertProblem(response, HttpStatus.FORBIDDEN, USER_LOCKED);
+		assertThat(storedUser(user.id()).passwordHash()).as("the password hash").isEqualTo(before.passwordHash());
+		assertThat(storedUser(user.id()).email()).as("the email").isEqualTo(before.email());
+	}
+
+	@ParameterizedTest
+	@EnumSource(OwnChange.class)
+	void changeGivesStatus401SessionEndedAndMakesNoUserWhenTheUserIsDeletedWhileTheBodyArrives(OwnChange change) {
+		Account user = storeAccount("theo", Roles.MEMBER);
+		String sessionJwt = sessionJwtOf(logInWithTokens(user));
+		lateBody.set(() -> mongo.remove(new Query(where("_id").is(user.id())), UserDocument.class));
+
+		MvcTestResult response = send(change, sessionJwt, change.bodyWith(user.password()));
+
+		LoginRequests.assertProblem(response, HttpStatus.UNAUTHORIZED, SESSION_ENDED);
+		assertThat(mongo.findById(user.id(), UserDocument.class)).as("the user document of the deleted user").isNull();
 	}
 
 	@ParameterizedTest

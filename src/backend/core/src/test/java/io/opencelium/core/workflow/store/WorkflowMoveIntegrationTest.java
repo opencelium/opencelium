@@ -164,9 +164,8 @@ class WorkflowMoveIntegrationTest {
 			.isEqualTo(Map.of(key, username));
 	}
 
-	/** Core accepts the session JWT of a deleted OpenCelium user until it expires. */
 	@Test
-	void readGivesWorkflowNotFoundToTheDeletedOwnerWhenItsWorkflowMovedToTheNewOwner() {
+	void readGivesStatus401WithoutABodyToTheDeletedOwnerWhenItsWorkflowMovedToTheNewOwner() {
 		LoggedInUser admin = anAdmin();
 		LoggedInUser ben = aMember();
 		String key = make(ben, named("Sync tickets"));
@@ -174,7 +173,7 @@ class WorkflowMoveIntegrationTest {
 
 		MvcTestResult read = WorkflowRequests.read(mvc, ben.sessionJwt(), key);
 
-		LoginRequests.assertProblem(read, HttpStatus.NOT_FOUND, "workflow-not-found");
+		assertThat(read).hasStatus(HttpStatus.UNAUTHORIZED).bodyText().isEmpty();
 	}
 
 	/**

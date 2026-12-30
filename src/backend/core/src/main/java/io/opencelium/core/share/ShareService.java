@@ -59,7 +59,8 @@ public final class ShareService {
 		if (stored.isEmpty()) {
 			return new ShareResult.NotFound();
 		}
-		// After the access: a locked sender without access must get the answer to an unknown key.
+		// For a lock that comes during the request. After the access, so that a sender without access still gets the
+		// answer to an unknown key.
 		access.requireUnlockedSender(sender.userId());
 		Optional<AccessRequest> request = AccessRequest.read(body, resource.levels());
 		if (request.isEmpty()) {

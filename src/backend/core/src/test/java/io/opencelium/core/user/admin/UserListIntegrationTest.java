@@ -257,8 +257,8 @@ class UserListIntegrationTest {
 	@Test
 	void listGivesStatus403AccessDeniedWhenTheStoredSenderIsLockedAfterItsLogin() {
 		LoggedInUser admin = logInANewUser(newUsername("admin"), Roles.ADMIN);
-		changeStoredUser(admin.userId(), new Update().set(STORED_LOCKED, true));
 		assertSessionJwtHoldsTheAdminRole(admin);
+		changeStoredUser(admin.userId(), new Update().set(STORED_LOCKED, true));
 
 		LoginRequests.assertProblem(UserRequests.list(mvc, admin.sessionJwt()), HttpStatus.FORBIDDEN, ACCESS_DENIED);
 	}

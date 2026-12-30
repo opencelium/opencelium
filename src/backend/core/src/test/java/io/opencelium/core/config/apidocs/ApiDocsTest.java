@@ -114,6 +114,25 @@ class ApiDocsTest {
 	}
 
 	@Test
+	void eachEndpointWithASessionJwtNamesTheAnswersToALockedAndToADeletedUser() {
+		List<String> wrong = new ArrayList<>();
+		for (Map.Entry<String, JsonNode> path : document().path("paths").properties()) {
+			for (Map.Entry<String, JsonNode> method : path.getValue().properties()) {
+				JsonNode security = method.getValue().path("security");
+				JsonNode responses = method.getValue().path("responses");
+				boolean named = responses.path("401").path("description").asString().contains("deleted")
+						&& responses.path("403").path("description").asString().contains("access-denied")
+						&& responses.path("403").path("description").asString().contains("is locked");
+				if (!security.isEmpty() && security.get(0).has("sessionJwt") && !named) {
+					wrong.add(method.getKey() + " " + path.getKey());
+				}
+			}
+		}
+
+		assertThat(wrong).as("the endpoints without one of the 2 answers").isEmpty();
+	}
+
+	@Test
 	void theOpenApiDocumentNamesThePermissionRuleOfAnEndpointWithOne() {
 		JsonNode settings = document().path("paths").path("/api/settings").path("get");
 

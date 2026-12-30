@@ -9,8 +9,8 @@ import java.lang.annotation.Target;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
- * Reads only the session JWT, so a locked admin passes until the JWT expires: a change that stays needs
- * {@link StoredTenantAdminOnly}.
+ * Reads only the roles of the session JWT, so an admin that lost the role {@code ADMIN} passes until the JWT expires: a
+ * change that stays needs {@link StoredTenantAdminOnly}.
  */
 @Target({ ElementType.METHOD, ElementType.TYPE })
 @Retention(RetentionPolicy.RUNTIME)

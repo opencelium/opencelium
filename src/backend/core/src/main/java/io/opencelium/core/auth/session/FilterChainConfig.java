@@ -104,8 +104,8 @@ class FilterChainConfig {
 	@Bean
 	@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 	SecurityFilterChain mainSecurityFilterChain(HttpSecurity http, SessionAuthentication tokens,
-			JsonMapper jsonMapper, List<OpenEndpoint> openEndpoints, ObjectProvider<UploadEndpoint> uploadEndpoints)
-			throws Exception {
+			ActiveUserCheck activeUser, JsonMapper jsonMapper, List<OpenEndpoint> openEndpoints,
+			ObjectProvider<UploadEndpoint> uploadEndpoints) throws Exception {
 		RequestMatcher open = RequestMatchers.anyOf(openEndpoints.stream()
 			.map(endpoint -> matcher(endpoint.method(), endpoint.path()))
 			.toArray(RequestMatcher[]::new));
@@ -122,7 +122,7 @@ class FilterChainConfig {
 		JsonMapper problems = problemMapper(jsonMapper);
 		return http
 				.authorizeHttpRequests(requests -> requests.requestMatchers(open).permitAll()
-						.requestMatchers(ERROR_PATH).permitAll().anyRequest().authenticated())
+						.requestMatchers(ERROR_PATH).permitAll().anyRequest().access(activeUser))
 				.addFilterBefore(multipartRefusal(uploadEndpoints, problems), DisableEncodeUrlFilter.class)
 				.addFilterBefore(bodyLimit(open, problems), DisableEncodeUrlFilter.class)
 				.addFilter(bearerTokenFilter)

@@ -54,8 +54,7 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * level of the sender in {@code access}: {@code admin} for the owner and for the tenant admin. It holds no part of the
  * draft. The entries are in the order of the workflow names, not case-sensitive, and then in the order of the usernames
  * of the owners. The entry of a workflow whose owner does not exist any more has {@code null} in {@code owner} and
- * comes last among the entries with the same workflow name. A session JWT is sufficient, also without a role, and also
- * after the delete of its OpenCelium user until it expires.
+ * comes last among the entries with the same workflow name. A session JWT is sufficient, also without a role.
  * <p>
  * No workflow of the tests has an ACL entry. Thus, without the query {@code all=true}, each OpenCelium user gets only
  * its own workflows, also the tenant admin. With it, the tenant admin gets each workflow of the tenant, and another
@@ -235,17 +234,15 @@ class WorkflowListIntegrationTest {
 		assertThat(withoutASession).as("the list without a session JWT").hasStatus(HttpStatus.UNAUTHORIZED);
 	}
 
-	/** The deleted sender owns no workflow, and the tenant has a workflow of another owner. */
 	@Test
-	void listGivesAnEmptyArrayWhenTheSenderWithoutAWorkflowWasDeletedAfterItsLogin() {
-		make(anOwner(), "Sync tickets", null);
+	void listGivesStatus401WithoutABodyWhenTheSenderWasDeletedAfterItsLogin() {
 		LoggedInUser sender = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
 		DeleteResult deleted = mongo.remove(new Query(where("_id").is(sender.userId())), UserDocument.class);
 		assertThat(deleted.getDeletedCount()).as("the deleted user documents").isEqualTo(1);
 
 		MvcTestResult list = WorkflowRequests.list(mvc, sender.sessionJwt());
 
-		assertThat(WorkflowRequests.entriesOf(list)).as("the list of the deleted sender").isEmpty();
+		assertThat(list).as("the list of the deleted sender").hasStatus(HttpStatus.UNAUTHORIZED).bodyText().isEmpty();
 	}
 
 	/**

@@ -19,8 +19,8 @@ import io.opencelium.core.user.UserAccount;
 import io.opencelium.core.user.UserService;
 
 /**
- * The end of a session stops its refresh token, but its session JWT stays valid until it expires: core checks it
- * without a read of the database.
+ * The end of a session stops its refresh token, but its session JWT stays valid until it expires: a request with a
+ * session JWT reads the OpenCelium user, but not the session record.
  */
 @Service
 public final class SessionService {

@@ -25,7 +25,7 @@ These terms apply in this specification:
 - The **refresh token** is a token that core issues with each session JWT. The HTTP client gives it to core to refresh the session. It expires 5 hours after core issues it.
 - A **protected endpoint** is an endpoint of core that needs a valid session JWT. Each endpoint of core is protected, except an endpoint that its feature declares open. In this feature the open endpoints are the endpoints to log in, to refresh a session and to log out.
 - The **current OpenCelium user** is the OpenCelium user of the session JWT of a request.
-- A **locked** OpenCelium user cannot start a session.
+- A **locked** OpenCelium user cannot start a session. Core also refuses each request with its session JWT (users spec).
 - A **core instance** is 1 process of `oc-app.jar`. A cloud installation can have more than 1 core instance.
 - The **HTTP client** is the program that sends a request to core, for example the frontend or a script.
 
@@ -55,7 +55,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
   The data never holds the password hash.
 - **AU-06** Given no valid session JWT, when a request reaches a protected endpoint, then core must give the status code 401. A session JWT is not valid when it is expired or when its signature is not correct. A multipart request that is no upload gets 415 first (invokers spec).
 - **AU-07** Given a session JWT from 1 core instance, when another core instance gets it, then that instance must accept it. A restart of core also does not stop a valid session JWT.
-- **AU-10** Given a deleted OpenCelium user, when a request asks for its data, then core must give the status code 401. The request carries a valid session JWT of that user. The response is the same as the response to a refresh of an ended session (AU-08). Thus the HTTP client logs in again.
+- **AU-10** Given a deleted OpenCelium user, when a request carries its session JWT, then the status code must be 401. The response is the same as the response without a valid session JWT (AU-06). Thus the HTTP client logs in again.
 
 ### The refresh token
 
