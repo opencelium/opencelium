@@ -49,6 +49,17 @@ class StartDataReader {
 				new String(body, charsetOf(call.getContentType()))));
 	}
 
+	/// Empty when the body is above its limit.
+	Optional<byte[]> readBody(HttpServletRequest call) {
+		throw new UnsupportedOperationException();
+	}
+
+	/// `accessKey` is null for a signed call. `signatureHeader` is null when the webhook has no signature.
+	RunStartData startDataOf(HttpServletRequest call, byte[] body, @Nullable String accessKey,
+			@Nullable String signatureHeader) {
+		throw new UnsupportedOperationException();
+	}
+
 	private Optional<byte[]> bodyOf(HttpServletRequest call) {
 		int limit = settings.integer(MAX_BODY_SIZE_MB) * BYTES_PER_MB;
 		if (call.getContentLengthLong() > limit) {

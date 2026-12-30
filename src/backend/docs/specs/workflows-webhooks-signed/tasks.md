@@ -21,7 +21,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The first and the last call get 200 with a run, and the other 2 calls get 404.
 - **Size:** approximately 300 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): change a webhook to signed calls and back
 - **Criteria:** WWS-03, WWS-04, and the third items of WWS-02 and WWS-06
