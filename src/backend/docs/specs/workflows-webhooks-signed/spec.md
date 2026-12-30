@@ -30,7 +30,7 @@ The names are assumptions (assumption). A make of a webhook with signed calls ha
 - `prefix` is the text before the signature. It is optional and has 50 characters or less.
 - `encoding` is `hex` or `base64`. The letters of `hex` can be upper case or lower case.
 
-A webhook with `signed` must have `signature`. With another call form, it can have `signature`. A signature then starts no run, but core removes the header of `signature` from the start data (assumption). Without this rule, a run of a `link-only` webhook can show a signature that is correct again after a change to `signed`.
+A webhook with `signed` must have `signature`. With another call form, it can have `signature`. A signature then starts no run, but core removes the header of `signature` from the start data. Without this rule, a run of a `link-only` webhook can show a signature that is correct again after a change to `signed`.
 
 **The browser** shows a third answer, "Signed call", and a list of systems. The selection fills the 3 fields:
 
