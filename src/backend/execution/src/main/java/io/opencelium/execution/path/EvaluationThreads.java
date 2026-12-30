@@ -134,6 +134,14 @@ public final class EvaluationThreads implements AutoCloseable {
 		return evaluate(limits, reader -> reader.values(path, texts));
 	}
 
+	/**
+	 * 1 type for each path, in the same order, and empty above a limit. The types and not the values, so that no part of
+	 * a large body needs memory after its evaluation.
+	 */
+	public Optional<List<JsonType>> types(List<InvokerPath> paths, ReceivedResponse response, PathLimits limits) {
+		return evaluate(limits, reader -> reader.types(paths, response));
+	}
+
 	public ConditionsResult conditions(List<Response> responses, ReceivedResponse response, PathLimits limits) {
 		if (ResponsePath.conditionsOf(responses, response.statusCode()).isEmpty()) {
 			return new ConditionsResult.DoesNotApply();

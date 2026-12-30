@@ -1,5 +1,7 @@
 package io.opencelium.core.trigger.webhook;
 
+import java.util.List;
+
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -10,15 +12,24 @@ import io.opencelium.core.tenant.TenantDocument;
 // The index is declared here, so that core makes it in the database of each tenant.
 @CompoundIndex(name = "tenantId_workflowKey", def = "{ tenantId: 1, workflowKey: 1 }")
 record WebhookDocument(@Id String id, String tenantId, String workflowKey, String name, boolean enabled, String callForm,
-		String accessKeyHash) implements TenantDocument {
+		List<StoredParameter> parameters, String accessKeyHash) implements TenantDocument {
 
 	static final String COLLECTION = "webhooks";
 
 	static final String ID = "_id";
 
+	/// A stored webhook that is older than the field `parameters` gives `null` for it.
+	WebhookDocument {
+		parameters = parameters == null ? List.of() : List.copyOf(parameters);
+	}
+
 	CallForm readCallForm() {
 		return CallForm.of(callForm)
 			.orElseThrow(() -> new IllegalStateException("A stored webhook has an unknown call form."));
+	}
+
+	List<ExpectedParameter> readParameters() {
+		return parameters.stream().map(StoredParameter::toParameter).toList();
 	}
 
 	/// Without the name and the hash: a log line can show the text of a record.
@@ -26,6 +37,23 @@ record WebhookDocument(@Id String id, String tenantId, String workflowKey, Strin
 	public String toString() {
 		return "WebhookDocument[id=" + id + ", tenantId=" + tenantId + ", workflowKey=" + workflowKey + ", enabled="
 				+ enabled + ", callForm=" + callForm + "]";
+	}
+
+	record StoredParameter(String in, String path, String type, boolean required) {
+
+		static StoredParameter of(ExpectedParameter parameter) {
+			return new StoredParameter(parameter.in().text(), parameter.path(), parameter.type().text(),
+					parameter.required());
+		}
+
+		ExpectedParameter toParameter() {
+			ParameterPlace place = ParameterPlace.of(in)
+				.orElseThrow(() -> new IllegalStateException("A stored webhook has a parameter in an unknown place."));
+			ParameterType ofTheValue = ParameterType.of(type)
+				.orElseThrow(() -> new IllegalStateException("A stored webhook has a parameter of an unknown type."));
+			return new ExpectedParameter(place, path, ofTheValue, required);
+		}
+
 	}
 
 }

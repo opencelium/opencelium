@@ -431,6 +431,8 @@ class EvaluationThreadsTest {
 				operation("values",
 						threads -> threads.values(TITLE, List.of(new JsonText("{\"title\":\"Router\"}")), LIMITS),
 						List.of(new Found("Router"))),
+				operation("types", threads -> threads.types(List.of(TITLE), router, LIMITS),
+						Optional.of(List.of(JsonType.TEXT))),
 				operation("errorConditionApplies with a value",
 						threads -> threads.errorConditionApplies(responses(ERROR_EXISTS), lockedResponse(), deadline()),
 						true),

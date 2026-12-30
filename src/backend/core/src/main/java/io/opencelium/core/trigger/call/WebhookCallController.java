@@ -22,7 +22,9 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.HandlerMapping;
 
+import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
+import io.opencelium.core.config.ApiProblem;
 import io.opencelium.core.trigger.webhook.AccessKeyPlace;
 
 /// No method has the access key, a header or the body as an argument: Spring writes each argument to the log.
@@ -57,6 +59,11 @@ class WebhookCallController {
 	private static final String TOO_LARGE = "body-too-large: the body is larger than the limit of the installation setting "
 			+ StartDataReader.MAX_BODY_SIZE_MB + ". Core did not keep a run record.";
 
+	private static final String INCORRECT = "parameters-incorrect: the call does not have an expected parameter of the"
+			+ " webhook that is required, or the value of an expected parameter has an incorrect type. The field errors names"
+			+ " each such parameter, but no value. Also for a body that is above a limit for a path of a run, when the webhook"
+			+ " has an expected parameter for the body. Core did not keep a run record.";
+
 	private static final String MULTIPART = "unsupported-media-type: the body is a multipart body.";
 
 	private static final String SKIPPED = "run-skipped: another run of the workflow waits or is open, and the last saved"
@@ -90,6 +97,8 @@ class WebhookCallController {
 	@ApiResponse(responseCode = "200", description = STARTED,
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = CallResponse.class)))
+	@ApiResponse(responseCode = "400", description = INCORRECT, content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
+			schema = @Schema(allOf = { ApiProblem.class, CallErrors.class })))
 	@ApiResponse(responseCode = "404", description = NOT_FOUND)
 	@ApiResponse(responseCode = "409", description = SKIPPED)
 	@ApiResponse(responseCode = "413", description = TOO_LARGE)
@@ -112,6 +121,8 @@ class WebhookCallController {
 	@ApiResponse(responseCode = "200", description = STARTED,
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = CallResponse.class)))
+	@ApiResponse(responseCode = "400", description = INCORRECT, content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
+			schema = @Schema(allOf = { ApiProblem.class, CallErrors.class })))
 	@ApiResponse(responseCode = "404", description = NOT_FOUND)
 	@ApiResponse(responseCode = "409", description = SKIPPED)
 	@ApiResponse(responseCode = "413", description = TOO_LARGE)
@@ -132,6 +143,8 @@ class WebhookCallController {
 					ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(new CallResponse(started.run()));
 				case CallResult.NotFound _ -> CallError.WEBHOOK_NOT_FOUND.response();
 				case CallResult.BodyTooLarge _ -> CallError.BODY_TOO_LARGE.response();
+				case CallResult.ParametersIncorrect incorrect ->
+					CallError.PARAMETERS_INCORRECT.responseWithErrors(incorrect.errors());
 				case CallResult.Skipped _ -> CallError.RUN_SKIPPED.response();
 				case CallResult.QueueFull _ -> CallError.TOO_MANY_WAITING.response();
 				case CallResult.Failed _ -> CallError.START_FAILED.response();

@@ -34,7 +34,7 @@ public class CalledWebhookService {
 			.filter(stored -> new AccessKey(accessKey).hasHash(stored.accessKeyHash()))
 			.filter(WebhookDocument::enabled)
 			.filter(stored -> stored.readCallForm().permits(place))
-			.map(stored -> new CalledWebhook(stored.id(), stored.workflowKey(), stored.name()));
+			.map(stored -> new CalledWebhook(stored.id(), stored.workflowKey(), stored.name(), stored.readParameters()));
 	}
 
 	/// The record of the tenant comes last: a crash between the 2 writes must leave no webhook whose tenant a call cannot

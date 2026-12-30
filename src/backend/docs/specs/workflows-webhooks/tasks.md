@@ -15,18 +15,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WWH-08, WWH-07 for the body limit. **Status:** done
 
 ## Task 4: feat(core): refuse a call without its expected parameters
-- **Criteria:** WWH-09
-- **Read:** plan: Interfaces and contracts (the check of the expected parameters), Test strategy, Risks; execution-data spec; architecture: 6.9, decisions 19, 37, 43, 69
-- **Function:** An OpenCelium user gives a webhook its expected parameters. An incorrect call gets a response that names each incorrect parameter, and starts no run.
-- **Tests:** `ParameterFieldsTest`, `ParameterCheckTest` (unit); `WebhookParametersIntegrationTest`, `WebhookParameterLimitsIntegrationTest` (full application)
-- **Hand test:**
-  1. Make a webhook that must have the number `$.ticket.id` in its body.
-  2. Send a call with the number, then without it, and then with a text.
-  3. Send a call with the number and 1 more field.
-  4. The first and the last call give 200. The other calls give 400, and `errors` names `body.$.ticket.id`.
-- **Size:** approximately 350 lines
-- **Depends on:** task 3
-- **Status:** open
+- **Criteria:** WWH-09. **Status:** done
 
 ## Task 5: feat(core): change and delete webhooks
 - **Criteria:** WWH-02, WWH-03
