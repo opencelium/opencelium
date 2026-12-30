@@ -204,6 +204,11 @@ public final class TenantDocuments {
 		});
 	}
 
+	public <T extends TenantDocument> void forEachValue(Class<T> type, String field, Set<String> values, Sort sort,
+			int most, BiConsumer<String, List<T>> action, Consumer<String> damaged, String... fields) {
+		throw new UnsupportedOperationException();
+	}
+
 	/** Without a field name, a read has no projection, and the database gives each whole document. */
 	private static Query shapeOf(Sort sort, String... fields) {
 		Objects.requireNonNull(sort, "sort");

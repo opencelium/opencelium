@@ -337,6 +337,25 @@ class TenantDocumentsTest {
 					entry("$name", List.of(withoutTheOtherFields(other))), entry("of-the-other-tenant", List.of()));
 	}
 
+	@Test
+	void forEachValueLeavesOutADamagedDocumentAndGivesItsId() {
+		TestDocument damaged = mongo.insert(new TestDocument(null, OWN, "x", 1));
+		damage(new Document("$set", new Document(TestDocument.NUMBER, MARKER)));
+		TestDocument readable = mongo.insert(new TestDocument(null, OWN, "x", 2));
+		Map<String, List<TestDocument>> found = new HashMap<>();
+		List<String> notReadable = new ArrayList<>();
+
+		asSelfHost(() -> {
+			documents.forEachValue(TestDocument.class, TestDocument.NAME, Set.of("x"), Sort.by(TestDocument.NUMBER), 2,
+					found::put, notReadable::add, TestDocument.NUMBER);
+			return null;
+		});
+
+		assertThat(found).as("the documents of each value")
+			.containsOnly(entry("x", List.of(withoutTheOtherFields(readable))));
+		assertThat(notReadable).as("the IDs of the damaged documents").containsExactly(damaged.id());
+	}
+
 	private static TestDocument withoutTheOtherFields(TestDocument document) {
 		return new TestDocument(document.id(), null, null, document.number());
 	}

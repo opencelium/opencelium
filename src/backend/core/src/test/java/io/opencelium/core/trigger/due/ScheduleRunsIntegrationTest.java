@@ -6,7 +6,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.bson.Document;
 import org.jspecify.annotations.Nullable;
@@ -14,13 +16,17 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -35,7 +41,6 @@ import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.RunRequests;
-import io.opencelium.core.testsupport.ScheduleRequests;
 import io.opencelium.core.testsupport.StoredRuns;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
 import io.opencelium.core.testsupport.fake.RecordedJobMessages;
@@ -52,6 +57,7 @@ import static org.awaitility.Awaitility.await;
 
 @MongoIntegrationTest
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class ScheduleRunsIntegrationTest {
 
 	private static final Instant NOW = Instant.parse("2030-01-02T02:00:00Z");
@@ -263,31 +269,54 @@ class ScheduleRunsIntegrationTest {
 			.isEqualTo(admin.read(schedule));
 	}
 
+	static Stream<Named<BiConsumer<MongoTemplate, String>>> damages() {
+		return Stream.of(Named.of("no time of the request", with("{\"$unset\": {\"requestedAt\": 1}}")),
+				Named.of("an unknown state", with("{\"$set\": {\"state\": \"unknown\"}}")),
+				Named.of("a run that waits without a latest start time",
+						with("{\"$set\": {\"state\": \"waiting\"}, \"$unset\": {\"startBefore\": 1, \"turnAt\": 1}}")),
+				Named.of("texts in place of the times", StoredRuns::damageTheTimes));
+	}
+
+	private static BiConsumer<MongoTemplate, String> with(String change) {
+		return (mongo, run) -> assertThat(mongo.getCollection(StoredRuns.COLLECTION)
+			.updateOne(new Document("_id", run), Document.parse(change))
+			.getModifiedCount()).as("the damaged run records").isEqualTo(1L);
+	}
+
 	@ParameterizedTest(name = "{0}")
-	@CsvSource(delimiter = '|', textBlock = """
-			no time of the request | {"$unset": {"requestedAt": ""}}
-			an unknown state       | {"$set": {"state": "unknown"}}
-			""")
-	void changeNamesTheRunAndChangesNothingWhenTheLastRunIsDamaged(String damage, String update) {
+	@MethodSource("damages")
+	void readListAndChangeLeaveOutADamagedRunAndTheLogNamesIt1Time(BiConsumer<MongoTemplate, String> damage,
+			CapturedOutput output) {
+		String workflow = admin.aWorkflowWithARequestTo(external.url());
+		String schedule = admin.aScheduleOf(workflow, "Each minute", EACH_MINUTE);
+		String another = admin.aScheduleOf(workflow, "Third minute", "0 3 * * * *");
+		letEachRequestFail();
+		runAt(workflow, FIRST_TIME);
+		String readable = runAt(workflow, SECOND_TIME);
+		admin.switchTo(false, another);
+		String damaged = runAt(workflow, THIRD_TIME);
+		admin.awaitTheNextTime(schedule, FOURTH_TIME);
+		damage.accept(mongo, damaged);
+
+		assertShows(schedule, lastRun(readable, SECOND_TIME, "failed"), 2);
+		assertThat(admin.list()).as("the list").containsExactly(admin.read(schedule), admin.read(another));
+		assertThat(admin.change(schedule, "{\"name\": \"New name\"}")).as("the response of the change")
+			.containsEntry("name", "New name")
+			.isEqualTo(admin.read(schedule));
+
+		assertThat(output.getAll().lines().filter(line -> line.contains(damaged) && line.contains("damaged")))
+			.as("the lines of the application log with the damaged run")
+			.hasSize(1);
+	}
+
+	@Test
+	void readShowsNoRunWhenTheOnlyRunIsDamaged() {
 		String workflow = admin.aWorkflowWithARequestTo(external.url());
 		String schedule = admin.aScheduleOf(workflow, "Each minute", EACH_MINUTE);
 		letEachRequestFail();
-		String run = runAt(workflow, FIRST_TIME);
-		admin.awaitTheNextTime(schedule, SECOND_TIME);
-		Document before = storedSchedule(schedule);
-		mongo.getCollection(StoredRuns.COLLECTION).updateOne(new Document("_id", run), Document.parse(update));
+		StoredRuns.damageTheTimes(mongo, runAt(workflow, FIRST_TIME));
 
-		assertThat(ScheduleRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), schedule,
-				"{\"name\": \"New name\", \"cron\": \"" + EACH_HOUR + "\"}"))
-			.as("the change")
-			.failure()
-			.hasStackTraceContaining("The stored run record " + run + " is damaged");
-
-		assertThat(storedSchedule(schedule)).as("the stored schedule").isEqualTo(before);
-	}
-
-	private Document storedSchedule(String schedule) {
-		return mongo.getCollection("schedules").find(new Document("_id", schedule)).first();
+		assertShowsNoRun(schedule);
 	}
 
 	/// The self-host mode has only 1 tenant, so the test moves the stored run to another one.
