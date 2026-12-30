@@ -108,7 +108,7 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
 | Part | Source |
 |---|---|
 | The nodes and the order of the workflow | The last saved version at the turn of the run |
-| For each connector of the workflow: the URL, the time limit, the TLS certificate check, the effective proxy, the accepted addresses, the public items, the authentication steps and the secrets. Core replaces each reference to a global variable with its value at the turn of the run. For a connector with secret global variables, core gives only the accepted addresses that each of them also has. | The connector, its invoker and the global variables of the tenant |
+| For each connector of the workflow: the URL, the time limit, the TLS certificate check, the effective proxy, the accepted addresses, the public items, the authentication steps, the limits, the refusal rules and the secrets. Core replaces each reference to a global variable with its value at the turn of the run. For a connector with secret global variables, core gives only the accepted addresses that each of them also has. | The connector, its invoker and the global variables of the tenant |
 | For each `operation` node: the pagination and the error conditions | The invoker operation that the node names (decisions 39, 62) |
 | For the `request` nodes: the global proxy and the hosts without a proxy | The proxy settings |
 | The global variables that the workflow reads, each with its value at the turn of the run. A secret global variable also has its addresses. | The global variables of the tenant (decisions 64, 65) |
@@ -675,7 +675,8 @@ The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of 
 | Limit | Set by | Effect at the limit |
 |---|---|---|
 | The rounds of 1 LOOP at the same time (`concurrency`) | The OpenCelium user, in the LOOP | The next round waits. |
-| The requests to 1 external system at the same time | The OpenCelium user, in the connector | The node waits. |
+| The open requests of 1 connector at the same time | The OpenCelium user, in the connector | The node waits. |
+| The requests of 1 connector in a period (`pace`) | The OpenCelium user, in the connector | The node waits. |
 | The requests of 1 run at the same time | The installation admin | The node waits. |
 | The runs of 1 process at the same time | The installation admin, for core. For a worker: an [open decision](#17-open-decisions). | The run has the state `waiting`. |
 | The time limit of a request | The OpenCelium user, in the connector. A node can have its own time limit. | The request fails. |
@@ -687,6 +688,7 @@ The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of 
 - A node first waits for the place of the connector and then for the place of the run. In the other order, the requests to 1 slow system hold the places of the run.
 - A node that waits before a next try has no open request, so it gives its places back. After the wait, it waits for a free place again.
 - The time limit of a request starts when the engine sends it, not in the queue. The report shows the time in the queue.
+- When an external system refuses a request because it gets too many, each request of that connector waits ([spec of the limits of a connector](specs/connectors-limits/spec.md)).
 - A changed limit applies to a new run only.
 - Each process counts only its own requests. With 3 workers, a connector limit of 5 permits 15 requests.
 
