@@ -166,9 +166,9 @@ class WorkflowController {
 
 	@DeleteMapping(PATH + "/{key}")
 	@Operation(summary = "Delete a workflow",
-			description = "Deletes 1 workflow with its schedules. The OpenCelium user needs the access level delete on"
-					+ " the workflow. The request has no header If-Match. The owner can use the workflow name again"
-					+ " after the delete." + ApiDocs.DELETED_SENDER)
+			description = "Deletes 1 workflow with its schedules and its webhooks. Each later call of these webhooks"
+					+ " gets 404. The OpenCelium user needs the access level delete on the workflow. The request has no"
+					+ " header If-Match. The owner can use the workflow name again after the delete." + ApiDocs.DELETED_SENDER)
 	@ApiResponse(responseCode = "204", description = "The workflow is deleted.")
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
 			+ " delete on the workflow." + ApiDocs.INACTIVE_SENDER)

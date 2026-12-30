@@ -16,7 +16,7 @@ import io.opencelium.core.trigger.shared.FieldRules;
 record WebhookFields(@Nullable String workflow, @Nullable String name, boolean enabled, @Nullable CallForm callForm,
 		List<ExpectedParameter> parameters, List<FieldError> errors) {
 
-	private static final String CALL_FORM = "callForm";
+	static final String CALL_FORM = "callForm";
 
 	private static final Set<String> FIELDS = Set.of(FieldRules.WORKFLOW, FieldRules.NAME, FieldRules.ENABLED,
 			CALL_FORM, ParameterFields.PARAMETERS);
@@ -31,17 +31,14 @@ record WebhookFields(@Nullable String workflow, @Nullable String name, boolean e
 		String workflow = FieldRules.text(FieldRules.WORKFLOW, body, errors);
 		String name = FieldRules.name(body, errors);
 		boolean enabled = FieldRules.enabled(body, errors);
-		CallForm callForm = callForm(body, errors);
+		CallForm callForm = body.get(CALL_FORM) == null ? CallForm.LINK_AND_KEY : callForm(body, errors);
 		ParameterFields parameters = ParameterFields.examine(body.get(ParameterFields.PARAMETERS));
 		errors.addAll(parameters.errors());
 		FieldRules.refuseOthers(FIELDS, body, errors);
 		return new WebhookFields(workflow, name, enabled, callForm, parameters.parameters(), errors);
 	}
 
-	private static @Nullable CallForm callForm(Map<String, @Nullable Object> body, List<FieldError> errors) {
-		if (body.get(CALL_FORM) == null) {
-			return CallForm.LINK_AND_KEY;
-		}
+	static @Nullable CallForm callForm(Map<String, @Nullable Object> body, List<FieldError> errors) {
 		String text = FieldRules.text(CALL_FORM, body, errors);
 		if (text == null) {
 			return null;
