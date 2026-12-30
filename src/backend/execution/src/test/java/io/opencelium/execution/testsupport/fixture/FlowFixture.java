@@ -208,4 +208,9 @@ public final class FlowFixture {
 				"The external system gave the status code 404.", rounds);
 	}
 
+	public static ReportedError statusCode503(String alias) {
+		return new ReportedError(alias, "/draft/nodes/" + alias, "status-code", null, null, 503, null,
+				"The external system gave the status code 503.");
+	}
+
 }

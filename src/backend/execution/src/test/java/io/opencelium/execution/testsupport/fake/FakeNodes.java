@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import io.opencelium.execution.engine.flow.NodeExecution;
@@ -20,7 +21,7 @@ public final class FakeNodes implements NodeExecution {
 
 	private final RecordedReports reports;
 
-	private final Map<String, Supplier<NodeOutcome>> outcomes = new HashMap<>();
+	private final Map<String, Function<RunWait, NodeOutcome>> outcomes = new HashMap<>();
 
 	private final Map<String, List<String>> stepsBefore = new ConcurrentHashMap<>();
 
@@ -31,8 +32,16 @@ public final class FakeNodes implements NodeExecution {
 
 	/** @param outcome gives the outcome of the node, or fails as a defect of the engine does */
 	public FakeNodes with(String alias, Supplier<NodeOutcome> outcome) {
+		return withAWait(alias, _ -> outcome.get());
+	}
+
+	public FakeNodes withAWait(String alias, Function<RunWait, NodeOutcome> outcome) {
 		outcomes.put(alias, outcome);
 		return this;
+	}
+
+	public FakeNodes withAWait(String alias, List<Integer> rounds, Function<RunWait, NodeOutcome> outcome) {
+		return withAWait(keyOf(alias, rounds), outcome);
 	}
 
 	/** @return the point that holds the node open; after it, the node is done with the status code 200 */
@@ -65,18 +74,14 @@ public final class FakeNodes implements NodeExecution {
 		return hold(keyOf(alias, rounds), outcome);
 	}
 
-	public NodeOutcome execute(String alias, List<Integer> rounds) {
+	@Override
+	public NodeOutcome execute(String alias, List<Integer> rounds, RunWait wait) {
 		String key = keyOf(alias, rounds);
 		if (stepsBefore.put(key, reports.steps()) != null) {
 			throw new AssertionError("The flow executed the node " + key + " 2 times.");
 		}
-		Supplier<NodeOutcome> ofEachRound = outcomes.getOrDefault(alias, () -> new NodeOutcome.Done(200));
-		return outcomes.getOrDefault(key, ofEachRound).get();
-	}
-
-	@Override
-	public NodeOutcome execute(String alias, List<Integer> rounds, RunWait wait) {
-		return execute(alias, rounds);
+		Function<RunWait, NodeOutcome> ofEachRound = outcomes.getOrDefault(alias, _ -> new NodeOutcome.Done(200));
+		return outcomes.getOrDefault(key, ofEachRound).apply(wait);
 	}
 
 	private static String keyOf(String alias, List<Integer> rounds) {

@@ -1,5 +1,7 @@
 package io.opencelium.execution.engine.flow;
 
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -18,10 +20,12 @@ import org.junit.jupiter.api.Test;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.workflow.OrderEntry;
+import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Loop;
 import io.opencelium.common.workflow.OrderEntry.Parallel;
 import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
+import io.opencelium.execution.testsupport.fake.WaitingNode;
 import io.opencelium.execution.testsupport.fixture.FlowFixture;
 import io.opencelium.execution.testsupport.fixture.StopPoint;
 
@@ -40,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <li>A Parallel is no open node. So the branches of many Parallels cannot wait for each other for all time.</li>
  * <li>A LOOP whose items are a script is an open node only until its list is ready. So the nodes in its rounds get their
  * places.</li>
+ * <li>A node that waits before its next try is no open node. Its next try waits for a free place again.</li>
  * </ul>
  */
 class OpenNodesTest {
@@ -276,6 +281,63 @@ class OpenNodesTest {
 		assertEquals(new FlowEnd(RunEndState.STOPPED, List.of()), flow.end());
 		assertEquals(open, startedOutsideALoop(), "the LOOPs and the nodes that started");
 		assertEquals(List.of(), flow.steps().stream().filter(step -> step.contains("[")).toList(), "the steps in a LOOP");
+	}
+
+	/** The waits are longer than each limit of the test. The IF needs no place, so it can hold its node until all 20 wait. */
+	@Test
+	void walkExecutesAnotherNodeDuringTheWaitsWhen20NodesWaitBeforeTheirNextTry() throws Exception {
+		List<WaitingNode> waiting = aliases(20).stream()
+			.map(alias -> new WaitingNode(alias, Duration.ofSeconds(300)))
+			.toList();
+		List<List<OrderEntry>> branches = new ArrayList<>();
+		for (int number = 0; number < 20; number++) {
+			flow.nodes().withAWait("notify_" + number, waiting.get(number));
+			branches.add(List.of(new Step("notify_" + number)));
+		}
+		branches.add(List.of(new If("if_1", List.of(new Step("getTickets_1")), List.of())));
+		StopPoint condition = flow.conditions().hold("if_1", () -> new ConditionOutcome.Calculated(true));
+		flow.start(List.of(new Parallel("parallel_1", branches)));
+		flow.awaitOpen(condition);
+		waiting.forEach(WaitingNode::awaitTheWait);
+
+		condition.letItGoOn();
+		flow.awaitTheStep("node-ended getTickets_1 done 200");
+
+		assertEquals(List.of(), flow.steps().stream().filter(step -> step.startsWith("node-ended notify_")).toList(),
+				"the ends of the nodes that wait");
+		flow.stopSign().stopByUser();
+		FlowEnd end = flow.end();
+		assertEquals(RunEndState.STOPPED, end.state());
+		assertEquals(20, end.errors().size(), "the number of the errors");
+		assertEquals(aliases(20).stream().map(FlowFixture::statusCode503).collect(Collectors.toSet()),
+				Set.copyOf(end.errors()));
+	}
+
+	/** Each of the 25 first tries ends before the test lets a next try end. */
+	@Test
+	void walkOpensOnly20NextTriesWhen25NodesRepeatTheirRequestAtTheSameTime() throws Exception {
+		StopPoint firstTries = new StopPoint();
+		aliases(25).forEach(alias -> {
+			StopPoint nextTry = new StopPoint();
+			points.put(alias, nextTry);
+			flow.nodes()
+				.withAWait(alias, new WaitingNode(alias, Duration.ofMillis(1)).afterTheFirstTry(firstTries)
+					.inTheNextTry(nextTry));
+		});
+		flow.start(List.of(parallelOf(aliases(25))));
+		flow.awaitOpen(firstTries);
+		flow.awaitTheRest();
+		assertEquals(20, started().size(), "the open first tries");
+
+		firstTries.letItGoOn();
+		until(() -> openNodes().size() >= 20, "20 next tries are open");
+		flow.awaitTheRest();
+
+		assertEquals(20, openNodes().size(), "the open next tries");
+		assertEquals(25, started().size(), "the nodes that started");
+		points.values().forEach(StopPoint::letItGoOn);
+		assertEquals(COMPLETED, flow.end());
+		assertEquals(25, flow.steps().stream().filter(step -> step.endsWith(" done 201")).count(), "the done nodes");
 	}
 
 	private OrderEntry aLoopWithAnOpenScript(int number) {

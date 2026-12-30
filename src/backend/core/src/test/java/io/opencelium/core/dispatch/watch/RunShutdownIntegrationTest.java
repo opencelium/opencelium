@@ -68,6 +68,8 @@ import static org.awaitility.Awaitility.await;
  * <li>When it does not, its node is failed, and the message tells that the external system possibly got the request.</li>
  * <li>The run is failed with {@code process-ended} in the 2 cases. The run record has this end when the instance ended, not
  * minutes later. A run that an OpenCelium user stopped before is {@code stopped}.</li>
+ * <li>The instance does not wait for a node that waits before its next try. This node has no open request, so it is failed
+ * with the error of its last try.</li>
  * <li>When the database gives no answer, the instance gives up its last writes after 10 seconds. A line in the application
  * log names the run. The run is then failed 6 minutes after its last sign of life at the latest, as after a crash.</li>
  * </ul>
@@ -269,6 +271,39 @@ class RunShutdownIntegrationTest {
 									"statusCode", 200),
 							"createCI_1", NOT_STARTED, "notify_1", NOT_STARTED));
 		assertNoRequestTo(OBJECTS);
+	}
+
+	/** The clock stands still, so an instance that gives the wait of the node its 30 seconds does not end. */
+	@Test
+	void closeEndsTheWaitBeforeTheNextTryAndLeavesTheErrorOfTheLastTryWhenANodeWaits() {
+		external.server().stubFor(post(urlPathEqualTo(OBJECTS)).willReturn(aResponse().withStatus(503)));
+		ObjectNode workflow = WorkflowFixture.withASequence();
+		workflow.withObject("/draft/nodes/createCI_1/retry").put("maxAttempts", 3).put("delaySeconds", 300);
+		String run = startThroughTheInstance(workflow);
+		awaitTheRequestTo(OBJECTS);
+
+		CompletableFuture<Void> close = closeTheInstance();
+		try {
+			assertThat(close).as("the end of the instance").succeedsWithin(LONGEST_CLOSE);
+		}
+		finally {
+			// Without this step, the close after the test waits for the end of the 300 seconds.
+			CLOCK.set(START.plusSeconds(30));
+		}
+
+		Map<String, Object> failed = RunRequests.readAsTheDefaultAdmin(mvc, run);
+		assertThat(failed).as("the run record")
+			.containsEntry("state", "failed")
+			.containsEntry("endedAt", "2030-01-02T02:00:00Z");
+		assertThat(errorsOf(failed)).as("the errors of the run")
+			.extracting(error -> error.get("code"), error -> error.get("alias"), error -> error.get("statusCode"))
+			.containsExactly(tuple("process-ended", null, null), tuple("status-code", "createCI_1", 503));
+		assertThat(nodesOf(failed).get("createCI_1")).as("the node after its wait")
+			.containsEntry("state", "failed")
+			.containsEntry("statusCode", 503);
+		assertThat(nodesOf(failed)).as("the nodes").containsEntry("notify_1", NOT_STARTED);
+		assertThat(external.server().findAll(anyRequestedFor(urlPathEqualTo(OBJECTS)))).as("the requests of the node")
+			.hasSize(1);
 	}
 
 	/**

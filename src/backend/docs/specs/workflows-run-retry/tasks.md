@@ -24,7 +24,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. Run 2 ends with `run-too-long`. In run 3, the `GET` node is `done` during the waits.
 - **Size:** approximately 220 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(execution): wait for the time of the header retry-after
 - **Criteria:** WRT-06
