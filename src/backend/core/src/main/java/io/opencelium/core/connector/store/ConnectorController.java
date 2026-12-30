@@ -64,7 +64,8 @@ class ConnectorController {
 			description = "Makes a connector from an invoker with the values of its items. The OpenCelium user needs"
 					+ " the access level view on the invoker, and is the owner of the connector. Core keeps the value"
 					+ " of each protected item in the secret storage and the value of each public item in the"
-					+ " connector. A public item without a value gets the default value of the invoker. A public value"
+					+ " connector. A public item without a value gets the default value of the invoker. A default value"
+					+ " with a reference to a global variable is refused: the body must give the item. A public value"
 					+ " can hold references to global variables that are not secret, for example {#global.deskUrl}/api."
 					+ " Core keeps the reference and not the value of the global variable. The OpenCelium user needs the"
 					+ " access level execute on each of these global variables. Core also sets"
@@ -90,7 +91,8 @@ class ConnectorController {
 			+ " A field of the proxy is named proxy.mode, proxy.url, proxy.username or proxy.password, and has one of"
 			+ " unknown-field, missing-field, wrong-type, outside-limits, control-character, wrong-form and"
 			+ " mask-value. An item has one of unknown-item, private-item, not-text, empty-value, mask-value,"
-			+ " missing-value, invalid-reference, global-variable-not-usable and too-many-references."
+			+ " missing-value, invalid-reference, unconfirmed-reference, global-variable-not-usable and"
+			+ " too-many-references."
 			+ ConnectorErrors.REFERENCE_PROBLEMS + " invalid-connector-body: the body is not 1 JSON object.",
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, ConnectorErrors.class })))
@@ -238,8 +240,9 @@ class ConnectorController {
 			ProxyForm proxy,
 			@Schema(description = "1 text with 1 character or more for each public or protected item of the invoker, by"
 					+ " item name. A private item gets no value. A public item without a value gets the default value"
-					+ " of the invoker. A protected value is not ****. A public value can hold references to global"
-					+ " variables, for example {#global.deskUrl}/api.") Map<String, String> values) {
+					+ " of the invoker, but not one with a reference. A protected value is not ****. A public"
+					+ " value can hold references to global variables, for example {#global.deskUrl}/api.")
+			Map<String, String> values) {
 
 	}
 

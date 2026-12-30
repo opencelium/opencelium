@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.connector.values.TextsAfterRequest;
 import io.opencelium.core.connector.values.ValueError;
 import io.opencelium.core.connector.values.ValueProblem;
 import io.opencelium.core.invoker.items.InvokerItem;
@@ -27,12 +28,10 @@ public final class ConnectorReferences {
 		this.variables = variables;
 	}
 
-	/// `texts` has each text of the connector after the request by item name, also a default value of the invoker and a
-	/// new protected value.
-	public FillResult fill(UserPrincipal sender, List<InvokerItem> items, Map<String, String> texts) {
+	public FillResult fill(UserPrincipal sender, List<InvokerItem> items, TextsAfterRequest request) {
 		List<ItemText> itemTexts = items.stream()
-			.filter(item -> texts.containsKey(item.name()))
-			.map(item -> ItemText.read(item, texts.get(item.name())))
+			.filter(item -> request.texts().containsKey(item.name()))
+			.map(item -> ItemText.read(item, request))
 			.toList();
 		boolean tooMany = itemTexts.stream().mapToInt(text -> text.names().size()).sum() > MAX_REFERENCES;
 		// Without a query for too many references: a request can have thousands of names.
@@ -47,7 +46,7 @@ public final class ConnectorReferences {
 
 	private static Set<String> namesToFill(List<ItemText> itemTexts) {
 		return itemTexts.stream()
-			.filter(text -> text.isPublic() && !text.hasIncorrectReference())
+			.filter(text -> text.isPublic() && !text.isDefaultValue() && !text.hasIncorrectReference())
 			.flatMap(text -> text.names().stream())
 			.collect(Collectors.toSet());
 	}
@@ -59,6 +58,11 @@ public final class ConnectorReferences {
 		}
 		if (text.names().isEmpty()) {
 			return Optional.empty();
+		}
+		// An editor of the invoker chooses its default values and its hosts. Without the confirmation, that editor
+		// could send the value of a global variable of the sender to an own host.
+		if (text.isDefaultValue()) {
+			return Optional.of(ValueProblem.UNCONFIRMED_REFERENCE);
 		}
 		if (tooMany) {
 			return Optional.of(ValueProblem.TOO_MANY_REFERENCES);

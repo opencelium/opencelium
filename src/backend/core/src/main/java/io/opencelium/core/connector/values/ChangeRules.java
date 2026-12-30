@@ -29,7 +29,7 @@ final class ChangeRules {
 				refusedEntries.add(entry.getKey());
 			}
 		}
-		Map<String, String> texts = TextsAfterRequest.ofChange(items, stored, body);
+		Map<String, String> texts = TextsAfterRequest.ofChange(items, stored, body).texts();
 		Map<String, String> publicValues = new LinkedHashMap<>();
 		Map<String, String> newSecrets = new LinkedHashMap<>();
 		Set<String> keptSecrets = new LinkedHashSet<>();

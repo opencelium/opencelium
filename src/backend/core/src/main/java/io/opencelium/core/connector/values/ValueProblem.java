@@ -18,6 +18,8 @@ public enum ValueProblem {
 
 	INVALID_REFERENCE("invalid-reference"),
 
+	UNCONFIRMED_REFERENCE("unconfirmed-reference"),
+
 	GLOBAL_VARIABLE_NOT_USABLE("global-variable-not-usable"),
 
 	TOO_MANY_REFERENCES("too-many-references");

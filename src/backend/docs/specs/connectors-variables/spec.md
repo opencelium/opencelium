@@ -24,7 +24,7 @@ A value of a connector can hold the reference `{#global.<name>}`. The make and t
 2. The value of the global variable is a text with 1 character or more, a number with 1,000 digits or less, `true` or `false`. Core puts its text into the value of the connector. In that text, core replaces no reference and no placeholder.
 3. A global variable with a workflow limit is not permitted, because each workflow can use the connector.
 4. The sender has `execute` on each global variable of the connector after the request. Without this rule, an OpenCelium user with `edit` can send a private value to a different host.
-5. A default value that the connector gets from the invoker follows the same rules.
+5. A reference in a default value of the invoker is not permitted until the sender gives the item in `values`. The error is `unconfirmed-reference`, with or without `execute`. The reason: an editor of a shared invoker chooses its default values and its hosts. That editor must not use the access of the sender.
 6. A connector has 100 references or less.
 
 A broken rule gets the status code 400, and `errors` names the item. An unknown global variable and a global variable without `execute` give the same error, and core gives no other error for that reference. A text with `{#global.` that is not a correct reference is also an error.
@@ -88,6 +88,7 @@ The response to a change with a new `value` also has the field `waiting`. It nam
   1. `errors` names the item, and core keeps nothing.
   2. An unknown global variable and one without `execute` give the same error.
   3. This also applies to a change.
+  4. A default value with a reference is also a broken rule.
 
 ### The secret
 
