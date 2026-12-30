@@ -9,7 +9,7 @@
 - **The same bytes.** The `local` transport gives the engine the bytes that the broker gets (decision 4). Core and the engine share no object.
 - **Encrypted.** Core compresses and encrypts the full job message. Core encrypts each secret of the run a second time, with a key that it makes for that run. The engine decrypts a secret only for a request, and it keeps the plaintext only in memory.
 - **The key of the engine.** Core encrypts the key of a run for the engine. In the monolith, core makes the key pair of its engine itself. With workers, the operator copies 1 worker key file to each worker, and only the process of the worker can read it. The key of a tenant does not leave core (decision 14).
-- **The build rule.** 1 building block of `execution` is a second place for cryptography with key material (decision 21). It opens a job message, examines its signature, decrypts the secrets of a run and encrypts the working files. No other building block of `execution` uses key material.
+- **The build rule.** 1 building block of `execution` is a second place for cryptography with key material (decision 21). It opens a job message, examines its signature, decrypts the secrets of a run and encrypts the values in the working file. No other building block of `execution` uses key material.
 - **A format number.** A job message has a format number. An engine that does not know the number refuses the job message.
 - **A size limit.** An installation setting limits the size of a job message, in the 2 deployment shapes.
 - **A second delivery.** A transport marks a job message that it possibly delivered before, and a job message with this mark does not start. Core does not send the job message of a run a second time.
