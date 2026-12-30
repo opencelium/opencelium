@@ -22,8 +22,8 @@ A **try** is the first request or 1 repeat of it, with the authentication steps 
 | Field | Meaning | Permitted | Without the field |
 |---|---|---|---|
 | `timeoutSeconds` | The time limit of each request of the node | A whole number from 1 to 300 | The time limit of the connector, or 30 seconds in a `request` node |
-| `retry.maxAttempts` | The largest number of tries | A whole number from 2 to 10 (assumption) | An error |
-| `retry.delaySeconds` | The wait before the second try, in seconds | A whole number from 1 to 300 (assumption) | An error |
+| `retry.maxAttempts` | The largest number of tries | A whole number from 2 to 10 | An error |
+| `retry.delaySeconds` | The wait before the second try, in seconds | A whole number from 1 to 300 | An error |
 
 `timeoutSeconds` limits the same parts of a request as the time limit of the connector (connectors-test and proxy specs). Without `retry`, a request has 1 try.
 
@@ -41,25 +41,25 @@ A save refuses another value, and it refuses the 2 fields in another node type. 
 
 - A repeat has the same values as the first try. The engine calculates no expression and no script again. Thus an external system can find a second request by an ID in a header.
 - A secret is the exception: the engine puts it in directly before each try. It keeps no plaintext of a secret during a wait (decision 13).
-- For a list with pages, each page has its own tries (assumption). The engine keeps the pages before the failed page, and it repeats only the failed page.
-- An authentication step with a result of the first 2 rows also ends its try, and the next try sends that step again (assumption). 2 nodes with the same step each use their own tries, and no node waits for the wait of the other one.
+- For a list with pages, each page has its own tries. The engine keeps the pages before the failed page, and it repeats only the failed page.
+- An authentication step with a result of the first 2 rows also ends its try, and the next try sends that step again. 2 nodes with the same step each use their own tries, and no node waits for the wait of the other one.
 - The time limit of an authentication step stays the one of the connector, because more than 1 node uses its value (decision 53).
-- The automatic repeat after the status code 401 (workflows-request spec) is not a try. A page has it 1 time for all its tries (assumption).
+- The automatic repeat after the status code 401 (workflows-request spec) is not a try. A page has it 1 time for all its tries.
 - In a LOOP, each execution of the node has its own tries.
 
 **The wait.**
 
-- The first wait is `delaySeconds`. Each next wait is 2 times the wait before it, for example 5, 10 and 20 seconds. A wait has 3,600 seconds or less (assumption).
-- If the response has a correct header `Retry-After`, the wait is the time of that header, in seconds or as a date. The reason: the external system knows best when it accepts a request again. The header replaces only this 1 wait: 5 seconds, then the time of the header, and then 20 seconds. It has no effect in the response to an authentication step (assumption).
-- If that time is longer than 3,600 seconds, no next try starts (assumption). An earlier try gets the same response.
+- The first wait is `delaySeconds`. Each next wait is 2 times the wait before it, for example 5, 10 and 20 seconds. A wait has 3,600 seconds or less.
+- If the response has a correct header `Retry-After`, the wait is the time of that header, in seconds or as a date. The reason: the external system knows best when it accepts a request again. The header replaces only this 1 wait: 5 seconds, then the time of the header, and then 20 seconds. It has no effect in the response to an authentication step.
+- If that time is longer than 3,600 seconds, no next try starts. An earlier try gets the same response.
 - During a wait, the node shows `running`. It has no open request, so it does not count for the limit of the open nodes (workflows-run spec). Before the next try, it waits for a free place again.
 - The wait before a repeat is a part of the run time. Thus the longest run time also ends a run with such a wait.
 
 **The result.** A correct try gives the usual result of the node. After the last try, the node has a failed request with the reason of that try, and `onError` applies (workflows-run-errors spec). A later node reads only the response of the last try. The message of the error has the number of tries.
 
-**The stop.** The stop procedure ends a wait immediately, and no next try starts. The node shows `failed` with the error of its last try, also when the next try waits for a free place (assumption). The reason: without this error, nobody sees why the node waited.
+**The stop.** The stop procedure ends a wait immediately, and no next try starts. The node shows `failed` with the error of its last try, also when the next try waits for a free place. The reason: without this error, nobody sees why the node waited.
 
-**The run record.** A node in `nodes` has the field `repeats`, the number of its repeats (assumption):
+**The run record.** A node in `nodes` has the field `repeats`, the number of its repeats:
 
 ```json
 "createCI_1": { "state": "done", "startedAt": "2030-01-02T02:00:02Z", "endedAt": "2030-01-02T02:00:18Z", "statusCode": 201, "repeats": 2 }
