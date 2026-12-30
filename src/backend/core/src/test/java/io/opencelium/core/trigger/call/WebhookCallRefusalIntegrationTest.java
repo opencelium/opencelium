@@ -5,9 +5,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.UUID;
 
 import org.bson.Document;
@@ -281,15 +279,8 @@ class WebhookCallRefusalIntegrationTest {
 		assertThat(WebhookCalls.codeOfTheProblem(call, 404)).as("the error code of the call")
 			.isInstanceOfSatisfying(String.class, code -> assertThat(code).isNotBlank());
 		WebhookCalls.assertShowsNoAccessKey(call, webhook);
-		assertThat(answerOf(call)).as("the answer").isEqualTo(answerOf(ofAnUnknownWebhook));
+		assertThat(WebhookCalls.answerOf(call)).as("the answer").isEqualTo(WebhookCalls.answerOf(ofAnUnknownWebhook));
 		assertThat(StoredRuns.count(mongo)).as("the stored run records").isEqualTo(before);
-	}
-
-	private static List<Object> answerOf(HttpResponse<String> call) {
-		Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-		headers.putAll(call.headers().map());
-		headers.remove("Date");
-		return List.of(call.statusCode(), headers, call.body());
 	}
 
 	private void assertCompletes(String run) {

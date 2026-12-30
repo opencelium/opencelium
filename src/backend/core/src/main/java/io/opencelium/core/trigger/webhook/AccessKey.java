@@ -3,21 +3,16 @@ package io.opencelium.core.trigger.webhook;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.util.Base64;
 
+import org.jspecify.annotations.Nullable;
+
 record AccessKey(String text) {
-
-	private static final int BYTES = 32;
-
-	private static final SecureRandom RANDOM = new SecureRandom();
 
 	private static final Base64.Encoder FORM = Base64.getUrlEncoder().withoutPadding();
 
 	static AccessKey make() {
-		byte[] bytes = new byte[BYTES];
-		RANDOM.nextBytes(bytes);
-		return new AccessKey(FORM.encodeToString(bytes));
+		return new AccessKey(RandomText.of32Bytes());
 	}
 
 	/// No slow password hash is necessary: nobody can try all values of 32 random bytes.
@@ -32,8 +27,9 @@ record AccessKey(String text) {
 	}
 
 	/// In constant time: the time of the answer to a call must not show how much of a hash is correct.
-	boolean hasHash(String expected) {
-		return MessageDigest.isEqual(hash().getBytes(StandardCharsets.US_ASCII),
+	/// `expected` is null for a webhook without an access key, for which each access key is incorrect.
+	boolean hasHash(@Nullable String expected) {
+		return expected != null && MessageDigest.isEqual(hash().getBytes(StandardCharsets.US_ASCII),
 				expected.getBytes(StandardCharsets.US_ASCII));
 	}
 

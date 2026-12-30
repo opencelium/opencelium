@@ -150,7 +150,7 @@ class BuildRulesTest {
 		.as("Cryptography with key material only in core.secrets and execution.secrets");
 
 	private static final List<String> SECRET_WORDS = List.of("password", "secret", "token", "credential", "apikey",
-			"privatekey", "passphrase");
+			"privatekey", "passphrase", "signaturekey", "accesskey");
 
 	private static final String TENANT_DOCUMENT = "io.opencelium.core.tenant.TenantDocument";
 
@@ -603,6 +603,16 @@ class BuildRulesTest {
 	@Test
 	void secretFieldsFailWhenAnImplementationOfAStoredInterfaceHasAPasswordText() {
 		assertFails(SECRET_FIELDS, SAMPLES + "SealedCredentialDocument", SAMPLES + "SealedCredentialDocument$Basic");
+	}
+
+	@Test
+	void secretFieldsFailWhenADocumentHasASignatureKeyText() {
+		assertFails(SECRET_FIELDS, SAMPLES + "SignatureKeyTextDocument");
+	}
+
+	@Test
+	void secretFieldsFailWhenADocumentHasAnAccessKeyText() {
+		assertFails(SECRET_FIELDS, SAMPLES + "AccessKeyTextDocument");
 	}
 
 	@Test

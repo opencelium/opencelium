@@ -40,7 +40,7 @@ import io.opencelium.core.trigger.shared.FieldRules;
 
 @RestController
 @Tag(name = "Webhooks", description = "The endpoints through which another system starts a workflow. Each webhook belongs"
-		+ " to 1 workflow and has its own access key.")
+		+ " to 1 workflow and has its own access key or signature key.")
 class WebhookController {
 
 	static final String PATH = ApiPath.PREFIX + "/webhooks";
@@ -49,7 +49,8 @@ class WebhookController {
 
 	private static final String FIELD_ERROR_TEXT = "invalid-webhook: a field of the body breaks a rule. The field errors"
 			+ " names each such field with a problem code: unknown-field, missing-field, wrong-type or wrong-form. A field"
-			+ " of an expected parameter has the place of its entry in its name, for example parameters[0].path.";
+			+ " of an expected parameter has the place of its entry in its name, for example parameters[0].path, and a field of"
+			+ " the signature has a name such as signature.header.";
 
 	private static final String INVALID_BODY_TEXT = " invalid-webhook-body: the body is not exactly 1 JSON object, or an"
 			+ " object in it has the same key 2 times, or it is above a limit of the JSON reader.";
@@ -76,6 +77,11 @@ class WebhookController {
 			+ ": the values that core examines in each call. An incorrect one stops the call, and a value that is not in this"
 			+ " list stops no call.";
 
+	private static final String SIGNATURE_KEY_TEXT = "The signature key that the other system has already: "
+			+ SignatureKey.MIN_LENGTH + " to " + SignatureKey.MAX_LENGTH + " characters, no control character and no half of a"
+			+ " surrogate pair. Without this field, core makes the signature key. Only for the call form signed: with another"
+			+ " call form, this field is an unknown-field. No response shows the text of this field.";
+
 	private final WebhookService webhooks;
 
 	WebhookController(WebhookService webhooks) {
@@ -84,8 +90,10 @@ class WebhookController {
 
 	@PostMapping(PATH)
 	@Operation(summary = "Make a webhook",
-			description = "Makes a webhook of 1 workflow, and gives its read form and its access key. This response shows the"
-					+ " access key 1 time, and no other response shows it: core keeps only a hash of the access key. The"
+			description = "Makes a webhook of 1 workflow, and gives its read form and the key that core made for its call"
+					+ " form. For link-and-key and link-only, this key is the access key, and core keeps only a hash of it. For"
+					+ " signed, it is the signature key, which core keeps encrypted. When the request has a signature key, the"
+					+ " response has no key. This response shows the new key 1 time, and no other response shows it. The"
 					+ " response has the header Cache-Control: no-store. The OpenCelium user needs the access level edit on"
 					+ " the workflow and no role. A workflow can have many webhooks, and 2 webhooks can have the same name. A"
 					+ " request with an error makes no webhook. A sender that was deleted after its login gets the answer to"
@@ -94,10 +102,11 @@ class WebhookController {
 					description = "The webhook, at most " + BodyReader.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = MakeForm.class))))
-	@ApiResponse(responseCode = "201", description = "The read form of the new webhook, and its access key. Only this"
-			+ " response shows the access key, 1 time. The response has the header Cache-Control: no-store.",
+	@ApiResponse(responseCode = "201", description = "The read form of the new webhook, and the access key or the signature"
+			+ " key that core made. Only this response shows the key, 1 time. The response has the header Cache-Control:"
+			+ " no-store.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-					schema = @Schema(implementation = WebhookWithAccessKeyResponse.class)))
+					schema = @Schema(implementation = NewWebhookResponse.class)))
 	@ApiResponse(responseCode = "400", description = FIELD_ERROR_TEXT + INVALID_BODY_TEXT,
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, WebhookErrors.class })))
@@ -120,8 +129,9 @@ class WebhookController {
 	@GetMapping(PATH + "/{key}")
 	@Operation(summary = "Read a webhook",
 			description = "Gives the read form of the webhook to each OpenCelium user with the access level view or higher on"
-					+ " its workflow. The OpenCelium user needs no role. The read form never has the access key. The workflow"
-					+ " name, the access level and the state of the last run are those at the time of the read.")
+					+ " its workflow. The OpenCelium user needs no role. The read form never has the access key or the"
+					+ " signature key. The workflow name, the access level and the state of the last run are those at the time"
+					+ " of the read.")
 	@ApiResponse(responseCode = "200", description = "The read form of the webhook.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = WebhookResponse.class)))
@@ -141,10 +151,12 @@ class WebhookController {
 					+ " the webhook and no role. The access key stays, also after a changed call form. Thus everyone who had a"
 					+ " link of the call form link-only still knows the access key, and only a new access key stops these"
 					+ " callers. After a move of the workflow to a new owner, ask for a new access key before you switch the"
-					+ " webhook on: the old owner can still know the old one. The change applies immediately, also to a call"
-					+ " whose body core did not read in full yet. The request has no header If-Match, and the last change"
-					+ " applies. A run that waits or is open continues without a change. A request with an error changes"
-					+ " nothing. A sender that was deleted after its login gets the answer to a request without a valid token.",
+					+ " webhook on: the old owner can still know the old one. A webhook with the call form signed keeps this call"
+					+ " form, and a webhook with another call form cannot change to signed. The change applies"
+					+ " immediately, also to a call whose body core did not read in full yet. The request has no header"
+					+ " If-Match, and the last change applies. A run that waits or is open continues without a"
+					+ " change. A request with an error changes nothing. A sender that was deleted after its login gets"
+					+ " the answer to a request without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The fields to change, at most " + BodyReader.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -153,7 +165,8 @@ class WebhookController {
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = WebhookResponse.class)))
 	@ApiResponse(responseCode = "400", description = FIELD_ERROR_TEXT + " The workflow of a webhook cannot change, so the"
-			+ " field workflow is an unknown-field." + INVALID_BODY_TEXT,
+			+ " field workflow is an unknown-field, and also the fields signature and signatureKey. The field callForm is a"
+			+ " wrong-form when it changes the call form to signed or from signed." + INVALID_BODY_TEXT,
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, WebhookErrors.class })))
 	@ApiResponse(responseCode = "403", description = ACCESS_DENIED_TEXT + BEFORE_A_FIELD_TEXT)
@@ -177,9 +190,10 @@ class WebhookController {
 					+ " response shows the access key 1 time, and no other response shows it: core keeps only a hash of the"
 					+ " access key. The response has the header Cache-Control: no-store. The old access key is incorrect"
 					+ " immediately, also for a call whose body core did not read in full yet. The other fields of the webhook"
-					+ " stay, and a webhook that is off stays off. The OpenCelium user needs the access level edit on the"
-					+ " workflow of the webhook and no role. The request has no body. A run that waits or is open continues. A"
-					+ " sender that was deleted after its login gets the answer to a request without a valid token.")
+					+ " stay, and a webhook that is off stays off. A webhook with the call form signed accepts no access key,"
+					+ " also not the new one. The OpenCelium user needs the access level edit on the workflow of the webhook"
+					+ " and no role. The request has no body. A run that waits or is open continues. A sender that was deleted"
+					+ " after its login gets the answer to a request without a valid token.")
 	@ApiResponse(responseCode = "200", description = "The read form of the webhook, and its new access key. Only this"
 			+ " response shows the access key, 1 time. The response has the header Cache-Control: no-store.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -189,16 +203,18 @@ class WebhookController {
 	ResponseEntity<?> replaceAccessKey(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The webhook key.") @PathVariable String key) {
 		return webhooks.replaceAccessKey(principal, key)
-			.<ResponseEntity<?>>map(replaced -> responseWithTheAccessKey(HttpStatus.OK, replaced))
+			.<ResponseEntity<?>>map(
+					replaced -> responseWithAKey(HttpStatus.OK, WebhookWithAccessKeyResponse.of(replaced)))
 			.orElseGet(WebhookError.WEBHOOK_NOT_FOUND::response);
 	}
 
 	@DeleteMapping(PATH + "/{key}")
 	@Operation(summary = "Delete a webhook",
-			description = "Deletes 1 webhook. Each later call of it gets the status code 404, also a call whose body core did"
-					+ " not read in full yet. The OpenCelium user needs the access level edit on the workflow of the webhook"
-					+ " and no role. The request has no header If-Match. A run that waits or is open continues. A sender that"
-					+ " was deleted after its login gets the answer to a request without a valid token.")
+			description = "Deletes 1 webhook and its signature key. Each later call of it gets the status code 404, also a"
+					+ " call whose body core did not read in full yet. The OpenCelium user needs the access level edit on the"
+					+ " workflow of the webhook and no role. The request has no header If-Match. A run that waits or is open"
+					+ " continues. A sender that was deleted after its login gets the answer to a request without a valid"
+					+ " token.")
 	@ApiResponse(responseCode = "204", description = "The webhook is deleted.")
 	@ApiResponse(responseCode = "403", description = ACCESS_DENIED_TEXT)
 	@ApiResponse(responseCode = "404", description = WEBHOOK_NOT_FOUND_TEXT)
@@ -213,9 +229,9 @@ class WebhookController {
 			description = "A JSON array without pages: the read form of each webhook of each workflow that the OpenCelium"
 					+ " user owns, and of each workflow with an ACL entry for the user or for each OpenCelium user. The"
 					+ " access level view is sufficient, and the OpenCelium user needs no role. The list never has an access"
-					+ " key. The order is by workflow name, webhook name and webhook key, and the 2 names are not"
-					+ " case-sensitive. The tenant admin gets only the webhooks of the workflows that it owns or that are"
-					+ " shared with it, and the query parameter all=true gives it each webhook of the tenant. A webhook of a"
+					+ " key or a signature key. The order is by workflow name, webhook name and webhook key, and the 2 names"
+					+ " are not case-sensitive. The tenant admin gets only the webhooks of the workflows that it owns or that"
+					+ " are shared with it, and the query parameter all=true gives it each webhook of the tenant. A webhook of a"
 					+ " deleted workflow is not in the list.")
 	@Parameter(name = "all", in = ParameterIn.QUERY, schema = @Schema(type = "string", allowableValues = "true"),
 			description = "With the value true: the list of each webhook of the tenant, in the same form. Only for the"
@@ -255,17 +271,15 @@ class WebhookController {
 
 	private static ResponseEntity<?> responseOf(MakeResult result) {
 		return switch (result) {
-			case MakeResult.Made made -> responseWithTheAccessKey(HttpStatus.CREATED, made.webhook());
+			case MakeResult.Made made -> responseWithAKey(HttpStatus.CREATED, NewWebhookResponse.of(made.webhook()));
 			case MakeResult.Invalid invalid -> WebhookError.INVALID_FIELDS.responseWithErrors(invalid.errors());
 			case MakeResult.WorkflowNotFound _ -> WebhookError.WORKFLOW_NOT_FOUND.response();
 		};
 	}
 
-	/// An HTTP client or a proxy must keep no copy of the access key.
-	private static ResponseEntity<?> responseWithTheAccessKey(HttpStatus status, WebhookWithAccessKey webhook) {
-		return ResponseEntity.status(status)
-			.cacheControl(CacheControl.noStore())
-			.body(WebhookWithAccessKeyResponse.of(webhook));
+	/// An HTTP client or a proxy must keep no copy of an access key or of a signature key.
+	private static ResponseEntity<?> responseWithAKey(HttpStatus status, Object webhook) {
+		return ResponseEntity.status(status).cacheControl(CacheControl.noStore()).body(webhook);
 	}
 
 	private static ResponseEntity<?> responseOf(ChangeResult result) {
@@ -284,7 +298,11 @@ class WebhookController {
 			@Schema(description = "true for a webhook that is on. Without this field, the webhook is on.",
 					defaultValue = "true") Boolean enabled,
 			@Schema(description = WebhookResponse.CALL_FORM_TEXT + " Without this field, the call form is link-and-key.",
-					allowableValues = { "link-and-key", "link-only" }, defaultValue = "link-and-key") String callForm,
+					allowableValues = { "link-and-key", "link-only", "signed" }, defaultValue = "link-and-key")
+			String callForm,
+			@Schema(description = "How the other system sends the signature of a call. The call form signed must have this"
+					+ " field, and it is optional for each other call form.") WebhookSignature signature,
+			@Schema(description = SIGNATURE_KEY_TEXT) String signatureKey,
 			@Schema(description = PARAMETERS_TEXT + " Without this field, core examines no value.")
 			List<WebhookParameter> parameters) {
 
@@ -295,8 +313,8 @@ class WebhookController {
 			+ " each field is optional.")
 	record ChangeForm(@Schema(description = NAME_TEXT) String name,
 			@Schema(description = "true to switch the webhook on, and false to switch it off.") Boolean enabled,
-			@Schema(description = WebhookResponse.CALL_FORM_TEXT, allowableValues = { "link-and-key", "link-only" })
-			String callForm,
+			@Schema(description = WebhookResponse.CALL_FORM_TEXT + " A change to signed or from signed is not permitted.",
+					allowableValues = { "link-and-key", "link-only", "signed" }) String callForm,
 			@Schema(description = PARAMETERS_TEXT + " This list replaces the stored one, and with an empty list, core"
 					+ " examines no value.") List<WebhookParameter> parameters) {
 

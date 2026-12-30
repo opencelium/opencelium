@@ -112,8 +112,8 @@ class WebhookRepository {
 				new Update().set(WebhookDocument.ENABLED, false)) > 0;
 	}
 
-	boolean delete(String key) {
-		return documents.delete(WebhookDocument.class, where(WebhookDocument.ID).is(key)) > 0;
+	Optional<WebhookDocument> delete(String key) {
+		return documents.findAndDelete(WebhookDocument.class, where(WebhookDocument.ID).is(key));
 	}
 
 }

@@ -152,12 +152,14 @@ class WebhookDeleteIntegrationTest {
 		Webhook webhook = aWebhook(owner, aWorkflowOf(owner));
 		var failure = new DataAccessResourceFailureException("The database gives no answer.");
 		willThrow(failure).given(documents).delete(eq(WebhookDocument.class), any());
+		willThrow(failure).given(documents).findAndDelete(eq(WebhookDocument.class), any());
 
 		MvcTestResult failed = WebhookRequests.delete(mvc, owner.sessionJwt(), webhook.key());
 
 		assertThat(failed).failure().rootCause().isSameAs(failure);
 		WebhookCalls.assertStartedARun(mvc, calls().withTheHeader(webhook));
 		willCallRealMethod().given(documents).delete(eq(WebhookDocument.class), any());
+		willCallRealMethod().given(documents).findAndDelete(eq(WebhookDocument.class), any());
 		assertThat(WebhookRequests.delete(mvc, owner.sessionJwt(), webhook.key())).as("the next delete")
 			.hasStatus(HttpStatus.NO_CONTENT);
 		assertGone(owner, webhook);
