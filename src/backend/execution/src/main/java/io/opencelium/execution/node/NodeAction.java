@@ -38,18 +38,21 @@ public final class NodeAction {
 
 	private final Calculation calculation;
 
+	private final InstantSource clock;
+
 	@Autowired
 	public NodeAction(AuthenticationRun run, RequestClient client, EvaluationThreads evaluations,
 			Calculation calculation) {
-		this.run = run;
-		this.client = client;
-		this.evaluations = evaluations;
-		this.calculation = calculation;
+		this(run, client, evaluations, calculation, InstantSource.system());
 	}
 
 	public NodeAction(AuthenticationRun run, RequestClient client, EvaluationThreads evaluations,
 			Calculation calculation, InstantSource clock) {
-		this(run, client, evaluations, calculation);
+		this.run = run;
+		this.client = client;
+		this.evaluations = evaluations;
+		this.calculation = calculation;
+		this.clock = clock;
 	}
 
 	public NodePreparationResult prepare(NodeInput input) {
@@ -78,7 +81,7 @@ public final class NodeAction {
 
 	/** Without a repeat, also when the node has a {@link NodeRetry}. */
 	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop) {
-		return send(node, kept, secrets, stop, NodeTries.only1(stop));
+		return send(node, kept, secrets, stop, NodeTries.only1(stop, clock));
 	}
 
 	/**
@@ -86,41 +89,44 @@ public final class NodeAction {
 	 * it. So the caller must not treat the node as not sent.
 	 */
 	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop, RunWait wait) {
-		return send(node, kept, secrets, stop, new NodeTries(node.retry(), stop, wait));
+		return send(node, kept, secrets, stop, new NodeTries(node.retry(), stop, wait, clock));
 	}
 
 	private NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop, NodeTries tries) {
 		return tries.withTheRepeats(switch (node) {
 			case FilledRequestNode requestNode -> tries.ofARequest(_ -> sendRequestNode(requestNode, secrets, stop));
 			case SecretRequestNode secretNode ->
-				tries.ofARequest(afterATry -> sendSecretNode(secretNode, kept, secrets, stop, afterATry));
+				tries.ofARequest(afterATry -> sendSecretNode(secretNode, secrets, stop, afterATry));
 			case FilledOperationNode operationNode -> sendOperationNode(operationNode, kept, secrets, stop, tries);
 		});
 	}
 
-	private NodeResult sendSecretNode(SecretRequestNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop,
-			boolean afterATry) {
+	private RequestEnd sendSecretNode(SecretRequestNode node, NodeSecrets secrets, RunStop stop, boolean afterATry) {
 		Optional<NodeFillResult> filled = stop
 			.resultBeforeTheStop(() -> NodeFill.withTheSecrets(node, calculation));
 		if (filled.isEmpty()) {
-			return new NodeResult.Stopped(null);
+			return new RequestEnd.Ended(new NodeResult.Stopped(null));
 		}
 		return switch (filled.get()) {
-			case FilledNode complete -> send(complete, kept, secrets, stop);
-			case IncorrectNode incorrect -> notSent(node, null, incorrect, afterATry);
+			case FilledRequestNode complete -> sendRequestNode(complete, secrets, stop);
+			case IncorrectNode incorrect -> new RequestEnd.Ended(notSent(node, null, incorrect, afterATry));
+			case SecretRequestNode _, FilledOperationNode _ ->
+				throw new IllegalStateException("The node " + node.alias() + " has no request after the fill of its secrets.");
 		};
 	}
 
-	private NodeResult sendRequestNode(FilledRequestNode node, NodeSecrets secrets, RunStop stop) {
+	private RequestEnd sendRequestNode(FilledRequestNode node, NodeSecrets secrets, RunStop stop) {
 		if (stop.isSet()) {
-			return new NodeResult.Stopped(null);
+			return new RequestEnd.Ended(new NodeResult.Stopped(null));
 		}
 		FullOutcome outcome = client.sendForFullResponse(node.request(), node.limits(), secrets.proxy());
 		if (outcome.reason() == null) {
-			return new NodeResult.Done(outcome.response(), node.filledRequest());
+			return new RequestEnd.Ended(new NodeResult.Done(outcome.response(), node.filledRequest()));
 		}
-		return new NodeResult.FailedRequest(node.alias(), node.round(), node.path(), null, outcome.statusCode(),
-				NodeErrorCode.of(outcome.reason()), messageOf(outcome, node), outcome.response(), node.filledRequest());
+		NodeResult failed = new NodeResult.FailedRequest(node.alias(), node.round(), node.path(), null,
+				outcome.statusCode(), NodeErrorCode.of(outcome.reason()), messageOf(outcome, node), outcome.response(),
+				node.filledRequest());
+		return new RequestEnd.Ended(failed, outcome.retryAfter());
 	}
 
 	private static String messageOf(FullOutcome outcome, FilledRequestNode node) {
@@ -146,10 +152,10 @@ public final class NodeAction {
 			RequestEnd end = tries.ofAPage(afterATry -> endOf(run.run(request, parts, ofTheExecution, ofThePages, stop),
 					request, node, afterAPage || afterATry));
 			switch (end) {
-				case RequestEnd.Ended(NodeResult.FailedRequest failed) -> {
+				case RequestEnd.Ended(NodeResult.FailedRequest failed, _) -> {
 					return failed.withTheEarlierRequests(request.lastStatusCode(), afterAPage);
 				}
-				case RequestEnd.Ended(NodeResult result) -> {
+				case RequestEnd.Ended(NodeResult result, _) -> {
 					return result;
 				}
 				case RequestEnd.NextPage(ReceivedResponse last) -> {
@@ -167,7 +173,7 @@ public final class NodeAction {
 	private static RequestEnd endOf(RunEnd<RequestEnd> end, OperationNodeRequest request, FilledOperationNode node,
 			boolean afterAnEarlierRequest) {
 		return switch (end) {
-			case RunEnd.Last<RequestEnd>(RequestEnd.Ended(IncorrectNode incorrect), boolean afterAnotherOne) ->
+			case RunEnd.Last<RequestEnd>(RequestEnd.Ended(IncorrectNode incorrect, _), boolean afterAnotherOne) ->
 				new RequestEnd.Ended(notSent(node, null, incorrect, afterAnEarlierRequest || afterAnotherOne));
 			case RunEnd.Last<RequestEnd>(RequestEnd ofTheRequest, _) -> ofTheRequest;
 			case RunEnd.FailedStep<RequestEnd>(SentRequest step) ->

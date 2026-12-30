@@ -385,18 +385,22 @@ public final class RequestClient implements AutoCloseable {
 	private static FullOutcome fullOutcomeOf(ClientHttpResponse response, long maxBodyBytes, long deadline,
 			boolean proxyGotCredentials) throws IOException {
 		int statusCode = response.getStatusCode().value();
+		RetryAfter retryAfter = Optional.ofNullable(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER))
+			.flatMap(RetryAfter::of)
+			.orElse(null);
 		// The proxy can be the author of this response, and its page can repeat the header with the proxy credentials.
-		// So the client reads no part of the response.
+		// So the client gives no text of the response. A time holds none.
 		if (proxyGotCredentials && !isSuccess(statusCode)) {
-			return new FullOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode, null);
+			return new FullOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode, null, 0, retryAfter);
 		}
 		BodyRead read = read(response.getBody(), maxBodyBytes, deadline, charsetOf(response.getHeaders()));
 		RequestOutcome.Reason reason = isSuccess(statusCode) ? read.failure() : RequestOutcome.Reason.STATUS_CODE;
 		if (read.failure() != null) {
-			return new FullOutcome(reason, statusCode, null);
+			return new FullOutcome(reason, statusCode, null, 0, retryAfter);
 		}
 		return new FullOutcome(reason, statusCode,
-				new ReceivedResponse(statusCode, headersOf(response.getHeaders()), read.text()), read.bytes());
+				new ReceivedResponse(statusCode, headersOf(response.getHeaders()), read.text()), read.bytes(),
+				retryAfter);
 	}
 
 	private static boolean isSuccess(int statusCode) {
