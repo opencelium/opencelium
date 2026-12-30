@@ -1,11 +1,9 @@
 package io.opencelium.execution.engine.flow;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -102,9 +100,9 @@ public final class Flow {
 	}
 
 	private boolean executeNode(String alias, CurrentRounds rounds) {
-		return inAPlace(() -> {
+		return inAPlace(place -> {
 			reports.nodeStarted(run, alias, rounds);
-			return switch (outcomeOf(alias, rounds)) {
+			return switch (outcomeOf(alias, rounds, place)) {
 				case NodeOutcome.Done(Integer statusCode, int repeats) -> {
 					reportTheEnd(alias, NodeEndState.DONE, statusCode, repeats, rounds);
 					yield true;
@@ -129,10 +127,11 @@ public final class Flow {
 	 * Gives the place back before the entries in a block execute: an IF, a Parallel or a LOOP that holds a place during
 	 * its entries could wait for all time for the places of the nodes in them.
 	 */
-	private <T> T inAPlace(Supplier<T> node, T whenPrevented) {
-		openNodes.acquireUninterruptibly();
+	private <T> T inAPlace(Function<NodePlace, T> node, T whenPrevented) {
+		NodePlace place = new NodePlace(openNodes, stop);
+		place.take();
 		try {
-			return stop.preventsTheNextEntry() ? whenPrevented : node.get();
+			return stop.preventsTheNextEntry() ? whenPrevented : node.apply(place);
 		}
 		catch (RuntimeException | Error defect) {
 			// Before the release, so that the next node that gets the place sees the sign. The caller makes the error.
@@ -140,13 +139,13 @@ public final class Flow {
 			throw defect;
 		}
 		finally {
-			openNodes.release();
+			place.giveBack();
 		}
 	}
 
 	private boolean executeIf(OrderEntry.If decision, CurrentRounds rounds, Pauses pauses) {
 		Optional<List<OrderEntry>> branch = conditions.runsAScript(decision.alias())
-				? inAPlace(() -> branchOf(decision, rounds), Optional.empty()) : branchOf(decision, rounds);
+				? inAPlace(_ -> branchOf(decision, rounds), Optional.empty()) : branchOf(decision, rounds);
 		return branch.isPresent() && execute(branch.get(), rounds, pauses);
 	}
 
@@ -210,7 +209,7 @@ public final class Flow {
 	private boolean executeLoop(OrderEntry.Loop loop, CurrentRounds around, Pauses pauses) {
 		String alias = loop.alias();
 		Optional<LoopStart.Rounds> rounds = loops.runsAScript(alias)
-				? inAPlace(() -> roundsOf(alias, around), Optional.empty()) : roundsOf(alias, around);
+				? inAPlace(_ -> roundsOf(alias, around), Optional.empty()) : roundsOf(alias, around);
 		if (rounds.isEmpty()) {
 			return false;
 		}
@@ -291,20 +290,9 @@ public final class Flow {
 		reports.nodeEnded(new NodeEndReport(run, alias, state, statusCode, null, rounds, repeats));
 	}
 
-	private NodeOutcome outcomeOf(String alias, CurrentRounds rounds) {
-		return resultOf(alias, () -> nodes.execute(alias, rounds.numbers(), this::waitBeforeTheNextTry),
+	private NodeOutcome outcomeOf(String alias, CurrentRounds rounds, NodePlace place) {
+		return resultOf(alias, () -> nodes.execute(alias, rounds.numbers(), place::waitBeforeTheNextTry),
 				() -> new NodeOutcome.Stopped(null), error -> new NodeOutcome.Failed(null, List.of(error)));
-	}
-
-	private boolean waitBeforeTheNextTry(Duration length) {
-		try {
-			Thread.sleep(length);
-		}
-		catch (InterruptedException interrupted) {
-			Thread.currentThread().interrupt();
-			throw new CancellationException("The thread was interrupted in the wait before the next try.");
-		}
-		return !stop.preventsTheNextEntry();
 	}
 
 	private ConditionOutcome outcomeOf(OrderEntry.If decision, CurrentRounds rounds) {

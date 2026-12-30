@@ -68,8 +68,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The time starts with the flow, so the wait of the run and the examination of its workflow do not count.
  * <p>
  * The clock moves only when a test moves it, to 1 second before or after the end of the time. In the tests of the flow, a
- * fake executes the nodes, and a node moves the clock while it is open. The exception is the test with a longest run time of
- * 1 second, which uses the real time.
+ * fake executes the nodes, and a node moves the clock while it is open. The 2 tests with a wait of
+ * the flow until the end of the time are exceptions. They have a longest run time of 1 second and of 5 milliseconds, and
+ * the wait uses the real time.
  */
 @Timeout(60)
 class LongestRunTimeTest {
@@ -336,6 +337,20 @@ class LongestRunTimeTest {
 		flow.nodes()
 			.withAWait("createCI_1", new WaitingNode("createCI_1", Duration.ofSeconds(300))
 				.afterTheFirstTry(() -> clock.moveTo(AFTER_THE_END)));
+
+		assertRunTooLongAndTheErrorOfTheLastTry(flow.walk(List.of(new Step("createCI_1"), new Step("notify_1"))));
+	}
+
+	/**
+	 * The first 5 milliseconds of the wait end while the clock still shows the start. The number of looks must be higher
+	 * than the looks before this moment. Else the test also passes when the flow does not look at the clock again.
+	 */
+	@Test
+	void walkStartsNoNextTryWhenTheTimerOfTheWaitIsAheadOfTheClockAtTheEndOfTheLongestRunTime() throws Exception {
+		AtomicInteger looks = new AtomicInteger();
+		InstantSource behind = () -> looks.incrementAndGet() <= 30 ? START : AFTER_THE_END;
+		stop.stopAfter(new LongestRunTime(behind, Duration.ofMillis(5)));
+		flow.nodes().withAWait("createCI_1", new WaitingNode("createCI_1", Duration.ofSeconds(300)));
 
 		assertRunTooLongAndTheErrorOfTheLastTry(flow.walk(List.of(new Step("createCI_1"), new Step("notify_1"))));
 	}

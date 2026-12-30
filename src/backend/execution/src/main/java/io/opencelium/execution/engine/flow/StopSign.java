@@ -1,5 +1,7 @@
 package io.opencelium.execution.engine.flow;
 
+import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
@@ -72,6 +74,12 @@ public final class StopSign {
 	private boolean isAfterTheLongestRunTime() {
 		LongestRunTime time = longestRunTime;
 		return time != null && time.isOver();
+	}
+
+	/** A wait must not be longer than this, because nothing wakes its thread at the end of the longest run time. */
+	Duration timeLeft() {
+		LongestRunTime time = longestRunTime;
+		return time == null ? ChronoUnit.FOREVER.getDuration() : time.left();
 	}
 
 	/**
