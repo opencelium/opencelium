@@ -2,7 +2,9 @@ package io.opencelium.core.trigger.shared;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
 
@@ -29,6 +31,19 @@ public final class FieldRules {
 		}
 		errors.add(new FieldError(field, value == null ? FieldProblem.MISSING_FIELD : FieldProblem.WRONG_TYPE));
 		return null;
+	}
+
+	public static <T> @Nullable T textAs(Function<String, Optional<T>> type, String field,
+			Map<String, @Nullable Object> body, List<FieldError> errors) {
+		String text = text(field, body, errors);
+		if (text == null) {
+			return null;
+		}
+		Optional<T> value = type.apply(text);
+		if (value.isEmpty()) {
+			errors.add(new FieldError(field, FieldProblem.WRONG_FORM));
+		}
+		return value.orElse(null);
 	}
 
 	public static @Nullable String name(Map<String, @Nullable Object> body, List<FieldError> errors) {

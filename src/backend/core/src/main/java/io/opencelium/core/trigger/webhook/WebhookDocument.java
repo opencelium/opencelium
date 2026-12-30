@@ -10,12 +10,14 @@ import org.springframework.data.mongodb.core.mapping.Document;
 import io.opencelium.core.tenant.TenantDocument;
 import io.opencelium.core.trigger.shared.RefusedStarts;
 
-/// `refused` is null before the first refused call.
+/// `refused` is null before the first refused call. `accessKeyHash` and `signatureKeyId` are null when the webhook does not
+/// have this key.
 @Document(WebhookDocument.COLLECTION)
 // The index is declared here, so that core makes it in the database of each tenant.
 @CompoundIndex(name = "tenantId_workflowKey", def = "{ tenantId: 1, workflowKey: 1 }")
 record WebhookDocument(@Id String id, String tenantId, String workflowKey, String name, boolean enabled, String callForm,
-		List<StoredParameter> parameters, String accessKeyHash, @Nullable RefusedStarts refused)
+		List<StoredParameter> parameters, @Nullable String accessKeyHash, @Nullable StoredSignature signature,
+		@Nullable String signatureKeyId, @Nullable RefusedStarts refused)
 		implements TenantDocument {
 
 	static final String COLLECTION = "webhooks";
@@ -56,15 +58,19 @@ record WebhookDocument(@Id String id, String tenantId, String workflowKey, Strin
 		return parameters.stream().map(StoredParameter::toParameter).toList();
 	}
 
+	@Nullable SignatureForm readSignature() {
+		return signature == null ? null : signature.toSignature();
+	}
+
 	WebhookDocument changedTo(ChangeFields change) {
 		return new WebhookDocument(id, tenantId, workflowKey, change.name() == null ? name : change.name(),
 				change.enabled() == null ? enabled : change.enabled(),
 				change.callForm() == null ? callForm : change.callForm().text(),
 				change.parameters() == null ? parameters : StoredParameter.listOf(change.parameters()), accessKeyHash,
-				refused);
+				signature, signatureKeyId, refused);
 	}
 
-	/// Without the name and the hash: a log line can show the text of a record.
+	/// Without the name, the hash and the secret ID: a log line can show the text of a record.
 	@Override
 	public String toString() {
 		return "WebhookDocument[id=" + id + ", tenantId=" + tenantId + ", workflowKey=" + workflowKey + ", enabled="
@@ -88,6 +94,20 @@ record WebhookDocument(@Id String id, String tenantId, String workflowKey, Strin
 			ParameterType ofTheValue = ParameterType.of(type)
 				.orElseThrow(() -> new IllegalStateException("A stored webhook has a parameter of an unknown type."));
 			return new ExpectedParameter(place, path, ofTheValue, required);
+		}
+
+	}
+
+	record StoredSignature(String header, @Nullable String prefix, String encoding) {
+
+		static @Nullable StoredSignature of(@Nullable SignatureForm signature) {
+			return signature == null ? null
+					: new StoredSignature(signature.header(), signature.prefix(), signature.encoding().text());
+		}
+
+		SignatureForm toSignature() {
+			return new SignatureForm(header, prefix, SignatureEncoding.of(encoding)
+				.orElseThrow(() -> new IllegalStateException("A stored webhook has a signature in an unknown encoding.")));
 		}
 
 	}

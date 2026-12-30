@@ -6,19 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(core): keep a webhook with signed calls
-- **Criteria:** WWS-01, WWS-02 without its third item
-- **Read:** plan: Modules and packages, decision 2, Interfaces and contracts (the endpoints, the signature key, the stored webhook, the order of the writes), Test strategy, Risks; architecture: 6.5, 6.9, decisions 13, 25, 33, 45, 46, 57
-- **Function:** An OpenCelium user with `edit` makes a webhook with signed calls. The read and the list show its signature, and only the response to the make shows a signature key that core made. The delete also deletes the signature key. Until task 2, each call of a `signed` webhook gets 404. Until task 3, a change of `callForm` to or from `signed` gets 400. The PR also corrects decision 25.
-- **Tests:** `SignatureFieldsTest` (unit), `WebhookSignedMakeIntegrationTest`, `WebhookSignedAccessKeyIntegrationTest`, `WebhookSignedDeleteIntegrationTest`, `WebhookSignedLogIntegrationTest` (full application), `BuildRulesTest` with the 2 secret words
-- **Hand test:**
-  1. Make a `signed` webhook without `signatureKey`, and read it.
-  2. Make a second one with your own `signatureKey`.
-  3. Make a third one without `signature`.
-  4. Delete the first webhook, and count the documents of `tenant_secrets` before and after.
-  5. Only the first response shows a key, the third make gets 400, and 1 document is gone.
-- **Size:** approximately 350 lines
-- **Depends on:** task 6 of the workflows-webhooks feature
-- **Status:** in work
+- **Criteria:** WWS-01, WWS-02 without its third item. **Status:** done
 
 ## Task 2: feat(core): start a run with a signed call
 - **Criteria:** WWS-05, WWS-06 without its third item, WWS-07

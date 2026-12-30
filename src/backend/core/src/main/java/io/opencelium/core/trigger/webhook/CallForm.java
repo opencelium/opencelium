@@ -9,7 +9,9 @@ enum CallForm {
 
 	LINK_AND_KEY("link-and-key", Set.of(AccessKeyPlace.HEADER)),
 
-	LINK_ONLY("link-only", Set.of(AccessKeyPlace.HEADER, AccessKeyPlace.LINK));
+	LINK_ONLY("link-only", Set.of(AccessKeyPlace.HEADER, AccessKeyPlace.LINK)),
+
+	SIGNED("signed", Set.of());
 
 	private final String text;
 

@@ -6,11 +6,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -42,8 +44,8 @@ import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 import static io.opencelium.core.testsupport.SignedWebhookRequests.GITHUB_SIGNATURE;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/// A `signed` webhook has no hash of an access key, so each access key must be incorrect. Without the print of a failed
-/// request: the body of a make has the signature key.
+/// A `signed` webhook accepts no access key, also not a correct one. Without the print of a failed request: the body of a
+/// make has the signature key.
 @MongoIntegrationTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 class WebhookSignedAccessKeyIntegrationTest {
@@ -111,6 +113,26 @@ class WebhookSignedAccessKeyIntegrationTest {
 			.containsEntry("refused", WebhookRequests.noRefusedCall());
 	}
 
+	/// Only the call form stops this call, because the access key is correct.
+	@ParameterizedTest(name = "in the link: {0}")
+	@ValueSource(booleans = { false, true })
+	void callGivesStatus404AndCountsWhenASignedWebhookGetsItsNewAccessKey(boolean inTheLink) throws Exception {
+		SignedWebhook signed = SignedWebhookRequests.make(mvc, owner.sessionJwt(), aWorkflow());
+		String accessKey = WebhookRequests
+			.newAccessKeyOf(WebhookRequests.replaceTheAccessKey(mvc, owner.sessionJwt(), signed.key()));
+		Webhook webhook = new Webhook(signed.key(), accessKey);
+		long runsBefore = StoredRuns.count(mongo);
+
+		WebhookCalls calls = new WebhookCalls(port);
+		WebhookCalls.assertNotFound(inTheLink ? calls.withTheLink("POST", webhook) : calls.withTheHeader(webhook));
+
+		assertThat(StoredRuns.count(mongo)).as("the stored run records").isEqualTo(runsBefore);
+		assertThat(WebhookRequests.fieldsOf(WebhookRequests.read(mvc, owner.sessionJwt(), signed.key())))
+			.extractingByKey("refused", InstanceOfAssertFactories.MAP)
+			.containsEntry("count", 1)
+			.containsEntry("code", "wrong-call-form");
+	}
+
 	private HttpResponse<String> call(String key, SignedWebhook webhook, String method, Sent inTheLink, Sent inTheHeader)
 			throws Exception {
 		String path = new Webhook(key, "").callPath()
@@ -129,7 +151,7 @@ class WebhookSignedAccessKeyIntegrationTest {
 		};
 	}
 
-	/// A webhook has only the key of its first call form, so no call could be correct after such a change.
+	/// A webhook can be without the key of the new call form, and a change makes no key: then no call could be correct.
 	@ParameterizedTest(name = "from {0} to {1}")
 	@CsvSource({ "signed, link-only", "signed, link-and-key", "link-only, signed", "link-and-key, signed" })
 	void changeGivesStatus400AndChangesNothingWhenItChangesTheCallFormToOrFromSigned(String callForm, String next) {

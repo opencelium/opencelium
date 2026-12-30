@@ -27,7 +27,7 @@ The names are assumptions (assumption). A make of a webhook with signed calls ha
 **The signature.** `signature` tells how the other system sends the signature:
 
 - `header` is the name of the header. It follows the rules for a header name of the invokers-format spec. `X-Webhook-Access-Key` is not permitted, because core reads its value as an access key.
-- `prefix` is the text before the signature. It is optional and has 50 characters or less.
+- `prefix` is the text before the signature. It is optional and has 50 characters or less. It has no half of a surrogate pair.
 - `encoding` is `hex` or `base64`. The letters of `hex` can be upper case or lower case.
 
 A webhook with `signed` must have `signature`. With another call form, it can have `signature`. A signature then starts no run, but core removes the header of `signature` from the start data. Without this rule, a run of a `link-only` webhook can show a signature that is correct again after a change to `signed`.
@@ -45,7 +45,7 @@ Core has only the 3 fields and knows no system. Thus a system with the same type
 
 **The signature key.**
 
-- `signatureKey` is optional in a make and in a request for a new signature key, because some systems make the key themselves. It has 16 to 256 characters and no control character. A person with 1 signed call can try each short key.
+- `signatureKey` is optional in a make and in a request for a new signature key, because some systems make the key themselves. It has 16 to 256 characters, no control character and no half of a surrogate pair. A person with 1 signed call can try each short key.
 - Without `signatureKey`, core makes one from 32 random bytes. The response shows it 1 time.
 - A make gives a webhook only the key of its call form, and it accepts `signatureKey` only with `signed`.
 - No other response shows a signature key, also not one from the user. No application log line, run record or error message holds it.
