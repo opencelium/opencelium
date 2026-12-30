@@ -93,7 +93,7 @@ The module `common` holds contracts only, with almost no framework dependencies.
 | **Tenant context** | The tenant identifier, with the reserved values `self-host-tenant` and `system`, and the check of a tenant ID from outside core (decisions 11, 15). | `common.tenant` |
 | **Kept values** | The contract of the kept values of a connector, with 2 operations. The first operation gives the valid kept values of 1 connector, and it sends the authentication steps for a missing kept value. The second operation ends the connector session. The building block of the authentication steps gets the implementation with each call (decision 53). | `common.connector` |
 | **Secret contract** | The secret provider SPI and the secret reference. A secret reference does not show the value. | `common.secret` |
-| **Transport contract** | The transport SPI for the job message and the stop of a run, the job message with its JSON form and the layout of its bytes, and the event vocabulary: the reports of a run, variable updates, heartbeat, audit (decisions 73, 75, 78). It uses no key material. | `common.transport` |
+| **Transport contract** | The transport SPI for the job message, the stop of a run and the confirmation of its end, the job message with its JSON form and the layout of its bytes, and the event vocabulary: the reports of a run, variable updates, heartbeat, audit (decisions 73, 75, 78). It uses no key material. | `common.transport` |
 
 ### 3.3 Level 2: execution
 
@@ -102,7 +102,7 @@ The module `execution` is the engine library. It is identical in the 2 applicati
 | Block | Responsibility | Package |
 |---|---|---|
 | **Run intake** | It accepts the job message of a run, examines it and keeps it in the working file. It prepares the workflow: the parts of each field, the tree of each expression and the list of the readers. Then it starts the run (decisions 72, 73). It knows the open runs of its process, and it gives a stop to its run. | `execution.engine` |
-| **Local transport** | The transport of the monolith. It gives the bytes of a job message, and the stop of a run, to the run intake in the same process (decisions 4, 73). | `execution.transport` |
+| **Local transport** | The transport of the monolith. It gives the bytes of a job message, the stop of a run and the confirmation of its end to the run intake in the same process (decisions 4, 73). | `execution.transport` |
 | **Flow** | It walks through the order of a workflow on virtual threads (decision 72). The branches of a Parallel node execute at the same time, and the rounds of a LOOP can execute at the same time. It gets the result of a condition and the items of a LOOP from the calculation of an expression or from the script runner (decisions 68, 71, 80). A limit applies for each connector and for each run. A node that waits before a next try gives its place to another node. 1 stop procedure applies to each reason. It ends an open calculation, a wait before a next try and a wait for a connector, and it interrupts no open request and no open script. | `execution.engine` |
 | **Actions of the nodes** | The action of a connector-operation node and of a raw request node. It prepares each node 1 time for a run. Then it fills the values, examines the address, and sends the request through the building blocks of the request. It sends the request of each page. A node with `retry` can send a failed request again after a wait, and each page has its own tries. The flow makes this wait through a contract of the action. The action puts a secret into the request directly before each try, and it keeps no plaintext of the secret during a wait (decision 13). Only the start number of a list stays, for the next page numbers. Before each request, it looks at the stop of the run. It gives 1 of 4 results: done, failed request, incorrect node or stopped. It examines the place and the address of each secret global variable (decision 76). It also fills the inputs of a script, and it gives the result of a script node. The IF, LOOP and Parallel nodes are parts of the flow. | `execution.node` |
 | **Working file** | The states of a run, the SQLite file with the open runs, and the continuation of a run after a restart (decision 74). | `execution.state` |
@@ -276,7 +276,7 @@ The dispatch goes through a **transport SPI** with plug-in implementations: `loc
 
 A new requirement extends this vocabulary. It does not open a second channel next to the transport.
 
-**Messages from core to the engine.** Core sends 3 kinds of messages: the job message of a run, the stop of a run, and the heartbeat of core (decisions 73, 74). During a run, the engine asks core for nothing.
+**Messages from core to the engine.** Core sends 4 kinds of messages: the job message of a run, the stop of a run, the confirmation of the end of a run, and the heartbeat of core (decisions 73, 74). During a run, the engine asks core for nothing.
 
 ### 6.3 Tenancy
 
