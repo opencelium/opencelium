@@ -1,10 +1,12 @@
 package io.opencelium.core.tenant;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import org.bson.Document;
@@ -114,6 +116,19 @@ class TenantDocumentsLogTest {
 				Sort.by(TestDocument.NUMBER),
 				Map.of(TestDocument.NAME, new Document("$substrCP", List.of("$" + TestDocument.NAME, 0, 1))),
 				TestDocument.NUMBER));
+
+		assertThat(found).as("the found documents").hasSize(1);
+		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(MARKER);
+	}
+
+	@Test
+	void forEachValueWritesNoValueToTheLogWhenTheDataAccessLogIsAtDebug(CapturedOutput output) {
+		List<TestDocument> found = atDebug(() -> {
+			List<TestDocument> documentsOfTheValue = new ArrayList<>();
+			documents.forEachValue(TestDocument.class, TestDocument.NAME, Set.of(MARKER), Sort.by(TestDocument.NUMBER),
+					1, (_, first) -> documentsOfTheValue.addAll(first), TestDocument.NUMBER);
+			return documentsOfTheValue;
+		});
 
 		assertThat(found).as("the found documents").hasSize(1);
 		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(MARKER);

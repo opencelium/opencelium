@@ -7,10 +7,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import com.mongodb.client.FindIterable;
 import com.mongodb.client.MongoCursor;
+import com.mongodb.client.MongoIterable;
 import com.mongodb.client.model.CountOptions;
 import org.bson.Document;
 import org.springframework.data.domain.Sort;
@@ -35,8 +37,8 @@ import io.opencelium.core.config.mongo.StoredDocuments;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
- * A query and a change run on the collection itself: the operations of the template write their values to the log at
- * the level DEBUG, and a value can be a username, an email or a credential.
+ * A query and a change run on the collection or the database itself: the operations of the template write their values to
+ * the log at the level DEBUG, and a value can be a username, an email or a credential.
  */
 @Component
 public final class TenantDocuments {
@@ -47,6 +49,10 @@ public final class TenantDocuments {
 	private static final int DOCUMENTS_IN_AN_ANSWER = 10;
 
 	private static final int CHOSEN_BY_THE_DATABASE = 0;
+
+	private static final String VALUE = "value";
+
+	private static final String FOUND = "found";
 
 	private final CurrentTenant currentTenant;
 
@@ -160,6 +166,44 @@ public final class TenantDocuments {
 		});
 	}
 
+	/**
+	 * Gives an empty list for a value without a document. Without an index on the tenant ID, the field and the sort, the
+	 * database reads all documents of each value. Each field that the caller does not name is null in the documents. The
+	 * read stays open while the action runs, so the action must be short.
+	 */
+	public <T extends TenantDocument> void forEachValue(Class<T> type, String field, Set<String> values, Sort sort,
+			int most, BiConsumer<String, List<T>> action, String... fields) {
+		Objects.requireNonNull(action, "action");
+		Query shape = shapeOf(sort, fields);
+		Scope scope = scope(type, new Criteria());
+		if (values.isEmpty()) {
+			return;
+		}
+		MongoTemplate template = scope.store().template();
+		List<Document> ofAValue = List.of(new Document("$match", scope.filter()),
+				new Document("$sort", scope.store().mapSort(type, shape)), new Document("$limit", most),
+				new Document("$project", scope.store().mapFields(type, shape)));
+		// Without $literal, the database takes a value that starts with $ for the name of a field.
+		List<Document> literals = values.stream()
+			.map(value -> new Document(VALUE, new Document("$literal", value)))
+			.toList();
+		List<Document> stages = List.of(new Document("$documents", literals),
+				new Document("$lookup",
+						new Document("from", template.getCollectionName(type)).append("localField", VALUE)
+							.append("foreignField", field)
+							.append("pipeline", ofAValue)
+							.append("as", FOUND)));
+		template.execute(database -> {
+			giveEach(database.aggregate(stages).batchSize(DOCUMENTS_IN_AN_ANSWER),
+					found -> action.accept(found.getString(VALUE),
+							found.getList(FOUND, Document.class)
+								.stream()
+								.map(document -> scope.store().read(type, document))
+								.toList()));
+			return null;
+		});
+	}
+
 	/** Without a field name, a read has no projection, and the database gives each whole document. */
 	private static Query shapeOf(Sort sort, String... fields) {
 		Objects.requireNonNull(sort, "sort");
@@ -172,7 +216,7 @@ public final class TenantDocuments {
 		return shape;
 	}
 
-	private static void giveEach(FindIterable<Document> read, Consumer<Document> action) {
+	private static void giveEach(MongoIterable<Document> read, Consumer<Document> action) {
 		try (MongoCursor<Document> documents = read.cursor()) {
 			documents.forEachRemaining(action);
 		}

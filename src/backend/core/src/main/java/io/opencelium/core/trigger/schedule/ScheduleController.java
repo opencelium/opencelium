@@ -136,8 +136,8 @@ class ScheduleController {
 	@GetMapping(PATH + "/{key}")
 	@Operation(summary = "Read a schedule",
 			description = "Gives the read form of the schedule to each OpenCelium user with the access level view or higher"
-					+ " on its workflow. The OpenCelium user needs no role. The workflow name, the time zone and the access"
-					+ " level are those at the time of the read.")
+					+ " on its workflow. The OpenCelium user needs no role. The workflow name, the time zone, the access"
+					+ " level and the state of the last run are those at the time of the read.")
 	@ApiResponse(responseCode = "200", description = "The read form of the schedule.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = ScheduleResponse.class)))
@@ -155,9 +155,10 @@ class ScheduleController {
 					+ " that the body does not have, or that is null, stays as it is. The OpenCelium user needs the access"
 					+ " level edit on the workflow of the schedule and no role. After a changed cron rule or a changed"
 					+ " switch, a schedule that is on gets its next time after now, in the applied time zone of the workflow."
-					+ " A cron rule or a switch with the stored value is no change, and the next time stays. A schedule that"
-					+ " is on again starts no run for the times in between. The request has no header If-Match, and the last"
-					+ " change applies. A run that waits or is open continues without a change. A request with an error changes"
+					+ " Each of these 2 changes also sets the count of the skipped starts back to 0. A cron rule or a switch"
+					+ " with the stored value is no change, and the next time and the count stay. A schedule that is on again"
+					+ " starts no run for the times in between. The request has no header If-Match, and the last change"
+					+ " applies. A run that waits or is open continues without a change. A request with an error changes"
 					+ " nothing. A sender that was deleted after its login gets the answer to a request without a valid"
 					+ " token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -208,9 +209,10 @@ class ScheduleController {
 					+ " schedule and no role. Core examines the access again directly before each write. When it changes"
 					+ " during the request, the schedules that core wrote before keep the new switch. A schedule that is on"
 					+ " again gets its next time after now, in the applied time zone of its workflow, and it starts no run"
-					+ " for the times in between. A schedule that has the switch already keeps its next time. A run that"
-					+ " waits or is open continues. A sender that was deleted after its login gets the answer to a request"
-					+ " without a valid token.",
+					+ " for the times in between. A changed switch sets the count of the skipped starts back to 0. A schedule"
+					+ " that has the switch already keeps its next time and this count. A run that waits or is open"
+					+ " continues. A sender that was deleted after its login gets the answer to a request without a valid"
+					+ " token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The schedule keys and the switch, at most " + BodyReader.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -338,7 +340,7 @@ class ScheduleController {
 			.orElseGet(ScheduleError.WORKFLOW_NOT_FOUND::response);
 	}
 
-	private static ResponseEntity<?> responseOf(List<ScheduleView> found) {
+	private static ResponseEntity<?> responseOf(List<ScheduleWithRuns> found) {
 		return ResponseEntity.ok(found.stream().map(ScheduleResponse::of).toList());
 	}
 

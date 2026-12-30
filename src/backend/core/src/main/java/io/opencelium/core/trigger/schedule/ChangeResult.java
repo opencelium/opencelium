@@ -4,7 +4,7 @@ import java.util.List;
 
 sealed interface ChangeResult {
 
-	record Changed(ScheduleView schedule) implements ChangeResult {
+	record Changed(ScheduleWithRuns schedule) implements ChangeResult {
 
 	}
 

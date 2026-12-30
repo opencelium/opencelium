@@ -28,6 +28,8 @@ import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.config.TerminalText;
+import io.opencelium.core.monitoring.RunService;
+import io.opencelium.core.monitoring.RunsOfASchedule;
 import io.opencelium.core.trigger.cron.CronRule;
 import io.opencelium.core.user.UsernameLookup;
 import io.opencelium.core.workflow.SchedulesOfWorkflows;
@@ -62,15 +64,18 @@ class ScheduleService implements SchedulesOfWorkflows {
 
 	private final WorkflowsForTriggers workflows;
 
+	private final RunService runs;
+
 	private final UsernameLookup users;
 
 	private final Clock clock;
 
 	ScheduleService(ScheduleRepository schedules, EarliestNextTimes earliestNextTimes, WorkflowsForTriggers workflows,
-			UsernameLookup users, Clock clock) {
+			RunService runs, UsernameLookup users, Clock clock) {
 		this.schedules = schedules;
 		this.earliestNextTimes = earliestNextTimes;
 		this.workflows = workflows;
+		this.runs = runs;
 		this.users = users;
 		this.clock = clock;
 	}
@@ -115,7 +120,7 @@ class ScheduleService implements SchedulesOfWorkflows {
 		}
 		Instant nextRunAt = fields.enabled() ? rule.orElseThrow().nextTimes(now, 1).getFirst() : null;
 		return keep(sender, new ScheduleDocument(newKey(), sender.tenantId().value(), workflow.key(), fields.name(),
-				fields.cron(), fields.enabled(), nextRunAt));
+				fields.cron(), fields.enabled(), nextRunAt, null));
 	}
 
 	private MakeResult keep(UserPrincipal sender, ScheduleDocument schedule) {
@@ -132,12 +137,21 @@ class ScheduleService implements SchedulesOfWorkflows {
 		schedules.insert(schedule);
 		log.info("The OpenCelium user " + username + " made the schedule " + schedule.id() + " of the workflow "
 				+ schedule.workflowKey() + ".");
-		return new MakeResult.Made(ScheduleView.of(schedule, workflow.get()));
+		return new MakeResult.Made(
+				new ScheduleWithRuns(ScheduleView.of(schedule, workflow.get()), RunsOfASchedule.NONE));
 	}
 
 	/// Empty for an unknown key and for no access to the workflow: the 2 cases must give the same response.
-	Optional<ScheduleView> read(UserPrincipal reader, String key) {
-		return find(reader, key, AccessLevel.VIEW);
+	Optional<ScheduleWithRuns> read(UserPrincipal reader, String key) {
+		return find(reader, key, AccessLevel.VIEW).map(schedule -> withRuns(List.of(schedule)).getFirst());
+	}
+
+	private List<ScheduleWithRuns> withRuns(List<ScheduleView> readable) {
+		Map<String, RunsOfASchedule> runsByKey = runs
+			.findRunsOf(readable.stream().map(ScheduleView::key).collect(Collectors.toSet()));
+		return readable.stream()
+			.map(schedule -> new ScheduleWithRuns(schedule, runsByKey.get(schedule.key())))
+			.toList();
 	}
 
 	/// A write asks before the errors of the fields, and again directly before each try of the write, because the
@@ -161,12 +175,14 @@ class ScheduleService implements SchedulesOfWorkflows {
 			return new ChangeResult.Invalid(errors);
 		}
 		String username = printableUsernameOf(sender);
+		// Before the write: after it, a failed read would give an error for a write that core did.
+		RunsOfASchedule runsOfTheSchedule = runs.findRunsOf(Set.of(key)).get(key);
 		Optional<ScheduleView> changed = write(() -> find(sender, key, AccessLevel.EDIT), key, fields);
 		if (changed.isEmpty()) {
 			return new ChangeResult.NotFound();
 		}
 		logWrite(username, "changed", List.of(changed.get()));
-		return new ChangeResult.Changed(changed.get());
+		return new ChangeResult.Changed(new ScheduleWithRuns(changed.get(), runsOfTheSchedule));
 	}
 
 	/// False for an unknown key and for no access to the workflow: the 2 cases must give the same response.
@@ -331,9 +347,12 @@ class ScheduleService implements SchedulesOfWorkflows {
 		String name = change.name() == null ? stored.name() : change.name();
 		String cron = change.cron() == null ? stored.cron() : change.cron();
 		boolean enabled = change.enabled() == null ? stored.enabled() : change.enabled();
-		Instant nextRunAt = stored.hasRuleAndSwitch(cron, enabled) ? stored.nextRunAt()
-				: nextRunAt(cron, enabled, stored.workflow());
-		return new ScheduleView(stored.key(), stored.workflow(), name, cron, enabled, nextRunAt);
+		if (stored.hasRuleAndSwitch(cron, enabled)) {
+			return new ScheduleView(stored.key(), stored.workflow(), name, cron, enabled, stored.nextRunAt(),
+					stored.skipped());
+		}
+		return new ScheduleView(stored.key(), stored.workflow(), name, cron, enabled,
+				nextRunAt(cron, enabled, stored.workflow()), SkippedStarts.NONE);
 	}
 
 	/// Null also for a stored rule without a time in the next 10 years any more. Such a rule was correct before, for
@@ -362,28 +381,28 @@ class ScheduleService implements SchedulesOfWorkflows {
 		return "the " + noun + (distinct.size() == 1 ? " " : "s ") + String.join(", ", distinct);
 	}
 
-	List<ScheduleView> list(UserPrincipal reader) {
+	List<ScheduleWithRuns> list(UserPrincipal reader) {
 		return schedulesOf(workflows.findListed(reader));
 	}
 
-	List<ScheduleView> listAll(UserPrincipal reader) {
+	List<ScheduleWithRuns> listAll(UserPrincipal reader) {
 		return schedulesOf(workflows.findAll(reader));
 	}
 
 	/// Empty for an unknown workflow key and for no access: the 2 cases must give the same response.
-	Optional<List<ScheduleView>> listOfWorkflow(UserPrincipal reader, String workflowKey) {
+	Optional<List<ScheduleWithRuns>> listOfWorkflow(UserPrincipal reader, String workflowKey) {
 		return workflows.find(reader, workflowKey, AccessLevel.VIEW).map(workflow -> schedulesOf(List.of(workflow)));
 	}
 
-	private List<ScheduleView> schedulesOf(List<WorkflowForTrigger> readable) {
+	private List<ScheduleWithRuns> schedulesOf(List<WorkflowForTrigger> readable) {
 		// The database can give a workflow 2 times when its name changes during the read.
 		Map<String, WorkflowForTrigger> byKey = readable.stream()
 			.collect(Collectors.toMap(WorkflowForTrigger::key, Function.identity(), (_, later) -> later));
-		return schedules.findByWorkflowKeys(byKey.keySet())
+		return withRuns(schedules.findByWorkflowKeys(byKey.keySet())
 			.stream()
 			.map(stored -> ScheduleView.of(stored, byKey.get(stored.workflowKey())))
 			.sorted(BY_NAMES)
-			.toList();
+			.toList());
 	}
 
 	private static Optional<CronRule> ruleOf(@Nullable String cron, WorkflowForTrigger workflow, Instant now,

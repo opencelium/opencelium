@@ -58,7 +58,8 @@ class ScheduleRepository {
 	}
 
 	/// False when the schedule is gone, or when another write changed its rule or its switch after the read: the next
-	/// time is for the read ones. Without a change of these 2, the stored next time stays, also a newer one.
+	/// time is for the read ones. Without a change of these 2, the stored next time and the count of the skipped starts
+	/// stay, also newer ones.
 	boolean update(ScheduleView read, ScheduleView changed) {
 		Update change = new Update().set(ScheduleDocument.CRON, changed.cron())
 			.set(ScheduleDocument.ENABLED, changed.enabled());
@@ -66,7 +67,7 @@ class ScheduleRepository {
 			change.set(ScheduleDocument.NAME, changed.name());
 		}
 		if (!read.hasRuleAndSwitch(changed.cron(), changed.enabled())) {
-			change.set(ScheduleDocument.NEXT_RUN_AT, changed.nextRunAt());
+			change.set(ScheduleDocument.NEXT_RUN_AT, changed.nextRunAt()).unset(ScheduleDocument.SKIPPED);
 		}
 		return documents.update(ScheduleDocument.class,
 				where(ScheduleDocument.ID).is(read.key())
@@ -94,19 +95,33 @@ class ScheduleRepository {
 	/// The condition has all that gave the new time: a change, a switch or another core instance can write in between, and
 	/// this write must not undo it.
 	void keepNextTime(DueSchedule read, @Nullable Instant nextRunAt) {
+		keepNextTime(read, nextRunAt, new Update());
+	}
+
+	/// 1 write with the next time, so that its condition also refuses a second count of the same time.
+	void countSkippedStart(DueSchedule read, @Nullable Instant nextRunAt, SkippedStart skipped) {
+		keepNextTime(read, nextRunAt,
+				new Update().inc(ScheduleDocument.SKIPPED_COUNT, 1L)
+					.set(ScheduleDocument.LAST_SKIPPED_AT, skipped.at())
+					.set(ScheduleDocument.LAST_SKIPPED_CODE, skipped.reason().code()));
+	}
+
+	private void keepNextTime(DueSchedule read, @Nullable Instant nextRunAt, Update change) {
 		documents.update(ScheduleDocument.class,
 				where(ScheduleDocument.ID).is(read.key())
 					.and(ScheduleDocument.CRON).is(read.cron())
 					.and(ScheduleDocument.ENABLED).is(true)
 					.and(ScheduleDocument.NEXT_RUN_AT).is(read.nextRunAt()),
-				new Update().set(ScheduleDocument.NEXT_RUN_AT, nextRunAt));
+				change.set(ScheduleDocument.NEXT_RUN_AT, nextRunAt));
 	}
 
 	/// False when the schedule is gone or off already.
 	boolean switchOff(String key) {
 		return documents.update(ScheduleDocument.class,
 				where(ScheduleDocument.ID).is(key).and(ScheduleDocument.ENABLED).is(true),
-				new Update().set(ScheduleDocument.ENABLED, false).set(ScheduleDocument.NEXT_RUN_AT, null)) > 0;
+				new Update().set(ScheduleDocument.ENABLED, false)
+					.set(ScheduleDocument.NEXT_RUN_AT, null)
+					.unset(ScheduleDocument.SKIPPED)) > 0;
 	}
 
 	boolean delete(String key) {

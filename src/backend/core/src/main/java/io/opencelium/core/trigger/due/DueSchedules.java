@@ -24,6 +24,7 @@ import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.trigger.cron.CronRule;
 import io.opencelium.core.trigger.schedule.DueSchedule;
 import io.opencelium.core.trigger.schedule.DueScheduleService;
+import io.opencelium.core.trigger.schedule.SkippedStart;
 import io.opencelium.core.workflow.WorkflowsForTriggers;
 
 class DueSchedules {
@@ -148,10 +149,21 @@ class DueSchedules {
 		Instant dueAt = dueTimeOf(schedule, rule);
 		switch (runs.start(new ScheduledStart(schedule.workflowKey(), schedule.key(), schedule.name(), dueAt))) {
 			case ScheduledStartResult.WorkflowNotFound _ -> schedules.delete(schedule.key());
-			case ScheduledStartResult.Started _, ScheduledStartResult.Repeated _, ScheduledStartResult.Skipped _,
-					ScheduledStartResult.QueueFull _ ->
-				schedules.keepNextTime(schedule, rule.nextTimes(dueAt, 1).stream().findFirst().orElse(null));
+			case ScheduledStartResult.Started _, ScheduledStartResult.Repeated _ ->
+				schedules.keepNextTime(schedule, nextTimeAfter(dueAt, rule));
+			case ScheduledStartResult.Skipped _ ->
+				countSkippedStart(schedule, nextTimeAfter(dueAt, rule), SkippedStart.Reason.RUN_SKIPPED);
+			case ScheduledStartResult.QueueFull _ ->
+				countSkippedStart(schedule, nextTimeAfter(dueAt, rule), SkippedStart.Reason.TOO_MANY_WAITING);
 		}
+	}
+
+	private static @Nullable Instant nextTimeAfter(Instant dueAt, CronRule rule) {
+		return rule.nextTimes(dueAt, 1).stream().findFirst().orElse(null);
+	}
+
+	private void countSkippedStart(DueSchedule schedule, @Nullable Instant nextRunAt, SkippedStart.Reason reason) {
+		schedules.countSkippedStart(schedule, nextRunAt, new SkippedStart(clock.instant(), reason));
 	}
 
 	private Instant dueTimeOf(DueSchedule schedule, CronRule rule) {

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -34,6 +35,7 @@ import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.RunRequests;
+import io.opencelium.core.testsupport.ScheduleRequests;
 import io.opencelium.core.testsupport.StoredRuns;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
 import io.opencelium.core.testsupport.fake.RecordedJobMessages;
@@ -259,6 +261,33 @@ class ScheduleRunsIntegrationTest {
 			.containsEntry("lastRun", lastRun(failed, FIRST_TIME, "failed"))
 			.containsEntry("failedInSequence", 1)
 			.isEqualTo(admin.read(schedule));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			no time of the request | {"$unset": {"requestedAt": ""}}
+			an unknown state       | {"$set": {"state": "unknown"}}
+			""")
+	void changeNamesTheRunAndChangesNothingWhenTheLastRunIsDamaged(String damage, String update) {
+		String workflow = admin.aWorkflowWithARequestTo(external.url());
+		String schedule = admin.aScheduleOf(workflow, "Each minute", EACH_MINUTE);
+		letEachRequestFail();
+		String run = runAt(workflow, FIRST_TIME);
+		admin.awaitTheNextTime(schedule, SECOND_TIME);
+		Document before = storedSchedule(schedule);
+		mongo.getCollection(StoredRuns.COLLECTION).updateOne(new Document("_id", run), Document.parse(update));
+
+		assertThat(ScheduleRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), schedule,
+				"{\"name\": \"New name\", \"cron\": \"" + EACH_HOUR + "\"}"))
+			.as("the change")
+			.failure()
+			.hasStackTraceContaining("The stored run record " + run + " is damaged");
+
+		assertThat(storedSchedule(schedule)).as("the stored schedule").isEqualTo(before);
+	}
+
+	private Document storedSchedule(String schedule) {
+		return mongo.getCollection("schedules").find(new Document("_id", schedule)).first();
 	}
 
 	/// The self-host mode has only 1 tenant, so the test moves the stored run to another one.

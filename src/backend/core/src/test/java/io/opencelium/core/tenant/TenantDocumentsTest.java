@@ -2,9 +2,11 @@ package io.opencelium.core.tenant;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
@@ -39,6 +41,7 @@ import io.opencelium.core.testsupport.fixture.TestDocument;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.util.Throwables.getStackTrace;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -309,6 +312,33 @@ class TenantDocumentsTest {
 		});
 
 		assertThat(found).as("the documents of the action").isNotEmpty().hasSizeLessThanOrEqualTo(10);
+	}
+
+	/** The text {@code $name} is also the name of a field in an expression of the database. */
+	@Test
+	void forEachValueGivesTheFirstDocumentsOfEachValueOfTheCurrentTenantInTheOrderOfTheSort() {
+		mongo.insert(new TestDocument(null, OWN, "x", 3));
+		TestDocument first = mongo.insert(new TestDocument(null, OWN, "x", 1));
+		TestDocument second = mongo.insert(new TestDocument(null, OWN, "x", 2));
+		TestDocument other = mongo.insert(new TestDocument(null, OWN, "$name", 4));
+		mongo.insert(new TestDocument(null, OWN, "z", 5));
+		mongo.insert(new TestDocument(null, OTHER, "x", 0));
+		mongo.insert(new TestDocument(null, OTHER, "of-the-other-tenant", 0));
+		Map<String, List<TestDocument>> found = new HashMap<>();
+
+		asSelfHost(() -> {
+			documents.forEachValue(TestDocument.class, TestDocument.NAME, Set.of("x", "$name", "of-the-other-tenant"),
+					Sort.by(TestDocument.NUMBER), 2, found::put, TestDocument.NUMBER);
+			return null;
+		});
+
+		assertThat(found).as("the documents of each value")
+			.containsOnly(entry("x", List.of(withoutTheOtherFields(first), withoutTheOtherFields(second))),
+					entry("$name", List.of(withoutTheOtherFields(other))), entry("of-the-other-tenant", List.of()));
+	}
+
+	private static TestDocument withoutTheOtherFields(TestDocument document) {
+		return new TestDocument(document.id(), null, null, document.number());
 	}
 
 	@Test
@@ -662,6 +692,22 @@ class TenantDocumentsTest {
 
 		assertThatExceptionOfType(NoCurrentTenantException.class)
 				.isThrownBy(() -> documents.forEach(TestDocument.class, refusedByTheServer, found::add));
+	}
+
+	@Test
+	void forEachValueStopsWhenNoTenantIsBoundOrWhenItNamesNoField() {
+		store(OWN, "x");
+		Map<String, List<TestDocument>> found = new HashMap<>();
+
+		assertThatExceptionOfType(NoCurrentTenantException.class)
+			.isThrownBy(() -> documents.forEachValue(TestDocument.class, TestDocument.NAME, Set.of("x"),
+					Sort.by(TestDocument.NUMBER), 1, found::put, TestDocument.NUMBER));
+		assertThatIllegalArgumentException().isThrownBy(() -> asSelfHost(() -> {
+			documents.forEachValue(TestDocument.class, TestDocument.NAME, Set.of("x"), Sort.by(TestDocument.NUMBER), 1,
+					found::put);
+			return null;
+		}));
+		assertThat(found).as("the documents of the action").isEmpty();
 	}
 
 	@Test

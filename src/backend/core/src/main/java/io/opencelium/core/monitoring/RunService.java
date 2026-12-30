@@ -4,6 +4,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -89,6 +90,28 @@ public class RunService {
 	/** Also for a run that ended: a schedule gets only 1 run for each of its times. */
 	public boolean hasRunOf(String schedule, Instant dueAt) {
 		return runs.hasRunOf(schedule, dueAt);
+	}
+
+	/**
+	 * The caller must examine the access level on the workflow of each schedule. The result has each given schedule key,
+	 * also the one of a schedule without a run.
+	 */
+	public Map<String, RunsOfASchedule> findRunsOf(Set<String> schedules) {
+		Map<String, RunsOfASchedule> found = new HashMap<>();
+		runs.forEachNewestOf(schedules, RunsOfASchedule.MOST_EXAMINED_RUNS,
+				(schedule, newestFirst) -> found.put(schedule,
+						RunsOfASchedule.of(newestFirst.stream().map(this::ofItsSchedule).toList())));
+		return found;
+	}
+
+	private RunOfASchedule ofItsSchedule(RunDocument stored) {
+		try {
+			return new RunOfASchedule(stored.id(), Objects.requireNonNull(stored.requestedAt()),
+					calculatedStateOf(stored));
+		}
+		catch (RuntimeException failure) {
+			throw damaged(stored, failure);
+		}
 	}
 
 	private static String newRunId() {
@@ -271,32 +294,50 @@ public class RunService {
 			return calculatedViewOf(stored);
 		}
 		catch (RuntimeException failure) {
-			// Without the text and the cause of the first exception, because they can quote a value.
-			throw new MappingException("A stored run record is damaged: it lacks a value, or a value has no meaning ("
-					+ failure.getClass().getSimpleName() + ").");
+			throw damaged(stored, failure);
 		}
 	}
 
+	/** Without the text and the cause of the first exception, because they can quote a value. */
+	private static MappingException damaged(RunDocument stored, RuntimeException failure) {
+		return new MappingException("The stored run record " + stored.id()
+				+ " is damaged: it lacks a value, or a value has no meaning (" + failure.getClass().getSimpleName()
+				+ ").");
+	}
+
 	private RunView calculatedViewOf(RunDocument stored) {
-		RunState state = RunState.of(stored.state())
-			.orElseThrow(() -> new IllegalStateException("A stored run record has an unknown state."));
-		return switch (state) {
-			case WAITING -> stored.turnAt() == null ? viewWithoutATurn(stored) : viewAfterTheTurn(stored, state);
-			case RUNNING -> viewAfterTheTurn(stored, state);
-			case COMPLETED, FAILED, STOPPED -> viewOf(stored, state, stored.endedAt(), nodesOf(stored.nodes()),
-					stored.errors().stream().map(StoredError::toError).toList());
-		};
-	}
-
-	private RunView viewWithoutATurn(RunDocument stored) {
-		return clock.instant().isBefore(stored.startBefore())
-				? viewOf(stored, RunState.WAITING, null, nodesOf(stored.nodes()), List.of())
-				: viewOf(stored, RunState.FAILED, stored.startBefore(), nodesOf(stored.nodes()), List.of(START_TOO_LATE));
-	}
-
-	private RunView viewAfterTheTurn(RunDocument stored, RunState state) {
-		return SignOfLife.isLost(stored, clock.instant()) ? viewOfALost(stored)
+		RunState state = calculatedStateOf(stored);
+		if (state != storedStateOf(stored)) {
+			return hadItsTurn(stored) ? viewOfALost(stored) : viewOfATooLate(stored);
+		}
+		return state.isEnd()
+				? viewOf(stored, state, stored.endedAt(), nodesOf(stored.nodes()),
+						stored.errors().stream().map(StoredError::toError).toList())
 				: viewOf(stored, state, null, nodesOf(stored.nodes()), List.of());
+	}
+
+	/** Another state than the stored one is an end that only the time gives. */
+	private RunState calculatedStateOf(RunDocument stored) {
+		RunState state = storedStateOf(stored);
+		if (state.isEnd()) {
+			return state;
+		}
+		Instant now = clock.instant();
+		boolean ended = hadItsTurn(stored) ? SignOfLife.isLost(stored, now) : !now.isBefore(stored.startBefore());
+		return ended ? RunState.FAILED : state;
+	}
+
+	private static RunState storedStateOf(RunDocument stored) {
+		return RunState.of(stored.state())
+			.orElseThrow(() -> new IllegalStateException("A stored run record has an unknown state."));
+	}
+
+	private static boolean hadItsTurn(RunDocument stored) {
+		return stored.turnAt() != null || RunState.RUNNING.text().equals(stored.state());
+	}
+
+	private static RunView viewOfATooLate(RunDocument stored) {
+		return viewOf(stored, RunState.FAILED, stored.startBefore(), nodesOf(stored.nodes()), List.of(START_TOO_LATE));
 	}
 
 	/** The end is the last sign of life and not the time of the read, so each later read gives the same run record. */
