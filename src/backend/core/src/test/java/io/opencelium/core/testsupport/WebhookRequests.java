@@ -35,6 +35,21 @@ public final class WebhookRequests {
 			.exchange();
 	}
 
+	public static MvcTestResult change(MockMvcTester mvc, String sessionJwt, String key, String body) {
+		return mvc.patch().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	public static MvcTestResult delete(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.delete().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.exchange();
+	}
+
+	public static MvcTestResult replaceTheAccessKey(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.post().uri(PATH + "/{key}/access-key", key)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
 	/// Without the optional fields. The 2 texts must need no JSON escape.
 	public static String makeBody(String workflowKey, String name) {
 		return "{\"workflow\": \"" + workflowKey + "\", \"name\": \"" + name + "\"}";
@@ -60,13 +75,23 @@ public final class WebhookRequests {
 		return textOf(make, ACCESS_KEY);
 	}
 
-	/// A failure of the assertion shows no value: the body of a make has the access key.
+	public static String newAccessKeyOf(MvcTestResult replacement) {
+		assertThat(replacement).as("the request for a new access key").hasStatusOk()
+			.hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		return textIn(replacement, ACCESS_KEY);
+	}
+
 	private static String textOf(MvcTestResult make, String field) {
 		assertThat(make).as("the make of the webhook").hasStatus(HttpStatus.CREATED)
 			.hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
-		boolean isAText = WorkflowRequests.fieldsOf(make).get(field) instanceof String text && !text.isBlank();
-		assertThat(isAText).as("the make has a text in the field %s", field).isTrue();
-		return (String) WorkflowRequests.fieldsOf(make).get(field);
+		return textIn(make, field);
+	}
+
+	/// A failure of the assertion shows no value: the body of the response has the access key.
+	private static String textIn(MvcTestResult response, String field) {
+		boolean isAText = WorkflowRequests.fieldsOf(response).get(field) instanceof String text && !text.isBlank();
+		assertThat(isAText).as("the response has a text in the field %s", field).isTrue();
+		return (String) WorkflowRequests.fieldsOf(response).get(field);
 	}
 
 	public static Map<String, @Nullable Object> withoutTheAccessKey(MvcTestResult make) {
