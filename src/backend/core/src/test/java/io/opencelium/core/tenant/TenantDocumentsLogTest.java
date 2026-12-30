@@ -126,7 +126,8 @@ class TenantDocumentsLogTest {
 		List<TestDocument> found = atDebug(() -> {
 			List<TestDocument> documentsOfTheValue = new ArrayList<>();
 			documents.forEachValue(TestDocument.class, TestDocument.NAME, Set.of(MARKER), Sort.by(TestDocument.NUMBER),
-					1, (_, first) -> documentsOfTheValue.addAll(first), TestDocument.NUMBER);
+					1, (_, first) -> documentsOfTheValue.addAll(first), _ -> {
+					}, TestDocument.NUMBER);
 			return documentsOfTheValue;
 		});
 

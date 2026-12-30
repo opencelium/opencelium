@@ -4,7 +4,7 @@ import java.util.List;
 
 import org.jspecify.annotations.Nullable;
 
-/// `lastRun` is null when the schedule has no run.
+/// `lastRun` is null when the schedule has no run that core can read.
 public record RunsOfASchedule(@Nullable RunOfASchedule lastRun, int failedInSequence) {
 
 	public static final int MOST_EXAMINED_RUNS = 100;

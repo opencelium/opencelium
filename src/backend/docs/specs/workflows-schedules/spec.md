@@ -65,6 +65,7 @@ The names are assumptions (assumption). The body of a make:
 - `nextRunAt` is `null` when the schedule is off. It is also `null` when a schedule is switched on later and its cron rule has no more time in the next 10 years (assumption).
 - `lastRun` is its newest run, or `null`.
 - `failedInSequence` is the number of its failed runs after its last completed run (assumption). A run that waits, is open or was stopped does not count and does not end the sequence (assumption). Core examines only the newest 100 runs, so 100 means 100 or more (assumption).
+- `lastRun` and `failedInSequence` leave out a damaged run record, and an application log line gives its run ID (assumption). Thus 1 damaged run record does not hide the list.
 - `access` is the access level of the sender on the workflow.
 
 The list gives this form, without pages. `workflow=4d1e90` gives the schedules of 1 workflow, and `all=true` works as for the workflows. With the 2 parameters together, the list gives only the schedules of that workflow (assumption). The order is by workflow name, schedule name and schedule key, and the 2 names are not case-sensitive (assumption).

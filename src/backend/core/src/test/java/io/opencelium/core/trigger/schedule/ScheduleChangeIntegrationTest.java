@@ -21,6 +21,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -31,6 +32,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import io.opencelium.core.monitoring.RunService;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.InvokerRequests;
@@ -46,6 +48,8 @@ import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 import io.opencelium.core.workflow.WorkflowsForTriggers;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.willThrow;
 
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -94,6 +98,9 @@ class ScheduleChangeIntegrationTest {
 	@MockitoSpyBean
 	WorkflowsForTriggers workflows;
 
+	@MockitoSpyBean
+	RunService runs;
+
 	/// Finds no schedule, so the timer changes nothing when a test moves the clock over a next time.
 	@MockitoBean
 	DueScheduleService dueSchedules;
@@ -114,6 +121,21 @@ class ScheduleChangeIntegrationTest {
 	void removeEachScheduleAndSetTheClock() {
 		mongo.getCollection(SCHEDULES).deleteMany(new Document());
 		CLOCK.set(NOW);
+	}
+
+	@Test
+	void changeFailsAndChangesNothingWhenTheDatabaseDoesNotGiveTheRuns() {
+		LoggedInUser owner = aMember();
+		String key = aScheduleOf(owner, aWorkflowInBerlinOf(owner), EACH_NIGHT, true);
+		Document before = mongo.getCollection(SCHEDULES).find(new Document("_id", key)).first();
+		var failure = new DataAccessResourceFailureException("The database gives no answer.");
+		willThrow(failure).given(runs).findRunsOf(any());
+
+		MvcTestResult change = change(owner, key, TO_EACH_MORNING);
+
+		assertThat(change).failure().rootCause().isSameAs(failure);
+		assertThat(mongo.getCollection(SCHEDULES).find(new Document("_id", key)).first()).as("the stored schedule")
+			.isEqualTo(before);
 	}
 
 	@Test
