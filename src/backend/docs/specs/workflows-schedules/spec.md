@@ -76,10 +76,11 @@ The list gives this form, without pages. `workflow=4d1e90` gives the schedules o
 - The start has no sender. Thus the check `sender-locked` does not apply, but `owner-locked` applies.
 - In the run record, `startedBy` is `{"kind": "schedule", "schedule": "7c20e1", "name": "Each night", "dueAt": "..."}`. `dueAt` is the time of the cron rule (assumption).
 - 1 time never gives 2 runs, also with 2 core instances and after a crash.
+- After an upgrade, the installed Java can have no data for the time zone of a workflow. Then the schedule starts no run, and `nextRunAt` stays. After the repair, it starts 1 late run (assumption).
 
 **A skipped start.** The second start `skip` and a full run queue can refuse a start. Core does not try it again and keeps no run record, because a schedule for each second fills the database with them. `skipped` counts these starts and shows the last one, with `run-skipped` or `too-many-waiting`. Before the first one, `count` is 0 and the 2 other fields are `null`. A changed `cron` or `enabled` sets the count to 0 (assumption).
 
-**A downtime.** When core does not run or cannot reach the database, times pass without a start. After that, each schedule with 1 or more missed times starts 1 late run. Thus the systems become equal again, without many equal runs. `dueAt` is then the last missed time (assumption).
+**A downtime.** When core does not run or cannot reach the database, times pass without a start. A time without a start is a missed time after 2 seconds (assumption). After the downtime, each schedule with 1 or more missed times starts 1 late run. Thus the systems become equal again, without many equal runs. `dueAt` is then the last time of the schedule up to the start of this run (assumption).
 
 **The night of a time change.** A rule with `*` as its hour follows the elapsed time, for example each 30 minutes. For each other rule, the clock of the time zone counts:
 
@@ -109,7 +110,7 @@ The list gives this form, without pages. `workflow=4d1e90` gives the schedules o
 - A schedule that always fails continues, and OpenCelium sends no message.
 - No shortest distance between 2 times and no largest number of schedules exist. Many short schedules can fill the run queue of the tenant and the database.
 - A schedule continues after its OpenCelium user loses `edit` or gets a lock, because it belongs to the workflow.
-- After a move, an OpenCelium user with `edit` can switch a schedule on or make one before the new owner examines the workflow. A run that waits during the move also starts for the new owner. The same applies to a switch-on or a make of the deleted OpenCelium user, when its delete starts directly before the write (assumption). The confirmation of a moved workflow repairs the 3 cases.
+- After a move, an OpenCelium user with `edit` can switch a schedule on or make one before the new owner examines the workflow. A run that waits during the move also starts for the new owner. The same applies to a run that the timer starts during the move, and to a switch-on or a make of the deleted OpenCelium user, when its delete starts directly before the write (assumption). The confirmation of a moved workflow repairs the 4 cases.
 - After a downtime, many late runs start together, and a night run can start during the day. Some can fail with `start-too-late`.
 - When some hundred schedules have the same time, some of their runs start later than 2 seconds after it.
 - After a changed time zone, 1 run still starts at the time of the old one. A monthly schedule can do this 1 month later.

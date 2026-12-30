@@ -123,7 +123,7 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
   "format": 1,
   "run": "r-81f2",
   "tenant": "acme",
-  "startedBy": "scheduler",
+  "startedBy": "schedule",
   "startBefore": "2030-01-02T03:00:00Z",
   "workflow": { "nodes": {}, "order": [] },
   "connectors": {
@@ -486,7 +486,7 @@ The engine makes 1 report for each step. A report is 1 line of JSON, and the rep
 | Run ended | The state and the duration |
 
 ```json
-{"no":1,"type":"run-started","workflow":"Sync tickets","by":"scheduler"}
+{"no":1,"type":"run-started","workflow":"Sync tickets","by":"schedule"}
 {"no":2,"type":"node-started","node":"getTickets_1"}
 {"no":3,"type":"node-ended","node":"getTickets_1","state":"done","ms":412,"rq":{"method":"GET","url":"https://tickets.example.com/tickets?state=new","header":{"Authorization":"{token}"}},"rs":{"status":200,"body":{"result":[]}}}
 {"no":5,"type":"node-ended","node":"if_1","round":[0],"values":{"state":"open"},"branch":"then"}

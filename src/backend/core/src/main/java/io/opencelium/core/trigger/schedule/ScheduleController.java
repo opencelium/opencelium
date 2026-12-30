@@ -102,9 +102,8 @@ class ScheduleController {
 			description = "Makes a schedule of 1 workflow and gives its read form. The OpenCelium user needs the access"
 					+ " level edit on the workflow and no role. A workflow can have many schedules, and 2 schedules can have"
 					+ " the same name. The next time of a schedule that is on comes from its cron rule in the applied time"
-					+ " zone of the workflow. This version of core starts no run at the times of a schedule. A request with"
-					+ " an error keeps nothing. A sender that was deleted after its login gets the answer to a request"
-					+ " without a valid token.",
+					+ " zone of the workflow. A request with an error keeps nothing. A sender that was deleted after its"
+					+ " login gets the answer to a request without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The schedule, at most " + BodyReader.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,

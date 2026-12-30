@@ -2,6 +2,7 @@ package io.opencelium.core.workflow;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.modulith.NamedInterface;
@@ -27,5 +28,9 @@ public interface WorkflowsForTriggers {
 
 	/// Only for a read, the same as [#findListed]. For the tenant admin, each workflow of the tenant.
 	List<WorkflowForTrigger> findAll(UserPrincipal reader);
+
+	/// The applied time zone of each workflow, by the workflow key. A key without a workflow is not in the result. This
+	/// examines no access level, so only the timer of the schedules may call it.
+	Map<String, String> findTimeZones(Collection<String> keys);
 
 }

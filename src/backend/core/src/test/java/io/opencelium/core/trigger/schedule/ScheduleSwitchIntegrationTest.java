@@ -27,6 +27,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -85,6 +86,10 @@ class ScheduleSwitchIntegrationTest {
 
 	@MockitoSpyBean
 	WorkflowsForTriggers workflows;
+
+	/// Finds no schedule, so the timer changes nothing when a test moves the clock over a next time.
+	@MockitoBean
+	DueScheduleService dueSchedules;
 
 	@Autowired
 	MockMvcTester mvc;

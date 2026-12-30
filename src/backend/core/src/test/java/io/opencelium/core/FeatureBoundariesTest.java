@@ -19,6 +19,7 @@ import org.springframework.modulith.core.ApplicationModules;
 import org.springframework.modulith.core.JavaPackage;
 import org.springframework.modulith.core.NamedInterface;
 
+import io.opencelium.core.dispatch.RunStartsForTriggers;
 import io.opencelium.core.workflow.WorkflowsForRuns;
 import io.opencelium.core.workflow.WorkflowsForTriggers;
 
@@ -87,6 +88,12 @@ class FeatureBoundariesTest {
 	 * a run or of a trigger can read a workflow without an access level, so no other feature can use it.
 	 */
 	private static final Map<String, String> WORKFLOW_GROUPS = Map.of("runs", DISPATCHER, "triggers", TRIGGERS);
+
+	/**
+	 * Each name that opens types of the feature that starts the runs, and the 1 feature that can have that name in its
+	 * list. The start by a trigger examines no OpenCelium user, so no other feature can use it.
+	 */
+	private static final Map<String, String> DISPATCHER_GROUPS = Map.of("triggers", TRIGGERS);
 
 	/** Each package is 1 slice: the package of the feature itself, and each package under it. */
 	private static final SliceAssignment EACH_PACKAGE = new SliceAssignment() {
@@ -195,6 +202,18 @@ class FeatureBoundariesTest {
 			.isFalse();
 		assertThat(FEATURES.getModuleByName(WORKFLOWS).orElseThrow().getNamedInterfaces().getUnnamedInterface()
 			.contains(WorkflowsForTriggers.class)).as("the name of the feature opens the read for a trigger")
+			.isFalse();
+	}
+
+	/**
+	 * The type is in the package of the feature itself, so the last assertion makes sure that the feature name without a
+	 * second part does not open it.
+	 */
+	@Test
+	void onlyTheTriggersNameTheStartOfARunWithoutASender() {
+		assertOnlyTheFeatureOfAGroupNamesIt(DISPATCHER, DISPATCHER_GROUPS);
+		assertThat(FEATURES.getModuleByName(DISPATCHER).orElseThrow().getNamedInterfaces().getUnnamedInterface()
+			.contains(RunStartsForTriggers.class)).as("the name of the feature opens the start without a sender")
 			.isFalse();
 	}
 

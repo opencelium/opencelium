@@ -57,6 +57,7 @@ The run record gets the second form of `startedBy`, also in the OpenAPI document
 
 - `workflow::triggers`, 5 reads: 1 workflow for a given access level, all workflows of an OpenCelium user, and the applied time zones for the timer. The fourth read gives the tenant admin all workflows of the tenant. The fifth read is for a write on more than 1 schedule. It gives the workflows of a list of workflow keys, or the keys that core must refuse.
 - `workflow::triggers`, the contract for the schedules of a workflow: switch off before a move, and delete after the delete of the workflow. The workflow feature calls it before the steps of the move, and `trigger.schedule` implements it.
+- `workflow::runs`, 1 more read: the name and the revision number of a workflow, for a start without a sender.
 - `dispatch::triggers`: the start at a time of a schedule. Its results are: started, repeated, skipped, run queue full, and no workflow.
 - `core.monitoring`: a run record with a schedule in place of a sender, and the facts of the runs of given schedules.
 
@@ -93,7 +94,7 @@ The tests use the clock, the second core instance, the cloud start and the recor
 |---|---|
 | Many schedules have the same time, for example midnight. | A look starts up to 10 schedules at the same time. A load test with 500 schedules gives the real delay, and the spec accepts it. |
 | A database without an answer holds the other tenants. | The look at a tenant has its own thread, and 1 tenant has 1 look at a time. |
-| After a long downtime, a schedule for each second has millions of missed times. | The cron part searches back from the present, in steps that grow. |
+| After a long downtime, a schedule for each second has millions of missed times. | Each step of the search for the last time up to now halves the time that is left. |
 | During an upgrade, an old core instance gives a run of a schedule no turn, and its read of the run record fails. | A new core instance gives the turn and reads it. |
 | A crash during a switch of 100 schedules leaves some of them on. | No transaction (design guide rule 3). The same request again completes the switch. |
 | A switch-off comes between the read of a due schedule and its start. | This 1 run starts, with a `dueAt` before the switch. |

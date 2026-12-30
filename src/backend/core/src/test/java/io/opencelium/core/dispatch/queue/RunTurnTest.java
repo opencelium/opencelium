@@ -108,6 +108,20 @@ class RunTurnTest {
 		assertThat(failed).as("the failed runs").isEmpty();
 	}
 
+	@Test
+	void giveGivesTheTransportTheJobMessageWhenTheRunOfAScheduleHasNoSender() {
+		RunAtItsTurn ofASchedule = new RunAtItsTurn(RUN, "w-1", null,
+				StartedBy.schedule("7c20e1", "Each night", Instant.parse("2030-01-02T01:30:00Z")),
+				Instant.parse("2030-01-02T03:00:00Z"));
+		given(rule.giveTurn(aWaiting(RUN))).willReturn(new TurnDecision.Given(ofASchedule));
+		given(jobs.make(ofASchedule)).willReturn(aJobMessageOf(RUN));
+
+		turn.give(aWaiting(RUN));
+
+		assertThat(transport.jobMessages).containsExactly("job message of " + RUN);
+		assertThat(failed).as("the failed runs").isEmpty();
+	}
+
 	/** Another core instance gave the run its turn, or an OpenCelium user stopped it. */
 	@Test
 	void giveGivesTheTransportNothingWhenTheRunDoesNotGetItsTurn() {
@@ -242,9 +256,12 @@ class RunTurnTest {
 	}
 
 	private void givenAJobMessageOf(String run) {
-		byte[] jobMessage = ("job message of " + run).getBytes(StandardCharsets.US_ASCII);
-		given(jobs.make(aRun(run)))
-			.willReturn(new RunJob.Ready(new WorkflowRevision("w-1", "Sync tickets", 2), jobMessage));
+		given(jobs.make(aRun(run))).willReturn(aJobMessageOf(run));
+	}
+
+	private static RunJob aJobMessageOf(String run) {
+		return new RunJob.Ready(new WorkflowRevision("w-1", "Sync tickets", 2),
+				("job message of " + run).getBytes(StandardCharsets.US_ASCII));
 	}
 
 	private static WaitingRun aWaiting(String run) {

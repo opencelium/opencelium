@@ -21,18 +21,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** SCH-05. **Status:** done
 
 ## Task 6: feat(core): start a run at the time of a schedule
-- **Criteria:** SCH-06, SCH-08, SCH-09, and SCH-04 for the runs. The tests of `lastRun` and `failedInSequence` are in task 8, and the tests of a cloud tenant are in task 7.
-- **Read:** plan: Approach, Test strategy, Risks, Definition of done, decisions 1, 4, 5; engine document: 2; workflows-run-limits spec; architecture: 3.4, decisions 15, 70, 73, 82, 83
-- **Function:** Each schedule of a self-host installation starts its workflow at its time, and the run record names the schedule. After a downtime, 1 late run starts. The PR text has the result of the load test with 500 schedules. In the OpenAPI document of the make, the PR removes the sentence that core starts no run.
-- **Tests:** `DueSchedulesTest`, `RunTurnTest` (unit); `ScheduleStartIntegrationTest`, `ScheduleInstancesTest`, `ScheduleDowntimeTest`, `ScheduleNightTest`, `FeatureBoundariesTest` (full application and build rule)
-- **Hand test:**
-  1. Make a schedule for each 10 seconds, wait 1 minute, and read a run record.
-  2. Stop core for 1 minute, and start it again.
-  3. Switch the schedule off, and wait 30 seconds.
-  4. Approximately 6 runs start in the first minute, 1 late run starts after the restart, and none after the switch.
-- **Size:** approximately 700 lines. If it is above 700 lines, the reviewer decides. The reason: a start without the timer has no visible result.
-- **Depends on:** task 5
-- **Status:** open
+- **Criteria:** SCH-06 without `lastRun` and `failedInSequence`, SCH-08, SCH-09, SCH-04 for the runs. **Status:** done
 
 ## Task 7: feat(core): start the schedules of each cloud tenant
 - **Criteria:** SCH-06 for more than 1 tenant

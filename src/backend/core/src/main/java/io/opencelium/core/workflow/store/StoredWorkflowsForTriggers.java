@@ -77,6 +77,14 @@ final class StoredWorkflowsForTriggers implements WorkflowsForTriggers {
 		return forTriggers(reader, workflows.findTriggerFactsWithAccess(reader.userId()));
 	}
 
+	@Override
+	public Map<String, String> findTimeZones(Collection<String> keys) {
+		Function<@Nullable String, String> timeZones = appliedSettings.timeZones();
+		Map<String, String> found = new HashMap<>();
+		workflows.findTimeZoneChoices(keys).forEach((key, choice) -> found.put(key, timeZones.apply(choice)));
+		return found;
+	}
+
 	private List<WorkflowForTrigger> forTriggers(UserPrincipal reader, List<WorkflowTriggerFacts> found) {
 		Function<@Nullable String, String> timeZones = appliedSettings.timeZones();
 		return found.stream()

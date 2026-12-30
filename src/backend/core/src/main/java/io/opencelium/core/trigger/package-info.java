@@ -1,4 +1,4 @@
-@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "dispatch", "monitoring",
+@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "dispatch", "dispatch::triggers", "monitoring",
 		"tenant", "tenant::json", "user::username-lookup", "workflow", "workflow::triggers" })
 package io.opencelium.core.trigger;
 

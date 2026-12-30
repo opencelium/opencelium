@@ -5,13 +5,18 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.dispatch.RunStartResult;
 import io.opencelium.core.dispatch.RunStartService;
+import io.opencelium.core.dispatch.RunStartsForTriggers;
+import io.opencelium.core.dispatch.ScheduledStart;
+import io.opencelium.core.dispatch.ScheduledStartResult;
 import io.opencelium.core.dispatch.shared.RunLimitSettings;
 import io.opencelium.core.monitoring.RunService;
 import io.opencelium.core.monitoring.RunView;
@@ -24,11 +29,11 @@ import io.opencelium.core.workflow.WorkflowRevision;
 import io.opencelium.core.workflow.WorkflowsForRuns;
 
 @Service
-final class StoredRunStartService implements RunStartService {
+final class StoredRunStartService implements RunStartService, RunStartsForTriggers {
 
 	private final WorkflowLookup workflows;
 
-	private final WorkflowsForRuns secondStarts;
+	private final WorkflowsForRuns workflowsWithoutAccess;
 
 	private final UsernameLookup users;
 
@@ -44,11 +49,11 @@ final class StoredRunStartService implements RunStartService {
 
 	private final Clock clock;
 
-	StoredRunStartService(WorkflowLookup workflows, WorkflowsForRuns secondStarts, UsernameLookup users,
+	StoredRunStartService(WorkflowLookup workflows, WorkflowsForRuns workflowsWithoutAccess, UsernameLookup users,
 			SettingReader settings, RunService runs, RunQueuesRepository runQueues, QueueSignal signal,
 			CurrentTenant currentTenant, Clock clock) {
 		this.workflows = workflows;
-		this.secondStarts = secondStarts;
+		this.workflowsWithoutAccess = workflowsWithoutAccess;
 		this.users = users;
 		this.settings = settings;
 		this.runs = runs;
@@ -64,8 +69,40 @@ final class StoredRunStartService implements RunStartService {
 		// The access comes first: neither a skipped start nor a full run queue must show anything about a workflow to a
 		// sender who cannot start it.
 		return workflows.findForStart(sender, key)
-			.map(workflow -> startOrRefuse(workflow, sender, requestedAt))
+			.map(workflow -> startOrRefuse(workflow, sender.userId(), () -> StartedBy.user(usernameOf(sender)),
+					requestedAt))
 			.orElseGet(RunStartResult.NotFound::new);
+	}
+
+	@Override
+	public ScheduledStartResult start(ScheduledStart start) {
+		Instant requestedAt = clock.instant();
+		return workflowsWithoutAccess.findRevision(start.workflowKey())
+			.map(workflow -> startAtItsTime(workflow, start, requestedAt))
+			.orElseGet(ScheduledStartResult.WorkflowNotFound::new);
+	}
+
+	private ScheduledStartResult startAtItsTime(WorkflowRevision workflow, ScheduledStart start, Instant requestedAt) {
+		StartedBy schedule = StartedBy.schedule(start.schedule(), start.name(), start.dueAt());
+		return switch (startOrRefuse(workflow, null, () -> schedule, requestedAt)) {
+			case RunStartResult.Started _ -> new ScheduledStartResult.Started();
+			case RunStartResult.NotFound _ -> new ScheduledStartResult.WorkflowNotFound();
+			case RunStartResult.Skipped _ -> repeatedOr(new ScheduledStartResult.Skipped(), start);
+			case RunStartResult.QueueFull _ -> repeatedOr(new ScheduledStartResult.QueueFull(), start);
+		};
+	}
+
+	/**
+	 * The run of the same time can be the reason of each refusal, from another core instance or from before a crash. The
+	 * earlier start possibly stopped before its last write, so the queue must get to know this run again.
+	 */
+	private ScheduledStartResult repeatedOr(ScheduledStartResult refusal, ScheduledStart start) {
+		if (!runs.hasRunOf(start.schedule(), start.dueAt())) {
+			return refusal;
+		}
+		runQueues.keepStart(currentTenant.get());
+		signal.give();
+		return new ScheduledStartResult.Repeated();
 	}
 
 	/**
@@ -73,8 +110,9 @@ final class StoredRunStartService implements RunStartService {
 	 * queue, which does no harm. The limit of the tenant comes first, because it stops each workflow, and nobody then
 	 * tries another one in vain.
 	 */
-	private RunStartResult startOrRefuse(WorkflowRevision workflow, UserPrincipal sender, Instant requestedAt) {
-		boolean onlyOneRun = secondStarts.permitsOnlyOneRun(workflow.key());
+	private RunStartResult startOrRefuse(WorkflowRevision workflow, @Nullable String senderId,
+			Supplier<StartedBy> startedBy, Instant requestedAt) {
+		boolean onlyOneRun = workflowsWithoutAccess.permitsOnlyOneRun(workflow.key());
 		if (onlyOneRun && runs.hasWaitingOrOpenRun(workflow.key())) {
 			return new RunStartResult.Skipped();
 		}
@@ -87,7 +125,7 @@ final class StoredRunStartService implements RunStartService {
 		if (runs.countWaitingOf(workflow.key(), mostOfTheWorkflow) >= mostOfTheWorkflow) {
 			return new RunStartResult.QueueFull(RunLimitSettings.MAX_WAITING_PER_WORKFLOW, mostOfTheWorkflow);
 		}
-		return keepRun(workflow, sender, requestedAt, onlyOneRun, waitingOfTheTenant == 0)
+		return keepRun(workflow, senderId, startedBy.get(), requestedAt, onlyOneRun, waitingOfTheTenant == 0)
 			.<RunStartResult>map(RunStartResult.Started::new)
 			.orElseGet(RunStartResult.Skipped::new);
 	}
@@ -97,12 +135,8 @@ final class StoredRunStartService implements RunStartService {
 	 * nobody finds. A core instance can remove this entry before the run record is there, so the second write of the
 	 * entry comes after it.
 	 */
-	private Optional<RunView> keepRun(WorkflowRevision workflow, UserPrincipal sender, Instant requestedAt,
-			boolean onlyOneRun, boolean firstOfTheTenant) {
-		String username = users.usernamesOf(Set.of(sender.userId())).get(sender.userId());
-		if (username == null) {
-			throw new IllegalStateException("The sender of the start is no user of the current tenant.");
-		}
+	private Optional<RunView> keepRun(WorkflowRevision workflow, @Nullable String senderId, StartedBy startedBy,
+			Instant requestedAt, boolean onlyOneRun, boolean firstOfTheTenant) {
 		Duration maxWait = Duration.ofMinutes(settings.integer(RunLimitSettings.MAX_WAIT_MINUTES));
 		TenantId tenant = currentTenant.get();
 		if (firstOfTheTenant) {
@@ -111,13 +145,21 @@ final class StoredRunStartService implements RunStartService {
 		else {
 			runQueues.keepStart(tenant);
 		}
-		Optional<RunView> waiting = runs.keepWaiting(workflow.key(), workflow.name(), sender.userId(),
-				StartedBy.user(username), requestedAt, requestedAt.plus(maxWait), onlyOneRun);
+		Optional<RunView> waiting = runs.keepWaiting(workflow.key(), workflow.name(), senderId, startedBy, requestedAt,
+				requestedAt.plus(maxWait), onlyOneRun);
 		waiting.ifPresent(_ -> {
 			runQueues.keepStart(tenant);
 			signal.give();
 		});
 		return waiting;
+	}
+
+	private String usernameOf(UserPrincipal sender) {
+		String username = users.usernamesOf(Set.of(sender.userId())).get(sender.userId());
+		if (username == null) {
+			throw new IllegalStateException("The sender of the start is no user of the current tenant.");
+		}
+		return username;
 	}
 
 }

@@ -34,6 +34,11 @@ final class StoredWorkflowsForRuns implements WorkflowsForRuns {
 	}
 
 	@Override
+	public Optional<WorkflowRevision> findRevision(String key) {
+		return workflows.findRevisionWithoutAccessLevel(key);
+	}
+
+	@Override
 	public Set<String> findWithOnlyOneOpenRun(Set<String> keys) {
 		Map<String, SecondStart> choices = workflows.findSecondStarts(keys);
 		return keys.stream()
