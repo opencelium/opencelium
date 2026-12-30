@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
@@ -19,6 +20,7 @@ import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunEndState;
+import io.opencelium.common.transport.RunStartData;
 import io.opencelium.common.workflow.OnError;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.If;
@@ -78,8 +80,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@code start-too-late}, and this report is the only one.</li>
  * <li>A stop that comes before the next try of a failed node prevents this try, so it gives the end state of the run.</li>
  * </ul>
- * A run without a webhook has no start data, so a reference to the body of the webhook has no value. No server listens at
- * the address of the nodes, so a request gives the error {@code no-connection}.
+ * A run without a webhook has no start data, so a reference to the body of the webhook has no value. A run with start
+ * data gives a query name that occurs 1 time as a text, and a query name that occurs more times as a list of texts. No
+ * server listens at the address of the nodes, so a request gives the error {@code no-connection}.
  */
 class RunExecutionTest {
 
@@ -514,6 +517,80 @@ class RunExecutionTest {
 	private void assertTheNodeHasTheErrorOfItsLastTry(FlowEnd end) {
 		assertErrors(end.acceptedErrors(), "createCI_1 /draft/nodes/createCI_1 no-connection");
 		assertEquals(List.of("node-started createCI_1", "node-ended createCI_1 failed null"), reports.steps());
+	}
+
+	@Test
+	void startGivesANodeTheValuesOfTheQueryTheHeadersAndTheBodyWhenTheJobMessageHasStartData() throws Exception {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.returning("null");
+		RunStartData call = new RunStartData(
+				Map.of("host", List.of("srv1"), "tag", List.of("a", "b"), "count", List.of("5")),
+				Map.of("X-Event", List.of("ticket-created"), "content-type", List.of("application/json")), """
+						{ "ticket": { "id": 4711, "urgent": true, "team": null, "labels": [ "Größe", 1.50 ] } }""");
+
+		start(WorkflowFixture.withOrder(new Script("script_1")).withStartData(call).withNode("script_1", aScript("""
+				{ "host": "{#webhook.query.$.host}", "tags": "{#webhook.query.$.tag}",
+				  "second": "{#webhook.query.$.tag[1]}", "count": "{#webhook.query.$.count}",
+				  "event": "{#webhook.header.$.x-event}", "id": "{#webhook.body.$.ticket.id}",
+				  "urgent": "{#webhook.body.$.ticket.urgent}", "team": "{#webhook.body.$.ticket.team}",
+				  "labels": "{#webhook.body.$.ticket.labels}", "all": "{#webhook.body}" }""")), engine);
+
+		assertEquals(COMPLETED, singleEnd());
+		assertInputs(engine, """
+				{ "host": "srv1", "tags": [ "a", "b" ], "second": "b", "count": "5", "event": "ticket-created",
+				  "id": 4711, "urgent": true, "team": null, "labels": [ "Größe", 1.50 ],
+				  "all": { "ticket": { "id": 4711, "urgent": true, "team": null, "labels": [ "Größe", 1.50 ] } } }""");
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource(quoteCharacter = '\'', value = { "text/plain, {\"id\": 5}", "application/json, {\"id\": ",
+			"application/x-www-form-urlencoded, ticket=4711&text=a%20b" })
+	void startGivesTheFullBodyAsATextWhenItsMediaTypeIsNotJsonOrItIsNotCorrectJson(String mediaType, String body)
+			throws Exception {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.returning("null");
+
+		start(aRunThatReadsTheFullBody(new RunStartData(Map.of(), Map.of("Content-Type", List.of(mediaType)), body)),
+				engine);
+
+		assertEquals(COMPLETED, singleEnd());
+		assertInputs(engine, "{ \"all\": \"" + body.replace("\"", "\\\"") + "\" }");
+	}
+
+	@Test
+	void startGivesTheFullBodyAsATextWhenTheCallHasNoMediaType() throws Exception {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.returning("null");
+
+		start(aRunThatReadsTheFullBody(new RunStartData(Map.of(), Map.of(), "[ 1, 2 ]")), engine);
+
+		assertEquals(COMPLETED, singleEnd());
+		assertInputs(engine, "{ \"all\": \"[ 1, 2 ]\" }");
+	}
+
+	@Test
+	void startFailsTheNodeWithTheReasonOfEachMissingValueWhenTheCallHasNoneOfThem() throws Exception {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.returning("null");
+
+		start(WorkflowFixture.withOrder(new Script("script_1"))
+			.withStartData(new RunStartData(Map.of("host", List.of("srv1")), Map.of("X-Event", List.of("created")), ""))
+			.withNode("script_1", aScript("""
+					{ "port": "{#webhook.query.$.port}", "token": "{#webhook.header.$.Authorization}",
+					  "title": "{#webhook.body.$.title}" }""")), engine);
+
+		RunEndReport end = singleEnd();
+		assertEquals(RunEndState.FAILED, end.state());
+		assertEquals(Set.of("/draft/nodes/script_1/inputs/port missing-value no-place",
+				"/draft/nodes/script_1/inputs/token missing-value no-place",
+				"/draft/nodes/script_1/inputs/title missing-value no-part"),
+				end.errors()
+					.stream()
+					.map(error -> error.path() + " " + error.code() + " " + error.reason())
+					.collect(Collectors.toSet()));
+		assertInputs(engine);
+	}
+
+	private static WorkflowFixture aRunThatReadsTheFullBody(RunStartData call) {
+		return WorkflowFixture.withOrder(new Script("script_1"))
+			.withStartData(call)
+			.withNode("script_1", aScript("{ \"all\": \"{#webhook.body}\" }"));
 	}
 
 	private static WorkflowFixture aLoopWithAnIf(String decision) {

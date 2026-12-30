@@ -93,7 +93,7 @@ Core makes 1 job message with all data of a run and gives it to the engine 1 tim
 
 **Before a run**, core does these steps:
 
-1. It gets the trigger: a schedule, a webhook or an OpenCelium user. It writes the run record, and the run waits in the run queue until its turn.
+1. It gets the trigger: a schedule, a webhook or an OpenCelium user. It writes the run record, and the run waits in the run queue until its turn. The start data of a webhook waits encrypted in the database of the tenant, and the turn deletes it.
 2. It examines the lock state of the sender ([workflows-run-limits spec](specs/workflows-run-limits/spec.md)). It also examines the lock state and the access levels of the owner of the workflow (decision 70). It also examines the required values of each connector and the workflow limit of each global variable (decisions 63, 64). For a global variable in a value of a connector, it examines the access level of the connector owner ([connectors-variables spec](specs/connectors-variables/spec.md)).
 3. It gathers the data of the run, with the last saved version of the workflow.
 4. It makes a new key for the run and encrypts the secrets of the run with it.
@@ -112,7 +112,7 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
 | For each `operation` node: the pagination and the error conditions | The invoker operation that the node names (decisions 39, 62) |
 | For the `request` nodes: the global proxy and the hosts without a proxy | The proxy settings |
 | The global variables that the workflow reads, each with its value at the turn of the run. A secret global variable also has its addresses. | The global variables of the tenant (decisions 64, 65) |
-| The start data | The request of the webhook: its query, its headers and its body |
+| The start data: for each name of the query and of the headers a list of texts, and the body as a text. The engine reads the body as JSON if its media type is JSON. Without a webhook, the start data is `null`. | The call of the webhook, without the headers that hold a credential ([workflows-webhooks spec](specs/workflows-webhooks/spec.md)) |
 | The limits of the run | The installation settings |
 | The settings of the workflow, for example the time zone, the longest run time and the full log | The applied settings: the choice of the workflow, the admin limit or the default ([workflows-settings spec](specs/workflows-settings/spec.md)). Core calculates them, so the engine compares no choice with a limit. |
 | The masking rules | The workflow |
@@ -123,7 +123,7 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
   "format": 1,
   "run": "r-81f2",
   "tenant": "acme",
-  "startedBy": "schedule",
+  "startedBy": "webhook",
   "startBefore": "2030-01-02T03:00:00Z",
   "workflow": { "nodes": {}, "order": [] },
   "connectors": {
@@ -131,7 +131,11 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
   },
   "operations": { "getTickets_1": { "pagination": {}, "errorConditions": [] } },
   "globals": { "defaultTeam": "Support" },
-  "startData": { "body": { "id": 4711 } },
+  "startData": {
+    "query": { "host": ["srv1"] },
+    "headers": { "Content-Type": ["application/json"] },
+    "body": "{ \"id\": 4711 }"
+  },
   "settings": { "timeZone": "Europe/Berlin", "maxDurationSeconds": 86400, "fullLog": false },
   "limits": { "max-response-size-mb": 20 },
   "maskingRules": []

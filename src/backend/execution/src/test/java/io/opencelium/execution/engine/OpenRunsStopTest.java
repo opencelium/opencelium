@@ -382,7 +382,7 @@ class OpenRunsStopTest {
 	private static JobMessage withTheRunId(String run, JobMessage message) {
 		return new JobMessage(run, message.tenant(), message.startedBy(), message.startBefore(), message.nodes(),
 				message.order(), message.connectors(), message.operations(), message.globalVariables(),
-				message.globalProxy(), message.settings(), message.limits());
+				message.globalProxy(), message.settings(), message.limits(), message.startData());
 	}
 
 	private RunEndReport singleEndOf(String run) {

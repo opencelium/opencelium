@@ -3,10 +3,13 @@ package io.opencelium.core.dispatch.job;
 import java.util.List;
 import java.util.stream.Stream;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
+import io.opencelium.common.transport.RunStartData;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.dispatch.shared.RunLimitSettings;
+import io.opencelium.core.dispatch.startdata.WaitingStartData;
 import io.opencelium.core.monitoring.RunAtItsTurn;
 import io.opencelium.core.monitoring.RunError;
 import io.opencelium.core.secrets.run.JobMessageTooLargeException;
@@ -26,7 +29,7 @@ public class RunJobs {
 	 * log names the one with the secret, for the operator.
 	 */
 	private static final RunError DATA_NOT_READABLE = new RunError("data-not-readable",
-			"Core cannot read or decrypt a secret of the run.");
+			"Core cannot read or decrypt a secret or the start data of the run.");
 
 	private static final RunError TRANSPORT_NOT_AVAILABLE = new RunError("transport-not-available",
 			"The settings have a broker connection, and core cannot give the job message to the broker.");
@@ -43,14 +46,17 @@ public class RunJobs {
 
 	private final SettingReader settings;
 
+	private final WaitingStartData waitingStartData;
+
 	private final RunJobMessages jobMessages;
 
 	RunJobs(WorkflowsForRuns workflows, ResourceAccess access, RunChecks checks, SettingReader settings,
-			RunJobMessages jobMessages) {
+			WaitingStartData waitingStartData, RunJobMessages jobMessages) {
 		this.workflows = workflows;
 		this.access = access;
 		this.checks = checks;
 		this.settings = settings;
+		this.waitingStartData = waitingStartData;
 		this.jobMessages = jobMessages;
 	}
 
@@ -63,9 +69,17 @@ public class RunJobs {
 	}
 
 	public RunJob make(RunAtItsTurn run) {
-		return workflows.findLastVersion(run.workflowKey())
-			.map(workflow -> examine(run, workflow))
-			.orElseGet(RunJob.WithoutAWorkflow::new);
+		try {
+			return workflows.findLastVersion(run.workflowKey())
+				.map(workflow -> examine(run, workflow))
+				.orElseGet(RunJob.WithoutAWorkflow::new);
+		}
+		finally {
+			// Also after a failed check: a run gets only 1 turn, so nothing reads its start data later.
+			if (run.startedBy().hasStartData()) {
+				waitingStartData.delete(run.run());
+			}
+		}
 	}
 
 	private RunJob examine(RunAtItsTurn run, WorkflowForStart workflow) {
@@ -77,10 +91,20 @@ public class RunJobs {
 		if (!reachesAnEngine()) {
 			return refused(workflow, TRANSPORT_NOT_AVAILABLE);
 		}
+		// Only these calls decrypt data, so a run with a reason against its start must not come here.
+		if (!run.startedBy().hasStartData()) {
+			return jobOf(run, workflow, checked, null);
+		}
+		return waitingStartData.read(run.run())
+			.map(startData -> jobOf(run, workflow, checked, startData))
+			.orElseGet(() -> refused(workflow, DATA_NOT_READABLE));
+	}
+
+	private RunJob jobOf(RunAtItsTurn run, WorkflowForStart workflow, RunCheckResult checked,
+			@Nullable RunStartData startData) {
 		byte[] jobMessage;
 		try {
-			// Only this call decrypts the secrets, so a run with a reason against its start must not come here.
-			jobMessage = jobMessages.make(run.run(), workflow, checked, run.startedBy(), run.startBefore());
+			jobMessage = jobMessages.make(run, workflow, checked, startData);
 		}
 		catch (JobMessageTooLargeException tooLarge) {
 			return refused(workflow, RunChecks.DATA_TOO_LARGE);

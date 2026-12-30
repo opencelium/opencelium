@@ -208,6 +208,36 @@ class JobMessageFormTest {
 	}
 
 	@Test
+	void readGivesTheSameStartDataWhenWriteMadeTheText() throws IOException {
+		JobMessage message = aJobMessageWithStartData();
+
+		assertEquals(Optional.of(message), read(textOf(message)));
+	}
+
+	@Test
+	void writeGivesTheQueryTheHeadersAndTheBodyWhenTheJobMessageHasStartData() throws IOException {
+		JsonNode json = JSON.readTree(textOf(aJobMessageWithStartData()));
+
+		assertEquals(JSON.readTree("""
+				{
+				  "query": { "host": [ "srv1" ], "tag": [ "a", "b" ], "empty": [ "" ] },
+				  "headers": { "X-Event": [ "ticket-created" ], "Accept": [ "text/html", "application/json" ] },
+				  "body": "{ \\"title\\": \\"Größe 日本 🚀 \\\\n </script>\\" }\\r\\n\\u0001"
+				}
+				"""), json.path("startData"));
+	}
+
+	/** A part without a value is {@code null} in the text, as the global proxy. */
+	@Test
+	void writeGivesNullForTheStartDataWhenNoWebhookStartedTheRun() throws IOException {
+		JobMessage message = aJobMessage(nodes(NODES));
+
+		JsonNode json = JSON.readTree(textOf(message));
+
+		assertTrue(json.path("startData").isNull(), "the field startData: " + json.path("startData").getNodeType());
+	}
+
+	@Test
 	void writeGivesOnlyTheAliasWhenTheEntryIsTheOneOfAScript() throws IOException {
 		JsonNode json = JSON.readTree(textOf(aJobMessage(nodes(NODES_WITH_SCRIPTS), ORDER_WITH_SCRIPTS)));
 
@@ -369,7 +399,8 @@ class JobMessageFormTest {
 	@ParameterizedTest(name = "without {0}")
 	@ValueSource(strings = { "/run", "/tenant", "/startedBy", "/startBefore", "/workflow", "/workflow/nodes",
 			"/workflow/order", "/workflow/order/0/alias", "/connectors", "/operations", "/globalVariables", "/globalProxy",
-			"/settings", "/settings/timeZone", "/settings/maxDurationSeconds", "/settings/fullLog", "/limits",
+			"/startData", "/settings", "/settings/timeZone", "/settings/maxDurationSeconds", "/settings/fullLog",
+			"/limits",
 			"/limits/max-response-size-mb", "/limits/max-path-seconds", "/limits/max-path-memory-mb",
 			"/limits/max-expression-memory-mb", "/limits/max-expression-seconds", "/limits/max-pages",
 			"/limits/max-script-seconds", "/limits/max-script-memory-mb" })
@@ -458,6 +489,21 @@ class JobMessageFormTest {
 		assertEquals(Optional.empty(), read(JSON.writeValueAsBytes(json)), "without the global variables");
 	}
 
+	/** Without the refusal, a node would read a missing value in place of an error of the job message. */
+	@Test
+	void readGivesNothingWhenTheStartDataHasAnotherFieldOneFieldLessOrAFieldThatIsNull() throws IOException {
+		JobMessage message = aJobMessageWithStartData();
+		ObjectNode json = (ObjectNode) JSON.readTree(textOf(message));
+		assertEquals(Optional.of(message), read(JSON.writeValueAsBytes(json)));
+
+		assertRefusedWithAnotherFieldOrOneFieldLess(json, JsonPointer.compile("/startData"));
+		for (String field : List.of("query", "headers", "body")) {
+			ObjectNode changed = json.deepCopy();
+			((ObjectNode) changed.path("startData")).putNull(field);
+			assertEquals(Optional.empty(), read(JSON.writeValueAsBytes(changed)), field + " is null");
+		}
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "", "null", "{}", "[]", "1", "no JSON" })
 	void readGivesNothingWhenTheTextIsNoJobMessage(String text) throws IOException {
@@ -505,6 +551,17 @@ class JobMessageFormTest {
 			assertFalse(text.contains("Größe"), text);
 			assertFalse(text.contains(VARIABLE_CIPHERTEXT), text);
 			assertFalse(text.contains(PROXY_CIPHERTEXT), text);
+		}
+	}
+
+	@Test
+	void toStringShowsNoValueOfTheCallWhenTheJobMessageHasStartData() {
+		JobMessage message = aJobMessageWithStartData();
+
+		for (String text : List.of(message.toString(), message.startData().toString())) {
+			for (String value : List.of("srv1", "ticket-created", "Größe")) {
+				assertFalse(text.contains(value), text);
+			}
 		}
 	}
 
@@ -584,7 +641,18 @@ class JobMessageFormTest {
 			Map<String, GlobalVariableData> globalVariables, ProxyData globalProxy, RunLimits limits) {
 		return new JobMessage(RUN, TenantId.of("acme"), "user", Instant.parse("2030-01-02T03:00:00Z"), nodes, order,
 				connectors, operations, globalVariables, globalProxy, new RunSettings("Europe/Berlin", 86_400, false),
-				limits);
+				limits, null);
+	}
+
+	/** The body is a text for the form, also when it is JSON. */
+	private static JobMessage aJobMessageWithStartData() {
+		return new JobMessage(RUN, TenantId.of("acme"), "webhook", Instant.parse("2030-01-02T03:00:00Z"), nodes(NODES),
+				ORDER, Map.of(), Map.of(), Map.of(), null, new RunSettings("Europe/Berlin", 86_400, false),
+				new RunLimits(20, 5, 1000, 500, 6, 10_000, 5, 128),
+				new RunStartData(Map.of("host", List.of("srv1"), "tag", List.of("a", "b"), "empty", List.of("")),
+						Map.of("X-Event", List.of("ticket-created"), "Accept",
+								List.of("text/html", "application/json")),
+						"{ \"title\": \"Größe 日本 🚀 \\n </script>\" }\r\n\u0001"));
 	}
 
 	/** A value of each JSON type, also at a lower level, a secret with 2 addresses, and a global proxy with its password. */

@@ -11,6 +11,10 @@ sealed interface CallResult {
 
 	}
 
+	record BodyTooLarge() implements CallResult {
+
+	}
+
 	record Skipped() implements CallResult {
 
 	}
