@@ -26,11 +26,11 @@ The names are assumptions (assumption). A make of a webhook with signed calls ha
 
 **The signature.** `signature` tells how the other system sends the signature:
 
-- `header` is the name of the header. It follows the rules for a header name of the invokers-format spec.
-- `prefix` is the text before the signature. It is optional and has 50 characters or less (assumption).
+- `header` is the name of the header. It follows the rules for a header name of the invokers-format spec. `X-Webhook-Access-Key` is not permitted, because core reads its value as an access key.
+- `prefix` is the text before the signature. It is optional and has 50 characters or less.
 - `encoding` is `hex` or `base64`. The letters of `hex` can be upper case or lower case.
 
-A webhook with `signed` must have `signature`. With another call form, it can have `signature`, but core does not use it for a start.
+A webhook with `signed` must have `signature`. With another call form, it can have `signature`. A signature then starts no run, but core removes the header of `signature` from the start data (assumption). Without this rule, a run of a `link-only` webhook can show a signature that is correct again after a change to `signed`.
 
 **The browser** shows a third answer, "Signed call", and a list of systems. The selection fills the 3 fields:
 
@@ -45,15 +45,16 @@ Core has only the 3 fields and knows no system. Thus a system with the same type
 
 **The signature key.**
 
-- `signatureKey` is optional in a make and in a request for a new signature key, because some systems make the key themselves. It has 16 to 256 characters and no control character (assumption). A person with 1 signed call can try each short key.
+- `signatureKey` is optional in a make and in a request for a new signature key, because some systems make the key themselves. It has 16 to 256 characters and no control character. A person with 1 signed call can try each short key.
 - Without `signatureKey`, core makes one from 32 random bytes. The response shows it 1 time.
 - A make gives a webhook only the key of its call form, and it accepts `signatureKey` only with `signed`.
 - No other response shows a signature key, also not one from the user. No application log line, run record or error message holds it.
 - A signature key is a secret of the tenant and not key material (decisions 20, 33). Core must calculate with it, so a hash is not sufficient (decision 34).
 - Only a request for a new signature key replaces the old one, immediately. `PATCH` does not accept `signatureKey`.
+- This request is permitted with each call form. Thus an OpenCelium user can give core the signature key of the other system before the change to `signed`. Then no signed call gets 404 after that change.
 - The delete of a webhook deletes its signature key.
 
-**A change of the call form.** It keeps the access key, the signature key and `signature`. Thus an accidental change needs 1 change back. If the webhook does not have the key of the new call form, core makes one, and the response shows it 1 time (assumption). A change to `signed` of a webhook without `signature` gets 400, and core makes no key.
+**A change of the call form.** It keeps the access key, the signature key and `signature`. Thus an accidental change needs 1 change back. If the webhook does not have the key of the new call form, core makes one, and the response shows it 1 time. A change to `signed` of a webhook without `signature` gets 400, and core makes no key.
 
 **The check of a call.** For a call without an access key, these points replace the first 2 points of a call:
 
@@ -74,7 +75,8 @@ Core has only the 3 fields and knows no system. Thus a system with the same type
 - The signature has no time. Thus a person who has 1 full signed call can send it again.
 - Core reads the body of a signed call before it knows the sender, also for a webhook that is off or has another call form. Thus an unknown caller who knows the link can use some memory of core.
 - An OpenCelium user who loses `edit` or gets a lock still knows the signature key, until a new one replaces it.
-- A typed signature key needs a second request after a change to `signed`, and the calls between them get 404.
+- If the change to `signed` comes before the request with a typed signature key, the calls between them get 404.
+- An unknown caller who knows the link can measure the time of a 404, and learn that the webhook has `signature`.
 - An incorrect signature key shows only in the other system, as the status code 404. Without this rule, unknown callers can fill `refused`.
 - After a new signature key, each call gets 404 until the other system uses it. Shopify can use the old key for 1 hour more.
 - Another system can stop or delete its webhook after some refused calls. For Shopify, 8 are sufficient. Thus `skip`, a full run queue and a webhook that is off can have this effect.
@@ -90,10 +92,11 @@ Core has only the 3 fields and knows no system. Thus a system with the same type
   3. With `signatureKey` in the body, no response shows it.
 - **WWS-02** Given a `signed` webhook without `signature`, when an OpenCelium user makes it, then the status code must be 400.
   1. `errors` names `signature`.
-  2. A signature key with 15 characters gets 400.
+  2. A signature key with 15 characters gets 400, and also `X-Webhook-Access-Key` as `header`.
   3. A change to `signed` of a webhook without `signature` gets 400.
 - **WWS-03** Given a new signature key, when a call uses the old one, then the status code must be 404.
   1. A call with the signature of the new one gets 200.
+  2. A signature key from before the change to `signed` gives 200 after that change.
 - **WWS-04** Given a `signed` webhook, when `callForm` changes to `link-only` and back, then its signed calls must start runs.
   1. The signature key is the same.
   2. The change to `link-only` shows an access key 1 time.
@@ -110,6 +113,7 @@ Core has only the 3 fields and knows no system. Thus a system with the same type
   3. With only a correct access key, `refused` shows `wrong-call-form`.
 - **WWS-07** Given a signed call, when a node reads the header with the signature, then the value must be missing.
   1. The node can read each other header, for example `X-GitHub-Event`.
+  2. With `link-only` and `signature`, the value is also missing.
 
 ## Out of scope
 - A signature with a time or a message ID, for example of Stripe or of GitLab. For GitLab, `link-and-key` is possible, because a webhook of GitLab can send custom headers.
