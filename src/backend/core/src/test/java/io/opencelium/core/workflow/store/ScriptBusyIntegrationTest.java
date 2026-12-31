@@ -48,8 +48,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The requests whose scripts get no check, so core keeps nothing.
  * <ul>
  * <li>A request can wait 5 seconds for a free thread of the script engine, for all its scripts together. After that, a
- * make, the 2 changes, the check endpoint and the make of a workflow template give the status code 503 with the code
- * {@code scripts-busy}. A change without a new or changed script does not wait.</li>
+ * make, the 2 changes, the check endpoint, and the make and the use of a workflow template give the status code 503 with
+ * the code {@code scripts-busy}. A change without a new or changed script does not wait.</li>
  * <li>Only 1 request of an OpenCelium user at a time uses the script engine, because core handles only 1 workflow request
  * of the user at a time. A second one gets the status code 503 with the code {@code workflows-busy} after 5 seconds. A
  * request of another OpenCelium user does not wait for it.</li>
@@ -163,6 +163,24 @@ class ScriptBusyIntegrationTest {
 
 		LoginRequests.assertProblem(make, HttpStatus.SERVICE_UNAVAILABLE, SCRIPTS_BUSY);
 		assertThat(WorkflowTemplateRequests.countOf(mongo, owner)).as("the workflow templates of the owner").isZero();
+	}
+
+	/** The workflow template has the script already, but the make of the new workflow examines it again. */
+	@Test
+	void useOfAWorkflowTemplateGivesStatus503AndKeepsNothingWhenNoThreadGetsFree() {
+		LoggedInUser owner = aMember();
+		current = FakeScriptEngine.thatGives(new ScriptCheck.Correct());
+		String workflow = WorkflowRequests
+			.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(), workflow("script_1", SCRIPT)));
+		String template = WorkflowTemplateRequests.keyOf(WorkflowTemplateRequests.make(mvc, owner.sessionJwt(),
+				WorkflowTemplateRequests.body("Count tickets", workflow).toString()));
+		String body = WorkflowTemplateRequests.useBody("Count tickets of Berlin", Map.of()).toString();
+		current = FakeScriptEngine.thatGives(new ScriptCheck.NoFreeThread());
+
+		MvcTestResult use = WorkflowTemplateRequests.use(mvc, owner.sessionJwt(), template, body);
+
+		LoginRequests.assertProblem(use, HttpStatus.SERVICE_UNAVAILABLE, SCRIPTS_BUSY);
+		assertThat(workflowsOf(owner)).as("the workflows of the owner").isEqualTo(1);
 	}
 
 	/** The check endpoint and the make use the same place, so the check of the first request stops the make of the second. */

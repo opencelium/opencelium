@@ -4,6 +4,8 @@ import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.springframework.data.mongodb.core.MongoTemplate;
 
+import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -28,6 +30,10 @@ public final class StoredWorkflows {
 	/** @return the document of the workflow; {@code null} when no document has the key */
 	public static Document findWorkflow(MongoTemplate mongo, String key) {
 		return mongo.getCollection(COLLECTION).find(new Document("_id", key)).first();
+	}
+
+	public static long countOf(MongoTemplate mongo, LoggedInUser owner) {
+		return mongo.getCollection(COLLECTION).countDocuments(new Document("owner", owner.userId()));
 	}
 
 	/** Sets a field in the document of the workflow, which must exist and must not have the value already. */

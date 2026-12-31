@@ -21,7 +21,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. Step 2 names the empty place. The new workflow has the 2 connectors and no settings, and its run ends.
 - **Size:** approximately 250 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): download a workflow template as a file
 - **Criteria:** WFT-03. WFT-06 for the 2 downloads

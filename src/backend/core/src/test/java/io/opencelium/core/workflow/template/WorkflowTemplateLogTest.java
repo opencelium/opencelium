@@ -107,6 +107,24 @@ class WorkflowTemplateLogTest {
 		assertThat(output.getAll()).as("the log").doesNotContain(marker);
 	}
 
+	@Test
+	void useShowsNoValueOfANodeInTheLogWhenCoreKeepsAndRefusesAWorkflow(CapturedOutput output) {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String template = WorkflowTemplateRequests
+			.keyOf(make(owner, "Tickets to CMDB", makeAWorkflowWithTheMarker(owner)));
+
+		MvcTestResult use = use(owner, template, "Tickets Berlin");
+		LoginRequests.assertProblem(use(owner, template, "Tickets Berlin"), HttpStatus.CONFLICT,
+				"workflow-name-in-use");
+		WorkflowTemplateRequests.setField(mongo, template, "nodes.request_1.colour", marker);
+		MvcTestResult refused = use(owner, template, "Tickets Hamburg");
+
+		assertThat(use).as("the use").hasStatus(HttpStatus.CREATED).bodyText().contains(marker);
+		LoginRequests.assertProblem(refused, HttpStatus.BAD_REQUEST, "invalid-workflow");
+		assertThat(refused).bodyText().as("the refused use").doesNotContain(marker);
+		assertThat(output.getAll()).as("the log").doesNotContain(marker);
+	}
+
 	/// The exception of the database holds the refused name, which is also a value of the node.
 	@Test
 	void makeShowsNoValueInTheResponseAndInTheLogWhenTheDatabaseRefusesTheWorkflowTemplate(CapturedOutput output) {
@@ -115,12 +133,12 @@ class WorkflowTemplateLogTest {
 		WorkflowTemplateRequests.keyOf(make(owner, "Tickets to CMDB", workflow));
 
 		MvcTestResult make;
-		setRuleOfTheCollection(new Document("name", new Document("$ne", marker)));
+		setRuleOfTheCollection(WorkflowTemplateRequests.COLLECTION, refusesTheMarkerAsTheName());
 		try {
 			make = make(owner, marker, workflow);
 		}
 		finally {
-			setRuleOfTheCollection(new Document());
+			setRuleOfTheCollection(WorkflowTemplateRequests.COLLECTION, new Document());
 		}
 
 		assertThat(make).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR).bodyText().doesNotContain(marker);
@@ -128,10 +146,35 @@ class WorkflowTemplateLogTest {
 		assertThat(WorkflowTemplateRequests.countOf(mongo, owner)).as("the workflow templates of the owner").isEqualTo(1);
 	}
 
+	/// The exception of the database holds the refused name, which is also a value of the node.
+	@Test
+	void useShowsNoValueInTheResponseAndInTheLogWhenTheDatabaseRefusesTheWorkflow(CapturedOutput output) {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String template = WorkflowTemplateRequests
+			.keyOf(make(owner, "Tickets to CMDB", makeAWorkflowWithTheMarker(owner)));
+
+		MvcTestResult use;
+		setRuleOfTheCollection(StoredWorkflows.COLLECTION, refusesTheMarkerAsTheName());
+		try {
+			use = use(owner, template, marker);
+		}
+		finally {
+			setRuleOfTheCollection(StoredWorkflows.COLLECTION, new Document());
+		}
+
+		LoginRequests.assertProblem(use, HttpStatus.INTERNAL_SERVER_ERROR, "make-failed");
+		assertThat(use).bodyText().as("the response").doesNotContain(marker);
+		assertThat(output.getAll()).as("the log").doesNotContain(marker);
+		assertThat(StoredWorkflows.countOf(mongo, owner)).as("the workflows of the owner").isEqualTo(1);
+	}
+
+	private Document refusesTheMarkerAsTheName() {
+		return new Document("name", new Document("$ne", marker));
+	}
+
 	/// MongoDB refuses each new document that does not match the rule; an empty rule permits each one.
-	private void setRuleOfTheCollection(Document rule) {
-		mongo.getDb()
-			.runCommand(new Document("collMod", WorkflowTemplateRequests.COLLECTION).append("validator", rule));
+	private void setRuleOfTheCollection(String collection, Document rule) {
+		mongo.getDb().runCommand(new Document("collMod", collection).append("validator", rule));
 	}
 
 	private String makeAWorkflowWithTheMarker(LoggedInUser owner) {
@@ -146,6 +189,11 @@ class WorkflowTemplateLogTest {
 	private MvcTestResult make(LoggedInUser sender, String name, String workflow) {
 		return WorkflowTemplateRequests.make(mvc, sender.sessionJwt(),
 				WorkflowTemplateRequests.body(name, workflow).toString());
+	}
+
+	private MvcTestResult use(LoggedInUser sender, String template, String name) {
+		return WorkflowTemplateRequests.use(mvc, sender.sessionJwt(), template,
+				WorkflowTemplateRequests.useBody(name, Map.of()).toString());
 	}
 
 }

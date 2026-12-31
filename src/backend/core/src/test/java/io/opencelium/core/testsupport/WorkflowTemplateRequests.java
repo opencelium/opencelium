@@ -1,6 +1,7 @@
 package io.opencelium.core.testsupport;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 import org.bson.Document;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -20,6 +21,8 @@ public final class WorkflowTemplateRequests {
 
 	public static final String PATH = "/api/workflow-templates";
 
+	public static final String USE_PATH = PATH + "/{key}/workflows";
+
 	public static final String COLLECTION = "workflow_templates";
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -37,6 +40,22 @@ public final class WorkflowTemplateRequests {
 
 	public static MvcTestResult make(MockMvcTester mvc, String sessionJwt, String mediaType, String body) {
 		return mvc.post().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.header(HttpHeaders.CONTENT_TYPE, mediaType).content(body.getBytes(StandardCharsets.UTF_8)).exchange();
+	}
+
+	public static ObjectNode useBody(String name, Map<String, String> connectorsByPlace) {
+		ObjectNode body = JSON.createObjectNode().put("name", name);
+		ObjectNode connectors = body.putObject("connectors");
+		connectorsByPlace.forEach(connectors::put);
+		return body;
+	}
+
+	public static MvcTestResult use(MockMvcTester mvc, String sessionJwt, String key, String body) {
+		return use(mvc, sessionJwt, key, MediaType.APPLICATION_JSON_VALUE, body);
+	}
+
+	public static MvcTestResult use(MockMvcTester mvc, String sessionJwt, String key, String mediaType, String body) {
+		return mvc.post().uri(USE_PATH, key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.header(HttpHeaders.CONTENT_TYPE, mediaType).content(body.getBytes(StandardCharsets.UTF_8)).exchange();
 	}
 
@@ -59,6 +78,14 @@ public final class WorkflowTemplateRequests {
 	public static Document onlyOneOf(MongoTemplate mongo, LoggedInUser owner) {
 		assertThat(countOf(mongo, owner)).as("the workflow templates of the owner").isEqualTo(1);
 		return mongo.getCollection(COLLECTION).find(new Document("owner", owner.userId())).first();
+	}
+
+	/// Puts the stored workflow template in a state that no request gives.
+	public static void setField(MongoTemplate mongo, String key, String field, Object value) {
+		long changed = mongo.getCollection(COLLECTION)
+			.updateOne(new Document("_id", key), new Document("$set", new Document(field, value)))
+			.getModifiedCount();
+		assertThat(changed).as("the stored workflow templates with the new value of %s", field).isEqualTo(1L);
 	}
 
 }
