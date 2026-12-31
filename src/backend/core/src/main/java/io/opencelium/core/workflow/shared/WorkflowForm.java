@@ -137,8 +137,9 @@ public record WorkflowForm(
 					defaultValue = "stop") String onError,
 			@Schema(description = "Only in an operation node and in a request node: a list of the body that the node"
 					+ " sends in more than 1 request, 1 request after the other. The format of the body must be JSON. A node"
-					+ " whose operation reads pages cannot have it, and a run of such a node fails. A failed request ends"
-					+ " the requests of the node. No reference can read a node with this field.") SplitForm split,
+					+ " whose operation reads pages cannot have it, and a run of such a node fails. A failed request makes"
+					+ " the node failed, and onError of the node then decides if the run fails. Of a node with this field, a"
+					+ " later node can read only failed, for example {#createCI_1.failed}.") SplitForm split,
 			@Schema(description = "Necessary in a script node, and only there: the code, which is the body of 1 JavaScript"
 					+ " function in the strict mode. It has more than white space, and 50,000 characters or less. All"
 					+ " scripts of a workflow together have 500,000 characters or less, and a workflow has 500 scripts or"
@@ -186,6 +187,13 @@ public record WorkflowForm(
 					requiredMode = Schema.RequiredMode.REQUIRED) String list,
 			@Schema(description = "The largest number of elements in 1 request. Without it, there is no limit.",
 					minimum = "1", maximum = "100000") Integer maxItems,
+			@Schema(description = "The largest size of the body of 1 request, in bytes of UTF-8, with the other fields of"
+					+ " the body. A placeholder counts with its text in the node. An element that is too large for a request"
+					+ " of its own does not go out, and the run record has its number. Without it, there is no limit.",
+					minimum = "1000", maximum = "100000000") Integer maxBytes,
+			@Schema(description = "What a failed request does to the other requests of the node. With stop, no next request"
+					+ " goes out. With continue, the next request goes out.", allowableValues = { "stop", "continue" },
+					defaultValue = "stop") String onError,
 			@Schema(description = "The effect of an empty list. With skip, the node sends no request. With send, it sends 1"
 					+ " request with the empty list.", allowableValues = { "skip", "send" }, defaultValue = "skip")
 			String whenEmpty) {

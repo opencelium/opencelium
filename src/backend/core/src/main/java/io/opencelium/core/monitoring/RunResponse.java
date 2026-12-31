@@ -155,6 +155,10 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 					+ " split together. For a node in a loop, it is the sum of its ended executions. The repeat after a"
 					+ " status code 401 with new authentication steps does not count.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Long repeats,
+			@Schema(description = "Only for a node with split: the numbers of its requests. An incorrect node, and a node"
+					+ " that stopped before it had its values, do not have them. For a node in a loop, each number is the sum"
+					+ " of its ended executions.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Requests requests,
 			@Schema(description = "Only for an if outside each loop whose condition gave a truth value: the branch that the"
 					+ " condition selected, then for true or else for false.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String branch,
@@ -178,9 +182,22 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 		private static Node of(RunNode node) {
 			return new Node(node.state().text(), textOf(node.startedAt()),
 					node.state() == NodeState.RUNNING ? null : textOf(node.endedAt()), node.statusCode(),
-					node.repeats() == 0 ? null : node.repeats(),
+					node.repeats() == 0 ? null : node.repeats(), Requests.of(node.requests()),
 					node.branch() == null ? null : node.branch().text(), Executions.of(node.executions()),
 					Rounds.of(node.rounds()));
+		}
+
+	}
+
+	@Schema(name = "RunNodeRequests", description = "The requests of a node with split.")
+	record Requests(@Schema(description = "The number of the requests that the list needs, also of the ones that did not"
+			+ " go out after a failure or a stop.") long total,
+			@Schema(description = "The number of the requests with a successful response.") long done,
+			@Schema(description = "The number of the failed requests, also of an element that is too large. It also counts"
+					+ " each error that is not in the errors of the run, because these are 100 or less.") long failed) {
+
+		private static @Nullable Requests of(@Nullable NodeRequests requests) {
+			return requests == null ? null : new Requests(requests.total(), requests.done(), requests.failed());
 		}
 
 	}
@@ -274,7 +291,9 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " secret-in-request (a field reads the headers of a"
 			+ " request with a secret global variable) or secret-not-permitted (an expression uses a secret global variable in"
 			+ " an operation that does not copy it); split-body-format (the node has split, and the format of the body in"
-			+ " this run is not JSON); or incorrect-value, wrong-type, no-address, new-address or"
+			+ " this run is not JSON); element-too-large (an element of the list of a node with split is too large for"
+			+ " a request of its own, or the body of an empty list is too large); or incorrect-value, wrong-type,"
+			+ " no-address, new-address or"
 			+ " unknown-format, as in the examination, for a field or an input of a script with a value of the run or of the"
 			+ " connector.") String code,
 			@Schema(description = "The reason as a text for a person. The HTTP client reads the code, not the text.")
@@ -321,12 +340,18 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			@Schema(description = "Only for an error in a loop: the number of the round of each loop around the node, from"
 					+ " the outer loop to the inner loop, for example [3, 1]. The first round is 0. An error in the list of an"
 					+ " inner loop has only the numbers of the outer rounds. The code process-ended never has this field.")
-			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<Integer> round) {
+			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<Integer> round,
+			@Schema(description = "Only for a failed request of a node with split: the number of the request. The first"
+					+ " request is 0.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Integer request,
+			@Schema(description = "Only for an error of an element of the list of a node with split: the number of the"
+					+ " element in the list. The first element is 0.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Integer element) {
 
 		static Reason of(RunError error) {
 			return new Reason(error.code(), error.message(), error.alias(), error.path(), error.position(),
 					error.line(), error.error(), error.reason(), error.step(), error.statusCode(), error.errorId(),
-					error.missing(), error.rounds());
+					error.missing(), error.rounds(), error.request(), error.element());
 		}
 
 	}

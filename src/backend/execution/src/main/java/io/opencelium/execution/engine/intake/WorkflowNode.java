@@ -56,9 +56,15 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 
 	private static final int HIGHEST_MAX_ITEMS = 100_000;
 
+	private static final String MAX_BYTES = "maxBytes";
+
+	private static final int LOWEST_MAX_BYTES = 1000;
+
+	private static final int HIGHEST_MAX_BYTES = 100_000_000;
+
 	private static final String WHEN_EMPTY = "whenEmpty";
 
-	private static final Set<String> SPLIT_FIELDS = Set.of(LIST, MAX_ITEMS, WHEN_EMPTY);
+	private static final Set<String> SPLIT_FIELDS = Set.of(LIST, MAX_ITEMS, MAX_BYTES, ON_ERROR, WHEN_EMPTY);
 
 	@SuppressWarnings("unchecked")
 	static List<WorkflowNode> allIn(JobMessage message) {
@@ -148,7 +154,9 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 		}
 		if (sendsARequest() && fields.get(SPLIT) instanceof Map<?, ?> split && SPLIT_FIELDS.containsAll(split.keySet())
 				&& split.get(LIST) instanceof String list) {
-			return new NodeSplit(list, maxItemsOf(split), whenEmptyOf(split));
+			return new NodeSplit(list, limitOf(split, MAX_ITEMS, 1, HIGHEST_MAX_ITEMS),
+					limitOf(split, MAX_BYTES, LOWEST_MAX_BYTES, HIGHEST_MAX_BYTES), onErrorOfTheSplit(split),
+					whenEmptyOf(split));
 		}
 		throw splitThatNoSaveAccepts();
 	}
@@ -157,14 +165,22 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 		return fields.containsKey(SPLIT);
 	}
 
-	private @Nullable Integer maxItemsOf(Map<?, ?> split) {
-		if (!split.containsKey(MAX_ITEMS)) {
+	private @Nullable Integer limitOf(Map<?, ?> split, String name, int lowest, int highest) {
+		if (!split.containsKey(name)) {
 			return null;
 		}
-		if (split.get(MAX_ITEMS) instanceof Integer most && most >= 1 && most <= HIGHEST_MAX_ITEMS) {
-			return most;
+		if (split.get(name) instanceof Integer limit && limit >= lowest && limit <= highest) {
+			return limit;
 		}
 		throw splitThatNoSaveAccepts();
+	}
+
+	private OnError onErrorOfTheSplit(Map<?, ?> split) {
+		if (!split.containsKey(ON_ERROR)) {
+			return OnError.STOP;
+		}
+		Optional<OnError> onError = split.get(ON_ERROR) instanceof String text ? OnError.of(text) : Optional.empty();
+		return onError.orElseThrow(this::splitThatNoSaveAccepts);
 	}
 
 	private WhenEmpty whenEmptyOf(Map<?, ?> split) {

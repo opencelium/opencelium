@@ -21,7 +21,7 @@ The OpenCelium user selects for each node what a failed request does. The node t
 
 A save refuses another value, and it refuses the field in another node type. The rules of the workflows spec for an incorrect and an unknown field apply. Core does not add the default to the stored workflow. At a run, an `onError` that no save accepts stops the run before its first request, with `internal-error`.
 
-**What continues.** `continue` applies to each reason of a failed request in the workflows-request spec. The reason: the OpenCelium user accepts the failure of this node, so its cause makes no difference. Examples are a timeout, no connection to the host, the status code 404, an error condition and a failed authentication step. A node with `retry` continues only after its last try (workflows-run-retry spec). Then the engine sends no other request of that node, for example no next page. In a Parallel node, the branch of the node continues. In a LOOP, the round of the node continues.
+**What continues.** `continue` applies to each reason of a failed request in the workflows-request spec. The reason: the OpenCelium user accepts the failure of this node, so its cause makes no difference. Examples are a timeout, no connection to the host, the status code 404, an error condition and a failed authentication step. A node with `retry` continues only after its last try (workflows-run-retry spec). Then the engine sends no other request of that node, for example no next page. For a node with `split`, `split.onError` decides about its next requests, and `onError` applies after them (workflows-run-split spec). In a Parallel node, the branch of the node continues. In a LOOP, the round of the node continues.
 
 After a failure in the second page or a later page of a list, a later node gets no response part. The reason: a part of a list looks like the full list. A workflow that deletes each CI without a ticket then deletes too much.
 
@@ -31,7 +31,7 @@ After a failure in the second page or a later page of a list, a later node gets 
 
 | Reference | Value |
 |---|---|
-| `{#createCI_1.failed}` | `true` after a failed request, `false` after a correct one |
+| `{#createCI_1.failed}` | `true` after a failed request, `false` after a correct one. For a node with `split`, `true` if 1 request or more failed. |
 | `{#createCI_1.rs.status}`, and each other response part | The value from the error response |
 | `{#createCI_1.rq.body.$.Title}`, and each other request part | The value from the request, as for a correct one |
 
@@ -51,7 +51,7 @@ After a failure in the second page or a later page of a list, a later node gets 
 - If no other reason stops the run, the run shows `completed`. The reason: the OpenCelium user selected `continue`, so this failure is not a failure of the run.
 - During the stop procedure, an open request of a node with `continue` can fail. The node shows `failed`, `errors` holds its error, and its next entry does not start.
 - The errors of the nodes that continued come after all other errors, in the order in which their executions ended. Thus the limit of 100 errors never hides the reason of a failed run.
-- In a LOOP, `errors` holds 1 error for each failed execution of the node (workflows-run-loop spec).
+- In a LOOP, `errors` holds 1 error for each failed execution of the node (workflows-run-loop spec). A node with `split` has 1 error for each failed request (workflows-run-split spec).
 - Above this limit, `errors` does not hold the last errors. `nodes` still shows `failed` for each of these nodes.
 
 **Accepted risks.**

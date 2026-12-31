@@ -121,8 +121,8 @@ public enum CheckCode {
 			+ " and this node is not in that loop."),
 
 	ROUND_SELECTOR_COUNT("round-selector-count", "A reference in the text must have exactly 1 round selector for each"
-			+ " loop that is around the node of the reference and not around this node. No reference can read a node with"
-			+ " the field split."),
+			+ " loop that is around the node of the reference and not around this node. Of a node with the field split, a"
+			+ " reference can read only failed."),
 
 	URL_PARAMETER_MISMATCH("url-parameter-mismatch", "The :name parts in the path of the URL and the names in"
 			+ " request.path must be the same. A URL that is a script has no :name part."),

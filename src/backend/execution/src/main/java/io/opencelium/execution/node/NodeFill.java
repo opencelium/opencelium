@@ -2,6 +2,7 @@ package io.opencelium.execution.node;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.Supplier;
@@ -11,6 +12,7 @@ import org.jspecify.annotations.Nullable;
 import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.ocel.CalculationLimits;
 import io.opencelium.execution.ocel.RunValues;
+import io.opencelium.execution.path.RunJson;
 import io.opencelium.execution.request.PreparedRequest;
 import io.opencelium.execution.script.ScriptRunner;
 
@@ -127,10 +129,10 @@ final class NodeFill {
 		if (split == null) {
 			return Optional.empty();
 		}
-		DividedList list = switch (texts.givenInJson(split.valueIn(ofTheNode.body()))) {
-			case null -> new DividedList(split, List.of());
-			case RunValue(List<?> elements) -> new DividedList(split, elements);
-			case RunValue(Object json) when json == null -> new DividedList(split, List.of());
+		List<?> elements = switch (texts.givenInJson(split.valueIn(ofTheNode.body()))) {
+			case null -> List.of();
+			case RunValue(List<?> ofTheRun) -> ofTheRun;
+			case RunValue(Object json) when json == null -> List.of();
 			// The value has its error already.
 			case OpenValue _ -> null;
 			default -> {
@@ -138,14 +140,29 @@ final class NodeFill {
 				yield null;
 			}
 		};
-		if (list != null && !list.canEachElementBeWritten()) {
+		if (elements == null) {
+			return Optional.empty();
+		}
+		Optional<DividedList> list = DividedList.of(split, elements);
+		if (list.isEmpty()) {
 			errors.tooManyLevels();
 		}
-		return Optional.ofNullable(list);
+		return list;
 	}
 
-	private static NodeFillResult inParts(DivisibleNode node, Optional<DividedList> list) {
-		return list.<NodeFillResult>map(found -> new FilledDividedNode(node, found)).orElse(node);
+	/** The fields of {@code node} are the filled ones, with an empty list at the place of the list. */
+	private NodeFillResult inParts(DivisibleNode node, Optional<DividedList> list) {
+		if (list.isEmpty()) {
+			return node;
+		}
+		// The size counts each placeholder with its text in the node, because only the send has its value.
+		OptionalLong emptyBody = RunJson.utf8BytesOf(
+				RunValue.jsonOf(node.fields().body(), node.fields().placeholders()::withoutEscapes));
+		if (emptyBody.isEmpty()) {
+			errors.tooManyLevels();
+			return new IncorrectNode(errors.list());
+		}
+		return new FilledDividedNode(node, list.get(), list.get().parts(emptyBody.getAsLong()));
 	}
 
 	/** The later nodes read the values of the workflow, without the start value of the invoker. */

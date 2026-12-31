@@ -23,6 +23,8 @@ public final class RunStop {
 
 	private boolean preventedATry;
 
+	private boolean preventedARequest;
+
 	public RunStop() {
 		this(() -> false);
 	}
@@ -76,6 +78,17 @@ public final class RunStop {
 
 	public synchronized boolean preventedATry() {
 		return preventedATry;
+	}
+
+	/** Like {@link #preventsTheNextScript}, for the next request of a divided list. */
+	public synchronized boolean preventsTheNextRequest() {
+		boolean prevented = isSet();
+		preventedARequest = preventedARequest || prevented;
+		return prevented;
+	}
+
+	public synchronized boolean preventedARequest() {
+		return preventedARequest;
 	}
 
 	/**

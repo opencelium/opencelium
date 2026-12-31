@@ -39,6 +39,8 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.HIDDEN;
+import static io.opencelium.execution.testsupport.assertion.SplitAssertions.assertDivided;
+import static io.opencelium.execution.testsupport.assertion.SplitAssertions.divided;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
@@ -55,7 +57,6 @@ import static io.opencelium.execution.testsupport.fixture.SplitFixture.withTicke
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 /// Each node sends 3 requests with 1 ticket.
 @Timeout(60)
@@ -181,9 +182,11 @@ class NodeSplitSecretsTest {
 				new FakeRunValues().withValue(TICKETS, List.of(HIDDEN + "-1", HIDDEN + "-2", HIDDEN + "-3")),
 				FakeNodeSecrets.none());
 
-		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
-		assertAll(() -> assertFalse(failed.message().contains(HIDDEN), "a value of an element in the message"),
-				() -> assertFalse(failed.toString().contains(HIDDEN), "a value of an element in the result"));
+		assertDivided(3, 1, 1, List.of("request 1 STATUS_CODE 404"), result);
+		assertAll(
+				() -> assertFalse(divided(result).errors().getFirst().message().contains(HIDDEN),
+						"a value of an element in the message"),
+				() -> assertFalse(result.toString().contains(HIDDEN), "a value of an element in the result"));
 		assertEquals(List.of(List.of(HIDDEN + "-1"), List.of(HIDDEN + "-2")), ticketsIn(externalSystem));
 	}
 

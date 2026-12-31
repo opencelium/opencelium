@@ -4,7 +4,6 @@ import java.time.InstantSource;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
-import java.util.function.IntFunction;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -105,48 +104,25 @@ public final class NodeAction {
 
 	private NodeResult sendDividedNode(FilledDividedNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop,
 			NodeTries tries) {
-		DividedList list = node.list();
+		DividedRequests requests = new DividedRequests(node, stop);
 		return switch (node.node()) {
-			case UnwrittenRequestNode unwritten -> inSequence(list, index -> {
-				UnwrittenRequestNode part = unwritten.withBody(list.bodyOfRequest(unwritten.fields().body(), index));
-				return tries
-					.ofARequest(afterATry -> sendUnwrittenNode(part, secrets, stop, index > 0 || afterATry));
+			case UnwrittenRequestNode unwritten -> requests.send((body, wentOut) -> {
+				UnwrittenRequestNode part = unwritten.withBody(body);
+				return tries.ofARequest(afterATry -> sendUnwrittenNode(part, secrets, stop, wentOut || afterATry));
 			});
 			case FilledOperationNode operation -> {
 				OperationExecution execution = executionOf(operation, kept, secrets);
-				yield inSequence(list, index -> {
-					FilledOperationNode part = operation.withBody(list.bodyOfRequest(operation.fields().body(), index));
+				yield requests.send((body, wentOut) -> {
+					FilledOperationNode part = operation.withBody(body);
 					OperationNodeRequest request = new OperationNodeRequest(part, execution.parts(), client, evaluations);
-					NodeResult result = tries.ofARequest(
-							afterATry -> send(part, request, execution, stop, index > 0 || afterATry));
+					NodeResult result = tries
+						.ofARequest(afterATry -> send(part, request, execution, stop, wentOut || afterATry));
 					// The repeat after the status code 401 applies to each request of its own.
 					execution.stepValues().nextPage();
 					return result;
 				});
 			}
 		};
-	}
-
-	/** 1 request after the other, so that no 2 of them are open together. A failed one ends the list. */
-	private static NodeResult inSequence(DividedList list, IntFunction<NodeResult> request) {
-		for (int index = 0; index < list.numberOfRequests(); index++) {
-			switch (request.apply(index)) {
-				case NodeResult.Done _ -> {
-				}
-				// The node has no status code, and the response of 1 request does not show the node.
-				case NodeResult.FailedRequest failed -> {
-					return failed.withTheEarlierRequests(null, true);
-				}
-				case NodeResult.Stopped _ -> {
-					return new NodeResult.Stopped(null);
-				}
-				case IncorrectNode incorrect -> {
-					return incorrect;
-				}
-				case NodeResult.Divided _ -> throw new IllegalStateException("1 request of a list has no list of its own.");
-			}
-		}
-		return new NodeResult.Divided(0);
 	}
 
 	private RequestEnd sendUnwrittenNode(UnwrittenRequestNode node, NodeSecrets secrets, RunStop stop,

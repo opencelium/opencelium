@@ -11,6 +11,7 @@ import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import org.jspecify.annotations.Nullable;
 
+import io.opencelium.common.workflow.OnError;
 import io.opencelium.common.workflow.WhenEmpty;
 import io.opencelium.execution.node.NodeSplit;
 import io.opencelium.execution.testsupport.fake.FakeRunValues;
@@ -33,7 +34,24 @@ public final class SplitFixture {
 
 	/// @param maxItems `null` for no limit
 	public static NodeSplit inPartsOf(@Nullable Integer maxItems) {
-		return new NodeSplit("$.tickets", maxItems, WhenEmpty.SKIP);
+		return inPartsOf(maxItems, OnError.STOP);
+	}
+
+	/// @param maxItems `null` for no limit
+	public static NodeSplit inPartsOf(@Nullable Integer maxItems, OnError onError) {
+		return new NodeSplit("$.tickets", maxItems, null, onError, WhenEmpty.SKIP);
+	}
+
+	/// Without a limit for the bytes, and the first failed request is the last one.
+	///
+	/// @param maxItems `null` for no limit
+	public static NodeSplit splitOf(String list, @Nullable Integer maxItems, WhenEmpty whenEmpty) {
+		return new NodeSplit(list, maxItems, null, OnError.STOP, whenEmpty);
+	}
+
+	/// @param maxItems `null` for no limit
+	public static NodeSplit upToBytes(int maxBytes, @Nullable Integer maxItems, OnError onError) {
+		return new NodeSplit("$.tickets", maxItems, maxBytes, onError, WhenEmpty.SKIP);
 	}
 
 	public static FakeRunValues withTickets(int number) {

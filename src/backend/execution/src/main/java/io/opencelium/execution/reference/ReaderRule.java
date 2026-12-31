@@ -36,8 +36,8 @@ public final class ReaderRule {
 
 	/**
 	 * The order can be incorrect, because the check of a workflow names each of its errors: it can name an alias 2
-	 * times, or not name a node, which then gives no error of its place here. No reference can read a node in
-	 * {@code divided}, because it has no 1 request and no 1 response.
+	 * times, or not name a node, which then gives no error of its place here. Of a node in {@code divided}, a
+	 * reference can read only {@code failed}, because the node has no 1 request and no 1 response.
 	 */
 	public static ReaderRule of(Set<String> aliases, List<OrderEntry> order, Set<String> divided) {
 		ReaderRule rule = new ReaderRule(aliases, divided);
@@ -49,10 +49,10 @@ public final class ReaderRule {
 		Set<ReaderError> errors = EnumSet.noneOf(ReaderError.class);
 		Place place = places.get(reader);
 		Optional<ReaderError> ofTheNode = switch (reference) {
-			case NodeData data ->
-				errorOfTheNode(data.alias(), data.rounds(), OrderEntry.Step.class, ReaderError.NO_REQUEST, place);
-			case ScriptResult result ->
-				errorOfTheNode(result.alias(), result.rounds(), OrderEntry.Script.class, ReaderError.NO_RESULT, place);
+			case NodeData data -> errorOfTheNode(data.alias(), data.rounds(), OrderEntry.Step.class, ReaderError.NO_REQUEST,
+					place, data.part() != NodePart.FAILED && divided.contains(data.alias()));
+			case ScriptResult result -> errorOfTheNode(result.alias(), result.rounds(), OrderEntry.Script.class,
+					ReaderError.NO_RESULT, place, false);
 			case RoundElement _, RoundNumber _, StartData _, GlobalParam _ -> Optional.empty();
 		};
 		ofTheNode.ifPresent(errors::add);
@@ -84,7 +84,7 @@ public final class ReaderRule {
 	}
 
 	private Optional<ReaderError> errorOfTheNode(String alias, List<RoundSelector> rounds,
-			Class<? extends OrderEntry> kind, ReaderError ofAnotherKind, Place reader) {
+			Class<? extends OrderEntry> kind, ReaderError ofAnotherKind, Place reader, boolean needsARequest) {
 		if (!aliases.contains(alias)) {
 			return Optional.of(ReaderError.UNKNOWN_NODE);
 		}
@@ -95,8 +95,8 @@ public final class ReaderRule {
 		if (node == null || reader == null) {
 			return Optional.empty();
 		}
-		return errorOfThePlace(node, reader, rounds.size()).or(
-				() -> divided.contains(alias) ? Optional.of(ReaderError.ROUND_SELECTOR_COUNT) : Optional.empty());
+		return errorOfThePlace(node, reader, rounds.size())
+			.or(() -> needsARequest ? Optional.of(ReaderError.ROUND_SELECTOR_COUNT) : Optional.empty());
 	}
 
 	private static Optional<ReaderError> errorOfThePlace(Place node, Place reader, int rounds) {

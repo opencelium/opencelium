@@ -569,6 +569,21 @@ class RunPreparationTest {
 		}
 	}
 
+	/** The lowest 32 bits of the large number are 1000. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "operation", "request" })
+	void errorsOfAcceptsOnlyTheMaxBytesAndTheOnErrorOfASaveWhenANodeWithARequestHasASplit(String type) {
+		for (String field : List.of("\"maxBytes\": 1000", "\"maxBytes\": 100000000", "\"onError\": \"stop\"",
+				"\"onError\": \"continue\"", "\"maxItems\": 1, \"maxBytes\": 1000, \"onError\": \"stop\"")) {
+			assertEquals(List.of(), errorsOf(aRequestWithTheSplit(type, splitOf(field))), field);
+		}
+		for (String field : List.of("\"maxBytes\": 999", "\"maxBytes\": 100000001", "\"maxBytes\": 4294968296",
+				"\"maxBytes\": -1000", "\"maxBytes\": 1000.5", "\"maxBytes\": \"1000\"", "\"maxBytes\": null",
+				"\"onError\": \"Continue\"", "\"onError\": \"skip\"", "\"onError\": true", "\"onError\": null")) {
+			assertThrows(IllegalStateException.class, () -> errorsOf(aRequestWithTheSplit(type, splitOf(field))), field);
+		}
+	}
+
 	/** A save accepts none of them. The lowest 32 bits of the large number are 100. */
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{}", "{ \"maxItems\": 100 }", "100", "null", "[ \"$.tickets\" ]", "\"$.tickets\"",
@@ -618,7 +633,7 @@ class RunPreparationTest {
 	/** The reference is correct for a node with 1 request. */
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{#createTickets_1.rs.body.$.id}", "{#createTickets_1.rq.body.$.tickets}",
-			"{#createTickets_1.rs.status?}", "{#createTickets_1.failed}" })
+			"{#createTickets_1.rs.status?}" })
 	void errorsOfGivesRoundSelectorCountOnlyForADividedNodeWhenALaterNodeReadsItWithoutARequestSelector(
 			String reference) {
 		String request = "\"request\": { \"body\": { \"tickets\": \"{#getTickets_1.rs.body.$.tickets}\" } }";
@@ -631,6 +646,17 @@ class RunPreparationTest {
 				errorsOf(workflow.withNode("createTickets_1",
 						postWith("\"split\": " + splitOf("\"maxItems\": 100") + ", " + request))),
 				"sendReport_1 /draft/nodes/sendReport_1/request/body round-selector-count");
+	}
+
+	@Test
+	void errorsOfGivesNoErrorWhenALaterNodeReadsFailedOfADividedNodeWithoutARequestSelector() {
+		WorkflowFixture workflow = WorkflowFixture
+			.withOrder(new Step("getTickets_1"), new Step("createTickets_1"), new Step("sendReport_1"))
+			.withRequestBody("sendReport_1", jsonOf("{#createTickets_1.failed}"))
+			.withNode("createTickets_1", postWith("\"split\": " + splitOf("\"maxItems\": 100")
+					+ ", \"request\": { \"body\": { \"tickets\": \"{#getTickets_1.rs.body.$.tickets}\" } }"));
+
+		assertErrors(errorsOf(workflow));
 	}
 
 	private static String splitOf(String field) {
