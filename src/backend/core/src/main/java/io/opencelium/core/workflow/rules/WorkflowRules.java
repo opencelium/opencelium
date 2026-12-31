@@ -46,6 +46,8 @@ public final class WorkflowRules {
 
 	public static final int NAME_MAX_LENGTH = 100;
 
+	private static final int NAME_MIN_LENGTH = 1;
+
 	private static final int DESCRIPTION_MAX_LENGTH = 1_000;
 
 	private static final Set<CheckCode> NOT_USABLE = Set.of(CheckCode.CONNECTOR_NOT_USABLE,
@@ -245,14 +247,7 @@ public final class WorkflowRules {
 	}
 
 	static void name(JsonPart name, Findings errors) {
-		ValueRules.text(name, errors).ifPresent(text -> {
-			if (text.isEmpty() || ValueRules.length(text) > NAME_MAX_LENGTH) {
-				errors.add(name, CheckCode.OUTSIDE_LIMITS);
-			}
-			else if (text.codePoints().anyMatch(Character::isISOControl)) {
-				errors.add(name, CheckCode.CONTROL_CHARACTER);
-			}
-		});
+		ValueRules.nameWithin(NAME_MIN_LENGTH, NAME_MAX_LENGTH).accept(name, errors);
 	}
 
 	static void description(JsonPart description, Findings errors) {

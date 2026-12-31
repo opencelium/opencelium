@@ -19,6 +19,7 @@ import io.opencelium.core.workflow.rules.CheckResult;
 import io.opencelium.core.workflow.rules.PlaceConnectors;
 import io.opencelium.core.workflow.rules.TemplateBodyRules;
 import io.opencelium.core.workflow.rules.TemplateDraftRules;
+import io.opencelium.core.workflow.rules.TemplateFileRules;
 import io.opencelium.core.workflow.rules.TypedCredentialRules;
 import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.core.workflow.shared.CheckResponse;
@@ -59,6 +60,17 @@ class WorkflowTemplateService {
 
 	TemplateMakeResult make(UserPrincipal sender, WorkflowBody body) {
 		return switch (examine(sender, body, TemplateBodyRules.examine(body))) {
+			case TemplateRefusal refusal -> refusal;
+			case TemplateExamination.Passed passed -> keep(sender, passed.file(), passed.globalVariables());
+		};
+	}
+
+	TemplateUploadResult upload(UserPrincipal sender, WorkflowBody body) {
+		// Before each other rule: a later form of the file can have other fields.
+		if (!TemplateFile.hasKnownFormat(body)) {
+			return new TemplateUploadResult.UnknownFormat();
+		}
+		return switch (examineFile(body)) {
 			case TemplateRefusal refusal -> refusal;
 			case TemplateExamination.Passed passed -> keep(sender, passed.file(), passed.globalVariables());
 		};
@@ -107,9 +119,20 @@ class WorkflowTemplateService {
 			return new TemplateRefusal.Invalid(unknown.toResponse());
 		}
 		TemplateContent content = new TemplateContent(invokersByPlace(sender, places), places.replaceKeysIn(draft));
-		TemplateFile file = new TemplateFile(request.name(), request.description(), content);
+		return passed(new TemplateFile(request.name(), request.description(), content), check.globalVariables());
+	}
+
+	private TemplateExamination examineFile(WorkflowBody body) {
+		CheckResult check = TemplateFileRules.examine(body, scriptEngine);
+		if (!check.errors().isEmpty()) {
+			return new TemplateRefusal.Invalid(check.toResponse());
+		}
+		return passed(TemplateFile.of(body), check.globalVariables());
+	}
+
+	private static TemplateExamination passed(TemplateFile file, List<String> globalVariables) {
 		return file.isTooLarge() ? new TemplateRefusal.TooLarge()
-				: new TemplateExamination.Passed(file, check.globalVariables());
+				: new TemplateExamination.Passed(file, globalVariables);
 	}
 
 	private TemplateDownloadResult withAcceptedWarnings(WorkflowBody body, TemplateFile file) {
@@ -157,7 +180,14 @@ class WorkflowTemplateService {
 
 	private TemplateMakeResult keep(UserPrincipal owner, TemplateFile file, List<String> globalVariables) {
 		StoredDraft draft = StoredDraft.of(file.content().draft());
-		if (!draft.fitsIntoADocument(globalVariables)) {
+		List<WorkflowTemplateDocument.StoredPlace> places = file.content()
+			.invokersByPlace()
+			.entrySet()
+			.stream()
+			.map(place -> new WorkflowTemplateDocument.StoredPlace(place.getKey(), place.getValue()))
+			.toList();
+		// A template file can bring thousands of places, so they count for the size of the document too.
+		if (!draft.fitsIntoADocument(WorkflowTemplateDocument.fieldsNextToTheDraft(places, globalVariables))) {
 			return new TemplateRefusal.TooLarge();
 		}
 		// Before the write: the sender can be deleted while the body arrives, and the workflow template would then
@@ -166,12 +196,6 @@ class WorkflowTemplateService {
 		if (username == null) {
 			throw new IllegalStateException("The owner of the make is no user of the current tenant.");
 		}
-		List<WorkflowTemplateDocument.StoredPlace> places = file.content()
-			.invokersByPlace()
-			.entrySet()
-			.stream()
-			.map(place -> new WorkflowTemplateDocument.StoredPlace(place.getKey(), place.getValue()))
-			.toList();
 		WorkflowTemplateDocument template = new WorkflowTemplateDocument(StoredKeys.newKey(), owner.tenantId().value(),
 				owner.userId(), file.name(), StoredKeys.nameKeyOf(file.name()), file.description(), places,
 				draft.nodes(), draft.order(), draft.layout(), globalVariables, List.of(), FIRST_REVISION);

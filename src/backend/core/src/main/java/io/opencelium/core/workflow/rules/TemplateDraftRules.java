@@ -19,13 +19,23 @@ public final class TemplateDraftRules {
 	/// one counts as usable. The result has no warning, and it names the global variables of the references.
 	public static CheckResult examine(Map<String, ?> draft, Optional<ScriptEngine> scriptEngine) {
 		Findings findings = new Findings(_ -> false, Set.of());
-		List<String> names = new ArrayList<>();
 		JsonPart part = JsonPart.of(new WorkflowBody(Map.of(WorkflowRules.DRAFT, draft))).at(WorkflowRules.DRAFT);
-		WorkflowRules.draft(part, UnaryOperator.identity(), UnaryOperator.identity(), (pathsByName, addresses) -> {
+		List<String> names = examine(part, scriptEngine, findings);
+		return withoutWarnings(findings, names);
+	}
+
+	static List<String> examine(JsonPart draft, Optional<ScriptEngine> scriptEngine, Findings findings) {
+		List<String> names = new ArrayList<>();
+		WorkflowRules.draft(draft, UnaryOperator.identity(), UnaryOperator.identity(), (pathsByName, addresses) -> {
 			names.addAll(pathsByName.keySet());
 			return GlobalVariableRules.eachUsable(pathsByName, addresses);
 		}, scriptEngine, findings);
-		CheckResult result = findings.toResult(names.stream().sorted().toList());
+		return names.stream().sorted().toList();
+	}
+
+	/// A workflow template has no warning of a save.
+	static CheckResult withoutWarnings(Findings findings, List<String> globalVariables) {
+		CheckResult result = findings.toResult(globalVariables);
 		return new CheckResult(result.errors(), List.of(), result.globalVariables());
 	}
 

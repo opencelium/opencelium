@@ -49,7 +49,8 @@ record WorkflowTemplateResponse(@Schema(description = "The template key.") Strin
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "WorkflowTemplatePlace", description = "The place of a connector in a workflow template.")
 	record Place(@Schema(description = "The invoker name of the connector that the workflow used, or null when the"
-			+ " OpenCelium user of the make did not have the access level view on the connector or on its invoker.")
+			+ " OpenCelium user of the make did not have the access level view on the connector or on its invoker. An"
+			+ " upload takes the name or null from the template file.")
 	@Nullable String invoker) {
 
 	}

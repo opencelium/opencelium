@@ -28,6 +28,8 @@ public final class WorkflowTemplateRequests {
 
 	public static final String DIRECT_DOWNLOAD_PATH = PATH + "/download";
 
+	public static final String UPLOAD_PATH = PATH + "/upload";
+
 	public static final String COLLECTION = "workflow_templates";
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -80,6 +82,24 @@ public final class WorkflowTemplateRequests {
 	public static MvcTestResult downloadDirectly(MockMvcTester mvc, String sessionJwt, String mediaType, String body) {
 		return mvc.post().uri(DIRECT_DOWNLOAD_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.header(HttpHeaders.CONTENT_TYPE, mediaType).content(body.getBytes(StandardCharsets.UTF_8)).exchange();
+	}
+
+	/// The template file of the draft of a workflow, whose nodes name the places. An invoker name can be `null`.
+	public static ObjectNode file(String name, Map<String, String> invokersByPlace, ObjectNode workflow) {
+		ObjectNode file = JSON.createObjectNode().put("format", 1).put("name", name).putNull("description");
+		ObjectNode connectors = file.putObject("connectors");
+		invokersByPlace.forEach((place, invoker) -> connectors.putObject(place).put("invoker", invoker));
+		file.set("draft", workflow.get("draft"));
+		return file;
+	}
+
+	public static MvcTestResult upload(MockMvcTester mvc, String sessionJwt, String file) {
+		return upload(mvc, sessionJwt, MediaType.APPLICATION_JSON_VALUE, file);
+	}
+
+	public static MvcTestResult upload(MockMvcTester mvc, String sessionJwt, String mediaType, String file) {
+		return mvc.post().uri(UPLOAD_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.header(HttpHeaders.CONTENT_TYPE, mediaType).content(file.getBytes(StandardCharsets.UTF_8)).exchange();
 	}
 
 	public static Map<String, Object> fileOf(MvcTestResult download, String fileName) {

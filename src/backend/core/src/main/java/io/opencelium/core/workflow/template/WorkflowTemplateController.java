@@ -117,8 +117,8 @@ class WorkflowTemplateController {
 			@Parameter(hidden = true)
 			@RequestHeader(name = HttpHeaders.CONTENT_LENGTH, required = false) @Nullable Long contentLength,
 			@Parameter(hidden = true) InputStream body) throws IOException {
-		return answerTo("make of a workflow template", WorkflowError.MAKE_FAILED, contentType, contentLength, body,
-				read -> responseOf(templates.make(principal, read)));
+		return answerTo("make of a workflow template", WorkflowError.MAKE_FAILED, WorkflowBody.MAX_BYTES, contentType,
+				contentLength, body, read -> responseOf(templates.make(principal, read)));
 	}
 
 	@InUserLine
@@ -161,8 +161,55 @@ class WorkflowTemplateController {
 			@Parameter(hidden = true)
 			@RequestHeader(name = HttpHeaders.CONTENT_LENGTH, required = false) @Nullable Long contentLength,
 			@Parameter(hidden = true) InputStream body) throws IOException {
-		return answerTo("direct download of a template file", WorkflowError.READ_FAILED, contentType, contentLength, body,
-				read -> responseOf(templates.downloadDirectly(principal, read)));
+		return answerTo("direct download of a template file", WorkflowError.READ_FAILED, WorkflowBody.MAX_BYTES,
+				contentType, contentLength, body, read -> responseOf(templates.downloadDirectly(principal, read)));
+	}
+
+	@MemberOnly
+	@InUserLine
+	@PostMapping(PATH + "/upload")
+	@Operation(summary = "Upload a template file",
+			description = "Makes a workflow template from a template file, which is the body. The user is the owner of the"
+					+ " workflow template, and only the owner and the tenant admin have access to it. Core examines the"
+					+ " field format first. Then it examines the other fields, and the draft with the rules of a save that"
+					+ " need no connector and no global variable. A connector of a node must be a place of the field"
+					+ " connectors, and each place needs a node. A refused request keeps nothing. The response has a warning"
+					+ " for each name of a credential with a typed value. Core adds no number to a name in use. A sender"
+					+ " that was deleted after its login gets the answer to a request without a valid token.",
+			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+					description = "The template file, at most " + TemplateFile.MAX_BYTES + " bytes.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = TemplateFileForm.class))))
+	@ApiResponse(responseCode = "201", description = "The read form of the new workflow template. The header ETag is its"
+			+ " revision number \"1\".",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = WorkflowTemplateResponse.class)))
+	@ApiResponse(responseCode = "400", description = "unknown-template-format: the field format of the template file is"
+			+ " not the number 1, or the file does not have the field. invalid-workflow-template: the template file has an"
+			+ " error. The field errors names each error with its path. invalid-workflow-body: the body is not exactly 1"
+			+ " JSON object, or " + WorkflowError.READER_REFUSAL_TEXT,
+			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
+					schema = @Schema(allOf = { ApiProblem.class, CheckResponse.class })))
+	@ApiResponse(responseCode = "409", description = "workflow-template-name-in-use: the OpenCelium user has a workflow"
+			+ " template with the name. The comparison is not case-sensitive.")
+	@ApiResponse(responseCode = "413", description = "body-too-large: the body, or the template file of the workflow"
+			+ " template, is larger than " + TemplateFile.MAX_BYTES + " bytes, or the workflow template is too large for"
+			+ " the database.")
+	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the media type is not"
+			+ " application/json.")
+	@ApiResponse(responseCode = "500", description = "make-failed: the upload ended with an unexpected error. Core can"
+			+ " have kept the workflow template, or not.")
+	@ApiResponse(responseCode = "503", description = "scripts-busy: core examines the code of only a few scripts at the"
+			+ " same time. The scripts of the template file waited longer than 5 seconds together. Core keeps nothing. Try"
+			+ " again later. " + WorkflowError.BUSY_TEXT)
+	ResponseEntity<?> upload(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(hidden = true)
+			@RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) @Nullable String contentType,
+			@Parameter(hidden = true)
+			@RequestHeader(name = HttpHeaders.CONTENT_LENGTH, required = false) @Nullable Long contentLength,
+			@Parameter(hidden = true) InputStream body) throws IOException {
+		return answerTo("upload of a template file", WorkflowError.MAKE_FAILED, TemplateFile.MAX_BYTES, contentType,
+				contentLength, body, read -> responseOf(templates.upload(principal, read)));
 	}
 
 	@InUserLine
@@ -238,8 +285,8 @@ class WorkflowTemplateController {
 			@Parameter(hidden = true)
 			@RequestHeader(name = HttpHeaders.CONTENT_LENGTH, required = false) @Nullable Long contentLength,
 			@Parameter(hidden = true) InputStream body) throws IOException {
-		return answerTo("use of a workflow template", WorkflowError.MAKE_FAILED, contentType, contentLength, body,
-				read -> templates.use(principal, key, read)
+		return answerTo("use of a workflow template", WorkflowError.MAKE_FAILED, WorkflowBody.MAX_BYTES, contentType,
+				contentLength, body, read -> templates.use(principal, key, read)
 					.<ResponseEntity<?>>map(WorkflowTemplateController::responseOf)
 					.orElseGet(WorkflowError.TEMPLATE_NOT_FOUND::response));
 	}
@@ -274,11 +321,11 @@ class WorkflowTemplateController {
 		}
 	}
 
-	private static ResponseEntity<?> answerTo(String request, WorkflowError failed, @Nullable String contentType,
-			@Nullable Long contentLength, InputStream body, Function<WorkflowBody, ResponseEntity<?>> answer)
-			throws IOException {
+	private static ResponseEntity<?> answerTo(String request, WorkflowError failed, int maxBytes,
+			@Nullable String contentType, @Nullable Long contentLength, InputStream body,
+			Function<WorkflowBody, ResponseEntity<?>> answer) throws IOException {
 		try {
-			return switch (BodyReader.readRequest(contentType, contentLength, body)) {
+			return switch (BodyReader.readRequest(contentType, contentLength, body, maxBytes)) {
 				case BodyResult.Refused refused -> refused.error().response();
 				case BodyResult.Read read -> answer.apply(read.body());
 			};
@@ -290,6 +337,13 @@ class WorkflowTemplateController {
 			log.error("The " + request + " failed with an exception of the class " + failure.getClass().getName() + ".");
 			return failed.response();
 		}
+	}
+
+	private static ResponseEntity<?> responseOf(TemplateUploadResult result) {
+		return switch (result) {
+			case TemplateUploadResult.UnknownFormat _ -> WorkflowError.UNKNOWN_TEMPLATE_FORMAT.response();
+			case TemplateMakeResult made -> responseOf(made);
+		};
 	}
 
 	private static ResponseEntity<?> responseOf(TemplateMakeResult result) {

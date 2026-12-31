@@ -48,8 +48,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The requests whose scripts get no check, so core keeps nothing.
  * <ul>
  * <li>A request can wait 5 seconds for a free thread of the script engine, for all its scripts together. After that, a
- * make, the 2 changes, the check endpoint, and the make, the use and the direct download of a workflow template give the
- * status code 503 with the code {@code scripts-busy}. A change without a new or changed script does not wait.</li>
+ * make, the 2 changes, the check endpoint, and the make, the use, the direct download and the upload of a workflow
+ * template give the status code 503 with the code {@code scripts-busy}. A change without a new or changed script does
+ * not wait.</li>
  * <li>Only 1 request of an OpenCelium user at a time uses the script engine, because core handles only 1 workflow request
  * of the user at a time. A second one gets the status code 503 with the code {@code workflows-busy} after 5 seconds. A
  * request of another OpenCelium user does not wait for it.</li>
@@ -196,6 +197,20 @@ class ScriptBusyIntegrationTest {
 		MvcTestResult download = WorkflowTemplateRequests.downloadDirectly(mvc, owner.sessionJwt(), body);
 
 		LoginRequests.assertProblem(download, HttpStatus.SERVICE_UNAVAILABLE, SCRIPTS_BUSY);
+	}
+
+	@Test
+	void uploadOfATemplateFileGivesStatus503AndKeepsNothingWhenNoThreadGetsFree() {
+		LoggedInUser sender = aMember();
+		String file = WorkflowTemplateRequests
+			.file("Count tickets", Map.of(), WorkflowFixture.withNode("script_1", SCRIPT))
+			.toString();
+		current = FakeScriptEngine.thatGives(new ScriptCheck.NoFreeThread());
+
+		MvcTestResult upload = WorkflowTemplateRequests.upload(mvc, sender.sessionJwt(), file);
+
+		LoginRequests.assertProblem(upload, HttpStatus.SERVICE_UNAVAILABLE, SCRIPTS_BUSY);
+		assertThat(WorkflowTemplateRequests.countOf(mongo, sender)).as("the workflow templates of the sender").isZero();
 	}
 
 	/** The check endpoint and the make use the same place, so the check of the first request stops the make of the second. */

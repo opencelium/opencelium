@@ -33,7 +33,8 @@ final class ConnectorRules {
 			.toList();
 	}
 
-	private static List<JsonPart> connectorsOf(JsonPart draft) {
+	/// The connector field of each node that names a connector, also in a draft with errors.
+	static List<JsonPart> connectorsOf(JsonPart draft) {
 		JsonPart nodes = draft.at(WorkflowRules.NODES);
 		if (!nodes.isObject()) {
 			return List.of();

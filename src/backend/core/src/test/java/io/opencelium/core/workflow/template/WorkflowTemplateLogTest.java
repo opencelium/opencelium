@@ -2,6 +2,7 @@ package io.opencelium.core.workflow.template;
 
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -146,6 +147,27 @@ class WorkflowTemplateLogTest {
 		assertThat(output.getAll()).as("the log").doesNotContain(marker);
 	}
 
+	@Test
+	void uploadShowsNoValueOfANodeInTheLogWhenCoreKeepsAndRefusesATemplateFile(CapturedOutput output) {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		ObjectNode file = WorkflowTemplateRequests.file("Tickets to CMDB", Map.of(), aWorkflowWithTheMarker());
+
+		MvcTestResult upload = upload(owner, file);
+		MvcTestResult withANameInUse = upload(owner, file);
+		((ObjectNode) file.at("/draft/nodes/request_1")).put("colour", marker);
+		MvcTestResult withAnError = upload(owner, file.put("name", "Tickets to CMDB 2"));
+		MvcTestResult withAnotherFormat = upload(owner, file.put("format", 2));
+
+		assertThat(upload).as("the upload").hasStatus(HttpStatus.CREATED).bodyText().contains(marker);
+		LoginRequests.assertProblem(withANameInUse, HttpStatus.CONFLICT, "workflow-template-name-in-use");
+		LoginRequests.assertProblem(withAnError, HttpStatus.BAD_REQUEST, "invalid-workflow-template");
+		LoginRequests.assertProblem(withAnotherFormat, HttpStatus.BAD_REQUEST, "unknown-template-format");
+		for (MvcTestResult refused : List.of(withANameInUse, withAnError, withAnotherFormat)) {
+			assertThat(refused).bodyText().as("the refused upload").doesNotContain(marker);
+		}
+		assertThat(output.getAll()).as("the log").doesNotContain(marker);
+	}
+
 	/// The exception of the database holds the refused name, which is also a value of the node.
 	@Test
 	void makeShowsNoValueInTheResponseAndInTheLogWhenTheDatabaseRefusesTheWorkflowTemplate(CapturedOutput output) {
@@ -199,12 +221,16 @@ class WorkflowTemplateLogTest {
 	}
 
 	private String makeAWorkflowWithTheMarker(LoggedInUser owner) {
-		ObjectNode workflow = WorkflowFixture.withNode("request_1", """
+		return WorkflowRequests
+			.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(), aWorkflowWithTheMarker().toString()));
+	}
+
+	private ObjectNode aWorkflowWithTheMarker() {
+		return WorkflowFixture.withNode("request_1", """
 				{ "type": "request", "name": "MARKER", "method": "POST", "url": "https://api.example.com/MARKER",
 				  "request": { "query": { "state": "MARKER" }, "header": { "X-Api-Key": "MARKER" },
 				    "body": { "text": "MARKER" } } }
 				""".replace("MARKER", marker));
-		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(), workflow.toString()));
 	}
 
 	private MvcTestResult make(LoggedInUser sender, String name, String workflow) {
@@ -217,6 +243,10 @@ class WorkflowTemplateLogTest {
 				WorkflowTemplateRequests.body("Tickets to CMDB", workflow)
 					.put("acceptWarnings", acceptWarnings)
 					.toString());
+	}
+
+	private MvcTestResult upload(LoggedInUser sender, ObjectNode file) {
+		return WorkflowTemplateRequests.upload(mvc, sender.sessionJwt(), file.toString());
 	}
 
 	private MvcTestResult use(LoggedInUser sender, String template, String name) {
