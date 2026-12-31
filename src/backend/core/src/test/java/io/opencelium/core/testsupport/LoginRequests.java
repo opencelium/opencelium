@@ -109,6 +109,15 @@ public final class LoginRequests {
 		assertThat(response).bodyJson().doesNotHavePath("$.sessionJwt").doesNotHavePath("$.refreshToken");
 	}
 
+	/** The response to a deleted sender, the same as to a request without a valid token: 401 without a body. */
+	public static void assertUnauthorized(MvcTestResult response) {
+		assertThat(response).hasStatus(HttpStatus.UNAUTHORIZED)
+			.headers()
+			.hasHeaderSatisfying(HttpHeaders.WWW_AUTHENTICATE,
+					values -> assertThat(values).singleElement().asString().startsWith("Bearer"));
+		assertThat(response).bodyText().isEmpty();
+	}
+
 	/** A request for the current OpenCelium user, with the token as the bearer token. */
 	public static MvcTestResult me(MockMvcTester mvc, String token) {
 		return mvc.get().uri(ME_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + token).exchange();

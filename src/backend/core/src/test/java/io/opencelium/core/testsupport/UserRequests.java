@@ -5,12 +5,15 @@ import java.util.Map;
 
 import com.jayway.jsonpath.JsonPath;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
+
+import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -147,6 +150,20 @@ public final class UserRequests {
 	public static MvcTestResult delete(MockMvcTester mvc, String sessionJwt, String userId, String newOwnerId) {
 		return mvc.delete().uri(PATH + "/{id}?" + NEW_OWNER + "={newOwner}", userId, newOwnerId)
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/** The default admin changes the OpenCelium user, for example its lock, and the change must pass. */
+	public static void changeAsTheDefaultAdmin(MockMvcTester mvc, LoggedInUser user, String body) {
+		assertThat(change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), user.userId(), body))
+			.as("the change of the OpenCelium user by the default admin")
+			.hasStatusOk();
+	}
+
+	/** The default admin deletes the OpenCelium user and gets its resources, and the delete must pass. */
+	public static void deleteAsTheDefaultAdmin(MockMvcTester mvc, LoggedInUser user) {
+		assertThat(delete(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), user.userId()))
+			.as("the delete of the OpenCelium user by the default admin")
+			.hasStatus(HttpStatus.NO_CONTENT);
 	}
 
 	/**

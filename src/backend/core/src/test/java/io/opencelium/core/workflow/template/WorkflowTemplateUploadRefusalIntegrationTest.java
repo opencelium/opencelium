@@ -40,6 +40,7 @@ import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.StepBeforeTheBody;
+import io.opencelium.core.testsupport.UserRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.WorkflowTemplateRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
@@ -315,6 +316,31 @@ class WorkflowTemplateUploadRefusalIntegrationTest {
 
 		WorkflowTemplateRequests.keyOf(upload);
 		LoginRequests.assertProblem(list.get(), HttpStatus.SERVICE_UNAVAILABLE, "workflows-busy");
+	}
+
+	/// The same request passes after the unlock, so only the lock refuses it.
+	@Test
+	void uploadGivesAccessDeniedAndKeepsNothingWhenTheSenderIsLocked() {
+		LoggedInUser sender = aMember();
+		UserRequests.changeAsTheDefaultAdmin(mvc, sender, "{\"locked\": true}");
+
+		MvcTestResult whileLocked = upload(sender, aFile());
+
+		LoginRequests.assertProblem(whileLocked, HttpStatus.FORBIDDEN, "access-denied");
+		assertKeepsNothing(sender);
+		UserRequests.changeAsTheDefaultAdmin(mvc, sender, "{\"locked\": false}");
+		WorkflowTemplateRequests.keyOf(upload(sender, aFile()));
+	}
+
+	@Test
+	void uploadGivesStatus401WithoutABodyAndKeepsNothingWhenTheSenderWasDeleted() {
+		LoggedInUser sender = aMember();
+		UserRequests.deleteAsTheDefaultAdmin(mvc, sender);
+
+		MvcTestResult upload = upload(sender, aFile());
+
+		LoginRequests.assertUnauthorized(upload);
+		assertKeepsNothing(sender);
 	}
 
 	private LoggedInUser aMember() {

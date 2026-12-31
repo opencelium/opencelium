@@ -30,6 +30,9 @@ public final class TemplateBodyRules {
 	/// [PlaceConnectors] examines the field `connectors` of a use.
 	private static final FieldTable USE_FIELDS = NAMES.with(optional(CONNECTORS, WorkflowRules::ignored));
 
+	private static final FieldTable CHANGE_FIELDS = FieldTable.of(optional(WorkflowRules.NAME, WorkflowRules::name),
+			optional(WorkflowRules.DESCRIPTION, WorkflowRules::description));
+
 	private TemplateBodyRules() {
 	}
 
@@ -43,6 +46,10 @@ public final class TemplateBodyRules {
 
 	public static CheckResult examineUse(WorkflowBody body) {
 		return errorsOf(USE_FIELDS, body);
+	}
+
+	public static CheckResult examineChange(WorkflowBody body) {
+		return errorsOf(CHANGE_FIELDS, body);
 	}
 
 	private static CheckResult errorsOf(FieldTable fields, WorkflowBody body) {

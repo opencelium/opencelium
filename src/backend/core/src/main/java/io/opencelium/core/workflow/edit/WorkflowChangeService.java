@@ -58,20 +58,11 @@ final class WorkflowChangeService {
 			return new ChangeResult.Refused(WorkflowError.NOT_FOUND);
 		}
 		long revision = stored.getAsLong();
-		Optional<WorkflowError> unmet = unmetRevision(ifMatch, revision);
+		Optional<WorkflowError> unmet = WorkflowError.unmetRevision(ifMatch, revision);
 		if (unmet.isPresent()) {
 			return new ChangeResult.Refused(unmet.get());
 		}
 		return next.from(revision);
-	}
-
-	private static Optional<WorkflowError> unmetRevision(IfMatch ifMatch, long stored) {
-		return switch (ifMatch) {
-			case IfMatch.Missing _ -> Optional.of(WorkflowError.REVISION_REQUIRED);
-			case IfMatch.NoRevision _ -> Optional.of(WorkflowError.REVISION_MISMATCH);
-			case IfMatch.Revision given -> given.number() == stored ? Optional.empty()
-					: Optional.of(WorkflowError.REVISION_MISMATCH);
-		};
 	}
 
 	private ChangeResult applyAndReplace(UserPrincipal sender, String key, long revision, List<?> operations) {

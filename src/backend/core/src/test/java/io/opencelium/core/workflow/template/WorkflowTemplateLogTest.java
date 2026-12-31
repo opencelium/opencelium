@@ -211,6 +211,72 @@ class WorkflowTemplateLogTest {
 		assertThat(StoredWorkflows.countOf(mongo, owner)).as("the workflows of the owner").isEqualTo(1);
 	}
 
+	/// The new name is also a value of the node.
+	@Test
+	void changeShowsNoValueOfANodeInTheLogWhenCoreKeepsAndRefusesIt(CapturedOutput output) {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String template = WorkflowTemplateRequests
+			.keyOf(make(owner, "Tickets to CMDB", makeAWorkflowWithTheMarker(owner)));
+
+		MvcTestResult change = change(owner, template, "\"1\"", "{\"name\": \"" + marker + "\"}");
+		MvcTestResult withAnOldRevision = change(owner, template, "\"1\"", "{\"name\": \"" + marker + "\"}");
+		MvcTestResult ofTheDraft = change(owner, template, "\"2\"",
+				"{\"draft\": {\"nodes\": {\"" + marker + "\": {\"url\": \"" + marker + "\"}}}}");
+		MvcTestResult withALongName = change(owner, template, "\"2\"", "{\"name\": \"" + marker.repeat(3) + "\"}");
+
+		assertThat(change).as("the change").hasStatusOk().bodyText().contains(marker);
+		LoginRequests.assertProblem(withAnOldRevision, HttpStatus.PRECONDITION_FAILED, "revision-mismatch");
+		LoginRequests.assertProblem(ofTheDraft, HttpStatus.BAD_REQUEST, "invalid-workflow-template");
+		LoginRequests.assertProblem(withALongName, HttpStatus.BAD_REQUEST, "invalid-workflow-template");
+		for (MvcTestResult refused : List.of(withAnOldRevision, ofTheDraft, withALongName)) {
+			assertThat(refused).bodyText().as("the refused change").doesNotContain(marker);
+		}
+		assertThat(output.getAll()).as("the log").doesNotContain(marker);
+	}
+
+	@Test
+	void listAndDeletesShowNoValueOfANodeInTheLogWhenCoreListsAndDeletesWorkflowTemplates(CapturedOutput output) {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String workflow = makeAWorkflowWithTheMarker(owner);
+		String first = WorkflowTemplateRequests.keyOf(make(owner, "Tickets to CMDB", workflow));
+		String second = WorkflowTemplateRequests.keyOf(make(owner, "Tickets to CMDB 2", workflow));
+
+		MvcTestResult list = WorkflowTemplateRequests.list(mvc, owner.sessionJwt());
+		MvcTestResult refused = WorkflowTemplateRequests.deleteWithBody(mvc, owner.sessionJwt(),
+				"{\"keys\": [\"" + second + "\"], \"" + marker + "\": \"" + marker + "\"}");
+		MvcTestResult delete = WorkflowTemplateRequests.delete(mvc, owner.sessionJwt(), first);
+		MvcTestResult deleteOfTheList = WorkflowTemplateRequests.deleteList(mvc, owner.sessionJwt(), second);
+
+		assertThat(list).as("the list").hasStatusOk().bodyText().contains(first, second).doesNotContain(marker);
+		LoginRequests.assertProblem(refused, HttpStatus.BAD_REQUEST, "invalid-delete-request");
+		assertThat(refused).bodyText().as("the refused delete").doesNotContain(marker);
+		assertThat(delete).as("the delete of 1").hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(deleteOfTheList).as("the delete of a list").hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(output.getAll()).as("the log").doesNotContain(marker);
+	}
+
+	/// The exception of the database holds the refused name, which is also a value of the node.
+	@Test
+	void changeShowsNoValueInTheResponseAndInTheLogWhenTheDatabaseRefusesTheWorkflowTemplate(CapturedOutput output) {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String template = WorkflowTemplateRequests
+			.keyOf(make(owner, "Tickets to CMDB", makeAWorkflowWithTheMarker(owner)));
+
+		MvcTestResult change;
+		setRuleOfTheCollection(WorkflowTemplateRequests.COLLECTION, refusesTheMarkerAsTheName());
+		try {
+			change = change(owner, template, "\"1\"", "{\"name\": \"" + marker + "\"}");
+		}
+		finally {
+			setRuleOfTheCollection(WorkflowTemplateRequests.COLLECTION, new Document());
+		}
+
+		assertThat(change).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR).bodyText().doesNotContain(marker);
+		assertThat(output.getAll()).as("the log").doesNotContain(marker);
+		assertThat(WorkflowTemplateRequests.onlyOneOf(mongo, owner)).as("the stored workflow template")
+			.containsEntry("name", "Tickets to CMDB");
+	}
+
 	private Document refusesTheMarkerAsTheName() {
 		return new Document("name", new Document("$ne", marker));
 	}
@@ -247,6 +313,10 @@ class WorkflowTemplateLogTest {
 
 	private MvcTestResult upload(LoggedInUser sender, ObjectNode file) {
 		return WorkflowTemplateRequests.upload(mvc, sender.sessionJwt(), file.toString());
+	}
+
+	private MvcTestResult change(LoggedInUser sender, String template, String ifMatch, String body) {
+		return WorkflowTemplateRequests.change(mvc, sender.sessionJwt(), template, ifMatch, body);
 	}
 
 	private MvcTestResult use(LoggedInUser sender, String template, String name) {

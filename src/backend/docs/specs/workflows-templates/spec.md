@@ -107,7 +107,7 @@ The make, the upload, the change and the read give the warnings, each with the `
 - The errors of `connectors` come alone. Core examines the content of the workflow template only when each place has a connector that the sender can use.
 - Each rule for the make of a workflow applies, also its errors, its warnings and its response.
 
-**The change.** `PATCH` takes `name`, `description` or the 2, and follows decision 40 with the header `If-Match`. The content does not change, because a new make from the changed workflow is sufficient.
+**The change.** `PATCH` takes `name`, `description` or the 2, and follows decision 40 with the header `If-Match`. `null` removes the description. A body without a field also gives the next revision number. The content does not change, because a new make from the changed workflow is sufficient.
 
 **The delete of more than 1.** The body has 1 to 100 template keys, for example `{"keys": ["a81f3c", "b2e907"]}`, and another number gets 400. A template key that occurs 2 times counts 1 time. An unknown template key, or one without access, gives 404. The response then names these template keys, and core deletes nothing. If not, the response is 204. A workflow template that another request deletes at the same time is not an error.
 
@@ -117,7 +117,7 @@ The make, the upload, the change and the read give the warnings, each with the `
 
 - An unknown field in a body gets 400.
 - A name in use gets 409. Core adds no number to that name.
-- A make with a body larger than 5 MB gets 413.
+- A make or a change with a body larger than 5 MB gets 413. For the delete of more than 1, the limit is 256 KB.
 - A workflow template with a template file larger than 10 MB, or too large for the database, gets 413. A use that gives a workflow above the size limit of a workflow also gets 413 (workflows spec).
 - The requests of the workflow templates count as workflow requests of 1 user (workflows spec). The 2 deletes are the exception.
 

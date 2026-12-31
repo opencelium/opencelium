@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import org.bson.Document;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -12,9 +13,11 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
+import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -29,6 +32,8 @@ public final class WorkflowTemplateRequests {
 	public static final String DIRECT_DOWNLOAD_PATH = PATH + "/download";
 
 	public static final String UPLOAD_PATH = PATH + "/upload";
+
+	public static final String DELETE_PATH = PATH + "/delete";
 
 	public static final String COLLECTION = "workflow_templates";
 
@@ -71,6 +76,52 @@ public final class WorkflowTemplateRequests {
 			.exchange();
 	}
 
+	public static MvcTestResult list(MockMvcTester mvc, String sessionJwt) {
+		return mvc.get().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	public static MvcTestResult listAll(MockMvcTester mvc, String sessionJwt) {
+		return mvc.get().uri(PATH + "?all=true").header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/// `ifMatch` is `null` for a request without the header.
+	public static MvcTestResult change(MockMvcTester mvc, String sessionJwt, String key, @Nullable String ifMatch,
+			String body) {
+		return change(mvc, sessionJwt, key, ifMatch, MediaType.APPLICATION_JSON_VALUE, body);
+	}
+
+	public static MvcTestResult change(MockMvcTester mvc, String sessionJwt, String key, @Nullable String ifMatch,
+			String mediaType, String body) {
+		MockMvcTester.MockMvcRequestBuilder request = mvc.patch().uri(PATH + "/{key}", key)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.header(HttpHeaders.CONTENT_TYPE, mediaType)
+			.content(body.getBytes(StandardCharsets.UTF_8));
+		return (ifMatch == null ? request : request.header(HttpHeaders.IF_MATCH, ifMatch)).exchange();
+	}
+
+	public static MvcTestResult delete(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.delete().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.exchange();
+	}
+
+	public static MvcTestResult deleteList(MockMvcTester mvc, String sessionJwt, String... keys) {
+		return deleteWithBody(mvc, sessionJwt, keysBody(keys));
+	}
+
+	public static MvcTestResult deleteWithBody(MockMvcTester mvc, String sessionJwt, String body) {
+		return mvc.post().uri(DELETE_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_JSON).content(body.getBytes(StandardCharsets.UTF_8)).exchange();
+	}
+
+	public static String keysBody(String... keys) {
+		ObjectNode body = JSON.createObjectNode();
+		ArrayNode list = body.putArray("keys");
+		for (String key : keys) {
+			list.add(key);
+		}
+		return body.toString();
+	}
+
 	public static MvcTestResult downloadFile(MockMvcTester mvc, String sessionJwt, String key) {
 		return mvc.get().uri(FILE_PATH, key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
 	}
@@ -102,6 +153,11 @@ public final class WorkflowTemplateRequests {
 			.header(HttpHeaders.CONTENT_TYPE, mediaType).content(file.getBytes(StandardCharsets.UTF_8)).exchange();
 	}
 
+	/// Makes a workflow template without a place, for a test that needs no workflow.
+	public static String makeWithName(MockMvcTester mvc, LoggedInUser owner, String name) {
+		return keyOf(upload(mvc, owner.sessionJwt(), file(name, Map.of(), WorkflowFixture.withASequence()).toString()));
+	}
+
 	public static Map<String, Object> fileOf(MvcTestResult download, String fileName) {
 		assertThat(download).as("the download").hasStatusOk()
 			.hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
@@ -127,6 +183,16 @@ public final class WorkflowTemplateRequests {
 	public static Document onlyOneOf(MongoTemplate mongo, LoggedInUser owner) {
 		assertThat(countOf(mongo, owner)).as("the workflow templates of the owner").isEqualTo(1);
 		return mongo.getCollection(COLLECTION).find(new Document("owner", owner.userId())).first();
+	}
+
+	public static Document stored(MongoTemplate mongo, String key) {
+		Document stored = find(mongo, key);
+		assertThat(stored).as("the stored workflow template %s", key).isNotNull();
+		return stored;
+	}
+
+	public static @Nullable Document find(MongoTemplate mongo, String key) {
+		return mongo.getCollection(COLLECTION).find(new Document("_id", key)).first();
 	}
 
 	/// Puts the stored workflow template in a state that no request gives.

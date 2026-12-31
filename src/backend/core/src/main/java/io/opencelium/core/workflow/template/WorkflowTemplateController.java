@@ -4,10 +4,14 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.function.Function;
 
+import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -21,8 +25,12 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -32,10 +40,12 @@ import tools.jackson.databind.json.JsonMapper;
 import io.opencelium.core.auth.InUserLine;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.MemberOnly;
+import io.opencelium.core.authz.TenantAdminOnly;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
 import io.opencelium.core.config.DownloadFileNames;
+import io.opencelium.core.config.IfMatch;
 import io.opencelium.core.workflow.shared.BodyReader;
 import io.opencelium.core.workflow.shared.BodyResult;
 import io.opencelium.core.workflow.shared.CheckResponse;
@@ -51,6 +61,10 @@ import io.opencelium.core.workflow.store.MakeResult;
 class WorkflowTemplateController {
 
 	private static final String PATH = ApiPath.PREFIX + "/workflow-templates";
+
+	private static final String ALL_TEMPLATES = "all=true";
+
+	private static final int MAX_DELETE_BYTES = 256 * 1024;
 
 	private static final String FILE_EXTENSION = ".json";
 
@@ -321,6 +335,162 @@ class WorkflowTemplateController {
 		}
 	}
 
+	@InUserLine
+	@GetMapping(PATH)
+	@Operation(summary = "List the workflow templates",
+			description = "A JSON array without pages, in the order of the names of the workflow templates, not"
+					+ " case-sensitive: 1 entry for each workflow template that the OpenCelium user owns. The tenant admin"
+					+ " gets only its own ones, and the query parameter all=true gives it each workflow template of the"
+					+ " tenant. Workflow templates with names that differ only in upper case and lower case are in the order"
+					+ " of the usernames of their owners. An entry has no part of the draft.")
+	@Parameter(name = "all", in = ParameterIn.QUERY, schema = @Schema(type = "string", allowableValues = "true"),
+			description = "With the value true: the list of each workflow template of the tenant, in the same form. Only"
+					+ " for the permission rule tenant admin, and another OpenCelium user gets 403 with the error"
+					+ " access-denied.")
+	@ApiResponse(responseCode = "200", description = "The workflow templates; an empty array when the OpenCelium user has"
+			+ " none.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					array = @ArraySchema(schema = @Schema(implementation = WorkflowTemplateListEntry.class))))
+	@ApiResponse(responseCode = "403", description = "access-denied: the query parameter all=true, and the OpenCelium"
+			+ " user does not pass the permission rule tenant admin.")
+	@ApiResponse(responseCode = "503", description = WorkflowError.BUSY_TEXT)
+	List<WorkflowTemplateListEntry> list(@AuthenticationPrincipal UserPrincipal principal) {
+		return templates.list(principal).stream().map(WorkflowTemplateListEntry::of).toList();
+	}
+
+	@TenantAdminOnly
+	@InUserLine
+	@GetMapping(path = PATH, params = ALL_TEMPLATES)
+	@Hidden
+	List<WorkflowTemplateListEntry> listAll(@AuthenticationPrincipal UserPrincipal principal) {
+		return templates.listAll(principal).stream().map(WorkflowTemplateListEntry::of).toList();
+	}
+
+	@InUserLine
+	@PatchMapping(PATH + "/{key}")
+	@Operation(summary = "Change a workflow template",
+			description = "Changes the name, the description or the 2 of a workflow template. A field that is not in the"
+					+ " body stays as it is, and the description null removes it. A body without a field also gives the next"
+					+ " revision number. The content does not change. Only the owner and the tenant admin have access to a"
+					+ " workflow template. Core examines the access first, then the header If-Match, then the body. The"
+					+ " response is the read form of the changed workflow template, with the next revision number in the"
+					+ " header ETag. Core keeps the full change or nothing." + ApiDocs.DELETED_SENDER,
+			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+					description = "The change, at most " + WorkflowBody.MAX_BYTES + " bytes.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = TemplateChangeForm.class))))
+	@Parameter(name = HttpHeaders.IF_MATCH, in = ParameterIn.HEADER, required = true,
+			schema = @Schema(type = "string"), description = "The revision number that the HTTP client read, as the strong"
+					+ " entity tag of the header ETag of the read, for example \"3\". The value * is not permitted.")
+	@ApiResponse(responseCode = "200", description = "Core keeps the change: the read form of the changed workflow"
+			+ " template. The header ETag is the next revision number.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = WorkflowTemplateResponse.class)))
+	@ApiResponse(responseCode = "400", description = "invalid-workflow-template: the body has an error. The field errors"
+			+ " names each error with its path. invalid-workflow-body: the body is not exactly 1 JSON object, or "
+			+ WorkflowError.READER_REFUSAL_TEXT,
+			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
+					schema = @Schema(allOf = { ApiProblem.class, CheckResponse.class })))
+	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below edit on"
+			+ " the workflow template." + ApiDocs.INACTIVE_SENDER)
+	@ApiResponse(responseCode = "404", description = "workflow-template-not-found: no workflow template has the key, or"
+			+ " the OpenCelium user has no access to it.")
+	@ApiResponse(responseCode = "409", description = "workflow-template-name-in-use: the owner of the workflow template has"
+			+ " another one with the name. The comparison is not case-sensitive. A change of only the case of the own name"
+			+ " is permitted.")
+	@ApiResponse(responseCode = "412", description = "revision-mismatch: the header If-Match is not the revision number of"
+			+ " the workflow template. Another write changed it, or the header is wrong. Read the workflow template again.")
+	@ApiResponse(responseCode = "413", description = "body-too-large: the body is larger than " + WorkflowBody.MAX_BYTES
+			+ " bytes, or the template file of the changed workflow template is larger than " + TemplateFile.MAX_BYTES
+			+ " bytes.")
+	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the media type is not"
+			+ " application/json.")
+	@ApiResponse(responseCode = "428", description = "revision-required: the request has no header If-Match, or the header"
+			+ " is *.")
+	@ApiResponse(responseCode = "500", description = "change-failed: the change ended with an unexpected error. Read the"
+			+ " workflow template again to see whether core kept the change.")
+	@ApiResponse(responseCode = "503", description = WorkflowError.BUSY_TEXT)
+	ResponseEntity<?> change(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(description = "The template key.") @PathVariable String key,
+			@Parameter(hidden = true)
+			@RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch,
+			@Parameter(hidden = true)
+			@RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) @Nullable String contentType,
+			@Parameter(hidden = true)
+			@RequestHeader(name = HttpHeaders.CONTENT_LENGTH, required = false) @Nullable Long contentLength,
+			@Parameter(hidden = true) InputStream body) throws IOException {
+		try {
+			return responseOf(
+					templates.change(principal, key, IfMatch.of(ifMatch), contentType, contentLength, body));
+		}
+		catch (AuthenticationException | AccessDeniedException refused) {
+			throw refused;
+		}
+		catch (RuntimeException failure) {
+			log.error("The change of a workflow template failed with an exception of the class "
+					+ failure.getClass().getName() + ".");
+			return WorkflowError.CHANGE_FAILED.response();
+		}
+	}
+
+	@DeleteMapping(PATH + "/{key}")
+	@Operation(summary = "Delete a workflow template",
+			description = "Deletes 1 workflow template. Only the owner and the tenant admin have access to it. The"
+					+ " workflows stay as they are. The request has no header If-Match. The owner can use the name again"
+					+ " after the delete." + ApiDocs.DELETED_SENDER)
+	@ApiResponse(responseCode = "204", description = "The workflow template is deleted.")
+	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
+			+ " delete on the workflow template." + ApiDocs.INACTIVE_SENDER)
+	@ApiResponse(responseCode = "404", description = "workflow-template-not-found: no workflow template has the key, or"
+			+ " the OpenCelium user has no access to it.")
+	ResponseEntity<?> delete(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(description = "The template key.") @PathVariable String key) {
+		return templates.delete(principal, List.of(key)).isEmpty() ? ResponseEntity.noContent().build()
+				: WorkflowError.TEMPLATE_NOT_FOUND.response();
+	}
+
+	@PostMapping(PATH + "/delete")
+	@Operation(summary = "Delete a list of workflow templates",
+			description = "Deletes each workflow template of the list, or none: an unknown template key, or one without"
+					+ " access, deletes nothing. Only the owner and the tenant admin have access to a workflow template. The"
+					+ " workflows stay as they are. The request has no header If-Match. A workflow template that another"
+					+ " request deletes at the same time is not an error." + ApiDocs.DELETED_SENDER,
+			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+					description = "The workflow templates to delete, at most " + MAX_DELETE_BYTES + " bytes.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = TemplateDeleteForm.class))))
+	@ApiResponse(responseCode = "204", description = "Each workflow template of the list is deleted.")
+	@ApiResponse(responseCode = "400", description = "invalid-delete-request: the body is not {\"keys\": [...]} with 1"
+			+ " to " + WorkflowBody.MAX_TEMPLATE_DELETE_KEYS + " template keys. invalid-workflow-body: the body is not exactly 1"
+			+ " JSON object, or " + WorkflowError.READER_REFUSAL_TEXT)
+	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
+			+ " delete on a workflow template of the list." + ApiDocs.INACTIVE_SENDER)
+	@ApiResponse(responseCode = "404", description = "workflow-template-not-found: no workflow template has a key of the"
+			+ " list, or the OpenCelium user has no access to it. The field keys names these template keys.")
+	@ApiResponse(responseCode = "413", description = "body-too-large: the body is larger than " + MAX_DELETE_BYTES
+			+ " bytes.")
+	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the media type is not"
+			+ " application/json.")
+	ResponseEntity<?> deleteList(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(hidden = true)
+			@RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) @Nullable String contentType,
+			@Parameter(hidden = true)
+			@RequestHeader(name = HttpHeaders.CONTENT_LENGTH, required = false) @Nullable Long contentLength,
+			@Parameter(hidden = true) InputStream body) throws IOException {
+		return switch (BodyReader.readRequest(contentType, contentLength, body, MAX_DELETE_BYTES)) {
+			case BodyResult.Refused refused -> refused.error().response();
+			case BodyResult.Read read -> TemplateKeys.of(read.body())
+				.<ResponseEntity<?>>map(request -> deleteAll(principal, request.keys()))
+				.orElseGet(WorkflowError.INVALID_DELETE_REQUEST::response);
+		};
+	}
+
+	private ResponseEntity<?> deleteAll(UserPrincipal principal, List<String> keys) {
+		List<String> withoutAccess = templates.delete(principal, keys);
+		return withoutAccess.isEmpty() ? ResponseEntity.noContent().build()
+				: WorkflowError.TEMPLATE_NOT_FOUND.responseWithKeys(withoutAccess);
+	}
+
 	private static ResponseEntity<?> answerTo(String request, WorkflowError failed, int maxBytes,
 			@Nullable String contentType, @Nullable Long contentLength, InputStream body,
 			Function<WorkflowBody, ResponseEntity<?>> answer) throws IOException {
@@ -337,6 +507,16 @@ class WorkflowTemplateController {
 			log.error("The " + request + " failed with an exception of the class " + failure.getClass().getName() + ".");
 			return failed.response();
 		}
+	}
+
+	private static ResponseEntity<?> responseOf(TemplateChangeResult result) {
+		return switch (result) {
+			case TemplateChangeResult.Changed changed ->
+				WorkflowTemplateResponse.of(HttpStatus.OK, changed.template());
+			case TemplateChangeResult.Invalid invalid ->
+				WorkflowError.INVALID_WORKFLOW_TEMPLATE.responseWith(invalid.check());
+			case TemplateChangeResult.Refused refused -> refused.error().response();
+		};
 	}
 
 	private static ResponseEntity<?> responseOf(TemplateUploadResult result) {
