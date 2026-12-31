@@ -32,12 +32,17 @@ record WorkflowTemplateResponse(@Schema(description = "The template key.") Strin
 				+ " field url.") List<CheckResponse.Entry> warnings) {
 
 	static ResponseEntity<WorkflowTemplateResponse> of(HttpStatus status, TemplateView template) {
-		Map<String, Place> places = new LinkedHashMap<>();
-		template.content().invokersByPlace().forEach((name, invoker) -> places.put(name, new Place(invoker)));
 		return ResponseEntity.status(status)
 			.eTag("\"" + template.revision() + "\"")
 			.body(new WorkflowTemplateResponse(template.key(), template.name(), template.description(),
-					template.owner(), places, template.globalVariables(), template.content().draft(), template.warnings()));
+					template.owner(), placesOf(template.content().invokersByPlace()), template.globalVariables(),
+					template.content().draft(), template.warnings()));
+	}
+
+	static Map<String, Place> placesOf(Map<String, @Nullable String> invokersByPlace) {
+		Map<String, Place> places = new LinkedHashMap<>();
+		invokersByPlace.forEach((name, invoker) -> places.put(name, new Place(invoker)));
+		return places;
 	}
 
 	/// Without a value of the workflow template: Spring writes the body of a response to the log.

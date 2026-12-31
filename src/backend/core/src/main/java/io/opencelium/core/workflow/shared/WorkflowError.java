@@ -1,8 +1,13 @@
 package io.opencelium.core.workflow.shared;
 
+import java.util.List;
+import java.util.Optional;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+
+import io.opencelium.core.config.IfMatch;
 
 /**
  * An HTTP client compares the code, so a code must not change. The texts are fixed and hold no value of the body, which
@@ -12,8 +17,8 @@ public enum WorkflowError {
 
 	BODY_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "body-too-large",
 			"The body and the JSON text of the workflow must each have at most " + WorkflowBody.MAX_BYTES + " bytes. A"
-					+ " template file, also as the body of its upload, has its own limit. A workflow and a workflow template"
-					+ " must not be too large for the database."),
+					+ " template file, also as the body of its upload, and the body of a delete of workflow templates have"
+					+ " their own limits. A workflow and a workflow template must not be too large for the database."),
 
 	INVALID_WORKFLOW_BODY(HttpStatus.BAD_REQUEST, "invalid-workflow-body",
 			"The body for a workflow or a workflow template must be exactly 1 JSON object that core can read, and no"
@@ -46,7 +51,7 @@ public enum WorkflowError {
 
 	UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type",
 			"The body for a workflow or a workflow template must have the media type application/json, or for a PATCH"
-					+ " request a JSON Patch with the media type " + BodyReader.JSON_PATCH + "."),
+					+ " request of a workflow a JSON Patch with the media type " + BodyReader.JSON_PATCH + "."),
 
 	/** The same response for an unknown key and for no access: it must not show that the workflow exists. */
 	NOT_FOUND(HttpStatus.NOT_FOUND, "workflow-not-found", "No workflow of the OpenCelium user has this key."),
@@ -61,12 +66,17 @@ public enum WorkflowError {
 	TEMPLATE_NAME_IN_USE(HttpStatus.CONFLICT, "workflow-template-name-in-use",
 			"The owner has another workflow template with this name. The comparison is not case-sensitive."),
 
+	INVALID_DELETE_REQUEST(HttpStatus.BAD_REQUEST, "invalid-delete-request",
+			"The body of a delete of more than 1 workflow template must be {\"keys\": [\"<template key>\", ...]} with 1"
+					+ " to " + WorkflowBody.MAX_TEMPLATE_DELETE_KEYS + " template keys."),
+
 	REVISION_REQUIRED(HttpStatus.PRECONDITION_REQUIRED, "revision-required",
 			"A change needs the header If-Match with the revision number that the HTTP client read, for example \"3\"."
-					+ " The value * is not permitted. Read the workflow to get its revision number."),
+					+ " The value * is not permitted. Read the workflow or the workflow template to get its revision"
+					+ " number."),
 
 	REVISION_MISMATCH(HttpStatus.PRECONDITION_FAILED, "revision-mismatch",
-			"The header If-Match is not the revision number of the workflow. Read the workflow again."),
+			"The header If-Match is not the revision number of the workflow or of the workflow template. Read it again."),
 
 	WORKFLOWS_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "workflows-busy",
 			"Core still works on another workflow request of this user. Core kept nothing. Try again later."),
@@ -81,7 +91,8 @@ public enum WorkflowError {
 			"The make of the workflow or of the workflow template failed."),
 
 	CHANGE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "change-failed",
-			"The change of the workflow failed. Read the workflow again to see whether core kept the change."),
+			"The change of the workflow or of the workflow template failed. Read it again to see whether core kept the"
+					+ " change."),
 
 	READ_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "read-failed",
 			"The read of the workflow or of the workflow template failed.");
@@ -103,6 +114,8 @@ public enum WorkflowError {
 
 	static final String OPERATION_FIELD = "operation";
 
+	static final String KEYS_FIELD = "keys";
+
 	private final HttpStatus status;
 
 	private final String code;
@@ -113,6 +126,15 @@ public enum WorkflowError {
 		this.status = status;
 		this.code = code;
 		this.detail = detail;
+	}
+
+	/** Empty when the header {@code If-Match} names the stored revision number. */
+	public static Optional<WorkflowError> unmetRevision(IfMatch ifMatch, long stored) {
+		return switch (ifMatch) {
+			case IfMatch.Missing _ -> Optional.of(REVISION_REQUIRED);
+			case IfMatch.NoRevision _ -> Optional.of(REVISION_MISMATCH);
+			case IfMatch.Revision given -> given.number() == stored ? Optional.empty() : Optional.of(REVISION_MISMATCH);
+		};
 	}
 
 	public String code() {
@@ -127,6 +149,12 @@ public enum WorkflowError {
 		ProblemDetail problem = problem();
 		problem.setProperty(ERRORS_FIELD, check.errors());
 		problem.setProperty(WARNINGS_FIELD, check.warnings());
+		return ResponseEntity.status(status).body(problem);
+	}
+
+	public ResponseEntity<ProblemDetail> responseWithKeys(List<String> keys) {
+		ProblemDetail problem = problem();
+		problem.setProperty(KEYS_FIELD, keys);
 		return ResponseEntity.status(status).body(problem);
 	}
 

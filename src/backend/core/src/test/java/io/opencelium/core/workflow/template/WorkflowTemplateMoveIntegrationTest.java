@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.bson.Document;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -67,6 +68,12 @@ class WorkflowTemplateMoveIntegrationTest {
 
 	@Autowired
 	TenantDocuments documents;
+
+	/// A workflow template with an ACL entry for everyone is also in the list of a user of another test.
+	@BeforeEach
+	void removeEachWorkflowTemplate() {
+		mongo.getCollection(WorkflowTemplateRequests.COLLECTION).deleteMany(new Document());
+	}
 
 	/// The first one has the revision number 2 before the move, so that a reset to 1 does not pass.
 	@Test

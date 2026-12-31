@@ -1,18 +1,26 @@
 package io.opencelium.core.workflow.template;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.acl.AccessLevel;
+import io.opencelium.common.acl.AccessRule;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
+import io.opencelium.core.config.IfMatch;
 import io.opencelium.core.connector.nodes.UsableConnectors;
 import io.opencelium.core.user.UsernameLookup;
 import io.opencelium.core.workflow.rules.CheckResult;
@@ -22,10 +30,13 @@ import io.opencelium.core.workflow.rules.TemplateDraftRules;
 import io.opencelium.core.workflow.rules.TemplateFileRules;
 import io.opencelium.core.workflow.rules.TypedCredentialRules;
 import io.opencelium.core.workflow.rules.WorkflowRules;
+import io.opencelium.core.workflow.shared.BodyReader;
+import io.opencelium.core.workflow.shared.BodyResult;
 import io.opencelium.core.workflow.shared.CheckResponse;
 import io.opencelium.core.workflow.shared.StoredDraft;
 import io.opencelium.core.workflow.shared.StoredKeys;
 import io.opencelium.core.workflow.shared.WorkflowBody;
+import io.opencelium.core.workflow.shared.WorkflowError;
 import io.opencelium.core.workflow.store.MakeResult;
 import io.opencelium.core.workflow.store.WorkflowService;
 import io.opencelium.execution.script.ScriptEngine;
@@ -86,17 +97,59 @@ class WorkflowTemplateService {
 
 	/// Empty for an unknown template key and without access.
 	Optional<TemplateFile> file(UserPrincipal reader, String key) {
-		return findWithView(reader, key)
-			.map(template -> new TemplateFile(template.name(), template.description(), template.content()));
+		return findWithLevel(reader, key, AccessLevel.VIEW).map(WorkflowTemplateService::fileOf);
 	}
 
 	Optional<TemplateView> read(UserPrincipal reader, String key) {
-		return findWithView(reader, key).map(template -> viewOf(template, usernameOf(template.owner())));
+		return findWithLevel(reader, key, AccessLevel.VIEW)
+			.map(template -> viewOf(template, usernameOf(template.owner())));
 	}
 
 	/// Empty for an unknown template key and without access.
 	Optional<MakeResult> use(UserPrincipal sender, String key, WorkflowBody body) {
-		return findWithView(sender, key).map(template -> makeWorkflow(sender, template, body));
+		return findWithLevel(sender, key, AccessLevel.VIEW).map(template -> makeWorkflow(sender, template, body));
+	}
+
+	List<TemplateListItem> list(UserPrincipal reader) {
+		return itemsOf(templates.findListedSummaries(reader.userId()));
+	}
+
+	List<TemplateListItem> listAll(UserPrincipal reader) {
+		return itemsOf(templates.findSummariesWithAccess(reader.userId()));
+	}
+
+	/// The access comes first: a sender without access must learn nothing about the workflow template. The revision
+	/// number comes before the body, so that an error in the body does not hide a change of another HTTP client.
+	TemplateChangeResult change(UserPrincipal sender, String key, IfMatch ifMatch, @Nullable String contentType,
+			@Nullable Long contentLength, InputStream body) throws IOException {
+		OptionalLong stored = revisionForChange(sender, key);
+		if (stored.isEmpty()) {
+			return new TemplateChangeResult.Refused(WorkflowError.TEMPLATE_NOT_FOUND);
+		}
+		long revision = stored.getAsLong();
+		Optional<WorkflowError> unmet = WorkflowError.unmetRevision(ifMatch, revision);
+		if (unmet.isPresent()) {
+			return new TemplateChangeResult.Refused(unmet.get());
+		}
+		return switch (BodyReader.readRequest(contentType, contentLength, body, WorkflowBody.MAX_BYTES)) {
+			case BodyResult.Refused refused -> new TemplateChangeResult.Refused(refused.error());
+			case BodyResult.Read read -> replace(sender, key, revision, read.body());
+		};
+	}
+
+	/// The keys that are unknown or without access. With such a key, core deletes nothing.
+	List<String> delete(UserPrincipal sender, Collection<String> keys) {
+		Map<String, AccessRule> rules = templates.findRulesWithAccessByKeys(sender.userId(), keys);
+		List<String> withoutAccess = keys.stream()
+			.filter(key -> !rules.containsKey(key)
+					|| access.require(sender.userId(), rules.get(key), AccessLevel.DELETE).isEmpty())
+			.toList();
+		if (!withoutAccess.isEmpty()) {
+			return withoutAccess;
+		}
+		access.requireActiveSenderForOwners(sender.userId(), rules.values().stream().map(AccessRule::owner).toList());
+		templates.deleteWithAccessByKeys(sender.userId(), keys);
+		return List.of();
 	}
 
 	private TemplateExamination examine(UserPrincipal sender, WorkflowBody body, CheckResult fields) {
@@ -145,9 +198,63 @@ class WorkflowTemplateService {
 		return new TemplateDownloadResult.Downloaded(file);
 	}
 
-	private Optional<WorkflowTemplateDocument> findWithView(UserPrincipal user, String key) {
+	private Optional<WorkflowTemplateDocument> findWithLevel(UserPrincipal user, String key, AccessLevel needed) {
 		return templates.findWithAccessByKey(user.userId(), key)
-			.filter(template -> access.require(user.userId(), template.rule(), AccessLevel.VIEW).isPresent());
+			.filter(template -> access.require(user.userId(), template.rule(), needed).isPresent());
+	}
+
+	private OptionalLong revisionForChange(UserPrincipal sender, String key) {
+		Optional<WorkflowTemplateDocument> stored = findWithLevel(sender, key, AccessLevel.EDIT);
+		stored.ifPresent(found -> access.requireActiveSender(sender.userId(), found.rule()));
+		return stored.stream().mapToLong(WorkflowTemplateDocument::revision).findFirst();
+	}
+
+	private TemplateChangeResult replace(UserPrincipal sender, String key, long revision, WorkflowBody body) {
+		// Again: an HTTP client can hold back its body, and the access and the revision number can change in the
+		// meantime.
+		Optional<WorkflowTemplateDocument> found = findWithLevel(sender, key, AccessLevel.EDIT);
+		if (found.isEmpty()) {
+			return new TemplateChangeResult.Refused(WorkflowError.TEMPLATE_NOT_FOUND);
+		}
+		WorkflowTemplateDocument stored = found.get();
+		if (stored.revision() != revision) {
+			return new TemplateChangeResult.Refused(WorkflowError.REVISION_MISMATCH);
+		}
+		CheckResult check = TemplateBodyRules.examineChange(body);
+		if (!check.errors().isEmpty()) {
+			return new TemplateChangeResult.Invalid(check.toResponse());
+		}
+		Map<String, Object> fields = body.fields();
+		WorkflowTemplateDocument changed = stored.changedTo(
+				(String) fields.getOrDefault(WorkflowRules.NAME, stored.name()),
+				fields.containsKey(WorkflowRules.DESCRIPTION) ? (String) fields.get(WorkflowRules.DESCRIPTION)
+						: stored.description());
+		if (fileOf(changed).isTooLarge()) {
+			return new TemplateChangeResult.Refused(WorkflowError.BODY_TOO_LARGE);
+		}
+		access.requireActiveSender(sender.userId(), stored.rule());
+		try {
+			if (!templates.replaceWithAccess(sender.userId(), revision, changed)) {
+				return new TemplateChangeResult.Refused(findWithLevel(sender, key, AccessLevel.EDIT).isPresent()
+						? WorkflowError.REVISION_MISMATCH : WorkflowError.TEMPLATE_NOT_FOUND);
+			}
+		}
+		catch (DuplicateKeyException inUse) {
+			return new TemplateChangeResult.Refused(WorkflowError.TEMPLATE_NAME_IN_USE);
+		}
+		return new TemplateChangeResult.Changed(viewOf(changed, usernameOf(changed.owner())));
+	}
+
+	private List<TemplateListItem> itemsOf(List<TemplateSummary> summaries) {
+		Map<String, String> usernames = users
+			.usernamesOf(summaries.stream().map(TemplateSummary::owner).collect(Collectors.toSet()));
+		return summaries.stream()
+			.sorted(Comparator.comparing(TemplateSummary::nameKey)
+				.thenComparing(summary -> usernames.get(summary.owner()), Comparator.nullsLast(Comparator.naturalOrder()))
+				.thenComparing(TemplateSummary::key))
+			.map(summary -> new TemplateListItem(summary.key(), summary.name(), summary.description(),
+					usernames.get(summary.owner()), summary.invokersByPlace()))
+			.toList();
 	}
 
 	private MakeResult makeWorkflow(UserPrincipal sender, WorkflowTemplateDocument template, WorkflowBody body) {
@@ -206,6 +313,10 @@ class WorkflowTemplateService {
 			return new TemplateMakeResult.NameInUse();
 		}
 		return new TemplateMakeResult.Made(viewOf(template, username));
+	}
+
+	private static TemplateFile fileOf(WorkflowTemplateDocument template) {
+		return new TemplateFile(template.name(), template.description(), template.content());
 	}
 
 	private static TemplateView viewOf(WorkflowTemplateDocument template, @Nullable String owner) {

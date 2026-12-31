@@ -11,6 +11,8 @@ public record WorkflowBody(Map<String, Object> fields) {
 
 	public static final int MAX_BYTES = 5 * 1024 * 1024;
 
+	public static final int MAX_TEMPLATE_DELETE_KEYS = 100;
+
 	/**
 	 * The JSON parser counts a key in bytes of UTF-8 and not in characters, so each other check of a key must do the
 	 * same.
