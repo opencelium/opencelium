@@ -50,6 +50,9 @@ All other fields and arrays of the body follow the usual rules, also an array in
 - An expression and a script in the element form follow these rules. The engine calculates them 1 time for each element.
 - A missing value in 1 element is an error without `?`. With `?`, it is `null`.
 - A round gives no element if each node of these references failed or did not execute in it. The same applies to a failed request of an earlier node with `split`.
+- In a LOOP, a node with `split` counts as failed in a round after 1 failed request of this round.
+- In a round of an outer LOOP, only the executions that the reference selects count.
+- If the source list has no value, the engine examines the element form 1 time, only for its errors. These errors have no `element`, and no script runs. Without an error, the list is empty.
 
 **The errors of a save.** Core also refuses a save in these cases:
 
@@ -112,7 +115,7 @@ A failed authentication step, and the status code 401 after the automatic repeat
 - The node has no `statusCode`, because each request can have another one. Its state is `failed` after a failed request, also after a stop.
 - An empty list with `skip` gives `done` and `total` 0.
 - `errors` has 1 error for each failed request, with its number in `request`. The first request is 0.
-- An error of an element has its number in `element`. The first element is 0. An element that is too large gives `element-too-large`. An empty list that is too large gives this code without `element`. A field with more than 1 incorrect element has only the first error.
+- An error of an element has its number in `element`. The first element is 0. A round without an element does not count. An element that is too large gives `element-too-large`. An empty list that is too large gives this code without `element`. A field with more than 1 incorrect element has only the first error.
 - No run record, message or application log line holds a value of an element.
 
 **Accepted risks.**

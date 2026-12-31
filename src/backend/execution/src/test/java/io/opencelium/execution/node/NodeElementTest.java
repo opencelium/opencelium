@@ -380,7 +380,7 @@ class NodeElementTest {
 	}
 
 	private NodeResult sendWithoutASourceList(NodeInput node, RunValues values) {
-		return sendElements(action, node, values, withoutASourceList(), FakeRunScriptEngine.returning("null"),
+		return sendElements(action, node, values, withoutASourceList(values), FakeRunScriptEngine.returning("null"),
 				FakeNodeSecrets.none(), results);
 	}
 

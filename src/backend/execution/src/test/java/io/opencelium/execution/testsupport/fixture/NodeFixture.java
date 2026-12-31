@@ -41,6 +41,7 @@ import io.opencelium.execution.script.ScriptRunner;
 import io.opencelium.execution.testsupport.fake.FakeRunValues;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
+import static io.opencelium.execution.testsupport.fixture.ElementFixture.noElementForm;
 import static java.time.ZoneOffset.UTC;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
@@ -235,7 +236,7 @@ public final class NodeFixture {
 	 * @param values the values that the node reads
 	 */
 	public static NodeFillResult fill(NodeAction action, NodeInput node, List<Integer> round, RunValues values) {
-		return action.fill(preparedOperation(action, node), round, values, Optional.empty());
+		return action.fill(preparedOperation(action, node), round, values, noElementForm(), Optional.empty());
 	}
 
 	/**
@@ -247,7 +248,7 @@ public final class NodeFixture {
 	 */
 	public static NodeFillResult fill(NodeAction action, NodeInput node, List<Integer> round, RunValues values,
 			RunScriptEngine engine) {
-		return action.fill(preparedOperation(action, node), round, values, scriptsIn(engine));
+		return action.fill(preparedOperation(action, node), round, values, noElementForm(), scriptsIn(engine));
 	}
 
 	public static NodeFillResult fill(NodeAction action, NodeInput node, List<Integer> round, RunValues values,
@@ -302,7 +303,7 @@ public final class NodeFixture {
 	 */
 	public static NodeResult send(NodeAction action, PreparedNode node, List<Integer> round, RunValues values,
 			RunKeptValues kept, NodeSecrets secrets) {
-		return switch (action.fill(node, round, values, Optional.empty())) {
+		return switch (action.fill(node, round, values, noElementForm(), Optional.empty())) {
 			case FilledNode filled -> send(action, filled, kept, secrets, new RunStop());
 			case IncorrectNode incorrect -> incorrect;
 		};
@@ -350,7 +351,7 @@ public final class NodeFixture {
 	 */
 	public static NodeResult send(NodeAction action, PreparedNode node, List<Integer> round, RunValues values,
 			RunScriptEngine engine, RunKeptValues kept, NodeSecrets secrets) {
-		return switch (action.fill(node, round, values, scriptsIn(engine))) {
+		return switch (action.fill(node, round, values, noElementForm(), scriptsIn(engine))) {
 			case FilledNode filled -> send(action, filled, kept, secrets, new RunStop());
 			case IncorrectNode incorrect -> incorrect;
 		};
@@ -366,7 +367,7 @@ public final class NodeFixture {
 	 */
 	public static NodeResult sendUntilTheStop(NodeAction action, PreparedNode node, RunValues values, RunKeptValues kept,
 			NodeSecrets secrets, RunStop stop) {
-		return switch (action.fill(node, List.of(), values, Optional.empty())) {
+		return switch (action.fill(node, List.of(), values, noElementForm(), Optional.empty())) {
 			case FilledNode filled -> send(action, filled, kept, secrets, stop);
 			case IncorrectNode incorrect -> throw new AssertionError("The node has errors: " + incorrect.errors());
 		};

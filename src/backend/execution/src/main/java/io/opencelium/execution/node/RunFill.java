@@ -53,6 +53,11 @@ final class RunFill {
 		this.scripts = scripts;
 	}
 
+	/** The scripts of all elements have 1 state, so that no script starts after one above a limit. */
+	RunFill ofTheElementForm(RunValues ofAnElement) {
+		return new RunFill(alias, ofAnElement, calculation, limits, secretVariables, scripts);
+	}
+
 	List<NodeError> errorsOfTheScripts() {
 		return scripts.map(FieldScripts::errors).orElse(List.of());
 	}
@@ -86,7 +91,7 @@ final class RunFill {
 	 * An object of its own, so that the values of the inputs stay in the memory only until the end of the script. It
 	 * can give no secret, because no script may get one.
 	 */
-	private RunFill ofTheInputs() {
+	RunFill ofTheInputs() {
 		return new RunFill(alias, values, calculation, limits, Set.of());
 	}
 

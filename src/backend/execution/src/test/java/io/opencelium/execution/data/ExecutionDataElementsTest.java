@@ -19,6 +19,7 @@ import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Loop;
 import io.opencelium.common.workflow.OrderEntry.Step;
+import io.opencelium.execution.ocel.ElementViews;
 import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.ocel.RunValues;
 import io.opencelium.execution.ocel.ValueAnswer;
@@ -37,6 +38,7 @@ import io.opencelium.execution.testsupport.fixture.RunStartFixture;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.assertValue;
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
+import static io.opencelium.execution.testsupport.fixture.ElementFixture.threadsWithoutMemoryForElements;
 import static io.opencelium.execution.testsupport.fixture.RequestFixture.request;
 import static io.opencelium.execution.testsupport.fixture.RequestFixture.requestWithSecretIn;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.json;
@@ -45,6 +47,7 @@ import static io.opencelium.execution.testsupport.fixture.RunFixture.ORDER_WITH_
 import static io.opencelium.execution.testsupport.fixture.RunStartFixture.aStart;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -478,6 +481,71 @@ class ExecutionDataElementsTest {
 		run.readsEnd("reader_1");
 
 		assertEquals(List.of(), List.copyOf(run.data().keptValues()));
+	}
+
+	/// The `failed` that the user wrote is a field of the element, and only the `failed` of the whole round decides.
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', value = { "{#createCI_1[*][*].failed} | [false,false]",
+			"{#createCI_1[*][0].failed} | false" })
+	void elementsOfGivesNoElementForAFailedRoundWhenTheElementFormHasTheFailedOfItsRequests(String reference,
+			String expected) {
+		RunFixture run = run(reference, CREATED_FAILED).loopStarts("loop_1", List.of(), "[1, 2]")
+			.requestEnds("createCI_1", List.of(0), 0, json("{}"))
+			.requestEnds("createCI_1", List.of(0), 1, json("{}"))
+			.dividedNodeEnds("createCI_1", List.of(0), 2, false)
+			.requestEnds("createCI_1", List.of(1), 0, json("{}"))
+			.requestFails("createCI_1", List.of(1), 1, request("{}"), null)
+			.dividedNodeEnds("createCI_1", List.of(1), 2, true);
+		endLoop1(run, 2);
+
+		assertEquals(List.of(expected), inEachElement(run, reference));
+	}
+
+	@Test
+	void elementsOfGivesTheLimitWhenTheReadOfTheElementsOfALoopItemIsAboveIt() {
+		String tag = "{#loop_1.item.$.tags[*].id}";
+		try (EvaluationThreads threads = threadsWithoutMemoryForElements()) {
+			RunFixture run = aStart().withOrder(ORDER_WITH_LOOPS)
+				.withElementReferences("closeCI_1", tag)
+				.run(threads)
+				.loopStarts("loop_1", List.of(), "[ { \"tags\": [ { \"id\": \"a\" } ] } ]");
+
+			assertEquals(new ValueAnswer.AboveLimit(ExceededLimit.MEMORY),
+					answerWithoutAList(run, "closeCI_1", List.of(0), tag));
+		}
+	}
+
+	@Test
+	void elementsOfGivesTheLimitOfItsReadWhenAFieldOutsideTheElementFormHasTheSameReference() {
+		try (EvaluationThreads threads = threadsWithoutMemoryForElements()) {
+			RunFixture run = aStart(TITLE).withOrder(ORDER_WITH_LOOPS)
+				.withElementReferences("reader_1", TITLE)
+				.run(threads)
+				.nodeEnds("getCIs_1", json(TICKETS));
+
+			assertAll(() -> assertValue("[\"Router\",\"Printer\"]", run.ask(TITLE)),
+					() -> assertEquals(new ValueAnswer.AboveLimit(ExceededLimit.MEMORY),
+							answerWithoutAList(run, "reader_1", List.of(), TITLE)));
+		}
+	}
+
+	/// The check of a reference counts 1 digit for the number of a round, so only round 10 makes this path too long.
+	@Test
+	void elementsOfGivesTheMissingPlaceWhenTheNumberOfTheRoundMakesThePathTooLong() {
+		String reference = "{#getCIs_1.rs.body.$[{#loop_3.index}]." + "n".repeat(487) + "[*]}";
+		RunFixture run = start("report_1", reference).nodeEnds("getCIs_1", json("[]"))
+			.loopStarts("loop_3", List.of(), Collections.nCopies(11, 1));
+
+		assertAll(() -> assertEquals(Optional.of(List.of()), run.elementsOf("report_1", List.of(9))),
+				() -> assertEquals(new Missing(MissingReason.NO_PLACE),
+						answerWithoutAList(run, "report_1", List.of(10), reference)));
+	}
+
+	/// The answer of the view that the run gives when the read of the source list gave no list.
+	private static ValueAnswer answerWithoutAList(RunFixture run, String reader, List<Integer> rounds,
+			String reference) {
+		return assertInstanceOf(ElementViews.WithoutAList.class, run.data().elementsOf(reader, rounds)).view()
+			.answer(new ReferenceValue(RunFixture.read(reference)));
 	}
 
 	private static void endLoop1(RunFixture run, int rounds) {

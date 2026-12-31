@@ -23,7 +23,7 @@ public record PreparedRequestNode(String alias, String path, PreparedRequest req
 
 	@Override
 	public List<WorkflowReference> elementReferences() {
-		throw new UnsupportedOperationException();
+		return List.of();
 	}
 
 }

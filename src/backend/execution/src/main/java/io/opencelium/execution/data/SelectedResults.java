@@ -9,11 +9,13 @@ import java.util.function.ToIntFunction;
 import java.util.stream.IntStream;
 
 import io.opencelium.execution.data.KeptResult.DefinitePart;
+import io.opencelium.execution.data.KeptResult.EachElement;
 import io.opencelium.execution.data.KeptResult.EachRound;
 import io.opencelium.execution.data.KeptResult.None;
 import io.opencelium.execution.data.KeptResult.Single;
 import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.path.KeptBody;
+import io.opencelium.execution.path.PathValue;
 import io.opencelium.execution.path.PathValue.JsonText;
 import io.opencelium.execution.reference.RoundSelector;
 import io.opencelium.execution.reference.RoundSelector.FixedRound;
@@ -141,6 +143,11 @@ final class SelectedResults {
 			switch (result) {
 				case Single(JsonText(String text)) -> texts.add(text);
 				case DefinitePart(JsonText(String text), _) -> texts.add(text);
+				case EachElement(List<PathValue> values) -> values.forEach(value -> {
+					if (value instanceof JsonText(String text)) {
+						texts.add(text);
+					}
+				});
 				default -> {
 				}
 			}

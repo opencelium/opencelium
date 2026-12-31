@@ -107,6 +107,11 @@ public final class EvaluationThreads implements AutoCloseable {
 		return evaluate(limits, List.of(body), (reader, memory) -> reader.jsonText(path, body, memory));
 	}
 
+	/** The path must name a list, at a {@code [*]}, a filter or a slice. */
+	public ElementTexts elementTexts(InvokerPath path, KeptBody body, PathLimits limits) {
+		return evaluate(limits, List.of(body), (reader, memory) -> reader.elementTexts(path, body, memory));
+	}
+
 	/** For a path of the headers, {@code json} must be an object with a text for each header. */
 	public PathValue jsonTextIn(Object json, InvokerPath path, PathLimits limits) {
 		return evaluate(limits, reader -> reader.jsonTextIn(json, path));

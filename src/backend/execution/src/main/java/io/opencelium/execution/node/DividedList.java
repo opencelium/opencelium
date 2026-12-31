@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.CancellationException;
+import java.util.function.UnaryOperator;
 
 import org.jspecify.annotations.Nullable;
 
@@ -13,8 +14,8 @@ import io.opencelium.common.workflow.WhenEmpty;
 import io.opencelium.execution.path.Pauses;
 import io.opencelium.execution.path.RunJson;
 
-/// The list of the run that a node with `split` sends in more than 1 request, with the size of each element in its
-/// JSON text. No request copies an element.
+/// The list that a node with `split` sends in more than 1 request, with the size of each element in its JSON text. It
+/// is a list of the run, or the description of 1 element with the values of each element. No request copies an element.
 final class DividedList {
 
 	private final ListSplit split;
@@ -24,16 +25,22 @@ final class DividedList {
 	/// In UTF-8. A larger size than an `int` has is above each limit of bytes, so it stays at the largest one.
 	private final int[] bytes;
 
-	private DividedList(ListSplit split, List<?> elements, int[] bytes) {
+	/// `null` for a list of the run. The elements of a description keep the texts of the node, in which a placeholder
+	/// counts, apart from the values of the run.
+	private final @Nullable UnaryOperator<String> textsOfTheNode;
+
+	private DividedList(ListSplit split, List<?> elements, int[] bytes, @Nullable UnaryOperator<String> textsOfTheNode) {
 		this.split = split;
 		this.elements = elements;
 		this.bytes = bytes;
+		this.textsOfTheNode = textsOfTheNode;
 	}
 
 	/// Writes each element 1 time at its depth in the body, so that no request fails at its write after the requests
 	/// before it, and keeps only the size. A stop of the run ends this between 2 elements. Empty for an element with
 	/// too many levels.
-	static Optional<DividedList> of(ListSplit split, List<?> elements) {
+	static Optional<DividedList> of(ListSplit split, List<?> elements,
+			@Nullable UnaryOperator<String> textsOfTheNode) {
 		Object[] element = new Object[1];
 		Object around = Arrays.asList(element);
 		for (int level = 0; level < split.place().size(); level++) {
@@ -48,7 +55,8 @@ final class DividedList {
 			if (Thread.currentThread().isInterrupted()) {
 				throw new CancellationException("The thread was interrupted during the examination of a list.");
 			}
-			element[0] = next;
+			// With each placeholder as its text in the node, because only the send has its value.
+			element[0] = textsOfTheNode == null ? next : RunValue.jsonOf(next, textsOfTheNode);
 			OptionalLong written = RunJson.utf8BytesOf(around);
 			if (written.isEmpty()) {
 				return Optional.empty();
@@ -56,7 +64,7 @@ final class DividedList {
 			bytes[index++] = (int) Math.min(written.getAsLong() - brackets, Integer.MAX_VALUE);
 			pauses.letOtherRunsWork();
 		}
-		return Optional.of(new DividedList(split, elements, bytes));
+		return Optional.of(new DividedList(split, elements, bytes, textsOfTheNode));
 	}
 
 	ListSplit split() {
@@ -92,12 +100,13 @@ final class DividedList {
 	}
 
 	Object bodyOf(Object body, Part part) {
-		return split.bodyWith(body, new RunValue(elementsOf(part)));
+		return split.bodyWith(body, textsOfTheNode == null ? new RunValue(elementsOf(part)) : elementsOf(part));
 	}
 
 	/// For a filled request, whose values have no mark of a value of the run.
 	Object filledBodyOf(Object body, Part part) {
-		return split.bodyWith(body, elementsOf(part));
+		return split.bodyWith(body,
+				textsOfTheNode == null ? elementsOf(part) : RunValue.jsonOf(elementsOf(part), textsOfTheNode));
 	}
 
 	private List<?> elementsOf(Part part) {

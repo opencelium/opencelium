@@ -14,12 +14,12 @@ record OpenRequestNode(String alias, String path, NodeFields fields, RequestLimi
 
 	@Override
 	public List<WorkflowReference> references() {
-		return fields.references();
+		return split == null ? fields.references() : split.withoutTheElementForm(fields).references();
 	}
 
 	@Override
 	public List<WorkflowReference> elementReferences() {
-		throw new UnsupportedOperationException();
+		return split == null ? List.of() : split.elementReferences();
 	}
 
 	/** Without the fields, which can hold a credential: a log line can show the text of a record. */

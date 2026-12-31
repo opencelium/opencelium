@@ -6,7 +6,6 @@ import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -28,6 +27,7 @@ import io.opencelium.common.transport.RequestCounts;
 import io.opencelium.common.workflow.OnError;
 import io.opencelium.execution.authentication.RunKeptValues;
 import io.opencelium.execution.authentication.RunStop;
+import io.opencelium.execution.ocel.ElementViews;
 import io.opencelium.execution.ocel.RunValues;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
@@ -166,7 +166,8 @@ class NodeSplitStopTest {
 		try {
 			assertThrows(CancellationException.class,
 					() -> sendElements(action, node, new FakeRunValues(),
-							() -> Optional.of(Collections.nCopies(1000, element)), FakeRunScriptEngine.returning("null"),
+							() -> new ElementViews.OfEachElement(Collections.nCopies(1000, element)),
+							FakeRunScriptEngine.returning("null"),
 							FakeNodeSecrets.none(), new RecordedRequestResults()));
 		}
 		finally {

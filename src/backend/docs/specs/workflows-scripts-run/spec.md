@@ -58,7 +58,7 @@ The engine runs each script node and each `$oc_script` object in the script engi
 | `items` | A list. `null` gives 0 rounds. |
 
 - The engine reads no reference, no placeholder and no `:name` in a result.
-- A script runs 1 time for each execution of its node. Each page and a repeated request use the same result.
+- A script runs 1 time for each execution of its node. Each page and a repeated request use the same result. A script in an element form of a divided list runs 1 time for each element (workflows-run-split spec).
 - A reference to `rq` gives the result at the place of the `$oc_script` object.
 
 **The errors.** An error of a script has the form of the workflows-request spec. Its `path` is the script node or ends with `/$oc_script`.

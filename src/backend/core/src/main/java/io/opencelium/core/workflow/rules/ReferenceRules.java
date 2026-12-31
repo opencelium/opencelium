@@ -9,9 +9,11 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import io.opencelium.common.workflow.Alias;
+import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.execution.reference.NodePart;
 import io.opencelium.execution.reference.ReaderError;
 import io.opencelium.execution.reference.ReaderRule;
+import io.opencelium.execution.reference.SourceLists;
 import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.reference.WorkflowReference.Found;
 import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
@@ -56,10 +58,13 @@ final class ReferenceRules {
 			.filter(NodeRules::isDivided)
 			.map(node -> (String) node.step())
 			.collect(Collectors.toSet());
-		ReaderRule readerRule = ReaderRule.of(aliases,
-				OrderRules.correctEntries(draft.at(WorkflowRules.ORDER), nodes), divided);
-		ReferenceRules rules = new ReferenceRules(readerRule, expressions, errors);
+		List<OrderEntry> order = OrderRules.correctEntries(draft.at(WorkflowRules.ORDER), nodes);
+		ReferenceRules rules = new ReferenceRules(ReaderRule.of(aliases, order, divided), expressions, errors);
 		partsOf(nodes, scripts).forEach(part -> rules.texts((String) Findings.nodeOf(part).step(), part, part));
+		// The source lists read the references of the descriptions again, so only within the limit of the conditions.
+		if (rules.filterConditions <= MAX_FILTER_CONDITIONS && !errors.isFull()) {
+			SplitRules.examineSourceLists(nodes, SourceLists.of(order), expressions, errors);
+		}
 		return rules.globalVariableTexts;
 	}
 
@@ -94,7 +99,7 @@ final class ReferenceRules {
 		}
 	}
 
-	private static Optional<String> textWithReferences(JsonPart nodePart, JsonPart value,
+	static Optional<String> textWithReferences(JsonPart nodePart, JsonPart value,
 			CorrectExpressions expressions) {
 		if (NodeRules.isExpression(nodePart, value)) {
 			return Optional.of(expressions.referencesOf(value));

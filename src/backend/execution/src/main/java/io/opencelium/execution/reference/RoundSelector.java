@@ -2,6 +2,14 @@ package io.opencelium.execution.reference;
 
 public sealed interface RoundSelector {
 
+	default String text() {
+		return switch (this) {
+			case EachRound _ -> "[*]";
+			case FixedRound(int number) -> "[" + number + "]";
+			case SameRound(String loop) -> "[" + loop + "]";
+		};
+	}
+
 	record EachRound() implements RoundSelector {
 
 	}

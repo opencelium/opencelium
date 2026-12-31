@@ -1,16 +1,17 @@
 package io.opencelium.execution.data;
 
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.execution.reference.RoundSelector;
+import io.opencelium.execution.reference.RoundSelector.EachRound;
+import io.opencelium.execution.reference.SourceLists;
 import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
 import io.opencelium.execution.reference.WorkflowReference.NodeData;
@@ -21,9 +22,15 @@ import io.opencelium.execution.reference.WorkflowReference.StartData;
 
 final class ReadPlan {
 
-	private final Map<String, List<String>> loopsAround = new HashMap<>();
+	private final SourceLists sourceLists;
 
 	private final Map<String, Set<DataKey>> dataOfReader = new HashMap<>();
+
+	/** The references that a reader names with their full values. */
+	private final Map<String, Set<DataKey>> wholeValuesOfReader = new HashMap<>();
+
+	/** The references whose values the run keeps for a reader only element by element. */
+	private final Map<String, Set<DataKey>> elementValuesOfReader = new HashMap<>();
 
 	private final Map<DataKey, NodeRead> reads = new HashMap<>();
 
@@ -43,17 +50,24 @@ final class ReadPlan {
 
 	private final Map<String, Set<DataKey>> readsOfRounds = new HashMap<>();
 
-	ReadPlan(List<OrderEntry> order, Map<String, List<WorkflowReference>> references) {
-		addLoops(order, List.of());
-		references.forEach((reader, ofReader) -> ofReader.forEach(reference -> add(reader, reference)));
+	ReadPlan(List<OrderEntry> order, Map<String, List<WorkflowReference>> references,
+			Map<String, List<WorkflowReference>> elementReferences) {
+		this.sourceLists = SourceLists.of(order);
+		references.forEach((reader, ofReader) -> ofReader.forEach(reference -> add(reader, reference, false)));
+		elementReferences.forEach((reader, ofReader) -> ofReader
+			.forEach(reference -> add(reader, reference, isAListInAValue(reader, reference))));
 	}
 
 	List<String> loopsAround(String alias) {
-		List<String> loops = loopsAround.get(alias);
-		if (loops == null) {
-			throw new IllegalArgumentException("The order of the workflow does not name this node.");
-		}
-		return loops;
+		return sourceLists.loopsAround(alias);
+	}
+
+	boolean hasASourceList(String reader, WorkflowReference reference) {
+		return sourceLists.sourceListOf(reader, reference).isPresent();
+	}
+
+	Optional<WorkflowReference> failedOf(String reader, WorkflowReference reference) {
+		return sourceLists.failedOf(reader, reference);
 	}
 
 	int roundOf(String loop, String reader, List<Integer> rounds) {
@@ -64,13 +78,42 @@ final class ReadPlan {
 		return dataOfReader.getOrDefault(reader, Set.of()).contains(DataKey.of(reference));
 	}
 
+	boolean keepsElementByElement(String reader, WorkflowReference reference) {
+		return elementValuesOfReader.getOrDefault(reader, Set.of()).contains(DataKey.of(reference));
+	}
+
 	NodeRead readOf(DataKey key) {
 		return reads.get(key);
 	}
 
+	/** The key of the full value when the reader names it, and else of the values element by element. */
 	DataKey keptKeyOf(String reader, WorkflowReference reference) {
+		DataKey key = keyOf(reader, reference);
+		return wholeValuesOfReader.getOrDefault(reader, Set.of()).contains(DataKey.of(reference)) ? key
+				: key.elementByElement();
+	}
+
+	DataKey elementKeyOf(String reader, WorkflowReference reference) {
+		return keyOf(reader, reference).elementByElement();
+	}
+
+	private DataKey keyOf(String reader, WorkflowReference reference) {
 		DataKey key = DataKey.ofKeptValue(reference);
 		return reference instanceof NodeData data && selectsARequest(reader, data) ? key.forARequest() : key;
+	}
+
+	/**
+	 * A list in a path of 1 value, so that the run needs only its values element by element. A path with the number of
+	 * a round gives its list only to the reader, and an item of a LOOP is kept already.
+	 */
+	private boolean isAListInAValue(String reader, WorkflowReference reference) {
+		boolean selectsEachRound = switch (reference) {
+			case NodeData data -> data.rounds().contains(new EachRound());
+			case ScriptResult result -> result.rounds().contains(new EachRound());
+			case RoundElement _, RoundNumber _, StartData _, GlobalParam _ -> false;
+		};
+		return !selectsEachRound && !(reference instanceof RoundElement) && hasASourceList(reader, reference)
+				&& DataKey.pathWithARound(reference).isEmpty();
 	}
 
 	Map<DataKey, NodeData> resultsOfNode(String alias) {
@@ -85,12 +128,12 @@ final class ReadPlan {
 		return Collections.unmodifiableMap(resultsOfScript.getOrDefault(alias, Map.of()));
 	}
 
-	Collection<StartData> startData() {
-		return Collections.unmodifiableCollection(startData.values());
+	Map<DataKey, StartData> startData() {
+		return Collections.unmodifiableMap(startData);
 	}
 
-	Collection<GlobalParam> globalVariables() {
-		return Collections.unmodifiableCollection(globalVariables.values());
+	Map<DataKey, GlobalParam> globalVariables() {
+		return Collections.unmodifiableMap(globalVariables);
 	}
 
 	List<NodeRead> readsUntilNode(String reader) {
@@ -109,29 +152,10 @@ final class ReadPlan {
 		return keys.getOrDefault(alias, Set.of()).stream().map(reads::get).toList();
 	}
 
-	private void addLoops(List<OrderEntry> entries, List<String> loops) {
-		for (OrderEntry entry : entries) {
-			loopsAround.put(entry.alias(), loops);
-			switch (entry) {
-				case OrderEntry.Step _, OrderEntry.Script _ -> {
-				}
-				case OrderEntry.If condition -> {
-					addLoops(condition.then(), loops);
-					addLoops(condition.otherwise(), loops);
-				}
-				case OrderEntry.Loop loop -> {
-					List<String> withLoop = new ArrayList<>(loops);
-					withLoop.add(loop.alias());
-					addLoops(loop.body(), List.copyOf(withLoop));
-				}
-				case OrderEntry.Parallel parallel -> parallel.branches().forEach(branch -> addLoops(branch, loops));
-			}
-		}
-	}
-
-	private void add(String reader, WorkflowReference reference) {
+	private void add(String reader, WorkflowReference reference, boolean elementByElement) {
 		add(dataOfReader, reader, DataKey.of(reference));
-		DataKey key = keptKeyOf(reader, reference);
+		add(elementByElement ? elementValuesOfReader : wholeValuesOfReader, reader, DataKey.of(reference));
+		DataKey key = elementByElement ? elementKeyOf(reader, reference) : keyOf(reader, reference);
 		switch (reference) {
 			case NodeData data -> {
 				(key.selectsARequest() ? resultsOfRequests : resultsOfNode)
@@ -161,9 +185,7 @@ final class ReadPlan {
 	 * selects a request. The same text means each request for a reader in the LOOP, and each round for one after it.
 	 */
 	private boolean selectsARequest(String reader, NodeData data) {
-		List<String> ofNode = loopsAround(data.alias());
-		long common = ofNode.stream().filter(loopsAround(reader)::contains).count();
-		return data.rounds().size() > ofNode.size() - common;
+		return data.rounds().size() > sourceLists.loopsBetween(reader, data.alias()).size();
 	}
 
 	private void addReadOfNode(String reader, DataKey key, String alias, List<RoundSelector> rounds) {

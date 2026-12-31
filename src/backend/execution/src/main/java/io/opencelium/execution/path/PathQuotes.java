@@ -1,7 +1,7 @@
-package io.opencelium.execution.reference;
+package io.opencelium.execution.path;
 
 /** As Jayway, reads a quote outside a bracket as a character of the name, for example {@code $.it's}. */
-final class PathQuotes {
+public final class PathQuotes {
 
 	private static final char ESCAPE = '\\';
 
@@ -11,7 +11,7 @@ final class PathQuotes {
 
 	private int openBrackets;
 
-	boolean next(char character) {
+	public boolean next(char character) {
 		if (quote != 0) {
 			if (escaped) {
 				escaped = false;

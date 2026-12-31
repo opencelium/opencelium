@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -44,6 +45,14 @@ class NodeSplitElementRulesTest {
 			the start data                    | { "id": "{#webhook.body.$.tickets[*].id}", "title": "{#webhook.body.$.tickets[*].title}" }
 			""")
 	void examineGivesNoErrorWhenTheReferencesOfTheElementFormHave1SourceList(String form, String entry) {
+		assertThat(errorsOf("createTickets_1", entry)).isEmpty();
+	}
+
+	/// The condition of an if node and the list of a LOOP are expressions, but a field of an element is not.
+	@Test
+	void examineGivesNoErrorWhenAFieldOfTheElementFormHasTheNameOfAnExpressionField() {
+		String entry = "{ \"items\": \"{#TICKETS[*].id}\", \"condition\": \"{#TICKETS[*].title}\" }";
+
 		assertThat(errorsOf("createTickets_1", entry)).isEmpty();
 	}
 

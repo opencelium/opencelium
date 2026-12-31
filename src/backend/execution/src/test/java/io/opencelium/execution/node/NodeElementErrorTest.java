@@ -1,6 +1,7 @@
 package io.opencelium.execution.node;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -13,18 +14,23 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.ocel.RunValues;
 import io.opencelium.execution.ocel.ValueAnswer;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.ExceededLimit;
+import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine;
 import io.opencelium.execution.testsupport.fake.FakeRunValues;
+import io.opencelium.execution.testsupport.fixture.ResponseFixture;
+import io.opencelium.execution.testsupport.fixture.RunFixture;
 
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.HIDDEN;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.errorsOf;
 import static io.opencelium.execution.testsupport.fixture.ElementFixture.ID;
 import static io.opencelium.execution.testsupport.fixture.ElementFixture.TITLE;
 import static io.opencelium.execution.testsupport.fixture.ElementFixture.elements;
+import static io.opencelium.execution.testsupport.fixture.ElementFixture.threadsWithoutMemoryForElements;
 import static io.opencelium.execution.testsupport.fixture.ElementFixture.ticket;
 import static io.opencelium.execution.testsupport.fixture.ElementFixture.ticketWithoutTitle;
 import static io.opencelium.execution.testsupport.fixture.ElementFixture.withElementForm;
@@ -33,6 +39,8 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.fill;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.postWith;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.scriptOf;
+import static io.opencelium.execution.testsupport.fixture.RunStartFixture.aStart;
 import static io.opencelium.execution.testsupport.fixture.SplitFixture.inPartsOf;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -145,7 +153,7 @@ class NodeElementErrorTest {
 		FakeRunValues values = new FakeRunValues().withMissing(ID, MissingReason.NOT_EXECUTED)
 			.withMissing(TITLE, MissingReason.NOT_EXECUTED);
 
-		NodeFillResult result = fill(action, aNode(ID_AND_TITLE), ROUND, values, withoutASourceList());
+		NodeFillResult result = fill(action, aNode(ID_AND_TITLE), ROUND, values, withoutASourceList(values));
 
 		assertErrors(List.of(missing("/tickets/0/id", MissingReason.NOT_EXECUTED, null, null),
 				missing("/tickets/0/title", MissingReason.NOT_EXECUTED, null, null)), result);
@@ -158,7 +166,7 @@ class NodeElementErrorTest {
 			.withMissing(title, MissingReason.NOT_EXECUTED);
 
 		NodeFillResult result = fill(action, aNode("{ \"tickets\": [ { \"id\": \"ID\", \"title\": \"" + title + "\" } ] }"),
-				ROUND, values, withoutASourceList());
+				ROUND, values, withoutASourceList(values));
 
 		assertErrors(List.of(missing("/tickets/0/id", MissingReason.NOT_EXECUTED, null, null)), result);
 	}
@@ -171,6 +179,39 @@ class NodeElementErrorTest {
 
 		assertErrors(List.of(missing("/tickets/0/title", MissingReason.NO_PLACE, null, 1),
 				error("/tickets/0/number/$oc_expr", NodeErrorCode.INCORRECT_VALUE, null, 0, 0)), result);
+	}
+
+	/// The field outside the element form reads the full list, which stays in the limits. An expression of the last
+	/// cases has its result without the value of the list.
+	@ParameterizedTest(name = "{1}")
+	@MethodSource("bodiesThatReadAListAboveTheLimit")
+	void fillGivesTheLimitWithoutANumberAndNoListWhenTheReadOfTheElementsIsAboveIt(String body, String path,
+			@Nullable Integer position) {
+		FakeRunScriptEngine engine = FakeRunScriptEngine.returning("5");
+		try (EvaluationThreads threads = threadsWithoutMemoryForElements()) {
+			RunFixture run = aStart(Map.of(ALIAS, List.of(ID)))
+				.withOrder(List.of(new Step("getTickets_1"), new Step(ALIAS)))
+				.withElementReferences(ALIAS, ID)
+				.run(threads)
+				.nodeEnds("getTickets_1", ResponseFixture.json("{ \"result\": [ { \"id\": 1 } ] }"));
+
+			NodeFillResult result = fill(action, aNode(body), ROUND, run.data().viewOf(ALIAS, List.of()),
+					() -> run.data().elementsOf(ALIAS, List.of()), engine);
+
+			assertErrors(List.of(error(path, NodeErrorCode.ABOVE_LIMIT, null, position, null)), result);
+			assertEquals(List.of(), engine.runs(), "the runs of the script");
+		}
+	}
+
+	static Stream<Arguments> bodiesThatReadAListAboveTheLimit() {
+		String lazy = "{ \"$oc_expr\": \"true || ID exists\" }";
+		String code = "return id;";
+		return Stream.of(arguments("{ \"all\": \"ID\", \"tickets\": [ { \"id\": \"ID\" } ] }", "/tickets/0/id", null),
+				arguments("{ \"tickets\": [ { \"id\": " + lazy + " } ] }", "/tickets/0/id/$oc_expr", 8),
+				arguments("{ \"tickets\": [ { \"x\": " + scriptOf(code, "{ \"id\": \"ID\" }") + " } ] }",
+						"/tickets/0/x/$oc_script/inputs/id", null),
+				arguments("{ \"tickets\": [ { \"x\": " + scriptOf(code, "{ \"id\": " + lazy + " }") + " } ] }",
+						"/tickets/0/x/$oc_script/inputs/id/$oc_expr", 8));
 	}
 
 	private NodeFillResult fillEach(String body, RunValues... tickets) {

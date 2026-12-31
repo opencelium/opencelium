@@ -35,6 +35,7 @@ import static io.opencelium.execution.testsupport.assertion.NodeAssertions.HIDDE
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.assertOnlyError;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.errorsOf;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.placesOf;
+import static io.opencelium.execution.testsupport.fixture.ElementFixture.noElementForm;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.preparedOperation;
@@ -182,7 +183,7 @@ class NodeSecretHeaderTest {
 		PreparedNode prepared = preparedOperation(action, withSecretVariable(
 				node(ALIAS, withHeaders("https://" + VALUE + "/messages", "\"X-Key\": \"" + TOKEN + "\"")), "token", CHAT));
 
-		NodeFillResult result = action.fill(prepared, ROUND, values, Optional.empty());
+		NodeFillResult result = action.fill(prepared, ROUND, values, noElementForm(), Optional.empty());
 
 		assertOnlyError(NODE + "/url", code, result);
 		assertEquals(ROUND, errorsOf(result).getFirst().round());
@@ -195,7 +196,7 @@ class NodeSecretHeaderTest {
 		PreparedNode prepared = preparedOperation(action, withSecretVariable(
 				node(ALIAS, withHeaders("https://" + VALUE + "/messages", "\"X-Key\": \"" + TOKEN + "\"")), "token", CHAT));
 
-		assertInstanceOf(FilledNode.class, action.fill(prepared, ROUND, values, Optional.empty()));
+		assertInstanceOf(FilledNode.class, action.fill(prepared, ROUND, values, noElementForm(), Optional.empty()));
 		assertNoQuestionForTheSecret(values);
 	}
 
@@ -210,7 +211,7 @@ class NodeSecretHeaderTest {
 				               "body": { "id": "{#getTicket_1.rs.body.$.value}" } } }""")));
 
 		assertOnlyError(NODE + "/request/body/id", NodeErrorCode.MISSING_VALUE,
-				action.fill(prepared, ROUND, values, Optional.empty()));
+				action.fill(prepared, ROUND, values, noElementForm(), Optional.empty()));
 		assertNoQuestionForTheSecret(values);
 	}
 
@@ -289,7 +290,8 @@ class NodeSecretHeaderTest {
 			.formatted("x".repeat(10_485_000));
 		FilledNode filled = assertInstanceOf(FilledNode.class,
 				action.fill(preparedOperation(action, inTheRun(node(ALIAS, json))), ROUND,
-						new FakeRunValues().withSecret(TOKEN, HIDDEN + "x".repeat(1_000)), Optional.empty()));
+						new FakeRunValues().withSecret(TOKEN, HIDDEN + "x".repeat(1_000)), noElementForm(),
+						Optional.empty()));
 
 		assertOnlyError(NODE + "/request/header/X-Key", NodeErrorCode.INCORRECT_VALUE,
 				NodeFixture.send(action, filled, null, FakeNodeSecrets.none(), new RunStop()));
@@ -337,12 +339,12 @@ class NodeSecretHeaderTest {
 		PreparedNode prepared = preparedOperation(action,
 				inTheRun(node(ALIAS, withHeaders(CLOSED, "\"Authorization\": \"Bearer {#global.token}\""))));
 		RunStart start = new RunStart(RunFixture.DEFAULT_LIMITS, List.of(new Step(ALIAS)),
-				Map.of(ALIAS, prepared.references()), Optional.empty(), Map.of(), Map.of("token", () -> {
+				Map.of(ALIAS, prepared.references()), Map.of(), Optional.empty(), Map.of(), Map.of("token", () -> {
 					throw new IllegalArgumentException(secret);
 				}), Map.of());
 		try (ExecutionData data = new ExecutionData(EVALUATION_THREADS, start)) {
 			FilledNode filled = assertInstanceOf(FilledNode.class,
-					action.fill(prepared, List.of(), data.viewOf(ALIAS, List.of()), Optional.empty()));
+					action.fill(prepared, List.of(), data.viewOf(ALIAS, List.of()), noElementForm(), Optional.empty()));
 
 			IllegalStateException failure = assertThrowsExactly(IllegalStateException.class,
 					() -> NodeFixture.send(action, filled, null, FakeNodeSecrets.none(), new RunStop()));
@@ -373,8 +375,8 @@ class NodeSecretHeaderTest {
 	/** Fills the node with these headers, which gives no error, and sends it in the round 37. */
 	private NodeResult sendFilled(String headers, FakeRunValues values) {
 		FilledNode filled = assertInstanceOf(FilledNode.class,
-				action.fill(preparedOperation(action, inTheRun(node(ALIAS, withHeaders(CLOSED, headers)))), ROUND, values,
-						Optional.empty()));
+				action.fill(preparedOperation(action, inTheRun(node(ALIAS, withHeaders(CLOSED, headers)))), ROUND,
+						values, noElementForm(), Optional.empty()));
 		return NodeFixture.send(action, filled, null, FakeNodeSecrets.none(), new RunStop());
 	}
 

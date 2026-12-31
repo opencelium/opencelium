@@ -29,7 +29,7 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 
 - A reference without a path gives the full value.
 - A definite path gives the value at its place.
-- Each other path, for example with a wildcard, gives a list. For a list of names, each element is 1 object with these names (assumption).
+- Each other path, for example with a wildcard, gives a list. For a list of names, each element is 1 object with these names (assumption). An element form of a divided list gets 1 element of this list at a time (workflows-run-split spec).
 - An index in a path, for example `[{#loop_2.index}]`, is the number of the current round.
 - A path reads a body with a JSON media type and correct JSON. Each other body is a text. The body of a request is always a JSON value.
 - The header rules of the invoker-format spec apply to each `header` part. A header with 2 values gives 1 text, with `, ` between them.
@@ -41,6 +41,7 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 - `[*][*]` gives 1 list for each outer round.
 - `[0]`, `[-1]` and `[{#loop_2.index}]` give the value of 1 round. `[-1]` is the last round of the LOOP, also when that round has no value.
 - For a node with `split`, a request selector selects requests as a round selector selects rounds (workflows-run-split spec).
+- In an element form, the rounds of `[*]` can be the source list. A skipped round then gives no element (workflows-run-split spec).
 
 **The reasons of a missing value.**
 

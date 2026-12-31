@@ -5,7 +5,9 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
+import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.path.RunJson;
+import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.request.ItemLimitException;
 import io.opencelium.execution.request.ItemValues;
 import io.opencelium.execution.request.RequestLimits;
@@ -65,6 +67,17 @@ final class NodeTexts {
 		}
 		Object given = given(open, Long.MAX_VALUE, true, open.place()::asField);
 		return given == null && !open.canBeNull() ? RunValue.NULL_OF_A_REFERENCE : given;
+	}
+
+	/** Gives the error that the expression has when it asks for {@code reference}, which the run cannot give. */
+	void unaskedReference(OpenValue.OfExpression open, WorkflowReference reference) {
+		OpenValue alone = new OpenValue.OfReference(new OpenValue.Reference(reference), open.secretUse(), open.place());
+		if (run.outcomeOf(alone, Long.MAX_VALUE, errors) instanceof RunFill.Outcome.Failed(NodeErrorCode code,
+				MissingReason reason, int _, String cause)) {
+			int position = open.expression().positionOf(reference::equals).orElseThrow();
+			errors.incorrectExpression(textOfTheExpression(open),
+					new RunFill.Outcome.Failed(code, reason, position, cause));
+		}
 	}
 
 	Object givenAtEachDepth(Object value) {

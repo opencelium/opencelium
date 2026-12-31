@@ -32,6 +32,7 @@ import io.opencelium.execution.testsupport.fake.RecordedLog;
 import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
+import static io.opencelium.execution.testsupport.fixture.ElementFixture.noElementForm;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.exists;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.login;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.response;
@@ -468,7 +469,7 @@ class NodeLogTest {
 					node("getPrivate_1", withHeader("Bearer {#global.token}"), aConnector().build()));
 
 			assertShowsNoValue(assertThrowsExactly(IllegalStateException.class,
-					() -> action.fill(prepared, List.of(), valuesOfTheRun(), Optional.empty())));
+					() -> action.fill(prepared, List.of(), valuesOfTheRun(), noElementForm(), Optional.empty())));
 		}
 
 		private FakeRunValues valuesOfTheRun() {
@@ -491,7 +492,7 @@ class NodeLogTest {
 
 		private NodeResult result(PreparedNode prepared, FakeRunValues values) {
 			assertFalse(prepared.toString().contains(secret), "the value in the text of the prepared node");
-			return switch (action.fill(prepared, List.of(37), values, Optional.empty())) {
+			return switch (action.fill(prepared, List.of(37), values, noElementForm(), Optional.empty())) {
 				case FilledNode filled -> {
 					assertFalse(filled.toString().contains(secret), "the value in the text of the filled node");
 					yield send(action, filled, aRun(), FakeNodeSecrets.withProtectedValue("password", secret),

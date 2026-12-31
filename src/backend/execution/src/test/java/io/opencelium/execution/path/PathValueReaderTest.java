@@ -3,6 +3,7 @@ package io.opencelium.execution.path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
@@ -140,10 +141,10 @@ class PathValueReaderTest {
 
 	@Test
 	void elementTextsNamesTheMemoryLimitWhenTheEvaluationNeedsMoreMemory() {
-		AtomicInteger looks = new AtomicInteger();
+		AtomicLong allocated = new AtomicLong();
 
 		ElementTexts answer = elementTexts("$.result[*].id", ResponseFixture.json(TICKETS),
-				() -> looks.getAndIncrement() == 0 ? 0 : LIMIT + 1);
+				() -> allocated.addAndGet(LIMIT + 1));
 
 		assertEquals(new ElementTexts.AboveLimit(ExceededLimit.MEMORY), answer);
 	}

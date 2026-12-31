@@ -20,6 +20,7 @@ import io.opencelium.execution.request.PreparedRequest;
 import io.opencelium.execution.testsupport.fake.FakeRunValues;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
+import static io.opencelium.execution.testsupport.fixture.ElementFixture.noElementForm;
 import static io.opencelium.execution.testsupport.fixture.JsonFixture.valueOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.filled;
@@ -466,9 +467,9 @@ class NodeValueTest {
 				"request": { "body": { "CI": "{#getTicket_1.rs.body.$.value}" } }""")));
 
 		FilledRequestNode first = assertInstanceOf(FilledRequestNode.class,
-				action.fill(prepared, List.of(37, 0), aValue("4711"), Optional.empty()));
+				action.fill(prepared, List.of(37, 0), aValue("4711"), noElementForm(), Optional.empty()));
 		FilledRequestNode second = assertInstanceOf(FilledRequestNode.class,
-				action.fill(prepared, List.of(37, 1), aValue("\"new\""), Optional.empty()));
+				action.fill(prepared, List.of(37, 1), aValue("\"new\""), noElementForm(), Optional.empty()));
 
 		assertAll(() -> assertEquals(Map.of("CI", 4711), valueOf(first.request().body())),
 				() -> assertEquals(List.of(37, 0), first.round()),

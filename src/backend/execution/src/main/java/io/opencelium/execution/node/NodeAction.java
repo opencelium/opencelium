@@ -73,15 +73,11 @@ public final class NodeAction {
 	/**
 	 * Call it inside {@link RunStop#resultBeforeTheStop}: only there, the stop of the run can end a calculation. The
 	 * filled node can still ask {@code values} at the send, so the reads of the node must not end before the end of
-	 * {@link #send}.
+	 * {@link #send}. The node asks {@code elements} only for a description of 1 element.
 	 */
-	public NodeFillResult fill(PreparedNode node, List<Integer> round, RunValues values, Optional<ScriptRunner> scripts) {
-		return NodeFill.of(node, round, values, calculation, scripts);
-	}
-
 	public NodeFillResult fill(PreparedNode node, List<Integer> round, RunValues values, ElementValues elements,
 			Optional<ScriptRunner> scripts) {
-		throw new UnsupportedOperationException();
+		return NodeFill.of(node, round, values, elements, calculation, scripts);
 	}
 
 	/**

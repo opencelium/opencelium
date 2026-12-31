@@ -1,6 +1,7 @@
 package io.opencelium.execution.data;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -24,6 +25,9 @@ public record RunStart(PathLimits limits, List<OrderEntry> order, Map<String, Li
 		Objects.requireNonNull(limits, "limits");
 		Objects.requireNonNull(order, "order");
 		Objects.requireNonNull(references, "references");
+		// Not Map.copyOf: a user can choose names with 1 hash code, and only a HashMap stays fast then.
+		elementReferences = Collections
+			.unmodifiableMap(new HashMap<>(Objects.requireNonNull(elementReferences, "elementReferences")));
 		Objects.requireNonNull(webhook, "webhook");
 		Objects.requireNonNull(globalVariables, "globalVariables");
 		Objects.requireNonNull(secretVariables, "secretVariables");
@@ -31,12 +35,6 @@ public record RunStart(PathLimits limits, List<OrderEntry> order, Map<String, Li
 		if (!Collections.disjoint(globalVariables.keySet(), secretVariables.keySet())) {
 			throw new IllegalArgumentException("A global variable is secret or not secret, but 1 name is in the 2 maps.");
 		}
-	}
-
-	public RunStart(PathLimits limits, List<OrderEntry> order, Map<String, List<WorkflowReference>> references,
-			Optional<WebhookRequest> webhook, Map<String, ?> globalVariables,
-			Map<String, Supplier<String>> secretVariables, Map<String, Map<String, String>> publicValues) {
-		this(limits, order, references, Map.of(), webhook, globalVariables, secretVariables, publicValues);
 	}
 
 	/** Without the values, which can be credentials: a log line can show the text of a record. */

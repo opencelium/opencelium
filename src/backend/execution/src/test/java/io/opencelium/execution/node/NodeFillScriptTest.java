@@ -38,6 +38,7 @@ import static io.opencelium.execution.testsupport.assertion.NodeAssertions.asser
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.errorsOf;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.placesOf;
 import static io.opencelium.execution.testsupport.fake.FakeRunScriptEngine.returning;
+import static io.opencelium.execution.testsupport.fixture.ElementFixture.noElementForm;
 import static io.opencelium.execution.testsupport.fixture.JsonFixture.valueOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.fill;
@@ -300,8 +301,8 @@ class NodeFillScriptTest {
 				node(ALIAS, postWith("\"request\": { \"body\": { \"count\": " + SCRIPT_WITH_THE_VALUE + " } }")));
 		Optional<ScriptRunner> scripts = scriptsIn(engine);
 
-		NodeFillResult first = action.fill(prepared, List.of(37, 0), aValue("\"Printer\""), scripts);
-		NodeFillResult second = action.fill(prepared, List.of(37, 1), aValue("\"Router\""), scripts);
+		NodeFillResult first = action.fill(prepared, List.of(37, 0), aValue("\"Printer\""), noElementForm(), scripts);
+		NodeFillResult second = action.fill(prepared, List.of(37, 1), aValue("\"Router\""), noElementForm(), scripts);
 
 		assertAll(() -> assertInstanceOf(FilledNode.class, first), () -> assertInstanceOf(FilledNode.class, second),
 				() -> assertEquals(List.of(Map.of("title", "Printer"), Map.of("title", "Router")),
@@ -335,12 +336,14 @@ class NodeFillScriptTest {
 				node(ALIAS, postWith("\"request\": { \"header\": { \"X-Note\": " + script + " } }")));
 		FakeRunScriptEngine engine = returning("5");
 		RunStart start = new RunStart(RunFixture.DEFAULT_LIMITS, List.of(new Step("getTicket_1"), new Step(ALIAS)),
-				Map.of(ALIAS, prepared.references()), Optional.empty(), Map.of("limit", 100), Map.of(), Map.of());
+				Map.of(ALIAS, prepared.references()), Map.of(), Optional.empty(), Map.of("limit", 100), Map.of(),
+				Map.of());
 		try (ExecutionData data = new ExecutionData(EVALUATION_THREADS, start)) {
 			data.nodeEnded("getTicket_1", List.of(), RequestFixture.request("{}"),
 					ResponseFixture.json("{ \"title\": \"Printer\", \"count\": 100 }"));
 
-			NodeFillResult result = action.fill(prepared, List.of(), data.viewOf(ALIAS, List.of()), scriptsIn(engine));
+			NodeFillResult result = action.fill(prepared, List.of(), data.viewOf(ALIAS, List.of()), noElementForm(),
+					scriptsIn(engine));
 
 			assertInstanceOf(FilledNode.class, result);
 			assertEquals(Map.of("title", "Ticket Printer", "isLimit", true), inputsOf(engine));
@@ -370,7 +373,7 @@ class NodeFillScriptTest {
 		PreparedNode prepared = preparedOperation(action,
 				node(ALIAS, postWith("\"request\": { \"body\": { \"title\": \"" + VALUE + "\" } }")));
 
-		NodeFillResult result = action.fill(prepared, ROUND, aValue("\"Printer\""), Optional.empty());
+		NodeFillResult result = action.fill(prepared, ROUND, aValue("\"Printer\""), noElementForm(), Optional.empty());
 
 		assertEquals(Map.of("title", "Printer"),
 				valueOf(assertInstanceOf(FilledRequestNode.class, result).request().body()));
@@ -412,7 +415,7 @@ class NodeFillScriptTest {
 
 		assertOnlyError(NODE + path + "/$oc_script", NodeErrorCode.SCRIPT_FAILED, result);
 		assertEquals(Set.of(new NodeError(ALIAS, ROUND, NODE + path + "/$oc_script", NodeErrorCode.SCRIPT_FAILED, null,
-				null, 3, "TypeError", "")), withoutMessages(result));
+				null, 3, "TypeError", "", null)), withoutMessages(result));
 		assertEquals(1, engine.runs().size(), "the runs of the script");
 	}
 
@@ -550,8 +553,8 @@ class NodeFillScriptTest {
 		PreparedNode prepared = preparedOperation(action, node(ALIAS, withHeader(SCRIPT)));
 		Optional<ScriptRunner> scripts = scriptsIn(engine);
 
-		NodeFillResult first = action.fill(prepared, List.of(0), new FakeRunValues(), scripts);
-		NodeFillResult second = action.fill(prepared, List.of(1), new FakeRunValues(), scripts);
+		NodeFillResult first = action.fill(prepared, List.of(0), new FakeRunValues(), noElementForm(), scripts);
+		NodeFillResult second = action.fill(prepared, List.of(1), new FakeRunValues(), noElementForm(), scripts);
 
 		String expected = NODE + "/request/header/X-Value/$oc_script ABOVE_LIMIT";
 		assertAll(() -> assertEquals(List.of(expected), placesOf(first)),
@@ -616,7 +619,7 @@ class NodeFillScriptTest {
 		PreparedNode prepared = preparedOperation(action,
 				node(ALIAS, postWith("\"request\": { \"body\": { \"title\": " + SCRIPT_WITH_THE_VALUE + " } }")));
 
-		NodeFillResult filled = action.fill(prepared, ROUND, aValue("\"hidden4711\""),
+		NodeFillResult filled = action.fill(prepared, ROUND, aValue("\"hidden4711\""), noElementForm(),
 				scriptsIn(returning("\"hidden4711\"")));
 
 		assertInstanceOf(FilledNode.class, filled);
@@ -662,7 +665,7 @@ class NodeFillScriptTest {
 	private static Set<NodeError> withoutMessages(NodeFillResult result) {
 		return errorsOf(result).stream()
 			.map(error -> new NodeError(error.alias(), error.round(), error.path(), error.code(), error.reason(),
-					error.position(), error.line(), error.error(), ""))
+					error.position(), error.line(), error.error(), "", error.element()))
 			.collect(Collectors.toSet());
 	}
 

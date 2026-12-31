@@ -59,6 +59,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+import static io.opencelium.execution.testsupport.fixture.ElementFixture.noElementForm;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.aConnector;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.exists;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.response;
@@ -780,7 +781,7 @@ class NodeRequestExampleTest {
 				nodes.keySet().stream().map(alias -> (OrderEntry) new Step(alias)).toList(),
 				nodes.entrySet()
 					.stream()
-					.collect(Collectors.toMap(Map.Entry::getKey, node -> node.getValue().references())),
+					.collect(Collectors.toMap(Map.Entry::getKey, node -> node.getValue().references())), Map.of(),
 				Optional.empty(), Map.of(), Map.of(SECRET_VARIABLE, () -> {
 					secretReads.incrementAndGet();
 					return SECRET;
@@ -791,7 +792,7 @@ class NodeRequestExampleTest {
 			nodes.forEach((alias, prepared) -> {
 				externalSystem.resetRequests();
 				NodeResult result = switch (action.fill(prepared, List.of(), data.viewOf(alias, List.of()),
-						Optional.empty())) {
+						noElementForm(), Optional.empty())) {
 					case FilledNode filled ->
 						send(action, filled, kept, FakeNodeSecrets.withProtectedValue("password", PASSWORD),
 								new RunStop());

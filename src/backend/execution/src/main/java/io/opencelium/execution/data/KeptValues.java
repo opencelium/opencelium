@@ -138,11 +138,20 @@ final class KeptValues {
 		}
 		return switch (reference) {
 			case NodeData _, ScriptResult _, StartData _, GlobalParam _ ->
-				resultsOf(plan.readOf(plan.keptKeyOf(reader, reference)), reader, rounds)
-					.select(loop -> plan.roundOf(loop, reader, rounds));
+				select(plan.keptKeyOf(reader, reference), reader, rounds);
 			case RoundElement element -> new Single(elementOf(element.alias(), reader, rounds));
 			case RoundNumber number -> new Single(new PathValue.Found(plan.roundOf(number.alias(), reader, rounds)));
 		};
+	}
+
+	/** Only for a reference whose values the plan keeps element by element. */
+	synchronized KeptResult readElements(String reader, List<Integer> rounds, WorkflowReference reference) {
+		checkOpen(reader, rounds);
+		return select(plan.elementKeyOf(reader, reference), reader, rounds);
+	}
+
+	private KeptResult select(DataKey key, String reader, List<Integer> rounds) {
+		return resultsOf(plan.readOf(key), reader, rounds).select(loop -> plan.roundOf(loop, reader, rounds));
 	}
 
 	synchronized void checkOpen(String reader, List<Integer> rounds) {

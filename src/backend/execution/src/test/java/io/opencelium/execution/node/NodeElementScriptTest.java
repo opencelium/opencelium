@@ -177,13 +177,13 @@ class NodeElementScriptTest {
 
 	@Test
 	void fillGivesTheLineAndTheNumberOfTheElementAndRunsTheScriptNotAgainWhenItFails() {
-		FakeRunScriptEngine engine = inOrder(returned("1"), new ScriptOutcome.Failed("TypeError", 3), returned("3"));
+		FakeRunScriptEngine engine = inOrder(returned("1"), new ScriptOutcome.Failed("TypeError", 1), returned("3"));
 
 		NodeFillResult result = fillEach("{ \"tickets\": [ { \"x\": " + scriptOf(CODE, "{ \"title\": \"TITLE\" }") + " } ] }",
 				engine, ticket(1, HIDDEN), ticket(2, HIDDEN), ticket(3, HIDDEN));
 
 		assertOnlyError(new NodeError(ALIAS, List.of(), BODY + "/tickets/0/x/$oc_script", NodeErrorCode.SCRIPT_FAILED,
-				null, null, 3, "TypeError", "", 1), result);
+				null, null, 1, "TypeError", "", 1), result);
 		assertEquals(2, engine.runs().size(), "the runs of the script");
 	}
 
@@ -206,7 +206,7 @@ class NodeElementScriptTest {
 		FakeRunScriptEngine engine = FakeRunScriptEngine.thatRuns(new ScriptOutcome.Failed("TypeError", 3));
 
 		NodeResult result = sendElements(action, aNode("{ \"tickets\": [ " + entry + " ] }"), withoutAValue(),
-				withoutASourceList(), engine, FakeNodeSecrets.none(), new RecordedRequestResults());
+				withoutASourceList(withoutAValue()), engine, FakeNodeSecrets.none(), new RecordedRequestResults());
 
 		assertDivided(0, 0, 0, List.of(), result);
 		assertEquals(List.of(), engine.runs(), "the runs of the script");
@@ -223,8 +223,10 @@ class NodeElementScriptTest {
 		FakeRunScriptEngine engine = FakeRunScriptEngine.returning("5");
 		String script = scriptOf(CODE, "{ \"id\": \"OPTIONAL_ID\", \"title\": \"TITLE\" }");
 
-		NodeFillResult result = fill(action, aNode("{ \"tickets\": [ { \"x\": " + script + " } ] }"), List.of(),
-				withoutAValue().withMissing(TITLE, MissingReason.NOT_EXECUTED), withoutASourceList(), engine);
+		FakeRunValues values = withoutAValue().withMissing(TITLE, MissingReason.NOT_EXECUTED);
+
+		NodeFillResult result = fill(action, aNode("{ \"tickets\": [ { \"x\": " + script + " } ] }"), List.of(), values,
+				withoutASourceList(values), engine);
 
 		assertOnlyError(new NodeError(ALIAS, List.of(), BODY + "/tickets/0/x/$oc_script/inputs/title",
 				NodeErrorCode.MISSING_VALUE, MissingReason.NOT_EXECUTED, null, null, null, "", null), result);
