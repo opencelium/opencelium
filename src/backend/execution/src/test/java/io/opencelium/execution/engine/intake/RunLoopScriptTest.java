@@ -24,6 +24,7 @@ import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.Loop;
 import io.opencelium.common.workflow.OrderEntry.Parallel;
 import io.opencelium.common.workflow.OrderEntry.Script;
+import io.opencelium.execution.engine.limits.ConnectorCounts;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.script.ScriptOutcome;
 import io.opencelium.execution.script.ScriptOutcome.Limit;
@@ -343,7 +344,7 @@ class RunLoopScriptTest {
 		return new RunIntake(new JobMessageOpen(core.keys()), reports, AN_HOUR_BEFORE,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), Optional.of(engine)),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
-						CalculationFixture.calculation()),
+						CalculationFixture.calculation(), new ConnectorCounts()),
 				threadsOfTheRun);
 	}
 

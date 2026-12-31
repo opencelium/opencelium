@@ -84,6 +84,11 @@ public final class AuthenticationRun {
 		return rounds(last, requests, connector, kept, shared, stop).getLast().end();
 	}
 
+	public <R> RunEnd<R> run(LastRequest<R> last, ConnectorParts connector, KeptValues kept, PageStepValues shared,
+			RunStop stop, RequestTurn turn) {
+		throw new UnsupportedOperationException();
+	}
+
 	private static RunOutcome outcomeOf(Refusal reason, List<SentRequest> requests) {
 		return switch (reason) {
 			case RunOutcome.NoAddress noAddress -> noAddress;

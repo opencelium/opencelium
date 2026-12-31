@@ -14,12 +14,15 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import io.opencelium.common.connector.ConnectorLimits;
+import io.opencelium.common.connector.ConnectorLimits.Pace;
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
@@ -110,6 +113,18 @@ class RunConnectorsTest {
 		assertThat(second.get("d")).as("a small connector after the limit").isEqualTo(new RunConnector.AboveLimit());
 		assertThat(second.get("e")).as("a connector without its required value after the limit")
 			.isEqualTo(new RunConnector.ValuesMissing(List.of("text")));
+	}
+
+	@Test
+	void findForRunGivesTheLimitsOnlyWhenTheConnectorHasThem() {
+		ConnectorLimits limits = new ConnectorLimits(5, new Pace(100, 60));
+		theDatabaseHas(new ConnectorForRun("a", "anna", 30, true, new StoredValues(Map.of("text", "x"), Set.of()),
+				List.of(), ConnectorProxy.INHERIT, Map.of(), null, limits), connector("b", "x"));
+
+		Map<String, RunConnector> found = runConnectors.findForRun(run(10_000, "a", "b"), List.of("a", "b"), NO_LIMIT);
+
+		assertThat(limitsOf(found.get("a"))).as("the limits of the first connector").isEqualTo(limits);
+		assertThat(limitsOf(found.get("b"))).as("the limits of a connector without them").isNull();
 	}
 
 	/** 200 addresses with 15 bytes of JSON each: as text they are far below the limit, but not in memory. */
@@ -227,6 +242,11 @@ class RunConnectorsTest {
 	private RunGathering run(long maxBytes, String... keys) {
 		return new RunGathering(owner,
 				Arrays.stream(keys).collect(Collectors.toMap(Function.identity(), _ -> Set.<String>of())), maxBytes);
+	}
+
+	private static @Nullable ConnectorLimits limitsOf(RunConnector connector) {
+		assertThat(connector).isInstanceOf(RunConnector.Usable.class);
+		return ((RunConnector.Usable) connector).data().limits();
 	}
 
 	private static ConnectorForRun connector(String key, String text) {

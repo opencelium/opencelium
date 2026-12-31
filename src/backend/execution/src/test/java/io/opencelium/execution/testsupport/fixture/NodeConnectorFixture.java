@@ -7,6 +7,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
+
+import io.opencelium.common.connector.ConnectorLimits;
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.ErrorCondition;
 import io.opencelium.common.invoker.Header;
@@ -58,6 +61,8 @@ public final class NodeConnectorFixture {
 	private Set<String> acceptedAddresses;
 
 	private RequestLimits limits = LIMITS;
+
+	private @Nullable ConnectorLimits ofTheConnector;
 
 	private NodeConnectorFixture(String system) {
 		acceptedAddresses = Set.of(system);
@@ -178,6 +183,12 @@ public final class NodeConnectorFixture {
 		return this;
 	}
 
+	/** Only {@link #data()} has them, because a node does not know the limits of its connector. */
+	public NodeConnectorFixture withConnectorLimits(ConnectorLimits limits) {
+		this.ofTheConnector = limits;
+		return this;
+	}
+
 	/** @return the connector as the preparation of the node gets it */
 	public NodeConnector build() {
 		return new NodeConnector(List.copyOf(config), steps, hasOperation ? operation() : null, Map.copyOf(publicValues),
@@ -192,7 +203,7 @@ public final class NodeConnectorFixture {
 	/** @return the connector as the job message has it, without a proxy and without a value of a protected item */
 	public ConnectorData data() {
 		return new ConnectorData(config, steps, publicValues, acceptedAddresses, (int) limits.timeout().toSeconds(),
-				limits.tlsCertificateCheck(), null, Map.of());
+				limits.tlsCertificateCheck(), null, ofTheConnector, Map.of());
 	}
 
 }

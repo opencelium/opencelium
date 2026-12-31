@@ -5,11 +5,16 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+
+import org.jspecify.annotations.Nullable;
 
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.workflow.OrderEntry;
+import io.opencelium.execution.engine.flow.ConnectorTurns;
 import io.opencelium.execution.engine.flow.Flow;
 import io.opencelium.execution.engine.flow.FlowEnd;
 import io.opencelium.execution.engine.flow.StopSign;
@@ -36,6 +41,8 @@ public final class FlowFixture {
 
 	private static final long LONGEST_WAIT_SECONDS = 10;
 
+	private static final long LONGER_THAN_A_PAUSE_NANOS = TimeUnit.MILLISECONDS.toNanos(100);
+
 	private final RecordedReports reports = new RecordedReports();
 
 	private final FakeNodes nodes = new FakeNodes(reports);
@@ -51,6 +58,8 @@ public final class FlowFixture {
 
 	private final StopSign stop = new StopSign();
 
+	private @Nullable ConnectorTurns turns;
+
 	private FutureTask<FlowEnd> end;
 
 	private Thread run;
@@ -60,6 +69,11 @@ public final class FlowFixture {
 	/** Also makes the threads of the rounds. Without this call, each thread is a platform thread. */
 	public FlowFixture withThreadsOfTheBranches(ThreadFactory branches) {
 		this.branches = branches;
+		return this;
+	}
+
+	public FlowFixture withTurns(ConnectorTurns turns) {
+		this.turns = turns;
 		return this;
 	}
 
@@ -106,9 +120,14 @@ public final class FlowFixture {
 
 	/** Starts the walk through the order, and does not wait for its end. */
 	public void start(List<OrderEntry> order) {
-		end = new FutureTask<>(
-				() -> new Flow(RUN, nodes, conditions, loops, reports, this::newThread, stop).walk(order));
+		Flow flow = newFlow();
+		end = new FutureTask<>(() -> flow.walk(order));
 		run = Thread.ofVirtual().start(end);
+	}
+
+	private Flow newFlow() {
+		return turns == null ? new Flow(RUN, nodes, conditions, loops, reports, this::newThread, stop)
+				: new Flow(RUN, nodes, conditions, loops, reports, this::newThread, stop, turns);
 	}
 
 	private Thread newThread(Runnable work) {
@@ -166,10 +185,35 @@ public final class FlowFixture {
 		until(() -> isAtRest(run) && isEachThreadAtRest(), "each thread of the flow waits");
 	}
 
-	/** By the index, because a stream does not see a thread that another one makes during the look. */
+	/**
+	 * Also finds a wait without a blocker, for example a sleep. A pause of the flow and a wait for a lock look the same, but
+	 * they are short. So each look for a longer time must find only threads that wait.
+	 */
+	public void awaitEachWait() {
+		AtomicLong last = new AtomicLong(System.nanoTime());
+		until(() -> {
+			if (!waits(run) || !isEachThread(FlowFixture::waits)) {
+				last.set(System.nanoTime());
+			}
+			return System.nanoTime() - last.get() > LONGER_THAN_A_PAUSE_NANOS;
+		}, "each thread of the flow waits");
+	}
+
+	private static boolean waits(Thread thread) {
+		return switch (thread.getState()) {
+			case NEW, TERMINATED, WAITING, TIMED_WAITING -> true;
+			case RUNNABLE, BLOCKED -> false;
+		};
+	}
+
 	private boolean isEachThreadAtRest() {
+		return isEachThread(FlowFixture::isAtRest);
+	}
+
+	/** By the index, because a stream does not see a thread that another one makes during the look. */
+	private boolean isEachThread(Predicate<Thread> condition) {
 		for (int i = 0; i < threads.size(); i++) {
-			if (!isAtRest(threads.get(i))) {
+			if (!condition.test(threads.get(i))) {
 				return false;
 			}
 		}
@@ -185,7 +229,8 @@ public final class FlowFixture {
 		};
 	}
 
-	private static void until(BooleanSupplier condition, String description) {
+	/** Looks again and again until the condition is true. */
+	public static void until(BooleanSupplier condition, String description) {
 		long start = System.nanoTime();
 		while (!condition.getAsBoolean()) {
 			assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(LONGEST_WAIT_SECONDS), description);

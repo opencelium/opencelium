@@ -32,6 +32,7 @@ import io.opencelium.execution.engine.flow.Flow;
 import io.opencelium.execution.engine.flow.FlowEnd;
 import io.opencelium.execution.engine.flow.NodeExecution;
 import io.opencelium.execution.engine.flow.StopSign;
+import io.opencelium.execution.engine.limits.ConnectorCounts;
 import io.opencelium.execution.node.NodeAction;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.secrets.JobMessageOpen;
@@ -208,7 +209,8 @@ class NodeRepeatStopTest {
 		NodeAction action = NodeFixture.actionWith(EVALUATION_THREADS);
 		return new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
 				new RunPreparation(action, Optional.empty()),
-				new RunExecution(action, EVALUATION_THREADS, CalculationFixture.calculation()), work -> {
+				new RunExecution(action, EVALUATION_THREADS, CalculationFixture.calculation(), new ConnectorCounts()),
+				work -> {
 					workOfTheRun.set(work);
 					return Thread.ofVirtual().unstarted(() -> {
 					});

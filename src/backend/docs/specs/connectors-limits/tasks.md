@@ -21,7 +21,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The server shows 5 open requests or less, and 10 in each second. The last run stops immediately.
 - **Size:** approximately 550 lines. The 2 limits use the same count and the same wait, so a split leaves a part without a caller.
 - **Depends on:** task 1. No task of the workflows-run-split feature is in work at the same time.
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(execution): stop a connector after a refusal
 - **Criteria:** CLM-06, CLM-07, CLM-09

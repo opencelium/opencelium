@@ -14,6 +14,7 @@ import io.opencelium.execution.authentication.ConnectorParts;
 import io.opencelium.execution.authentication.PageStepValues;
 import io.opencelium.execution.authentication.Refusal;
 import io.opencelium.execution.authentication.RequestMessages;
+import io.opencelium.execution.authentication.RequestTurn;
 import io.opencelium.execution.authentication.RunEnd;
 import io.opencelium.execution.authentication.RunKeptValues;
 import io.opencelium.execution.authentication.RunStop;
@@ -94,6 +95,11 @@ public final class NodeAction {
 			case FilledOperationNode operationNode -> sendOperationNode(operationNode, kept, secrets, stop, tries);
 			case FilledDividedNode divided -> sendDividedNode(divided, kept, secrets, stop, tries, results);
 		});
+	}
+
+	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop, RunWait wait,
+			RequestTurn turn, RequestResults results) {
+		throw new UnsupportedOperationException();
 	}
 
 	private NodeResult sendDividedNode(FilledDividedNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop,

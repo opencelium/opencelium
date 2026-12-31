@@ -1,16 +1,25 @@
 package io.opencelium.execution.engine.intake;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import com.github.tomakehurst.wiremock.WireMockServer;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -19,6 +28,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.common.connector.ConnectorLimits;
+import io.opencelium.common.connector.ConnectorLimits.Pace;
+import io.opencelium.common.invoker.Pagination;
+import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.JobMessageStart;
 import io.opencelium.common.transport.RunEndReport;
@@ -27,6 +40,7 @@ import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.engine.ProcessStopReason;
+import io.opencelium.execution.engine.limits.ConnectorCounts;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.script.ScriptOutcome;
@@ -38,18 +52,26 @@ import io.opencelium.execution.testsupport.fake.HeldThreads;
 import io.opencelium.execution.testsupport.fake.MovedClock;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
 import io.opencelium.execution.testsupport.fake.TimeZoneWithAFullMemory;
+import io.opencelium.execution.testsupport.fake.WatchedRequests;
 import io.opencelium.execution.testsupport.fixture.CalculationFixture;
+import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.RunningCall;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
 import io.opencelium.execution.testsupport.fixture.WorkflowFixture;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.any;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static io.opencelium.execution.testsupport.assertion.ReportedErrorAssertions.assertErrors;
 import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.RUN;
 import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.aJobMessage;
 import static io.opencelium.execution.testsupport.fixture.SealedJobMessages.newRunKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The run intake accepts a job message that the engine can open, before the latest start time of its run,
@@ -86,7 +108,17 @@ class RunIntakeTest {
 
 	private static final Instant LATEST_START_TIME = Instant.parse("2030-01-02T03:00:00Z");
 
+	private static final String SECOND_RUN = "5a0b1d38e2c95f70b46d81e32fa9c704";
+
+	private static final String THIRD_RUN = "6b1c2e49f3da6081c57e92f430bad815";
+
+	private static final ConnectorLimits ONLY_1_IN_AN_HOUR = new ConnectorLimits(null, new Pace(1, 3_600));
+
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
+
+	private static final WatchedRequests REQUESTS = new WatchedRequests();
+
+	private static WireMockServer externalSystem;
 
 	private final SealedJobMessages core = new SealedJobMessages();
 
@@ -94,9 +126,24 @@ class RunIntakeTest {
 
 	private final HeldThreads threads = new HeldThreads();
 
+	@BeforeAll
+	static void startTheExternalSystem() {
+		externalSystem = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort().extensions(REQUESTS));
+		externalSystem.start();
+	}
+
 	@AfterAll
-	static void stopTheThreads() {
+	static void stopTheThreadsAndTheExternalSystem() {
+		externalSystem.stop();
 		EVALUATION_THREADS.close();
+	}
+
+	/** Each page of a list has 2 of its 5 elements. */
+	@BeforeEach
+	void answerEachRequest() {
+		REQUESTS.forget();
+		externalSystem.resetAll();
+		externalSystem.stubFor(any(anyUrl()).willReturn(okJson("{ \"items\": [ 1, 2 ], \"total\": 5 }")));
 	}
 
 	@Test
@@ -379,6 +426,109 @@ class RunIntakeTest {
 		assertOnlyTheFailedRunWith("process-ended", "createCI_1", "notify_1");
 	}
 
+	/** Each answer waits for the third request, but not longer than 1 second. */
+	@Test
+	void startHas1OpenRequestForEachTenantAndFailsNoRunWhen3RunsNeedAConnectorThatPermitsOnly1() throws Exception {
+		AtomicInteger open = new AtomicInteger();
+		AtomicInteger mostTogether = new AtomicInteger();
+		CountDownLatch all = new CountDownLatch(3);
+		REQUESTS.during(_ -> {
+			mostTogether.accumulateAndGet(open.incrementAndGet(), Math::max);
+			all.countDown();
+			await(all, Duration.ofSeconds(1));
+			open.decrementAndGet();
+		});
+		WorkflowFixture workflow = aWorkflowWith(new ConnectorLimits(1, null), new Step("getTickets_1"));
+		RunIntake intake = intakeAt(BEFORE_THE_LATEST_START_TIME);
+
+		intake.start(core.seal(workflow.jobMessage(RUN, TenantId.of("acme"))));
+		intake.start(core.seal(workflow.jobMessage(SECOND_RUN, TenantId.of("acme"))));
+		intake.start(core.seal(workflow.jobMessage(THIRD_RUN, TenantId.of("globex"))));
+		threads.runToTheEnd();
+
+		assertEquals(2, mostTogether.get(), "the most open requests of the 2 tenants together");
+		assertEquals(3, numberOfRequests(), "the requests");
+		assertEquals(List.of(RunEndState.COMPLETED, RunEndState.COMPLETED, RunEndState.COMPLETED),
+				reports.ended().stream().map(RunEndReport::state).toList());
+	}
+
+	@Test
+	void stopEndsTheRunAndDoesNotStartTheNodeWhenItWaitsForAConnectorWithAPace() throws Exception {
+		RunEndReport end = stopInTheWaitAfterTheFirstRequest(
+				aWorkflowWith(ONLY_1_IN_AN_HOUR, new Step("createCI_1"), new Step("notify_1")));
+
+		assertEquals(RunEndState.STOPPED, end.state());
+		assertEquals(List.of(), end.errors());
+		assertEquals(List.of("run-started createCI_1 notify_1", "node-started createCI_1",
+				"node-ended createCI_1 done 200"), reports.steps());
+		assertEquals(1, numberOfRequests(), "the requests");
+	}
+
+	@Test
+	void stopEndsTheRunWithTheStoppedNodeWhenItsSecondPageWaitsForAConnectorWithAPace() throws Exception {
+		Pagination byOffset = new Pagination("offset", "startAt", null, null, null, "body.$.items", "body.$.total",
+				null);
+		WorkflowFixture workflow = aWorkflowWith(ONLY_1_IN_AN_HOUR, new Step("getItems_1"))
+			.withNode("getItems_1",
+					NodeFixture.operationOf("GET", "{url}/items", "\"request\": { \"query\": { \"startAt\": 0 } }"))
+			.withOperation("getItems_1", aConnector().withPagination(byOffset).operation());
+
+		RunEndReport end = stopInTheWaitAfterTheFirstRequest(workflow);
+
+		assertEquals(RunEndState.STOPPED, end.state());
+		assertEquals(List.of(), end.errors());
+		assertEquals(List.of("run-started getItems_1", "node-started getItems_1", "node-ended getItems_1 stopped 200"),
+				reports.steps());
+		assertEquals(1, numberOfRequests(), "the requests");
+	}
+
+	/** A run that sends all its requests ends before the stop. */
+	private RunEndReport stopInTheWaitAfterTheFirstRequest(WorkflowFixture workflow) throws Exception {
+		AtomicReference<Runnable> workOfTheRun = new AtomicReference<>();
+		RunIntake intake = intakeWith(SealedJobMessages.AN_HOUR_BEFORE, Optional.empty(), work -> {
+			workOfTheRun.set(work);
+			return Thread.ofVirtual().unstarted(() -> {
+			});
+		});
+		intake.start(core.seal(workflow.jobMessage()));
+		RunningCall<Object> run = RunningCall.start(Executors.callable(workOfTheRun.get()));
+		assertTrue(run.staysOpenFor(Duration.ofSeconds(1)), "the run waits for its second request");
+
+		intake.stop(RUN);
+
+		run.result();
+		return singleEnd();
+	}
+
+	/** Each node of the order gets 1 page from the connector {@code tickets}. */
+	private static WorkflowFixture aWorkflowWith(ConnectorLimits limits, Step... order) {
+		NodeConnectorFixture connector = aConnector();
+		WorkflowFixture workflow = WorkflowFixture.withOrder(order)
+			.withConnector("tickets", connector.withConnectorLimits(limits).data());
+		for (Step step : order) {
+			workflow.withNode(step.alias(), NodeFixture.operationOf("{url}/tickets"))
+				.withOperation(step.alias(), connector.operation());
+		}
+		return workflow;
+	}
+
+	private static NodeConnectorFixture aConnector() {
+		return NodeConnectorFixture.aConnector("http://127.0.0.1:" + externalSystem.port());
+	}
+
+	private static int numberOfRequests() {
+		return externalSystem.findAll(anyRequestedFor(anyUrl())).size();
+	}
+
+	private static void await(CountDownLatch latch, Duration longest) {
+		try {
+			latch.await(longest.toMillis(), TimeUnit.MILLISECONDS);
+		}
+		catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
 	/** 2 nodes in sequence without a mistake. No server listens at their address. */
 	private static JobMessage aCorrectSequence() {
 		String node = NodeFixture.getOf("http://127.0.0.1:1/tickets");
@@ -433,10 +583,14 @@ class RunIntakeTest {
 	}
 
 	private RunIntake intakeWith(Clock clock, Optional<RunScriptEngine> scriptEngine) {
+		return intakeWith(clock, scriptEngine, threads);
+	}
+
+	private RunIntake intakeWith(Clock clock, Optional<RunScriptEngine> scriptEngine, ThreadFactory threads) {
 		return new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), scriptEngine),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
-						CalculationFixture.calculation()),
+						CalculationFixture.calculation(), new ConnectorCounts()),
 				threads);
 	}
 

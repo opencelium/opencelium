@@ -63,6 +63,11 @@ public final class Flow {
 		this.stop = stop;
 	}
 
+	public Flow(String run, NodeExecution nodes, ConditionCalculation conditions, LoopExecution loops,
+			RunReports reports, ThreadFactory threads, StopSign stop, ConnectorTurns turns) {
+		throw new UnsupportedOperationException();
+	}
+
 	public FlowEnd walk(List<OrderEntry> order) {
 		walkOnThisThread(pauses -> execute(order, CurrentRounds.NONE, pauses));
 		return stop.end();

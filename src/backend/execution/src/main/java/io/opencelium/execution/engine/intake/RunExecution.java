@@ -25,6 +25,7 @@ import io.opencelium.execution.engine.flow.FlowEnd;
 import io.opencelium.execution.engine.flow.LongestRunTime;
 import io.opencelium.execution.engine.flow.NodeExecution;
 import io.opencelium.execution.engine.flow.StopSign;
+import io.opencelium.execution.engine.limits.ConnectorCounts;
 import io.opencelium.execution.engine.shared.InternalErrors;
 import io.opencelium.execution.node.ConditionScriptAction;
 import io.opencelium.execution.node.IncorrectNode;
@@ -53,10 +54,14 @@ public final class RunExecution {
 
 	private final Calculation calculation;
 
-	public RunExecution(NodeAction nodes, EvaluationThreads evaluations, Calculation calculation) {
+	private final ConnectorCounts counts;
+
+	public RunExecution(NodeAction nodes, EvaluationThreads evaluations, Calculation calculation,
+			ConnectorCounts counts) {
 		this.nodes = nodes;
 		this.evaluations = evaluations;
 		this.calculation = calculation;
+		this.counts = counts;
 	}
 
 	void execute(OpenedJobMessage opened, Optional<ScriptRunner> scripts, StopSign stop, Clock clock, RunReports reports,

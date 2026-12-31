@@ -31,6 +31,7 @@ import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Parallel;
 import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
+import io.opencelium.execution.engine.limits.ConnectorCounts;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.script.ScriptOutcome;
 import io.opencelium.execution.script.ScriptOutcome.Limit;
@@ -488,7 +489,7 @@ class RunConditionScriptTest {
 		return new RunIntake(new JobMessageOpen(core.keys()), reports, clock(),
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), Optional.of(scriptEngine)),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
-						CalculationFixture.calculation()),
+						CalculationFixture.calculation(), new ConnectorCounts()),
 				threadsOfTheRun);
 	}
 

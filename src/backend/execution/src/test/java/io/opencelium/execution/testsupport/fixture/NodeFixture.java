@@ -10,6 +10,7 @@ import java.util.Set;
 
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.execution.authentication.AuthenticationRun;
+import io.opencelium.execution.authentication.RequestTurn;
 import io.opencelium.execution.authentication.RunKeptValues;
 import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.node.ElementValues;
@@ -330,6 +331,13 @@ public final class NodeFixture {
 			case FilledNode filled -> action.send(filled, kept, secrets, new RunStop(), wait, results);
 			case IncorrectNode incorrect -> incorrect;
 		};
+	}
+
+	/** Prepares, fills and sends the node, which asks for a turn before each request. */
+	public static NodeResult sendWithTurns(NodeAction action, NodeInput node, RunValues values, NodeSecrets secrets,
+			RunStop stop, RunWait wait, RequestTurn turn) {
+		return action.send(filled(action, node, values), aRun(), secrets, stop, wait, turn, (_, _, _, _) -> {
+		});
 	}
 
 	public static NodeResult sendElements(NodeAction action, NodeInput node, RunValues values, ElementValues elements,

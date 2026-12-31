@@ -6,6 +6,8 @@ import java.util.Map;
 
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.execution.authentication.RunKeptValues;
+import io.opencelium.execution.engine.limits.ConnectorCounts;
+import io.opencelium.execution.engine.limits.CountedRequest;
 import io.opencelium.execution.node.NodeSecrets;
 import io.opencelium.execution.secrets.RunKey;
 
@@ -21,12 +23,20 @@ final class RunConnectors {
 		message.connectors().keySet().forEach(connector -> keptValues.put(connector, new RunKeptValues(clock)));
 	}
 
+	RunConnectors(JobMessage message, RunKey key, InstantSource clock, ConnectorCounts counts) {
+		throw new UnsupportedOperationException();
+	}
+
 	NodeSecrets secretsOf(String connector) {
 		return secrets.ofConnector(connector);
 	}
 
 	RunKeptValues keptValuesOf(String connector) {
 		return keptValues.get(connector);
+	}
+
+	CountedRequest nextRequestOf(String connector) {
+		throw new UnsupportedOperationException();
 	}
 
 }

@@ -34,6 +34,7 @@ import io.opencelium.execution.engine.flow.FlowEnd;
 import io.opencelium.execution.engine.flow.LongestRunTime;
 import io.opencelium.execution.engine.flow.NodeExecution;
 import io.opencelium.execution.engine.flow.StopSign;
+import io.opencelium.execution.engine.limits.ConnectorCounts;
 import io.opencelium.execution.node.NodeAction;
 import io.opencelium.execution.node.NodeRetry;
 import io.opencelium.execution.node.PreparedNode;
@@ -101,7 +102,7 @@ class RunExecutionTest {
 	private final MovedClock clock = new MovedClock(Instant.parse("2030-01-02T02:00:00Z"));
 
 	private final RunExecution execution = new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS),
-			EVALUATION_THREADS, CalculationFixture.calculation());
+			EVALUATION_THREADS, CalculationFixture.calculation(), new ConnectorCounts());
 
 	@AfterAll
 	static void stopTheThreads() {
