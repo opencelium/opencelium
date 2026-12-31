@@ -87,7 +87,7 @@ A refused request gets 400 with the error form of the workflows spec, and core k
 
 **The warning for a typed credential.** A workflow template goes to other persons, so a typed credential must not go with it. Core cannot know if a text is a credential. Thus core gives the warning `possible-credential` and keeps the workflow template. Only the direct download has another rule. The warning applies to a header, a query parameter and a field of a body, also in the query of `url`, in these conditions:
 
-1. Its name contains 1 of these words: `password`, `passwd`, `secret`, `token`, `credential`, `apikey`, `accesskey`, `privatekey`, `subscriptionkey` (assumption). Upper case, `-`, `_`, `.` and spaces do not count.
+1. Its name contains 1 of these words: `password`, `passwd`, `pwd`, `passphrase`, `secret`, `token`, `credential`, `apikey`, `accesskey`, `privatekey`, `subscriptionkey`. Upper case, `-`, `_`, `.` and spaces do not count.
 2. Its value is a number, or a text with 1 character or more. The text has no reference and no placeholder.
 
 The make, the upload, the change and the read give the warnings, each with the `alias` and the `path` of the field. They give no other warning, because the use gives the warnings of a save.
@@ -102,6 +102,7 @@ The make, the upload, the change and the read give the warnings, each with the `
 - `description` is optional. Without it, the workflow gets the description of the workflow template.
 - Each place must have 1 connector key. A missing or unknown place is an error with its `path`, for example `/connectors/ticketSystem`.
 - An unknown connector and a connector without `execute` give the same error, 1 time for each place. 2 places can have the same connector.
+- The errors of `connectors` come alone. Core examines the content of the workflow template only when each place has a connector that the sender can use.
 - Each rule for the make of a workflow applies, also its errors, its warnings and its response.
 
 **The change.** `PATCH` takes `name`, `description` or the 2, and follows decision 40 with the header `If-Match`. The content does not change, because a new make from the changed workflow is sufficient.
@@ -114,15 +115,16 @@ The make, the upload, the change and the read give the warnings, each with the `
 
 - An unknown field in a body gets 400.
 - A name in use gets 409. Core adds no number to that name.
-- A workflow template larger than 5 MB, or too large for the database, gets 413 (assumption).
+- A workflow template with a template file larger than 10 MB, or too large for the database, gets 413. A use that gives a workflow above the size limit of a workflow also gets 413 (workflows spec).
 - The requests of the workflow templates count as workflow requests of 1 user (workflows spec). The 2 deletes are the exception.
 
 **Accepted risks.**
 
 - The warning examines only names. A credential in a field with another name, in a path or in the code of a script gives no warning.
+- Core does not examine `layout`. A connector key or a credential that the frontend puts there goes into the workflow template without a warning.
 - A sender can ignore the warning. The credential is then in the template file.
 - A node of a workflow template from another person can send the data of a connector to an address of that person. The use starts no run, so the sender can examine the nodes first.
-- The runs of a new workflow can be parallel, also when the first workflow had another choice (assumption).
+- The runs of a new workflow can be parallel, also when the first workflow had another choice.
 - A global variable with a workflow limit refuses each use, the same as each make of a workflow.
 
 ## Acceptance criteria
@@ -149,10 +151,10 @@ The make, the upload, the change and the read give the warnings, each with the `
   1. Each node has the connector of its place.
   2. A workflow name in use gets 409.
   3. The workflow has no choice in `settings`.
-- **WFT-05** Given a place without a connector, when the owner uses the workflow template, then core must refuse the use.
+- **WFT-05** Given a place without a connector, when the owner uses the workflow template, then core must refuse it.
   1. The error names the place.
   2. A connector without `execute` gives an error.
-  3. An unknown global variable gives an error.
+  3. With all places filled, an unknown global variable gives an error.
   4. Core keeps no workflow.
 
 ### The template file
