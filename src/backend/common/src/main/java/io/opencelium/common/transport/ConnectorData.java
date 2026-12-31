@@ -31,13 +31,6 @@ public record ConnectorData(List<ConfigItem> config, List<Operation> authenticat
 		secrets = Collections.unmodifiableMap(new HashMap<>(secrets));
 	}
 
-	public ConnectorData(List<ConfigItem> config, List<Operation> authentication, Map<String, String> publicValues,
-			Set<String> acceptedAddresses, int timeoutSeconds, boolean tlsCertificateCheck, ProxyData proxy,
-			Map<String, String> secrets) {
-		this(config, authentication, publicValues, acceptedAddresses, timeoutSeconds, tlsCertificateCheck, proxy, null,
-				secrets);
-	}
-
 	/** Without the values and the ciphertexts: a log line can show the text of a record. */
 	@Override
 	public String toString() {

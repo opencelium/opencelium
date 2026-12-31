@@ -1,5 +1,6 @@
 package io.opencelium.execution.engine.limits;
 
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 
 import org.springframework.stereotype.Component;
@@ -12,6 +13,8 @@ public final class ConnectorCounts {
 
 	private final LongSupplier nanoTime;
 
+	private final ConcurrentHashMap<Key, ConnectorCount> counts = new ConcurrentHashMap<>();
+
 	public ConnectorCounts() {
 		this(System::nanoTime);
 	}
@@ -23,12 +26,21 @@ public final class ConnectorCounts {
 	/// Ask for it before each request and do not keep it: a run could else count with an object that the start of another
 	/// run removed.
 	public ConnectorCount of(TenantId tenant, String connector) {
-		throw new UnsupportedOperationException();
+		return counts.compute(new Key(tenant, connector), (_, existing) -> {
+			ConnectorCount count = existing == null ? new ConnectorCount(nanoTime) : existing;
+			// In the same atomic step as a removal, so that no removal comes between this call and the next request.
+			count.stay();
+			return count;
+		});
 	}
 
 	/// Call it at each start of a run, because nothing else removes a count.
 	public void removeTheOldCounts() {
-		throw new UnsupportedOperationException();
+		counts.keySet().forEach(key -> counts.computeIfPresent(key, (_, count) -> count.isOld() ? null : count));
+	}
+
+	private record Key(TenantId tenant, String connector) {
+
 	}
 
 }

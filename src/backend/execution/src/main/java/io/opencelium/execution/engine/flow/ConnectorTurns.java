@@ -6,7 +6,7 @@ import io.opencelium.execution.engine.limits.CountedRequest;
 
 public interface ConnectorTurns {
 
-	/// The next request of the node, at the end of the sequence of its connector. Empty for a node without a connector.
+	/// A new request of the connector of the node. Empty for a node without a connector.
 	Optional<CountedRequest> nextRequestOf(String alias);
 
 }

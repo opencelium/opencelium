@@ -4,14 +4,13 @@ package io.opencelium.execution.authentication;
 /// node may use this object.
 public interface RequestTurn {
 
-	/// Call it directly before each request, because the request counts from the last call. A node that already has a turn
-	/// without a request gets no second one. Without a turn, the call can wait for hours, so hold nothing that another
-	/// node waits for.
+	/// The first call for a request gets its turn. Only that call can wait, also for hours, so hold nothing then that
+	/// another node waits for. Call it again directly before the request, which counts from the last call.
 	Taken take();
 
 	void requestEnded();
 
-	/// Also permitted without a turn.
+	/// For a request that did not go out. Also permitted without a turn.
 	void giveBack();
 
 	enum Taken {

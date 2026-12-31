@@ -51,6 +51,7 @@ import io.opencelium.execution.testsupport.fake.HeldThreads;
 import io.opencelium.execution.testsupport.fake.MovedClock;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
 import io.opencelium.execution.testsupport.fixture.CalculationFixture;
+import io.opencelium.execution.testsupport.fixture.FlowFixture;
 import io.opencelium.execution.testsupport.fixture.JsonFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.RunStartFixture;
@@ -500,7 +501,7 @@ class RunExecutionTest {
 			NodeExecution nodes = new RequestNodes(action,
 					Map.of("createCI_1", new ReadyNode(node, null, FakeNodeSecrets.none(), OnError.CONTINUE)),
 					Optional.empty(), data, stop.ofTheRequests());
-			NodeExecution withTheEvent = (alias, rounds, wait) -> nodes.execute(alias, rounds, length -> {
+			NodeExecution withTheEvent = (alias, rounds, wait, turn) -> nodes.execute(alias, rounds, length -> {
 				if (duringTheWait) {
 					event.run();
 					return wait.beforeTheNextTry(length);
@@ -508,9 +509,9 @@ class RunExecutionTest {
 				boolean theRunGoesOn = wait.beforeTheNextTry(length);
 				event.run();
 				return theRunGoesOn;
-			});
+			}, turn);
 			return new Flow(SealedJobMessages.RUN, withTheEvent, new FakeConditions(), new FakeLoops(), reports, threads,
-					stop)
+					stop, FlowFixture.NO_CONNECTORS)
 				.walk(order);
 		}
 	}

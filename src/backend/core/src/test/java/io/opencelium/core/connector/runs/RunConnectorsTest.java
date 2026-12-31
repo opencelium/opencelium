@@ -132,7 +132,7 @@ class RunConnectorsTest {
 	void findForRunKeepsNoDataWhenManyShortAddressesNeedMoreMemoryThanTheLimit() {
 		List<String> addresses = IntStream.range(100, 300).mapToObj(number -> "http://a" + number).toList();
 		theDatabaseHas(new ConnectorForRun("a", "anna", 30, true, new StoredValues(Map.of("text", "x"), Set.of()),
-				addresses, ConnectorProxy.INHERIT, Map.of(), null));
+				addresses, ConnectorProxy.INHERIT, Map.of(), null, null));
 
 		assertThat(runConnectors.findForRun(run(10_000, "a"), List.of("a"), NO_LIMIT))
 			.isEqualTo(Map.of("a", new RunConnector.AboveLimit()));
@@ -167,7 +167,7 @@ class RunConnectorsTest {
 		return Stream.of(
 				arguments("200 secrets with short names", List.copyOf(secrets.keySet()),
 						new ConnectorForRun("a", "anna", 30, true, new StoredValues(Map.of(), secrets.keySet()),
-								List.of(), ConnectorProxy.INHERIT, secrets, null),
+								List.of(), ConnectorProxy.INHERIT, secrets, null, null),
 						35_000),
 				arguments("a long text of an item that is protected now", List.of("text"),
 						connector("a", "x".repeat(10_000)), 5_000));
@@ -252,7 +252,7 @@ class RunConnectorsTest {
 	private static ConnectorForRun connector(String key, String text) {
 		return new ConnectorForRun(key, "anna", 30, true,
 				new StoredValues(text == null ? Map.of() : Map.of("text", text), Set.of()), List.of(),
-				ConnectorProxy.INHERIT, Map.of(), null);
+				ConnectorProxy.INHERIT, Map.of(), null, null);
 	}
 
 	/** The items are not required. */

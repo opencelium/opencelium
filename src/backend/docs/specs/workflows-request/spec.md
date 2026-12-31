@@ -64,6 +64,7 @@ Each other format is an error. The body uses UTF-8 (assumption).
 | Rule | `operation` node, from its connector | `request` node |
 |---|---|---|
 | Time limit of each request, if the node has no `timeoutSeconds` (workflows-run-retry spec) | `timeoutSeconds` | 30 seconds |
+| Limits of the requests | `limits` (connectors-limits spec) | None |
 | TLS certificate check | `tlsCertificateCheck` | Always |
 | Proxy | The effective proxy (proxy spec) | The global proxy, but not for a host of `no-proxy-hosts` |
 | Authentication steps | The connectors-authentication spec | None |
@@ -71,6 +72,7 @@ Each other format is an error. The body uses UTF-8 (assumption).
 
 - The engine replaces a placeholder, and fills a header with a secret, directly before the request. The errors of such a field come then. An authentication step that the engine cannot make is an error of the field `connector`: `incorrect-value`, or `no-address` when a value moves its address. After the first request, an error gives a failed request, and only the first error counts (assumption). An item without a value gives an empty text.
 - The engine keeps the value of a step item with a `lifetime` only for the run. 2 nodes at the same time send the authentication step 1 time. All kept values of 1 connector in a run have 10,485,760 characters or less together (assumption). The engine uses a value above this limit, but it does not keep it.
+- A request can wait for its connector after its authentication steps. The connectors-limits spec gives the values that it then uses.
 - The engine follows no redirect.
 - The methods `CONNECT` and `TRACE` are errors (assumption). `CONNECT` opens a tunnel, and an answer to `TRACE` can repeat the credentials of the proxy.
 - A header that the HTTP client writes itself, for example `Host`, has no effect. A secret global variable there gives no error, also in an `operation` node, because the engine does not get its value (assumption).
@@ -167,7 +169,7 @@ The message tells the cause and the repair. No message or application log line h
 - The effect of a failed request on the run, `onError` and `{#x.failed}` (workflows-run-errors spec).
 - `{#x.error.code}`, and the repeat of a failed request (workflows-run-retry spec).
 - The preparation of the full workflow, and the list of readers.
-- The wait for a free place, the stop between pages, and progress reports.
+- The wait for a free place, the wait for a connector (connectors-limits spec), the stop between pages, and progress reports.
 - The calculation of an expression (workflows-expressions-calculation spec), and scripts.
 - XML, multipart and binary bodies.
 - The job message and the checks before it, the run log, and a credential in a response.

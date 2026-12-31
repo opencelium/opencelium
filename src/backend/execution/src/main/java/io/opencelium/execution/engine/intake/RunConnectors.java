@@ -4,6 +4,8 @@ import java.time.InstantSource;
 import java.util.HashMap;
 import java.util.Map;
 
+import io.opencelium.common.tenant.TenantId;
+import io.opencelium.common.transport.ConnectorData;
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.execution.authentication.RunKeptValues;
 import io.opencelium.execution.engine.limits.ConnectorCounts;
@@ -15,16 +17,22 @@ final class RunConnectors {
 
 	private final JobMessageSecrets secrets;
 
+	private final TenantId tenant;
+
+	private final Map<String, ConnectorData> connectors;
+
+	private final ConnectorCounts counts;
+
 	/** By connector key. The map must not change after the constructor, because parallel nodes read it. */
 	private final Map<String, RunKeptValues> keptValues = new HashMap<>();
 
-	RunConnectors(JobMessage message, RunKey key, InstantSource clock) {
-		this.secrets = new JobMessageSecrets(message, key);
-		message.connectors().keySet().forEach(connector -> keptValues.put(connector, new RunKeptValues(clock)));
-	}
-
 	RunConnectors(JobMessage message, RunKey key, InstantSource clock, ConnectorCounts counts) {
-		throw new UnsupportedOperationException();
+		this.secrets = new JobMessageSecrets(message, key);
+		this.tenant = message.tenant();
+		this.connectors = message.connectors();
+		this.counts = counts;
+		connectors.keySet().forEach(connector -> keptValues.put(connector, new RunKeptValues(clock)));
+		counts.removeTheOldCounts();
 	}
 
 	NodeSecrets secretsOf(String connector) {
@@ -35,8 +43,9 @@ final class RunConnectors {
 		return keptValues.get(connector);
 	}
 
+	/** A new request of the connector, with the limits of this run. */
 	CountedRequest nextRequestOf(String connector) {
-		throw new UnsupportedOperationException();
+		return counts.of(tenant, connector).nextRequest(connectors.get(connector).limits());
 	}
 
 }

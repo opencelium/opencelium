@@ -34,6 +34,7 @@ import io.opencelium.execution.testsupport.fake.FakeConditions;
 import io.opencelium.execution.testsupport.fake.FakeNodes;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
 import io.opencelium.execution.testsupport.fixture.CalculationFixture;
+import io.opencelium.execution.testsupport.fixture.FlowFixture;
 import io.opencelium.execution.testsupport.fixture.RunFixture;
 import io.opencelium.execution.testsupport.fixture.RunStartFixture;
 import io.opencelium.execution.testsupport.fixture.StopPoint;
@@ -172,7 +173,7 @@ class RunLoopsTest {
 			RunLoops loops = loopsWith(Map.of("loop_1", TICKETS, "loop_2", ports), data);
 
 			FlowEnd end = new Flow("r-81f2", new FakeNodes(reports), new FakeConditions(), loops, reports,
-					Thread.ofVirtual().factory(), new StopSign())
+					Thread.ofVirtual().factory(), new StopSign(), FlowFixture.NO_CONNECTORS)
 				.walk(order);
 
 			assertErrors(end.errors(), "loop_2 /draft/nodes/loop_2/items missing-value");
@@ -203,7 +204,7 @@ class RunLoopsTest {
 				.toList();
 			FutureTask<FlowEnd> walk = new FutureTask<>(() -> new Flow("r-81f2", nodes, new FakeConditions(),
 					loopsOf(Map.of("loop_1", readyItems("loop_1", TICKETS, 3)), data), reports,
-					Thread.ofPlatform().daemon().factory(), new StopSign())
+					Thread.ofPlatform().daemon().factory(), new StopSign(), FlowFixture.NO_CONNECTORS)
 				.walk(order));
 
 			Thread.ofVirtual().start(walk);

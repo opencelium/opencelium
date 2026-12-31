@@ -601,7 +601,7 @@ class FlowLoopTest {
 			.of(new Loop("loop_1", List.of(new Parallel("parallel_1", List.of(List.of(), List.of())))));
 		FutureTask<FlowEnd> walk = new FutureTask<>(
 				() -> new Flow("r-81f2", new FakeNodes(new RecordedReports()), new FakeConditions(), loops, new NoReports(),
-						Thread.ofVirtual().factory(), new StopSign())
+						Thread.ofVirtual().factory(), new StopSign(), FlowFixture.NO_CONNECTORS)
 					.walk(order));
 
 		assertKeepsLessThan(1_000_000, () -> {

@@ -2,12 +2,15 @@ package io.opencelium.execution.authentication;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import org.springframework.stereotype.Component;
 
@@ -35,6 +38,24 @@ public final class AuthenticationRun {
 
 	};
 
+	/** An OpenCelium user waits for the result of a connector test, so its requests take no turn. */
+	private static final RequestTurn WITHOUT_A_LIMIT = new RequestTurn() {
+
+		@Override
+		public Taken take() {
+			return Taken.AT_ONCE;
+		}
+
+		@Override
+		public void requestEnded() {
+		}
+
+		@Override
+		public void giveBack() {
+		}
+
+	};
+
 	private final RequestBuilder builder;
 
 	private final RequestClient client;
@@ -55,7 +76,7 @@ public final class AuthenticationRun {
 		InvokerRequests requests = new InvokerRequests(builder, client, withTheInvoker);
 		List<SentRequest> sent = new ArrayList<>();
 		for (Round<Attempt> round : rounds(new OperationRequest(operation, requests), requests, withTheInvoker, kept,
-				new PageStepValues(), new RunStop())) {
+				new PageStepValues(), new RunStop(), WITHOUT_A_LIMIT, true)) {
 			sent.addAll(round.steps());
 			switch (round.end()) {
 				case RunEnd.FailedStep<Attempt> _ -> {
@@ -78,15 +99,14 @@ public final class AuthenticationRun {
 		return new RunOutcome.Sent(sent);
 	}
 
-	public <R> RunEnd<R> run(LastRequest<R> last, ConnectorParts connector, KeptValues kept, PageStepValues shared,
-			RunStop stop) {
-		InvokerRequests requests = new InvokerRequests(builder, client, connector);
-		return rounds(last, requests, connector, kept, shared, stop).getLast().end();
-	}
-
+	/**
+	 * Each request takes its turn from {@code turn}. The node waits for a turn outside the wait for a kept value, so
+	 * that no other node waits behind it.
+	 */
 	public <R> RunEnd<R> run(LastRequest<R> last, ConnectorParts connector, KeptValues kept, PageStepValues shared,
 			RunStop stop, RequestTurn turn) {
-		throw new UnsupportedOperationException();
+		InvokerRequests requests = new InvokerRequests(builder, client, connector);
+		return rounds(last, requests, connector, kept, shared, stop, turn, false).getLast().end();
 	}
 
 	private static RunOutcome outcomeOf(Refusal reason, List<SentRequest> requests) {
@@ -98,7 +118,7 @@ public final class AuthenticationRun {
 	}
 
 	private static <R> List<Round<R>> rounds(LastRequest<R> last, InvokerRequests requests, ConnectorParts connector,
-			KeptValues kept, PageStepValues shared, RunStop stop) {
+			KeptValues kept, PageStepValues shared, RunStop stop, RequestTurn turn, boolean connectorTest) {
 		Set<String> itemNames = last.itemNames();
 		Function<Set<String>, RunPlan> planWith = valid -> RunPlan.of(itemNames, connector.shared(), valid);
 		RunPlan all = planWith.apply(Set.of());
@@ -106,7 +126,8 @@ public final class AuthenticationRun {
 		if (refused.isPresent()) {
 			return List.of(new Round<>(List.of(), refused.get(), false));
 		}
-		Round<R> first = runOnce(all, planWith, last, requests, kept, shared, stop, false);
+		Supplier<RoundSteps> steps = () -> new RoundSteps(all, planWith, requests, shared, stop, turn, connectorTest);
+		Round<R> first = runOnce(steps.get(), last, kept, false);
 		if (!first.keptValueRefused()) {
 			return List.of(first);
 		}
@@ -115,7 +136,7 @@ public final class AuthenticationRun {
 		if (!shared.takeTheRepeatAfterUnauthorized()) {
 			return List.of(first);
 		}
-		return List.of(first, runOnce(all, planWith, last, requests, kept, shared, stop, true));
+		return List.of(first, runOnce(steps.get(), last, kept, true));
 	}
 
 	/**
@@ -130,70 +151,46 @@ public final class AuthenticationRun {
 				.map(reason -> new RunEnd.Refused<>(null, reason, false)));
 	}
 
-	private static <R> Round<R> runOnce(RunPlan all, Function<Set<String>, RunPlan> planWith, LastRequest<R> last,
-			InvokerRequests requests, KeptValues kept, PageStepValues shared, RunStop stop, boolean repeat) {
-		Set<String> keepable = all.lifetimeItems();
+	private static <R> Round<R> runOnce(RoundSteps steps, LastRequest<R> last, KeptValues kept, boolean repeat) {
+		Set<String> keepable = steps.all.lifetimeItems();
 		KeptValues used = keepable.isEmpty() ? KeptValues.none() : kept;
-		KeptValues.Send<StepsResult> send = (valid, keep) -> {
-			Map<String, String> known = shared.with(valid);
-			return sendSteps(all, planWith.apply(known.keySet()), known, keep, shared, requests, stop);
-		};
-		StepsResult sentSteps = keepable.isEmpty() ? send.send(Map.of(), KEEPS_NOTHING) : kept.use(keepable, send);
+		StepsResult sentSteps;
+		do {
+			// Before the kept values, because no other node may wait behind the wait for the turn.
+			if (steps.takeATurn() == RequestTurn.Taken.RUN_ENDS) {
+				sentSteps = new StepsResult.Stopped(steps.sent);
+			}
+			else {
+				sentSteps = keepable.isEmpty() ? steps.send(Map.of(), KEEPS_NOTHING) : kept.use(keepable, steps::send);
+			}
+		}
+		while (sentSteps instanceof StepsResult.Next);
 		boolean afterAnotherOne = repeat || sentSteps.sent().stream().anyMatch(AuthenticationRun::wentOut);
 		return switch (sentSteps) {
 			case StepsResult.Failed failed -> new Round<>(failed.sent(),
 					new RunEnd.FailedStep<>(failed.sent().getLast()), failed.keptValueRefused());
 			case StepsResult.Refused refused -> {
-				if (refused.reason() instanceof Refusal.IncorrectValue) {
-					// A kept value can be the incorrect one, and it would stop each request until its lifetime ends.
+				// A kept value can be the incorrect one, and it would stop each request until its lifetime ends. The
+				// values of an earlier step are already kept when the node left the kept values after it.
+				if (refused.reason() instanceof Refusal.IncorrectValue || steps.leftTheKeptValues) {
 					used.end();
 				}
 				yield new Round<>(refused.sent(),
 						new RunEnd.Refused<>(refused.stepId(), refused.reason(), afterAnotherOne), false);
 			}
 			case StepsResult.Stopped stopped -> new Round<>(stopped.sent(), new RunEnd.Stopped<>(), false);
-			case StepsResult.Done done when stop.isSet() -> new Round<>(done.sent(), new RunEnd.Stopped<>(), false);
 			case StepsResult.Done done -> {
+				if (!steps.takesTheTurnOfTheLastRequest()) {
+					yield new Round<>(done.sent(), new RunEnd.Stopped<>(), false);
+				}
 				// Outside the call to the kept values, where another send can wait: this response can take long.
-				LastRequest.Result<R> result = sendLast(last, done.stepValues(), used);
+				LastRequest.Result<R> result = sendLast(last, done.stepValues(), used, steps.turn);
 				yield new Round<>(done.sent(), new RunEnd.Last<>(result.value(), afterAnotherOne),
-						refusesAKeptValue(result.answer(), done.last()));
+						result.answer() == LastRequest.Answer.UNAUTHORIZED
+								&& steps.namesAKeptValue(null, done.stepValues()));
 			}
+			case StepsResult.Next _ -> throw new IllegalStateException("A step remains after the loop.");
 		};
-	}
-
-	private static StepsResult sendSteps(RunPlan all, RunPlan plan, Map<String, String> kept, KeptValues.Keep keep,
-			PageStepValues shared, InvokerRequests requests, RunStop stop) {
-		Map<String, String> stepValues = new HashMap<>(kept);
-		List<SentRequest> sent = new ArrayList<>();
-		for (RunPlan.Planned planned : plan.steps()) {
-			if (stop.isSet()) {
-				return new StepsResult.Stopped(withKeptSteps(sent, all, plan, false));
-			}
-			switch (requests.attempt(planned.step(), planned.valuePaths(), planned.lifetimePaths(),
-					new StepItemValues(stepValues))) {
-				case Attempt.Refused refused -> {
-					keep.drop();
-					if (refused.reason() instanceof Refusal.IncorrectValue) {
-						sent.add(requests.incorrectOf(planned.stepId(), planned.step()));
-					}
-					return new StepsResult.Refused(withKeptSteps(sent, all, plan, false), planned.stepId(),
-							refused.reason());
-				}
-				case Attempt.Made made -> {
-					RequestOutcome outcome = takeValues(planned, made.outcome(), stepValues, keep, shared,
-							requests.maxStepValueCharacters());
-					sent.add(requests.sentOf(planned.stepId(), planned.step(), planned.valuePaths(),
-							new Attempt.Made(outcome, made.durationMs())));
-					if (outcome.reason() != null) {
-						LastRequest.Answer answer = LastRequest.Answer.of(outcome.reason(), outcome.statusCode());
-						return new StepsResult.Failed(withKeptSteps(sent, all, plan, false),
-								refusesAKeptValue(answer, planned));
-					}
-				}
-			}
-		}
-		return new StepsResult.Done(withKeptSteps(sent, all, plan, true), stepValues, plan.last());
 	}
 
 	private static List<SentRequest> withKeptSteps(List<SentRequest> sent, RunPlan all, RunPlan plan,
@@ -232,37 +229,12 @@ public final class AuthenticationRun {
 		return !request.kept() && request.reason() != RequestOutcome.Reason.INCORRECT_VALUE;
 	}
 
-	private static RequestOutcome takeValues(RunPlan.Planned planned, RequestOutcome outcome,
-			Map<String, String> stepValues, KeptValues.Keep keep, PageStepValues shared, long maxCharacters) {
-		if (outcome.reason() != null) {
-			return outcome;
-		}
-		Map<String, String> values = new HashMap<>();
-		planned.itemPaths().forEach((item, path) -> {
-			String value = outcome.values().get(path);
-			if (value != null) {
-				values.put(item, value);
-			}
-		});
-		stepValues.putAll(values);
-		if (stepValues.values().stream().mapToLong(String::length).sum() > maxCharacters) {
-			return new RequestOutcome(RequestOutcome.Reason.NO_VALUE, outcome.statusCode());
-		}
-		// Directly after the response of the step, because the lifetime of a value starts then.
-		values.forEach((item, value) -> {
-			ItemLifetime lifetime = planned.lifetimes().get(item);
-			OptionalInt found = lifetime == null ? OptionalInt.empty() : lifetime.secondsIn(outcome);
-			found.ifPresentOrElse(seconds -> keep.value(item, value, seconds), () -> shared.add(item, value));
-		});
-		return outcome;
-	}
-
 	/**
 	 * When the request does not go out or its send fails with an exception, nothing shows that the values of the steps
 	 * are correct, so they must not stay.
 	 */
 	private static <R> LastRequest.Result<R> sendLast(LastRequest<R> last, Map<String, String> stepValues,
-			KeptValues kept) {
+			KeptValues kept, RequestTurn turn) {
 		LastRequest.Result<R> result;
 		try {
 			result = last.send(new StepItemValues(stepValues));
@@ -277,16 +249,162 @@ public final class AuthenticationRun {
 			throw failure;
 		}
 		if (result.answer() == LastRequest.Answer.NOT_SENT) {
+			turn.giveBack();
 			kept.end();
+		}
+		else {
+			turn.requestEnded();
 		}
 		return result;
 	}
 
-	private static boolean refusesAKeptValue(LastRequest.Answer answer, RunPlan.Planned request) {
-		return answer == LastRequest.Answer.UNAUTHORIZED && request.namesKeptItem();
+	private record Round<R>(List<SentRequest> steps, RunEnd<R> end, boolean keptValueRefused) {
+
 	}
 
-	private record Round<R>(List<SentRequest> steps, RunEnd<R> end, boolean keptValueRefused) {
+	/**
+	 * The authentication steps of 1 round. A node sends at most 1 step in each call of the kept values, because the
+	 * next one needs a turn, and no other node may wait behind that wait. A connector test sends all its steps in 1
+	 * call.
+	 */
+	private static final class RoundSteps {
+
+		private final RunPlan all;
+
+		private final Function<Set<String>, RunPlan> planWith;
+
+		private final InvokerRequests requests;
+
+		private final PageStepValues shared;
+
+		private final RunStop stop;
+
+		private final RequestTurn turn;
+
+		private final boolean connectorTest;
+
+		private final List<SentRequest> sent = new ArrayList<>();
+
+		/** The values of the steps of this round, which stay also after the end of a lifetime. */
+		private final Map<String, String> obtained = new HashMap<>();
+
+		/** The values of {@link #obtained} that this round got after its last wait for a turn. */
+		private final Map<String, String> fresh = new HashMap<>();
+
+		private boolean leftTheKeptValues;
+
+		RoundSteps(RunPlan all, Function<Set<String>, RunPlan> planWith, InvokerRequests requests,
+				PageStepValues shared, RunStop stop, RequestTurn turn, boolean connectorTest) {
+			this.all = all;
+			this.planWith = planWith;
+			this.requests = requests;
+			this.shared = shared;
+			this.stop = stop;
+			this.turn = turn;
+			this.connectorTest = connectorTest;
+		}
+
+		/** A value from before a wait for a turn counts as a kept one, so that a {@code 401} for it gets the repeat. */
+		RequestTurn.Taken takeATurn() {
+			RequestTurn.Taken taken = turn.take();
+			if (taken == RequestTurn.Taken.AFTER_A_WAIT) {
+				fresh.clear();
+			}
+			return taken;
+		}
+
+		/** {@code false} when the run ends. The first call gets the turn, and the request counts from the second. */
+		boolean takesTheTurnOfTheLastRequest() {
+			return !stop.isSet() && takeATurn() != RequestTurn.Taken.RUN_ENDS
+					&& turn.take() != RequestTurn.Taken.RUN_ENDS;
+		}
+
+		StepsResult send(Map<String, String> valid, KeptValues.Keep keep) {
+			Map<String, String> values = new HashMap<>(obtained);
+			// The kept values last, because another execution can have a newer one.
+			values.putAll(shared.with(valid));
+			RunPlan plan = planWith.apply(values.keySet());
+			for (RunPlan.Planned planned : plan.steps()) {
+				// Directly before the request, which counts from this call.
+				if (stop.isSet() || turn.take() == RequestTurn.Taken.RUN_ENDS) {
+					return new StepsResult.Stopped(listed(plan, false));
+				}
+				switch (requests.attempt(planned.step(), planned.valuePaths(), planned.lifetimePaths(),
+						new StepItemValues(values))) {
+					case Attempt.Refused refused -> {
+						turn.giveBack();
+						keep.drop();
+						if (refused.reason() instanceof Refusal.IncorrectValue) {
+							sent.add(requests.incorrectOf(planned.stepId(), planned.step()));
+						}
+						return new StepsResult.Refused(listed(plan, false), planned.stepId(), refused.reason());
+					}
+					case Attempt.Made made -> {
+						turn.requestEnded();
+						RequestOutcome outcome = takeValues(planned, made.outcome(), values, keep);
+						sent.add(requests.sentOf(planned.stepId(), planned.step(), planned.valuePaths(),
+								new Attempt.Made(outcome, made.durationMs())));
+						if (outcome.reason() != null) {
+							boolean keptValueRefused = LastRequest.Answer.of(outcome.reason(),
+									outcome.statusCode()) == LastRequest.Answer.UNAUTHORIZED
+									&& namesAKeptValue(planned.stepId(), values);
+							return new StepsResult.Failed(listed(plan, false), keptValueRefused);
+						}
+					}
+				}
+				if (!connectorTest && planned != plan.steps().getLast()) {
+					leftTheKeptValues = true;
+					return new StepsResult.Next(sent);
+				}
+			}
+			return new StepsResult.Done(listed(plan, true), values);
+		}
+
+		/** A value counts as a kept one, unless this round got it from its step after its last wait for a turn. */
+		boolean namesAKeptValue(String stepId, Map<String, String> values) {
+			Set<String> kept = new HashSet<>(values.keySet());
+			fresh.forEach((item, value) -> {
+				if (value.equals(values.get(item))) {
+					kept.remove(item);
+				}
+			});
+			return planWith.apply(kept)
+				.requests()
+				.stream()
+				.anyMatch(request -> Objects.equals(request.stepId(), stepId) && request.namesKeptItem());
+		}
+
+		/** Only the list of a connector test names the kept steps. */
+		private List<SentRequest> listed(RunPlan plan, boolean complete) {
+			return connectorTest ? withKeptSteps(sent, all, plan, complete) : sent;
+		}
+
+		private RequestOutcome takeValues(RunPlan.Planned planned, RequestOutcome outcome,
+				Map<String, String> stepValues, KeptValues.Keep keep) {
+			if (outcome.reason() != null) {
+				return outcome;
+			}
+			Map<String, String> values = new HashMap<>();
+			planned.itemPaths().forEach((item, path) -> {
+				String value = outcome.values().get(path);
+				if (value != null) {
+					values.put(item, value);
+				}
+			});
+			stepValues.putAll(values);
+			if (stepValues.values().stream().mapToLong(String::length).sum() > requests.maxStepValueCharacters()) {
+				return new RequestOutcome(RequestOutcome.Reason.NO_VALUE, outcome.statusCode());
+			}
+			obtained.putAll(values);
+			fresh.putAll(values);
+			// Directly after the response of the step, because the lifetime of a value starts then.
+			values.forEach((item, value) -> {
+				ItemLifetime lifetime = planned.lifetimes().get(item);
+				OptionalInt found = lifetime == null ? OptionalInt.empty() : lifetime.secondsIn(outcome);
+				found.ifPresentOrElse(seconds -> keep.value(item, value, seconds), () -> shared.add(item, value));
+			});
+			return outcome;
+		}
 
 	}
 
@@ -294,8 +412,7 @@ public final class AuthenticationRun {
 
 		List<SentRequest> sent();
 
-		record Done(List<SentRequest> sent, Map<String, String> stepValues, RunPlan.Planned last)
-				implements StepsResult {
+		record Done(List<SentRequest> sent, Map<String, String> stepValues) implements StepsResult {
 
 			/** Without the step values, which can be credentials: a log line can show the text of a record. */
 			@Override
@@ -314,6 +431,11 @@ public final class AuthenticationRun {
 		}
 
 		record Stopped(List<SentRequest> sent) implements StepsResult {
+
+		}
+
+		/** A step went out, and the next one needs its own turn. */
+		record Next(List<SentRequest> sent) implements StepsResult {
 
 		}
 

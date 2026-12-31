@@ -22,6 +22,7 @@ import io.opencelium.execution.testsupport.fake.FakeLoops;
 import io.opencelium.execution.testsupport.fake.FakeNodes;
 import io.opencelium.execution.testsupport.fake.NoReports;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
+import io.opencelium.execution.testsupport.fixture.FlowFixture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -67,7 +68,8 @@ class FlowPauseTest {
 			try {
 				keepAllCarriersButOneBusy(threads, released);
 				Future<FlowEnd> walk = threads.submit(() -> new Flow("r-81f2", new FakeNodes(new RecordedReports()),
-						conditions, new FakeLoops(), new NoReports(), Thread.ofVirtual().factory(), new StopSign())
+						conditions, new FakeLoops(), new NoReports(), Thread.ofVirtual().factory(), new StopSign(),
+						FlowFixture.NO_CONNECTORS)
 					.walk(Collections.nCopies(Integer.MAX_VALUE, new If("if_1", List.of(), List.of()))));
 				assertTrue(walkStarted.await(LONGEST_WAIT_SECONDS, TimeUnit.SECONDS), "the walk started");
 				threads.execute(() -> otherRunWorked.set(true));
@@ -125,7 +127,8 @@ class FlowPauseTest {
 			try {
 				keepAllCarriersButOneBusy(threads, released);
 				Future<FlowEnd> walk = threads.submit(() -> new Flow("r-81f2", new FakeNodes(new RecordedReports()),
-						new FakeConditions(), loops, new NoReports(), Thread.ofVirtual().factory(), stop)
+						new FakeConditions(), loops, new NoReports(), Thread.ofVirtual().factory(), stop,
+						FlowFixture.NO_CONNECTORS)
 					.walk(List.of(new Loop("loop_1", List.of()))));
 				assertTrue(walkStarted.await(LONGEST_WAIT_SECONDS, TimeUnit.SECONDS), "the first round ended");
 				threads.execute(() -> otherRunWorked.set(true));

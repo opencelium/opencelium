@@ -38,10 +38,6 @@ record RunPlan(List<Planned> requests, Set<String> keptItems) {
 		return requests.subList(0, requests.size() - 1);
 	}
 
-	Planned last() {
-		return requests.getLast();
-	}
-
 	List<Planned> keptSteps(RunPlan withoutKept) {
 		if (keptItems.isEmpty()) {
 			return List.of();

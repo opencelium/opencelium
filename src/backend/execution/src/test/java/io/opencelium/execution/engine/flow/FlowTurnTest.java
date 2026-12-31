@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -177,7 +179,7 @@ class FlowTurnTest {
 		condition.letItGoOn();
 		flow.awaitTheStep("node-ended if_1 done null then");
 		flow.awaitEachWait();
-		CountedRequest ofALaterRun = counts.of(ACME, TICKETS).join(new ConnectorLimits(1, null));
+		CountedRequest ofALaterRun = counts.of(ACME, TICKETS).nextRequest(new ConnectorLimits(1, null));
 		assertEquals(Optional.empty(), ofALaterRun.takeTheTurn(), "the node has its turn");
 
 		flow.stopSign().stopByUser();
@@ -203,11 +205,16 @@ class FlowTurnTest {
 		assertALaterRunGetsItsTurn();
 	}
 
-	/// 20 open nodes are the limit of a run.
+	/// 20 open nodes are the limit of a run. No node asks for its second turn before each one sent its first request: else an
+	/// early node takes 2 of the 20 places of the pace, and a late one does not start.
 	@Test
 	void walkExecutesTheNodesOfAnotherConnectorAndWithoutOneWhen20NodesWaitBetween2Requests() throws Exception {
 		useTheLimits(pace(20, 3_600));
-		aliases(20).forEach(alias -> addANode(alias, TICKETS, FlowTurnTest::sendTwo));
+		CountDownLatch firstRequests = new CountDownLatch(20);
+		aliases(20).forEach(alias -> addANode(alias, TICKETS, turn -> sendTwo(turn, () -> {
+			firstRequests.countDown();
+			await(firstRequests);
+		})));
 
 		assertTheOtherNodesEndDuringTheWaitsOf(20);
 
@@ -218,41 +225,47 @@ class FlowTurnTest {
 				"the stopped nodes");
 	}
 
-	/// A turn that nobody gives back stops the connector until the end of the process.
+	/// A turn that nobody gives back stops the connector until the end of the process. A request that went out counts in the
+	/// pace, also when a defect ends its node.
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("endsOfANode")
-	void walkGivesTheTurnBackWhenTheNodeEndsWith(String description, Function<RequestTurn, NodeOutcome> node)
-			throws Exception {
-		ConnectorLimits only1 = new ConnectorLimits(1, null);
-		useTheLimits(only1);
+	void walkGivesTheTurnBackWhenTheNodeEndsWith(String description, Duration untilTheNextRequest,
+			Function<RequestTurn, NodeOutcome> node) throws Exception {
+		ConnectorLimits limits = new ConnectorLimits(1, new Pace(1, 10));
+		useTheLimits(limits);
 		addANode("createCI_1", TICKETS, node);
 
 		flow.walk(List.of(new Step("createCI_1")));
 
 		assertTrue(flow.steps().contains("node-started createCI_1"), () -> "the steps " + flow.steps());
-		assertEquals(Optional.of(Duration.ZERO), counts.of(ACME, TICKETS).join(only1).takeTheTurn(),
+		assertEquals(Optional.of(untilTheNextRequest), counts.of(ACME, TICKETS).nextRequest(limits).takeTheTurn(),
 				"the turn of the next request");
 	}
 
 	static Stream<Arguments> endsOfANode() {
+		Duration atOnce = Duration.ZERO;
+		Duration afterThePeriod = Duration.ofSeconds(10);
 		return Stream.of(
-				arguments("an incorrect value",
+				arguments("an incorrect value", atOnce,
 						ending(_ -> new NodeOutcome.Failed(null, List.of(statusCode503("createCI_1"))))),
-				arguments("a stop before its request", ending(_ -> new NodeOutcome.Stopped(null))),
-				arguments("an exception before its request", ending(_ -> {
-					throw new IllegalStateException("A defect of the engine.");
-				})),
-				arguments("an exception during its request", ending(turn -> {
+				arguments("a stop before its request", atOnce, ending(_ -> new NodeOutcome.Stopped(null))),
+				arguments("an exception before its request", atOnce, ending(turn -> {
 					turn.take();
 					throw new IllegalStateException("A defect of the engine.");
 				})),
-				arguments("a fault of the JVM during its request", ending(turn -> {
+				arguments("an exception during its request", afterThePeriod, ending(turn -> {
+					turn.take();
+					turn.take();
+					throw new IllegalStateException("A defect of the engine.");
+				})),
+				arguments("a fault of the JVM during its request", afterThePeriod, ending(turn -> {
+					turn.take();
 					turn.take();
 					throw new OutOfMemoryError("No space.");
-				})), arguments("a failed request", ending(turn -> {
+				})), arguments("a failed request", afterThePeriod, ending(turn -> {
 					send(turn);
 					return new NodeOutcome.Failed(503, List.of(statusCode503("createCI_1")));
-				})), arguments("a done request", ending(FlowTurnTest::send)));
+				})), arguments("a done request", afterThePeriod, ending(FlowTurnTest::send)));
 	}
 
 	private static Function<RequestTurn, NodeOutcome> ending(Function<RequestTurn, NodeOutcome> node) {
@@ -270,7 +283,7 @@ class FlowTurnTest {
 
 		flow.walk(List.of(new Step("createCI_1")));
 
-		assertEquals(Optional.of(Duration.ofSeconds(10)), counts.of(ACME, TICKETS).join(pace(1, 10)).takeTheTurn());
+		assertEquals(Optional.of(Duration.ofSeconds(10)), counts.of(ACME, TICKETS).nextRequest(pace(1, 10)).takeTheTurn());
 	}
 
 	/// `createCI_1` sends 2 requests, and `notify_1` starts to wait during the first one, so its request is between them.
@@ -284,14 +297,17 @@ class FlowTurnTest {
 		StopPoint between = new StopPoint();
 		addANode("createCI_1", TICKETS, turn -> {
 			ofTheFirstNode.add(turn.take());
+			turn.take();
 			firstRequest.run();
 			turn.requestEnded();
 			ofTheFirstNode.add(turn.take());
+			turn.take();
 			turn.requestEnded();
 			return new NodeOutcome.Done(200);
 		});
 		addANode("notify_1", TICKETS, turn -> {
 			ofTheSecondNode.add(turn.take());
+			turn.take();
 			between.run();
 			turn.requestEnded();
 			return new NodeOutcome.Done(200);
@@ -317,7 +333,7 @@ class FlowTurnTest {
 	private void useTheLimits(ConnectorLimits limits) {
 		counts = new ConnectorCounts(now::get);
 		flow.withTurns(alias -> Optional.ofNullable(connectors.get(alias))
-			.map(connector -> counts.of(ACME, connector).join(limits)));
+			.map(connector -> counts.of(ACME, connector).nextRequest(limits)));
 	}
 
 	private void addANode(String alias, String connector, Function<RequestTurn, NodeOutcome> node) {
@@ -327,12 +343,12 @@ class FlowTurnTest {
 
 	/// A request that stays in the sequence after the end of its run stops the connector until the end of the process.
 	private void assertALaterRunGetsItsTurn() {
-		assertEquals(Optional.of(Duration.ZERO), counts.of(ACME, TICKETS).join(null).takeTheTurn(),
+		assertEquals(Optional.of(Duration.ZERO), counts.of(ACME, TICKETS).nextRequest(null).takeTheTurn(),
 				"the turn of a later run without limits");
 	}
 
 	private void sendARequestOfAnotherRun() {
-		CountedRequest request = counts.of(ACME, TICKETS).join(null);
+		CountedRequest request = counts.of(ACME, TICKETS).nextRequest(null);
 		assertEquals(Optional.of(Duration.ZERO), request.takeTheTurn());
 		request.wentOut();
 		request.ended();
@@ -361,8 +377,9 @@ class FlowTurnTest {
 		});
 	}
 
+	/// The first call gets the turn, and the request counts from the second.
 	private static NodeOutcome send(RequestTurn turn, Runnable whileTheRequestIsOpen) {
-		if (turn.take() == Taken.RUN_ENDS) {
+		if (turn.take() == Taken.RUN_ENDS || turn.take() == Taken.RUN_ENDS) {
 			return new NodeOutcome.Stopped(null);
 		}
 		whileTheRequestIsOpen.run();
@@ -371,8 +388,23 @@ class FlowTurnTest {
 	}
 
 	private static NodeOutcome sendTwo(RequestTurn turn) {
+		return sendTwo(turn, () -> {
+		});
+	}
+
+	private static NodeOutcome sendTwo(RequestTurn turn, Runnable between) {
 		send(turn);
+		between.run();
 		return send(turn) instanceof NodeOutcome.Done done ? done : new NodeOutcome.Stopped(206);
+	}
+
+	private static void await(CountDownLatch latch) {
+		try {
+			assertTrue(latch.await(10, TimeUnit.SECONDS), "each node comes to this point");
+		}
+		catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+		}
 	}
 
 	private static ConnectorLimits pace(int requests, int seconds) {

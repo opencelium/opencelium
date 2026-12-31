@@ -1,6 +1,7 @@
 package io.opencelium.execution.testsupport.fixture;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.ThreadFactory;
@@ -9,8 +10,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
-
-import org.jspecify.annotations.Nullable;
 
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.workflow.OrderEntry;
@@ -39,6 +38,9 @@ public final class FlowFixture {
 
 	public static final String RUN = "r-81f2";
 
+	/** For a flow whose nodes take no turn of a connector. */
+	public static final ConnectorTurns NO_CONNECTORS = _ -> Optional.empty();
+
 	private static final long LONGEST_WAIT_SECONDS = 10;
 
 	private static final long LONGER_THAN_A_PAUSE_NANOS = TimeUnit.MILLISECONDS.toNanos(100);
@@ -58,7 +60,7 @@ public final class FlowFixture {
 
 	private final StopSign stop = new StopSign();
 
-	private @Nullable ConnectorTurns turns;
+	private ConnectorTurns turns = NO_CONNECTORS;
 
 	private FutureTask<FlowEnd> end;
 
@@ -126,8 +128,7 @@ public final class FlowFixture {
 	}
 
 	private Flow newFlow() {
-		return turns == null ? new Flow(RUN, nodes, conditions, loops, reports, this::newThread, stop)
-				: new Flow(RUN, nodes, conditions, loops, reports, this::newThread, stop, turns);
+		return new Flow(RUN, nodes, conditions, loops, reports, this::newThread, stop, turns);
 	}
 
 	private Thread newThread(Runnable work) {

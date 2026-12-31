@@ -54,7 +54,7 @@ The execution-data spec gives the values that a node reads in its round, and the
 | A failed request of a node without `continue` | The stop procedure fails the run. |
 | An incorrect node, or an error in a condition or in a script | The stop procedure fails the run, also when only 1 element is incorrect. |
 
-- In the stop procedure, no new round starts. An execution in the wait before a repeat ends, and it counts as failed (workflows-run-retry spec).
+- In the stop procedure, no new round starts. An execution in the wait before a repeat ends, and it counts as failed (workflows-run-retry spec). An execution in the wait for its connector ends too (connectors-limits spec).
 - An error in a round has the field `round`. It holds the number of the round of each LOOP around the node, from the outer LOOP to the inner LOOP, for example `[3, 1]`. An error in the list of an inner LOOP has only the numbers of the outer rounds.
 - The errors of the executions that continued have the order in which these executions ended, not the order of the list.
 
@@ -74,7 +74,7 @@ The execution-data spec gives the values that a node reads in its round, and the
 The names are assumptions (assumption). The run record has no entry for each round, because its size must not depend on the length of a list.
 
 - `rounds` of a LOOP node holds the number of its rounds and the number of the rounds that came to the end of `body`. The node does not have it until the engine knows the number of rounds (assumption).
-- `executions` of a node in a LOOP holds the number of its executions in each state. A node that waits for a free place before its first request, or that does not start, adds no execution. An execution in the wait before a repeat counts as running. A node without an execution does not have the field (assumption).
+- `executions` of a node in a LOOP holds the number of its executions in each state. A node that waits for its connector or for a free place before its first request, or that does not start, adds no execution. An execution in the wait before a repeat, or in a later wait for its connector, counts as running. A node without an execution does not have the field (assumption).
 - A LOOP in a LOOP has the 2 fields. Each of its executions has a state of the column "LOOP node", and `rounds` holds the sum of all executions (assumption).
 - `startedAt` of a node in a LOOP is the start of its first execution. `endedAt` is the end of its last one. The node does not have it while a LOOP around it is open (assumption).
 - A node in a LOOP has no `statusCode` and no `branch`, because each round can have another value. The error of a failed request holds its status code. The workflows-run-retry spec gives the field `repeats` of such a node, and the workflows-run-split spec gives the field `requests`.
@@ -147,9 +147,10 @@ The names are assumptions (assumption). The run record has no entry for each rou
 
 ## Out of scope
 - 1 request with many elements of a list, and the division of a list into more than 1 request (workflows-run-split spec). There, the rounds of a LOOP can be the source list of an element form.
-- Groups of rounds, and a pause between requests.
+- Groups of rounds, and a pause between 2 rounds.
+- The limits of the requests of a connector (connectors-limits spec).
 - The repeat of a failed request, for example after the status code 429 (workflows-run-retry spec).
-- A stop after many failed rounds, a limit for the number of rounds, and a limit for the requests to 1 external system.
+- A stop after many failed rounds, and a limit for the number of rounds.
 - A LOOP over an object. The function `entries` gives a list of its fields (workflows-expressions spec).
 - The state, the request and the response of each round (the run log), and the live view.
 - A run that continues after a restart.

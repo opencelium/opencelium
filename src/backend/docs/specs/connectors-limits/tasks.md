@@ -9,19 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** CLM-01, CLM-02. **Status:** done
 
 ## Task 2: feat(execution): wait at the limits of a connector
-- **Criteria:** CLM-04, CLM-05, CLM-09 for the wait at a limit
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts (the turn, the counts, the rules of the count, the job message), Test strategy, Risks, decisions 1, 2; engine document: 4, 5, 13; architecture: 3.3, decisions 3, 53, 72, 73, 76, 78
-- **Function:** The requests of all runs of a connector wait at its limits, and no request fails because of them. The PR corrects architecture section 3.3 (the flow, the authentication steps) and these specs: workflows-request, workflows-run, workflows-run-loop and workflows-run-split.
-- **Tests:** `ConnectorCountTest`, `ConnectorCountsTest`, `FlowTurnTest`, `NodeTurnTest`, `AuthenticationRunTurnTest`, `RunKeptValuesTest`, `RunIntakeTest`, `RunConnectorsTest` (unit); `RunLimitsOfAConnectorIntegrationTest`, `RunTurnOfAConnectorStopIntegrationTest` (full application)
-- **Hand test:**
-  1. Start a test server that shows the time and the number of the open requests.
-  2. Give the connector a `pace` of 10 requests in 1 second and `maxParallelRequests` 5.
-  3. Start 2 runs of a LOOP with 40 rounds and `concurrency` 20.
-  4. Set the `pace` to 1 request in 60 seconds, start a run, and stop it after request 1.
-  5. The server shows 5 open requests or less, and 10 in each second. The last run stops immediately.
-- **Size:** approximately 550 lines. The 2 limits use the same count and the same wait, so a split leaves a part without a caller.
-- **Depends on:** task 1. No task of the workflows-run-split feature is in work at the same time.
-- **Status:** in work
+- **Criteria:** CLM-04, CLM-05, CLM-09 for the wait at a limit. **Status:** done
 
 ## Task 3: feat(execution): stop a connector after a refusal
 - **Criteria:** CLM-06, CLM-07, CLM-09

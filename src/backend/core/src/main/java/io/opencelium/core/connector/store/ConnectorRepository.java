@@ -226,7 +226,7 @@ class ConnectorRepository implements MovableResources {
 		documents.forEachFields(ConnectorDocument.class, where(ConnectorDocument.ID).in(keys), action,
 				ConnectorDocument.TENANT_ID, ConnectorDocument.OWNER, ConnectorDocument.VALUES,
 				ConnectorDocument.ADDRESSES, ConnectorDocument.TIMEOUT_SECONDS, ConnectorDocument.TLS_CERTIFICATE_CHECK,
-				ConnectorDocument.PROXY);
+				ConnectorDocument.PROXY, ConnectorDocument.LIMITS);
 	}
 
 	/** Each access level matches, also {@code view}: the caller must examine the level. */

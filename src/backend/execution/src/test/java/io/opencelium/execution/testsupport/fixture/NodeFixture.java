@@ -40,6 +40,7 @@ import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.script.ScriptLimits;
 import io.opencelium.execution.script.ScriptRunner;
 import io.opencelium.execution.testsupport.fake.FakeRunValues;
+import io.opencelium.execution.testsupport.fake.FakeTurn;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
 import static io.opencelium.execution.testsupport.fixture.ElementFixture.noElementForm;
@@ -279,7 +280,7 @@ public final class NodeFixture {
 	/** Sends a filled node without a wait for a next try and without a reader of its requests. */
 	public static NodeResult send(NodeAction action, FilledNode node, RunKeptValues kept, NodeSecrets secrets,
 			RunStop stop) {
-		return action.send(node, kept, secrets, stop, _ -> false, (_, _, _, _) -> {
+		return action.send(node, kept, secrets, stop, _ -> false, new FakeTurn(stop), (_, _, _, _) -> {
 		});
 	}
 
@@ -319,8 +320,9 @@ public final class NodeFixture {
 	public static NodeResult sendWithRepeats(NodeAction action, NodeInput node, List<Integer> round, RunValues values,
 			RunKeptValues kept, NodeSecrets secrets, RunStop stop, RunWait wait) {
 		return switch (fill(action, node, round, values)) {
-			case FilledNode filled -> action.send(filled, kept, secrets, stop, wait, (_, _, _, _) -> {
-			});
+			case FilledNode filled -> action.send(filled, kept, secrets, stop, wait, new FakeTurn(stop),
+					(_, _, _, _) -> {
+					});
 			case IncorrectNode incorrect -> incorrect;
 		};
 	}
@@ -328,7 +330,10 @@ public final class NodeFixture {
 	public static NodeResult sendWithRepeats(NodeAction action, NodeInput node, RunValues values, RunKeptValues kept,
 			NodeSecrets secrets, RunWait wait, RequestResults results) {
 		return switch (fill(action, node, List.of(), values)) {
-			case FilledNode filled -> action.send(filled, kept, secrets, new RunStop(), wait, results);
+			case FilledNode filled -> {
+				RunStop stop = new RunStop();
+				yield action.send(filled, kept, secrets, stop, wait, new FakeTurn(stop), results);
+			}
 			case IncorrectNode incorrect -> incorrect;
 		};
 	}
@@ -343,7 +348,10 @@ public final class NodeFixture {
 	public static NodeResult sendElements(NodeAction action, NodeInput node, RunValues values, ElementValues elements,
 			RunScriptEngine engine, NodeSecrets secrets, RequestResults results) {
 		return switch (fill(action, node, List.of(), values, elements, engine)) {
-			case FilledNode filled -> action.send(filled, aRun(), secrets, new RunStop(), _ -> false, results);
+			case FilledNode filled -> {
+				RunStop stop = new RunStop();
+				yield action.send(filled, aRun(), secrets, stop, _ -> false, new FakeTurn(stop), results);
+			}
 			case IncorrectNode incorrect -> throw new AssertionError("The node has errors: " + incorrect.errors());
 		};
 	}

@@ -296,7 +296,7 @@ class RunConnectorsTest {
 	}
 
 	private RunConnectors aRunWith(Map<String, ConnectorData> connectors) {
-		return new RunConnectors(jobMessageWith(connectors), key, clock);
+		return aRunWith(new ConnectorCounts(), connectors);
 	}
 
 	private RunConnectors aRunWith(ConnectorCounts counts, Map<String, ConnectorData> connectors) {
@@ -317,7 +317,7 @@ class RunConnectorsTest {
 		ConnectorData connector = aConnector(SYSTEM).data();
 		return new ConnectorData(connector.config(), connector.authentication(), connector.publicValues(),
 				connector.acceptedAddresses(), connector.timeoutSeconds(), connector.tlsCertificateCheck(), proxy,
-				secrets);
+				connector.limits(), secrets);
 	}
 
 	private String itemOf(String connector, String item, String plaintext) {

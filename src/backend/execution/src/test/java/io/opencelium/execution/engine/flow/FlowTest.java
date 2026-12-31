@@ -24,6 +24,7 @@ import io.opencelium.execution.testsupport.fake.FakeLoops;
 import io.opencelium.execution.testsupport.fake.FakeNodes;
 import io.opencelium.execution.testsupport.fake.RecordedLog;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
+import io.opencelium.execution.testsupport.fixture.FlowFixture;
 
 import static io.opencelium.execution.testsupport.assertion.ReportedErrorAssertions.assertErrors;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -203,7 +204,7 @@ class FlowTest {
 
 	private static FlowEnd walk(List<OrderEntry> order, FakeNodes nodes, RecordedReports reports) {
 		return new Flow(RUN, nodes, new FakeConditions(), new FakeLoops(), reports, Thread.ofVirtual().factory(),
-				new StopSign())
+				new StopSign(), FlowFixture.NO_CONNECTORS)
 			.walk(order);
 	}
 

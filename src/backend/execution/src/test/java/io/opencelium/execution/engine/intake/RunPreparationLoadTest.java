@@ -105,7 +105,7 @@ class RunPreparationLoadTest {
 			.forEach(i -> config.add(new ConfigItem("item" + i, "public", null, null, null, null)));
 		return new ConnectorData(config, connector.authentication(), connector.publicValues(),
 				connector.acceptedAddresses(), connector.timeoutSeconds(), connector.tlsCertificateCheck(),
-				connector.proxy(), connector.secrets());
+				connector.proxy(), connector.limits(), connector.secrets());
 	}
 
 	/** @param header the value of a header of each node, with the placeholders of the items that the node needs */

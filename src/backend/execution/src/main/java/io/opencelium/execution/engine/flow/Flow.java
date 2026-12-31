@@ -49,11 +49,13 @@ public final class Flow {
 
 	private final StopSign stop;
 
+	private final ConnectorTurns turns;
+
 	/** Fair, so that no node waits until the end of all others. */
 	private final Semaphore openNodes = new Semaphore(MAX_OPEN_NODES, true);
 
 	public Flow(String run, NodeExecution nodes, ConditionCalculation conditions, LoopExecution loops,
-			RunReports reports, ThreadFactory threads, StopSign stop) {
+			RunReports reports, ThreadFactory threads, StopSign stop, ConnectorTurns turns) {
 		this.run = run;
 		this.nodes = nodes;
 		this.conditions = conditions;
@@ -61,11 +63,7 @@ public final class Flow {
 		this.reports = reports;
 		this.threads = threads;
 		this.stop = stop;
-	}
-
-	public Flow(String run, NodeExecution nodes, ConditionCalculation conditions, LoopExecution loops,
-			RunReports reports, ThreadFactory threads, StopSign stop, ConnectorTurns turns) {
-		throw new UnsupportedOperationException();
+		this.turns = turns;
 	}
 
 	public FlowEnd walk(List<OrderEntry> order) {
@@ -106,40 +104,54 @@ public final class Flow {
 	}
 
 	private boolean executeNode(String alias, CurrentRounds rounds) {
-		return inAPlace(place -> {
-			reports.nodeStarted(run, alias, rounds);
-			return switch (outcomeOf(alias, rounds, place)) {
-				case NodeOutcome.Done(Integer statusCode, int repeats, RequestCounts requests) -> {
-					reportTheEnd(alias, NodeEndState.DONE, statusCode, repeats, requests, rounds);
-					yield true;
-				}
-				case NodeOutcome.FailedAndContinues(Integer statusCode, List<ReportedError> errors, int repeats,
-						RequestCounts requests) -> {
-					failAndContinue(alias, statusCode, errors, repeats, requests, rounds);
-					yield true;
-				}
-				case NodeOutcome.Failed(Integer statusCode, List<ReportedError> errors, int repeats,
-						RequestCounts requests) -> {
-					fail(alias, statusCode, errors, repeats, requests, rounds);
-					yield false;
-				}
-				case NodeOutcome.Stopped(Integer statusCode, int repeats, RequestCounts requests) -> {
-					endWithoutAResult(alias, statusCode, repeats, requests, rounds);
-					yield false;
-				}
-			};
-		}, false);
+		NodePlace place = new NodePlace(openNodes, stop);
+		NodeTurn turn = new NodeTurn(() -> turns.nextRequestOf(alias), place, stop);
+		try {
+			// Before the place, because else the requests to 1 slow system would hold the places of the run.
+			if (!turn.takeBeforeTheStart()) {
+				// Only this look counts the node as prevented.
+				stop.preventsTheNextEntry();
+				return false;
+			}
+			return inAPlace(place, () -> executeInItsPlace(alias, rounds, place, turn), false);
+		}
+		finally {
+			turn.end();
+		}
+	}
+
+	private boolean executeInItsPlace(String alias, CurrentRounds rounds, NodePlace place, NodeTurn turn) {
+		reports.nodeStarted(run, alias, rounds);
+		return switch (outcomeOf(alias, rounds, place, turn)) {
+			case NodeOutcome.Done(Integer statusCode, int repeats, RequestCounts requests) -> {
+				reportTheEnd(alias, NodeEndState.DONE, statusCode, repeats, requests, rounds);
+				yield true;
+			}
+			case NodeOutcome.FailedAndContinues(Integer statusCode, List<ReportedError> errors, int repeats,
+					RequestCounts requests) -> {
+				failAndContinue(alias, statusCode, errors, repeats, requests, rounds);
+				yield true;
+			}
+			case NodeOutcome.Failed(Integer statusCode, List<ReportedError> errors, int repeats,
+					RequestCounts requests) -> {
+				fail(alias, statusCode, errors, repeats, requests, rounds);
+				yield false;
+			}
+			case NodeOutcome.Stopped(Integer statusCode, int repeats, RequestCounts requests) -> {
+				endWithoutAResult(alias, statusCode, repeats, requests, rounds);
+				yield false;
+			}
+		};
 	}
 
 	/**
 	 * Gives the place back before the entries in a block execute: an IF, a Parallel or a LOOP that holds a place during
 	 * its entries could wait for all time for the places of the nodes in them.
 	 */
-	private <T> T inAPlace(Function<NodePlace, T> node, T whenPrevented) {
-		NodePlace place = new NodePlace(openNodes, stop);
+	private <T> T inAPlace(NodePlace place, Supplier<T> node, T whenPrevented) {
 		place.take();
 		try {
-			return stop.preventsTheNextEntry() ? whenPrevented : node.apply(place);
+			return stop.preventsTheNextEntry() ? whenPrevented : node.get();
 		}
 		catch (RuntimeException | Error defect) {
 			// Before the release, so that the next node that gets the place sees the sign. The caller makes the error.
@@ -153,7 +165,8 @@ public final class Flow {
 
 	private boolean executeIf(OrderEntry.If decision, CurrentRounds rounds, Pauses pauses) {
 		Optional<List<OrderEntry>> branch = conditions.runsAScript(decision.alias())
-				? inAPlace(_ -> branchOf(decision, rounds), Optional.empty()) : branchOf(decision, rounds);
+				? inAPlace(new NodePlace(openNodes, stop), () -> branchOf(decision, rounds), Optional.empty())
+				: branchOf(decision, rounds);
 		return branch.isPresent() && execute(branch.get(), rounds, pauses);
 	}
 
@@ -217,7 +230,8 @@ public final class Flow {
 	private boolean executeLoop(OrderEntry.Loop loop, CurrentRounds around, Pauses pauses) {
 		String alias = loop.alias();
 		Optional<LoopStart.Rounds> rounds = loops.runsAScript(alias)
-				? inAPlace(_ -> roundsOf(alias, around), Optional.empty()) : roundsOf(alias, around);
+				? inAPlace(new NodePlace(openNodes, stop), () -> roundsOf(alias, around), Optional.empty())
+				: roundsOf(alias, around);
 		if (rounds.isEmpty()) {
 			return false;
 		}
@@ -301,8 +315,8 @@ public final class Flow {
 		reports.nodeEnded(new NodeEndReport(run, alias, state, statusCode, null, rounds, repeats, requests));
 	}
 
-	private NodeOutcome outcomeOf(String alias, CurrentRounds rounds, NodePlace place) {
-		return resultOf(alias, () -> nodes.execute(alias, rounds.numbers(), place::waitBeforeTheNextTry),
+	private NodeOutcome outcomeOf(String alias, CurrentRounds rounds, NodePlace place, NodeTurn turn) {
+		return resultOf(alias, () -> nodes.execute(alias, rounds.numbers(), place::waitBeforeTheNextTry, turn),
 				() -> new NodeOutcome.Stopped(null), error -> new NodeOutcome.Failed(null, List.of(error)));
 	}
 

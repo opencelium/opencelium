@@ -42,6 +42,7 @@ import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
 import io.opencelium.execution.testsupport.fake.MovedClock;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
 import io.opencelium.execution.testsupport.fixture.CalculationFixture;
+import io.opencelium.execution.testsupport.fixture.FlowFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.RunStartFixture;
 import io.opencelium.execution.testsupport.fixture.RunningCall;
@@ -157,15 +158,15 @@ class NodeRepeatStopTest {
 				RunStartFixture.aStart(Map.of("createCI_1", List.of())).withOrder(ORDER).build())) {
 			NodeExecution nodes = new RequestNodes(action, Map.of("createCI_1", aNodeWithARepeat(action)), Optional.empty(),
 					data, stop.ofTheRequests());
-			NodeExecution withoutTheFirstWait = (alias, rounds, wait) -> nodes.execute(alias, rounds, length -> {
+			NodeExecution withoutTheFirstWait = (alias, rounds, wait, turn) -> nodes.execute(alias, rounds, length -> {
 				if (waits.incrementAndGet() == 1) {
 					return true;
 				}
 				secondWait.countDown();
 				return wait.beforeTheNextTry(length);
-			});
+			}, turn);
 			RunningCall<FlowEnd> run = RunningCall.start(() -> new Flow(RUN, withoutTheFirstWait, new FakeConditions(),
-					new FakeLoops(), reports, Thread.ofVirtual().factory(), stop)
+					new FakeLoops(), reports, Thread.ofVirtual().factory(), stop, FlowFixture.NO_CONNECTORS)
 				.walk(ORDER));
 			assertTrue(secondWait.await(LONGEST_WAIT_SECONDS, TimeUnit.SECONDS), "the node comes to its second wait");
 			run.untilItWaits();

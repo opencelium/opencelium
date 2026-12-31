@@ -287,7 +287,7 @@ class RunPlanTest {
 						new ItemLifetime.FromResponse(InvokerPath.parse("body.$.expires_in"))), login.lifetimes()),
 				() -> assertEquals(List.of(InvokerPath.parse("body.$.expires_in")), login.lifetimePaths()),
 				() -> assertEquals(Set.of("fixedToken", "shortToken"), plan.lifetimeItems()),
-				() -> assertEquals(Map.of(), plan.last().lifetimes()));
+				() -> assertEquals(Map.of(), plan.requests().getLast().lifetimes()));
 	}
 
 	@Test

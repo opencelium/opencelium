@@ -46,6 +46,7 @@ import io.opencelium.execution.request.RequestLimits;
 import io.opencelium.execution.request.RequestOutcome.Reason;
 import io.opencelium.execution.request.RequestProxy;
 import io.opencelium.execution.request.StepItemValues;
+import io.opencelium.execution.testsupport.fake.FakeTurn;
 import io.opencelium.execution.testsupport.fake.TestProxy;
 import io.opencelium.execution.testsupport.fake.TestProxy.ProxyRequest;
 
@@ -959,7 +960,9 @@ class AuthenticationRunTest {
 
 	private RunEnd<Integer> tryOf(PageRequest request, PageStepValues shared) {
 		List<Operation> steps = List.of(login());
-		return run.run(request, connector().with(configOf(steps), steps), KeptValues.none(), shared, new RunStop());
+		RunStop stop = new RunStop();
+		return run.run(request, connector().with(configOf(steps), steps), KeptValues.none(), shared, stop,
+				new FakeTurn(stop));
 	}
 
 	private static int lastRequestOf(RunEnd<Integer> end) {

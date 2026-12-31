@@ -60,6 +60,14 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 	static final String LIMITS = "limits";
 
+	private static final String MAX_PARALLEL_REQUESTS = "maxParallelRequests";
+
+	private static final String PACE = "pace";
+
+	private static final String PACE_REQUESTS = "requests";
+
+	private static final String PACE_SECONDS = "seconds";
+
 	static final String VALUES = "values";
 
 	static final String GLOBAL_VARIABLES = "globalVariables";
@@ -110,6 +118,17 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 	 */
 	boolean credentialsControlledBy(String userId) {
 		return userId.equals(owner) && !Boolean.TRUE.equals(moveMark);
+	}
+
+	/** The names in the stored limits are the component names of {@link ConnectorLimits}. */
+	static @Nullable ConnectorLimits limitsOf(org.bson.Document fields) {
+		org.bson.Document limits = fields.get(LIMITS, org.bson.Document.class);
+		if (limits == null) {
+			return null;
+		}
+		org.bson.Document pace = limits.get(PACE, org.bson.Document.class);
+		return new ConnectorLimits(limits.getInteger(MAX_PARALLEL_REQUESTS), pace == null ? null
+				: new ConnectorLimits.Pace(pace.getInteger(PACE_REQUESTS), pace.getInteger(PACE_SECONDS)));
 	}
 
 	static String nameKeyOf(String name) {

@@ -3,6 +3,7 @@ package io.opencelium.execution.engine.intake;
 import java.util.List;
 import java.util.Map;
 
+import io.opencelium.execution.authentication.RequestTurn;
 import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.engine.flow.NodeExecution;
@@ -26,7 +27,7 @@ final class ScriptNodes implements NodeExecution {
 	}
 
 	@Override
-	public NodeOutcome execute(String alias, List<Integer> rounds, RunWait wait) {
+	public NodeOutcome execute(String alias, List<Integer> rounds, RunWait wait, RequestTurn turn) {
 		ReadyScript node = nodes.get(alias);
 		return stop
 			.resultBeforeTheStop(() -> node.action().execute(node.prepared(), rounds, data.viewOf(alias, rounds)))

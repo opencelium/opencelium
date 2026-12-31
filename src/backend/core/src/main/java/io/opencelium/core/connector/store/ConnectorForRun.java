@@ -21,12 +21,6 @@ public record ConnectorForRun(String key, String owner, int timeoutSeconds, bool
 		secrets = Collections.unmodifiableMap(new HashMap<>(secrets));
 	}
 
-	public ConnectorForRun(String key, String owner, int timeoutSeconds, boolean tlsCertificateCheck,
-			StoredValues values, List<String> addresses, ConnectorProxy proxy, Map<String, SecretReference> secrets,
-			SecretReference proxyPassword) {
-		this(key, owner, timeoutSeconds, tlsCertificateCheck, values, addresses, proxy, secrets, proxyPassword, null);
-	}
-
 	/** Without the values, the addresses and the proxy: a log line can show this text. */
 	@Override
 	public String toString() {

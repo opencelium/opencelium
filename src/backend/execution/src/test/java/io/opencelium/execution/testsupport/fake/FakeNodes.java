@@ -87,14 +87,13 @@ public final class FakeNodes implements NodeExecution {
 	@Override
 	public NodeOutcome execute(String alias, List<Integer> rounds, RunWait wait, RequestTurn turn) {
 		if (!outcomesWithTurns.containsKey(alias)) {
-			return execute(alias, rounds, wait);
+			return executeWithoutTurns(alias, rounds, wait);
 		}
 		keepTheStepsBefore(keyOf(alias, rounds));
 		return outcomesWithTurns.get(alias).apply(wait, turn);
 	}
 
-	@Override
-	public NodeOutcome execute(String alias, List<Integer> rounds, RunWait wait) {
+	private NodeOutcome executeWithoutTurns(String alias, List<Integer> rounds, RunWait wait) {
 		String key = keyOf(alias, rounds);
 		keepTheStepsBefore(key);
 		Function<RunWait, NodeOutcome> ofEachRound = outcomes.getOrDefault(alias, _ -> new NodeOutcome.Done(200));

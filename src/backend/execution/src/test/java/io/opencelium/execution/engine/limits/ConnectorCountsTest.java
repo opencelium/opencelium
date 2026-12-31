@@ -35,10 +35,10 @@ class ConnectorCountsTest {
 		ConnectorCounts counts = new ConnectorCounts(now::get);
 		CountedRequest open = sent(counts, ACME, TICKETS);
 
-		assertEquals(Optional.empty(), counts.of(ACME, TICKETS).join(ONLY_1).takeTheTurn(), "the same connector");
-		assertEquals(ITS_TURN, counts.of(GLOBEX, TICKETS).join(ONLY_1).takeTheTurn(),
+		assertEquals(Optional.empty(), counts.of(ACME, TICKETS).nextRequest(ONLY_1).takeTheTurn(), "the same connector");
+		assertEquals(ITS_TURN, counts.of(GLOBEX, TICKETS).nextRequest(ONLY_1).takeTheTurn(),
 				"a connector of another tenant with the same connector key");
-		assertEquals(ITS_TURN, counts.of(ACME, "8b20d4").join(ONLY_1).takeTheTurn(), "another connector");
+		assertEquals(ITS_TURN, counts.of(ACME, "8b20d4").nextRequest(ONLY_1).takeTheTurn(), "another connector");
 		open.ended();
 	}
 
@@ -76,7 +76,7 @@ class ConnectorCountsTest {
 
 		pass(Duration.ofMinutes(61));
 		counts.removeTheOldCounts();
-		CountedRequest next = counts.of(ACME, TICKETS).join(ONLY_1);
+		CountedRequest next = counts.of(ACME, TICKETS).nextRequest(ONLY_1);
 
 		assertEquals(Optional.empty(), next.takeTheTurn(), "during the open request");
 		open.ended();
@@ -92,7 +92,7 @@ class ConnectorCountsTest {
 		ConnectorCounts counts = new ConnectorCounts(now::get);
 		sent(counts, ACME, TICKETS).ended();
 		ConnectorCount count = counts.of(ACME, TICKETS);
-		CountedRequest second = count.join(new ConnectorLimits(null, new Pace(requestsInAnHour, 3_600)));
+		CountedRequest second = count.nextRequest(new ConnectorLimits(null, new Pace(requestsInAnHour, 3_600)));
 		assertEquals(Optional.of(untilItsTurn), second.takeTheTurn());
 
 		pass(Duration.ofMinutes(61));
@@ -109,7 +109,7 @@ class ConnectorCountsTest {
 	}
 
 	private static CountedRequest sent(ConnectorCounts counts, TenantId tenant, String connector) {
-		CountedRequest request = counts.of(tenant, connector).join(ONLY_1);
+		CountedRequest request = counts.of(tenant, connector).nextRequest(ONLY_1);
 		assertEquals(ITS_TURN, request.takeTheTurn());
 		request.wentOut();
 		return request;
