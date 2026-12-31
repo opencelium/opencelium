@@ -26,7 +26,10 @@ record WorkflowTemplateResponse(@Schema(description = "The template key.") Strin
 		List<String> globalVariables,
 		@Schema(description = "The nodes, their order and the layout. A node with a connector names the place of the"
 				+ " connector.", implementation = WorkflowForm.DraftForm.class) Map<String, Object> draft,
-		@Schema(description = "The warnings of the workflow template.") List<CheckResponse.Entry> warnings) {
+		@Schema(description = "A warning possible-credential for each header, query parameter, field of a body and input"
+				+ " of a script, and for each field in their values, that has the name of a credential and a typed value. A"
+				+ " typed value counts only for the nearest such name above it. A query in the url gives 1 warning for the"
+				+ " field url.") List<CheckResponse.Entry> warnings) {
 
 	static ResponseEntity<WorkflowTemplateResponse> of(HttpStatus status, TemplateView template) {
 		Map<String, Place> places = new LinkedHashMap<>();
@@ -34,7 +37,7 @@ record WorkflowTemplateResponse(@Schema(description = "The template key.") Strin
 		return ResponseEntity.status(status)
 			.eTag("\"" + template.revision() + "\"")
 			.body(new WorkflowTemplateResponse(template.key(), template.name(), template.description(),
-					template.owner(), places, template.globalVariables(), template.content().draft(), List.of()));
+					template.owner(), places, template.globalVariables(), template.content().draft(), template.warnings()));
 	}
 
 	/// Without a value of the workflow template: Spring writes the body of a response to the log.

@@ -125,6 +125,27 @@ class WorkflowTemplateLogTest {
 		assertThat(output.getAll()).as("the log").doesNotContain(marker);
 	}
 
+	@Test
+	void downloadsShowNoValueOfANodeInTheLogWhenCoreGivesAndRefusesATemplateFile(CapturedOutput output) {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String workflow = makeAWorkflowWithTheMarker(owner);
+		String template = WorkflowTemplateRequests.keyOf(make(owner, "Tickets to CMDB", workflow));
+
+		MvcTestResult file = WorkflowTemplateRequests.downloadFile(mvc, owner.sessionJwt(), template);
+		MvcTestResult direct = downloadDirectly(owner, workflow, true);
+		MvcTestResult withAWarning = downloadDirectly(owner, workflow, false);
+		StoredWorkflows.setField(mongo, workflow, "nodes.request_1.colour", marker);
+		MvcTestResult withAnError = downloadDirectly(owner, workflow, true);
+
+		assertThat(file).as("the file of the workflow template").hasStatusOk().bodyText().contains(marker);
+		assertThat(direct).as("the file of the workflow").hasStatusOk().bodyText().contains(marker);
+		LoginRequests.assertProblem(withAWarning, HttpStatus.BAD_REQUEST, "possible-credential");
+		assertThat(withAWarning).bodyText().as("the refusal of the typed value").doesNotContain(marker);
+		LoginRequests.assertProblem(withAnError, HttpStatus.BAD_REQUEST, "invalid-workflow-template");
+		assertThat(withAnError).bodyText().as("the refusal of the content").doesNotContain(marker);
+		assertThat(output.getAll()).as("the log").doesNotContain(marker);
+	}
+
 	/// The exception of the database holds the refused name, which is also a value of the node.
 	@Test
 	void makeShowsNoValueInTheResponseAndInTheLogWhenTheDatabaseRefusesTheWorkflowTemplate(CapturedOutput output) {
@@ -189,6 +210,13 @@ class WorkflowTemplateLogTest {
 	private MvcTestResult make(LoggedInUser sender, String name, String workflow) {
 		return WorkflowTemplateRequests.make(mvc, sender.sessionJwt(),
 				WorkflowTemplateRequests.body(name, workflow).toString());
+	}
+
+	private MvcTestResult downloadDirectly(LoggedInUser sender, String workflow, boolean acceptWarnings) {
+		return WorkflowTemplateRequests.downloadDirectly(mvc, sender.sessionJwt(),
+				WorkflowTemplateRequests.body("Tickets to CMDB", workflow)
+					.put("acceptWarnings", acceptWarnings)
+					.toString());
 	}
 
 	private MvcTestResult use(LoggedInUser sender, String template, String name) {

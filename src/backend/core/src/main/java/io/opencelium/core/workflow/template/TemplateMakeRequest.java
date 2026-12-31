@@ -17,7 +17,7 @@ record TemplateMakeRequest(String name, @Nullable String description, String wor
 		placeNames = Collections.unmodifiableMap(new LinkedHashMap<>(placeNames));
 	}
 
-	/// Only for a body without an error of [TemplateBodyRules#examine].
+	/// Only for a body without an error of [TemplateBodyRules#examine] or [TemplateBodyRules#examineDownload].
 	static TemplateMakeRequest of(WorkflowBody body) {
 		Map<String, Object> fields = body.fields();
 		Map<String, String> placeNames = new LinkedHashMap<>();

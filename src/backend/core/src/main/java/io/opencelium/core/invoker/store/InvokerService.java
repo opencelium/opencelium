@@ -31,6 +31,7 @@ import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.authz.StoredAclMapping;
+import io.opencelium.core.config.DownloadFileNames;
 import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.icon.SubjectIconService;
 import io.opencelium.core.invoker.check.InvokerCheckService;
@@ -378,9 +379,10 @@ public final class InvokerService implements SharedResource {
 	private InvokerDownload filesOf(UserPrincipal reader, List<InvokerIdentity> identities) {
 		if (identities.size() == 1) {
 			InvokerIdentity identity = identities.get(0);
-			return new InvokerDownload.Single(fileOf(reader, identity, DownloadFileNames.fileName(identity.name())));
+			String fileName = DownloadFileNames.fileName(identity.name(), DownloadFile.EXTENSION);
+			return new InvokerDownload.Single(fileOf(reader, identity, fileName));
 		}
-		List<String> fileNames = DownloadFileNames.fileNames(identities.stream().map(InvokerIdentity::name).toList());
+		List<String> fileNames = ZipFileNames.fileNames(identities.stream().map(InvokerIdentity::name).toList());
 		return new InvokerDownload.Many(() -> new Iterator<>() {
 
 			private int position;

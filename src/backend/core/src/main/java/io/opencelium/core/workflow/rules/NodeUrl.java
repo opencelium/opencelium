@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiPredicate;
+import java.util.function.Supplier;
 
 import io.opencelium.common.invoker.PlaceholderText;
 import io.opencelium.execution.request.RequestUrl;
@@ -80,22 +82,36 @@ final class NodeUrl {
 	}
 
 	List<String> queryNames() {
+		List<String> names = new ArrayList<>();
+		anyQueryParameter((name, _) -> {
+			names.add(name);
+			return false;
+		});
+		return names;
+	}
+
+	/**
+	 * The text of a value is made only when the test asks for it, so a URL with very many parameters needs no memory for
+	 * their values.
+	 */
+	boolean anyQueryParameter(BiPredicate<String, Supplier<String>> test) {
 		int fragment = outline.indexOf(FRAGMENT_START);
 		int end = fragment < 0 ? outline.length() : fragment;
 		int query = outline.indexOf(QUERY_START, 0, end);
-		List<String> names = new ArrayList<>();
 		int from = query < 0 ? end : query + 1;
 		while (from < end) {
 			int separator = outline.indexOf(PARAMETER_END, from, end);
 			int endOfParameter = separator < 0 ? end : separator;
 			int equals = outline.indexOf(EQUALS, from, endOfParameter);
 			int endOfName = equals < 0 ? endOfParameter : equals;
-			if (endOfName > from) {
-				names.add(PlaceholderText.withoutEscapes(text.substring(from, endOfName)));
+			int startOfValue = equals < 0 ? endOfParameter : equals + 1;
+			if (endOfName > from && test.test(PlaceholderText.withoutEscapes(text.substring(from, endOfName)),
+					() -> text.substring(startOfValue, endOfParameter))) {
+				return true;
 			}
 			from = endOfParameter + 1;
 		}
-		return names;
+		return false;
 	}
 
 	private int endOfSlashes(int from) {

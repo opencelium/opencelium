@@ -1,22 +1,9 @@
 package io.opencelium.core.workflow.template;
 
-import io.opencelium.core.workflow.shared.CheckResponse;
-
-sealed interface TemplateMakeResult {
+sealed interface TemplateMakeResult
+		permits TemplateMakeResult.Made, TemplateMakeResult.NameInUse, TemplateRefusal {
 
 	record Made(TemplateView template) implements TemplateMakeResult {
-
-	}
-
-	record Invalid(CheckResponse check) implements TemplateMakeResult {
-
-	}
-
-	record WorkflowNotFound() implements TemplateMakeResult {
-
-	}
-
-	record TooLarge() implements TemplateMakeResult {
 
 	}
 

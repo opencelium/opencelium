@@ -85,10 +85,12 @@ A template file has no place for a warning. Thus a direct download with a `possi
 
 A refused request gets 400 with the error form of the workflows spec, and core keeps nothing.
 
-**The warning for a typed credential.** A workflow template goes to other persons, so a typed credential must not go with it. Core cannot know if a text is a credential. Thus core gives the warning `possible-credential` and keeps the workflow template. Only the direct download has another rule. The warning applies to a header, a query parameter and a field of a body, also in the query of `url`, in these conditions:
+**The warning for a typed credential.** A workflow template goes to other persons, so a typed credential must not go with it. Core cannot know if a text is a credential. Thus core gives the warning `possible-credential` and keeps the workflow template. Only the direct download has another rule. The warning applies to a header, a query parameter, a field of a body and an input of a script. It also applies to each field in their values, and to the query of `url`. These are the conditions:
 
-1. Its name contains 1 of these words: `password`, `passwd`, `pwd`, `passphrase`, `secret`, `token`, `credential`, `apikey`, `accesskey`, `privatekey`, `subscriptionkey`. Upper case, `-`, `_`, `.` and spaces do not count.
-2. Its value is a number, or a text with 1 character or more. The text has no reference and no placeholder.
+1. Its name contains 1 of these words: `password`, `passwd`, `pwd`, `passphrase`, `secret`, `token`, `credential`, `apikey`, `accesskey`, `privatekey`, `subscriptionkey`, `authorization`. Upper case, `-`, `_`, `.` and spaces do not count.
+2. Its value is typed, or it is an object or a list that holds a typed value at any depth. A typed value is a number, or a text with 1 character or more. The text has no reference and no placeholder.
+
+A typed value counts only for the nearest name above it that agrees with condition 1, for example only for `password` in `{"credentials": {"password": "abc"}}`. An expression and a script are no typed values. A value in an input of a script counts only for a name in the inputs of that script. In such an input, a placeholder is only text (workflows-scripts spec).
 
 The make, the upload, the change and the read give the warnings, each with the `alias` and the `path` of the field. They give no other warning, because the use gives the warnings of a save.
 
@@ -121,7 +123,7 @@ The make, the upload, the change and the read give the warnings, each with the `
 
 **Accepted risks.**
 
-- The warning examines only names. A credential in a field with another name, in a path or in the code of a script gives no warning.
+- The warning examines only names. A credential in a field with another name, in a path, in an expression or in the code of a script gives no warning. A name inside a text, for example `"password=abc"`, also gives none.
 - Core does not examine `layout`. A connector key or a credential that the frontend puts there goes into the workflow template without a warning.
 - A sender can ignore the warning. The credential is then in the template file.
 - A node of a workflow template from another person can send the data of a connector to an address of that person. The use starts no run, so the sender can examine the nodes first.
@@ -142,7 +144,7 @@ The make, the upload, the change and the read give the warnings, each with the `
   2. Without access to the workflow, or with an unknown workflow key, it gets 404.
   3. Without a role, it gets 403.
 - **WFT-03** Given a typed value in the header `X-Api-Key`, when core makes the workflow template, then a warning must name it.
-  1. A value with a reference gives no warning.
+  1. A typed script input gives one. A reference gives none.
   2. No message and no application log line has the value.
   3. A direct download gets 400 without `acceptWarnings`.
 
