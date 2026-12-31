@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.util.List;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import tools.jackson.core.type.TypeReference;
@@ -26,10 +27,15 @@ public final class BodyReader {
 	}
 
 	public static BodyResult readRequest(String contentType, Long contentLength, InputStream body) throws IOException {
+		return readRequest(contentType, contentLength, body, WorkflowBody.MAX_BYTES);
+	}
+
+	public static BodyResult readRequest(@Nullable String contentType, @Nullable Long contentLength, InputStream body,
+			int maxBytes) throws IOException {
 		if (!hasMediaType(MediaType.APPLICATION_JSON, contentType)) {
 			return new BodyResult.Refused(WorkflowError.UNSUPPORTED_MEDIA_TYPE);
 		}
-		Optional<byte[]> json = readToTheLimit(contentLength, body);
+		Optional<byte[]> json = readToTheLimit(contentLength, body, maxBytes);
 		if (json.isEmpty()) {
 			return new BodyResult.Refused(WorkflowError.BODY_TOO_LARGE);
 		}
@@ -42,7 +48,7 @@ public final class BodyReader {
 		if (!hasMediaType(JSON_PATCH_TYPE, contentType)) {
 			return new PatchBodyResult.Refused(WorkflowError.UNSUPPORTED_MEDIA_TYPE);
 		}
-		Optional<byte[]> json = readToTheLimit(contentLength, body);
+		Optional<byte[]> json = readToTheLimit(contentLength, body, WorkflowBody.MAX_BYTES);
 		if (json.isEmpty()) {
 			return new PatchBodyResult.Refused(WorkflowError.BODY_TOO_LARGE);
 		}
@@ -50,15 +56,16 @@ public final class BodyReader {
 			.orElseGet(() -> new PatchBodyResult.Refused(WorkflowError.INVALID_PATCH_BODY));
 	}
 
-	private static Optional<byte[]> readToTheLimit(Long contentLength, InputStream body) throws IOException {
-		if (contentLength != null && contentLength > WorkflowBody.MAX_BYTES) {
+	private static Optional<byte[]> readToTheLimit(@Nullable Long contentLength, InputStream body, int maxBytes)
+			throws IOException {
+		if (contentLength != null && contentLength > maxBytes) {
 			return Optional.empty();
 		}
-		byte[] bytes = body.readNBytes(WorkflowBody.MAX_BYTES + 1);
-		return bytes.length > WorkflowBody.MAX_BYTES ? Optional.empty() : Optional.of(bytes);
+		byte[] bytes = body.readNBytes(maxBytes + 1);
+		return bytes.length > maxBytes ? Optional.empty() : Optional.of(bytes);
 	}
 
-	private static boolean hasMediaType(MediaType expected, String contentType) {
+	private static boolean hasMediaType(MediaType expected, @Nullable String contentType) {
 		try {
 			return contentType != null && expected.equalsTypeAndSubtype(MediaType.parseMediaType(contentType));
 		}

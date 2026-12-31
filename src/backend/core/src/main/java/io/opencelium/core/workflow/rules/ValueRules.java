@@ -16,6 +16,17 @@ final class ValueRules {
 		text(value, errors);
 	}
 
+	static BiConsumer<JsonPart, Findings> nameWithin(int minLength, int maxLength) {
+		return (value, errors) -> text(value, errors).ifPresent(text -> {
+			if (length(text) < minLength || length(text) > maxLength) {
+				errors.add(value, CheckCode.OUTSIDE_LIMITS);
+			}
+			else if (text.codePoints().anyMatch(Character::isISOControl)) {
+				errors.add(value, CheckCode.CONTROL_CHARACTER);
+			}
+		});
+	}
+
 	static BiConsumer<JsonPart, Findings> textOfAtMost(int maxLength) {
 		return (value, errors) -> text(value, errors).filter(text -> length(text) > maxLength)
 			.ifPresent(_ -> errors.add(value, CheckCode.OUTSIDE_LIMITS));

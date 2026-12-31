@@ -18,7 +18,7 @@ public final class TemplateBodyRules {
 
 	public static final String ACCEPT_WARNINGS = "acceptWarnings";
 
-	private static final FieldTable NAMES = FieldTable.of(necessary(WorkflowRules.NAME, WorkflowRules::name),
+	static final FieldTable NAMES = FieldTable.of(necessary(WorkflowRules.NAME, WorkflowRules::name),
 			optional(WorkflowRules.DESCRIPTION, WorkflowRules::description));
 
 	private static final FieldTable FIELDS = NAMES.with(necessary(WORKFLOW, ValueRules::anyText),

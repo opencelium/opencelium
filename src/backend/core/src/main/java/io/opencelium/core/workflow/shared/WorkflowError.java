@@ -11,9 +11,9 @@ import org.springframework.http.ResponseEntity;
 public enum WorkflowError {
 
 	BODY_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "body-too-large",
-			"The body and the JSON text of the workflow must each have at most " + WorkflowBody.MAX_BYTES + " bytes, the"
-					+ " template file of a workflow template must not be larger than its limit, and a workflow and a"
-					+ " workflow template must not be too large for the database."),
+			"The body and the JSON text of the workflow must each have at most " + WorkflowBody.MAX_BYTES + " bytes. A"
+					+ " template file, also as the body of its upload, has its own limit. A workflow and a workflow template"
+					+ " must not be too large for the database."),
 
 	INVALID_WORKFLOW_BODY(HttpStatus.BAD_REQUEST, "invalid-workflow-body",
 			"The body for a workflow or a workflow template must be exactly 1 JSON object that core can read, and no"
@@ -36,6 +36,9 @@ public enum WorkflowError {
 
 	INVALID_WORKFLOW_TEMPLATE(HttpStatus.BAD_REQUEST, "invalid-workflow-template",
 			"The workflow template has an error. The field errors names each error, and the field warnings each warning."),
+
+	UNKNOWN_TEMPLATE_FORMAT(HttpStatus.BAD_REQUEST, "unknown-template-format",
+			"The template file has no field format, or core does not know its value."),
 
 	POSSIBLE_CREDENTIAL(HttpStatus.BAD_REQUEST, "possible-credential",
 			"A value can be a typed credential, and a template file has no place for a warning. The field warnings names"
@@ -84,9 +87,9 @@ public enum WorkflowError {
 			"The read of the workflow or of the workflow template failed.");
 
 	public static final String BUSY_TEXT = "workflows-busy: core handles only 1 workflow request at a time for each"
-			+ " OpenCelium user: a list, a read, a check, a make, a change or a download, also for a workflow template."
-			+ " This request waited 5 seconds for the end of another one, or too many requests of the user wait already."
-			+ " Core keeps nothing. Try again later.";
+			+ " OpenCelium user: a list, a read, a check, a make, an upload, a change or a download, also for a workflow"
+			+ " template. This request waited 5 seconds for the end of another one, or too many requests of the user wait"
+			+ " already. Core keeps nothing. Try again later.";
 
 	public static final String READER_REFUSAL_TEXT = "an object in it has the same key 2 times, or it is above a limit of"
 			+ " the JSON reader: 500 levels, a key of " + WorkflowBody.MAX_KEY_BYTES + " bytes in UTF-8, a number of 1,000"

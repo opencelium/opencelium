@@ -199,6 +199,8 @@ public enum CheckCode {
 
 	PLACE_WITHOUT_CONNECTOR("place-without-connector", "The body gives no connector for this place."),
 
+	PLACE_WITHOUT_NODE("place-without-node", "No node of the draft names this place."),
+
 	POSSIBLE_CREDENTIAL(WorkflowError.POSSIBLE_CREDENTIAL.code(), "The name of the field, of the input of a script, or of"
 			+ " a parameter in the query of the URL, is a name of a credential, and its value is typed or holds a typed"
 			+ " value. A template file can go to other persons. A reference to a global variable keeps the value out of it."

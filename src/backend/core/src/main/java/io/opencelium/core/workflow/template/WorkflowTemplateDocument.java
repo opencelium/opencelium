@@ -38,6 +38,14 @@ record WorkflowTemplateDocument(@Id String id, String tenantId, String owner, St
 		acl = acl == null ? List.of() : List.copyOf(acl);
 	}
 
+	/// The fields next to the draft that can be large, in their stored form, for the size of the document.
+	static org.bson.Document fieldsNextToTheDraft(List<StoredPlace> places, List<String> globalVariables) {
+		List<org.bson.Document> storedPlaces = places.stream()
+			.map(place -> new org.bson.Document("name", place.name()).append("invoker", place.invoker()))
+			.toList();
+		return new org.bson.Document("places", storedPlaces).append(StoredDraft.GLOBAL_VARIABLES, globalVariables);
+	}
+
 	AccessRule rule() {
 		return StoredAclMapping.toRule(owner, acl);
 	}

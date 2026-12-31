@@ -62,15 +62,14 @@ public record StoredDraft(Document nodes, List<Document> order, @Nullable Docume
 	 * list of small numbers has many times the size of its JSON text.
 	 */
 	public boolean fitsIntoADocument(List<String> globalVariables) {
-		Document parts = new Document(NODES, nodes).append(ORDER, order)
-			.append(LAYOUT, layout)
-			.append(GLOBAL_VARIABLES, globalVariables);
-		int bytes = new RawBsonDocument(parts, new DocumentCodec()).getByteLength();
-		return bytes <= MAX_DOCUMENT_BYTES - BYTES_OF_THE_OTHER_FIELDS;
+		return fitsIntoADocument(new Document(GLOBAL_VARIABLES, globalVariables));
 	}
 
 	public boolean fitsIntoADocument(Document fieldsNextToTheDraft) {
-		throw new UnsupportedOperationException();
+		Document parts = new Document(NODES, nodes).append(ORDER, order).append(LAYOUT, layout);
+		parts.putAll(fieldsNextToTheDraft);
+		int bytes = new RawBsonDocument(parts, new DocumentCodec()).getByteLength();
+		return bytes <= MAX_DOCUMENT_BYTES - BYTES_OF_THE_OTHER_FIELDS;
 	}
 
 	/**

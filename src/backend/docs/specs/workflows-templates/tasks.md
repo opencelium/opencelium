@@ -15,19 +15,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WFT-03, WFT-06 for the 2 downloads. **Status:** done
 
 ## Task 4: feat(core): upload a template file
-- **Criteria:** WFT-06, WFT-07
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts (the endpoints, the error codes, the content, the settings), Test strategy (the size, the logs), Risks, decisions 2, 3; architecture: 3.4, 6.3, decisions 13, 55, 61
-- **Function:** An OpenCelium user uploads a template file of another person or installation and gets an own workflow template. The response names all errors of an incorrect file.
-- **Tests:** `TemplateFileTest`, `TemplateFileRulesTest`, `StoredDraftTest` (unit); `WorkflowTemplateUploadIntegrationTest`, `WorkflowTemplateUploadRefusalIntegrationTest`, `WorkflowTemplateLogTest` (full application)
-- **Hand test:**
-  1. Download a template file as OpenCelium user A.
-  2. Upload it as OpenCelium user B, and use the new workflow template with a connector of B.
-  3. Add a place without a node and a reference to an unknown node, and upload the file.
-  4. Write the number 2 into `format`, and upload the file.
-  5. Step 2 gives a workflow. Step 3 names the 2 errors. Step 4 gives `unknown-template-format`.
-- **Size:** approximately 250 lines
-- **Depends on:** tasks 2, 3
-- **Status:** in work
+- **Criteria:** WFT-06, WFT-07. **Status:** done
 
 ## Task 5: feat(core): list, change and delete workflow templates
 - **Criteria:** WFT-08, WFT-09
