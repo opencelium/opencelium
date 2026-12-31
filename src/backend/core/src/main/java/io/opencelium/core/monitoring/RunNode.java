@@ -12,12 +12,17 @@ import io.opencelium.common.transport.IfBranch;
  * process, only this gives the end of the node. No response shows it before the end of the LOOP.
  */
 public record RunNode(NodeState state, Instant startedAt, Instant endedAt, Integer statusCode, IfBranch branch,
-		@Nullable NodeExecutions executions, @Nullable LoopRounds rounds, long repeats) {
+		@Nullable NodeExecutions executions, @Nullable LoopRounds rounds, long repeats, @Nullable NodeRequests requests) {
 
 	static final RunNode NOT_STARTED = new RunNode(NodeState.NOT_STARTED, null, null, null, null);
 
 	public RunNode {
 		Objects.requireNonNull(state, "state");
+	}
+
+	public RunNode(NodeState state, Instant startedAt, Instant endedAt, Integer statusCode, IfBranch branch,
+			@Nullable NodeExecutions executions, @Nullable LoopRounds rounds, long repeats) {
+		this(state, startedAt, endedAt, statusCode, branch, executions, rounds, repeats, null);
 	}
 
 	public RunNode(NodeState state, Instant startedAt, Instant endedAt, Integer statusCode, IfBranch branch,

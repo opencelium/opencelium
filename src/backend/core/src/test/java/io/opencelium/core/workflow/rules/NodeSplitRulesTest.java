@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -34,6 +35,10 @@ class NodeSplitRulesTest {
 			request   | { "list": "$.tickets" }
 			request   | { "list": "$.tickets", "maxItems": 1, "whenEmpty": "send" }
 			request   | { "list": "$.tickets", "maxItems": 100000 }
+			operation | { "list": "$.tickets", "maxBytes": 1000 }
+			operation | { "list": "$.tickets", "maxBytes": 100000000, "onError": "stop" }
+			request   | { "list": "$.tickets", "maxBytes": 1000, "onError": "continue" }
+			request   | { "list": "$.tickets", "maxItems": 100, "maxBytes": 100000000, "onError": "stop", "whenEmpty": "skip" }
 			""")
 	void examineGivesNoErrorWhenANodeWithARequestHasASplit(String type, String split) {
 		assertThat(errorsOf(aNode(type, split, BODY))).isEmpty();
@@ -74,6 +79,41 @@ class NodeSplitRulesTest {
 	void examineGivesOutsideLimitsWhenTheNumberOfElementsIsOutsideItsLimits(String type, String maxItems) {
 		assertThat(errorsOf(aNode(type, splitWith("\"maxItems\": " + maxItems), BODY)))
 			.containsExactly(new Found(ALIAS, FIELD + "/maxItems", "outside-limits"));
+	}
+
+	/// 4294968296 is 1000 when a reader keeps only its lower 32 bits.
+	@ParameterizedTest(name = "{1} bytes in the node type {0}")
+	@CsvSource({ "operation, 999", "operation, 100000001", "operation, 0", "operation, -1000", "operation, 4294968296",
+			"request, 999", "request, 100000001" })
+	void examineGivesOutsideLimitsWhenTheNumberOfBytesIsOutsideItsLimits(String type, String maxBytes) {
+		assertThat(errorsOf(aNode(type, splitWith("\"maxBytes\": " + maxBytes), BODY)))
+			.containsExactly(new Found(ALIAS, FIELD + "/maxBytes", "outside-limits"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "null", "true", "1000.5", "\"1000\"", "[ 1000 ]", "\"{#global.size}\"",
+			"{ \"$oc_expr\": \"1000\" }" })
+	void examineGivesWrongTypeWhenTheNumberOfBytesIsNoWholeNumber(String maxBytes) {
+		assertThat(errorsOf(aNode("operation", splitWith("\"maxBytes\": " + maxBytes), BODY)))
+			.containsExactly(new Found(ALIAS, FIELD + "/maxBytes", "wrong-type"));
+	}
+
+	/// `skip` and `send` are the values of `whenEmpty`.
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			"Continue"          | invalid-value
+			"stop "             | invalid-value
+			"skip"              | invalid-value
+			"send"              | invalid-value
+			""                  | invalid-value
+			"{#global.onError}" | invalid-value
+			null                | wrong-type
+			true                | wrong-type
+			[ "stop" ]          | wrong-type
+			""")
+	void examineGivesTheErrorOfTheFieldWhenOnErrorIsNotStopOrContinue(String onError, String code) {
+		assertThat(errorsOf(aNode("request", splitWith("\"onError\": " + onError), BODY)))
+			.containsExactly(new Found(ALIAS, FIELD + "/onError", code));
 	}
 
 	/// A run reads no reference and no expression in these fields.
@@ -185,10 +225,9 @@ class NodeSplitRulesTest {
 	/// A run would ignore a field that the engine does not read, and the OpenCelium user would not see it.
 	@ParameterizedTest(name = "{0}: {1}")
 	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
-			maxBytes | 1000000
-			onError  | "stop"
-			onError  | "continue"
 			size     | 100
+			maxbytes | 1000000
+			onerror  | "stop"
 			""")
 	void examineGivesUnknownFieldWhenTheSplitHasAFieldThatTheEngineDoesNotRead(String field, String value) {
 		assertThat(errorsOf(aNode("operation", splitWith("\"" + field + "\": " + value), BODY)))
@@ -212,16 +251,20 @@ class NodeSplitRulesTest {
 	/// The first text of the reader has a reference to a node with 1 request.
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{#createTickets_1.rs.body.$.id}", "{#createTickets_1.rq.body.$.tickets}",
-			"{#createTickets_1.rs.status?}", "Status {#createTickets_1.rs.header.$.X-Id}",
-			"{#createTickets_1.failed}" })
+			"{#createTickets_1.rs.status?}", "Status {#createTickets_1.rs.header.$.X-Id}" })
 	void examineGivesRoundSelectorCountOnlyForTheDividedNodeWhenAReferenceHasNoRequestSelector(String reference) {
 		assertThat(errorsOf(withALaterNode(reference))).containsExactly(
 				new Found("sendReport_1", "/draft/nodes/sendReport_1/request/body/1", "round-selector-count"));
 	}
 
+	@Test
+	void examineGivesNoErrorWhenALaterNodeReadsFailedOfADividedNodeWithoutARequestSelector() {
+		assertThat(errorsOf(withALaterNode("{#createTickets_1.failed}"))).isEmpty();
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{#createTickets_1[*].rs.body.$.id}", "{#createTickets_1[0].rs.status}",
-			"{#createTickets_1[-1].rq.body.$.tickets}" })
+			"{#createTickets_1[-1].rq.body.$.tickets}", "{#createTickets_1[*].failed}" })
 	void examineGives1ErrorOnlyForTheDividedNodeWhenAReferenceHasARequestSelector(String reference) {
 		assertThat(errorsOf(withALaterNode(reference))).extracting(Found::path)
 			.containsExactly("/draft/nodes/sendReport_1/request/body/1");

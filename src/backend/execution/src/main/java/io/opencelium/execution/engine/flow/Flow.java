@@ -103,19 +103,19 @@ public final class Flow {
 		return inAPlace(place -> {
 			reports.nodeStarted(run, alias, rounds);
 			return switch (outcomeOf(alias, rounds, place)) {
-				case NodeOutcome.Done(Integer statusCode, int repeats) -> {
+				case NodeOutcome.Done(Integer statusCode, int repeats, _) -> {
 					reportTheEnd(alias, NodeEndState.DONE, statusCode, repeats, rounds);
 					yield true;
 				}
-				case NodeOutcome.FailedAndContinues(Integer statusCode, ReportedError error, int repeats) -> {
-					failAndContinue(alias, statusCode, error, repeats, rounds);
+				case NodeOutcome.FailedAndContinues(Integer statusCode, List<ReportedError> errors, int repeats, _) -> {
+					failAndContinue(alias, statusCode, errors.getFirst(), repeats, rounds);
 					yield true;
 				}
-				case NodeOutcome.Failed(Integer statusCode, List<ReportedError> errors, int repeats) -> {
+				case NodeOutcome.Failed(Integer statusCode, List<ReportedError> errors, int repeats, _) -> {
 					fail(alias, statusCode, errors, repeats, rounds);
 					yield false;
 				}
-				case NodeOutcome.Stopped(Integer statusCode, int repeats) -> {
+				case NodeOutcome.Stopped(Integer statusCode, int repeats, _) -> {
 					endWithoutAResult(alias, statusCode, repeats, rounds);
 					yield false;
 				}

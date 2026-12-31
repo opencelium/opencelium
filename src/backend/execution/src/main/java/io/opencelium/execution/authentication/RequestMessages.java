@@ -111,6 +111,10 @@ public final class RequestMessages {
 				+ ". Use larger pages in the workflow, or a higher value for the setting runs.max-pages.");
 	}
 
+	public static String ofATooLargeElement(String alias, int maxBytes) {
+		throw new UnsupportedOperationException();
+	}
+
 	public static String ofARepeatedPage(String alias) {
 		return ofTheNextValue(alias, "gives a next value that a request already used, so its pages would repeat.");
 	}

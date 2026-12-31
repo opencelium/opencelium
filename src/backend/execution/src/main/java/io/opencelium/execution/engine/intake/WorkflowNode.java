@@ -148,7 +148,7 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 		}
 		if (sendsARequest() && fields.get(SPLIT) instanceof Map<?, ?> split && SPLIT_FIELDS.containsAll(split.keySet())
 				&& split.get(LIST) instanceof String list) {
-			return new NodeSplit(list, maxItemsOf(split), whenEmptyOf(split));
+			return new NodeSplit(list, maxItemsOf(split), null, OnError.STOP, whenEmptyOf(split));
 		}
 		throw splitThatNoSaveAccepts();
 	}

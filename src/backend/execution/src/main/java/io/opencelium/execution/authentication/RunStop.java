@@ -78,6 +78,15 @@ public final class RunStop {
 		return preventedATry;
 	}
 
+	/** Like {@link #preventsTheNextScript}, for the next request of a divided list. */
+	public synchronized boolean preventsTheNextRequest() {
+		throw new UnsupportedOperationException();
+	}
+
+	public synchronized boolean preventedARequest() {
+		throw new UnsupportedOperationException();
+	}
+
 	/**
 	 * The work must send nothing, because the interrupt can come at each moment of it. It must run each script with
 	 * {@link #withoutInterrupt}, must not call this operation again, and can end at the interrupt only with a

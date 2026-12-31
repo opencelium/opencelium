@@ -323,7 +323,7 @@ class RunSignOfLifeTest {
 	}
 
 	private static StoredNode aNode(String state, Instant startedAt, Instant endedAt, Integer statusCode) {
-		return new StoredNode(state, startedAt, endedAt, statusCode, null, null, null, null, null, null, null, null);
+		return StoredNode.of(new RunNode(NodeState.of(state).orElseThrow(), startedAt, endedAt, statusCode, null));
 	}
 
 	/** The database holds the run with its last sign of life at 02:00:00. */

@@ -237,6 +237,19 @@ class RunStopTest {
 		assertTheFirstNodeIsStopped();
 	}
 
+	/** The stop comes before the division of the list, so nobody knows the number of the requests. */
+	@Test
+	void stopGivesAStoppedNodeWithoutTheNumbersOfItsRequestsWhenAFieldOfADividedNodeIsCalculated() throws Exception {
+		stopDuringTheWaitForMemory("createCI_1", aSequence().withVariable("tickets", List.of(1, 2, 3))
+			.withNode("createCI_1", """
+					{ "type": "request", "method": "POST", "url": "http://127.0.0.1:1/objects",
+					  "split": { "list": "$.tickets", "maxItems": 1 },
+					  "request": { "body": { "tickets": "{#global.tickets}",
+					                         "large": { "$oc_expr": "{#global.large} exists" } } } }"""));
+
+		assertTheFirstNodeIsStopped();
+	}
+
 	/** Without the stop, the condition is {@code true}. A stopped IF has no branch. */
 	@Test
 	void stopEndsTheWaitForMemoryAndGivesAStoppedIfWithoutABranchWhenItsConditionIsCalculated() throws Exception {

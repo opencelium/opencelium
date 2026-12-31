@@ -65,12 +65,11 @@ import static io.opencelium.execution.testsupport.fixture.SplitFixture.bodiesIn;
 import static io.opencelium.execution.testsupport.fixture.SplitFixture.inPartsOf;
 import static io.opencelium.execution.testsupport.fixture.SplitFixture.json;
 import static io.opencelium.execution.testsupport.fixture.SplitFixture.numbers;
+import static io.opencelium.execution.testsupport.fixture.SplitFixture.splitOf;
 import static io.opencelium.execution.testsupport.fixture.SplitFixture.ticketsIn;
 import static io.opencelium.execution.testsupport.fixture.SplitFixture.withTickets;
-import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /// Only the external system knows what went out, so each test reads the parts of the list in the requests that it got.
@@ -171,7 +170,7 @@ class NodeSplitTest {
 	void sendDividesOnlyTheListAtThePlaceWhenTheBodyHasOtherLists(String list, String body) {
 		NodeInput node = aNode("request", body.replace("LIST", "\"" + TICKETS + "\""));
 
-		NodeResult result = send(withSplit(node, new NodeSplit(list, 2, WhenEmpty.SKIP)), withTickets(3));
+		NodeResult result = send(withSplit(node, splitOf(list, 2, WhenEmpty.SKIP)), withTickets(3));
 
 		assertNoFailure(result);
 		assertEquals(List.of(valueOf(body.replace("LIST", "[ 1, 2 ]")), valueOf(body.replace("LIST", "[ 3 ]"))),
@@ -225,7 +224,7 @@ class NodeSplitTest {
 		assertNoFailure(skipped);
 		assertEquals(List.of(), requestsAtTheExternalSystem());
 
-		NodeResult sent = send(withSplit(node, new NodeSplit("$.tickets", 100, WhenEmpty.SEND)), values);
+		NodeResult sent = send(withSplit(node, splitOf("$.tickets", 100, WhenEmpty.SEND)), values);
 
 		assertNoFailure(sent);
 		assertEquals(
@@ -252,7 +251,7 @@ class NodeSplitTest {
 	void sendGivesWrongTypeAtTheFieldAndSendsNothingWhenTheValueIsNoList(String list, String field, String value) {
 		NodeInput node = aNode("request", list.equals("$") ? "\"" + TICKETS + "\"" : BODY);
 
-		NodeResult result = send(withSplit(node, new NodeSplit(list, 100, WhenEmpty.SEND)),
+		NodeResult result = send(withSplit(node, splitOf(list, 100, WhenEmpty.SEND)),
 				new FakeRunValues().withValue(TICKETS, valueOf(value)));
 
 		assertOnlyError(BODY_PATH + field, NodeErrorCode.WRONG_TYPE, result);
@@ -352,18 +351,6 @@ class NodeSplitTest {
 	}
 
 	@Test
-	void sendGivesTheFailedRequestAndSendsNoNextOneWhenARequestFails() {
-		answerInOrder(externalSystem, 200, 404, 200);
-
-		NodeResult result = send(withSplit(aNode("request", BODY), inPartsOf(1)), withTickets(3));
-
-		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
-		assertAll(() -> assertEquals(NodeErrorCode.STATUS_CODE, failed.code()),
-				() -> assertEquals(404, failed.statusCode()));
-		assertEquals(List.of(numbers(1, 1), numbers(2, 2)), ticketsIn(externalSystem));
-	}
-
-	@Test
 	void sendSendsEachPartWhenTheNodeHasMorePartsThanTheLimitOfThePages() {
 		NodeInput node = node("createTickets_1", operationWith(BODY), RunFixture.DEFAULT_LIMITS, 2,
 				NodeConnectorFixture.aConnector(systemUrl()).build());
@@ -413,10 +400,9 @@ class NodeSplitTest {
 			.formatted(systemUrl() + TICKETS_PATH, body);
 	}
 
-	/// The result of a divided list can have a kind of its own, so this names the kinds that it must not have.
 	private static void assertNoFailure(NodeResult result) {
-		assertTrue(!(result instanceof IncorrectNode) && !(result instanceof NodeResult.FailedRequest)
-				&& !(result instanceof NodeResult.Stopped), "a result without a failure, not " + result);
+		NodeResult.Divided divided = assertInstanceOf(NodeResult.Divided.class, result);
+		assertEquals(0, divided.requests().failed(), "the failed requests");
 	}
 
 	private static List<Object> bodiesWithoutTheTickets() {

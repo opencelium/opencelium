@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import io.opencelium.common.connector.KeptValues;
+import io.opencelium.common.transport.RequestCounts;
 import io.opencelium.execution.authentication.AuthenticationRun;
 import io.opencelium.execution.authentication.ConnectorParts;
 import io.opencelium.execution.authentication.PageStepValues;
@@ -146,7 +147,7 @@ public final class NodeAction {
 				case NodeResult.Divided _ -> throw new IllegalStateException("1 request of a list has no list of its own.");
 			}
 		}
-		return new NodeResult.Divided(0);
+		return new NodeResult.Divided(new RequestCounts(0, 0, 0), List.of(), 0);
 	}
 
 	private RequestEnd sendUnwrittenNode(UnwrittenRequestNode node, NodeSecrets secrets, RunStop stop,

@@ -21,7 +21,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. Request 3 goes out only in run 2. Run 3 shows `element-too-large` with `element` 4.
 - **Size:** approximately 450 lines. The size limit makes a failed request, so the 2 parts change the same code.
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(execution): read each response of a divided list
 - **Criteria:** SPL-08

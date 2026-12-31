@@ -4,8 +4,10 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -22,7 +24,15 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.node.ObjectNode;
 
+import io.opencelium.common.transport.CurrentRounds;
 import io.opencelium.common.transport.JobMessageTransport;
+import io.opencelium.common.transport.NodeEndReport;
+import io.opencelium.common.transport.NodeEndState;
+import io.opencelium.common.transport.ReportedError;
+import io.opencelium.common.transport.RequestCounts;
+import io.opencelium.common.transport.RunEndReport;
+import io.opencelium.common.transport.RunEndState;
+import io.opencelium.common.transport.RunReports;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.InvokerRequests;
@@ -35,6 +45,7 @@ import io.opencelium.core.testsupport.RunRequests;
 import io.opencelium.core.testsupport.StoredRuns;
 import io.opencelium.core.testsupport.UserRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
+import io.opencelium.core.testsupport.assertion.RunAssertions;
 import io.opencelium.core.testsupport.fake.SilentTransport;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
@@ -104,6 +115,9 @@ class RunReadIntegrationTest {
 
 	@Autowired
 	TenantDocuments documents;
+
+	@Autowired
+	RunReports reports;
 
 	@Test
 	void readGivesTheFieldsOfTheStartWhenTheOwnerReadsItsRun() {
@@ -253,6 +267,43 @@ class RunReadIntegrationTest {
 		MvcTestResult read = RunRequests.read(mvc, owner.sessionJwt(), run);
 
 		LoginRequests.assertProblem(read, HttpStatus.INTERNAL_SERVER_ERROR, "read-failed");
+	}
+
+	@Test
+	void readGivesTheRequestsOfTheNodeAndTheRequestAndTheElementOfItsErrorsWhenTheReaderHasOnlyView() {
+		LoggedInUser owner = aMember();
+		LoggedInUser reader = aMember();
+		String key = make(owner);
+		share(owner, key, reader, "view");
+		String run = RunRequests.runOf(start(owner, key));
+		reports.runStarted(run, List.of("request_1"));
+		reports.nodeStarted(run, "request_1", CurrentRounds.NONE);
+		reports.nodeEnded(new NodeEndReport(run, "request_1", NodeEndState.FAILED, null, null, CurrentRounds.NONE, 0,
+				new RequestCounts(4, 2, 2)));
+		reports.runEnded(new RunEndReport(run, RunEndState.COMPLETED, List.of(),
+				List.of(aFailedRequest("status-code", 404, 1, null), aFailedRequest("element-too-large", null, 2, 57)),
+				List.of()));
+		RunRequests.awaitTheEnd(mvc, run);
+
+		MvcTestResult read = RunRequests.read(mvc, reader.sessionJwt(), run);
+
+		assertThat(read).hasStatusOk();
+		assertThat(RunAssertions.nodesOf(WorkflowRequests.fieldsOf(read)).get("request_1")).as("the node")
+			.containsOnlyKeys("state", "startedAt", "endedAt", "requests")
+			.containsEntry("state", "failed")
+			.containsEntry("requests", Map.of("total", 4, "done", 2, "failed", 2));
+		assertThat(RunAssertions.errorsOf(WorkflowRequests.fieldsOf(read))).as("the errors")
+			.containsExactly(
+					Map.of("alias", "request_1", "path", "/draft/nodes/request_1", "code", "status-code", "statusCode", 404,
+							"message", "An error of the test.", "request", 1),
+					Map.of("alias", "request_1", "path", "/draft/nodes/request_1", "code", "element-too-large", "message",
+							"An error of the test.", "request", 2, "element", 57));
+	}
+
+	private static ReportedError aFailedRequest(String code, @Nullable Integer statusCode, int request,
+			@Nullable Integer element) {
+		return new ReportedError("request_1", "/draft/nodes/request_1", code, null, null, null, null, null, statusCode,
+				null, "An error of the test.", List.of(), request, element);
 	}
 
 	/** Makes a workflow of the owner with the workflow name {@code Sync tickets}, and gives its key. */

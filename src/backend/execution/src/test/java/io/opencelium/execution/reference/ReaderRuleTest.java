@@ -38,7 +38,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <ul>
  * <li>The request and the response of a node: when the reader is later in the order, but not in another branch of the
  * same IF or Parallel. The reference has 1 round selector for each LOOP around the node that is not around the
- * reader. A node that divides a list has more than 1 request, so nothing reads it without a request selector.</li>
+ * reader. A node that divides a list has more than 1 request, so nothing reads its request or its response without a
+ * request selector. Only {@code failed} tells something about all its requests.</li>
  * <li>The result of a script node: by the same rule. Only a script node has a result, and it has no request and no
  * response.</li>
  * <li>The element and the number of a round: when the reader is in that LOOP.</li>
@@ -156,9 +157,20 @@ class ReaderRuleTest {
 		assertEquals(Set.of(ReaderError.ROUND_SELECTOR_COUNT), rule().examine(reader, responseOf(alias, rounds)));
 	}
 
+	/** The node {@code createCI_1} is in a LOOP, so its reference must still select a round. */
+	@Test
+	void examineGivesNoErrorWhenALaterNodeReadsFailedOfADividedNodeWithoutARequestSelector() {
+		ReaderRule rule = ReaderRule.of(ALIASES, ORDER, Set.of("getTickets_1", "createCI_1"));
+
+		assertEquals(Set.of(), rule.examine("sendReport_1", partOf("getTickets_1", 0, NodePart.FAILED)));
+		assertEquals(Set.of(), rule.examine("sendReport_1", partOf("createCI_1", 1, NodePart.FAILED)));
+		assertEquals(Set.of(ReaderError.ROUND_SELECTOR_COUNT),
+				rule.examine("sendReport_1", partOf("createCI_1", 0, NodePart.FAILED)));
+	}
+
 	/** The node sends 1 request for each part of its list, so a reference without a request selector names no request. */
 	@ParameterizedTest(name = "{0}")
-	@EnumSource(NodePart.class)
+	@EnumSource(value = NodePart.class, mode = EnumSource.Mode.EXCLUDE, names = "FAILED")
 	void examineGivesRoundSelectorCountOnlyForTheDividedNodesWhenAReferenceHasNoRequestSelector(NodePart part) {
 		ReaderRule rule = ReaderRule.of(ALIASES, ORDER, Set.of("getTickets_1", "createCI_1"));
 
@@ -175,6 +187,7 @@ class ReaderRuleTest {
 		ReaderRule rule = ReaderRule.of(ALIASES, ORDER, Set.of("getTickets_1"));
 
 		assertNotEquals(Set.of(), rule.examine("sendReport_1", responseOf("getTickets_1", 1)));
+		assertNotEquals(Set.of(), rule.examine("sendReport_1", partOf("getTickets_1", 1, NodePart.FAILED)));
 		assertEquals(Set.of(), rule.examine("sendReport_1", responseOf("createCI_1", 1)));
 	}
 

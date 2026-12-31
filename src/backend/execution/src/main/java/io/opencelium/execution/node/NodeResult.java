@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 
+import io.opencelium.common.transport.RequestCounts;
 import io.opencelium.execution.authentication.RequestMessages;
 import io.opencelium.execution.path.ReceivedResponse;
 
@@ -25,10 +26,14 @@ public sealed interface NodeResult permits NodeResult.Done, NodeResult.Divided, 
 	}
 
 	/**
-	 * Each request of a node with {@code split} succeeded. An empty list can have no request. The node has no response,
-	 * because each request has one of its own.
+	 * An empty list can have no request. The node has no response, because each request has one of its own.
+	 * More requests can fail than {@code errors} has, because the number of the errors has a limit.
 	 */
-	record Divided(int repeats) implements NodeResult {
+	record Divided(RequestCounts requests, List<FailedPart> errors, int repeats) implements NodeResult {
+
+		public Divided {
+			errors = List.copyOf(errors);
+		}
 
 	}
 
@@ -94,7 +99,12 @@ public sealed interface NodeResult permits NodeResult.Done, NodeResult.Divided, 
 
 	}
 
-	record Stopped(@Nullable Integer statusCode, int repeats) implements NodeResult {
+	/** {@code requests} is {@code null} for a node without a divided list. */
+	record Stopped(@Nullable Integer statusCode, int repeats, @Nullable RequestCounts requests) implements NodeResult {
+
+		public Stopped(@Nullable Integer statusCode, int repeats) {
+			this(statusCode, repeats, null);
+		}
 
 		public Stopped(@Nullable Integer statusCode) {
 			this(statusCode, 0);

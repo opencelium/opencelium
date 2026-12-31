@@ -12,6 +12,7 @@ import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 
 import io.opencelium.common.transport.IfBranch;
+import io.opencelium.common.transport.RequestCounts;
 
 /** No thread holds the lock of this object during a write, because the reports of the engine need the lock. */
 final class StartedRun {
@@ -76,12 +77,22 @@ final class StartedRun {
 		}
 	}
 
+	synchronized void nodeEnded(String alias, NodeState state, @Nullable Integer statusCode, @Nullable IfBranch branch,
+			int repeats, @Nullable RequestCounts requests, Instant at) {
+		throw new UnsupportedOperationException();
+	}
+
 	synchronized void executionStarted(String alias, String outermostLoop, Instant at) {
 		changeInALoop(alias, outermostLoop, node -> node.withAStartedExecution(at));
 	}
 
 	synchronized void executionEnded(String alias, String outermostLoop, NodeState state, int repeats, Instant at) {
 		changeInALoop(alias, outermostLoop, node -> node.withAnEndedExecution(state, at, repeats));
+	}
+
+	synchronized void executionEnded(String alias, String outermostLoop, NodeState state, int repeats,
+			@Nullable RequestCounts requests, Instant at) {
+		throw new UnsupportedOperationException();
 	}
 
 	synchronized void loopHasRounds(String loop, int number) {

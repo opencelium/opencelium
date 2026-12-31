@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -14,6 +15,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.dao.DataAccessResourceFailureException;
+
+import io.opencelium.common.transport.RequestCounts;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -278,6 +281,74 @@ class StartedRunTest {
 	}
 
 	@Test
+	void writeHasTheNumbersOfTheRequestsOnlyForTheNodeThatDividedItsList() {
+		run.nodeStarted("getTickets_1", START);
+		run.nodeEnded("getTickets_1", NodeState.DONE, 200, null, 0, null, LATER);
+		run.nodeStarted("createCI_1", START);
+		run.nodeEnded("createCI_1", NodeState.FAILED, null, null, 1, new RequestCounts(3, 2, 1), LATER);
+		run.nodeStarted("notify_1", START);
+		run.nodeEnded("notify_1", NodeState.DONE, null, null, 0, new RequestCounts(0, 0, 0), LATER);
+		run.write(runs);
+
+		assertThat(lastNodes().byAlias()).containsEntry("getTickets_1", DONE)
+			.containsEntry("createCI_1",
+					new RunNode(NodeState.FAILED, START, LATER, null, null, null, null, 1, new NodeRequests(3, 2, 1)))
+			.containsEntry("notify_1",
+					new RunNode(NodeState.DONE, START, LATER, null, null, null, null, 0, new NodeRequests(0, 0, 0)));
+	}
+
+	@Test
+	void writeHasTheSumOfTheRequestsOfTheEndedExecutionsWhenTheNodeIsInALoop() {
+		withALoop.nodeStarted("loop_1", START);
+		withALoop.loopHasRounds("loop_1", 4);
+		executeWithRequests("createCI_1", NodeState.FAILED, new RequestCounts(3, 2, 1));
+		executeWithRequests("createCI_1", NodeState.DONE, new RequestCounts(0, 0, 0));
+		executeWithRequests("createCI_1", NodeState.DONE, new RequestCounts(2, 2, 0));
+		executeWithRequests("notify_1", NodeState.DONE, null);
+		withALoop.executionStarted("createCI_1", "loop_1", LATER);
+		withALoop.write(runs);
+
+		assertThat(nodeOf("createCI_1").requests()).as("the requests during the last round")
+			.isEqualTo(new NodeRequests(5, 4, 1));
+		assertThat(nodeOf("notify_1").requests()).as("the requests of a node without a divided list").isNull();
+
+		withALoop.executionEnded("createCI_1", "loop_1", NodeState.STOPPED, 0, new RequestCounts(3, 1, 0), LATER);
+		withALoop.nodeEnded("loop_1", NodeState.STOPPED, null, null, 0, null, END);
+		withALoop.write(runs);
+
+		assertThat(nodeOf("createCI_1")).as("the node after the end of the LOOP")
+			.isEqualTo(new RunNode(NodeState.FAILED, START, LATER, null, null, new NodeExecutions(0, 2, 1, 1), null, 0,
+					new NodeRequests(8, 5, 1)));
+	}
+
+	/** The rounds of a LOOP can send more requests together than an {@code int} can count. */
+	@Test
+	void writeHasTheCorrectSumWhenTheExecutionsSentVeryManyRequests() {
+		withALoop.nodeStarted("loop_1", START);
+		withALoop.loopHasRounds("loop_1", 2);
+		executeWithRequests("createCI_1", NodeState.DONE, new RequestCounts(2_000_000_000, 2_000_000_000, 0));
+		executeWithRequests("createCI_1", NodeState.FAILED, new RequestCounts(2_000_000_000, 0, 2_000_000_000));
+		withALoop.write(runs);
+
+		assertThat(nodeOf("createCI_1").requests())
+			.isEqualTo(new NodeRequests(4_000_000_000L, 2_000_000_000L, 2_000_000_000L));
+	}
+
+	@Test
+	void endKeepsTheRequestsOfTheEndedExecutionsWhenTheProcessEndsDuringALaterExecution() {
+		withALoop.nodeStarted("loop_1", START);
+		withALoop.loopHasRounds("loop_1", 2);
+		executeWithRequests("createCI_1", NodeState.DONE, new RequestCounts(3, 3, 0));
+		withALoop.roundEnded("loop_1");
+		withALoop.executionStarted("createCI_1", "loop_1", LATER);
+		withALoop.end(RunState.FAILED, END, List.of(ProcessEnded.OF_THE_FULL_RUN), List.of());
+		withALoop.write(runs);
+
+		assertThat(nodesAtTheEnd().byAlias()).containsEntry("createCI_1", new RunNode(NodeState.FAILED, START, END, null,
+				null, new NodeExecutions(0, 1, 1, 0), null, 0, new NodeRequests(3, 3, 0)));
+	}
+
+	@Test
 	void writeHas0RoundsAndNoStartedNodeInTheLoopWhenTheListIsEmpty() {
 		withALoop.nodeStarted("loop_1", START);
 		withALoop.loopHasRounds("loop_1", 0);
@@ -412,6 +483,11 @@ class StartedRunTest {
 	private void executeWithRepeats(String alias, NodeState state, int repeats) {
 		withALoop.executionStarted(alias, "loop_1", START);
 		withALoop.executionEnded(alias, "loop_1", state, repeats, LATER);
+	}
+
+	private void executeWithRequests(String alias, NodeState state, @Nullable RequestCounts requests) {
+		withALoop.executionStarted(alias, "loop_1", START);
+		withALoop.executionEnded(alias, "loop_1", state, 0, requests, LATER);
 	}
 
 	private RunNode nodeOf(String alias) {

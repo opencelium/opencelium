@@ -112,9 +112,9 @@ final class NodeTries {
 	NodeResult withTheRepeats(NodeResult result) {
 		return switch (result) {
 			case NodeResult.Done done -> new NodeResult.Done(done.response(), done.filledRequest(), repeats);
-			case NodeResult.Divided _ -> new NodeResult.Divided(repeats);
+			case NodeResult.Divided divided -> new NodeResult.Divided(divided.requests(), divided.errors(), repeats);
 			case NodeResult.FailedRequest failed -> failed.withTheRepeats(repeats);
-			case NodeResult.Stopped stopped -> new NodeResult.Stopped(stopped.statusCode(), repeats);
+			case NodeResult.Stopped stopped -> new NodeResult.Stopped(stopped.statusCode(), repeats, stopped.requests());
 			case IncorrectNode incorrect -> incorrect;
 		};
 	}

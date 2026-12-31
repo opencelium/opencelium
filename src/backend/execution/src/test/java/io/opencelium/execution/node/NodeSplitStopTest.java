@@ -19,8 +19,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.common.transport.RequestCounts;
+import io.opencelium.common.workflow.OnError;
 import io.opencelium.execution.authentication.RunKeptValues;
 import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.ocel.RunValues;
@@ -36,18 +39,20 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+import static io.opencelium.execution.testsupport.assertion.SplitAssertions.assertDivided;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.sendWithRepeats;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.withRetry;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.withSplit;
 import static io.opencelium.execution.testsupport.fixture.SplitFixture.TICKETS;
 import static io.opencelium.execution.testsupport.fixture.SplitFixture.TICKETS_PATH;
+import static io.opencelium.execution.testsupport.fixture.SplitFixture.answerInOrder;
 import static io.opencelium.execution.testsupport.fixture.SplitFixture.inPartsOf;
 import static io.opencelium.execution.testsupport.fixture.SplitFixture.withTickets;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -91,7 +96,7 @@ class NodeSplitStopTest {
 
 		NodeResult result = send("\"request\": { \"body\": { \"tickets\": \"" + TICKETS + "\" } }");
 
-		assertInstanceOf(NodeResult.Stopped.class, result);
+		assertEquals(new NodeResult.Stopped(null, 0, new RequestCounts(3, request, 0)), result);
 		assertEquals(request, requestsAtTheExternalSystem().size(), "the requests");
 	}
 
@@ -101,7 +106,7 @@ class NodeSplitStopTest {
 
 		NodeResult result = send(aRequestNode(), withTickets(3));
 
-		assertInstanceOf(NodeResult.Stopped.class, result);
+		assertEquals(new NodeResult.Stopped(null, 0, new RequestCounts(3, 2, 0)), result);
 		assertEquals(2, requestsAtTheExternalSystem().size(), "the requests");
 	}
 
@@ -135,17 +140,18 @@ class NodeSplitStopTest {
 		assertEquals(List.of(), requestsAtTheExternalSystem());
 	}
 
-	/// The first request at the external system is the login.
-	@Test
-	void sendGivesStoppedAndSendsNoSecondPartWhenTheNodeHasALoginAndTheStopComesDuringTheFirstPart() {
-		OPEN_REQUESTS.during(2, stop::set);
+	@ParameterizedTest(name = "during request {0}")
+	@CsvSource({ "1, 0, /login", "2, 1, /login /tickets" })
+	void sendGivesStoppedAndSendsNoNextPartWhenTheNodeHasALoginAndTheStopComesDuringARequest(int request, int done,
+			String requests) {
+		OPEN_REQUESTS.during(request, stop::set);
 
 		NodeResult result = send("""
 				"request": { "header": { "Authorization": "{bearer}" }, "body": { "tickets": "%s" } }"""
 			.formatted(TICKETS));
 
-		assertInstanceOf(NodeResult.Stopped.class, result);
-		assertEquals(List.of("/login", TICKETS_PATH), requestsAtTheExternalSystem());
+		assertEquals(new NodeResult.Stopped(null, 0, new RequestCounts(3, done, 0)), result);
+		assertEquals(requests, String.join(" ", requestsAtTheExternalSystem()));
 	}
 
 	/// No work remains, so the stop prevents nothing.
@@ -160,6 +166,97 @@ class NodeSplitStopTest {
 		assertEquals(3, requestsAtTheExternalSystem().size(), "the requests");
 	}
 
+	/// The node keeps its failure, so only the stop can tell that it prevented work.
+	@ParameterizedTest(name = "a node with the type {0}")
+	@ValueSource(strings = { "request", "operation" })
+	void sendGivesTheFailedRequestAndSendsNoNextOneWhenTheStopComesDuringARequestThatFails(String type) {
+		answerInOrder(externalSystem, 404, 200, 200);
+		OPEN_REQUESTS.during(1, stop::set);
+
+		NodeResult result = sendAndContinue(type.equals("request") ? aRequestNode() : anOperationNode(""));
+
+		assertDivided(3, 0, 1, List.of("request 0 STATUS_CODE 404"), result);
+		assertEquals(1, requestsAtTheExternalSystem().size(), "the requests");
+		assertTrue(stop.preventedARequest(), "the stop prevented the next request");
+	}
+
+	@Test
+	void sendGivesTheEarlierFailedRequestWhenTheStopComesDuringALaterRequestThatSucceeds() {
+		answerInOrder(externalSystem, 404, 200, 200);
+		OPEN_REQUESTS.during(2, stop::set);
+
+		NodeResult result = sendAndContinue(aRequestNode());
+
+		assertDivided(3, 1, 1, List.of("request 0 STATUS_CODE 404"), result);
+		assertEquals(2, requestsAtTheExternalSystem().size(), "the requests");
+		assertTrue(stop.preventedARequest(), "the stop prevented the next request");
+	}
+
+	/// After the status code 401, the second request needs a new login, and the stop prevents this login.
+	@Test
+	void sendGivesTheEarlierFailedRequestWhenTheStopComesBeforeTheRepeatOfALaterRequest() {
+		answerInOrder(externalSystem, 404, 401, 200, 200);
+		OPEN_REQUESTS.during(3, stop::set);
+
+		NodeResult result = sendAndContinue(anOperationNode("\"header\": { \"Authorization\": \"{bearer}\" }, "));
+
+		assertDivided(3, 0, 1, List.of("request 0 STATUS_CODE 404"), result);
+		assertEquals(List.of("/login", TICKETS_PATH, TICKETS_PATH), requestsAtTheExternalSystem());
+		assertTrue(stop.preventedARequest(), "the stop prevented the next request");
+	}
+
+	@Test
+	void sendGivesTheFailedRequestAndSendsNoNextOneWhenTheStopComesDuringTheWaitOfARequest() {
+		answerInOrder(externalSystem, 503, 200, 200);
+		FakeWait wait = new FakeWait(new MovedClock(Instant.parse("2030-01-02T02:00:00Z")));
+		wait.during(stop::set);
+		wait.answers(false);
+
+		NodeResult result = send(withRetry(withSplit(aRequestNode(), inPartsOf(1, OnError.CONTINUE)), 3, 1),
+				withTickets(3), wait);
+
+		assertDivided(3, 0, 1, List.of("request 0 STATUS_CODE 503"), result);
+		assertEquals(1, requestsAtTheExternalSystem().size(), "the requests");
+		assertTrue(stop.preventedARequest(), "the stop prevented the next request");
+	}
+
+	@Test
+	void sendPreventsNoRequestWhenTheStopComesDuringTheLastRequestAndThisRequestFails() {
+		answerInOrder(externalSystem, 200, 200, 404);
+		OPEN_REQUESTS.during(3, stop::set);
+
+		NodeResult result = sendAndContinue(aRequestNode());
+
+		assertDivided(3, 2, 1, List.of("request 2 STATUS_CODE 404"), result);
+		assertFalse(stop.preventedARequest(), "the stop prevented a request");
+	}
+
+	/// The failure itself ends the list, so the stop prevents nothing.
+	@Test
+	void sendPreventsNoRequestWhenTheStopComesDuringARequestThatFailsAndTheSplitStops() {
+		answerInOrder(externalSystem, 404, 200, 200);
+		OPEN_REQUESTS.during(1, stop::set);
+
+		NodeResult result = send(aRequestNode(), withTickets(3));
+
+		assertDivided(3, 0, 1, List.of("request 0 STATUS_CODE 404"), result);
+		assertEquals(1, requestsAtTheExternalSystem().size(), "the requests");
+		assertFalse(stop.preventedARequest(), "the stop prevented a request");
+	}
+
+	private NodeResult sendAndContinue(NodeInput node) {
+		return send(withSplit(node, inPartsOf(1, OnError.CONTINUE)), withTickets(3),
+				new FakeWait(new MovedClock(Instant.parse("2030-01-02T02:00:00Z"))));
+	}
+
+	/// The fields are the ones of `request` before the body, each with a comma after it.
+	private static NodeInput anOperationNode(String fields) {
+		return node("createTickets_1",
+				operationOf("POST", "{url}" + TICKETS_PATH,
+						"\"request\": { " + fields + "\"body\": { \"tickets\": \"" + TICKETS + "\" } }"),
+				NodeConnectorFixture.aConnector(systemUrl()).build());
+	}
+
 	private NodeResult send(String fields) {
 		return send(node("createTickets_1", operationOf("POST", "{url}" + TICKETS_PATH, fields),
 				NodeConnectorFixture.aConnector(systemUrl()).build()), withTickets(3));
@@ -172,10 +269,13 @@ class NodeSplitStopTest {
 	}
 
 	private NodeResult send(NodeInput node, RunValues values) {
-		return sendWithRepeats(action, withSplit(node, inPartsOf(1)), List.of(), values,
-				new RunKeptValues(InstantSource.system()),
-				FakeNodeSecrets.withProtectedValue("password", "Password-" + UUID.randomUUID()), stop,
+		return send(withSplit(node, inPartsOf(1)), values,
 				new FakeWait(new MovedClock(Instant.parse("2030-01-02T02:00:00Z"))));
+	}
+
+	private NodeResult send(NodeInput node, RunValues values, FakeWait wait) {
+		return sendWithRepeats(action, node, List.of(), values, new RunKeptValues(InstantSource.system()),
+				FakeNodeSecrets.withProtectedValue("password", "Password-" + UUID.randomUUID()), stop, wait);
 	}
 
 	private static List<String> requestsAtTheExternalSystem() {
