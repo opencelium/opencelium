@@ -13,7 +13,8 @@ import io.opencelium.core.workflow.shared.WorkflowBody;
 public final class TypedCredentialRules {
 
 	private static final List<String> WORDS_OF_A_CREDENTIAL = List.of("password", "passwd", "pwd", "passphrase",
-			"secret", "token", "credential", "apikey", "accesskey", "privatekey", "subscriptionkey");
+			"secret", "token", "credential", "apikey", "accesskey", "privatekey", "subscriptionkey",
+			"authorization");
 
 	private static final Pattern SEPARATORS_OF_A_NAME = Pattern.compile("[-_. ]");
 
