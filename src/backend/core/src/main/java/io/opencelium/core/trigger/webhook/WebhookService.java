@@ -5,7 +5,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -31,6 +33,8 @@ import io.opencelium.core.workflow.WorkflowsForTriggers;
 class WebhookService {
 
 	private static final int MAX_KEY_TRIES = 10;
+
+	private static final String CHANGED = "changed";
 
 	private static final Log log = LogFactory.getLog(WebhookService.class);
 
@@ -89,7 +93,8 @@ class WebhookService {
 		WebhookDocument webhook = new WebhookDocument(key, sender.tenantId().value(), workflowKey, fields.name(),
 				fields.enabled(), fields.callForm().text(), StoredParameter.listOf(fields.parameters()),
 				accessKey == null ? null : accessKey.hash(), StoredSignature.of(fields.signature()), signatureKeyId, null);
-		Optional<WorkflowForTrigger> workflow = findOrDeleteTheSecretOf(webhook, sender);
+		Optional<WorkflowForTrigger> workflow = findOrDeleteTheSecret(sender.tenantId(), key, signatureKeyId,
+				() -> workflows.find(sender, workflowKey, AccessLevel.EDIT));
 		if (workflow.isEmpty()) {
 			return new MakeResult.WorkflowNotFound();
 		}
@@ -97,20 +102,21 @@ class WebhookService {
 		webhooks.insert(webhook);
 		logWrite(username, "made", key, workflowKey);
 		WebhookWithLastRun made = new WebhookWithLastRun(WebhookView.of(webhook, workflow.get()), null);
-		return new MakeResult.Made(new NewWebhook(made, accessKey, newSignatureKey));
+		return new MakeResult.Made(new WebhookWithNewKey(made, accessKey, newSignatureKey));
 	}
 
-	/// Again, directly before the write: the access can change after the first examination. A refusal is also an exception
-	/// of the access control, and after each refusal no secret may stay without a webhook.
-	private Optional<WorkflowForTrigger> findOrDeleteTheSecretOf(WebhookDocument webhook, UserPrincipal sender) {
-		Optional<WorkflowForTrigger> workflow = Optional.empty();
+	/// For the examination again, directly before the write: the access can change after the first one. A refusal is also
+	/// an exception of the access control, and after each refusal no secret may stay without a webhook.
+	private <T> Optional<T> findOrDeleteTheSecret(TenantId tenant, String webhookKey, @Nullable String secretId,
+			Supplier<Optional<T>> examination) {
+		Optional<T> found = Optional.empty();
 		try {
-			workflow = workflows.find(sender, webhook.workflowKey(), AccessLevel.EDIT);
-			return workflow;
+			found = examination.get();
+			return found;
 		}
 		finally {
-			if (workflow.isEmpty()) {
-				signatureKeys.delete(sender.tenantId(), webhook.id(), webhook.signatureKeyId());
+			if (found.isEmpty()) {
+				signatureKeys.delete(tenant, webhookKey, secretId);
 			}
 		}
 	}
@@ -128,7 +134,8 @@ class WebhookService {
 
 	/// Empty for an unknown key and for no access to the workflow: the 2 cases must give the same response.
 	Optional<WebhookWithLastRun> read(UserPrincipal reader, String key) {
-		return find(reader, key, AccessLevel.VIEW).map(webhook -> withLastRuns(List.of(webhook)).getFirst());
+		return find(reader, key, AccessLevel.VIEW)
+			.map(found -> withLastRuns(List.of(found.webhook())).getFirst());
 	}
 
 	private List<WebhookWithLastRun> withLastRuns(List<WebhookView> readable) {
@@ -139,28 +146,92 @@ class WebhookService {
 			.toList();
 	}
 
-	private Optional<WebhookView> find(UserPrincipal user, String key, AccessLevel needed) {
+	private Optional<Found> find(UserPrincipal user, String key, AccessLevel needed) {
 		return webhooks.findByKey(key)
 			.flatMap(stored -> workflows.find(user, stored.workflowKey(), needed)
-				.map(workflow -> WebhookView.of(stored, workflow)));
+				.map(workflow -> new Found(stored, WebhookView.of(stored, workflow))));
 	}
 
 	/// The access comes before the fields, the same as for the make.
 	ChangeResult change(UserPrincipal sender, String key, Map<String, @Nullable Object> body) {
-		Optional<WebhookView> before = find(sender, key, AccessLevel.EDIT);
+		Optional<Found> before = find(sender, key, AccessLevel.EDIT);
 		if (before.isEmpty()) {
 			return new ChangeResult.NotFound();
 		}
-		ChangeFields fields = ChangeFields.examine(body, before.get().callForm());
+		WebhookDocument stored = before.get().stored();
+		ChangeFields fields = ChangeFields.examine(body, stored.signature() != null);
 		if (!fields.errors().isEmpty()) {
 			return new ChangeResult.Invalid(fields.errors());
 		}
 		RunOfATrigger lastRun = lastRunBeforeAWriteOf(key);
-		return write(sender, key, "changed",
-				found -> webhooks.change(key, fields)
-					.map(stored -> new WebhookWithLastRun(WebhookView.of(stored, found.workflow()), lastRun)))
-			.<ChangeResult>map(ChangeResult.Changed::new)
-			.orElseGet(ChangeResult.NotFound::new);
+		CallForm callForm = fields.callForm();
+		if (callForm == null || !stored.lacksTheKeyOf(callForm)) {
+			return resultOf(write(sender, key, CHANGED, found -> changeWithoutANewKey(key, fields, found, lastRun)));
+		}
+		return resultOf(callForm == CallForm.SIGNED ? changeWithANewSignatureKey(sender, key, fields, lastRun)
+				: changeWithANewAccessKey(sender, key, fields, lastRun));
+	}
+
+	private Optional<WebhookWithNewKey> changeWithoutANewKey(String key, ChangeFields fields, Found found,
+			@Nullable RunOfATrigger lastRun) {
+		return webhooks.change(key, fields)
+			.map(stored -> new WebhookWithNewKey(webhookAfter(stored, found, lastRun), null, null));
+	}
+
+	/// Another request can give the webhook its access key at the same time. Then that key stays, this response shows
+	/// none, and the other fields apply.
+	private Optional<WebhookWithNewKey> changeWithANewAccessKey(UserPrincipal sender, String key, ChangeFields fields,
+			@Nullable RunOfATrigger lastRun) {
+		AccessKey accessKey = AccessKey.make();
+		return write(sender, key, CHANGED,
+				found -> webhooks.changeWithTheFirstAccessKey(key, fields, accessKey.hash())
+					.map(stored -> new WebhookWithNewKey(webhookAfter(stored, found, lastRun), accessKey, null))
+					.or(() -> changeWithoutANewKey(key, fields, found, lastRun)));
+	}
+
+	/// The same as [#changeWithANewAccessKey], for the signature key.
+	private Optional<WebhookWithNewKey> changeWithANewSignatureKey(UserPrincipal sender, String key,
+			ChangeFields fields, @Nullable RunOfATrigger lastRun) {
+		SignatureKey signatureKey = SignatureKey.make();
+		return writeWithANewSecret(sender, key, CHANGED, signatureKey,
+				(found, secretId) -> webhooks.changeWithTheFirstSignatureKey(key, fields, secretId)
+					.map(stored -> new WebhookWithNewKey(webhookAfter(stored, found, lastRun), null, signatureKey))
+					.or(() -> {
+						signatureKeys.delete(sender.tenantId(), key, secretId);
+						return changeWithoutANewKey(key, fields, found, lastRun);
+					}));
+	}
+
+	/// The access comes before the fields, the same as for the make. Of 2 requests at the same time, the last write
+	/// applies.
+	ChangeResult replaceSignatureKey(UserPrincipal sender, String key, Map<String, @Nullable Object> body) {
+		if (find(sender, key, AccessLevel.EDIT).isEmpty()) {
+			return new ChangeResult.NotFound();
+		}
+		SignatureKeyFields fields = SignatureKeyFields.examine(body);
+		if (!fields.errors().isEmpty()) {
+			return new ChangeResult.Invalid(fields.errors());
+		}
+		SignatureKey made = fields.signatureKey() == null ? SignatureKey.make() : null;
+		SignatureKey signatureKey = made == null ? fields.signatureKey() : made;
+		RunOfATrigger lastRun = lastRunBeforeAWriteOf(key);
+		return resultOf(writeWithANewSecret(sender, key, "replaced the signature key of", signatureKey,
+				(found, secretId) -> {
+					Optional<WebhookDocument> before = webhooks.replaceSignatureKeyId(key, secretId);
+					// No webhook names 1 of the 2 secrets now: the replaced one, or the new one when the webhook is gone.
+					signatureKeys.delete(sender.tenantId(), key,
+							before.isPresent() ? before.get().signatureKeyId() : secretId);
+					return before.map(stored -> new WebhookWithNewKey(webhookAfter(stored, found, lastRun), null, made));
+				}));
+	}
+
+	private static ChangeResult resultOf(Optional<WebhookWithNewKey> changed) {
+		return changed.<ChangeResult>map(ChangeResult.Changed::new).orElseGet(ChangeResult.NotFound::new);
+	}
+
+	private static WebhookWithLastRun webhookAfter(WebhookDocument stored, Found before,
+			@Nullable RunOfATrigger lastRun) {
+		return new WebhookWithLastRun(WebhookView.of(stored, before.webhook().workflow()), lastRun);
 	}
 
 	/// Empty for an unknown key and for no access to the workflow, the same as for the read.
@@ -172,12 +243,12 @@ class WebhookService {
 		RunOfATrigger lastRun = lastRunBeforeAWriteOf(key);
 		return write(sender, key, "replaced the access key of",
 				found -> webhooks.replaceAccessKeyHash(key, accessKey.hash())
-					.map(stored -> new WebhookWithLastRun(WebhookView.of(stored, found.workflow()), lastRun))
+					.map(stored -> webhookAfter(stored, found, lastRun))
 					.map(replaced -> new WebhookWithAccessKey(replaced, accessKey)));
 	}
 
 	/// Not after the write: a failed read would then give an error for a write that core did, and nobody would get the new
-	/// access key.
+	/// key.
 	private @Nullable RunOfATrigger lastRunBeforeAWriteOf(String key) {
 		return runs.findLastRunsOf(Set.of(key)).get(key);
 	}
@@ -193,14 +264,25 @@ class WebhookService {
 
 	/// Examines the sender again, directly before the write: the access can change after the first examination, and a
 	/// lock or a move to a new owner must hold.
-	private <T> Optional<T> write(UserPrincipal sender, String key, String done,
-			Function<WebhookView, Optional<T>> write) {
+	private <T> Optional<T> write(UserPrincipal sender, String key, String done, Function<Found, Optional<T>> write) {
 		String username = logText.usernameOf(sender);
-		return find(sender, key, AccessLevel.EDIT).flatMap(found -> {
-			Optional<T> written = write.apply(found);
-			written.ifPresent(_ -> logWrite(username, done, key, found.workflow().key()));
-			return written;
-		});
+		return find(sender, key, AccessLevel.EDIT)
+			.flatMap(found -> logged(username, done, key, found, write.apply(found)));
+	}
+
+	/// The same as [#write], for a write that names a new secret. The secret comes first, so that no webhook names a secret
+	/// that is not stored. After a failed write it stays: the database can have kept the webhook that names it.
+	private <T> Optional<T> writeWithANewSecret(UserPrincipal sender, String key, String done,
+			SignatureKey signatureKey, BiFunction<Found, String, Optional<T>> write) {
+		String username = logText.usernameOf(sender);
+		String secretId = signatureKeys.keep(sender.tenantId(), signatureKey);
+		return findOrDeleteTheSecret(sender.tenantId(), key, secretId, () -> find(sender, key, AccessLevel.EDIT))
+			.flatMap(found -> logged(username, done, key, found, write.apply(found, secretId)));
+	}
+
+	private static <T> Optional<T> logged(String username, String done, String key, Found found, Optional<T> written) {
+		written.ifPresent(_ -> logWrite(username, done, key, found.webhook().workflow().key()));
+		return written;
 	}
 
 	private static void logWrite(String username, String done, String key, String workflowKey) {
@@ -227,6 +309,11 @@ class WebhookService {
 			.map(stored -> WebhookView.of(stored, byKey.get(stored.workflowKey())))
 			.sorted(BY_NAMES)
 			.toList());
+	}
+
+	/// The OpenCelium user has the needed access level on the workflow of this webhook.
+	private record Found(WebhookDocument stored, WebhookView webhook) {
+
 	}
 
 }

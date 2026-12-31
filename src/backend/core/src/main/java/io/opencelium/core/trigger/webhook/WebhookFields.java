@@ -19,7 +19,7 @@ record WebhookFields(@Nullable String workflow, @Nullable String name, boolean e
 
 	static final String CALL_FORM = "callForm";
 
-	private static final String SIGNATURE_KEY = "signatureKey";
+	static final String SIGNATURE_KEY = "signatureKey";
 
 	private static final Set<String> FIELDS = Set.of(FieldRules.WORKFLOW, FieldRules.NAME, FieldRules.ENABLED,
 			CALL_FORM, SignatureFields.SIGNATURE, SIGNATURE_KEY, ParameterFields.PARAMETERS);
@@ -35,7 +35,7 @@ record WebhookFields(@Nullable String workflow, @Nullable String name, boolean e
 		String name = FieldRules.name(body, errors);
 		boolean enabled = FieldRules.enabled(body, errors);
 		CallForm callForm = body.get(CALL_FORM) == null ? CallForm.LINK_AND_KEY : callForm(body, errors);
-		SignatureForm signature = signature(callForm, body, errors);
+		SignatureForm signature = signature(callForm, false, body, errors);
 		SignatureKey signatureKey = signatureKey(callForm, body, errors);
 		ParameterFields parameters = ParameterFields.examine(body.get(ParameterFields.PARAMETERS));
 		errors.addAll(parameters.errors());
@@ -48,10 +48,11 @@ record WebhookFields(@Nullable String workflow, @Nullable String name, boolean e
 		return FieldRules.textAs(CallForm::of, CALL_FORM, body, errors);
 	}
 
-	private static @Nullable SignatureForm signature(@Nullable CallForm callForm, Map<String, @Nullable Object> body,
-			List<FieldError> errors) {
+	/// `hasOne` is true for a webhook that has a signature already, so its body needs none.
+	static @Nullable SignatureForm signature(@Nullable CallForm callForm, boolean hasOne,
+			Map<String, @Nullable Object> body, List<FieldError> errors) {
 		Object signature = body.get(SignatureFields.SIGNATURE);
-		if (signature == null && callForm == CallForm.SIGNED) {
+		if (signature == null && callForm == CallForm.SIGNED && !hasOne) {
 			errors.add(new FieldError(SignatureFields.SIGNATURE, FieldProblem.MISSING_FIELD));
 		}
 		SignatureFields examined = SignatureFields.examine(signature);

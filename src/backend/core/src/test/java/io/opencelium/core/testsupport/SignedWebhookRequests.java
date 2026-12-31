@@ -83,7 +83,7 @@ public final class SignedWebhookRequests {
 			.contentType(mediaType).content(body).exchange();
 	}
 
-	/// Only for a signature key that core made: no signature from outside the code can exist for it.
+	/// Only for a random signature key: no signature from outside the code can exist for it.
 	public static String calculatedSignatureOf(String signatureKey, byte[] body) throws GeneralSecurityException {
 		Mac mac = Mac.getInstance("HmacSHA256");
 		mac.init(new SecretKeySpec(signatureKey.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));

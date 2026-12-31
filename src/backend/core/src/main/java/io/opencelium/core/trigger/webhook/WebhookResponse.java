@@ -33,7 +33,7 @@ record WebhookResponse(@Schema(description = "The webhook key.") String key,
 		@Schema(description = "The calls with the correct access key or a correct signature that started no run. Core keeps"
 				+ " no run record for such a call. A call with an incorrect access key or an incorrect signature, a signed"
 				+ " call with a body above the limit, and a call that gets the status code 405, 415 or 500, does not count. A"
-				+ " change of the webhook and a new access key keep the count.")
+				+ " change of the webhook, a new access key and a new signature key keep the count.")
 		Refused refused,
 		@Schema(description = "The access level of the OpenCelium user on the workflow: view, execute, edit, delete or"
 				+ " admin.") String access) {

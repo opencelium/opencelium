@@ -1,5 +1,6 @@
 package io.opencelium.core.trigger.webhook;
 
+import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -274,6 +275,22 @@ class WebhookNewSignatureKeyIntegrationTest {
 						HttpStatus.CONTENT_TOO_LARGE, "body-too-large"),
 				arguments("a text", MediaType.TEXT_PLAIN, "{" + field + "}", HttpStatus.UNSUPPORTED_MEDIA_TYPE,
 						"unsupported-media-type"));
+	}
+
+	/// `curl -d` sends this media type. A filter that reads the form first leaves an empty body for the endpoint, and core
+	/// would then replace the old signature key with one that it made.
+	@Test
+	void replaceGivesStatus415AndKeepsTheOldSignatureKeyWhenTheWebServerGetsAForm() throws Exception {
+		String webhook = aSignedWebhook(aWorkflow());
+		List<Document> webhooksBefore = stored.webhooks();
+
+		HttpResponse<String> replacement = calls().send("POST", WebhookRequests.PATH + "/" + webhook + "/signature-key",
+				Map.of(HttpHeaders.AUTHORIZATION, "Bearer " + owner.sessionJwt(), HttpHeaders.CONTENT_TYPE,
+						MediaType.APPLICATION_FORM_URLENCODED_VALUE),
+				"{" + signatureKeyField(SignedWebhookRequests.aSignatureKey(40)) + "}");
+
+		WebhookCalls.assertProblem(replacement, 415, "unsupported-media-type");
+		assertKeepsTheOldSignatureKey(webhook, webhooksBefore);
 	}
 
 	private void assertKeepsTheOldSignatureKey(String webhook, List<Document> webhooksBefore) {
