@@ -51,15 +51,20 @@ record ConnectorPlaces(Map<String, String> namesByConnectorKey) {
 
 	/// A copy of the draft, in which each node names the place of its connector. The draft stays as it is.
 	Map<String, Object> replaceKeysIn(Map<String, ?> draft) {
+		return replaceConnectorsIn(draft, namesByConnectorKey);
+	}
+
+	/// A copy of the draft, in which the connector of each node is its value in the map. The draft stays as it is.
+	static Map<String, Object> replaceConnectorsIn(Map<String, ?> draft, Map<?, ?> replacements) {
 		Map<String, Object> nodes = new LinkedHashMap<>(objectOf(draft.get(WorkflowRules.NODES)));
 		for (ConnectorUse use : WorkflowRules.connectorUsesOf(nodes)) {
 			Map<String, Object> node = new LinkedHashMap<>(objectOf(nodes.get(use.alias())));
-			node.put(WorkflowRules.CONNECTOR, namesByConnectorKey.get(use.connector()));
+			node.put(WorkflowRules.CONNECTOR, replacements.get(use.connector()));
 			nodes.put(use.alias(), node);
 		}
-		Map<String, Object> placed = new LinkedHashMap<>(draft);
-		placed.put(WorkflowRules.NODES, nodes);
-		return placed;
+		Map<String, Object> replaced = new LinkedHashMap<>(draft);
+		replaced.put(WorkflowRules.NODES, nodes);
+		return replaced;
 	}
 
 	/// Without the connector keys and the names: a log line can show the text of a record.

@@ -2,6 +2,7 @@ package io.opencelium.core.workflow.template;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.function.Function;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -35,6 +36,8 @@ import io.opencelium.core.workflow.shared.CheckResponse;
 import io.opencelium.core.workflow.shared.ScriptsBusyException;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowError;
+import io.opencelium.core.workflow.shared.WorkflowResponse;
+import io.opencelium.core.workflow.store.MakeResult;
 
 @RestController
 @Tag(name = "Workflow templates", description = "The workflow templates of an OpenCelium user: the content of a workflow"
@@ -99,20 +102,59 @@ class WorkflowTemplateController {
 			@Parameter(hidden = true)
 			@RequestHeader(name = HttpHeaders.CONTENT_LENGTH, required = false) @Nullable Long contentLength,
 			@Parameter(hidden = true) InputStream body) throws IOException {
-		try {
-			return switch (BodyReader.readRequest(contentType, contentLength, body)) {
-				case BodyResult.Refused refused -> refused.error().response();
-				case BodyResult.Read read -> responseOf(templates.make(principal, read.body()));
-			};
-		}
-		catch (ScriptsBusyException _) {
-			return WorkflowError.SCRIPTS_BUSY.response();
-		}
-		catch (RuntimeException failure) {
-			log.error("The make of a workflow template failed with an exception of the class "
-					+ failure.getClass().getName() + ".");
-			return WorkflowError.MAKE_FAILED.response();
-		}
+		return answerOfAMake("make of a workflow template", contentType, contentLength, body,
+				read -> responseOf(templates.make(principal, read)));
+	}
+
+	@MemberOnly
+	@InUserLine
+	@PostMapping(PATH + "/{key}/workflows")
+	@Operation(summary = "Make a workflow from a workflow template",
+			description = "Makes a new workflow from the content of a workflow template, on which the OpenCelium user needs"
+					+ " the access level view. Only the owner and the tenant admin have it. The user is the owner of the new"
+					+ " workflow, and each node with a place gets the connector of the body for this place. First core"
+					+ " examines the field connectors, and its errors come alone. Then it examines the other fields of the"
+					+ " body, and then the new workflow with each rule of the make of a workflow. The response is the same as"
+					+ " for that make. A new workflow has no choice in its settings, so the defaults apply. The workflow"
+					+ " template stays as it is, and each use gives another workflow. A sender that was deleted after its"
+					+ " login gets the answer to a request without a valid token.",
+			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+					description = "The new workflow and its connectors, at most " + WorkflowBody.MAX_BYTES + " bytes.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = TemplateUseForm.class))))
+	@ApiResponse(responseCode = "201", description = "The read form of the new workflow. The header ETag is its revision"
+			+ " number \"1\".",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = WorkflowResponse.class)))
+	@ApiResponse(responseCode = "400", description = "invalid-workflow: the body, or the new workflow, has an error. The"
+			+ " fields errors and warnings name each error and each warning. invalid-workflow-body: the body is not"
+			+ " exactly 1 JSON object, or " + WorkflowError.READER_REFUSAL_TEXT,
+			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
+					schema = @Schema(allOf = { ApiProblem.class, CheckResponse.class })))
+	@ApiResponse(responseCode = "404", description = "workflow-template-not-found: no workflow template has the key, or"
+			+ " the OpenCelium user has no access to it.")
+	@ApiResponse(responseCode = "409", description = "workflow-name-in-use: the OpenCelium user has a workflow with the"
+			+ " workflow name. The comparison is not case-sensitive.")
+	@ApiResponse(responseCode = "413", description = "body-too-large: the body or the new workflow is larger than "
+			+ WorkflowBody.MAX_BYTES + " bytes, or the new workflow is too large for the database.")
+	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the media type is not"
+			+ " application/json.")
+	@ApiResponse(responseCode = "500", description = "make-failed: the use ended with an unexpected error. Core can have"
+			+ " kept the workflow, or not.")
+	@ApiResponse(responseCode = "503", description = "scripts-busy: core examines the code of only a few scripts at the"
+			+ " same time. The scripts of the new workflow waited longer than 5 seconds together. Core keeps nothing. Try"
+			+ " again later. " + WorkflowError.BUSY_TEXT)
+	ResponseEntity<?> use(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(description = "The template key.") @PathVariable String key,
+			@Parameter(hidden = true)
+			@RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) @Nullable String contentType,
+			@Parameter(hidden = true)
+			@RequestHeader(name = HttpHeaders.CONTENT_LENGTH, required = false) @Nullable Long contentLength,
+			@Parameter(hidden = true) InputStream body) throws IOException {
+		return answerOfAMake("use of a workflow template", contentType, contentLength, body,
+				read -> templates.use(principal, key, read)
+					.<ResponseEntity<?>>map(WorkflowTemplateController::responseOf)
+					.orElseGet(WorkflowError.TEMPLATE_NOT_FOUND::response));
 	}
 
 	@InUserLine
@@ -144,6 +186,24 @@ class WorkflowTemplateController {
 		}
 	}
 
+	private static ResponseEntity<?> answerOfAMake(String request, @Nullable String contentType,
+			@Nullable Long contentLength, InputStream body, Function<WorkflowBody, ResponseEntity<?>> make)
+			throws IOException {
+		try {
+			return switch (BodyReader.readRequest(contentType, contentLength, body)) {
+				case BodyResult.Refused refused -> refused.error().response();
+				case BodyResult.Read read -> make.apply(read.body());
+			};
+		}
+		catch (ScriptsBusyException _) {
+			return WorkflowError.SCRIPTS_BUSY.response();
+		}
+		catch (RuntimeException failure) {
+			log.error("The " + request + " failed with an exception of the class " + failure.getClass().getName() + ".");
+			return WorkflowError.MAKE_FAILED.response();
+		}
+	}
+
 	private static ResponseEntity<?> responseOf(TemplateMakeResult result) {
 		return switch (result) {
 			case TemplateMakeResult.Made made -> WorkflowTemplateResponse.of(HttpStatus.CREATED, made.template());
@@ -152,6 +212,16 @@ class WorkflowTemplateController {
 			case TemplateMakeResult.WorkflowNotFound _ -> WorkflowError.NOT_FOUND.response();
 			case TemplateMakeResult.TooLarge _ -> WorkflowError.BODY_TOO_LARGE.response();
 			case TemplateMakeResult.NameInUse _ -> WorkflowError.TEMPLATE_NAME_IN_USE.response();
+		};
+	}
+
+	private static ResponseEntity<?> responseOf(MakeResult result) {
+		return switch (result) {
+			case MakeResult.Made made -> WorkflowResponse.of(HttpStatus.CREATED, made.workflow());
+			case MakeResult.Invalid invalid ->
+				WorkflowError.INVALID_WORKFLOW.responseWith(invalid.check().toResponse());
+			case MakeResult.TooLarge _ -> WorkflowError.BODY_TOO_LARGE.response();
+			case MakeResult.NameInUse _ -> WorkflowError.NAME_IN_USE.response();
 		};
 	}
 

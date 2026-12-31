@@ -33,6 +33,7 @@ import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.core.workflow.settings.AppliedSettingsService;
 import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.shared.CheckResponse;
+import io.opencelium.core.workflow.shared.JsonSize;
 import io.opencelium.core.workflow.shared.StoredDraft;
 import io.opencelium.core.workflow.shared.StoredKeys;
 import io.opencelium.core.workflow.shared.WorkflowBody;
@@ -112,6 +113,12 @@ public class WorkflowService implements SharedResource {
 			return new MakeResult.NameInUse();
 		}
 		return new MakeResult.Made(viewOf(owner, workflow, draft.toDraft(), username, adminSettings, check));
+	}
+
+	/// No body reader limits the size of this workflow, so this method does it, before the rules examine it.
+	public MakeResult makeFromTemplate(UserPrincipal owner, WorkflowBody body) {
+		return JsonSize.isLargerThan(WorkflowBody.MAX_BYTES, body.fields()) ? new MakeResult.TooLarge()
+				: make(owner, body);
 	}
 
 	Optional<WorkflowView> read(UserPrincipal reader, String key) {

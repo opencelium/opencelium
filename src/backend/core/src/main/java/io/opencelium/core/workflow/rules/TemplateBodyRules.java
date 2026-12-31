@@ -16,16 +16,29 @@ public final class TemplateBodyRules {
 
 	public static final String CONNECTORS = "connectors";
 
-	private static final FieldTable FIELDS = FieldTable.of(necessary(WorkflowRules.NAME, WorkflowRules::name),
-			optional(WorkflowRules.DESCRIPTION, WorkflowRules::description), necessary(WORKFLOW, ValueRules::anyText),
+	private static final FieldTable NAMES = FieldTable.of(necessary(WorkflowRules.NAME, WorkflowRules::name),
+			optional(WorkflowRules.DESCRIPTION, WorkflowRules::description));
+
+	private static final FieldTable FIELDS = NAMES.with(necessary(WORKFLOW, ValueRules::anyText),
 			optional(CONNECTORS, ValueRules.object(TemplateBodyRules::placeNames)));
+
+	/// [PlaceConnectors] examines the field `connectors` of a use.
+	private static final FieldTable USE_FIELDS = NAMES.with(optional(CONNECTORS, WorkflowRules::ignored));
 
 	private TemplateBodyRules() {
 	}
 
 	public static CheckResult examine(WorkflowBody body) {
+		return errorsOf(FIELDS, body);
+	}
+
+	public static CheckResult examineUse(WorkflowBody body) {
+		return errorsOf(USE_FIELDS, body);
+	}
+
+	private static CheckResult errorsOf(FieldTable fields, WorkflowBody body) {
 		Findings findings = new Findings(_ -> false, Set.of());
-		FIELDS.examine(JsonPart.of(body), findings);
+		fields.examine(JsonPart.of(body), findings);
 		return findings.toResult(List.of());
 	}
 
