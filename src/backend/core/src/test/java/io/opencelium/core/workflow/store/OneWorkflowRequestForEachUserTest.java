@@ -31,6 +31,7 @@ import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.StoredWorkflows;
 import io.opencelium.core.testsupport.WorkflowRequests;
+import io.opencelium.core.testsupport.WorkflowTemplateRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -55,9 +56,11 @@ class OneWorkflowRequestForEachUserTest {
 
 	private static final String PATH = WorkflowRequests.PATH;
 
+	private static final String TEMPLATES = WorkflowTemplateRequests.PATH;
+
 	private static final String JSON = "application/json";
 
-	/** The description of the large workflow, far larger than the buffers of each operating system. */
+	/** A text of the large workflow, far larger than the buffers of each operating system. */
 	private static final String LARGE_TEXT = "d".repeat(9_000_000);
 
 	@TempDir
@@ -146,6 +149,51 @@ class OneWorkflowRequestForEachUserTest {
 		HttpCalls.assertStatusAtOnce(http().send(member, "GET", PATH + "?all=true"), 403, "the list of the tenant");
 		HttpCalls.assertStatusAtOnce(http().send(member, "GET", PATH + "/unknown"), 404, "the read of an unknown key");
 		HttpCalls.assertStatusAtOnce(http().send(member, "POST", PATH, JSON, "{}"), 400, "the make without a name");
+		HttpCalls.assertStatusAtOnce(http().send(member, "GET", PATH), 200, "the next list");
+	}
+
+	/** The requests of the workflow templates and of the workflows are in 1 line for each user. */
+	@Test
+	void eachRequestGivesWorkflowsBusyOnlyToTheSameUserWhileCoreStillSendsAReadOfAWorkflowTemplate() throws Exception {
+		LoggedInUser owner = aMember();
+		LoggedInUser other = aMember();
+		String workflow = make(owner, "The small workflow");
+		String large = make(owner, "The large workflow");
+		StoredWorkflows.setField(mongo, large, "nodes.request_1.request.body", LARGE_TEXT);
+		String template = TEMPLATES + "/" + WorkflowTemplateRequests.keyOf(WorkflowTemplateRequests.make(mvc,
+				owner.sessionJwt(), WorkflowTemplateRequests.body("The large template", large).toString()));
+		String newTemplate = WorkflowTemplateRequests.body("The new template", workflow).toString();
+		String newWorkflow = WorkflowFixture.withRequestBody("The new workflow", "\"a\"");
+
+		try (Socket _ = http().startAndStopReading(owner, template)) {
+			List<CompletableFuture<HttpResponse<String>>> requests = List.of(
+					http().send(owner, "GET", template),
+					http().send(owner, "HEAD", template),
+					http().send(owner, "GET", TEMPLATES + "/unknown"),
+					http().send(owner, "POST", TEMPLATES, JSON, newTemplate),
+					http().send(owner, "POST", TEMPLATES, JSON, "{}"),
+					http().send(owner, "GET", PATH),
+					http().send(owner, "HEAD", PATH),
+					http().send(owner, "GET", PATH + "/" + workflow),
+					http().send(owner, "HEAD", PATH + "/" + workflow),
+					http().send(owner, "POST", WorkflowRequests.CHECK_PATH, JSON, newWorkflow),
+					http().send(owner, "POST", PATH, JSON, newWorkflow));
+
+			HttpCalls.assertStatusAtOnce(http().send(other, "GET", template), 404, "the read of another user");
+			HttpCalls.assertAllBusyAndOnlyOneAtOnce(requests, BUSY);
+		}
+
+		assertThat(WorkflowTemplateRequests.countOf(mongo, owner)).as("the workflow templates of the owner").isEqualTo(1);
+	}
+
+	/** Each refused request took the place before its refusal. */
+	@Test
+	void listGivesTheWorkflowsAtOnceWhenCoreRefusedTheRequestsOfTheWorkflowTemplatesBefore() throws Exception {
+		LoggedInUser member = aMember();
+
+		HttpCalls.assertStatusAtOnce(http().send(member, "GET", TEMPLATES + "/unknown"), 404,
+				"the read of an unknown key");
+		HttpCalls.assertStatusAtOnce(http().send(member, "POST", TEMPLATES, JSON, "{}"), 400, "the make without a name");
 		HttpCalls.assertStatusAtOnce(http().send(member, "GET", PATH), 200, "the next list");
 	}
 

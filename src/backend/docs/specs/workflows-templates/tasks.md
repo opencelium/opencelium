@@ -18,7 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The read shows the 2 places with the invoker name and no connector key. Step 4 gives 409.
 - **Size:** approximately 600 lines. A make needs the storage, the examination, the places and the invoker names together, so a split leaves a part without a caller.
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): make a workflow from a workflow template
 - **Criteria:** WFT-04, WFT-05
