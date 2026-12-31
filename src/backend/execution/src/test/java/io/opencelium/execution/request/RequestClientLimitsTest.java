@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.web.client.ResourceAccessException;
 
 import io.opencelium.execution.path.EvaluationThreads;
+import io.opencelium.execution.testsupport.fixture.ShortSends;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
@@ -141,7 +142,8 @@ class RequestClientLimitsTest {
 		answer(aResponse().withStatus(200).withBody(bodyOf(SLOW_CHUNKS)).withChunkedDribbleDelay(SLOW_CHUNKS,
 				SLOW_BODY_MILLIS));
 
-		RequestOutcome outcome = assertTimeout(LONGEST_SEND, () -> client.send(get(httpUrl()), SHORT_TIME_LIMIT),
+		RequestOutcome outcome = assertTimeout(LONGEST_SEND,
+				() -> ShortSends.send(client, get(httpUrl()), SHORT_TIME_LIMIT),
 				"the send must end at the time limit, before the full body");
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.TIMEOUT, 200), outcome);
@@ -151,7 +153,8 @@ class RequestClientLimitsTest {
 	void sendGivesTimeoutWithoutStatusCodeWhenTheHeadersDoNotComeInTheTimeLimit() {
 		answer(aResponse().withStatus(200).withBody("{\"state\": \"late\"}").withFixedDelay(LATE_HEADERS_MILLIS));
 
-		RequestOutcome outcome = assertTimeout(LONGEST_SEND, () -> client.send(get(httpUrl()), SHORT_TIME_LIMIT),
+		RequestOutcome outcome = assertTimeout(LONGEST_SEND,
+				() -> ShortSends.send(client, get(httpUrl()), SHORT_TIME_LIMIT),
 				"the send must end at the time limit, before the headers");
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.TIMEOUT, null), outcome);
@@ -173,7 +176,8 @@ class RequestClientLimitsTest {
 			serverThread.submit(() -> answerWithTheFirstByteOnly(server, testEnded));
 			String url = "http://127.0.0.1:" + server.getLocalPort();
 			try {
-				RequestOutcome outcome = assertTimeout(LONGEST_SEND, () -> client.send(get(url), SHORT_TIME_LIMIT),
+				RequestOutcome outcome = assertTimeout(LONGEST_SEND,
+						() -> ShortSends.send(client, get(url), SHORT_TIME_LIMIT),
 						"the send must end at the time limit, while the body waits for its next byte");
 
 				assertEquals(new RequestOutcome(RequestOutcome.Reason.TIMEOUT, 200), outcome);
@@ -201,7 +205,7 @@ class RequestClientLimitsTest {
 			String url = "http://127.0.0.1:" + server.getLocalPort();
 			try {
 				RequestOutcome outcome = assertTimeout(AT_THE_TIME_LIMIT,
-						() -> client.send(get(url), TIME_LIMIT_AFTER_THE_SECOND_BYTE),
+						() -> ShortSends.send(client, get(url), TIME_LIMIT_AFTER_THE_SECOND_BYTE),
 						"the send must end at the time limit, not 1 read timeout after the last byte");
 
 				assertEquals(new RequestOutcome(RequestOutcome.Reason.TIMEOUT, 200), outcome);
@@ -234,7 +238,8 @@ class RequestClientLimitsTest {
 			});
 			String url = "https://127.0.0.1:" + server.getLocalPort();
 			try {
-				RequestOutcome outcome = assertTimeout(Duration.ofSeconds(15), () -> impatient.send(get(url), limits),
+				RequestOutcome outcome = assertTimeout(Duration.ofSeconds(15),
+						() -> ShortSends.send(impatient, get(url), limits),
 						"the send must end at the limit of the connection attempt");
 
 				assertEquals(new RequestOutcome(RequestOutcome.Reason.NO_CONNECTION, null), outcome);
@@ -289,7 +294,7 @@ class RequestClientLimitsTest {
 	void sendGivesNoConnectionWithTheStatusCodeWhenTheConnectionBreaksInTheBody() {
 		answer(aResponse().withStatus(200).withFault(Fault.MALFORMED_RESPONSE_CHUNK));
 
-		RequestOutcome outcome = client.send(get(httpUrl()), LIMITS);
+		RequestOutcome outcome = ShortSends.send(client, get(httpUrl()), LIMITS);
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.NO_CONNECTION, 200), outcome);
 	}
@@ -351,7 +356,8 @@ class RequestClientLimitsTest {
 		answer(aResponse().withStatus(503).withBody(bodyOf(SLOW_CHUNKS)).withChunkedDribbleDelay(SLOW_CHUNKS,
 				SLOW_BODY_MILLIS));
 
-		RequestOutcome outcome = assertTimeout(LONGEST_SEND, () -> client.send(get(httpUrl()), SHORT_TIME_LIMIT),
+		RequestOutcome outcome = assertTimeout(LONGEST_SEND,
+				() -> ShortSends.send(client, get(httpUrl()), SHORT_TIME_LIMIT),
 				"the send must end before the full body");
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, 503), outcome);
@@ -361,7 +367,7 @@ class RequestClientLimitsTest {
 	void sendGivesNoReasonAndTheStatusCodeWhenTheBodyHasExactlyTheSizeLimit() {
 		answer(withContentLength(aResponse().withStatus(200), SIZE_LIMIT));
 
-		RequestOutcome outcome = client.send(get(httpUrl()), LIMITS);
+		RequestOutcome outcome = ShortSends.send(client, get(httpUrl()), LIMITS);
 
 		assertEquals(new RequestOutcome(null, 200), outcome);
 	}
@@ -370,7 +376,7 @@ class RequestClientLimitsTest {
 	void sendGivesTooLargeWithTheStatusCodeWhenTheBodyIsLargerThanTheSizeLimit() {
 		answer(withContentLength(aResponse().withStatus(200), SIZE_LIMIT + 1));
 
-		RequestOutcome outcome = client.send(get(httpUrl()), LIMITS);
+		RequestOutcome outcome = ShortSends.send(client, get(httpUrl()), LIMITS);
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.TOO_LARGE, 200), outcome);
 	}
@@ -380,7 +386,7 @@ class RequestClientLimitsTest {
 		answer(aResponse().withStatus(200).withBody(bodyOf(SIZE_LIMIT + 1)).withChunkedDribbleDelay(CHUNKED_CHUNKS,
 				CHUNKED_MILLIS));
 
-		RequestOutcome outcome = client.send(get(httpUrl()), LIMITS);
+		RequestOutcome outcome = ShortSends.send(client, get(httpUrl()), LIMITS);
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.TOO_LARGE, 200), outcome);
 	}
@@ -389,7 +395,7 @@ class RequestClientLimitsTest {
 	void sendGivesTheReasonStatusCodeWithTheStatusCodeWhenAnErrorResponseHasABodyLargerThanTheSizeLimit() {
 		answer(withContentLength(aResponse().withStatus(503), 2 * SIZE_LIMIT));
 
-		RequestOutcome outcome = client.send(get(httpUrl()), LIMITS);
+		RequestOutcome outcome = ShortSends.send(client, get(httpUrl()), LIMITS);
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, 503), outcome);
 	}
@@ -397,7 +403,7 @@ class RequestClientLimitsTest {
 	/** The top-level domain {@code invalid} is reserved, so no DNS server knows a host name in it. */
 	@Test
 	void sendGivesNoConnectionWithoutStatusCodeWhenTheHostNameIsUnknown() {
-		RequestOutcome outcome = client.send(get("http://unknown.invalid"), LIMITS);
+		RequestOutcome outcome = ShortSends.send(client, get("http://unknown.invalid"), LIMITS);
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.NO_CONNECTION, null), outcome);
 	}
@@ -406,7 +412,7 @@ class RequestClientLimitsTest {
 	void sendGivesTlsWithoutStatusCodeWhenTheTrustStoreRefusesTheCertificate() {
 		answer(aResponse().withStatus(200));
 
-		RequestOutcome outcome = client.send(get(httpsUrl()), LIMITS);
+		RequestOutcome outcome = ShortSends.send(client, get(httpsUrl()), LIMITS);
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.TLS, null), outcome);
 	}
@@ -415,7 +421,7 @@ class RequestClientLimitsTest {
 	void sendGivesNoReasonAndTheStatusCodeWhenTheTlsCertificateCheckIsOffAndTheTrustStoreRefusesTheCertificate() {
 		answer(aResponse().withStatus(200));
 
-		RequestOutcome outcome = client.send(get(httpsUrl()), NO_TLS_CHECK);
+		RequestOutcome outcome = ShortSends.send(client, get(httpsUrl()), NO_TLS_CHECK);
 
 		assertEquals(new RequestOutcome(null, 200), outcome);
 		externalSystem.verify(1, getRequestedFor(urlPathEqualTo(STATUS_PATH)));
@@ -426,8 +432,8 @@ class RequestClientLimitsTest {
 	void sendGivesTlsWhenARequestWithTheTlsCertificateCheckFollowsARequestWithTheCheckOff() {
 		answer(aResponse().withStatus(200));
 
-		RequestOutcome withoutCheck = client.send(get(httpsUrl()), NO_TLS_CHECK);
-		RequestOutcome withCheck = client.send(get(httpsUrl()), LIMITS);
+		RequestOutcome withoutCheck = ShortSends.send(client, get(httpsUrl()), NO_TLS_CHECK);
+		RequestOutcome withCheck = ShortSends.send(client, get(httpsUrl()), LIMITS);
 
 		assertEquals(new RequestOutcome(null, 200), withoutCheck, "the request with the check off");
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.TLS, null), withCheck, "the request with the check");

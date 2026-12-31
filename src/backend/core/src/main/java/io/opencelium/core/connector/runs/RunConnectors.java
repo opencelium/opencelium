@@ -133,7 +133,7 @@ public final class RunConnectors {
 				connector.proxyPassword(), () -> run.globalProxy(proxies::readGlobalProxy));
 		ConnectorData data = new ConnectorData(config, invoker.authentication(), filled.publicValues(),
 				filled.addresses(), connector.timeoutSeconds(), connector.tlsCertificateCheck(),
-				proxy.map(ProxyForRun::proxy).orElse(null), connector.limits(), Map.of());
+				proxy.map(ProxyForRun::proxy).orElse(null), connector.limits(), invoker.refusalRules(), Map.of());
 		return new RunConnector.Usable(data, operations, secrets, secretTexts,
 				proxy.map(ProxyForRun::password).orElse(null));
 	}

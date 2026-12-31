@@ -170,6 +170,10 @@ public enum CheckErrorCode {
 					+ "In a step item, repair the path first: until then, the check does not look for unused "
 					+ "authentication steps."),
 
+	INVALID_REFUSAL_RULE("invalid-refusal-rule",
+			"A refusal rule has a status code from 200 to 299 or from 400 to 599, and its contains has 1 to 200 "
+					+ "characters. A status code from 200 to 299 needs contains."),
+
 	UNKNOWN_TEST_OPERATION("unknown-test-operation", "The attribute test names no operation of the invoker."),
 
 	MISSING_TEST_DEFAULT("missing-test-default", "The test operation runs without input, "

@@ -84,10 +84,8 @@ final class InvokerRequests {
 			List<InvokerPath> optionalPaths) {
 		Optional<RequestProxy> proxy = connector.proxy().get();
 		long start = System.nanoTime();
-		RequestOutcome outcome = proxy.isPresent()
-				? client.send(prepared.request(), connector.limits(), operation.responses(), proxy.get(), valuePaths,
-						optionalPaths)
-				: client.send(prepared.request(), connector.limits(), operation.responses(), valuePaths, optionalPaths);
+		RequestOutcome outcome = client.send(prepared.request(), connector.limits(), operation.responses(), proxy,
+				valuePaths, optionalPaths, connector.shared().refusalRules());
 		long elapsed = System.nanoTime() - start;
 		return new Attempt.Made(outcome, gotAFullResponse(outcome) ? TimeUnit.NANOSECONDS.toMillis(elapsed) : null);
 	}

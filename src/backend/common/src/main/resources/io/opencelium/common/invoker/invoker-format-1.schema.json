@@ -42,6 +42,14 @@
           },
           "minItems": 1
         },
+        "tooManyRequests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tooManyRequestsResponse"
+          },
+          "minItems": 1,
+          "maxItems": 10
+        },
         "operations": {
           "type": "array",
           "items": {
@@ -105,6 +113,19 @@
         }
       },
       "required": [ "id", "request", "responses" ],
+      "additionalProperties": false
+    },
+    "tooManyRequestsResponse": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string"
+        },
+        "contains": {
+          "type": "string"
+        }
+      },
+      "required": [ "status" ],
       "additionalProperties": false
     },
     "operation": {

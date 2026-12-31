@@ -12,6 +12,7 @@ import org.jspecify.annotations.Nullable;
 import io.opencelium.common.connector.ConnectorLimits;
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.Operation;
+import io.opencelium.common.invoker.RefusalRule;
 
 /**
  * In {@code config}, an item is protected when core keeps its value as a secret, also when the invoker has it as a
@@ -19,11 +20,12 @@ import io.opencelium.common.invoker.Operation;
  */
 public record ConnectorData(List<ConfigItem> config, List<Operation> authentication, Map<String, String> publicValues,
 		Set<String> acceptedAddresses, int timeoutSeconds, boolean tlsCertificateCheck, ProxyData proxy,
-		@Nullable ConnectorLimits limits, Map<String, String> secrets) {
+		@Nullable ConnectorLimits limits, List<RefusalRule> refusalRules, Map<String, String> secrets) {
 
 	public ConnectorData {
 		config = List.copyOf(config);
 		authentication = List.copyOf(authentication);
+		refusalRules = List.copyOf(refusalRules);
 		// Not Map.copyOf and Set.copyOf: an OpenCelium user can choose many names and addresses with 1 hash code, and
 		// only a HashMap and a HashSet stay fast then.
 		publicValues = Collections.unmodifiableMap(new HashMap<>(publicValues));

@@ -26,6 +26,7 @@ import io.opencelium.execution.request.PreparedRequest;
 import io.opencelium.execution.request.RequestClient;
 import io.opencelium.execution.request.RequestLimits;
 import io.opencelium.execution.request.RequestOutcome;
+import io.opencelium.execution.testsupport.fixture.ShortSends;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
@@ -76,7 +77,8 @@ class HttpClientLogTest {
 			PreparedRequest request = new PreparedRequest("GET", URI.create(externalSystem.url() + "/status"),
 					Map.of("X-Api-Key", apiKey), null);
 
-			RequestOutcome outcome = client.send(request, new RequestLimits(Duration.ofSeconds(10), true, 1024));
+			RequestOutcome outcome = ShortSends.send(client, request,
+					new RequestLimits(Duration.ofSeconds(10), true, 1024));
 
 			assertThat(outcome).isEqualTo(new RequestOutcome(null, 200));
 			assertThat(output.getAll()).doesNotContain(apiKey);

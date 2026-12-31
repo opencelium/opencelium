@@ -153,7 +153,7 @@ An incorrect part breaks a rule of its term. A file with IVF-03 errors gets no o
   1. An unknown or repeated part.
   2. No mandatory element or attribute.
   3. A value outside its type, fixed list or `int32`/`int64` range.
-  4. Equal names, IDs or statuses on 1 level. The indexed fields of 1 array can have equal names.
+  4. Equal names, IDs or statuses on 1 level. The indexed fields of 1 array can have equal names, and 2 refusal rules can have equal statuses.
 - **IVF-04** Given an incorrect ID, item, placeholder or URL, when core examines it, then the check result must name each error.
 - **IVF-10** Given an incorrect parameter or header, when core examines the file, then the check result must name each error.
 - **IVF-06** Given an incorrect body or field, when core examines the file, then the check result must name each error.
@@ -171,6 +171,7 @@ An incorrect part breaks a rule of its term. A file with IVF-03 errors gets no o
 - The upload, storage and download of an invoker, and its invoker key.
 - The owner, ACL and icon of an invoker, and the Service Portal invokers.
 - The elements `authentication` and `pagination`, and the values of private items.
+- The element `tooManyRequests` with its refusal rules (connectors-limits spec). Its element `response` is not a response of this spec.
 - The connector test and the execution of an operation.
 
 ## Decisions that apply

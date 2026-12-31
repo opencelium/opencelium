@@ -91,7 +91,7 @@ class RunConnectorsTest {
 			.collect(Collectors.toMap(Function.identity(), _ -> INVOKER)));
 		given(invokerItems.runPartsWithoutAccessLevel(any(), any()))
 			.willReturn(new InvokerRunParts(List.of(new InvokerItem("text", ItemAccess.PUBLIC, true, null)),
-					List.of(new ConfigItem("text", "public", null, null, null, null)), List.of(), Map.of()));
+					List.of(new ConfigItem("text", "public", null, null, null, null)), List.of(), List.of(), Map.of()));
 		given(proxies.readGlobalProxy()).willReturn(Optional.empty());
 		given(proxies.effectiveProxyForRun(any(), any(), any(), any(), any()))
 			.willAnswer(call -> call.<Supplier<Optional<ProxyForRun>>>getArgument(4).get());
@@ -260,7 +260,7 @@ class RunConnectorsTest {
 		return new InvokerRunParts(
 				items.stream().map(item -> new InvokerItem(item, ItemAccess.PROTECTED, false, null)).toList(),
 				items.stream().map(item -> new ConfigItem(item, "protected", null, null, null, null)).toList(),
-				List.of(), Map.of());
+				List.of(), List.of(), Map.of());
 	}
 
 }

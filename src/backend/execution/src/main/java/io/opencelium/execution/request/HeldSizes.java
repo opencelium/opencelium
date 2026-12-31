@@ -1,7 +1,7 @@
 package io.opencelium.execution.request;
 
 /**
- * {@code readResponseBytes} limits only a body that an error condition or a value path reads.
+ * {@code readResponseBytes} limits only a body that an error condition, a refusal rule or a value path reads.
  * {@link RequestClient#sendForFullResponse} does not use it.
  */
 public record HeldSizes(long requestBytes, long readResponseBytes, long valueCharacters) {

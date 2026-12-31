@@ -75,7 +75,8 @@ class InvokerXmlWriterTest {
 		Invoker model = new Invoker(1, "Flag Desk", null, null, null, null,
 				List.of(new ConfigItem("url", "public", false, null, null, null),
 						new ConfigItem("apiKey", "protected", null, null, null, null)),
-				null, null, List.of(new Operation("addNote", "Add a note", null, request, null, List.of(response))));
+				null, null, null,
+				List.of(new Operation("addNote", "Add a note", null, request, null, List.of(response))));
 
 		Document file = InvokerFileAssertions.document(written(model));
 
@@ -116,11 +117,11 @@ class InvokerXmlWriterTest {
 		Operation noLists = new Operation("listNotes", "List the notes", null,
 				new Request("GET", "{url}/notes", null, null, null), null,
 				List.of(new Response("201", null, null, null)));
-		Invoker withEmptyLists = new Invoker(1, "List Desk", null, null, null, List.of(), List.of(), null, null,
+		Invoker withEmptyLists = new Invoker(1, "List Desk", null, null, null, List.of(), List.of(), null, null, null,
 				List.of(emptyLists, noLists));
 		Invoker withoutTags = new Invoker(1, "Plain Desk", null, null, null, null,
 				List.of(new ConfigItem("url", "public", true, null, null, "https://desk.example.com")), null, null,
-				List.of(noLists));
+				null, List.of(noLists));
 
 		Document file = InvokerFileAssertions.document(written(withEmptyLists));
 		Document plain = InvokerFileAssertions.document(written(withoutTags));
@@ -162,7 +163,7 @@ class InvokerXmlWriterTest {
 		Response response = new Response("200", null, null,
 				List.of(new ErrorCondition("body.$.error", null, LINES, MARKUP)));
 		Invoker model = new Invoker(1, "Text Desk", MARKUP + LINES, OUTSIDE_ASCII, LINES, List.of(OUTSIDE_ASCII, MARKUP),
-				List.of(new ConfigItem("greeting", "public", null, null, null, LINES)), null, null,
+				List.of(new ConfigItem("greeting", "public", null, null, null, LINES)), null, null, null,
 				List.of(new Operation("addNote", MARKUP, LINES, request, null, List.of(response))));
 
 		Document file = InvokerFileAssertions.document(written(model));

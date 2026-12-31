@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -29,10 +30,12 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.invoker.ErrorCondition;
+import io.opencelium.common.invoker.RefusalRule;
 import io.opencelium.common.invoker.Response;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.InvokerPath;
 import io.opencelium.execution.testsupport.fake.TestProxy;
+import io.opencelium.execution.testsupport.fixture.ShortSends;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
@@ -127,7 +130,7 @@ class RequestClientTest {
 	void sendGivesNoReasonAndTheStatusCodeWhenTheResponseHasA2xxStatusCode(int statusCode) {
 		answer(statusCode);
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS);
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH), LIMITS);
 
 		assertEquals(new RequestOutcome(null, statusCode), outcome);
 	}
@@ -137,7 +140,7 @@ class RequestClientTest {
 	void sendGivesTheReasonStatusCodeWithTheStatusCodeWhenTheResponseIs401Or403(int statusCode) {
 		answer(statusCode);
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS);
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH), LIMITS);
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode), outcome);
 	}
@@ -147,7 +150,7 @@ class RequestClientTest {
 	void sendGivesTheReasonStatusCodeWithTheStatusCodeWhenTheResponseHasAnotherErrorStatusCode(int statusCode) {
 		answer(statusCode);
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS);
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH), LIMITS);
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode), outcome);
 	}
@@ -159,7 +162,7 @@ class RequestClientTest {
 			.willReturn(aResponse().withStatus(statusCode).withHeader("Location", urlOf(TARGET_PATH).toString())));
 		externalSystem.stubFor(any(urlPathEqualTo(TARGET_PATH)).willReturn(aResponse().withStatus(200)));
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS);
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH), LIMITS);
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode), outcome);
 		externalSystem.verify(1, anyRequestedFor(urlPathEqualTo(STATUS_PATH)));
@@ -174,7 +177,7 @@ class RequestClientTest {
 		PreparedRequest request = new PreparedRequest("POST", urlOf("/teams/7/status?state=open&limit=50"),
 				Map.of("X-Api-Key", apiKey, "X-Team", "Team blue", "Content-Type", "application/json"), body);
 
-		client.send(request, LIMITS);
+		ShortSends.send(client, request, LIMITS);
 
 		externalSystem.verify(1, anyRequestedFor(urlPathEqualTo("/teams/7/status")));
 		externalSystem.verify(1, postRequestedFor(urlPathEqualTo("/teams/7/status"))
@@ -192,7 +195,7 @@ class RequestClientTest {
 		String apiKey = "Key-" + UUID.randomUUID();
 		PreparedRequest request = new PreparedRequest("GET", urlOf(STATUS_PATH), Map.of("X-Api-Key", apiKey), null);
 
-		client.send(request, LIMITS);
+		ShortSends.send(client, request, LIMITS);
 
 		externalSystem.verify(1, anyRequestedFor(urlPathEqualTo(STATUS_PATH)));
 		externalSystem.verify(1, getRequestedFor(urlPathEqualTo(STATUS_PATH)).withHeader("X-Api-Key", equalTo(apiKey)));
@@ -208,7 +211,7 @@ class RequestClientTest {
 		PreparedRequest request = new PreparedRequest("GET", urlOf(STATUS_PATH),
 				Map.of("X-Team\r\nHost: other.example.net", "7"), null);
 
-		assertThrows(IllegalStateException.class, () -> client.send(request, LIMITS));
+		assertThrows(IllegalStateException.class, () -> ShortSends.send(client, request, LIMITS));
 
 		externalSystem.verify(0, anyRequestedFor(anyUrl()));
 	}
@@ -223,7 +226,7 @@ class RequestClientTest {
 		answer(200);
 		PreparedRequest request = new PreparedRequest(method, urlOf(STATUS_PATH), Map.of(), null);
 
-		assertThrows(IllegalStateException.class, () -> client.send(request, LIMITS));
+		assertThrows(IllegalStateException.class, () -> ShortSends.send(client, request, LIMITS));
 
 		externalSystem.verify(0, anyRequestedFor(anyUrl()));
 	}
@@ -235,7 +238,7 @@ class RequestClientTest {
 		PreparedRequest request = new PreparedRequest("GET", urlOf(STATUS_PATH),
 				Map.of("X-Team", "7\r\nX-Admin: true"), null);
 
-		assertThrows(IllegalStateException.class, () -> client.send(request, LIMITS));
+		assertThrows(IllegalStateException.class, () -> ShortSends.send(client, request, LIMITS));
 
 		externalSystem.verify(0, anyRequestedFor(anyUrl()));
 	}
@@ -250,7 +253,7 @@ class RequestClientTest {
 		ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1);
 		timer.setRemoveOnCancelPolicy(true);
 		try (RequestClient timedClient = new RequestClient(EVALUATION_THREADS, timer)) {
-			RequestOutcome outcome = timedClient.send(get(STATUS_PATH), LIMITS);
+			RequestOutcome outcome = ShortSends.send(timedClient, get(STATUS_PATH), LIMITS);
 
 			assertEquals(new RequestOutcome(null, 200), outcome);
 			assertTrue(timer.getQueue().isEmpty(), "the queue of the timer after the request");
@@ -263,7 +266,7 @@ class RequestClientTest {
 		externalSystem.stubFor(
 				any(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(503).withHeader("Retry-After", "1")));
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS);
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH), LIMITS);
 
 		assertEquals(RequestOutcome.Reason.STATUS_CODE, outcome.reason());
 		assertEquals(503, outcome.statusCode());
@@ -312,7 +315,181 @@ class RequestClientTest {
 		ResponseDefinitionBuilder response = aResponse().withStatus(statusCode);
 		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH))
 			.willReturn(retryAfter == null ? response : response.withHeader("Retry-After", retryAfter)));
-		return client.send(get(STATUS_PATH), LIMITS);
+		return ShortSends.send(client, get(STATUS_PATH), LIMITS);
+	}
+
+	/** Without the rule, the second body gives the token, and the first one gives the reason {@code NO_VALUE}. */
+	@ParameterizedTest
+	@ValueSource(strings = { "{\"state\": \"THROTTLED\"}", "{\"state\": \"THROTTLED\", \"access_token\": \"T-1\"}" })
+	void sendGivesErrorConditionAndARefusalAndNoValueWhenARefusalRuleFindsItsTextInA200(String body) {
+		answerJson(200, body);
+		InvokerPath token = InvokerPath.parse("body.$.access_token");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), Optional.empty(), List.of(token),
+				List.of(), List.of(new RefusalRule("200", "THROTTLED")));
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.ERROR_CONDITION, 200, Map.of(),
+				new TooManyRequests(null)), outcome);
+	}
+
+	@Test
+	void sendGivesTheValueAndNoRefusalWhenARefusalRuleDoesNotFindItsTextInA200() {
+		answerJson(200, "{\"access_token\": \"T-1\"}");
+		InvokerPath token = InvokerPath.parse("body.$.access_token");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), Optional.empty(), List.of(token),
+				List.of(), List.of(new RefusalRule("200", "THROTTLED")));
+
+		assertEquals(new RequestOutcome(null, 200, Map.of(token, "T-1")), outcome);
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@MethodSource("responsesToTheRefusalRules")
+	void sendGivesARefusalOnlyWhenTheStatusCodeIs429OrARefusalRuleApplies(int statusCode, String body,
+			boolean refused) {
+		answerText(statusCode, body);
+
+		RequestOutcome outcome = sendWith(new RefusalRule("403", "rateLimitExceeded"), new RefusalRule("403", "quota"),
+				new RefusalRule("503", null), new RefusalRule("200", "THROTTLED"));
+
+		assertEquals(refused ? new TooManyRequests(null) : null, outcome.refusal());
+		assertEquals(statusCode, outcome.statusCode());
+	}
+
+	static Stream<Arguments> responsesToTheRefusalRules() {
+		return Stream.of(arguments(403, "reason: rateLimitExceeded, wait", true),
+				arguments(403, "The quota is empty.", true), arguments(403, "No permission.", false),
+				arguments(403, "", false), arguments(403, "THROTTLED", false), arguments(503, "", true),
+				arguments(503, "In maintenance.", true), arguments(500, "rateLimitExceeded", false),
+				arguments(200, "THROTTLED", true), arguments(200, "throttled", false),
+				arguments(200, "rateLimitExceeded", false), arguments(201, "THROTTLED", false),
+				arguments(429, "Slow down.", true));
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 403, 503 })
+	void sendGivesStatusCodeWhenARefusalRuleAppliesToAnError(int statusCode) {
+		answerText(statusCode, "THROTTLED");
+
+		RequestOutcome outcome = sendWith(new RefusalRule("403", "THROTTLED"), new RefusalRule("503", null));
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode, Map.of(),
+				new TooManyRequests(null)), outcome);
+	}
+
+	@Test
+	void sendGivesARefusalWhenAnErrorConditionAppliesToTheSameResponse() {
+		answerJson(200, "{\"error\": \"THROTTLED\"}");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, ERROR_EXISTS, Optional.empty(), List.of(),
+				List.of(), List.of(new RefusalRule("200", "THROTTLED")));
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.ERROR_CONDITION, 200, Map.of(),
+				new TooManyRequests(null)), outcome);
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 200, 403 })
+	void sendGivesARefusalWithTheTimeOfRetryAfterWhenARefusalRuleApplies(int statusCode) {
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH))
+			.willReturn(aResponse().withStatus(statusCode).withHeader("Retry-After", "3").withBody("THROTTLED")));
+
+		RequestOutcome outcome = sendWith(new RefusalRule("200", "THROTTLED"), new RefusalRule("403", "THROTTLED"));
+
+		assertEquals(new TooManyRequests(new RetryAfter.Delay(Duration.ofSeconds(3))), outcome.refusal());
+	}
+
+	@Test
+	void sendGivesARefusalWithTheTimeOfRetryAfterWhenAnErrorHasItAndNoRefusalRuleApplies() {
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH))
+			.willReturn(aResponse().withStatus(500).withHeader("Retry-After", "3").withBody("busy")));
+
+		RequestOutcome outcome = sendWith(new RefusalRule("500", "THROTTLED"), new RefusalRule("503", null));
+
+		assertEquals(new TooManyRequests(new RetryAfter.Delay(Duration.ofSeconds(3))), outcome.refusal());
+	}
+
+	/** The text has an umlaut, so the rule applies only when the client decodes the body as for an error condition. */
+	@ParameterizedTest(name = "{0}: {1}")
+	@MethodSource("statusCodesAndCharsets")
+	void sendGivesARefusalWhenTheBodyDecodedWithItsCharsetHasTheTextOfTheRefusalRule(int statusCode, String contentType,
+			Charset charset) {
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(statusCode)
+			.withHeader("Content-Type", contentType)
+			.withBody("Zu viele Anfragen für dieses Konto.".getBytes(charset))));
+
+		RequestOutcome outcome = sendWith(new RefusalRule("200", "für dieses Konto"),
+				new RefusalRule("403", "für dieses Konto"));
+
+		assertEquals(new TooManyRequests(null), outcome.refusal());
+	}
+
+	static Stream<Arguments> statusCodesAndCharsets() {
+		return Stream.of(200, 403)
+			.flatMap(statusCode -> charsets()
+				.map(charset -> arguments(statusCode, charset.get()[0], charset.get()[1])));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("errorsWithoutAFullBody")
+	void sendGivesStatusCodeAndNoRefusalWhenARefusalRuleReadsABodyThatDoesNotComeInFull(String description,
+			ResponseDefinitionBuilder response) {
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH)).willReturn(response));
+
+		RequestOutcome outcome = assertTimeout(Duration.ofSeconds(5),
+				() -> client.send(get(STATUS_PATH), new RequestLimits(Duration.ofSeconds(2), true, 1024), List.of(),
+						Optional.empty(), List.of(), List.of(), List.of(new RefusalRule("403", "THROTTLED"))));
+
+		assertEquals(RequestOutcome.Reason.STATUS_CODE, outcome.reason());
+		assertEquals(403, outcome.statusCode());
+		assertNull(outcome.refusal(), "the refusal");
+	}
+
+	static Stream<Arguments> errorsWithoutAFullBody() {
+		return Stream.of(
+				arguments("larger than the size limit", aResponse().withStatus(403).withBody("x".repeat(1025))),
+				arguments("slower than the time limit",
+						aResponse().withStatus(403).withBody("x".repeat(100)).withChunkedDribbleDelay(100, 10_000)));
+	}
+
+	/** The page of a proxy can repeat the proxy password, and a refusal by a text tells that the page has this text. */
+	@ParameterizedTest(name = "{0}, the text of the rule: {1}")
+	@CsvSource({ "403, rateLimitExceeded, false", "403, , true", "200, rateLimitExceeded, true" })
+	void sendGivesNoRefusalByATextWhenAnErrorComesThroughAProxyWithCredentials(int statusCode, String text,
+			boolean refused) {
+		answerText(statusCode, "rateLimitExceeded");
+
+		try (TestProxy proxy = new TestProxy()) {
+			RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(),
+					Optional.of(new RequestProxy(new ProxyAddress("127.0.0.1", proxy.port()), "oc-proxy",
+							("Proxy-" + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8), List.of())),
+					List.of(), List.of(), List.of(new RefusalRule(Integer.toString(statusCode), text)));
+
+			assertEquals(refused ? new TooManyRequests(null) : null, outcome.refusal());
+			assertEquals(1, proxy.requests().size(), "the requests to the proxy");
+		}
+	}
+
+	/** A log line can show the outcome. */
+	@Test
+	void sendGivesAnOutcomeWhoseTextDoesNotShowTheTextOfTheRefusalRuleWhenTheRuleApplies() {
+		String text = "Text-" + UUID.randomUUID();
+		answerText(200, text);
+
+		RequestOutcome outcome = sendWith(new RefusalRule("200", text));
+
+		assertNotNull(outcome.refusal(), "the refusal");
+		assertFalse(outcome.toString().contains(text), "the text of the rule in " + outcome);
+		assertFalse(outcome.refusal().toString().contains(text), "the text of the rule in " + outcome.refusal());
+	}
+
+	private RequestOutcome sendWith(RefusalRule... rules) {
+		return client.send(get(STATUS_PATH), LIMITS, List.of(), Optional.empty(), List.of(), List.of(), List.of(rules));
+	}
+
+	private static void answerText(int statusCode, String body) {
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH)).willReturn(
+				aResponse().withStatus(statusCode).withHeader("Content-Type", "text/plain").withBody(body)));
 	}
 
 	@Test
@@ -321,7 +498,7 @@ class RequestClientTest {
 			.withHeader("Content-Type", "application/json")
 			.withBody("{\"error\": \"locked\"}")));
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, ERROR_EXISTS);
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH), LIMITS, ERROR_EXISTS);
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.ERROR_CONDITION, 200), outcome);
 	}
@@ -339,7 +516,7 @@ class RequestClientTest {
 		List<Response> chainedScans = List.of(new Response("200", null, null,
 				List.of(new ErrorCondition("body.$..*..*..*..zz", true, null, null))));
 		RequestOutcome outcome = assertTimeoutPreemptively(Duration.ofSeconds(15),
-				() -> client.send(get(STATUS_PATH), LIMITS, chainedScans));
+				() -> ShortSends.send(client, get(STATUS_PATH), LIMITS, chainedScans));
 
 		assertEquals(new RequestOutcome(null, 200), outcome);
 	}
@@ -366,7 +543,8 @@ class RequestClientTest {
 
 		try (EvaluationThreads busyThreads = new EvaluationThreads(busy, () -> 0L)) {
 			RequestOutcome outcome = assertTimeoutPreemptively(Duration.ofSeconds(15),
-					() -> new RequestClient(busyThreads).send(get(STATUS_PATH), EVALUATION_TIME_LIMIT, ERROR_EXISTS));
+					() -> ShortSends.send(new RequestClient(busyThreads), get(STATUS_PATH), EVALUATION_TIME_LIMIT,
+							ERROR_EXISTS));
 
 			assertEquals(new RequestOutcome(RequestOutcome.Reason.TIMEOUT, 200), outcome);
 		}
@@ -383,7 +561,7 @@ class RequestClientTest {
 			.withBody("{\"error\": \"locked\", \"padding\": \"" + "a".repeat(1024) + "\"}")));
 		RequestLimits smallLimit = new RequestLimits(LIMITS.timeout(), true, 64);
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), smallLimit, ERROR_EXISTS);
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH), smallLimit, ERROR_EXISTS);
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.TOO_LARGE, 200), outcome);
 	}
@@ -396,8 +574,8 @@ class RequestClientTest {
 		String start = "{\"id\": \"7\", \"padding\": \"";
 		answerJson(200, start + "a".repeat(bytes - start.length() - 2) + "\"}");
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), withHeldSizes(new HeldSizes(1_000, 64, 1_000)), responses,
-				valuePaths);
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH),
+				withHeldSizes(new HeldSizes(1_000, 64, 1_000)), responses, valuePaths);
 
 		assertEquals(expected, outcome);
 	}
@@ -422,8 +600,8 @@ class RequestClientTest {
 		answerJson(200, "{\"padding\": \"" + "a".repeat(1_000) + "\"}");
 		InvokerPath mediaType = InvokerPath.parse("header.$.Content-Type");
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), withHeldSizes(new HeldSizes(1_000, 64, 1_000)), List.of(),
-				List.of(mediaType));
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH),
+				withHeldSizes(new HeldSizes(1_000, 64, 1_000)), List.of(), List.of(mediaType));
 
 		assertEquals(new RequestOutcome(null, 200, Map.of(mediaType, "application/json")), outcome);
 	}
@@ -436,8 +614,8 @@ class RequestClientTest {
 		InvokerPath first = InvokerPath.parse("body.$.first");
 		InvokerPath second = InvokerPath.parse("body.$.second");
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), withHeldSizes(new HeldSizes(1_000, 1_000, limit)),
-				List.of(), List.of(first, second));
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH),
+				withHeldSizes(new HeldSizes(1_000, 1_000, limit)), List.of(), List.of(first, second));
 
 		assertEquals(limit == 10 ? new RequestOutcome(null, 200, Map.of(first, "12345", second, "67890"))
 				: new RequestOutcome(RequestOutcome.Reason.NO_VALUE, 200), outcome);
@@ -450,7 +628,7 @@ class RequestClientTest {
 		List<Response> locked = List
 			.of(new Response("200", null, null, List.of(new ErrorCondition(null, null, null, "locked"))));
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, locked);
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH), LIMITS, locked);
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.ERROR_CONDITION, 200), outcome);
 	}
@@ -471,7 +649,7 @@ class RequestClientTest {
 				List.of(new ErrorCondition("header.$['X-Desk-State']", null, "locked", null))));
 
 		RequestOutcome outcome = assertTimeout(Duration.ofSeconds(5),
-				() -> client.send(get(STATUS_PATH), shortTimeLimit, responses),
+				() -> ShortSends.send(client, get(STATUS_PATH), shortTimeLimit, responses),
 				"the send must end at the time limit, before the full body");
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.TIMEOUT, 200), outcome);
@@ -491,7 +669,7 @@ class RequestClientTest {
 		List<Response> responses = List.of(
 				new Response("200", null, null, List.of(new ErrorCondition(null, null, null, "Störung in Zürich"))));
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, responses);
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH), LIMITS, responses);
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.ERROR_CONDITION, 200), outcome);
 	}
@@ -515,7 +693,8 @@ class RequestClientTest {
 		InvokerPath yes = InvokerPath.parse("body.$.admin");
 		InvokerPath no = InvokerPath.parse("body.$.locked");
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), List.of(text, number, yes, no));
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH), LIMITS, List.of(),
+				List.of(text, number, yes, no));
 
 		assertEquals(new RequestOutcome(null, 200, Map.of(text, token, number, "3600", yes, "true", no, "false")),
 				outcome);
@@ -529,8 +708,8 @@ class RequestClientTest {
 		InvokerPath required = InvokerPath.parse("body.$.access_token");
 		InvokerPath optional = InvokerPath.parse("body.$.expires_in");
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), List.of(required),
-				List.of(optional));
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), Optional.empty(), List.of(required),
+				List.of(optional), List.of());
 
 		assertEquals(new RequestOutcome(null, 200, Map.of(required, token, optional, "3600")), outcome);
 	}
@@ -543,8 +722,8 @@ class RequestClientTest {
 		answerJson(200, body);
 		InvokerPath required = InvokerPath.parse("body.$.access_token");
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), List.of(required),
-				List.of(InvokerPath.parse("body.$.expires_in")));
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), Optional.empty(), List.of(required),
+				List.of(InvokerPath.parse("body.$.expires_in")), List.of());
 
 		assertEquals(new RequestOutcome(null, 200, Map.of(required, "T-1")), outcome);
 	}
@@ -561,8 +740,9 @@ class RequestClientTest {
 	void sendGivesNoValueWhenAValuePathFindsNothingAlsoWhenTheOptionalPathFindsAValue() {
 		answerJson(200, "{\"expires_in\": 3600}");
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(),
-				List.of(InvokerPath.parse("body.$.access_token")), List.of(InvokerPath.parse("body.$.expires_in")));
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), Optional.empty(),
+				List.of(InvokerPath.parse("body.$.access_token")), List.of(InvokerPath.parse("body.$.expires_in")),
+				List.of());
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.NO_VALUE, 200), outcome);
 	}
@@ -575,7 +755,7 @@ class RequestClientTest {
 			.willReturn(aResponse().withStatus(204).withHeader("X-Session", session)));
 		InvokerPath header = InvokerPath.parse("header.$['x-session']");
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), List.of(header));
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH), LIMITS, List.of(), List.of(header));
 
 		assertEquals(new RequestOutcome(null, 204, Map.of(header, session)), outcome);
 	}
@@ -589,7 +769,7 @@ class RequestClientTest {
 			.withHeader("Set-Cookie", "session=" + session + "; Path=/; HttpOnly", "csrf=" + csrf + "; Secure")));
 		InvokerPath cookies = InvokerPath.parse("header.$.cookies");
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), List.of(cookies));
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH), LIMITS, List.of(), List.of(cookies));
 
 		assertEquals(new RequestOutcome(null, 200, Map.of(cookies, "session=" + session + "; csrf=" + csrf)), outcome);
 	}
@@ -602,7 +782,7 @@ class RequestClientTest {
 		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH))
 			.willReturn(aResponse().withStatus(200).withHeader("Content-Type", contentType).withBody(body)));
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(),
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH), LIMITS, List.of(),
 				List.of(InvokerPath.parse("body.$.token_type"), InvokerPath.parse("body.$.access_token")));
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.NO_VALUE, 200), outcome);
@@ -628,7 +808,7 @@ class RequestClientTest {
 	void sendGivesNoValueWithTheStatusCodeWhenTheJsonBodyIsLargerThanTheLimitOfAPath() {
 		answerJson(200, "{\"access_token\": \"T-1\", \"padding\": \"" + "a".repeat(1024 * 1024) + "\"}");
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(),
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH), LIMITS, List.of(),
 				List.of(InvokerPath.parse("body.$.access_token")));
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.NO_VALUE, 200), outcome);
@@ -640,7 +820,7 @@ class RequestClientTest {
 	void sendGivesTheReasonStatusCodeAndNoValuesWhenTheStatusCodeIsOutside2xx(int statusCode) {
 		answerJson(statusCode, "{\"access_token\": \"Token-" + UUID.randomUUID() + "\"}");
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(),
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH), LIMITS, List.of(),
 				List.of(InvokerPath.parse("body.$.access_token")));
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode), outcome);
@@ -651,7 +831,7 @@ class RequestClientTest {
 	void sendGivesTheReasonErrorConditionAndNoValuesWhenAnErrorConditionAppliesAndAValuePathFindsAValue() {
 		answerJson(200, "{\"error\": \"locked\", \"access_token\": \"Token-" + UUID.randomUUID() + "\"}");
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, ERROR_EXISTS,
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH), LIMITS, ERROR_EXISTS,
 				List.of(InvokerPath.parse("body.$.access_token")));
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.ERROR_CONDITION, 200), outcome);
@@ -677,8 +857,8 @@ class RequestClientTest {
 
 		try (EvaluationThreads busyThreads = new EvaluationThreads(busy, () -> 0L)) {
 			RequestOutcome outcome = assertTimeoutPreemptively(Duration.ofSeconds(15),
-					() -> new RequestClient(busyThreads).send(get(STATUS_PATH), EVALUATION_TIME_LIMIT, List.of(),
-							List.of(InvokerPath.parse("body.$.access_token"))));
+					() -> ShortSends.send(new RequestClient(busyThreads), get(STATUS_PATH), EVALUATION_TIME_LIMIT,
+							List.of(), List.of(InvokerPath.parse("body.$.access_token"))));
 
 			assertEquals(new RequestOutcome(RequestOutcome.Reason.TIMEOUT, 200), outcome);
 		}
@@ -694,7 +874,7 @@ class RequestClientTest {
 		answerJson(200, "{\"access_token\": \"" + token + "\"}");
 		InvokerPath path = InvokerPath.parse("body.$.access_token");
 
-		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), List.of(path));
+		RequestOutcome outcome = ShortSends.send(client, get(STATUS_PATH), LIMITS, List.of(), List.of(path));
 
 		assertEquals(Map.of(path, token), outcome.values(), "the values of the outcome");
 		assertFalse(outcome.toString().contains(token), "the token in " + outcome);
@@ -709,8 +889,8 @@ class RequestClientTest {
 
 		try (TestProxy proxy = new TestProxy()) {
 			RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(),
-					new RequestProxy(new ProxyAddress("127.0.0.1", proxy.port()), null, null, List.of()),
-					List.of(path));
+					Optional.of(new RequestProxy(new ProxyAddress("127.0.0.1", proxy.port()), null, null, List.of())),
+					List.of(path), List.of(), List.of());
 
 			assertEquals(new RequestOutcome(null, 200, Map.of(path, token)), outcome);
 			assertEquals(1, proxy.requests().size(), "the requests to the proxy");

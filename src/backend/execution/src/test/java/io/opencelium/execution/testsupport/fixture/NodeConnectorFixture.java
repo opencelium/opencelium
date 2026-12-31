@@ -15,11 +15,13 @@ import io.opencelium.common.invoker.ErrorCondition;
 import io.opencelium.common.invoker.Header;
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Pagination;
+import io.opencelium.common.invoker.RefusalRule;
 import io.opencelium.common.invoker.Request;
 import io.opencelium.common.invoker.Response;
 import io.opencelium.common.transport.ConnectorData;
 import io.opencelium.execution.node.NodeConnector;
 import io.opencelium.execution.request.RequestLimits;
+import io.opencelium.execution.request.SharedConnector;
 
 /**
  * The connector of an {@code operation} node, with the parts of its invoker. At the start, it has these items:
@@ -63,6 +65,8 @@ public final class NodeConnectorFixture {
 	private RequestLimits limits = LIMITS;
 
 	private @Nullable ConnectorLimits ofTheConnector;
+
+	private List<RefusalRule> refusalRules = List.of();
 
 	private NodeConnectorFixture(String system) {
 		acceptedAddresses = Set.of(system);
@@ -189,10 +193,18 @@ public final class NodeConnectorFixture {
 		return this;
 	}
 
+	public NodeConnectorFixture withRefusalRules(RefusalRule... rules) {
+		this.refusalRules = List.of(rules);
+		return this;
+	}
+
 	/** @return the connector as the preparation of the node gets it */
 	public NodeConnector build() {
-		return new NodeConnector(List.copyOf(config), steps, hasOperation ? operation() : null, Map.copyOf(publicValues),
-				acceptedAddresses, limits);
+		return new NodeConnector(shared(), hasOperation ? operation() : null, limits);
+	}
+
+	private SharedConnector shared() {
+		return new SharedConnector(config, steps, publicValues, acceptedAddresses, refusalRules);
 	}
 
 	/** @return the operation {@code getPrivate} of the invoker, as the job message has it for a node that names it */
@@ -203,7 +215,7 @@ public final class NodeConnectorFixture {
 	/** @return the connector as the job message has it, without a proxy and without a value of a protected item */
 	public ConnectorData data() {
 		return new ConnectorData(config, steps, publicValues, acceptedAddresses, (int) limits.timeout().toSeconds(),
-				limits.tlsCertificateCheck(), null, ofTheConnector, Map.of());
+				limits.tlsCertificateCheck(), null, ofTheConnector, refusalRules, Map.of());
 	}
 
 }

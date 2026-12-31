@@ -49,7 +49,8 @@ class InvokerStorageMappingTest {
 		return Stream.of(arguments("the example file", InvokerFiles.example()),
 				arguments("the file with each part", InvokerFiles.eachPart("")),
 				arguments("the example file of the authentication", InvokerFiles.authenticationExample()),
-				arguments("the example file of the paging", InvokerFiles.paginationExample()));
+				arguments("the example file of the paging", InvokerFiles.paginationExample()),
+				arguments("the file with refusal rules", InvokerFiles.refusalRules()));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -146,7 +147,7 @@ class InvokerStorageMappingTest {
 		Invoker model = new Invoker(1, "Flag Desk", null, null, null, null,
 				List.of(new ConfigItem("url", "public", false, null, null, null),
 						new ConfigItem("apiKey", "protected", null, null, null, null)),
-				null, null, List.of(operation));
+				null, null, null, List.of(operation));
 
 		assertThat(roundTrip(model)).isEqualTo(model);
 	}
@@ -159,10 +160,10 @@ class InvokerStorageMappingTest {
 		Request request = new Request("GET", "{url}/tickets", List.of(), null, null);
 		Operation operation = new Operation("listTickets", "List the tickets", null, request, null,
 				List.of(emptyErrorConditions, emptyHeaders));
-		Invoker model = new Invoker(1, "List Desk", null, null, null, List.of(), List.of(), null, null,
+		Invoker model = new Invoker(1, "List Desk", null, null, null, List.of(), List.of(), null, null, null,
 				List.of(operation));
 		Invoker withoutOperations = new Invoker(1, "Empty Desk", null, null, null, null, List.of(), List.of(), null,
-				List.of());
+				null, List.of());
 
 		assertThat(roundTrip(model)).as("the model with empty lists").isEqualTo(model);
 		assertThat(roundTrip(withoutOperations)).as("the model without operations").isEqualTo(withoutOperations);
@@ -178,6 +179,24 @@ class InvokerStorageMappingTest {
 			.isEmpty();
 	}
 
+	/** Core stored such a document before the format had refusal rules. */
+	@Test
+	void toInvokerGivesNoRefusalRulesWhenTheDocumentHasNoneOfThem() {
+		Document stored = InvokerModels
+			.throughBson(InvokerStorageMapping.toDocument(InvokerModels.of(InvokerFiles.refusalRules())));
+		assertThat(stored.getList("tooManyRequests", Document.class)).as("the stored refusal rules")
+			.containsExactly(new Document("status", "403").append("contains", "rateLimitExceeded"),
+					new Document("status", "503"),
+					new Document("status", "200").append("contains", "THROTTLED"),
+					new Document("status", "403").append("contains", "\"quota\" < 1 & closed"));
+
+		stored.remove("tooManyRequests");
+		Invoker read = InvokerStorageMapping.toInvoker(stored);
+
+		assertThat(read.tooManyRequests()).as("the refusal rules").isNull();
+		assertThat(read.name()).isEqualTo("Refusal Desk");
+	}
+
 	/** The model of the document of the model, as the database gives the document back. */
 	private static Invoker roundTrip(Invoker model) {
 		return InvokerStorageMapping.toInvoker(InvokerModels.throughBson(InvokerStorageMapping.toDocument(model)));
@@ -190,7 +209,7 @@ class InvokerStorageMappingTest {
 				List.of(new Response("200", null, null, null)));
 		return new Invoker(1, "Value Desk", null, null, null, null,
 				List.of(new ConfigItem("url", "public", true, null, null, "https://desk.example.com")), null,
-				"listTickets", List.of(operation));
+				null, "listTickets", List.of(operation));
 	}
 
 	private static Parameter parameter(String name, String type, String format, Object value) {

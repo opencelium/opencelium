@@ -20,7 +20,6 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -66,6 +65,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import io.opencelium.common.invoker.RefusalRule;
 import io.opencelium.common.invoker.Response;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.InvokerPath;
@@ -134,54 +134,33 @@ public final class RequestClient implements AutoCloseable {
 		timer.shutdownNow();
 	}
 
-	public RequestOutcome send(PreparedRequest request, RequestLimits limits) {
-		return send(request, limits, List.of());
-	}
-
-	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses) {
-		return send(request, limits, responses, List.of());
-	}
-
 	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
-			RequestProxy proxy) {
-		return send(request, limits, responses, proxy, List.of());
-	}
-
-	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
-			List<InvokerPath> valuePaths) {
-		return send(request, limits, responses, valuePaths, List.of());
-	}
-
-	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
-			List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths) {
-		return execute(request, limits, null, readerOf(limits, responses, valuePaths, optionalPaths));
-	}
-
-	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
-			RequestProxy proxy, List<InvokerPath> valuePaths) {
-		return send(request, limits, responses, proxy, valuePaths, List.of());
-	}
-
-	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
-			RequestProxy proxy, List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths) {
-		Objects.requireNonNull(proxy, "The request has no proxy.");
-		return executeWith(proxy, request, limits, readerOf(limits, responses, valuePaths, optionalPaths));
+			Optional<RequestProxy> proxy, List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths,
+			List<RefusalRule> refusalRules) {
+		return executeVia(proxy, request, limits,
+				new ResponseReader<>(reason -> new RequestOutcome(reason, null),
+						(response, deadline, proxyGotCredentials) -> outcomeOf(response, limits, responses, valuePaths,
+								optionalPaths, refusalRules, deadline, proxyGotCredentials)));
 	}
 
 	/** Examines no error condition of an operation: the caller must do it. */
 	public FullOutcome sendForFullResponse(PreparedRequest request, RequestLimits limits,
 			Optional<RequestProxy> proxy) {
-		ResponseReader<FullOutcome> reader = new ResponseReader<>(reason -> new FullOutcome(reason, null, null),
-				(response, deadline, proxyGotCredentials) -> fullOutcomeOf(response, limits.maxResponseBodyBytes(), deadline,
-						proxyGotCredentials));
-		return proxy.isPresent() ? executeWith(proxy.get(), request, limits, reader)
-				: execute(request, limits, null, reader);
+		return sendForFullResponse(request, limits, proxy, List.of());
 	}
 
-	private ResponseReader<RequestOutcome> readerOf(RequestLimits limits, List<Response> responses,
-			List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths) {
-		return new ResponseReader<>(reason -> new RequestOutcome(reason, null),
-				(response, deadline, _) -> outcomeOf(response, limits, responses, valuePaths, optionalPaths, deadline));
+	public FullOutcome sendForFullResponse(PreparedRequest request, RequestLimits limits, Optional<RequestProxy> proxy,
+			List<RefusalRule> refusalRules) {
+		return executeVia(proxy, request, limits,
+				new ResponseReader<>(reason -> new FullOutcome(reason, null, null),
+						(response, deadline, proxyGotCredentials) -> fullOutcomeOf(response,
+								limits.maxResponseBodyBytes(), refusalRules, deadline, proxyGotCredentials)));
+	}
+
+	private <T> T executeVia(Optional<RequestProxy> proxy, PreparedRequest request, RequestLimits limits,
+			ResponseReader<T> reader) {
+		return proxy.isPresent() ? executeWith(proxy.get(), request, limits, reader)
+				: execute(request, limits, null, reader);
 	}
 
 	private <T> T executeWith(RequestProxy proxy, PreparedRequest request, RequestLimits limits,
@@ -356,21 +335,34 @@ public final class RequestClient implements AutoCloseable {
 	}
 
 	private RequestOutcome outcomeOf(ClientHttpResponse response, RequestLimits limits, List<Response> responses,
-			List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths, long deadline) throws IOException {
+			List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths, List<RefusalRule> refusalRules,
+			long deadline, boolean proxyGotCredentials) throws IOException {
 		int statusCode = response.getStatusCode().value();
+		long maxKeptBytes = Math.min(limits.maxResponseBodyBytes(), limits.held().readResponseBytes());
 		if (!isSuccess(statusCode)) {
+			String body = null;
+			// A refusal by a text tells that the response has it, and a proxy page can repeat the proxy password.
+			if (!proxyGotCredentials && hasARuleWithAText(refusalRules, statusCode)) {
+				BodyRead read = read(response.getBody(), maxKeptBytes, deadline, charsetOf(response.getHeaders()));
+				body = read.failure() == null ? read.text() : null;
+			}
 			return new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode, Map.of(),
-					refusalOf(response.getStatusCode(), retryAfterOf(response)));
+					refusalOf(response.getStatusCode(), retryAfterOf(response), refusalRules, body));
 		}
 		boolean readsBody = ResponsePath.needsBody(responses, statusCode)
+				|| hasARuleWithAText(refusalRules, statusCode)
 				|| Stream.concat(valuePaths.stream(), optionalPaths.stream())
 					.anyMatch(path -> path.source() == PathSource.BODY);
 		Charset keptAs = readsBody ? charsetOf(response.getHeaders()) : null;
-		long maxBodyBytes = readsBody ? Math.min(limits.maxResponseBodyBytes(), limits.held().readResponseBytes())
-				: limits.maxResponseBodyBytes();
-		BodyRead read = read(response.getBody(), maxBodyBytes, deadline, keptAs);
+		BodyRead read = read(response.getBody(), readsBody ? maxKeptBytes : limits.maxResponseBodyBytes(), deadline,
+				keptAs);
 		if (read.failure() != null) {
 			return new RequestOutcome(read.failure(), statusCode);
+		}
+		TooManyRequests refusal = refusalOf(response.getStatusCode(), retryAfterOf(response), refusalRules,
+				read.text());
+		if (refusal != null) {
+			return new RequestOutcome(RequestOutcome.Reason.ERROR_CONDITION, statusCode, Map.of(), refusal);
 		}
 		ReceivedResponse received = new ReceivedResponse(statusCode, headersOf(response.getHeaders()), read.text());
 		try {
@@ -387,18 +379,23 @@ public final class RequestClient implements AutoCloseable {
 		}
 	}
 
-	private static FullOutcome fullOutcomeOf(ClientHttpResponse response, long maxBodyBytes, long deadline,
-			boolean proxyGotCredentials) throws IOException {
+	private static FullOutcome fullOutcomeOf(ClientHttpResponse response, long maxBodyBytes,
+			List<RefusalRule> refusalRules, long deadline, boolean proxyGotCredentials) throws IOException {
 		int statusCode = response.getStatusCode().value();
 		RetryAfter retryAfter = retryAfterOf(response);
-		TooManyRequests refusal = refusalOf(response.getStatusCode(), retryAfter);
-		// The proxy can be the author of this response, and its page can repeat the header with the proxy credentials.
-		// So the client gives no text of the response. A time holds none.
+		// The proxy can write this response and repeat the proxy credentials in it. So the client gives no text of it,
+		// and no refusal by a text, which tells that the response has this text.
 		if (proxyGotCredentials && !isSuccess(statusCode)) {
-			return new FullOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode, null, 0, retryAfter, refusal);
+			return new FullOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode, null, 0, retryAfter,
+					refusalOf(response.getStatusCode(), retryAfter, refusalRules, null));
 		}
 		BodyRead read = read(response.getBody(), maxBodyBytes, deadline, charsetOf(response.getHeaders()));
+		TooManyRequests refusal = refusalOf(response.getStatusCode(), retryAfter, refusalRules,
+				read.failure() == null ? read.text() : null);
 		RequestOutcome.Reason reason = isSuccess(statusCode) ? read.failure() : RequestOutcome.Reason.STATUS_CODE;
+		if (reason == null && refusal != null) {
+			reason = RequestOutcome.Reason.ERROR_CONDITION;
+		}
 		if (read.failure() != null) {
 			return new FullOutcome(reason, statusCode, null, 0, retryAfter, refusal);
 		}
@@ -413,10 +410,25 @@ public final class RequestClient implements AutoCloseable {
 			.orElse(null);
 	}
 
-	/** An error alone is no refusal, except 429: a {@code 403} usually tells that a permission is missing. */
-	private static @Nullable TooManyRequests refusalOf(HttpStatusCode status, @Nullable RetryAfter retryAfter) {
-		boolean refused = status.value() == TOO_MANY_REQUESTS || status.isError() && retryAfter != null;
+	/**
+	 * Without a refusal rule, an error alone is no refusal, except 429: a {@code 403} usually tells that a permission
+	 * is missing. {@code body} is {@code null} when the client has no full text of it.
+	 */
+	private static @Nullable TooManyRequests refusalOf(HttpStatusCode status, @Nullable RetryAfter retryAfter,
+			List<RefusalRule> refusalRules, @Nullable String body) {
+		boolean refused = status.value() == TOO_MANY_REQUESTS || status.isError() && retryAfter != null
+				|| rulesOf(refusalRules, status.value()).anyMatch(
+						rule -> rule.contains() == null || body != null && body.contains(rule.contains()));
 		return refused ? new TooManyRequests(retryAfter) : null;
+	}
+
+	private static boolean hasARuleWithAText(List<RefusalRule> refusalRules, int statusCode) {
+		return rulesOf(refusalRules, statusCode).anyMatch(rule -> rule.contains() != null);
+	}
+
+	private static Stream<RefusalRule> rulesOf(List<RefusalRule> refusalRules, int statusCode) {
+		String status = Integer.toString(statusCode);
+		return refusalRules.stream().filter(rule -> status.equals(rule.status()));
 	}
 
 	private static boolean isSuccess(int statusCode) {

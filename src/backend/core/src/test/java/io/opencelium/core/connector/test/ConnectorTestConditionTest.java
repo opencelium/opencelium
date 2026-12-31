@@ -47,6 +47,7 @@ import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.assertion.InvokerFileAssertions;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
+import io.opencelium.core.testsupport.fixture.InvokerFiles;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
@@ -66,7 +67,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * examines the full body, also of a text body. The message of the result names the path of the condition, also a value
  * in a filter of the path, but no log line holds that value, also not at the level TRACE of Spring. A status code
  * outside {@code 2XX} gives its own reason first: 401 gives {@code auth-failed} with {@code status-code}, also when an
- * error condition would apply.
+ * error condition would apply. A refusal rule of the invoker does not change the result.
  * <p>
  * A test operation with a body of each kind, JSON with a nested object and an indexed array, GraphQL, XML, form,
  * multipart and text, gives {@code ok} against a {@code 200} answer, and the external system gets the body with its
@@ -381,6 +382,32 @@ class ConnectorTestConditionTest {
 
 		assertResult("the test", resultAt(test, "$"), "auth-failed", "status-code", 401);
 		assertResult("the read", resultAt(read(connector), TEST), "auth-failed", "status-code", 401);
+	}
+
+	@Test
+	void connectorTestGivesOkWhenOnlyARefusalRuleFindsItsTextInTheResponse() {
+		Connector connector = aConnectorOf(InvokerFiles.withRefusalRules(desk("GET", "", OK_RESPONSE),
+				"<response status=\"200\" contains=\"THROTTLED\"/>"));
+		answer(200, JSON_TYPE, "{\"state\": \"THROTTLED\"}");
+
+		MvcTestResult test = test(connector);
+
+		assertResult("the test", resultAt(test, "$"), "ok", null, 200);
+		assertResult("the read", resultAt(read(connector), TEST), "ok", null, 200);
+	}
+
+	@Test
+	void connectorTestGivesTheSameResultAndMessageWhenARefusalRuleAppliesToAnError() {
+		Connector withoutARule = aConnectorOf(desk("GET", "", OK_RESPONSE));
+		Connector withARule = aConnectorOf(
+				InvokerFiles.withRefusalRules(desk("GET", "", OK_RESPONSE), "<response status=\"503\"/>"));
+		answer(503, JSON_TYPE, "{}");
+
+		Map<String, Object> expected = resultAt(test(withoutARule), "$");
+		Map<String, Object> result = resultAt(test(withARule), "$");
+
+		assertResult("the test", result, "down", "status-code", 503);
+		assertThat(result.get("message")).as("the message").isEqualTo(expected.get("message"));
 	}
 
 	/**

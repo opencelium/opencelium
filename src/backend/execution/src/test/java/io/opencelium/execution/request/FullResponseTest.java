@@ -31,6 +31,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.common.invoker.RefusalRule;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.testsupport.fake.TestProxy;
 
@@ -450,6 +451,98 @@ class FullResponseTest {
 			assertFalse(text.contains("735192"), "the seconds in " + text);
 			assertFalse(text.contains("204H"), "the hours in " + text);
 		}
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource(delimiter = '|', textBlock = """
+			200 | { "state": "THROTTLED" }         | true
+			200 | { "state": "throttled" }         | false
+			200 | { "state": "rateLimitExceeded" } | false
+			201 | { "state": "THROTTLED" }         | false
+			403 | { "state": "rateLimitExceeded" } | true
+			403 | { "state": "quota" }             | true
+			403 | { "state": "no permission" }     | false
+			429 | { "state": "slow down" }         | true
+			500 | { "state": "rateLimitExceeded" } | false
+			503 | { "state": "in maintenance" }    | true
+			""")
+	void sendForFullResponseGivesARefusalOnlyWhenTheStatusCodeIs429OrARefusalRuleApplies(int statusCode, String body,
+			boolean refused) {
+		FullOutcome outcome = outcomeWith(aResponse().withStatus(statusCode).withBody(body),
+				new RefusalRule("403", "rateLimitExceeded"), new RefusalRule("403", "quota"),
+				new RefusalRule("503", null), new RefusalRule("200", "THROTTLED"));
+
+		assertEquals(refused ? new TooManyRequests(null) : null, outcome.refusal());
+		assertEquals(statusCode, outcome.statusCode());
+	}
+
+	@Test
+	void sendForFullResponseGivesTheFullResponseWhenARefusalRuleDoesNotFindItsTextInA200() {
+		FullOutcome outcome = outcomeWith(aResponse().withStatus(200).withBody("{ \"id\": 4711 }"),
+				new RefusalRule("200", "THROTTLED"));
+
+		assertNull(outcome.reason(), "the reason");
+		assertNull(outcome.refusal(), "the refusal");
+		assertEquals("{ \"id\": 4711 }", outcome.response().body());
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 200, 403 })
+	void sendForFullResponseGivesARefusalWithTheTimeOfRetryAfterWhenARefusalRuleApplies(int statusCode) {
+		FullOutcome outcome = outcomeWith(
+				aResponse().withStatus(statusCode).withHeader("Retry-After", "3").withBody("THROTTLED"),
+				new RefusalRule("200", "THROTTLED"), new RefusalRule("403", "THROTTLED"));
+
+		assertEquals(FOR_3_SECONDS, outcome.refusal());
+	}
+
+	@Test
+	void sendForFullResponseGivesARefusalWithTheTimeOfRetryAfterWhenAnErrorHasItAndNoRefusalRuleApplies() {
+		FullOutcome outcome = outcomeWith(aResponse().withStatus(500).withHeader("Retry-After", "3").withBody("busy"),
+				new RefusalRule("500", "THROTTLED"), new RefusalRule("503", null));
+
+		assertEquals(FOR_3_SECONDS, outcome.refusal());
+	}
+
+	@Test
+	void sendForFullResponseGivesARefusalWhenTheRuleHasNoTextAndTheBodyDoesNotComeInFull() {
+		FullOutcome outcome = outcomeWith(aResponse().withStatus(503).withBody("x".repeat(1025)),
+				new RefusalRule("503", null));
+
+		assertNull(outcome.response(), "the response");
+		assertEquals(new TooManyRequests(null), outcome.refusal());
+	}
+
+	/** The page of a proxy can repeat the proxy password, and a refusal by a text tells that the page has this text. */
+	@ParameterizedTest(name = "the text of the rule: {0}")
+	@CsvSource({ "rateLimitExceeded, false", ", true" })
+	void sendForFullResponseGivesARefusalOnlyByARuleWithoutATextWhenAnErrorComesThroughAProxyWithCredentials(
+			String text, boolean refused) {
+		answer(aResponse().withStatus(403).withBody("rateLimitExceeded"));
+
+		try (TestProxy proxy = new TestProxy()) {
+			FullOutcome outcome = client.sendForFullResponse(aGet(), LIMITS,
+					Optional.of(withProxyCredentials(proxy, List.of())), List.of(new RefusalRule("403", text)));
+
+			assertNull(outcome.response(), "the response");
+			assertEquals(refused ? new TooManyRequests(null) : null, outcome.refusal());
+		}
+	}
+
+	/** A log line can show the outcome. */
+	@Test
+	void sendForFullResponseGivesAnOutcomeWhoseTextDoesNotShowTheTextOfTheRefusalRuleWhenTheRuleApplies() {
+		String text = "Text-" + UUID.randomUUID();
+
+		FullOutcome outcome = outcomeWith(aResponse().withStatus(200).withBody(text), new RefusalRule("200", text));
+
+		assertNotNull(outcome.refusal(), "the refusal");
+		assertFalse(outcome.toString().contains(text), "the text of the rule in " + outcome);
+	}
+
+	private FullOutcome outcomeWith(ResponseDefinitionBuilder response, RefusalRule... rules) {
+		answer(response);
+		return client.sendForFullResponse(aGet(), LIMITS, Optional.empty(), List.of(rules));
 	}
 
 	private FullOutcome outcomeOf(ResponseDefinitionBuilder response) {
