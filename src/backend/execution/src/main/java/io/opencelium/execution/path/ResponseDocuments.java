@@ -90,6 +90,12 @@ final class ResponseDocuments {
 	/** {@code root} must not be {@code null}, because Jayway evaluates no {@code null}. */
 	static Object find(InvokerPath path, Object root, Supplier<? extends Map<String, Object>> newObject,
 			EvaluationGuard guard) {
+		return find(path, root, root, newObject, guard);
+	}
+
+	/** The path starts at {@code at}, and {@code $} in one of its filters names {@code root}. */
+	static Object find(InvokerPath path, Object at, Object root, Supplier<? extends Map<String, Object>> newObject,
+			EvaluationGuard guard) {
 		guard.checkNow();
 		// With SUPPRESS_EXCEPTIONS, Jayway still throws for a function or a filter that cannot use its value, for
 		// example for a filter on a text.
@@ -98,7 +104,7 @@ final class ResponseDocuments {
 			.options(Option.SUPPRESS_EXCEPTIONS)
 			.build();
 		// No filter compares the result, so Jayway must not give it to the provider as a compared value.
-		Object result = PathCompiler.compile(path.jsonPath()).evaluate(root, root, walk).getValue(false);
+		Object result = PathCompiler.compile(path.jsonPath()).evaluate(at, root, walk).getValue(false);
 		// The walk checks the limits only at each 256th access, so this check is for its end.
 		guard.checkNow();
 		return result;

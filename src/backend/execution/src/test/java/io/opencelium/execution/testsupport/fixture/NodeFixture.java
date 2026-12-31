@@ -8,9 +8,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.execution.authentication.AuthenticationRun;
 import io.opencelium.execution.authentication.RunKeptValues;
 import io.opencelium.execution.authentication.RunStop;
+import io.opencelium.execution.node.ElementValues;
 import io.opencelium.execution.node.FilledNode;
 import io.opencelium.execution.node.IncorrectNode;
 import io.opencelium.execution.node.NodeAction;
@@ -30,6 +32,7 @@ import io.opencelium.execution.ocel.CalculationLimits;
 import io.opencelium.execution.ocel.RunValues;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
+import io.opencelium.execution.reference.SourceLists;
 import io.opencelium.execution.request.RequestBuilder;
 import io.opencelium.execution.request.RequestClient;
 import io.opencelium.execution.script.RunScriptEngine;
@@ -38,6 +41,7 @@ import io.opencelium.execution.script.ScriptRunner;
 import io.opencelium.execution.testsupport.fake.FakeRunValues;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
+import static io.opencelium.execution.testsupport.fixture.ElementFixture.noElementForm;
 import static java.time.ZoneOffset.UTC;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
@@ -123,19 +127,21 @@ public final class NodeFixture {
 		Map<String, Set<String>> secretVariables = new HashMap<>(node.secretVariables());
 		secretVariables.put(name, Set.of(addresses));
 		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), node.calculationLimits(),
-				node.maxPages(), secretVariables, node.connector(), node.timeLimit(), node.retry(), node.split());
+				node.maxPages(), secretVariables, node.connector(), node.timeLimit(), node.retry(), node.split(),
+				node.sourceLists());
 	}
 
 	/** @return the same node in a run with these limits for each calculation */
 	public static NodeInput withCalculationLimits(NodeInput node, CalculationLimits limits) {
 		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), limits, node.maxPages(),
-				node.secretVariables(), node.connector(), node.timeLimit(), node.retry(), node.split());
+				node.secretVariables(), node.connector(), node.timeLimit(), node.retry(), node.split(),
+				node.sourceLists());
 	}
 
 	public static NodeInput withTimeLimit(NodeInput node, int seconds) {
 		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), node.calculationLimits(),
 				node.maxPages(), node.secretVariables(), node.connector(), Duration.ofSeconds(seconds), node.retry(),
-				node.split());
+				node.split(), node.sourceLists());
 	}
 
 	public static NodeInput withRetry(NodeInput node, int maxAttempts, int delaySeconds) {
@@ -144,12 +150,20 @@ public final class NodeFixture {
 
 	public static NodeInput withRetry(NodeInput node, NodeRetry retry) {
 		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), node.calculationLimits(),
-				node.maxPages(), node.secretVariables(), node.connector(), node.timeLimit(), retry, node.split());
+				node.maxPages(), node.secretVariables(), node.connector(), node.timeLimit(), retry, node.split(),
+				node.sourceLists());
 	}
 
 	public static NodeInput withSplit(NodeInput node, NodeSplit split) {
 		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), node.calculationLimits(),
-				node.maxPages(), node.secretVariables(), node.connector(), node.timeLimit(), node.retry(), split);
+				node.maxPages(), node.secretVariables(), node.connector(), node.timeLimit(), node.retry(), split,
+				node.sourceLists());
+	}
+
+	public static NodeInput withOrder(NodeInput node, List<OrderEntry> order) {
+		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), node.calculationLimits(),
+				node.maxPages(), node.secretVariables(), node.connector(), node.timeLimit(), node.retry(), node.split(),
+				SourceLists.of(order));
 	}
 
 	private static String pathOf(String alias) {
@@ -222,7 +236,7 @@ public final class NodeFixture {
 	 * @param values the values that the node reads
 	 */
 	public static NodeFillResult fill(NodeAction action, NodeInput node, List<Integer> round, RunValues values) {
-		return action.fill(preparedOperation(action, node), round, values, Optional.empty());
+		return action.fill(preparedOperation(action, node), round, values, noElementForm(), Optional.empty());
 	}
 
 	/**
@@ -234,7 +248,18 @@ public final class NodeFixture {
 	 */
 	public static NodeFillResult fill(NodeAction action, NodeInput node, List<Integer> round, RunValues values,
 			RunScriptEngine engine) {
-		return action.fill(preparedOperation(action, node), round, values, scriptsIn(engine));
+		return action.fill(preparedOperation(action, node), round, values, noElementForm(), scriptsIn(engine));
+	}
+
+	public static NodeFillResult fill(NodeAction action, NodeInput node, List<Integer> round, RunValues values,
+			ElementValues elements) {
+		return action.fill(preparedOperation(action, node), round, values, elements, Optional.empty());
+	}
+
+	/** The fields outside the element form read {@code values}. */
+	public static NodeFillResult fill(NodeAction action, NodeInput node, List<Integer> round, RunValues values,
+			ElementValues elements, RunScriptEngine engine) {
+		return action.fill(preparedOperation(action, node), round, values, elements, scriptsIn(engine));
 	}
 
 	/** @return the script runner of a run with the default limits of a script and with the time zone UTC */
@@ -278,7 +303,7 @@ public final class NodeFixture {
 	 */
 	public static NodeResult send(NodeAction action, PreparedNode node, List<Integer> round, RunValues values,
 			RunKeptValues kept, NodeSecrets secrets) {
-		return switch (action.fill(node, round, values, Optional.empty())) {
+		return switch (action.fill(node, round, values, noElementForm(), Optional.empty())) {
 			case FilledNode filled -> send(action, filled, kept, secrets, new RunStop());
 			case IncorrectNode incorrect -> incorrect;
 		};
@@ -307,6 +332,14 @@ public final class NodeFixture {
 		};
 	}
 
+	public static NodeResult sendElements(NodeAction action, NodeInput node, RunValues values, ElementValues elements,
+			RunScriptEngine engine, NodeSecrets secrets, RequestResults results) {
+		return switch (fill(action, node, List.of(), values, elements, engine)) {
+			case FilledNode filled -> action.send(filled, aRun(), secrets, new RunStop(), _ -> false, results);
+			case IncorrectNode incorrect -> throw new AssertionError("The node has errors: " + incorrect.errors());
+		};
+	}
+
 	/**
 	 * Fills a prepared node with the values of the run and with the results of its scripts, and sends it when the fill finds
 	 * no error.
@@ -318,7 +351,7 @@ public final class NodeFixture {
 	 */
 	public static NodeResult send(NodeAction action, PreparedNode node, List<Integer> round, RunValues values,
 			RunScriptEngine engine, RunKeptValues kept, NodeSecrets secrets) {
-		return switch (action.fill(node, round, values, scriptsIn(engine))) {
+		return switch (action.fill(node, round, values, noElementForm(), scriptsIn(engine))) {
 			case FilledNode filled -> send(action, filled, kept, secrets, new RunStop());
 			case IncorrectNode incorrect -> incorrect;
 		};
@@ -334,7 +367,7 @@ public final class NodeFixture {
 	 */
 	public static NodeResult sendUntilTheStop(NodeAction action, PreparedNode node, RunValues values, RunKeptValues kept,
 			NodeSecrets secrets, RunStop stop) {
-		return switch (action.fill(node, List.of(), values, Optional.empty())) {
+		return switch (action.fill(node, List.of(), values, noElementForm(), Optional.empty())) {
 			case FilledNode filled -> send(action, filled, kept, secrets, stop);
 			case IncorrectNode incorrect -> throw new AssertionError("The node has errors: " + incorrect.errors());
 		};

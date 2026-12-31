@@ -9,6 +9,7 @@ import java.util.function.ToIntFunction;
 
 import io.opencelium.common.workflow.Alias;
 import io.opencelium.execution.path.InvokerPath;
+import io.opencelium.execution.path.PathQuotes;
 import io.opencelium.execution.path.PathSource;
 
 /**

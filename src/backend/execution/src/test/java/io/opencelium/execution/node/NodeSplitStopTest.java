@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.InstantSource;
 import java.util.AbstractList;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
@@ -26,12 +27,15 @@ import io.opencelium.common.transport.RequestCounts;
 import io.opencelium.common.workflow.OnError;
 import io.opencelium.execution.authentication.RunKeptValues;
 import io.opencelium.execution.authentication.RunStop;
+import io.opencelium.execution.ocel.ElementViews;
 import io.opencelium.execution.ocel.RunValues;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
+import io.opencelium.execution.testsupport.fake.FakeRunScriptEngine;
 import io.opencelium.execution.testsupport.fake.FakeRunValues;
 import io.opencelium.execution.testsupport.fake.FakeWait;
 import io.opencelium.execution.testsupport.fake.MovedClock;
+import io.opencelium.execution.testsupport.fake.RecordedRequestResults;
 import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
@@ -40,9 +44,13 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static io.opencelium.execution.testsupport.assertion.SplitAssertions.assertDivided;
+import static io.opencelium.execution.testsupport.fixture.ElementFixture.ID;
+import static io.opencelium.execution.testsupport.fixture.ElementFixture.ticket;
+import static io.opencelium.execution.testsupport.fixture.ElementFixture.withElementForm;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.sendElements;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.sendWithRepeats;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.withRetry;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.withSplit;
@@ -137,6 +145,36 @@ class NodeSplitStopTest {
 			assertTrue(Thread.interrupted(), "the interrupt of the thread is lost");
 		}
 		assertTrue(highest.get() < 999, "the examination read the full list");
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	/// The stop of a run interrupts the thread of the fill. A list with many elements must not go on to its end then.
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{ \"id\": \"ID\" }", "{ \"text\": { \"$oc_expr\": \"concat('CI ', ID)\" } }" })
+	void fillEndsBeforeTheRequestsWhenTheThreadIsInterruptedDuringTheFillOfTheElements(String entry) {
+		AtomicInteger questions = new AtomicInteger();
+		boolean interrupted;
+		RunValues answers = ticket(7, "Router");
+		RunValues element = question -> {
+			questions.incrementAndGet();
+			Thread.currentThread().interrupt();
+			return answers.answer(question);
+		};
+		NodeInput node = withElementForm(node("createTickets_1", """
+				{ "type": "request", "method": "POST", "url": "%s", "request": { "body": { "tickets": [ %s ] } } }"""
+			.formatted(systemUrl() + TICKETS_PATH, entry.replace("ID", ID))), inPartsOf(1));
+		try {
+			assertThrows(CancellationException.class,
+					() -> sendElements(action, node, new FakeRunValues(),
+							() -> new ElementViews.OfEachElement(Collections.nCopies(1000, element)),
+							FakeRunScriptEngine.returning("null"),
+							FakeNodeSecrets.none(), new RecordedRequestResults()));
+		}
+		finally {
+			interrupted = Thread.interrupted();
+		}
+		assertTrue(interrupted, "the interrupt of the thread is lost");
+		assertTrue(questions.get() < 1000, "the fill calculated each element");
 		assertEquals(List.of(), requestsAtTheExternalSystem());
 	}
 

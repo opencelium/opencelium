@@ -21,4 +21,9 @@ public record PreparedRequestNode(String alias, String path, PreparedRequest req
 		return List.of();
 	}
 
+	@Override
+	public List<WorkflowReference> elementReferences() {
+		return List.of();
+	}
+
 }

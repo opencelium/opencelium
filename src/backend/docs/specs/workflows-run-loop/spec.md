@@ -146,7 +146,7 @@ The names are assumptions (assumption). The run record has no entry for each rou
   3. After a crash, the LOOP shows `failed`.
 
 ## Out of scope
-- 1 request with many elements of a list, and the division of a list into more than 1 request (workflows-run-split spec).
+- 1 request with many elements of a list, and the division of a list into more than 1 request (workflows-run-split spec). There, the rounds of a LOOP can be the source list of an element form.
 - Groups of rounds, and a pause between requests.
 - The repeat of a failed request, for example after the status code 429 (workflows-run-retry spec).
 - A stop after many failed rounds, a limit for the number of rounds, and a limit for the requests to 1 external system.

@@ -55,8 +55,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * system answers with a title in the body and with a trace ID in a header. The second node sends the title in the query, in
  * a header and in the body, and the trace ID in the body. This is true when the run is completed, when the external system
  * refuses the second request and repeats the values in its answer, when a value is incorrect in the second node, when the
- * condition of an IF has the title as its result, when the title is in an element of the list of a LOOP, and when it is
- * the value of a global variable in a connector.
+ * condition of an IF has the title as its result, when the title is in an element of the list of a LOOP or of a divided
+ * list, and when it is the value of a global variable in a connector.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -192,6 +192,43 @@ class RunValueLogTest {
 			external.server().verify(1, postRequestedFor(urlPathEqualTo(object)).withRequestBody(containing(title)));
 		}
 		assertNoValueIn(run, output);
+	}
+
+	@Test
+	void theRunRecordAndTheLogHoldNoValueOfAnElementWhenEachElementOfADividedListGoesOut(CapturedOutput output) {
+		answerWith2Tickets();
+		external.server().stubFor(post(urlPathEqualTo(OBJECTS)).willReturn(okJson("{}")));
+
+		Map<String, Object> run = runWithTheElement("{ \"title\": \"{#getTickets_1.rs.body.$.result[*].title}\" }");
+
+		assertThat(run).as("the run record").containsEntry("state", "completed");
+		external.server().verify(2, postRequestedFor(urlPathEqualTo(OBJECTS)).withRequestBody(containing(title)));
+		assertNoValueIn(run, output);
+	}
+
+	@Test
+	void theRunRecordAndTheLogHoldNoValueOfAnElementWhenAnElementOfADividedListIsIncorrect(CapturedOutput output) {
+		answerWith2Tickets();
+
+		Map<String, Object> run = runWithTheElement("""
+				{ "title": "{#getTickets_1.rs.body.$.result[*].title}",
+				  "number": { "$oc_expr": "number({#getTickets_1.rs.body.$.result[*].title})" } }""");
+
+		assertThat(run).as("the run record").containsEntry("state", "failed");
+		assertThat(codesOf(run)).containsExactly("incorrect-value");
+		assertThat(external.server().findAll(postRequestedFor(urlPathEqualTo(OBJECTS)))).as("the requests of the list")
+			.isEmpty();
+		assertNoValueIn(run, output);
+	}
+
+	private Map<String, Object> runWithTheElement(String entry) {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("getTickets_1", GET_TICKETS.replace("API-KEY", apiKey));
+		nodes.put("createCIs_1", """
+				{ "type": "request", "method": "POST", "url": "https://api.example.com/objects",
+				  "split": { "list": "$.tickets", "maxItems": 1 }, "request": { "body": { "tickets": [ %s ] } } }"""
+			.formatted(entry));
+		return runTheWorkflow(nodes);
 	}
 
 	@Test

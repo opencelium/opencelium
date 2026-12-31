@@ -222,13 +222,13 @@ class LoopScriptActionTest {
 	}
 
 	private static NodeError error(NodeErrorCode code, Integer line, String name) {
-		return new NodeError(ALIAS, OUTER_ROUND, SCRIPT, code, null, null, line, name, "");
+		return new NodeError(ALIAS, OUTER_ROUND, SCRIPT, code, null, null, line, name, "", null);
 	}
 
 	private static NodeError withoutMessage(LoopScriptResult result) {
 		NodeError error = errorsOf(result).getFirst();
 		return new NodeError(error.alias(), error.round(), error.path(), error.code(), error.reason(), error.position(),
-				error.line(), error.error(), "");
+				error.line(), error.error(), "", error.element());
 	}
 
 	private static void assertMessageHas(String part, LoopScriptResult result) {

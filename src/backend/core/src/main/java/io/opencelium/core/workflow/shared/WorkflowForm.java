@@ -186,7 +186,10 @@ public record WorkflowForm(
 	record SplitForm(
 			@Schema(description = "The place of the list in the body: a definite path, for example $.tickets or"
 					+ " $.tickets[0].notes, or $ for the full body. A reference, an expression or a script at this place gives"
-					+ " the full list, and null is an empty list. The place cannot hold an array.",
+					+ " the full list, and null is an empty list. An array with 1 entry at this place describes 1 element:"
+					+ " each element of the source list gives 1 element. The source list is the list at the first [*],"
+					+ " filter or slice of a reference, and the references of the entry need exactly 1. A reference with it"
+					+ " takes its value from the current element. Another array is not permitted at this place.",
 					requiredMode = Schema.RequiredMode.REQUIRED) String list,
 			@Schema(description = "The largest number of elements in 1 request. Without it, there is no limit.",
 					minimum = "1", maximum = "100000") Integer maxItems,

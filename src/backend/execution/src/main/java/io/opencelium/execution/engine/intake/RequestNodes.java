@@ -50,7 +50,8 @@ final class RequestNodes implements NodeExecution {
 	public NodeOutcome execute(String alias, List<Integer> rounds, RunWait wait) {
 		ReadyNode node = nodes.get(alias);
 		Optional<NodeFillResult> filled = stop
-			.resultBeforeTheStop(() -> action.fill(node.prepared(), rounds, data.viewOf(alias, rounds), scripts));
+			.resultBeforeTheStop(() -> action.fill(node.prepared(), rounds, data.viewOf(alias, rounds),
+					() -> data.elementsOf(alias, rounds), scripts));
 		if (filled.isEmpty()) {
 			return new NodeOutcome.Stopped(null);
 		}

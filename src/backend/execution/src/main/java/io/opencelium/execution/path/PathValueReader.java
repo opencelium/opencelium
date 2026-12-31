@@ -1,5 +1,6 @@
 package io.opencelium.execution.path;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,6 +38,18 @@ final class PathValueReader {
 
 	PathValue jsonText(InvokerPath path, KeptBody body, Portion memory) {
 		return inTheLimits(() -> read(body, memory, document -> textIn(document, path)));
+	}
+
+	/// `path` names a list: the elements are its values at the first `[*]`, filter or slice. 1 reading of the body
+	/// gives the value of the path in each element.
+	ElementTexts elementTexts(InvokerPath path, KeptBody body, Portion memory) {
+		ElementPath parts = ElementPath.of(path.jsonPath())
+			.orElseThrow(() -> new IllegalStateException("The path of an element names no list."));
+		InvokerPath list = new InvokerPath(path.source(), parts.list());
+		InvokerPath inElement = new InvokerPath(path.source(), parts.inElement());
+		return inTheLimits(
+				() -> read(body, memory, document -> measured(() -> elementTextsIn(document, list, inElement))),
+				ElementTexts.AboveLimit::new);
 	}
 
 	PathValue jsonTextIn(Object json, InvokerPath path) {
@@ -115,7 +128,7 @@ final class PathValueReader {
 		return new Document.Json(valueOf(json.text()));
 	}
 
-	private PathValue read(KeptBody body, Portion memory, Function<Document, PathValue> path) {
+	private <T> T read(KeptBody body, Portion memory, Function<Document, T> path) {
 		Optional<ParsedBody> parsedBefore = body.use(maxResponseBytes);
 		if (parsedBefore.isPresent()) {
 			try {
@@ -206,8 +219,36 @@ final class PathValueReader {
 	}
 
 	private PathValue textOf(Object value) {
-		return measured(() -> RunJson.textOf(value, guard)).<PathValue>map(PathValue.JsonText::new)
+		return measured(() -> unmeasuredTextOf(value));
+	}
+
+	private PathValue unmeasuredTextOf(Object value) {
+		return RunJson.textOf(value, guard).<PathValue>map(PathValue.JsonText::new)
 			.orElseGet(() -> new PathValue.AboveLimit(ExceededLimit.LEVELS));
+	}
+
+	/// Not measured for each element: a measure in a measure would end the outer one.
+	private ElementTexts elementTextsIn(Document document, InvokerPath list, InvokerPath inElement) {
+		return switch (document) {
+			case Document.Json(Object root) -> elementTextsOf(root, list, inElement);
+			case Document.Text _ -> new ElementTexts.NotReadable();
+			case Document.AboveLimit(ExceededLimit limit) -> new ElementTexts.AboveLimit(limit);
+		};
+	}
+
+	private ElementTexts elementTextsOf(Object root, InvokerPath list, InvokerPath inElement) {
+		if (!(valueIn(root, list) instanceof PathValue.Found(Object found)) || !(found instanceof List<?> elements)
+				|| inElement.hasFunctionThatARunRefuses()) {
+			return new ElementTexts.NoResult();
+		}
+		boolean definite = inElement.isDefinite();
+		List<PathValue> values = new ArrayList<>(elements.size());
+		for (Object element : elements) {
+			guard.check();
+			PathValue value = valueIn(element, root, inElement, definite);
+			values.add(value instanceof PathValue.Found(Object inTheElement) ? unmeasuredTextOf(inTheElement) : value);
+		}
+		return new ElementTexts.OfEachElement(values);
 	}
 
 	private Document documentOf(PathSource source, ReceivedResponse response) {
@@ -255,12 +296,16 @@ final class PathValueReader {
 		if (path.hasFunctionThatARunRefuses()) {
 			return new PathValue.NoResult();
 		}
-		if (path.isDefinite()) {
-			return path.findsNothingIn(root) ? new PathValue.NoPlace()
-					: new PathValue.Found(find(path, root));
+		return valueIn(root, root, path, path.isDefinite());
+	}
+
+	/// The path starts at `at`, and `$` in one of its filters names `root`.
+	private PathValue valueIn(Object at, Object root, InvokerPath path, boolean definite) {
+		if (definite) {
+			return path.findsNothingIn(at) ? new PathValue.NoPlace() : new PathValue.Found(find(path, at, root));
 		}
 		try {
-			return new PathValue.Found(listOf(find(path, root)));
+			return new PathValue.Found(listOf(find(path, at, root)));
 		}
 		catch (PathTimeLimitException | PathMemoryLimitException | PathComparisonLimitException limitEnded) {
 			throw limitEnded;
@@ -271,11 +316,11 @@ final class PathValueReader {
 		}
 	}
 
-	private Object find(InvokerPath path, Object root) {
-		if (root == null) {
+	private Object find(InvokerPath path, Object at, Object root) {
+		if (at == null) {
 			return null;
 		}
-		Object result = ResponseDocuments.find(path, root, JsonObject::new, guard);
+		Object result = ResponseDocuments.find(path, at, root, JsonObject::new, guard);
 		return path.source() == PathSource.HEADER ? ResponseDocuments.withTexts(result) : result;
 	}
 

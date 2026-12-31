@@ -18,6 +18,15 @@ sealed interface KeptResult {
 
 	}
 
+	/** 1 value for each element of a list, and not the full list: the list can be large. */
+	record EachElement(List<PathValue> values) implements KeptResult {
+
+		public EachElement {
+			values = List.copyOf(values);
+		}
+
+	}
+
 	record None(MissingReason reason) implements KeptResult {
 
 	}

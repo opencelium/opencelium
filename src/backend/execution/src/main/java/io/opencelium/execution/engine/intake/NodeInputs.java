@@ -12,6 +12,7 @@ import io.opencelium.execution.node.NodeConnector;
 import io.opencelium.execution.node.NodeInput;
 import io.opencelium.execution.ocel.CalculationLimits;
 import io.opencelium.execution.path.PathLimits;
+import io.opencelium.execution.reference.SourceLists;
 import io.opencelium.execution.request.RequestLimits;
 import io.opencelium.execution.request.SharedConnector;
 
@@ -27,8 +28,11 @@ final class NodeInputs {
 
 	private final Map<String, SharedConnector> connectors = new HashMap<>();
 
+	private final SourceLists sourceLists;
+
 	NodeInputs(JobMessage message) {
 		this.message = message;
+		this.sourceLists = SourceLists.of(message.order());
 		RunLimits limits = message.limits();
 		this.pathLimits = new PathLimits(limits.maxResponseSizeMb(), limits.maxPathSeconds(), limits.maxPathMemoryMb());
 		this.calculationLimits = new CalculationLimits(limits.maxExpressionMemoryMb(), limits.maxExpressionSeconds());
@@ -60,9 +64,9 @@ final class NodeInputs {
 		return switch (node.type()) {
 			case OPERATION -> new NodeInput(node.alias(), node.path(), node.fields(), pathLimits, calculationLimits,
 					message.limits().maxPages(), secretVariables, connectorOf(node), node.timeLimit(), node.retry(),
-					node.split());
+					node.split(), sourceLists);
 			case REQUEST -> new NodeInput(node.alias(), node.path(), node.fields(), pathLimits, calculationLimits, 1,
-					secretVariables, null, node.timeLimit(), node.retry(), node.split());
+					secretVariables, null, node.timeLimit(), node.retry(), node.split(), sourceLists);
 			case SCRIPT, IF, LOOP, PARALLEL ->
 				new NodeInput(node.alias(), node.path(), node.fields(), pathLimits, calculationLimits, secretVariables);
 		};

@@ -1,6 +1,5 @@
 package io.opencelium.execution.data;
 
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -8,12 +7,15 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 import io.opencelium.execution.data.KeptResult.DefinitePart;
+import io.opencelium.execution.data.KeptResult.EachElement;
 import io.opencelium.execution.data.KeptResult.None;
 import io.opencelium.execution.data.KeptResult.SecretPart;
 import io.opencelium.execution.data.KeptResult.SecretVariable;
 import io.opencelium.execution.data.KeptResult.Single;
 import io.opencelium.execution.ocel.MissingReason;
+import io.opencelium.execution.path.ElementTexts;
 import io.opencelium.execution.path.EvaluationThreads;
+import io.opencelium.execution.path.ExceededLimit;
 import io.opencelium.execution.path.InvokerPath;
 import io.opencelium.execution.path.KeptBody;
 import io.opencelium.execution.path.PathLimits;
@@ -22,7 +24,6 @@ import io.opencelium.execution.path.PathValue;
 import io.opencelium.execution.path.PathValue.JsonText;
 import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.reference.ReferencePath;
-import io.opencelium.execution.reference.StartPart;
 import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
 import io.opencelium.execution.reference.WorkflowReference.NodeData;
@@ -63,19 +64,20 @@ final class ResultReader {
 			Optional<ReceivedResponse> response, boolean failed) {
 		Map<DataKey, KeptResult> results = new HashMap<>();
 		try (KeptBody body = evaluations.keep(response.orElse(NO_MESSAGE))) {
-			reads.forEach((key, data) -> results.put(key, read(data, request, response, body, failed)));
+			reads.forEach((key, data) -> results.put(key,
+					read(data, key.byElement(), request, response, body, failed)));
 		}
 		return results;
 	}
 
-	Map<DataKey, KeptResult> read(Collection<StartData> reads, Optional<WebhookRequest> webhook) {
+	Map<DataKey, KeptResult> read(Map<DataKey, StartData> reads, Optional<WebhookRequest> webhook) {
 		Map<DataKey, KeptResult> results = new HashMap<>();
 		ReceivedResponse message = webhook
 			.map(request -> ReceivedResponse.withoutStatusCode(request.headers(), request.body()))
 			.orElse(NO_MESSAGE);
 		try (KeptBody body = evaluations.keep(message)) {
-			reads.forEach(data -> results.put(DataKey.ofKeptValue(data),
-					webhook.map(request -> partOf(request, data.part(), data.path(), message, body)).orElse(NO_PART)));
+			reads.forEach((key, data) -> results.put(key,
+					webhook.map(request -> partOf(request, data, key.byElement(), message, body)).orElse(NO_PART)));
 		}
 		return results;
 	}
@@ -84,32 +86,64 @@ final class ResultReader {
 		Map<DataKey, KeptResult> results = new HashMap<>();
 		ReceivedResponse message = ReceivedResponse.withoutStatusCode(JSON, result);
 		try (KeptBody body = evaluations.keep(message)) {
-			reads.forEach((key, script) -> results.put(key, bodyOf(message, body, script.path())));
+			reads.forEach((key, script) -> results.put(key, bodyOf(message, body, script.path(), key.byElement())));
 		}
 		return results;
 	}
 
-	private KeptResult read(NodeData data, NodeRequest request, Optional<ReceivedResponse> response, KeptBody body,
-			boolean failed) {
+	private KeptResult read(NodeData data, boolean byElement, NodeRequest request,
+			Optional<ReceivedResponse> response, KeptBody body, boolean failed) {
 		ReferencePath path = data.path();
 		return switch (data.part()) {
-			case REQUEST_PATH -> partOf(request.path(), PathSource.BODY, path);
-			case REQUEST_QUERY -> partOf(request.query(), PathSource.BODY, path);
-			case REQUEST_HEADER -> partOf(request.header(), PathSource.HEADER, path);
-			case REQUEST_BODY -> partOf(request.body(), PathSource.BODY, path);
+			case REQUEST_PATH -> partOf(request.path(), PathSource.BODY, path, byElement);
+			case REQUEST_QUERY -> partOf(request.query(), PathSource.BODY, path, byElement);
+			case REQUEST_HEADER -> partOf(request.header(), PathSource.HEADER, path, byElement);
+			case REQUEST_BODY -> partOf(request.body(), PathSource.BODY, path, byElement);
 			case RESPONSE_STATUS -> response.map(ResultReader::statusOf).orElse(NOT_EXECUTED);
 			case RESPONSE_HEADER -> response.map(received -> headerOf(received, path)).orElse(NOT_EXECUTED);
-			case RESPONSE_BODY -> response.map(received -> bodyOf(received, body, path)).orElse(NOT_EXECUTED);
+			case RESPONSE_BODY ->
+				response.map(received -> bodyOf(received, body, path, byElement)).orElse(NOT_EXECUTED);
 			case FAILED -> new Single(new JsonText(Boolean.toString(failed)));
 		};
 	}
 
-	KeptResult read(GlobalParam param, Map<String, ?> globalVariables, Map<String, Supplier<String>> secretVariables) {
+	KeptResult read(GlobalParam param, boolean byElement, Map<String, ?> globalVariables,
+			Map<String, Supplier<String>> secretVariables) {
 		if (secretVariables.containsKey(param.name())) {
 			return new SecretVariable(secretVariables.get(param.name()));
 		}
-		return globalVariables.containsKey(param.name())
-				? valueInJson(globalVariables.get(param.name()), PathSource.BODY, param.path()) : NO_VARIABLE;
+		if (!globalVariables.containsKey(param.name())) {
+			return NO_VARIABLE;
+		}
+		Object value = globalVariables.get(param.name());
+		return byElement ? elementsInJson(value, param.path()) : valueInJson(value, PathSource.BODY, param.path());
+	}
+
+	/** 1 value for each element of the list that the path names, so that the run need not keep the full list. */
+	KeptResult elementsIn(KeptBody body, String jsonPath) {
+		return pathOf(PathSource.BODY, jsonPath)
+			.map(path -> keptOf(evaluations.elementTexts(path, body, limits)))
+			// Not NoPlace: it gives 0 elements, and a path that is too long gives no list.
+			.orElseGet(() -> new None(MissingReason.NO_PLACE));
+	}
+
+	private static KeptResult keptOf(ElementTexts elements) {
+		return switch (elements) {
+			case ElementTexts.OfEachElement(List<PathValue> values) -> new EachElement(values);
+			case ElementTexts.NoResult _ -> new Single(new PathValue.NoResult());
+			case ElementTexts.NotReadable _ -> new Single(new PathValue.NotReadable());
+			case ElementTexts.AboveLimit(ExceededLimit limit) -> new Single(new PathValue.AboveLimit(limit));
+		};
+	}
+
+	private KeptResult elementsInJson(Object json, ReferencePath path) {
+		PathValue text = evaluations.jsonText(json, limits);
+		if (!(text instanceof JsonText value)) {
+			return new Single(text);
+		}
+		try (KeptBody body = evaluations.keep(value)) {
+			return elementsIn(body, path.text());
+		}
 	}
 
 	/** No JSON text of the plaintext: the JSON library keeps its buffers for each thread and does not clear them. */
@@ -136,20 +170,23 @@ final class ResultReader {
 		}
 	}
 
-	private KeptResult partOf(RequestPart part, PathSource source, ReferencePath path) {
+	private KeptResult partOf(RequestPart part, PathSource source, ReferencePath path, boolean byElement) {
 		return switch (part) {
 			case RequestPart.None _ -> NO_PART;
-			case RequestPart.Content(Object value) -> valueInJson(value, source, path);
+			case RequestPart.Content(Object value) ->
+				byElement ? elementsInJson(value, path) : valueInJson(value, source, path);
 			case RequestPart.Secret _ -> SECRET_PART;
 		};
 	}
 
-	private KeptResult partOf(WebhookRequest webhook, StartPart part, ReferencePath path, ReceivedResponse message,
+	private KeptResult partOf(WebhookRequest webhook, StartData data, boolean byElement, ReceivedResponse message,
 			KeptBody body) {
-		return switch (part) {
-			case QUERY -> valueInJson(webhook.query(), PathSource.BODY, path);
+		ReferencePath path = data.path();
+		return switch (data.part()) {
+			case QUERY -> byElement ? elementsInJson(webhook.query(), path)
+					: valueInJson(webhook.query(), PathSource.BODY, path);
 			case HEADER -> headerOf(message, path);
-			case BODY -> bodyOf(message, body, path);
+			case BODY -> bodyOf(message, body, path, byElement);
 		};
 	}
 
@@ -179,9 +216,12 @@ final class ResultReader {
 			.orElseGet(PathValue.NoPlace::new));
 	}
 
-	private KeptResult bodyOf(ReceivedResponse response, KeptBody body, ReferencePath path) {
+	private KeptResult bodyOf(ReceivedResponse response, KeptBody body, ReferencePath path, boolean byElement) {
 		if (response.body().isEmpty()) {
 			return NO_PART;
+		}
+		if (byElement) {
+			return elementsIn(body, path.text());
 		}
 		if (!hasARound(path)) {
 			return new Single(valueInBody(body, path));

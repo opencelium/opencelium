@@ -31,6 +31,8 @@ A node with `retry` can repeat a failed request before it gets this result (work
 
 Each other case is an error.
 
+At the `list` of a node with `split`, an array with 1 entry is an element form. The engine fills it for each element of the source list, by these rules (workflows-run-split spec).
+
 - With `?`, a missing value gives `null`. Without `?`, it is an error, and a `null` of the reference is an error outside a full body value.
 - The engine encodes a path parameter as 1 part of the path. An empty text, `.` and `..` are errors there.
 - In `url`, the engine encodes only the characters that a URL does not permit, and a `#` in the value of a placeholder or of a reference (assumption). Without this rule, the value `7#a` cuts off the rest of the URL. A username or a password in it is an error (assumption), because a URL is no safe place for a credential.
@@ -107,7 +109,7 @@ Each other format is an error. The body uses UTF-8 (assumption).
 | `no-address`, `new-address` | The URL has no address, or the address is not permitted. |
 | `secret-place` | A value with the secret mark is in another place. |
 
-An error of the execution data or of an expression keeps its fields. The `path` of an error in an expression ends with `/$oc_expr`, as at a save, because `position` counts in that text (assumption). A list of parameters is 1 field, so only its first incorrect element gives an error. An expression there has its index in the `path`. The names in a form body that is only 1 reference or 1 expression are values of the run, so an error there has the `path` of the body (assumption).
+An error of 1 element of an element form also has `element` (workflows-run-split spec). An error of the execution data or of an expression keeps its fields. The `path` of an error in an expression ends with `/$oc_expr`, as at a save, because `position` counts in that text (assumption). A list of parameters is 1 field, so only its first incorrect element gives an error. An expression there has its index in the `path`. The names in a form body that is only 1 reference or 1 expression are values of the run, so an error there has the `path` of the body (assumption).
 
 **The reasons of a failed request.** A failed request has the same form, with `path` for the node, `statusCode` and `step`. For a node with `split`, it also has `request`, and `element` if 1 element is the cause (workflows-run-split spec). Its code is a reason of the connectors-authentication spec, a code above, or 1 of these:
 

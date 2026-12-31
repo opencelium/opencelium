@@ -23,6 +23,7 @@ import io.opencelium.execution.testsupport.fixture.RequestFixture;
 import io.opencelium.execution.testsupport.fixture.ResponseFixture;
 import io.opencelium.execution.testsupport.fixture.RunFixture;
 
+import static io.opencelium.execution.testsupport.fixture.ElementFixture.noElementForm;
 import static io.opencelium.execution.testsupport.fixture.JsonFixture.valueOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.getOf;
@@ -127,13 +128,14 @@ class NodeReferencesTest {
 				             "body": { "CI": "{#getTicket_1.rs.body.$.id}",
 				                       "limit": { "$oc_expr": "{#global.limit} == '100'" } } }""")));
 		RunStart start = new RunStart(RunFixture.DEFAULT_LIMITS, List.of(new Step("getTicket_1"), new Step(ALIAS)),
-				Map.of(ALIAS, prepared.references()), Optional.empty(), Map.of("limit", 100), Map.of(), Map.of());
+				Map.of(ALIAS, prepared.references()), Map.of(), Optional.empty(), Map.of("limit", 100), Map.of(),
+				Map.of());
 		try (ExecutionData data = new ExecutionData(EVALUATION_THREADS, start)) {
 			data.nodeEnded("getTicket_1", List.of(), RequestFixture.request("{}"),
 					ResponseFixture.json("{ \"id\": 4711, \"state\": \"new\" }"));
 
 			FilledRequestNode filled = assertInstanceOf(FilledRequestNode.class,
-					action.fill(prepared, List.of(), data.viewOf(ALIAS, List.of()), Optional.empty()));
+					action.fill(prepared, List.of(), data.viewOf(ALIAS, List.of()), noElementForm(), Optional.empty()));
 
 			assertEquals("https://tickets.example.com/tickets?state=new", filled.request().uri().toString());
 			assertEquals(valueOf("{ \"CI\": 4711, \"limit\": true }"), valueOf(filled.request().body()));

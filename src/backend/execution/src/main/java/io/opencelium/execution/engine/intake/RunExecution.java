@@ -75,7 +75,7 @@ public final class RunExecution {
 			Map<String, ReadyCondition> conditions = conditionsOf(workflow, inputs, scripts);
 			Map<String, ReadyItems> items = itemsOf(workflow, inputs, scripts);
 			try (ExecutionData data = new ExecutionData(evaluations, startOf(message, inputs.pathLimits(), workflow,
-					referencesOf(ready, readyScripts, conditions, items), secrets))) {
+					referencesOf(ready, readyScripts, conditions, items), elementReferencesOf(ready), secrets))) {
 				if (stop.isSet()) {
 					end = stop.endBeforeTheFlow(List.of());
 				}
@@ -219,8 +219,15 @@ public final class RunExecution {
 		return references;
 	}
 
+	private static Map<String, List<WorkflowReference>> elementReferencesOf(Map<String, ReadyNode> ready) {
+		Map<String, List<WorkflowReference>> references = new HashMap<>();
+		ready.forEach((alias, node) -> references.put(alias, node.prepared().elementReferences()));
+		return references;
+	}
+
 	private static RunStart startOf(JobMessage message, PathLimits limits, List<WorkflowNode> workflow,
-			Map<String, List<WorkflowReference>> references, JobMessageSecrets secrets) {
+			Map<String, List<WorkflowReference>> references,
+			Map<String, List<WorkflowReference>> elementReferences, JobMessageSecrets secrets) {
 		Map<String, Object> globalVariables = new HashMap<>();
 		message.globalVariables().forEach((name, variable) -> {
 			if (variable.secret() == null) {
@@ -233,7 +240,7 @@ public final class RunExecution {
 				publicValues.put(node.alias(), message.connectors().get(node.connector()).publicValues());
 			}
 		}
-		return new RunStart(limits, message.order(), references,
+		return new RunStart(limits, message.order(), references, elementReferences,
 				Optional.ofNullable(message.startData()).map(RunExecution::webhookRequestOf), globalVariables,
 				secrets.globalVariables(), publicValues);
 	}

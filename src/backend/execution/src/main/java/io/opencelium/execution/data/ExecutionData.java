@@ -3,23 +3,31 @@ package io.opencelium.execution.data;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 
 import org.jspecify.annotations.Nullable;
 
 import io.opencelium.execution.data.KeptResult.DefinitePart;
+import io.opencelium.execution.data.KeptResult.EachElement;
 import io.opencelium.execution.data.KeptResult.EachRound;
 import io.opencelium.execution.data.KeptResult.None;
 import io.opencelium.execution.data.KeptResult.SecretPart;
 import io.opencelium.execution.data.KeptResult.SecretVariable;
 import io.opencelium.execution.data.KeptResult.Single;
+import io.opencelium.execution.ocel.ElementViews;
 import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.ocel.RunValues;
 import io.opencelium.execution.ocel.ValueAnswer;
@@ -39,6 +47,8 @@ import io.opencelium.execution.path.PathValue.JsonText;
 import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.reference.WorkflowReference.NodeData;
+import io.opencelium.execution.reference.WorkflowReference.RoundElement;
+import io.opencelium.execution.reference.WorkflowReference.ScriptResult;
 
 /**
  * {@code rounds} goes from the outer LOOP to the inner one, and the first round is 0. The engine must also end a node
@@ -46,11 +56,15 @@ import io.opencelium.execution.reference.WorkflowReference.NodeData;
  */
 public final class ExecutionData implements AutoCloseable {
 
+	private static final KeptResult NOT_FAILED = new Single(new JsonText(Boolean.toString(false)));
+
 	private final EvaluationThreads evaluations;
 
 	private final PathLimits limits;
 
 	private final Map<String, Map<String, String>> publicValues = new HashMap<>();
+
+	private final Map<String, List<WorkflowReference>> elementReferences;
 
 	private final ReadPlan plan;
 
@@ -67,7 +81,8 @@ public final class ExecutionData implements AutoCloseable {
 		start.publicValues()
 			.forEach((alias, texts) -> publicValues.put(alias,
 					copies.computeIfAbsent(texts, ofTheConnector -> new HashMap<>(ofTheConnector))));
-		this.plan = new ReadPlan(start.order(), start.references());
+		this.elementReferences = start.elementReferences();
+		this.plan = new ReadPlan(start.order(), start.references(), elementReferences);
 		this.results = new ResultReader(evaluations, limits);
 		this.values = new KeptValues(plan);
 		values.keepFromStart(resultsOf(start));
@@ -76,8 +91,8 @@ public final class ExecutionData implements AutoCloseable {
 	private Map<DataKey, KeptResult> resultsOf(RunStart start) {
 		Map<DataKey, KeptResult> found = results.read(plan.startData(), start.webhook());
 		plan.globalVariables()
-			.forEach(param -> found.put(DataKey.ofKeptValue(param),
-					results.read(param, start.globalVariables(), start.secretVariables())));
+			.forEach((key, param) -> found.put(key, results.read(param, key.byElement(), start.globalVariables(),
+					start.secretVariables())));
 		return found;
 	}
 
@@ -163,6 +178,114 @@ public final class ExecutionData implements AutoCloseable {
 		return question -> answerOf(reader, ownRounds, question);
 	}
 
+	/** A round or a request that gives no element has no view. */
+	public ElementViews elementsOf(String reader, List<Integer> rounds) {
+		Objects.requireNonNull(reader, "reader");
+		values.checkNotClosed();
+		List<Integer> ownRounds = List.copyOf(rounds);
+		values.checkOpen(reader, ownRounds);
+		// In the order of the element form, so that each run gives the same error first.
+		Map<DataKey, ElementList> lists = new LinkedHashMap<>();
+		// Only these decide about a round, and not a failed that the element form has as a value of its own.
+		Set<DataKey> failedOfRounds = new HashSet<>();
+		List<ElementList> scriptResults = new ArrayList<>();
+		for (WorkflowReference reference : elementReferences.getOrDefault(reader, List.of())) {
+			DataKey key = DataKey.of(reference);
+			// Only 1 time for each key: a node can name 1 reference very often.
+			if (lists.containsKey(key) || !plan.hasASourceList(reader, reference)) {
+				continue;
+			}
+			ElementList list = elementListOf(reader, ownRounds, reference);
+			lists.put(key, list);
+			plan.failedOf(reader, reference).map(DataKey::of).ifPresent(failedOfRounds::add);
+			if (reference instanceof ScriptResult && list.result() instanceof EachRound) {
+				scriptResults.add(list);
+			}
+		}
+		OptionalInt elements = lists.values()
+			.stream()
+			.map(ElementList::size)
+			.filter(OptionalInt::isPresent)
+			.findFirst()
+			.orElse(OptionalInt.empty());
+		Optional<ElementList> error = lists.values().stream().filter(ElementList::isAnError).findFirst();
+		if (error.isPresent() || elements.isEmpty()) {
+			return new ElementViews.WithoutAList(viewWith(reader, ownRounds, lists, list -> {
+				// A reference that has its list gives the error of the other one, because the node has no element.
+				ElementList answered = list.size().isPresent() ? error.orElseThrow() : list;
+				return answerOf(answered.result(), answered.path());
+			}), reference -> lists.get(DataKey.of(reference)) instanceof ElementList list && list.isAnError());
+		}
+		List<ElementList> failedFlags = lists.entrySet()
+			.stream()
+			.filter(entry -> failedOfRounds.contains(entry.getKey()) && entry.getValue().result() instanceof EachRound)
+			.map(Map.Entry::getValue)
+			.toList();
+		return new ElementViews.OfEachElement(IntStream.range(0, elements.getAsInt())
+			.filter(element -> gives(element, failedFlags, scriptResults))
+			.mapToObj(element -> viewWith(reader, ownRounds, lists, list -> answerOf(list.at(element), list.path())))
+			.toList());
+	}
+
+	private ElementList elementListOf(String reader, List<Integer> rounds, WorkflowReference reference) {
+		KeptResult kept = plan.keepsElementByElement(reader, reference)
+				? values.readElements(reader, rounds, reference) : values.read(reader, rounds, reference);
+		KeptResult result = switch (kept) {
+			// A path with the number of a round, which only the reader gives.
+			case DefinitePart(_, KeptBody part) ->
+				results.elementsIn(part, inTheRounds(reference, kept, reader, rounds));
+			case Single(JsonText item) when reference instanceof RoundElement -> {
+				try (KeptBody body = evaluations.keep(item)) {
+					yield results.elementsIn(body, inTheRounds(reference, kept, reader, rounds));
+				}
+			}
+			case Single _, EachRound _, EachElement _, None _, SecretVariable _, SecretPart _ -> kept;
+		};
+		// A round gives each element the value of the path in it, so only a round keeps the path of the reference.
+		Optional<InvokerPath> path = result instanceof EachRound || result instanceof SecretVariable
+				? pathInTheTexts(reference, result, reader, rounds)
+				: ResultReader.pathOf(PathSource.BODY, ResultReader.FULL_VALUE);
+		return new ElementList(result, path);
+	}
+
+	private String inTheRounds(WorkflowReference reference, KeptResult kept, String reader, List<Integer> rounds) {
+		return ResultReader.pathInTheText(reference, kept)
+			.orElseThrow()
+			.inRound(loop -> plan.roundOf(loop, reader, rounds));
+	}
+
+	/**
+	 * A round or a request gives no element when each node that the element form reads in it failed or did not execute.
+	 */
+	private static boolean gives(int element, List<ElementList> failedFlags, List<ElementList> scriptResults) {
+		if (failedFlags.isEmpty() && scriptResults.isEmpty()) {
+			return true;
+		}
+		return failedFlags.stream().anyMatch(list -> hasAny(list.at(element), NOT_FAILED::equals))
+				|| scriptResults.stream()
+					.anyMatch(list -> hasAny(list.at(element), result -> !(result instanceof None)));
+	}
+
+	private static boolean hasAny(KeptResult result, Predicate<KeptResult> test) {
+		return result instanceof EachRound(List<KeptResult> rounds)
+				? rounds.stream().anyMatch(round -> hasAny(round, test)) : test.test(result);
+	}
+
+	/** A reference with a source list gets its answer from {@code ofTheList}, and each other one as in a view. */
+	private RunValues viewWith(String reader, List<Integer> rounds, Map<DataKey, ElementList> lists,
+			Function<ElementList, ValueAnswer> ofTheList) {
+		return question -> {
+			if (question instanceof ReferenceValue(WorkflowReference reference)) {
+				ElementList list = lists.get(DataKey.of(reference));
+				if (list != null) {
+					values.checkOpen(reader, rounds);
+					return ofTheList.apply(list);
+				}
+			}
+			return answerOf(reader, rounds, question);
+		};
+	}
+
 	/** Only for tests: a text can be a credential. */
 	Set<String> keptValues() {
 		return values.texts();
@@ -206,7 +329,7 @@ public final class ExecutionData implements AutoCloseable {
 		switch (kept) {
 			case Single(JsonText text) -> texts.add(text);
 			case DefinitePart(_, KeptBody part) -> parts.add(part);
-			case Single _, None _, SecretVariable _, SecretPart _ -> {
+			case Single _, EachElement _, None _, SecretVariable _, SecretPart _ -> {
 			}
 			case EachRound(List<KeptResult> rounds) -> rounds.forEach(round -> addTexts(round, texts, parts));
 		}
@@ -224,6 +347,8 @@ public final class ExecutionData implements AutoCloseable {
 				withSecretMark(answerOf(results.valueInPlaintext(plaintext, path), found));
 			case SecretPart _ -> new ValueAnswer.SecretInRequest();
 			case EachRound(List<KeptResult> rounds) -> listOf(rounds, found, path);
+			case EachElement _ ->
+				throw new IllegalStateException("Only a view of 1 element reads the values element by element.");
 		};
 	}
 
@@ -256,6 +381,37 @@ public final class ExecutionData implements AutoCloseable {
 			}
 		}
 		return new Value(list, false);
+	}
+
+	/**
+	 * The result of 1 reference with a source list: 1 entry for each element, or the result that says why the list has no
+	 * value. {@code path} is the path in an entry.
+	 */
+	private record ElementList(KeptResult result, Optional<InvokerPath> path) {
+
+		OptionalInt size() {
+			return switch (result) {
+				case EachRound(List<KeptResult> rounds) -> OptionalInt.of(rounds.size());
+				case EachElement(List<PathValue> values) -> OptionalInt.of(values.size());
+				// A path to a list finds 0 elements in a missing part, as in the full value.
+				case Single(PathValue.NoPlace _) -> OptionalInt.of(0);
+				case Single _, DefinitePart _, None _, SecretVariable _, SecretPart _ -> OptionalInt.empty();
+			};
+		}
+
+		/** A read that gave no list for a limit or for a secret, which is more than a missing value. */
+		boolean isAnError() {
+			return result instanceof Single(PathValue.AboveLimit _) || result instanceof SecretPart;
+		}
+
+		KeptResult at(int element) {
+			return switch (result) {
+				case EachRound(List<KeptResult> rounds) -> rounds.get(element);
+				case EachElement(List<PathValue> values) -> new Single(values.get(element));
+				case Single _, DefinitePart _, None _, SecretVariable _, SecretPart _ -> result;
+			};
+		}
+
 	}
 
 }

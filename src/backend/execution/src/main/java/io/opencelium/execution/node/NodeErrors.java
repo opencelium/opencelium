@@ -31,6 +31,9 @@ final class NodeErrors {
 
 	private final int maxErrors;
 
+	/** The element of a divided list whose values these errors come from. */
+	private final @Nullable Integer element;
+
 	private final List<NodeError> errors = new ArrayList<>();
 
 	private boolean endedByTheSize;
@@ -40,20 +43,21 @@ final class NodeErrors {
 	}
 
 	NodeErrors(String alias, String path, List<Integer> round, @Nullable NodeField nextValueField) {
-		this(alias, path, round, nextValueField, MAX_ERRORS);
+		this(alias, path, round, nextValueField, MAX_ERRORS, null);
 	}
 
 	private NodeErrors(String alias, String path, List<Integer> round, @Nullable NodeField nextValueField,
-			int maxErrors) {
+			int maxErrors, @Nullable Integer element) {
 		this.alias = alias;
 		this.path = path;
 		this.round = round;
 		this.nextValueField = nextValueField;
 		this.maxErrors = maxErrors;
+		this.element = element;
 	}
 
 	NodeErrors ofAnotherExamination() {
-		return new NodeErrors(alias, path, round, nextValueField);
+		return new NodeErrors(alias, path, round, nextValueField, MAX_ERRORS, element);
 	}
 
 	/**
@@ -61,7 +65,12 @@ final class NodeErrors {
 	 * the errors for which the node still has space.
 	 */
 	NodeErrors ofAScript() {
-		return new NodeErrors(alias, path, round, nextValueField, maxErrors - errors.size());
+		return new NodeErrors(alias, path, round, nextValueField, maxErrors - errors.size(), element);
+	}
+
+	/** The first element of a list is 0. {@link #addAll} then takes these errors for the node. */
+	NodeErrors ofTheElement(int number) {
+		return new NodeErrors(alias, path, round, nextValueField, maxErrors - errors.size(), number);
 	}
 
 	void addAll(List<NodeError> ofAScript) {
@@ -371,7 +380,7 @@ final class NodeErrors {
 
 	private void add(NodeField field, NodeErrorCode code, MissingReason reason, Integer position, Integer line,
 			String error, String message) {
-		add(new NodeError(alias, round, path + field.pointer(), code, reason, position, line, error, message));
+		add(new NodeError(alias, round, path + field.pointer(), code, reason, position, line, error, message, element));
 	}
 
 	private void add(NodeError error) {

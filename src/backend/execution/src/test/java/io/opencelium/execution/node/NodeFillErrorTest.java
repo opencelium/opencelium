@@ -29,6 +29,7 @@ import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonO
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.assertOnlyError;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.errorsOf;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.placesOf;
+import static io.opencelium.execution.testsupport.fixture.ElementFixture.noElementForm;
 import static io.opencelium.execution.testsupport.fixture.JsonFixture.valueOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.fill;
@@ -656,7 +657,7 @@ class NodeFillErrorTest {
 		FakeRunValues values = new FakeRunValues().withSecret("{#global.token}", secret);
 
 		IllegalStateException failure = assertThrowsExactly(IllegalStateException.class,
-				() -> action.fill(prepared, List.of(), values, Optional.empty()));
+				() -> action.fill(prepared, List.of(), values, noElementForm(), Optional.empty()));
 
 		assertFalse(withItsCauses(failure).contains(secret), "the value in the exception");
 	}

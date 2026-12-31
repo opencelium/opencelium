@@ -8,16 +8,19 @@ import org.jspecify.annotations.Nullable;
 
 import io.opencelium.execution.ocel.CalculationLimits;
 import io.opencelium.execution.path.PathLimits;
+import io.opencelium.execution.reference.SourceLists;
 
+/// @param sourceLists `null` when the preparation cannot tell the source list of a reference, so it examines none
 public record NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits,
 		CalculationLimits calculationLimits, int maxPages, Map<String, Set<String>> secretVariables,
 		@Nullable NodeConnector connector, @Nullable Duration timeLimit, @Nullable NodeRetry retry,
-		@Nullable NodeSplit split) {
+		@Nullable NodeSplit split, @Nullable SourceLists sourceLists) {
 
 	public NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits,
 			CalculationLimits calculationLimits, int maxPages, Map<String, Set<String>> secretVariables,
 			@Nullable NodeConnector connector, @Nullable Duration timeLimit) {
-		this(alias, path, node, limits, calculationLimits, maxPages, secretVariables, connector, timeLimit, null, null);
+		this(alias, path, node, limits, calculationLimits, maxPages, secretVariables, connector, timeLimit, null, null,
+				null);
 	}
 
 	public NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits,

@@ -21,6 +21,8 @@ public final class RunStartFixture {
 
 	private final Map<String, List<String>> references;
 
+	private final Map<String, List<String>> elementReferences = new HashMap<>();
+
 	private final Map<String, Map<String, String>> publicValues = new HashMap<>();
 
 	private final Map<String, Supplier<String>> secretVariables = new HashMap<>();
@@ -66,6 +68,15 @@ public final class RunStartFixture {
 		return this;
 	}
 
+	/**
+	 * The preparation also names {@code failed} of each node whose rounds or requests are the source list, so a test must
+	 * give this reference too.
+	 */
+	public RunStartFixture withElementReferences(String alias, String... references) {
+		elementReferences.put(alias, List.of(references));
+		return this;
+	}
+
 	/** A webhook with this request started the run. */
 	public RunStartFixture withWebhook(WebhookRequest webhook) {
 		this.webhook = Optional.of(webhook);
@@ -105,8 +116,8 @@ public final class RunStartFixture {
 
 	/** @return the data as the run gets it */
 	public RunStart build() {
-		return new RunStart(limits, order, RunFixture.read(references), webhook, globalVariables, secretVariables,
-				publicValues);
+		return new RunStart(limits, order, RunFixture.read(references), RunFixture.read(elementReferences), webhook,
+				globalVariables, secretVariables, publicValues);
 	}
 
 	/** @return a run that starts with the data; no node has a result, and no LOOP has a round */

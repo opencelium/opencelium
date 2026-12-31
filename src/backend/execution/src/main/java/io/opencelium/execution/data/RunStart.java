@@ -1,6 +1,7 @@
 package io.opencelium.execution.data;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -16,13 +17,17 @@ import io.opencelium.execution.reference.WorkflowReference;
  * text of {@code publicValues} gets no secret mark, so it must be the one of a public item.
  */
 public record RunStart(PathLimits limits, List<OrderEntry> order, Map<String, List<WorkflowReference>> references,
-		Optional<WebhookRequest> webhook, Map<String, ?> globalVariables,
-		Map<String, Supplier<String>> secretVariables, Map<String, Map<String, String>> publicValues) {
+		Map<String, List<WorkflowReference>> elementReferences, Optional<WebhookRequest> webhook,
+		Map<String, ?> globalVariables, Map<String, Supplier<String>> secretVariables,
+		Map<String, Map<String, String>> publicValues) {
 
 	public RunStart {
 		Objects.requireNonNull(limits, "limits");
 		Objects.requireNonNull(order, "order");
 		Objects.requireNonNull(references, "references");
+		// Not Map.copyOf: a user can choose names with 1 hash code, and only a HashMap stays fast then.
+		elementReferences = Collections
+			.unmodifiableMap(new HashMap<>(Objects.requireNonNull(elementReferences, "elementReferences")));
 		Objects.requireNonNull(webhook, "webhook");
 		Objects.requireNonNull(globalVariables, "globalVariables");
 		Objects.requireNonNull(secretVariables, "secretVariables");

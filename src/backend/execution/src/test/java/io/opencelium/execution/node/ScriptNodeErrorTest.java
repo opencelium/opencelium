@@ -113,14 +113,14 @@ class ScriptNodeErrorTest {
 
 	/** @return the expected error of the node, without its message */
 	private static NodeError error(NodeErrorCode code, Integer line, String name) {
-		return new NodeError(ALIAS, ROUND, NODE, code, null, null, line, name, "");
+		return new NodeError(ALIAS, ROUND, NODE, code, null, null, line, name, "", null);
 	}
 
 	/** @return the only error of the node, without its message */
 	private static NodeError withoutMessage(ScriptNodeResult result) {
 		NodeError error = errorsOf(result).getFirst();
 		return new NodeError(error.alias(), error.round(), error.path(), error.code(), error.reason(), error.position(),
-				error.line(), error.error(), "");
+				error.line(), error.error(), "", error.element());
 	}
 
 	private static void assertMessageHas(String part, ScriptNodeResult result) {

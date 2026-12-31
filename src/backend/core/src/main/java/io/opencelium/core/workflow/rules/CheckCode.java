@@ -177,8 +177,13 @@ public enum CheckCode {
 	SPLIT_BODY_FORMAT("split-body-format", "A node with split needs a body in JSON, and the field contentType or the"
 			+ " header Content-Type gives another format."),
 
-	SPLIT_ELEMENT_FORM("split-element-form", "The list of split names an array in the body. It must name a reference, an"
-			+ " expression or a script that gives the full list."),
+	SPLIT_ELEMENT_FORM("split-element-form", "The list of split names an array in the body with no entry or with more"
+			+ " than 1. An array with 1 entry describes each element of the list. A reference, an expression or a script at"
+			+ " the list gives the full list."),
+
+	SPLIT_SOURCE_LIST("split-source-list", "The description of 1 element at the list of split needs references to exactly"
+			+ " 1 source list: the list at the first [*], filter or slice of a reference. Its references name no source"
+			+ " list, or they name different ones."),
 
 	BLOCK_EMPTY("block-empty", "The if, the loop or the branch of the parallel holds no node."),
 

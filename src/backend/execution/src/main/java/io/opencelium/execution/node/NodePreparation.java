@@ -1,14 +1,18 @@
 package io.opencelium.execution.node;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
 import io.opencelium.common.invoker.BodyKind;
 import io.opencelium.common.invoker.PlaceholderText;
 import io.opencelium.execution.path.BodyPlace;
+import io.opencelium.execution.reference.SourceLists;
+import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.request.PreparedRequest;
 import io.opencelium.execution.request.RequestLimits;
 
@@ -56,7 +60,7 @@ final class NodePreparation {
 	}
 
 	private NodePreparationResult operationNode() {
-		OperationExamination.of(fields, input.connector(), texts, errors);
+		OperationExamination.of(fields, null, input.connector(), texts, errors);
 		if (input.split() != null && fields.pagination().isPresent()) {
 			errors.splitWithPaging();
 		}
@@ -80,17 +84,48 @@ final class NodePreparation {
 		Optional<BodyPlace.Found> found = BodyPlace.of(split.list())
 			.filter(_ -> fields.hasBody())
 			.flatMap(place -> place.in(fields.body(), _ -> false));
-		if (found.isEmpty() || found.get().value() instanceof List<?> || hasAFormatThatNoSaveAccepts()) {
-			throw new IllegalStateException("The node " + input.alias() + " has a split that no save accepts.");
+		if (found.isEmpty() || hasAFormatThatNoSaveAccepts()) {
+			throw splitThatNoSaveAccepts();
 		}
-		ListSplit listSplit = new ListSplit(found.get().names(), split.maxItems(), split.maxBytes(), split.onError(),
-				split.whenEmpty());
 		Object list = found.get().value();
-		// The value of a placeholder is always a text, so only an open value can still give a list.
-		if (list != null && !(list instanceof OpenValue)) {
+		ListSplit listSplit = new ListSplit(found.get().names(), split.maxItems(), split.maxBytes(), split.onError(),
+				split.whenEmpty(), list instanceof List<?> form ? referencesOfTheElementForm(form) : List.of());
+		// The value of a placeholder is always a text, so only an open value or a description of 1 element can still give
+		// a list.
+		if (list != null && !(list instanceof OpenValue || list instanceof List<?>)) {
 			errors.noListToDivide(listSplit.field());
 		}
 		return listSplit;
+	}
+
+	/**
+	 * The references of the description of 1 element, and the {@code failed} of each node whose rounds or requests are
+	 * their source list.
+	 */
+	private List<WorkflowReference> referencesOfTheElementForm(List<?> form) {
+		if (form.size() != 1) {
+			throw splitThatNoSaveAccepts();
+		}
+		List<WorkflowReference> references = OpenValue.allIn(form)
+			.stream()
+			.flatMap(open -> open.references().stream())
+			.collect(Collectors.toCollection(ArrayList::new));
+		SourceLists lists = input.sourceLists();
+		if (lists == null) {
+			return references;
+		}
+		if (!lists.nameOneList(input.alias(), references)) {
+			throw splitThatNoSaveAccepts();
+		}
+		references.addAll(references.stream()
+			.map(reference -> lists.failedOf(input.alias(), reference))
+			.flatMap(Optional::stream)
+			.toList());
+		return references;
+	}
+
+	private IllegalStateException splitThatNoSaveAccepts() {
+		return new IllegalStateException("The node " + input.alias() + " has a split that no save accepts.");
 	}
 
 	/**

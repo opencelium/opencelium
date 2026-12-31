@@ -277,7 +277,7 @@ Example: `updateTicket_1` in round 3. The ticket of round 3 has the `id` 4711, a
 
 **The next try.** A node with `retry` can send a failed request again after a wait ([spec of the repeat](specs/workflows-run-retry/spec.md)). The next try does steps 1 and 4 to 6 again, for 1 page only. Steps 2 and 3 occur 1 time, so each try has the same values. The engine puts the secrets in again at each try, and it keeps none of them during the wait. The kept values of the authentication steps stay, also the ones of an earlier try (decision 76).
 
-**A divided list.** A node with `split` sends a long list in more than 1 request ([spec of the divided list](specs/workflows-run-split/spec.md)). Steps 2 and 3 occur 1 time, for the full list. Steps 4 to 6 occur for each request, one after the other. The node keeps its place between 2 requests, as between 2 pages, but not during a wait for its connector. Each request has its own response, and the execution data gets it before the next request goes out.
+**A divided list.** A node with `split` sends a long list in more than 1 request ([spec of the divided list](specs/workflows-run-split/spec.md)). Steps 2 and 3 occur 1 time, for the full list. With an element form, step 2 fills the form 1 time for each element of the source list. Each script of the form then runs 1 time for each element. Steps 4 to 6 occur for each request, one after the other. The node keeps its place between 2 requests, as between 2 pages, but not during a wait for its connector. Each request has its own response, and the execution data gets it before the next request goes out.
 
 **A reference and a placeholder are different:**
 
@@ -623,7 +623,7 @@ A script can also be the full `url` of a node, the `condition` of an IF node or 
 | | Script node | `$oc_script` |
 |---|---|---|
 | The result | For many later nodes, through the execution data | Only for this 1 field, condition or list |
-| It runs | 1 time, at its place in the order | When its node fills its values, or calculates the condition or the list |
+| It runs | 1 time, at its place in the order | When its node fills its values, or calculates the condition or the list. In an element form of a divided list, 1 time for each element |
 | In the debugger | Its own step | In the step of its node: the inputs, the code and the result |
 | An error | The node is incorrect. | The field, the condition or the list is incorrect. A node reports it with its other incorrect fields. |
 

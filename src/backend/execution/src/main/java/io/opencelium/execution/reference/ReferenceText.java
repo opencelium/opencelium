@@ -4,6 +4,7 @@ import java.util.BitSet;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
 
+import io.opencelium.execution.path.PathQuotes;
 import io.opencelium.execution.reference.WorkflowReference.Found;
 import io.opencelium.execution.reference.WorkflowReference.Incorrect;
 import io.opencelium.execution.reference.WorkflowReference.Part;

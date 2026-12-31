@@ -602,11 +602,10 @@ class RunPreparationTest {
 	/** The {@code split} is correct, but no save accepts it together with the other fields. */
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "\"request\": { \"body\": { \"tickets\": [] } }",
-			"\"request\": { \"body\": { \"tickets\": [ { \"id\": \"{#getTickets_1.rs.body.$.tickets[*].id}\" } ] } }",
 			"\"request\": { \"body\": { \"tickets\": [ 1, 2 ] } }",
 			"\"contentType\": \"text/plain\", "
 					+ "\"request\": { \"body\": { \"tickets\": \"{#getTickets_1.rs.body.$.tickets}\" } }" })
-	void errorsOfThrowsWhenADividedNodeHasAnArrayAtTheListOrAnotherFormatThanJson(String fields) {
+	void errorsOfThrowsWhenADividedNodeHasAnArrayWithoutExactly1EntryOrAnotherFormatThanJson(String fields) {
 		String divided = "\"split\": " + splitOf("\"maxItems\": 100") + ", " + fields;
 
 		assertThrows(IllegalStateException.class, () -> errorsOf(aPostWith("operation", divided)));
@@ -657,6 +656,30 @@ class RunPreparationTest {
 					+ ", \"request\": { \"body\": { \"tickets\": \"{#getTickets_1.rs.body.$.tickets}\" } }"));
 
 		assertErrors(errorsOf(workflow));
+	}
+
+	/** Without 1 source list, a run would not know how many elements the list has. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "operation", "request" })
+	void errorsOfAcceptsAnElementFormOnlyWhenItsReferencesHave1SourceList(String type) {
+		String id = "{#getTickets_1.rs.body.$.tickets[*].id}";
+		String title = "{#getTickets_1.rs.body.$.tickets[*].title?}";
+		for (String entry : List.of("\"" + id + "\"", "{ \"id\": \"" + id + "\", \"title\": \"" + title + "\" }",
+				"{ \"id\": \"" + id + "\", \"team\": \"{#getTickets_1.rs.body.$.team}\", \"kind\": \"incident\" }",
+				"{ \"text\": { \"$oc_expr\": \"concat(" + id + ", " + title + ")\" } }")) {
+			assertErrors(errorsOf(aPostWith(type, withTheEntry(entry))));
+		}
+		String script = "{ \"$oc_script\": { \"code\": \"return id;\", \"inputs\": { \"id\": \"" + id + "\" } } }";
+		assertErrors(errorsOf(aPostWith(type, withTheEntry(script))), SCRIPT_NOT_SUPPORTED);
+		for (String entry : List.of("{ \"id\": \"" + id + "\", \"user\": \"{#getTickets_1.rs.body.$.users[*].id}\" }",
+				"{ \"id\": \"{#getTickets_1.rs.body.$.id}\" }", "{ \"kind\": \"incident\" }")) {
+			assertThrows(IllegalStateException.class, () -> errorsOf(aPostWith(type, withTheEntry(entry))), entry);
+		}
+	}
+
+	private static String withTheEntry(String entry) {
+		return "\"split\": " + splitOf("\"maxItems\": 100") + ", \"request\": { \"body\": { \"tickets\": [ " + entry
+				+ " ] } }";
 	}
 
 	private static String splitOf(String field) {
