@@ -2,6 +2,7 @@ package io.opencelium.core.trigger.shared;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.PushbackInputStream;
 import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
@@ -43,6 +44,17 @@ public final class BodyReader {
 		catch (JacksonException notOneJsonObject) {
 			return new BodyResult.Refused(BodyProblem.NOT_1_JSON_OBJECT);
 		}
+	}
+
+	/// The same as [#readRequest], but a body without a byte has no field, also without a media type.
+	public static BodyResult readOptionalRequest(@Nullable String mediaType, InputStream body) throws IOException {
+		PushbackInputStream all = new PushbackInputStream(body);
+		int first = all.read();
+		if (first < 0) {
+			return new BodyResult.Read(Map.of());
+		}
+		all.unread(first);
+		return readRequest(mediaType, all);
 	}
 
 	private static boolean isJson(@Nullable String mediaType) {

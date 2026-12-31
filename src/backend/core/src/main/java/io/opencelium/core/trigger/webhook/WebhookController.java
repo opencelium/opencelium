@@ -79,8 +79,9 @@ class WebhookController {
 
 	private static final String SIGNATURE_KEY_TEXT = "The signature key that the other system has already: "
 			+ SignatureKey.MIN_LENGTH + " to " + SignatureKey.MAX_LENGTH + " characters, no control character and no half of a"
-			+ " surrogate pair. Without this field, core makes the signature key. Only for the call form signed: with another"
-			+ " call form, this field is an unknown-field. No response shows the text of this field.";
+			+ " surrogate pair. Without this field, core makes the signature key. No response shows the text of this field.";
+
+	private static final String SIGNATURE_TEXT = "How the other system sends the signature of a call.";
 
 	private final WebhookService webhooks;
 
@@ -106,7 +107,7 @@ class WebhookController {
 			+ " key that core made. Only this response shows the key, 1 time. The response has the header Cache-Control:"
 			+ " no-store.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-					schema = @Schema(implementation = NewWebhookResponse.class)))
+					schema = @Schema(implementation = WebhookWithNewKeyResponse.class)))
 	@ApiResponse(responseCode = "400", description = FIELD_ERROR_TEXT + INVALID_BODY_TEXT,
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, WebhookErrors.class })))
@@ -145,28 +146,32 @@ class WebhookController {
 
 	@PatchMapping(PATH + "/{key}")
 	@Operation(summary = "Change a webhook",
-			description = "Changes the name, the switch, the call form or the expected parameters of the webhook, and gives"
-					+ " its read form. A field that the body does not have, or that is null, stays as it is. The field"
-					+ " parameters replaces the full list. The OpenCelium user needs the access level edit on the workflow of"
-					+ " the webhook and no role. The access key stays, also after a changed call form. Thus everyone who had a"
-					+ " link of the call form link-only still knows the access key, and only a new access key stops these"
-					+ " callers. After a move of the workflow to a new owner, ask for a new access key before you switch the"
-					+ " webhook on: the old owner can still know the old one. A webhook with the call form signed keeps this call"
-					+ " form, and a webhook with another call form cannot change to signed. The change applies"
-					+ " immediately, also to a call whose body core did not read in full yet. The request has no header"
-					+ " If-Match, and the last change applies. A run that waits or is open continues without a"
-					+ " change. A request with an error changes nothing. A sender that was deleted after its login gets"
-					+ " the answer to a request without a valid token.",
+			description = "Changes the name, the switch, the call form, the signature or the expected parameters of the"
+					+ " webhook, and gives its read form. A field that the body does not have, or that is null, stays as it is."
+					+ " The fields signature and parameters each replace the stored value in full. The OpenCelium user needs the"
+					+ " access level edit on the workflow of the webhook and no role. A changed call form keeps the access key,"
+					+ " the signature key and the signature. Thus everyone who had a link of the call form link-only still knows"
+					+ " the access key, and only a new access key stops these callers. When the webhook does not have the key of"
+					+ " its new call form, core makes this key, and this response shows it 1 time, with the header"
+					+ " Cache-Control: no-store. When another request gave the webhook this key at the same time, the response"
+					+ " has no key. A change to signed needs a signature, in the webhook or in the body. After a move of the"
+					+ " workflow to a new owner, ask for a new access key or a new signature key before you switch the webhook"
+					+ " on: the old owner can still know the old one. The change applies immediately, also to a call whose body"
+					+ " core did not read in full yet. The request has no header If-Match, and the last change applies. A run"
+					+ " that waits or is open continues without a change. A request with an error changes nothing. A sender that"
+					+ " was deleted after its login gets the answer to a request without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The fields to change, at most " + BodyReader.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ChangeForm.class))))
-	@ApiResponse(responseCode = "200", description = "The read form of the webhook after the change.",
+	@ApiResponse(responseCode = "200", description = "The read form of the webhook after the change, and the access key"
+			+ " or the signature key when core made one. Only this response shows such a key, 1 time, and it then has the"
+			+ " header Cache-Control: no-store.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-					schema = @Schema(implementation = WebhookResponse.class)))
+					schema = @Schema(implementation = WebhookWithNewKeyResponse.class)))
 	@ApiResponse(responseCode = "400", description = FIELD_ERROR_TEXT + " The workflow of a webhook cannot change, so the"
-			+ " field workflow is an unknown-field, and also the fields signature and signatureKey. The field callForm is a"
-			+ " wrong-form when it changes the call form to signed or from signed." + INVALID_BODY_TEXT,
+			+ " field workflow is an unknown-field, and also the field signatureKey. The field signature is a missing-field"
+			+ " for a change to the call form signed of a webhook without a signature." + INVALID_BODY_TEXT,
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, WebhookErrors.class })))
 	@ApiResponse(responseCode = "403", description = ACCESS_DENIED_TEXT + BEFORE_A_FIELD_TEXT)
@@ -206,6 +211,45 @@ class WebhookController {
 			.<ResponseEntity<?>>map(
 					replaced -> responseWithAKey(HttpStatus.OK, WebhookWithAccessKeyResponse.of(replaced)))
 			.orElseGet(WebhookError.WEBHOOK_NOT_FOUND::response);
+	}
+
+	@PostMapping(PATH + "/{key}/signature-key")
+	@Operation(summary = "Replace the signature key of a webhook",
+			description = "Replaces the signature key of the webhook, and gives the read form. Without a signature key in"
+					+ " the body, core makes one, and this response shows it 1 time, with the header Cache-Control: no-store."
+					+ " A signature key from the body is in no response. The old signature key is incorrect immediately, also"
+					+ " for a call whose body core did not read in full yet. The request is permitted with each call form, so"
+					+ " core can have the signature key of the other system before the change to the call form signed."
+					+ " Change the field signature of the webhook before the other system sends its first signed call, also when"
+					+ " the call form is not signed: without this field, a run can show the header with the signature. The"
+					+ " other fields of the webhook stay, and a webhook that is off stays off. The OpenCelium user needs the"
+					+ " access level edit on the workflow of the webhook and no role. The request has no header If-Match, and"
+					+ " the last request applies. A run that waits or is open continues. A sender that was deleted after its"
+					+ " login gets the answer to a request without a valid token.",
+			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+					description = "Optional: the signature key, at most " + BodyReader.MAX_BYTES + " bytes.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = SignatureKeyForm.class))))
+	@ApiResponse(responseCode = "200", description = "The read form of the webhook, and the new signature key when core"
+			+ " made it. Only this response shows such a key, 1 time, and it then has the header Cache-Control: no-store.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = WebhookWithNewKeyResponse.class)))
+	@ApiResponse(responseCode = "400", description = FIELD_ERROR_TEXT + INVALID_BODY_TEXT,
+			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
+					schema = @Schema(allOf = { ApiProblem.class, WebhookErrors.class })))
+	@ApiResponse(responseCode = "403", description = ACCESS_DENIED_TEXT + BEFORE_A_FIELD_TEXT)
+	@ApiResponse(responseCode = "404", description = WEBHOOK_NOT_FOUND_TEXT + BEFORE_A_FIELD_TEXT)
+	@ApiResponse(responseCode = "413", description = BODY_TOO_LARGE_TEXT)
+	@ApiResponse(responseCode = "415", description = MEDIA_TYPE_TEXT)
+	ResponseEntity<?> replaceSignatureKey(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(description = "The webhook key.") @PathVariable String key,
+			@Parameter(hidden = true)
+			@RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) @Nullable String mediaType,
+			@Parameter(hidden = true) InputStream body) throws IOException {
+		return switch (BodyReader.readOptionalRequest(mediaType, body)) {
+			case BodyResult.Refused refused -> WebhookError.of(refused.problem()).response();
+			case BodyResult.Read read -> responseOf(webhooks.replaceSignatureKey(principal, key, read.fields()));
+		};
 	}
 
 	@DeleteMapping(PATH + "/{key}")
@@ -271,7 +315,8 @@ class WebhookController {
 
 	private static ResponseEntity<?> responseOf(MakeResult result) {
 		return switch (result) {
-			case MakeResult.Made made -> responseWithAKey(HttpStatus.CREATED, NewWebhookResponse.of(made.webhook()));
+			case MakeResult.Made made ->
+				responseWithAKey(HttpStatus.CREATED, WebhookWithNewKeyResponse.of(made.webhook()));
 			case MakeResult.Invalid invalid -> WebhookError.INVALID_FIELDS.responseWithErrors(invalid.errors());
 			case MakeResult.WorkflowNotFound _ -> WebhookError.WORKFLOW_NOT_FOUND.response();
 		};
@@ -284,10 +329,15 @@ class WebhookController {
 
 	private static ResponseEntity<?> responseOf(ChangeResult result) {
 		return switch (result) {
-			case ChangeResult.Changed changed -> ResponseEntity.ok(WebhookResponse.of(changed.webhook()));
+			case ChangeResult.Changed changed -> responseOfAChange(changed.webhook());
 			case ChangeResult.Invalid invalid -> WebhookError.INVALID_FIELDS.responseWithErrors(invalid.errors());
 			case ChangeResult.NotFound _ -> WebhookError.WEBHOOK_NOT_FOUND.response();
 		};
+	}
+
+	private static ResponseEntity<?> responseOfAChange(WebhookWithNewKey changed) {
+		WebhookWithNewKeyResponse webhook = WebhookWithNewKeyResponse.of(changed);
+		return changed.showsAKey() ? responseWithAKey(HttpStatus.OK, webhook) : ResponseEntity.ok(webhook);
 	}
 
 	/// Only for the OpenAPI document: the endpoint reads the body as a map, so that it can name each incorrect field.
@@ -300,9 +350,10 @@ class WebhookController {
 			@Schema(description = WebhookResponse.CALL_FORM_TEXT + " Without this field, the call form is link-and-key.",
 					allowableValues = { "link-and-key", "link-only", "signed" }, defaultValue = "link-and-key")
 			String callForm,
-			@Schema(description = "How the other system sends the signature of a call. The call form signed must have this"
-					+ " field, and it is optional for each other call form.") WebhookSignature signature,
-			@Schema(description = SIGNATURE_KEY_TEXT) String signatureKey,
+			@Schema(description = SIGNATURE_TEXT + " The call form signed must have this field, and it is optional for each"
+					+ " other call form.") WebhookSignature signature,
+			@Schema(description = SIGNATURE_KEY_TEXT + " Only for the call form signed: with another call form, this field"
+					+ " is an unknown-field.") String signatureKey,
 			@Schema(description = PARAMETERS_TEXT + " Without this field, core examines no value.")
 			List<WebhookParameter> parameters) {
 
@@ -313,10 +364,19 @@ class WebhookController {
 			+ " each field is optional.")
 	record ChangeForm(@Schema(description = NAME_TEXT) String name,
 			@Schema(description = "true to switch the webhook on, and false to switch it off.") Boolean enabled,
-			@Schema(description = WebhookResponse.CALL_FORM_TEXT + " A change to signed or from signed is not permitted.",
-					allowableValues = { "link-and-key", "link-only", "signed" }) String callForm,
+			@Schema(description = WebhookResponse.CALL_FORM_TEXT + " A change to signed needs a signature, in the webhook"
+					+ " or in this body.", allowableValues = { "link-and-key", "link-only", "signed" }) String callForm,
+			@Schema(description = SIGNATURE_TEXT + " It replaces the stored one in full. Only a change to signed of a webhook"
+					+ " without a signature must have it.") WebhookSignature signature,
 			@Schema(description = PARAMETERS_TEXT + " This list replaces the stored one, and with an empty list, core"
 					+ " examines no value.") List<WebhookParameter> parameters) {
+
+	}
+
+	/// Only for the OpenAPI document: the endpoint reads the body as a map, so that it can name each incorrect field.
+	@Schema(name = "WebhookSignatureKey", description = "The body of a request for a new signature key. The body has no"
+			+ " other field.")
+	record SignatureKeyForm(@Schema(description = SIGNATURE_KEY_TEXT) String signatureKey) {
 
 	}
 

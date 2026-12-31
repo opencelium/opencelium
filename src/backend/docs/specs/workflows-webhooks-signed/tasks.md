@@ -12,16 +12,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WWS-05, WWS-06 without its third item, WWS-07. **Status:** done
 
 ## Task 3: feat(core): change a webhook to signed calls and back
-- **Criteria:** WWS-03, WWS-04, and the third items of WWS-02 and WWS-06
-- **Read:** plan: Interfaces and contracts (the endpoints, the signature key, the order of the writes, the call), Test strategy, Risks; architecture: decisions 40, 45, 46, 57
-- **Function:** An OpenCelium user with `edit` changes the call form and the signature of a webhook, and gives it a new signature key. An accidental change needs 1 change back.
-- **Tests:** `WebhookNewSignatureKeyIntegrationTest`, `WebhookSignedChangeIntegrationTest`, `WebhookSignedChangeRaceIntegrationTest`, `WebhookSignedLogIntegrationTest` (full application)
-- **Hand test:**
-  1. Give a `link-only` webhook a new signature key of your own, and then change it to `signed` with `signature`.
-  2. Send a signed call.
-  3. Change it to `link-only`, send the signed call again, and read the webhook.
-  4. Change it back, ask for a new signature key, and send calls with the old one and the new one.
-  5. The first call and the last call get 200. The other calls get 404, and `refused` shows `wrong-call-form`.
-- **Size:** approximately 250 lines
-- **Depends on:** task 2
-- **Status:** open
+- **Criteria:** WWS-03, WWS-04, and the third items of WWS-02 and WWS-06. **Status:** done

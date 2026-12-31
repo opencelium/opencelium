@@ -56,6 +56,19 @@ public final class OtherWrite {
 		return done;
 	}
 
+	/// Runs the write 1 time, directly after core stored a secret. It runs on another thread, as in [#afterExaminations].
+	public static AtomicBoolean afterTheWriteOfTheSecret(SecretProvider spy, Runnable write) {
+		AtomicBoolean done = new AtomicBoolean();
+		willAnswer(store -> {
+			Object stored = store.callRealMethod();
+			if (done.compareAndSet(false, true)) {
+				CompletableFuture.runAsync(write).join();
+			}
+			return stored;
+		}).given(spy).store(any(), any());
+		return done;
+	}
+
 	private static List<String> keysOf(Object keyOrKeys) {
 		return keyOrKeys instanceof Collection<?> keys ? keys.stream().map(String.class::cast).toList()
 				: List.of((String) keyOrKeys);

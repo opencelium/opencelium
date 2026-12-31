@@ -36,6 +36,10 @@ record WebhookDocument(@Id String id, String tenantId, String workflowKey, Strin
 
 	static final String ACCESS_KEY_HASH = "accessKeyHash";
 
+	static final String SIGNATURE = "signature";
+
+	static final String SIGNATURE_KEY_ID = "signatureKeyId";
+
 	private static final String REFUSED = "refused";
 
 	static final String REFUSED_COUNT = REFUSED + ".count";
@@ -62,12 +66,16 @@ record WebhookDocument(@Id String id, String tenantId, String workflowKey, Strin
 		return signature == null ? null : signature.toSignature();
 	}
 
+	boolean lacksTheKeyOf(CallForm ofTheCalls) {
+		return (ofTheCalls == CallForm.SIGNED ? signatureKeyId : accessKeyHash) == null;
+	}
+
 	WebhookDocument changedTo(ChangeFields change) {
 		return new WebhookDocument(id, tenantId, workflowKey, change.name() == null ? name : change.name(),
 				change.enabled() == null ? enabled : change.enabled(),
 				change.callForm() == null ? callForm : change.callForm().text(),
 				change.parameters() == null ? parameters : StoredParameter.listOf(change.parameters()), accessKeyHash,
-				signature, signatureKeyId, refused);
+				change.signature() == null ? signature : StoredSignature.of(change.signature()), signatureKeyId, refused);
 	}
 
 	/// Without the name, the hash and the secret ID: a log line can show the text of a record.
