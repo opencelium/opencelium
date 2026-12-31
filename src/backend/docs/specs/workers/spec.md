@@ -27,13 +27,13 @@ A worker gets only its broker connection. It announces itself through RabbitMQ, 
 - The keys identify a worker. Thus 2 workers with the same name are 2 entries.
 - Core refuses the add of a worker while another entry has the same name, also with other upper-case letters. Thus a false worker cannot take the name of a real one. After the loss of a data directory, the admin removes the old entry first.
 - Core writes each add and each remove to its application log, with the username of the admin and the worker name.
-- A worker name has 1 to 255 characters without a control character, and no space at its start or end. Core ignores a heartbeat with an incorrect value.
+- A worker name has 1 to 255 characters without a control character, and no space at its start or end. Core ignores a heartbeat with an incorrect value, and a heartbeat above 8 KB.
 - A `new` worker without a heartbeat for 24 hours leaves the list.
 - Core keeps 100 `new` workers or less, and ignores the heartbeat of each other new worker. Thus a false sender cannot fill the database.
 
 Only an OpenCelium user with the rule "installation admin" can use the list (decision 22).
 
-**The state of the broker connection.** The list also tells if core has a connection to RabbitMQ. The answer is for the core instance that gets the request. If it has no connection, it gives 1 of these causes: `not-set`, `not-reachable`, `login-refused` or `certificate-refused`. A worker writes the same cause to its application log. Core and the worker try again until they have a connection.
+**The state of the broker connection.** The list also tells if core has a connection to RabbitMQ. The answer is for the core instance that gets the request. If it has no connection, it gives 1 of these causes: `not-set`, `not-reachable`, `login-refused` or `certificate-refused`. A refused virtual host and a missing permission on the broker are also `login-refused`. A worker writes the same cause to its application log. Core and the worker try again until they have a connection.
 
 **The settings of core.** They are installation settings, next to the other `broker` settings. A change applies without a restart.
 
@@ -42,6 +42,8 @@ Only an OpenCelium user with the rule "installation admin" can use the list (dec
 | `broker.tls` | Core uses TLS to RabbitMQ. | `true` |
 | `broker.ca-certificate` | The CA certificate of the company, as PEM text. It is not a secret. | No value: the CA certificates of Java |
 | `broker.port` | The port of RabbitMQ | No value: `5671` with TLS, `5672` without TLS |
+
+`broker.host`, `broker.port` and `broker.tls` are the address of the broker password. If core keeps a password, each change of the address must also give the password. Thus core sends a kept password to no new address (decision 30). Only a reset of `broker.host` does not need it, because core then has no broker.
 
 **The settings of a worker.** The worker reads them from the environment or from its yml file. The broker password is a bootstrap secret (decision 26). The environment or the env file of the worker gives it, and the yml file holds only its placeholder.
 
@@ -58,7 +60,7 @@ Only an OpenCelium user with the rule "installation admin" can use the list (dec
 
 **The protection.**
 
-- The private keys of a worker do not leave its data directory. Only the system user of the worker can read them.
+- The private keys of a worker do not leave its data directory. Only the system user of the worker can read them. If the file with the keys is damaged, the worker does not start, and it makes no new keys.
 - Core accepts a heartbeat only with a correct proof, and only if its number is higher than the last number of that worker. Thus nobody can change an entry or send an old heartbeat again, and a wrong clock of a worker has no effect.
 - When an admin adds a worker, core sends its public key to that worker. The worker keeps the first public key of a core, and it ignores the public key of each other core.
 - Each later heartbeat names the public key that the worker keeps. An added worker shows `online` only if this is the public key of this core. Until then, it shows `not-reachable`, and core sends its public key again.
@@ -70,6 +72,7 @@ Only an OpenCelium user with the rule "installation admin" can use the list (dec
 - A person with the broker login can act as core for a worker that no core added. That worker shows `not-reachable` after the add, and it can later execute false runs in its network.
 - A person with the broker login can fill the 100 places for `new` workers. Then a real new worker does not show. The person can also use the name of a real worker, and core then refuses the add. A new broker password repairs the 2 cases.
 - A person with the broker login can hold back heartbeats and send them later. A stopped worker then shows `online` for longer.
+- After a remove, core keeps nothing of the worker. A person with the broker login can then send an old heartbeat of this worker again, and it shows `new`.
 - A copy of a data directory gives 2 workers the same keys, for example in an image of a virtual machine. They show as 1 entry.
 - After the theft of a private key, the admin must remove the worker and give it a new data directory.
 - Without TLS, a person in the network can read the broker login, delete messages and send false ones.
@@ -107,8 +110,9 @@ Only an OpenCelium user with the rule "installation admin" can use the list (dec
   1. The application log of the worker has a warning.
   2. A worker that keeps the public key of another core never shows `online`.
 - **WKR-09** Given an added worker, when another sender uses its public key, then core must ignore that heartbeat.
-  1. An old heartbeat that comes again gives the same result.
+  1. A repeated heartbeat gives the same result.
   2. No application log line, response or error holds a private key or the broker password.
+  3. A new address needs the broker password again.
 
 ## Out of scope
 - The runs on a worker: the job message, the reports, the stop and the wait without a worker. The number of free places and of open runs belongs to them. The spec `workers-runs` gives them.
@@ -117,10 +121,11 @@ Only an OpenCelium user with the rule "installation admin" can use the list (dec
 - The pause of a worker, the number of runs for each worker, and the full status page.
 - The add without an admin, and a notification about a worker that is not reachable.
 - The use of the list in the cloud mode, because no OpenCelium user passes the rule there.
+- The worker list with a `custom` transport (decision 4).
 - The screens of the frontend.
 
 ## Decisions that apply
-Decisions 4, 9, 13, 14, 20, 21, 22, 24, 26, 66, 73, 74, 77 and 79.
+Decisions 4, 9, 13, 14, 20, 21, 22, 24, 26, 30, 66, 73, 74, 77, 79 and 86.
 
 The feature changes the clauses of decisions 73, 77 and 79 on the worker key file: each worker makes its own key pairs. It changes the clauses of decision 9 on the state and the replacement of a worker. It closes the open decisions "The worker key file" and "The configuration of a worker" of the engine document, without the limit of runs.
 
