@@ -62,7 +62,8 @@ class TypedCredentialRulesTest {
 
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "password", "userPasswd", "pwd", "Passphrase", "PASS-PHRASE", "client_secret", "accessToken",
-			"credentials", "X-Api-Key", "API KEY", "access.key", "privateKey", "Ocp-Apim-Subscription-Key" })
+			"credentials", "X-Api-Key", "API KEY", "access.key", "privateKey", "Ocp-Apim-Subscription-Key",
+			"authorization", "Proxy-Authorization" })
 	void warningsOfNamesTheFieldWhenItsNameContainsAWordOfACredential(String name) {
 		assertThat(warningsIn(withBody(name, "\"abc\""))).containsExactly(tuple("request_1", BODY_PATH + name, CODE));
 	}

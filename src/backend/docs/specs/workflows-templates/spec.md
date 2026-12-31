@@ -87,7 +87,7 @@ A refused request gets 400 with the error form of the workflows spec, and core k
 
 **The warning for a typed credential.** A workflow template goes to other persons, so a typed credential must not go with it. Core cannot know if a text is a credential. Thus core gives the warning `possible-credential` and keeps the workflow template. Only the direct download has another rule. The warning applies to a header, a query parameter, a field of a body and an input of a script. It also applies to each field in their values, and to the query of `url`. These are the conditions:
 
-1. Its name contains 1 of these words: `password`, `passwd`, `pwd`, `passphrase`, `secret`, `token`, `credential`, `apikey`, `accesskey`, `privatekey`, `subscriptionkey`. Upper case, `-`, `_`, `.` and spaces do not count.
+1. Its name contains 1 of these words: `password`, `passwd`, `pwd`, `passphrase`, `secret`, `token`, `credential`, `apikey`, `accesskey`, `privatekey`, `subscriptionkey`, `authorization`. Upper case, `-`, `_`, `.` and spaces do not count.
 2. Its value is typed, or it is an object or a list that holds a typed value at any depth. A typed value is a number, or a text with 1 character or more. The text has no reference and no placeholder.
 
 A typed value counts only for the nearest name above it that agrees with condition 1, for example only for `password` in `{"credentials": {"password": "abc"}}`. An expression and a script are no typed values. A value in an input of a script counts only for a name in the inputs of that script. In such an input, a placeholder is only text (workflows-scripts spec).
