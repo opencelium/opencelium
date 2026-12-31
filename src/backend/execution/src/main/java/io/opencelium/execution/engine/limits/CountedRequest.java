@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 
 import io.opencelium.common.connector.ConnectorLimits;
+import io.opencelium.execution.request.TooManyRequests;
 
 /// 1 request, from the start of its wait to its end.
 public final class CountedRequest {
@@ -48,14 +49,15 @@ public final class CountedRequest {
 		}
 	}
 
-	/// The request counts in the pace from the last call. Before that, its turn holds the place.
-	public void wentOut() {
-		count.wentOut(this);
+	/// The request counts in the pace from the last call. Before that, its turn holds the place. `false` during a wait
+	/// after a refusal: then the request does not go out, and it keeps its turn.
+	public boolean wentOut() {
+		return count.wentOut(this);
 	}
 
-	/// Only after a call of {@link #wentOut}.
-	public void ended() {
-		count.ended();
+	/// Only after a call of {@link #wentOut} that gave `true`. A `refusal` starts or lengthens the wait of the connector.
+	public void ended(@Nullable TooManyRequests refusal) {
+		count.ended(this, refusal);
 	}
 
 	/// For a request that did not go out. Without a turn, it leaves the sequence.

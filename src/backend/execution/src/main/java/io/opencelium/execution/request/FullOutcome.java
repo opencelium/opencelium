@@ -10,10 +10,10 @@ import io.opencelium.execution.path.ReceivedResponse;
  * of {@link RequestOutcome}. {@code retryAfter} is {@code null} also when the header is incorrect.
  */
 public record FullOutcome(RequestOutcome.Reason reason, Integer statusCode, ReceivedResponse response,
-		long bodyBytes, @Nullable RetryAfter retryAfter) {
+		long bodyBytes, @Nullable RetryAfter retryAfter, @Nullable TooManyRequests refusal) {
 
 	public FullOutcome(RequestOutcome.Reason reason, Integer statusCode, ReceivedResponse response) {
-		this(reason, statusCode, response, 0, null);
+		this(reason, statusCode, response, 0, null, null);
 	}
 
 }

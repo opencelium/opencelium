@@ -3,6 +3,7 @@ package io.opencelium.execution.authentication;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -10,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,7 +27,9 @@ import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.request.RequestAddress;
 import io.opencelium.execution.request.RequestBuilder;
 import io.opencelium.execution.request.RequestClient;
+import io.opencelium.execution.request.RetryAfter;
 import io.opencelium.execution.request.StepItemValues;
+import io.opencelium.execution.request.TooManyRequests;
 import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
 import io.opencelium.execution.testsupport.fake.FakeTurn;
 import io.opencelium.execution.testsupport.fake.MovedClock;
@@ -34,6 +38,7 @@ import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
 import io.opencelium.execution.testsupport.fixture.RunningCall;
 import io.opencelium.execution.testsupport.fixture.StopPoint;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
@@ -42,6 +47,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+import static io.opencelium.execution.testsupport.fake.FakeTurn.REFUSED;
 import static io.opencelium.execution.testsupport.fake.FakeTurn.REQUEST_ENDED;
 import static io.opencelium.execution.testsupport.fake.FakeTurn.TAKE;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.login;
@@ -60,6 +66,14 @@ class AuthenticationRunTurnTest {
 	private static final String LOGIN = "POST /login";
 
 	private static final String PRIVATE = "private";
+
+	private static final String WAIT = "wait after a refusal";
+
+	private static final TooManyRequests FOR_3_SECONDS = new TooManyRequests(
+			new RetryAfter.Delay(Duration.ofSeconds(3)));
+
+	private static final TooManyRequests FOR_10_SECONDS = new TooManyRequests(
+			new RetryAfter.Delay(Duration.ofSeconds(10)));
 
 	private static final int AN_HOUR = 3_600;
 
@@ -270,6 +284,138 @@ class AuthenticationRunTurnTest {
 		assertEquals(List.of(TAKE, LOGIN, REQUEST_ENDED, TAKE, PRIVATE, REQUEST_ENDED), turn.steps());
 	}
 
+	@Test
+	void runGivesTheRefusalToTheTurnWhenTheExternalSystemRefusesTheRequest() {
+		run(new PrivateRequest(turn, Answer.OTHER).withARefusalOf(1, FOR_3_SECONDS), aConnector(), turn);
+
+		assertEquals(List.of(TAKE, LOGIN, REQUEST_ENDED, TAKE, PRIVATE, REFUSED), turn.steps());
+		assertEquals(List.of(FOR_3_SECONDS), turn.refusals());
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 429, 403 })
+	void runGivesTheRefusalToTheTurnWhenTheExternalSystemRefusesTheAuthenticationStep(int statusCode) {
+		externalSystem.stubFor(
+				post("/login").willReturn(aResponse().withStatus(statusCode).withHeader("Retry-After", "3")));
+
+		RunEnd<Integer> end = run(new PrivateRequest(turn), aConnector(), turn);
+
+		assertInstanceOf(RunEnd.FailedStep.class, end);
+		assertEquals(List.of(TAKE, LOGIN, REFUSED), turn.steps());
+		assertEquals(List.of(FOR_3_SECONDS), turn.refusals());
+	}
+
+	/// The first 401 comes from the age of the token, and not from the number of the requests.
+	@Test
+	void runGivesOnlyTheRefusalOfTheRepeatToTheTurnWhenTheKeptTokenAndTheNewOneGet401WithRetryAfter() {
+		NodeConnectorFixture connector = aConnector().withLifetime("token", AN_HOUR);
+		FakeTurn ofTheNextNode = afterARequestWith(connector);
+
+		run(new PrivateRequest(ofTheNextNode, Answer.UNAUTHORIZED, Answer.UNAUTHORIZED).withARefusalOf(1, FOR_3_SECONDS)
+			.withARefusalOf(2, FOR_10_SECONDS), connector, ofTheNextNode);
+
+		assertEquals(List.of(TAKE, PRIVATE, REQUEST_ENDED, TAKE, LOGIN, REQUEST_ENDED, TAKE, PRIVATE, REFUSED),
+				ofTheNextNode.steps());
+		assertEquals(List.of(FOR_10_SECONDS), ofTheNextNode.refusals());
+	}
+
+	/// All tries of a request have only 1 repeat after 401 together.
+	@Test
+	void runGivesTheRefusalToTheTurnWhenTheKeptTokenGets401AndAnEarlierTryHadTheRepeat() {
+		NodeConnectorFixture connector = aConnector().withLifetime("token", AN_HOUR);
+		FakeTurn ofTheFirstTry = afterARequestWith(connector);
+		PageStepValues ofBothTries = new PageStepValues();
+		run(new PrivateRequest(ofTheFirstTry, Answer.UNAUTHORIZED, Answer.OTHER), connector, ofBothTries, ofTheFirstTry);
+		FakeTurn ofTheSecondTry = new FakeTurn(stop);
+
+		run(new PrivateRequest(ofTheSecondTry, Answer.UNAUTHORIZED).withARefusalOf(1, FOR_3_SECONDS), connector,
+				ofBothTries, ofTheSecondTry);
+
+		assertEquals(List.of(TAKE, PRIVATE, REFUSED), ofTheSecondTry.steps());
+		assertEquals(List.of(FOR_3_SECONDS), ofTheSecondTry.refusals());
+	}
+
+	/// The kept session ID is old, so the first 401 of the login gets the repeat with a new session ID.
+	@Test
+	void runGivesOnlyTheRefusalOfTheRepeatToTheTurnWhenAStepGets401WithRetryAfterForTheKeptAndTheNewSessionId() {
+		NodeConnectorFixture connector = withASession(aConnector()).withLifetime("sessionId", AN_HOUR);
+		FakeTurn ofTheNextNode = afterARequestWith(connector);
+		externalSystem.stubFor(post("/login").inScenario("login")
+			.whenScenarioStateIs(Scenario.STARTED)
+			.willSetStateTo("second")
+			.willReturn(aResponse().withStatus(401).withHeader("Retry-After", "3")));
+		externalSystem.stubFor(post("/login").inScenario("login")
+			.whenScenarioStateIs("second")
+			.willReturn(aResponse().withStatus(401).withHeader("Retry-After", "10")));
+
+		run(new PrivateRequest(ofTheNextNode), connector, ofTheNextNode);
+
+		assertEquals(List.of(TAKE, LOGIN, REQUEST_ENDED, TAKE, SESSION, REQUEST_ENDED, TAKE, LOGIN, REFUSED),
+				ofTheNextNode.steps());
+		assertEquals(List.of(FOR_10_SECONDS), ofTheNextNode.refusals());
+	}
+
+	/// The node has its turn already when the wait starts. The wait can be longer than the life of the token.
+	@Test
+	void runWaitsAndSendsTheStepAgainWhenTheRequestGets401AfterAWaitThatStartedDirectlyBeforeIt() {
+		turn.withAWaitAfterTheTurn(2, () -> turn.add(WAIT));
+		PrivateRequest request = new PrivateRequest(turn, Answer.UNAUTHORIZED, Answer.OTHER);
+
+		RunEnd<Integer> end = run(request, aConnector().withLifetime("token", AN_HOUR), turn);
+
+		assertEquals(new RunEnd.Last<>(2, true), end);
+		assertEquals(List.of(TAKE, LOGIN, REQUEST_ENDED, TAKE, WAIT, PRIVATE, REQUEST_ENDED, TAKE, LOGIN, REQUEST_ENDED,
+				TAKE, PRIVATE, REQUEST_ENDED), turn.steps());
+	}
+
+	/// The first node already had the kept values when the wait started. A wait there would keep the second node out.
+	@Test
+	void runLetsAnotherNodeSendTheStepWhenAWaitStartsDirectlyBeforeTheStepOfTheFirstNode() throws Exception {
+		NodeConnectorFixture connector = aConnector().withLifetime("token", AN_HOUR);
+		StopPoint waitOfTheFirstNode = new StopPoint();
+		turn.withAWaitAfterTheTurn(1, waitOfTheFirstNode);
+		FakeTurn ofTheSecondNode = new FakeTurn(stop);
+		PrivateRequest first = new PrivateRequest(turn, Answer.OTHER);
+		REQUESTS.forget();
+		RunningCall<RunEnd<Integer>> firstNode = RunningCall.start(() -> run(first, connector, turn));
+		try {
+			awaitTheThread(waitOfTheFirstNode, firstNode);
+
+			RunningCall<RunEnd<Integer>> secondNode = RunningCall
+				.start(() -> run(new PrivateRequest(ofTheSecondNode, Answer.OTHER), connector, ofTheSecondNode));
+
+			assertEquals(new RunEnd.Last<>(1, true), secondNode.result());
+		}
+		finally {
+			waitOfTheFirstNode.letItGoOn();
+		}
+		assertInstanceOf(RunEnd.Last.class, firstNode.result());
+		assertEquals(List.of(LOGIN), requestsAtTheExternalSystem(), "the steps of the 2 nodes");
+		assertEquals(List.of(token), first.tokens);
+		assertEquals(List.of(TAKE, PRIVATE, REQUEST_ENDED), turn.steps(),
+				"the first node uses the turn of its step for its request");
+	}
+
+	@Test
+	void runGivesAStoppedNodeAndSendsNothingWhenTheRunEndsInTheWaitThatStartedDirectlyBeforeTheStep() {
+		turn.withAWaitAfterTheTurn(1, stop::set);
+
+		RunEnd<Integer> end = run(new PrivateRequest(turn, Answer.OTHER), aConnector().withLifetime("token", AN_HOUR),
+				turn);
+
+		assertEquals(new RunEnd.Stopped<>(), end);
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	/// A node sent its request before, so the run has the kept values. The next steps are the ones of the turn that this
+	/// call gives.
+	private FakeTurn afterARequestWith(NodeConnectorFixture connector) {
+		run(new PrivateRequest(new FakeTurn(stop), Answer.OTHER), connector, new FakeTurn(stop));
+		FakeTurn ofTheNextNode = new FakeTurn(stop);
+		REQUESTS.during(ofTheNextNode::add);
+		return ofTheNextNode;
+	}
+
 	/// Fails at once when the node ends before it comes to the point.
 	private static void awaitTheThread(StopPoint point, RunningCall<RunEnd<Integer>> node) throws Exception {
 		while (!point.isReached()) {
@@ -281,10 +427,15 @@ class AuthenticationRunTurnTest {
 	}
 
 	private RunEnd<Integer> run(PrivateRequest request, NodeConnectorFixture fixture, FakeTurn turn) {
+		return run(request, fixture, new PageStepValues(), turn);
+	}
+
+	private RunEnd<Integer> run(PrivateRequest request, NodeConnectorFixture fixture, PageStepValues shared,
+			FakeTurn turn) {
 		NodeConnector connector = fixture.build();
 		return run.run(request,
 				new ConnectorParts(connector.shared(), secrets::protectedValues, connector.limits(), secrets::proxy),
-				kept.forExecution(Duration.ofSeconds(10)), new PageStepValues(), stop, turn);
+				kept.forExecution(Duration.ofSeconds(10)), shared, stop, turn);
 	}
 
 	private static NodeConnectorFixture aConnector() {
@@ -315,11 +466,19 @@ class AuthenticationRunTurnTest {
 
 		private final List<Answer> answers;
 
+		private final Map<Integer, TooManyRequests> refusals = new HashMap<>();
+
 		private final List<String> tokens = new ArrayList<>();
 
 		PrivateRequest(FakeTurn turn, Answer... answers) {
 			this.turn = turn;
 			this.answers = List.of(answers);
+		}
+
+		/// The request client gives the refusal for each response, so also for a 401 that then gets the repeat.
+		PrivateRequest withARefusalOf(int number, TooManyRequests refusal) {
+			refusals.put(number, refusal);
+			return this;
 		}
 
 		@Override
@@ -336,7 +495,7 @@ class AuthenticationRunTurnTest {
 		public Result<Integer> send(StepItemValues stepValues) {
 			turn.add(PRIVATE);
 			tokens.add(stepValues.values().get("token"));
-			return new Result<>(tokens.size(), answers.get(tokens.size() - 1));
+			return new Result<>(tokens.size(), answers.get(tokens.size() - 1), refusals.get(tokens.size()));
 		}
 
 	}

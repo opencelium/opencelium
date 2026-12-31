@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
 
 import io.opencelium.execution.authentication.RequestTurn;
 import io.opencelium.execution.engine.limits.CountedRequest;
+import io.opencelium.execution.request.TooManyRequests;
 
 /// The turn of 1 node at the limits of its connector. Only the thread of the node may use it.
 final class NodeTurn implements RequestTurn {
@@ -28,6 +29,9 @@ final class NodeTurn implements RequestTurn {
 	private boolean askedByTheNode;
 
 	private boolean goesOut;
+
+	/// The node got `NOT_NOW`, so its next call waits.
+	private boolean mustWait;
 
 	/// `nextRequest` gives a new request of the connector of the node, and nothing for a node without a connector.
 	NodeTurn(Supplier<Optional<CountedRequest>> nextRequest, NodePlace place, StopSign stop) {
@@ -51,10 +55,16 @@ final class NodeTurn implements RequestTurn {
 			return Taken.RUN_ENDS;
 		}
 		if (request != null) {
+			if (mustWait) {
+				return waitWithTheTurn(request);
+			}
 			// The first call of the node only gets the turn, also the one from before its start.
 			if (askedByTheNode) {
-				request.wentOut();
-				goesOut = true;
+				goesOut = request.wentOut();
+				if (!goesOut) {
+					mustWait = true;
+					return Taken.NOT_NOW;
+				}
 			}
 			askedByTheNode = true;
 			return Taken.AT_ONCE;
@@ -67,9 +77,9 @@ final class NodeTurn implements RequestTurn {
 	}
 
 	@Override
-	public void requestEnded() {
+	public void requestEnded(@Nullable TooManyRequests refusal) {
 		if (request != null) {
-			request.ended();
+			request.ended(refusal);
 			forget();
 		}
 	}
@@ -85,11 +95,17 @@ final class NodeTurn implements RequestTurn {
 	/// For each end of the node. After the call directly before a request, the request possibly went out.
 	void end() {
 		if (goesOut) {
-			requestEnded();
+			requestEnded(null);
 		}
 		else {
 			giveBack();
 		}
+	}
+
+	/// The node keeps its turn during the wait after a refusal, but not its place in the run.
+	private Taken waitWithTheTurn(CountedRequest withATurn) {
+		mustWait = false;
+		return place.waitWithoutThePlace(() -> awaitTheTurn(withATurn)) ? Taken.AFTER_A_WAIT : Taken.RUN_ENDS;
 	}
 
 	private Taken takeTheTurnOf(CountedRequest waiting, BooleanSupplier waitForIt) {
@@ -138,6 +154,7 @@ final class NodeTurn implements RequestTurn {
 		request = null;
 		askedByTheNode = false;
 		goesOut = false;
+		mustWait = false;
 	}
 
 }

@@ -489,7 +489,8 @@ class RunConditionScriptTest {
 		return new RunIntake(new JobMessageOpen(core.keys()), reports, clock(),
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), Optional.of(scriptEngine)),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
-						CalculationFixture.calculation(), new ConnectorCounts()),
+						CalculationFixture.calculation(),
+						new ConnectorCounts(System::nanoTime, InstantSource.system())),
 				threadsOfTheRun);
 	}
 

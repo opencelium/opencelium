@@ -147,7 +147,7 @@ public final class NodeAction {
 		NodeResult failed = new NodeResult.FailedRequest(node.alias(), node.round(), node.path(), null,
 				outcome.statusCode(), NodeErrorCode.of(outcome.reason()), messageOf(outcome, node), outcome.response(),
 				node.filledRequest());
-		return new RequestEnd.Ended(failed, outcome.retryAfter());
+		return new RequestEnd.Ended(failed, outcome.retryAfter(), false);
 	}
 
 	private static String messageOf(FullOutcome outcome, FilledRequestNode node) {
@@ -164,10 +164,10 @@ public final class NodeAction {
 			boolean afterAPage = page > 1;
 			RequestEnd end = tries.ofAPage(afterATry -> send(node, request, execution, stop, afterAPage || afterATry));
 			switch (end) {
-				case RequestEnd.Ended(NodeResult.FailedRequest failed, _) -> {
+				case RequestEnd.Ended(NodeResult.FailedRequest failed, _, _) -> {
 					return failed.withTheEarlierRequests(request.lastStatusCode(), afterAPage);
 				}
-				case RequestEnd.Ended(NodeResult result, _) -> {
+				case RequestEnd.Ended(NodeResult result, _, _) -> {
 					return result;
 				}
 				case RequestEnd.NextPage(ReceivedResponse last) -> {
@@ -203,14 +203,14 @@ public final class NodeAction {
 	private static RequestEnd endOf(RunEnd<RequestEnd> end, OperationNodeRequest request, FilledOperationNode node,
 			boolean afterAnEarlierRequest) {
 		return switch (end) {
-			case RunEnd.Last<RequestEnd>(RequestEnd.Ended(IncorrectNode incorrect, _), boolean afterAnotherOne) ->
+			case RunEnd.Last<RequestEnd>(RequestEnd.Ended(IncorrectNode incorrect, _, _), boolean afterAnotherOne) ->
 				new RequestEnd.Ended(notSent(node, null, incorrect, afterAnEarlierRequest || afterAnotherOne));
 			case RunEnd.Last<RequestEnd>(RequestEnd ofTheRequest, _) -> ofTheRequest;
-			case RunEnd.FailedStep<RequestEnd>(SentRequest step) ->
-				new RequestEnd.Ended(new NodeResult.FailedRequest(node.alias(), node.round(), node.path(), step.stepId(),
-						step.statusCode(), NodeErrorCode.of(step.reason()),
-						RequestMessages.ofStepOfANode(step, (int) node.connector().limits().timeout().toSeconds()), null,
-						node.filledRequest()));
+			// The time of the header only makes the wait of the connector, and not the wait before a next try.
+			case RunEnd.FailedStep<RequestEnd>(SentRequest step, boolean refused) -> new RequestEnd.Ended(
+					new NodeResult.FailedRequest(node.alias(), node.round(), node.path(), step.stepId(), step.statusCode(),
+							NodeErrorCode.of(step.reason()), messageOf(step, refused, node), null, node.filledRequest()),
+					null, refused);
 			case RunEnd.Refused<RequestEnd>(String stepId, Refusal reason, boolean afterAnotherOne) -> {
 				NodeErrors errors = new NodeErrors(node.alias(), node.path(), node.round());
 				// Always a step: the address of the node itself is an accepted one since the fill.
@@ -221,6 +221,11 @@ public final class NodeAction {
 			case RunEnd.Stopped<RequestEnd> _ ->
 				new RequestEnd.Ended(new NodeResult.Stopped(request.lastStatusCode()));
 		};
+	}
+
+	private static String messageOf(SentRequest step, boolean refused, FilledOperationNode node) {
+		return refused ? RequestMessages.ofARefusedStepOfANode(step)
+				: RequestMessages.ofStepOfANode(step, (int) node.connector().limits().timeout().toSeconds());
 	}
 
 	/**

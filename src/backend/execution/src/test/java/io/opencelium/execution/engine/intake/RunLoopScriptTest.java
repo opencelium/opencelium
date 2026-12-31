@@ -1,5 +1,6 @@
 package io.opencelium.execution.engine.intake;
 
+import java.time.InstantSource;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
@@ -344,7 +345,8 @@ class RunLoopScriptTest {
 		return new RunIntake(new JobMessageOpen(core.keys()), reports, AN_HOUR_BEFORE,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), Optional.of(engine)),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
-						CalculationFixture.calculation(), new ConnectorCounts()),
+						CalculationFixture.calculation(),
+						new ConnectorCounts(System::nanoTime, InstantSource.system())),
 				threadsOfTheRun);
 	}
 

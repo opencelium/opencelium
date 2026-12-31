@@ -1,6 +1,7 @@
 package io.opencelium.execution.engine.intake;
 
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -210,7 +211,9 @@ class NodeRepeatStopTest {
 		NodeAction action = NodeFixture.actionWith(EVALUATION_THREADS);
 		return new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
 				new RunPreparation(action, Optional.empty()),
-				new RunExecution(action, EVALUATION_THREADS, CalculationFixture.calculation(), new ConnectorCounts()),
+				new RunExecution(action, EVALUATION_THREADS,
+						CalculationFixture.calculation(),
+						new ConnectorCounts(System::nanoTime, InstantSource.system())),
 				work -> {
 					workOfTheRun.set(work);
 					return Thread.ofVirtual().unstarted(() -> {

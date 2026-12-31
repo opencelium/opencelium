@@ -1,6 +1,7 @@
 package io.opencelium.execution.engine.limits;
 
 import java.time.Duration;
+import java.time.InstantSource;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -32,22 +33,22 @@ class ConnectorCountsTest {
 
 	@Test
 	void ofGivesTheSameCountOnlyWhenTheTenantAndTheConnectorAreTheSame() {
-		ConnectorCounts counts = new ConnectorCounts(now::get);
+		ConnectorCounts counts = new ConnectorCounts(now::get, InstantSource.system());
 		CountedRequest open = sent(counts, ACME, TICKETS);
 
 		assertEquals(Optional.empty(), counts.of(ACME, TICKETS).nextRequest(ONLY_1).takeTheTurn(), "the same connector");
 		assertEquals(ITS_TURN, counts.of(GLOBEX, TICKETS).nextRequest(ONLY_1).takeTheTurn(),
 				"a connector of another tenant with the same connector key");
 		assertEquals(ITS_TURN, counts.of(ACME, "8b20d4").nextRequest(ONLY_1).takeTheTurn(), "another connector");
-		open.ended();
+		open.ended(null);
 	}
 
 	@Test
 	void removeTheOldCountsKeepsACountWhenItsLastRequestWasLessThan1HourAgo() {
-		ConnectorCounts counts = new ConnectorCounts(now::get);
-		sent(counts, ACME, TICKETS).ended();
+		ConnectorCounts counts = new ConnectorCounts(now::get, InstantSource.system());
+		sent(counts, ACME, TICKETS).ended(null);
 		pass(Duration.ofMinutes(30));
-		sent(counts, ACME, TICKETS).ended();
+		sent(counts, ACME, TICKETS).ended(null);
 		ConnectorCount count = counts.of(ACME, TICKETS);
 
 		pass(Duration.ofMinutes(59));
@@ -58,8 +59,8 @@ class ConnectorCountsTest {
 
 	@Test
 	void removeTheOldCountsRemovesACountWhenItsLastRequestWasMoreThan1HourAgo() {
-		ConnectorCounts counts = new ConnectorCounts(now::get);
-		sent(counts, ACME, TICKETS).ended();
+		ConnectorCounts counts = new ConnectorCounts(now::get, InstantSource.system());
+		sent(counts, ACME, TICKETS).ended(null);
 		ConnectorCount count = counts.of(ACME, TICKETS);
 
 		pass(Duration.ofMinutes(61));
@@ -71,7 +72,7 @@ class ConnectorCountsTest {
 	/// Else the next requests would not count the open one.
 	@Test
 	void removeTheOldCountsKeepsTheCountWhenARequestIsOpenForMoreThan1Hour() {
-		ConnectorCounts counts = new ConnectorCounts(now::get);
+		ConnectorCounts counts = new ConnectorCounts(now::get, InstantSource.system());
 		CountedRequest open = sent(counts, ACME, TICKETS);
 
 		pass(Duration.ofMinutes(61));
@@ -79,7 +80,7 @@ class ConnectorCountsTest {
 		CountedRequest next = counts.of(ACME, TICKETS).nextRequest(ONLY_1);
 
 		assertEquals(Optional.empty(), next.takeTheTurn(), "during the open request");
-		open.ended();
+		open.ended(null);
 		assertEquals(ITS_TURN, next.takeTheTurn(), "after its end");
 	}
 
@@ -89,8 +90,8 @@ class ConnectorCountsTest {
 	@CsvSource({ "it waits for its turn, 1, PT1H", "it has its turn, 2, PT0S" })
 	void removeTheOldCountsKeepsTheCountUntilTheRequestLeavesWhenTheRequestDidNotGoOut(String description,
 			int requestsInAnHour, Duration untilItsTurn) {
-		ConnectorCounts counts = new ConnectorCounts(now::get);
-		sent(counts, ACME, TICKETS).ended();
+		ConnectorCounts counts = new ConnectorCounts(now::get, InstantSource.system());
+		sent(counts, ACME, TICKETS).ended(null);
 		ConnectorCount count = counts.of(ACME, TICKETS);
 		CountedRequest second = count.nextRequest(new ConnectorLimits(null, new Pace(requestsInAnHour, 3_600)));
 		assertEquals(Optional.of(untilItsTurn), second.takeTheTurn());

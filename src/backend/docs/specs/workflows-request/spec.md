@@ -123,7 +123,7 @@ An error of 1 element of an element form also has `element` (workflows-run-split
 | `above-limit` | The read of the response for this node goes above a limit of the execution-data spec. |
 | `element-too-large` | 1 element of a divided list goes above `maxBytes` (workflows-run-split spec). |
 
-The message tells the cause and the repair. No message or application log line holds a value of the run, a credential, a header or a body.
+The message tells the cause and the repair. For a refusal, it tells that the external system gets too many requests (connectors-limits spec). No message or application log line holds a value of the run, a credential, a header or a body.
 
 ## Acceptance criteria
 

@@ -17,6 +17,7 @@ import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -572,6 +573,110 @@ class NodeRepeatTest {
 		assertInstanceOf(NodeResult.Done.class, result);
 		assertEquals(List.of(LOGIN, LOGIN, CREATE, CREATE), requestsAtTheExternalSystem());
 		assertEquals(seconds(5, 3), wait.lengths());
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 400, 403, 404, 409, 501, 505 })
+	void sendRepeatsTheRequestOfAnOperationNodeAfterTheTimeOfRetryAfterWhenItsStatusCodeHasNoRepeatElse(int statusCode) {
+		answerInOrder("/objects", json(statusCode, "{}").withHeader("Retry-After", "3"), created());
+
+		NodeResult result = execute(withRetry(createCI(Kind.OPERATION), 2, 5));
+
+		assertEquals(201, assertInstanceOf(NodeResult.Done.class, result).response().statusCode());
+		assertEquals(1, result.repeats());
+		assertEquals(seconds(3), wait.lengths());
+	}
+
+	/// The header has no effect on the repeats of the node when only its authentication step gets it.
+	@Test
+	void sendSendsTheAuthenticationStepAgainWhenItGets403WithRetryAfter() {
+		answerInOrder("/login", json(403, "{}").withHeader("Retry-After", "3"), aToken());
+		answerInOrder("/objects", created());
+
+		NodeResult result = execute(withRetry(createCI(aConnector()), 2, 5));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(1, result.repeats());
+		assertEquals(List.of(LOGIN, LOGIN, CREATE), requestsAtTheExternalSystem());
+		assertEquals(seconds(5), wait.lengths());
+	}
+
+	/// The run has the token of an earlier node. The first 401 only gets the automatic repeat with a new token.
+	@Test
+	void sendStartsANextTryWhenTheAutomaticRepeatAfter401Gets401WithRetryAfterToo() {
+		ResponseDefinitionBuilder refused = json(401, "{}").withHeader("Retry-After", "3");
+		answerInOrder("/objects", created(), refused, refused, created());
+		NodeInput node = withRetry(createCI(aConnector().withLifetime("token", 3_600)), 2, 5);
+		execute(node);
+
+		NodeResult result = execute(node);
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(1, result.repeats());
+		assertEquals(4, requestsFor("/objects").size(), "the requests of the 2 nodes");
+		assertEquals(seconds(3), wait.lengths());
+	}
+
+	@ParameterizedTest(name = "{0}, Retry-After: {1}")
+	@CsvSource(value = { "429, NONE", "429, 735192", "403, 735192" }, nullValues = "NONE")
+	void sendTellsOfTooManyRequestsAndHidesTheTimeWhenAnOperationNodeWithoutRetryIsRefused(int statusCode,
+			@Nullable String retryAfter) {
+		ResponseDefinitionBuilder refused = json(statusCode, "{}");
+		answerInOrder("/objects", retryAfter == null ? refused : refused.withHeader("Retry-After", retryAfter), created());
+
+		NodeResult result = execute(createCI(Kind.OPERATION));
+
+		assertFailedWithoutARepeat(NodeErrorCode.STATUS_CODE, result);
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
+		assertEquals(statusCode, failed.statusCode());
+		assertTrue(failed.message().contains(ALIAS), "the node in " + failed.message());
+		assertTellsOfTooManyRequests(failed);
+	}
+
+	@Test
+	void sendSendsNoSecondRequestWhenAnOperationNodeGets403AndTheTimeOfRetryAfterIsLongerThan3600Seconds() {
+		answerInOrder("/objects", json(403, "{}").withHeader("Retry-After", "735192"), created());
+
+		NodeResult result = execute(withRetry(createCI(Kind.OPERATION), 3, 5));
+
+		assertFailedWithoutARepeat(NodeErrorCode.STATUS_CODE, result);
+		assertEquals(1, requestsFor("/objects").size(), "the requests");
+		assertTellsOfTooManyRequests(assertInstanceOf(NodeResult.FailedRequest.class, result));
+	}
+
+	@Test
+	void sendTellsOfTooManyRequestsAndTheNumberOfTheTriesWhenTheAuthenticationStepIsRefusedInEachTry() {
+		ResponseDefinitionBuilder refused = json(403, "{}").withHeader("Retry-After", "1800");
+		answerInOrder("/login", refused, refused);
+
+		NodeResult result = execute(withRetry(createCI(aConnector()), 2, 5));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
+		assertAll(() -> assertEquals("login", failed.step()), () -> assertEquals(403, failed.statusCode()),
+				() -> assertEquals(1, failed.repeats()), () -> assertNamesTheNumberOfTries(2, failed),
+				() -> assertTellsOfTooManyRequests(failed),
+				() -> assertFalse(failed.message().contains("1800"), "the seconds in " + failed.message()));
+	}
+
+	/// The engine knows no connector for this kind of node, so the header makes no wait and no other message.
+	@Test
+	void sendRepeats403WithRetryAfterOnlyWhenTheNodeHasAConnector() {
+		ResponseDefinitionBuilder refused = json(403, "{}").withHeader("Retry-After", "3");
+		answerInOrder("/objects", refused, refused, created());
+
+		NodeResult ofTheRequestNode = execute(withRetry(createCI(Kind.REQUEST), 2, 5));
+		NodeResult ofTheOperationNode = execute(withRetry(createCI(Kind.OPERATION), 2, 5));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, ofTheRequestNode);
+		assertEquals(0, failed.repeats());
+		assertFalse(failed.message().contains("too many requests"), "the message " + failed.message());
+		assertInstanceOf(NodeResult.Done.class, ofTheOperationNode);
+		assertEquals(1, ofTheOperationNode.repeats());
+	}
+
+	private static void assertTellsOfTooManyRequests(NodeResult.FailedRequest failed) {
+		assertTrue(failed.message().contains("too many requests"), "the cause in " + failed.message());
+		assertFalse(failed.message().contains("735192"), "the seconds in " + failed.message());
 	}
 
 	private void assertFailedWithoutARepeat(NodeErrorCode code, NodeResult result) {

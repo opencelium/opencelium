@@ -53,9 +53,11 @@ import org.apache.hc.core5.http.ClassicHttpRequest;
 import org.apache.hc.core5.http.HttpHost;
 import org.apache.hc.core5.io.CloseMode;
 import org.apache.hc.core5.util.Timeout;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.StreamingHttpOutputMessage;
 import org.springframework.http.client.ClientHttpResponse;
@@ -80,6 +82,8 @@ public final class RequestClient implements AutoCloseable {
 	private static final int MAX_CAUSES = 16;
 
 	private static final int PROXY_AUTHENTICATION_REQUIRED = 407;
+
+	private static final int TOO_MANY_REQUESTS = 429;
 
 	private static final String REACHED_THE_HOST = "opencelium.request-reached-the-host";
 
@@ -355,7 +359,8 @@ public final class RequestClient implements AutoCloseable {
 			List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths, long deadline) throws IOException {
 		int statusCode = response.getStatusCode().value();
 		if (!isSuccess(statusCode)) {
-			return new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode);
+			return new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode, Map.of(),
+					refusalOf(response.getStatusCode(), retryAfterOf(response)));
 		}
 		boolean readsBody = ResponsePath.needsBody(responses, statusCode)
 				|| Stream.concat(valuePaths.stream(), optionalPaths.stream())
@@ -385,22 +390,33 @@ public final class RequestClient implements AutoCloseable {
 	private static FullOutcome fullOutcomeOf(ClientHttpResponse response, long maxBodyBytes, long deadline,
 			boolean proxyGotCredentials) throws IOException {
 		int statusCode = response.getStatusCode().value();
-		RetryAfter retryAfter = Optional.ofNullable(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER))
-			.flatMap(RetryAfter::of)
-			.orElse(null);
+		RetryAfter retryAfter = retryAfterOf(response);
+		TooManyRequests refusal = refusalOf(response.getStatusCode(), retryAfter);
 		// The proxy can be the author of this response, and its page can repeat the header with the proxy credentials.
 		// So the client gives no text of the response. A time holds none.
 		if (proxyGotCredentials && !isSuccess(statusCode)) {
-			return new FullOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode, null, 0, retryAfter);
+			return new FullOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode, null, 0, retryAfter, refusal);
 		}
 		BodyRead read = read(response.getBody(), maxBodyBytes, deadline, charsetOf(response.getHeaders()));
 		RequestOutcome.Reason reason = isSuccess(statusCode) ? read.failure() : RequestOutcome.Reason.STATUS_CODE;
 		if (read.failure() != null) {
-			return new FullOutcome(reason, statusCode, null, 0, retryAfter);
+			return new FullOutcome(reason, statusCode, null, 0, retryAfter, refusal);
 		}
 		return new FullOutcome(reason, statusCode,
 				new ReceivedResponse(statusCode, headersOf(response.getHeaders()), read.text()), read.bytes(),
-				retryAfter);
+				retryAfter, refusal);
+	}
+
+	private static @Nullable RetryAfter retryAfterOf(ClientHttpResponse response) {
+		return Optional.ofNullable(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER))
+			.flatMap(RetryAfter::of)
+			.orElse(null);
+	}
+
+	/** An error alone is no refusal, except 429: a {@code 403} usually tells that a permission is missing. */
+	private static @Nullable TooManyRequests refusalOf(HttpStatusCode status, @Nullable RetryAfter retryAfter) {
+		boolean refused = status.value() == TOO_MANY_REQUESTS || status.isError() && retryAfter != null;
+		return refused ? new TooManyRequests(retryAfter) : null;
 	}
 
 	private static boolean isSuccess(int statusCode) {

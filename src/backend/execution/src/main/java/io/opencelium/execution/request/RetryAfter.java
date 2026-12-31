@@ -14,6 +14,10 @@ import org.springframework.http.HttpHeaders;
 /// record.
 public sealed interface RetryAfter {
 
+	/// The limit of the wait before a next try and of the wait of a connector after a refusal. The wait at a pace has no
+	/// limit.
+	Duration LONGEST_WAIT = Duration.ofHours(1);
+
 	static Optional<RetryAfter> of(String header) {
 		return Delay.in(header).or(() -> Date.in(header));
 	}

@@ -7,9 +7,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -34,6 +37,8 @@ import io.opencelium.execution.authentication.RequestTurn;
 import io.opencelium.execution.authentication.RequestTurn.Taken;
 import io.opencelium.execution.engine.limits.ConnectorCounts;
 import io.opencelium.execution.engine.limits.CountedRequest;
+import io.opencelium.execution.request.RetryAfter;
+import io.opencelium.execution.request.TooManyRequests;
 import io.opencelium.execution.testsupport.fixture.FlowFixture;
 import io.opencelium.execution.testsupport.fixture.StopPoint;
 
@@ -53,6 +58,8 @@ class FlowTurnTest {
 	private static final String TICKETS = "6f1c2a";
 
 	private static final String CMDB = "8b20d4";
+
+	private static final Duration AN_HOUR = Duration.ofHours(1);
 
 	private static final FlowEnd COMPLETED = new FlowEnd(RunEndState.COMPLETED, List.of());
 
@@ -299,17 +306,17 @@ class FlowTurnTest {
 			ofTheFirstNode.add(turn.take());
 			turn.take();
 			firstRequest.run();
-			turn.requestEnded();
+			turn.requestEnded(null);
 			ofTheFirstNode.add(turn.take());
 			turn.take();
-			turn.requestEnded();
+			turn.requestEnded(null);
 			return new NodeOutcome.Done(200);
 		});
 		addANode("notify_1", TICKETS, turn -> {
 			ofTheSecondNode.add(turn.take());
 			turn.take();
 			between.run();
-			turn.requestEnded();
+			turn.requestEnded(null);
 			return new NodeOutcome.Done(200);
 		});
 		StopPoint condition = flow.conditions().hold("if_1", () -> new ConditionOutcome.Calculated(true));
@@ -330,8 +337,106 @@ class FlowTurnTest {
 		assertEquals(List.of(Taken.AT_ONCE), ofTheSecondNode, "the turns of notify_1");
 	}
 
+	/// The external system refuses the request of another run while the node calculates its values. Nobody wakes the wait at
+	/// its end, so the node looks at the clock again after this short time.
+	@Test
+	void walkGivesTheNodeNotNowAndThenAfterAWaitWhenAnotherRequestIsRefusedBetweenItsTurnAndItsRequest()
+			throws Exception {
+		Duration wait = Duration.ofMillis(300);
+		useTheLimits(new ConnectorLimits(2, null));
+		CountedRequest refused = anOpenRequestOfAnotherRun();
+		List<Taken> taken = new CopyOnWriteArrayList<>();
+		StopPoint values = new StopPoint();
+		addANode("createCI_1", TICKETS, turn -> {
+			taken.add(turn.take());
+			values.run();
+			taken.add(turn.take());
+			taken.add(turn.take());
+			taken.add(turn.take());
+			turn.requestEnded(null);
+			return new NodeOutcome.Done(200);
+		});
+		flow.start(List.of(new Step("createCI_1")));
+		flow.awaitOpen(values);
+
+		refused.ended(refusalFor(wait));
+		values.letItGoOn();
+		until(() -> taken.size() >= 2, "the node asks for its turn a second time");
+		flow.awaitEachWait();
+
+		assertEquals(List.of(Taken.AT_ONCE, Taken.NOT_NOW), List.copyOf(taken), "the turns until the wait");
+		assertEquals(List.of("node-started createCI_1"), flow.steps(), "the steps until the wait");
+		now.addAndGet(wait.toNanos());
+		assertEquals(COMPLETED, flow.end());
+		assertEquals(List.of(Taken.AT_ONCE, Taken.NOT_NOW, Taken.AFTER_A_WAIT, Taken.AT_ONCE), taken);
+		assertEquals(List.of("node-started createCI_1", "node-ended createCI_1 done 200"), flow.steps());
+	}
+
+	@Test
+	void walkGivesTheStoppedNodeAndItsTurnBackWhenTheUserStopsTheRunInTheWaitAfterARefusalBetween2Requests()
+			throws Exception {
+		useTheLimits(new ConnectorLimits(2, null));
+		CountedRequest refused = anOpenRequestOfAnotherRun();
+		addANode("getItems_1", TICKETS, turn -> {
+			send(turn);
+			waitUntilTheStop(turn, () -> refused.ended(refusalFor(AN_HOUR)));
+			return new NodeOutcome.Stopped(206);
+		});
+		flow.start(List.of(new Step("getItems_1")));
+		flow.awaitTheStep("node-started getItems_1");
+		flow.awaitEachWait();
+		assertEquals(List.of("node-started getItems_1"), flow.steps(), "the steps until the stop");
+
+		flow.stopSign().stopByUser();
+
+		assertEquals(STOPPED, flow.end());
+		assertEquals(List.of("node-started getItems_1", "node-ended getItems_1 stopped 206"), flow.steps());
+		now.addAndGet(AN_HOUR.toNanos());
+		assertEquals(Optional.of(Duration.ZERO),
+				counts.of(ACME, TICKETS).nextRequest(new ConnectorLimits(1, new Pace(1, 3_600))).takeTheTurn(),
+				"the turn of a later run after the wait");
+	}
+
+	/// 20 open nodes are the limit of a run, and each of them has its turn at the refusal.
+	@Test
+	void walkExecutesTheNodesOfAnotherConnectorAndWithoutOneWhen20NodesWithATurnWaitAfterARefusal() throws Exception {
+		useTheLimits(new ConnectorLimits(21, null));
+		CountedRequest refused = anOpenRequestOfAnotherRun();
+		CyclicBarrier eachNodeHasItsTurn = new CyclicBarrier(20, () -> refused.ended(refusalFor(AN_HOUR)));
+		aliases(20).forEach(alias -> addANode(alias, TICKETS, turn -> {
+			waitUntilTheStop(turn, () -> await(eachNodeHasItsTurn));
+			return new NodeOutcome.Stopped(null);
+		}));
+
+		assertTheOtherNodesEndDuringTheWaitsOf(20);
+
+		assertEquals(20, started().size(), "the nodes that started");
+		flow.stopSign().stopByUser();
+		assertEquals(STOPPED, flow.end());
+		assertEquals(20, flow.steps().stream().filter(step -> step.endsWith(" stopped null")).count(),
+				"the stopped nodes");
+	}
+
+	private static void waitUntilTheStop(RequestTurn turn, Runnable untilTheRefusal) {
+		assertEquals(Taken.AT_ONCE, turn.take(), "the turn");
+		untilTheRefusal.run();
+		assertEquals(Taken.NOT_NOW, turn.take(), "the turn directly before the request");
+		assertEquals(Taken.RUN_ENDS, turn.take(), "the turn after the wait");
+	}
+
+	private CountedRequest anOpenRequestOfAnotherRun() {
+		CountedRequest request = counts.of(ACME, TICKETS).nextRequest(null);
+		assertEquals(Optional.of(Duration.ZERO), request.takeTheTurn());
+		request.wentOut();
+		return request;
+	}
+
+	private static TooManyRequests refusalFor(Duration wait) {
+		return new TooManyRequests(new RetryAfter.Delay(wait));
+	}
+
 	private void useTheLimits(ConnectorLimits limits) {
-		counts = new ConnectorCounts(now::get);
+		counts = new ConnectorCounts(now::get, InstantSource.system());
 		flow.withTurns(alias -> Optional.ofNullable(connectors.get(alias))
 			.map(connector -> counts.of(ACME, connector).nextRequest(limits)));
 	}
@@ -348,10 +453,7 @@ class FlowTurnTest {
 	}
 
 	private void sendARequestOfAnotherRun() {
-		CountedRequest request = counts.of(ACME, TICKETS).nextRequest(null);
-		assertEquals(Optional.of(Duration.ZERO), request.takeTheTurn());
-		request.wentOut();
-		request.ended();
+		anOpenRequestOfAnotherRun().ended(null);
 	}
 
 	/// The other nodes are `getCI_1` with another connector and the `request` node `getStatus_1`.
@@ -383,7 +485,7 @@ class FlowTurnTest {
 			return new NodeOutcome.Stopped(null);
 		}
 		whileTheRequestIsOpen.run();
-		turn.requestEnded();
+		turn.requestEnded(null);
 		return new NodeOutcome.Done(200);
 	}
 
@@ -404,6 +506,18 @@ class FlowTurnTest {
 		}
 		catch (InterruptedException interrupted) {
 			Thread.currentThread().interrupt();
+		}
+	}
+
+	private static void await(CyclicBarrier barrier) {
+		try {
+			barrier.await(10, TimeUnit.SECONDS);
+		}
+		catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+		}
+		catch (BrokenBarrierException | TimeoutException notEachNode) {
+			throw new AssertionError("Not each node comes to this point.", notEachNode);
 		}
 	}
 

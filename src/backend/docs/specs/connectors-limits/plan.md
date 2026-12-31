@@ -49,7 +49,7 @@ The check of an invoker file gets 1 new code, `invalid-refusal-rule`, for the st
 
 **The contracts, by responsibility:**
 
-- **The turn** (`execution.authentication`): 3 operations for 1 node. The first gets a turn, or tells that the run ends. When the node has a turn without a request, it only looks for a wait after a refusal. The second tells the end of the request, with the refusal if there is one. The third gives back a turn without a request. A connector test gives an implementation that never waits.
+- **The turn** (`execution.authentication`): 3 operations for 1 node. The first gets a turn, or tells that the run ends. When the node has a turn without a request, it only looks for a wait after a refusal. The first operation does not wait then, because the node can hold the kept values. It tells the node to leave them, and the next call waits. The second tells the end of the request, with the refusal if there is one. The third gives back a turn without a request. A connector test gives an implementation that never waits.
 - **The counts** (`execution.engine.limits`): 1 object for each process. It finds the count by the tenant ID and the connector key, never by the connector key alone. It gives the time until the next turn, thus a test needs no real wait.
 - **The refusal** (`execution.request`): the 2 results of the request client get it, with the time of `Retry-After`. Its text shows no value. A connector test does not use it, so a refusal rule does not change its result. The block of the authentication steps gives it to the turn only after the decision on the automatic repeat after 401.
 - **The next try** (`execution.node`): a failed request knows if it is a refusal. This permits a next try with each status code.

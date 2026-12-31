@@ -37,12 +37,13 @@ A save refuses another value, and it refuses the 2 fields in another node type. 
 |---|---|
 | `no-connection` or `timeout` | Yes |
 | `status-code` with 408, 429, 500, 502, 503 or 504 | Yes |
+| `status-code` of a refusal in an `operation` node, with each status code (connectors-limits spec) | Yes |
 | Each other reason of the workflows-request spec, for example the status code 404, an error condition or `tls` | No, because the same request fails again |
 
 - A repeat has the same values as the first try. The engine calculates no expression and no script again. Thus an external system can find a second request by an ID in a header.
 - A secret is the exception: the engine puts it in directly before each try. It keeps no plaintext of a secret during a wait (decision 13). The start number of a list is the 1 exception: from the second page on it stays, because the next numbers continue from it.
 - For a list with pages, each page has its own tries. The engine keeps the pages before the failed page, and it repeats only the failed page. Each request of a divided list also has its own tries (workflows-run-split spec).
-- An authentication step with a result of the first 2 rows also ends its try, and the next try sends that step again. 2 nodes with the same step each use their own tries, and no node waits for the wait of the other one.
+- An authentication step with a result of the first 3 rows also ends its try, and the next try sends that step again. 2 nodes with the same step each use their own tries, and no node waits for the wait of the other one.
 - The time limit of an authentication step stays the one of the connector, because more than 1 node uses its value (decision 53).
 - The automatic repeat after the status code 401 (workflows-request spec) is not a try. A page, or a request of a divided list, has it 1 time for all its tries.
 - In a LOOP, each execution of the node has its own tries.
@@ -52,12 +53,12 @@ A save refuses another value, and it refuses the 2 fields in another node type. 
 - The first wait is `delaySeconds`. Each next wait is 2 times the wait before it, for example 5, 10 and 20 seconds. A wait has 3,600 seconds or less.
 - If the response has a correct header `Retry-After`, the wait is the time of that header, in seconds or as a date. The reason: the external system knows best when it accepts a request again. The header replaces only this 1 wait: 5 seconds, then the time of the header, and then 20 seconds. It has no effect in the response to an authentication step.
 - If that time is longer than 3,600 seconds, no next try starts. An earlier try gets the same response.
-- During a wait, the node shows `running`. It has no open request, so it does not count for the limit of the open nodes (workflows-run spec). Before the next try, it waits for a free place again.
+- During a wait, the node shows `running`. It has no open request, so it does not count for the limit of the open nodes (workflows-run spec). Before the next try, it waits for a free place again. After a refusal, the next try also waits for its connector (connectors-limits spec).
 - The wait before a repeat is a part of the run time. Thus the longest run time also ends a run with such a wait.
 
 **The result.** A correct try gives the usual result of the node. After the last try, the node has a failed request with the reason of that try, and `onError` applies (workflows-run-errors spec). A later node reads only the response of the last try. The message of the error has the number of tries.
 
-**The stop.** The stop procedure ends a wait immediately, and no next try starts. The node shows `failed` with the error of its last try, also when the next try waits for a free place. The reason: without this error, nobody sees why the node waited.
+**The stop.** The stop procedure ends a wait immediately, and no next try starts. The node shows `failed` with the error of its last try, also when the next try waits for its connector or for a free place. The reason: without this error, nobody sees why the node waited.
 
 **The run record.** A node in `nodes` has the field `repeats`, the number of its repeats:
 
@@ -118,8 +119,7 @@ No message, run record or application log line holds the value of `Retry-After`,
   2. The connector does not change.
 
 ## Out of scope
-- The limit of the requests to 1 external system, at the same time and in a period.
-- A wait of all requests of a connector after the status code 429.
+- The limits of the requests of a connector, and the wait of all its requests after a refusal (connectors-limits spec).
 - A choice of the status codes with a repeat, and a repeat after an error condition.
 - A reference or an expression in the 2 fields, and a setting of an admin for their limits.
 - A repeat in a connector test, and `retry` of an IF, a LOOP, a Parallel or a script node.

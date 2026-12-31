@@ -82,7 +82,8 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 		if (outcome.statusCode() != null) {
 			lastStatusCode = outcome.statusCode();
 		}
-		return new Result<>(endOf(outcome, page.get()), Answer.of(outcome.reason(), outcome.statusCode()));
+		return new Result<>(endOf(outcome, page.get()), Answer.of(outcome.reason(), outcome.statusCode()),
+				outcome.refusal());
 	}
 
 	/**
@@ -130,8 +131,12 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 
 	private RequestEnd endOf(FullOutcome outcome, PageRequest sent) {
 		if (outcome.reason() != null) {
-			return new RequestEnd.Ended(
-					failed(outcome.reason(), List.of(), outcome.statusCode(), outcome.response()), outcome.retryAfter());
+			boolean refused = outcome.refusal() != null;
+			NodeResult failed = refused
+					? failed(outcome.statusCode(), NodeErrorCode.of(outcome.reason()),
+							RequestMessages.ofARefusedOperationNode(node.alias(), outcome.statusCode()), outcome.response())
+					: failed(outcome.reason(), List.of(), outcome.statusCode(), outcome.response());
+			return new RequestEnd.Ended(failed, outcome.retryAfter(), refused);
 		}
 		if (node.connector().operation() == null) {
 			return done(outcome.response());
