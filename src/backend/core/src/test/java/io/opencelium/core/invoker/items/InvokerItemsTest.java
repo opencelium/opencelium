@@ -124,7 +124,7 @@ class InvokerItemsTest {
 				null, null, null,
 				List.of(new ConfigItem("url", "public", true, null, null, "https://desk.example.com"),
 						new ConfigItem("apiKey", "protected", true, null, null, "hidden-default")),
-				List.of(requestTo("login", "{url}/oauth/token")), "status",
+				List.of(requestTo("login", "{url}/oauth/token")), null, "status",
 				List.of(requestTo("status", "{url}/status"), requestTo("files", "https://files.example.com/list")))));
 
 		InvokerParts parts = items.partsWithoutAccessLevel(INVOKER_KEY);

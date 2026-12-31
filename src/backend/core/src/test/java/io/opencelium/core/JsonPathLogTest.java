@@ -25,6 +25,7 @@ import io.opencelium.execution.request.PreparedRequest;
 import io.opencelium.execution.request.RequestClient;
 import io.opencelium.execution.request.RequestLimits;
 import io.opencelium.execution.request.RequestOutcome;
+import io.opencelium.execution.testsupport.fixture.ShortSends;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
@@ -65,8 +66,8 @@ class JsonPathLogTest {
 			PreparedRequest request = new PreparedRequest("GET", URI.create(externalSystem.url() + "/users"), Map.of(),
 					null);
 
-			RequestOutcome outcome = client.send(request, new RequestLimits(Duration.ofSeconds(10), true, 1024),
-					List.of(), List.of(path));
+			RequestOutcome outcome = ShortSends.send(client, request,
+					new RequestLimits(Duration.ofSeconds(10), true, 1024), List.of(), List.of(path));
 
 			assertThat(outcome.values()).containsExactly(Map.entry(path, "42"));
 			assertThat(output.getAll()).doesNotContain(filterValue);

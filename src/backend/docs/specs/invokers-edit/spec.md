@@ -19,7 +19,7 @@ Each endpoint of this feature reads and writes only the invokers of the current 
 
 - A change of the full invoker does not use the fields `key`, `owner` and `icon`. It also does not use the field `body` of each request, which core makes from the field defaults. Thus the response of `GET /api/invokers/{key}` can go back as the body.
 - Only a change of the full invoker or an upload adds an operation, removes an operation or changes its ID.
-- The items of `config` and the authentication change only through these 2 paths, because they apply to many operations.
+- The items of `config`, the authentication and the refusal rules change only through these 2 paths, because they apply to many operations.
 - In a `PATCH` body, `null` removes an optional part. The tags of the body replace all the tags.
 - The response to a change has the status code 200. It holds the JSON form of the invoker, or of the operation for a change of 1 operation.
 

@@ -10,6 +10,7 @@
       <xs:element name="tags" type="tagsType" minOccurs="0"/>
       <xs:element name="config" type="configType"/>
       <xs:element name="authentication" type="authenticationType" minOccurs="0"/>
+      <xs:element name="tooManyRequests" type="tooManyRequestsType" minOccurs="0"/>
       <xs:element name="operations" type="operationsType"/>
     </xs:all>
     <xs:attribute name="formatVersion" use="required">
@@ -68,6 +69,15 @@
     </xs:all>
     <xs:attribute name="id" use="required" type="xs:string"/>
     <xs:attribute name="name" type="xs:string"/>
+  </xs:complexType>
+  <xs:complexType name="tooManyRequestsType">
+    <xs:sequence>
+      <xs:element name="response" type="tooManyRequestsResponseType" minOccurs="1" maxOccurs="10"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="tooManyRequestsResponseType">
+    <xs:attribute name="status" use="required" type="xs:string"/>
+    <xs:attribute name="contains" type="xs:string"/>
   </xs:complexType>
   <xs:complexType name="operationsType">
     <xs:sequence>

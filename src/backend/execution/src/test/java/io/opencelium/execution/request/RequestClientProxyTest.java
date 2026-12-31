@@ -24,6 +24,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.testsupport.fake.TestProxy;
 import io.opencelium.execution.testsupport.fake.TestProxy.ProxyRequest;
+import io.opencelium.execution.testsupport.fixture.ShortSends;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
@@ -119,7 +120,8 @@ class RequestClientProxyTest {
 	void sendGivesTheProxyTheProxyUsernameAndTheProxyPasswordInTheFirstRequestWhenTheUrlIsHttp() {
 		proxy.requireCredentials(USERNAME, password);
 
-		RequestOutcome outcome = client.send(get(urlOf("http")), LIMITS, List.of(), proxyWithCredentials(password));
+		RequestOutcome outcome = ShortSends.send(client, get(urlOf("http")), LIMITS, List.of(),
+				proxyWithCredentials(password));
 
 		assertEquals(new RequestOutcome(null, 200), outcome);
 		ProxyRequest first = firstRequestToTheProxy();
@@ -136,7 +138,8 @@ class RequestClientProxyTest {
 	void sendOpensATunnelWithTheProxyUsernameAndTheProxyPasswordInTheFirstConnectWhenTheUrlIsHttps() {
 		proxy.requireCredentials(USERNAME, password);
 
-		RequestOutcome outcome = client.send(get(urlOf("https")), LIMITS, List.of(), proxyWithCredentials(password));
+		RequestOutcome outcome = ShortSends.send(client, get(urlOf("https")), LIMITS, List.of(),
+				proxyWithCredentials(password));
 
 		assertEquals(new RequestOutcome(null, 200), outcome);
 		ProxyRequest first = firstRequestToTheProxy();
@@ -153,7 +156,8 @@ class RequestClientProxyTest {
 	void sendGivesTheExternalSystemTheAuthorizationHeaderAndNoProxyAuthorizationWhenTheRequestGoesThroughATunnel() {
 		proxy.requireCredentials(USERNAME, password);
 
-		RequestOutcome outcome = client.send(get(urlOf("https")), LIMITS, List.of(), proxyWithCredentials(password));
+		RequestOutcome outcome = ShortSends.send(client, get(urlOf("https")), LIMITS, List.of(),
+				proxyWithCredentials(password));
 
 		assertEquals(new RequestOutcome(null, 200), outcome);
 		assertEquals("CONNECT", firstRequestToTheProxy().method(), "the method of the first request to the proxy");
@@ -166,7 +170,8 @@ class RequestClientProxyTest {
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "http", "https" })
 	void sendGivesTheProxyNoProxyAuthorizationWhenTheProxyHasNoProxyUsername(String scheme) {
-		RequestOutcome outcome = client.send(get(urlOf(scheme)), LIMITS, List.of(), proxyWithoutCredentials(List.of()));
+		RequestOutcome outcome = ShortSends.send(client, get(urlOf(scheme)), LIMITS, List.of(),
+				proxyWithoutCredentials(List.of()));
 
 		assertEquals(new RequestOutcome(null, 200), outcome);
 		ProxyRequest first = firstRequestToTheProxy();
@@ -179,7 +184,7 @@ class RequestClientProxyTest {
 	/** The no-proxy host has no port, and the request URL has the port of the external system. */
 	@Test
 	void sendSendsTheRequestWithoutTheProxyWhenTheHostOfTheUrlIsANoProxyHost() {
-		RequestOutcome outcome = client.send(get(urlOf("http")), LIMITS, List.of(),
+		RequestOutcome outcome = ShortSends.send(client, get(urlOf("http")), LIMITS, List.of(),
 				proxyWithCredentials(password, List.of("127.0.0.1")));
 
 		assertEquals(new RequestOutcome(null, 200), outcome);
@@ -190,7 +195,7 @@ class RequestClientProxyTest {
 	/** Without the proxy, the client talks to the external system itself, so a header of the proxy would reach it. */
 	@Test
 	void sendGivesTheExternalSystemTheAuthorizationHeaderAndNoProxyAuthorizationWhenTheHostOfTheUrlIsANoProxyHost() {
-		RequestOutcome outcome = client.send(get(urlOf("http")), LIMITS, List.of(),
+		RequestOutcome outcome = ShortSends.send(client, get(urlOf("http")), LIMITS, List.of(),
 				proxyWithCredentials(password, List.of("127.0.0.1")));
 
 		assertEquals(new RequestOutcome(null, 200), outcome);
@@ -209,7 +214,7 @@ class RequestClientProxyTest {
 		PreparedRequest request = new PreparedRequest("GET", URI.create("http://api.acme.invalid" + STATUS_PATH),
 				Map.of(), null);
 
-		RequestOutcome outcome = client.send(request, LIMITS, List.of(),
+		RequestOutcome outcome = ShortSends.send(client, request, LIMITS, List.of(),
 				proxyWithCredentials(password, List.of("localhost", "*.acme.invalid")));
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.NO_CONNECTION, null), outcome);
@@ -219,7 +224,7 @@ class RequestClientProxyTest {
 	/** {@code localhost} is another name of the same host, but the no-proxy match compares the names only. */
 	@Test
 	void sendGoesThroughTheProxyWhenOnlyAnotherNameOfTheHostOfTheUrlIsANoProxyHost() {
-		RequestOutcome outcome = client.send(get(urlOf("http")), LIMITS, List.of(),
+		RequestOutcome outcome = ShortSends.send(client, get(urlOf("http")), LIMITS, List.of(),
 				proxyWithoutCredentials(List.of("localhost", "*.acme.com")));
 
 		assertEquals(new RequestOutcome(null, 200), outcome);
@@ -232,7 +237,7 @@ class RequestClientProxyTest {
 	void sendGivesProxyWithoutStatusCodeWhenTheProxyAnswers407ToTheProxyPassword(String scheme) {
 		proxy.requireCredentials(USERNAME, password);
 
-		RequestOutcome outcome = client.send(get(urlOf(scheme)), LIMITS, List.of(),
+		RequestOutcome outcome = ShortSends.send(client, get(urlOf(scheme)), LIMITS, List.of(),
 				proxyWithCredentials("Wrong-" + UUID.randomUUID()));
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.PROXY, null), outcome);
@@ -245,7 +250,8 @@ class RequestClientProxyTest {
 	void sendGivesProxyWithoutStatusCodeWhenTheProxyAnswers407ToARequestWithoutProxyUsername(String scheme) {
 		proxy.requireCredentials(USERNAME, password);
 
-		RequestOutcome outcome = client.send(get(urlOf(scheme)), LIMITS, List.of(), proxyWithoutCredentials(List.of()));
+		RequestOutcome outcome = ShortSends.send(client, get(urlOf(scheme)), LIMITS, List.of(),
+				proxyWithoutCredentials(List.of()));
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.PROXY, null), outcome);
 		externalSystem.verify(0, anyRequestedFor(anyUrl()));
@@ -256,7 +262,8 @@ class RequestClientProxyTest {
 	void sendGivesProxyWithoutStatusCodeWhenTheProxyRefusesTheTunnel(int statusCode) {
 		proxy.refuseTunnels(statusCode);
 
-		RequestOutcome outcome = client.send(get(urlOf("https")), LIMITS, List.of(), proxyWithCredentials(password));
+		RequestOutcome outcome = ShortSends.send(client, get(urlOf("https")), LIMITS, List.of(),
+				proxyWithCredentials(password));
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.PROXY, null), outcome);
 		assertEquals("CONNECT", firstRequestToTheProxy().method(), "the method of the first request to the proxy");
@@ -270,7 +277,7 @@ class RequestClientProxyTest {
 		RequestProxy closedProxy = new RequestProxy(new ProxyAddress("127.0.0.1", aClosedPort()), USERNAME,
 				password.getBytes(StandardCharsets.UTF_8), List.of());
 
-		RequestOutcome outcome = client.send(get(urlOf(scheme)), LIMITS, List.of(), closedProxy);
+		RequestOutcome outcome = ShortSends.send(client, get(urlOf(scheme)), LIMITS, List.of(), closedProxy);
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.PROXY, null), outcome);
 		externalSystem.verify(0, anyRequestedFor(anyUrl()));
@@ -283,7 +290,7 @@ class RequestClientProxyTest {
 		RequestProxy unknownProxy = new RequestProxy(new ProxyAddress("proxy.invalid", 3128), USERNAME,
 				password.getBytes(StandardCharsets.UTF_8), List.of());
 
-		RequestOutcome outcome = client.send(get(urlOf(scheme)), LIMITS, List.of(), unknownProxy);
+		RequestOutcome outcome = ShortSends.send(client, get(urlOf(scheme)), LIMITS, List.of(), unknownProxy);
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.PROXY, null), outcome);
 		externalSystem.verify(0, anyRequestedFor(anyUrl()));
@@ -297,7 +304,7 @@ class RequestClientProxyTest {
 	void sendGivesTlsWithoutStatusCodeWhenTheTrustStoreRefusesTheCertificateOfTheExternalSystemInATunnel() {
 		RequestLimits withTheCheck = new RequestLimits(LIMITS.timeout(), true, SIZE_LIMIT);
 
-		RequestOutcome outcome = client.send(get(urlOf("https")), withTheCheck, List.of(),
+		RequestOutcome outcome = ShortSends.send(client, get(urlOf("https")), withTheCheck, List.of(),
 				proxyWithoutCredentials(List.of()));
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.TLS, null), outcome);
@@ -317,7 +324,7 @@ class RequestClientProxyTest {
 		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH))
 			.willReturn(aResponse().withStatus(401).withHeader("WWW-Authenticate", "Basic realm=\"desk\"")));
 
-		RequestOutcome outcome = client.send(withoutAuthorization(urlOf(scheme)), LIMITS, List.of(),
+		RequestOutcome outcome = ShortSends.send(client, withoutAuthorization(urlOf(scheme)), LIMITS, List.of(),
 				proxyWithCredentials(password));
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, 401), outcome);
@@ -336,7 +343,7 @@ class RequestClientProxyTest {
 		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH))
 			.willReturn(aResponse().withStatus(407).withHeader("Proxy-Authenticate", "Basic realm=\"desk\"")));
 
-		RequestOutcome outcome = client.send(withoutAuthorization(urlOf("https")), LIMITS, List.of(),
+		RequestOutcome outcome = ShortSends.send(client, withoutAuthorization(urlOf("https")), LIMITS, List.of(),
 				proxyWithCredentials(password));
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, 407), outcome);
@@ -351,7 +358,8 @@ class RequestClientProxyTest {
 	void sendGivesTheReasonStatusCodeWith502WhenTheExternalSystemAnswers502ThroughTheProxy() {
 		answer(502);
 
-		RequestOutcome outcome = client.send(get(urlOf("http")), LIMITS, List.of(), proxyWithCredentials(password));
+		RequestOutcome outcome = ShortSends.send(client, get(urlOf("http")), LIMITS, List.of(),
+				proxyWithCredentials(password));
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, 502), outcome);
 		assertEquals("GET", firstRequestToTheProxy().method(), "the method of the first request to the proxy");
@@ -381,7 +389,8 @@ class RequestClientProxyTest {
 		proxy.beSilent();
 
 		RequestOutcome outcome = assertTimeoutPreemptively(LONGEST_SEND,
-				() -> client.send(get(urlOf("http")), SHORT_TIME_LIMIT, List.of(), proxyWithCredentials(password)),
+				() -> ShortSends.send(client, get(urlOf("http")), SHORT_TIME_LIMIT, List.of(),
+						proxyWithCredentials(password)),
 				"the send must end at the time limit");
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.TIMEOUT, null), outcome);
@@ -393,7 +402,7 @@ class RequestClientProxyTest {
 		proxy.requireCredentials(USERNAME, password);
 		byte[] passwordBytes = password.getBytes(StandardCharsets.UTF_8);
 
-		RequestOutcome outcome = client.send(get(urlOf("http")), LIMITS, List.of(),
+		RequestOutcome outcome = ShortSends.send(client, get(urlOf("http")), LIMITS, List.of(),
 				new RequestProxy(proxyAddress(), USERNAME, passwordBytes, List.of()));
 
 		assertEquals(new RequestOutcome(null, 200), outcome);
@@ -405,7 +414,7 @@ class RequestClientProxyTest {
 		proxy.requireCredentials(USERNAME, password);
 		byte[] passwordBytes = ("Wrong-" + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8);
 
-		RequestOutcome outcome = client.send(get(urlOf("http")), LIMITS, List.of(),
+		RequestOutcome outcome = ShortSends.send(client, get(urlOf("http")), LIMITS, List.of(),
 				new RequestProxy(proxyAddress(), USERNAME, passwordBytes, List.of()));
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.PROXY, null), outcome);
@@ -416,7 +425,7 @@ class RequestClientProxyTest {
 	void sendZeroesTheProxyPasswordWhenTheHostOfTheUrlIsANoProxyHost() {
 		byte[] passwordBytes = password.getBytes(StandardCharsets.UTF_8);
 
-		RequestOutcome outcome = client.send(get(urlOf("http")), LIMITS, List.of(),
+		RequestOutcome outcome = ShortSends.send(client, get(urlOf("http")), LIMITS, List.of(),
 				new RequestProxy(proxyAddress(), USERNAME, passwordBytes, List.of("127.0.0.1")));
 
 		assertEquals(new RequestOutcome(null, 200), outcome);

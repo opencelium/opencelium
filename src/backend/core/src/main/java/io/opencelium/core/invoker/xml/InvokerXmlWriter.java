@@ -15,6 +15,7 @@ import io.opencelium.common.invoker.Items;
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Pagination;
 import io.opencelium.common.invoker.Parameter;
+import io.opencelium.common.invoker.RefusalRule;
 import io.opencelium.common.invoker.Request;
 import io.opencelium.common.invoker.Response;
 import io.opencelium.core.invoker.model.DefaultValueText;
@@ -45,6 +46,7 @@ public final class InvokerXmlWriter {
 		list("tags", invoker.tags(), tag -> textElement("tag", tag));
 		list("config", invoker.config(), this::configItem);
 		list("authentication", invoker.authentication(), this::operation);
+		list("tooManyRequests", invoker.tooManyRequests(), this::refusalRule);
 		operations(invoker);
 		xml.end();
 	}
@@ -69,6 +71,13 @@ public final class InvokerXmlWriter {
 		xml.attribute("encode", item.encode());
 		xml.attribute("lifetime", Objects.toString(item.lifetime(), null));
 		xml.text(item.value());
+		xml.end();
+	}
+
+	private void refusalRule(RefusalRule rule) throws IOException {
+		xml.start("response");
+		xml.attribute("status", rule.status());
+		xml.attribute("contains", rule.contains());
 		xml.end();
 	}
 

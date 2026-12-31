@@ -17,6 +17,7 @@ import io.opencelium.common.invoker.Items;
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Pagination;
 import io.opencelium.common.invoker.Parameter;
+import io.opencelium.common.invoker.RefusalRule;
 import io.opencelium.common.invoker.Request;
 import io.opencelium.common.invoker.Response;
 import io.opencelium.common.invoker.TypedValue;
@@ -46,6 +47,8 @@ final class InvokerStorageMapping {
 	private static final String CONFIG = "config";
 
 	private static final String AUTHENTICATION = "authentication";
+
+	private static final String TOO_MANY_REQUESTS = "tooManyRequests";
 
 	private static final String TEST = "test";
 
@@ -144,6 +147,7 @@ final class InvokerStorageMapping {
 			.put(TAGS, invoker.tags())
 			.put(CONFIG, each(invoker.config(), InvokerStorageMapping::configItem))
 			.put(AUTHENTICATION, each(invoker.authentication(), InvokerStorageMapping::operation))
+			.put(TOO_MANY_REQUESTS, each(invoker.tooManyRequests(), InvokerStorageMapping::refusalRule))
 			.put(TEST, invoker.test())
 			.put(OPERATIONS, each(invoker.operations(), InvokerStorageMapping::operation))
 			.document();
@@ -154,7 +158,8 @@ final class InvokerStorageMapping {
 		return new Invoker(stored.integer(FORMAT_VERSION), stored.text(NAME), stored.text(DESCRIPTION),
 				stored.text(HINT), stored.text(LICENSE), stored.texts(TAGS),
 				stored.list(CONFIG, InvokerStorageMapping::configItem),
-				stored.list(AUTHENTICATION, InvokerStorageMapping::operation), stored.text(TEST),
+				stored.list(AUTHENTICATION, InvokerStorageMapping::operation),
+				stored.list(TOO_MANY_REQUESTS, InvokerStorageMapping::refusalRule), stored.text(TEST),
 				stored.list(OPERATIONS, InvokerStorageMapping::operation));
 	}
 
@@ -254,6 +259,14 @@ final class InvokerStorageMapping {
 	private static ConfigItem configItem(Stored stored) {
 		return new ConfigItem(stored.text(NAME), stored.text(ACCESS), stored.flag(REQUIRED), stored.text(ENCODE),
 				stored.integerOrText(LIFETIME), stored.text(VALUE));
+	}
+
+	private static Document refusalRule(RefusalRule rule) {
+		return new Fields().put(STATUS, rule.status()).put(CONTAINS, rule.contains()).document();
+	}
+
+	private static RefusalRule refusalRule(Stored stored) {
+		return new RefusalRule(stored.text(STATUS), stored.text(CONTAINS));
 	}
 
 	private static Document operation(Operation operation) {

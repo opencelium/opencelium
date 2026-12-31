@@ -16,6 +16,7 @@ import io.opencelium.common.invoker.Items;
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Pagination;
 import io.opencelium.common.invoker.Parameter;
+import io.opencelium.common.invoker.RefusalRule;
 import io.opencelium.common.invoker.Request;
 import io.opencelium.common.invoker.Response;
 import io.opencelium.common.invoker.TypedValue;
@@ -45,7 +46,8 @@ final class InvokerModelBuilder {
 				text(root.child("name")), text(root.child("description")), text(root.child("hint")),
 				text(root.child("license")), list(root.child("tags"), "tag", InvokerModelBuilder::text),
 				list(root.child("config"), "item", this::configItem),
-				list(root.child("authentication"), "operation", this::operation), operations.attribute("test"),
+				list(root.child("authentication"), "operation", this::operation),
+				list(root.child("tooManyRequests"), "response", this::refusalRule), operations.attribute("test"),
 				list(operations, "operation", this::operation)), root);
 	}
 
@@ -59,6 +61,10 @@ final class InvokerModelBuilder {
 				text(operation.child("description")), request(operation.child("request")),
 				pagination(operation.child("pagination")),
 				list(operation.child("responses"), "response", this::response)), operation);
+	}
+
+	private RefusalRule refusalRule(XmlElement rule) {
+		return origin(new RefusalRule(rule.attribute("status"), rule.attribute("contains")), rule);
 	}
 
 	private Pagination pagination(XmlElement pagination) {

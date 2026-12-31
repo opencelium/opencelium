@@ -27,6 +27,8 @@ public final class InvokerFormat {
 
 	static final int UNBOUNDED = Integer.MAX_VALUE;
 
+	private static final int MAX_REFUSAL_RULES = 10;
+
 	private static final InvokerFormat VERSION_1 = describeVersion1();
 
 	private final String root;
@@ -69,14 +71,15 @@ public final class InvokerFormat {
 				Map.entry("request", Request.class), Map.entry("param", Parameter.class),
 				Map.entry("header", Header.class), Map.entry("body", Body.class), Map.entry("field", Field.class),
 				Map.entry("items", Items.class), Map.entry("pagination", Pagination.class),
-				Map.entry("response", Response.class), Map.entry("errorIf", ErrorCondition.class));
+				Map.entry("response", Response.class), Map.entry("errorIf", ErrorCondition.class),
+				Map.entry("tooManyRequestsResponse", RefusalRule.class));
 	}
 
 	private static InvokerFormat describeVersion1() {
 		Map<Place, Element> elements = new LinkedHashMap<>();
 		add(elements, "invoker", TextKind.NONE, List.of(integer(VERSION_ATTRIBUTE, List.of("1"))),
 				List.of(one("name"), optional("description"), optional("hint"), optional("license"), optional("tags"),
-						one("config"), optional("authentication"), one("operations")));
+						one("config"), optional("authentication"), optional("tooManyRequests"), one("operations")));
 		add(elements, "name", TextKind.NAME, List.of(), List.of());
 		add(elements, "description", TextKind.FREE, List.of(), List.of());
 		add(elements, "hint", TextKind.FREE, List.of(), List.of());
@@ -93,6 +96,10 @@ public final class InvokerFormat {
 		addOwn(elements, "authentication", "operation", TextKind.NONE,
 				List.of(key("id", Uniqueness.EXACT), text("name")),
 				List.of(optional("description"), one("request"), one("responses")));
+		add(elements, "tooManyRequests", TextKind.NONE, List.of(),
+				List.of(new Child("response", 1, MAX_REFUSAL_RULES)));
+		addOwn(elements, "tooManyRequests", "response", TextKind.NONE,
+				List.of(text("status", true), text("contains")), List.of());
 		add(elements, "operations", TextKind.NONE, List.of(text("test")), List.of(many("operation")));
 		add(elements, "operation", TextKind.NONE, List.of(key("id", Uniqueness.EXACT), text("name", true)),
 				List.of(optional("description"), one("request"), optional("pagination"), one("responses")));
@@ -274,7 +281,7 @@ public final class InvokerFormat {
 		}
 
 		boolean isList() {
-			return text == TextKind.NONE && children.size() == 1 && children.get(0).max() == UNBOUNDED;
+			return text == TextKind.NONE && children.size() == 1 && children.get(0).max() > 1;
 		}
 
 		boolean isTextOnly() {

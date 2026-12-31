@@ -513,18 +513,19 @@ class FullResponseTest {
 		assertEquals(new TooManyRequests(null), outcome.refusal());
 	}
 
-	/** The outcome has no text of the response then, so nobody else can find the text of the rule. */
-	@Test
-	void sendForFullResponseGivesARefusalWhenARefusalRuleFindsItsTextInAResponseThroughAProxyWithCredentials() {
+	/** The page of a proxy can repeat the proxy password, and a refusal by a text tells that the page has this text. */
+	@ParameterizedTest(name = "the text of the rule: {0}")
+	@CsvSource({ "rateLimitExceeded, false", ", true" })
+	void sendForFullResponseGivesARefusalOnlyByARuleWithoutATextWhenAnErrorComesThroughAProxyWithCredentials(
+			String text, boolean refused) {
 		answer(aResponse().withStatus(403).withBody("rateLimitExceeded"));
 
 		try (TestProxy proxy = new TestProxy()) {
 			FullOutcome outcome = client.sendForFullResponse(aGet(), LIMITS,
-					Optional.of(withProxyCredentials(proxy, List.of())),
-					List.of(new RefusalRule("403", "rateLimitExceeded")));
+					Optional.of(withProxyCredentials(proxy, List.of())), List.of(new RefusalRule("403", text)));
 
 			assertNull(outcome.response(), "the response");
-			assertEquals(new TooManyRequests(null), outcome.refusal());
+			assertEquals(refused ? new TooManyRequests(null) : null, outcome.refusal());
 		}
 	}
 

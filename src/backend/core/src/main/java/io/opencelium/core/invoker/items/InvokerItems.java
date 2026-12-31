@@ -98,7 +98,8 @@ public final class InvokerItems {
 			.flatMap(operation -> RunOperation.of(operation).stream())
 			.forEach(operation -> named.put(operation.id(), operation));
 		return new InvokerRunParts(withoutDefaults(config), config.stream().map(InvokerItems::forRequest).toList(),
-				invoker.map(Invoker::authentication).orElse(List.of()), named);
+				invoker.map(Invoker::authentication).orElse(List.of()),
+				invoker.map(Invoker::tooManyRequests).orElse(List.of()), named);
 	}
 
 	public Map<String, Long> revisionsWithoutAccessLevel(Collection<String> invokerKeys) {

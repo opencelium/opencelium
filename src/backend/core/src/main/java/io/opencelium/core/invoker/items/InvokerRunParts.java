@@ -9,15 +9,17 @@ import org.springframework.modulith.NamedInterface;
 
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.Operation;
+import io.opencelium.common.invoker.RefusalRule;
 
 @NamedInterface(name = "connectors", propagate = false)
 public record InvokerRunParts(List<InvokerItem> items, List<ConfigItem> config, List<Operation> authentication,
-		Map<String, Operation> operations) {
+		List<RefusalRule> refusalRules, Map<String, Operation> operations) {
 
 	public InvokerRunParts {
 		items = List.copyOf(items);
 		config = List.copyOf(config);
 		authentication = List.copyOf(authentication);
+		refusalRules = List.copyOf(refusalRules);
 		// Not Map.copyOf: an OpenCelium user can choose many IDs with 1 hash code, and only a HashMap stays fast then.
 		operations = Collections.unmodifiableMap(new HashMap<>(operations));
 	}

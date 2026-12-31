@@ -147,7 +147,7 @@ class InvokerStorageMappingTest {
 		Invoker model = new Invoker(1, "Flag Desk", null, null, null, null,
 				List.of(new ConfigItem("url", "public", false, null, null, null),
 						new ConfigItem("apiKey", "protected", null, null, null, null)),
-				null, null, List.of(operation));
+				null, null, null, List.of(operation));
 
 		assertThat(roundTrip(model)).isEqualTo(model);
 	}
@@ -160,10 +160,10 @@ class InvokerStorageMappingTest {
 		Request request = new Request("GET", "{url}/tickets", List.of(), null, null);
 		Operation operation = new Operation("listTickets", "List the tickets", null, request, null,
 				List.of(emptyErrorConditions, emptyHeaders));
-		Invoker model = new Invoker(1, "List Desk", null, null, null, List.of(), List.of(), null, null,
+		Invoker model = new Invoker(1, "List Desk", null, null, null, List.of(), List.of(), null, null, null,
 				List.of(operation));
 		Invoker withoutOperations = new Invoker(1, "Empty Desk", null, null, null, null, List.of(), List.of(), null,
-				List.of());
+				null, List.of());
 
 		assertThat(roundTrip(model)).as("the model with empty lists").isEqualTo(model);
 		assertThat(roundTrip(withoutOperations)).as("the model without operations").isEqualTo(withoutOperations);
@@ -209,7 +209,7 @@ class InvokerStorageMappingTest {
 				List.of(new Response("200", null, null, null)));
 		return new Invoker(1, "Value Desk", null, null, null, null,
 				List.of(new ConfigItem("url", "public", true, null, null, "https://desk.example.com")), null,
-				"listTickets", List.of(operation));
+				null, "listTickets", List.of(operation));
 	}
 
 	private static Parameter parameter(String name, String type, String format, Object value) {

@@ -56,6 +56,7 @@ Many external systems accept only some requests at the same time or in a period.
 Each other response is no refusal. An example is the status code 403 alone, because it usually tells that a permission is missing.
 
 - The response to an authentication step can also be a refusal, and its header `Retry-After` counts.
+- After an `http` request through a proxy with a proxy username, a refusal rule with `contains` does not apply to an error. The proxy can write that response and repeat the proxy password there. A refusal must not tell which text it has.
 - A 401 that gets the automatic repeat (workflows-request spec) is no refusal. Only the response to that repeat can be a refusal.
 
 **The requests that count.**

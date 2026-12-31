@@ -204,9 +204,7 @@ public final class NodeConnectorFixture {
 	}
 
 	private SharedConnector shared() {
-		return refusalRules.isEmpty()
-				? new SharedConnector(config, steps, publicValues, acceptedAddresses)
-				: new SharedConnector(config, steps, publicValues, acceptedAddresses, refusalRules);
+		return new SharedConnector(config, steps, publicValues, acceptedAddresses, refusalRules);
 	}
 
 	/** @return the operation {@code getPrivate} of the invoker, as the job message has it for a node that names it */
@@ -217,7 +215,7 @@ public final class NodeConnectorFixture {
 	/** @return the connector as the job message has it, without a proxy and without a value of a protected item */
 	public ConnectorData data() {
 		return new ConnectorData(config, steps, publicValues, acceptedAddresses, (int) limits.timeout().toSeconds(),
-				limits.tlsCertificateCheck(), null, ofTheConnector, Map.of());
+				limits.tlsCertificateCheck(), null, ofTheConnector, refusalRules, Map.of());
 	}
 
 }

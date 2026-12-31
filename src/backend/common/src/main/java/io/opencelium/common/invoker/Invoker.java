@@ -16,12 +16,8 @@ public record Invoker(int formatVersion, String name, String description, String
 		tags = ModelSupport.copyOf(tags);
 		config = ModelSupport.copyOf(config);
 		authentication = ModelSupport.copyOf(authentication);
+		tooManyRequests = ModelSupport.copyOf(tooManyRequests);
 		operations = ModelSupport.copyOf(operations);
-	}
-
-	public Invoker(int formatVersion, String name, String description, String hint, String license, List<String> tags,
-			List<ConfigItem> config, List<Operation> authentication, String test, List<Operation> operations) {
-		this(formatVersion, name, description, hint, license, tags, config, authentication, null, test, operations);
 	}
 
 }

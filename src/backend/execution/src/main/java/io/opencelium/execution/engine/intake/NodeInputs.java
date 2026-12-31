@@ -45,7 +45,8 @@ final class NodeInputs {
 		});
 		message.connectors()
 			.forEach((key, connector) -> connectors.put(key, new SharedConnector(connector.config(),
-					connector.authentication(), connector.publicValues(), connector.acceptedAddresses())));
+					connector.authentication(), connector.publicValues(), connector.acceptedAddresses(),
+					connector.refusalRules())));
 	}
 
 	PathLimits pathLimits() {

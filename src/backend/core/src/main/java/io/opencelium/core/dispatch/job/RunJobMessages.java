@@ -84,7 +84,8 @@ class RunJobMessages {
 			throw notReadable;
 		}
 		return new ConnectorData(data.config(), data.authentication(), data.publicValues(), data.acceptedAddresses(),
-				data.timeoutSeconds(), data.tlsCertificateCheck(), proxy, data.limits(), ciphertexts);
+				data.timeoutSeconds(), data.tlsCertificateCheck(), proxy, data.limits(), data.refusalRules(),
+				ciphertexts);
 	}
 
 	private static GlobalVariableData withCiphertext(String run, String name, RunGlobalVariable.Usable variable,

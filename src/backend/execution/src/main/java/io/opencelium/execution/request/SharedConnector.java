@@ -38,10 +38,18 @@ public final class SharedConnector {
 
 	private final Set<String> acceptedAddresses;
 
+	private final List<RefusalRule> refusalRules;
+
 	private Map<String, RequestAddress> addressesOfTheSteps;
 
 	public SharedConnector(List<ConfigItem> config, List<Operation> authentication, Map<String, String> publicValues,
 			Set<String> acceptedAddresses) {
+		this(config, authentication, publicValues, acceptedAddresses, List.of());
+	}
+
+	public SharedConnector(List<ConfigItem> config, List<Operation> authentication, Map<String, String> publicValues,
+			Set<String> acceptedAddresses, List<RefusalRule> refusalRules) {
+		this.refusalRules = List.copyOf(refusalRules);
 		this.config = List.copyOf(config);
 		this.authentication = List.copyOf(authentication);
 		// Not Map.copyOf and Set.copyOf: a person can choose many names and addresses with 1 hash code, and only a
@@ -62,11 +70,6 @@ public final class SharedConnector {
 		}
 	}
 
-	public SharedConnector(List<ConfigItem> config, List<Operation> authentication, Map<String, String> publicValues,
-			Set<String> acceptedAddresses, List<RefusalRule> refusalRules) {
-		throw new UnsupportedOperationException();
-	}
-
 	public List<ConfigItem> config() {
 		return config;
 	}
@@ -81,6 +84,10 @@ public final class SharedConnector {
 
 	public Set<String> acceptedAddresses() {
 		return acceptedAddresses;
+	}
+
+	public List<RefusalRule> refusalRules() {
+		return refusalRules;
 	}
 
 	public Set<String> itemNames() {

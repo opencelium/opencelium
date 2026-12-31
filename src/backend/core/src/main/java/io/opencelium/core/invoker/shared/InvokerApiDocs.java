@@ -13,7 +13,8 @@ public final class InvokerApiDocs {
 	}
 
 	@Schema(name = "InvokerForm", description = "The JSON form of an invoker: its name, description, hint, license,"
-			+ " tags, config items, authentication steps and operations, in the field names of the invoker format.",
+			+ " tags, config items, authentication steps, refusal rules (tooManyRequests) and operations, in the field"
+			+ " names of the invoker format.",
 			additionalProperties = Schema.AdditionalPropertiesValue.TRUE)
 	public record InvokerForm() {
 
