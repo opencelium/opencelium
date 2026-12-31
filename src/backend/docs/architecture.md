@@ -76,7 +76,7 @@ Dependencies point only down. No module depends on `core` or on `worker`. A bloc
 | `common` | Library (plain jar) | The shared vocabulary: the workflow model (the nodes of a workflow and their order) and the invoker and connector descriptors. Also the access-control model (access levels, ACL entries) and the DTOs that core and the workers exchange (execution requests and results). The module has almost no framework dependencies, on purpose. See [3.2](#32-level-2-common). |
 | `execution` | Library (plain jar) | The workflow execution engine. Its flow walks through the order of a workflow on virtual threads (decision 72). The module is not an application. Its beans are under `io.opencelium.execution`. The application that embeds the engine scans this package. See [3.3](#33-level-2-execution). |
 | `core` | Spring Boot application, `oc-app.jar`, port 9090 | The management application. Only core uses MongoDB: with one static connection in `self-host` mode, and through the tenant catalog in `cloud` mode (decision 11). See [3.4](#34-level-2-core). |
-| `worker` | Spring Boot application, `oc-worker.jar`, no HTTP port | An engine host, fully isolated. The worker has no MongoDB access. Its data directory holds only the working file with its open runs, its key pairs, the public key of core and the last number of its heartbeat (decisions 74, 77). The only purpose of the worker is to add execution capacity. See [3.5](#35-level-2-worker). |
+| `worker` | Spring Boot application, `oc-worker.jar`, no HTTP port | An engine host, fully isolated. The worker has no MongoDB access. Its data directory holds only the working file with its open runs, its key pairs, the public key of core, the last number of its heartbeat and the stop of an admin (decisions 74, 77). The worker has 2 processes: the supervisor and the worker process (decision 88). The only purpose of the worker is to add execution capacity. See [3.5](#35-level-2-worker). |
 
 Level 2 shows the blocks of each module and the package of each block. The 4 modules are fixed. A new feature becomes a package in one of them. It does not make a new module and does not change the dependency direction.
 
@@ -284,6 +284,8 @@ The dispatch goes through a **transport SPI** with plug-in implementations: `loc
 A new requirement extends this vocabulary. It does not open a second channel next to the transport.
 
 **Messages from core to the engine.** Core sends 6 kinds of messages: the public key of core after the add of a worker, the job message of a run, the answer to the question of a worker, the stop of a run, the confirmation of the end of a run, and the heartbeat of core (decisions 73, 74, 77). A worker asks core 1 question before it starts or continues a run (decision 73). During a run, the engine asks core for nothing.
+
+**Messages from core to the supervisor of a worker.** Core also sends the commands of an admin: start, stop and restart ([workers-control spec](specs/workers-control/spec.md)).
 
 ### 6.3 Tenancy
 
@@ -649,6 +651,7 @@ Each record has its own file in the folder [`decisions/`](decisions/) and a row 
 | 85 | [Core refuses each request of a locked or deleted OpenCelium user](decisions/085-refuse-request-locked-deleted-user.md) |
 | 86 | [1 building block of `execution` holds the AMQP connection, with the Java client of RabbitMQ](decisions/086-amqp-connection-execution-java-client.md) |
 | 87 | [A worker encrypts each event of a run with the key of the run](decisions/087-worker-encrypts-event-key-run.md) |
+| 88 | [A worker has 2 processes: the supervisor stays on and controls the worker process](decisions/088-worker-2-processes-supervisor.md) |
 
 ### Open decisions
 

@@ -4,12 +4,12 @@
 As an admin, I want the workers to execute the runs, so that my installation can execute more runs at the same time.
 
 ## Context
-1 process has a limited number of places, so a large installation needs more processes. Sections 3.4, 5, 6.2 and 6.5 of the architecture document apply, and sections 2, 3, 10, 14, 16 and 17 of the [engine document](../../execution-engine-arch.md).
+1 process has limited places, so a large installation needs more processes. Sections 3.4, 5, 6.2 and 6.5 of the architecture document apply, and sections 2, 3, 10, 14, 16 and 17 of the [engine document](../../execution-engine-arch.md).
 
 ## Scope
 With a broker connection in the settings, each new run goes to 1 worker, and core executes no run itself. Without this setting, core executes the runs.
 
-A run on a worker has the same nodes, states, errors and limits as a run in core. In the self-host mode, a worker also runs the scripts in QuickJS.
+A run on a worker has the same nodes, states, errors and limits as in core. In the self-host mode, a worker also runs scripts in QuickJS.
 
 **The choice of the worker.** At the turn of a run, core selects a worker with these properties:
 
@@ -59,7 +59,7 @@ All messages between core and a worker have 1 format number. The admin can upgra
 
 If the worker is `not-reachable` for 5 minutes, the run shows `stopped` ([workflows-run-restart spec](../workflows-run-restart/spec.md)). `errors` then has `worker-not-reachable`. The message tells that the worker possibly sent more requests.
 
-**A worker that does not answer.** Core also sends a heartbeat, which answers the heartbeats of the worker. The rules of the workflows-run-restart spec for a downtime apply. For core, the downtime starts at the last heartbeat that it got. For the worker, it starts when it sent the last heartbeat that core answered. Thus the worker is always earlier.
+**A worker that does not answer.** Core answers each heartbeat of a worker with its own. The workflows-run-restart spec gives the rules for a downtime. For core, the downtime starts at the last heartbeat that it got. For the worker, it starts when it sent the last heartbeat that core answered. Thus the worker is always earlier. The [workers-control spec](../workers-control/spec.md) gives the times with a supervisor.
 
 - If the worker is `not-reachable`, `workerReachable` in the run record is `false`. The run keeps its state.
 - After `runs.max-downtime-hours`, core fails the run with `downtime-too-long`. The worker ends its runs 5 minutes earlier with the same code.

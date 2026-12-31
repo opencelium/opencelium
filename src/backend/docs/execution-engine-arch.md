@@ -740,7 +740,7 @@ The authentication steps go out again after each restart, because the working fi
 
 A planned stop of the application waits for the open requests for a short time. After the start, each run continues.
 
-**A worker that does not answer.** Each worker sends a heartbeat to core, and core answers with its own heartbeat. After a short time without a heartbeat, the run record shows that the worker is not reachable. After the longest downtime, core shows the run as `failed`. The worker counts the time from its last heartbeat that core answered. It ends its runs a short time before core does, and it does not continue them later ([workers-runs spec](specs/workers-runs/spec.md)). After a restart, a worker asks core before it continues a run.
+**A worker that does not answer.** The supervisor of each worker sends a heartbeat to core (decision 88), and core answers with its own heartbeat. After a short time without a heartbeat, or without an `online` worker process, the run record shows that the worker is not reachable. After the longest downtime, core shows the run as `failed`. The worker process counts the time from the last heartbeat that named it as `online` and whose answer came to it. It ends its runs a short time before core does, and it does not continue them later ([workers-control spec](specs/workers-control/spec.md)). After a restart, a worker asks core before it continues a run.
 
 ## 15. The global variables in a run
 

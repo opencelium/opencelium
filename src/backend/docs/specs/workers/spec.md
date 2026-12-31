@@ -20,7 +20,7 @@ A worker gets only its broker connection. It announces itself through RabbitMQ, 
 |---|---|
 | `new` | The worker sends its heartbeat, and no admin added it. |
 | `online` | An admin added the worker, and it keeps the public key of this core. Its last heartbeat came 30 seconds ago or less. |
-| `not-reachable` | An admin added the worker, and it is not `online`. |
+| `not-reachable` | An admin added the worker, and it is not `online`. The [workers-control spec](../workers-control/spec.md) gives more states. |
 
 - **Add.** The admin adds a worker 1 time. The worker stays in the list after a restart of the worker or of core.
 - **Remove.** The admin can remove each worker. If a removed worker still sends its heartbeat, it shows `new` again.
