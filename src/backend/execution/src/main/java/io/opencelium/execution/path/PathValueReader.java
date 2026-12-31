@@ -39,6 +39,10 @@ final class PathValueReader {
 		return inTheLimits(() -> read(body, memory, document -> textIn(document, path)));
 	}
 
+	ElementTexts elementTexts(InvokerPath path, KeptBody body, Portion memory) {
+		throw new UnsupportedOperationException();
+	}
+
 	PathValue jsonTextIn(Object json, InvokerPath path) {
 		return inTheLimits(() -> {
 			// The writer counts characters, and the reader of the body then counts the bytes.

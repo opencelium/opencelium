@@ -27,4 +27,4 @@ When a task is done, its PR replaces the task with its done stub.
   5. Run 1 names `element` 1, run 2 sends 3 tickets, and run 3 sends 2. The save gives `split-source-list`.
 - **Size:** approximately 600 lines. Without the save, the values or the fill, a person cannot see the function.
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work

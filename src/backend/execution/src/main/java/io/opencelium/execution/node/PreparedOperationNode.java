@@ -18,6 +18,11 @@ record PreparedOperationNode(String alias, String path, NodeFields fields, NodeC
 		return fields.references();
 	}
 
+	@Override
+	public List<WorkflowReference> elementReferences() {
+		throw new UnsupportedOperationException();
+	}
+
 	/** Without the fields and the connector, which can hold a credential: a log line can show the text of a record. */
 	@Override
 	public String toString() {

@@ -17,4 +17,10 @@ public sealed interface PreparedNode extends NodePreparationResult
 	 */
 	List<WorkflowReference> references();
 
+	/**
+	 * The run keeps a value for each element of their source list. The list also has {@code failed} of each node whose
+	 * rounds or requests are the source list, because this value tells which of them give no element.
+	 */
+	List<WorkflowReference> elementReferences();
+
 }

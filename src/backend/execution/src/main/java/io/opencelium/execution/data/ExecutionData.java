@@ -163,6 +163,14 @@ public final class ExecutionData implements AutoCloseable {
 		return question -> answerOf(reader, ownRounds, question);
 	}
 
+	/**
+	 * 1 view for each element of the source list, in its order, without the elements of a round or of a request that gives
+	 * none. Empty when the source list has no value: {@link #viewOf} then gives the reason for each element reference.
+	 */
+	public Optional<List<RunValues>> elementsOf(String reader, List<Integer> rounds) {
+		throw new UnsupportedOperationException();
+	}
+
 	/** Only for tests: a text can be a credential. */
 	Set<String> keptValues() {
 		return values.texts();

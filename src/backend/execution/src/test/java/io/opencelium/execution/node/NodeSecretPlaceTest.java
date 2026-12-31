@@ -8,8 +8,10 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
 import io.opencelium.execution.testsupport.fixture.RunFixture;
@@ -22,7 +24,10 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.getOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.postWith;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.withOrder;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.withSecretVariable;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.withSplit;
+import static io.opencelium.execution.testsupport.fixture.SplitFixture.inPartsOf;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -133,6 +138,29 @@ class NodeSecretPlaceTest {
 				arguments("a text body", "/request/body", null, withBody("text/plain", "\"hidden4711 {#global.token}\"")),
 				arguments("a body whose format only the run gives", "/request/body/key", null,
 						withBody("{#getTicket_1.rs.header.$.Content-Type}", "{ \"key\": \"{#global.token}\" }")));
+	}
+
+	/** The preparation must look into the description of 1 element as into another array, or a node could send a secret. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			{ "id": "ID", "key": "{#global.token}" }                                         | /key          |
+			"hidden4711 ID {#global.token}"                                                  | ``            |
+			{ "id": "ID", "notes": [ 7, "{#global.token}" ] }                                | /notes/1      |
+			{ "id": "ID", "key": { "$oc_expr": "concat('hidden4711', {#global.token})" } }   | /key/$oc_expr | 21
+			{ "$oc_expr": "concat('hidden4711', {#global.token}, ID)" }                      | /$oc_expr     | 21
+			""")
+	void prepareGivesSecretPlaceWhenTheSecretIsInTheElementFormOfADividedList(String entry, String path,
+			Integer position) {
+		String body = "{ \"tickets\": [ " + entry.replace("ID", "{#getTickets_1.rs.body.$.result[*].id}") + " ] }";
+
+		assertSecretPlace("/request/body/tickets/0" + path, position,
+				withTheElementForm(node(ALIAS, withBody("application/json", body))));
+		assertSecretPlace("/request/body/tickets/0" + path, position,
+				withTheElementForm(anOperationNode("{url}/tickets", "\"request\": { \"body\": " + body + " }")));
+	}
+
+	private static NodeInput withTheElementForm(NodeInput node) {
+		return withOrder(withSplit(node, inPartsOf(100)), List.of(new Step("getTickets_1"), new Step(ALIAS)));
 	}
 
 	/** The connector accepts the address of the secret too. A placeholder of an item is next to the secret in 3 places. */

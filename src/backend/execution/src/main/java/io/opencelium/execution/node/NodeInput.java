@@ -8,11 +8,20 @@ import org.jspecify.annotations.Nullable;
 
 import io.opencelium.execution.ocel.CalculationLimits;
 import io.opencelium.execution.path.PathLimits;
+import io.opencelium.execution.reference.SourceLists;
 
 public record NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits,
 		CalculationLimits calculationLimits, int maxPages, Map<String, Set<String>> secretVariables,
 		@Nullable NodeConnector connector, @Nullable Duration timeLimit, @Nullable NodeRetry retry,
-		@Nullable NodeSplit split) {
+		@Nullable NodeSplit split, @Nullable SourceLists sourceLists) {
+
+	public NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits,
+			CalculationLimits calculationLimits, int maxPages, Map<String, Set<String>> secretVariables,
+			@Nullable NodeConnector connector, @Nullable Duration timeLimit, @Nullable NodeRetry retry,
+			@Nullable NodeSplit split) {
+		this(alias, path, node, limits, calculationLimits, maxPages, secretVariables, connector, timeLimit, retry, split,
+				null);
+	}
 
 	public NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits,
 			CalculationLimits calculationLimits, int maxPages, Map<String, Set<String>> secretVariables,

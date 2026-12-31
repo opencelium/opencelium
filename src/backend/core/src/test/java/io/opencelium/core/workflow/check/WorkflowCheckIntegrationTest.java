@@ -357,6 +357,49 @@ class WorkflowCheckIntegrationTest {
 	}
 
 	@Test
+	void makeKeepsTheDescriptionOf1ElementWhenItsReferencesHave1SourceList() {
+		String sessionJwt = sessionJwtOfAMember();
+		String workflow = WorkflowFixture.withNode("createTickets_1", aRequestWithTheElement("""
+				{ "id": "{#webhook.body.$.tickets[*].id}", "title": "{#webhook.body.$.tickets[*].title?}" }""")).toString();
+
+		MvcTestResult make = WorkflowRequests.make(mvc, sessionJwt, workflow);
+
+		assertThat(make).as("the make").hasStatus(HttpStatus.CREATED);
+		MvcTestResult read = WorkflowRequests.read(mvc, sessionJwt, WorkflowRequests.keyOf(make));
+		assertThat(read).bodyJson().extractingPath("$.draft.nodes.createTickets_1.request.body.tickets")
+			.isEqualTo(List.of(Map.of("id", "{#webhook.body.$.tickets[*].id}", "title",
+					"{#webhook.body.$.tickets[*].title?}")));
+		assertThat(errorsOf(WorkflowRequests.check(mvc, sessionJwt, workflow))).as("the errors of the check").isEmpty();
+	}
+
+	@Test
+	void makeGivesStatus400WithTheErrorOfEachNodeAndKeepsNothingWhenAnElementFormHasNoOr2SourceLists() {
+		String sessionJwt = sessionJwtOfAMember();
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("createTickets_1", aRequestWithTheElement("""
+				{ "id": "{#webhook.body.$.tickets[*].id}", "title": "{#webhook.body.$.users[*].title}" }"""));
+		nodes.put("createTickets_2", aRequestWithTheElement("{ \"id\": \"{#webhook.body.$.id}\" }"));
+		nodes.put("createTickets_3", aRequestWithTheSplitAt("$.other"));
+		String workflow = WorkflowFixture.withNodes(nodes).toString();
+		Map<String, Long> before = documentsOfEachCollection();
+
+		MvcTestResult make = WorkflowRequests.make(mvc, sessionJwt, workflow);
+
+		LoginRequests.assertProblem(make, HttpStatus.BAD_REQUEST, "invalid-workflow");
+		assertThat(errorsOf(make)).extracting(FINDING)
+			.containsExactlyInAnyOrder(
+					tuple("createTickets_1", "/draft/nodes/createTickets_1/split/list", "split-source-list"),
+					tuple("createTickets_2", "/draft/nodes/createTickets_2/split/list", "split-source-list"),
+					tuple("createTickets_3", "/draft/nodes/createTickets_3/split/list", "split-list-place"));
+		assertThat(errorsOf(make)).extracting(error -> (String) error.get("message"))
+			.as("the messages")
+			.allSatisfy(message -> assertThat(message).isNotBlank());
+		assertThat(errorsOf(WorkflowRequests.check(mvc, sessionJwt, workflow))).as("the errors of the check")
+			.isEqualTo(errorsOf(make));
+		assertThat(documentsOfEachCollection()).as("the documents of each collection").isEqualTo(before);
+	}
+
+	@Test
 	void makeKeepsTheWorkflowWhenALaterNodeSelectsTheRequestsOfADividedNode() {
 		String sessionJwt = sessionJwtOfAMember();
 		String workflow = withAReaderOfADividedNode("{#createTickets_1[*].rs.body.$.id}",
@@ -402,6 +445,11 @@ class WorkflowCheckIntegrationTest {
 	private static String aRequestWithTheSplitAt(String list) {
 		return aRequestWith("POST", "\"split\": { \"list\": \"" + list + "\", \"maxItems\": 100 }, "
 				+ "\"request\": { \"body\": { \"tickets\": \"{#webhook.body.$.tickets}\" } }");
+	}
+
+	private static String aRequestWithTheElement(String entry) {
+		return aRequestWith("POST", "\"split\": { \"list\": \"$.tickets\", \"maxItems\": 100 }, "
+				+ "\"request\": { \"body\": { \"tickets\": [ " + entry + " ] } }");
 	}
 
 	/** The make is a save, so the test compares its response with the response of the check endpoint. */

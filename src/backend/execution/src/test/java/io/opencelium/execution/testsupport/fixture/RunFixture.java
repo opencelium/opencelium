@@ -17,6 +17,7 @@ import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.data.NodeRequest;
 import io.opencelium.execution.data.RunStart;
+import io.opencelium.execution.ocel.RunValues;
 import io.opencelium.execution.ocel.ValueAnswer;
 import io.opencelium.execution.ocel.ValueQuestion.ItemValue;
 import io.opencelium.execution.ocel.ValueQuestion.ReferenceValue;
@@ -311,6 +312,10 @@ public final class RunFixture {
 	 */
 	public ValueAnswer ask(String reader, List<Integer> rounds, String reference) {
 		return data.viewOf(reader, rounds).answer(new ReferenceValue(read(reference)));
+	}
+
+	public Optional<List<RunValues>> elementsOf(String reader, List<Integer> rounds) {
+		return data.elementsOf(reader, rounds);
 	}
 
 	/**

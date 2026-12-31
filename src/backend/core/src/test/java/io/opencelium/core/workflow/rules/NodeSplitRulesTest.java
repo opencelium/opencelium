@@ -212,12 +212,11 @@ class NodeSplitRulesTest {
 		assertThat(errorsOf(aNodeWithTheFormat(contentType, header))).isEmpty();
 	}
 
-	/// Without this error, the external system would get the description of 1 element and not the list.
+	/// An array with 1 entry describes each element of the list.
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "[]", "[ { \"id\": \"{#webhook.body.$.tickets[*].id}\" } ]",
-			"[ \"{#webhook.body.$.tickets[*]}\" ]", "[ 1, 2 ]",
+	@ValueSource(strings = { "[]", "[ 1, 2 ]",
 			"[ \"{#webhook.body.$.tickets}\", \"{#webhook.body.$.tickets}\" ]" })
-	void examineGivesSplitElementFormWhenAnArrayIsAtTheList(String array) {
+	void examineGivesSplitElementFormWhenAnArrayAtTheListDoesNotHaveExactly1Entry(String array) {
 		assertThat(errorsOf(aNode("request", CORRECT, "{ \"tickets\": " + array + " }")))
 			.containsExactly(new Found(ALIAS, FIELD + "/list", "split-element-form"));
 	}

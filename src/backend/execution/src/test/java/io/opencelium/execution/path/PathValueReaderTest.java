@@ -12,12 +12,14 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import io.opencelium.execution.testsupport.fixture.ResponseFixture;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -30,6 +32,13 @@ class PathValueReaderTest {
 	private static final long LIMIT = 1_000;
 
 	private static final long MB = 1024L * 1024;
+
+	private static final String TICKETS = """
+			{ "team": "blue", "main": "b", "result": [
+			  { "id": 1, "title": "Router", "state": "open", "team": "blue", "owner": { "name": "Ann" },
+			    "tags": [ { "id": "a" }, { "id": "b" } ] },
+			  { "id": 2, "state": "new", "team": "red", "owner": null, "tags": [] },
+			  { "id": 3, "title": "Printer", "state": "open", "team": "blue" } ] }""";
 
 	/**
 	 * The memory grows above the limit only after the start of the first part of the evaluation, which makes the object of
@@ -71,6 +80,89 @@ class PathValueReaderTest {
 
 	static Stream<Arguments> readsOfALongText() {
 		return Stream.concat(readsOfALongText("1 byte", "x"), readsOfALongText("2 bytes", "\u0416"));
+	}
+
+	/** The values have the order of the elements, and an element without a value keeps its place. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			$.result[*].id                         | 1, 2, 3
+			$.result[*].title                      | "Router", NoPlace, "Printer"
+			$.result[*].owner                      | {"name":"Ann"}, null, NoPlace
+			$.result[*].owner.name                 | "Ann", NoPlace, NoPlace
+			$.result[*].tags                       | [{"id":"a"},{"id":"b"}], [], NoPlace
+			$.result[*].tags[*].id                 | ["a","b"], [], []
+			$.result[*].tags[0].id                 | "a", NoPlace, NoPlace
+			$.result[?(@.state == 'open')].id      | 1, 3
+			$.result[?(@.state == 'new')].title    | NoPlace
+			$.result[?(@.state == 'closed')].id    | ``
+			$.result[0:2].title                    | "Router", NoPlace
+			$.result[-2:].id                       | 2, 3
+			$['result'][*]['id']                   | 1, 2, 3
+			$.unknown[*].id                        | ``
+			""")
+	void elementTextsGivesTheValueOrNoPlaceForEachElementWhenThePathHasASourceList(String path, String expected) {
+		assertEquals(expected, textsOf(elementTexts(path, ResponseFixture.json(TICKETS))));
+	}
+
+	/** An evaluation of the path in 1 element alone would search the name in the element. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			$.result[?(@.team == $.team)].id       | 1, 3
+			$.result[*].tags[?(@.id == $.main)].id | ["b"], [], []
+			""")
+	void elementTextsReadsTheFullBodyWhenAFilterHasTheRoot(String path, String expected) {
+		assertEquals(expected, textsOf(elementTexts(path, ResponseFixture.json(TICKETS))));
+	}
+
+	@Test
+	void elementTextsKeepsNullAndEachDigitWhenTheBodyIsTheSourceList() {
+		String body = "[ { \"price\": 1.10 }, { \"price\": 12345678901234567890123 }, { \"price\": null }, 7 ]";
+
+		assertEquals("1.10, 12345678901234567890123, null, NoPlace",
+				textsOf(elementTexts("$[*].price", ResponseFixture.json(body))));
+		assertEquals("{\"price\":1.10}, {\"price\":12345678901234567890123}, {\"price\":null}, 7",
+				textsOf(elementTexts("$[*]", ResponseFixture.json(body))));
+	}
+
+	@Test
+	void elementTextsGivesNotReadableWhenTheBodyIsNoJson() {
+		assertEquals(new ElementTexts.NotReadable(),
+				elementTexts("$.result[*].id", ResponseFixture.ofType("text/plain", "Router")));
+	}
+
+	@Test
+	void elementTextsNamesTheLimitOfTheResponseWhenTheBodyIsTooLarge() {
+		String body = "{ \"result\": [ { \"id\": \"" + "x".repeat((int) LIMIT) + "\" } ] }";
+
+		assertEquals(new ElementTexts.AboveLimit(ExceededLimit.RESPONSE_SIZE),
+				elementTexts("$.result[*].id", ResponseFixture.json(body)));
+	}
+
+	@Test
+	void elementTextsNamesTheMemoryLimitWhenTheEvaluationNeedsMoreMemory() {
+		AtomicInteger looks = new AtomicInteger();
+
+		ElementTexts answer = elementTexts("$.result[*].id", ResponseFixture.json(TICKETS),
+				() -> looks.getAndIncrement() == 0 ? 0 : LIMIT + 1);
+
+		assertEquals(new ElementTexts.AboveLimit(ExceededLimit.MEMORY), answer);
+	}
+
+	private static ElementTexts elementTexts(String path, ReceivedResponse response) {
+		return elementTexts(path, response, () -> 0);
+	}
+
+	private static ElementTexts elementTexts(String path, ReceivedResponse response, LongSupplier allocatedBytes) {
+		KeptBody body = new KeptBody(reader -> reader.bodyOf(response), new MemoryBudget(MB).sharedValue());
+		return new PathValueReader(LIMIT, new EvaluationGuard(TimeLimit.none(), LIMIT, allocatedBytes))
+			.elementTexts(new InvokerPath(PathSource.BODY, path), body, null);
+	}
+
+	private static String textsOf(ElementTexts texts) {
+		return assertInstanceOf(ElementTexts.OfEachElement.class, texts).values()
+			.stream()
+			.map(value -> value instanceof PathValue.JsonText(String text) ? text : value.getClass().getSimpleName())
+			.collect(Collectors.joining(", "));
 	}
 
 	private static Stream<Arguments> readsOfALongText(String size, String character) {

@@ -17,6 +17,11 @@ record OpenRequestNode(String alias, String path, NodeFields fields, RequestLimi
 		return fields.references();
 	}
 
+	@Override
+	public List<WorkflowReference> elementReferences() {
+		throw new UnsupportedOperationException();
+	}
+
 	/** Without the fields, which can hold a credential: a log line can show the text of a record. */
 	@Override
 	public String toString() {

@@ -16,8 +16,9 @@ import io.opencelium.execution.reference.WorkflowReference;
  * text of {@code publicValues} gets no secret mark, so it must be the one of a public item.
  */
 public record RunStart(PathLimits limits, List<OrderEntry> order, Map<String, List<WorkflowReference>> references,
-		Optional<WebhookRequest> webhook, Map<String, ?> globalVariables,
-		Map<String, Supplier<String>> secretVariables, Map<String, Map<String, String>> publicValues) {
+		Map<String, List<WorkflowReference>> elementReferences, Optional<WebhookRequest> webhook,
+		Map<String, ?> globalVariables, Map<String, Supplier<String>> secretVariables,
+		Map<String, Map<String, String>> publicValues) {
 
 	public RunStart {
 		Objects.requireNonNull(limits, "limits");
@@ -30,6 +31,12 @@ public record RunStart(PathLimits limits, List<OrderEntry> order, Map<String, Li
 		if (!Collections.disjoint(globalVariables.keySet(), secretVariables.keySet())) {
 			throw new IllegalArgumentException("A global variable is secret or not secret, but 1 name is in the 2 maps.");
 		}
+	}
+
+	public RunStart(PathLimits limits, List<OrderEntry> order, Map<String, List<WorkflowReference>> references,
+			Optional<WebhookRequest> webhook, Map<String, ?> globalVariables,
+			Map<String, Supplier<String>> secretVariables, Map<String, Map<String, String>> publicValues) {
+		this(limits, order, references, Map.of(), webhook, globalVariables, secretVariables, publicValues);
 	}
 
 	/** Without the values, which can be credentials: a log line can show the text of a record. */

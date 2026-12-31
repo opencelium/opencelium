@@ -79,6 +79,11 @@ public final class NodeAction {
 		return NodeFill.of(node, round, values, calculation, scripts);
 	}
 
+	public NodeFillResult fill(PreparedNode node, List<Integer> round, RunValues values, ElementValues elements,
+			Optional<ScriptRunner> scripts) {
+		throw new UnsupportedOperationException();
+	}
+
 	/**
 	 * A {@link CancellationException} never comes from the stop of the run, and the request can have gone out before
 	 * it. So the caller must not treat the node as not sent.
