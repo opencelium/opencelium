@@ -77,12 +77,17 @@ public final class RequestMessages {
 
 	/** Never names the host, for the reason of {@link #ofStepOfANode}. */
 	public static String ofARefusedStepOfANode(SentRequest step) {
-		throw new UnsupportedOperationException();
+		return ofTooManyRequests(nameOf(step), step.statusCode());
 	}
 
 	/** Never names the host, for the reason of {@link #ofRequestNode}. */
 	public static String ofARefusedOperationNode(String alias, Integer statusCode) {
-		throw new UnsupportedOperationException();
+		return ofTooManyRequests(ofTheNode(alias), statusCode);
+	}
+
+	private static String ofTooManyRequests(String name, Integer statusCode) {
+		return cut("The request " + name + " got the status code " + statusCode
+				+ ", because the external system gets too many requests. Examine the field limits of the connector.");
 	}
 
 	/** Names no connector, because a request node has none. */

@@ -306,17 +306,17 @@ class FlowTurnTest {
 			ofTheFirstNode.add(turn.take());
 			turn.take();
 			firstRequest.run();
-			turn.requestEnded();
+			turn.requestEnded(null);
 			ofTheFirstNode.add(turn.take());
 			turn.take();
-			turn.requestEnded();
+			turn.requestEnded(null);
 			return new NodeOutcome.Done(200);
 		});
 		addANode("notify_1", TICKETS, turn -> {
 			ofTheSecondNode.add(turn.take());
 			turn.take();
 			between.run();
-			turn.requestEnded();
+			turn.requestEnded(null);
 			return new NodeOutcome.Done(200);
 		});
 		StopPoint condition = flow.conditions().hold("if_1", () -> new ConditionOutcome.Calculated(true));
@@ -436,7 +436,7 @@ class FlowTurnTest {
 	}
 
 	private void useTheLimits(ConnectorLimits limits) {
-		counts = new ConnectorCounts(now::get);
+		counts = new ConnectorCounts(now::get, InstantSource.system());
 		flow.withTurns(alias -> Optional.ofNullable(connectors.get(alias))
 			.map(connector -> counts.of(ACME, connector).nextRequest(limits)));
 	}
@@ -453,7 +453,7 @@ class FlowTurnTest {
 	}
 
 	private void sendARequestOfAnotherRun() {
-		anOpenRequestOfAnotherRun().ended();
+		anOpenRequestOfAnotherRun().ended(null);
 	}
 
 	/// The other nodes are `getCI_1` with another connector and the `request` node `getStatus_1`.
@@ -485,7 +485,7 @@ class FlowTurnTest {
 			return new NodeOutcome.Stopped(null);
 		}
 		whileTheRequestIsOpen.run();
-		turn.requestEnded();
+		turn.requestEnded(null);
 		return new NodeOutcome.Done(200);
 	}
 

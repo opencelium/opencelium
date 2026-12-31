@@ -13,8 +13,7 @@ public interface RequestTurn {
 	/// call.
 	Taken take();
 
-	void requestEnded();
-
+	/// After a `refusal`, no request of the connector goes out until the end of a wait.
 	void requestEnded(@Nullable TooManyRequests refusal);
 
 	/// For a request that did not go out. Also permitted without a turn.

@@ -49,12 +49,7 @@ public final class AuthenticationRun {
 		}
 
 		@Override
-		public void requestEnded() {
-		}
-
-		@Override
 		public void requestEnded(@Nullable TooManyRequests refusal) {
-			throw new UnsupportedOperationException();
 		}
 
 		@Override
@@ -175,7 +170,7 @@ public final class AuthenticationRun {
 		boolean afterAnotherOne = repeat || sentSteps.sent().stream().anyMatch(AuthenticationRun::wentOut);
 		return switch (sentSteps) {
 			case StepsResult.Failed failed -> new Round<>(failed.sent(),
-					new RunEnd.FailedStep<>(failed.sent().getLast()), failed.keptValueRefused());
+					new RunEnd.FailedStep<>(failed.sent().getLast(), failed.refused()), failed.keptValueRefused());
 			case StepsResult.Refused refused -> {
 				// A kept value can be the incorrect one, and it would stop each request until its lifetime ends. The
 				// values of an earlier step are already kept when the node left the kept values after it.
@@ -192,9 +187,12 @@ public final class AuthenticationRun {
 				}
 				// Outside the call to the kept values, where another send can wait: this response can take long.
 				LastRequest.Result<R> result = sendLast(last, done.stepValues(), used, steps.turn);
-				yield new Round<>(done.sent(), new RunEnd.Last<>(result.value(), afterAnotherOne),
-						result.answer() == LastRequest.Answer.UNAUTHORIZED
-								&& steps.namesAKeptValue(null, done.stepValues()));
+				boolean keptValueRefused = result.answer() == LastRequest.Answer.UNAUTHORIZED
+						&& steps.namesAKeptValue(null, done.stepValues());
+				if (result.answer() != LastRequest.Answer.NOT_SENT) {
+					steps.endTheRequest(keptValueRefused, result.refusal());
+				}
+				yield new Round<>(done.sent(), new RunEnd.Last<>(result.value(), afterAnotherOne), keptValueRefused);
 			}
 			case StepsResult.Next _ -> throw new IllegalStateException("A step remains after the loop.");
 		};
@@ -259,9 +257,6 @@ public final class AuthenticationRun {
 			turn.giveBack();
 			kept.end();
 		}
-		else {
-			turn.requestEnded();
-		}
 		return result;
 	}
 
@@ -320,10 +315,23 @@ public final class AuthenticationRun {
 			return taken;
 		}
 
-		/** {@code false} when the run ends. The first call gets the turn, and the request counts from the second. */
+		/** {@code false} when the run ends. The first call gets the turn, and the request counts from a later one. */
 		boolean takesTheTurnOfTheLastRequest() {
-			return !stop.isSet() && takeATurn() != RequestTurn.Taken.RUN_ENDS
-					&& turn.take() != RequestTurn.Taken.RUN_ENDS;
+			if (stop.isSet() || takeATurn() == RequestTurn.Taken.RUN_ENDS) {
+				return false;
+			}
+			RequestTurn.Taken taken;
+			// The node holds no kept values here, so it can wait for the end of a refusal at once.
+			do {
+				taken = takeATurn();
+			}
+			while (taken == RequestTurn.Taken.NOT_NOW || taken == RequestTurn.Taken.AFTER_A_WAIT);
+			return taken != RequestTurn.Taken.RUN_ENDS;
+		}
+
+		/** A {@code 401} that gets the automatic repeat is no refusal, so the turn does not get it. */
+		void endTheRequest(boolean keptValueRefused, @Nullable TooManyRequests refusal) {
+			turn.requestEnded(keptValueRefused && shared.hasTheRepeatAfterUnauthorized() ? null : refusal);
 		}
 
 		StepsResult send(Map<String, String> valid, KeptValues.Keep keep) {
@@ -333,8 +341,13 @@ public final class AuthenticationRun {
 			RunPlan plan = planWith.apply(values.keySet());
 			for (RunPlan.Planned planned : plan.steps()) {
 				// Directly before the request, which counts from this call.
-				if (stop.isSet() || turn.take() == RequestTurn.Taken.RUN_ENDS) {
+				RequestTurn.Taken taken = stop.isSet() ? RequestTurn.Taken.RUN_ENDS : turn.take();
+				if (taken == RequestTurn.Taken.RUN_ENDS) {
 					return new StepsResult.Stopped(listed(plan, false));
+				}
+				// The next call for a turn waits, and no other node may wait behind it.
+				if (taken == RequestTurn.Taken.NOT_NOW) {
+					return new StepsResult.Next(sent);
 				}
 				switch (requests.attempt(planned.step(), planned.valuePaths(), planned.lifetimePaths(),
 						new StepItemValues(values))) {
@@ -347,15 +360,16 @@ public final class AuthenticationRun {
 						return new StepsResult.Refused(listed(plan, false), planned.stepId(), refused.reason());
 					}
 					case Attempt.Made made -> {
-						turn.requestEnded();
 						RequestOutcome outcome = takeValues(planned, made.outcome(), values, keep);
+						boolean keptValueRefused = LastRequest.Answer.of(outcome.reason(),
+								outcome.statusCode()) == LastRequest.Answer.UNAUTHORIZED
+								&& namesAKeptValue(planned.stepId(), values);
+						TooManyRequests refusal = made.outcome().refusal();
+						endTheRequest(keptValueRefused, refusal);
 						sent.add(requests.sentOf(planned.stepId(), planned.step(), planned.valuePaths(),
 								new Attempt.Made(outcome, made.durationMs())));
 						if (outcome.reason() != null) {
-							boolean keptValueRefused = LastRequest.Answer.of(outcome.reason(),
-									outcome.statusCode()) == LastRequest.Answer.UNAUTHORIZED
-									&& namesAKeptValue(planned.stepId(), values);
-							return new StepsResult.Failed(listed(plan, false), keptValueRefused);
+							return new StepsResult.Failed(listed(plan, false), keptValueRefused, refusal != null);
 						}
 					}
 				}
@@ -429,7 +443,7 @@ public final class AuthenticationRun {
 
 		}
 
-		record Failed(List<SentRequest> sent, boolean keptValueRefused) implements StepsResult {
+		record Failed(List<SentRequest> sent, boolean keptValueRefused, boolean refused) implements StepsResult {
 
 		}
 
@@ -441,7 +455,7 @@ public final class AuthenticationRun {
 
 		}
 
-		/** A step went out, and the next one needs its own turn. */
+		/** The node must leave the kept values, because its next request needs a turn or a wait for it. */
 		record Next(List<SentRequest> sent) implements StepsResult {
 
 		}

@@ -2,6 +2,7 @@ package io.opencelium.execution.engine.intake;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -103,7 +104,8 @@ class RunExecutionTest {
 	private final MovedClock clock = new MovedClock(Instant.parse("2030-01-02T02:00:00Z"));
 
 	private final RunExecution execution = new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS),
-			EVALUATION_THREADS, CalculationFixture.calculation(), new ConnectorCounts());
+			EVALUATION_THREADS, CalculationFixture.calculation(),
+			new ConnectorCounts(System::nanoTime, InstantSource.system()));
 
 	@AfterAll
 	static void stopTheThreads() {

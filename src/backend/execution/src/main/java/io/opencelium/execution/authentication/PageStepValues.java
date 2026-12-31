@@ -30,9 +30,13 @@ public final class PageStepValues {
 
 	/** {@code true} only 1 time for each page or request of a divided list: all its tries share this repeat. */
 	boolean takeTheRepeatAfterUnauthorized() {
-		boolean permitted = !repeatedAfterUnauthorized;
+		boolean permitted = hasTheRepeatAfterUnauthorized();
 		repeatedAfterUnauthorized = true;
 		return permitted;
+	}
+
+	boolean hasTheRepeatAfterUnauthorized() {
+		return !repeatedAfterUnauthorized;
 	}
 
 	public void nextPage() {

@@ -3,6 +3,7 @@ package io.opencelium.execution.engine.intake;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -207,7 +208,7 @@ class RunConnectorsTest {
 
 	@Test
 	void nextRequestOfGivesTheTurnOnlyInTheLimitsOfTheConnectorWhenOneOf2ConnectorsHasThem() {
-		RunConnectors connectors = aRunWith(new ConnectorCounts(nanoTime::get), Map.of("tickets",
+		RunConnectors connectors = aRunWith(new ConnectorCounts(nanoTime::get, InstantSource.system()), Map.of("tickets",
 				aConnector(SYSTEM).withConnectorLimits(ONLY_1).data(), "cmdb", aConnector(SYSTEM).data()));
 
 		assertEquals(ITS_TURN, connectors.nextRequestOf("tickets").takeTheTurn(), "the first request");
@@ -219,7 +220,7 @@ class RunConnectorsTest {
 	/** An owner added the limits between the starts of the 2 runs. */
 	@Test
 	void nextRequestOfCountsTheRequestOfAnotherRunWhenTheOtherRunHasNoLimits() {
-		ConnectorCounts counts = new ConnectorCounts(nanoTime::get);
+		ConnectorCounts counts = new ConnectorCounts(nanoTime::get, InstantSource.system());
 		RunConnectors withoutLimits = aRunWith(counts, Map.of("tickets", aConnector(SYSTEM).data()));
 		RunConnectors withLimits = aRunWith(counts,
 				Map.of("tickets", aConnector(SYSTEM).withConnectorLimits(ONLY_1).data()));
@@ -229,7 +230,7 @@ class RunConnectorsTest {
 		CountedRequest next = withLimits.nextRequestOf("tickets");
 
 		assertEquals(Optional.empty(), next.takeTheTurn(), "during the request of the other run");
-		open.ended();
+		open.ended(null);
 		assertEquals(ITS_TURN, next.takeTheTurn(), "after its end");
 	}
 
@@ -237,11 +238,11 @@ class RunConnectorsTest {
 	@Test
 	void newRunConnectorsRemovesTheCountWhenItsLastRequestWasMoreThan1HourAgo() {
 		TenantId tenant = jobMessageWith(Map.of()).tenant();
-		ConnectorCounts counts = new ConnectorCounts(nanoTime::get);
+		ConnectorCounts counts = new ConnectorCounts(nanoTime::get, InstantSource.system());
 		CountedRequest request = aRunWith(counts, Map.of("cmdb", aConnector(SYSTEM).data())).nextRequestOf("cmdb");
 		request.takeTheTurn();
 		request.wentOut();
-		request.ended();
+		request.ended(null);
 		ConnectorCount count = counts.of(tenant, "cmdb");
 		nanoTime.addAndGet(Duration.ofMinutes(61).toNanos());
 
@@ -261,7 +262,8 @@ class RunConnectorsTest {
 		RunIntake intake = new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), Optional.empty()),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
-						CalculationFixture.calculation(), new ConnectorCounts()),
+						CalculationFixture.calculation(),
+						new ConnectorCounts(System::nanoTime, InstantSource.system())),
 				threads);
 
 		intake.start(core.seal(WorkflowFixture.withOrder(new Step("getTickets_1"), new Step("getCI_1"))
@@ -296,7 +298,7 @@ class RunConnectorsTest {
 	}
 
 	private RunConnectors aRunWith(Map<String, ConnectorData> connectors) {
-		return aRunWith(new ConnectorCounts(), connectors);
+		return aRunWith(new ConnectorCounts(System::nanoTime, InstantSource.system()), connectors);
 	}
 
 	private RunConnectors aRunWith(ConnectorCounts counts, Map<String, ConnectorData> connectors) {

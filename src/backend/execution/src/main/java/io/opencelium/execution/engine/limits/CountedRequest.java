@@ -49,19 +49,15 @@ public final class CountedRequest {
 		}
 	}
 
-	/// The request counts in the pace from the last call. Before that, its turn holds the place.
-	public void wentOut() {
-		count.wentOut(this);
+	/// The request counts in the pace from the last call. Before that, its turn holds the place. `false` during a wait
+	/// after a refusal: then the request does not go out, and it keeps its turn.
+	public boolean wentOut() {
+		return count.wentOut(this);
 	}
 
-	/// Only after a call of {@link #wentOut}.
-	public void ended() {
-		count.ended();
-	}
-
-	/// Only after a call of {@link #wentOut}.
+	/// Only after a call of {@link #wentOut} that gave `true`. A `refusal` starts or lengthens the wait of the connector.
 	public void ended(@Nullable TooManyRequests refusal) {
-		throw new UnsupportedOperationException();
+		count.ended(this, refusal);
 	}
 
 	/// For a request that did not go out. Without a turn, it leaves the sequence.

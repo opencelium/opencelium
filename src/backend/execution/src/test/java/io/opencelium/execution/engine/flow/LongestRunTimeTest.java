@@ -409,7 +409,7 @@ class LongestRunTimeTest {
 		return new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS, calculation), Optional.of(scriptEngine)),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS, calculation), EVALUATION_THREADS, calculation,
-						new ConnectorCounts()),
+						new ConnectorCounts(System::nanoTime, InstantSource.system())),
 				threads);
 	}
 

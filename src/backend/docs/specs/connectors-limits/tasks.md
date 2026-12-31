@@ -12,19 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** CLM-04, CLM-05, CLM-09 for the wait at a limit. **Status:** done
 
 ## Task 3: feat(execution): stop a connector after a refusal
-- **Criteria:** CLM-06, CLM-07, CLM-09
-- **Read:** plan: Interfaces and contracts (the turn, the refusal, the next try, the rules of the count), Test strategy (the wait after a refusal, the status code 401, the connector test, the logs), decision 3; engine document: 4, 5, 13; architecture: 3.3, decisions 53, 72, 76
-- **Function:** After the status code 429 or an error with `Retry-After`, no request of the connector goes out until the end of the wait. The PR corrects architecture section 3.3 (the actions of the nodes, the request client) and these specs: workflows-request, workflows-run-retry and connectors-authentication.
-- **Tests:** `ConnectorCountTest`, `RequestClientTest`, `FullResponseTest`, `NodeRepeatTest`, `AuthenticationRunTurnTest`, `FlowTurnTest`, `RequestMessagesTest`, `NodeLogTest` (unit); `RunRefusalIntegrationTest`, `RunRefusalStopIntegrationTest`, `ConnectorTestLimitsTest` (full application)
-- **Hand test:**
-  1. Start a test server that gives 429 with `Retry-After: 10` to request 3 only.
-  2. Start a LOOP with 10 rounds and `retry` in the node.
-  3. Let the server give 403 with the same header, and start the run again.
-  4. Remove the header, use 429, start a run without `retry`, and stop a second run in its wait.
-  5. The server gets no request for 10 seconds in runs 1 and 2. The last run stops immediately.
-- **Size:** approximately 300 lines
-- **Depends on:** task 2. No task of the workflows-run-split feature is in work at the same time.
-- **Status:** in work
+- **Criteria:** CLM-06, CLM-07, CLM-09. **Status:** done
 
 ## Task 4: feat(core): add the refusal rules of an invoker
 - **Criteria:** CLM-03, CLM-08

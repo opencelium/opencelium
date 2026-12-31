@@ -43,7 +43,7 @@ class ConnectorCountTest {
 
 	@Test
 	void takeTheTurnGives5OpenRequestsOrLessWhenTheLimitIs5() {
-		ConnectorCount count = new ConnectorCount(now::get);
+		ConnectorCount count = new ConnectorCount(now::get, clock);
 		List<CountedRequest> open = new ArrayList<>();
 		for (int number = 0; number < 5; number++) {
 			open.add(sent(count, parallel(5)));
@@ -51,14 +51,14 @@ class ConnectorCountTest {
 		CountedRequest sixth = count.nextRequest(parallel(5));
 
 		assertEquals(AFTER_ANOTHER_REQUEST, sixth.takeTheTurn(), "during 5 open requests");
-		open.getLast().ended();
+		open.getLast().ended(null);
 		assertEquals(ITS_TURN, sixth.takeTheTurn(), "after the end of 1 of them");
 	}
 
 	/// A node has its turn before it calculates its values, thus before it sends something.
 	@Test
 	void takeTheTurnKeepsThePlaceOfATurnWithoutARequestWhenTheLimitIs1() {
-		ConnectorCount count = new ConnectorCount(now::get);
+		ConnectorCount count = new ConnectorCount(now::get, clock);
 		CountedRequest first = count.nextRequest(parallel(1));
 		assertEquals(ITS_TURN, first.takeTheTurn());
 		CountedRequest second = count.nextRequest(parallel(1));
@@ -71,10 +71,10 @@ class ConnectorCountTest {
 	/// The requests go out at 0 and at 3 seconds, so the third one can go out at 10 seconds.
 	@Test
 	void takeTheTurnGivesTheTimeUntilTheEndOfThePeriodWhenThePaceIsReached() {
-		ConnectorCount count = new ConnectorCount(now::get);
-		sent(count, pace(2, 10)).ended();
+		ConnectorCount count = new ConnectorCount(now::get, clock);
+		sent(count, pace(2, 10)).ended(null);
 		pass(Duration.ofSeconds(3));
-		sent(count, pace(2, 10)).ended();
+		sent(count, pace(2, 10)).ended(null);
 		pass(Duration.ofSeconds(1));
 		CountedRequest third = count.nextRequest(pace(2, 10));
 
@@ -87,13 +87,13 @@ class ConnectorCountTest {
 
 	@Test
 	void takeTheTurnMeasuresThePeriodFromTheGoingOutWhenTheTurnCameEarlier() {
-		ConnectorCount count = new ConnectorCount(now::get);
+		ConnectorCount count = new ConnectorCount(now::get, clock);
 		CountedRequest first = count.nextRequest(pace(1, 10));
 		assertEquals(ITS_TURN, first.takeTheTurn());
 		pass(Duration.ofSeconds(7));
 		first.wentOut();
 		pass(Duration.ofSeconds(1));
-		first.ended();
+		first.ended(null);
 
 		assertEquals(Optional.of(Duration.ofSeconds(9)), count.nextRequest(pace(1, 10)).takeTheTurn());
 	}
@@ -101,7 +101,7 @@ class ConnectorCountTest {
 	/// The first request can go out at each moment, and then the 2 requests would be in 1 period.
 	@Test
 	void takeTheTurnGivesNoTurnAfterAPeriodWhenATurnWithoutARequestHasTheOnlyPlaceOfThePace() {
-		ConnectorCount count = new ConnectorCount(now::get);
+		ConnectorCount count = new ConnectorCount(now::get, clock);
 		CountedRequest first = count.nextRequest(pace(1, 10));
 		assertEquals(ITS_TURN, first.takeTheTurn());
 		CountedRequest second = count.nextRequest(pace(1, 10));
@@ -112,7 +112,7 @@ class ConnectorCountTest {
 
 	@Test
 	void takeTheTurnGivesThePlaceOfThePaceAtOnceWhenNoRequestFollowedATurn() {
-		ConnectorCount count = new ConnectorCount(now::get);
+		ConnectorCount count = new ConnectorCount(now::get, clock);
 		CountedRequest first = count.nextRequest(pace(1, 10));
 		assertEquals(ITS_TURN, first.takeTheTurn());
 
@@ -123,26 +123,26 @@ class ConnectorCountTest {
 
 	@Test
 	void takeTheTurnGivesTheTurnsInTheSequenceOfTheWaitsWhen2RequestsWait() {
-		ConnectorCount count = new ConnectorCount(now::get);
+		ConnectorCount count = new ConnectorCount(now::get, clock);
 		CountedRequest open = sent(count, parallel(1));
 		CountedRequest second = count.nextRequest(parallel(1));
 		CountedRequest third = count.nextRequest(parallel(1));
 		assertEquals(AFTER_ANOTHER_REQUEST, second.takeTheTurn(), "the start of its wait");
 		assertEquals(AFTER_ANOTHER_REQUEST, third.takeTheTurn(), "the start of its wait");
 
-		open.ended();
+		open.ended(null);
 
 		assertNotEquals(ITS_TURN, third.takeTheTurn(), "the later one asks first");
 		assertEquals(ITS_TURN, second.takeTheTurn());
 		second.wentOut();
-		second.ended();
+		second.ended(null);
 		assertEquals(ITS_TURN, third.takeTheTurn(), "after the end of the earlier one");
 	}
 
 	/// The stop of a run ends its wait.
 	@Test
 	void takeTheTurnLetsARunWithoutLimitsWaitUntilTheRequestBeforeItLeavesTheSequence() {
-		ConnectorCount count = new ConnectorCount(now::get);
+		ConnectorCount count = new ConnectorCount(now::get, clock);
 		sent(count, null);
 		CountedRequest ofARunWithLimits = count.nextRequest(parallel(1));
 		assertEquals(AFTER_ANOTHER_REQUEST, ofARunWithLimits.takeTheTurn(), "during the open request");
@@ -156,7 +156,7 @@ class ConnectorCountTest {
 	/// A full memory can end a node before it asks for the turn of its request.
 	@Test
 	void takeTheTurnGivesTheTurnWhenAnEarlierRequestNeverAskedForIt() {
-		ConnectorCount count = new ConnectorCount(now::get);
+		ConnectorCount count = new ConnectorCount(now::get, clock);
 		count.nextRequest(parallel(1));
 
 		assertEquals(ITS_TURN, count.nextRequest(parallel(1)).takeTheTurn());
@@ -164,20 +164,20 @@ class ConnectorCountTest {
 
 	@Test
 	void takeTheTurnCountsTheRequestsOfAnEarlierRunWithoutLimitsWhenTheNextRunHasThem() {
-		ConnectorCount count = new ConnectorCount(now::get);
+		ConnectorCount count = new ConnectorCount(now::get, clock);
 		CountedRequest withoutLimits = sent(count, null);
 		pass(Duration.ofSeconds(4));
 		CountedRequest next = count.nextRequest(new ConnectorLimits(1, new Pace(1, 10)));
 
 		assertEquals(AFTER_ANOTHER_REQUEST, next.takeTheTurn(), "during the open request");
-		withoutLimits.ended();
+		withoutLimits.ended(null);
 		assertEquals(Optional.of(Duration.ofSeconds(6)), next.takeTheTurn(), "in the period of this request");
 	}
 
 	/// The largest pace: a count that forgets a time too early lets the next request out.
 	@Test
 	void takeTheTurnGivesNoTurnWhen10000RequestsWentOutInThePeriodOf1Hour() {
-		ConnectorCount count = new ConnectorCount(now::get);
+		ConnectorCount count = new ConnectorCount(now::get, clock);
 		sendEach(count, 10_000);
 		pass(Duration.ofMinutes(59));
 
@@ -188,7 +188,7 @@ class ConnectorCountTest {
 	@Test
 	void wentOutKeepsOnlyTheLastTimesWhen1000000RequestsWentOutInAShortTime() {
 		assertKeepsLessThan(2L * MB, () -> {
-			ConnectorCount count = new ConnectorCount(now::get);
+			ConnectorCount count = new ConnectorCount(now::get, clock);
 			sendEach(count, 1_000_000);
 			return count;
 		});
@@ -202,7 +202,7 @@ class ConnectorCountTest {
 		ConnectorLimits limits = new ConnectorLimits(5, new Pace(10, 1));
 		Random random = new Random(seed);
 		long start = now.get();
-		ConnectorCount count = new ConnectorCount(now::get);
+		ConnectorCount count = new ConnectorCount(now::get, clock);
 		List<CountedRequest> waiting = new ArrayList<>();
 		List<CountedRequest> withATurn = new ArrayList<>();
 		List<CountedRequest> open = new ArrayList<>();
@@ -224,7 +224,7 @@ class ConnectorCountTest {
 			}
 			assertTrue(open.size() + withATurn.size() <= 5, "5 turns or less at the same time");
 			if (!open.isEmpty() && random.nextBoolean()) {
-				open.remove(random.nextInt(open.size())).ended();
+				open.remove(random.nextInt(open.size())).ended(null);
 			}
 			assertTrue(now.get() - start < Duration.ofMinutes(5).toNanos(), () -> "only " + times.size() + " requests");
 		}
@@ -364,7 +364,7 @@ class ConnectorCountTest {
 			CountedRequest request = count.nextRequest(null);
 			request.takeTheTurn();
 			request.wentOut();
-			request.ended();
+			request.ended(null);
 		}
 	}
 

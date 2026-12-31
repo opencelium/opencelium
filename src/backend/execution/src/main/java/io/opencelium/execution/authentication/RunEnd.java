@@ -10,7 +10,8 @@ public sealed interface RunEnd<R> {
 
 	}
 
-	record FailedStep<R>(SentRequest step) implements RunEnd<R> {
+	/** {@code refused}: the external system gets too many requests, so it refused the step. */
+	record FailedStep<R>(SentRequest step, boolean refused) implements RunEnd<R> {
 
 	}
 

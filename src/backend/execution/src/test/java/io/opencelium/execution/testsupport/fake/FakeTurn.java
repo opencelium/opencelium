@@ -95,11 +95,6 @@ public final class FakeTurn implements RequestTurn {
 	}
 
 	@Override
-	public void requestEnded() {
-		requestEnded(null);
-	}
-
-	@Override
 	public void requestEnded(@Nullable TooManyRequests refusal) {
 		if (!taken) {
 			throw new AssertionError("A request without a turn ended after these steps: " + steps);

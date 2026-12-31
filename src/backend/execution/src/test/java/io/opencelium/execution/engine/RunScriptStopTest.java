@@ -2,6 +2,7 @@ package io.opencelium.execution.engine;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -449,7 +450,7 @@ class RunScriptStopTest {
 		intake = new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS, calculation), Optional.of(engine)),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS, calculation), EVALUATION_THREADS, calculation,
-						new ConnectorCounts()),
+						new ConnectorCounts(System::nanoTime, InstantSource.system())),
 				work -> {
 					Thread thread = Thread.ofPlatform().daemon().unstarted(work);
 					threads.add(thread);

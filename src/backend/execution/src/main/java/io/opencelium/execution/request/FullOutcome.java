@@ -12,13 +12,8 @@ import io.opencelium.execution.path.ReceivedResponse;
 public record FullOutcome(RequestOutcome.Reason reason, Integer statusCode, ReceivedResponse response,
 		long bodyBytes, @Nullable RetryAfter retryAfter, @Nullable TooManyRequests refusal) {
 
-	public FullOutcome(RequestOutcome.Reason reason, Integer statusCode, ReceivedResponse response, long bodyBytes,
-			@Nullable RetryAfter retryAfter) {
-		this(reason, statusCode, response, bodyBytes, retryAfter, null);
-	}
-
 	public FullOutcome(RequestOutcome.Reason reason, Integer statusCode, ReceivedResponse response) {
-		this(reason, statusCode, response, 0, null);
+		this(reason, statusCode, response, 0, null, null);
 	}
 
 }

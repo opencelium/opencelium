@@ -127,9 +127,10 @@ public record WorkflowForm(
 			@Schema(description = "Only in an operation node and in a request node: the repeat of a failed request."
 					+ " Without it, a failed request does not go out again. A repeat is possible when the request got no"
 					+ " connection or no full response in its time limit, and after the status codes 408, 429, 500, 502,"
-					+ " 503 and 504, also of an authentication step. It has the same values as the first request. In a"
-					+ " list with pages, each page has its own tries. With the method POST or PATCH, the field gives a"
-					+ " warning.") RetryForm retry,
+					+ " 503 and 504, also of an authentication step. In an operation node, a repeat is also possible"
+					+ " after each other status code from 400 to 599 when the response has a correct header Retry-After."
+					+ " A repeat has the same values as the first request. In a list with pages, each page has its own"
+					+ " tries. With the method POST or PATCH, the field gives a warning.") RetryForm retry,
 			@Schema(description = "Only in an operation node and in a request node: what a failed request does. With stop,"
 					+ " the run fails. With continue, the node is failed, and the next entry starts. An incorrect node, for"
 					+ " example with a missing value, stops the run in each case. A later node can read the reference"

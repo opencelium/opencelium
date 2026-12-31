@@ -67,6 +67,7 @@ Each other reason gives `down`. The test then sends no other request.
 - The name of the request, or its step ID.
 - The status code and `timeoutSeconds`. In a run, a node can have its own `timeoutSeconds` (workflows-run-retry spec).
 - The number of tries, only in a run (workflows-run-retry spec).
+- The cause of a refusal, only in a run: the external system gets too many requests (connectors-limits spec).
 - The host of the request.
 - The path of a step reference or of an error condition.
 - The names of the items that the request uses.

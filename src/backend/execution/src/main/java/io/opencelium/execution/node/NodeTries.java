@@ -17,8 +17,6 @@ final class NodeTries {
 
 	private static final NodeRetry ONLY_1_TRY = new NodeRetry(1, Duration.ZERO);
 
-	private static final Duration LONGEST_WAIT = Duration.ofHours(1);
-
 	private static final Set<Integer> STATUS_CODES_WITH_A_REPEAT = Set.of(408, 429, 500, 502, 503, 504);
 
 	private final NodeRetry retry;
@@ -40,7 +38,7 @@ final class NodeTries {
 
 	NodeResult ofARequest(Function<Boolean, RequestEnd> request) {
 		return switch (ofAPage(request)) {
-			case RequestEnd.Ended(NodeResult result, _) -> result;
+			case RequestEnd.Ended(NodeResult result, _, _) -> result;
 			case RequestEnd.NextPage _ -> throw new IllegalStateException("Only a list has a next page.");
 		};
 	}
@@ -55,7 +53,7 @@ final class NodeTries {
 				return end;
 			}
 			Duration length = lengthOfTheWait(end, ownLength);
-			if (length.compareTo(LONGEST_WAIT) > 0) {
+			if (length.compareTo(RetryAfter.LONGEST_WAIT) > 0) {
 				// Not a shorter wait: the external system refuses a try before its time.
 				return end;
 			}
@@ -66,7 +64,7 @@ final class NodeTries {
 				return end;
 			}
 			end = request.apply(true);
-			if (end instanceof RequestEnd.Ended(NodeResult.Stopped _, _)) {
+			if (end instanceof RequestEnd.Ended(NodeResult.Stopped _, _, _)) {
 				stop.preventsTheNextTry();
 				return new RequestEnd.Ended(earlier.get());
 			}
@@ -78,13 +76,13 @@ final class NodeTries {
 	}
 
 	private Duration lengthOfTheWait(RequestEnd end, Duration ownLength) {
-		return end instanceof RequestEnd.Ended(_, RetryAfter retryAfter) && retryAfter != null
+		return end instanceof RequestEnd.Ended(_, RetryAfter retryAfter, _) && retryAfter != null
 				? retryAfter.waitFrom(clock.instant()) : ownLength;
 	}
 
 	private static Optional<NodeResult.FailedRequest> failureWithARepeat(RequestEnd end) {
-		return end instanceof RequestEnd.Ended(NodeResult.FailedRequest failed, _) && canSucceedLater(failed)
-				? Optional.of(failed.withoutTheResponse()) : Optional.empty();
+		return end instanceof RequestEnd.Ended(NodeResult.FailedRequest failed, _, boolean refused)
+				&& (refused || canSucceedLater(failed)) ? Optional.of(failed.withoutTheResponse()) : Optional.empty();
 	}
 
 	private static boolean canSucceedLater(NodeResult.FailedRequest failed) {
@@ -96,13 +94,13 @@ final class NodeTries {
 	}
 
 	private static RequestEnd afterAnEarlierTry(RequestEnd end, NodeResult.FailedRequest earlier, int number) {
-		return end instanceof RequestEnd.Ended(NodeResult.FailedRequest failed, RetryAfter retryAfter)
-				? new RequestEnd.Ended(failed.afterAnEarlierTry(earlier, number), retryAfter) : end;
+		return end instanceof RequestEnd.Ended(NodeResult.FailedRequest failed, RetryAfter retryAfter, boolean refused)
+				? new RequestEnd.Ended(failed.afterAnEarlierTry(earlier, number), retryAfter, refused) : end;
 	}
 
 	private static Duration lengthAfter(Duration length) {
 		Duration next = length.multipliedBy(2);
-		return next.compareTo(LONGEST_WAIT) > 0 ? LONGEST_WAIT : next;
+		return next.compareTo(RetryAfter.LONGEST_WAIT) > 0 ? RetryAfter.LONGEST_WAIT : next;
 	}
 
 	NodeResult withTheRepeats(NodeResult result) {

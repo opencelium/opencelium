@@ -2,6 +2,7 @@ package io.opencelium.execution.engine.intake;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -171,7 +172,8 @@ class RunEndWithoutMemoryTest {
 		return new RunIntake(new JobMessageOpen(core.keys()), reports, CLOCK,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), scriptEngine),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
-						CalculationFixture.calculation(), new ConnectorCounts()),
+						CalculationFixture.calculation(),
+						new ConnectorCounts(System::nanoTime, InstantSource.system())),
 				threads);
 	}
 

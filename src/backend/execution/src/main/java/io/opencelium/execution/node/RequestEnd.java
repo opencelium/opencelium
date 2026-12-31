@@ -7,10 +7,11 @@ import io.opencelium.execution.request.RetryAfter;
 
 sealed interface RequestEnd {
 
-	record Ended(NodeResult result, @Nullable RetryAfter retryAfter) implements RequestEnd {
+	/// A `refused` request permits a next try with each status code.
+	record Ended(NodeResult result, @Nullable RetryAfter retryAfter, boolean refused) implements RequestEnd {
 
 		Ended(NodeResult result) {
-			this(result, null);
+			this(result, null, false);
 		}
 
 	}
