@@ -63,6 +63,11 @@ final class RequestNodes implements NodeExecution {
 				data.nodeEnded(filled.alias(), rounds, requestOf(request), response);
 				yield new NodeOutcome.Done(response.statusCode(), repeats);
 			}
+			case NodeResult.Divided(int repeats) -> {
+				// No later node can read a response of a divided list, so the run keeps none.
+				data.readsEnded(filled.alias(), rounds);
+				yield new NodeOutcome.Done(null, repeats);
+			}
 			case NodeResult.FailedRequest failed -> outcomeOf(failed, node.onError(), rounds);
 			case NodeResult.Stopped(Integer lastStatusCode, int repeats) ->
 				new NodeOutcome.Stopped(lastStatusCode, repeats);

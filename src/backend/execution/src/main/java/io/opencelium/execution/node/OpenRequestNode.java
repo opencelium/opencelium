@@ -9,7 +9,8 @@ import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.request.RequestLimits;
 
 record OpenRequestNode(String alias, String path, NodeFields fields, RequestLimits limits, boolean hasOwnTimeLimit,
-		@Nullable NodeRetry retry, CalculationLimits calculationLimits) implements PreparedNode {
+		@Nullable NodeRetry retry, CalculationLimits calculationLimits, @Nullable ListSplit split)
+		implements PreparedNode {
 
 	@Override
 	public List<WorkflowReference> references() {

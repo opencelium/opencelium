@@ -61,10 +61,18 @@ final class WorkflowExamination {
 	private WorkflowExamination(NodeAction nodes, Optional<ScriptRunner> scripts, JobMessage message, Clock clock) {
 		this.nodes = nodes;
 		this.scripts = scripts;
-		this.readerRule = ReaderRule.of(message.nodes().keySet(), message.order());
+		this.readerRule = ReaderRule.of(message.nodes().keySet(), message.order(), dividedNodesOf(message));
 		this.inputs = new NodeInputs(message);
 		this.clock = clock;
 		this.startBefore = message.startBefore();
+	}
+
+	private static Set<String> dividedNodesOf(JobMessage message) {
+		return WorkflowNode.allIn(message)
+			.stream()
+			.filter(WorkflowNode::isDivided)
+			.map(WorkflowNode::alias)
+			.collect(Collectors.toSet());
 	}
 
 	static Optional<List<ReportedError>> errorsOf(NodeAction nodes, Optional<ScriptRunner> scripts, JobMessage message,
@@ -110,6 +118,7 @@ final class WorkflowExamination {
 		node.concurrency();
 		node.timeLimit();
 		node.retry();
+		node.split();
 		examineParts(node, PlacedText.allIn(type, node.path(), node.fields()), false);
 		if (isComplete()) {
 			return;

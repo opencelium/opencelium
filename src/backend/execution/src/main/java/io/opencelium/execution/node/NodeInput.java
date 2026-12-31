@@ -16,14 +16,8 @@ public record NodeInput(String alias, String path, Map<String, ?> node, PathLimi
 
 	public NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits,
 			CalculationLimits calculationLimits, int maxPages, Map<String, Set<String>> secretVariables,
-			@Nullable NodeConnector connector, @Nullable Duration timeLimit, @Nullable NodeRetry retry) {
-		this(alias, path, node, limits, calculationLimits, maxPages, secretVariables, connector, timeLimit, retry, null);
-	}
-
-	public NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits,
-			CalculationLimits calculationLimits, int maxPages, Map<String, Set<String>> secretVariables,
 			@Nullable NodeConnector connector, @Nullable Duration timeLimit) {
-		this(alias, path, node, limits, calculationLimits, maxPages, secretVariables, connector, timeLimit, null);
+		this(alias, path, node, limits, calculationLimits, maxPages, secretVariables, connector, timeLimit, null, null);
 	}
 
 	public NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits,

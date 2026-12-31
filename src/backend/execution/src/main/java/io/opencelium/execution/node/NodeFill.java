@@ -6,6 +6,8 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.Supplier;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.ocel.CalculationLimits;
 import io.opencelium.execution.ocel.RunValues;
@@ -41,16 +43,21 @@ final class NodeFill {
 			case PreparedRequestNode fixed -> new FilledRequestNode(fixed.alias(), fixed.path(), round, fixed.request(),
 					fixed.filledRequest(), fixed.limits(), fixed.hasOwnTimeLimit(), fixed.retry());
 			case OpenRequestNode open -> {
-				NodeFill fill = beforeTheSend(open, open.fields(), open.calculationLimits(), round, values, calculation,
-						scripts);
+				NodeFill fill = beforeTheSend(open, withoutTheList(open.fields(), open.split()), open.calculationLimits(),
+						round, values, calculation, scripts);
 				yield fill.withTheErrorsOfTheScripts(() -> fill.requestNode(open, round, values));
 			}
 			case PreparedOperationNode operation -> {
-				NodeFill fill = beforeTheSend(operation, operation.fields(), operation.calculationLimits(), round, values,
-						calculation, scripts);
+				NodeFill fill = beforeTheSend(operation, withoutTheList(operation.fields(), operation.split()),
+						operation.calculationLimits(), round, values, calculation, scripts);
 				yield fill.withTheErrorsOfTheScripts(() -> fill.operationNode(operation, round));
 			}
 		};
+	}
+
+	/** The list stays apart from the fields, so that nobody writes the text of the full list. */
+	private static NodeFields withoutTheList(NodeFields fields, @Nullable ListSplit split) {
+		return split == null ? fields : fields.withBody(split.bodyWith(fields.body(), List.of()));
 	}
 
 	private NodeFillResult withTheErrorsOfTheScripts(Supplier<NodeFillResult> examination) {
@@ -73,7 +80,7 @@ final class NodeFill {
 	 * Only for a node that {@link #of} gave: its URL has an accepted address of each secret, and this method asks for
 	 * the secrets in any case. The result holds them, so the caller must send the request directly after this.
 	 */
-	static NodeFillResult withTheSecrets(SecretRequestNode node, Calculation calculation) {
+	static NodeFillResult atTheSend(UnwrittenRequestNode node, Calculation calculation) {
 		NodeFields fields = node.fields();
 		RunFill run = new RunFill(node.alias(), node.values(), calculation, node.calculationLimits(),
 				fields.secretVariables().keySet());
@@ -88,13 +95,14 @@ final class NodeFill {
 
 	private NodeFillResult requestNode(OpenRequestNode node, List<Integer> round, RunValues values) {
 		Optional<PreparedRequest> request = NodeRequestWriter.ofRequestNode(fields, texts, errors);
+		Optional<DividedList> list = dividedList(node.split(), node.fields());
 		if (!errors.isEmpty()) {
 			return new IncorrectNode(errors.list());
 		}
-		if (!fields.secretVariables().isEmpty()) {
+		if (list.isPresent() || !fields.secretVariables().isEmpty()) {
 			NodeFields filled = NodeUrl.filled(fields, texts).filledWith(texts);
-			return new SecretRequestNode(node.alias(), node.path(), round, filled, filled.filledRequest(texts),
-					node.limits(), node.hasOwnTimeLimit(), node.retry(), values, node.calculationLimits());
+			return inParts(new UnwrittenRequestNode(node.alias(), node.path(), round, filled, filled.filledRequest(texts),
+					node.limits(), node.hasOwnTimeLimit(), node.retry(), values, node.calculationLimits()), list);
 		}
 		return new FilledRequestNode(node.alias(), node.path(), round, request.orElseThrow(), filledRequest(),
 				node.limits(), node.hasOwnTimeLimit(), node.retry());
@@ -102,12 +110,42 @@ final class NodeFill {
 
 	private NodeFillResult operationNode(PreparedOperationNode node, List<Integer> round) {
 		OperationExamination examination = OperationExamination.of(fields, node.connector(), texts, errors);
+		Optional<DividedList> list = dividedList(node.split(), node.fields());
 		if (!errors.isEmpty()) {
 			return new IncorrectNode(errors.list());
 		}
-		return new FilledOperationNode(node.alias(), node.path(), round, examination.fields().filledWith(texts),
-				examination.itemNames(), examination.address().orElseThrow(), filledRequest(), node.connector(),
-				node.limits(), node.maxPages(), node.timeLimit(), node.retry());
+		return inParts(new FilledOperationNode(node.alias(), node.path(), round,
+				examination.fields().filledWith(texts), examination.itemNames(), examination.address().orElseThrow(),
+				filledRequest(), node.connector(), node.limits(), node.maxPages(), node.timeLimit(), node.retry()), list);
+	}
+
+	/**
+	 * Gives nothing for a node without {@code split}. The list has its errors before the first request, also the one of
+	 * an element that cannot be written.
+	 */
+	private Optional<DividedList> dividedList(@Nullable ListSplit split, NodeFields ofTheNode) {
+		if (split == null) {
+			return Optional.empty();
+		}
+		DividedList list = switch (texts.givenInJson(split.valueIn(ofTheNode.body()))) {
+			case null -> new DividedList(split, List.of());
+			case RunValue(List<?> elements) -> new DividedList(split, elements);
+			case RunValue(Object json) when json == null -> new DividedList(split, List.of());
+			// The value has its error already.
+			case OpenValue _ -> null;
+			default -> {
+				errors.noListToDivide(split.field());
+				yield null;
+			}
+		};
+		if (list != null && !list.canEachElementBeWritten()) {
+			errors.tooManyLevels();
+		}
+		return Optional.ofNullable(list);
+	}
+
+	private static NodeFillResult inParts(DivisibleNode node, Optional<DividedList> list) {
+		return list.<NodeFillResult>map(found -> new FilledDividedNode(node, found)).orElse(node);
 	}
 
 	/** The later nodes read the values of the workflow, without the start value of the invoker. */

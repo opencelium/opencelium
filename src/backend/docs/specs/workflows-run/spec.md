@@ -24,7 +24,7 @@ GET  /api/runs/{run}         the read of a run record
 
 **The flow.** The engine executes the entries of `order` in sequence, each one after the end of the entry before it.
 
-- **A node with a request.** The workflows-request spec gives its request and its result, and the workflows-run-retry spec gives its repeats.
+- **A node with a request.** The workflows-request spec gives its request and its result, and the workflows-run-retry spec gives its repeats. The workflows-run-split spec gives the requests of a node with `split`.
 - **A script node.** The workflows-scripts-run spec gives its run and its result.
 - **An IF node.** The engine calculates `condition` and executes the entries of `then` or of `else`. Another value than `true` or `false` gives `wrong-result`.
 - **A LOOP node.** The workflows-run-loop spec gives its list, its rounds and its result.
@@ -48,7 +48,7 @@ The last 3 are the **end states**, which do not change.
 **The stop procedure.** 1 procedure applies to each reason that stops a run:
 
 1. No new node, no new script and no new round of a LOOP starts.
-2. The engine sends no new request, no repeat, no next page of a list and no request after an authentication step. A wait before a repeat ends immediately (workflows-run-retry spec).
+2. The engine sends no new request, no repeat, no next page of a list and no request after an authentication step. It also sends no next request of a divided list. A wait before a repeat ends immediately (workflows-run-retry spec).
 3. An open request can end, because nobody knows if the external system already did its work. After its last request, a node gets its usual result. An open script can end too (workflows-scripts-run spec).
 4. The run gets its end state when no request and no script is open.
 
@@ -97,7 +97,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 - `startedAt` is `null` until the start of the flow.
 - An IF node shows `done` after its condition, and a Parallel node immediately (assumption). An error in an entry belongs to its own node.
 - The workflows-run-loop spec gives the states, the times and the numbers of a LOOP node and of each node in a LOOP.
-- `statusCode` comes from the last response of the node, without the authentication steps (assumption).
+- `statusCode` comes from the last response of the node, without the authentication steps (assumption). A node with `split` has no `statusCode` (workflows-run-split spec).
 - The workflows-run-retry spec gives the field `repeats` of a node.
 - A read shows a change 2 seconds later or earlier (assumption). If the database does not answer, the run continues, and core writes the states later. If core cannot write the run record for 4 minutes, the stop procedure fails the run with `database-lost` (assumption). Thus a `failed` run sends no new request.
 - `errors` has 100 errors or less (assumption), each with the form of the spec that gives it. It is empty until the end of the run (assumption). The errors of the nodes that continued come last.

@@ -295,7 +295,7 @@ class ReaderRuleTest {
 	void examineGivesOnlyUnknownNodeWhenTheOrderDoesNotNameTheReaderOrTheNode() {
 		Set<String> aliases = new HashSet<>(ALIASES);
 		aliases.add("lost_1");
-		ReaderRule rule = ReaderRule.of(aliases, ORDER);
+		ReaderRule rule = ReaderRule.of(aliases, ORDER, Set.of());
 
 		assertEquals(Set.of(), rule.examine("sendReport_1", responseOf("lost_1", 0)));
 		assertEquals(Set.of(), rule.examine("lost_1", responseOf("getTickets_1", 0)));
@@ -307,7 +307,7 @@ class ReaderRuleTest {
 	@Test
 	void examineUsesTheFirstEntryWhenTheOrderNamesANode2Times() {
 		ReaderRule rule = ReaderRule.of(Set.of("getTickets_1", "sendReport_1"),
-				List.of(new Step("getTickets_1"), new Step("sendReport_1"), new Step("getTickets_1")));
+				List.of(new Step("getTickets_1"), new Step("sendReport_1"), new Step("getTickets_1")), Set.of());
 
 		assertEquals(Set.of(), rule.examine("sendReport_1", responseOf("getTickets_1", 0)));
 		assertEquals(Set.of(ReaderError.NOT_BEFORE), rule.examine("getTickets_1", responseOf("sendReport_1", 0)));
@@ -405,7 +405,7 @@ class ReaderRuleTest {
 	}
 
 	private static ReaderRule rule() {
-		return ReaderRule.of(ALIASES, ORDER);
+		return ReaderRule.of(ALIASES, ORDER, Set.of());
 	}
 
 	/**
@@ -433,7 +433,8 @@ class ReaderRuleTest {
 										new Parallel("parallel_1",
 												List.of(List.of(new Script("script_4")), List.of(new Step("notify_1")))),
 										new Step("closeTicket_1"))),
-						new Step("sendReport_1")));
+						new Step("sendReport_1")),
+				Set.of());
 	}
 
 	/** A reference to the result of a script, with the round selector {@code [*]} the number of times. */

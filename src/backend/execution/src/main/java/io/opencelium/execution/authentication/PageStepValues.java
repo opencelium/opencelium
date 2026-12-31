@@ -4,8 +4,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * For the pages of 1 list in 1 execution of a node: without it, a step whose values have no lifetime would go out again
- * for each page.
+ * For the pages of 1 list, or the requests of 1 divided list, in 1 execution of a node: without it, a step whose values
+ * have no lifetime would go out again for each of them.
  */
 public final class PageStepValues {
 
@@ -28,7 +28,7 @@ public final class PageStepValues {
 		values.clear();
 	}
 
-	/** {@code true} only 1 time for each page: all tries of the page share this repeat. */
+	/** {@code true} only 1 time for each page or request of a divided list: all its tries share this repeat. */
 	boolean takeTheRepeatAfterUnauthorized() {
 		boolean permitted = !repeatedAfterUnauthorized;
 		repeatedAfterUnauthorized = true;

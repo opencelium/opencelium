@@ -147,12 +147,13 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 					+ " loop, it is the end of its last execution, and the node does not have it while a loop around it is open.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String endedAt,
 			@Schema(description = "Only for a node outside each loop that ended with a response: the status code of the last"
-					+ " response of the external system, for example 200. The response to an authentication step does not count.")
+					+ " response of the external system, for example 200. The response to an authentication step does not"
+					+ " count. A node with split never has it.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) Integer statusCode,
 			@Schema(description = "Only for a node with the field retry whose request went out again after a failure:"
-					+ " the number of these repeats, for all pages of a list together. For a node in a loop, it is the"
-					+ " sum of its ended executions. The repeat after a status code 401 with new authentication steps"
-					+ " does not count.")
+					+ " the number of these repeats, for all pages of a list together, and for all requests of a node with"
+					+ " split together. For a node in a loop, it is the sum of its ended executions. The repeat after a"
+					+ " status code 401 with new authentication steps does not count.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Long repeats,
 			@Schema(description = "Only for an if outside each loop whose condition gave a truth value: the branch that the"
 					+ " condition selected, then for true or else for false.")
@@ -255,7 +256,8 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " check of a workflow gives for an incorrect expression or reference: invalid-expression, expression-function,"
 			+ " expression-pattern,"
 			+ " expression-outside-limits, invalid-reference, reference-unknown-node, reference-not-before,"
-			+ " reference-outside-loop or round-selector-count. For 1 node, during the run: status-code (the status code of"
+			+ " reference-outside-loop or round-selector-count; or split-with-paging (the node has split, and its operation"
+			+ " reads pages). For 1 node, during the run: status-code (the status code of"
 			+ " the response is outside 2XX), timeout (the full response did not come in the time limit), no-connection"
 			+ " (the engine cannot connect to the host), tls (the TLS connection failed), proxy (the engine cannot connect to"
 			+ " the proxy, or the proxy refuses the request) or too-large (the response is above the size limit of the run);"
@@ -271,7 +273,8 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " for example because its code has no return); script-failed (the code of a script stopped with an error);"
 			+ " secret-in-request (a field reads the headers of a"
 			+ " request with a secret global variable) or secret-not-permitted (an expression uses a secret global variable in"
-			+ " an operation that does not copy it); or incorrect-value, wrong-type, no-address, new-address or"
+			+ " an operation that does not copy it); split-body-format (the node has split, and the format of the body in"
+			+ " this run is not JSON); or incorrect-value, wrong-type, no-address, new-address or"
 			+ " unknown-format, as in the examination, for a field or an input of a script with a value of the run or of the"
 			+ " connector.") String code,
 			@Schema(description = "The reason as a text for a person. The HTTP client reads the code, not the text.")

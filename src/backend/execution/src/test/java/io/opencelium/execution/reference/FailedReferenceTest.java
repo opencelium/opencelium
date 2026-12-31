@@ -149,7 +149,7 @@ class FailedReferenceTest {
 	}
 
 	private static Set<ReaderError> examine(String reader, String text) {
-		return ReaderRule.of(ALIASES, ORDER).examine(reader, referenceOf(text));
+		return ReaderRule.of(ALIASES, ORDER, Set.of()).examine(reader, referenceOf(text));
 	}
 
 	/** @return the reference that is the full text; each other text fails the test */

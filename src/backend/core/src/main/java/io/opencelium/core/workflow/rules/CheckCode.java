@@ -121,7 +121,8 @@ public enum CheckCode {
 			+ " and this node is not in that loop."),
 
 	ROUND_SELECTOR_COUNT("round-selector-count", "A reference in the text must have exactly 1 round selector for each"
-			+ " loop that is around the node of the reference and not around this node."),
+			+ " loop that is around the node of the reference and not around this node. No reference can read a node with"
+			+ " the field split."),
 
 	URL_PARAMETER_MISMATCH("url-parameter-mismatch", "The :name parts in the path of the URL and the names in"
 			+ " request.path must be the same. A URL that is a script has no :name part."),
@@ -169,6 +170,15 @@ public enum CheckCode {
 
 	RETRY_NOT_SAFE("retry-not-safe", "The node can send a failed request again, and its method is POST or PATCH. The"
 			+ " external system can then do the work of the request 2 times, for example after a timeout."),
+
+	SPLIT_LIST_PLACE("split-list-place", "The list of split names no place in the body of the node, or a place inside a"
+			+ " value that only a run gives, for example the result of an expression."),
+
+	SPLIT_BODY_FORMAT("split-body-format", "A node with split needs a body in JSON, and the field contentType or the"
+			+ " header Content-Type gives another format."),
+
+	SPLIT_ELEMENT_FORM("split-element-form", "The list of split names an array in the body. It must name a reference, an"
+			+ " expression or a script that gives the full list."),
 
 	BLOCK_EMPTY("block-empty", "The if, the loop or the branch of the parallel holds no node.");
 

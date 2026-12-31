@@ -2,9 +2,12 @@ package io.opencelium.execution.node;
 
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.extension.Parameters;
@@ -20,8 +23,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.execution.authentication.RunKeptValues;
 import io.opencelium.execution.authentication.RunStop;
+import io.opencelium.execution.ocel.RunValues;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
+import io.opencelium.execution.testsupport.fake.FakeRunValues;
 import io.opencelium.execution.testsupport.fake.FakeWait;
 import io.opencelium.execution.testsupport.fake.MovedClock;
 import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
@@ -43,6 +48,8 @@ import static io.opencelium.execution.testsupport.fixture.SplitFixture.withTicke
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The node has 3 requests to send. A stop during a request comes after the external system got it and before its answer.
 @Timeout(60)
@@ -88,6 +95,46 @@ class NodeSplitStopTest {
 		assertEquals(request, requestsAtTheExternalSystem().size(), "the requests");
 	}
 
+	@Test
+	void sendGivesStoppedAndSendsNoNextRequestWhenANodeWithoutAConnectorGetsTheStopDuringARequest() {
+		OPEN_REQUESTS.during(2, stop::set);
+
+		NodeResult result = send(aRequestNode(), withTickets(3));
+
+		assertInstanceOf(NodeResult.Stopped.class, result);
+		assertEquals(2, requestsAtTheExternalSystem().size(), "the requests");
+	}
+
+	/// The examination of a long list must not go on to its end after the interrupt of the thread.
+	@Test
+	void sendEndsBeforeTheRequestsWhenTheThreadIsInterruptedDuringTheExaminationOfTheList() {
+		AtomicInteger highest = new AtomicInteger();
+		List<Integer> tickets = new AbstractList<>() {
+
+			@Override
+			public Integer get(int index) {
+				highest.accumulateAndGet(index, Math::max);
+				Thread.currentThread().interrupt();
+				return index;
+			}
+
+			@Override
+			public int size() {
+				return 1000;
+			}
+
+		};
+		try {
+			assertThrows(CancellationException.class,
+					() -> send(aRequestNode(), new FakeRunValues().withValue(TICKETS, tickets)));
+		}
+		finally {
+			assertTrue(Thread.interrupted(), "the interrupt of the thread is lost");
+		}
+		assertTrue(highest.get() < 999, "the examination read the full list");
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
 	/// The first request at the external system is the login.
 	@Test
 	void sendGivesStoppedAndSendsNoSecondPartWhenTheNodeHasALoginAndTheStopComesDuringTheFirstPart() {
@@ -114,9 +161,18 @@ class NodeSplitStopTest {
 	}
 
 	private NodeResult send(String fields) {
-		NodeInput node = node("createTickets_1", operationOf("POST", "{url}" + TICKETS_PATH, fields),
-				NodeConnectorFixture.aConnector(systemUrl()).build());
-		return sendWithRepeats(action, withSplit(node, inPartsOf(1)), List.of(), withTickets(3),
+		return send(node("createTickets_1", operationOf("POST", "{url}" + TICKETS_PATH, fields),
+				NodeConnectorFixture.aConnector(systemUrl()).build()), withTickets(3));
+	}
+
+	private static NodeInput aRequestNode() {
+		return node("createTickets_1", """
+				{ "type": "request", "method": "POST", "url": "%s", "request": { "body": { "tickets": "%s" } } }"""
+			.formatted(systemUrl() + TICKETS_PATH, TICKETS));
+	}
+
+	private NodeResult send(NodeInput node, RunValues values) {
+		return sendWithRepeats(action, withSplit(node, inPartsOf(1)), List.of(), values,
 				new RunKeptValues(InstantSource.system()),
 				FakeNodeSecrets.withProtectedValue("password", "Password-" + UUID.randomUUID()), stop,
 				new FakeWait(new MovedClock(Instant.parse("2030-01-02T02:00:00Z"))));

@@ -164,6 +164,7 @@ class NodeSplitTest {
 			$                     | LIST
 			$.data.tickets        | { "data": { "tickets": LIST, "team": "blue" }, "tickets": [ 7, 8, 9 ] }
 			$.tickets[1].notes    | { "tickets": [ { "notes": [ 7, 8, 9 ] }, { "id": 5, "notes": LIST } ] }
+			$.tickets[-1].notes   | { "tickets": [ { "notes": [ 7, 8, 9 ] }, { "id": 5, "notes": LIST } ] }
 			$['all.tickets']      | { "all.tickets": LIST, "all": { "tickets": [ 7, 8, 9 ] } }
 			$.tickets             | { "tickets": LIST, "numbers": [ 1, 2, 3 ] }
 			""")
@@ -258,17 +259,44 @@ class NodeSplitTest {
 		assertEquals(List.of(), requestsAtTheExternalSystem());
 	}
 
-	/// The value needs no run, so the engine can find the error at the preparation or at the fill.
+	/// The run finds this before its first request, so no earlier node sends one.
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "\"hidden4711\"", "4711", "{ \"id\": \"hidden4711\" }" })
-	void prepareOrSendGivesWrongTypeAtTheFieldAndSendsNothingWhenALiteralIsAtTheList(String literal) {
+	@ValueSource(strings = { "\"hidden4711\"", "4711", "true", "{ \"id\": \"hidden4711\" }" })
+	void prepareGivesWrongTypeAtTheFieldWhenALiteralIsAtTheList(String literal) {
 		NodeInput node = withSplit(aNode("request", "{ \"tickets\": " + literal + " }"), inPartsOf(100));
 
-		Object result = action.prepare(node) instanceof IncorrectNode incorrect ? incorrect
-				: send(node, new FakeRunValues());
+		assertOnlyError(BODY_PATH + "/tickets", NodeErrorCode.WRONG_TYPE, action.prepare(node));
+	}
 
-		assertOnlyError(BODY_PATH + "/tickets", NodeErrorCode.WRONG_TYPE, result);
+	@Test
+	void prepareGivesWrongTypeAtTheFieldWhenThePlaceholderOfAnItemIsAtTheList() {
+		NodeInput node = withSplit(aNode("operation", "{ \"tickets\": \"{url}\" }"), inPartsOf(100));
+
+		assertOnlyError(BODY_PATH + "/tickets", NodeErrorCode.WRONG_TYPE, action.prepare(node));
+	}
+
+	@Test
+	void sendSendsNoRequestWhenALiteralNullIsAtTheList() {
+		NodeResult result = send(withSplit(aNode("request", "{ \"tickets\": null }"), inPartsOf(100)),
+				new FakeRunValues());
+
+		assertNoFailure(result);
 		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	/// A save accepts these nodes, because it does not know the items of a connector.
+	@ParameterizedTest(name = "contentType {0} and the header {1}")
+	@CsvSource(nullValues = "none", value = { "text/plain; charset={cs}, none", "{format}, text/plain",
+			"none, text/plain; charset={cs}" })
+	void prepareGivesSplitBodyFormatWhenTheMediaTypeHasThePlaceholderOfAnUnknownItem(String contentType, String header) {
+		String fields = (contentType == null ? "" : "\"contentType\": \"" + contentType + "\", ") + "\"request\": { "
+				+ (header == null ? "" : "\"header\": { \"Content-Type\": \"" + header + "\" }, ") + "\"body\": " + BODY
+				+ " }";
+		NodeInput node = node("createTickets_1", operationOf("POST", "{url}" + TICKETS_PATH, fields),
+				NodeConnectorFixture.aConnector(systemUrl()).build());
+
+		assertOnlyError("/draft/nodes/createTickets_1/split/list", NodeErrorCode.SPLIT_BODY_FORMAT,
+				action.prepare(withSplit(node, inPartsOf(2))));
 	}
 
 	/// A check of each part directly before its request would find the error only after 2 requests.

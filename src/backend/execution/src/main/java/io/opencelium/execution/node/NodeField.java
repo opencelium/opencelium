@@ -17,6 +17,10 @@ record NodeField(String pointer, String name) {
 
 	static final NodeField BODY = new NodeField("/request/body", "body");
 
+	static final NodeField SPLIT = new NodeField("/split", "field split");
+
+	static final NodeField SPLIT_LIST = new NodeField("/split/list", "field split.list");
+
 	static final NodeField CONDITION = new NodeField("/condition", "condition");
 
 	static final NodeField ITEMS = new NodeField("/items", "field items");

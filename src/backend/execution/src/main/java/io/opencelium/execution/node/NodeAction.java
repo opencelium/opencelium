@@ -4,6 +4,7 @@ import java.time.InstantSource;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
+import java.util.function.IntFunction;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -95,23 +96,71 @@ public final class NodeAction {
 	private NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop, NodeTries tries) {
 		return tries.withTheRepeats(switch (node) {
 			case FilledRequestNode requestNode -> tries.ofARequest(_ -> sendRequestNode(requestNode, secrets, stop));
-			case SecretRequestNode secretNode ->
-				tries.ofARequest(afterATry -> sendSecretNode(secretNode, secrets, stop, afterATry));
+			case UnwrittenRequestNode unwritten ->
+				tries.ofARequest(afterATry -> sendUnwrittenNode(unwritten, secrets, stop, afterATry));
 			case FilledOperationNode operationNode -> sendOperationNode(operationNode, kept, secrets, stop, tries);
+			case FilledDividedNode divided -> sendDividedNode(divided, kept, secrets, stop, tries);
 		});
 	}
 
-	private RequestEnd sendSecretNode(SecretRequestNode node, NodeSecrets secrets, RunStop stop, boolean afterATry) {
-		Optional<NodeFillResult> filled = stop
-			.resultBeforeTheStop(() -> NodeFill.withTheSecrets(node, calculation));
+	private NodeResult sendDividedNode(FilledDividedNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop,
+			NodeTries tries) {
+		DividedList list = node.list();
+		return switch (node.node()) {
+			case UnwrittenRequestNode unwritten -> inSequence(list, index -> {
+				UnwrittenRequestNode part = unwritten.withBody(list.bodyOfRequest(unwritten.fields().body(), index));
+				return tries
+					.ofARequest(afterATry -> sendUnwrittenNode(part, secrets, stop, index > 0 || afterATry));
+			});
+			case FilledOperationNode operation -> {
+				OperationExecution execution = executionOf(operation, kept, secrets);
+				yield inSequence(list, index -> {
+					FilledOperationNode part = operation.withBody(list.bodyOfRequest(operation.fields().body(), index));
+					OperationNodeRequest request = new OperationNodeRequest(part, execution.parts(), client, evaluations);
+					NodeResult result = tries.ofARequest(
+							afterATry -> send(part, request, execution, stop, index > 0 || afterATry));
+					// The repeat after the status code 401 applies to each request of its own.
+					execution.stepValues().nextPage();
+					return result;
+				});
+			}
+		};
+	}
+
+	/** 1 request after the other, so that no 2 of them are open together. A failed one ends the list. */
+	private static NodeResult inSequence(DividedList list, IntFunction<NodeResult> request) {
+		for (int index = 0; index < list.numberOfRequests(); index++) {
+			switch (request.apply(index)) {
+				case NodeResult.Done _ -> {
+				}
+				// The node has no status code, and the response of 1 request does not show the node.
+				case NodeResult.FailedRequest failed -> {
+					return failed.withTheEarlierRequests(null, true);
+				}
+				case NodeResult.Stopped _ -> {
+					return new NodeResult.Stopped(null);
+				}
+				case IncorrectNode incorrect -> {
+					return incorrect;
+				}
+				case NodeResult.Divided _ -> throw new IllegalStateException("1 request of a list has no list of its own.");
+			}
+		}
+		return new NodeResult.Divided(0);
+	}
+
+	private RequestEnd sendUnwrittenNode(UnwrittenRequestNode node, NodeSecrets secrets, RunStop stop,
+			boolean afterAnEarlierRequest) {
+		Optional<NodeFillResult> filled = stop.resultBeforeTheStop(() -> NodeFill.atTheSend(node, calculation));
 		if (filled.isEmpty()) {
 			return new RequestEnd.Ended(new NodeResult.Stopped(null));
 		}
 		return switch (filled.get()) {
 			case FilledRequestNode complete -> sendRequestNode(complete, secrets, stop);
-			case IncorrectNode incorrect -> new RequestEnd.Ended(notSent(node, null, incorrect, afterATry));
-			case SecretRequestNode _, FilledOperationNode _ ->
-				throw new IllegalStateException("The node " + node.alias() + " has no request after the fill of its secrets.");
+			case IncorrectNode incorrect ->
+				new RequestEnd.Ended(notSent(node, null, incorrect, afterAnEarlierRequest));
+			case DivisibleNode _, FilledDividedNode _ ->
+				throw new IllegalStateException("The node " + node.alias() + " has no request after its write.");
 		};
 	}
 
@@ -138,19 +187,11 @@ public final class NodeAction {
 
 	private NodeResult sendOperationNode(FilledOperationNode node, RunKeptValues kept, NodeSecrets secrets,
 			RunStop stop, NodeTries tries) {
-		if (kept == null) {
-			throw new IllegalArgumentException("The operation node " + node.alias() + " has no kept values of the run.");
-		}
-		NodeConnector connector = node.connector();
-		ConnectorParts parts = new ConnectorParts(connector.shared(), secrets::protectedValues, connector.limits(),
-				secrets::proxy);
-		OperationNodeRequest request = new OperationNodeRequest(node, parts, client, evaluations);
-		KeptValues ofTheExecution = kept.forExecution(connector.limits().timeout());
-		PageStepValues ofThePages = new PageStepValues();
+		OperationExecution execution = executionOf(node, kept, secrets);
+		OperationNodeRequest request = new OperationNodeRequest(node, execution.parts(), client, evaluations);
 		for (int page = 1;; page++) {
 			boolean afterAPage = page > 1;
-			RequestEnd end = tries.ofAPage(afterATry -> endOf(run.run(request, parts, ofTheExecution, ofThePages, stop),
-					request, node, afterAPage || afterATry));
+			RequestEnd end = tries.ofAPage(afterATry -> send(node, request, execution, stop, afterAPage || afterATry));
 			switch (end) {
 				case RequestEnd.Ended(NodeResult.FailedRequest failed, _) -> {
 					return failed.withTheEarlierRequests(request.lastStatusCode(), afterAPage);
@@ -164,10 +205,26 @@ public final class NodeAction {
 								NodeErrorCode.TOO_MANY_PAGES, RequestMessages.ofTooManyPages(node.alias(), node.maxPages()),
 								last, node.filledRequest(), last.statusCode(), true, 0);
 					}
-					ofThePages.nextPage();
+					execution.stepValues().nextPage();
 				}
 			}
 		}
+	}
+
+	private OperationExecution executionOf(FilledOperationNode node, RunKeptValues kept, NodeSecrets secrets) {
+		if (kept == null) {
+			throw new IllegalArgumentException("The operation node " + node.alias() + " has no kept values of the run.");
+		}
+		NodeConnector connector = node.connector();
+		return new OperationExecution(
+				new ConnectorParts(connector.shared(), secrets::protectedValues, connector.limits(), secrets::proxy),
+				kept.forExecution(connector.limits().timeout()), new PageStepValues());
+	}
+
+	private RequestEnd send(FilledOperationNode node, OperationNodeRequest request, OperationExecution execution,
+			RunStop stop, boolean afterAnEarlierRequest) {
+		return endOf(run.run(request, execution.parts(), execution.kept(), execution.stepValues(), stop), request, node,
+				afterAnEarlierRequest);
 	}
 
 	private static RequestEnd endOf(RunEnd<RequestEnd> end, OperationNodeRequest request, FilledOperationNode node,
@@ -205,6 +262,10 @@ public final class NodeAction {
 		NodeError first = incorrect.errors().getFirst();
 		return new NodeResult.FailedRequest(node.alias(), node.round(), node.path(), stepId, null, first.code(),
 				first.message(), null, node.filledRequest());
+	}
+
+	private record OperationExecution(ConnectorParts parts, KeptValues kept, PageStepValues stepValues) {
+
 	}
 
 }

@@ -490,6 +490,7 @@ class NodeLogTest {
 		private void assertCodes(String description, List<NodeErrorCode> codes, NodeResult result) {
 			assertEquals(codes, switch (result) {
 				case NodeResult.Done _ -> List.of();
+				case NodeResult.Divided _ -> throw new AssertionError("The node has no split.");
 				case NodeResult.FailedRequest failed -> List.of(failed.code());
 				case NodeResult.Stopped _ -> throw new AssertionError("Nothing stops the run.");
 				case IncorrectNode incorrect -> incorrect.errors().stream().map(NodeError::code).toList();

@@ -4,6 +4,11 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
+
+import io.opencelium.common.invoker.BodyKind;
+import io.opencelium.common.invoker.PlaceholderText;
+import io.opencelium.execution.path.BodyPlace;
 import io.opencelium.execution.request.PreparedRequest;
 import io.opencelium.execution.request.RequestLimits;
 
@@ -33,6 +38,7 @@ final class NodePreparation {
 
 	private NodePreparationResult requestNode() {
 		Optional<PreparedRequest> request = NodeRequestWriter.ofRequestNode(fields, texts, errors);
+		ListSplit split = listSplit();
 		if (!errors.isEmpty()) {
 			return new IncorrectNode(errors.list());
 		}
@@ -41,20 +47,68 @@ final class NodePreparation {
 				input.limits().maxResponseBytes());
 		// An open field without an effect, for example a media type without a body, also needs its examination at the
 		// fill.
-		return fields.areOpen()
+		// A node with split needs the fill too, which examines its list.
+		return fields.areOpen() || split != null
 				? new OpenRequestNode(input.alias(), input.path(), fields, limits, hasOwnTimeLimit, input.retry(),
-						input.calculationLimits())
+						input.calculationLimits(), split)
 				: new PreparedRequestNode(input.alias(), input.path(), request.orElseThrow(), fields.filledRequest(texts),
 						limits, hasOwnTimeLimit, input.retry());
 	}
 
 	private NodePreparationResult operationNode() {
 		OperationExamination.of(fields, input.connector(), texts, errors);
+		if (input.split() != null && fields.pagination().isPresent()) {
+			errors.splitWithPaging();
+		}
+		ListSplit split = listSplit();
 		if (!errors.isEmpty()) {
 			return new IncorrectNode(errors.list());
 		}
 		return new PreparedOperationNode(input.alias(), input.path(), fields, input.connector(), input.limits(),
-				input.calculationLimits(), input.maxPages(), input.timeLimit(), input.retry());
+				input.calculationLimits(), input.maxPages(), input.timeLimit(), input.retry(), split);
+	}
+
+	/**
+	 * A split that no save accepts is a defect, so it stops the run and is no error of the node. Call it after the
+	 * examination of the request, which finds the format of the body.
+	 */
+	private @Nullable ListSplit listSplit() {
+		NodeSplit split = input.split();
+		if (split == null) {
+			return null;
+		}
+		Optional<BodyPlace.Found> found = BodyPlace.of(split.list())
+			.filter(_ -> fields.hasBody())
+			.flatMap(place -> place.in(fields.body(), _ -> false));
+		if (found.isEmpty() || found.get().value() instanceof List<?> || hasAFormatThatNoSaveAccepts()) {
+			throw new IllegalStateException("The node " + input.alias() + " has a split that no save accepts.");
+		}
+		ListSplit listSplit = new ListSplit(found.get().names(), split.maxItems(), split.whenEmpty());
+		Object list = found.get().value();
+		// The value of a placeholder is always a text, so only an open value can still give a list.
+		if (list != null && !(list instanceof OpenValue)) {
+			errors.noListToDivide(listSplit.field());
+		}
+		return listSplit;
+	}
+
+	/**
+	 * A save does not know the items of a connector, so it accepts a media type with any placeholder. Only a format
+	 * without one, which a save reads as a run does, shows a defect.
+	 */
+	private boolean hasAFormatThatNoSaveAccepts() {
+		if (!errors.has(NodeErrorCode.SPLIT_BODY_FORMAT)) {
+			return false;
+		}
+		Object field = fields.contentType();
+		boolean theFieldGivesTheFormat = field instanceof String text && BodyKind.of(text).isPresent();
+		return !hasAPlaceholder(field)
+				&& (theFieldGivesTheFormat || !hasAPlaceholder(fields.headers().value(NodeHeaders.CONTENT_TYPE)));
+	}
+
+	private boolean hasAPlaceholder(@Nullable Object value) {
+		return fields.areOfAnOperation() && value instanceof String text
+				&& !PlaceholderText.positionsIn(text).isEmpty();
 	}
 
 }

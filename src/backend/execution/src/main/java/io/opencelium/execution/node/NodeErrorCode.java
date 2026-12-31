@@ -55,7 +55,11 @@ public enum NodeErrorCode {
 
 	SECRET_PLACE,
 
-	SCRIPT_FAILED;
+	SCRIPT_FAILED,
+
+	SPLIT_WITH_PAGING,
+
+	SPLIT_BODY_FORMAT;
 
 	public String text() {
 		return name().toLowerCase(Locale.ROOT).replace('_', '-');

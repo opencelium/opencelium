@@ -45,6 +45,7 @@ class NodeSplitRulesTest {
 			$                  | LIST
 			$.data.tickets     | { "data": { "tickets": LIST } }
 			$.tickets[1].notes | { "tickets": [ { "id": 7 }, { "notes": LIST } ] }
+			$.tickets[-1].notes | { "tickets": [ { "id": 7 }, { "notes": LIST } ] }
 			$[0]               | [ LIST, 5 ]
 			$['all.tickets']   | { "all.tickets": LIST }
 			""")
@@ -134,6 +135,7 @@ class NodeSplitRulesTest {
 			$.Tickets            | { "tickets": LIST }
 			$.data.tickets       | { "data": { "id": 7 }, "tickets": LIST }
 			$.tickets[1].notes   | { "tickets": [ { "notes": LIST } ] }
+			$.tickets[-3].notes  | { "tickets": [ { "id": 7 }, { "notes": LIST } ] }
 			$.tickets.items      | { "tickets": LIST }
 			$.tickets[0]         | { "tickets": LIST }
 			$.tickets            | LIST

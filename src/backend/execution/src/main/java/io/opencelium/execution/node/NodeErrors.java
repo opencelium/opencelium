@@ -80,6 +80,10 @@ final class NodeErrors {
 		return errors;
 	}
 
+	boolean has(NodeErrorCode code) {
+		return errors.stream().anyMatch(error -> error.code() == code);
+	}
+
 	void noValueOfTheRun(NodeField field, RunFill.Outcome.Failed failure, boolean canPermitNull) {
 		String repair = "Correct the reference in the workflow.";
 		addOfTheRun(field, failure, null, "has no value of the run.",
@@ -273,6 +277,23 @@ final class NodeErrors {
 	void tooManyLevels() {
 		add(NodeField.BODY, NodeErrorCode.INCORRECT_VALUE, "has too many levels of objects and lists.",
 				"Remove levels in the workflow.");
+	}
+
+	void noListToDivide(NodeField field) {
+		add(field, NodeErrorCode.WRONG_TYPE, "must be a list or null, because the node divides it.",
+				"Use a value that gives a list in the workflow.");
+	}
+
+	void splitWithPaging() {
+		add(NodeField.SPLIT, NodeErrorCode.SPLIT_WITH_PAGING,
+				"divides a list, but the operation of the node reads its response in pages.",
+				"Remove the field split in the workflow, or use an operation without pages.");
+	}
+
+	void splitBodyFormat() {
+		add(NodeField.SPLIT_LIST, NodeErrorCode.SPLIT_BODY_FORMAT,
+				"names a list to divide, but the format of the body is not JSON.",
+				"Set a media type of JSON in the workflow, or remove the field split.");
 	}
 
 	/** The script runner gives only a standard error name of JavaScript: another name could be a value of the run. */
