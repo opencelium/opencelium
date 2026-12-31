@@ -9,7 +9,7 @@ import java.util.stream.Stream;
 
 import io.opencelium.core.workflow.shared.WorkflowBody;
 
-/// Core cannot know if a text is a credential, so only the name of a field or of a query parameter decides.
+/// Core cannot know if a text is a credential, so only the name of the field, parameter or input decides.
 public final class TypedCredentialRules {
 
 	private static final List<String> WORDS_OF_A_CREDENTIAL = List.of("password", "passwd", "pwd", "passphrase",
@@ -23,9 +23,8 @@ public final class TypedCredentialRules {
 	/// The draft must have passed the examination of a save, which also limits its levels.
 	public static CheckResult warningsOf(Map<String, ?> draft) {
 		Findings findings = new Findings(_ -> false, Set.of());
-		JsonPart.of(new WorkflowBody(Map.of(WorkflowRules.DRAFT, draft)))
-			.at(WorkflowRules.DRAFT)
-			.at(WorkflowRules.NODES)
+		JsonPart part = JsonPart.of(new WorkflowBody(Map.of(WorkflowRules.DRAFT, draft))).at(WorkflowRules.DRAFT);
+		part.at(WorkflowRules.NODES)
 			.children()
 			.forEach(node -> NodeRules.typeOf(node).ifPresent(type -> {
 				switch (type) {
@@ -35,6 +34,8 @@ public final class TypedCredentialRules {
 					}
 				}
 			}));
+		// A run replaces no placeholder in an input of a script, also in an operation node.
+		DraftScripts.of(part).inputs().forEach(inputs -> search(inputs, false, findings));
 		return findings.toResult(List.of());
 	}
 
@@ -44,11 +45,9 @@ public final class TypedCredentialRules {
 			findings.addWarning(url, CheckCode.POSSIBLE_CREDENTIAL);
 		}
 		JsonPart request = node.at(NodeRules.REQUEST_VALUES);
-		Stream.of(NodeRules.HEADER, NodeRules.QUERY)
+		Stream.of(NodeRules.HEADER, NodeRules.QUERY, NodeRules.BODY)
 			.map(request::at)
-			.flatMap(RequestRules::valuesByName)
-			.forEach(value -> field(value, placeholders, findings));
-		fieldsOfTheBody(request.at(NodeRules.BODY), placeholders, findings);
+			.forEach(values -> search(values, placeholders, findings));
 	}
 
 	private static boolean hasATypedCredentialInItsQuery(String url, boolean placeholders) {
@@ -56,23 +55,32 @@ public final class TypedCredentialRules {
 			.anyQueryParameter((name, value) -> namesACredential(name) && isTyped(value.get(), placeholders));
 	}
 
-	private static void fieldsOfTheBody(JsonPart value, boolean placeholders, Findings findings) {
-		// The keys of an expression and of a script are no fields of the body.
-		if (ScriptRules.isScript(value) || value.has(ExpressionRules.EXPRESSION)) {
+	private static void search(JsonPart part, boolean placeholders, Findings findings) {
+		if (isExpressionOrScript(part)) {
 			return;
 		}
-		value.children().forEach(child -> {
-			if (child.step() instanceof String) {
-				field(child, placeholders, findings);
+		part.children().forEach(child -> {
+			if (hasTheNameOfACredential(child) && holdsATypedValue(child, placeholders)) {
+				findings.addWarning(child, CheckCode.POSSIBLE_CREDENTIAL);
 			}
-			fieldsOfTheBody(child, placeholders, findings);
+			search(child, placeholders, findings);
 		});
 	}
 
-	private static void field(JsonPart field, boolean placeholders, Findings findings) {
-		if (namesACredential((String) field.step()) && isTyped(field.value(), placeholders)) {
-			findings.addWarning(field, CheckCode.POSSIBLE_CREDENTIAL);
-		}
+	/// Stops at a name of a credential: a value below it counts only for that name. Thus each part is read only once
+	/// here, also with many names of a credential above each other.
+	private static boolean holdsATypedValue(JsonPart part, boolean placeholders) {
+		return !isExpressionOrScript(part) && (isTyped(part.value(), placeholders) || part.children()
+			.anyMatch(child -> !hasTheNameOfACredential(child) && holdsATypedValue(child, placeholders)));
+	}
+
+	/// The keys of an expression and of a script are no names that count. The inputs of a script have their own search.
+	private static boolean isExpressionOrScript(JsonPart part) {
+		return ScriptRules.isScript(part) || part.has(ExpressionRules.EXPRESSION);
+	}
+
+	private static boolean hasTheNameOfACredential(JsonPart part) {
+		return part.step() instanceof String name && namesACredential(name);
 	}
 
 	private static boolean namesACredential(String name) {

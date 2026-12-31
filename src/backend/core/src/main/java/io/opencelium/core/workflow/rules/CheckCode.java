@@ -199,9 +199,11 @@ public enum CheckCode {
 
 	PLACE_WITHOUT_CONNECTOR("place-without-connector", "The body gives no connector for this place."),
 
-	POSSIBLE_CREDENTIAL(WorkflowError.POSSIBLE_CREDENTIAL.code(), "The name of the field, or of a parameter in the query"
-			+ " of the URL, is a name of a credential, and its value is typed. A template file can go to other persons. A"
-			+ " reference, for example to a secret global variable, keeps the value out of it.");
+	POSSIBLE_CREDENTIAL(WorkflowError.POSSIBLE_CREDENTIAL.code(), "The name of the field, of the input of a script, or of"
+			+ " a parameter in the query of the URL, is a name of a credential, and its value is typed or holds a typed"
+			+ " value. A template file can go to other persons. A reference to a global variable keeps the value out of it."
+			+ " Only a header of a request node can refer to a secret global variable. Each OpenCelium user with access to"
+			+ " another global variable can read its value.");
 
 	private final String code;
 

@@ -123,7 +123,7 @@ The make, the upload, the change and the read give the warnings, each with the `
 
 **Accepted risks.**
 
-- The warning examines only names. A credential in a field with another name, in a path, in an expression or in the code of a script gives no warning.
+- The warning examines only names. A credential in a field with another name, in a path, in an expression or in the code of a script gives no warning. A name inside a text, for example `"password=abc"`, also gives none.
 - Core does not examine `layout`. A connector key or a credential that the frontend puts there goes into the workflow template without a warning.
 - A sender can ignore the warning. The credential is then in the template file.
 - A node of a workflow template from another person can send the data of a connector to an address of that person. The use starts no run, so the sender can examine the nodes first.

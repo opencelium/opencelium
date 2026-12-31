@@ -80,8 +80,8 @@ class WorkflowTemplateController {
 					+ " on the invoker. The workflow template keeps no setting, no connector key, no value of a connector, no"
 					+ " schedule, no webhook and no ACL entry. It keeps the names of the global variables in the references"
 					+ " of the nodes. Core examines the draft with the rules of a save that need no connector and no global"
-					+ " variable, also for a stored workflow. The response names each typed value in a field with the name of"
-					+ " a credential in its warnings. The workflow stays as it is, and each make gives another workflow"
+					+ " variable, also for a stored workflow. The response has a warning for each name of a credential with a"
+					+ " typed value. The workflow stays as it is, and each make gives another workflow"
 					+ " template. A sender that was deleted after its login gets the answer to a request without a valid"
 					+ " token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -127,8 +127,8 @@ class WorkflowTemplateController {
 			description = "Gives the template file of a workflow, on which the OpenCelium user needs the access level view,"
 					+ " as an attachment. Core keeps no workflow template, and the user needs no role. The body and the"
 					+ " rules are those of the make of a workflow template, but a name in use is not an error. A template"
-					+ " file has no place for a warning, so a typed value in a field with the name of a credential refuses"
-					+ " the download, if the body does not have acceptWarnings true. The errors of the content come first."
+					+ " file has no place for a warning, so a typed value under the name of a credential refuses the download,"
+					+ " if the body does not have acceptWarnings true. The errors of the content come first."
 					+ " The file name is the name with the extension .json, and each character \\ / : * ? \" < > | and a"
 					+ " dot at the start of the name become _.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -140,7 +140,7 @@ class WorkflowTemplateController {
 					format = "binary", description = TEMPLATE_FILE_DESCRIPTION)))
 	@ApiResponse(responseCode = "400", description = "invalid-workflow-template: the body, or the draft of the workflow,"
 			+ " has an error. The field errors names each error with its path. possible-credential: the draft has a typed"
-			+ " value in a field with the name of a credential, and the body does not have acceptWarnings true. The field"
+			+ " value under the name of a credential, and the body does not have acceptWarnings true. The field"
 			+ " warnings names each one. invalid-workflow-body: the body is not exactly 1 JSON object, or "
 			+ WorkflowError.READER_REFUSAL_TEXT,
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
@@ -248,7 +248,7 @@ class WorkflowTemplateController {
 	@GetMapping(PATH + "/{key}")
 	@Operation(summary = "Read a workflow template",
 			description = "Gives the read form of the workflow template to its owner and to the tenant admin, with a"
-					+ " warning for each typed value in a field with the name of a credential. A later change or delete of"
+					+ " warning for each name of a credential with a typed value. A later change or delete of"
 					+ " the workflow does not change it. The header ETag is the revision number of the workflow template, for"
 					+ " example \"1\".")
 	@ApiResponse(responseCode = "200", description = "The read form of the workflow template. The header ETag is its"
