@@ -9,7 +9,7 @@ More workers let an installation execute more runs. A consultant must connect a 
 ## Scope
 A worker gets only its broker connection. It announces itself through RabbitMQ, and the admin adds it. No run goes to a worker.
 
-**The start of a worker.** At its first start, a worker makes its key pairs and keeps them in its data directory. Then it sends a **heartbeat** through RabbitMQ every 10 seconds (assumption). The heartbeat holds the worker name, the public keys, the version and a proof of the private key. After a restart, the worker uses the same key pairs. A worker with a new data directory is a new worker.
+**The start of a worker.** At its first start, a worker makes its key pairs and keeps them in its data directory. Then it sends a **heartbeat** through RabbitMQ every 10 seconds. The heartbeat holds the worker name, the public keys, the version and a proof of the private key. After a restart, the worker uses the same key pairs. A worker with a new data directory is a new worker.
 
 **The worker list.** Core shows all workers of the installation in 1 list. Each core instance gives the same list. An entry has these fields:
 
@@ -19,7 +19,7 @@ A worker gets only its broker connection. It announces itself through RabbitMQ, 
 | State | Meaning |
 |---|---|
 | `new` | The worker sends its heartbeat, and no admin added it. |
-| `online` | An admin added the worker, and it keeps the public key of this core. Its last heartbeat came 30 seconds ago or less (assumption). |
+| `online` | An admin added the worker, and it keeps the public key of this core. Its last heartbeat came 30 seconds ago or less. |
 | `not-reachable` | An admin added the worker, and it is not `online`. |
 
 - **Add.** The admin adds a worker 1 time. The worker stays in the list after a restart of the worker or of core.
@@ -28,8 +28,8 @@ A worker gets only its broker connection. It announces itself through RabbitMQ, 
 - Core refuses the add of a worker while another entry has the same name, also with other upper-case letters. Thus a false worker cannot take the name of a real one. After the loss of a data directory, the admin removes the old entry first.
 - Core writes each add and each remove to its application log, with the username of the admin and the worker name.
 - A worker name has 1 to 255 characters without a control character, and no space at its start or end. Core ignores a heartbeat with an incorrect value.
-- A `new` worker without a heartbeat for 24 hours leaves the list (assumption).
-- Core keeps 100 `new` workers or less, and ignores the heartbeat of each other new worker (assumption). Thus a false sender cannot fill the database.
+- A `new` worker without a heartbeat for 24 hours leaves the list.
+- Core keeps 100 `new` workers or less, and ignores the heartbeat of each other new worker. Thus a false sender cannot fill the database.
 
 Only an OpenCelium user with the rule "installation admin" can use the list (decision 22).
 
@@ -39,7 +39,7 @@ Only an OpenCelium user with the rule "installation admin" can use the list (dec
 
 | Setting | Meaning | Default |
 |---|---|---|
-| `broker.tls` | Core uses TLS to RabbitMQ. | `true` (assumption) |
+| `broker.tls` | Core uses TLS to RabbitMQ. | `true` |
 | `broker.ca-certificate` | The CA certificate of the company, as PEM text. It is not a secret. | No value: the CA certificates of Java |
 | `broker.port` | The port of RabbitMQ | No value: `5671` with TLS, `5672` without TLS |
 
@@ -60,7 +60,7 @@ Only an OpenCelium user with the rule "installation admin" can use the list (dec
 
 - The private keys of a worker do not leave its data directory. Only the system user of the worker can read them.
 - Core accepts a heartbeat only with a correct proof, and only if its number is higher than the last number of that worker. Thus nobody can change an entry or send an old heartbeat again, and a wrong clock of a worker has no effect.
-- When an admin adds a worker, core sends its public key to that worker. The worker keeps the first public key of a core, and it ignores the public key of each other core (assumption).
+- When an admin adds a worker, core sends its public key to that worker. The worker keeps the first public key of a core, and it ignores the public key of each other core.
 - Each later heartbeat names the public key that the worker keeps. An added worker shows `online` only if this is the public key of this core. Until then, it shows `not-reachable`, and core sends its public key again.
 - To connect a worker to another installation, the consultant gives it a new data directory.
 
