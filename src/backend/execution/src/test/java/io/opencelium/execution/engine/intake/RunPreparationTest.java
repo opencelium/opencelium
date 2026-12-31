@@ -537,6 +537,119 @@ class RunPreparationTest {
 				type.equals("operation") ? operationOf("GET", "{url}/reports", field) : postWith(field));
 	}
 
+	/** The list of the node is incorrect only together with the pages of the operation. */
+	@Test
+	void errorsOfGivesSplitWithPagingOnlyWhenTheOperationOfADividedNodeHasAPagination() {
+		NodeConnectorFixture connector = aConnector(TICKETS).withPagination(BY_OFFSET);
+		String node = operationOf("POST", "{url}/reports", """
+				SPLIT "request": { "query": { "startAt": 0 },
+				                   "body": { "tickets": "{#getTickets_1.rs.body.$.tickets}" } }""");
+		String divided = node.replace("SPLIT", "\"split\": { \"list\": \"$.tickets\", \"maxItems\": 100 },");
+
+		assertErrors(errorsOf(withTheConnector(connector).withOperation("sendReport_1", connector.operation())
+			.withNode("sendReport_1", node.replace("SPLIT", ""))));
+		assertErrors(errorsOf(withTheConnector(connector).withNode("sendReport_1", divided)));
+		assertErrors(
+				errorsOf(withTheConnector(connector).withOperation("sendReport_1", connector.operation())
+					.withNode("sendReport_1", divided)),
+				"sendReport_1 /draft/nodes/sendReport_1/split split-with-paging");
+	}
+
+	/** A save accepts the same values, and another one is a defect that must stop the run. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "operation", "request" })
+	void errorsOfAccepts1To100000ElementsAndEachWhenEmptyWhenANodeWithARequestHasASplit(String type) {
+		for (String split : List.of(splitOf("\"maxItems\": 1"), splitOf("\"maxItems\": 100000"),
+				splitOf("\"whenEmpty\": \"skip\""), splitOf("\"whenEmpty\": \"send\""), "{ \"list\": \"$.tickets\" }",
+				"{ \"list\": \"$\" }", "{ \"list\": \"$.team.tickets\" }")) {
+			assertEquals(List.of(), errorsOf(aRequestWithTheSplit(type, split)), split);
+		}
+		for (String split : List.of(splitOf("\"maxItems\": 0"), splitOf("\"maxItems\": 100001"))) {
+			assertThrows(IllegalStateException.class, () -> errorsOf(aRequestWithTheSplit(type, split)), split);
+		}
+	}
+
+	/** A save accepts none of them. The lowest 32 bits of the large number are 100. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{}", "{ \"maxItems\": 100 }", "100", "null", "[ \"$.tickets\" ]", "\"$.tickets\"",
+			"{ \"list\": null }", "{ \"list\": 5 }", "{ \"list\": \"tickets\" }", "{ \"list\": \"$.tickets[*]\" }",
+			"{ \"list\": \"$..tickets\" }", "{ \"list\": \"$.other\" }", "{ \"list\": \"$.tickets.items\" }",
+			"{ \"list\": \"$.tickets\", \"maxItems\": 4294967396 }", "{ \"list\": \"$.tickets\", \"maxItems\": 2.5 }",
+			"{ \"list\": \"$.tickets\", \"maxItems\": \"100\" }", "{ \"list\": \"$.tickets\", \"maxItems\": null }",
+			"{ \"list\": \"$.tickets\", \"maxItems\": -100 }", "{ \"list\": \"$.tickets\", \"whenEmpty\": \"Send\" }",
+			"{ \"list\": \"$.tickets\", \"whenEmpty\": null }", "{ \"list\": \"$.tickets\", \"whenEmpty\": true }",
+			"{ \"list\": \"$.tickets\", \"size\": 100 }" })
+	void errorsOfThrowsWhenTheSplitOfANodeHasAValueThatNoSaveAccepts(String split) {
+		assertThrows(IllegalStateException.class, () -> errorsOf(aRequestWithTheSplit("operation", split)));
+		assertThrows(IllegalStateException.class, () -> errorsOf(aRequestWithTheSplit("request", split)));
+	}
+
+	/** The {@code split} is correct, but no save accepts it together with the other fields. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "\"request\": { \"body\": { \"tickets\": [] } }",
+			"\"request\": { \"body\": { \"tickets\": [ { \"id\": \"{#getTickets_1.rs.body.$.tickets[*].id}\" } ] } }",
+			"\"request\": { \"body\": { \"tickets\": [ 1, 2 ] } }",
+			"\"contentType\": \"text/plain\", "
+					+ "\"request\": { \"body\": { \"tickets\": \"{#getTickets_1.rs.body.$.tickets}\" } }" })
+	void errorsOfThrowsWhenADividedNodeHasAnArrayAtTheListOrAnotherFormatThanJson(String fields) {
+		String divided = "\"split\": " + splitOf("\"maxItems\": 100") + ", " + fields;
+
+		assertThrows(IllegalStateException.class, () -> errorsOf(aPostWith("operation", divided)));
+		assertThrows(IllegalStateException.class, () -> errorsOf(aPostWith("request", divided)));
+	}
+
+	/** The value is correct, but no save accepts it in a node that sends no request. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			if_1       | { "type": "if", "condition": "1 == 1", "split": { "list": "$.tickets" } }
+			loop_1     | { "type": "loop", "items": "[1, 2]", "split": { "list": "$.tickets" } }
+			parallel_1 | { "type": "parallel", "split": { "list": "$.tickets" } }
+			script_1   | { "type": "script", "code": "return 5;", "split": { "list": "$.tickets" } }
+			""")
+	void errorsOfThrowsWhenANodeWithoutARequestHasASplit(String alias, String node) {
+		WorkflowFixture workflow = WorkflowFixture
+			.withOrder(new If("if_1", List.of(), List.of()), new Loop("loop_1", List.of()),
+					new Parallel("parallel_1", List.of(List.of(), List.of())), new Script("script_1"))
+			.withNode(alias, node);
+
+		assertThrows(IllegalStateException.class, () -> errorsOf(workflow));
+	}
+
+	/** The reference is correct for a node with 1 request. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{#createTickets_1.rs.body.$.id}", "{#createTickets_1.rq.body.$.tickets}",
+			"{#createTickets_1.rs.status?}", "{#createTickets_1.failed}" })
+	void errorsOfGivesRoundSelectorCountOnlyForADividedNodeWhenALaterNodeReadsItWithoutARequestSelector(
+			String reference) {
+		String request = "\"request\": { \"body\": { \"tickets\": \"{#getTickets_1.rs.body.$.tickets}\" } }";
+		WorkflowFixture workflow = WorkflowFixture
+			.withOrder(new Step("getTickets_1"), new Step("createTickets_1"), new Step("sendReport_1"))
+			.withRequestBody("sendReport_1", jsonOf(reference));
+
+		assertErrors(errorsOf(workflow.withNode("createTickets_1", postWith(request))));
+		assertErrors(
+				errorsOf(workflow.withNode("createTickets_1",
+						postWith("\"split\": " + splitOf("\"maxItems\": 100") + ", " + request))),
+				"sendReport_1 /draft/nodes/sendReport_1/request/body round-selector-count");
+	}
+
+	private static String splitOf(String field) {
+		return "{ \"list\": \"$.tickets\", " + field + " }";
+	}
+
+	private static WorkflowFixture aRequestWithTheSplit(String type, String split) {
+		String list = "\"{#getTickets_1.rs.body.$.tickets}\"";
+		String fields = "\"split\": " + split + ", \"request\": { \"body\": "
+				+ (split.contains("\"$\"") ? list : "{ \"tickets\": " + list + ", \"team\": { \"tickets\": " + list + " } }")
+				+ " }";
+		return aPostWith(type, fields);
+	}
+
+	private static WorkflowFixture aPostWith(String type, String fields) {
+		return withTheConnector(aConnector(TICKETS)).withNode("sendReport_1",
+				type.equals("operation") ? operationOf("POST", "{url}/reports", fields) : postWith(fields));
+	}
+
 	/** The number of the rounds would show a part of the secret. */
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|', value = { "{#global.token} | 0", "[1, {#global.token}] | 4" })

@@ -45,9 +45,11 @@ final class NodeRules {
 
 	static final String HEADER = "header";
 
-	private static final String BODY = "body";
+	static final String BODY = "body";
 
 	static final String RETRY = "retry";
+
+	static final String SPLIT = "split";
 
 	private static final int NAME_MAX_LENGTH = 100;
 
@@ -104,6 +106,13 @@ final class NodeRules {
 
 	static Optional<NodeType> typeOf(JsonPart node) {
 		return node.at(TYPE).value() instanceof String text ? NodeType.of(text) : Optional.empty();
+	}
+
+	static boolean isDivided(JsonPart node) {
+		return node.has(SPLIT) && typeOf(node).map(type -> switch (type) {
+			case OPERATION, REQUEST -> true;
+			case SCRIPT, IF, LOOP, PARALLEL -> false;
+		}).orElse(false);
 	}
 
 	/**
@@ -209,7 +218,7 @@ final class NodeRules {
 				optional("protocol", ValueRules.textWith(HTTP::equals)), optional(CONTENT_TYPE, ValueRules::anyText),
 				optional(REQUEST_VALUES, ValueRules.object(REQUEST::examine)),
 				optional("timeoutSeconds", ValueRules.wholeNumber(MIN_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS)),
-				optional(RETRY, RetryRules::examine),
+				optional(RETRY, RetryRules::examine), optional(SPLIT, SplitRules::examine),
 				optional("onError", ValueRules.textWith(text -> OnError.of(text).isPresent())));
 	}
 

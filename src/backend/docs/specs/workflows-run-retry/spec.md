@@ -41,10 +41,10 @@ A save refuses another value, and it refuses the 2 fields in another node type. 
 
 - A repeat has the same values as the first try. The engine calculates no expression and no script again. Thus an external system can find a second request by an ID in a header.
 - A secret is the exception: the engine puts it in directly before each try. It keeps no plaintext of a secret during a wait (decision 13). The start number of a list is the 1 exception: from the second page on it stays, because the next numbers continue from it.
-- For a list with pages, each page has its own tries. The engine keeps the pages before the failed page, and it repeats only the failed page.
+- For a list with pages, each page has its own tries. The engine keeps the pages before the failed page, and it repeats only the failed page. Each request of a divided list also has its own tries (workflows-run-split spec).
 - An authentication step with a result of the first 2 rows also ends its try, and the next try sends that step again. 2 nodes with the same step each use their own tries, and no node waits for the wait of the other one.
 - The time limit of an authentication step stays the one of the connector, because more than 1 node uses its value (decision 53).
-- The automatic repeat after the status code 401 (workflows-request spec) is not a try. A page has it 1 time for all its tries.
+- The automatic repeat after the status code 401 (workflows-request spec) is not a try. A page, or a request of a divided list, has it 1 time for all its tries.
 - In a LOOP, each execution of the node has its own tries.
 
 **The wait.**
@@ -65,7 +65,7 @@ A save refuses another value, and it refuses the 2 fields in another node type. 
 "createCI_1": { "state": "done", "startedAt": "2030-01-02T02:00:02Z", "endedAt": "2030-01-02T02:00:18Z", "statusCode": 201, "repeats": 2 }
 ```
 
-- `repeats` counts the repeats of all pages, and in a LOOP the ones of all executions that ended. The automatic repeat after 401 does not count.
+- `repeats` counts the repeats of all pages, and in a LOOP the ones of all executions that ended. For a divided list, it counts the repeats of all requests. The automatic repeat after 401 does not count.
 - The node gets the field at the end of an execution. A node without a repeat does not have it.
 
 No message, run record or application log line holds the value of `Retry-After`, because a header is a value of the external system.

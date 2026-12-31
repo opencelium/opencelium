@@ -134,6 +134,23 @@ public record InvokerPath(PathSource source, String jsonPath) implements Compara
 		return (int) steps.stream().takeWhile(InvokerPath::namesOnePlace).count();
 	}
 
+	/** Only for a definite path. */
+	List<BodyPlace.Step> stepsToThePlace() {
+		return steps().stream().map(InvokerPath::stepToThePlace).toList();
+	}
+
+	private static BodyPlace.Step stepToThePlace(PathToken step) {
+		return switch (step) {
+			case PropertyPathToken names -> new BodyPlace.Step.Member(names.getProperties().getFirst());
+			case ArrayIndexToken index -> {
+				// The token gives its index only in this form: [1].
+				String fragment = index.getPathFragment();
+				yield new BodyPlace.Step.Element(Integer.parseInt(fragment.substring(1, fragment.length() - 1)));
+			}
+			default -> throw new IllegalStateException("Only a definite path gives the steps to 1 place.");
+		};
+	}
+
 	@Override
 	public int compareTo(InvokerPath other) {
 		int bySource = source.compareTo(other.source);

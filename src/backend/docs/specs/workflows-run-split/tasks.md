@@ -6,19 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(execution): send a list in more than 1 request
-- **Criteria:** SPL-01, SPL-03, SPL-06 for a `list` without a place, SPL-09
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts (the codes, the step values, the stop, the paging), Test strategy, decisions 1, 7; engine document: 4, 5; architecture: 3.3, decisions 3, 13, 39, 53, 62, 72, 73, 76, 78
-- **Function:** A node with `split` sends a finished list, for example the result of a reference, in requests of `maxItems` elements. The save refuses the parts of `split` that the later tasks bring. The PR corrects architecture section 3.3 (the actions of the nodes, the authentication steps) and these specs: workflows, workflows-request, workflows-run and workflows-run-retry.
-- **Tests:** `NodeSplitRulesTest`, `ReaderRuleTest`, `NodeSplitTest`, `NodeSplitSecretsTest`, `NodeSplitStopTest`, `AuthenticationRunTest`, `RunPreparationTest` (unit); `RunSplitIntegrationTest`, `WorkflowCheckIntegrationTest` (full application)
-- **Hand test:**
-  1. Start a test server that shows the number of tickets in each request.
-  2. Give a `POST` node a reference to 250 tickets, and `split` with `maxItems` 100.
-  3. Start the workflow. Then start it again with an empty list.
-  4. Save the node with the `list` `$.other`.
-  5. The server gets 100, 100 and 50 tickets, and then no request. The save gives 400 with `split-list-place`.
-- **Size:** approximately 400 lines
-- **Depends on:** nothing
-- **Status:** open
+- **Criteria:** SPL-01, SPL-03, SPL-06 for a `list` without a place, SPL-09. **Status:** done
 
 ## Task 2: feat(execution): show the failed requests of a divided list
 - **Criteria:** SPL-02, SPL-07, SPL-08 for `failed` without a request selector

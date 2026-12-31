@@ -318,6 +318,49 @@ class WorkflowCheckIntegrationTest {
 		assertThat(documentsOfEachCollection()).as("the documents of each collection").isEqualTo(before);
 	}
 
+	@Test
+	void makeKeepsTheSplitWithoutADefaultValueWhenItIsCorrect() {
+		String sessionJwt = sessionJwtOfAMember();
+		String workflow = WorkflowFixture.withNode("createTickets_1", aRequestWithTheSplitAt("$.tickets")).toString();
+
+		MvcTestResult make = WorkflowRequests.make(mvc, sessionJwt, workflow);
+
+		MvcTestResult read = WorkflowRequests.read(mvc, sessionJwt, WorkflowRequests.keyOf(make));
+		assertThat(read).bodyJson().extractingPath("$.draft.nodes.createTickets_1.split")
+			.isEqualTo(Map.of("list", "$.tickets", "maxItems", 100));
+		assertThat(errorsOf(WorkflowRequests.check(mvc, sessionJwt, workflow))).as("the errors of the check").isEmpty();
+	}
+
+	@Test
+	void makeGivesStatus400WithTheErrorOfEachNodeAndKeepsNothingWhenASplitNamesNoPlaceAndAScriptHasASplit() {
+		String sessionJwt = sessionJwtOfAMember();
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("createTickets_1", aRequestWithTheSplitAt("$.other"));
+		nodes.put("createTickets_2", aRequestWithTheSplitAt("$.tickets"));
+		nodes.put("script_1", "{ \"type\": \"script\", \"code\": \"return 5;\", \"split\": { \"list\": \"$.tickets\" } }");
+		String workflow = WorkflowFixture.withNodes(nodes).toString();
+		Map<String, Long> before = documentsOfEachCollection();
+
+		MvcTestResult make = WorkflowRequests.make(mvc, sessionJwt, workflow);
+
+		LoginRequests.assertProblem(make, HttpStatus.BAD_REQUEST, "invalid-workflow");
+		assertThat(errorsOf(make)).extracting(FINDING)
+			.containsExactlyInAnyOrder(
+					tuple("createTickets_1", "/draft/nodes/createTickets_1/split/list", "split-list-place"),
+					tuple("script_1", "/draft/nodes/script_1/split", "unknown-field"));
+		assertThat(errorsOf(make)).extracting(error -> (String) error.get("message"))
+			.as("the messages")
+			.allSatisfy(message -> assertThat(message).isNotBlank());
+		assertThat(errorsOf(WorkflowRequests.check(mvc, sessionJwt, workflow))).as("the errors of the check")
+			.isEqualTo(errorsOf(make));
+		assertThat(documentsOfEachCollection()).as("the documents of each collection").isEqualTo(before);
+	}
+
+	private static String aRequestWithTheSplitAt(String list) {
+		return aRequestWith("POST", "\"split\": { \"list\": \"" + list + "\", \"maxItems\": 100 }, "
+				+ "\"request\": { \"body\": { \"tickets\": \"{#webhook.body.$.tickets}\" } }");
+	}
+
 	/** The make is a save, so the test compares its response with the response of the check endpoint. */
 	@Test
 	void checkGivesStatus200WithTheErrorsOfTheMakeAndKeepsNothingWhenEachSettingIsAboveItsAdminLimit() {

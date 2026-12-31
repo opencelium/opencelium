@@ -25,18 +25,22 @@ public final class ReaderRule {
 	/** Not {@link Set#copyOf}: a client can choose many aliases with 1 hash code, and a {@link HashSet} stays fast. */
 	private final Set<String> aliases;
 
+	private final Set<String> divided;
+
 	private final Map<String, Place> places = new HashMap<>();
 
-	private ReaderRule(Set<String> aliases) {
+	private ReaderRule(Set<String> aliases, Set<String> divided) {
 		this.aliases = new HashSet<>(aliases);
+		this.divided = new HashSet<>(divided);
 	}
 
 	/**
 	 * The order can be incorrect, because the check of a workflow names each of its errors: it can name an alias 2
-	 * times, or not name a node. The place of a node that it does not name gives no error here.
+	 * times, or not name a node, which then gives no error of its place here. No reference can read a node in
+	 * {@code divided}, because it has no 1 request and no 1 response.
 	 */
-	public static ReaderRule of(Set<String> aliases, List<OrderEntry> order) {
-		ReaderRule rule = new ReaderRule(aliases);
+	public static ReaderRule of(Set<String> aliases, List<OrderEntry> order, Set<String> divided) {
+		ReaderRule rule = new ReaderRule(aliases, divided);
 		rule.addPlaces(order, null, 0);
 		return rule;
 	}
@@ -88,7 +92,11 @@ public final class ReaderRule {
 		if (node != null && !kind.isInstance(node.entry())) {
 			return Optional.of(ofAnotherKind);
 		}
-		return node == null || reader == null ? Optional.empty() : errorOfThePlace(node, reader, rounds.size());
+		if (node == null || reader == null) {
+			return Optional.empty();
+		}
+		return errorOfThePlace(node, reader, rounds.size()).or(
+				() -> divided.contains(alias) ? Optional.of(ReaderError.ROUND_SELECTOR_COUNT) : Optional.empty());
 	}
 
 	private static Optional<ReaderError> errorOfThePlace(Place node, Place reader, int rounds) {

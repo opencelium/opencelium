@@ -13,7 +13,7 @@ The engine executes 1 `operation` or `request` node. It has 1 of 3 results:
 - **Incorrect node**: 1 or more errors. The engine sends no request.
 - **Failed request**: 1 reason, and the full response if it came. An authentication step gives no response. The workflows-run-errors spec gives 1 more exception, for a proxy.
 
-A node with `retry` can repeat a failed request before it gets this result (workflows-run-retry spec).
+A node with `retry` can repeat a failed request before it gets this result (workflows-run-retry spec). A node with `split` sends a list in more than 1 request, and each request has its own response (workflows-run-split spec).
 
 **The preparation.** Before the first request of the run, the engine examines each field without a reference or expression. Its error has no `round`. `secret-place` always comes from the preparation.
 
@@ -64,14 +64,14 @@ Each other format is an error. The body uses UTF-8 (assumption).
 | TLS certificate check | `tlsCertificateCheck` | Always |
 | Proxy | The effective proxy (proxy spec) | The global proxy, but not for a host of `no-proxy-hosts` |
 | Authentication steps | The connectors-authentication spec | None |
-| Paging and error conditions | Of the invoker operation that `operation` names, if it exists | None |
+| Paging and error conditions | Of the invoker operation that `operation` names, if it exists. A node with `split` has no paging (`split-with-paging`, workflows-run-split spec). | None |
 
 - The engine replaces a placeholder, and fills a header with a secret, directly before the request. The errors of such a field come then. An authentication step that the engine cannot make is an error of the field `connector`: `incorrect-value`, or `no-address` when a value moves its address. After the first request, an error gives a failed request, and only the first error counts (assumption). An item without a value gives an empty text.
 - The engine keeps the value of a step item with a `lifetime` only for the run. 2 nodes at the same time send the authentication step 1 time. All kept values of 1 connector in a run have 10,485,760 characters or less together (assumption). The engine uses a value above this limit, but it does not keep it.
 - The engine follows no redirect.
 - The methods `CONNECT` and `TRACE` are errors (assumption). `CONNECT` opens a tunnel, and an answer to `TRACE` can repeat the credentials of the proxy.
 - A header that the HTTP client writes itself, for example `Host`, has no effect. A secret global variable there gives no error, also in an `operation` node, because the engine does not get its value (assumption).
-- The setting `runs.max-response-size-mb` (execution-data spec) limits the response body, for all pages together. A larger body gives `too-large`, but `status-code` comes first, as in a connector test: it tells more about the cause. An authentication step has the limit 10 MB (assumption).
+- The setting `runs.max-response-size-mb` (execution-data spec) limits the response body, for all pages together. For a node with `split`, it limits each response. A larger body gives `too-large`, but `status-code` comes first, as in a connector test: it tells more about the cause. An authentication step has the limit 10 MB (assumption).
 
 **The paging.** The invokers-pagination spec gives the paging kinds, the last page and the 1 response. An empty body gives the last page. The node gives the start value, or else the invoker (assumption). The installation setting `runs.max-pages` limits the pages of 1 node: `10000` by default, 1 to 100000.
 

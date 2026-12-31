@@ -277,6 +277,7 @@ public final class WorkflowRules {
 		ScriptRules.examine(scripts, errors);
 		CorrectExpressions expressions = ExpressionRules.examine(draft, scripts, errors);
 		RequestRules.examine(draft, expressions, errors);
+		SplitRules.examineLists(draft, errors);
 		List<GlobalVariableText> globalVariableTexts = ReferenceRules.examine(draft, scripts, expressions, errors);
 		if (!errors.isFull()) {
 			connectors(draft, usableConnectors, errors);

@@ -897,6 +897,7 @@ class NodeRequestExampleTest {
 	private static String textOf(NodeResult result) {
 		return switch (result) {
 			case NodeResult.Done done -> "done " + done.response().statusCode() + " " + done.response().body();
+			case NodeResult.Divided _ -> throw new AssertionError("The node has no split.");
 			case NodeResult.FailedRequest failed -> nameOf(failed.code()) + " " + failed.statusCode() + " "
 					+ (failed.response() == null ? "without a response" : failed.response().body()) + ": "
 					+ failed.message();
