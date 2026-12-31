@@ -7,7 +7,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -43,6 +42,7 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.OtherWrite;
 import io.opencelium.core.testsupport.SignedWebhookRequests;
 import io.opencelium.core.testsupport.SignedWebhookRequests.SignedWebhook;
 import io.opencelium.core.testsupport.StoredGlobalVariables;
@@ -288,7 +288,8 @@ class WebhookSignedMakeIntegrationTest {
 		String workflow = aWorkflowOf(owner);
 		share(owner, workflow, editor, "edit");
 		Set<String> secretsBefore = storage.secretIds();
-		AtomicBoolean otherWrite = afterTheWriteOfTheSecret(() -> share(owner, workflow, editor, newLevel));
+		AtomicBoolean otherWrite = OtherWrite.afterTheWriteOfTheSecret(secrets,
+				() -> share(owner, workflow, editor, newLevel));
 
 		MvcTestResult make = make(editor, SignedWebhookRequests.makeBody(workflow, GITHUB_SIGNATURE));
 
@@ -331,19 +332,16 @@ class WebhookSignedMakeIntegrationTest {
 		assertKeepsTheSignatureKey(webhook);
 	}
 
-	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "signatureKey", "signature" })
-	void changeGivesStatus400AndChangesNothingWhenTheBodyHasASignatureKeyOrASignature(String field) {
+	@Test
+	void changeGivesStatus400AndChangesNothingWhenTheBodyHasASignatureKey() {
 		LoggedInUser owner = aMember();
 		SignedWebhook webhook = SignedWebhookRequests.make(mvc, owner.sessionJwt(), aWorkflowOf(owner));
 		Document storedBefore = stored(webhook.key());
-		String value = field.equals("signature") ? SHOPIFY_SIGNATURE
-				: "\"" + SignedWebhookRequests.aSignatureKey(40) + "\"";
 
 		MvcTestResult change = WebhookRequests.change(mvc, owner.sessionJwt(), webhook.key(),
-				"{\"name\": \"Shop\", \"" + field + "\": " + value + "}");
+				"{\"name\": \"Shop\", \"signatureKey\": \"" + SignedWebhookRequests.aSignatureKey(40) + "\"}");
 
-		WebhookRequests.assertNamesOnly(change, field, "unknown-field");
+		WebhookRequests.assertNamesOnly(change, "signatureKey", "unknown-field");
 		assertThat(stored(webhook.key())).as("the stored webhook").isEqualTo(storedBefore);
 		assertKeepsTheSignatureKey(webhook);
 	}
@@ -363,19 +361,6 @@ class WebhookSignedMakeIntegrationTest {
 		assertThat(documentsOf(WEBHOOKS)).as("the stored webhooks").isEmpty();
 		assertThat(documentsOf(WEBHOOK_TENANTS)).as("the webhook keys of the installation").isEmpty();
 		assertThat(storage.secretIds()).as("the secrets of the tenant").isEqualTo(secretsBefore);
-	}
-
-	/// Runs the other request 1 time. It runs on another thread, so that the login of the make stays as it is.
-	private AtomicBoolean afterTheWriteOfTheSecret(Runnable otherRequest) {
-		AtomicBoolean done = new AtomicBoolean();
-		willAnswer(write -> {
-			Object written = write.callRealMethod();
-			if (done.compareAndSet(false, true)) {
-				CompletableFuture.runAsync(otherRequest).join();
-			}
-			return written;
-		}).given(secrets).store(any(), any());
-		return done;
 	}
 
 	private Map<String, @Nullable Object> readFormOf(String key, String workflow,

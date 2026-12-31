@@ -20,6 +20,7 @@ import io.opencelium.execution.node.NodeInput;
 import io.opencelium.execution.node.NodeResult;
 import io.opencelium.execution.node.NodeRetry;
 import io.opencelium.execution.node.NodeSecrets;
+import io.opencelium.execution.node.NodeSplit;
 import io.opencelium.execution.node.PreparedNode;
 import io.opencelium.execution.node.PreparedRequestNode;
 import io.opencelium.execution.node.RunWait;
@@ -121,18 +122,19 @@ public final class NodeFixture {
 		Map<String, Set<String>> secretVariables = new HashMap<>(node.secretVariables());
 		secretVariables.put(name, Set.of(addresses));
 		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), node.calculationLimits(),
-				node.maxPages(), secretVariables, node.connector(), node.timeLimit(), node.retry());
+				node.maxPages(), secretVariables, node.connector(), node.timeLimit(), node.retry(), node.split());
 	}
 
 	/** @return the same node in a run with these limits for each calculation */
 	public static NodeInput withCalculationLimits(NodeInput node, CalculationLimits limits) {
 		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), limits, node.maxPages(),
-				node.secretVariables(), node.connector(), node.timeLimit(), node.retry());
+				node.secretVariables(), node.connector(), node.timeLimit(), node.retry(), node.split());
 	}
 
 	public static NodeInput withTimeLimit(NodeInput node, int seconds) {
 		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), node.calculationLimits(),
-				node.maxPages(), node.secretVariables(), node.connector(), Duration.ofSeconds(seconds), node.retry());
+				node.maxPages(), node.secretVariables(), node.connector(), Duration.ofSeconds(seconds), node.retry(),
+				node.split());
 	}
 
 	public static NodeInput withRetry(NodeInput node, int maxAttempts, int delaySeconds) {
@@ -141,7 +143,12 @@ public final class NodeFixture {
 
 	public static NodeInput withRetry(NodeInput node, NodeRetry retry) {
 		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), node.calculationLimits(),
-				node.maxPages(), node.secretVariables(), node.connector(), node.timeLimit(), retry);
+				node.maxPages(), node.secretVariables(), node.connector(), node.timeLimit(), retry, node.split());
+	}
+
+	public static NodeInput withSplit(NodeInput node, NodeSplit split) {
+		return new NodeInput(node.alias(), node.path(), node.node(), node.limits(), node.calculationLimits(),
+				node.maxPages(), node.secretVariables(), node.connector(), node.timeLimit(), node.retry(), split);
 	}
 
 	private static String pathOf(String alias) {

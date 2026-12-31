@@ -8,6 +8,7 @@ import java.util.Set;
 
 import org.springframework.web.util.UriUtils;
 
+import io.opencelium.common.invoker.BodyKind;
 import io.opencelium.execution.request.NodeBodyFormat;
 import io.opencelium.execution.request.NodeUrlText;
 import io.opencelium.execution.request.PreparedRequest;
@@ -57,11 +58,17 @@ final class NodeRequestWriter {
 	Optional<PreparedRequest> request(Optional<String> method, Optional<RequestNodeUrl> url) {
 		NodeHeaders nodeHeaders = fields.headers().withTheMediaTypeOfTheRun(texts);
 		Optional<NodeBodyFormat> format = format(nodeHeaders);
+		// Only JSON has a list that a part of the list can replace.
+		boolean cannotBeDivided = fields.isDivided()
+				&& format.filter(found -> found.kind() != BodyKind.JSON).isPresent();
+		if (cannotBeDivided) {
+			errors.splitBodyFormat();
+		}
 		Map<String, String> path = path();
 		String query = TextPairs.ofQuery(fields.query(), texts, errors, size);
 		boolean unknownInTheHeader = format.filter(found -> isUnknown(found, NodeBodyFormat.Source.HEADER)).isPresent();
 		Map<String, String> headers = nodeHeaders.texts(unknownInTheHeader, texts, errors, size);
-		Optional<String> body = errors.areComplete() ? Optional.empty() : body(format);
+		Optional<String> body = errors.areComplete() || cannotBeDivided ? Optional.empty() : body(format);
 		if (!errors.isEmpty() || method.isEmpty() || url.isEmpty()) {
 			return Optional.empty();
 		}

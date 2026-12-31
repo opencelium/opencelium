@@ -22,7 +22,8 @@ Many external systems accept only some requests at the same time or in a period.
 
 - The make of a connector (connectors spec) and `PATCH /api/connectors/{key}` (connectors-edit spec) accept `limits`. A change replaces the full field, and `null` removes it.
 - An incorrect value gets the status code 400, as each other incorrect field. An empty `limits` is incorrect.
-- The read gives `limits`, or `null` for a connector without it.
+- `null` in `maxParallelRequests` or in `pace` is the same as no field.
+- The read gives `limits`, or `null` for a connector without it. In `limits`, a field that the connector does not have is `null`.
 - A change of `limits` keeps the test result, because a connector test does not use the field.
 
 **The refusal rules of an invoker.** Some external systems refuse a request with another status code than 429. Thus the root element of an invoker file has the optional element `tooManyRequests`:
@@ -63,7 +64,7 @@ Each other response is no refusal. An example is the status code 403 alone, beca
 - The requests of all runs in 1 process count together, for each connector of each tenant. Each process counts only its own requests (decision 72).
 - 2 connectors count separately, also when they use the same external system.
 - A `request` node has no connector. Thus these limits and waits do not apply to it.
-- A connector test does not count and does not wait, and its response starts no wait. The reason: an OpenCelium user waits for the result. A refusal rule does not change this result (assumption). An error condition can show such a response as an error.
+- A connector test does not count and does not wait, and its response starts no wait. The reason: an OpenCelium user waits for the result. A refusal rule does not change this result. An error condition can show such a response as an error.
 - A change of `limits` or of a refusal rule applies to a new run only. Each run obeys its own limits, but the requests of all runs count.
 
 **The wait at a limit.** At a limit, the next request waits and gets no error.
@@ -71,8 +72,8 @@ Each other response is no refusal. An example is the status code 403 alone, beca
 - The requests go out in the sequence in which they started to wait.
 - `pace.requests` requests or less go out in each period of `pace.seconds`. A period can start at each moment, so there are no fixed periods. The requests can go out together, without a pause between them.
 - `timeoutSeconds` starts when the request goes out.
-- A request can wait again after its authentication steps. It uses the values of these steps, also when their `lifetime` ends in the wait (assumption). The reason: the steps count too, so new steps can wait again without an end.
-- For the status code 401, a value from before the wait counts as a kept value. Thus the request gets the automatic repeat (assumption).
+- A request can wait again after its authentication steps. It uses the values of these steps, also when their `lifetime` ends in the wait. The reason: the steps count too, so new steps can wait again without an end.
+- For the status code 401, a value from before the wait counts as a kept value. Thus the request gets the automatic repeat.
 
 **The wait after a refusal.** After a refusal, no request of the connector goes out until the end of the wait. This also applies to a connector without `limits`. An open request gets its usual end. The first row that applies gives the length of the wait:
 
@@ -110,9 +111,9 @@ No message, run record or application log line holds the text of a refusal rule 
 - An OpenCelium user with `edit` on an invoker can add a refusal rule that stops each connector of that invoker. An error condition can also fail each node of its operation.
 - A run that waits keeps its place among the open runs. Thus other runs can wait longer in the run queue.
 - After a restart, a process knows no earlier request and no wait.
-- All requests of a connector wait in 1 sequence. Thus a new run with `limits` can also make an open run without `limits` wait (assumption).
-- When the waits are longer than the `lifetime` of a value, the external system can refuse each request with the status code 401. The node then fails after 1 repeat (assumption).
-- With 2 or more authentication steps, a node can wait between 2 steps. Then another node can send the first step again (assumption).
+- All requests of a connector wait in 1 sequence. Thus a new run with `limits` can also make an open run without `limits` wait.
+- When the waits are longer than the `lifetime` of a value, the external system can refuse each request with the status code 401. The node then fails after 1 repeat.
+- With 2 or more authentication steps, a node can wait between 2 steps. Then another node can send the first step again.
 
 ## Acceptance criteria
 

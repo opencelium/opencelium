@@ -1,5 +1,6 @@
 package io.opencelium.core.connector.store;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -12,6 +13,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.bson.Document;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Update;
@@ -69,6 +71,12 @@ class ConnectorRepository implements MovableResources {
 		else {
 			change.set(ConnectorDocument.DESCRIPTION, fields.description());
 		}
+		if (fields.limits() == null) {
+			change.unset(ConnectorDocument.LIMITS);
+		}
+		else {
+			change.set(ConnectorDocument.LIMITS, fields.limits());
+		}
 		if (resetTest) {
 			change.unset(ConnectorDocument.TEST).unset(ConnectorDocument.SESSION);
 		}
@@ -85,7 +93,7 @@ class ConnectorRepository implements MovableResources {
 	 */
 	Optional<ConnectorDocument> updateValues(String userId, String key, long revision,
 			List<ConnectorDocument.StoredValue> values, boolean tlsCertificateCheck, List<String> addresses,
-			ConnectorDocument.StoredProxy proxy, String owner, boolean endsMoveMark) {
+			ReplacedParts replaced, String owner, boolean endsMoveMark) {
 		Update change = new Update().set(ConnectorDocument.VALUES, values)
 			.set(ConnectorDocument.GLOBAL_VARIABLES, ConnectorDocument.globalVariablesOf(values))
 			.set(ConnectorDocument.TLS_CERTIFICATE_CHECK, tlsCertificateCheck)
@@ -95,8 +103,11 @@ class ConnectorRepository implements MovableResources {
 			// The rule of a kept credential does not count the values of the session, which are tokens too. Only this
 			// removal keeps them from the new address or the new proxy of the change.
 			.unset(ConnectorDocument.SESSION);
-		if (proxy != null) {
-			change.set(ConnectorDocument.PROXY, proxy);
+		if (replaced.proxy() != null) {
+			change.set(ConnectorDocument.PROXY, replaced.proxy());
+		}
+		if (replaced.urlFingerprints() != null) {
+			change.set(ConnectorDocument.URL_FINGERPRINTS, replaced.urlFingerprints());
 		}
 		if (endsMoveMark) {
 			change.unset(ConnectorDocument.MOVE_MARK);
@@ -106,6 +117,19 @@ class ConnectorRepository implements MovableResources {
 						access.accessCondition(userId, AccessLevel.EDIT), where(ConnectorDocument.OWNER).is(owner),
 						where(ConnectorDocument.REVISION).is(revision)),
 				change);
+	}
+
+	/**
+	 * Keeps the test result and the connector session: their value IDs are of the replaced value, so nothing uses them.
+	 * {@code owner} must be the sender: the condition on the owner takes the place of an access condition.
+	 */
+	boolean updateAddresses(String key, String owner, long revision, List<String> addresses) {
+		return documents.update(ConnectorDocument.class,
+				new Criteria().andOperator(where(ConnectorDocument.ID).is(key),
+						where(ConnectorDocument.OWNER).is(owner), where(ConnectorDocument.REVISION).is(revision),
+						where(ConnectorDocument.MOVE_MARK).ne(true)),
+				new Update().set(ConnectorDocument.ADDRESSES, addresses)
+					.set(ConnectorDocument.REVISION, revision + 1)) > 0;
 	}
 
 	/**
@@ -152,6 +176,11 @@ class ConnectorRepository implements MovableResources {
 	Optional<ConnectorDocument> findWithAccessByKey(String userId, String key) {
 		return documents.findOne(ConnectorDocument.class,
 				new Criteria().andOperator(where(ConnectorDocument.ID).is(key), access.accessCondition(userId)));
+	}
+
+	/** Without an access condition: a new value of a global variable applies to the connectors of each owner. */
+	Optional<ConnectorDocument> findByKey(String key) {
+		return documents.findOne(ConnectorDocument.class, where(ConnectorDocument.ID).is(key));
 	}
 
 	Optional<ConnectorDocument> findWithExecuteByKey(String userId, String key) {
@@ -305,6 +334,16 @@ class ConnectorRepository implements MovableResources {
 				new Criteria().norOperator(access.accessCondition(userId, AccessLevel.VIEW))));
 	}
 
+	/** By the invoker key. Without an access condition, for the same reason as {@link #findByKey}. */
+	Map<String, List<String>> findKeysByInvokerUsing(String globalVariable) {
+		Map<String, List<String>> keys = new HashMap<>();
+		documents.forEachFields(ConnectorDocument.class, using(globalVariable),
+				found -> keys.computeIfAbsent(found.getString(ConnectorDocument.INVOKER), _ -> new ArrayList<>())
+					.add(found.getString(ConnectorDocument.ID)),
+				ConnectorDocument.INVOKER);
+		return keys;
+	}
+
 	private static Criteria using(String globalVariable) {
 		return where(ConnectorDocument.GLOBAL_VARIABLES).is(globalVariable);
 	}
@@ -392,6 +431,15 @@ class ConnectorRepository implements MovableResources {
 		return new NameRevision(fields.getString(ConnectorDocument.ID), fields.getString(ConnectorDocument.NAME),
 				fields.getString(ConnectorDocument.NAME_KEY),
 				fields.get(ConnectorDocument.REVISION, Number.class).longValue());
+	}
+
+	/** A part that is {@code null} stays as it is stored. */
+	record ReplacedParts(ConnectorDocument.@Nullable StoredProxy proxy, @Nullable List<String> urlFingerprints) {
+
+		ReplacedParts {
+			urlFingerprints = urlFingerprints == null ? null : List.copyOf(urlFingerprints);
+		}
+
 	}
 
 }

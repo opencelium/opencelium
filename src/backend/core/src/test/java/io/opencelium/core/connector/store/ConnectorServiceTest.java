@@ -39,6 +39,7 @@ import io.opencelium.core.connector.shared.ConnectorProxy;
 import io.opencelium.core.connector.shared.ConnectorView;
 import io.opencelium.core.connector.shared.FieldError;
 import io.opencelium.core.connector.shared.FieldProblem;
+import io.opencelium.core.connector.shared.SessionState;
 import io.opencelium.core.connector.shared.TestResult;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredValue;
 import io.opencelium.core.connector.values.ConnectorValues;
@@ -376,7 +377,7 @@ class ConnectorServiceTest {
 	 */
 	@Test
 	void changeFieldsGivesRevisionMismatchWhenTheUpdateMatchesNothingAndTheConnectorIsStillThere() {
-		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30);
+		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30, null);
 		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields, false)).willReturn(Optional.empty());
 		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY))
 			.willReturn(Optional.of(storedConnector(2)));
@@ -391,7 +392,7 @@ class ConnectorServiceTest {
 	/** The connector is gone, or no longer open to the sender, after the read for the change. */
 	@Test
 	void changeFieldsGivesNotFoundWhenTheUpdateMatchesNothingAndTheReadAgainFindsNoConnector() {
-		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30);
+		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30, null);
 		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields, false)).willReturn(Optional.empty());
 		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY))
 			.willReturn(Optional.of(storedConnector(1)), Optional.empty());
@@ -406,7 +407,7 @@ class ConnectorServiceTest {
 	/** The access level of the sender dropped below edit after the read for the change. */
 	@Test
 	void changeFieldsThrowsResourceAccessDeniedWhenTheUpdateMatchesNothingAndTheAccessLevelIsBelowEditNow() {
-		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30);
+		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30, null);
 		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields, false)).willReturn(Optional.empty());
 		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY))
 			.willReturn(Optional.of(storedConnector(1)));
@@ -444,7 +445,7 @@ class ConnectorServiceTest {
 
 	@Test
 	void changeFieldsDeletesTheSecretsOfTheConnectorSessionThatTheUpdateRemovedWhenTheTimeLimitChanges() {
-		ConnectorFields fields = new ConnectorFields("Desk Prod", null, 45);
+		ConnectorFields fields = new ConnectorFields("Desk Prod", null, 45, null);
 		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY))
 			.willReturn(Optional.of(storedConnector(1)));
 		given(access.require(eq(OWNER.userId()), any(), eq(AccessLevel.EDIT)))
@@ -461,7 +462,7 @@ class ConnectorServiceTest {
 	/** The update keeps the connector session when the time limit stays, so core deletes no secret of it. */
 	@Test
 	void changeFieldsDeletesNoSecretOfTheConnectorSessionWhenTheTimeLimitStays() {
-		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30);
+		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30, null);
 		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY))
 			.willReturn(Optional.of(storedConnector(1)));
 		given(access.require(eq(OWNER.userId()), any(), eq(AccessLevel.EDIT)))
@@ -518,9 +519,9 @@ class ConnectorServiceTest {
 				valuesBody("url", NEW_URL, "apiKey", secretValue()), true, false, null);
 
 		assertThat(result).isEqualTo(new ValuesChangeResult.Changed(new ConnectorView(CONNECTOR_KEY, "Desk Prod", null,
-				INVOKER_KEY, 30, true, ConnectorProxy.INHERIT, OWNER_USERNAME,
+				INVOKER_KEY, 30, true, ConnectorProxy.INHERIT, null, OWNER_USERNAME,
 				Map.of("url", NEW_URL, "apiKey", MASK, "webhookSecret", MASK), List.of(), List.of(),
-				TestResult.NOT_TESTED, REVISION + 1)));
+				TestResult.NOT_TESTED, SessionState.NONE, REVISION + 1)));
 	}
 
 	@Test
@@ -849,8 +850,9 @@ class ConnectorServiceTest {
 				valuesBody("url", NEW_URL, "apiKey", newApiKey, "webhookSecret", null), true, false, null);
 
 		assertThat(result).isEqualTo(new ValuesChangeResult.Changed(new ConnectorView(CONNECTOR_KEY, "Desk Prod", null,
-				INVOKER_KEY, 30, true, ConnectorProxy.INHERIT, OWNER_USERNAME, Map.of("url", NEW_URL, "apiKey", MASK),
-				List.of(), List.of(), TestResult.NOT_TESTED, REVISION + 1)));
+				INVOKER_KEY, 30, true, ConnectorProxy.INHERIT, null, OWNER_USERNAME,
+				Map.of("url", NEW_URL, "apiKey", MASK), List.of(), List.of(), TestResult.NOT_TESTED, SessionState.NONE,
+				REVISION + 1)));
 		assertThat(secrets.kept).as("the secrets that the storage keeps")
 			.isEqualTo(Map.of(reference(secretId(1)), newApiKey));
 		assertThat(updates).as("the updates").singleElement()

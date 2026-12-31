@@ -8,6 +8,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -17,6 +18,8 @@ import com.jayway.jsonpath.JsonPath;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+
+import io.opencelium.core.testsupport.fixture.SignedBody;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -68,6 +71,26 @@ public record WebhookCalls(int port) {
 
 	public HttpResponse<String> withTheLink(String method, Webhook webhook) throws IOException, InterruptedException {
 		return send(method, webhook.link(), Map.of(), "");
+	}
+
+	/// A header whose name occurs in 2 forms of its letters goes out 2 times.
+	public HttpResponse<String> signed(String webhookKey, Map<String, String> headers, SignedBody body)
+			throws IOException, InterruptedException {
+		Map<String, String> all = new HashMap<>(headers);
+		if (body.mediaType() != null) {
+			all.put(HttpHeaders.CONTENT_TYPE, body.mediaType());
+		}
+		return send("POST", callPathOf(webhookKey), all, body == SignedBody.EMPTY ? HttpRequest.BodyPublishers.noBody()
+				: HttpRequest.BodyPublishers.ofByteArray(body.bytes()));
+	}
+
+	public HttpResponse<String> helloFromGithub(String webhookKey, String signature)
+			throws IOException, InterruptedException {
+		return signed(webhookKey, Map.of("X-Hub-Signature-256", "sha256=" + signature), SignedBody.HELLO);
+	}
+
+	public static String callPathOf(String webhookKey) {
+		return WebhookRequests.PATH + "/" + webhookKey + "/call";
 	}
 
 	public HttpResponse<String> send(String method, String path, Map<String, String> headers, String body)
@@ -181,7 +204,7 @@ public record WebhookCalls(int port) {
 	public record Webhook(String key, String accessKey) {
 
 		public String callPath() {
-			return WebhookRequests.PATH + "/" + key + "/call";
+			return callPathOf(key);
 		}
 
 		public String link() {

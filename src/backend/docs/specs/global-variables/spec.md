@@ -46,7 +46,7 @@ Each limit is a fixed value. The sender must have access to each new workflow ke
 
 Core sends 1 list at a time to each OpenCelium user, also with `all=true`. Another list of the same user waits for the end of the first one. When the first one does not end in 5 seconds, the other list gets 503 with the code `list-busy`. When 4 lists of the user wait, the next one gets this response immediately.
 
-**The change.** It follows decision 40 with the header `If-Match`. The body has 1 field of the make or more. `null` gives the default of a field, but for `value` it is the new value. A change of a secret global variable without `addresses` keeps the stored addresses and does not examine them again. These changes must also give `value`:
+**The change.** It follows decision 40 with the header `If-Match`. The body has 1 field of the make or more. With `value`, the body can also have `acceptAddresses`, and the response has the field `waiting` (connectors-variables spec). `null` gives the default of a field, but for `value` it is the new value. A change of a secret global variable without `addresses` keeps the stored addresses and does not examine them again. These changes must also give `value`:
 
 1. A new address in `addresses`.
 2. `secret` from `true` to `false`.

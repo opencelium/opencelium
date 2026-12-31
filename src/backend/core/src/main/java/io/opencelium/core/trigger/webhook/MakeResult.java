@@ -6,7 +6,7 @@ import io.opencelium.core.trigger.shared.FieldError;
 
 sealed interface MakeResult {
 
-	record Made(NewWebhook webhook) implements MakeResult {
+	record Made(WebhookWithNewKey webhook) implements MakeResult {
 
 	}
 

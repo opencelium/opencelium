@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.trigger.webhook.WebhookDocument.StoredParameter;
+import io.opencelium.core.trigger.webhook.WebhookDocument.StoredSignature;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
@@ -29,7 +30,8 @@ class WebhookRepository {
 		documents.insert(webhook);
 	}
 
-	/// Without an access condition: the caller must examine the access level on the workflow, or the access key of a call.
+	/// Without an access condition: the caller must examine the access level on the workflow, or the access key or the
+	/// signature of a call.
 	Optional<WebhookDocument> findByKey(String key) {
 		return documents.findOne(WebhookDocument.class, where(WebhookDocument.ID).is(key));
 	}
@@ -85,16 +87,45 @@ class WebhookRepository {
 		if (change.callForm() != null) {
 			update.set(WebhookDocument.CALL_FORM, change.callForm().text());
 		}
+		if (change.signature() != null) {
+			update.set(WebhookDocument.SIGNATURE, StoredSignature.of(change.signature()));
+		}
 		if (change.parameters() != null) {
 			update.set(WebhookDocument.PARAMETERS, StoredParameter.listOf(change.parameters()));
 		}
 		return update;
 	}
 
+	/// The same as [#change], and the same write gives the webhook its first access key. Empty also when it has one
+	/// already: then no response may show the new one.
+	Optional<WebhookDocument> changeWithTheFirstAccessKey(String key, ChangeFields change, String accessKeyHash) {
+		return changeWithTheFirstKey(key, change, WebhookDocument.ACCESS_KEY_HASH, accessKeyHash);
+	}
+
+	/// The same as [#changeWithTheFirstAccessKey], for the signature key.
+	Optional<WebhookDocument> changeWithTheFirstSignatureKey(String key, ChangeFields change, String secretId) {
+		return changeWithTheFirstKey(key, change, WebhookDocument.SIGNATURE_KEY_ID, secretId);
+	}
+
+	private Optional<WebhookDocument> changeWithTheFirstKey(String key, ChangeFields change, String field,
+			String value) {
+		return documents
+			.findAndModify(WebhookDocument.class, where(WebhookDocument.ID).is(key).and(field).is(null),
+					updateOf(change).set(field, value))
+			.map(before -> before.changedTo(change));
+	}
+
 	/// Gives the webhook with its old hash, and empty when it is gone.
 	Optional<WebhookDocument> replaceAccessKeyHash(String key, String accessKeyHash) {
 		return documents.findAndModify(WebhookDocument.class, where(WebhookDocument.ID).is(key),
 				new Update().set(WebhookDocument.ACCESS_KEY_HASH, accessKeyHash));
+	}
+
+	/// Gives the webhook with its old secret ID, and empty when it is gone. 1 operation of the database, so that each of
+	/// 2 requests at the same time gets the secret ID that it replaced.
+	Optional<WebhookDocument> replaceSignatureKeyId(String key, String secretId) {
+		return documents.findAndModify(WebhookDocument.class, where(WebhookDocument.ID).is(key),
+				new Update().set(WebhookDocument.SIGNATURE_KEY_ID, secretId));
 	}
 
 	/// 1 operation of the database, so that calls at the same time lose no count.

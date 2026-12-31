@@ -50,6 +50,7 @@ import io.opencelium.core.connector.shared.TestResult;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredProxy;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredSession;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredValue;
+import io.opencelium.core.connector.values.Acceptance;
 import io.opencelium.core.connector.values.ConnectorValues;
 import io.opencelium.core.connector.values.ShownValues;
 import io.opencelium.core.connector.values.StoredValues;
@@ -131,10 +132,10 @@ public final class ConnectorService implements SharedResource {
 		}
 		if (check instanceof ValueCheck.Accepted accepted && fill instanceof FillResult.Filled filled
 				&& table.errors().isEmpty()) {
-			List<String> addresses = values.addresses(invoker, filled.publicValues());
+			Acceptance acceptance = values.acceptanceAtTheMake(invoker, filled.publicTexts());
 			List<ValueError> protectionErrors = filled.protectionErrors(
-					new ConnectionFields(table.tlsCertificateCheck(), table.proxy().mode(), addresses));
-			return protectionErrors.isEmpty() ? keep(owner, table, accepted, addresses)
+					new ConnectionFields(table.tlsCertificateCheck(), table.proxy().mode(), acceptance.addresses()));
+			return protectionErrors.isEmpty() ? keep(owner, table, accepted, acceptance)
 					: new MakeResult.Invalid(List.of(), protectionErrors);
 		}
 		List<ValueError> itemErrors = new ArrayList<>();
@@ -213,7 +214,7 @@ public final class ConnectorService implements SharedResource {
 				.toList());
 			case FillResult.Filled filled -> examineProtection(filled, tlsCertificateCheck, proxyMode,
 					values.change(invoker.get(), storedValues, stored.addresses(), body, controls,
-							tlsTurnedOff || otherProxy, acceptAddresses, filled.publicValues()));
+							tlsTurnedOff || otherProxy, acceptAddresses, filled.publicTexts()));
 		};
 		return switch (change) {
 			case ValueChange.Refused refused -> new ValuesChangeResult.Invalid(refused.errors());
@@ -351,7 +352,7 @@ public final class ConnectorService implements SharedResource {
 			.filter(stored -> access.require(userId, ruleOf(stored), needed).isPresent());
 	}
 
-	private static AccessRule ruleOf(ConnectorDocument stored) {
+	static AccessRule ruleOf(ConnectorDocument stored) {
 		return StoredAclMapping.toRule(stored.owner(), stored.acl());
 	}
 
@@ -451,12 +452,12 @@ public final class ConnectorService implements SharedResource {
 		Map<String, String> valueIds = currentValueIdsOf(stored);
 		return new ConnectorView(stored.id(), stored.name(), stored.description(), stored.invoker(),
 				stored.timeoutSeconds(), stored.tlsCertificateCheck(), ConnectorDocument.proxyOf(stored.proxy()),
-				username, shown.values(), shown.missing(), stored.addresses(),
+				stored.limits(), username, shown.values(), shown.missing(), stored.addresses(),
 				testOf(stored, invokerRevision, valueIds), sessionOf(stored, invokerRevision, valueIds),
 				stored.revision());
 	}
 
-	private static StoredValues storedValuesOf(List<StoredValue> stored) {
+	static StoredValues storedValuesOf(List<StoredValue> stored) {
 		Map<String, String> texts = new LinkedHashMap<>();
 		Set<String> secretItems = new LinkedHashSet<>();
 		for (StoredValue value : stored) {
@@ -581,7 +582,8 @@ public final class ConnectorService implements SharedResource {
 		}
 		// Not in the try above: after an error the database can have applied the write that names the new secrets.
 		Optional<ConnectorDocument> before = connectors.updateValues(sender.userId(), stored.id(), stored.revision(),
-				changed, tlsCertificateCheck, accepted.addresses(), changedProxy, stored.owner(),
+				changed, tlsCertificateCheck, accepted.addresses(),
+				new ConnectorRepository.ReplacedParts(changedProxy, accepted.urlFingerprints()), stored.owner(),
 				accepted.givesEachKeptCredential());
 		if (before.isEmpty()) {
 			deleteSecrets(written);
@@ -632,12 +634,13 @@ public final class ConnectorService implements SharedResource {
 		secretItems.addAll(accepted.newSecrets().keySet());
 		ShownValues shown = values.show(invoker.items(), accepted.storedTexts(), secretItems);
 		return new ConnectorView(stored.id(), stored.name(), stored.description(), stored.invoker(),
-				stored.timeoutSeconds(), tlsCertificateCheck, ConnectorDocument.proxyOf(proxy), username,
-				shown.values(), shown.missing(), accepted.addresses(), TestResult.NOT_TESTED, stored.revision() + 1);
+				stored.timeoutSeconds(), tlsCertificateCheck, ConnectorDocument.proxyOf(proxy), stored.limits(),
+				username, shown.values(), shown.missing(), accepted.addresses(), TestResult.NOT_TESTED,
+				SessionState.NONE, stored.revision() + 1);
 	}
 
 	private MakeResult keep(UserPrincipal owner, BodyTable.Examined table, ValueCheck.Accepted accepted,
-			List<String> addresses) {
+			Acceptance acceptance) {
 		// Before the first write, so that a failure here leaves no new secret behind.
 		String username = users.usernamesOf(Set.of(owner.userId())).get(owner.userId());
 		if (username == null) {
@@ -668,8 +671,9 @@ public final class ConnectorService implements SharedResource {
 		// Not in the try above: after an error the database can have applied the write that names the new secrets.
 		boolean inserted = insert(new ConnectorDocument(key, owner.tenantId().value(), owner.userId(), table.name(),
 				ConnectorDocument.nameKeyOf(table.name()), table.description(), table.invoker(),
-				table.timeoutSeconds(), table.tlsCertificateCheck(), proxy, stored, addresses, null, List.of(),
-				FIRST_REVISION));
+				table.timeoutSeconds(), table.tlsCertificateCheck(), proxy, table.limits(), stored,
+				ConnectorDocument.globalVariablesOf(stored), acceptance.addresses(), acceptance.urlFingerprints(), null,
+				null, List.of(), FIRST_REVISION, null));
 		if (!inserted) {
 			deleteSecrets(written);
 			return new MakeResult.NameInUse();
@@ -680,7 +684,7 @@ public final class ConnectorService implements SharedResource {
 					+ " does not check the TLS certificate of the external system.");
 		}
 		return new MakeResult.Made(
-				readForm(key, username, table, accepted, addresses, ConnectorDocument.proxyOf(proxy)));
+				readForm(key, username, table, accepted, acceptance.addresses(), ConnectorDocument.proxyOf(proxy)));
 	}
 
 	private StoredProxy storedProxyOf(ProxyChange proxy, String storedSecretId, TenantId tenant,
@@ -729,8 +733,8 @@ public final class ConnectorService implements SharedResource {
 		Map<String, String> shown = new LinkedHashMap<>(accepted.storedTexts());
 		accepted.protectedValues().keySet().forEach(item -> shown.put(item, ConnectorValues.MASK));
 		return new ConnectorView(key, table.name(), table.description(), table.invoker(), table.timeoutSeconds(),
-				table.tlsCertificateCheck(), proxy, username, shown, List.of(), addresses, TestResult.NOT_TESTED,
-				FIRST_REVISION);
+				table.tlsCertificateCheck(), proxy, table.limits(), username, shown, List.of(), addresses,
+				TestResult.NOT_TESTED, SessionState.NONE, FIRST_REVISION);
 	}
 
 	private static String newKey() {

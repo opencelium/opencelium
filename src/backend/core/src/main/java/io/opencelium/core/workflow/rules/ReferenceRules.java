@@ -52,8 +52,12 @@ final class ReferenceRules {
 			return List.of();
 		}
 		Set<String> aliases = nodes.children().map(node -> (String) node.step()).collect(Collectors.toSet());
+		Set<String> divided = nodes.children()
+			.filter(NodeRules::isDivided)
+			.map(node -> (String) node.step())
+			.collect(Collectors.toSet());
 		ReaderRule readerRule = ReaderRule.of(aliases,
-				OrderRules.correctEntries(draft.at(WorkflowRules.ORDER), nodes));
+				OrderRules.correctEntries(draft.at(WorkflowRules.ORDER), nodes), divided);
 		ReferenceRules rules = new ReferenceRules(readerRule, expressions, errors);
 		partsOf(nodes, scripts).forEach(part -> rules.texts((String) Findings.nodeOf(part).step(), part, part));
 		return rules.globalVariableTexts;

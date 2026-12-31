@@ -28,6 +28,24 @@ final class ContentTypeRules {
 	}
 
 	/**
+	 * As a run chooses the format: the field, and without a media type there the first header with a value. {@code
+	 * false} also when only a run knows the format.
+	 */
+	static boolean givesAnotherFormatThanJson(JsonPart node, boolean placeholders) {
+		JsonPart field = node.at(NodeRules.CONTENT_TYPE);
+		if (field.value() instanceof String text && !RequestRules.runValuesIn(text, placeholders).isEmpty()) {
+			return false;
+		}
+		return kindOf(field, placeholders)
+			.or(() -> RequestRules.valuesByName(node.at(NodeRules.REQUEST_VALUES).at(NodeRules.HEADER))
+				.filter(header -> header.value() != null && HEADER_NAME.equalsIgnoreCase((String) header.step()))
+				.findFirst()
+				.flatMap(header -> kindOf(header, placeholders)))
+			.filter(kind -> kind != BodyKind.JSON)
+			.isPresent();
+	}
+
+	/**
 	 * Spaces around a name permit many headers with this name, and the field can have megabytes. So the field is read 1
 	 * time for all of them, and only for a node with such a header.
 	 */

@@ -10,6 +10,8 @@ import java.util.stream.Stream;
 
 import org.mockito.stubbing.Answer;
 
+import io.opencelium.common.secret.SecretProvider;
+import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.workflow.WorkflowsForTriggers;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -38,6 +40,32 @@ public final class OtherWrite {
 		};
 		willAnswer(withTheWrite).given(spy).find(any(), any(), any());
 		willAnswer(withTheWrite).given(spy).findByKeys(any(), any(), any());
+		return done;
+	}
+
+	/// Runs the write 1 time, directly before core reads this secret. It runs on another thread, as in
+	/// [#afterExaminations]: core reads a secret with the tenant of its thread.
+	public static AtomicBoolean beforeTheReadOfTheSecret(SecretProvider spy, String secretId, Runnable write) {
+		AtomicBoolean done = new AtomicBoolean();
+		willAnswer(read -> {
+			if (read.getArgument(0, SecretReference.class).id().equals(secretId) && done.compareAndSet(false, true)) {
+				CompletableFuture.runAsync(write).join();
+			}
+			return read.callRealMethod();
+		}).given(spy).read(any());
+		return done;
+	}
+
+	/// Runs the write 1 time, directly after core stored a secret. It runs on another thread, as in [#afterExaminations].
+	public static AtomicBoolean afterTheWriteOfTheSecret(SecretProvider spy, Runnable write) {
+		AtomicBoolean done = new AtomicBoolean();
+		willAnswer(store -> {
+			Object stored = store.callRealMethod();
+			if (done.compareAndSet(false, true)) {
+				CompletableFuture.runAsync(write).join();
+			}
+			return stored;
+		}).given(spy).store(any(), any());
 		return done;
 	}
 

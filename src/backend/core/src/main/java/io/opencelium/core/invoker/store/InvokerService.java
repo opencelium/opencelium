@@ -146,7 +146,7 @@ public final class InvokerService implements SharedResource {
 
 	/**
 	 * This method and the 4 others {@code WithoutAccessLevel} are only for callers that examine the access to a
-	 * connector or a workflow: their OpenCelium user can have no access level on the invoker.
+	 * connector, a workflow or a global variable: their OpenCelium user can have no access level on the invoker.
 	 */
 	public List<ConfigItem> readConfigWithoutAccessLevel(String key) {
 		return invokers.findConfigByKey(key);

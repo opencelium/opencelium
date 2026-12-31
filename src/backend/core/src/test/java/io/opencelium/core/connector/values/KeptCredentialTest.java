@@ -437,9 +437,10 @@ class KeptCredentialTest {
 	private static ValueChange changeByAnotherUser(Map<String, Object> body) {
 		StoredValues stored = new StoredValues(with(TEXTS, "apiKey", "{#global.deskApiKey}"), Set.of());
 		List<String> addresses = List.of("https://desk.example.org:443");
+		Map<String, String> texts = Map.of("url", "https://desk.example.org");
 
 		return new ConnectorValues().change(new InvokerParts(ITEMS, List.of("{url}/status")), stored, addresses, body,
-				NOT_OWNER, false, false, Map.of("url", "https://desk.example.org"));
+				NOT_OWNER, false, false, new AddressTexts(texts, texts));
 	}
 
 	/**

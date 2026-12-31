@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
@@ -31,6 +32,7 @@ import io.opencelium.core.connector.shared.ConnectorError;
 import io.opencelium.core.connector.shared.ConnectorErrors;
 import io.opencelium.core.connector.shared.ConnectorResponse;
 import io.opencelium.core.connector.shared.FieldRules;
+import io.opencelium.core.connector.shared.LimitsForm;
 import io.opencelium.core.connector.shared.ProxyForm;
 
 @RestController
@@ -55,13 +57,14 @@ class ConnectorEditController {
 
 	@PatchMapping(KEY_PATH)
 	@Operation(summary = "Change the fields of a connector",
-			description = "A JSON merge patch of the connector name, the description and the time limit. A field that"
-					+ " the body does not have stays as it is. A field with null removes the description and gives the"
-					+ " time limit its default, and the name cannot be null. The invoker, the values and the TLS"
-					+ " certificate check do not change here. A new time limit removes the result of the last test of"
-					+ " the connector and ends its connector session, which deletes the secrets of its kept values, and"
-					+ " a new name or description keeps both. The response is the read form of the changed connector."
-					+ ApiDocs.DELETED_SENDER,
+			description = "A JSON merge patch of the connector name, the description, the time limit and the limits of"
+					+ " the requests. A field that the body does not have stays as it is. A field with null removes the"
+					+ " description or the limits and gives the time limit its default, and the name cannot be null."
+					+ " The field limits gives the full limits: it replaces them, and core does not merge it with them."
+					+ " The invoker, the values and the TLS certificate check do not change here. A new time limit"
+					+ " removes the result of the last test of the connector and ends its connector session, which"
+					+ " deletes the secrets of its kept values, and a new name, description or limits keeps both. The"
+					+ " response is the read form of the changed connector." + ApiDocs.DELETED_SENDER,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The fields that change. The body has no other field.",
 					content = { @Content(mediaType = MERGE_PATCH_JSON,
@@ -79,7 +82,8 @@ class ConnectorEditController {
 	@ApiResponse(responseCode = "400", description = "invalid-connector: a field of the body breaks a rule, or the body"
 			+ " has a field outside the change, for example invoker, values or tlsCertificateCheck. The field errors"
 			+ " names each field with a problem code: unknown-field, missing-field, wrong-type, outside-limits or"
-			+ " control-character. invalid-connector-body: the body is not 1 JSON object.",
+			+ " control-character." + ConnectorErrors.LIMITS_PROBLEMS
+			+ " invalid-connector-body: the body is not 1 JSON object.",
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, ConnectorErrors.class })))
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
@@ -236,7 +240,9 @@ class ConnectorEditController {
 			@Schema(description = "The new time limit of 1 request to the external system, in seconds, or null for the"
 					+ " default.", minimum = "" + FieldRules.TIMEOUT_MIN_SECONDS,
 					maximum = "" + FieldRules.TIMEOUT_MAX_SECONDS,
-					defaultValue = "" + FieldRules.DEFAULT_TIMEOUT_SECONDS) Integer timeoutSeconds) {
+					defaultValue = "" + FieldRules.DEFAULT_TIMEOUT_SECONDS) Integer timeoutSeconds,
+			@Schema(description = "The new limits of the requests of the connector in full, or null to remove them.")
+			@Nullable LimitsForm limits) {
 
 	}
 
@@ -254,8 +260,10 @@ class ConnectorEditController {
 			@Schema(description = "False stops the check of the TLS certificate of the external system. Null gives the"
 					+ " default true.", defaultValue = "true") Boolean tlsCertificateCheck,
 			@Schema(description = "True sets the accepted addresses of the connector again, from the requests of the"
-					+ " invoker as it is now and the public values after the change. False, null and no field keep the"
-					+ " accepted addresses.", defaultValue = "false") Boolean acceptAddresses,
+					+ " invoker as it is now and the public values after the change. It also accepts the request URLs"
+					+ " and the fixed text in their hosts as they are now; an OpenCelium user who is not the owner must"
+					+ " give each kept credential for that. False, null and no field keep what the connector accepted.",
+					defaultValue = "false") Boolean acceptAddresses,
 			@Schema(description = "The full proxy of the connector after the change. Null is the mode inherit, and no"
 					+ " field keeps the stored proxy.") ProxyForm proxy) {
 

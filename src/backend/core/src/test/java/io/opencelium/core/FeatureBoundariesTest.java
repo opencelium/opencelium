@@ -13,6 +13,7 @@ import com.tngtech.archunit.library.dependencies.SliceAssignment;
 import com.tngtech.archunit.library.dependencies.SliceIdentifier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.modulith.ApplicationModule;
 import org.springframework.modulith.core.ApplicationModules;
@@ -43,7 +44,7 @@ class FeatureBoundariesTest {
 
 	/** Each name that opens types of the secrets, and the 1 feature that can have that name in its list. */
 	private static final Map<String, String> KEY_GROUPS = Map.of("token-signature", "auth", "root-key", "setup",
-			"job-message", "dispatch", "start-data", "dispatch");
+			"job-message", "dispatch", "start-data", "dispatch", "call-signature", "trigger");
 
 	private static final String INVOKERS = "invoker";
 
@@ -79,7 +80,7 @@ class FeatureBoundariesTest {
 	 * operation that gives the facts of the global variables that a node of a workflow names, the 2 contracts that give
 	 * the workflows that use a global variable and the access to a workflow, the operation that examines the global
 	 * variables of a run for the owner of the workflow, and the operations that give the values for the references of a
-	 * connector, together with the contract that gives the connectors that use a global variable.
+	 * connector, together with the 2 contracts for the connectors that use a global variable and for a new value.
 	 */
 	private static final Map<String, String> GLOBAL_VARIABLE_GROUPS = Map.of("workflows", WORKFLOWS, "in-use",
 			WORKFLOWS, "runs", DISPATCHER, "connectors", CONNECTORS);
@@ -136,11 +137,7 @@ class FeatureBoundariesTest {
 		assertThat(withoutBoundary).as("features that are open or have no list in their package-info.java").isEmpty();
 	}
 
-	/**
-	 * The token signature is for the authentication only, and the root-key operations are for the setup only. The seal
-	 * of a job message and the encryption of the start data are for the feature that starts the runs only. The secrets
-	 * have no other name, so no second name can open the same types to another feature.
-	 */
+	/** The secrets have no other name, so no second name can open the same types to another feature. */
 	@Test
 	void onlyOneFeatureNamesEachGroupOfKeyTypes() {
 		List<String> names = FEATURES.getModuleByName(SECRETS).orElseThrow().getNamedInterfaces().stream()
@@ -157,6 +154,12 @@ class FeatureBoundariesTest {
 		assertThat(names).as("the names that open types of the secrets").containsExactlyInAnyOrderElementsOf(
 				KEY_GROUPS.keySet());
 		assertThat(wrong).as("features that name a group of key types of another feature").isEmpty();
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource({ "trigger, true", "dispatch, false", "workflow, false", "connector, false", "auth, false" })
+	void onlyTheTriggersCanNameTheComparisonOfTheSignatureOfACall(String feature, boolean permitted) {
+		assertThat(canName(feature, "secrets::call-signature")).isEqualTo(permitted);
 	}
 
 	/**
@@ -183,7 +186,7 @@ class FeatureBoundariesTest {
 	/**
 	 * The global variables open the operation for the check of a workflow and the contracts for the facts of the workflows
 	 * to the workflows only, the operation for a run to the feature that starts the runs only, and the operations and the
-	 * contract for a connector to the connectors only. They have no other name, so no other name can open the same types
+	 * contracts for a connector to the connectors only. They have no other name, so no other name can open the same types
 	 * to another feature, and no feature has {@code variables::*} in its list, because the 4 names belong to 3 features.
 	 */
 	@Test

@@ -48,6 +48,8 @@ final class NodeFields {
 
 	private final boolean operation;
 
+	private final boolean divided;
+
 	private final Placeholders placeholders;
 
 	private final NodePagination pagination;
@@ -82,6 +84,7 @@ final class NodeFields {
 		alias = input.alias();
 		Map<String, ?> node = input.node();
 		operation = isAnOperation(node.get(TYPE));
+		divided = input.split() != null;
 		OpenValueReader reader = new OpenValueReader(input.secretVariables(), !operation);
 		Set<String> items = operation ? itemsOf(input.connector()) : Set.of();
 		placeholders = new Placeholders(items);
@@ -123,6 +126,7 @@ final class NodeFields {
 			Map<String, ?> query, NodeHeaders headers, boolean hasBody, Object body, boolean hasNullAtTheTarget) {
 		alias = other.alias;
 		operation = other.operation;
+		divided = other.divided;
 		placeholders = other.placeholders;
 		pagination = other.pagination;
 		method = other.method;
@@ -180,6 +184,10 @@ final class NodeFields {
 
 	boolean areOfAnOperation() {
 		return operation;
+	}
+
+	boolean isDivided() {
+		return divided;
 	}
 
 	Optional<NodePagination> pagination() {

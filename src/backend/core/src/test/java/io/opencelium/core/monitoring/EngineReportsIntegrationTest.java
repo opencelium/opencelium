@@ -38,6 +38,7 @@ import io.opencelium.common.transport.JobMessageTransport;
 import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.NodeEndState;
 import io.opencelium.common.transport.ReportedError;
+import io.opencelium.common.transport.RequestCounts;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunEndState;
 import io.opencelium.core.tenant.CurrentTenant;
@@ -307,6 +308,81 @@ class EngineReportsIntegrationTest {
 					"executions", Map.of("running", 0, "done", 2, "failed", 1, "stopped", 0), "repeats", 3));
 	}
 
+	/** An older version of core stored no numbers of the requests, and its run records must stay readable. */
+	@Test
+	void readGivesTheNumbersOfTheRequestsOnlyForTheNodesThatDividedTheirList() {
+		EngineReports reports = reports(Thread.ofVirtual().factory());
+		String run = aWaitingRun();
+		reports.runStarted(run, List.of("getTickets_1", "createCI_1", "notify_1"));
+		reportADoneNode(reports, run, "getTickets_1", 200);
+		reportADividedNode(reports, run, "createCI_1", NodeEndState.FAILED, new RequestCounts(3, 2, 1));
+		reportADividedNode(reports, run, "notify_1", NodeEndState.DONE, new RequestCounts(0, 0, 0));
+		reports.runEnded(new RunEndReport(run, RunEndState.COMPLETED, List.of(), List.of()));
+
+		assertThat(RunRequests.awaitTheEnd(mvc, run)).as("the run record").containsEntry("nodes", Map.of("getTickets_1",
+				node("done", "2030-01-02T02:00:00Z", 200), "createCI_1",
+				Map.of("state", "failed", "startedAt", "2030-01-02T02:00:00Z", "endedAt", "2030-01-02T02:00:00Z", "requests",
+						Map.of("total", 3, "done", 2, "failed", 1)),
+				"notify_1", Map.of("state", "done", "startedAt", "2030-01-02T02:00:00Z", "endedAt", "2030-01-02T02:00:00Z",
+						"requests", Map.of("total", 0, "done", 0, "failed", 0))));
+
+		Document stored = StoredRuns.find(mongo, run);
+		Document node = stored.get("nodes", Document.class).get("createCI_1", Document.class);
+		assertThat(List.of("requestsTotal", "requestsDone", "requestsFailed")).as("the stored numbers")
+			.allSatisfy(field -> assertThat(node.remove(field)).as(field).isNotNull());
+		mongo.getCollection(StoredRuns.COLLECTION).replaceOne(new Document("_id", run), stored);
+		assertThat(RunAssertions.nodesOf(RunRequests.readAsTheDefaultAdmin(mvc, run)).get("createCI_1"))
+			.as("the node of an older version")
+			.isEqualTo(Map.of("state", "failed", "startedAt", "2030-01-02T02:00:00Z", "endedAt",
+					"2030-01-02T02:00:00Z"));
+	}
+
+	@Test
+	void readGivesTheSumOfTheRequestsOfAllExecutionsWhenTheNodeIsInALoop() {
+		EngineReports reports = reports(Thread.ofVirtual().factory());
+		String run = aWaitingRun();
+		reports.runStarted(run, List.of("loop_1", "createCI_1", "notify_1"));
+		reports.nodeStarted(run, "loop_1", CurrentRounds.NONE);
+		reports.loopHasRounds(run, "loop_1", CurrentRounds.NONE, 3);
+		reportADividedExecution(reports, run, 0, NodeEndState.FAILED, new RequestCounts(3, 2, 1));
+		reportADividedExecution(reports, run, 1, NodeEndState.DONE, new RequestCounts(0, 0, 0));
+		reportADividedExecution(reports, run, 2, NodeEndState.DONE, new RequestCounts(4, 4, 0));
+		reports.nodeEnded(new NodeEndReport(run, "loop_1", NodeEndState.DONE, null, null, CurrentRounds.NONE));
+		reports.runEnded(new RunEndReport(run, RunEndState.COMPLETED, List.of(), List.of()));
+
+		assertThat(RunAssertions.nodesOf(RunRequests.awaitTheEnd(mvc, run)).get("createCI_1")).as("the node in the LOOP")
+			.isEqualTo(Map.of("state", "failed", "startedAt", "2030-01-02T02:00:00Z", "endedAt", "2030-01-02T02:00:00Z",
+					"executions", Map.of("running", 0, "done", 2, "failed", 1, "stopped", 0), "requests",
+					Map.of("total", 7, "done", 6, "failed", 1)));
+	}
+
+	/** An older version of core stored none of the 2 numbers of an error, and its run records must stay readable. */
+	@Test
+	void readGivesTheRequestAndTheElementOnlyForAnErrorThatHasThem() {
+		EngineReports reports = reports(Thread.ofVirtual().factory());
+		String run = aWaitingRun();
+		reports.runStarted(run, List.of("getTickets_1", "createCI_1", "notify_1"));
+		reports.runEnded(new RunEndReport(run, RunEndState.FAILED, List.of(anInternalError()),
+				List.of(aFailedRequest("status-code", 0, null), aFailedRequest("element-too-large", 1, 0)), List.of()));
+
+		assertThat(RunAssertions.errorsOf(RunRequests.awaitTheEnd(mvc, run))).as("the errors of the run")
+			.containsExactly(
+					Map.of("code", "internal-error", "errorId", "error-1", "message", "The engine has a defect."),
+					Map.of("alias", "createCI_1", "path", "/draft/nodes/createCI_1", "code", "status-code", "message",
+							"An error of the test.", "request", 0),
+					Map.of("alias", "createCI_1", "path", "/draft/nodes/createCI_1", "code", "element-too-large", "message",
+							"An error of the test.", "request", 1, "element", 0));
+
+		Document stored = StoredRuns.find(mongo, run);
+		Document last = stored.getList("errors", Document.class).getLast();
+		assertThat(last.remove("request")).as("the stored request").isNotNull();
+		assertThat(last.remove("element")).as("the stored element").isNotNull();
+		mongo.getCollection(StoredRuns.COLLECTION).replaceOne(new Document("_id", run), stored);
+		assertThat(RunAssertions.errorsOf(RunRequests.readAsTheDefaultAdmin(mvc, run)).getLast())
+			.as("the error of an older version")
+			.containsOnlyKeys("alias", "path", "code", "message");
+	}
+
 	@Test
 	@ExtendWith(OutputCaptureExtension.class)
 	void startGivesAWarningAndWritesNothingWhenThisProcessDoesNotKnowTheRun(CapturedOutput output) {
@@ -328,7 +404,7 @@ class EngineReportsIntegrationTest {
 		EngineReports reports = reports(Thread.ofVirtual().factory());
 		OpenRunRecords records = new OpenRunRecords(reports, openRuns, runs, currentTenant);
 		String run = aWaitingRun();
-		reports.runStarted(run, List.of("state", "startedAt", "statusCode", "rounds", "running"));
+		reports.runStarted(run, List.of("state", "startedAt", "statusCode", "rounds", "running", "requests"));
 		await().untilAsserted(() -> assertThat(RunRequests.readAsTheDefaultAdmin(mvc, run))
 			.as("the run record after the start")
 			.containsEntry("state", "running"));
@@ -338,6 +414,9 @@ class EngineReportsIntegrationTest {
 		reports.nodeStarted(run, "rounds", CurrentRounds.NONE);
 		reports.loopHasRounds(run, "rounds", CurrentRounds.NONE, 3);
 		reports.nodeStarted(run, "running", new CurrentRounds("rounds", List.of(0)));
+		reports.nodeStarted(run, "requests", new CurrentRounds("rounds", List.of(0)));
+		reports.nodeEnded(new NodeEndReport(run, "requests", NodeEndState.DONE, null, null,
+				new CurrentRounds("rounds", List.of(0)), 0, new RequestCounts(3, 3, 0)));
 
 		// The first call writes nothing when the thread that wrote the start did not end yet.
 		await().untilAsserted(() -> {
@@ -347,7 +426,10 @@ class EngineReportsIntegrationTest {
 							Map.of("state", "running", "startedAt", "2030-01-02T02:00:00Z"), "statusCode", NOT_STARTED, "rounds",
 							Map.of("state", "running", "startedAt", "2030-01-02T02:00:00Z", "rounds", Map.of("total", 3, "ended", 0)),
 							"running", Map.of("state", "running", "startedAt", "2030-01-02T02:00:00Z", "executions",
-									Map.of("running", 1, "done", 0, "failed", 0, "stopped", 0))));
+									Map.of("running", 1, "done", 0, "failed", 0, "stopped", 0)),
+							"requests", Map.of("state", "running", "startedAt", "2030-01-02T02:00:00Z", "executions",
+									Map.of("running", 0, "done", 1, "failed", 0, "stopped", 0), "requests",
+									Map.of("total", 3, "done", 3, "failed", 0))));
 		});
 	}
 
@@ -402,6 +484,24 @@ class EngineReportsIntegrationTest {
 		CurrentRounds rounds = new CurrentRounds("loop_1", List.of(round));
 		reports.nodeStarted(run, "createCI_1", rounds);
 		reports.nodeEnded(new NodeEndReport(run, "createCI_1", state, statusCode, null, rounds, repeats));
+	}
+
+	private static void reportADividedExecution(EngineReports reports, String run, int round, NodeEndState state,
+			RequestCounts requests) {
+		CurrentRounds rounds = new CurrentRounds("loop_1", List.of(round));
+		reports.nodeStarted(run, "createCI_1", rounds);
+		reports.nodeEnded(new NodeEndReport(run, "createCI_1", state, null, null, rounds, 0, requests));
+	}
+
+	private static void reportADividedNode(EngineReports reports, String run, String alias, NodeEndState state,
+			RequestCounts requests) {
+		reports.nodeStarted(run, alias, CurrentRounds.NONE);
+		reports.nodeEnded(new NodeEndReport(run, alias, state, null, null, CurrentRounds.NONE, 0, requests));
+	}
+
+	private static ReportedError aFailedRequest(String code, int request, @Nullable Integer element) {
+		return new ReportedError("createCI_1", "/draft/nodes/createCI_1", code, null, null, null, null, null, null, null,
+				"An error of the test.", List.of(), request, element);
 	}
 
 	private static ReportedError anInternalError() {

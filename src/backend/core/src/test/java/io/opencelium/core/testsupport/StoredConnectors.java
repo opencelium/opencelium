@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Puts a stored connector, or a secret that it names, in a state that no request gives, and finds the ID of such a
- * secret, the document of a connector and the names of its global variables.
+ * secret, the document of a connector, its accepted addresses and the names of its global variables.
  * Each method uses the document in the collection {@code connectors} or in {@value StoredGlobalVariables#SECRETS_COLLECTION}
  * directly, without the tenant limit.
  */
@@ -114,6 +114,16 @@ public final class StoredConnectors {
 			.deleteOne(new Document("_id", secretId))
 			.getDeletedCount();
 		assertThat(removed).as("the removed secrets").isEqualTo(1);
+	}
+
+	public static List<String> addressesOf(MongoTemplate mongo, String key) {
+		return connector(mongo, key).getList("addresses", String.class);
+	}
+
+	public static void removeTheUrlFingerprints(MongoTemplate mongo, String key) {
+		UpdateResult update = mongo.getCollection(CONNECTORS)
+			.updateOne(new Document("_id", key), new Document("$unset", new Document("urlFingerprints", "")));
+		assertThat(update.getModifiedCount()).as("the connectors that lost their fingerprints").isEqualTo(1);
 	}
 
 	public static List<String> globalVariablesOf(MongoTemplate mongo, String key) {

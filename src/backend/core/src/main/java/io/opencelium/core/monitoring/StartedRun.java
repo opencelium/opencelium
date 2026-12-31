@@ -12,6 +12,7 @@ import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 
 import io.opencelium.common.transport.IfBranch;
+import io.opencelium.common.transport.RequestCounts;
 
 /** No thread holds the lock of this object during a write, because the reports of the engine need the lock. */
 final class StartedRun {
@@ -68,8 +69,8 @@ final class StartedRun {
 	}
 
 	synchronized void nodeEnded(String alias, NodeState state, @Nullable Integer statusCode, @Nullable IfBranch branch,
-			int repeats, Instant at) {
-		change(alias, node -> node.ended(state, at, statusCode, branch, repeats));
+			int repeats, @Nullable RequestCounts requests, Instant at) {
+		change(alias, node -> node.ended(state, at, statusCode, branch, repeats, NodeRequests.sum(null, requests)));
 		Set<String> inTheLoop = nodesOfOpenLoops.remove(alias);
 		if (inTheLoop != null) {
 			inTheLoop.forEach(inner -> change(inner, RunNode::afterItsLoop));
@@ -80,8 +81,9 @@ final class StartedRun {
 		changeInALoop(alias, outermostLoop, node -> node.withAStartedExecution(at));
 	}
 
-	synchronized void executionEnded(String alias, String outermostLoop, NodeState state, int repeats, Instant at) {
-		changeInALoop(alias, outermostLoop, node -> node.withAnEndedExecution(state, at, repeats));
+	synchronized void executionEnded(String alias, String outermostLoop, NodeState state, int repeats,
+			@Nullable RequestCounts requests, Instant at) {
+		changeInALoop(alias, outermostLoop, node -> node.withAnEndedExecution(state, at, repeats, requests));
 	}
 
 	synchronized void loopHasRounds(String loop, int number) {

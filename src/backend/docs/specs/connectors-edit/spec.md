@@ -11,8 +11,8 @@ Each endpoint of this feature reads and writes only the connectors of the curren
 
 **The change of the fields.** `PATCH /api/connectors/{key}` changes only the fields of the body:
 
-1. The body can have `name`, `description` and `timeoutSeconds`, with the rules of the connectors spec.
-2. `null` removes the description. For `timeoutSeconds`, `null` gives the default.
+1. The body can have `name`, `description` and `timeoutSeconds`, with the rules of the connectors spec. It can also have `limits`, with the rules of the connectors-limits spec.
+2. `null` removes the description or the limits. For `timeoutSeconds`, `null` gives the default.
 3. Another field, for example `invoker`, `values` or `tlsCertificateCheck`, gets the status code 400. The invoker of a connector does not change.
 
 **The change of the values.** `PATCH /api/connectors/{key}/values` takes the optional fields `values`, `tlsCertificateCheck`, `acceptAddresses` (connectors-test spec) and `proxy` (proxy spec). The rules of a kept credential apply to them:

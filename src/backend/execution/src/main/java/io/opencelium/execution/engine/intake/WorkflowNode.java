@@ -11,8 +11,10 @@ import org.jspecify.annotations.Nullable;
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.workflow.NodeType;
 import io.opencelium.common.workflow.OnError;
+import io.opencelium.common.workflow.WhenEmpty;
 import io.opencelium.execution.engine.shared.NodePath;
 import io.opencelium.execution.node.NodeRetry;
+import io.opencelium.execution.node.NodeSplit;
 
 record WorkflowNode(String alias, Map<String, ?> fields) {
 
@@ -45,6 +47,24 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 	private static final String DELAY_SECONDS = "delaySeconds";
 
 	private static final int MAX_DELAY_SECONDS = 300;
+
+	private static final String SPLIT = "split";
+
+	private static final String LIST = "list";
+
+	private static final String MAX_ITEMS = "maxItems";
+
+	private static final int HIGHEST_MAX_ITEMS = 100_000;
+
+	private static final String MAX_BYTES = "maxBytes";
+
+	private static final int LOWEST_MAX_BYTES = 1000;
+
+	private static final int HIGHEST_MAX_BYTES = 100_000_000;
+
+	private static final String WHEN_EMPTY = "whenEmpty";
+
+	private static final Set<String> SPLIT_FIELDS = Set.of(LIST, MAX_ITEMS, MAX_BYTES, ON_ERROR, WHEN_EMPTY);
 
 	@SuppressWarnings("unchecked")
 	static List<WorkflowNode> allIn(JobMessage message) {
@@ -125,6 +145,55 @@ record WorkflowNode(String alias, Map<String, ?> fields) {
 			return new NodeRetry(attempts, Duration.ofSeconds(seconds));
 		}
 		throw new IllegalStateException("The node " + alias + " has a retry that no save accepts.");
+	}
+
+	/** The preparation of the node examines the path of the list, and the place that it names. */
+	@Nullable NodeSplit split() {
+		if (!fields.containsKey(SPLIT)) {
+			return null;
+		}
+		if (sendsARequest() && fields.get(SPLIT) instanceof Map<?, ?> split && SPLIT_FIELDS.containsAll(split.keySet())
+				&& split.get(LIST) instanceof String list) {
+			return new NodeSplit(list, limitOf(split, MAX_ITEMS, 1, HIGHEST_MAX_ITEMS),
+					limitOf(split, MAX_BYTES, LOWEST_MAX_BYTES, HIGHEST_MAX_BYTES), onErrorOfTheSplit(split),
+					whenEmptyOf(split));
+		}
+		throw splitThatNoSaveAccepts();
+	}
+
+	boolean isDivided() {
+		return fields.containsKey(SPLIT);
+	}
+
+	private @Nullable Integer limitOf(Map<?, ?> split, String name, int lowest, int highest) {
+		if (!split.containsKey(name)) {
+			return null;
+		}
+		if (split.get(name) instanceof Integer limit && limit >= lowest && limit <= highest) {
+			return limit;
+		}
+		throw splitThatNoSaveAccepts();
+	}
+
+	private OnError onErrorOfTheSplit(Map<?, ?> split) {
+		if (!split.containsKey(ON_ERROR)) {
+			return OnError.STOP;
+		}
+		Optional<OnError> onError = split.get(ON_ERROR) instanceof String text ? OnError.of(text) : Optional.empty();
+		return onError.orElseThrow(this::splitThatNoSaveAccepts);
+	}
+
+	private WhenEmpty whenEmptyOf(Map<?, ?> split) {
+		if (!split.containsKey(WHEN_EMPTY)) {
+			return WhenEmpty.SKIP;
+		}
+		Optional<WhenEmpty> whenEmpty = split.get(WHEN_EMPTY) instanceof String text ? WhenEmpty.of(text)
+				: Optional.empty();
+		return whenEmpty.orElseThrow(this::splitThatNoSaveAccepts);
+	}
+
+	private IllegalStateException splitThatNoSaveAccepts() {
+		return new IllegalStateException("The node " + alias + " has a split that no save accepts.");
 	}
 
 	private boolean sendsARequest() {

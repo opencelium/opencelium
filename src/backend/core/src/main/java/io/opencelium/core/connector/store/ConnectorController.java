@@ -16,6 +16,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -37,6 +38,7 @@ import io.opencelium.core.connector.shared.ConnectorError;
 import io.opencelium.core.connector.shared.ConnectorErrors;
 import io.opencelium.core.connector.shared.ConnectorResponse;
 import io.opencelium.core.connector.shared.FieldRules;
+import io.opencelium.core.connector.shared.LimitsForm;
 import io.opencelium.core.connector.shared.ProxyForm;
 import io.opencelium.core.connector.shared.TestResultResponse;
 
@@ -75,12 +77,14 @@ class ConnectorController {
 					+ " public values and the values of their global variables."
 					+ " The field proxy gives the proxy of the connector: inherit (the global proxy of"
 					+ " the tenant), own or none; a make without it gets inherit. Core keeps the proxy password in the"
-					+ " secret storage. The response is the read form of the new connector, with the revision number 1"
+					+ " secret storage. The field limits gives the limits of the requests of the connector; a make"
+					+ " without it, or with null, gives a connector without limits."
+					+ " The response is the read form of the new connector, with the revision number 1"
 					+ " in the header ETag. A request that breaks a rule keeps nothing. A sender that was deleted after"
 					+ " its login gets the answer to a request without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
-					description = "The connector: the name, the invoker key, the values of the items and the proxy."
-							+ " The body has no other field.",
+					description = "The connector: the name, the invoker key, the values of the items, the proxy and the"
+							+ " limits. The body has no other field.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = MakeForm.class))))
 	@ApiResponse(responseCode = "201", description = "The read form of the new connector. The header ETag is its"
@@ -92,7 +96,8 @@ class ConnectorController {
 			+ " A field has one of unknown-field, missing-field, wrong-type, outside-limits and control-character."
 			+ " A field of the proxy is named proxy.mode, proxy.url, proxy.username or proxy.password, and has one of"
 			+ " unknown-field, missing-field, wrong-type, outside-limits, control-character, wrong-form and"
-			+ " mask-value. An item has one of unknown-item, private-item, not-text, empty-value, mask-value,"
+			+ " mask-value." + ConnectorErrors.LIMITS_PROBLEMS
+			+ " An item has one of unknown-item, private-item, not-text, empty-value, mask-value,"
 			+ " missing-value, invalid-reference, unconfirmed-reference, global-variable-not-usable,"
 			+ " too-many-references, no-tls-certificate-check, http-behind-own-proxy and address-not-of-secret."
 			+ ConnectorErrors.REFERENCE_PROBLEMS + " invalid-connector-body: the body is not 1 JSON object.",
@@ -211,8 +216,8 @@ class ConnectorController {
 			@Schema(description = "The result of the last test of the connector: not-tested with null in each other"
 					+ " field for a connector without a test result, and after a change of the values, of the proxy, of"
 					+ " the time limit, of the TLS certificate check or of the invoker, and after a new value of a global"
-					+ " variable that the connector uses. A change of the name or of the description keeps the"
-					+ " result.") TestResultResponse test) {
+					+ " variable that the connector uses. A change of the name, of the description or of the limits"
+					+ " keeps the result.") TestResultResponse test) {
 
 		static ListItem of(ConnectorListItem item) {
 			return new ListItem(item.key(), item.name(), item.description(), item.invoker(), item.owner(),
@@ -242,6 +247,8 @@ class ConnectorController {
 					defaultValue = "true") Boolean tlsCertificateCheck,
 			@Schema(description = "The proxy of the connector. Without it, or with null, the mode is inherit.")
 			ProxyForm proxy,
+			@Schema(description = "The limits of the requests of the connector. Without it, or with null, the"
+					+ " connector has none.") @Nullable LimitsForm limits,
 			@Schema(description = "1 text with 1 character or more for each public or protected item of the invoker, by"
 					+ " item name. A private item gets no value. A public item without a value gets the default value"
 					+ " of the invoker, but not one with a reference. A protected value is not ****. A public"

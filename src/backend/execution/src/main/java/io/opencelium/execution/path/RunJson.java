@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.function.Function;
 
 import com.fasterxml.jackson.core.JsonFactory;
@@ -80,6 +81,15 @@ public final class RunJson {
 	public static Optional<String> textOf(Object value) {
 		StringWriter text = new StringWriter();
 		return isWritten(value, text, RunJson::keptTextOf) ? Optional.of(text.toString()) : Optional.empty();
+	}
+
+	/**
+	 * The size of the text of {@link #textOf(Object)} in UTF-8, without the text; empty for a value with too many
+	 * levels.
+	 */
+	public static OptionalLong utf8BytesOf(Object value) {
+		Utf8Count text = new Utf8Count();
+		return isWritten(value, text, RunJson::keptTextOf) ? OptionalLong.of(text.bytes) : OptionalLong.empty();
 	}
 
 	/** The text can be much larger than the body: a path such as {@code $..*} gives 1 part of it many times. */
@@ -209,6 +219,41 @@ public final class RunJson {
 		public int read(char[] buffer, int offset, int length) throws IOException {
 			pauses.letOtherRunsWork();
 			return super.read(buffer, offset, length);
+		}
+
+	}
+
+	/** A surrogate without its other half gives 1 byte, as in the bytes of a Java text. */
+	private static final class Utf8Count extends Writer {
+
+		private long bytes;
+
+		private boolean afterAHighSurrogate;
+
+		@Override
+		public void write(char[] buffer, int offset, int length) {
+			for (int i = offset; i < offset + length; i++) {
+				add(buffer[i]);
+			}
+		}
+
+		private void add(char next) {
+			if (afterAHighSurrogate && Character.isLowSurrogate(next)) {
+				// The 2 halves have 4 bytes together, and the first one counted 1 already.
+				bytes += 3;
+				afterAHighSurrogate = false;
+				return;
+			}
+			afterAHighSurrogate = Character.isHighSurrogate(next);
+			bytes += next < 0x80 || Character.isSurrogate(next) ? 1 : next < 0x800 ? 2 : 3;
+		}
+
+		@Override
+		public void flush() {
+		}
+
+		@Override
+		public void close() {
 		}
 
 	}

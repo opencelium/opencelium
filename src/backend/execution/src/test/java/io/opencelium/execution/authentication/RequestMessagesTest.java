@@ -391,6 +391,25 @@ class RequestMessagesTest {
 				() -> assertFalse(message.contains("connector"), "no connector"));
 	}
 
+	@Test
+	void ofATooLargeElementNamesTheNodeAndTheFieldWithTheLimitWhenAnElementIsAboveIt() {
+		String message = RequestMessages.ofATooLargeElement("createTickets_1", 1000);
+
+		assertAll("the message: " + message,
+				() -> assertTrue(message.contains("of the node createTickets_1"), "the node"),
+				() -> assertTrue(message.contains("maxBytes"), "the field of the split"),
+				() -> assertTrue(message.contains("1000"), "the limit"),
+				() -> assertTrue(message.endsWith("."), "a full sentence at the end"));
+	}
+
+	@Test
+	void ofATooLargeElementCutsTheMessageTo2000CharactersWhenTheAliasIsLong() {
+		String message = RequestMessages.ofATooLargeElement("n".repeat(3000), 1000);
+
+		assertEquals(2000, message.length(), "the length of the message");
+		assertTrue(message.endsWith("..."), "the end of " + message);
+	}
+
 	/**
 	 * A {@code request} node has no error condition and no value path, and a value that makes its request incorrect is an
 	 * error of a field of the node.

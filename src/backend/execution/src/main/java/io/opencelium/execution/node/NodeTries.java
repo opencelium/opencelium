@@ -11,8 +11,8 @@ import org.jspecify.annotations.Nullable;
 import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.request.RetryAfter;
 
-/// The object of 1 execution of a node. Each page of a list has its own tries, but the repeats of all pages count
-/// together.
+/// The object of 1 execution of a node. Each page of a list and each request of a divided list has its own tries, but
+/// the repeats of all of them count together.
 final class NodeTries {
 
 	private static final NodeRetry ONLY_1_TRY = new NodeRetry(1, Duration.ZERO);
@@ -112,8 +112,9 @@ final class NodeTries {
 	NodeResult withTheRepeats(NodeResult result) {
 		return switch (result) {
 			case NodeResult.Done done -> new NodeResult.Done(done.response(), done.filledRequest(), repeats);
+			case NodeResult.Divided divided -> new NodeResult.Divided(divided.requests(), divided.errors(), repeats);
 			case NodeResult.FailedRequest failed -> failed.withTheRepeats(repeats);
-			case NodeResult.Stopped stopped -> new NodeResult.Stopped(stopped.statusCode(), repeats);
+			case NodeResult.Stopped stopped -> new NodeResult.Stopped(stopped.statusCode(), repeats, stopped.requests());
 			case IncorrectNode incorrect -> incorrect;
 		};
 	}

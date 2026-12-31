@@ -65,7 +65,7 @@ If only the run knows the format, another one is an incorrect node.
 
 - A request gets the next elements until 1 more element goes above `maxItems` or `maxBytes`.
 - `maxBytes` counts the full body as UTF-8. A placeholder counts with its text in the node, because its value comes later.
-- The engine never cuts an element. An element that is too large alone counts as a failed request of its own, but the engine does not send it.
+- The engine never cuts an element. An element that is too large alone counts as a failed request of its own, but the engine does not send it. With `send`, the same applies to an empty list if the body without an element is too large. An incorrect field in the first request that goes out still gives an incorrect node.
 - The next request starts after the result of the one before it.
 - With `retry`, each request has its own tries. It fails after its last try.
 - The authentication steps go out before the first request, and each request uses their values. The automatic repeat after the status code 401 applies 1 time to each request.
@@ -106,11 +106,11 @@ If only the run knows the format, another one is an incorrect node.
   "requests": { "total": 3, "done": 2, "failed": 1 } }
 ```
 
-- `requests` holds the number of requests, also for each result. In a LOOP, it is the sum of all executions.
+- `requests` holds the number of requests, also for each result. `total` also counts a request that did not go out after a failure or a stop. In a LOOP, each number is the sum of all executions.
 - The node has no `statusCode`, because each request can have another one. Its state is `failed` after a failed request, also after a stop.
 - An empty list with `skip` gives `done` and `total` 0.
 - `errors` has 1 error for each failed request, with its number in `request`. The first request is 0.
-- An error of an element has its number in `element`. The first element is 0. An element that is too large gives `element-too-large`. A field with more than 1 incorrect element has only the first error.
+- An error of an element has its number in `element`. The first element is 0. An element that is too large gives `element-too-large`. An empty list that is too large gives this code without `element`. A field with more than 1 incorrect element has only the first error.
 - No run record, message or application log line holds a value of an element.
 
 **Accepted risks.**

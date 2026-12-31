@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -11,8 +12,10 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import io.opencelium.common.transport.ReportedError;
+import io.opencelium.common.transport.RequestCounts;
 import io.opencelium.common.transport.RunEndState;
 import io.opencelium.common.workflow.OrderEntry;
+import io.opencelium.common.workflow.OrderEntry.Loop;
 import io.opencelium.common.workflow.OrderEntry.Parallel;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.engine.ProcessStopReason;
@@ -278,6 +281,94 @@ class FlowOnErrorTest {
 				continued.subList(0, 100).stream().map(FlowFixture::statusCode404).toList()), end);
 		assertEquals(continued.stream().map(alias -> "node-ended " + alias + " failed 404").toList(),
 				flow.steps().stream().filter(step -> step.endsWith(" failed 404")).toList());
+	}
+
+	@Test
+	void walkGivesEachErrorAndTheNumbersOfTheRequestsWhenANodeWithADividedListContinues() throws Exception {
+		List<ReportedError> errors = List.of(aFailedRequest(0, null, List.of()), aFailedRequest(2, 57, List.of()));
+		flow.nodes()
+			.with("createCI_1", () -> new NodeOutcome.FailedAndContinues(null, errors, 0, new RequestCounts(3, 1, 2)));
+
+		FlowEnd end = flow.walk(List.of(new Step("createCI_1"), new Step("notify_1")));
+
+		assertEquals(new FlowEnd(RunEndState.COMPLETED, List.of(), errors), end);
+		assertEquals(List.of("node-started createCI_1", "node-ended createCI_1 failed null requests 3 1 2",
+				"node-started notify_1", "node-ended notify_1 done 200"), flow.steps());
+	}
+
+	@Test
+	void walkFailsTheRunWithEachErrorAndTheNumbersOfTheRequestsWhenANodeWithADividedListStops() throws Exception {
+		List<ReportedError> errors = List.of(aFailedRequest(0, null, List.of()), aFailedRequest(2, 57, List.of()));
+		flow.nodes().with("createCI_1", () -> new NodeOutcome.Failed(null, errors, 0, new RequestCounts(3, 1, 2)));
+
+		FlowEnd end = flow.walk(List.of(new Step("createCI_1"), new Step("notify_1")));
+
+		assertEquals(new FlowEnd(RunEndState.FAILED, errors), end);
+		assertEquals(List.of("node-started createCI_1", "node-ended createCI_1 failed null requests 3 1 2"),
+				flow.steps());
+	}
+
+	@Test
+	void walkReportsTheNumbersOfTheRequestsWhenEachRequestOfADividedListSucceeds() throws Exception {
+		flow.nodes().with("createCI_1", () -> new NodeOutcome.Done(null, 0, new RequestCounts(3, 3, 0)));
+		flow.nodes().with("notify_1", () -> new NodeOutcome.Done(null, 0, new RequestCounts(0, 0, 0)));
+
+		flow.walk(List.of(new Step("createCI_1"), new Step("notify_1")));
+
+		assertEquals(List.of("node-started createCI_1", "node-ended createCI_1 done null requests 3 3 0",
+				"node-started notify_1", "node-ended notify_1 done null requests 0 0 0"), flow.steps());
+	}
+
+	@Test
+	void walkReportsTheNumbersOfTheRequestsWhenTheStopEndsADividedListWithoutAFailedRequest() throws Exception {
+		StopPoint open = flow.nodes()
+			.hold("createCI_1", () -> new NodeOutcome.Stopped(null, 0, new RequestCounts(3, 1, 0)));
+
+		flow.start(SEQUENCE);
+		flow.awaitOpen(open);
+		stop.stopByUser();
+		open.letItGoOn();
+
+		assertEquals(new FlowEnd(RunEndState.STOPPED, List.of()), flow.end());
+		assertEquals(List.of("node-ended createCI_1 stopped null requests 3 1 0"), flow.stepsAfterTheOpenPoints());
+	}
+
+	@Test
+	void walkGivesTheRoundTheRequestAndTheElementInEachErrorWhenANodeWithADividedListContinuesInALoop()
+			throws Exception {
+		flow.loops().with("loop_1", 2);
+		flow.nodes()
+			.with("createCI_1", List.of(1), () -> new NodeOutcome.FailedAndContinues(null,
+					List.of(aFailedRequest(0, null, List.of()), aFailedRequest(2, 57, List.of())), 0,
+					new RequestCounts(3, 1, 2)));
+
+		FlowEnd end = flow.walk(List.of(new Loop("loop_1", List.of(new Step("createCI_1")))));
+
+		assertEquals(new FlowEnd(RunEndState.COMPLETED, List.of(),
+				List.of(aFailedRequest(0, null, List.of(1)), aFailedRequest(2, 57, List.of(1)))), end);
+		assertEquals(List.of("node-ended createCI_1 done 200 loop_1[0]",
+				"node-ended createCI_1 failed null requests 3 1 2 loop_1[1]"),
+				flow.steps().stream().filter(step -> step.startsWith("node-ended createCI_1")).toList());
+	}
+
+	@Test
+	void walkGivesTheReasonAndTheFirst99OtherErrorsWhen1NodeContinuesWith100Errors() throws Exception {
+		List<ReportedError> errors = IntStream.range(0, 100)
+			.mapToObj(request -> aFailedRequest(request, null, List.of()))
+			.toList();
+		flow.nodes()
+			.with("createCI_1",
+					() -> new NodeOutcome.FailedAndContinues(null, errors, 0, new RequestCounts(150, 0, 150)));
+		flow.nodes().with("notify_1", () -> new NodeOutcome.Failed(404, List.of(statusCode404("notify_1"))));
+
+		FlowEnd end = flow.walk(SEQUENCE);
+
+		assertEquals(new FlowEnd(RunEndState.FAILED, List.of(statusCode404("notify_1")), errors.subList(0, 99)), end);
+	}
+
+	private static ReportedError aFailedRequest(int request, @Nullable Integer element, List<Integer> rounds) {
+		return new ReportedError("createCI_1", "/draft/nodes/createCI_1", "status-code", null, null, null, null, null,
+				404, null, "The external system gave the status code 404.", rounds, request, element);
 	}
 
 	private void continueAfter404(String alias) {

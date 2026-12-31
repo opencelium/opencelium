@@ -10,6 +10,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import io.opencelium.common.transport.CurrentRounds;
 import io.opencelium.common.transport.NodeEndReport;
+import io.opencelium.common.transport.RequestCounts;
 import io.opencelium.common.transport.RunEndReport;
 import io.opencelium.common.transport.RunReports;
 
@@ -80,7 +81,11 @@ public final class RecordedReports implements RunReports {
 		addStep(end.run(), "node-ended " + end.alias() + " " + end.state().name().toLowerCase(Locale.ROOT) + " "
 				+ end.statusCode()
 				+ (end.branch() == null ? "" : " " + end.branch().name().toLowerCase(Locale.ROOT))
-				+ placeOf(end.rounds()));
+				+ (end.requests() == null ? "" : " " + textOf(end.requests())) + placeOf(end.rounds()));
+	}
+
+	private static String textOf(RequestCounts requests) {
+		return "requests " + requests.total() + " " + requests.done() + " " + requests.failed();
 	}
 
 	private static String placeOf(CurrentRounds rounds) {
@@ -103,8 +108,9 @@ public final class RecordedReports implements RunReports {
 	}
 
 	/**
-	 * For example {@code node-started getTickets_1} and {@code node-ended if_1 done null then}. In a LOOP, the outermost
-	 * LOOP and the current rounds come last: {@code node-ended createCI_1 done 200 loop_1[2, 0]}.
+	 * For example {@code node-ended if_1 done null then} and {@code node-ended createCI_1 failed null requests 3 2 1
+	 * loop_1[2, 0]}: the numbers of all, of the correct and of the failed requests of a divided list, the outermost LOOP
+	 * and the current rounds.
 	 */
 	public List<String> steps() {
 		return List.copyOf(steps);

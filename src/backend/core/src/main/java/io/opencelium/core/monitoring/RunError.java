@@ -3,6 +3,8 @@ package io.opencelium.core.monitoring;
 import java.util.List;
 import java.util.Objects;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.common.transport.ReportedError;
 
 /**
@@ -12,13 +14,20 @@ import io.opencelium.common.transport.ReportedError;
  */
 public record RunError(String code, String message, String alias, String path, Integer position, Integer line,
 		String error, String reason, String step, Integer statusCode, String errorId, List<String> missing,
-		List<Integer> rounds) {
+		List<Integer> rounds, @Nullable Integer request, @Nullable Integer element) {
 
 	public RunError {
 		Objects.requireNonNull(code, "code");
 		Objects.requireNonNull(message, "message");
 		missing = List.copyOf(missing);
 		rounds = List.copyOf(rounds);
+	}
+
+	public RunError(String code, String message, String alias, String path, Integer position, Integer line,
+			String error, String reason, String step, Integer statusCode, String errorId, List<String> missing,
+			List<Integer> rounds) {
+		this(code, message, alias, path, position, line, error, reason, step, statusCode, errorId, missing, rounds, null,
+				null);
 	}
 
 	public RunError(String code, String message) {
@@ -37,7 +46,7 @@ public record RunError(String code, String message, String alias, String path, I
 	static RunError of(ReportedError error) {
 		return new RunError(error.code(), error.message(), error.alias(), error.path(), error.position(), error.line(),
 				error.error(), error.reason(), error.step(), error.statusCode(), error.errorId(), List.of(),
-				error.rounds());
+				error.rounds(), error.request(), error.element());
 	}
 
 }

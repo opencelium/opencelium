@@ -20,6 +20,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import io.opencelium.common.workflow.OnError;
 import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.path.EvaluationThreads;
@@ -44,6 +45,9 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.send;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.sendWithRepeats;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.withRetry;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.withSecretVariable;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.withSplit;
+import static io.opencelium.execution.testsupport.fixture.SplitFixture.TICKETS;
+import static io.opencelium.execution.testsupport.fixture.SplitFixture.upToBytes;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -91,6 +95,11 @@ class NodeLogTest {
 	@Test
 	void theLogHasNoValueWhenTheNodeRepeatsItsFailedRequest(@TempDir Path backend) throws Exception {
 		assertNoValueInTheLogOf(RepeatedNodeRuns.class, backend);
+	}
+
+	@Test
+	void theLogHasNoValueOfAnElementWhenANodeSendsItsListInParts(@TempDir Path backend) throws Exception {
+		assertNoValueInTheLogOf(DividedNodeRuns.class, backend);
 	}
 
 	@Test
@@ -172,6 +181,16 @@ class NodeLogTest {
 		@Override
 		public List<String> apply(String secret) {
 			return ExternalSystem.linesOf(secret, SecretNodes::executeWithRepeats);
+		}
+
+	}
+
+	/** It is public, because the test makes it by its name. */
+	public static final class DividedNodeRuns implements Function<String, List<String>> {
+
+		@Override
+		public List<String> apply(String secret) {
+			return ExternalSystem.linesOf(secret, SecretNodes::executeWithADividedList);
 		}
 
 	}
@@ -370,6 +389,30 @@ class NodeLogTest {
 			}
 		}
 
+		/** Each element has the secret, and each failed request is an error of its own. */
+		void executeWithADividedList() {
+			List<String> tickets = List.of(secret + "-1", secret + "-2");
+			String tooLarge = secret + "x".repeat(1000);
+
+			assertCodes("a success", List.of(), dividedResult(system + "/tickets", tickets));
+			assertCodes("the status code 404 for each request",
+					List.of(NodeErrorCode.STATUS_CODE, NodeErrorCode.STATUS_CODE),
+					dividedResult(system + "/missing", tickets));
+			assertCodes("no server at the port for each request",
+					List.of(NodeErrorCode.NO_CONNECTION, NodeErrorCode.NO_CONNECTION),
+					dividedResult(CLOSED + "/tickets", tickets));
+			assertCodes("an element that is too large", List.of(NodeErrorCode.ELEMENT_TOO_LARGE),
+					dividedResult(system + "/tickets", List.of(secret, tooLarge)));
+		}
+
+		private NodeResult dividedResult(String url, List<String> tickets) {
+			NodeInput node = node("createTickets_1", """
+					{ "type": "request", "method": "POST", "url": "%s", "request": { "body": { "tickets": "%s" } } }"""
+				.formatted(url, TICKETS));
+			return result(preparedOperation(action, withSplit(node, upToBytes(1000, 1, OnError.CONTINUE))),
+					valuesOfTheRun().withValue(TICKETS, tickets));
+		}
+
 		/** The date is over after the first wait of the second node. */
 		void executeWithRetryAfter() {
 			assertWaitsWithoutAFormOfRetryAfter(List.of(), "/limited");
@@ -490,6 +533,7 @@ class NodeLogTest {
 		private void assertCodes(String description, List<NodeErrorCode> codes, NodeResult result) {
 			assertEquals(codes, switch (result) {
 				case NodeResult.Done _ -> List.of();
+				case NodeResult.Divided divided -> divided.errors().stream().map(FailedPart::code).toList();
 				case NodeResult.FailedRequest failed -> List.of(failed.code());
 				case NodeResult.Stopped _ -> throw new AssertionError("Nothing stops the run.");
 				case IncorrectNode incorrect -> incorrect.errors().stream().map(NodeError::code).toList();
@@ -497,6 +541,9 @@ class NodeLogTest {
 			assertFalse(result.toString().contains(secret), "the value in the result for " + description);
 			assertFalse(result instanceof NodeResult.FailedRequest failed && failed.message().contains(secret),
 					"the value in the message for " + description);
+			assertFalse(result instanceof NodeResult.Divided divided
+					&& divided.errors().stream().anyMatch(error -> error.message().contains(secret)),
+					"the value in a message for " + description);
 		}
 
 		private NodeConnectorFixture aConnector() {

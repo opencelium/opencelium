@@ -59,10 +59,10 @@ final class NodeInputs {
 	NodeInput of(WorkflowNode node) {
 		return switch (node.type()) {
 			case OPERATION -> new NodeInput(node.alias(), node.path(), node.fields(), pathLimits, calculationLimits,
-					message.limits().maxPages(), secretVariables, connectorOf(node), node.timeLimit(),
-					node.retry());
+					message.limits().maxPages(), secretVariables, connectorOf(node), node.timeLimit(), node.retry(),
+					node.split());
 			case REQUEST -> new NodeInput(node.alias(), node.path(), node.fields(), pathLimits, calculationLimits, 1,
-					secretVariables, null, node.timeLimit(), node.retry());
+					secretVariables, null, node.timeLimit(), node.retry(), node.split());
 			case SCRIPT, IF, LOOP, PARALLEL ->
 				new NodeInput(node.alias(), node.path(), node.fields(), pathLimits, calculationLimits, secretVariables);
 		};

@@ -16,6 +16,7 @@ import io.opencelium.common.transport.IfBranch;
 import io.opencelium.common.transport.NodeEndReport;
 import io.opencelium.common.transport.NodeEndState;
 import io.opencelium.common.transport.ReportedError;
+import io.opencelium.common.transport.RequestCounts;
 import io.opencelium.common.transport.RunReports;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.execution.engine.shared.InternalErrors;
@@ -103,20 +104,22 @@ public final class Flow {
 		return inAPlace(place -> {
 			reports.nodeStarted(run, alias, rounds);
 			return switch (outcomeOf(alias, rounds, place)) {
-				case NodeOutcome.Done(Integer statusCode, int repeats) -> {
-					reportTheEnd(alias, NodeEndState.DONE, statusCode, repeats, rounds);
+				case NodeOutcome.Done(Integer statusCode, int repeats, RequestCounts requests) -> {
+					reportTheEnd(alias, NodeEndState.DONE, statusCode, repeats, requests, rounds);
 					yield true;
 				}
-				case NodeOutcome.FailedAndContinues(Integer statusCode, ReportedError error, int repeats) -> {
-					failAndContinue(alias, statusCode, error, repeats, rounds);
+				case NodeOutcome.FailedAndContinues(Integer statusCode, List<ReportedError> errors, int repeats,
+						RequestCounts requests) -> {
+					failAndContinue(alias, statusCode, errors, repeats, requests, rounds);
 					yield true;
 				}
-				case NodeOutcome.Failed(Integer statusCode, List<ReportedError> errors, int repeats) -> {
-					fail(alias, statusCode, errors, repeats, rounds);
+				case NodeOutcome.Failed(Integer statusCode, List<ReportedError> errors, int repeats,
+						RequestCounts requests) -> {
+					fail(alias, statusCode, errors, repeats, requests, rounds);
 					yield false;
 				}
-				case NodeOutcome.Stopped(Integer statusCode, int repeats) -> {
-					endWithoutAResult(alias, statusCode, repeats, rounds);
+				case NodeOutcome.Stopped(Integer statusCode, int repeats, RequestCounts requests) -> {
+					endWithoutAResult(alias, statusCode, repeats, requests, rounds);
 					yield false;
 				}
 			};
@@ -159,15 +162,15 @@ public final class Flow {
 						value ? IfBranch.THEN : IfBranch.ELSE, rounds));
 				return Optional.of(value ? decision.then() : decision.otherwise());
 			}
-			case ConditionOutcome.Failed(List<ReportedError> errors) -> fail(alias, null, errors, 0, rounds);
-			case ConditionOutcome.Stopped() -> endWithoutAResult(alias, null, 0, rounds);
+			case ConditionOutcome.Failed(List<ReportedError> errors) -> fail(alias, null, errors, 0, null, rounds);
+			case ConditionOutcome.Stopped() -> endWithoutAResult(alias, null, 0, null, rounds);
 		}
 		return Optional.empty();
 	}
 
 	private boolean executeParallel(OrderEntry.Parallel parallel, CurrentRounds rounds, Pauses pauses) {
 		reports.nodeStarted(run, parallel.alias(), rounds);
-		reportTheEnd(parallel.alias(), NodeEndState.DONE, null, 0, rounds);
+		reportTheEnd(parallel.alias(), NodeEndState.DONE, null, 0, null, rounds);
 		List<Predicate<Pauses>> branches = new ArrayList<>(parallel.branches().size());
 		for (List<OrderEntry> entries : parallel.branches()) {
 			branches.add(ownPauses -> execute(entries, rounds, ownPauses));
@@ -215,7 +218,7 @@ public final class Flow {
 		}
 		boolean complete = executeRounds(loop, rounds.get(), around, pauses);
 		loops.ended(alias, around.numbers());
-		reportTheEnd(alias, complete ? NodeEndState.DONE : NodeEndState.STOPPED, null, 0, around);
+		reportTheEnd(alias, complete ? NodeEndState.DONE : NodeEndState.STOPPED, null, 0, null, around);
 		return complete;
 	}
 
@@ -227,8 +230,8 @@ public final class Flow {
 				reports.loopHasRounds(run, loop, around, rounds.number());
 				return Optional.of(rounds);
 			}
-			case LoopStart.Failed(List<ReportedError> errors) -> fail(loop, null, errors, 0, around);
-			case LoopStart.Stopped() -> endWithoutAResult(loop, null, 0, around);
+			case LoopStart.Failed(List<ReportedError> errors) -> fail(loop, null, errors, 0, null, around);
+			case LoopStart.Stopped() -> endWithoutAResult(loop, null, 0, null, around);
 		}
 		return Optional.empty();
 	}
@@ -269,25 +272,28 @@ public final class Flow {
 		stop.fail(List.of(InternalErrors.ofRun(run, defect)));
 	}
 
-	private void fail(String alias, Integer statusCode, List<ReportedError> errors, int repeats, CurrentRounds rounds) {
+	private void fail(String alias, Integer statusCode, List<ReportedError> errors, int repeats, RequestCounts requests,
+			CurrentRounds rounds) {
 		// Before the report, so that the sign is set for each look after the report of the failed node.
 		stop.fail(errors.stream().map(error -> error.inRounds(rounds.numbers())).toList());
-		reportTheEnd(alias, NodeEndState.FAILED, statusCode, repeats, rounds);
+		reportTheEnd(alias, NodeEndState.FAILED, statusCode, repeats, requests, rounds);
 	}
 
-	private void failAndContinue(String alias, Integer statusCode, ReportedError error, int repeats,
+	private void failAndContinue(String alias, Integer statusCode, List<ReportedError> errors, int repeats,
+			RequestCounts requests, CurrentRounds rounds) {
+		errors.forEach(error -> stop.addAcceptedError(error.inRounds(rounds.numbers())));
+		reportTheEnd(alias, NodeEndState.FAILED, statusCode, repeats, requests, rounds);
+	}
+
+	private void endWithoutAResult(String alias, Integer statusCode, int repeats, RequestCounts requests,
 			CurrentRounds rounds) {
-		stop.addAcceptedError(error.inRounds(rounds.numbers()));
-		reportTheEnd(alias, NodeEndState.FAILED, statusCode, repeats, rounds);
-	}
-
-	private void endWithoutAResult(String alias, Integer statusCode, int repeats, CurrentRounds rounds) {
 		stop.preventedTheResultOfANode();
-		reportTheEnd(alias, NodeEndState.STOPPED, statusCode, repeats, rounds);
+		reportTheEnd(alias, NodeEndState.STOPPED, statusCode, repeats, requests, rounds);
 	}
 
-	private void reportTheEnd(String alias, NodeEndState state, Integer statusCode, int repeats, CurrentRounds rounds) {
-		reports.nodeEnded(new NodeEndReport(run, alias, state, statusCode, null, rounds, repeats));
+	private void reportTheEnd(String alias, NodeEndState state, Integer statusCode, int repeats, RequestCounts requests,
+			CurrentRounds rounds) {
+		reports.nodeEnded(new NodeEndReport(run, alias, state, statusCode, null, rounds, repeats, requests));
 	}
 
 	private NodeOutcome outcomeOf(String alias, CurrentRounds rounds, NodePlace place) {

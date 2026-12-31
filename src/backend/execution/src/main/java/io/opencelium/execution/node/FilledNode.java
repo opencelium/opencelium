@@ -5,7 +5,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 public sealed interface FilledNode extends NodeFillResult
-		permits FilledRequestNode, SecretRequestNode, FilledOperationNode {
+		permits FilledRequestNode, DivisibleNode, FilledDividedNode {
 
 	String alias();
 

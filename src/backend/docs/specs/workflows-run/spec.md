@@ -24,7 +24,7 @@ GET  /api/runs/{run}         the read of a run record
 
 **The flow.** The engine executes the entries of `order` in sequence, each one after the end of the entry before it.
 
-- **A node with a request.** The workflows-request spec gives its request and its result, and the workflows-run-retry spec gives its repeats.
+- **A node with a request.** The workflows-request spec gives its request and its result, and the workflows-run-retry spec gives its repeats. The workflows-run-split spec gives the requests of a node with `split`.
 - **A script node.** The workflows-scripts-run spec gives its run and its result.
 - **An IF node.** The engine calculates `condition` and executes the entries of `then` or of `else`. Another value than `true` or `false` gives `wrong-result`.
 - **A LOOP node.** The workflows-run-loop spec gives its list, its rounds and its result.
@@ -48,7 +48,7 @@ The last 3 are the **end states**, which do not change.
 **The stop procedure.** 1 procedure applies to each reason that stops a run:
 
 1. No new node, no new script and no new round of a LOOP starts.
-2. The engine sends no new request, no repeat, no next page of a list and no request after an authentication step. A wait before a repeat ends immediately (workflows-run-retry spec).
+2. The engine sends no new request, no repeat, no next page of a list and no request after an authentication step. It also sends no next request of a divided list. A wait before a repeat ends immediately (workflows-run-retry spec).
 3. An open request can end, because nobody knows if the external system already did its work. After its last request, a node gets its usual result. An open script can end too (workflows-scripts-run spec).
 4. The run gets its end state when no request and no script is open.
 
@@ -97,8 +97,8 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 - `startedAt` is `null` until the start of the flow.
 - An IF node shows `done` after its condition, and a Parallel node immediately (assumption). An error in an entry belongs to its own node.
 - The workflows-run-loop spec gives the states, the times and the numbers of a LOOP node and of each node in a LOOP.
-- `statusCode` comes from the last response of the node, without the authentication steps (assumption).
-- The workflows-run-retry spec gives the field `repeats` of a node.
+- `statusCode` comes from the last response of the node, without the authentication steps (assumption). A node with `split` has no `statusCode` (workflows-run-split spec).
+- The workflows-run-retry spec gives the field `repeats` of a node. The workflows-run-split spec gives the field `requests` of a node, and the fields `request` and `element` of an error.
 - A read shows a change 2 seconds later or earlier (assumption). If the database does not answer, the run continues, and core writes the states later. If core cannot write the run record for 4 minutes, the stop procedure fails the run with `database-lost` (assumption). Thus a `failed` run sends no new request.
 - `errors` has 100 errors or less (assumption), each with the form of the spec that gives it. It is empty until the end of the run (assumption). The errors of the nodes that continued come last.
 
@@ -112,7 +112,7 @@ The names are assumptions (assumption). `stop` holds `username` and `requestedAt
 
 **The end of the process.** At a planned stop, core first waits 10 seconds or less for the runs in their turn (assumption). Then it starts the stop procedure. The engine waits 30 seconds or less for the open requests and scripts (assumption). Then the run gets `failed` with `process-ended`. If the database does not answer, core waits 10 seconds or less for this last write (assumption). The run then gets its state as after a crash. After a crash, a run that had its turn gets this state 5 to 6 minutes later, when a core instance is active (assumption). Each node with the state `running` gets `failed`, with 1 more error `process-ended` that has its alias. For a node in a LOOP, the rules of the workflows-run-loop spec apply. The message tells that the external system possibly got the request. After a crash, `endedAt` of the run and of these nodes is the last time at which core wrote the run record (assumption). A run without a turn fails with `start-too-late` at its latest start time (workflows-run-start spec).
 
-**The protection.** No run record, response, error message or application log line holds a value of the run, a credential, a header or a body. The exceptions are the status code of a node and the branch of an IF node. The number of the repeats of a node, and the numbers of the rounds and of the executions in a LOOP, are exceptions too. At the end of a run, the engine deletes its execution data, the kept values of its authentication steps and the plaintext of its key. Core writes each state in the tenant of the run record.
+**The protection.** No run record, response, error message or application log line holds a value of the run, a credential, a header or a body. The exceptions are the status code of a node and the branch of an IF node. The numbers of the repeats and of the requests of a node, and the numbers of the rounds and of the executions in a LOOP, are exceptions too. The same applies to the number of the request and of the element in an error. At the end of a run, the engine deletes its execution data, the kept values of its authentication steps and the plaintext of its key. Core writes each state in the tenant of the run record.
 
 **The access.**
 

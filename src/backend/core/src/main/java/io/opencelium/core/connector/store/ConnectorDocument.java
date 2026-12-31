@@ -15,6 +15,7 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.PersistenceCreator;
 import org.springframework.data.mongodb.core.mapping.Document;
 
+import io.opencelium.common.connector.ConnectorLimits;
 import io.opencelium.core.authz.StoredAclForm;
 import io.opencelium.core.connector.shared.ConnectorProxy;
 import io.opencelium.core.connector.shared.TestReason;
@@ -30,8 +31,9 @@ import io.opencelium.execution.reference.ConnectorValuePart;
  */
 @Document(ConnectorDocument.COLLECTION)
 record ConnectorDocument(@Id String id, String tenantId, String owner, String name, String nameKey, String description,
-		String invoker, int timeoutSeconds, boolean tlsCertificateCheck, StoredProxy proxy, List<StoredValue> values,
-		List<String> globalVariables, List<String> addresses, StoredTest test, StoredSession session,
+		String invoker, int timeoutSeconds, boolean tlsCertificateCheck, StoredProxy proxy,
+		@Nullable ConnectorLimits limits, List<StoredValue> values, List<String> globalVariables,
+		List<String> addresses, List<String> urlFingerprints, StoredTest test, StoredSession session,
 		List<org.bson.Document> acl, long revision, Boolean moveMark) implements TenantDocument {
 
 	static final String COLLECTION = "connectors";
@@ -56,11 +58,15 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 	static final String PROXY = "proxy";
 
+	static final String LIMITS = "limits";
+
 	static final String VALUES = "values";
 
 	static final String GLOBAL_VARIABLES = "globalVariables";
 
 	static final String ADDRESSES = "addresses";
+
+	static final String URL_FINGERPRINTS = "urlFingerprints";
 
 	static final String TEST = "test";
 
@@ -78,6 +84,7 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 		values = values == null ? List.of() : List.copyOf(values);
 		globalVariables = globalVariables == null ? List.of() : List.copyOf(globalVariables);
 		addresses = addresses == null ? List.of() : List.copyOf(addresses);
+		urlFingerprints = urlFingerprints == null ? List.of() : List.copyOf(urlFingerprints);
 		acl = acl == null ? List.of() : List.copyOf(acl);
 	}
 
@@ -85,8 +92,8 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 			String invoker, int timeoutSeconds, boolean tlsCertificateCheck, StoredProxy proxy,
 			List<StoredValue> values, List<String> addresses, StoredTest test, StoredSession session,
 			List<org.bson.Document> acl, long revision) {
-		this(id, tenantId, owner, name, nameKey, description, invoker, timeoutSeconds, tlsCertificateCheck, proxy,
-				values, globalVariablesOf(values), addresses, test, session, acl, revision, null);
+		this(id, tenantId, owner, name, nameKey, description, invoker, timeoutSeconds, tlsCertificateCheck, proxy, null,
+				values, globalVariablesOf(values), addresses, List.of(), test, session, acl, revision, null);
 	}
 
 	ConnectorDocument(String id, String tenantId, String owner, String name, String nameKey, String description,

@@ -1,7 +1,8 @@
 package io.opencelium.core.trigger.call;
 
+import java.util.Collections;
 import java.util.Map;
-import java.util.Objects;
+import java.util.function.Supplier;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -48,13 +49,18 @@ class WebhookCallController {
 			+ " call, for example {#webhook.query.$.host}, {#webhook.header.$.X-Event} and {#webhook.body.$.ticket.id}. A name"
 			+ " that is more than 1 time in the query has a list of texts. The body is JSON when its media type is JSON and its"
 			+ " JSON is correct, else it is a text. No node can read the headers " + AccessKeyPlace.HEADER_NAME
-			+ ", Authorization and Proxy-Authorization.";
+			+ ", Authorization and Proxy-Authorization, and the header that the field signature of the webhook names.";
 
 	private static final String STARTED = "The run ID of the new run. The run waits for its turn.";
 
 	private static final String NOT_FOUND = "webhook-not-found: no webhook has the key, the webhook is off, the access key"
-			+ " is absent or incorrect, the call form of the webhook does not permit this call, or the workflow is deleted."
-			+ " The response is the same for each reason.";
+			+ " is incorrect, the call form of the webhook does not permit this call, or the workflow is deleted.";
+
+	private static final String SIGNATURE_NOT_CORRECT = " For a signed call, also: the webhook has no signature or no"
+			+ " signature key, the call does not have the header with the signature exactly 1 time, or the signature is not"
+			+ " correct.";
+
+	private static final String SAME_RESPONSE = " The response is the same for each reason.";
 
 	private static final String TOO_LARGE = "body-too-large: the body is larger than the limit of the installation setting "
 			+ StartDataReader.MAX_BODY_SIZE_MB + ". Core did not keep a run record.";
@@ -88,18 +94,23 @@ class WebhookCallController {
 	}
 
 	@PostMapping(CALL_PATH)
-	@Operation(summary = "Call a webhook with the access key in a header",
-			description = "Starts a run of the workflow of the webhook. The header " + AccessKeyPlace.HEADER_NAME
-					+ " has the access key. The 2 call forms, link-and-key and link-only, accept this call." + START_DATA
-					+ CALL_RULES,
-			parameters = @Parameter(name = AccessKeyPlace.HEADER_NAME, in = ParameterIn.HEADER, required = true,
-					description = "The access key of the webhook.", schema = @Schema(type = "string")))
+	@Operation(summary = "Call a webhook with the access key in a header or with a signature",
+			description = "Starts a run of the workflow of the webhook. With the header " + AccessKeyPlace.HEADER_NAME
+					+ ", also an empty one, the call has an access key. The 2 call forms link-and-key and link-only accept it."
+					+ " Without this header, the call is a signed call, and only the call form signed accepts it. The"
+					+ " signature is the HMAC-SHA256 of the bytes of the body, with the signature key of the webhook as its"
+					+ " key. A call without a body has the signature of 0 bytes. The field signature of the webhook gives the"
+					+ " header of the signature, the prefix before it and its encoding. The call must have this header exactly"
+					+ " 1 time." + START_DATA + CALL_RULES,
+			parameters = @Parameter(name = AccessKeyPlace.HEADER_NAME, in = ParameterIn.HEADER,
+					description = "The access key of the webhook. A signed call does not have this header.",
+					schema = @Schema(type = "string")))
 	@ApiResponse(responseCode = "200", description = STARTED,
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = CallResponse.class)))
 	@ApiResponse(responseCode = "400", description = INCORRECT, content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 			schema = @Schema(allOf = { ApiProblem.class, CallErrors.class })))
-	@ApiResponse(responseCode = "404", description = NOT_FOUND)
+	@ApiResponse(responseCode = "404", description = NOT_FOUND + SIGNATURE_NOT_CORRECT + SAME_RESPONSE)
 	@ApiResponse(responseCode = "409", description = SKIPPED)
 	@ApiResponse(responseCode = "413", description = TOO_LARGE)
 	@ApiResponse(responseCode = "415", description = MULTIPART)
@@ -107,8 +118,9 @@ class WebhookCallController {
 	@ApiResponse(responseCode = "500", description = FAILED)
 	ResponseEntity<?> call(@Parameter(description = "The webhook key.") @PathVariable String key,
 			HttpServletRequest request) {
-		return responseTo(key, Objects.requireNonNullElse(request.getHeader(AccessKeyPlace.HEADER_NAME), ""),
-				AccessKeyPlace.HEADER, request);
+		String accessKey = request.getHeader(AccessKeyPlace.HEADER_NAME);
+		return accessKey == null ? responseToASignedCall(key, request)
+				: responseToAnAccessKey(key, accessKey, AccessKeyPlace.HEADER, request);
 	}
 
 	@RequestMapping(path = LINK_PATH, method = { RequestMethod.GET, RequestMethod.POST })
@@ -123,7 +135,7 @@ class WebhookCallController {
 					schema = @Schema(implementation = CallResponse.class)))
 	@ApiResponse(responseCode = "400", description = INCORRECT, content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 			schema = @Schema(allOf = { ApiProblem.class, CallErrors.class })))
-	@ApiResponse(responseCode = "404", description = NOT_FOUND)
+	@ApiResponse(responseCode = "404", description = NOT_FOUND + SAME_RESPONSE)
 	@ApiResponse(responseCode = "409", description = SKIPPED)
 	@ApiResponse(responseCode = "413", description = TOO_LARGE)
 	@ApiResponse(responseCode = "415", description = MULTIPART)
@@ -132,12 +144,24 @@ class WebhookCallController {
 	ResponseEntity<?> callWithTheLink(@Parameter(description = "The webhook key.") @PathVariable String key,
 			HttpServletRequest request) {
 		Map<?, ?> partsOfThePath = (Map<?, ?>) request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
-		return responseTo(key, (String) partsOfThePath.get(ACCESS_KEY), AccessKeyPlace.LINK, request);
+		return responseToAnAccessKey(key, (String) partsOfThePath.get(ACCESS_KEY), AccessKeyPlace.LINK, request);
 	}
 
-	private ResponseEntity<?> responseTo(String key, String accessKey, AccessKeyPlace place, HttpServletRequest request) {
+	private ResponseEntity<?> responseToAnAccessKey(String key, String accessKey, AccessKeyPlace place,
+			HttpServletRequest request) {
+		return responseTo(() -> calls.callWithAnAccessKey(key, accessKey, place, () -> startData.readBody(request),
+				(webhook, body) -> startData.startDataOf(request, body, accessKey, webhook.signatureHeader())));
+	}
+
+	private ResponseEntity<?> responseToASignedCall(String key, HttpServletRequest request) {
+		return responseTo(() -> calls.callWithASignature(key, name -> Collections.list(request.getHeaders(name)),
+				() -> startData.readBody(request),
+				(webhook, body) -> startData.startDataOf(request, body, null, webhook.signatureHeader())));
+	}
+
+	private static ResponseEntity<?> responseTo(Supplier<CallResult> call) {
 		try {
-			return switch (calls.call(key, accessKey, place, () -> startData.read(request, accessKey))) {
+			return switch (call.get()) {
 				// The media type is fixed, so that a header Accept of the caller cannot refuse the answer to a started run.
 				case CallResult.Started started ->
 					ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(new CallResponse(started.run()));

@@ -148,6 +148,20 @@ class ApiDocsTest {
 	}
 
 	@Test
+	void theOpenApiDocumentNamesTheSignatureAndHasAnOptionalAccessKeyInTheCallOfAWebhookWithoutTheAccessKeyInTheLink() {
+		JsonNode call = document().path("paths").path(CALL_PATH).path("post");
+		List<Boolean> required = new ArrayList<>();
+		for (JsonNode parameter : call.path("parameters")) {
+			if (parameter.path("name").asString().equals(ACCESS_KEY_HEADER)) {
+				required.add(parameter.path("required").asBoolean(false));
+			}
+		}
+
+		assertThat(required).as("the header " + ACCESS_KEY_HEADER + " is required").containsExactly(false);
+		assertThat(call.path("description").asString()).as("the description of the call").containsIgnoringCase("signature");
+	}
+
+	@Test
 	void theOpenApiDocumentNamesTheHeaderOfTheAccessKeyInTheDescriptionOfTheCallForm() {
 		JsonNode schemas = document().path("components").path("schemas");
 
