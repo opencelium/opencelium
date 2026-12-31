@@ -44,7 +44,7 @@ flowchart LR
 
 3 rules apply to each part of the engine:
 
-1. During a run, the engine asks core for nothing, and it does not use the database of core (decision 73).
+1. During a run, the engine asks core for nothing, and it does not use the database of core. A worker asks core 1 question before it starts or continues a run (decision 73).
 2. The monolith and a worker execute the same engine code (decision 3).
 3. A report leaves the engine only after the masking (decision 75).
 
@@ -150,7 +150,7 @@ The example shows the data of a job message before the encryption. The bytes sta
 |---|---|---|
 | Transport | `local`: a call in the same process | `amqp`: a message through the broker |
 | The engine that takes the job message | The engine in core | The added worker that core selects. Core encrypts the key of the run for that worker only (decision 73). |
-| A broker that is not reachable | Not applicable | The run record shows `failed` with this reason. Core does not change to `local`. |
+| A broker that is not reachable | Not applicable | The run waits, and the run record shows the reason. Core does not change to `local`. |
 | The key that opens the key of the run | Core makes the key pair of its engine itself. | Each worker makes its own key pairs. |
 | The public key of core, for the signature | The engine gets it from core in the same process. | Core sends it to the worker when an admin adds the worker ([workers spec](specs/workers/spec.md)). |
 
@@ -159,12 +159,13 @@ The example shows the data of a job message before the encryption. The bytes sta
 - **The same bytes in the 2 shapes.** The `local` transport makes the bytes that the broker gets, and it gives these bytes to the engine. Thus a field that cannot go through the broker also fails in the monolith. Core and the engine share no object.
 - **Compressed and encrypted.** Core compresses and encrypts the full job message, because the start data and the texts of a workflow are data of a customer. The secrets stay encrypted a second time, with the key of the run. The engine decrypts a secret only at the moment of a request.
 - **A size limit.** An installation setting limits the size of a job message, below the largest message of the broker. Above the limit, the run record shows `failed` with a clear reason. The limit also applies in the monolith, so a workflow runs in the 2 shapes or in none.
-- **A format number.** A worker that does not know the format number refuses the job message, and the run record shows `failed` with the reason. The workers get an upgrade before core. Decision 78 says when a change of the form gets a new format number.
-- **A run that waits.** A run that waits for its turn has the state `waiting`. It waits in the run queue, as its run record in the database of its tenant. Core makes its job message only when a process has a free place, or when the transport is not available (decision 82, [workflows-run-limits spec](specs/workflows-run-limits/spec.md)). A worker takes a job message only when it has a free place.
+- **A format number.** All messages between core and a worker have 1 format number. The heartbeat of a worker names it, and core selects only a worker with its own number. Without one, the run waits ([workers-runs spec](specs/workers-runs/spec.md)). An engine refuses a job message with an unknown format number, and the run record then shows `failed`. Decision 78 says when a change of the form gets a new format number.
+- **A run that waits.** A run that waits for its turn has the state `waiting`. It waits in the run queue, as its run record in the database of its tenant. Core makes its job message only when a process has a free place (decision 82, [workflows-run-limits spec](specs/workflows-run-limits/spec.md)). With workers, core counts the open runs of each worker and selects the one with the most free places.
 - **The latest start time.** The job message holds the latest time of its start. After that time, core shows the run as `failed`, and no engine starts it.
-- **A second delivery.** A transport can deliver a message a second time, and it marks such a delivery. A `custom` transport must give the same mark. A job message with the mark does not start. The worker tells core. If core has the report "run accepted" for that run, core ignores this message. If not, the run record shows `failed`. Core does not send the job message of a run a second time.
-- **A stop.** Core sends "stop this run". In the monolith, a stop gets to the core instance with the run through the run record in the database. That core instance gives it to its engine through the `local` transport. The engine does not start a waiting run that has a stop. With workers, the report "run accepted" names the worker, and the stop goes to that worker through the broker.
-- **The messages of core.** Core sends an engine 5 kinds of messages: the public key of core after the add of a worker, the job message, the stop of a run, the confirmation of the end of a run, and the heartbeat of core. The engine asks for no data.
+- **The question of a worker.** A worker asks core "can this run go on?" before it starts a run, and after each restart before it continues a run. Core answers "yes" only for an open run of this worker without a stop. Core writes its "yes" to the run record before it answers, so 2 core instances give the same answer. Without an answer, the run waits. After a "no", the engine deletes the data of the run ([workers-runs spec](specs/workers-runs/spec.md)).
+- **A second delivery.** A broker can deliver a message a second time. The worker ignores a job message of a run that it has. For each other one, core answers its question with "no". Core does not send the job message of a run a second time.
+- **A stop.** Core sends "stop this run". In the monolith, a stop gets to the core instance with the run through the run record in the database. That core instance gives it to its engine through the `local` transport. The engine does not start a waiting run that has a stop. With workers, core knows the worker of each run, and the stop goes to that worker through the broker. A run without a "yes" of core stops immediately, because its worker cannot start it.
+- **The messages of core.** Core sends an engine 6 kinds of messages: the public key of core after the add of a worker, the job message, the answer to the question of a worker, the stop of a run, the confirmation of the end of a run, and the heartbeat of core. With workers, core signs each of them except its public key (decision 77). The engine asks for no data. During a run, it asks nothing.
 
 ## 3. The run intake and the preparation
 
@@ -175,14 +176,14 @@ The example shows the data of a job message before the encryption. The bytes sta
 | 1 | The run intake reads the format number and the run ID at the start of the bytes. It refuses an unknown format number. |
 | 2 | It examines the signature of core and decrypts the job message. Then it examines the latest start time. |
 | 3 | It writes the job message to the working file and waits for the disk. The secrets stay encrypted. In the monolith, this write has the mark "accepted". |
-| 4 | In a worker, it confirms the message to the broker. Then it marks the run as accepted in the working file and reports "run accepted". |
+| 4 | In a worker, it confirms the message to the broker and asks core if the run can go on. After a "yes", it marks the run as accepted in the working file and reports "run accepted". |
 | 5 | It prepares the workflow. |
 | 6 | It makes the execution data, with the list of all readers and the values from the start. |
 | 7 | It examines the latest start time again. After that time, it does not start the run. Before that time, it starts 1 virtual thread for the run and reports "run started". |
 
 The run intake reports each refused job message to core, with the run ID and the reason. It also reports a run that comes after its latest start time. Core then shows the run as `failed`, and its place is free.
 
-In a worker, a crash between step 3 and step 4 leaves a run without the mark "accepted". After a restart, the engine deletes its data and does not continue that run. Core then shows the run as `failed`. This occurs after the second delivery of its job message, or at its latest start time. In the monolith, a run without saved data fails at the next start of core ([workflows-run-restart spec](specs/workflows-run-restart/spec.md)).
+In a worker, a crash between step 3 and step 4 leaves a run without the mark "accepted". After a restart, the worker asks core about this run too. Without a "yes" until the latest start time, core shows the run as `failed`. In the monolith, a run without saved data fails at the next start of core ([workflows-run-restart spec](specs/workflows-run-restart/spec.md)).
 
 **The preparation.** The engine reads each text of each node 1 time and divides it into its parts. Example, the node `updateTicket_1`:
 
@@ -545,6 +546,7 @@ node ends ─► report ─► mask ─► working file of the engine
 - The engine forces a block to the disk before the block goes out. Thus core never has a report that the engine does not know after a power failure.
 - Core finds the run record of a block and takes the tenant from that record, not from the block. It refuses a block without a run record.
 - After a restart, a report can come 2 times. The log collector reads its number and ignores the second one.
+- With workers, the engine encrypts each block with the key of the run, and core opens the block with its copy of that key. Thus only the worker of the run can make a correct block. The report of a refused job message has the signature of the worker (decision 87).
 
 **The storage.** Core stores a run log as a list of small compressed blocks, as tenant documents. To open 1 step, core reads only the block with that step.
 
@@ -681,7 +683,7 @@ The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of 
 | The open requests of 1 connector at the same time | The OpenCelium user, in the connector | The node waits. |
 | The requests of 1 connector in a period (`pace`) | The OpenCelium user, in the connector | The node waits. |
 | The requests of 1 run at the same time | The installation admin | The node waits. |
-| The runs of 1 process at the same time | The installation admin, for core. For a worker: an [open decision](#17-open-decisions). | The run has the state `waiting`. |
+| The runs of 1 process at the same time | The installation admin, for core. The same setting applies to each worker. | The run has the state `waiting`. |
 | The time limit of a request | The OpenCelium user, in the connector. A node can have its own time limit. | The request fails. |
 | The size of a response and the number of pages | The installation admin | The request fails. |
 | The time and the memory of 1 path evaluation, of 1 calculation and of 1 script | The installation admin | The node gets an error. |
@@ -723,7 +725,7 @@ The engine keeps its open runs in 1 SQLite file, the working file, in the data d
 
 A power failure can remove only the steps after the last of these 3 moments. No other system got a request from such a step, except a `GET` request or an authentication step. The end of the last request can be missing too, and the request then counts as open.
 
-**A restart.** The engine reads the steps in their order. It puts each kept value into the map, and it removes a value when the steps show that all its readers are done. Then the flow walks through the order again and skips each node and each round that is done. The engine gives core the state of each step again, with its time. Thus the run record gets each state that it does not have. A run continues in the process that has its working file, and only if the run has the mark "accepted". In the monolith, core first reads the run record. The run continues only if that record shows an open run without a stop.
+**A restart.** The engine reads the steps in their order. It puts each kept value into the map, and it removes a value when the steps show that all its readers are done. Then the flow walks through the order again and skips each node and each round that is done. The engine gives core the state of each step again, with its time. Thus the run record gets each state that it does not have. A run continues only in the process that has its working file, and only if core permits it. In the monolith, core reads the run record itself. A worker asks core ([section 2](#2-the-job-message)). In the 2 cases, the run record must show an open run without a stop.
 
 **The open requests of a node after a crash or a power failure:**
 
@@ -738,7 +740,7 @@ The authentication steps go out again after each restart, because the working fi
 
 A planned stop of the application waits for the open requests for a short time. After the start, each run continues.
 
-**A worker that does not answer.** Each worker sends a heartbeat to core. After a short time without a heartbeat, the run record shows that the worker is not reachable. After a longer time, core shows the run as `failed`. Core also sends its own heartbeat to the workers. The worker uses the same time: after that time without the heartbeat of core, it stops its runs and does not continue them later. Thus no run is `failed` in core and active in a worker.
+**A worker that does not answer.** The supervisor of each worker sends a heartbeat to core (decision 88), and core answers with its own heartbeat. After a short time without a heartbeat, or without an `online` worker process, the run record shows that the worker is not reachable. After the longest downtime, core shows the run as `failed`. The worker process counts the time from the last heartbeat that named it as `online` and whose answer came to it. It ends its runs a short time before core does, and it does not continue them later ([workers-control spec](specs/workers-control/spec.md)). After a restart, a worker asks core before it continues a run.
 
 ## 15. The global variables in a run
 
@@ -764,17 +766,13 @@ These decisions are open on purpose. The first feature that needs one closes it.
 - **The addresses that a request can reach.** In the cloud mode, a request must not reach the network of the installation. Examples are a loopback address, a private IP address and the metadata address of a cloud. The rule must apply to each request of the engine and of a connector test, not only to a raw request node. It must examine the IP address at the moment of the HTTP connection, and the proxy URL. A self-host installation sends requests to its own network on purpose.
 - **A kept value of an authentication step for more than 1 run.** Some external systems limit the number of tokens.
 - **The facts of a run as values,** for example its start time and the start time of the last successful run. Their reference must start with a word that no node can have as its alias.
-- **The script service of the cloud mode** (decision 80): its program, for example Node.js or GraalVM, the setting with its address, and the isolation of 2 tenants in it. These points are open too: how a worker knows its script engine, how core and a worker prove their identity to the script service, and the place of its program outside the 4 modules. The build rules on an HTTP client and on key material ([6.9](architecture.md#69-build-checks)) apply to its client.
+- **The script service of the cloud mode** (decision 80): its program, for example Node.js or GraalVM, the setting with its address, and the isolation of 2 tenants in it. These points are open too: how a worker knows its script engine in the cloud mode, how core and a worker prove their identity to the script service, and the place of its program outside the 4 modules. The build rules on an HTTP client and on key material ([6.9](architecture.md#69-build-checks)) apply to its client.
 - **Dates in an expression,** with the time zone of the workflow.
 - **The continuation of a failed run** from its failed node, with the same workflow.
-- **The stop of a run in the queue of the broker.** A run in the run queue gets its stop through its run record. After its turn, its job message can be in the queue of the broker for a short time. That worker did not accept the run yet, and no decision says how it gets the stop.
 - **A workflow that moved to a new owner:** the new owner must confirm it before its first run after the move. The form of the confirmation is open.
 - **The signal of the live view** with more than 1 core instance.
-- **The events of a worker.** The heartbeat of a worker has a proof ([workers spec](specs/workers/spec.md)). For the reports, no decision gives their encryption on the broker, or the proof that a report comes from the worker of its run. A candidate is the key of the run: the engine encrypts each block with it, and core opens the block with its copy of that key. The report of a refused job message has no key of the run, so this candidate does not protect it.
-- **The proof that a stop comes from core.** The stop of a run has only the run ID, and each job message shows its run ID in readable form. No decision gives a signature for this message, because decision 77 applies only to a job message. Thus an attacker who can read and send messages on the broker can stop a run of each tenant. In 1 process, a stop does not go through a broker. A candidate is the private key of core, which also signs each job message. The same question applies to the heartbeat of core and to the confirmation of the end of a run.
 - **The HTTP client of a run.** The request client makes 1 HTTP client for each request (decision 52). A LOOP with 10,000 rounds then opens 10,000 HTTP connections, and so does 1 node with 10,000 pages. A candidate is 1 HTTP client for each connector of a run, with as many HTTP connections as the limits permit. It must not use an HTTP connection again after some seconds without use. It must not keep the proxy password in plaintext (decisions 13, 52).
 - **A change of a global variable by a run.** A candidate is an event with an operation, for example "add 1 to `counter`", that core applies in the database in 1 step. The decision must say if a later node of the same run reads the new value, because that changes a clause of decision 69. It must also say how core applies an operation only 1 time, and how the engine protects the value in the event.
 - **The memory limit of the sum.** No decision gives the limit of the sum of the bodies, the path evaluations, the calculations and the scripts in QuickJS.
 - **The evaluation of a simple path in a large body.** The engine reads the full body into memory as a JSON value to evaluate a path. A body of 20 MB then takes up to 249 MB for a short time. A candidate for a simple path, with only names, numbers and `[*]`, reads the text 1 time and copies only the necessary values. A path with a filter or with `..` stays with the JSONPath library. The 2 ways must give the same answer for each body and each path. A load test of a run must show if the candidate is necessary.
-- **The limit of runs of a worker.** No decision says where a worker gets the number of its places.
 - **The run log:** the run log of a deleted workflow.
