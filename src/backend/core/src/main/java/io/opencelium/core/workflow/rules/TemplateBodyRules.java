@@ -16,11 +16,16 @@ public final class TemplateBodyRules {
 
 	public static final String CONNECTORS = "connectors";
 
+	public static final String ACCEPT_WARNINGS = "acceptWarnings";
+
 	private static final FieldTable NAMES = FieldTable.of(necessary(WorkflowRules.NAME, WorkflowRules::name),
 			optional(WorkflowRules.DESCRIPTION, WorkflowRules::description));
 
 	private static final FieldTable FIELDS = NAMES.with(necessary(WORKFLOW, ValueRules::anyText),
 			optional(CONNECTORS, ValueRules.object(TemplateBodyRules::placeNames)));
+
+	private static final FieldTable DOWNLOAD_FIELDS = FIELDS
+		.with(optional(ACCEPT_WARNINGS, ValueRules::truthValue));
 
 	/// [PlaceConnectors] examines the field `connectors` of a use.
 	private static final FieldTable USE_FIELDS = NAMES.with(optional(CONNECTORS, WorkflowRules::ignored));
@@ -30,6 +35,10 @@ public final class TemplateBodyRules {
 
 	public static CheckResult examine(WorkflowBody body) {
 		return errorsOf(FIELDS, body);
+	}
+
+	public static CheckResult examineDownload(WorkflowBody body) {
+		return errorsOf(DOWNLOAD_FIELDS, body);
 	}
 
 	public static CheckResult examineUse(WorkflowBody body) {
@@ -42,7 +51,7 @@ public final class TemplateBodyRules {
 		return findings.toResult(List.of());
 	}
 
-	/// Only for a body without an error of [#examine].
+	/// Only for a body without an error of [#examine] or [#examineDownload].
 	public static CheckResult examineConnectors(WorkflowBody body, Set<String> connectorsOfTheWorkflow) {
 		Findings findings = new Findings(_ -> false, Set.of());
 		JsonPart.of(body)

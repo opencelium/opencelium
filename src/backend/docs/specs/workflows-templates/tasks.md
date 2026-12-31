@@ -12,19 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WFT-04, WFT-05. **Status:** done
 
 ## Task 3: feat(core): download a workflow template as a file
-- **Criteria:** WFT-03. WFT-06 for the 2 downloads
-- **Read:** plan: Modules and packages, Interfaces and contracts (the endpoints, the error codes, the content, the search for typed credentials), Test strategy (the order of the refusals, the file name, the logs), Risks; architecture: 3.4, 6.3, decisions 41, 55, 70
-- **Function:** An OpenCelium user downloads a template file from a workflow template or directly from a workflow. A warning names each typed credential. The PR adds the file name rule to the row of the multipart configuration in architecture section 3.4.
-- **Tests:** `TypedCredentialRulesTest`, `DownloadFileNamesTest`, `TemplateFileTest` (unit); `WorkflowTemplateDownloadIntegrationTest`, `WorkflowTemplateCredentialIntegrationTest`, `WorkflowTemplateLogTest` (full application)
-- **Hand test:**
-  1. Write a value into the header `X-Api-Key` of a node, and make a workflow template from the workflow.
-  2. Download the file of the workflow template.
-  3. Send a direct download of the workflow, first without `acceptWarnings` and then with it.
-  4. Replace the value with a reference, and send the direct download without `acceptWarnings`.
-  5. Step 1 gives a warning. Only the first request of step 3 gets 400. The files have no connector key.
-- **Size:** approximately 350 lines
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** WFT-03, WFT-06 for the 2 downloads. **Status:** done
 
 ## Task 4: feat(core): upload a template file
 - **Criteria:** WFT-06, WFT-07

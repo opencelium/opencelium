@@ -19,7 +19,9 @@ import io.opencelium.core.workflow.rules.CheckResult;
 import io.opencelium.core.workflow.rules.PlaceConnectors;
 import io.opencelium.core.workflow.rules.TemplateBodyRules;
 import io.opencelium.core.workflow.rules.TemplateDraftRules;
+import io.opencelium.core.workflow.rules.TypedCredentialRules;
 import io.opencelium.core.workflow.rules.WorkflowRules;
+import io.opencelium.core.workflow.shared.CheckResponse;
 import io.opencelium.core.workflow.shared.StoredDraft;
 import io.opencelium.core.workflow.shared.StoredKeys;
 import io.opencelium.core.workflow.shared.WorkflowBody;
@@ -56,27 +58,24 @@ class WorkflowTemplateService {
 	}
 
 	TemplateMakeResult make(UserPrincipal sender, WorkflowBody body) {
-		CheckResult fields = TemplateBodyRules.examine(body);
-		if (!fields.errors().isEmpty()) {
-			return new TemplateMakeResult.Invalid(fields.toResponse());
-		}
-		TemplateMakeRequest request = TemplateMakeRequest.of(body);
-		Optional<Map<String, Object>> source = workflows.draftForView(sender, request.workflowKey());
-		if (source.isEmpty()) {
-			return new TemplateMakeResult.WorkflowNotFound();
-		}
-		Map<String, Object> draft = source.get();
-		CheckResult check = TemplateDraftRules.examine(draft, scriptEngine);
-		if (!check.errors().isEmpty()) {
-			return new TemplateMakeResult.Invalid(check.toResponse());
-		}
-		ConnectorPlaces places = ConnectorPlaces.of(draft, request.placeNames());
-		CheckResult unknown = TemplateBodyRules.examineConnectors(body, places.namesByConnectorKey().keySet());
-		if (!unknown.errors().isEmpty()) {
-			return new TemplateMakeResult.Invalid(unknown.toResponse());
-		}
-		TemplateContent content = new TemplateContent(invokersByPlace(sender, places), places.replaceKeysIn(draft));
-		return keep(sender, request, content, check.globalVariables());
+		return switch (examine(sender, body, TemplateBodyRules.examine(body))) {
+			case TemplateRefusal refusal -> refusal;
+			case TemplateExamination.Passed passed -> keep(sender, passed.file(), passed.globalVariables());
+		};
+	}
+
+	/// Keeps nothing and needs no role: the sender can read the same values in the workflow.
+	TemplateDownloadResult downloadDirectly(UserPrincipal sender, WorkflowBody body) {
+		return switch (examine(sender, body, TemplateBodyRules.examineDownload(body))) {
+			case TemplateRefusal refusal -> refusal;
+			case TemplateExamination.Passed passed -> withAcceptedWarnings(body, passed.file());
+		};
+	}
+
+	/// Empty for an unknown template key and without access.
+	Optional<TemplateFile> file(UserPrincipal reader, String key) {
+		return findWithView(reader, key)
+			.map(template -> new TemplateFile(template.name(), template.description(), template.content()));
 	}
 
 	Optional<TemplateView> read(UserPrincipal reader, String key) {
@@ -86,6 +85,41 @@ class WorkflowTemplateService {
 	/// Empty for an unknown template key and without access.
 	Optional<MakeResult> use(UserPrincipal sender, String key, WorkflowBody body) {
 		return findWithView(sender, key).map(template -> makeWorkflow(sender, template, body));
+	}
+
+	private TemplateExamination examine(UserPrincipal sender, WorkflowBody body, CheckResult fields) {
+		if (!fields.errors().isEmpty()) {
+			return new TemplateRefusal.Invalid(fields.toResponse());
+		}
+		TemplateMakeRequest request = TemplateMakeRequest.of(body);
+		Optional<Map<String, Object>> source = workflows.draftForView(sender, request.workflowKey());
+		if (source.isEmpty()) {
+			return new TemplateRefusal.WorkflowNotFound();
+		}
+		Map<String, Object> draft = source.get();
+		CheckResult check = TemplateDraftRules.examine(draft, scriptEngine);
+		if (!check.errors().isEmpty()) {
+			return new TemplateRefusal.Invalid(check.toResponse());
+		}
+		ConnectorPlaces places = ConnectorPlaces.of(draft, request.placeNames());
+		CheckResult unknown = TemplateBodyRules.examineConnectors(body, places.namesByConnectorKey().keySet());
+		if (!unknown.errors().isEmpty()) {
+			return new TemplateRefusal.Invalid(unknown.toResponse());
+		}
+		TemplateContent content = new TemplateContent(invokersByPlace(sender, places), places.replaceKeysIn(draft));
+		TemplateFile file = new TemplateFile(request.name(), request.description(), content);
+		return file.isTooLarge() ? new TemplateRefusal.TooLarge()
+				: new TemplateExamination.Passed(file, check.globalVariables());
+	}
+
+	private TemplateDownloadResult withAcceptedWarnings(WorkflowBody body, TemplateFile file) {
+		if (!Boolean.TRUE.equals(body.fields().get(TemplateBodyRules.ACCEPT_WARNINGS))) {
+			CheckResult search = TypedCredentialRules.warningsOf(file.content().draft());
+			if (!search.warnings().isEmpty()) {
+				return new TemplateDownloadResult.PossibleCredential(search.toResponse());
+			}
+		}
+		return new TemplateDownloadResult.Downloaded(file);
 	}
 
 	private Optional<WorkflowTemplateDocument> findWithView(UserPrincipal user, String key) {
@@ -121,14 +155,10 @@ class WorkflowTemplateService {
 		return invokers;
 	}
 
-	private TemplateMakeResult keep(UserPrincipal owner, TemplateMakeRequest request, TemplateContent content,
-			List<String> globalVariables) {
-		if (content.isTooLargeForAFile(request.name(), request.description())) {
-			return new TemplateMakeResult.TooLarge();
-		}
-		StoredDraft draft = StoredDraft.of(content.draft());
+	private TemplateMakeResult keep(UserPrincipal owner, TemplateFile file, List<String> globalVariables) {
+		StoredDraft draft = StoredDraft.of(file.content().draft());
 		if (!draft.fitsIntoADocument(globalVariables)) {
-			return new TemplateMakeResult.TooLarge();
+			return new TemplateRefusal.TooLarge();
 		}
 		// Before the write: the sender can be deleted while the body arrives, and the workflow template would then
 		// have no owner.
@@ -136,13 +166,14 @@ class WorkflowTemplateService {
 		if (username == null) {
 			throw new IllegalStateException("The owner of the make is no user of the current tenant.");
 		}
-		List<WorkflowTemplateDocument.StoredPlace> places = content.invokersByPlace()
+		List<WorkflowTemplateDocument.StoredPlace> places = file.content()
+			.invokersByPlace()
 			.entrySet()
 			.stream()
 			.map(place -> new WorkflowTemplateDocument.StoredPlace(place.getKey(), place.getValue()))
 			.toList();
 		WorkflowTemplateDocument template = new WorkflowTemplateDocument(StoredKeys.newKey(), owner.tenantId().value(),
-				owner.userId(), request.name(), StoredKeys.nameKeyOf(request.name()), request.description(), places,
+				owner.userId(), file.name(), StoredKeys.nameKeyOf(file.name()), file.description(), places,
 				draft.nodes(), draft.order(), draft.layout(), globalVariables, List.of(), FIRST_REVISION);
 		try {
 			templates.insert(template);
@@ -154,8 +185,10 @@ class WorkflowTemplateService {
 	}
 
 	private static TemplateView viewOf(WorkflowTemplateDocument template, @Nullable String owner) {
-		return new TemplateView(template.id(), template.name(), template.description(), owner, template.content(),
-				template.globalVariables(), template.revision());
+		TemplateContent content = template.content();
+		List<CheckResponse.Entry> warnings = TypedCredentialRules.warningsOf(content.draft()).toResponse().warnings();
+		return new TemplateView(template.id(), template.name(), template.description(), owner, content,
+				template.globalVariables(), warnings, template.revision());
 	}
 
 	private @Nullable String usernameOf(String userId) {

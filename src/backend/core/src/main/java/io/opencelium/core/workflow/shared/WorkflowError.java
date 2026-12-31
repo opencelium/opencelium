@@ -37,6 +37,10 @@ public enum WorkflowError {
 	INVALID_WORKFLOW_TEMPLATE(HttpStatus.BAD_REQUEST, "invalid-workflow-template",
 			"The workflow template has an error. The field errors names each error, and the field warnings each warning."),
 
+	POSSIBLE_CREDENTIAL(HttpStatus.BAD_REQUEST, "possible-credential",
+			"A value can be a typed credential, and a template file has no place for a warning. The field warnings names"
+					+ " each one. With the field acceptWarnings true, core gives the template file."),
+
 	UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type",
 			"The body for a workflow or a workflow template must have the media type application/json, or for a PATCH"
 					+ " request a JSON Patch with the media type " + BodyReader.JSON_PATCH + "."),
@@ -80,9 +84,9 @@ public enum WorkflowError {
 			"The read of the workflow or of the workflow template failed.");
 
 	public static final String BUSY_TEXT = "workflows-busy: core handles only 1 workflow request at a time for each"
-			+ " OpenCelium user: a list, a read, a check, a make or a change, also for a workflow template. This request"
-			+ " waited 5 seconds for the end of another one, or too many requests of the user wait already. Core keeps"
-			+ " nothing. Try again later.";
+			+ " OpenCelium user: a list, a read, a check, a make, a change or a download, also for a workflow template."
+			+ " This request waited 5 seconds for the end of another one, or too many requests of the user wait already."
+			+ " Core keeps nothing. Try again later.";
 
 	public static final String READER_REFUSAL_TEXT = "an object in it has the same key 2 times, or it is above a limit of"
 			+ " the JSON reader: 500 levels, a key of " + WorkflowBody.MAX_KEY_BYTES + " bytes in UTF-8, a number of 1,000"
@@ -106,6 +110,10 @@ public enum WorkflowError {
 		this.status = status;
 		this.code = code;
 		this.detail = detail;
+	}
+
+	public String code() {
+		return code;
 	}
 
 	public ResponseEntity<ProblemDetail> response() {

@@ -1,6 +1,7 @@
 package io.opencelium.core.workflow.rules;
 
 import io.opencelium.common.workflow.Alias;
+import io.opencelium.core.workflow.shared.WorkflowError;
 import io.opencelium.execution.ocel.ExpressionReader;
 import io.opencelium.execution.ocel.PatternBudget;
 import io.opencelium.execution.ocel.PreparedPattern;
@@ -196,7 +197,11 @@ public enum CheckCode {
 
 	UNKNOWN_PLACE("unknown-place", "The workflow template has no place with this name."),
 
-	PLACE_WITHOUT_CONNECTOR("place-without-connector", "The body gives no connector for this place.");
+	PLACE_WITHOUT_CONNECTOR("place-without-connector", "The body gives no connector for this place."),
+
+	POSSIBLE_CREDENTIAL(WorkflowError.POSSIBLE_CREDENTIAL.code(), "The name of the field, or of a parameter in the query"
+			+ " of the URL, is a name of a credential, and its value is typed. A template file can go to other persons. A"
+			+ " reference, for example to a secret global variable, keeps the value out of it.");
 
 	private final String code;
 
