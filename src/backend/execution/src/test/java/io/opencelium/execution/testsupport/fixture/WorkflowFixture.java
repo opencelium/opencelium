@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.stream.IntStream;
 
 import io.opencelium.common.invoker.Operation;
+import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.transport.ConnectorData;
 import io.opencelium.common.transport.GlobalVariableData;
 import io.opencelium.common.transport.JobMessage;
@@ -198,7 +199,13 @@ public final class WorkflowFixture {
 	/** @return the job message of a run of the workflow, with the other data of {@link SealedJobMessages#aJobMessage()} */
 	public JobMessage jobMessage() {
 		JobMessage other = SealedJobMessages.aJobMessage();
-		return new JobMessage(other.run(), other.tenant(), other.startedBy(), other.startBefore(), nodes, order,
+		return jobMessage(other.run(), other.tenant());
+	}
+
+	/** For a test with 2 runs. A run ID has only lower-case letters and digits. */
+	public JobMessage jobMessage(String run, TenantId tenant) {
+		JobMessage other = SealedJobMessages.aJobMessage();
+		return new JobMessage(run, tenant, other.startedBy(), other.startBefore(), nodes, order,
 				connectors, operations, globalVariables, null, settings, limits, startData);
 	}
 

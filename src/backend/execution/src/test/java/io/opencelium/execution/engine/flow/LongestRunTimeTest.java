@@ -32,6 +32,7 @@ import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.engine.intake.RunExecution;
 import io.opencelium.execution.engine.intake.RunIntake;
 import io.opencelium.execution.engine.intake.RunPreparation;
+import io.opencelium.execution.engine.limits.ConnectorCounts;
 import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.script.RunScriptEngine;
@@ -407,7 +408,8 @@ class LongestRunTimeTest {
 		Calculation calculation = CalculationFixture.calculation();
 		return new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS, calculation), Optional.of(scriptEngine)),
-				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS, calculation), EVALUATION_THREADS, calculation),
+				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS, calculation), EVALUATION_THREADS, calculation,
+						new ConnectorCounts()),
 				threads);
 	}
 

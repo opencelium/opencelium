@@ -26,6 +26,7 @@ import io.opencelium.execution.request.RequestBuilder;
 import io.opencelium.execution.request.RequestClient;
 import io.opencelium.execution.request.SharedConnector;
 import io.opencelium.execution.request.StepItemValues;
+import io.opencelium.execution.testsupport.fake.FakeTurn;
 
 import static io.opencelium.execution.testsupport.assertion.MemoryAssertions.assertAllocatesLessThan;
 import static io.opencelium.execution.testsupport.assertion.MemoryAssertions.assertKeepsLessThan;
@@ -80,7 +81,7 @@ class AuthenticationRunLoadTest {
 
 		assertAllocatesLessThan(100 * MB, () -> assertEquals(new RunEnd.Last<>(tokens, false),
 				run.run(new APage(tokens.keySet()), parts, new Kept(tokens), new PageStepValues(),
-						new RunStop())));
+						new RunStop(), new FakeTurn(new RunStop()))));
 	}
 
 	/** The first run, with 1 step, loads the classes, so that the measurement does not count them. */

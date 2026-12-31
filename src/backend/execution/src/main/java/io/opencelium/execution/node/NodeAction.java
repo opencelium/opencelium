@@ -14,6 +14,7 @@ import io.opencelium.execution.authentication.ConnectorParts;
 import io.opencelium.execution.authentication.PageStepValues;
 import io.opencelium.execution.authentication.Refusal;
 import io.opencelium.execution.authentication.RequestMessages;
+import io.opencelium.execution.authentication.RequestTurn;
 import io.opencelium.execution.authentication.RunEnd;
 import io.opencelium.execution.authentication.RunKeptValues;
 import io.opencelium.execution.authentication.RunStop;
@@ -82,22 +83,23 @@ public final class NodeAction {
 
 	/**
 	 * A {@link CancellationException} never comes from the stop of the run, and the request can have gone out before
-	 * it. So the caller must not treat the node as not sent.
+	 * it. So the caller must not treat the node as not sent. A {@code request} node asks for no turn.
 	 */
 	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop, RunWait wait,
-			RequestResults results) {
+			RequestTurn turn, RequestResults results) {
 		NodeTries tries = new NodeTries(node.retry(), stop, wait, clock);
 		return tries.withTheRepeats(switch (node) {
 			case FilledRequestNode requestNode -> tries.ofARequest(_ -> sendRequestNode(requestNode, secrets, stop));
 			case UnwrittenRequestNode unwritten ->
 				tries.ofARequest(afterATry -> sendUnwrittenNode(unwritten, secrets, stop, afterATry));
-			case FilledOperationNode operationNode -> sendOperationNode(operationNode, kept, secrets, stop, tries);
-			case FilledDividedNode divided -> sendDividedNode(divided, kept, secrets, stop, tries, results);
+			case FilledOperationNode operationNode ->
+				sendOperationNode(operationNode, executionOf(operationNode, kept, secrets, turn), stop, tries);
+			case FilledDividedNode divided -> sendDividedNode(divided, kept, secrets, stop, turn, tries, results);
 		});
 	}
 
 	private NodeResult sendDividedNode(FilledDividedNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop,
-			NodeTries tries, RequestResults results) {
+			RequestTurn turn, NodeTries tries, RequestResults results) {
 		DividedRequests requests = new DividedRequests(node, stop, results);
 		return switch (node.node()) {
 			case UnwrittenRequestNode unwritten -> requests.send((body, wentOut) -> {
@@ -105,7 +107,7 @@ public final class NodeAction {
 				return tries.ofARequest(afterATry -> sendUnwrittenNode(part, secrets, stop, wentOut || afterATry));
 			});
 			case FilledOperationNode operation -> {
-				OperationExecution execution = executionOf(operation, kept, secrets);
+				OperationExecution execution = executionOf(operation, kept, secrets, turn);
 				yield requests.send((body, wentOut) -> {
 					FilledOperationNode part = operation.withBody(body);
 					OperationNodeRequest request = new OperationNodeRequest(part, execution.parts(), client, evaluations);
@@ -155,9 +157,8 @@ public final class NodeAction {
 				: RequestMessages.ofRequestNode(node.alias(), outcome.reason(), outcome.statusCode(), timeoutSeconds);
 	}
 
-	private NodeResult sendOperationNode(FilledOperationNode node, RunKeptValues kept, NodeSecrets secrets,
-			RunStop stop, NodeTries tries) {
-		OperationExecution execution = executionOf(node, kept, secrets);
+	private NodeResult sendOperationNode(FilledOperationNode node, OperationExecution execution, RunStop stop,
+			NodeTries tries) {
 		OperationNodeRequest request = new OperationNodeRequest(node, execution.parts(), client, evaluations);
 		for (int page = 1;; page++) {
 			boolean afterAPage = page > 1;
@@ -181,20 +182,22 @@ public final class NodeAction {
 		}
 	}
 
-	private OperationExecution executionOf(FilledOperationNode node, RunKeptValues kept, NodeSecrets secrets) {
+	private OperationExecution executionOf(FilledOperationNode node, RunKeptValues kept, NodeSecrets secrets,
+			RequestTurn turn) {
 		if (kept == null) {
 			throw new IllegalArgumentException("The operation node " + node.alias() + " has no kept values of the run.");
 		}
 		NodeConnector connector = node.connector();
 		return new OperationExecution(
 				new ConnectorParts(connector.shared(), secrets::protectedValues, connector.limits(), secrets::proxy),
-				kept.forExecution(connector.limits().timeout()), new PageStepValues());
+				kept.forExecution(connector.limits().timeout()), new PageStepValues(), turn);
 	}
 
 	private RequestEnd send(FilledOperationNode node, OperationNodeRequest request, OperationExecution execution,
 			RunStop stop, boolean afterAnEarlierRequest) {
-		return endOf(run.run(request, execution.parts(), execution.kept(), execution.stepValues(), stop), request, node,
-				afterAnEarlierRequest);
+		RunEnd<RequestEnd> end = run.run(request, execution.parts(), execution.kept(), execution.stepValues(), stop,
+				execution.turn());
+		return endOf(end, request, node, afterAnEarlierRequest);
 	}
 
 	private static RequestEnd endOf(RunEnd<RequestEnd> end, OperationNodeRequest request, FilledOperationNode node,
@@ -234,7 +237,8 @@ public final class NodeAction {
 				first.message(), null, node.filledRequest());
 	}
 
-	private record OperationExecution(ConnectorParts parts, KeptValues kept, PageStepValues stepValues) {
+	private record OperationExecution(ConnectorParts parts, KeptValues kept, PageStepValues stepValues,
+			RequestTurn turn) {
 
 	}
 

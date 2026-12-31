@@ -430,7 +430,7 @@ class JobMessageFormTest {
 	@Test
 	void sizeOfCountsTheTextsOfTheConnectorAndOfTheOperationsWhenBothHaveALongText() throws IOException {
 		ConnectorData connector = new ConnectorData(List.of(), List.of(), Map.of("text", "x".repeat(20_000)), Set.of(), 30,
-				true, null, Map.of());
+				true, null, null, Map.of());
 		Operation operation = new Operation("list", null, null, null, null,
 				List.of(new Response("200", null, null, List.of(new ErrorCondition(null, null, null, "y".repeat(30_000))))));
 		int fullText = textOf(aJobMessage(Map.of(), List.of(), Map.of("6f1c2a", connector), Map.of("list_1", operation))).length;
@@ -699,7 +699,7 @@ class JobMessageFormTest {
 								"{#login.header.$.X-Session}")),
 				List.of(LOGIN), Map.of("url", "https://tickets.example.com", "api.version", ""),
 				Set.of("https://tickets.example.com:443", "http://localhost:8080"), 45, false, proxy,
-				Map.of("apiKey", ITEM_CIPHERTEXT));
+				null, Map.of("apiKey", ITEM_CIPHERTEXT));
 	}
 
 	/** The object of the text has exactly its fields: the reader refuses 1 more field, and each field that is missing. */

@@ -497,7 +497,8 @@ public final class ConnectorService implements SharedResource {
 				fields.getInteger(ConnectorDocument.TIMEOUT_SECONDS),
 				fields.getBoolean(ConnectorDocument.TLS_CERTIFICATE_CHECK), storedValuesOf(stored),
 				fields.getList(ConnectorDocument.ADDRESSES, String.class, List.of()),
-				ConnectorDocument.proxyOf(proxy), secretsByItem(stored, tenant), proxyPassword);
+				ConnectorDocument.proxyOf(proxy), secretsByItem(stored, tenant), proxyPassword,
+				ConnectorDocument.limitsOf(fields));
 	}
 
 	private static Map<String, SecretReference> secretsByItem(List<StoredValue> stored, TenantId tenant) {

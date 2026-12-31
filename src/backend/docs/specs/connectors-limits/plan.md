@@ -55,13 +55,13 @@ The check of an invoker file gets 1 new code, `invalid-refusal-rule`, for the st
 - **The next try** (`execution.node`): a failed request knows if it is a refusal. This permits a next try with each status code.
 - **The job message** (`common.transport`): the data of a connector gets the limits, which can be absent, and the list of the refusal rules. The format number stays, because no engine is released (decision 78).
 
-**The rules of the count.** They follow from the spec, and the code must keep them:
+**The rules of the count.** They follow from the spec:
 
 - A request counts from the moment that it goes out. A turn without a request holds its place in `maxParallelRequests` and in `pace` until then.
 - A wait after a refusal also applies to a turn without a request. The node waits again before its request, and it keeps `running`.
 - All requests of a connector wait in 1 sequence. The first one examines the limits of its own run.
 - Each request counts, also in a run without `pace`, because a later run can have one.
-- A count stays for 1 hour after its last request or its last wait, also without an open run. The next start of a run removes the older counts.
+- A count stays while a request waits or has a turn, and for 1 hour after its last request or its last wait. The next start of a run removes the older counts.
 
 **The stored documents.** A connector and an invoker get 1 optional field each. Older documents stay readable.
 

@@ -69,7 +69,7 @@ If only the run knows the format, another one is an incorrect node.
 - A request gets the next elements until 1 more element goes above `maxItems` or `maxBytes`.
 - `maxBytes` counts the full body as UTF-8. A placeholder counts with its text in the node, because its value comes later.
 - The engine never cuts an element. An element that is too large alone counts as a failed request of its own, but the engine does not send it. With `send`, the same applies to an empty list if the body without an element is too large. An incorrect field in the first request that goes out still gives an incorrect node.
-- The next request starts after the result of the one before it.
+- The next request starts after the result of the one before it. It can wait for its connector (connectors-limits spec).
 - With `retry`, each request has its own tries. It fails after its last try.
 - The authentication steps go out before the first request, and each request uses their values. The automatic repeat after the status code 401 applies 1 time to each request.
 - `runs.max-response-size-mb` limits each response.
@@ -177,7 +177,8 @@ A failed authentication step, and the status code 401 after the automatic repeat
 ## Out of scope
 - 1 request of a node in a LOOP for more than 1 round.
 - An element form in another array, and more than 1 divided list in a node.
-- Requests of 1 node at the same time, a pause between them, and a limit for their number.
+- Requests of 1 node at the same time, and a limit for their number.
+- The limits of the requests of a connector (connectors-limits spec).
 - A list in the query, and a body in another format.
 - The state of each request (the run log), and a run that continues after a restart.
 

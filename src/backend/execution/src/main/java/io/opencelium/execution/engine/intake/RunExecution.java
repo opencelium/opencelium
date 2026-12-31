@@ -20,11 +20,13 @@ import io.opencelium.common.workflow.NodeType;
 import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.data.RunStart;
 import io.opencelium.execution.data.WebhookRequest;
+import io.opencelium.execution.engine.flow.ConnectorTurns;
 import io.opencelium.execution.engine.flow.Flow;
 import io.opencelium.execution.engine.flow.FlowEnd;
 import io.opencelium.execution.engine.flow.LongestRunTime;
 import io.opencelium.execution.engine.flow.NodeExecution;
 import io.opencelium.execution.engine.flow.StopSign;
+import io.opencelium.execution.engine.limits.ConnectorCounts;
 import io.opencelium.execution.engine.shared.InternalErrors;
 import io.opencelium.execution.node.ConditionScriptAction;
 import io.opencelium.execution.node.IncorrectNode;
@@ -53,10 +55,14 @@ public final class RunExecution {
 
 	private final Calculation calculation;
 
-	public RunExecution(NodeAction nodes, EvaluationThreads evaluations, Calculation calculation) {
+	private final ConnectorCounts counts;
+
+	public RunExecution(NodeAction nodes, EvaluationThreads evaluations, Calculation calculation,
+			ConnectorCounts counts) {
 		this.nodes = nodes;
 		this.evaluations = evaluations;
 		this.calculation = calculation;
+		this.counts = counts;
 	}
 
 	void execute(OpenedJobMessage opened, Optional<ScriptRunner> scripts, StopSign stop, Clock clock, RunReports reports,
@@ -69,8 +75,8 @@ public final class RunExecution {
 			List<WorkflowNode> workflow = WorkflowNode.allIn(message);
 			NodeInputs inputs = new NodeInputs(message);
 			JobMessageSecrets secrets = new JobMessageSecrets(message, opened.key());
-			Map<String, ReadyNode> ready = prepare(workflow, inputs, secrets.ofRequestNodes(),
-					new RunConnectors(message, opened.key(), clock));
+			RunConnectors connectors = new RunConnectors(message, opened.key(), clock, counts);
+			Map<String, ReadyNode> ready = prepare(workflow, inputs, secrets.ofRequestNodes(), connectors);
 			Map<String, ReadyScript> readyScripts = scriptNodesOf(workflow, inputs, scripts);
 			Map<String, ReadyCondition> conditions = conditionsOf(workflow, inputs, scripts);
 			Map<String, ReadyItems> items = itemsOf(workflow, inputs, scripts);
@@ -92,12 +98,12 @@ public final class RunExecution {
 							stop.ofTheRequests());
 					NodeExecution scriptNodes = new ScriptNodes(readyScripts, data, stop.ofTheRequests());
 					end = new Flow(message.run(),
-							(alias, rounds, wait) -> (readyScripts.containsKey(alias) ? scriptNodes : requestNodes)
-								.execute(alias, rounds, wait),
+							(alias, rounds, wait, turn) -> (readyScripts.containsKey(alias)
+									? scriptNodes : requestNodes).execute(alias, rounds, wait, turn),
 							new RunConditions(calculation, inputs.calculationLimits(), conditions, data,
 									stop.ofTheRequests()),
 							new RunLoops(calculation, inputs.calculationLimits(), items, data, stop.ofTheRequests()),
-							reports, threads, stop)
+							reports, threads, stop, turnsOf(workflow, connectors))
 						.walk(message.order());
 				}
 			}
@@ -127,6 +133,16 @@ public final class RunExecution {
 			pauses.letOtherRunsWork();
 		}
 		return ready;
+	}
+
+	private static ConnectorTurns turnsOf(List<WorkflowNode> workflow, RunConnectors connectors) {
+		Map<String, String> connectorsByAlias = new HashMap<>();
+		for (WorkflowNode node : workflow) {
+			if (node.type() == NodeType.OPERATION) {
+				connectorsByAlias.put(node.alias(), node.connector());
+			}
+		}
+		return alias -> Optional.ofNullable(connectorsByAlias.get(alias)).map(connectors::nextRequestOf);
 	}
 
 	private PreparedNode preparedOf(NodeInput input) {

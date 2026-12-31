@@ -188,7 +188,7 @@ class RunSecretsTest {
 	/** The data of a run with 1 connector, which has a proxy. */
 	private static JobMessage aJobMessage(String proxyPassword, Map<String, String> secrets) {
 		ConnectorData connector = new ConnectorData(List.of(), List.of(), Map.of(), Set.of(), 30, true,
-				new ProxyData("http://proxy.acme.com:3128", "oc-proxy", proxyPassword, List.of()), secrets);
+				new ProxyData("http://proxy.acme.com:3128", "oc-proxy", proxyPassword, List.of()), null, secrets);
 		return new JobMessage(RUN, TenantId.of("acme"), "user", Instant.parse("2030-01-02T03:00:00Z"), Map.of(),
 				List.of(), Map.of(CONNECTOR, connector), Map.of(), Map.of(), null,
 				new RunSettings("Europe/Berlin", 86_400, false),

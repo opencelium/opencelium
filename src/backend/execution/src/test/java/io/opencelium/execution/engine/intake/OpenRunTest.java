@@ -26,6 +26,7 @@ import io.opencelium.execution.testsupport.fake.FakeNodes;
 import io.opencelium.execution.testsupport.fake.MovedClock;
 import io.opencelium.execution.testsupport.fake.NoReports;
 import io.opencelium.execution.testsupport.fake.RecordedReports;
+import io.opencelium.execution.testsupport.fixture.FlowFixture;
 import io.opencelium.execution.testsupport.fixture.SealedJobMessages;
 import io.opencelium.execution.testsupport.fixture.StopPoint;
 
@@ -98,7 +99,7 @@ class OpenRunTest {
 
 		Thread.ofVirtual()
 			.start(() -> new Flow("run-1", nodes, new FakeConditions(), new FakeLoops().with("loop_1", 4), run,
-					Thread.ofVirtual().factory(), run.stopSign())
+					Thread.ofVirtual().factory(), run.stopSign(), FlowFixture.NO_CONNECTORS)
 				.walk(order));
 		awaitTheStep("node-ended loop_1 stopped null");
 		run.stopByProcess(PROCESS_ENDED);

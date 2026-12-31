@@ -23,6 +23,7 @@ import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Script;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.engine.ProcessStopReason;
+import io.opencelium.execution.engine.limits.ConnectorCounts;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.script.RunScriptEngine;
 import io.opencelium.execution.secrets.JobMessageOpen;
@@ -170,7 +171,7 @@ class RunEndWithoutMemoryTest {
 		return new RunIntake(new JobMessageOpen(core.keys()), reports, CLOCK,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), scriptEngine),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
-						CalculationFixture.calculation()),
+						CalculationFixture.calculation(), new ConnectorCounts()),
 				threads);
 	}
 

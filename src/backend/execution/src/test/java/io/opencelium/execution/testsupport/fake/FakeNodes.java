@@ -4,9 +4,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import io.opencelium.execution.authentication.RequestTurn;
 import io.opencelium.execution.engine.flow.NodeExecution;
 import io.opencelium.execution.engine.flow.NodeOutcome;
 import io.opencelium.execution.node.RunWait;
@@ -22,6 +24,8 @@ public final class FakeNodes implements NodeExecution {
 	private final RecordedReports reports;
 
 	private final Map<String, Function<RunWait, NodeOutcome>> outcomes = new HashMap<>();
+
+	private final Map<String, BiFunction<RunWait, RequestTurn, NodeOutcome>> outcomesWithTurns = new HashMap<>();
 
 	private final Map<String, List<String>> stepsBefore = new ConcurrentHashMap<>();
 
@@ -42,6 +46,12 @@ public final class FakeNodes implements NodeExecution {
 
 	public FakeNodes withAWait(String alias, List<Integer> rounds, Function<RunWait, NodeOutcome> outcome) {
 		return withAWait(keyOf(alias, rounds), outcome);
+	}
+
+	/** Only for a flow with turns. The outcome must ask for a turn before each request, as the action of a node does. */
+	public FakeNodes withTurns(String alias, BiFunction<RunWait, RequestTurn, NodeOutcome> outcome) {
+		outcomesWithTurns.put(alias, outcome);
+		return this;
 	}
 
 	/** @return the point that holds the node open; after it, the node is done with the status code 200 */
@@ -75,13 +85,25 @@ public final class FakeNodes implements NodeExecution {
 	}
 
 	@Override
-	public NodeOutcome execute(String alias, List<Integer> rounds, RunWait wait) {
-		String key = keyOf(alias, rounds);
-		if (stepsBefore.put(key, reports.steps()) != null) {
-			throw new AssertionError("The flow executed the node " + key + " 2 times.");
+	public NodeOutcome execute(String alias, List<Integer> rounds, RunWait wait, RequestTurn turn) {
+		if (!outcomesWithTurns.containsKey(alias)) {
+			return executeWithoutTurns(alias, rounds, wait);
 		}
+		keepTheStepsBefore(keyOf(alias, rounds));
+		return outcomesWithTurns.get(alias).apply(wait, turn);
+	}
+
+	private NodeOutcome executeWithoutTurns(String alias, List<Integer> rounds, RunWait wait) {
+		String key = keyOf(alias, rounds);
+		keepTheStepsBefore(key);
 		Function<RunWait, NodeOutcome> ofEachRound = outcomes.getOrDefault(alias, _ -> new NodeOutcome.Done(200));
 		return outcomes.getOrDefault(key, ofEachRound).apply(wait);
+	}
+
+	private void keepTheStepsBefore(String node) {
+		if (stepsBefore.put(node, reports.steps()) != null) {
+			throw new AssertionError("The flow executed the node " + node + " 2 times.");
+		}
 	}
 
 	private static String keyOf(String alias, List<Integer> rounds) {

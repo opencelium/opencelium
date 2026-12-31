@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -16,12 +17,18 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.common.connector.ConnectorLimits;
+import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.transport.CiphertextPlace;
 import io.opencelium.common.transport.ConnectorData;
+import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.ProxyData;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.authentication.RunKeptValues;
+import io.opencelium.execution.engine.limits.ConnectorCount;
+import io.opencelium.execution.engine.limits.ConnectorCounts;
+import io.opencelium.execution.engine.limits.CountedRequest;
 import io.opencelium.execution.node.NodeSecrets;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.request.ProxyAddress;
@@ -41,6 +48,7 @@ import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.a
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 
@@ -68,9 +76,15 @@ class RunConnectorsTest {
 
 	private static final Duration LONGEST_WAIT = Duration.ofSeconds(10);
 
+	private static final ConnectorLimits ONLY_1 = new ConnectorLimits(1, null);
+
+	private static final Optional<Duration> ITS_TURN = Optional.of(Duration.ZERO);
+
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
 
 	private final MovedClock clock = new MovedClock(Instant.parse("2030-01-02T02:00:00Z"));
+
+	private final AtomicLong nanoTime = new AtomicLong();
 
 	private final byte[] keyOfTheRun = SealedJobMessages.newRunKey();
 
@@ -191,6 +205,51 @@ class RunConnectorsTest {
 		assertEquals(Map.of(), after, "at the end of the lifetime");
 	}
 
+	@Test
+	void nextRequestOfGivesTheTurnOnlyInTheLimitsOfTheConnectorWhenOneOf2ConnectorsHasThem() {
+		RunConnectors connectors = aRunWith(new ConnectorCounts(nanoTime::get), Map.of("tickets",
+				aConnector(SYSTEM).withConnectorLimits(ONLY_1).data(), "cmdb", aConnector(SYSTEM).data()));
+
+		assertEquals(ITS_TURN, connectors.nextRequestOf("tickets").takeTheTurn(), "the first request");
+		assertEquals(Optional.empty(), connectors.nextRequestOf("tickets").takeTheTurn(), "the second request");
+		assertEquals(ITS_TURN, connectors.nextRequestOf("cmdb").takeTheTurn(), "the first request without limits");
+		assertEquals(ITS_TURN, connectors.nextRequestOf("cmdb").takeTheTurn(), "the second request without limits");
+	}
+
+	/** An owner added the limits between the starts of the 2 runs. */
+	@Test
+	void nextRequestOfCountsTheRequestOfAnotherRunWhenTheOtherRunHasNoLimits() {
+		ConnectorCounts counts = new ConnectorCounts(nanoTime::get);
+		RunConnectors withoutLimits = aRunWith(counts, Map.of("tickets", aConnector(SYSTEM).data()));
+		RunConnectors withLimits = aRunWith(counts,
+				Map.of("tickets", aConnector(SYSTEM).withConnectorLimits(ONLY_1).data()));
+		CountedRequest open = withoutLimits.nextRequestOf("tickets");
+		assertEquals(ITS_TURN, open.takeTheTurn());
+		open.wentOut();
+		CountedRequest next = withLimits.nextRequestOf("tickets");
+
+		assertEquals(Optional.empty(), next.takeTheTurn(), "during the request of the other run");
+		open.ended();
+		assertEquals(ITS_TURN, next.takeTheTurn(), "after its end");
+	}
+
+	/** The start of a run makes its connectors. */
+	@Test
+	void newRunConnectorsRemovesTheCountWhenItsLastRequestWasMoreThan1HourAgo() {
+		TenantId tenant = jobMessageWith(Map.of()).tenant();
+		ConnectorCounts counts = new ConnectorCounts(nanoTime::get);
+		CountedRequest request = aRunWith(counts, Map.of("cmdb", aConnector(SYSTEM).data())).nextRequestOf("cmdb");
+		request.takeTheTurn();
+		request.wentOut();
+		request.ended();
+		ConnectorCount count = counts.of(tenant, "cmdb");
+		nanoTime.addAndGet(Duration.ofMinutes(61).toNanos());
+
+		aRunWith(counts, Map.of("tickets", aConnector(SYSTEM).data()));
+
+		assertNotSame(count, counts.of(tenant, "cmdb"));
+	}
+
 	/** A request to the address of the connector would give the code {@code no-connection}. */
 	@Test
 	void startFailsTheNodeWithAnInternalErrorAndSendsNothingWhenItsConnectorHasTheCiphertextOfAnotherOne()
@@ -202,7 +261,7 @@ class RunConnectorsTest {
 		RunIntake intake = new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS), Optional.empty()),
 				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS), EVALUATION_THREADS,
-						CalculationFixture.calculation()),
+						CalculationFixture.calculation(), new ConnectorCounts()),
 				threads);
 
 		intake.start(core.seal(WorkflowFixture.withOrder(new Step("getTickets_1"), new Step("getCI_1"))
@@ -237,9 +296,17 @@ class RunConnectorsTest {
 	}
 
 	private RunConnectors aRunWith(Map<String, ConnectorData> connectors) {
+		return aRunWith(new ConnectorCounts(), connectors);
+	}
+
+	private RunConnectors aRunWith(ConnectorCounts counts, Map<String, ConnectorData> connectors) {
+		return new RunConnectors(jobMessageWith(connectors), key, clock, counts);
+	}
+
+	private static JobMessage jobMessageWith(Map<String, ConnectorData> connectors) {
 		WorkflowFixture workflow = WorkflowFixture.withOrder(new Step("getTickets_1"));
 		connectors.forEach(workflow::withConnector);
-		return new RunConnectors(workflow.jobMessage(), key, clock);
+		return workflow.jobMessage();
 	}
 
 	/**
@@ -250,7 +317,7 @@ class RunConnectorsTest {
 		ConnectorData connector = aConnector(SYSTEM).data();
 		return new ConnectorData(connector.config(), connector.authentication(), connector.publicValues(),
 				connector.acceptedAddresses(), connector.timeoutSeconds(), connector.tlsCertificateCheck(), proxy,
-				secrets);
+				connector.limits(), secrets);
 	}
 
 	private String itemOf(String connector, String item, String plaintext) {

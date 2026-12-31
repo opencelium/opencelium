@@ -7,6 +7,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
+
+import io.opencelium.common.connector.ConnectorLimits;
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.Operation;
 
@@ -16,7 +19,7 @@ import io.opencelium.common.invoker.Operation;
  */
 public record ConnectorData(List<ConfigItem> config, List<Operation> authentication, Map<String, String> publicValues,
 		Set<String> acceptedAddresses, int timeoutSeconds, boolean tlsCertificateCheck, ProxyData proxy,
-		Map<String, String> secrets) {
+		@Nullable ConnectorLimits limits, Map<String, String> secrets) {
 
 	public ConnectorData {
 		config = List.copyOf(config);

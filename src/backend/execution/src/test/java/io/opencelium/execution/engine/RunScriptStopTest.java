@@ -27,6 +27,7 @@ import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.engine.intake.RunExecution;
 import io.opencelium.execution.engine.intake.RunIntake;
 import io.opencelium.execution.engine.intake.RunPreparation;
+import io.opencelium.execution.engine.limits.ConnectorCounts;
 import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.script.ScriptOutcome;
@@ -447,7 +448,8 @@ class RunScriptStopTest {
 	private void start(WorkflowFixture workflow, FakeRunScriptEngine engine, Calculation calculation) {
 		intake = new RunIntake(new JobMessageOpen(core.keys()), reports, clock,
 				new RunPreparation(NodeFixture.actionWith(EVALUATION_THREADS, calculation), Optional.of(engine)),
-				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS, calculation), EVALUATION_THREADS, calculation),
+				new RunExecution(NodeFixture.actionWith(EVALUATION_THREADS, calculation), EVALUATION_THREADS, calculation,
+						new ConnectorCounts()),
 				work -> {
 					Thread thread = Thread.ofPlatform().daemon().unstarted(work);
 					threads.add(thread);

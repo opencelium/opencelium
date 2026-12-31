@@ -190,8 +190,8 @@ class RunChecksTest {
 			.boxed()
 			.collect(Collectors.toMap(number -> "text-" + number, _ -> text));
 		RunConnector.Usable connector = new RunConnector.Usable(
-				new ConnectorData(List.of(), List.of(), values, Set.of(), 30, true, null, Map.of()), Map.of(), Map.of(),
-				Map.of(), null);
+				new ConnectorData(List.of(), List.of(), values, Set.of(), 30, true, null, null, Map.of()), Map.of(),
+				Map.of(), Map.of(), null);
 		willAnswer(call -> Map.of("large", RunGatheringFixture.countedResultOf(call.getArgument(0), connector)))
 			.given(connectors)
 			.findForRun(any(), anyCollection(), anyInt());

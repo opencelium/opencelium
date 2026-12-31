@@ -7,6 +7,7 @@ import java.util.Optional;
 import io.opencelium.common.transport.ReportedError;
 import io.opencelium.common.transport.RequestCounts;
 import io.opencelium.common.workflow.OnError;
+import io.opencelium.execution.authentication.RequestTurn;
 import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.data.ExecutionData;
 import io.opencelium.execution.data.NodeRequest;
@@ -47,7 +48,7 @@ final class RequestNodes implements NodeExecution {
 	}
 
 	@Override
-	public NodeOutcome execute(String alias, List<Integer> rounds, RunWait wait) {
+	public NodeOutcome execute(String alias, List<Integer> rounds, RunWait wait, RequestTurn turn) {
 		ReadyNode node = nodes.get(alias);
 		Optional<NodeFillResult> filled = stop
 			.resultBeforeTheStop(() -> action.fill(node.prepared(), rounds, data.viewOf(alias, rounds),
@@ -56,15 +57,15 @@ final class RequestNodes implements NodeExecution {
 			return new NodeOutcome.Stopped(null);
 		}
 		return switch (filled.get()) {
-			case FilledNode complete -> send(complete, node, rounds, wait);
+			case FilledNode complete -> send(complete, node, rounds, wait, turn);
 			case IncorrectNode incorrect -> outcomeOf(incorrect);
 		};
 	}
 
-	private NodeOutcome send(FilledNode filled, ReadyNode node, List<Integer> rounds, RunWait wait) {
+	private NodeOutcome send(FilledNode filled, ReadyNode node, List<Integer> rounds, RunWait wait, RequestTurn turn) {
 		RequestResults results = (number, request, response, failed) -> data.requestEnded(filled.alias(), rounds,
 				number, requestOf(request), response, failed);
-		return switch (action.send(filled, node.keptValues(), node.secrets(), stop, wait, results)) {
+		return switch (action.send(filled, node.keptValues(), node.secrets(), stop, wait, turn, results)) {
 			case NodeResult.Done(ReceivedResponse response, FilledRequest request, int repeats) -> {
 				data.nodeEnded(filled.alias(), rounds, requestOf(request), response);
 				yield new NodeOutcome.Done(response.statusCode(), repeats);
