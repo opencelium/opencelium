@@ -494,7 +494,7 @@ class NodeLogTest {
 			return switch (action.fill(prepared, List.of(37), values, Optional.empty())) {
 				case FilledNode filled -> {
 					assertFalse(filled.toString().contains(secret), "the value in the text of the filled node");
-					yield action.send(filled, aRun(), FakeNodeSecrets.withProtectedValue("password", secret),
+					yield send(action, filled, aRun(), FakeNodeSecrets.withProtectedValue("password", secret),
 							new RunStop());
 				}
 				case IncorrectNode incorrect -> incorrect;

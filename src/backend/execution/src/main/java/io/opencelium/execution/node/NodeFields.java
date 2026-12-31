@@ -42,7 +42,7 @@ final class NodeFields {
 
 	private static final String HEADER = "header";
 
-	private static final String BODY = "body";
+	static final String BODY = "body";
 
 	private final String alias;
 

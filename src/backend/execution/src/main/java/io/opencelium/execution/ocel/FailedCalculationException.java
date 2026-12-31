@@ -33,7 +33,8 @@ final class FailedCalculationException extends RuntimeException {
 		return new FailedCalculationException(CalculationError.MISSING_VALUE, position, reason, switch (reason) {
 			case NOT_EXECUTED -> "The reference has no value, because its node or its LOOP did not execute, or because"
 					+ " the node got no response.";
-			case NO_ROUND -> "The reference has no value, because its LOOP does not have the round.";
+			case NO_ROUND -> "The reference has no value, because its LOOP does not have the round, or its node"
+					+ " does not have the request.";
 			case NO_PART -> "The reference has no value, because the request, the response or the start data does not have"
 					+ " the part.";
 			case NO_VARIABLE -> "The reference has no value, because the run has no global variable with the name.";

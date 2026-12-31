@@ -6,6 +6,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Loop;
@@ -195,6 +197,29 @@ public final class RunFixture {
 	/** The node ends, and it got no response to this request. */
 	public RunFixture nodeEndsWithoutResponse(String alias, NodeRequest request) {
 		data.nodeEndedWithoutResponse(alias, List.of(), request);
+		return this;
+	}
+
+	public RunFixture requestEnds(String alias, List<Integer> rounds, int number, ReceivedResponse response) {
+		return requestEnds(alias, rounds, number, REQUEST_WITHOUT_A_PART, response);
+	}
+
+	public RunFixture requestEnds(String alias, List<Integer> rounds, int number, NodeRequest request,
+			ReceivedResponse response) {
+		data.requestEnded(alias, rounds, number, request, response, false);
+		return this;
+	}
+
+	/** {@code response} is {@code null} when no later node can read one, for example after a timeout. */
+	public RunFixture requestFails(String alias, List<Integer> rounds, int number, NodeRequest request,
+			@Nullable ReceivedResponse response) {
+		data.requestEnded(alias, rounds, number, request, response, true);
+		return this;
+	}
+
+	/** {@code requests} is the number of the requests that ended, also the failed ones. */
+	public RunFixture dividedNodeEnds(String alias, List<Integer> rounds, int requests, boolean failed) {
+		data.dividedNodeEnded(alias, rounds, requests, failed);
 		return this;
 	}
 

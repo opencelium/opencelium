@@ -68,8 +68,9 @@ enum MistakeCode {
 			+ " and this node is not in that loop. Use another reference, or move the node into the loop."),
 
 	ROUND_SELECTOR_COUNT("round-selector-count", "A reference in the text must have exactly 1 round selector for each loop"
-			+ " that is around the node of the reference and not around this node. Of a node with the field split, a"
-			+ " reference can read only failed. Correct the reference in the workflow.");
+			+ " that is around the node of the reference and not around this node. For a node with the field split, 1"
+			+ " request selector, for example [*] or [0], comes after them; only failed can be without it. Correct the"
+			+ " reference in the workflow.");
 
 	private final String text;
 

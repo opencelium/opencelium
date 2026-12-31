@@ -38,10 +38,6 @@ final class NodeTries {
 		this.clock = clock;
 	}
 
-	static NodeTries only1(RunStop stop, InstantSource clock) {
-		return new NodeTries(null, stop, _ -> false, clock);
-	}
-
 	NodeResult ofARequest(Function<Boolean, RequestEnd> request) {
 		return switch (ofAPage(request)) {
 			case RequestEnd.Ended(NodeResult result, _) -> result;

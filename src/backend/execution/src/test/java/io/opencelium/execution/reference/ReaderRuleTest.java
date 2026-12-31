@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -30,7 +31,6 @@ import io.opencelium.execution.reference.WorkflowReference.ScriptResult;
 import io.opencelium.execution.reference.WorkflowReference.StartData;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -181,14 +181,62 @@ class ReaderRuleTest {
 		assertEquals(Set.of(), rule.examine("sendReport_1", partOf("getTicket_1", 1, part)));
 	}
 
-	/** Nothing keeps the values of each request for a later node, so a reference that selects a request must not pass. */
+	/**
+	 * The request selector comes after the round selectors. Only {@code failed} has a value for all requests together, so
+	 * only this part has 2 correct numbers.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			a node in no LOOP                       | sendReport_1  | getTickets_1 | 1 | 0 1
+			a node in no LOOP, from a LOOP          | closeTicket_1 | getTickets_1 | 1 | 0 1
+			a node in the LOOP of the reader        | closeTicket_1 | createCI_1   | 1 | 0 1
+			a node of a LOOP, from after the LOOP   | sendReport_1  | createCI_1   | 2 | 1 2
+			a node of a LOOP, from another LOOP     | report_1      | createCI_1   | 2 | 1 2
+			a node of an inner LOOP, from the outer | closeTicket_1 | addComment_1 | 2 | 1 2
+			a node of 2 LOOPs, from after the 2     | sendReport_1  | addComment_1 | 3 | 2 3
+			""")
+	void examineRequiresARequestSelectorForEachPartExceptFailedWhenTheNodeIsDivided(String form, String reader,
+			String alias, String ofAPart, String ofFailed) {
+		ReaderRule rule = ReaderRule.of(ALIASES, ORDER, Set.of("getTickets_1", "createCI_1", "addComment_1"));
+
+		for (NodePart part : NodePart.values()) {
+			assertEquals(part == NodePart.FAILED ? ofFailed : ofAPart, acceptedNumbers(rule, reader, alias, part),
+					"the accepted numbers of selectors for " + part);
+		}
+	}
+
+	private static String acceptedNumbers(ReaderRule rule, String reader, String alias, NodePart part) {
+		StringJoiner accepted = new StringJoiner(" ");
+		for (int selectors = 0; selectors <= 4; selectors++) {
+			Set<ReaderError> errors = rule.examine(reader, partOf(alias, selectors, part));
+			if (errors.isEmpty()) {
+				accepted.add(String.valueOf(selectors));
+			}
+			else {
+				assertEquals(Set.of(ReaderError.ROUND_SELECTOR_COUNT), errors, selectors + " selectors for " + part);
+			}
+		}
+		return accepted.toString();
+	}
+
 	@Test
-	void examineRefusesOnlyTheReferenceToTheDividedNodeWhenTheReferencesHaveARequestSelector() {
+	void examineAcceptsARequestSelectorOnlyForTheDividedNodeWhenAnotherNodeHas1Request() {
 		ReaderRule rule = ReaderRule.of(ALIASES, ORDER, Set.of("getTickets_1"));
 
-		assertNotEquals(Set.of(), rule.examine("sendReport_1", responseOf("getTickets_1", 1)));
-		assertNotEquals(Set.of(), rule.examine("sendReport_1", partOf("getTickets_1", 1, NodePart.FAILED)));
+		assertEquals(Set.of(), rule.examine("sendReport_1", responseOf("getTickets_1", 1)));
 		assertEquals(Set.of(), rule.examine("sendReport_1", responseOf("createCI_1", 1)));
+		assertEquals(Set.of(ReaderError.ROUND_SELECTOR_COUNT),
+				rule.examine("sendReport_1", responseOf("createCI_1", 2)));
+	}
+
+	@Test
+	void examineGivesOutsideLoopOnlyWhenTheReaderIsNotInTheLoopOfTheIndexInTheRequestSelector() {
+		ReaderRule rule = ReaderRule.of(ALIASES, ORDER, Set.of("getTickets_1"));
+		NodeData reference = new NodeData("getTickets_1", List.of(new SameRound("loop_3")), NodePart.RESPONSE_BODY,
+				path("$.id"), false);
+
+		assertEquals(Set.of(), rule.examine("report_1", reference));
+		assertEquals(Set.of(ReaderError.OUTSIDE_LOOP), rule.examine("sendReport_1", reference));
 	}
 
 	@Test

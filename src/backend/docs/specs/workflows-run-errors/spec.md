@@ -36,6 +36,7 @@ After a failure in the second page or a later page of a list, a later node gets 
 | `{#createCI_1.rq.body.$.Title}`, and each other request part | The value from the request, as for a correct one |
 
 - `failed` has no path. The rules of the workflows spec for the reader, the round selector and `?` apply to it.
+- For a node with `split`, a reference with a request selector gives the values of this table for each selected request (workflows-run-split spec).
 - Only an `operation` node and a `request` node have `failed`. A save refuses `failed` of another node type, as it refuses `rs` of a script node (workflows-scripts spec).
 - After each execution of a node without `continue`, `failed` gives `false` for the later nodes.
 - A node that did not execute has no value for `failed`, for example in the other branch of an IF. The reason is `not-executed`.

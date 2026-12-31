@@ -79,32 +79,25 @@ public final class NodeAction {
 		return NodeFill.of(node, round, values, calculation, scripts);
 	}
 
-	/** Without a repeat, also when the node has a {@link NodeRetry}. */
-	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop) {
-		return send(node, kept, secrets, stop, NodeTries.only1(stop, clock));
-	}
-
 	/**
 	 * A {@link CancellationException} never comes from the stop of the run, and the request can have gone out before
 	 * it. So the caller must not treat the node as not sent.
 	 */
-	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop, RunWait wait) {
-		return send(node, kept, secrets, stop, new NodeTries(node.retry(), stop, wait, clock));
-	}
-
-	private NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop, NodeTries tries) {
+	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop, RunWait wait,
+			RequestResults results) {
+		NodeTries tries = new NodeTries(node.retry(), stop, wait, clock);
 		return tries.withTheRepeats(switch (node) {
 			case FilledRequestNode requestNode -> tries.ofARequest(_ -> sendRequestNode(requestNode, secrets, stop));
 			case UnwrittenRequestNode unwritten ->
 				tries.ofARequest(afterATry -> sendUnwrittenNode(unwritten, secrets, stop, afterATry));
 			case FilledOperationNode operationNode -> sendOperationNode(operationNode, kept, secrets, stop, tries);
-			case FilledDividedNode divided -> sendDividedNode(divided, kept, secrets, stop, tries);
+			case FilledDividedNode divided -> sendDividedNode(divided, kept, secrets, stop, tries, results);
 		});
 	}
 
 	private NodeResult sendDividedNode(FilledDividedNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop,
-			NodeTries tries) {
-		DividedRequests requests = new DividedRequests(node, stop);
+			NodeTries tries, RequestResults results) {
+		DividedRequests requests = new DividedRequests(node, stop, results);
 		return switch (node.node()) {
 			case UnwrittenRequestNode unwritten -> requests.send((body, wentOut) -> {
 				UnwrittenRequestNode part = unwritten.withBody(body);

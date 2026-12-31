@@ -37,6 +37,7 @@ import io.opencelium.execution.ocel.ValueAnswer.Missing;
 import io.opencelium.execution.ocel.ValueAnswer.Value;
 import io.opencelium.execution.ocel.ValueQuestion.ItemValue;
 import io.opencelium.execution.path.EvaluationThreads;
+import io.opencelium.execution.testsupport.fixture.RequestFixture;
 import io.opencelium.execution.testsupport.fixture.RunFixture;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.assertSameDigits;
@@ -67,6 +68,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * that round read. The values for a node after the LOOP stay. For 1 selected round, only the value of that round
  * stays.</li>
  * <li>For a node in a LOOP, a value from outside that LOOP stays until the LOOP ends, because each round reads it.</li>
+ * <li>For a divided list, the same applies to each request. The last request is known only at the end of the node, so a
+ * later request replaces the value for {@code [-1]}. The reads of the node end only after its last request.</li>
  * </ul>
  * The run also keeps the number of the rounds for each reader of a script in a LOOP, until the last reader ends. The tests
  * with a LOOP use the order {@link RunFixture#ORDER_WITH_LOOPS}, and the tests with a script use the order
@@ -699,6 +702,91 @@ class ExecutionDataLastReaderTest {
 	static Stream<Arguments> endsOfTheReadsInRound0() {
 		return Stream.of(end("the node ended", run -> run.nodeEnds("closeCI_1", List.of(0), json("{\"id\": 1}"))),
 				end("the round ended", run -> run.roundEnds("loop_1", List.of(0))));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("selectedRequests")
+	void keptValuesHasOnlyTheValueOfTheSelectedRequestWhenALaterNodeSelectsOne(String selector,
+			Set<String> afterTheFirst, Set<String> afterTheSecond, Set<String> afterTheThird) {
+		RunFixture run = RunFixture
+			.start(THREADS, DEFAULT_LIMITS, "{#createCI_1" + selector + ".rs.body.$.id}")
+			.requestEnds("createCI_1", List.of(), 0, json("{\"id\": 101, \"title\": \"Router\"}"));
+		assertEquals(afterTheFirst, run.data().keptValues());
+
+		run.requestEnds("createCI_1", List.of(), 1, json("{\"id\": 102, \"title\": \"Switch\"}"));
+		assertEquals(afterTheSecond, run.data().keptValues());
+
+		run.requestEnds("createCI_1", List.of(), 2, json("{\"id\": 103, \"title\": \"Server\"}"))
+			.dividedNodeEnds("createCI_1", List.of(), 3, false);
+		assertEquals(afterTheThird, run.data().keptValues());
+
+		run.readsEnd("reader_1");
+		assertEquals(Set.of(), run.data().keptValues());
+	}
+
+	static Stream<Arguments> selectedRequests() {
+		return Stream.of(arguments("[0]", Set.of("101"), Set.of("101"), Set.of("101")),
+				arguments("[1]", Set.of(), Set.of("102"), Set.of("102")),
+				arguments("[-1]", Set.of("101"), Set.of("102"), Set.of("103")),
+				arguments("[7]", Set.of(), Set.of(), Set.of()),
+				arguments("[*]", Set.of("101"), Set.of("101", "102"), Set.of("101", "102", "103")));
+	}
+
+	/** The value of the request before it would be the one of another part of the list. */
+	@Test
+	void keptValuesHasNoValueOfAnEarlierRequestWhenTheLastOneHasNoResponse() {
+		String last = "{#createCI_1[-1].rs.body.$.id}";
+		RunFixture run = RunFixture.start(THREADS, DEFAULT_LIMITS, last)
+			.requestEnds("createCI_1", List.of(), 0, json("{\"id\": 101}"))
+			.requestFails("createCI_1", List.of(), 1, RequestFixture.request("{}"), null)
+			.dividedNodeEnds("createCI_1", List.of(), 2, true);
+
+		assertAll(() -> assertEquals(Set.of(), run.data().keptValues()),
+				() -> assertEquals(new Missing(MissingReason.NOT_EXECUTED), run.ask(last)));
+	}
+
+	/** The header with a secret global variable gets its value again at each request. */
+	@Test
+	void dividedNodeEndedEndsTheReadsOfTheNodeOnlyAfterItsLastRequest() {
+		String owner = "{#login_1.rs.body.$.owner}";
+		RunFixture run = RunFixture
+			.start(THREADS, DEFAULT_LIMITS,
+					Map.of("createCI_1", List.of(owner), "reader_1", List.of("{#createCI_1[*].rs.body.$.id}")))
+			.nodeEnds("login_1", json("{\"owner\": \"admin\"}"))
+			.requestEnds("createCI_1", List.of(), 0, json("{\"id\": 101}"))
+			.requestEnds("createCI_1", List.of(), 1, json("{\"id\": 102}"));
+
+		assertAll(() -> assertEquals(Set.of("\"admin\"", "101", "102"), run.data().keptValues()),
+				() -> assertValue("\"admin\"", run.ask("createCI_1", owner)));
+
+		run.dividedNodeEnds("createCI_1", List.of(), 2, false);
+
+		assertAll(() -> assertEquals(Set.of("101", "102"), run.data().keptValues()),
+				() -> assertThrows(IllegalStateException.class, () -> run.ask("createCI_1", owner)));
+	}
+
+	@Test
+	void roundEndedDeletesOnlyTheRequestsThatNoNodeAfterTheLoopReadsWhenADividedNodeIsInTheLoop() {
+		String each = "{#createCI_1[*].rs.body.$.id}";
+		String last = "{#createCI_1[*][-1].rs.body.$.id}";
+		RunFixture run = runWithLoops(Map.of("closeCI_1", List.of(each), "reader_1", List.of(last)))
+			.loopStarts("loop_1", List.of(), "[1, 2]")
+			.requestEnds("createCI_1", List.of(0), 0, json("{\"id\": 101}"))
+			.requestEnds("createCI_1", List.of(0), 1, json("{\"id\": 102}"))
+			.dividedNodeEnds("createCI_1", List.of(0), 2, false)
+			.requestEnds("createCI_1", List.of(1), 0, json("{\"id\": 201}"))
+			.requestEnds("createCI_1", List.of(1), 1, json("{\"id\": 202}"))
+			.dividedNodeEnds("createCI_1", List.of(1), 2, false)
+			.roundEnds("loop_1", List.of(0));
+
+		assertAll(() -> assertFalse(run.data().keptValues().contains("101"), "the first request of round 0"),
+				() -> assertTrue(run.data().keptValues().contains("102"), "the last request of round 0"),
+				() -> assertValue("[201,202]", run.ask("closeCI_1", List.of(1), each)));
+
+		run.roundEnds("loop_1", List.of(1)).loopEnds("loop_1", List.of());
+
+		assertAll(() -> assertEquals(Set.of("102", "202"), run.data().keptValues()),
+				() -> assertValue("[102,202]", run.ask(last)));
 	}
 
 	private static void waitForAnInterrupt() {

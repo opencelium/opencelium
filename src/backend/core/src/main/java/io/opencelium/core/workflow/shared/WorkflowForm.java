@@ -138,8 +138,11 @@ public record WorkflowForm(
 			@Schema(description = "Only in an operation node and in a request node: a list of the body that the node"
 					+ " sends in more than 1 request, 1 request after the other. The format of the body must be JSON. A node"
 					+ " whose operation reads pages cannot have it, and a run of such a node fails. A failed request makes"
-					+ " the node failed, and onError of the node then decides if the run fails. Of a node with this field, a"
-					+ " later node can read only failed, for example {#createCI_1.failed}.") SplitForm split,
+					+ " the node failed, and onError of the node then decides if the run fails. A later node reads each"
+					+ " request of such a node with a request selector, which comes after the round selectors: [*] for"
+					+ " all requests, or the number of 1 request, for example {#createCI_1[*].rs.body.$.id}. Only"
+					+ " failed can be without it: {#createCI_1.failed} is true if 1 request or more failed.")
+			SplitForm split,
 			@Schema(description = "Necessary in a script node, and only there: the code, which is the body of 1 JavaScript"
 					+ " function in the strict mode. It has more than white space, and 50,000 characters or less. All"
 					+ " scripts of a workflow together have 500,000 characters or less, and a workflow has 500 scripts or"

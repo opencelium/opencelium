@@ -30,6 +30,9 @@ final class SelectedResults {
 
 	private final List<RoundSelector> selectors;
 
+	/** The last selector then selects a request of a divided list, and not a round. */
+	private final boolean selectsARequest;
+
 	private int openEnds;
 
 	private Map<List<Integer>, Integer> numbersOfRounds = new HashMap<>();
@@ -38,6 +41,7 @@ final class SelectedResults {
 
 	SelectedResults(NodeRead read) {
 		this.selectors = read.rounds();
+		this.selectsARequest = read.key().selectsARequest();
 		this.openEnds = read.ends();
 	}
 
@@ -49,12 +53,14 @@ final class SelectedResults {
 	}
 
 	void delete() {
-		results.values().forEach(result -> {
-			if (result instanceof DefinitePart(_, KeptBody body)) {
-				body.close();
-			}
-		});
+		results.values().forEach(SelectedResults::close);
 		results = Map.of();
+	}
+
+	private static void close(KeptResult result) {
+		if (result instanceof DefinitePart(_, KeptBody body)) {
+			body.close();
+		}
 	}
 
 	boolean areRead(List<Integer> rounds) {
@@ -63,19 +69,39 @@ final class SelectedResults {
 	}
 
 	private boolean isSelected(int round, List<Integer> around) {
-		return !(selectors.get(around.size()) instanceof FixedRound(int number))
-				|| round == (number == LAST_ROUND ? numbersOfRounds.get(around) - 1 : number);
+		if (!(selectors.get(around.size()) instanceof FixedRound(int number))) {
+			return true;
+		}
+		if (number != LAST_ROUND) {
+			return round == number;
+		}
+		// Only the end of a node gives the number of its requests, so each request can be the last one until the next.
+		return isTheRequest(around.size()) || round == numbersOfRounds.get(around) - 1;
 	}
 
-	void startLoop(List<Integer> around, int numberOfRounds) {
+	private boolean isTheRequest(int level) {
+		return selectsARequest && level == selectors.size() - 1;
+	}
+
+	void setNumber(List<Integer> around, int number) {
 		if (areRead(around)) {
-			numbersOfRounds.put(around, numberOfRounds);
+			numbersOfRounds.put(around, number);
 		}
 	}
 
 	void keep(List<Integer> rounds, KeptResult result) {
 		if (areRead(rounds)) {
+			if (selectsARequest && selectors.getLast() instanceof FixedRound(int number) && number == LAST_ROUND) {
+				deleteTheRequestBefore(rounds);
+			}
 			results.put(rounds, result);
+		}
+	}
+
+	private void deleteTheRequestBefore(List<Integer> rounds) {
+		int request = rounds.getLast();
+		if (request > 0) {
+			close(results.remove(inRound(rounds.subList(0, rounds.size() - 1), request - 1)));
 		}
 	}
 

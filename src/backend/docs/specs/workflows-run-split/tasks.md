@@ -12,19 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** SPL-02, SPL-07, SPL-08 for `failed` without a request selector. **Status:** done
 
 ## Task 3: feat(execution): read each response of a divided list
-- **Criteria:** SPL-08
-- **Read:** plan: Interfaces and contracts (the rule of the reader, the result of a request), Test strategy (the selectors), decisions 2, 3; engine document: 5, 6; architecture: 3.3, 3.4, decisions 61, 68, 69
-- **Function:** A later node reads the values of all requests, or of 1 request, with a request selector. The PR corrects architecture sections 3.3 (the reader of a reference, the execution data) and 3.4, and these specs: workflows, workflows-run-errors and execution-data.
-- **Tests:** `ReaderRuleTest`, `ReferenceRulesTest`, `FailedReferenceTest`, `ExecutionDataSplitTest`, `ExecutionDataLastReaderTest`, `NodeSplitResultTest` (unit); `RunSplitValuesIntegrationTest`, `WorkflowCheckIntegrationTest` (full application)
-- **Hand test:**
-  1. Use the workflow of task 1. The test server gives an `id` for each request.
-  2. Add a node that sends `{#createTickets_1[*].rs.body.$.id}` and the `id` of `[-1]`.
-  3. Start the workflow.
-  4. Set `continue` in the 2 fields `onError`, let request 2 fail with a timeout, and start it again.
-  5. The new node sends 3 values in order. In run 2, the second value is `null`.
-- **Size:** approximately 250 lines
-- **Depends on:** task 2
-- **Status:** open
+- **Criteria:** SPL-08. **Status:** done
 
 ## Task 4: feat(execution): fill a list from the description of 1 element
 - **Criteria:** SPL-04, SPL-05, SPL-06

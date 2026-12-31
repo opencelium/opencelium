@@ -18,6 +18,7 @@ The **execution data** holds the values of 1 run: the data from its start, and t
 | `{#createCI_1.failed}` | `true` after a failed request, `false` after a correct one (workflows-run-errors spec) |
 | `{#loop_1.item.$.id}`, `{#loop_1.index}` | The element and the number of the current round. The first round is 0. |
 | `{#createCI_1[*].rs.body.$.id}` | A list with 1 value for each round |
+| `{#createTickets_1[*].rs.body.$.id}` | For a node with `split`, a list with 1 value for each request (workflows-run-split spec) |
 | `{#webhook.body.$.id}` | A value of the start data: `query`, `header` or `body` |
 | `{#global.limit}` | The value at the start of the run |
 | `{url}` in an expression | An item of the connector of the reader that is public at the time of the run |
@@ -39,13 +40,14 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 - `[*]` gives the values in the order of the rounds. A round with a missing value gives `null`. A LOOP with 0 rounds gives an empty list.
 - `[*][*]` gives 1 list for each outer round.
 - `[0]`, `[-1]` and `[{#loop_2.index}]` give the value of 1 round. `[-1]` is the last round of the LOOP, also when that round has no value.
+- For a node with `split`, a request selector selects requests as a round selector selects rounds (workflows-run-split spec).
 
 **The reasons of a missing value.**
 
 | Reason | Case |
 |---|---|
 | `not-executed` | The node or its LOOP did not execute, for example in the other branch of an IF. Or it has no response for the later nodes, for example after a timeout (workflows-run-errors spec). |
-| `no-round` | The LOOP does not have that round. |
+| `no-round` | The LOOP does not have that round, or the node with `split` does not have that request. |
 | `no-part` | The request, the response or the start data does not have that part. |
 | `no-variable` | The run has no global variable with that name (case-sensitive). |
 | `no-item` | The node has no connector, or the placeholder names no public item with a value. |
@@ -81,7 +83,7 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 - An answer is only data. A text in it, for example `{token}`, is never a placeholder or a reference.
 - No application log line, no reason and no error message holds a value of the execution data.
 
-**The life of the execution data.** The execution data is in memory, only during 1 run. Of a result, it keeps only the values that later nodes read, until no node can read them again. A kept value does not change. The monolith and a worker give the same answers.
+**The life of the execution data.** The execution data is in memory, only during 1 run. Of a result, it keeps only the values that later nodes read, until no node can read them again. For a node with `split`, each request has its own result. A kept value does not change. The monolith and a worker give the same answers.
 
 A path with the number of a round keeps the value at its definite part before that number, not the full body. For example, `$.items[{#loop_1.index}].id` keeps the value at `$.items`. The definite part ends before the first step that can give more than 1 value. A full body stays only for a reference to it, or when the path has no such part or reads the root in a filter.
 

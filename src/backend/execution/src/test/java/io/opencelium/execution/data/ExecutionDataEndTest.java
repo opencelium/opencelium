@@ -429,11 +429,15 @@ class ExecutionDataEndTest {
 		assertNoMemoryUsed(budget);
 	}
 
-	/** Without the close, each operation is correct at this point, and the end of a node keeps a value of its response. */
+	/**
+	 * Without the close, each operation is correct at this point, and the end of a node or of a request keeps a value of its
+	 * response.
+	 */
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("operationsOfTheEngine")
 	void operationGivesAnErrorAndKeepsNoValueWhenTheRunIsClosed(String operation, Consumer<RunFixture> engine) {
-		Map<String, List<String>> references = Map.of("closeCI_1", List.of("{#createCI_1.rs.body.$.id}"), "report_1",
+		Map<String, List<String>> references = Map.of("closeCI_1",
+				List.of("{#createCI_1.rs.body.$.id}", "{#updateCI_1[*].rs.body.$.id}"), "report_1",
 				List.of("{#getCIs_1.rs.body.$.id}", "{#loop_3.item.$.id}"));
 		engine.accept(runWithLoops(references).loopStarts("loop_1", List.of(), rounds(1)));
 		RunFixture run = runWithLoops(references).loopStarts("loop_1", List.of(), rounds(1));
@@ -450,6 +454,10 @@ class ExecutionDataEndTest {
 		return Stream.of(end("the end of a node outside a LOOP", run -> run.nodeEnds("getCIs_1", response)),
 				end("the end of a node in a LOOP", run -> run.nodeEnds("createCI_1", List.of(0), response)),
 				end("the end of a node without a response", run -> run.nodeEndsWithoutResponse("getCIs_1")),
+				end("the end of a request of a divided list",
+						run -> run.requestEnds("updateCI_1", List.of(0), 0, response)),
+				end("the end of a node with a divided list",
+						run -> run.dividedNodeEnds("updateCI_1", List.of(0), 0, false)),
 				end("the end of the reads of a node", run -> run.readsEnd("closeCI_1", List.of(0))),
 				end("the start of a LOOP", run -> run.loopStarts("loop_3", List.of(), rounds(1))),
 				end("the end of a round", run -> run.roundEnds("loop_1", List.of(0))),
@@ -465,7 +473,9 @@ class ExecutionDataEndTest {
 	void operationKeepsNoValueWhenTheRunIsClosedDuringItsEvaluation(String operation, Consumer<RunFixture> engine,
 			long read) throws Exception {
 		RunFixture run = runWithLoops(Map.of("reader_1", List.of(idAt(0)), "createCI_1", List.of(ID_IN_LOOP_1),
-				"closeCI_1", List.of("{#createCI_1.rs.body.$.items[0].id}", "{#createCI_1.rs.body.$.items[1].id}"),
+				"closeCI_1",
+				List.of("{#createCI_1.rs.body.$.items[0].id}", "{#createCI_1.rs.body.$.items[1].id}",
+						"{#updateCI_1[*].rs.body.$.items[0].id}", "{#updateCI_1[*].rs.body.$.items[1].id}"),
 				"report_1", List.of("{#loop_3.item.$}")))
 			.loopStarts("loop_1", List.of(), rounds(1));
 		CountDownLatch inTheEvaluation = memory.stopAtRead(read, release);
@@ -489,9 +499,12 @@ class ExecutionDataEndTest {
 	static Stream<Arguments> operationsWithAnEvaluation() {
 		Consumer<RunFixture> outside = run -> run.nodeEnds("getCIs_1", BODY);
 		Consumer<RunFixture> inLoop = run -> run.nodeEnds("createCI_1", List.of(0), BODY);
+		Consumer<RunFixture> request = run -> run.requestEnds("updateCI_1", List.of(0), 0, BODY);
 		Consumer<RunFixture> loop = run -> run.loopStarts("loop_3", List.of(), rounds(1));
 		return Stream.of(arguments("the end of a node outside a LOOP", outside, 100),
-				arguments("the end of a node in a LOOP", inLoop, 100), arguments("the start of a LOOP", loop, 1));
+				arguments("the end of a node in a LOOP", inLoop, 100),
+				arguments("the end of a request of a divided list", request, 100),
+				arguments("the start of a LOOP", loop, 1));
 	}
 
 	/** @return a run whose LOOP has an open round that asked for a value of {@link #BODY} */

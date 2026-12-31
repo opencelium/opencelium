@@ -29,6 +29,8 @@ final class ReadPlan {
 
 	private final Map<String, Map<DataKey, NodeData>> resultsOfNode = new HashMap<>();
 
+	private final Map<String, Map<DataKey, NodeData>> resultsOfRequests = new HashMap<>();
+
 	private final Map<String, Map<DataKey, ScriptResult>> resultsOfScript = new HashMap<>();
 
 	private final Map<DataKey, StartData> startData = new HashMap<>();
@@ -66,12 +68,21 @@ final class ReadPlan {
 		return reads.get(key);
 	}
 
-	Collection<NodeData> resultsOfNode(String alias) {
-		return Collections.unmodifiableCollection(resultsOfNode.getOrDefault(alias, Map.of()).values());
+	DataKey keptKeyOf(String reader, WorkflowReference reference) {
+		DataKey key = DataKey.ofKeptValue(reference);
+		return reference instanceof NodeData data && selectsARequest(reader, data) ? key.forARequest() : key;
 	}
 
-	Collection<ScriptResult> resultsOfScript(String alias) {
-		return Collections.unmodifiableCollection(resultsOfScript.getOrDefault(alias, Map.of()).values());
+	Map<DataKey, NodeData> resultsOfNode(String alias) {
+		return Collections.unmodifiableMap(resultsOfNode.getOrDefault(alias, Map.of()));
+	}
+
+	Map<DataKey, NodeData> resultsOfARequest(String alias) {
+		return Collections.unmodifiableMap(resultsOfRequests.getOrDefault(alias, Map.of()));
+	}
+
+	Map<DataKey, ScriptResult> resultsOfScript(String alias) {
+		return Collections.unmodifiableMap(resultsOfScript.getOrDefault(alias, Map.of()));
 	}
 
 	Collection<StartData> startData() {
@@ -120,10 +131,12 @@ final class ReadPlan {
 
 	private void add(String reader, WorkflowReference reference) {
 		add(dataOfReader, reader, DataKey.of(reference));
-		DataKey key = DataKey.ofKeptValue(reference);
+		DataKey key = keptKeyOf(reader, reference);
 		switch (reference) {
 			case NodeData data -> {
-				resultsOfNode.computeIfAbsent(data.alias(), _ -> new HashMap<>()).put(key, data);
+				(key.selectsARequest() ? resultsOfRequests : resultsOfNode)
+					.computeIfAbsent(data.alias(), _ -> new HashMap<>())
+					.put(key, data);
 				addReadOfNode(reader, key, data.alias(), data.rounds());
 			}
 			case ScriptResult result -> {
@@ -143,9 +156,19 @@ final class ReadPlan {
 		}
 	}
 
+	/**
+	 * A correct reference has 1 round selector for each LOOP around the node that is not around the reader. So 1 more
+	 * selects a request. The same text means each request for a reader in the LOOP, and each round for one after it.
+	 */
+	private boolean selectsARequest(String reader, NodeData data) {
+		List<String> ofNode = loopsAround(data.alias());
+		long common = ofNode.stream().filter(loopsAround(reader)::contains).count();
+		return data.rounds().size() > ofNode.size() - common;
+	}
+
 	private void addReadOfNode(String reader, DataKey key, String alias, List<RoundSelector> rounds) {
 		List<String> ofNode = loopsAround(alias);
-		int commonLoops = ofNode.size() - rounds.size();
+		int commonLoops = ofNode.size() - rounds.size() + (key.selectsARequest() ? 1 : 0);
 		ofNode.subList(commonLoops, ofNode.size()).forEach(loop -> add(readsOfRounds, loop, key));
 		addRead(reader, new NodeRead(key, rounds, commonLoops, 1));
 	}

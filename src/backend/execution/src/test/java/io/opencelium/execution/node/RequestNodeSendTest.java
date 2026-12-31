@@ -585,7 +585,7 @@ class RequestNodeSendTest {
 
 		FilledNode filled = assertInstanceOf(FilledNode.class, action.fill(prepared, List.of(37), values, Optional.empty()));
 		List<String> questionsOfTheFill = values.questions();
-		NodeResult result = action.send(filled, null, FakeNodeSecrets.none(), new RunStop());
+		NodeResult result = NodeFixture.send(action, filled, null, FakeNodeSecrets.none(), new RunStop());
 
 		assertInstanceOf(NodeResult.Done.class, result);
 		assertAll(() -> assertFalse(questionsOfTheFill.contains(TOKEN), "a question for the secret in the fill"),

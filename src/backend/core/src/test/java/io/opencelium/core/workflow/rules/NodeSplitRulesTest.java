@@ -265,9 +265,8 @@ class NodeSplitRulesTest {
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{#createTickets_1[*].rs.body.$.id}", "{#createTickets_1[0].rs.status}",
 			"{#createTickets_1[-1].rq.body.$.tickets}", "{#createTickets_1[*].failed}" })
-	void examineGives1ErrorOnlyForTheDividedNodeWhenAReferenceHasARequestSelector(String reference) {
-		assertThat(errorsOf(withALaterNode(reference))).extracting(Found::path)
-			.containsExactly("/draft/nodes/sendReport_1/request/body/1");
+	void examineGivesNoErrorWhenAReferenceToADividedNodeHasARequestSelector(String reference) {
+		assertThat(errorsOf(withALaterNode(reference))).isEmpty();
 	}
 
 	private static Map<String, String> withALaterNode(String reference) {

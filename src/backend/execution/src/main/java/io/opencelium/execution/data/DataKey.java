@@ -21,27 +21,33 @@ import io.opencelium.execution.reference.WorkflowReference.ScriptResult;
 import io.opencelium.execution.reference.WorkflowReference.StartData;
 
 /** No alias and no name of a global variable has a point or a bracket, so each source has its own text. */
-record DataKey(String source, ReferencePath path, boolean forRounds) implements Comparable<DataKey> {
+record DataKey(String source, ReferencePath path, boolean forRounds,
+		boolean selectsARequest) implements Comparable<DataKey> {
 
 	private static final ReferencePath FULL_VALUE = new ReferencePath("$", List.of());
 
 	static DataKey of(WorkflowReference reference) {
 		return switch (reference) {
 			case NodeData data ->
-				new DataKey(data.alias() + textOf(data.rounds()) + '.' + data.part(), data.path(), false);
+				new DataKey(data.alias() + textOf(data.rounds()) + '.' + data.part(), data.path(), false, false);
 			case ScriptResult result ->
-				new DataKey(result.alias() + textOf(result.rounds()) + ".result", result.path(), false);
-			case RoundElement element -> new DataKey(element.alias() + ".item", element.path(), false);
-			case RoundNumber number -> new DataKey(number.alias() + ".index", FULL_VALUE, false);
-			case StartData data -> new DataKey(Alias.WEBHOOK + '.' + data.part(), data.path(), false);
-			case GlobalParam param -> new DataKey(Alias.GLOBAL + '.' + param.name(), param.path(), false);
+				new DataKey(result.alias() + textOf(result.rounds()) + ".result", result.path(), false, false);
+			case RoundElement element -> new DataKey(element.alias() + ".item", element.path(), false, false);
+			case RoundNumber number -> new DataKey(number.alias() + ".index", FULL_VALUE, false, false);
+			case StartData data -> new DataKey(Alias.WEBHOOK + '.' + data.part(), data.path(), false, false);
+			case GlobalParam param -> new DataKey(Alias.GLOBAL + '.' + param.name(), param.path(), false, false);
 		};
 	}
 
 	static DataKey ofKeptValue(WorkflowReference reference) {
 		DataKey key = of(reference);
 		// true, because the run keeps this value in another form than the one of a reference with the same path.
-		return pathWithARound(reference).map(path -> new DataKey(key.source(), path.definitePart(), true)).orElse(key);
+		return pathWithARound(reference).map(path -> new DataKey(key.source(), path.definitePart(), true, false))
+			.orElse(key);
+	}
+
+	DataKey forARequest() {
+		return new DataKey(source, path, forRounds, true);
 	}
 
 	/** The headers have no array, so a path to them finds the same with each number of a round. */
@@ -76,7 +82,8 @@ record DataKey(String source, ReferencePath path, boolean forRounds) implements 
 	public int compareTo(DataKey other) {
 		int bySource = source.compareTo(other.source);
 		int byPath = bySource != 0 ? bySource : path.compareTo(other.path);
-		return byPath != 0 ? byPath : Boolean.compare(forRounds, other.forRounds);
+		int byRounds = byPath != 0 ? byPath : Boolean.compare(forRounds, other.forRounds);
+		return byRounds != 0 ? byRounds : Boolean.compare(selectsARequest, other.selectsARequest);
 	}
 
 	/** Nothing of the reference: a path can hold a credential, for example in a filter. */

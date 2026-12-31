@@ -1,6 +1,7 @@
 package io.opencelium.execution.data;
 
-import java.util.Collection;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +27,7 @@ final class KeptValues {
 
 	private final OpenRound run = new OpenRound();
 
-	/** The close can come between the 2 or 3 operations of an end or a start: the later ones then do nothing. */
+	/** The close can come between the operations of an end or a start: the later ones then do nothing. */
 	private boolean closed;
 
 	KeptValues(ReadPlan plan) {
@@ -54,7 +55,17 @@ final class KeptValues {
 		}
 		roundOf(loop, rounds).startLoop(loop, elements);
 		plan.readsOfRounds(loop)
-			.forEach(read -> resultsOf(read, loop, rounds).startLoop(selectedRounds(read, rounds), elements.size()));
+			.forEach(read -> resultsOf(read, loop, rounds).setNumber(selectedRounds(read, rounds), elements.size()));
+	}
+
+	synchronized void endRequests(String alias, List<Integer> rounds, int requests) {
+		if (closed) {
+			return;
+		}
+		plan.resultsOfARequest(alias).keySet().forEach(key -> {
+			NodeRead read = plan.readOf(key);
+			resultsOf(read, alias, rounds).setNumber(selectedRounds(read, rounds), requests);
+		});
 	}
 
 	synchronized void endRound(String loop, List<Integer> rounds) {
@@ -68,23 +79,30 @@ final class KeptValues {
 		endReadsInLoop(loop, around);
 	}
 
-	synchronized List<NodeData> readsOf(String alias, List<Integer> rounds) {
+	synchronized Map<DataKey, NodeData> readsOf(String alias, List<Integer> rounds) {
 		return stillRead(plan.resultsOfNode(alias), alias, rounds);
 	}
 
-	synchronized List<ScriptResult> readsOfScript(String alias, List<Integer> rounds) {
+	synchronized Map<DataKey, NodeData> readsOfARequest(String alias, List<Integer> rounds, int request) {
+		return stillRead(plan.resultsOfARequest(alias), alias, withTheRequest(rounds, request));
+	}
+
+	synchronized Map<DataKey, ScriptResult> readsOfScript(String alias, List<Integer> rounds) {
 		return stillRead(plan.resultsOfScript(alias), alias, rounds);
 	}
 
-	private <R extends WorkflowReference> List<R> stillRead(Collection<R> references, String alias,
-			List<Integer> rounds) {
+	private <R> Map<DataKey, R> stillRead(Map<DataKey, R> references, String alias, List<Integer> levels) {
 		if (closed) {
-			return List.of();
+			return Map.of();
 		}
-		return references.stream().filter(reference -> {
-			NodeRead read = plan.readOf(DataKey.ofKeptValue(reference));
-			return resultsOf(read, alias, rounds).areRead(selectedRounds(read, rounds));
-		}).toList();
+		Map<DataKey, R> stillRead = new HashMap<>();
+		references.forEach((key, reference) -> {
+			NodeRead read = plan.readOf(key);
+			if (resultsOf(read, alias, levels).areRead(selectedRounds(read, levels))) {
+				stillRead.put(key, reference);
+			}
+		});
+		return stillRead;
 	}
 
 	synchronized void keepFromStart(Map<DataKey, KeptResult> results) {
@@ -92,6 +110,16 @@ final class KeptValues {
 	}
 
 	synchronized void keep(String alias, List<Integer> rounds, Map<DataKey, KeptResult> results) {
+		keepAt(alias, rounds, rounds, results);
+	}
+
+	/** The number of a request is 1 more level after the rounds. */
+	synchronized void keepOfARequest(String alias, List<Integer> rounds, int request,
+			Map<DataKey, KeptResult> results) {
+		keepAt(alias, rounds, withTheRequest(rounds, request), results);
+	}
+
+	private void keepAt(String alias, List<Integer> rounds, List<Integer> levels, Map<DataKey, KeptResult> results) {
 		if (closed) {
 			return;
 		}
@@ -99,7 +127,7 @@ final class KeptValues {
 		roundOf(alias, rounds);
 		results.forEach((key, result) -> {
 			NodeRead read = plan.readOf(key);
-			resultsOf(read, alias, rounds).keep(selectedRounds(read, rounds), result);
+			resultsOf(read, alias, levels).keep(selectedRounds(read, levels), result);
 		});
 	}
 
@@ -110,7 +138,7 @@ final class KeptValues {
 		}
 		return switch (reference) {
 			case NodeData _, ScriptResult _, StartData _, GlobalParam _ ->
-				resultsOf(plan.readOf(DataKey.ofKeptValue(reference)), reader, rounds)
+				resultsOf(plan.readOf(plan.keptKeyOf(reader, reference)), reader, rounds)
 					.select(loop -> plan.roundOf(loop, reader, rounds));
 			case RoundElement element -> new Single(elementOf(element.alias(), reader, rounds));
 			case RoundNumber number -> new Single(new PathValue.Found(plan.roundOf(number.alias(), reader, rounds)));
@@ -149,6 +177,12 @@ final class KeptValues {
 
 	private static List<Integer> selectedRounds(NodeRead read, List<Integer> rounds) {
 		return List.copyOf(rounds.subList(read.commonLoops(), rounds.size()));
+	}
+
+	private static List<Integer> withTheRequest(List<Integer> rounds, int request) {
+		List<Integer> levels = new ArrayList<>(rounds);
+		levels.add(request);
+		return levels;
 	}
 
 	private OpenRound roundOf(String alias, List<Integer> rounds) {
