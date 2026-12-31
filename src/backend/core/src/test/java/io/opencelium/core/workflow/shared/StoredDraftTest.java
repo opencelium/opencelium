@@ -1,4 +1,4 @@
-package io.opencelium.core.workflow.store;
+package io.opencelium.core.workflow.shared;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -14,8 +14,6 @@ import org.bson.codecs.DecoderContext;
 import org.bson.codecs.DocumentCodec;
 import org.bson.types.Decimal128;
 import org.junit.jupiter.api.Test;
-
-import io.opencelium.core.workflow.shared.WorkflowBody;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;

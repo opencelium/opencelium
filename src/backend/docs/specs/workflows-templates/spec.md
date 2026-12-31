@@ -115,6 +115,7 @@ The make, the upload, the change and the read give the warnings, each with the `
 
 - An unknown field in a body gets 400.
 - A name in use gets 409. Core adds no number to that name.
+- A make with a body larger than 5 MB gets 413.
 - A workflow template with a template file larger than 10 MB, or too large for the database, gets 413. A use that gives a workflow above the size limit of a workflow also gets 413 (workflows spec).
 - The requests of the workflow templates count as workflow requests of 1 user (workflows spec). The 2 deletes are the exception.
 

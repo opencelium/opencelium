@@ -1,4 +1,4 @@
-package io.opencelium.core.workflow.edit;
+package io.opencelium.core.workflow.shared;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -11,14 +11,14 @@ import java.util.Map;
  * recursion, so very many levels overflow its stack, and it refuses half of a surrogate pair. The count must not use
  * recursion.
  */
-final class JsonSize {
+public final class JsonSize {
 
 	private static final int ENDS = 2;
 
 	private JsonSize() {
 	}
 
-	static boolean isLargerThan(long maxBytes, Object value) {
+	public static boolean isLargerThan(long maxBytes, Object value) {
 		long bytes = 0;
 		Deque<Iterator<?>> open = new ArrayDeque<>();
 		open.push(List.of(value).iterator());

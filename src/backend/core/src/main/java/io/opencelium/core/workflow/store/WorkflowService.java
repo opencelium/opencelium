@@ -1,7 +1,5 @@
 package io.opencelium.core.workflow.store;
 
-import java.security.SecureRandom;
-import java.util.Base64;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -35,6 +33,8 @@ import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.core.workflow.settings.AppliedSettingsService;
 import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.shared.CheckResponse;
+import io.opencelium.core.workflow.shared.StoredDraft;
+import io.opencelium.core.workflow.shared.StoredKeys;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowSettings;
 import io.opencelium.core.workflow.shared.WorkflowView;
@@ -45,13 +45,6 @@ import io.opencelium.execution.script.ScriptEngine;
 public class WorkflowService implements SharedResource {
 
 	private static final long FIRST_REVISION = 1;
-
-	private static final int KEY_BYTES = 16;
-
-	/** The next key must not be guessable from the last one, so that a key shows nothing about another make. */
-	private static final SecureRandom RANDOM = new SecureRandom();
-
-	private static final Base64.Encoder KEY_FORM = Base64.getUrlEncoder().withoutPadding();
 
 	private final WorkflowRepository workflows;
 
@@ -108,8 +101,8 @@ public class WorkflowService implements SharedResource {
 		if (username == null) {
 			throw new IllegalStateException("The owner of the make is no user of the current tenant.");
 		}
-		WorkflowDocument workflow = new WorkflowDocument(newKey(), owner.tenantId().value(), owner.userId(),
-				fields.name(), WorkflowDocument.nameKeyOf(fields.name()), fields.description(),
+		WorkflowDocument workflow = new WorkflowDocument(StoredKeys.newKey(), owner.tenantId().value(), owner.userId(),
+				fields.name(), StoredKeys.nameKeyOf(fields.name()), fields.description(),
 				StoredSettings.of(fields.settings()), draft.nodes(), draft.order(), draft.layout(),
 				check.globalVariables(), List.of(), FIRST_REVISION);
 		try {
@@ -131,6 +124,14 @@ public class WorkflowService implements SharedResource {
 					adminSettings, usableBy(reader), publicItemsFor(reader), factsFor(reader, stored.id()));
 			return viewOf(reader, stored, draft, usernameOf(stored.owner()), adminSettings, check);
 		});
+	}
+
+	/**
+	 * Empty for an unknown key and without access. Without the warnings, which would cost queries and time that a copy
+	 * of the draft does not need.
+	 */
+	public Optional<Map<String, Object>> draftForView(UserPrincipal reader, String key) {
+		return findWithLevel(reader, key, AccessLevel.VIEW).map(stored -> stored.draft().toDraft());
 	}
 
 	public OptionalLong revisionForChange(UserPrincipal sender, String key) {
@@ -308,12 +309,6 @@ public class WorkflowService implements SharedResource {
 		return new WorkflowView(stored.id(), stored.name(), stored.description(), username, level, settings,
 				appliedSettings.applied(settings, adminSettings), draft, check.toResponse().warnings(),
 				stored.revision());
-	}
-
-	private static String newKey() {
-		byte[] bytes = new byte[KEY_BYTES];
-		RANDOM.nextBytes(bytes);
-		return KEY_FORM.encodeToString(bytes);
 	}
 
 }

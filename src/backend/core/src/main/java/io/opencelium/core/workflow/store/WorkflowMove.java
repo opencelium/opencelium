@@ -10,12 +10,13 @@ import io.opencelium.core.share.move.OwnerMove;
 import io.opencelium.core.user.OwnedResources;
 import io.opencelium.core.workflow.TriggersOfWorkflows;
 import io.opencelium.core.workflow.rules.WorkflowRules;
+import io.opencelium.core.workflow.shared.StoredKeys;
 
 @Service
 final class WorkflowMove implements OwnedResources {
 
 	private static final NumberedNames NUMBERED = new NumberedNames(WorkflowRules.NAME_MAX_LENGTH,
-			WorkflowDocument::nameKeyOf);
+			StoredKeys::nameKeyOf);
 
 	private final WorkflowRepository workflows;
 

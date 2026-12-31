@@ -1,0 +1,151 @@
+package io.opencelium.core.workflow.template;
+
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import org.bson.Document;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.node.ObjectNode;
+
+import io.opencelium.core.tenant.TenantDocuments;
+import io.opencelium.core.tenant.TenantRunner;
+import io.opencelium.core.testsupport.LocalMongo;
+import io.opencelium.core.testsupport.LoginRequests;
+import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
+import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.StoredWorkflows;
+import io.opencelium.core.testsupport.WorkflowRequests;
+import io.opencelium.core.testsupport.WorkflowTemplateRequests;
+import io.opencelium.core.testsupport.fixture.WorkflowFixture;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/// An operator can set these levels to follow a request. The web layer of Spring writes the full body of a response
+/// only at the level TRACE.
+@MongoIntegrationTest
+@AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
+class WorkflowTemplateLogTest {
+
+	private static final Map<String, LogLevel> LEVELS = Map.of("org.springframework.web", LogLevel.TRACE,
+			"org.springframework.data.mongodb", LogLevel.DEBUG, "io.opencelium", LogLevel.DEBUG);
+
+	@TempDir
+	static Path dataDir;
+
+	@DynamicPropertySource
+	static void properties(DynamicPropertyRegistry registry) {
+		LocalMongo.register(registry, WorkflowTemplateLogTest.class, () -> dataDir);
+	}
+
+	@Autowired
+	MockMvcTester mvc;
+
+	@Autowired
+	MongoTemplate mongo;
+
+	@Autowired
+	TenantRunner tenantRunner;
+
+	@Autowired
+	TenantDocuments documents;
+
+	private final LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+
+	private final Map<String, LogLevel> configuredLevels = new LinkedHashMap<>();
+
+	private final String marker = "Marker" + UUID.randomUUID().toString().replace("-", "");
+
+	@BeforeEach
+	void setTheLevels() {
+		LEVELS.forEach((logger, level) -> {
+			configuredLevels.put(logger, logging.getLoggerConfiguration(logger).getConfiguredLevel());
+			logging.setLogLevel(logger, level);
+		});
+	}
+
+	/// A log level belongs to the JVM, so it must not stay for the next test class.
+	@AfterEach
+	void setTheConfiguredLevelsAgain() {
+		configuredLevels.forEach(logging::setLogLevel);
+	}
+
+	@Test
+	void makeAndReadShowNoValueOfANodeInTheLogWhenCoreKeepsAndRefusesAWorkflowTemplate(CapturedOutput output) {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String workflow = makeAWorkflowWithTheMarker(owner);
+
+		MvcTestResult make = make(owner, "Tickets to CMDB", workflow);
+		String key = WorkflowTemplateRequests.keyOf(make);
+		MvcTestResult read = WorkflowTemplateRequests.read(mvc, owner.sessionJwt(), key);
+		LoginRequests.assertProblem(make(owner, "Tickets to CMDB", workflow), HttpStatus.CONFLICT,
+				"workflow-template-name-in-use");
+		StoredWorkflows.setField(mongo, workflow, "nodes.request_1.colour", marker);
+		MvcTestResult refused = make(owner, "Tickets to CMDB 2", workflow);
+
+		assertThat(read).as("the read").hasStatusOk().bodyText().contains(marker);
+		LoginRequests.assertProblem(refused, HttpStatus.BAD_REQUEST, "invalid-workflow-template");
+		assertThat(refused).bodyText().as("the refused make").doesNotContain(marker);
+		assertThat(output.getAll()).as("the log").doesNotContain(marker);
+	}
+
+	/// The exception of the database holds the refused name, which is also a value of the node.
+	@Test
+	void makeShowsNoValueInTheResponseAndInTheLogWhenTheDatabaseRefusesTheWorkflowTemplate(CapturedOutput output) {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String workflow = makeAWorkflowWithTheMarker(owner);
+		WorkflowTemplateRequests.keyOf(make(owner, "Tickets to CMDB", workflow));
+
+		MvcTestResult make;
+		setRuleOfTheCollection(new Document("name", new Document("$ne", marker)));
+		try {
+			make = make(owner, marker, workflow);
+		}
+		finally {
+			setRuleOfTheCollection(new Document());
+		}
+
+		assertThat(make).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR).bodyText().doesNotContain(marker);
+		assertThat(output.getAll()).as("the log").doesNotContain(marker);
+		assertThat(WorkflowTemplateRequests.countOf(mongo, owner)).as("the workflow templates of the owner").isEqualTo(1);
+	}
+
+	/// MongoDB refuses each new document that does not match the rule; an empty rule permits each one.
+	private void setRuleOfTheCollection(Document rule) {
+		mongo.getDb()
+			.runCommand(new Document("collMod", WorkflowTemplateRequests.COLLECTION).append("validator", rule));
+	}
+
+	private String makeAWorkflowWithTheMarker(LoggedInUser owner) {
+		ObjectNode workflow = WorkflowFixture.withNode("request_1", """
+				{ "type": "request", "name": "MARKER", "method": "POST", "url": "https://api.example.com/MARKER",
+				  "request": { "query": { "state": "MARKER" }, "header": { "X-Api-Key": "MARKER" },
+				    "body": { "text": "MARKER" } } }
+				""".replace("MARKER", marker));
+		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(), workflow.toString()));
+	}
+
+	private MvcTestResult make(LoggedInUser sender, String name, String workflow) {
+		return WorkflowTemplateRequests.make(mvc, sender.sessionJwt(),
+				WorkflowTemplateRequests.body(name, workflow).toString());
+	}
+
+}

@@ -12,6 +12,7 @@ import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.IfMatch;
 import io.opencelium.core.workflow.shared.BodyReader;
 import io.opencelium.core.workflow.shared.BodyResult;
+import io.opencelium.core.workflow.shared.JsonSize;
 import io.opencelium.core.workflow.shared.PatchBodyResult;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowError;

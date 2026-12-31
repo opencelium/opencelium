@@ -247,18 +247,29 @@ class ConnectorRepository implements MovableResources {
 	}
 
 	Map<String, String> findInvokerKeysWithExecuteIn(String userId, Collection<String> keys) {
-		return findFieldWithExecuteIn(userId, keys, ConnectorDocument.INVOKER).stream()
+		return invokerKeysOf(findFieldWithExecuteIn(userId, keys, ConnectorDocument.INVOKER));
+	}
+
+	Map<String, String> findInvokerKeysWithViewIn(String userId, Collection<String> keys) {
+		return invokerKeysOf(findFieldIn(keys, access.accessCondition(userId), ConnectorDocument.INVOKER));
+	}
+
+	private static Map<String, String> invokerKeysOf(List<Document> connectors) {
+		return connectors.stream()
 			.collect(Collectors.toUnmodifiableMap(fields -> fields.getString(ConnectorDocument.ID),
 					fields -> fields.getString(ConnectorDocument.INVOKER)));
 	}
 
 	private List<Document> findFieldWithExecuteIn(String userId, Collection<String> keys, String field) {
+		return findFieldIn(keys, access.accessCondition(userId, AccessLevel.EXECUTE), field);
+	}
+
+	private List<Document> findFieldIn(Collection<String> keys, Criteria accessCondition, String field) {
 		if (keys.isEmpty()) {
 			return List.of();
 		}
 		return documents.findFields(ConnectorDocument.class,
-				new Criteria().andOperator(where(ConnectorDocument.ID).in(keys),
-						access.accessCondition(userId, AccessLevel.EXECUTE)),
+				new Criteria().andOperator(where(ConnectorDocument.ID).in(keys), accessCondition),
 				Sort.unsorted(), field);
 	}
 

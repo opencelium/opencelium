@@ -1,4 +1,4 @@
-package io.opencelium.core.workflow.edit;
+package io.opencelium.core.workflow.shared;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;

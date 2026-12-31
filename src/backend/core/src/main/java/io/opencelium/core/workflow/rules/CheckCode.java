@@ -180,7 +180,14 @@ public enum CheckCode {
 	SPLIT_ELEMENT_FORM("split-element-form", "The list of split names an array in the body. It must name a reference, an"
 			+ " expression or a script that gives the full list."),
 
-	BLOCK_EMPTY("block-empty", "The if, the loop or the branch of the parallel holds no node.");
+	BLOCK_EMPTY("block-empty", "The if, the loop or the branch of the parallel holds no node."),
+
+	INVALID_PLACE_NAME("invalid-place-name", "The name of a place has 1 to " + Alias.MAX_LENGTH + " characters: first"
+			+ " a letter, and then letters, digits, _ and -."),
+
+	PLACE_REPEATED("place-repeated", "A connector before this one has the same name of a place."),
+
+	UNKNOWN_CONNECTOR("unknown-connector", "No node of the workflow has a connector with this key.");
 
 	private final String code;
 

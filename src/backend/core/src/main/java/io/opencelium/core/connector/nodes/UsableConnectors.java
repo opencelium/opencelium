@@ -55,6 +55,22 @@ public final class UsableConnectors {
 		return publicItems;
 	}
 
+	/**
+	 * The invoker name of each connector. A connector without {@code view}, or with an invoker without {@code view},
+	 * gives no name, and the result does not tell the 2 cases from an unknown key.
+	 */
+	public Map<String, String> invokerNamesWithView(UserPrincipal sender, Collection<String> connectorKeys) {
+		Map<String, String> invokerKeys = connectors.invokerKeysWithView(sender, connectorKeys);
+		Map<String, String> invokerNames = invokerItems.namesForView(sender, new HashSet<>(invokerKeys.values()));
+		Map<String, String> names = new HashMap<>();
+		invokerKeys.forEach((connectorKey, invokerKey) -> {
+			if (invokerNames.containsKey(invokerKey)) {
+				names.put(connectorKey, invokerNames.get(invokerKey));
+			}
+		});
+		return names;
+	}
+
 	private static Set<String> publicNamesOf(List<InvokerItem> items) {
 		return items.stream()
 			.filter(item -> item.access() == ItemAccess.PUBLIC)

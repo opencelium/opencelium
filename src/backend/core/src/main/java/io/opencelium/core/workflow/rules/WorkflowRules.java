@@ -14,6 +14,7 @@ import io.opencelium.core.variables.facts.VariableFacts;
 import io.opencelium.core.workflow.ConnectorUse;
 import io.opencelium.core.workflow.GlobalVariableReference;
 import io.opencelium.core.workflow.shared.AdminSettings;
+import io.opencelium.core.workflow.shared.StoredDraft;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowSettings;
 import io.opencelium.execution.reference.ReferencePath;
@@ -35,11 +36,13 @@ public final class WorkflowRules {
 
 	public static final String DRAFT = "draft";
 
-	public static final String NODES = "nodes";
+	public static final String NODES = StoredDraft.NODES;
 
-	public static final String ORDER = "order";
+	public static final String ORDER = StoredDraft.ORDER;
 
-	public static final String LAYOUT = "layout";
+	public static final String LAYOUT = StoredDraft.LAYOUT;
+
+	public static final String CONNECTOR = NodeRules.CONNECTOR;
 
 	public static final int NAME_MAX_LENGTH = 100;
 
@@ -241,7 +244,7 @@ public final class WorkflowRules {
 				optional("warnings", WorkflowRules::ignored));
 	}
 
-	private static void name(JsonPart name, Findings errors) {
+	static void name(JsonPart name, Findings errors) {
 		ValueRules.text(name, errors).ifPresent(text -> {
 			if (text.isEmpty() || ValueRules.length(text) > NAME_MAX_LENGTH) {
 				errors.add(name, CheckCode.OUTSIDE_LIMITS);
@@ -252,7 +255,7 @@ public final class WorkflowRules {
 		});
 	}
 
-	private static void description(JsonPart description, Findings errors) {
+	static void description(JsonPart description, Findings errors) {
 		if (description.value() != null) {
 			ValueRules.textOfAtMost(DESCRIPTION_MAX_LENGTH).accept(description, errors);
 		}
@@ -263,7 +266,7 @@ public final class WorkflowRules {
 	 * can give many warnings, which must not hide one of a connector or a global variable. The check of the codes needs
 	 * the most time, so it is the last one.
 	 */
-	private static void draft(JsonPart draft, UnaryOperator<Set<String>> usableConnectors,
+	static void draft(JsonPart draft, UnaryOperator<Set<String>> usableConnectors,
 			UnaryOperator<Map<String, Set<String>>> publicItems,
 			BiFunction<Map<String, Set<ReferencePath>>, Set<String>, Map<String, VariableFacts>> globalVariables,
 			Optional<ScriptEngine> scriptEngine, Findings errors) {

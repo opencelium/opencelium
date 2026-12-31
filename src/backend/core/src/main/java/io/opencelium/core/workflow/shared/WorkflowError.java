@@ -11,12 +11,13 @@ import org.springframework.http.ResponseEntity;
 public enum WorkflowError {
 
 	BODY_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "body-too-large",
-			"The body and the JSON text of the workflow must each have at most " + WorkflowBody.MAX_BYTES + " bytes, and"
-					+ " the workflow must not be too large for the database."),
+			"The body and the JSON text of the workflow must each have at most " + WorkflowBody.MAX_BYTES + " bytes, the"
+					+ " template file of a workflow template must not be larger than its limit, and a workflow and a"
+					+ " workflow template must not be too large for the database."),
 
 	INVALID_WORKFLOW_BODY(HttpStatus.BAD_REQUEST, "invalid-workflow-body",
-			"The body of a workflow must be exactly 1 JSON object that core can read, and no object in it can have the"
-					+ " same key 2 times."),
+			"The body for a workflow or a workflow template must be exactly 1 JSON object that core can read, and no"
+					+ " object in it can have the same key 2 times."),
 
 	INVALID_WORKFLOW(HttpStatus.BAD_REQUEST, "invalid-workflow",
 			"The workflow has an error. The field errors names each error, and the field warnings each warning."),
@@ -33,15 +34,25 @@ public enum WorkflowError {
 			"An operation of the JSON Patch does not agree with the workflow, so core kept no change. The field operation"
 					+ " is the index of the operation, from 0."),
 
+	INVALID_WORKFLOW_TEMPLATE(HttpStatus.BAD_REQUEST, "invalid-workflow-template",
+			"The workflow template has an error. The field errors names each error, and the field warnings each warning."),
+
 	UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type",
-			"The body must be a workflow with the media type application/json, or for a PATCH request a JSON Patch with"
-					+ " the media type " + BodyReader.JSON_PATCH + "."),
+			"The body for a workflow or a workflow template must have the media type application/json, or for a PATCH"
+					+ " request a JSON Patch with the media type " + BodyReader.JSON_PATCH + "."),
 
 	/** The same response for an unknown key and for no access: it must not show that the workflow exists. */
 	NOT_FOUND(HttpStatus.NOT_FOUND, "workflow-not-found", "No workflow of the OpenCelium user has this key."),
 
 	NAME_IN_USE(HttpStatus.CONFLICT, "workflow-name-in-use",
 			"The owner has another workflow with this workflow name. The comparison is not case-sensitive."),
+
+	/** The same response for an unknown key and for no access: it must not show that the workflow template exists. */
+	TEMPLATE_NOT_FOUND(HttpStatus.NOT_FOUND, "workflow-template-not-found",
+			"No workflow template of the OpenCelium user has this key."),
+
+	TEMPLATE_NAME_IN_USE(HttpStatus.CONFLICT, "workflow-template-name-in-use",
+			"The owner has another workflow template with this name. The comparison is not case-sensitive."),
 
 	REVISION_REQUIRED(HttpStatus.PRECONDITION_REQUIRED, "revision-required",
 			"A change needs the header If-Match with the revision number that the HTTP client read, for example \"3\"."
@@ -59,16 +70,19 @@ public enum WorkflowError {
 
 	CHECK_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "check-failed", "The check of the workflow failed."),
 
-	MAKE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "make-failed", "The make of the workflow failed."),
+	MAKE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "make-failed",
+			"The make of the workflow or of the workflow template failed."),
 
 	CHANGE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "change-failed",
 			"The change of the workflow failed. Read the workflow again to see whether core kept the change."),
 
-	READ_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "read-failed", "The read of the workflow failed.");
+	READ_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "read-failed",
+			"The read of the workflow or of the workflow template failed.");
 
 	public static final String BUSY_TEXT = "workflows-busy: core handles only 1 workflow request at a time for each"
-			+ " OpenCelium user: a list, a read, a check, a make or a change. This request waited 5 seconds for the end of"
-			+ " another one, or too many requests of the user wait already. Core keeps nothing. Try again later.";
+			+ " OpenCelium user: a list, a read, a check, a make or a change, also for a workflow template. This request"
+			+ " waited 5 seconds for the end of another one, or too many requests of the user wait already. Core keeps"
+			+ " nothing. Try again later.";
 
 	public static final String READER_REFUSAL_TEXT = "an object in it has the same key 2 times, or it is above a limit of"
 			+ " the JSON reader: 500 levels, a key of " + WorkflowBody.MAX_KEY_BYTES + " bytes in UTF-8, a number of 1,000"

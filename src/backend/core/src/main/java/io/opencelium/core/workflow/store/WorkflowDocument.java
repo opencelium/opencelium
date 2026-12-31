@@ -1,7 +1,6 @@
 package io.opencelium.core.workflow.store;
 
 import java.util.List;
-import java.util.Locale;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.convert.ValueConverter;
@@ -9,6 +8,9 @@ import org.springframework.data.mongodb.core.mapping.Document;
 
 import io.opencelium.core.authz.StoredAclForm;
 import io.opencelium.core.tenant.TenantDocument;
+import io.opencelium.core.workflow.shared.StoredDraft;
+import io.opencelium.core.workflow.shared.StoredKeys;
+import io.opencelium.core.workflow.shared.UnchangedForm;
 
 /**
  * The component names are the names of the stored fields, and the queries of the access control use {@code owner} and
@@ -36,13 +38,13 @@ record WorkflowDocument(@Id String id, String tenantId, String owner, String nam
 
 	static final String SETTINGS = "settings";
 
-	static final String NODES = "nodes";
+	static final String NODES = StoredDraft.NODES;
 
-	static final String ORDER = "order";
+	static final String ORDER = StoredDraft.ORDER;
 
-	static final String LAYOUT = "layout";
+	static final String LAYOUT = StoredDraft.LAYOUT;
 
-	static final String GLOBAL_VARIABLES = "globalVariables";
+	static final String GLOBAL_VARIABLES = StoredDraft.GLOBAL_VARIABLES;
 
 	static final String ACL = StoredAclForm.ACL;
 
@@ -55,22 +57,14 @@ record WorkflowDocument(@Id String id, String tenantId, String owner, String nam
 		acl = acl == null ? List.of() : List.copyOf(acl);
 	}
 
-	/**
-	 * The database keeps the result, and the unique index compares it: another rule here needs a change of each stored
-	 * workflow.
-	 */
-	static String nameKeyOf(String name) {
-		return name.toLowerCase(Locale.ROOT);
-	}
-
 	StoredDraft draft() {
 		return new StoredDraft(nodes, order, layout);
 	}
 
 	WorkflowDocument changedTo(WorkflowFields fields, StoredDraft newDraft, List<String> newGlobalVariables) {
-		return new WorkflowDocument(id, tenantId, owner, fields.name(), nameKeyOf(fields.name()), fields.description(),
-				StoredSettings.of(fields.settings()), newDraft.nodes(), newDraft.order(), newDraft.layout(),
-				newGlobalVariables, acl, revision + 1);
+		return new WorkflowDocument(id, tenantId, owner, fields.name(), StoredKeys.nameKeyOf(fields.name()),
+				fields.description(), StoredSettings.of(fields.settings()), newDraft.nodes(), newDraft.order(),
+				newDraft.layout(), newGlobalVariables, acl, revision + 1);
 	}
 
 	/** Without the name, the draft and the ACL entries: a log line can show the text of a record. */

@@ -144,6 +144,11 @@ public final class InvokerService implements SharedResource {
 			.map(InvokerAccessConfig::config);
 	}
 
+	/** The result must not tell an unknown key from an invoker without {@code view}. */
+	public Map<String, String> namesForView(UserPrincipal reader, Collection<String> keys) {
+		return invokers.findNamesWithAccess(reader.userId(), keys);
+	}
+
 	/**
 	 * This method and the 4 others {@code WithoutAccessLevel} are only for callers that examine the access to a
 	 * connector, a workflow or a global variable: their OpenCelium user can have no access level on the invoker.

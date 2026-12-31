@@ -1,0 +1,64 @@
+package io.opencelium.core.testsupport;
+
+import java.nio.charset.StandardCharsets;
+
+import org.bson.Document;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+public final class WorkflowTemplateRequests {
+
+	public static final String PATH = "/api/workflow-templates";
+
+	public static final String COLLECTION = "workflow_templates";
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	private WorkflowTemplateRequests() {
+	}
+
+	public static ObjectNode body(String name, String workflowKey) {
+		return JSON.createObjectNode().put("name", name).put("workflow", workflowKey);
+	}
+
+	public static MvcTestResult make(MockMvcTester mvc, String sessionJwt, String body) {
+		return make(mvc, sessionJwt, MediaType.APPLICATION_JSON_VALUE, body);
+	}
+
+	public static MvcTestResult make(MockMvcTester mvc, String sessionJwt, String mediaType, String body) {
+		return mvc.post().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.header(HttpHeaders.CONTENT_TYPE, mediaType).content(body.getBytes(StandardCharsets.UTF_8)).exchange();
+	}
+
+	public static MvcTestResult read(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.get().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.exchange();
+	}
+
+	public static String keyOf(MvcTestResult make) {
+		assertThat(make).as("the make of the workflow template").hasStatus(HttpStatus.CREATED);
+		Object key = WorkflowRequests.fieldsOf(make).get("key");
+		assertThat(key).as("the template key of the make").asString().isNotBlank();
+		return (String) key;
+	}
+
+	public static long countOf(MongoTemplate mongo, LoggedInUser owner) {
+		return mongo.getCollection(COLLECTION).countDocuments(new Document("owner", owner.userId()));
+	}
+
+	public static Document onlyOneOf(MongoTemplate mongo, LoggedInUser owner) {
+		assertThat(countOf(mongo, owner)).as("the workflow templates of the owner").isEqualTo(1);
+		return mongo.getCollection(COLLECTION).find(new Document("owner", owner.userId())).first();
+	}
+
+}
