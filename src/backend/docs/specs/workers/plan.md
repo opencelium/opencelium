@@ -26,7 +26,7 @@ In the monolith, `broker.host` has no value. Core then makes no connection, and 
 
 1. **The place of the connection.** Which package holds it? Options: (a) `execution.transport.amqp`, next to the local transport. (b) its own package `execution.broker`. Recommended: (a), because the transport of the runs uses the same connection. This closes the open decision "Where the `amqp` transport goes". Candidate for section 7: decision 86, with plan decision 2.
    Held by: build. A new rule permits the RabbitMQ library only in this package, for `core`, `execution` and `worker`.
-2. **The library.** Options: (a) the Java client of RabbitMQ, `com.rabbitmq:amqp-client`, with our own pinned version 5.39.0. (b) this client with version 5.30.0 of Spring Boot. (c) Spring AMQP on top of the client. Recommended: (a). Version 5.30.0 has 11 published vulnerabilities, and 5.38.0 is the first version without one. Spring AMQP expects fixed values at the start, but an admin changes the settings at runtime. The license is Apache 2.0.
+2. **The library.** Options: (a) the Java client of RabbitMQ, `com.rabbitmq:amqp-client`, with our own version 5.39.0 in the root build file. (b) this client with version 5.30.0 of Spring Boot. (c) Spring AMQP on top of the client. Recommended: (a). Version 5.30.0 has 11 published vulnerabilities, and 5.38.0 is the first version without one. Spring AMQP expects fixed values at the start, but an admin changes the settings at runtime. The license is Apache 2.0.
    Held by: a test of core and a test of the worker, which refuse a version before 5.38.0.
 3. **The queue of the heartbeats.** Options: (a) 1 queue for each installation. (b) 1 queue for all installations on the broker. (c) 1 queue for each core instance. Recommended: (a). With (b), 2 installations on 1 broker take the heartbeats from each other. With (c), each core instance writes the same heartbeat into the database.
    Held by: test WKR-08 with 2 installations on 1 virtual host.
@@ -36,7 +36,7 @@ In the monolith, `broker.host` has no value. Core then makes no connection, and 
    Held by: a unit test for each of the 2 cases, and test WKR-09.1.
 6. **The code before Spring.** The worker needs the env file (decision 26), the data directory and the start errors of core. Options: (a) this code moves from `core.config` to `execution.host`. (b) the worker gets a copy. (c) it moves to `common`. Recommended: (a). The rules of decision 26 then exist 1 time, and `common` holds contracts only (architecture 3.2). `execution` gets the library `spring-boot`, which the 2 jars already have.
    Held by: review, because a second copy is visible in the diff.
-7. **The RabbitMQ of the tests.** Options: (a) an installed RabbitMQ, as for MongoDB. (b) Testcontainers with Docker. (c) a broker in Java inside the test. Recommended: (a), because the tests then use the real product, and the project needs no Docker. Each test class gets its own virtual host. A developer installs RabbitMQ 1 time.
+7. **The RabbitMQ of the tests.** Options: (a) 1 Docker container that the developer starts with 1 command of CONTRIBUTING. (b) a Docker container that the library Testcontainers starts in each test process. (c) an installed RabbitMQ. Recommended: (a). Docker gives each developer the same version of the real product. With (b), each of the parallel test processes starts its own RabbitMQ. Each test class gets its own virtual host.
    Held by: the tests, which fail without RabbitMQ.
 8. **The remove of a worker.** What does core keep? Options: (a) nothing. (b) the keys and the last number. Recommended: (a). With (b), the collection only grows. The spec accepts the risk of (a).
    Held by: test WKR-04.
@@ -114,7 +114,6 @@ The **TLS relay** is a new fake in the test fixtures of `execution`. It stands b
 | A false sender sends many heartbeats. | The queue holds 1,000 heartbeats or less, and core takes only a few at a time. |
 | The library uses the login `guest` when no username is set. | The connection always gives its own values, also empty ones. |
 | The host name check of the library is not on for each kind of TLS context. | The connection turns it on itself. Test WKR-07.1 fails without it. |
-| Spring Boot sets an old version of the library. | The root build file sets the version for all modules. |
 | RabbitMQ 4.3 refuses a queue that is not durable and not exclusive. | Each queue is durable or exclusive. |
 
 ## Definition of done
@@ -122,5 +121,5 @@ The **TLS relay** is a new fake in the test fixtures of `execution`. It stands b
 - `./gradlew build` is green.
 - The hand tests of tasks.md are done.
 - Architecture 6.9 and CONTRIBUTING 8 have the rule on the RabbitMQ library and the limited name `secrets::core-public-key`. The list of the data of the installation in 6.9 has the `workers` collection.
-- Architecture 6.8 and CONTRIBUTING 2 and 9 name the RabbitMQ of the tests. The script of the full build starts its own RabbitMQ.
+- Architecture 6.8 and CONTRIBUTING 2 and 9 name the RabbitMQ of the tests, and CONTRIBUTING has the Docker command with a pinned version. The script of the full build starts its own container and removes it.
 - The settings-and-secrets spec has the 2 new settings and the rule on a new address.
