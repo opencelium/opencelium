@@ -24,7 +24,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. Step 1 gives a warning. Only the first request of step 3 gets 400. The files have no connector key.
 - **Size:** approximately 350 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(core): upload a template file
 - **Criteria:** WFT-06, WFT-07

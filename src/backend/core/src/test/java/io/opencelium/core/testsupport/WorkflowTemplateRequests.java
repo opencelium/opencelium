@@ -5,6 +5,7 @@ import java.util.Map;
 
 import org.bson.Document;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -22,6 +23,10 @@ public final class WorkflowTemplateRequests {
 	public static final String PATH = "/api/workflow-templates";
 
 	public static final String USE_PATH = PATH + "/{key}/workflows";
+
+	public static final String FILE_PATH = PATH + "/{key}/file";
+
+	public static final String DIRECT_DOWNLOAD_PATH = PATH + "/download";
 
 	public static final String COLLECTION = "workflow_templates";
 
@@ -62,6 +67,30 @@ public final class WorkflowTemplateRequests {
 	public static MvcTestResult read(MockMvcTester mvc, String sessionJwt, String key) {
 		return mvc.get().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.exchange();
+	}
+
+	public static MvcTestResult downloadFile(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.get().uri(FILE_PATH, key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	public static MvcTestResult downloadDirectly(MockMvcTester mvc, String sessionJwt, String body) {
+		return downloadDirectly(mvc, sessionJwt, MediaType.APPLICATION_JSON_VALUE, body);
+	}
+
+	public static MvcTestResult downloadDirectly(MockMvcTester mvc, String sessionJwt, String mediaType, String body) {
+		return mvc.post().uri(DIRECT_DOWNLOAD_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.header(HttpHeaders.CONTENT_TYPE, mediaType).content(body.getBytes(StandardCharsets.UTF_8)).exchange();
+	}
+
+	public static Map<String, Object> fileOf(MvcTestResult download, String fileName) {
+		assertThat(download).as("the download").hasStatusOk()
+			.hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		String header = download.getResponse().getHeader(HttpHeaders.CONTENT_DISPOSITION);
+		assertThat(header).as("the header Content-Disposition").isNotNull();
+		ContentDisposition disposition = ContentDisposition.parse(header);
+		assertThat(disposition.isAttachment()).as("the download as an attachment").isTrue();
+		assertThat(disposition.getFilename()).as("the file name").isEqualTo(fileName);
+		return WorkflowRequests.fieldsOf(download);
 	}
 
 	public static String keyOf(MvcTestResult make) {
