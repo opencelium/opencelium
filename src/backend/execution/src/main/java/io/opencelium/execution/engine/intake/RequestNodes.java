@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import io.opencelium.common.transport.ReportedError;
+import io.opencelium.common.transport.RequestCounts;
 import io.opencelium.common.workflow.OnError;
 import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.data.ExecutionData;
@@ -12,6 +13,7 @@ import io.opencelium.execution.data.NodeRequest;
 import io.opencelium.execution.data.RequestPart;
 import io.opencelium.execution.engine.flow.NodeExecution;
 import io.opencelium.execution.engine.flow.NodeOutcome;
+import io.opencelium.execution.node.FailedPart;
 import io.opencelium.execution.node.FilledNode;
 import io.opencelium.execution.node.FilledRequest;
 import io.opencelium.execution.node.IncorrectNode;
@@ -63,16 +65,34 @@ final class RequestNodes implements NodeExecution {
 				data.nodeEnded(filled.alias(), rounds, requestOf(request), response);
 				yield new NodeOutcome.Done(response.statusCode(), repeats);
 			}
-			case NodeResult.Divided(_, _, int repeats) -> {
-				// No later node can read a response of a divided list, so the run keeps none.
-				data.readsEnded(filled.alias(), rounds);
-				yield new NodeOutcome.Done(null, repeats);
-			}
+			case NodeResult.Divided divided -> outcomeOf(divided, filled.alias(), node.onError(), rounds);
 			case NodeResult.FailedRequest failed -> outcomeOf(failed, node.onError(), rounds);
-			case NodeResult.Stopped(Integer lastStatusCode, int repeats, _) ->
-				new NodeOutcome.Stopped(lastStatusCode, repeats);
+			case NodeResult.Stopped(Integer lastStatusCode, int repeats, RequestCounts requests) ->
+				new NodeOutcome.Stopped(lastStatusCode, repeats, requests);
 			case IncorrectNode incorrect -> outcomeOf(incorrect);
 		};
+	}
+
+	/** A node with a divided list has no response, so a later node can read only if it failed. */
+	private NodeOutcome outcomeOf(NodeResult.Divided divided, String alias, OnError onError, List<Integer> rounds) {
+		RequestCounts requests = divided.requests();
+		if (requests.failed() == 0) {
+			data.dividedNodeEnded(alias, rounds, false);
+			return new NodeOutcome.Done(null, divided.repeats(), requests);
+		}
+		List<ReportedError> errors = divided.errors().stream().map(part -> errorOf(alias, part)).toList();
+		return switch (onError) {
+			case STOP -> new NodeOutcome.Failed(null, errors, divided.repeats(), requests);
+			case CONTINUE -> {
+				data.dividedNodeEnded(alias, rounds, true);
+				yield new NodeOutcome.FailedAndContinues(null, errors, divided.repeats(), requests);
+			}
+		};
+	}
+
+	private static ReportedError errorOf(String alias, FailedPart part) {
+		return new ReportedError(alias, part.path(), part.code().text(), null, null, null, null, part.step(),
+				part.statusCode(), null, part.message(), List.of(), part.request(), part.element());
 	}
 
 	/**

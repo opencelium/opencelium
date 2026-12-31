@@ -9,4 +9,11 @@ import org.jspecify.annotations.Nullable;
 public record FailedPart(String path, int request, @Nullable Integer element, @Nullable String step,
 		@Nullable Integer statusCode, NodeErrorCode code, String message) {
 
+	/// Without the message: it can name a value of a filter, and a log line can show the text of a record.
+	@Override
+	public String toString() {
+		return "FailedPart[path=" + path + ", request=" + request + ", element=" + element + ", step=" + step
+				+ ", statusCode=" + statusCode + ", code=" + code + "]";
+	}
+
 }

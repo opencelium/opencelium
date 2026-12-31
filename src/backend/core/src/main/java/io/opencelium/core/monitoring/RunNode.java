@@ -6,6 +6,7 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 import io.opencelium.common.transport.IfBranch;
+import io.opencelium.common.transport.RequestCounts;
 
 /**
  * A running node in a LOOP can have {@code endedAt} too, the end of its last execution until now: after the loss of the
@@ -38,19 +39,20 @@ public record RunNode(NodeState state, Instant startedAt, Instant endedAt, Integ
 		return new RunNode(NodeState.RUNNING, startedAt, null, null, null);
 	}
 
-	RunNode ended(NodeState state, Instant endedAt, Integer statusCode, IfBranch branch, long repeats) {
-		return new RunNode(state, startedAt, endedAt, statusCode, branch, executions, rounds, repeats);
+	RunNode ended(NodeState state, Instant endedAt, Integer statusCode, IfBranch branch, long repeats,
+			@Nullable NodeRequests requests) {
+		return new RunNode(state, startedAt, endedAt, statusCode, branch, executions, rounds, repeats, requests);
 	}
 
 	RunNode withAStartedExecution(Instant at) {
 		NodeExecutions before = executions == null ? NodeExecutions.NONE : executions;
 		return new RunNode(NodeState.RUNNING, startedAt == null ? at : startedAt, endedAt, null, null,
-				before.withAStart(), rounds, repeats);
+				before.withAStart(), rounds, repeats, requests);
 	}
 
-	RunNode withAnEndedExecution(NodeState state, Instant at, long moreRepeats) {
+	RunNode withAnEndedExecution(NodeState state, Instant at, long moreRepeats, @Nullable RequestCounts moreRequests) {
 		return new RunNode(NodeState.RUNNING, startedAt, at, null, null, executions.withAnEnd(state), rounds,
-				repeats + moreRepeats);
+				repeats + moreRepeats, NodeRequests.sum(requests, moreRequests));
 	}
 
 	RunNode withMoreRounds(int number) {
@@ -62,11 +64,11 @@ public record RunNode(NodeState state, Instant startedAt, Instant endedAt, Integ
 	}
 
 	private RunNode with(LoopRounds changed) {
-		return new RunNode(state, startedAt, endedAt, statusCode, branch, executions, changed, repeats);
+		return new RunNode(state, startedAt, endedAt, statusCode, branch, executions, changed, repeats, requests);
 	}
 
 	RunNode afterItsLoop() {
-		return ended(executions.lastState(), endedAt, null, null, repeats);
+		return ended(executions.lastState(), endedAt, null, null, repeats, requests);
 	}
 
 	/** Between 2 rounds, a node in a LOOP is running and not open. */
@@ -79,11 +81,11 @@ public record RunNode(NodeState state, Instant startedAt, Instant endedAt, Integ
 			return this;
 		}
 		if (executions == null) {
-			return ended(NodeState.FAILED, endedAt, null, null, repeats);
+			return ended(NodeState.FAILED, endedAt, null, null, repeats, requests);
 		}
 		NodeExecutions last = executions.afterTheRun();
 		return new RunNode(last.lastState(), startedAt, isOpen() ? endedAt : this.endedAt, null, null, last, rounds,
-				repeats);
+				repeats, requests);
 	}
 
 }

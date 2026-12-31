@@ -111,8 +111,11 @@ public final class RequestMessages {
 				+ ". Use larger pages in the workflow, or a higher value for the setting runs.max-pages.");
 	}
 
+	/** Also for an empty list whose body is too large without an element. */
 	public static String ofATooLargeElement(String alias, int maxBytes) {
-		throw new UnsupportedOperationException();
+		return cut("The body of a request " + ofTheNode(alias) + " would be larger than the limit maxBytes " + maxBytes
+				+ " of its split, even with no more than 1 element of the list, so the request was not sent. Use a higher"
+				+ " maxBytes, or smaller values in the workflow.");
 	}
 
 	public static String ofARepeatedPage(String alias) {

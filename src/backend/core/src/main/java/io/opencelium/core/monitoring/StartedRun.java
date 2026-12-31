@@ -69,30 +69,21 @@ final class StartedRun {
 	}
 
 	synchronized void nodeEnded(String alias, NodeState state, @Nullable Integer statusCode, @Nullable IfBranch branch,
-			int repeats, Instant at) {
-		change(alias, node -> node.ended(state, at, statusCode, branch, repeats));
+			int repeats, @Nullable RequestCounts requests, Instant at) {
+		change(alias, node -> node.ended(state, at, statusCode, branch, repeats, NodeRequests.sum(null, requests)));
 		Set<String> inTheLoop = nodesOfOpenLoops.remove(alias);
 		if (inTheLoop != null) {
 			inTheLoop.forEach(inner -> change(inner, RunNode::afterItsLoop));
 		}
 	}
 
-	synchronized void nodeEnded(String alias, NodeState state, @Nullable Integer statusCode, @Nullable IfBranch branch,
-			int repeats, @Nullable RequestCounts requests, Instant at) {
-		throw new UnsupportedOperationException();
-	}
-
 	synchronized void executionStarted(String alias, String outermostLoop, Instant at) {
 		changeInALoop(alias, outermostLoop, node -> node.withAStartedExecution(at));
 	}
 
-	synchronized void executionEnded(String alias, String outermostLoop, NodeState state, int repeats, Instant at) {
-		changeInALoop(alias, outermostLoop, node -> node.withAnEndedExecution(state, at, repeats));
-	}
-
 	synchronized void executionEnded(String alias, String outermostLoop, NodeState state, int repeats,
 			@Nullable RequestCounts requests, Instant at) {
-		throw new UnsupportedOperationException();
+		changeInALoop(alias, outermostLoop, node -> node.withAnEndedExecution(state, at, repeats, requests));
 	}
 
 	synchronized void loopHasRounds(String loop, int number) {

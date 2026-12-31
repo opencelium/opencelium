@@ -79,7 +79,7 @@ public sealed interface NodeResult permits NodeResult.Done, NodeResult.Divided, 
 
 		/**
 		 * Only a response that shows the failure itself, because another one can look like a correct one. None after a
-		 * page of a list and for a request of a divided list: a later node could take a part for the whole.
+		 * page of a list: a later node could take a part for the whole.
 		 */
 		public Optional<ReceivedResponse> readableResponse() {
 			boolean showsTheFailure = code == NodeErrorCode.STATUS_CODE || code == NodeErrorCode.ERROR_CONDITION;

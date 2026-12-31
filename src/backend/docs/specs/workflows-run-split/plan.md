@@ -66,7 +66,7 @@ The division stays in `execution.node`, because it uses the filled fields of tha
 - **The report at the end of a node** (`common.transport`): it gets the 3 numbers. An error gets `request` and `element`.
 - **The job message** (`common.transport`): its nodes get `split`. The format number stays, because no engine is released (decision 78).
 
-**The run record.** In the collection `runs`, a node gets the optional field `requests`, and an error gets `request` and `element`. A run record without them stays readable.
+**The run record.** In the collection `runs`, a node gets 3 optional number fields, 1 for each number of `requests`, and an error gets `request` and `element`. A stored node has no nested field, because an alias can be equal to its name. A run record without them stays readable.
 
 **The settings and the bootstrap properties.** None.
 

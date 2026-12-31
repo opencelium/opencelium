@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import io.opencelium.common.workflow.NodeType;
+import io.opencelium.common.workflow.OnError;
 import io.opencelium.common.workflow.WhenEmpty;
 import io.opencelium.execution.path.BodyPlace;
 import io.opencelium.execution.script.ScriptForm;
@@ -20,9 +21,15 @@ final class SplitRules {
 
 	private static final int MAX_ITEMS = 100_000;
 
+	private static final int MIN_BYTES = 1000;
+
+	private static final int MAX_BYTES = 100_000_000;
+
 	private static final FieldTable FIELDS = FieldTable.of(
 			necessary(LIST, ValueRules.textWith(list -> BodyPlace.of(list).isPresent())),
 			optional("maxItems", ValueRules.wholeNumber(MIN_ITEMS, MAX_ITEMS)),
+			optional("maxBytes", ValueRules.wholeNumber(MIN_BYTES, MAX_BYTES)),
+			optional("onError", ValueRules.textWith(text -> OnError.of(text).isPresent())),
 			optional("whenEmpty", ValueRules.textWith(text -> WhenEmpty.of(text).isPresent())));
 
 	private SplitRules() {

@@ -181,21 +181,26 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	}
 
 	/**
-	 * A count of 0 is not stored, because a run record can have more than 80,000 nodes. Only {@code rounds} is stored
-	 * also with 0: a LOOP without it has no list yet.
+	 * A count of 0 is not stored, because a run record can have more than 80,000 nodes. Only {@code rounds} and
+	 * {@code requestsTotal} are stored also with 0, because without them the node has no list. Each component has a simple
+	 * type: Spring Data takes a node whose alias is the name of a nested component for that component.
 	 */
 	record StoredNode(String state, Instant startedAt, Instant endedAt, Integer statusCode, String branch,
 			@Nullable Long running, @Nullable Long done, @Nullable Long failed, @Nullable Long stopped,
-			@Nullable Long rounds, @Nullable Long endedRounds, @Nullable Long repeats) {
+			@Nullable Long rounds, @Nullable Long endedRounds, @Nullable Long repeats,
+			@Nullable Long requestsTotal, @Nullable Long requestsDone, @Nullable Long requestsFailed) {
 
 		static StoredNode of(RunNode node) {
 			NodeExecutions executions = node.executions() == null ? NodeExecutions.NONE : node.executions();
 			LoopRounds rounds = node.rounds();
+			NodeRequests requests = node.requests();
 			return new StoredNode(node.state().text(), node.startedAt(), node.endedAt(), node.statusCode(),
 					node.branch() == null ? null : node.branch().text(), storedOf(executions.running()),
 					storedOf(executions.done()), storedOf(executions.failed()), storedOf(executions.stopped()),
 					rounds == null ? null : rounds.total(), rounds == null ? null : storedOf(rounds.ended()),
-					storedOf(node.repeats()));
+					storedOf(node.repeats()), requests == null ? null : requests.total(),
+					requests == null ? null : storedOf(requests.done()),
+					requests == null ? null : storedOf(requests.failed()));
 		}
 
 		private static @Nullable Long storedOf(long count) {
@@ -214,7 +219,7 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 			action.accept("statusCode", statusCode);
 			action.accept("branch", branch);
 			// Only for a node with these fields: each named field of a write needs time of the processor. A node never
-			// loses its executions, its rounds or its repeats, so no old value stays.
+			// loses its executions, its rounds, its repeats or its requests, so no old value stays.
 			if (hasExecutions()) {
 				action.accept("running", running);
 				action.accept("done", done);
@@ -228,6 +233,11 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 			if (repeats != null) {
 				action.accept("repeats", repeats);
 			}
+			if (requestsTotal != null) {
+				action.accept("requestsTotal", requestsTotal);
+				action.accept("requestsDone", requestsDone);
+				action.accept("requestsFailed", requestsFailed);
+			}
 		}
 
 		private boolean hasExecutions() {
@@ -240,7 +250,9 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 					startedAt, endedAt, statusCode, branch == null ? null : branchOf(branch),
 					hasExecutions()
 							? new NodeExecutions(countOf(running), countOf(done), countOf(failed), countOf(stopped)) : null,
-					rounds == null ? null : new LoopRounds(rounds, countOf(endedRounds)), countOf(repeats));
+					rounds == null ? null : new LoopRounds(rounds, countOf(endedRounds)), countOf(repeats),
+					requestsTotal == null ? null
+							: new NodeRequests(requestsTotal, countOf(requestsDone), countOf(requestsFailed)));
 		}
 
 		private static IfBranch branchOf(String text) {
@@ -252,7 +264,7 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 
 	record StoredError(String code, String message, String alias, String path, Integer position, Integer line,
 			String error, String reason, String step, Integer statusCode, String errorId, List<String> missing,
-			List<Integer> rounds) {
+			List<Integer> rounds, @Nullable Integer request, @Nullable Integer element) {
 
 		StoredError {
 			missing = missing == null ? List.of() : List.copyOf(missing);
@@ -262,12 +274,12 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 		static StoredError of(RunError error) {
 			return new StoredError(error.code(), error.message(), error.alias(), error.path(), error.position(),
 					error.line(), error.error(), error.reason(), error.step(), error.statusCode(), error.errorId(),
-					error.missing(), error.rounds());
+					error.missing(), error.rounds(), error.request(), error.element());
 		}
 
 		RunError toError() {
 			return new RunError(code, message, alias, path, position, line, error, reason, step, statusCode, errorId,
-					missing, rounds);
+					missing, rounds, request, element);
 		}
 
 	}

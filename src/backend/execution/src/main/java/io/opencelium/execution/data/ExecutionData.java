@@ -110,6 +110,12 @@ public final class ExecutionData implements AutoCloseable {
 		endNode(alias, rounds, request, Optional.of(response), true);
 	}
 
+	/** A node with a divided list has no 1 request and no 1 response, so the run keeps only if it failed. */
+	public void dividedNodeEnded(String alias, List<Integer> rounds, boolean failed) {
+		RequestPart none = new RequestPart.None();
+		endNode(alias, rounds, new NodeRequest(none, none, none, none), Optional.empty(), failed);
+	}
+
 	public void scriptEnded(String alias, List<Integer> rounds, String result) {
 		Objects.requireNonNull(result, "result");
 		values.endReads(alias, rounds);

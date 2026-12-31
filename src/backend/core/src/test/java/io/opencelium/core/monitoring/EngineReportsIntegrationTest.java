@@ -327,8 +327,9 @@ class EngineReportsIntegrationTest {
 						"requests", Map.of("total", 0, "done", 0, "failed", 0))));
 
 		Document stored = StoredRuns.find(mongo, run);
-		Object requests = stored.get("nodes", Document.class).get("createCI_1", Document.class).remove("requests");
-		assertThat(requests).as("the stored numbers").isNotNull();
+		Document node = stored.get("nodes", Document.class).get("createCI_1", Document.class);
+		assertThat(List.of("requestsTotal", "requestsDone", "requestsFailed")).as("the stored numbers")
+			.allSatisfy(field -> assertThat(node.remove(field)).as(field).isNotNull());
 		mongo.getCollection(StoredRuns.COLLECTION).replaceOne(new Document("_id", run), stored);
 		assertThat(RunAssertions.nodesOf(RunRequests.readAsTheDefaultAdmin(mvc, run)).get("createCI_1"))
 			.as("the node of an older version")
@@ -403,7 +404,7 @@ class EngineReportsIntegrationTest {
 		EngineReports reports = reports(Thread.ofVirtual().factory());
 		OpenRunRecords records = new OpenRunRecords(reports, openRuns, runs, currentTenant);
 		String run = aWaitingRun();
-		reports.runStarted(run, List.of("state", "startedAt", "statusCode", "rounds", "running"));
+		reports.runStarted(run, List.of("state", "startedAt", "statusCode", "rounds", "running", "requests"));
 		await().untilAsserted(() -> assertThat(RunRequests.readAsTheDefaultAdmin(mvc, run))
 			.as("the run record after the start")
 			.containsEntry("state", "running"));
@@ -413,6 +414,9 @@ class EngineReportsIntegrationTest {
 		reports.nodeStarted(run, "rounds", CurrentRounds.NONE);
 		reports.loopHasRounds(run, "rounds", CurrentRounds.NONE, 3);
 		reports.nodeStarted(run, "running", new CurrentRounds("rounds", List.of(0)));
+		reports.nodeStarted(run, "requests", new CurrentRounds("rounds", List.of(0)));
+		reports.nodeEnded(new NodeEndReport(run, "requests", NodeEndState.DONE, null, null,
+				new CurrentRounds("rounds", List.of(0)), 0, new RequestCounts(3, 3, 0)));
 
 		// The first call writes nothing when the thread that wrote the start did not end yet.
 		await().untilAsserted(() -> {
@@ -422,7 +426,10 @@ class EngineReportsIntegrationTest {
 							Map.of("state", "running", "startedAt", "2030-01-02T02:00:00Z"), "statusCode", NOT_STARTED, "rounds",
 							Map.of("state", "running", "startedAt", "2030-01-02T02:00:00Z", "rounds", Map.of("total", 3, "ended", 0)),
 							"running", Map.of("state", "running", "startedAt", "2030-01-02T02:00:00Z", "executions",
-									Map.of("running", 1, "done", 0, "failed", 0, "stopped", 0))));
+									Map.of("running", 1, "done", 0, "failed", 0, "stopped", 0)),
+							"requests", Map.of("state", "running", "startedAt", "2030-01-02T02:00:00Z", "executions",
+									Map.of("running", 0, "done", 1, "failed", 0, "stopped", 0), "requests",
+									Map.of("total", 3, "done", 3, "failed", 0))));
 		});
 	}
 

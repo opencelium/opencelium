@@ -43,7 +43,7 @@ public record ReportedError(String alias, String path, String code, Integer posi
 
 	public ReportedError inRounds(List<Integer> rounds) {
 		return new ReportedError(alias, path, code, position, line, error, reason, step, statusCode, errorId, message,
-				rounds);
+				rounds, request, element);
 	}
 
 }

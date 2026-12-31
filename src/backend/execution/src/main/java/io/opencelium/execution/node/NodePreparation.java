@@ -83,7 +83,8 @@ final class NodePreparation {
 		if (found.isEmpty() || found.get().value() instanceof List<?> || hasAFormatThatNoSaveAccepts()) {
 			throw new IllegalStateException("The node " + input.alias() + " has a split that no save accepts.");
 		}
-		ListSplit listSplit = new ListSplit(found.get().names(), split.maxItems(), split.whenEmpty());
+		ListSplit listSplit = new ListSplit(found.get().names(), split.maxItems(), split.maxBytes(), split.onError(),
+				split.whenEmpty());
 		Object list = found.get().value();
 		// The value of a placeholder is always a text, so only an open value can still give a list.
 		if (list != null && !(list instanceof OpenValue)) {

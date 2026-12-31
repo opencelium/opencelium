@@ -7,13 +7,16 @@ import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
+import io.opencelium.common.workflow.OnError;
 import io.opencelium.common.workflow.WhenEmpty;
 
 /// The `split` of a node, as its preparation read it. The `place` has the names and the indexes on the way from the
 /// body to the list.
 ///
 /// @param maxItems `null` for no limit
-record ListSplit(List<String> place, @Nullable Integer maxItems, WhenEmpty whenEmpty) {
+/// @param maxBytes `null` for no limit
+record ListSplit(List<String> place, @Nullable Integer maxItems, @Nullable Integer maxBytes, OnError onError,
+		WhenEmpty whenEmpty) {
 
 	ListSplit {
 		place = List.copyOf(place);

@@ -131,10 +131,11 @@ final class EngineReports implements RunReports {
 		String outermostLoop = end.rounds().outermostLoop();
 		if (outermostLoop == null) {
 			started.nodeEnded(end.alias(), stateOf(end.state()), end.statusCode(), end.branch(), end.repeats(),
-					now());
+					end.requests(), now());
 		}
 		else {
-			started.executionEnded(end.alias(), outermostLoop, stateOf(end.state()), end.repeats(), now());
+			started.executionEnded(end.alias(), outermostLoop, stateOf(end.state()), end.repeats(), end.requests(),
+					now());
 		}
 	}
 
