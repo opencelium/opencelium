@@ -34,7 +34,7 @@ The feature declares the settings of the broker connection. They have no effect 
 | Setting key | Value | Default | Rule for a valid value |
 |---|---|---|---|
 | `broker.host` | The host name or the IP address of the AMQP broker | No value | A host name or an IP address |
-| `broker.port` | The port of the AMQP broker | `5672` | A number from 1 to 65535 |
+| `broker.port` | The port of the AMQP broker | No value: `5671` with TLS, `5672` without TLS | A number from 1 to 65535 |
 | `broker.virtual-host` | The virtual host of the AMQP broker | `/` | 1 to 255 characters without a control character |
 | `broker.username` | The username of core on the AMQP broker | No value | 1 to 255 characters without a control character |
 | `broker.password` | The password of core on the AMQP broker, a secret setting | No value | 1 to 255 characters without a control character, and not `****` (SS-08) |
