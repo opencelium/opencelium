@@ -16,11 +16,14 @@ import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.connector.nodes.UsableConnectors;
 import io.opencelium.core.user.UsernameLookup;
 import io.opencelium.core.workflow.rules.CheckResult;
+import io.opencelium.core.workflow.rules.PlaceConnectors;
 import io.opencelium.core.workflow.rules.TemplateBodyRules;
 import io.opencelium.core.workflow.rules.TemplateDraftRules;
+import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.core.workflow.shared.StoredDraft;
 import io.opencelium.core.workflow.shared.StoredKeys;
 import io.opencelium.core.workflow.shared.WorkflowBody;
+import io.opencelium.core.workflow.store.MakeResult;
 import io.opencelium.core.workflow.store.WorkflowService;
 import io.opencelium.execution.script.ScriptEngine;
 
@@ -77,9 +80,37 @@ class WorkflowTemplateService {
 	}
 
 	Optional<TemplateView> read(UserPrincipal reader, String key) {
-		return templates.findWithAccessByKey(reader.userId(), key)
-			.filter(template -> access.require(reader.userId(), template.rule(), AccessLevel.VIEW).isPresent())
-			.map(template -> viewOf(template, usernameOf(template.owner())));
+		return findWithView(reader, key).map(template -> viewOf(template, usernameOf(template.owner())));
+	}
+
+	/// Empty for an unknown template key and without access.
+	Optional<MakeResult> use(UserPrincipal sender, String key, WorkflowBody body) {
+		return findWithView(sender, key).map(template -> makeWorkflow(sender, template, body));
+	}
+
+	private Optional<WorkflowTemplateDocument> findWithView(UserPrincipal user, String key) {
+		return templates.findWithAccessByKey(user.userId(), key)
+			.filter(template -> access.require(user.userId(), template.rule(), AccessLevel.VIEW).isPresent());
+	}
+
+	private MakeResult makeWorkflow(UserPrincipal sender, WorkflowTemplateDocument template, WorkflowBody body) {
+		TemplateContent content = template.content();
+		CheckResult check = PlaceConnectors.examine(body, content.invokersByPlace().keySet(),
+				keys -> connectors.keysWithExecute(sender, keys));
+		if (check.errors().isEmpty()) {
+			check = TemplateBodyRules.examineUse(body);
+		}
+		if (!check.errors().isEmpty()) {
+			return new MakeResult.Invalid(check);
+		}
+		Map<String, Object> fields = body.fields();
+		Map<?, ?> keysByPlace = fields.get(TemplateBodyRules.CONNECTORS) instanceof Map<?, ?> given ? given : Map.of();
+		Object description = fields.get(WorkflowRules.DESCRIPTION);
+		Map<String, Object> workflow = new LinkedHashMap<>();
+		workflow.put(WorkflowRules.NAME, fields.get(WorkflowRules.NAME));
+		workflow.put(WorkflowRules.DESCRIPTION, description != null ? description : template.description());
+		workflow.put(WorkflowRules.DRAFT, ConnectorPlaces.replaceConnectorsIn(content.draft(), keysByPlace));
+		return workflows.makeFromTemplate(sender, new WorkflowBody(workflow));
 	}
 
 	private Map<String, @Nullable String> invokersByPlace(UserPrincipal sender, ConnectorPlaces places) {

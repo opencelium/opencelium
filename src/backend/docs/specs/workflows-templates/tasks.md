@@ -9,19 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WFT-01, WFT-02, WFT-09 for the read. **Status:** done
 
 ## Task 2: feat(core): make a workflow from a workflow template
-- **Criteria:** WFT-04, WFT-05
-- **Read:** plan: Approach, Interfaces and contracts (the endpoints, the error codes, the content), Test strategy (the order of the refusals, the size, the logs), Risks, decision 2; architecture: 3.4, 6.1, decisions 48, 55, 61, 62, 65
-- **Function:** The owner gives a connector for each place and gets a new workflow. An incorrect place gets its own error.
-- **Tests:** `PlaceConnectorsTest` (unit); `WorkflowTemplateUseIntegrationTest`, `WorkflowTemplateUseRefusalIntegrationTest`, `WorkflowTemplateLogTest` (full application)
-- **Hand test:**
-  1. Make a workflow template from a workflow with 2 connectors and a run limit.
-  2. Use it with a connector for 1 place only.
-  3. Use it with a connector for each place and a new workflow name.
-  4. Read the new workflow, and start a run of it.
-  5. Step 2 names the empty place. The new workflow has the 2 connectors and no settings, and its run ends.
-- **Size:** approximately 250 lines
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** WFT-04, WFT-05. **Status:** done
 
 ## Task 3: feat(core): download a workflow template as a file
 - **Criteria:** WFT-03. WFT-06 for the 2 downloads

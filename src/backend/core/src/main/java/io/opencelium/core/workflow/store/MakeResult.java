@@ -3,7 +3,7 @@ package io.opencelium.core.workflow.store;
 import io.opencelium.core.workflow.rules.CheckResult;
 import io.opencelium.core.workflow.shared.WorkflowView;
 
-sealed interface MakeResult {
+public sealed interface MakeResult {
 
 	record Made(WorkflowView workflow) implements MakeResult {
 

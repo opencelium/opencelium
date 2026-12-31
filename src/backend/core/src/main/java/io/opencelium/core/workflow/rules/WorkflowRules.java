@@ -319,7 +319,7 @@ public final class WorkflowRules {
 		});
 	}
 
-	private static void ignored(JsonPart value, Findings errors) {
+	static void ignored(JsonPart value, Findings errors) {
 	}
 
 }

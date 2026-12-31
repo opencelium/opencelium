@@ -187,7 +187,11 @@ public enum CheckCode {
 
 	PLACE_REPEATED("place-repeated", "A connector before this one has the same name of a place."),
 
-	UNKNOWN_CONNECTOR("unknown-connector", "No node of the workflow has a connector with this key.");
+	UNKNOWN_CONNECTOR("unknown-connector", "No node of the workflow has a connector with this key."),
+
+	UNKNOWN_PLACE("unknown-place", "The workflow template has no place with this name."),
+
+	PLACE_WITHOUT_CONNECTOR("place-without-connector", "The body gives no connector for this place.");
 
 	private final String code;
 
