@@ -100,7 +100,7 @@ For all OpenCelium users together, each core instance does a maximum of 20 tests
 - A change of the invoker, also an upload with `replace=true`.
 - A new value of a global variable that the connector uses (connectors-variables spec).
 
-A change of the connector name, of the description, of an ACL entry or of an icon keeps the result. A change of a global variable without the field `value` also keeps the result.
+A change of the connector name, of the description, of `limits` (connectors-limits spec), of an ACL entry or of an icon keeps the result. A change of a global variable without the field `value` also keeps the result.
 
 ## Acceptance criteria
 

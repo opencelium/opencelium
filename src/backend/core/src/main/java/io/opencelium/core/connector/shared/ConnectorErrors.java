@@ -11,6 +11,11 @@ import io.opencelium.execution.node.ValueText;
 public record ConnectorErrors(@Schema(description = "Only in the error invalid-connector: each field of the body and"
 		+ " each item of the values that breaks a rule, the fields first.") List<ConnectorError.Entry> errors) {
 
+	public static final String LIMITS_PROBLEMS = " A field of the limits is named limits, limits.maxParallelRequests,"
+			+ " limits.pace, limits.pace.requests or limits.pace.seconds, or has the name of an unknown field, and has"
+			+ " one of unknown-field, missing-field, wrong-type and outside-limits. limits without a field, also with"
+			+ " null in each of its fields, is missing-field.";
+
 	public static final String REFERENCE_PROBLEMS = " invalid-reference: a text with {#global. is not a correct"
 			+ " reference, for example because it has a path. unconfirmed-reference: only the default value of the"
 			+ " invoker gives the reference; to confirm it, the values of the body must have the item with its text. A"

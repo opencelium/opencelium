@@ -5,6 +5,7 @@ import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(name = "Connector", description = "The read form of a connector. Each field is in the body, also a field"
@@ -19,6 +20,8 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 		@Schema(description = "The proxy of the connector: the mode, and for the mode own the proxy URL, the proxy"
 				+ " username and **** in place of a kept proxy password. A connector without a proxy of its own has"
 				+ " the mode inherit.") ProxyResponse proxy,
+		@Schema(description = "The limits of the requests of the connector, or null for a connector without limits.")
+		@Nullable LimitsForm limits,
 		@Schema(description = "The username of the owner, or null when the owner does not exist any more.")
 		String owner,
 		@Schema(description = "The stored value of each public or protected item of the invoker, by item name. The"
@@ -40,14 +43,14 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 		@Schema(description = "The result of the last test of the connector: not-tested with null in each other"
 				+ " field for a connector without a test result, and after a change of the values, of the proxy, of"
 				+ " the time limit, of the TLS certificate check or of the invoker, and after a new value of a global"
-				+ " variable that the connector uses. A change of the name or of the description keeps the"
-				+ " result.") TestResultResponse test,
+				+ " variable that the connector uses. A change of the name, of the description or of the limits"
+				+ " keeps the result.") TestResultResponse test,
 		@Schema(description = "The connector session: the status active with expiresAt, the first end of a lifetime"
 				+ " among the valid values of step items that core keeps for the connector, or the status none with"
 				+ " null as expiresAt. A change of the values, of the proxy, of the time limit or of the TLS"
 				+ " certificate check, a change of the invoker, and a new value of a global variable that the"
-				+ " connector uses give the status none. A change of the name or of the description keeps the"
-				+ " connector session.") SessionResponse session) {
+				+ " connector uses give the status none. A change of the name, of the description or of the limits"
+				+ " keeps the connector session.") SessionResponse session) {
 
 	public ConnectorResponse {
 		missing = List.copyOf(missing);
@@ -56,9 +59,9 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 
 	public static ConnectorResponse of(ConnectorView view) {
 		return new ConnectorResponse(view.key(), view.name(), view.description(), view.invoker(),
-				view.timeoutSeconds(), view.tlsCertificateCheck(), ProxyResponse.of(view.proxy()), view.owner(),
-				view.values(), view.missing(), view.addresses(), TestResultResponse.of(view.test()),
-				SessionResponse.of(view.session()));
+				view.timeoutSeconds(), view.tlsCertificateCheck(), ProxyResponse.of(view.proxy()),
+				LimitsForm.of(view.limits()), view.owner(), view.values(), view.missing(), view.addresses(),
+				TestResultResponse.of(view.test()), SessionResponse.of(view.session()));
 	}
 
 	/**

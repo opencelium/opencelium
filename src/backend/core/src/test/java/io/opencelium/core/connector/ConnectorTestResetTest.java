@@ -65,7 +65,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 1 invoker resets only the result of the connectors of that invoker. An OpenCelium user with the access level
  * {@code view} on the connector and no access level on the invoker also sees {@code not-tested} after a change of the
  * invoker. A change of only the connector name or of only the description, also with the same {@code timeoutSeconds}
- * in its body, a change of an ACL entry of the connector and a change of an ACL entry of the invoker keep the result.
+ * in its body, a change of only the {@code limits}, a change of an ACL entry of the connector and a change of an ACL
+ * entry of the invoker keep the result.
  * <p>
  * The external system is a WireMock server on {@code 127.0.0.1}. The invoker of the tests is
  * {@link InvokerFiles#statusDesk} with the optional public item {@code team}, and its test operation {@code getStatus}
@@ -265,6 +266,24 @@ class ConnectorTestResetTest {
 		assertResult("the read after the change of the fields", resultAt(read(connector), TEST), "ok", null, 200,
 				START);
 		assertResult("the list after the change of the fields", listedResultOf(connector), "ok", null, 200, START);
+	}
+
+	@Test
+	void readAndListKeepTheResultWhenTheOwnerSetsChangesAndRemovesTheLimitsOfATestedConnector() {
+		Connector connector = aTestedConnector();
+		List<String> bodies = List.of("{\"limits\": {\"pace\": {\"requests\": 60, \"seconds\": 60}}}",
+				"{\"limits\": {\"pace\": {\"requests\": 10, \"seconds\": 1}}}", "{\"limits\": null}");
+
+		for (String body : bodies) {
+			MvcTestResult change = ConnectorRequests.changeFields(mvc, connector.owner().sessionJwt(),
+					connector.key(), ConnectorRequests.etagOf(read(connector)), body);
+
+			assertThat(change).as("the change to %s", body).hasStatusOk();
+			assertResult("the change to " + body, resultAt(change, TEST), "ok", null, 200, START);
+			assertResult("the read after the change to " + body, resultAt(read(connector), TEST), "ok", null, 200,
+					START);
+			assertResult("the list after the change to " + body, listedResultOf(connector), "ok", null, 200, START);
+		}
 	}
 
 	@Test

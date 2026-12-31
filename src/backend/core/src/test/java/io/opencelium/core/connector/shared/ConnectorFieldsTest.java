@@ -21,8 +21,8 @@ class ConnectorFieldsTest {
 
 	@Test
 	void constructorKeepsTheFieldsWhenEachFieldIsAtALimit() {
-		ConnectorFields shortest = new ConnectorFields("s", null, 1);
-		ConnectorFields longest = new ConnectorFields("n".repeat(100), "d".repeat(1_000), 300);
+		ConnectorFields shortest = new ConnectorFields("s", null, 1, null);
+		ConnectorFields longest = new ConnectorFields("n".repeat(100), "d".repeat(1_000), 300, null);
 
 		assertThat(shortest.name()).isEqualTo("s");
 		assertThat(shortest.description()).isNull();
@@ -36,7 +36,7 @@ class ConnectorFieldsTest {
 	@MethodSource("ruleBreaks")
 	void constructorThrowsAndNamesTheFieldWhenAFieldBreaksARule(String form, String name, String description,
 			int timeoutSeconds, String field) {
-		assertThatThrownBy(() -> new ConnectorFields(name, description, timeoutSeconds))
+		assertThatThrownBy(() -> new ConnectorFields(name, description, timeoutSeconds, null))
 			.isExactlyInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining(field);
 	}
@@ -55,7 +55,7 @@ class ConnectorFieldsTest {
 		String name = "Desk\n" + UUID.randomUUID();
 		String description = UUID.randomUUID() + "d".repeat(1_000);
 
-		assertThatThrownBy(() -> new ConnectorFields(name, description, 30)).isExactlyInstanceOf(
+		assertThatThrownBy(() -> new ConnectorFields(name, description, 30, null)).isExactlyInstanceOf(
 				IllegalArgumentException.class)
 			.hasMessageContaining("name")
 			.hasMessageContaining("description")
@@ -69,7 +69,7 @@ class ConnectorFieldsTest {
 		String name = "Desk " + UUID.randomUUID();
 		String description = "The desk " + UUID.randomUUID();
 
-		String text = new ConnectorFields(name, description, 45).toString();
+		String text = new ConnectorFields(name, description, 45, null).toString();
 
 		assertThat(text).doesNotContain(name).doesNotContain(description);
 	}

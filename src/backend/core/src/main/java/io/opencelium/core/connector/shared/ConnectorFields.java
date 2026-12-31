@@ -4,7 +4,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
-public record ConnectorFields(String name, String description, int timeoutSeconds) {
+import org.jspecify.annotations.Nullable;
+
+import io.opencelium.common.connector.ConnectorLimits;
+
+public record ConnectorFields(String name, String description, int timeoutSeconds, @Nullable ConnectorLimits limits) {
 
 	public ConnectorFields {
 		List<FieldError> errors = new ArrayList<>();

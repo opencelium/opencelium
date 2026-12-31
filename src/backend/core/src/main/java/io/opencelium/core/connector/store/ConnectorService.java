@@ -452,7 +452,7 @@ public final class ConnectorService implements SharedResource {
 		Map<String, String> valueIds = currentValueIdsOf(stored);
 		return new ConnectorView(stored.id(), stored.name(), stored.description(), stored.invoker(),
 				stored.timeoutSeconds(), stored.tlsCertificateCheck(), ConnectorDocument.proxyOf(stored.proxy()),
-				username, shown.values(), shown.missing(), stored.addresses(),
+				stored.limits(), username, shown.values(), shown.missing(), stored.addresses(),
 				testOf(stored, invokerRevision, valueIds), sessionOf(stored, invokerRevision, valueIds),
 				stored.revision());
 	}
@@ -634,8 +634,9 @@ public final class ConnectorService implements SharedResource {
 		secretItems.addAll(accepted.newSecrets().keySet());
 		ShownValues shown = values.show(invoker.items(), accepted.storedTexts(), secretItems);
 		return new ConnectorView(stored.id(), stored.name(), stored.description(), stored.invoker(),
-				stored.timeoutSeconds(), tlsCertificateCheck, ConnectorDocument.proxyOf(proxy), username,
-				shown.values(), shown.missing(), accepted.addresses(), TestResult.NOT_TESTED, stored.revision() + 1);
+				stored.timeoutSeconds(), tlsCertificateCheck, ConnectorDocument.proxyOf(proxy), stored.limits(),
+				username, shown.values(), shown.missing(), accepted.addresses(), TestResult.NOT_TESTED,
+				SessionState.NONE, stored.revision() + 1);
 	}
 
 	private MakeResult keep(UserPrincipal owner, BodyTable.Examined table, ValueCheck.Accepted accepted,
@@ -670,7 +671,7 @@ public final class ConnectorService implements SharedResource {
 		// Not in the try above: after an error the database can have applied the write that names the new secrets.
 		boolean inserted = insert(new ConnectorDocument(key, owner.tenantId().value(), owner.userId(), table.name(),
 				ConnectorDocument.nameKeyOf(table.name()), table.description(), table.invoker(),
-				table.timeoutSeconds(), table.tlsCertificateCheck(), proxy, stored,
+				table.timeoutSeconds(), table.tlsCertificateCheck(), proxy, table.limits(), stored,
 				ConnectorDocument.globalVariablesOf(stored), acceptance.addresses(), acceptance.urlFingerprints(), null,
 				null, List.of(), FIRST_REVISION, null));
 		if (!inserted) {
@@ -732,8 +733,8 @@ public final class ConnectorService implements SharedResource {
 		Map<String, String> shown = new LinkedHashMap<>(accepted.storedTexts());
 		accepted.protectedValues().keySet().forEach(item -> shown.put(item, ConnectorValues.MASK));
 		return new ConnectorView(key, table.name(), table.description(), table.invoker(), table.timeoutSeconds(),
-				table.tlsCertificateCheck(), proxy, username, shown, List.of(), addresses, TestResult.NOT_TESTED,
-				FIRST_REVISION);
+				table.tlsCertificateCheck(), proxy, table.limits(), username, shown, List.of(), addresses,
+				TestResult.NOT_TESTED, SessionState.NONE, FIRST_REVISION);
 	}
 
 	private static String newKey() {

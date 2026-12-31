@@ -13,22 +13,25 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import io.opencelium.common.connector.ConnectorLimits;
+import io.opencelium.common.connector.ConnectorLimits.Pace;
 import io.opencelium.core.connector.edit.FieldsChangeBody.Examined;
 import io.opencelium.core.connector.shared.ConnectorProxy;
 import io.opencelium.core.connector.shared.ConnectorView;
 import io.opencelium.core.connector.shared.FieldError;
 import io.opencelium.core.connector.shared.FieldProblem;
+import io.opencelium.core.connector.shared.SessionState;
 import io.opencelium.core.connector.shared.TestResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * The body of a change of the fields of a connector: {@code name}, {@code description} and {@code timeoutSeconds},
- * with the rules of the body table of a make. The connector name has 1 to 100 characters and no control character,
- * the description has 1,000 characters or less, and the time limit is a whole number from 1 to 300; a character is a
- * Unicode code point. Only the fields of the body change: a field that the body does not name keeps its value. A
- * description of {@code null} removes the description, and a time limit of {@code null} gives the default of 30
+ * The body of a change of the fields of a connector: {@code name}, {@code description}, {@code timeoutSeconds} and
+ * {@code limits}, with the rules of the body table of a make. The connector name has 1 to 100 characters and no control
+ * character, the description has 1,000 characters or less, and the time limit is a whole number from 1 to 300; a
+ * character is a Unicode code point. Only the fields of the body change: a field that the body does not name keeps its
+ * value. A description or limits of {@code null} remove them, and a time limit of {@code null} gives the default of 30
  * seconds. Each other field, also {@code invoker}, {@code values} and {@code tlsCertificateCheck}, is an unknown field
  * of the change, also with {@code null}. The examination names each field that breaks a rule. The text of the body
  * shows no value, because Spring writes the text of a request body to the log and a value can be a credential.
@@ -37,16 +40,21 @@ class FieldsChangeBodyTest {
 
 	/** The connector before the change: each field has a value that no change of the tests gives. */
 	private static final ConnectorView CURRENT = new ConnectorView("6f1c2a", "Desk Prod",
-			"The desk of the production.", "invoker-1", 45, true, ConnectorProxy.INHERIT, "alice",
+			"The desk of the production.", "invoker-1", 45, true, ConnectorProxy.INHERIT, null, "alice",
 			Map.of("url", "https://desk.example.org", "apiKey", "****"), List.of(), List.of(), TestResult.NOT_TESTED,
-			3);
+			SessionState.NONE, 3);
+
+	private static final ConnectorView CURRENT_WITH_LIMITS = new ConnectorView("6f1c2a", "Desk Prod",
+			"The desk of the production.", "invoker-1", 45, true, ConnectorProxy.INHERIT,
+			new ConnectorLimits(5, new Pace(60, 30)), "alice", Map.of("url", "https://desk.example.org"), List.of(),
+			List.of(), TestResult.NOT_TESTED, SessionState.NONE, 3);
 
 	@Test
 	void examineGivesTheNewNameAndKeepsTheDescriptionAndTheTimeLimitWhenTheBodyHasOnlyTheName() {
 		Examined examined = new FieldsChangeBody(Map.of("name", "Desk Test")).examine(CURRENT);
 
 		assertThat(examined).as("the examined body")
-			.isEqualTo(new Examined.Accepted("Desk Test", "The desk of the production.", 45));
+			.isEqualTo(new Examined.Accepted("Desk Test", "The desk of the production.", 45, null));
 	}
 
 	@Test
@@ -54,7 +62,7 @@ class FieldsChangeBodyTest {
 		Examined examined = new FieldsChangeBody(Map.of("description", "The desk of the tests.")).examine(CURRENT);
 
 		assertThat(examined).as("the examined body")
-			.isEqualTo(new Examined.Accepted("Desk Prod", "The desk of the tests.", 45));
+			.isEqualTo(new Examined.Accepted("Desk Prod", "The desk of the tests.", 45, null));
 	}
 
 	@Test
@@ -62,7 +70,7 @@ class FieldsChangeBodyTest {
 		Examined examined = new FieldsChangeBody(Map.of("timeoutSeconds", 120)).examine(CURRENT);
 
 		assertThat(examined).as("the examined body")
-			.isEqualTo(new Examined.Accepted("Desk Prod", "The desk of the production.", 120));
+			.isEqualTo(new Examined.Accepted("Desk Prod", "The desk of the production.", 120, null));
 	}
 
 	@Test
@@ -72,14 +80,14 @@ class FieldsChangeBodyTest {
 			.examine(CURRENT);
 
 		assertThat(examined).as("the examined body")
-			.isEqualTo(new Examined.Accepted("Desk Test", "The desk of the tests.", 120));
+			.isEqualTo(new Examined.Accepted("Desk Test", "The desk of the tests.", 120, null));
 	}
 
 	@Test
 	void examineGivesNoDescriptionWhenTheBodyGivesNullForTheDescription() {
 		Examined examined = new FieldsChangeBody(fields("description", null)).examine(CURRENT);
 
-		assertThat(examined).as("the examined body").isEqualTo(new Examined.Accepted("Desk Prod", null, 45));
+		assertThat(examined).as("the examined body").isEqualTo(new Examined.Accepted("Desk Prod", null, 45, null));
 	}
 
 	@Test
@@ -87,7 +95,53 @@ class FieldsChangeBodyTest {
 		Examined examined = new FieldsChangeBody(fields("timeoutSeconds", null)).examine(CURRENT);
 
 		assertThat(examined).as("the examined body")
-			.isEqualTo(new Examined.Accepted("Desk Prod", "The desk of the production.", 30));
+			.isEqualTo(new Examined.Accepted("Desk Prod", "The desk of the production.", 30, null));
+	}
+
+	@Test
+	void examineGivesTheNewLimitsInFullAndKeepsEachOtherFieldWhenTheBodyHasOnlyTheLimits() {
+		Examined examined = new FieldsChangeBody(
+				Map.of("limits", Map.of("pace", Map.of("requests", 10, "seconds", 1))))
+			.examine(CURRENT_WITH_LIMITS);
+
+		assertThat(examined).as("the examined body")
+			.isEqualTo(new Examined.Accepted("Desk Prod", "The desk of the production.", 45,
+					new ConnectorLimits(null, new Pace(10, 1))));
+	}
+
+	@Test
+	void examineKeepsTheLimitsWhenTheBodyHasOnlyTheName() {
+		Examined examined = new FieldsChangeBody(Map.of("name", "Desk Test")).examine(CURRENT_WITH_LIMITS);
+
+		assertThat(examined).as("the examined body")
+			.isEqualTo(new Examined.Accepted("Desk Test", "The desk of the production.", 45,
+					new ConnectorLimits(5, new Pace(60, 30))));
+	}
+
+	@Test
+	void examineGivesNoLimitsWhenTheBodyGivesNullForTheLimits() {
+		Examined examined = new FieldsChangeBody(fields("limits", null)).examine(CURRENT_WITH_LIMITS);
+
+		assertThat(examined).as("the examined body")
+			.isEqualTo(new Examined.Accepted("Desk Prod", "The desk of the production.", 45, null));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("brokenLimits")
+	void examineNamesTheFieldOfTheLimitsWhenTheLimitsBreakARule(String form, Map<String, Object> limits,
+			FieldError error) {
+		Examined examined = new FieldsChangeBody(Map.of("limits", limits)).examine(CURRENT_WITH_LIMITS);
+
+		assertThat(examined).as("the examined body").isInstanceOfSatisfying(Examined.Refused.class,
+				refused -> assertThat(refused.errors()).as("the errors").containsExactly(error));
+	}
+
+	static Stream<Arguments> brokenLimits() {
+		return Stream.of(
+				arguments("a pace without seconds", Map.of("pace", Map.of("requests", 60)),
+						new FieldError("limits.pace.seconds", FieldProblem.MISSING_FIELD)),
+				arguments("101 parallel requests", Map.of("maxParallelRequests", 101),
+						new FieldError("limits.maxParallelRequests", FieldProblem.OUTSIDE_LIMITS)));
 	}
 
 	/**
@@ -103,7 +157,7 @@ class FieldsChangeBodyTest {
 			.examine(CURRENT);
 
 		assertThat(examined).as("the examined body")
-			.isEqualTo(new Examined.Accepted(name, description, timeoutSeconds));
+			.isEqualTo(new Examined.Accepted(name, description, timeoutSeconds, null));
 	}
 
 	static Stream<Arguments> limits() {

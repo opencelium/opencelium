@@ -6,19 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(core): keep the limits of a connector
-- **Criteria:** CLM-01, CLM-02
-- **Read:** plan: Modules and packages, Interfaces and contracts (the endpoints, the stored documents), Test strategy; architecture: 3.4, decisions 40, 41, 48, 49
-- **Function:** An OpenCelium user makes, changes, reads and removes the limits of a connector. A run obeys them from task 2 on. The PR corrects architecture section 3.4 (the connector storage) and these specs: connectors, connectors-edit and connectors-test.
-- **Tests:** `ConnectorLimitsTest`, `FieldRulesTest`, `MakeBodyTest`, `FieldsChangeBodyTest`, `ConnectorTestResetTest` (unit); `ConnectorLimitsIntegrationTest` (full application)
-- **Hand test:**
-  1. Make a connector with `maxParallelRequests` 5 and a `pace` of 60 requests in 60 seconds.
-  2. Test the connector, and then change `pace` to 10 requests in 1 second.
-  3. Send a `pace` without `seconds`, and then `maxParallelRequests` 101.
-  4. Send `null` in `limits`, and read the connector.
-  5. The test result stays in step 2. Step 3 gives 400 two times, and the last read gives `null`.
-- **Size:** approximately 250 lines
-- **Depends on:** nothing
-- **Status:** open
+- **Criteria:** CLM-01, CLM-02. **Status:** done
 
 ## Task 2: feat(execution): wait at the limits of a connector
 - **Criteria:** CLM-04, CLM-05, CLM-09 for the wait at a limit
