@@ -69,6 +69,10 @@ public record StoredDraft(Document nodes, List<Document> order, @Nullable Docume
 		return bytes <= MAX_DOCUMENT_BYTES - BYTES_OF_THE_OTHER_FIELDS;
 	}
 
+	public boolean fitsIntoADocument(Document fieldsNextToTheDraft) {
+		throw new UnsupportedOperationException();
+	}
+
 	/**
 	 * Only the number of nodes: a value of a node can be a credential, and a log line can show the text of a record.
 	 */

@@ -27,7 +27,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. Step 2 gives a workflow. Step 3 names the 2 errors. Step 4 gives `unknown-template-format`.
 - **Size:** approximately 250 lines
 - **Depends on:** tasks 2, 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(core): list, change and delete workflow templates
 - **Criteria:** WFT-08, WFT-09

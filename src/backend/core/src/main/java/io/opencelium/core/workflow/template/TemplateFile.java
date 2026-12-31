@@ -9,12 +9,18 @@ import org.jspecify.annotations.Nullable;
 import io.opencelium.core.workflow.rules.TemplateBodyRules;
 import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.core.workflow.shared.JsonSize;
+import io.opencelium.core.workflow.shared.WorkflowBody;
 
 record TemplateFile(String name, @Nullable String description, TemplateContent content) {
 
 	static final int MAX_BYTES = 10 * 1024 * 1024;
 
 	private static final int FORMAT = 1;
+
+	/// Only for a body without an error of `TemplateFileRules`.
+	static TemplateFile of(WorkflowBody body) {
+		throw new UnsupportedOperationException();
+	}
 
 	Map<String, Object> toFields() {
 		Map<String, Object> places = new LinkedHashMap<>();

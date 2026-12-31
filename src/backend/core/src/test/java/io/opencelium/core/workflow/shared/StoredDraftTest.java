@@ -165,6 +165,21 @@ class StoredDraftTest {
 		assertThat(stored.fitsIntoADocument(names)).as("the draft with 100 long names").isFalse();
 	}
 
+	/**
+	 * A template file can bring thousands of places, each with an invoker name. The draft leaves some hundred bytes free,
+	 * and the 100 places need more than 10,000 bytes.
+	 */
+	@Test
+	void fitsIntoADocumentGivesFalseWhenOnlyTheFieldsNextToTheDraftNeedTooMuchSpace() {
+		StoredDraft stored = withATextOf(15 * 1024 * 1024 - 1_000);
+		List<Document> places = IntStream.range(0, 100)
+			.mapToObj(number -> new Document("name", "place_" + number).append("invoker", "n".repeat(100)))
+			.toList();
+
+		assertThat(stored.fitsIntoADocument(new Document("places", List.of()))).as("the draft without a place").isTrue();
+		assertThat(stored.fitsIntoADocument(new Document("places", places))).as("the draft with 100 places").isFalse();
+	}
+
 	/** A stored draft with 1 node that holds a text of this number of bytes. */
 	private static StoredDraft withATextOf(int bytes) {
 		return new StoredDraft(new Document("request_1", new Document("body", "a".repeat(bytes))),
