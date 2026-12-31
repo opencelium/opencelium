@@ -12,6 +12,7 @@ import java.util.Set;
 
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.Operation;
+import io.opencelium.common.invoker.RefusalRule;
 
 /**
  * Make it 1 time for a connector and not for each request: an invoker can have very many items and steps, and a request
@@ -59,6 +60,11 @@ public final class SharedConnector {
 				placesOfTheSteps.put(step.id(), i);
 			}
 		}
+	}
+
+	public SharedConnector(List<ConfigItem> config, List<Operation> authentication, Map<String, String> publicValues,
+			Set<String> acceptedAddresses, List<RefusalRule> refusalRules) {
+		throw new UnsupportedOperationException();
 	}
 
 	public List<ConfigItem> config() {

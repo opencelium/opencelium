@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.xml.sax.SAXException;
 import org.xml.sax.SAXParseException;
 
@@ -49,13 +50,13 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * The JSON schema has the dialect 2020-12. Its root refers to the definition of the element {@code invoker}, and
  * {@code $defs} has the definition of each element that becomes a JSON object, by the name of the element. The
  * operation in the element {@code authentication}, an authentication step, has its own definition, because its name is
- * optional: {@code authenticationOperation}, the name of its parent and its name. The invoker model has 1 record for
- * each such definition, and the components of the record are the properties of its
- * definition: the JSON form and the JSON schema thus have the same names. There are 2 exceptions. The read-only
- * property {@code body} of a request and of a response is the sample body that the check makes from the fields, which
- * is not a part of the model. An authentication step and an operation share 1 record, but only an operation has a
- * pagination: the component {@code pagination} of the record has no property in the definition
- * {@code authenticationOperation}.
+ * optional: {@code authenticationOperation}, the name of its parent and its name. The response in the element
+ * {@code tooManyRequests}, a refusal rule, has its own definition too. The invoker model has 1 record for each such
+ * definition, and the components of the record are the properties of its definition: the JSON form and the JSON schema
+ * thus have the same names. There are 2 exceptions. The read-only property {@code body} of a request and of a response
+ * is the sample body that the check makes from the fields, which is not a part of the model. An authentication step and
+ * an operation share 1 record, but only an operation has a pagination: the component {@code pagination} of the record
+ * has no property in the definition {@code authenticationOperation}.
  * <p>
  * The element {@code pagination} is an optional child of an operation in the element {@code operations}. It has no
  * text and no child element. Its attribute {@code kind} is mandatory and has the fixed list of the paging kinds, its
@@ -71,13 +72,13 @@ class InvokerFormatFilesTest {
 
 	/**
 	 * The definitions of the elements that become a JSON object. The list elements ({@code config},
-	 * {@code authentication}, {@code operations}, {@code params}, {@code headers}, {@code responses}, {@code tags})
-	 * become arrays, and the elements with only a text become texts. An authentication step is an operation with its
-	 * own definition.
+	 * {@code authentication}, {@code tooManyRequests}, {@code operations}, {@code params}, {@code headers},
+	 * {@code responses}, {@code tags}) become arrays, and the elements with only a text become texts. An
+	 * authentication step is an operation with its own definition.
 	 */
 	private static final Set<String> OBJECT_ELEMENTS = Set.of("invoker", "item", "operation",
 			"authenticationOperation", "request", "param", "header", "body", "field", "items", "response", "errorIf",
-			"pagination");
+			"pagination", "tooManyRequestsResponse");
 
 	/** The definition of an authentication step, whose record is the record of an operation. */
 	private static final String AUTHENTICATION_STEP = "authenticationOperation";
@@ -91,6 +92,8 @@ class InvokerFormatFilesTest {
 	/** The attributes of a pagination: the paging kind, the page array, the 3 targets and the 3 other paths. */
 	private static final Set<String> PAGINATION_ATTRIBUTES = Set.of("kind", "items", "param", "header", "field", "next",
 			"total", "more");
+
+	private static final String REFUSAL_RULE = "tooManyRequestsResponse";
 
 	private static final String DEFINITION_REFERENCE = "#/$defs/";
 
@@ -319,6 +322,40 @@ class InvokerFormatFilesTest {
 						CREATE_TICKET_TAG + LINK_PAGINATION.replace(" items=\"body.$\"", ""))));
 	}
 
+	@ParameterizedTest
+	@ValueSource(ints = { 1, 10 })
+	void xsdFileAcceptsTheFileWhenItHas1To10RefusalRules(int rules) throws Exception {
+		Validator validator = validator(repositoryFile(XSD_FILE));
+		String withAText = withRefusalRules("<response status=\"200\" contains=\"THROTTLED\"/>".repeat(rules));
+		String withoutAText = withRefusalRules("<response status=\"503\"/>".repeat(rules));
+
+		assertDoesNotThrow(() -> validator.validate(new StreamSource(new StringReader(withAText))));
+		assertDoesNotThrow(() -> validator.validate(new StreamSource(new StringReader(withoutAText))));
+	}
+
+	/** The first file shows that only the number of the rules or the missing status makes the other file incorrect. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("incorrectRefusalRules")
+	void xsdFileRefusesTheFileWhenItHasNoOr11RefusalRulesOrARuleWithoutAStatus(String form, String rules)
+			throws Exception {
+		Validator validator = validator(repositoryFile(XSD_FILE));
+		String correct = withRefusalRules("<response status=\"503\"/>");
+		String incorrect = withRefusalRules(rules);
+		assertDoesNotThrow(() -> validator.validate(new StreamSource(new StringReader(correct))));
+
+		assertThrows(SAXParseException.class, () -> validator.validate(new StreamSource(new StringReader(incorrect))));
+	}
+
+	static Stream<Arguments> incorrectRefusalRules() {
+		return Stream.of(arguments("no rule", ""), arguments("11 rules", "<response status=\"503\"/>".repeat(11)),
+				arguments("a rule without a status", "<response contains=\"THROTTLED\"/>"));
+	}
+
+	private static String withRefusalRules(String rules) {
+		return EXAMPLE.replace("<operations test=\"getTicket\">",
+				"<tooManyRequests>" + rules + "</tooManyRequests><operations test=\"getTicket\">");
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("filesWithAnUnknownPart")
 	void xsdFileRefusesTheFileWhenItHasAnUnknownElementOrAttribute(String form, String file) throws Exception {
@@ -406,6 +443,30 @@ class InvokerFormatFilesTest {
 			assertEquals("string", properties.path(attribute).path("type").asText(), "the type of " + attribute);
 		}
 		assertFalse(pagination.path("additionalProperties").asBoolean(true), "a pagination permits other properties");
+	}
+
+	/** The permitted status codes and the length of the text are not in the schema. */
+	@Test
+	void jsonSchemaFileGivesTheRefusalRulesAsAnOptionalArrayOf1To10ObjectsWithAMandatoryStatus() throws IOException {
+		JsonNode definitions = JSON.readTree(repositoryFile(JSON_SCHEMA_FILE)).path("$defs");
+		JsonNode invoker = definitions.path("invoker");
+		JsonNode rules = invoker.path("properties").path("tooManyRequests");
+		JsonNode rule = definitions.path(REFUSAL_RULE);
+
+		assertEquals("array", rules.path("type").asText(), "the type of the refusal rules");
+		assertEquals(DEFINITION_REFERENCE + REFUSAL_RULE, rules.path("items").path("$ref").asText(), "the reference");
+		assertEquals(1, rules.path("minItems").asInt(), "the smallest number of refusal rules");
+		assertEquals(10, rules.path("maxItems").asInt(), "the largest number of refusal rules");
+		assertFalse(texts(invoker.path("required")).contains("tooManyRequests"), "the refusal rules are optional");
+		assertEquals("object", rule.path("type").asText(), "the type of a refusal rule");
+		assertEquals(Set.of("status", "contains"), namesOf(rule.path("properties").fieldNames()),
+				"the properties of a refusal rule");
+		assertEquals(Set.of("status"), texts(rule.path("required")), "the required fields of a refusal rule");
+		for (String property : Set.of("status", "contains")) {
+			assertEquals("string", rule.path("properties").path(property).path("type").asText(),
+					"the type of " + property);
+		}
+		assertFalse(rule.path("additionalProperties").asBoolean(true), "a refusal rule permits other properties");
 	}
 
 	/** {@code encode} has the fixed list {@code base64}; {@code lifetime} is a number of seconds or a step reference. */

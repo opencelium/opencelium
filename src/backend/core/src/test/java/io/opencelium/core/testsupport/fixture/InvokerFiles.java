@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Invoker files for the tests of the check: a complete file with 2 operations, the same file with an exact size, a
@@ -13,7 +14,8 @@ import java.util.UUID;
  * the format, a file with a given depth, a file with a document type definition and a file with a wrong end tag, and
  * the JSON form of each valid file. For the tests of the download, valid files that together have each part of the
  * invoker format that the rules of equal content name: the escaped characters, a step reference as a lifetime, a
- * pagination of each target, and default values in each form of the XML. For the tests of the connectors, a file with
+ * pagination of each target, and default values in each form of the XML. For the tests of the refusal rules, a file
+ * with 4 rules, and each other file with the rules of a test. For the tests of the connectors, a file with
  * public, protected and private items, required flags and a default value with escapes, the file of the connector
  * test with the URL of its operation as a parameter, the file of the connector test with computed items, the file of
  * the connector test with a sequence of computed items of a given length, the file of the connector test with 2
@@ -1058,6 +1060,53 @@ public final class InvokerFiles {
 
 	private static final String ROOT_END_TAG = "</invoker>";
 
+	/** 2 rules have 1 status code, and the last rule has characters that XML and JSON escape. */
+	private static final String REFUSAL_RULES = """
+			<invoker formatVersion="1">
+			  <name>Refusal Desk</name>
+			  <config>
+			    <item name="url" access="public" required="true"/>
+			  </config>
+			  <tooManyRequests>
+			    <response status="403" contains="rateLimitExceeded"/>
+			    <response status="503"/>
+			    <response status="200" contains="THROTTLED"/>
+			    <response status="403" contains="&quot;quota&quot; &lt; 1 &amp; closed"/>
+			  </tooManyRequests>
+			  <operations test="getStatus">
+			    <operation id="getStatus" name="Get the status">
+			      <request method="GET" url="{url}/status"/>
+			      <responses>
+			        <response status="200"/>
+			      </responses>
+			    </operation>
+			  </operations>
+			</invoker>
+			""";
+
+	private static final String REFUSAL_RULES_JSON_FORM = """
+			{
+			  "formatVersion": 1,
+			  "name": "Refusal Desk",
+			  "config": [ { "name": "url", "access": "public", "required": true } ],
+			  "tooManyRequests": [
+			    { "status": "403", "contains": "rateLimitExceeded" },
+			    { "status": "503" },
+			    { "status": "200", "contains": "THROTTLED" },
+			    { "status": "403", "contains": "\\"quota\\" < 1 & closed" }
+			  ],
+			  "test": "getStatus",
+			  "operations": [
+			    {
+			      "id": "getStatus",
+			      "name": "Get the status",
+			      "request": { "method": "GET", "url": "{url}/status" },
+			      "responses": [ { "status": "200" } ]
+			    }
+			  ]
+			}
+			""";
+
 	private InvokerFiles() {
 	}
 
@@ -1257,6 +1306,21 @@ public final class InvokerFiles {
 	/** A complete invoker file with 2 operations, safe and well-formed: the example file. */
 	public static String example() {
 		return EXAMPLE;
+	}
+
+	public static String refusalRules() {
+		return REFUSAL_RULES;
+	}
+
+	public static String refusalRulesJsonForm() {
+		return REFUSAL_RULES_JSON_FORM;
+	}
+
+	/** Each rule has a line of its own. */
+	public static String withRefusalRules(String file, String... rules) {
+		String element = Arrays.stream(rules)
+			.collect(Collectors.joining("\n    ", "  <tooManyRequests>\n    ", "\n  </tooManyRequests>\n"));
+		return file.replace("  <operations", element + "  <operations");
 	}
 
 	/** The JSON form of {@link #example()}, with the sample body of each request and each response with a body. */

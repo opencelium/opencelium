@@ -20,6 +20,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import io.opencelium.common.invoker.RefusalRule;
 import io.opencelium.common.workflow.OnError;
 import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.ocel.MissingReason;
@@ -58,8 +59,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * No log line, no result and no exception of a node shows a value: not the value of a public item, of a protected item or
- * of a step item, not a fixed text of the node, not a value of the run, not a secret global variable, and not a part of a
- * response. This is true for a success and for each kind of failure.
+ * of a step item, not a fixed text of the node, not a value of the run, not a secret global variable, not the text of a
+ * refusal rule, and not a part of a response. This is true for a success and for each kind of failure.
  * <p>
  * Each logger writes each level here. Apache HttpClient writes each header and each byte of a request to its loggers
  * below {@code org.apache.hc.client5.http} at the levels below INFO. The configuration of both applications keeps those
@@ -128,6 +129,12 @@ class NodeLogTest {
 		for (String form : FORMS_OF_RETRY_AFTER) {
 			assertFalse(examined.contains(form), form + " in a log line");
 		}
+	}
+
+	@Test
+	void theLogHasNoTextOfARefusalRuleWhenTheRuleAppliesToANodeAndToItsAuthenticationStep(@TempDir Path backend)
+			throws Exception {
+		assertNoValueInTheLogOf(RefusalRuleRuns.class, backend);
 	}
 
 	/**
@@ -225,6 +232,16 @@ class NodeLogTest {
 		@Override
 		public List<String> apply(String seconds) {
 			return ExternalSystem.linesOf(seconds, SecretNodes::executeWithARefusal);
+		}
+
+	}
+
+	/** It is public, because the test makes it by its name. */
+	public static final class RefusalRuleRuns implements Function<String, List<String>> {
+
+		@Override
+		public List<String> apply(String secret) {
+			return ExternalSystem.linesOf(secret, SecretNodes::executeWithARefusalRule);
 		}
 
 	}
@@ -465,6 +482,22 @@ class NodeLogTest {
 						node("getPrivate_1", getWithEachItem("{url}/private"),
 								anotherConnector().withSteps(login("{url}" + path)).build()));
 			}
+		}
+
+		/** The secret is the text of the rules, and each response has it. */
+		void executeWithARefusalRule() {
+			RefusalRule[] rules = { new RefusalRule("200", secret), new RefusalRule("404", secret) };
+			String password = "Password-" + UUID.randomUUID();
+
+			assertCodes("a refused node with the status code 200", List.of(NodeErrorCode.ERROR_CONDITION),
+					result(operationOf("{url}/private"), anotherConnector().withRefusalRules(rules), password));
+			assertCodes("a refused node with the status code 404", List.of(NodeErrorCode.STATUS_CODE),
+					result(operationOf("{url}/missing"), anotherConnector().withRefusalRules(rules), password));
+			assertCodes("a refused authentication step with the status code 200", List.of(NodeErrorCode.ERROR_CONDITION),
+					result(getWithEachItem("{url}/private"), anotherConnector().withRefusalRules(rules), password));
+			assertCodes("a refused authentication step with the status code 404", List.of(NodeErrorCode.STATUS_CODE),
+					result(getWithEachItem("{url}/private"),
+							anotherConnector().withSteps(login("{url}/missing")).withRefusalRules(rules), password));
 		}
 
 		/** The seconds of the header are the secret of this run, so the connector has another value. */

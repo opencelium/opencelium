@@ -30,13 +30,16 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.common.invoker.RefusalRule;
 import io.opencelium.execution.authentication.RunKeptValues;
 import io.opencelium.execution.authentication.RunStop;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.request.ProxyAddress;
 import io.opencelium.execution.request.RequestProxy;
+import io.opencelium.execution.request.TooManyRequests;
 import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
 import io.opencelium.execution.testsupport.fake.FakeRunValues;
+import io.opencelium.execution.testsupport.fake.FakeTurn;
 import io.opencelium.execution.testsupport.fake.FakeWait;
 import io.opencelium.execution.testsupport.fake.MovedClock;
 import io.opencelium.execution.testsupport.fake.TestProxy;
@@ -55,6 +58,7 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.sendWithRepeats;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.sendWithTurns;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.withRetry;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.withSecretVariable;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.withTimeLimit;
@@ -78,6 +82,8 @@ class NodeRepeatTest {
 	private static final String CREATE = "POST /objects?type=server";
 
 	private static final String REQUEST_ID = "{#global.requestId}";
+
+	private static final RefusalRule THROTTLED = new RefusalRule("200", "THROTTLED");
 
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
 
@@ -672,6 +678,109 @@ class NodeRepeatTest {
 		assertFalse(failed.message().contains("too many requests"), "the message " + failed.message());
 		assertInstanceOf(NodeResult.Done.class, ofTheOperationNode);
 		assertEquals(1, ofTheOperationNode.repeats());
+	}
+
+	/// Without a rule, 200 is a success, and 403 and 409 have no repeat.
+	@ParameterizedTest(name = "{0}, the node names an operation: {1}")
+	@CsvSource({ "200, true", "200, false", "403, true", "409, false" })
+	void sendRepeatsTheRequestOfAnOperationNodeWhenARefusalRuleAppliesToTheResponse(int statusCode,
+			boolean namesAnOperation) {
+		answerInOrder("/objects", json(statusCode, "{ \"state\": \"THROTTLED\" }"), created());
+		NodeConnectorFixture connector = aConnector().withRefusalRules(THROTTLED, new RefusalRule("403", "THROTTLED"),
+				new RefusalRule("409", null));
+
+		NodeResult result = execute(
+				withRetry(createCI(namesAnOperation ? connector : connector.withoutOperation()), 2, 5));
+
+		assertEquals(201, assertInstanceOf(NodeResult.Done.class, result).response().statusCode());
+		assertEquals(1, result.repeats());
+		assertEquals(List.of(LOGIN, CREATE, CREATE), requestsAtTheExternalSystem());
+		assertEquals(seconds(5), wait.lengths());
+	}
+
+	@Test
+	void sendGivesDoneWithoutASecondRequestWhenA200DoesNotHaveTheTextOfTheRefusalRule() {
+		answerInOrder("/objects", json(200, "{ \"id\": 4711 }"), created());
+
+		NodeResult result = execute(withRetry(createCI(aConnector().withRefusalRules(THROTTLED)), 3, 5));
+
+		assertEquals("{ \"id\": 4711 }", assertInstanceOf(NodeResult.Done.class, result).response().body());
+		assertEquals(0, result.repeats());
+		assertEquals(List.of(LOGIN, CREATE), requestsAtTheExternalSystem());
+	}
+
+	@Test
+	void sendSendsNoSecondRequestWhenA403DoesNotHaveTheTextOfTheRefusalRule() {
+		answerInOrder("/objects", json(403, "{ \"error\": \"no permission\" }"), created());
+		NodeConnectorFixture connector = aConnector().withRefusalRules(new RefusalRule("403", "rateLimitExceeded"));
+
+		NodeResult result = execute(withRetry(createCI(connector), 3, 5));
+
+		assertFailedWithoutARepeat(NodeErrorCode.STATUS_CODE, result);
+		String message = assertInstanceOf(NodeResult.FailedRequest.class, result).message();
+		assertFalse(message.contains("too many requests"), "the message " + message);
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "200, ERROR_CONDITION", "403, STATUS_CODE" })
+	void sendTellsOfTooManyRequestsAndHidesTheTextOfTheRuleWhenTheRefusedNodeHasNoRetry(int statusCode,
+			NodeErrorCode code) {
+		String text = "Text-" + UUID.randomUUID();
+		answerInOrder("/objects", json(statusCode, "{ \"state\": \"" + text + "\" }"), created());
+
+		NodeResult result = execute(createCI(
+				aConnector().withRefusalRules(new RefusalRule("200", text), new RefusalRule("403", text))));
+
+		assertFailedWithoutARepeat(code, result);
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
+		assertEquals(statusCode, failed.statusCode());
+		assertTrue(failed.message().contains(ALIAS), "the node in " + failed.message());
+		assertTellsOfTooManyRequests(failed);
+		assertFalse(failed.message().contains(text), "the text of the rule in " + failed.message());
+		assertFalse(failed.toString().contains(text), "the text of the rule in " + failed);
+	}
+
+	@Test
+	void sendSendsTheAuthenticationStepAgainWhenARefusalRuleFindsItsTextInA200() {
+		answerInOrder("/login", json(200, "{ \"state\": \"THROTTLED\" }"), aToken());
+		answerInOrder("/objects", created());
+
+		NodeResult result = execute(withRetry(createCI(aConnector().withRefusalRules(THROTTLED)), 2, 5));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(1, result.repeats());
+		assertEquals(List.of(LOGIN, LOGIN, CREATE), requestsAtTheExternalSystem());
+		assertEquals(seconds(5), wait.lengths());
+	}
+
+	@Test
+	void sendTellsOfTooManyRequestsAndHidesTheTextOfTheRuleWhenTheAuthenticationStepIsRefusedByTheRule() {
+		String text = "Text-" + UUID.randomUUID();
+		answerInOrder("/login", json(200, "{ \"state\": \"" + text + "\" }"), aToken());
+
+		NodeResult result = execute(createCI(aConnector().withRefusalRules(new RefusalRule("200", text))));
+
+		assertFailedWithoutARepeat(NodeErrorCode.ERROR_CONDITION, result);
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
+		assertAll(() -> assertEquals("login", failed.step()), () -> assertEquals(200, failed.statusCode()),
+				() -> assertTellsOfTooManyRequests(failed),
+				() -> assertFalse(failed.message().contains(text), "the text of the rule in " + failed.message()));
+	}
+
+	/// The turn starts the wait of the connector with the refusal.
+	@ParameterizedTest
+	@ValueSource(strings = { "/login", "/objects" })
+	void sendGivesTheRefusalToTheTurnWhenARefusalRuleFindsItsTextInA200(String refusedPath) {
+		answerInOrder("/objects", created());
+		answerInOrder(refusedPath, json(200, "{ \"state\": \"THROTTLED\" }"));
+		RunStop stop = new RunStop();
+		FakeTurn turn = new FakeTurn(stop);
+
+		NodeResult result = sendWithTurns(action, createCI(aConnector().withRefusalRules(THROTTLED)), values, secrets,
+				stop, wait, turn);
+
+		assertInstanceOf(NodeResult.FailedRequest.class, result);
+		assertEquals(List.of(new TooManyRequests(null)), turn.refusals());
 	}
 
 	private static void assertTellsOfTooManyRequests(NodeResult.FailedRequest failed) {

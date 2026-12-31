@@ -91,8 +91,9 @@ final class InvokerFormatFiles {
 		if (element.isList()) {
 			xsd.append("    <xs:sequence>\n");
 			Child child = element.children().get(0);
+			String max = child.max() == InvokerFormat.UNBOUNDED ? "unbounded" : String.valueOf(child.max());
 			childElement(xsd, format, element, child, "      ",
-					" minOccurs=\"" + child.min() + "\" maxOccurs=\"unbounded\"");
+					" minOccurs=\"" + child.min() + "\" maxOccurs=\"" + max + "\"");
 			xsd.append("    </xs:sequence>\n");
 		}
 		else if (repeats || element.text() != InvokerFormat.TextKind.NONE) {
@@ -179,10 +180,11 @@ final class InvokerFormatFiles {
 
 	/**
 	 * Each element that becomes a JSON object has a definition in {@code $defs}, by its definition name. A list
-	 * element becomes an array, with at least 1 element when the list element needs at least 1 child. An element with
-	 * only a text becomes a text, and the element {@code body} becomes the property {@code schema}. Directly after it,
-	 * the read-only property {@code body} holds the sample body that the check makes from the fields: a client reads it
-	 * and never sends it, and the invoker model has no component for it.
+	 * element becomes an array, with at least 1 element when the list element needs at least 1 child, and with the
+	 * largest number of elements when the list element has one. An element with only a text becomes a text, and the
+	 * element {@code body} becomes the property {@code schema}. Directly after it, the read-only property {@code body}
+	 * holds the sample body that the check makes from the fields: a client reads it and never sends it, and the invoker
+	 * model has no component for it.
 	 *
 	 * @param format the description of the format
 	 * @return the text of the JSON schema of the JSON form, in the dialect 2020-12
@@ -279,6 +281,9 @@ final class InvokerFormatFiles {
 			reference.set("items", item.isTextOnly() ? textSchema(item) : referenceTo(format, item));
 			if (listChild.min() > 0) {
 				reference.put("minItems", listChild.min());
+			}
+			if (listChild.max() != InvokerFormat.UNBOUNDED) {
+				reference.put("maxItems", listChild.max());
 			}
 		}
 		else if (child.max() > 1) {

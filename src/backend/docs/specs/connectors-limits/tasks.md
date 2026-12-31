@@ -27,4 +27,4 @@ When a task is done, its PR replaces the task with its done stub.
   5. Step 1 gives `invalid-refusal-rule`. The run sends request 1 again after 5 seconds and shows `done`.
 - **Size:** approximately 350 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work

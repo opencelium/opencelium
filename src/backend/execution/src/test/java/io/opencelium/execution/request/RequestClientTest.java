@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -29,6 +30,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.invoker.ErrorCondition;
+import io.opencelium.common.invoker.RefusalRule;
 import io.opencelium.common.invoker.Response;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.InvokerPath;
@@ -313,6 +315,177 @@ class RequestClientTest {
 		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH))
 			.willReturn(retryAfter == null ? response : response.withHeader("Retry-After", retryAfter)));
 		return client.send(get(STATUS_PATH), LIMITS);
+	}
+
+	/** Without the rule, the second body gives the token, and the first one gives the reason {@code NO_VALUE}. */
+	@ParameterizedTest
+	@ValueSource(strings = { "{\"state\": \"THROTTLED\"}", "{\"state\": \"THROTTLED\", \"access_token\": \"T-1\"}" })
+	void sendGivesErrorConditionAndARefusalAndNoValueWhenARefusalRuleFindsItsTextInA200(String body) {
+		answerJson(200, body);
+		InvokerPath token = InvokerPath.parse("body.$.access_token");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), Optional.empty(), List.of(token),
+				List.of(), List.of(new RefusalRule("200", "THROTTLED")));
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.ERROR_CONDITION, 200, Map.of(),
+				new TooManyRequests(null)), outcome);
+	}
+
+	@Test
+	void sendGivesTheValueAndNoRefusalWhenARefusalRuleDoesNotFindItsTextInA200() {
+		answerJson(200, "{\"access_token\": \"T-1\"}");
+		InvokerPath token = InvokerPath.parse("body.$.access_token");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), Optional.empty(), List.of(token),
+				List.of(), List.of(new RefusalRule("200", "THROTTLED")));
+
+		assertEquals(new RequestOutcome(null, 200, Map.of(token, "T-1")), outcome);
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@MethodSource("responsesToTheRefusalRules")
+	void sendGivesARefusalOnlyWhenTheStatusCodeIs429OrARefusalRuleApplies(int statusCode, String body,
+			boolean refused) {
+		answerText(statusCode, body);
+
+		RequestOutcome outcome = sendWith(new RefusalRule("403", "rateLimitExceeded"), new RefusalRule("403", "quota"),
+				new RefusalRule("503", null), new RefusalRule("200", "THROTTLED"));
+
+		assertEquals(refused ? new TooManyRequests(null) : null, outcome.refusal());
+		assertEquals(statusCode, outcome.statusCode());
+	}
+
+	static Stream<Arguments> responsesToTheRefusalRules() {
+		return Stream.of(arguments(403, "reason: rateLimitExceeded, wait", true),
+				arguments(403, "The quota is empty.", true), arguments(403, "No permission.", false),
+				arguments(403, "", false), arguments(403, "THROTTLED", false), arguments(503, "", true),
+				arguments(503, "In maintenance.", true), arguments(500, "rateLimitExceeded", false),
+				arguments(200, "THROTTLED", true), arguments(200, "throttled", false),
+				arguments(200, "rateLimitExceeded", false), arguments(201, "THROTTLED", false),
+				arguments(429, "Slow down.", true));
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 403, 503 })
+	void sendGivesStatusCodeWhenARefusalRuleAppliesToAnError(int statusCode) {
+		answerText(statusCode, "THROTTLED");
+
+		RequestOutcome outcome = sendWith(new RefusalRule("403", "THROTTLED"), new RefusalRule("503", null));
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode, Map.of(),
+				new TooManyRequests(null)), outcome);
+	}
+
+	@Test
+	void sendGivesARefusalWhenAnErrorConditionAppliesToTheSameResponse() {
+		answerJson(200, "{\"error\": \"THROTTLED\"}");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, ERROR_EXISTS, Optional.empty(), List.of(),
+				List.of(), List.of(new RefusalRule("200", "THROTTLED")));
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.ERROR_CONDITION, 200, Map.of(),
+				new TooManyRequests(null)), outcome);
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 200, 403 })
+	void sendGivesARefusalWithTheTimeOfRetryAfterWhenARefusalRuleApplies(int statusCode) {
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH))
+			.willReturn(aResponse().withStatus(statusCode).withHeader("Retry-After", "3").withBody("THROTTLED")));
+
+		RequestOutcome outcome = sendWith(new RefusalRule("200", "THROTTLED"), new RefusalRule("403", "THROTTLED"));
+
+		assertEquals(new TooManyRequests(new RetryAfter.Delay(Duration.ofSeconds(3))), outcome.refusal());
+	}
+
+	@Test
+	void sendGivesARefusalWithTheTimeOfRetryAfterWhenAnErrorHasItAndNoRefusalRuleApplies() {
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH))
+			.willReturn(aResponse().withStatus(500).withHeader("Retry-After", "3").withBody("busy")));
+
+		RequestOutcome outcome = sendWith(new RefusalRule("500", "THROTTLED"), new RefusalRule("503", null));
+
+		assertEquals(new TooManyRequests(new RetryAfter.Delay(Duration.ofSeconds(3))), outcome.refusal());
+	}
+
+	/** The text has an umlaut, so the rule applies only when the client decodes the body as for an error condition. */
+	@ParameterizedTest(name = "{0}: {1}")
+	@MethodSource("statusCodesAndCharsets")
+	void sendGivesARefusalWhenTheBodyDecodedWithItsCharsetHasTheTextOfTheRefusalRule(int statusCode, String contentType,
+			Charset charset) {
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(statusCode)
+			.withHeader("Content-Type", contentType)
+			.withBody("Zu viele Anfragen für dieses Konto.".getBytes(charset))));
+
+		RequestOutcome outcome = sendWith(new RefusalRule("200", "für dieses Konto"),
+				new RefusalRule("403", "für dieses Konto"));
+
+		assertEquals(new TooManyRequests(null), outcome.refusal());
+	}
+
+	static Stream<Arguments> statusCodesAndCharsets() {
+		return Stream.of(200, 403)
+			.flatMap(statusCode -> charsets()
+				.map(charset -> arguments(statusCode, charset.get()[0], charset.get()[1])));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("errorsWithoutAFullBody")
+	void sendGivesStatusCodeAndNoRefusalWhenARefusalRuleReadsABodyThatDoesNotComeInFull(String description,
+			ResponseDefinitionBuilder response) {
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH)).willReturn(response));
+
+		RequestOutcome outcome = assertTimeout(Duration.ofSeconds(5),
+				() -> client.send(get(STATUS_PATH), new RequestLimits(Duration.ofSeconds(2), true, 1024), List.of(),
+						Optional.empty(), List.of(), List.of(), List.of(new RefusalRule("403", "THROTTLED"))));
+
+		assertEquals(RequestOutcome.Reason.STATUS_CODE, outcome.reason());
+		assertEquals(403, outcome.statusCode());
+		assertNull(outcome.refusal(), "the refusal");
+	}
+
+	static Stream<Arguments> errorsWithoutAFullBody() {
+		return Stream.of(
+				arguments("larger than the size limit", aResponse().withStatus(403).withBody("x".repeat(1025))),
+				arguments("slower than the time limit",
+						aResponse().withStatus(403).withBody("x".repeat(100)).withChunkedDribbleDelay(100, 10_000)));
+	}
+
+	@Test
+	void sendGivesARefusalWhenARefusalRuleAppliesToAResponseThroughAProxyWithCredentials() {
+		answerText(403, "rateLimitExceeded");
+
+		try (TestProxy proxy = new TestProxy()) {
+			RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(),
+					Optional.of(new RequestProxy(new ProxyAddress("127.0.0.1", proxy.port()), "oc-proxy",
+							("Proxy-" + UUID.randomUUID()).getBytes(StandardCharsets.UTF_8), List.of())),
+					List.of(), List.of(), List.of(new RefusalRule("403", "rateLimitExceeded")));
+
+			assertEquals(new TooManyRequests(null), outcome.refusal());
+			assertEquals(1, proxy.requests().size(), "the requests to the proxy");
+		}
+	}
+
+	/** A log line can show the outcome. */
+	@Test
+	void sendGivesAnOutcomeWhoseTextDoesNotShowTheTextOfTheRefusalRuleWhenTheRuleApplies() {
+		String text = "Text-" + UUID.randomUUID();
+		answerText(200, text);
+
+		RequestOutcome outcome = sendWith(new RefusalRule("200", text));
+
+		assertNotNull(outcome.refusal(), "the refusal");
+		assertFalse(outcome.toString().contains(text), "the text of the rule in " + outcome);
+		assertFalse(outcome.refusal().toString().contains(text), "the text of the rule in " + outcome.refusal());
+	}
+
+	private RequestOutcome sendWith(RefusalRule... rules) {
+		return client.send(get(STATUS_PATH), LIMITS, List.of(), Optional.empty(), List.of(), List.of(), List.of(rules));
+	}
+
+	private static void answerText(int statusCode, String body) {
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH)).willReturn(
+				aResponse().withStatus(statusCode).withHeader("Content-Type", "text/plain").withBody(body)));
 	}
 
 	@Test

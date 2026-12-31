@@ -275,7 +275,7 @@ class InvokerFormatCoverageTest {
 	/** An element that only holds a list of 1 kind of child, for example the config. */
 	private static boolean isList(Element element) {
 		return element.text() == TextKind.NONE && element.children().size() == 1
-				&& element.children().get(0).max() == Integer.MAX_VALUE;
+				&& element.children().get(0).max() > 1;
 	}
 
 	/** An element with a text, no attribute and no child element, for example the name. */

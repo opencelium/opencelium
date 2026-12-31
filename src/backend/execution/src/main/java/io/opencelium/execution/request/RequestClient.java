@@ -66,6 +66,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import io.opencelium.common.invoker.RefusalRule;
 import io.opencelium.common.invoker.Response;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.InvokerPath;
@@ -168,6 +169,12 @@ public final class RequestClient implements AutoCloseable {
 		return executeWith(proxy, request, limits, readerOf(limits, responses, valuePaths, optionalPaths));
 	}
 
+	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
+			Optional<RequestProxy> proxy, List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths,
+			List<RefusalRule> refusalRules) {
+		throw new UnsupportedOperationException();
+	}
+
 	/** Examines no error condition of an operation: the caller must do it. */
 	public FullOutcome sendForFullResponse(PreparedRequest request, RequestLimits limits,
 			Optional<RequestProxy> proxy) {
@@ -176,6 +183,11 @@ public final class RequestClient implements AutoCloseable {
 						proxyGotCredentials));
 		return proxy.isPresent() ? executeWith(proxy.get(), request, limits, reader)
 				: execute(request, limits, null, reader);
+	}
+
+	public FullOutcome sendForFullResponse(PreparedRequest request, RequestLimits limits, Optional<RequestProxy> proxy,
+			List<RefusalRule> refusalRules) {
+		throw new UnsupportedOperationException();
 	}
 
 	private ResponseReader<RequestOutcome> readerOf(RequestLimits limits, List<Response> responses,

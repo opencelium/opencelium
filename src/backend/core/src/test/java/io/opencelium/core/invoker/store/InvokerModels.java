@@ -12,6 +12,7 @@ import io.opencelium.common.invoker.Items;
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Pagination;
 import io.opencelium.common.invoker.Parameter;
+import io.opencelium.common.invoker.RefusalRule;
 import io.opencelium.common.invoker.Request;
 import io.opencelium.core.invoker.check.InvokerCheckRun;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
@@ -36,12 +37,12 @@ final class InvokerModels {
 	}
 
 	/**
-	 * The model of {@link InvokerFiles#eachPart(String)} with 2 more parts in its first operation: a pagination with
-	 * each attribute of the element {@code pagination}, and in the parameter {@code ids} an element {@code items} with
-	 * the attribute {@code nullable} and its own element {@code items}. The file with each part has no pagination and
-	 * no element {@code items} in an element {@code items}, and the example file of the paging gives only some
-	 * attributes of its pagination. The model is not a valid invoker, and the storage mapping does not examine a
-	 * model.
+	 * The model of {@link InvokerFiles#eachPart(String)} with 2 refusal rules, and with 2 more parts in its first
+	 * operation: a pagination with each attribute of the element {@code pagination}, and in the parameter {@code ids} an
+	 * element {@code items} with the attribute {@code nullable} and its own element {@code items}. The file with each
+	 * part has no refusal rule, no pagination and no element {@code items} in an element {@code items}, and the example
+	 * file of the paging gives only some attributes of its pagination. The model is not a valid invoker, and the storage
+	 * mapping does not examine a model.
 	 *
 	 * @return a model with each element and each attribute of the format at least once
 	 */
@@ -57,7 +58,8 @@ final class InvokerModels {
 		operations.set(0, new Operation(first.id(), first.name(), first.description(), changed, pagination,
 				first.responses()));
 		return new Invoker(invoker.formatVersion(), invoker.name(), invoker.description(), invoker.hint(),
-				invoker.license(), invoker.tags(), invoker.config(), invoker.authentication(), invoker.test(),
+				invoker.license(), invoker.tags(), invoker.config(), invoker.authentication(),
+				List.of(new RefusalRule("403", "rateLimitExceeded"), new RefusalRule("503", null)), invoker.test(),
 				operations);
 	}
 

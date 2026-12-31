@@ -49,7 +49,8 @@ class InvokerStorageMappingTest {
 		return Stream.of(arguments("the example file", InvokerFiles.example()),
 				arguments("the file with each part", InvokerFiles.eachPart("")),
 				arguments("the example file of the authentication", InvokerFiles.authenticationExample()),
-				arguments("the example file of the paging", InvokerFiles.paginationExample()));
+				arguments("the example file of the paging", InvokerFiles.paginationExample()),
+				arguments("the file with refusal rules", InvokerFiles.refusalRules()));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -176,6 +177,24 @@ class InvokerStorageMappingTest {
 		collectOtherValues("", document, others);
 		assertThat(others).as("the values that are not a text, a whole number, a flag, a list or a document")
 			.isEmpty();
+	}
+
+	/** Core stored such a document before the format had refusal rules. */
+	@Test
+	void toInvokerGivesNoRefusalRulesWhenTheDocumentHasNoneOfThem() {
+		Document stored = InvokerModels
+			.throughBson(InvokerStorageMapping.toDocument(InvokerModels.of(InvokerFiles.refusalRules())));
+		assertThat(stored.getList("tooManyRequests", Document.class)).as("the stored refusal rules")
+			.containsExactly(new Document("status", "403").append("contains", "rateLimitExceeded"),
+					new Document("status", "503"),
+					new Document("status", "200").append("contains", "THROTTLED"),
+					new Document("status", "403").append("contains", "\"quota\" < 1 & closed"));
+
+		stored.remove("tooManyRequests");
+		Invoker read = InvokerStorageMapping.toInvoker(stored);
+
+		assertThat(read.tooManyRequests()).as("the refusal rules").isNull();
+		assertThat(read.name()).isEqualTo("Refusal Desk");
 	}
 
 	/** The model of the document of the model, as the database gives the document back. */
