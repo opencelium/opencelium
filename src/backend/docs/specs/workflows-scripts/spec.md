@@ -148,7 +148,7 @@ Each other rule for a reference of the workflows spec applies. Only a script nod
 
 **Accepted risks.**
 
-- Core does not find a credential that an OpenCelium user types into `code` or into an input. Each OpenCelium user with `view` on the workflow can read it. A reference to the result of a script node can also put it into the 3 headers of error 5.
+- At a save, core does not find a credential that an OpenCelium user types into `code` or into an input. Each OpenCelium user with `view` on the workflow can read it. A reference to the result of a script node can also put it into the 3 headers of error 5.
 - No setting turns the scripts off. In the self-host mode, QuickJS runs in the process of core and of the engine. If it has a vulnerability, an admin must install an update or stop OpenCelium.
 - 2 script engines can accept different JavaScript and give a different message. Thus a self-host installation can refuse a script that the cloud mode accepts.
 

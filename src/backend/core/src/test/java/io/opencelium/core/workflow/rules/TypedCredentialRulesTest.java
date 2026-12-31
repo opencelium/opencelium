@@ -6,11 +6,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -19,6 +22,7 @@ import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 class TypedCredentialRulesTest {
 
@@ -91,19 +95,109 @@ class TypedCredentialRulesTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "\"\"", "null", "true", "false", "{}", "[]", "\"{#global.apiKey}\"",
-			"\"Bearer {#global.apiKey}\"", "{ \"$oc_expr\": \"{#global.apiKey} orElse 'none'\" }",
-			"{ \"$oc_expr\": \"'abc'\" }", "[ \"abc\" ]" })
-	void warningsOfGivesNoWarningWhenTheValueIsEmptyHasAReferenceOrIsNoTextAndNoNumber(String value) {
-		assertThat(warningsIn(withBody("apiKey", value))).isEmpty();
+	@CsvSource(delimiter = ';', quoteCharacter = '`', value = {
+			"{ \"body\": { \"credentials\": { \"user\": \"anna\", \"value\": \"abc\" } } }; body/credentials",
+			"{ \"body\": { \"tokens\": [ \"abc\", \"def\" ] } }; body/tokens",
+			"{ \"body\": { \"tokens\": [ \"{#global.apiKey}\", 5 ] } }; body/tokens",
+			"{ \"body\": { \"credentials\": [ { \"type\": \"password\", \"value\": \"abc\" } ] } }; body/credentials",
+			"{ \"body\": { \"credentials\": { \"list\": [ { \"value\": \"abc\" } ] } } }; body/credentials",
+			"{ \"body\": [ { \"tokens\": [ \"abc\", \"def\" ] } ] }; body/0/tokens",
+			"{ \"header\": { \"X-Api-Key\": [ \"abc\", \"def\" ] } }; header/X-Api-Key",
+			"{ \"query\": { \"token\": { \"value\": \"abc\" } } }; query/token" })
+	void warningsOfNamesTheFieldOnceWhenAnObjectOrAListBelowItsNameHoldsATypedValue(String request, String path) {
+		assertThat(warningsIn(withRequest(request)))
+			.containsExactly(tuple("request_1", "/draft/nodes/request_1/request/" + path, CODE));
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "{token}", "Bearer {token}" })
+	@CsvSource(delimiter = ';', quoteCharacter = '`', value = {
+			"{ \"password\": \"abc\" }; credentials/password",
+			"[ { \"password\": \"abc\" } ]; credentials/0/password",
+			"{ \"login\": { \"token\": [ \"abc\" ] } }; credentials/login/token",
+			"{ \"user\": \"anna\", \"password\": \"{#global.apiKey}\" }; credentials" })
+	void warningsOfNamesOnlyTheNearestNameWhenATypedValueIsBelowTheNameOfACredential(String value, String path) {
+		assertThat(warningsIn(withBody("credentials", value)))
+			.containsExactly(tuple("request_1", BODY_PATH + path, CODE));
+	}
+
+	@Test
+	void warningsOfNamesThe2FieldsWhenEachNameHasATypedValueOfItsOwn() {
+		assertThat(warningsIn(withBody("credentials", "{ \"user\": \"anna\", \"password\": \"abc\" }")))
+			.containsExactlyInAnyOrder(tuple("request_1", BODY_PATH + "credentials", CODE),
+					tuple("request_1", BODY_PATH + "credentials/password", CODE));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "\"\"", "null", "true", "false", "{}", "[]", "\"{#global.apiKey}\"",
+			"\"Bearer {#global.apiKey}\"", "{ \"$oc_expr\": \"{#global.apiKey} orElse 'none'\" }",
+			"{ \"$oc_expr\": \"'abc'\" }", "{ \"value\": \"{#global.apiKey}\" }", "[ \"{#global.apiKey}\" ]",
+			"{ \"value\": null, \"list\": [ true, false, \"\", {} ] }", "[ { \"$oc_expr\": \"'abc'\" } ]",
+			"{ \"value\": { \"$oc_expr\": \"'abc'\" } }", "{ \"$oc_script\": { \"code\": \"return 'abc';\" } }",
+			"{ \"$oc_script\": { \"code\": \"return phone;\", \"inputs\": { \"phone\": \"abc\" } } }",
+			"[ { \"$oc_script\": { \"code\": \"return phone;\", \"inputs\": { \"phone\": \"abc\" } } } ]" })
+	void warningsOfGivesNoWarningWhenTheValueHoldsNoTypedValue(String value) {
+		assertThat(warningsIn(withBody("apiKey", value))).isEmpty();
+	}
+
+	@ParameterizedTest(name = "{0}: {2}")
+	@MethodSource("scriptsWithATypedInput")
+	void warningsOfNamesTheInputWhenAnInputOfAScriptIsTyped(String alias, String node, String path) {
+		assertThat(warningsIn(WorkflowFixture.withNode(alias, node)))
+			.containsExactly(tuple(alias, "/draft/nodes/" + alias + path, CODE));
+	}
+
+	static Stream<Arguments> scriptsWithATypedInput() {
+		String script = "{ \"$oc_script\": { \"code\": \"return 5;\", \"inputs\": { \"apiKey\": \"abc\" } } }";
+		String input = "/$oc_script/inputs/apiKey";
+		return Stream.of(arguments("script_1", scriptNode("{ \"apiKey\": \"abc\" }"), "/inputs/apiKey"),
+				arguments("script_1", scriptNode("{ \"tokens\": [ \"abc\", \"def\" ] }"), "/inputs/tokens"),
+				arguments("script_1", scriptNode("{ \"login\": { \"user\": \"anna\", \"password\": \"abc\" } }"),
+						"/inputs/login/password"),
+				arguments("request_1", requestNode("{ \"body\": " + script + " }"), "/request/body" + input),
+				arguments("request_1", requestNode("{ \"body\": { \"phones\": [ " + script + " ] } }"),
+						"/request/body/phones/0" + input),
+				arguments("request_1", requestNode("{ \"header\": { \"X-Phone\": " + script + " } }"),
+						"/request/header/X-Phone" + input),
+				arguments("request_1", requestNode("{ \"query\": { \"phone\": " + script + " } }"),
+						"/request/query/phone" + input),
+				arguments("request_1", "{ \"type\": \"request\", \"method\": \"POST\", \"url\": \"" + URL
+						+ "/:phone\", \"request\": { \"path\": { \"phone\": " + script + " } } }",
+						"/request/path/phone" + input),
+				arguments("request_1", "{ \"type\": \"request\", \"method\": \"GET\", \"url\": " + script + " }",
+						"/url" + input),
+				arguments("if_1", "{ \"type\": \"if\", \"condition\": " + script + " }", "/condition" + input),
+				arguments("loop_1", "{ \"type\": \"loop\", \"items\": " + script + " }", "/items" + input),
+				arguments("request_1", requestNode("{ \"body\": { \"token\": " + script + " } }"),
+						"/request/body/token" + input));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{}", "{ \"phone\": \"abc\" }", "{ \"apiKey\": \"\" }",
+			"{ \"apiKey\": \"{#webhook.body.$.key}\" }", "{ \"tokens\": [ \"{#webhook.body.$.key}\" ] }",
+			"{ \"apiKey\": { \"$oc_expr\": \"'abc'\" } }" })
+	void warningsOfGivesNoWarningWhenNoInputOfAScriptIsATypedCredential(String inputs) {
+		assertThat(warningsIn(WorkflowFixture.withNode("script_1", scriptNode(inputs)))).isEmpty();
+	}
+
+	/// A run replaces a placeholder in the body of an operation, but not in an input of a script.
+	@Test
+	void warningsOfNamesOnlyTheInputWhenTheBodyAndTheInputOfAnOperationHaveThePlaceholder() {
+		ObjectNode workflow = WorkflowFixture.withNode("createCI_1", """
+				{ "type": "operation", "connector": "6f1c2a", "method": "POST", "url": "{url}/objects",
+				  "request": { "body": { "token": "{token}",
+				    "phone": { "$oc_script": { "code": "return 5;", "inputs": { "token": "{token}" } } } } } }
+				""");
+
+		assertThat(warningsIn(workflow)).containsExactly(
+				tuple("createCI_1", "/draft/nodes/createCI_1/request/body/phone/$oc_script/inputs/token", CODE));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "\"{token}\"", "\"Bearer {token}\"", "[ \"{token}\" ]" })
 	void warningsOfGivesNoWarningWhenAValueOfAnOperationHasAPlaceholder(String value) {
 		ObjectNode workflow = WorkflowFixture.withNode("getTickets_1", """
 				{ "type": "operation", "connector": "6f1c2a", "method": "GET", "url": "{url}/tickets",
-				  "request": { "header": { "X-Access-Token": "VALUE" } } }
+				  "request": { "header": { "X-Access-Token": VALUE } } }
 				""".replace("VALUE", value));
 
 		assertThat(warningsIn(workflow)).isEmpty();
@@ -205,8 +299,15 @@ class TypedCredentialRulesTest {
 	}
 
 	private static ObjectNode withRequest(String request) {
-		return WorkflowFixture.withNode("request_1",
-				"{ \"type\": \"request\", \"method\": \"POST\", \"url\": \"" + URL + "\", \"request\": " + request + " }");
+		return WorkflowFixture.withNode("request_1", requestNode(request));
+	}
+
+	private static String requestNode(String request) {
+		return "{ \"type\": \"request\", \"method\": \"POST\", \"url\": \"" + URL + "\", \"request\": " + request + " }";
+	}
+
+	private static String scriptNode(String inputs) {
+		return "{ \"type\": \"script\", \"code\": \"return 5;\", \"inputs\": " + inputs + " }";
 	}
 
 	private static ObjectNode withUrl(String url) {

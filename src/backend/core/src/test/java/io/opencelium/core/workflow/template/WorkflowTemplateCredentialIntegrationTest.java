@@ -82,8 +82,8 @@ class WorkflowTemplateCredentialIntegrationTest {
 				WorkflowTemplateRequests.keyOf(make));
 
 		assertThat(read).as("the read").hasStatusOk();
-		assertNamesOnlyTheHeader(make);
-		assertNamesOnlyTheHeader(read);
+		assertNamesOnly(OF_THE_HEADER, make);
+		assertNamesOnly(OF_THE_HEADER, read);
 	}
 
 	/// The empty loop gives a warning at a save of the workflow.
@@ -99,7 +99,7 @@ class WorkflowTemplateCredentialIntegrationTest {
 		MvcTestResult make = make(owner, makeWorkflow(owner, WorkflowFixture.withNodes(nodes)));
 
 		WorkflowTemplateRequests.keyOf(make);
-		assertNamesOnlyTheHeader(make);
+		assertNamesOnly(OF_THE_HEADER, make);
 	}
 
 	@Test
@@ -112,10 +112,28 @@ class WorkflowTemplateCredentialIntegrationTest {
 
 		for (MvcTestResult download : List.of(withoutTheField, withFalse)) {
 			LoginRequests.assertProblem(download, HttpStatus.BAD_REQUEST, POSSIBLE_CREDENTIAL);
-			assertNamesOnlyTheHeader(download);
+			assertNamesOnly(OF_THE_HEADER, download);
 			assertThat(download).bodyText().as("the full response").doesNotContain(typedValue);
 		}
 		assertThat(WorkflowTemplateRequests.countOf(mongo, owner)).as("the workflow templates of the owner").isZero();
+	}
+
+	@Test
+	void makeAndDirectDownloadNameTheInputAndNotItsValueWhenAScriptInputIsTyped() {
+		LoggedInUser owner = aMember();
+		String workflow = makeWorkflow(owner, WorkflowFixture.withNode("script_1", """
+				{ "type": "script", "code": "return apiKey;", "inputs": { "apiKey": "%s" } }
+				""".formatted(typedValue)));
+		Tuple ofTheInput = tuple("script_1", "/draft/nodes/script_1/inputs/apiKey", POSSIBLE_CREDENTIAL);
+
+		MvcTestResult make = make(owner, workflow);
+		MvcTestResult download = downloadDirectly(owner, WorkflowTemplateRequests.body(NAME, workflow));
+
+		WorkflowTemplateRequests.keyOf(make);
+		assertNamesOnly(ofTheInput, make);
+		LoginRequests.assertProblem(download, HttpStatus.BAD_REQUEST, POSSIBLE_CREDENTIAL);
+		assertNamesOnly(ofTheInput, download);
+		assertThat(download).bodyText().as("the full response").doesNotContain(typedValue);
 	}
 
 	@Test
@@ -188,8 +206,8 @@ class WorkflowTemplateCredentialIntegrationTest {
 		assertThat(entriesOf(download, "warnings")).as("the warnings").isEmpty();
 	}
 
-	private void assertNamesOnlyTheHeader(MvcTestResult response) {
-		assertThat(entriesOf(response, "warnings")).as("the warnings").containsExactly(OF_THE_HEADER);
+	private void assertNamesOnly(Tuple warning, MvcTestResult response) {
+		assertThat(entriesOf(response, "warnings")).as("the warnings").containsExactly(warning);
 		assertThat(JsonPath.<List<String>>read(LoginRequests.bodyOf(response), "$.warnings[*].message"))
 			.as("the message of the warning")
 			.singleElement()
