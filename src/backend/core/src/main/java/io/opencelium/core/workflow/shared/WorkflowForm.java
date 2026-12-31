@@ -62,7 +62,7 @@ public record WorkflowForm(
 			+ " The references have 1000 filter conditions or less together: each ?, && and || in their paths counts."
 			+ " An expression has 10000 characters or less, and 50 parentheses or less in each other. A number in it has"
 			+ " 34 digits or less, and 4 digits or less in its exponent.")
-	record DraftForm(
+	public record DraftForm(
 			@Schema(description = "1 node or more, by alias. An alias has 1 to 100 characters: first a letter, and then"
 					+ " letters, digits, _ and -. The words global, webhook and run are reserved.",
 					requiredMode = Schema.RequiredMode.REQUIRED) Map<String, NodeForm> nodes,

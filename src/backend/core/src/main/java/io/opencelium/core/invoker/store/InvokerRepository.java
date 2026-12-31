@@ -190,6 +190,16 @@ class InvokerRepository implements MovableResources {
 					found -> found.get(InvokerDocument.REVISION, Number.class).longValue()));
 	}
 
+	Map<String, String> findNamesWithAccess(String userId, Collection<String> keys) {
+		return documents
+			.findFields(InvokerDocument.class,
+					new Criteria().andOperator(where(InvokerDocument.ID).in(keys), access.accessCondition(userId)),
+					Sort.unsorted(), InvokerDocument.NAME)
+			.stream()
+			.collect(Collectors.toUnmodifiableMap(found -> found.getString(InvokerDocument.ID),
+					found -> found.getString(InvokerDocument.NAME)));
+	}
+
 	List<InvokerIdentity> findListedIdentitiesOrderedByName(String userId) {
 		return documents
 			.findFields(InvokerDocument.class, access.listCondition(userId), BY_NAME, withSortKey(InvokerDocument.NAME))

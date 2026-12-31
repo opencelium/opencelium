@@ -6,19 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(core): make a workflow template from a workflow
-- **Criteria:** WFT-01, WFT-02. WFT-09 for the read
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts (the endpoints, the error codes, the invoker names, the draft, the content, the stored document), Test strategy (the names, the size, the requests of 1 user, the logs), Risks, decisions 1, 2, 3; architecture: 3.4, 6.7, decisions 16, 40, 41, 44, 48, 55, 61, 62, 83
-- **Function:** An OpenCelium user makes a workflow template from a workflow and reads it, with a named place for each connector. The PR adds the row of the workflow templates to architecture section 3.4. It also corrects the rows of the invoker storage, the connector storage and the workflow storage, and the pointer in decision 44.
-- **Tests:** `ConnectorPlacesTest`, `TemplateDraftRulesTest`, `StoredDraftTest`, `JsonSizeTest`, `InvokerItemsTest` (unit); `WorkflowTemplateMakeIntegrationTest`, `WorkflowTemplateViewIntegrationTest`, `WorkflowTemplateLogTest`, `OneWorkflowRequestForEachUserTest` (full application)
-- **Hand test:**
-  1. Make 2 connectors of 1 invoker, and a workflow that uses the 2 connectors.
-  2. Send `POST /api/workflow-templates` with a place name for the second connector only.
-  3. Read the workflow template with its key.
-  4. Send the request of step 2 again.
-  5. The read shows the 2 places with the invoker name and no connector key. Step 4 gives 409.
-- **Size:** approximately 600 lines. A make needs the storage, the examination, the places and the invoker names together, so a split leaves a part without a caller.
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** WFT-01, WFT-02, WFT-09 for the read. **Status:** done
 
 ## Task 2: feat(core): make a workflow from a workflow template
 - **Criteria:** WFT-04, WFT-05

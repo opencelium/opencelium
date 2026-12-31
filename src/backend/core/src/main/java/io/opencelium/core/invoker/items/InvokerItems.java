@@ -45,6 +45,11 @@ public final class InvokerItems {
 			.map(config -> config.stream().map(InvokerItems::of).toList());
 	}
 
+	/** A key without an invoker on which the user has {@code view} gives no name. */
+	public Map<String, String> namesForView(UserPrincipal reader, Collection<String> invokerKeys) {
+		return invokers.namesForView(reader, invokerKeys);
+	}
+
 	/**
 	 * Empty as {@link #itemsForView}. From 1 read, so that the items and the URLs are of the same version of the
 	 * invoker.

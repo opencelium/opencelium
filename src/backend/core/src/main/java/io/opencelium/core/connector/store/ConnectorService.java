@@ -316,6 +316,10 @@ public final class ConnectorService implements SharedResource {
 		return connectors.findInvokerKeysWithExecuteIn(sender.userId(), keys);
 	}
 
+	public Map<String, String> invokerKeysWithView(UserPrincipal sender, Collection<String> keys) {
+		return connectors.findInvokerKeysWithViewIn(sender.userId(), keys);
+	}
+
 	public Map<String, String> invokerKeysForRun(RunOwner owner, Collection<String> keys) {
 		return connectors.findInvokerKeysByAccess(keys, usableBy(owner));
 	}

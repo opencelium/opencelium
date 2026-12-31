@@ -16,13 +16,15 @@ class WorkflowLine implements WebMvcConfigurer {
 
 	private static final String PATH = ApiPath.PREFIX + "/workflows";
 
+	private static final String TEMPLATE_PATH = ApiPath.PREFIX + "/workflow-templates";
+
 	/** The frontend can send some requests of 1 page at the same time. */
 	private static final int MAX_WAITING_REQUESTS = 10;
 
 	@Override
 	public void addInterceptors(InterceptorRegistry registry) {
 		registry.addInterceptor(new UserLine(MAX_WAITING_REQUESTS, WorkflowError.WORKFLOWS_BUSY::response))
-			.addPathPatterns(PATH, PATH + "/**");
+			.addPathPatterns(PATH, PATH + "/**", TEMPLATE_PATH, TEMPLATE_PATH + "/**");
 	}
 
 }
