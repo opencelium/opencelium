@@ -192,7 +192,8 @@ public record WorkflowForm(
 					+ " of its own does not go out, and the run record has its number. Without it, there is no limit.",
 					minimum = "1000", maximum = "100000000") Integer maxBytes,
 			@Schema(description = "What a failed request does to the other requests of the node. With stop, no next request"
-					+ " goes out. With continue, the next request goes out.", allowableValues = { "stop", "continue" },
+					+ " goes out. With continue, the next request goes out, but not after a failed authentication step or the"
+					+ " status code 401.", allowableValues = { "stop", "continue" },
 					defaultValue = "stop") String onError,
 			@Schema(description = "The effect of an empty list. With skip, the node sends no request. With send, it sends 1"
 					+ " request with the empty list.", allowableValues = { "skip", "send" }, defaultValue = "skip")
