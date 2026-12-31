@@ -14,7 +14,7 @@ POST /api/webhooks/{key}/call             the signed call
 POST /api/webhooks/{key}/signature-key    a new signature key
 ```
 
-The names are assumptions (assumption). A make of a webhook with signed calls has these fields more:
+A make of a webhook with signed calls has these fields more:
 
 ```json
 {
