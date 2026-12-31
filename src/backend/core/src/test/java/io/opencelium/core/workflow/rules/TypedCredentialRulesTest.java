@@ -36,6 +36,8 @@ class TypedCredentialRulesTest {
 	@CsvSource(delimiter = ';', quoteCharacter = '`', value = {
 			"{ \"header\": { \"X-Api-Key\": \"abc\" } }; header/X-Api-Key",
 			"{ \"query\": { \"api_key\": \"abc\", \"state\": \"new\" } }; query/api_key",
+			"{ \"header\": { \"X-Filter\": { \"password\": \"abc\" } } }; header/X-Filter/password",
+			"{ \"query\": { \"filter\": { \"password\": \"abc\" } } }; query/filter/password",
 			"{ \"body\": { \"title\": \"New\", \"password\": \"abc\" } }; body/password",
 			"{ \"body\": { \"login\": { \"user\": \"anna\", \"password\": \"abc\" } } }; body/login/password",
 			"{ \"body\": { \"users\": [ { \"name\": \"anna\" }, { \"password\": \"abc\" } ] } }; body/users/1/password",
