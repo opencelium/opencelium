@@ -164,7 +164,7 @@ The example shows the data of a job message before the encryption. The bytes sta
 - **The latest start time.** The job message holds the latest time of its start. After that time, core shows the run as `failed`, and no engine starts it.
 - **A second delivery.** A transport can deliver a message a second time, and it marks such a delivery. A `custom` transport must give the same mark. A job message with the mark does not start. The worker tells core. If core has the report "run accepted" for that run, core ignores this message. If not, the run record shows `failed`. Core does not send the job message of a run a second time.
 - **A stop.** Core sends "stop this run". In the monolith, a stop gets to the core instance with the run through the run record in the database. That core instance gives it to its engine through the `local` transport. The engine does not start a waiting run that has a stop. With workers, the report "run accepted" names the worker, and the stop goes to that worker through the broker.
-- **The messages of core.** Core sends an engine 3 kinds of messages: the job message, the stop of a run, and the heartbeat of core. The engine asks for no data.
+- **The messages of core.** Core sends an engine 4 kinds of messages: the job message, the stop of a run, the confirmation of the end of a run, and the heartbeat of core. The engine asks for no data.
 
 ## 3. The run intake and the preparation
 
@@ -174,7 +174,7 @@ The example shows the data of a job message before the encryption. The bytes sta
 |---|---|
 | 1 | The run intake reads the format number and the run ID at the start of the bytes. It refuses an unknown format number. |
 | 2 | It examines the signature of core and decrypts the job message. Then it examines the latest start time. |
-| 3 | It writes the job message to the working file. The secrets stay encrypted. |
+| 3 | It writes the job message to the working file and waits for the disk. The secrets stay encrypted. In the monolith, this write has the mark "accepted". |
 | 4 | In a worker, it confirms the message to the broker. Then it marks the run as accepted in the working file and reports "run accepted". |
 | 5 | It prepares the workflow. |
 | 6 | It makes the execution data, with the list of all readers and the values from the start. |
@@ -182,7 +182,7 @@ The example shows the data of a job message before the encryption. The bytes sta
 
 The run intake reports each refused job message to core, with the run ID and the reason. It also reports a run that comes after its latest start time. Core then shows the run as `failed`, and its place is free.
 
-A crash between step 3 and step 4 leaves a run without the mark "accepted". After a restart, the engine deletes its data and does not continue that run. Core then shows the run as `failed`. With workers, this occurs after the second delivery of its job message, or at its latest start time. In the monolith, it occurs at the next start of core ([workflows-run-restart spec](specs/workflows-run-restart/spec.md)).
+In a worker, a crash between step 3 and step 4 leaves a run without the mark "accepted". After a restart, the engine deletes its data and does not continue that run. Core then shows the run as `failed`. This occurs after the second delivery of its job message, or at its latest start time. In the monolith, a run without saved data fails at the next start of core ([workflows-run-restart spec](specs/workflows-run-restart/spec.md)).
 
 **The preparation.** The engine reads each text of each node 1 time and divides it into its parts. Example, the node `updateTicket_1`:
 
@@ -703,25 +703,27 @@ The engine keeps its open runs in 1 SQLite file, the working file, in the data d
 
 | Part of the working file | Content | Encrypted |
 |---|---|---|
-| The run | The run ID, the tenant ID, the number of crashes and the job message | The job message |
+| The run | The run ID, the tenant ID, the number of crashes and of restarts, the used run time, the end of the longest downtime and the job message | The job message |
 | The steps | 1 entry for each event of a node or of a round, with the kept values | The kept values |
-| The open requests | The calculated values of an open node with `retry` or `split`, without a secret | The values |
+| The open requests | The calculated values of an open node with `retry` or `split`, without a secret. For a node with `continue`, the values of its request that later nodes read | The values |
 | The reports | The masked reports that core did not confirm | Each report |
 
 - **1 write for the end of a node and its values.** Thus the disk does not hold the end of a node without its values.
+- **The end of a round.** The engine deletes the values that only the nodes of this round read. The states stay until the end of the run.
 - **Encrypted.** The engine encrypts with the key of the run. The other fields are readable, and they hold no body and no secret.
 - **Only for the process.** 1 process opens the working file, and a second process gets an error. Only the system user of the process can read it.
-- **Speed.** 1 thread writes the steps of all runs, and it joins the steps that wait into 1 write. The engine forces the data to the disk only at the 2 moments below.
+- **Speed.** 1 thread writes the steps of all runs, and it joins the steps that wait into 1 write. The engine forces the data to the disk only at the 3 moments below.
 - **The end.** The engine deletes and overwrites the data of a run when the run ended and the transport confirmed its last report. Core confirms a report only after the write of its state to the database.
 
-**The 2 moments that wait for the disk:**
+**The 3 moments that wait for the disk:**
 
-1. Before a request that is not a `GET` goes out. Thus the engine knows each request that possibly went out, also after a power failure of the host.
-2. Before a block of reports goes out.
+1. After the engine saved a job message. Thus a run also continues after a power failure in its first seconds.
+2. Before a request that is not a `GET` goes out. Thus the engine knows each request that possibly went out, also after a power failure of the host.
+3. Before a block of reports goes out.
 
-A power failure can remove only the steps after the last of these 2 moments. No other system got a request from such a step, except a `GET` request or an authentication step. The end of the last request can be missing too, and the request then counts as open.
+A power failure can remove only the steps after the last of these 3 moments. No other system got a request from such a step, except a `GET` request or an authentication step. The end of the last request can be missing too, and the request then counts as open.
 
-**A restart.** The engine reads the steps in their order. It puts each kept value into the map, and it removes a value when the steps show that all its readers are done. Then the flow walks through the order again and skips each node and each round that is done. A run continues in the process that has its working file, and only if the run has the mark "accepted". In the monolith, core first reads the run record. The run continues only if that record shows an open run without a stop.
+**A restart.** The engine reads the steps in their order. It puts each kept value into the map, and it removes a value when the steps show that all its readers are done. Then the flow walks through the order again and skips each node and each round that is done. The engine gives core the state of each step again, with its time. Thus the run record gets each state that it does not have. A run continues in the process that has its working file, and only if the run has the mark "accepted". In the monolith, core first reads the run record. The run continues only if that record shows an open run without a stop.
 
 **The open requests of a node after a crash or a power failure:**
 
@@ -729,6 +731,8 @@ A power failure can remove only the steps after the last of these 2 moments. No 
 |---|---|
 | `GET` | It sends the request again. |
 | Each other method | It handles the request as a request with a timeout. Thus `retry` and `onError` of the node decide. |
+
+Later nodes can read the request of a node that failed and continues. Thus the engine writes these values before the request goes out, because a second calculation can give other values.
 
 The authentication steps go out again after each restart, because the working file holds no value of them. A list with pages starts again from its first page. If its method is not `GET`, a list with 1 page or more counts as an open request.
 
@@ -768,7 +772,7 @@ These decisions are open on purpose. The first feature that needs one closes it.
 - **The signal of the live view** with more than 1 core instance.
 - **The worker key file.** The worker key file holds the private key of the workers and the public key of core (decision 77). The 2 keys use X25519 and Ed25519 (decision 79). Its generation and its change are open. A worker with open runs must encrypt their keys again after a change of the file. 1 worker key file opens the job messages of each tenant.
 - **The events of a worker.** No decision gives their encryption on the broker, or the proof that an event comes from the worker of its run. A candidate is the key of the run: the engine encrypts each block with it, and core opens the block with its copy of that key. The report of a refused job message has no key of the run, so this candidate does not protect it.
-- **The proof that a stop comes from core.** The stop of a run has only the run ID, and each job message shows its run ID in readable form. No decision gives a signature for this message, because decision 77 applies only to a job message. Thus an attacker who can read and send messages on the broker can stop a run of each tenant. In 1 process, a stop does not go through a broker. A candidate is the private key of core, which also signs each job message. The same question applies to the heartbeat of core.
+- **The proof that a stop comes from core.** The stop of a run has only the run ID, and each job message shows its run ID in readable form. No decision gives a signature for this message, because decision 77 applies only to a job message. Thus an attacker who can read and send messages on the broker can stop a run of each tenant. In 1 process, a stop does not go through a broker. A candidate is the private key of core, which also signs each job message. The same question applies to the heartbeat of core and to the confirmation of the end of a run.
 - **The HTTP client of a run.** The request client makes 1 HTTP client for each request (decision 52). A LOOP with 10,000 rounds then opens 10,000 HTTP connections, and so does 1 node with 10,000 pages. A candidate is 1 HTTP client for each connector of a run, with as many HTTP connections as the limits permit. It must not use an HTTP connection again after some seconds without use. It must not keep the proxy password in plaintext (decisions 13, 52).
 - **A change of a global variable by a run.** A candidate is an event with an operation, for example "add 1 to `counter`", that core applies in the database in 1 step. The decision must say if a later node of the same run reads the new value, because that changes a clause of decision 69. It must also say how core applies an operation only 1 time, and how the engine protects the value in the event.
 - **The memory limit of the sum.** No decision gives the limit of the sum of the bodies, the path evaluations, the calculations and the scripts in QuickJS.

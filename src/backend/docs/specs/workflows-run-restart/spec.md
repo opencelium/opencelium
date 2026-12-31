@@ -87,6 +87,7 @@ The failed request has the reason `request-lost`, and all rules for `timeout` ap
 - After a downtime, a late run of a schedule can start next to the saved run of its workflow.
 - After a return to an old backup, or with a copy of the data directory, the engine can send finished requests again. The same applies when a disk loses a confirmed write at a power failure.
 - A backup of the data directory can keep encrypted data of ended runs.
+- On Windows, only the access rules of the data directory protect the files of SQLite.
 - The working file can fill the disk, and it does not become smaller. A slow disk makes each run slower.
 
 ## Acceptance criteria
