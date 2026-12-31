@@ -38,6 +38,7 @@ import io.opencelium.execution.path.PathValue;
 import io.opencelium.execution.path.PathValue.JsonText;
 import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.reference.WorkflowReference;
+import io.opencelium.execution.reference.WorkflowReference.NodeData;
 
 /**
  * {@code rounds} goes from the outer LOOP to the inner one, and the first round is 0. The engine must also end a node
@@ -112,24 +113,24 @@ public final class ExecutionData implements AutoCloseable {
 		endNode(alias, rounds, request, Optional.of(response), true);
 	}
 
-	/** A node with a divided list has no 1 request and no 1 response, so the run keeps only if it failed. */
-	public void dividedNodeEnded(String alias, List<Integer> rounds, boolean failed) {
-		RequestPart none = new RequestPart.None();
-		endNode(alias, rounds, new NodeRequest(none, none, none, none), Optional.empty(), failed);
-	}
-
 	/**
 	 * The first request is 0. {@code response} is {@code null} when no later node can read one. The reads of the node end
-	 * only with {@link #dividedNodeEnded(String, List, int, boolean)}.
+	 * only with {@link #dividedNodeEnded}.
 	 */
 	public void requestEnded(String alias, List<Integer> rounds, int number, NodeRequest request,
 			@Nullable ReceivedResponse response, boolean failed) {
-		throw new UnsupportedOperationException("requestEnded");
+		Objects.requireNonNull(request, "request");
+		values.checkOpen(alias, rounds);
+		Map<DataKey, NodeData> reads = values.readsOfARequest(alias, rounds, number);
+		values.keepOfARequest(alias, rounds, number,
+				results.read(reads, request, Optional.ofNullable(response), failed));
 	}
 
 	/** {@code requests} is the number of the requests with a result, because a failure can prevent the next ones. */
 	public void dividedNodeEnded(String alias, List<Integer> rounds, int requests, boolean failed) {
-		throw new UnsupportedOperationException("dividedNodeEnded with the number of the requests");
+		RequestPart none = new RequestPart.None();
+		endNode(alias, rounds, new NodeRequest(none, none, none, none), Optional.empty(), failed);
+		values.endRequests(alias, rounds, requests);
 	}
 
 	public void scriptEnded(String alias, List<Integer> rounds, String result) {

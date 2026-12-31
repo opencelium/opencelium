@@ -793,7 +793,8 @@ class NodeRequestExampleTest {
 				NodeResult result = switch (action.fill(prepared, List.of(), data.viewOf(alias, List.of()),
 						Optional.empty())) {
 					case FilledNode filled ->
-						action.send(filled, kept, FakeNodeSecrets.withProtectedValue("password", PASSWORD), new RunStop());
+						send(action, filled, kept, FakeNodeSecrets.withProtectedValue("password", PASSWORD),
+								new RunStop());
 					case IncorrectNode incorrect -> incorrect;
 				};
 				if (result instanceof NodeResult.Done done) {

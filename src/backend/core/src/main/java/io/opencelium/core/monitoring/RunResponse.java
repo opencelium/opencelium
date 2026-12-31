@@ -318,8 +318,9 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			@Schema(description = "Only for the code missing-value: why the run has no value. no-place (the response has"
 					+ " nothing at the path of the reference), no-part (the request, the response or the start data does not"
 					+ " have the part), not-executed (the run did not execute the node of the reference, for example in the"
-					+ " other branch of an if), no-round (the loop of the reference does not have the round, for example the last"
-					+ " round of an empty list), not-readable (the path reads a body that is no JSON) or no-item (an expression"
+					+ " other branch of an if), no-round (the loop of the reference does not have the round, or the"
+					+ " node with the field split does not have the request, for example the last one of an empty"
+					+ " list), not-readable (the path reads a body that is no JSON) or no-item (an expression"
 					+ " has a placeholder, and the node has no connector, or its connector has no public item with this name and"
 					+ " with a value).")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String reason,

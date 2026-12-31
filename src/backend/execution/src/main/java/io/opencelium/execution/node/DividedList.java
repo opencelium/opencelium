@@ -92,7 +92,16 @@ final class DividedList {
 	}
 
 	Object bodyOf(Object body, Part part) {
-		return split.bodyWith(body, new RunValue(elements.subList(part.from(), part.to())));
+		return split.bodyWith(body, new RunValue(elementsOf(part)));
+	}
+
+	/// For a filled request, whose values have no mark of a value of the run.
+	Object filledBodyOf(Object body, Part part) {
+		return split.bodyWith(body, elementsOf(part));
+	}
+
+	private List<?> elementsOf(Part part) {
+		return elements.subList(part.from(), part.to());
 	}
 
 	/// The number of the element of a part that is too large; `null` for the empty list, which has none.

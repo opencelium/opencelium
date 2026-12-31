@@ -20,6 +20,7 @@ import io.opencelium.execution.node.IncorrectNode;
 import io.opencelium.execution.node.NodeAction;
 import io.opencelium.execution.node.NodeFillResult;
 import io.opencelium.execution.node.NodeResult;
+import io.opencelium.execution.node.RequestResults;
 import io.opencelium.execution.node.RunWait;
 import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.script.ScriptRunner;
@@ -60,7 +61,9 @@ final class RequestNodes implements NodeExecution {
 	}
 
 	private NodeOutcome send(FilledNode filled, ReadyNode node, List<Integer> rounds, RunWait wait) {
-		return switch (action.send(filled, node.keptValues(), node.secrets(), stop, wait)) {
+		RequestResults results = (number, request, response, failed) -> data.requestEnded(filled.alias(), rounds,
+				number, requestOf(request), response, failed);
+		return switch (action.send(filled, node.keptValues(), node.secrets(), stop, wait, results)) {
 			case NodeResult.Done(ReceivedResponse response, FilledRequest request, int repeats) -> {
 				data.nodeEnded(filled.alias(), rounds, requestOf(request), response);
 				yield new NodeOutcome.Done(response.statusCode(), repeats);
@@ -73,18 +76,20 @@ final class RequestNodes implements NodeExecution {
 		};
 	}
 
-	/** A node with a divided list has no response, so a later node can read only if it failed. */
+	/** The data already has the result of each request, so the end of the node adds only their number. */
 	private NodeOutcome outcomeOf(NodeResult.Divided divided, String alias, OnError onError, List<Integer> rounds) {
 		RequestCounts requests = divided.requests();
+		// Not the total: a failure can prevent the next requests, and they have no result.
+		int ended = requests.done() + requests.failed();
 		if (requests.failed() == 0) {
-			data.dividedNodeEnded(alias, rounds, false);
+			data.dividedNodeEnded(alias, rounds, ended, false);
 			return new NodeOutcome.Done(null, divided.repeats(), requests);
 		}
 		List<ReportedError> errors = divided.errors().stream().map(part -> errorOf(alias, part)).toList();
 		return switch (onError) {
 			case STOP -> new NodeOutcome.Failed(null, errors, divided.repeats(), requests);
 			case CONTINUE -> {
-				data.dividedNodeEnded(alias, rounds, true);
+				data.dividedNodeEnded(alias, rounds, ended, true);
 				yield new NodeOutcome.FailedAndContinues(null, errors, divided.repeats(), requests);
 			}
 		};

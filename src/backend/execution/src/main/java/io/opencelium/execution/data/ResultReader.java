@@ -59,12 +59,11 @@ final class ResultReader {
 		this.limits = limits;
 	}
 
-	Map<DataKey, KeptResult> read(Collection<NodeData> reads, NodeRequest request, Optional<ReceivedResponse> response,
-			boolean failed) {
+	Map<DataKey, KeptResult> read(Map<DataKey, NodeData> reads, NodeRequest request,
+			Optional<ReceivedResponse> response, boolean failed) {
 		Map<DataKey, KeptResult> results = new HashMap<>();
 		try (KeptBody body = evaluations.keep(response.orElse(NO_MESSAGE))) {
-			reads.forEach(
-					data -> results.put(DataKey.ofKeptValue(data), read(data, request, response, body, failed)));
+			reads.forEach((key, data) -> results.put(key, read(data, request, response, body, failed)));
 		}
 		return results;
 	}
@@ -81,11 +80,11 @@ final class ResultReader {
 		return results;
 	}
 
-	Map<DataKey, KeptResult> read(Collection<ScriptResult> reads, String result) {
+	Map<DataKey, KeptResult> read(Map<DataKey, ScriptResult> reads, String result) {
 		Map<DataKey, KeptResult> results = new HashMap<>();
 		ReceivedResponse message = ReceivedResponse.withoutStatusCode(JSON, result);
 		try (KeptBody body = evaluations.keep(message)) {
-			reads.forEach(script -> results.put(DataKey.ofKeptValue(script), bodyOf(message, body, script.path())));
+			reads.forEach((key, script) -> results.put(key, bodyOf(message, body, script.path())));
 		}
 		return results;
 	}

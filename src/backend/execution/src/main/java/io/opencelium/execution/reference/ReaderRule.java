@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.IntPredicate;
 import java.util.stream.Stream;
 
 import io.opencelium.common.workflow.OrderEntry;
@@ -36,8 +37,8 @@ public final class ReaderRule {
 
 	/**
 	 * The order can be incorrect, because the check of a workflow names each of its errors: it can name an alias 2
-	 * times, or not name a node, which then gives no error of its place here. Of a node in {@code divided}, a
-	 * reference can read only {@code failed}, because the node has no 1 request and no 1 response.
+	 * times, or not name a node, which then gives no error of its place here. A node in {@code divided} has no 1
+	 * request and no 1 response, so only {@code failed} can have no request selector.
 	 */
 	public static ReaderRule of(Set<String> aliases, List<OrderEntry> order, Set<String> divided) {
 		ReaderRule rule = new ReaderRule(aliases, divided);
@@ -49,10 +50,10 @@ public final class ReaderRule {
 		Set<ReaderError> errors = EnumSet.noneOf(ReaderError.class);
 		Place place = places.get(reader);
 		Optional<ReaderError> ofTheNode = switch (reference) {
-			case NodeData data -> errorOfTheNode(data.alias(), data.rounds(), OrderEntry.Step.class, ReaderError.NO_REQUEST,
-					place, data.part() != NodePart.FAILED && divided.contains(data.alias()));
-			case ScriptResult result -> errorOfTheNode(result.alias(), result.rounds(), OrderEntry.Script.class,
-					ReaderError.NO_RESULT, place, false);
+			case NodeData data -> errorOfTheNode(data.alias(), OrderEntry.Step.class, ReaderError.NO_REQUEST, place,
+					loops -> hasItsSelectors(data, loops));
+			case ScriptResult result -> errorOfTheNode(result.alias(), OrderEntry.Script.class, ReaderError.NO_RESULT,
+					place, loops -> result.rounds().size() == loops);
 			case RoundElement _, RoundNumber _, StartData _, GlobalParam _ -> Optional.empty();
 		};
 		ofTheNode.ifPresent(errors::add);
@@ -83,8 +84,17 @@ public final class ReaderRule {
 		};
 	}
 
-	private Optional<ReaderError> errorOfTheNode(String alias, List<RoundSelector> rounds,
-			Class<? extends OrderEntry> kind, ReaderError ofAnotherKind, Place reader, boolean needsARequest) {
+	/** The request selector of a node with a divided list comes after the round selectors of the LOOPs. */
+	private boolean hasItsSelectors(NodeData data, int loops) {
+		int selectors = data.rounds().size();
+		if (!divided.contains(data.alias())) {
+			return selectors == loops;
+		}
+		return selectors == loops + 1 || selectors == loops && data.part() == NodePart.FAILED;
+	}
+
+	private Optional<ReaderError> errorOfTheNode(String alias, Class<? extends OrderEntry> kind,
+			ReaderError ofAnotherKind, Place reader, IntPredicate isCorrectForTheLoops) {
 		if (!aliases.contains(alias)) {
 			return Optional.of(ReaderError.UNKNOWN_NODE);
 		}
@@ -95,11 +105,10 @@ public final class ReaderRule {
 		if (node == null || reader == null) {
 			return Optional.empty();
 		}
-		return errorOfThePlace(node, reader, rounds.size())
-			.or(() -> needsARequest ? Optional.of(ReaderError.ROUND_SELECTOR_COUNT) : Optional.empty());
+		return errorOfThePlace(node, reader, isCorrectForTheLoops);
 	}
 
-	private static Optional<ReaderError> errorOfThePlace(Place node, Place reader, int rounds) {
+	private static Optional<ReaderError> errorOfThePlace(Place node, Place reader, IntPredicate isCorrectForTheLoops) {
 		Place ofNode = node;
 		Place ofReader = reader;
 		int loops = 0;
@@ -115,7 +124,7 @@ public final class ReaderRule {
 		if (ofNode.list() != ofReader.list() || ofNode.index() >= ofReader.index()) {
 			return Optional.of(ReaderError.NOT_BEFORE);
 		}
-		return loops == rounds ? Optional.empty() : Optional.of(ReaderError.ROUND_SELECTOR_COUNT);
+		return isCorrectForTheLoops.test(loops) ? Optional.empty() : Optional.of(ReaderError.ROUND_SELECTOR_COUNT);
 	}
 
 	private Optional<ReaderError> errorOfTheLoop(String loop, Place reader) {
