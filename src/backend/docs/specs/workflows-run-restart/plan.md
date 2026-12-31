@@ -24,8 +24,8 @@ The engine writes each step of a run into the working file, and the thread of a 
 
 1. **The identity of a process.** How does core find its runs after a restart? Options: (a) a random process ID in a small file of the data directory, and in each run record from its turn. (b) only the list in the working file. Recommended: (a). With (b), core does not find a run after damage of the working file, or before the engine accepted it.
    Held by: test WRR-08.1, and a test of `process-ended`.
-2. **The way of the answers.** How does core give the engine its answers? Options: (a) direct calls in the same process, as for the planned stop. (b) new operations of the transport SPI. Recommended: (a), because a worker continues its runs without a question to core (decision 74). With (b), a broker gets operations that it cannot do. Only the confirmation uses the transport, as the stop does.
-   Held by: review. The `workers-runs` spec examines it again.
+2. **The way of the answers.** How does core give the engine its answers? Options: (a) direct calls in the same process, as for the planned stop. (b) new operations of the transport SPI. Recommended: (a), because they are in 1 process. A worker gets messages (decision 73). With (b), a broker gets operations that it cannot do. Only the confirmation uses the transport, as the stop does.
+   Held by: review. The `workers-runs` feature gives the answers to a worker.
 3. **The states after a restart.** How does the run record get the states that it does not have? Options: (a) the engine gives all states of the run again, with their times. (b) each report has a number, and the engine gives only the reports that core did not confirm. Recommended: (a). In a LOOP, the run record has only sums, so with (b) core does not know their rounds.
    Held by: test WRR-01, WRR-05.
 4. **The values of a finished round.** When does the engine delete them? Options: (a) at the end of the round, except the values that a node after the LOOP reads. The states stay. (b) at the end of the run. Recommended: (a). With (b), 10,000 rounds with 100 KB each need 1 GB of the disk.

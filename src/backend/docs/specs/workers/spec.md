@@ -9,7 +9,7 @@ More workers let an installation execute more runs. A consultant must connect a 
 ## Scope
 A worker gets only its broker connection. It announces itself through RabbitMQ, and the admin adds it. No run goes to a worker.
 
-**The start of a worker.** At its first start, a worker makes its key pairs and keeps them in its data directory. Then it sends a **heartbeat** through RabbitMQ every 10 seconds. The heartbeat holds the worker name, the public keys, the version and a proof of the private key. After a restart, the worker uses the same key pairs. A worker with a new data directory is a new worker.
+**The start of a worker.** At its first start, a worker makes its key pairs and keeps them in its data directory. Then it sends a **heartbeat** through RabbitMQ every 10 seconds. The heartbeat holds the worker name, the public keys, the version and a proof of the private key. After a restart, the worker uses the same key pairs. A worker with a new data directory is a new worker. A worker has no HTTP port, so more than 1 worker can run on 1 host.
 
 **The worker list.** Core shows all workers of the installation in 1 list. Each core instance gives the same list. An entry has these fields:
 

@@ -61,7 +61,7 @@ The architecture keeps these 2 workloads apart. All other structure comes from t
 ```mermaid
 flowchart TB
     core["core<br/>Spring Boot application<br/>oc-app.jar, port 9090"]
-    worker["worker<br/>Spring Boot application<br/>oc-worker.jar, port 9091"]
+    worker["worker<br/>Spring Boot application<br/>oc-worker.jar, no HTTP port"]
     execution["execution<br/>library: engine, nodes, IF, LOOP, Parallel"]
     common["common<br/>library: workflow model, contracts, DTOs"]
     core --> execution
@@ -76,7 +76,7 @@ Dependencies point only down. No module depends on `core` or on `worker`. A bloc
 | `common` | Library (plain jar) | The shared vocabulary: the workflow model (the nodes of a workflow and their order) and the invoker and connector descriptors. Also the access-control model (access levels, ACL entries) and the DTOs that core and the workers exchange (execution requests and results). The module has almost no framework dependencies, on purpose. See [3.2](#32-level-2-common). |
 | `execution` | Library (plain jar) | The workflow execution engine. Its flow walks through the order of a workflow on virtual threads (decision 72). The module is not an application. Its beans are under `io.opencelium.execution`. The application that embeds the engine scans this package. See [3.3](#33-level-2-execution). |
 | `core` | Spring Boot application, `oc-app.jar`, port 9090 | The management application. Only core uses MongoDB: with one static connection in `self-host` mode, and through the tenant catalog in `cloud` mode (decision 11). See [3.4](#34-level-2-core). |
-| `worker` | Spring Boot application, `oc-worker.jar`, port 9091 | An engine host, fully isolated. The worker has no MongoDB access. Its data directory holds only the working file with its open runs, its key pairs, the public key of core and the last number of its heartbeat (decisions 74, 77). The only purpose of the worker is to add execution capacity. See [3.5](#35-level-2-worker). |
+| `worker` | Spring Boot application, `oc-worker.jar`, no HTTP port | An engine host, fully isolated. The worker has no MongoDB access. Its data directory holds only the working file with its open runs, its key pairs, the public key of core and the last number of its heartbeat (decisions 74, 77). The only purpose of the worker is to add execution capacity. See [3.5](#35-level-2-worker). |
 
 Level 2 shows the blocks of each module and the package of each block. The 4 modules are fixed. A new feature becomes a package in one of them. It does not make a new module and does not change the dependency direction.
 
@@ -217,10 +217,10 @@ The 2 deployment shapes, monolith and distributed, are equal. Each shape must op
 | Shape | Artifacts | Transport |
 |---|---|---|
 | **Monolith**, small installations | `oc-app.jar` (`:core:bootJar`) | `local`. Core selects it automatically when no broker is set. The Execution Dispatcher gives the job message to the engine in the same process, as the bytes that a broker gets (decision 73). No infrastructure other than MongoDB is necessary. |
-| **Distributed**, large installations | `oc-app.jar` and N × `oc-worker.jar` | `amqp`. Core selects it automatically when a broker connection is set. The broker connection is a runtime setting in the database. An administrator sets it through the UI or the API. Core applies it without a restart. The Execution Dispatcher publishes **self-contained jobs** to the broker (RabbitMQ). A job has the workflow snapshot, the credentials, and the global variables. It is encrypted on the broker. Workers get the jobs with at-least-once delivery, and a job that the broker delivers a second time does not start (decision 73). They publish the reports of a run as events. |
+| **Distributed**, large installations | `oc-app.jar` and N × `oc-worker.jar` | `amqp`. Core selects it automatically when a broker connection is set. The broker connection is a runtime setting in the database. An administrator sets it through the UI or the API. Core applies it without a restart. The Execution Dispatcher publishes **self-contained jobs** to the broker (RabbitMQ). A job has the workflow snapshot, the credentials, and the global variables. It is encrypted on the broker. Workers get the jobs with at-least-once delivery, and a job that the broker delivers a second time gives no second run (decision 73). They publish the reports of a run as events. |
 | **Custom**, special environments | the same as distributed | `custom`. A transport SPI implementation from the user on the classpath replaces the automatic detection (Kafka, SQS, and others). |
 
-There is **no HTTP dispatch path**, on purpose (decision 4). Workers read from the broker. They are not servers. The worker has an HTTP port (9091), but core does not dispatch through it. The reports of a run go to the frontend on this path: broker events, then the log collector in core, then the read API of the runs (decision 75). A browser connects only to core.
+There is **no HTTP dispatch path**, on purpose (decision 4). Workers read from the broker. They are not servers. A worker has no HTTP port. It only connects to the broker and to the external systems of its runs. The reports of a run go to the frontend on this path: broker events, then the log collector in core, then the read API of the runs (decision 75). A browser connects only to core.
 
 This is why the engine is a library. The same execution code compiles into the 2 applications. Thus local and brokered execution cannot become different. One rule keeps this true: execution features go to `execution`, and transport contracts go to `common`. They do not go directly to `core` or to `worker`.
 
@@ -237,7 +237,7 @@ The deployment mode is the second axis. It is a bootstrap value in the yml file,
 
 The rules (decision 4):
 
-- A broker that is set but not reachable causes a **visible dispatch error**. Core does not change to `local` without a message. The admin status API shows the broker health.
+- With a broker that is set but not reachable, each new run **waits, and its run record shows the reason**. At its latest start time, it fails. Core does not change to `local` ([workers-runs spec](specs/workers-runs/spec.md)). The worker list shows the state of the broker connection.
 - A change to `amqp` at runtime applies to new dispatches only. Local executions that are in progress complete in the same process.
 - A test run uses the transport of each other run. Thus it tests the network of the real run (decision 75).
 - Workers read the broker address from the environment or from the yml file. They have no database and no UI. A move to a different broker thus also means a new deployment of the workers.
@@ -277,12 +277,13 @@ The dispatch goes through a **transport SPI** with plug-in implementations: `loc
 
 - the **reports** of a run, in blocks: the steps, the states and the results (decision 75)
 - **variable updates**: global variables that a workflow writes during the execution. Workers do not write to MongoDB. The update travels as an event, and core writes it to the database.
+- the **question** of a worker: can a run start or continue? Core answers it (decision 73)
 - worker **heartbeat**: it shows a worker in the worker list, and an admin adds each worker ([workers spec](specs/workers/spec.md))
 - **audit events**
 
 A new requirement extends this vocabulary. It does not open a second channel next to the transport.
 
-**Messages from core to the engine.** Core sends 5 kinds of messages: the public key of core after the add of a worker, the job message of a run, the stop of a run, the confirmation of the end of a run, and the heartbeat of core (decisions 73, 74, 77). During a run, the engine asks core for nothing.
+**Messages from core to the engine.** Core sends 6 kinds of messages: the public key of core after the add of a worker, the job message of a run, the answer to the question of a worker, the stop of a run, the confirmation of the end of a run, and the heartbeat of core (decisions 73, 74, 77). A worker asks core 1 question before it starts or continues a run (decision 73). During a run, the engine asks core for nothing.
 
 ### 6.3 Tenancy
 
@@ -633,7 +634,7 @@ Each record has its own file in the folder [`decisions/`](decisions/) and a row 
 | 70 | [A workflow accepts the 5 access levels of decision 41, and a run uses the access levels of the owner of the workflow. A change of the nodes by another OpenCelium user needs Execute on each connector and each global variable of the workflow](decisions/070-workflow-accepts-5-access-levels-decision.md) |
 | 71 | [2 installation settings limit the calculation of 1 OCEL expression. The calculation accepts a value with the secret mark only in an operation that copies it](decisions/071-2-installation-settings-limit-calculation-ocel-expression.md) |
 | 72 | [The flow of the engine walks through the order of a workflow, on virtual threads. 1 stop procedure applies to each reason, and it interrupts no open request](decisions/072-flow-walks-through-order-workflow-virtual.md) |
-| 73 | [Core gives the engine 1 job message for each run, and the engine asks core for nothing during the run. A job message that the broker delivers a second time does not start](decisions/073-core-gives-engine-1-job-message.md) |
+| 73 | [Core gives the engine 1 job message for each run, and the engine asks core for nothing during the run. A worker asks core before it starts or continues a run](decisions/073-core-gives-engine-1-job-message.md) |
 | 74 | [The engine keeps its open runs in 1 SQLite file, and a run continues in the same process after a restart. A run has no pause](decisions/074-engine-keeps-working-files-open-runs.md) |
 | 75 | [The engine masks each report and writes the run log during the run. Core stores the run log in the database of the tenant, and the browser pulls the live data](decisions/075-engine-masks-reports-writes-run-log.md) |
 | 76 | [An installation setting limits the pages of 1 node, and all pages use the values of the same authentication steps. The engine reads a secret global variable only after the check of the address of the filled URL](decisions/076-installation-setting-limits-pages-1-node.md) |
@@ -647,13 +648,13 @@ Each record has its own file in the folder [`decisions/`](decisions/) and a row 
 | 84 | [Core finds the tenant of a webhook call from a record of the installation](decisions/084-tenant-webhook-call-record-installation.md) |
 | 85 | [Core refuses each request of a locked or deleted OpenCelium user](decisions/085-refuse-request-locked-deleted-user.md) |
 | 86 | [1 building block of `execution` holds the AMQP connection, with the Java client of RabbitMQ](decisions/086-amqp-connection-execution-java-client.md) |
+| 87 | [A worker encrypts each event of a run with the key of the run](decisions/087-worker-encrypts-event-key-run.md) |
 
 ### Open decisions
 
 These decisions are open on purpose. The first feature that needs one closes it, and the same pull request removes it from this list. A question of only 1 feature goes into the open questions of its spec, not into this list.
 
 - **ACL detailed design:** an ACL entry for a group. The ACL of a data-store entry and secret encryption are also open. No decision says which OpenCelium user passes the rule "tenant admin" in the cloud mode (decision 41). No decision says which roles the Service Portal gives to an OpenCelium user of the cloud mode (decision 55). No decision says which access level permits a workflow to write a global variable (decision 63).
-- **Payload encryption and key distribution:** core encrypts a job message and the secrets of a run for the engine (decision 73). Core signs each job message with its own key pair (decision 77). The 2 key pairs use X25519 and Ed25519 (decision 79). Each worker makes its own key pairs (decision 77). The encryption of the events of a worker is open ([section 17](execution-engine-arch.md#17-open-decisions)).
 - **Credential safety of the raw request node:** the credential of a raw request node is a secret global variable in a header (decision 64). A save refuses a clear-text credential in the URL and in 3 headers of a node, and it examines no other place (decision 62). A save refuses a script in these 3 headers and a secret global variable in an input of a script. It does not examine the code of a script for a credential (workflows-scripts spec). A global variable that is not secret in these headers gets only a warning. Core examines Execute and the workflow limit before a run, and the engine examines the place and the address before each request (decision 73). A stored node can break these rules, for example after the removal of an address. A save permits a reference in the username or the password before the host of the URL. The value of such a reference can change the host at a run. Thus the engine examines the address of the URL with its values (decision 76). At a run, a reference to a part of a request that got a secret gives an error (decision 69). At a run, a value with the secret mark is an error as a condition and as the items of a LOOP. An operation that does not copy such a value also gives an error (decision 71). No decision says if a query value or an address with a reference can use a secret global variable. A protected item of a connector can hold a secret global variable, and a request of that connector can hold it in each part ([connectors-variables spec](specs/connectors-variables/spec.md)). The read of a workflow shows each value of a node, also to a new owner after a move (decision 60). A share shows them to each OpenCelium user with View (decision 70). A workflow template and its template file hold each value of a node. A typed credential gets only a warning, and a direct download needs the acceptance of that warning ([workflows-templates spec](specs/workflows-templates/spec.md)).
 - **Database-user model for tenants:** one scoped user for each tenant, or one core login for each cluster. The decision changes the pool sizes and the catalog schema (decision 11). In each model, the database user must have the right to make an index in the database of a tenant (decision 83).
 - **The error response that no feature writes.** Examples: a request to an unknown path, and an error that no feature handles (decision 19). The OpenAPI document does not show such a response (decision 43).

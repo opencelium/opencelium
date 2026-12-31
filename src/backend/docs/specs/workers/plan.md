@@ -16,7 +16,7 @@
 | `core.workers.list` (new) | The entries, the reader of the heartbeats, the add, the remove, the endpoints |
 | `core.settings` | A type for a certificate, the address of a secret setting, and 2 new reads |
 | `core.secrets.keys` | The public key of core as bytes, for `core.workers` only |
-| `worker` | The check of its properties, and the beans |
+| `worker` | Its properties, the beans, and no web server |
 
 The module `worker` holds the wiring only (architecture 3.5). Thus its heartbeat is in `execution`, and the tests of core use the real worker side. Only `worker` makes the bean of the heartbeat, so core does not send one. `core.workers` gets each key as bytes, and `execution.secrets` makes the TLS context with a key store. Thus build rule 2 of architecture 6.9 holds. `core.dispatch` can use `core.workers`, never the reverse.
 
@@ -110,7 +110,7 @@ The **TLS relay** is a new fake in the test fixtures of `execution`. It stands b
 
 | Risk | How the plan handles it |
 |---|---|
-| With a value in `broker.host`, each run fails with `transport-not-available` (decision 4). | The spec `workers-runs` changes this. The 2 features go into the same release. |
+| With a value in `broker.host`, each run fails with `transport-not-available`. | The spec `workers-runs` changes this. The 2 features go into the same release. |
 | A false sender sends many heartbeats. | The queue holds 1,000 heartbeats or less, and core takes only a few at a time. |
 | The library uses the login `guest` when no username is set. | The connection always gives its own values, also empty ones. |
 | The host name check of the library is not on for each kind of TLS context. | The connection turns it on itself. Test WKR-07.1 fails without it. |

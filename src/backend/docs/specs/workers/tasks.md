@@ -38,7 +38,7 @@ When a task is done, its PR replaces the task with its done stub.
 ## Task 3: feat(worker): connect a worker to RabbitMQ
 - **Criteria:** WKR-06.1, WKR-06.2 and WKR-07 for the worker
 - **Read:** plan: Modules and packages, Interfaces and contracts (the bootstrap properties), Test strategy (the start of the worker, the logs), decisions 2, 6; architecture: 3.3, 3.5, 6.4, decisions 9, 13, 26, 86
-- **Function:** A worker starts with its own properties and its env file, and its application log shows the state of the broker connection.
+- **Function:** A worker starts with its own properties and its env file, and its application log shows the state of the broker connection. It opens no HTTP port. The PR corrects the port in CONTRIBUTING 2.
 - **Tests:** `WorkerPropertiesTest`, `WorkerDefaultsTest`, `BuildRulesTest` (unit); `WorkerStartTest`, `WorkerBrokerConnectionTest`, `AmqpClientVersionTest` (full application)
 - **Hand test:**
   1. Start `oc-worker.jar` without a property.

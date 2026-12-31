@@ -7,4 +7,4 @@
 - The SPI lets users add Kafka, SQS, and other brokers.
 - There is no HTTP dispatch path. Workers read from the broker. They are not servers.
 - No property sets the transport. An earlier draft had `opencelium.execution.transport`. It was removed on purpose. No broker set: `local`. A broker connection set: `amqp`. The broker connection is a runtime setting (decision 13), so the UI can set it without a restart. A custom SPI implementation on the classpath replaces the automatic detection.
-- A broker that is set but not reachable causes a visible dispatch error. Core does not change to `local` without a message.
+- With a broker that is set but not reachable, each new run waits, and its run record shows the reason ([workers-runs spec](../specs/workers-runs/spec.md)). Core does not change to `local`.
