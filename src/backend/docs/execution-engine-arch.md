@@ -149,10 +149,10 @@ The example shows the data of a job message before the encryption. The bytes sta
 | | Monolith | With workers |
 |---|---|---|
 | Transport | `local`: a call in the same process | `amqp`: a message through the broker |
-| The engine that takes the job message | The engine in core | The first worker with a free place. Core selects no worker. |
+| The engine that takes the job message | The engine in core | The added worker that core selects. Core encrypts the key of the run for that worker only (decision 73). |
 | A broker that is not reachable | Not applicable | The run record shows `failed` with this reason. Core does not change to `local`. |
-| The key that opens the key of the run | Core makes the key pair of its engine itself. | The operator copies 1 worker key file to each worker. |
-| The public key of core, for the signature | The engine gets it from core in the same process. | The worker key file holds it. |
+| The key that opens the key of the run | Core makes the key pair of its engine itself. | Each worker makes its own key pairs. |
+| The public key of core, for the signature | The engine gets it from core in the same process. | Core sends it to the worker when an admin adds the worker ([workers spec](specs/workers/spec.md)). |
 
 **The rules of the job message:**
 
@@ -164,7 +164,7 @@ The example shows the data of a job message before the encryption. The bytes sta
 - **The latest start time.** The job message holds the latest time of its start. After that time, core shows the run as `failed`, and no engine starts it.
 - **A second delivery.** A transport can deliver a message a second time, and it marks such a delivery. A `custom` transport must give the same mark. A job message with the mark does not start. The worker tells core. If core has the report "run accepted" for that run, core ignores this message. If not, the run record shows `failed`. Core does not send the job message of a run a second time.
 - **A stop.** Core sends "stop this run". In the monolith, a stop gets to the core instance with the run through the run record in the database. That core instance gives it to its engine through the `local` transport. The engine does not start a waiting run that has a stop. With workers, the report "run accepted" names the worker, and the stop goes to that worker through the broker.
-- **The messages of core.** Core sends an engine 4 kinds of messages: the job message, the stop of a run, the confirmation of the end of a run, and the heartbeat of core. The engine asks for no data.
+- **The messages of core.** Core sends an engine 5 kinds of messages: the public key of core after the add of a worker, the job message, the stop of a run, the confirmation of the end of a run, and the heartbeat of core. The engine asks for no data.
 
 ## 3. The run intake and the preparation
 
@@ -767,15 +767,14 @@ These decisions are open on purpose. The first feature that needs one closes it.
 - **The script service of the cloud mode** (decision 80): its program, for example Node.js or GraalVM, the setting with its address, and the isolation of 2 tenants in it. These points are open too: how a worker knows its script engine, how core and a worker prove their identity to the script service, and the place of its program outside the 4 modules. The build rules on an HTTP client and on key material ([6.9](architecture.md#69-build-checks)) apply to its client.
 - **Dates in an expression,** with the time zone of the workflow.
 - **The continuation of a failed run** from its failed node, with the same workflow.
-- **The stop of a run in the queue of the broker.** A run in the run queue gets its stop through its run record. After its turn, its job message can be in the queue of the broker for a short time. It has no worker then, so a stop has no address.
+- **The stop of a run in the queue of the broker.** A run in the run queue gets its stop through its run record. After its turn, its job message can be in the queue of the broker for a short time. That worker did not accept the run yet, and no decision says how it gets the stop.
 - **A workflow that moved to a new owner:** the new owner must confirm it before its first run after the move. The form of the confirmation is open.
 - **The signal of the live view** with more than 1 core instance.
-- **The worker key file.** The worker key file holds the private key of the workers and the public key of core (decision 77). The 2 keys use X25519 and Ed25519 (decision 79). Its generation and its change are open. A worker with open runs must encrypt their keys again after a change of the file. 1 worker key file opens the job messages of each tenant.
-- **The events of a worker.** No decision gives their encryption on the broker, or the proof that an event comes from the worker of its run. A candidate is the key of the run: the engine encrypts each block with it, and core opens the block with its copy of that key. The report of a refused job message has no key of the run, so this candidate does not protect it.
+- **The events of a worker.** The heartbeat of a worker has a proof ([workers spec](specs/workers/spec.md)). For the reports, no decision gives their encryption on the broker, or the proof that a report comes from the worker of its run. A candidate is the key of the run: the engine encrypts each block with it, and core opens the block with its copy of that key. The report of a refused job message has no key of the run, so this candidate does not protect it.
 - **The proof that a stop comes from core.** The stop of a run has only the run ID, and each job message shows its run ID in readable form. No decision gives a signature for this message, because decision 77 applies only to a job message. Thus an attacker who can read and send messages on the broker can stop a run of each tenant. In 1 process, a stop does not go through a broker. A candidate is the private key of core, which also signs each job message. The same question applies to the heartbeat of core and to the confirmation of the end of a run.
 - **The HTTP client of a run.** The request client makes 1 HTTP client for each request (decision 52). A LOOP with 10,000 rounds then opens 10,000 HTTP connections, and so does 1 node with 10,000 pages. A candidate is 1 HTTP client for each connector of a run, with as many HTTP connections as the limits permit. It must not use an HTTP connection again after some seconds without use. It must not keep the proxy password in plaintext (decisions 13, 52).
 - **A change of a global variable by a run.** A candidate is an event with an operation, for example "add 1 to `counter`", that core applies in the database in 1 step. The decision must say if a later node of the same run reads the new value, because that changes a clause of decision 69. It must also say how core applies an operation only 1 time, and how the engine protects the value in the event.
 - **The memory limit of the sum.** No decision gives the limit of the sum of the bodies, the path evaluations, the calculations and the scripts in QuickJS.
 - **The evaluation of a simple path in a large body.** The engine reads the full body into memory as a JSON value to evaluate a path. A body of 20 MB then takes up to 249 MB for a short time. A candidate for a simple path, with only names, numbers and `[*]`, reads the text 1 time and copies only the necessary values. A path with a filter or with `..` stays with the JSONPath library. The 2 ways must give the same answer for each body and each path. A load test of a run must show if the candidate is necessary.
-- **The configuration of a worker.** A worker reads the broker address from the environment or from the yml file. No decision says where it reads its data directory, its worker key file and its limit of runs.
+- **The limit of runs of a worker.** No decision says where a worker gets the number of its places.
 - **The run log:** the run log of a deleted workflow.

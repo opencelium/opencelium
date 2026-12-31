@@ -14,4 +14,4 @@
 - Self-hosted is the same code path with exactly one tenant.
 - The root key does not leave core: not to the workers, not to the broker, and not to a job message.
 
-*(The generation of the system DEK and the signing key is in decision 17. The env file is not a source of the root key: decision 26. The private keys of core for the job messages are in decision 77. The generation and the change of the worker key file are on the [open decisions](../architecture.md#open-decisions) list.)*
+*(The generation of the system DEK and the signing key is in decision 17. The env file is not a source of the root key: decision 26. The private keys of core for the job messages are in decision 77.)*
