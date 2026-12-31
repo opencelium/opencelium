@@ -1,6 +1,7 @@
 package io.opencelium.execution.engine.limits;
 
 import java.time.Duration;
+import java.time.InstantSource;
 import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -37,6 +38,10 @@ public final class ConnectorCount {
 	ConnectorCount(LongSupplier nanoTime) {
 		this.nanoTime = nanoTime;
 		this.lastChange = nanoTime.getAsLong();
+	}
+
+	ConnectorCount(LongSupplier nanoTime, InstantSource clock) {
+		throw new UnsupportedOperationException();
 	}
 
 	/// Its place in the sequence of the requests that wait comes with its first `takeTheTurn()`, also when its run has

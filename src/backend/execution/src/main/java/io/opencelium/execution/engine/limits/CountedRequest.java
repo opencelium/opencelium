@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 
 import io.opencelium.common.connector.ConnectorLimits;
+import io.opencelium.execution.request.TooManyRequests;
 
 /// 1 request, from the start of its wait to its end.
 public final class CountedRequest {
@@ -56,6 +57,11 @@ public final class CountedRequest {
 	/// Only after a call of {@link #wentOut}.
 	public void ended() {
 		count.ended();
+	}
+
+	/// Only after a call of {@link #wentOut}.
+	public void ended(@Nullable TooManyRequests refusal) {
+		throw new UnsupportedOperationException();
 	}
 
 	/// For a request that did not go out. Without a turn, it leaves the sequence.

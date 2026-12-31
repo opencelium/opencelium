@@ -15,13 +15,16 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.common.Notifier;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -42,8 +45,11 @@ import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
@@ -259,8 +265,54 @@ class RequestClientTest {
 
 		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS);
 
-		assertEquals(new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, 503), outcome);
+		assertEquals(RequestOutcome.Reason.STATUS_CODE, outcome.reason());
+		assertEquals(503, outcome.statusCode());
+		assertEquals(Map.of(), outcome.values());
 		externalSystem.verify(1, anyRequestedFor(urlPathEqualTo(STATUS_PATH)));
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 429, 400, 403, 404, 500, 503, 599 })
+	void sendGivesARefusalWithTheTimeOfRetryAfterWhenTheStatusCodeIsAnError(int statusCode) {
+		assertEquals(new TooManyRequests(new RetryAfter.Delay(Duration.ofSeconds(3))),
+				outcomeOf(statusCode, "3").refusal());
+	}
+
+	@ParameterizedTest(name = "Retry-After: {0}")
+	@CsvSource(value = { "NONE", "soon", "-1" }, nullValues = "NONE")
+	void sendGivesARefusalWithoutATimeWhenA429HasNoCorrectRetryAfter(@Nullable String retryAfter) {
+		assertEquals(new TooManyRequests(null), outcomeOf(429, retryAfter).refusal());
+	}
+
+	/** Usually, a {@code 403} alone tells that a permission is missing. */
+	@Test
+	void sendGivesARefusalForAnotherStatusCodeThan429OnlyWhenItIsAnErrorWithACorrectRetryAfter() {
+		assertAll(() -> assertNotNull(outcomeOf(403, "0").refusal(), "403 with 0 seconds"),
+				() -> assertNotNull(outcomeOf(503, "Tue, 01 Jan 2030 02:00:00 GMT").refusal(), "503 with a date"),
+				() -> assertNull(outcomeOf(403, null).refusal(), "403 alone"),
+				() -> assertNull(outcomeOf(403, "soon").refusal(), "403 with a text"),
+				() -> assertNull(outcomeOf(503, "-1").refusal(), "503 with a negative number"),
+				() -> assertNull(outcomeOf(302, "3").refusal(), "a redirect"),
+				() -> assertNull(outcomeOf(200, "3").refusal(), "a success"));
+	}
+
+	/** A log line can show the outcome. */
+	@Test
+	void sendGivesARefusalWhoseTextShowsNoTimeWhenTheResponseHasRetryAfter() {
+		RequestOutcome outcome = outcomeOf(429, "735192");
+
+		assertNotNull(outcome.refusal(), "the refusal");
+		for (String text : List.of(outcome.toString(), outcome.refusal().toString())) {
+			assertFalse(text.contains("735192"), "the seconds in " + text);
+			assertFalse(text.contains("204H"), "the hours in " + text);
+		}
+	}
+
+	private RequestOutcome outcomeOf(int statusCode, @Nullable String retryAfter) {
+		ResponseDefinitionBuilder response = aResponse().withStatus(statusCode);
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH))
+			.willReturn(retryAfter == null ? response : response.withHeader("Retry-After", retryAfter)));
+		return client.send(get(STATUS_PATH), LIMITS);
 	}
 
 	@Test

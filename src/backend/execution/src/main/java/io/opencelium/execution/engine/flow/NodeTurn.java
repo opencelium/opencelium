@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
 
 import io.opencelium.execution.authentication.RequestTurn;
 import io.opencelium.execution.engine.limits.CountedRequest;
+import io.opencelium.execution.request.TooManyRequests;
 
 /// The turn of 1 node at the limits of its connector. Only the thread of the node may use it.
 final class NodeTurn implements RequestTurn {
@@ -72,6 +73,11 @@ final class NodeTurn implements RequestTurn {
 			request.ended();
 			forget();
 		}
+	}
+
+	@Override
+	public void requestEnded(@Nullable TooManyRequests refusal) {
+		throw new UnsupportedOperationException();
 	}
 
 	@Override

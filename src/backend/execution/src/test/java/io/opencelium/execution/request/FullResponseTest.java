@@ -65,6 +65,9 @@ class FullResponseTest {
 
 	private static final RequestLimits LIMITS = new RequestLimits(Duration.ofSeconds(10), true, SIZE_LIMIT);
 
+	private static final TooManyRequests FOR_3_SECONDS = new TooManyRequests(
+			new RetryAfter.Delay(Duration.ofSeconds(3)));
+
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
 
 	private static WireMockServer externalSystem;
@@ -374,6 +377,79 @@ class FullResponseTest {
 		assertNotNull(outcome.retryAfter(), "the time of the header");
 		assertFalse(outcome.toString().contains("735192648301"), "the seconds in " + outcome);
 		assertFalse(outcome.toString().contains("204220180"), "the hours in " + outcome);
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 429, 400, 403, 404, 500, 503, 599 })
+	void sendForFullResponseGivesARefusalWithTheTimeOfRetryAfterWhenTheStatusCodeIsAnError(int statusCode) {
+		FullOutcome outcome = outcomeOf(aResponse().withStatus(statusCode).withHeader("Retry-After", "3"));
+
+		assertEquals(FOR_3_SECONDS, outcome.refusal());
+	}
+
+	/** Usually, a {@code 403} alone tells that a permission is missing. */
+	@Test
+	void sendForFullResponseGivesARefusalOnlyWhenTheStatusCodeIs429OrAnErrorHasACorrectRetryAfter() {
+		assertAll(
+				() -> assertEquals(new TooManyRequests(null), outcomeOf(aResponse().withStatus(429)).refusal(),
+						"429 alone"),
+				() -> assertEquals(new TooManyRequests(null),
+						outcomeOf(aResponse().withStatus(429).withHeader("Retry-After", "soon")).refusal(),
+						"429 with a text"),
+				() -> assertNotNull(outcomeOf(aResponse().withStatus(403).withHeader("Retry-After", "0")).refusal(),
+						"403 with 0 seconds"),
+				() -> assertNull(outcomeOf(aResponse().withStatus(403)).refusal(), "403 alone"),
+				() -> assertNull(outcomeOf(aResponse().withStatus(403).withHeader("Retry-After", "soon")).refusal(),
+						"403 with a text"),
+				() -> assertNull(outcomeOf(aResponse().withStatus(302).withHeader("Retry-After", "3")).refusal(),
+						"a redirect"),
+				() -> assertNull(outcomeOf(aResponse().withStatus(200).withHeader("Retry-After", "3")).refusal(),
+						"a success"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("errorsWithoutAFullBody")
+	void sendForFullResponseGivesARefusalWhenTheBodyOfTheErrorDoesNotComeInFull(String description,
+			ResponseDefinitionBuilder response) {
+		answer(response.withHeader("Retry-After", "3"));
+
+		FullOutcome outcome = client.sendForFullResponse(aGet(),
+				new RequestLimits(Duration.ofSeconds(2), true, SIZE_LIMIT), Optional.empty());
+
+		assertNull(outcome.response(), "the response");
+		assertEquals(FOR_3_SECONDS, outcome.refusal());
+	}
+
+	static Stream<Arguments> errorsWithoutAFullBody() {
+		return Stream.of(
+				Arguments.of("larger than the size limit", aResponse().withStatus(403).withBody("x".repeat(1025))),
+				Arguments.of("slower than the time limit", aSlowBody(429)));
+	}
+
+	/** The outcome has no response then, so nobody else can make this decision. */
+	@Test
+	void sendForFullResponseGivesARefusalWhenAnHttpRequestWithProxyCredentialsGets403WithRetryAfter() {
+		answer(aResponse().withStatus(403).withHeader("Retry-After", "3"));
+
+		try (TestProxy proxy = new TestProxy()) {
+			FullOutcome outcome = client.sendForFullResponse(aGet(), LIMITS,
+					Optional.of(withProxyCredentials(proxy, List.of())));
+
+			assertNull(outcome.response(), "the response");
+			assertEquals(FOR_3_SECONDS, outcome.refusal());
+		}
+	}
+
+	/** A log line can show the outcome. */
+	@Test
+	void sendForFullResponseGivesARefusalWhoseTextShowsNoTimeWhenTheResponseHasRetryAfter() {
+		FullOutcome outcome = outcomeOf(aResponse().withStatus(429).withHeader("Retry-After", "735192"));
+
+		assertNotNull(outcome.refusal(), "the refusal");
+		for (String text : List.of(outcome.toString(), outcome.refusal().toString())) {
+			assertFalse(text.contains("735192"), "the seconds in " + text);
+			assertFalse(text.contains("204H"), "the hours in " + text);
+		}
 	}
 
 	private FullOutcome outcomeOf(ResponseDefinitionBuilder response) {

@@ -1,6 +1,7 @@
 package io.opencelium.core.connector.test;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
@@ -35,6 +36,8 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.RunRequests;
+import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 
@@ -47,6 +50,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -327,6 +331,58 @@ class ConnectorTestLimitsTest {
 			.containsEntry("statusCode", 200);
 		externalSystem.server().verify(1, getRequestedFor(urlPathEqualTo(STATUS_PATH))
 			.withHeader("X-Api-Key", equalTo(connector.apiKey())));
+	}
+
+	/**
+	 * Each request gets a refusal with a wait of 1 hour. So the first run can only send its request because the refusal of
+	 * the connector test starts no wait, and the second run waits after the refusal of the first one.
+	 */
+	@Test
+	void connectorTestStartsNoWaitAndSendsItsRequestInTheWaitOfARunWhenTheExternalSystemRefusesEachRequest() {
+		Connector connector = aConnectorOfANewOwner(externalSystem.url());
+		externalSystem.server().stubFor(get(urlPathEqualTo(STATUS_PATH))
+			.willReturn(aResponse().withStatus(429).withHeader("Retry-After", "3600")));
+		String workflow = aWorkflowWith(connector);
+
+		assertRefused(test(connector));
+		assertThat(RunRequests.startAndAwaitTheEnd(mvc, connector.owner().sessionJwt(), workflow))
+			.as("the run after the connector test").containsEntry("state", "failed");
+		assertThat(requestsOfTheExternalSystem()).as("the requests of the test and of the first run").isEqualTo(2);
+
+		String waiting = RunRequests.runOf(RunRequests.start(mvc, connector.owner().sessionJwt(), workflow));
+		await().during(Duration.ofSeconds(3))
+			.atMost(Duration.ofSeconds(10))
+			.untilAsserted(() -> assertThat(requestsOfTheExternalSystem()).as("the requests in the wait of the second run")
+				.isEqualTo(2));
+		assertRefused(test(connector));
+		assertThat(requestsOfTheExternalSystem()).as("the requests after the second connector test").isEqualTo(3);
+
+		RunRequests.stop(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), waiting);
+		assertThat(RunRequests.awaitTheEnd(mvc, waiting)).as("the second run").containsEntry("state", "stopped");
+	}
+
+	/** The usual result of the status code: a refusal does not change it. */
+	private static void assertRefused(MvcTestResult test) {
+		assertThat(resultOf(test)).as("the result of the test")
+			.containsEntry("status", "down")
+			.containsEntry("reason", "status-code")
+			.containsEntry("statusCode", 429)
+			.containsEntry("message", "The request \"Get the status\" got the status code 429. Examine the values of url and"
+					+ " apiKey.");
+	}
+
+	private static int requestsOfTheExternalSystem() {
+		return externalSystem.server().findAll(anyRequestedFor(anyUrl())).size();
+	}
+
+	private String aWorkflowWith(Connector connector) {
+		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, connector.owner().sessionJwt(), """
+				{ "name": "Sync %s",
+				  "draft": {
+				    "nodes": { "getStatus_1": { "type": "operation", "connector": "%s", "method": "GET", "url": "{url}/status",
+				      "request": { "header": { "X-Api-Key": "{apiKey}" } } } },
+				    "order": [ { "alias": "getStatus_1" } ] } }
+				""".formatted(UUID.randomUUID(), connector.key())));
 	}
 
 	/** The external system answers the test operation with the status code 200 and a body of the size in bytes. */

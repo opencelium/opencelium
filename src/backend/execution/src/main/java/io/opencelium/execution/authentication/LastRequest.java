@@ -3,9 +3,12 @@ package io.opencelium.execution.authentication;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.execution.request.RequestAddress;
 import io.opencelium.execution.request.RequestOutcome;
 import io.opencelium.execution.request.StepItemValues;
+import io.opencelium.execution.request.TooManyRequests;
 
 public interface LastRequest<R> {
 
@@ -20,7 +23,12 @@ public interface LastRequest<R> {
 	 */
 	Result<R> send(StepItemValues stepValues);
 
-	record Result<R>(R value, Answer answer) {
+	/** {@code refusal} is there also for a {@code 401} that can get the repeat: only the run knows if it gets it. */
+	record Result<R>(R value, Answer answer, @Nullable TooManyRequests refusal) {
+
+		public Result(R value, Answer answer) {
+			this(value, answer, null);
+		}
 
 	}
 

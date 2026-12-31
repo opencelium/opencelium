@@ -117,6 +117,19 @@ class NodeLogTest {
 		}
 	}
 
+	@Test
+	void theLogHasNoFormOfRetryAfterWhenTheExternalSystemRefusesAnOperationNodeAndItsAuthenticationStep(
+			@TempDir Path backend) throws Exception {
+		List<String> lines = RecordedLog.linesOf(RefusedNodeRuns.class, RETRY_AFTER_SECONDS, backend);
+
+		assertTrue(lines.stream().anyMatch(line -> isOffInBothApplications(line) && line.contains(RETRY_AFTER_SECONDS)),
+				"a line of the HTTP client with the header");
+		String examined = linesOfBothApplications(lines);
+		for (String form : FORMS_OF_RETRY_AFTER) {
+			assertFalse(examined.contains(form), form + " in a log line");
+		}
+	}
+
 	/**
 	 * The first check shows that the backend gets the lines of a library with the value. The end of the value has 12 random
 	 * characters, so a line with it shows a part of the value.
@@ -202,6 +215,16 @@ class NodeLogTest {
 		@Override
 		public List<String> apply(String seconds) {
 			return ExternalSystem.linesOf(seconds, SecretNodes::executeWithRetryAfter);
+		}
+
+	}
+
+	/** It is public, because the test makes it by its name. */
+	public static final class RefusedNodeRuns implements Function<String, List<String>> {
+
+		@Override
+		public List<String> apply(String seconds) {
+			return ExternalSystem.linesOf(seconds, SecretNodes::executeWithARefusal);
 		}
 
 	}
@@ -431,6 +454,33 @@ class NodeLogTest {
 			for (String form : FORMS_OF_RETRY_AFTER) {
 				assertFalse(failed.toString().contains(form), form + " in the text of the result");
 				assertFalse(failed.message().contains(form), form + " in the message");
+			}
+		}
+
+		void executeWithARefusal() {
+			for (String path : List.of("/limited", "/limited-until")) {
+				assertTellsOfTooManyRequests("the node at " + path,
+						node("getPrivate_1", operationOf("{url}" + path), anotherConnector().build()));
+				assertTellsOfTooManyRequests("the authentication step at " + path,
+						node("getPrivate_1", getWithEachItem("{url}/private"),
+								anotherConnector().withSteps(login("{url}" + path)).build()));
+			}
+		}
+
+		/** The seconds of the header are the secret of this run, so the connector has another value. */
+		private NodeConnectorFixture anotherConnector() {
+			return NodeConnectorFixture.aConnector(system);
+		}
+
+		private void assertTellsOfTooManyRequests(String description, NodeInput node) {
+			NodeResult result = sendWithRepeats(action, node, List.of(), valuesOfTheRun(), aRun(),
+					FakeNodeSecrets.withProtectedValue("password", "Password-" + UUID.randomUUID()), new FakeWait(clock));
+
+			NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result, description);
+			assertTrue(failed.message().contains("too many requests"), description + ": " + failed.message());
+			for (String form : FORMS_OF_RETRY_AFTER) {
+				assertFalse(failed.toString().contains(form), form + " in the text of the result for " + description);
+				assertFalse(failed.message().contains(form), form + " in the message for " + description);
 			}
 		}
 

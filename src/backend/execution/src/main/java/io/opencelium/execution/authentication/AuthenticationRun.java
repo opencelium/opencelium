@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import io.opencelium.common.connector.KeptValues;
@@ -22,6 +23,7 @@ import io.opencelium.execution.request.RequestClient;
 import io.opencelium.execution.request.RequestOutcome;
 import io.opencelium.execution.request.SharedConnector;
 import io.opencelium.execution.request.StepItemValues;
+import io.opencelium.execution.request.TooManyRequests;
 
 @Component
 public final class AuthenticationRun {
@@ -48,6 +50,11 @@ public final class AuthenticationRun {
 
 		@Override
 		public void requestEnded() {
+		}
+
+		@Override
+		public void requestEnded(@Nullable TooManyRequests refusal) {
+			throw new UnsupportedOperationException();
 		}
 
 		@Override

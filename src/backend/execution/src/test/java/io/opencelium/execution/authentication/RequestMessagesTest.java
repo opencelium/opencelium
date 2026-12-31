@@ -410,6 +410,50 @@ class RequestMessagesTest {
 		assertTrue(message.endsWith("..."), "the end of " + message);
 	}
 
+	@Test
+	void ofARefusedOperationNodeTellsThatTheExternalSystemGetsTooManyRequestsWhenItRefusesTheNode() {
+		String message = RequestMessages.ofARefusedOperationNode("createTicket_1", 403);
+
+		assertTellsOfTooManyRequests(message, "of the node createTicket_1", "403");
+	}
+
+	@Test
+	void ofARefusedStepOfANodeTellsThatTheExternalSystemGetsTooManyRequestsWhenItRefusesTheStep() {
+		SentRequest withAName = aFailedStep("Get token", Reason.STATUS_CODE, 429, ITEMS, List.of());
+		SentRequest withoutAName = aFailedStep(null, Reason.STATUS_CODE, 403, ITEMS, List.of());
+
+		assertTellsOfTooManyRequests(RequestMessages.ofARefusedStepOfANode(withAName), "\"Get token\"", "429");
+		assertTellsOfTooManyRequests(RequestMessages.ofARefusedStepOfANode(withoutAName), "login", "403");
+	}
+
+	/** An OpenCelium user who reads the run possibly has no access to the connector with the host. */
+	private static void assertTellsOfTooManyRequests(String message, String request, String statusCode) {
+		assertAll("the message: " + message,
+				() -> assertTrue(message.contains("too many requests"), "the cause"),
+				() -> assertTrue(message.contains(request), "the request"),
+				() -> assertTrue(message.contains(statusCode), "the status code"),
+				() -> assertFalse(message.contains(HOST), "no host"),
+				() -> assertFalse(message.contains("null"), "no null"),
+				() -> assertTrue(message.endsWith("."), "a full sentence at the end"));
+	}
+
+	@Test
+	void ofARefusedStepOfANodeCutsTheMessageTo2000CharactersWhenTheNameIsLong() {
+		String message = RequestMessages
+			.ofARefusedStepOfANode(aFailedStep("n".repeat(3000), Reason.STATUS_CODE, 429, ITEMS, List.of()));
+
+		assertEquals(2000, message.length(), "the length of the message");
+		assertTrue(message.endsWith("..."), "the end of " + message);
+	}
+
+	@Test
+	void ofARefusedOperationNodeCutsTheMessageTo2000CharactersWhenTheAliasIsLong() {
+		String message = RequestMessages.ofARefusedOperationNode("n".repeat(3000), 429);
+
+		assertEquals(2000, message.length(), "the length of the message");
+		assertTrue(message.endsWith("..."), "the end of " + message);
+	}
+
 	/**
 	 * A {@code request} node has no error condition and no value path, and a value that makes its request incorrect is an
 	 * error of a field of the node.

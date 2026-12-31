@@ -75,6 +75,16 @@ public final class RequestMessages {
 				+ adviceOf(reason, examineItems, EXAMINE_THE_REQUEST_OF_THE_NODE));
 	}
 
+	/** Never names the host, for the reason of {@link #ofStepOfANode}. */
+	public static String ofARefusedStepOfANode(SentRequest step) {
+		throw new UnsupportedOperationException();
+	}
+
+	/** Never names the host, for the reason of {@link #ofRequestNode}. */
+	public static String ofARefusedOperationNode(String alias, Integer statusCode) {
+		throw new UnsupportedOperationException();
+	}
+
 	/** Names no connector, because a request node has none. */
 	public static String ofTimeLimitOfANode(String alias, int timeoutSeconds) {
 		return cut(causeOf(RequestOutcome.Reason.TIMEOUT, ofTheNode(alias), null, RequestFacts.NONE, timeoutSeconds)
