@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.node.ObjectNode;
 
+import io.opencelium.core.authz.Roles;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.ConnectorRequests;
@@ -40,6 +41,7 @@ import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.StepBeforeTheBody;
 import io.opencelium.core.testsupport.StoredWorkflows;
+import io.opencelium.core.testsupport.UserRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.WorkflowTemplateRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
@@ -340,6 +342,33 @@ class WorkflowTemplateUseRefusalIntegrationTest {
 
 		WorkflowRequests.keyOf(use);
 		LoginRequests.assertProblem(list.get(), HttpStatus.SERVICE_UNAVAILABLE, "workflows-busy");
+	}
+
+	/// The same request passes after the unlock, so only the lock refuses it.
+	@Test
+	void useGivesAccessDeniedAndKeepsNoWorkflowWhenTheSenderIsLocked() {
+		String template = makeATemplateWithoutAPlace(aMember());
+		LoggedInUser sender = LoginRequests.logInANewUserWithRoles(mvc, tenantRunner, documents, Roles.ADMIN);
+		UserRequests.changeAsTheDefaultAdmin(mvc, sender, "{\"locked\": true}");
+
+		MvcTestResult whileLocked = use(sender, template, Map.of());
+
+		LoginRequests.assertProblem(whileLocked, HttpStatus.FORBIDDEN, "access-denied");
+		assertThat(StoredWorkflows.countOf(mongo, sender)).as("the workflows of the sender").isZero();
+		UserRequests.changeAsTheDefaultAdmin(mvc, sender, "{\"locked\": false}");
+		WorkflowRequests.keyOf(use(sender, template, Map.of()));
+	}
+
+	@Test
+	void useGivesStatus401WithoutABodyAndKeepsNoWorkflowWhenTheSenderWasDeleted() {
+		String template = makeATemplateWithoutAPlace(aMember());
+		LoggedInUser sender = LoginRequests.logInANewUserWithRoles(mvc, tenantRunner, documents, Roles.ADMIN);
+		UserRequests.deleteAsTheDefaultAdmin(mvc, sender);
+
+		MvcTestResult use = use(sender, template, Map.of());
+
+		LoginRequests.assertUnauthorized(use);
+		assertThat(StoredWorkflows.countOf(mongo, sender)).as("the workflows of the sender").isZero();
 	}
 
 	private LoggedInUser aMember() {

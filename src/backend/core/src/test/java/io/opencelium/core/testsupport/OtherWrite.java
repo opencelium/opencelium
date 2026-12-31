@@ -12,9 +12,12 @@ import org.mockito.stubbing.Answer;
 
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
+import io.opencelium.core.tenant.TenantDocument;
+import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.workflow.WorkflowsForTriggers;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.willAnswer;
 
 public final class OtherWrite {
@@ -67,6 +70,37 @@ public final class OtherWrite {
 			return stored;
 		}).given(spy).store(any(), any());
 		return done;
+	}
+
+	/// Runs the write 1 time, directly before core changes a document of the type. It runs on another thread, as in
+	/// [#afterExaminations].
+	public static AtomicBoolean beforeTheChange(TenantDocuments spy, Class<? extends TenantDocument> type,
+			Runnable write) {
+		AtomicBoolean done = new AtomicBoolean();
+		Answer<Object> afterTheWrite = after(write, done);
+		willAnswer(afterTheWrite).given(spy).update(eq(type), any(), any());
+		willAnswer(afterTheWrite).given(spy).findAndModify(eq(type), any(), any());
+		return done;
+	}
+
+	/// Runs the write 1 time, directly before core deletes a document of the type. It runs on another thread, as in
+	/// [#afterExaminations].
+	public static AtomicBoolean beforeTheDelete(TenantDocuments spy, Class<? extends TenantDocument> type,
+			Runnable write) {
+		AtomicBoolean done = new AtomicBoolean();
+		Answer<Object> afterTheWrite = after(write, done);
+		willAnswer(afterTheWrite).given(spy).delete(eq(type), any());
+		willAnswer(afterTheWrite).given(spy).findAndDelete(eq(type), any());
+		return done;
+	}
+
+	private static Answer<Object> after(Runnable write, AtomicBoolean done) {
+		return invocation -> {
+			if (done.compareAndSet(false, true)) {
+				CompletableFuture.runAsync(write).join();
+			}
+			return invocation.callRealMethod();
+		};
 	}
 
 	private static List<String> keysOf(Object keyOrKeys) {

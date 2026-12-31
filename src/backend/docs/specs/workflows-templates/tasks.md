@@ -30,4 +30,4 @@ When a task is done, its PR replaces the task with its done stub.
   5. Step 2 gives 200 and 412, step 3 gives 404 and 204. Only the new owner and the admin see the last one.
 - **Size:** approximately 480 lines. The change, the 2 deletes and the list use the same access rule and the same repository, and plan.md names no seam between them.
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work

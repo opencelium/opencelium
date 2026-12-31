@@ -4,6 +4,7 @@ import java.net.Socket;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -197,6 +198,61 @@ class OneWorkflowRequestForEachUserTest {
 		HttpCalls.assertStatusAtOnce(http().send(member, "GET", PATH), 200, "the next list");
 	}
 
+	/** The 2 deletes of the workflow templates do not wait, the same as the delete of a workflow. */
+	@Test
+	void eachRequestExceptTheDeletesGivesWorkflowsBusyWhileCoreStillSendsAReadOfAWorkflowTemplate() throws Exception {
+		LoggedInUser owner = aMember();
+		LoggedInUser other = aMember();
+		String workflow = make(owner, "The small workflow");
+		String large = make(owner, "The large workflow");
+		StoredWorkflows.setField(mongo, large, "nodes.request_1.request.body", LARGE_TEXT);
+		String largeKey = makeTemplate(owner, "The large template", large);
+		String small = makeTemplate(owner, "The small template", workflow);
+		String third = makeTemplate(owner, "The third template", workflow);
+		String newName = "{\"name\": \"The new name\"}";
+		String file = WorkflowTemplateRequests.file("The new template", Map.of(), WorkflowFixture.withASequence())
+			.toString();
+		String directDownload = WorkflowTemplateRequests.body("The new template", workflow).toString();
+		String use = WorkflowTemplateRequests.useBody("The new workflow", Map.of()).toString();
+
+		try (Socket _ = http().startAndStopReading(owner, TEMPLATES + "/" + largeKey)) {
+			List<CompletableFuture<HttpResponse<String>>> requests = List.of(
+					http().send(owner, "GET", TEMPLATES),
+					http().send(owner, "HEAD", TEMPLATES),
+					http().send(owner, "GET", TEMPLATES + "?all=true"),
+					http().send(owner, "PATCH", TEMPLATES + "/" + largeKey, JSON, newName),
+					http().send(owner, "PATCH", TEMPLATES + "/" + small, JSON, newName),
+					http().send(owner, "POST", WorkflowTemplateRequests.UPLOAD_PATH, JSON, file),
+					http().send(owner, "POST", WorkflowTemplateRequests.DIRECT_DOWNLOAD_PATH, JSON, directDownload),
+					http().send(owner, "GET", TEMPLATES + "/" + small + "/file"),
+					http().send(owner, "POST", TEMPLATES + "/" + small + "/workflows", JSON, use),
+					http().send(owner, "GET", PATH),
+					http().send(owner, "GET", PATH + "/" + workflow));
+
+			HttpCalls.assertStatusAtOnce(http().send(other, "GET", TEMPLATES), 200, "the list of another user");
+			HttpCalls.assertAllBusyAndOnlyOneAtOnce(requests, BUSY);
+			HttpCalls.assertStatusAtOnce(http().send(owner, "DELETE", TEMPLATES + "/" + small), 204, "the delete of 1");
+			HttpCalls.assertStatusAtOnce(http().send(owner, "POST", WorkflowTemplateRequests.DELETE_PATH, JSON,
+					WorkflowTemplateRequests.keysBody(third)), 204, "the delete of a list");
+		}
+
+		assertThat(WorkflowTemplateRequests.onlyOneOf(mongo, owner).getString("name"))
+			.as("the name of the only workflow template of the owner")
+			.isEqualTo("The large template");
+		assertThat(StoredWorkflows.countOf(mongo, owner)).as("the workflows of the owner").isEqualTo(2);
+	}
+
+	/** Each refused request took the place before its refusal. */
+	@Test
+	void listGivesTheWorkflowTemplatesAtOnceWhenCoreRefusedTheListAndTheChangeBefore() throws Exception {
+		LoggedInUser member = aMember();
+
+		HttpCalls.assertStatusAtOnce(http().send(member, "GET", TEMPLATES + "?all=true"), 403, "the list of the tenant");
+		HttpCalls.assertStatusAtOnce(http().send(member, "PATCH", TEMPLATES + "/unknown", JSON, "{\"name\": \"a\"}"),
+				404, "the change of an unknown key");
+		HttpCalls.assertStatusAtOnce(http().send(member, "GET", TEMPLATES), 200, "the next list");
+	}
+
 	private HttpCalls http() {
 		return new HttpCalls(port);
 	}
@@ -209,6 +265,11 @@ class OneWorkflowRequestForEachUserTest {
 		String key = make(owner, "The large workflow");
 		StoredWorkflows.setField(mongo, key, "description", LARGE_TEXT);
 		return key;
+	}
+
+	private String makeTemplate(LoggedInUser owner, String name, String workflow) {
+		return WorkflowTemplateRequests.keyOf(WorkflowTemplateRequests.make(mvc, owner.sessionJwt(),
+				WorkflowTemplateRequests.body(name, workflow).toString()));
 	}
 
 	private String make(LoggedInUser owner, String name) {

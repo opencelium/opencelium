@@ -33,6 +33,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.authz.Roles;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.ConnectorRequests;
@@ -44,6 +45,7 @@ import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.StoredWorkflows;
+import io.opencelium.core.testsupport.UserRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.WorkflowTemplateRequests;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
@@ -455,6 +457,34 @@ class WorkflowTemplateMakeIntegrationTest {
 
 		LoginRequests.assertProblem(make, HttpStatus.CONTENT_TOO_LARGE, TOO_LARGE);
 		assertThat(WorkflowTemplateRequests.countOf(mongo, owner)).as("the workflow templates of the owner").isZero();
+	}
+
+	/// The same request passes after the unlock, so only the lock refuses it.
+	@Test
+	void makeGivesAccessDeniedAndKeepsNothingWhenTheSenderIsLocked() {
+		LoggedInUser sender = aMember();
+		String workflow = makeWorkflow(sender, WorkflowFixture.withASequence());
+		UserRequests.changeAsTheDefaultAdmin(mvc, sender, "{\"locked\": true}");
+
+		MvcTestResult whileLocked = make(sender, "Tickets to CMDB", workflow);
+
+		LoginRequests.assertProblem(whileLocked, HttpStatus.FORBIDDEN, "access-denied");
+		assertThat(WorkflowTemplateRequests.countOf(mongo, sender)).as("the workflow templates of the sender").isZero();
+		UserRequests.changeAsTheDefaultAdmin(mvc, sender, "{\"locked\": false}");
+		WorkflowTemplateRequests.keyOf(make(sender, "Tickets to CMDB", workflow));
+	}
+
+	/// A delete of the owner moves its workflow, so the deleted sender is a tenant admin.
+	@Test
+	void makeGivesStatus401WithoutABodyAndKeepsNothingWhenTheSenderWasDeleted() {
+		String workflow = makeWorkflow(aMember(), WorkflowFixture.withASequence());
+		LoggedInUser sender = LoginRequests.logInANewUserWithRoles(mvc, tenantRunner, documents, Roles.ADMIN);
+		UserRequests.deleteAsTheDefaultAdmin(mvc, sender);
+
+		MvcTestResult make = make(sender, "Tickets to CMDB", workflow);
+
+		LoginRequests.assertUnauthorized(make);
+		assertThat(WorkflowTemplateRequests.countOf(mongo, sender)).as("the workflow templates of the sender").isZero();
 	}
 
 	private LoggedInUser aMember() {
