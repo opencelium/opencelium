@@ -225,17 +225,18 @@ class RunSplitFailureIntegrationTest {
 			.containsEntry("requests", Map.of("total", 3, "done", 1, "failed", 2));
 	}
 
-	@Test
-	void theErrorHasTheStepAndTheNumberOfTheRequestWhenTheLoginOfAnOperationNodeFails() {
+	@ParameterizedTest(name = "split.onError {0}")
+	@ValueSource(strings = { "stop", "continue" })
+	void theErrorHasTheStepAndNoRequestGoesOutWhenTheLoginOfAnOperationNodeFails(String onError) {
 		answerTheTickets(titles(3));
 		external.server().stubFor(post(urlPathEqualTo(LOGIN)).willReturn(okJson("{}").withStatus(403)));
 
 		Map<String, Object> run = start(make("""
 				{ "type": "operation", "connector": "%s", "operation": "getStatus", "method": "POST",
-				  "url": "{url}/tickets/bulk", "split": { "list": "$.tickets", "maxItems": 1 },
+				  "url": "{url}/tickets/bulk", "split": { "list": "$.tickets", "maxItems": 1, "onError": "%s" },
 				  "request": { "header": { "Authorization": "Bearer {accessToken}" },
 				               "body": { "tickets": "{#getTickets_1.rs.body.$.tickets}" } } }"""
-			.formatted(makeAConnectorWithALogin())));
+			.formatted(makeAConnectorWithALogin(), onError)));
 
 		assertThat(run).as("the run record").containsEntry("state", "failed");
 		assertThat(singleErrorOf(run)).as("the error").containsEntry("alias", "createTickets_1")

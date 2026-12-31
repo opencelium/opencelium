@@ -83,6 +83,8 @@ If only the run knows the format, another one is an incorrect node.
 | `continue` | `continue` | Request 3 goes out, and then the next entry starts. |
 | `stop` | `continue` | Request 3 does not go out, and the next entry starts. |
 
+A failed authentication step, and the status code 401 after the automatic repeat, always end the list, also with `continue`. The next request sends the same credential again, and the external system can then lock the account.
+
 **The values for the later nodes.** A reference selects a request as it selects a round:
 
 | Reference | Value |
@@ -120,7 +122,9 @@ If only the run knows the format, another one is an incorrect node.
 - A response without `result` gives an empty list for `result[*]`, and no error.
 - The full list is in the memory, and the number of requests has no limit.
 - For 10,000 elements, a script in the element form runs 10,000 times. Other runs then wait longer for a script thread.
-- With `continue`, each request goes out also when the external system is down.
+- With `continue`, each request goes out also when the external system is down, if no authentication step fails.
+- With `continue`, an incorrect proxy password goes out again with each request (assumption).
+- With `continue`, a credential in a request goes out again if the external system refuses it with another answer than 401, for example 403 (assumption). The same answer can come from 1 incorrect element.
 - A pagination that the invoker operation gets later fails each next run of the node.
 - When the value of a placeholder is longer than its text, a body can go above `maxBytes`.
 
@@ -159,6 +163,7 @@ If only the run knows the format, another one is an incorrect node.
   1. With `stop`, it does not go out.
   2. `onError` of the node decides if the run fails.
   3. The run record shows the number of failed requests.
+  4. After a failed authentication step or the status code 401, the third request does not go out.
 - **SPL-08** Given a node with 3 requests, when a later node reads `[*]`, then it must get 3 values in order.
   1. A timeout gives `null`.
   2. `failed` without a request selector is `true` after 1 failed request.

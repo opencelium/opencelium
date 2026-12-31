@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.transport.RequestCounts;
@@ -28,6 +29,8 @@ import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.HIDDEN;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.assertOnlyError;
@@ -137,31 +140,40 @@ class NodeSplitFailureTest {
 		assertEquals(List.of(numbers(1, 1), numbers(2, 2), numbers(3, 3)), ticketsIn(externalSystem));
 	}
 
-	/// The first request fails before it goes out, and the second one sends the authentication step again.
-	@Test
-	void sendGivesTheStepInTheErrorAndSendsTheNextRequestWhenAnAuthenticationStepFailsAndTheSplitContinues() {
-		answerInOrder(externalSystem, 200, 200);
-		externalSystem.stubFor(post(LOGIN).atPriority(1)
-			.inScenario("login")
-			.whenScenarioStateIs("Started")
-			.willSetStateTo("the login works")
-			.willReturn(json(403, "{}")));
-
-		NodeResult result = send(withSplit(aNode("operation"), inPartsOf(1, OnError.CONTINUE)), withTickets(3));
-
-		assertDivided(3, 2, 1, List.of("request 0 STATUS_CODE 403 login"), result);
-		assertEquals(List.of(numbers(2, 2), numbers(3, 3)), ticketsIn(externalSystem));
-	}
-
-	@Test
-	void sendSendsNoRequestWhenAnAuthenticationStepFailsAndTheSplitStops() {
+	/// The next request would send the same credential again, and the external system can then lock the account.
+	@ParameterizedTest(name = "split.onError {0}")
+	@EnumSource(OnError.class)
+	void sendSendsTheLogin1TimeAndNoRequestWhenAnAuthenticationStepFails(OnError onError) {
 		answerInOrder(externalSystem, 200, 200, 200);
 		externalSystem.stubFor(post(LOGIN).atPriority(1).willReturn(json(403, "{}")));
 
-		NodeResult result = send(withSplit(aNode("operation"), inPartsOf(1, OnError.STOP)), withTickets(3));
+		NodeResult result = send(withSplit(aNode("operation"), inPartsOf(1, onError)), withTickets(3));
 
 		assertDivided(3, 0, 1, List.of("request 0 STATUS_CODE 403 login"), result);
 		assertEquals(List.of(), ticketsIn(externalSystem));
+		externalSystem.verify(1, postRequestedFor(urlPathEqualTo(LOGIN)));
+	}
+
+	/// A request node has no login that the engine can repeat.
+	@Test
+	void sendSendsNoNextRequestWhenARequestNodeGets401AndTheSplitContinues() {
+		answerInOrder(externalSystem, 200, 401, 200);
+
+		NodeResult result = send(withSplit(aNode("request"), inPartsOf(1, OnError.CONTINUE)), withTickets(3));
+
+		assertDivided(3, 1, 1, List.of("request 1 STATUS_CODE 401"), result);
+		assertEquals(List.of(numbers(1, 1), numbers(2, 2)), ticketsIn(externalSystem));
+	}
+
+	@Test
+	void sendSendsNoNextRequestWhenARequestGets401AlsoAfterANewLoginAndTheSplitContinues() {
+		answerInOrder(externalSystem, 200, 401, 401, 200);
+
+		NodeResult result = send(withSplit(aNode("operation"), inPartsOf(1, OnError.CONTINUE)), withTickets(3));
+
+		assertDivided(3, 1, 1, List.of("request 1 STATUS_CODE 401"), result);
+		assertEquals(List.of(numbers(1, 1), numbers(2, 2), numbers(2, 2)), ticketsIn(externalSystem));
+		externalSystem.verify(2, postRequestedFor(urlPathEqualTo(LOGIN)));
 	}
 
 	/// The 2 tries of ticket 1 and the first try of ticket 3 get 503.

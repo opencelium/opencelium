@@ -2,6 +2,7 @@ package io.opencelium.execution.node;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BiFunction;
 
 import io.opencelium.common.transport.RequestCounts;
@@ -14,6 +15,8 @@ import io.opencelium.execution.authentication.RunStop;
 /// together.
 final class DividedRequests {
 
+	private static final int UNAUTHORIZED = 401;
+
 	private final FilledDividedNode node;
 
 	private final RunStop stop;
@@ -25,6 +28,8 @@ final class DividedRequests {
 	private int failed;
 
 	private boolean wentOut;
+
+	private boolean loginFailed;
 
 	DividedRequests(FilledDividedNode node, RunStop stop) {
 		this.node = node;
@@ -51,6 +56,7 @@ final class DividedRequests {
 					}
 					case NodeResult.FailedRequest ofTheRequest -> {
 						wentOut = true;
+						loginFailed = isAFailedLogin(ofTheRequest);
 						fail(partOf(number, ofTheRequest));
 					}
 					case NodeResult.Stopped _ -> {
@@ -65,11 +71,16 @@ final class DividedRequests {
 						throw new IllegalStateException("1 request of a list has no list of its own.");
 				}
 			}
-			if (failed > 0 && list.split().onError() == OnError.STOP) {
+			if (loginFailed || failed > 0 && list.split().onError() == OnError.STOP) {
 				break;
 			}
 		}
 		return divided();
+	}
+
+	/// Each next request would send the same credential again, and the external system can then lock the account.
+	private static boolean isAFailedLogin(NodeResult.FailedRequest failed) {
+		return failed.step() != null || Objects.equals(failed.statusCode(), UNAUTHORIZED);
 	}
 
 	private void fail(FailedPart part) {
