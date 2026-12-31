@@ -11,12 +11,14 @@ A **workflow template** holds the draft of a workflow without its connectors. Th
 
 ```http
 POST   /api/workflow-templates                    the make from a workflow
+POST   /api/workflow-templates/download           the direct download from a workflow
 POST   /api/workflow-templates/upload             the upload of a template file
 GET    /api/workflow-templates                    the list
 GET    /api/workflow-templates/{key}              the read
 GET    /api/workflow-templates/{key}/file         the download of the template file
 PATCH  /api/workflow-templates/{key}              the change of the name and the description
 DELETE /api/workflow-templates/{key}              the delete
+POST   /api/workflow-templates/delete             the delete of more than 1 workflow template
 POST   /api/workflow-templates/{key}/workflows    the use
 ```
 
@@ -70,16 +72,20 @@ The workflow template holds no workflow key, no connector key, no connector name
 
 **The template file.** The download gives the file `<name>.json`, with the file name rule of the invokers spec. It has `format`, `name`, `description`, `connectors` and `draft` in the form of the read. `format` is the number `1`. A later form of the file gets another number.
 
-The upload takes 1 template file as the JSON body. `format`, `name`, `connectors` and `draft` are necessary. A template file with another `format`, or without it, gets 400 with the code `unknown-template-format`.
+**The direct download.** It gives the template file of a workflow, and core keeps no workflow template. It takes the body of the make and follows its rules. But a name in use is not an error, and no role is necessary. The reason: it makes no resource, and the read of the workflow shows the same values.
 
-**The errors of the content.** The make and the upload examine `draft` with the rules for a save of a workflow. They refuse incorrect content, also from a stored workflow that breaks a later rule. Core does not examine a rule that needs a connector or a global variable. These can be different at each use, so only the use examines them. These cases are also errors:
+A template file has no place for a warning. Thus a direct download with a `possible-credential` warning gets 400 with the code `possible-credential` and the `warnings`. With `"acceptWarnings": true` in the body, core gives the template file. The errors of the content come first.
+
+**The upload.** It takes 1 template file as the JSON body. `format`, `name`, `connectors` and `draft` are necessary. A template file with another `format`, or without it, gets 400 with the code `unknown-template-format`.
+
+**The errors of the content.** The make, the direct download and the upload examine `draft` with the rules for a save of a workflow. They refuse incorrect content, also from a stored workflow that breaks a later rule. Core does not examine a rule that needs a connector or a global variable. These can be different at each use, so only the use examines them. These cases are also errors:
 
 1. A `connector` of a node is not a place of `connectors`.
 2. A place has no node.
 
 A refused request gets 400 with the error form of the workflows spec, and core keeps nothing.
 
-**The warning for a typed credential.** A workflow template goes to other persons, so a typed credential must not go with it. Core cannot know if a text is a credential. Thus core gives the warning `possible-credential` and keeps the workflow template. The warning applies to a header, a query parameter and a field of a body, also in the query of `url`, in these conditions:
+**The warning for a typed credential.** A workflow template goes to other persons, so a typed credential must not go with it. Core cannot know if a text is a credential. Thus core gives the warning `possible-credential` and keeps the workflow template. Only the direct download has another rule. The warning applies to a header, a query parameter and a field of a body, also in the query of `url`, in these conditions:
 
 1. Its name contains 1 of these words: `password`, `passwd`, `secret`, `token`, `credential`, `apikey`, `accesskey`, `privatekey`, `subscriptionkey` (assumption). Upper case, `-`, `_`, `.` and spaces do not count.
 2. Its value is a number, or a text with 1 character or more. The text has no reference and no placeholder.
@@ -100,6 +106,8 @@ The make, the upload, the change and the read give the warnings, each with the `
 
 **The change.** `PATCH` takes `name`, `description` or the 2, and follows decision 40 with the header `If-Match`. The content does not change, because a new make from the changed workflow is sufficient.
 
+**The delete of more than 1.** The body has 1 to 100 template keys, for example `{"keys": ["a81f3c", "b2e907"]}`, and another number gets 400. A template key that occurs 2 times counts 1 time. An unknown template key, or one without access, gives 404. The response then names these template keys, and core deletes nothing. If not, the response is 204. A workflow template that another request deletes at the same time is not an error.
+
 **The access.** Only the owner and the tenant admin have access to a workflow template (decision 41). A change and a delete read the sender from the database (workflows-access spec). For each other sender, the status code is 404, the same as for an unknown template key. A delete gets 204 and examines no `If-Match`. When an admin deletes the owner, the workflow template moves to the new owner, with the name rule of the users-delete spec.
 
 **Other refused requests.**
@@ -107,7 +115,7 @@ The make, the upload, the change and the read give the warnings, each with the `
 - An unknown field in a body gets 400.
 - A name in use gets 409. Core adds no number to that name.
 - A workflow template larger than 5 MB, or too large for the database, gets 413 (assumption).
-- The requests of the workflow templates count as workflow requests of 1 user (workflows spec). The delete is the exception.
+- The requests of the workflow templates count as workflow requests of 1 user (workflows spec). The 2 deletes are the exception.
 
 **Accepted risks.**
 
@@ -133,6 +141,7 @@ The make, the upload, the change and the read give the warnings, each with the `
 - **WFT-03** Given a typed value in the header `X-Api-Key`, when core makes the workflow template, then a warning must name it.
   1. A value with a reference gives no warning.
   2. No message and no application log line has the value.
+  3. A direct download gets 400 without `acceptWarnings`.
 
 ### The use
 
@@ -151,6 +160,7 @@ The make, the upload, the change and the read give the warnings, each with the `
 - **WFT-06** Given a downloaded template file, when another OpenCelium user uploads it, then the status code must be 201.
   1. The connector places and the draft are the same.
   2. The sender is the owner.
+  3. A direct download gives an equal template file, and the list stays the same.
 - **WFT-07** Given a template file with 2 errors, when a sender uploads it, then the response must name the 2 errors.
   1. The status code is 400, and core keeps nothing.
   2. An unknown `format` gets 400.
@@ -161,11 +171,12 @@ The make, the upload, the change and the read give the warnings, each with the `
 - **WFT-08** Given a workflow template, when its owner changes the name, then the status code must be 200.
   1. An old revision number gets 412. No `If-Match` gets 428.
   2. A change of `draft` gets 400.
-  3. A delete gets 204, and each workflow stays.
+  3. A delete of 1 or of 2 gets 204, and each workflow stays.
 - **WFT-09** Given no access to a workflow template, when an OpenCelium user names it, then the status code must be 404.
   1. The list does not show it.
   2. The tenant admin has access.
-  3. After the delete of its owner, the new owner has access.
+  3. After a move, the new owner has access.
+  4. A delete that names it deletes nothing.
 
 ## Out of scope
 - The share of a workflow template with other OpenCelium users (workflows-templates-access spec).
