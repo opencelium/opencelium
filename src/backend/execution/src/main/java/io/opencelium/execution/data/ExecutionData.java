@@ -12,6 +12,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
+import org.jspecify.annotations.Nullable;
+
 import io.opencelium.execution.data.KeptResult.DefinitePart;
 import io.opencelium.execution.data.KeptResult.EachRound;
 import io.opencelium.execution.data.KeptResult.None;
@@ -114,6 +116,20 @@ public final class ExecutionData implements AutoCloseable {
 	public void dividedNodeEnded(String alias, List<Integer> rounds, boolean failed) {
 		RequestPart none = new RequestPart.None();
 		endNode(alias, rounds, new NodeRequest(none, none, none, none), Optional.empty(), failed);
+	}
+
+	/**
+	 * The first request is 0. {@code response} is {@code null} when no later node can read one. The reads of the node end
+	 * only with {@link #dividedNodeEnded(String, List, int, boolean)}.
+	 */
+	public void requestEnded(String alias, List<Integer> rounds, int number, NodeRequest request,
+			@Nullable ReceivedResponse response, boolean failed) {
+		throw new UnsupportedOperationException("requestEnded");
+	}
+
+	/** {@code requests} is the number of the requests with a result, because a failure can prevent the next ones. */
+	public void dividedNodeEnded(String alias, List<Integer> rounds, int requests, boolean failed) {
+		throw new UnsupportedOperationException("dividedNodeEnded with the number of the requests");
 	}
 
 	public void scriptEnded(String alias, List<Integer> rounds, String result) {

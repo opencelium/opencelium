@@ -23,6 +23,7 @@ import io.opencelium.execution.node.NodeSecrets;
 import io.opencelium.execution.node.NodeSplit;
 import io.opencelium.execution.node.PreparedNode;
 import io.opencelium.execution.node.PreparedRequestNode;
+import io.opencelium.execution.node.RequestResults;
 import io.opencelium.execution.node.RunWait;
 import io.opencelium.execution.ocel.Calculation;
 import io.opencelium.execution.ocel.CalculationLimits;
@@ -286,6 +287,14 @@ public final class NodeFixture {
 			RunKeptValues kept, NodeSecrets secrets, RunStop stop, RunWait wait) {
 		return switch (fill(action, node, round, values)) {
 			case FilledNode filled -> action.send(filled, kept, secrets, stop, wait);
+			case IncorrectNode incorrect -> incorrect;
+		};
+	}
+
+	public static NodeResult sendWithRepeats(NodeAction action, NodeInput node, RunValues values, RunKeptValues kept,
+			NodeSecrets secrets, RunWait wait, RequestResults results) {
+		return switch (fill(action, node, List.of(), values)) {
+			case FilledNode filled -> action.send(filled, kept, secrets, new RunStop(), wait, results);
 			case IncorrectNode incorrect -> incorrect;
 		};
 	}

@@ -92,6 +92,11 @@ public final class NodeAction {
 		return send(node, kept, secrets, stop, new NodeTries(node.retry(), stop, wait, clock));
 	}
 
+	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop, RunWait wait,
+			RequestResults results) {
+		throw new UnsupportedOperationException("send with the results of the requests");
+	}
+
 	private NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets, RunStop stop, NodeTries tries) {
 		return tries.withTheRepeats(switch (node) {
 			case FilledRequestNode requestNode -> tries.ofARequest(_ -> sendRequestNode(requestNode, secrets, stop));

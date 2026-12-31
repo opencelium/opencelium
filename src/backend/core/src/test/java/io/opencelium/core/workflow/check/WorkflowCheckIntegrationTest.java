@@ -356,6 +356,49 @@ class WorkflowCheckIntegrationTest {
 		assertThat(documentsOfEachCollection()).as("the documents of each collection").isEqualTo(before);
 	}
 
+	@Test
+	void makeKeepsTheWorkflowWhenALaterNodeSelectsTheRequestsOfADividedNode() {
+		String sessionJwt = sessionJwtOfAMember();
+		String workflow = withAReaderOfADividedNode("{#createTickets_1[*].rs.body.$.id}",
+				"{#createTickets_1[-1].rs.status}", "{#createTickets_1[1].rq.body.$.tickets}",
+				"{#createTickets_1[*].failed}", "{#createTickets_1.failed}");
+
+		MvcTestResult make = WorkflowRequests.make(mvc, sessionJwt, workflow);
+
+		assertThat(make).as("the make").hasStatus(HttpStatus.CREATED);
+		MvcTestResult read = WorkflowRequests.read(mvc, sessionJwt, WorkflowRequests.keyOf(make));
+		assertThat(read).bodyJson().extractingPath("$.draft.nodes.sendReport_1.request.body[0]")
+			.isEqualTo("{#createTickets_1[*].rs.body.$.id}");
+		assertThat(errorsOf(WorkflowRequests.check(mvc, sessionJwt, workflow))).as("the errors of the check").isEmpty();
+	}
+
+	@Test
+	void makeGivesStatus400OnlyForTheReferencesWithoutARequestSelectorWhenALaterNodeReadsADividedNode() {
+		String sessionJwt = sessionJwtOfAMember();
+		String workflow = withAReaderOfADividedNode("{#createTickets_1[*].rs.body.$.id}",
+				"{#createTickets_1.rs.body.$.id}", "{#createTickets_1.failed}", "{#createTickets_1.rq.body.$.tickets}");
+		Map<String, Long> before = documentsOfEachCollection();
+
+		MvcTestResult make = WorkflowRequests.make(mvc, sessionJwt, workflow);
+
+		LoginRequests.assertProblem(make, HttpStatus.BAD_REQUEST, "invalid-workflow");
+		assertThat(errorsOf(make)).extracting(FINDING)
+			.containsExactlyInAnyOrder(
+					tuple("sendReport_1", "/draft/nodes/sendReport_1/request/body/1", "round-selector-count"),
+					tuple("sendReport_1", "/draft/nodes/sendReport_1/request/body/3", "round-selector-count"));
+		assertThat(errorsOf(WorkflowRequests.check(mvc, sessionJwt, workflow))).as("the errors of the check")
+			.isEqualTo(errorsOf(make));
+		assertThat(documentsOfEachCollection()).as("the documents of each collection").isEqualTo(before);
+	}
+
+	private static String withAReaderOfADividedNode(String... references) {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("createTickets_1", aRequestWithTheSplitAt("$.tickets"));
+		nodes.put("sendReport_1", aRequestWith("POST",
+				"\"request\": { \"body\": [ \"" + String.join("\", \"", references) + "\" ] }"));
+		return WorkflowFixture.withNodes(nodes).toString();
+	}
+
 	private static String aRequestWithTheSplitAt(String list) {
 		return aRequestWith("POST", "\"split\": { \"list\": \"" + list + "\", \"maxItems\": 100 }, "
 				+ "\"request\": { \"body\": { \"tickets\": \"{#webhook.body.$.tickets}\" } }");

@@ -35,7 +35,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>{@code reference-unknown-node}: no node has the alias;</li>
  * <li>{@code reference-not-before}: the node is not before the reader, or it is in another branch;</li>
  * <li>{@code reference-outside-loop}: the reader is not in the LOOP of the element, of the number or of an index;</li>
- * <li>{@code round-selector-count}: not 1 round selector for each LOOP that is around the node only.</li>
+ * <li>{@code round-selector-count}: not 1 round selector for each LOOP that is around the node only, or no request
+ * selector after them for the request or the response of a node with {@code split}.</li>
  * </ul>
  * An incorrect part of the workflow hides no error of a reference in another part, and it gives no second error at the
  * reference. The examination of a text stops at a reference with a wrong form.
@@ -432,6 +433,50 @@ class ReferenceRulesTest {
 
 		assertThat(errorsOf(workflow)).containsExactly(
 				new Found("createCI_1", "/draft/nodes/createCI_1/request/body/4/$oc_expr", "outside-limits"));
+	}
+
+	@Test
+	void examineGivesRoundSelectorCountOnlyForAWrongNumberOfSelectorsWhenADividedNodeIsInALoopBeforeTheReader() {
+		ObjectNode workflow = withADividedNodeInTheLoop();
+		WorkflowFixture.setRequestBody(workflow, "sendReport_1", """
+				[ "{#createCI_1[*][*].rs.body.$.id}", "{#createCI_1[0][-1].rs.status}",
+				  "Tickets: {#createCI_1[*][-1].rq.body.$.tickets?}", "{#createCI_1[*][*].failed}",
+				  "{#createCI_1[*].failed}", { "$oc_expr": "length({#createCI_1[0][*].rs.header.$.Location}) > 0" },
+				  "{#createCI_1[*].rs.body.$.id}", "{#createCI_1[*][*][*].rs.body.$.id}", "{#createCI_1.failed}",
+				  "{#createCI_1[*][*][*].failed}" ]
+				""");
+
+		assertThat(errorsOf(workflow)).containsExactly(
+				new Found("sendReport_1", "/draft/nodes/sendReport_1/request/body/6", "round-selector-count"),
+				new Found("sendReport_1", "/draft/nodes/sendReport_1/request/body/7", "round-selector-count"),
+				new Found("sendReport_1", "/draft/nodes/sendReport_1/request/body/8", "round-selector-count"),
+				new Found("sendReport_1", "/draft/nodes/sendReport_1/request/body/9", "round-selector-count"));
+	}
+
+	@Test
+	void examineGivesRoundSelectorCountOnlyForAWrongNumberOfSelectorsWhenTheReaderIsInTheLoopOfTheDividedNode() {
+		ObjectNode workflow = withADividedNodeInTheLoop();
+		WorkflowFixture.setRequestBody(workflow, "closeTicket_1", """
+				[ "{#createCI_1[*].rs.body.$.id}", "{#createCI_1[-1].rq.body.$.tickets}", "{#createCI_1[*].failed}",
+				  "{#createCI_1.failed}", "{#createCI_1[{#loop_1.index}].rs.status}", "{#createCI_1.rs.body.$.id}",
+				  "{#createCI_1[*][*].rs.body.$.id}", "{#createCI_1[*][*].failed}" ]
+				""");
+
+		assertThat(errorsOf(workflow)).containsExactly(
+				new Found("closeTicket_1", "/draft/nodes/closeTicket_1/request/body/5", "round-selector-count"),
+				new Found("closeTicket_1", "/draft/nodes/closeTicket_1/request/body/6", "round-selector-count"),
+				new Found("closeTicket_1", "/draft/nodes/closeTicket_1/request/body/7", "round-selector-count"));
+	}
+
+	/** {@code notify_1} reads the first request, because its reference must be correct too. */
+	private static ObjectNode withADividedNodeInTheLoop() {
+		ObjectNode workflow = WorkflowFixture.withEachBlock();
+		WorkflowFixture.setRequestBody(workflow, "createCI_1", "{ \"tickets\": \"{#loop_1.item.$.tickets}\" }");
+		((ObjectNode) workflow.at("/draft/nodes/createCI_1")).putObject("split")
+			.put("list", "$.tickets")
+			.put("maxItems", 100);
+		WorkflowFixture.setRequestBody(workflow, "notify_1", "\"CI {#createCI_1[0].rs.body.$.id}\"");
+		return workflow;
 	}
 
 	/** The texts are at each place of a node that can hold a reference, before, in and after the LOOP of the script. */

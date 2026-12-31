@@ -33,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
  * <li>Only a node that sends a request has {@code failed}: no script, no IF, no LOOP and no Parallel.</li>
  * <li>The rules for the reader are the ones of the response: the reader is later in the order, and not in another branch.
  * The reference has 1 round selector for each LOOP around the node that is not around the reader.</li>
+ * <li>After the round selectors, a node that sends a list in more than 1 request can have a request selector.</li>
  * </ul>
  * The tests of the reader use this order:
  * <pre>
@@ -140,6 +141,22 @@ class FailedReferenceTest {
 	void examineGivesTheErrorWhenTheReaderCannotReadFailedOfTheNode(String form, String reader, String text,
 			ReaderError error) {
 		assertEquals(Set.of(error), examine(reader, text));
+	}
+
+	@ParameterizedTest(name = "{1}, from {0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			sendReport_1 | {#getTickets_1[*].failed}
+			sendReport_1 | {#getTickets_1[-1].failed?}
+			sendReport_1 | {#createCI_1[*][*].failed}
+			sendReport_1 | {#createCI_1[0][-1].failed}
+			if_1         | {#createCI_1[*].failed}
+			script_1     | {#createCI_1[1].failed}
+			""")
+	void examineGivesNoErrorOnlyForADividedNodeWhenTheReferenceHasARequestSelector(String reader, String text) {
+		ReaderRule divided = ReaderRule.of(ALIASES, ORDER, Set.of("getTickets_1", "createCI_1"));
+
+		assertEquals(Set.of(), divided.examine(reader, referenceOf(text)));
+		assertEquals(Set.of(ReaderError.ROUND_SELECTOR_COUNT), examine(reader, text));
 	}
 
 	/** The number of the round is the one of {@code loop_1}, and the reader is after this LOOP. */

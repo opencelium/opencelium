@@ -24,7 +24,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. The new node sends 3 values in order. In run 2, the second value is `null`.
 - **Size:** approximately 250 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(execution): fill a list from the description of 1 element
 - **Criteria:** SPL-04, SPL-05, SPL-06
