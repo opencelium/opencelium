@@ -13,7 +13,7 @@ Each endpoint uses only the workflows of the current tenant (decision 15). A ses
 
 | Access level | What the OpenCelium user can do |
 |---|---|
-| `view` | Read the workflow in the list and through `GET /api/workflows/{key}`. Use the workflow key in a workflow limit (global-variables spec). Make a workflow template from the workflow (workflows-templates spec). |
+| `view` | Read the workflow in the list and through `GET /api/workflows/{key}`. Use the workflow key in a workflow limit (global-variables spec). Make a workflow template from the workflow, or download its template file directly (workflows-templates spec). |
 | `execute` | Start a run of the workflow (execution spec). |
 | `edit` | Use `PUT` and `PATCH`, and the check endpoint with the workflow key. |
 | `delete` | Use `DELETE`. |
